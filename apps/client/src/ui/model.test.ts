@@ -223,6 +223,24 @@ describe('the Paragon and the powers in the raid deck', () => {
     expect(paragon?.powers.map((power) => power.ready)).toEqual([true, true, true]);
   });
 
+  it('points at the Paragon once no squad is left to land', () => {
+    const { session, send, wait } = showcase();
+    const hint = (): string => {
+      const world = session.sim.world;
+      const player = world.players[0];
+      const raid = world.raids[0];
+      if (player === undefined || raid === undefined) throw new Error('No raid.');
+      // As if every squad had landed.
+      const spent = { ...player, squads: player.squads.map((stock) => ({ ...stock, count: 0 })) };
+      return buildRaidModel(world, data, spent, raid, WATCHING).hint;
+    };
+    expect(hint()).toBe("Pick Orrin Vale's card, then click the sandy ring to land your Paragon.");
+    send(RING);
+    expect(hint()).toBe('Orrin Vale is on the way down.');
+    wait(120);
+    expect(hint()).toBe('Right click sends Orrin Vale to a spot, or at a building or a defender.');
+  });
+
   it('shows what a power costs, and its clock once it is used', () => {
     const { model, send, wait } = showcase();
     send(RING);

@@ -705,6 +705,17 @@ export class Crowd {
   }
 
   /**
+   * Whether a soldier can finish what it began: in the fight, on its feet, and
+   * not thrown, stunned or falling. A power that is being wound up only takes
+   * effect if its caster stays so.
+   */
+  steady(id: number): boolean {
+    const actor = this.#actors.get(id);
+    if (actor?.death !== null) return false;
+    return actor.state !== 'airborne' && actor.state !== 'stunned' && actor.state !== 'falling';
+  }
+
+  /**
    * Whether a soldier still in the fight would walk home when the raid ends:
    * a garrison troop with a hall to go back into. Every other troop flies.
    */

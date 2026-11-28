@@ -13,6 +13,8 @@ import { SHOT_LOOKS } from '../entities/flight.ts';
 import { TEAM_COLOURS } from '../materials/surface.ts';
 import type { Debris } from './debris.ts';
 import type { Particles } from './particles.ts';
+import { showPower, showPowerLanding, type Later, type PowerFacts } from './powers.ts';
+import { puffs, ring, sparks } from './strokes.ts';
 
 /** Where things are, for effects that happen on something rather than at a spot. */
 export interface EffectLookup {
@@ -25,6 +27,8 @@ export interface EffectLookup {
   unit(id: number, out: Vector3): Vector3 | null;
   /** Whether a unit walks home when a raid ends: a garrison troop. The rest fly. */
   walksHome(id: number): boolean;
+  /** Whether a unit can finish what it began: on its feet, and not thrown, stunned or gone. */
+  steady(id: number): boolean;
 }
 
 /** Small effects are skipped once this many particles are alive. */
@@ -44,12 +48,24 @@ export class EffectDirector {
   readonly #island: number;
   /** Effects that wait for their moment, such as the dust of a leap's landing. */
   readonly #later: { wait: number; show: () => void }[] = [];
+  /** What each power's show needs to know, by the power's id. See `powers.ts`. */
+  readonly #powers: ReadonlyMap<string, PowerFacts>;
+  readonly #showLater: Later = (wait, show) => {
+    this.#later.push({ wait, show });
+  };
 
-  constructor(particles: Particles, debris: Debris, lookup: EffectLookup, island: number) {
+  constructor(
+    particles: Particles,
+    debris: Debris,
+    lookup: EffectLookup,
+    island: number,
+    powers: ReadonlyMap<string, PowerFacts> = new Map(),
+  ) {
     this.#particles = particles;
     this.#debris = debris;
     this.#lookup = lookup;
     this.#island = island;
+    this.#powers = powers;
   }
 
   /** Shows what was waiting for its moment. Call once a frame with the seconds since the last. */
@@ -155,27 +171,96 @@ export class EffectDirector {
         this.#sparks(toFloat(event.at.x), 0.3, toFloat(event.at.y), 10, 0xffc080, 3, 0.14);
         break;
       case 'projectileLanded': {
-        if (busy) break;
-        const look = SHOT_LOOKS[event.visual];
-        const colour = look?.colour ?? 0xfff0c8;
         const x = toFloat(event.at.x);
         const y = Math.max(0.05, toFloat(event.at.z));
         const z = toFloat(event.at.y);
+        // A power's shot, such as the thrown boulder, comes down with a show of its own.
+        const power = this.#powers.get(event.visual);
+        if (
+          power !== undefined &&
+          showPowerLanding(this.#particles, this.#showLater, power, x, z, busy)
+        ) {
+          break;
+        }
+        if (busy) break;
+        const look = SHOT_LOOKS[event.visual];
+        const colour = look?.colour ?? 0xfff0c8;
         this.#sparks(x, y, z, 4, colour, 2.4, 0.1);
         this.#particles.light({ x, y, z, size: 0.5, grow: 1.1, life: 0.16, colour, bright: 2.5 });
         break;
       }
-      case 'invocationCast':
-      case 'wardenPowerUsed':
       case 'paragonPowerUsed': {
-        // Each power gets its own show later. Until then, a ring of its caster's colour.
-        if (event.at === null) break;
-        this.#ring(toFloat(event.at.x), toFloat(event.at.y), 3.2, team(event.player), 0.6);
+        const from = { x: toFloat(event.from.x), z: toFloat(event.from.y) };
+        const aim = event.at === null ? from : { x: toFloat(event.at.x), z: toFloat(event.at.y) };
+        const middle = this.#lookup.unit(event.unit, _at);
+        const caster = event.unit;
+        this.#power(event.power, event.player, from, aim, {
+          size: 0.6,
+          height: middle === null ? 1.2 : Math.max(0.6, middle.y * 2),
+          holds: () => this.#lookup.steady(caster),
+          busy,
+        });
+        break;
+      }
+      case 'invocationCast': {
+        const at = { x: toFloat(event.at.x), z: toFloat(event.at.y) };
+        this.#power(event.invocation, event.player, at, at, { ...NO_CASTER, busy });
+        break;
+      }
+      case 'wardenPowerUsed': {
+        // Used on a building, or on a spot of the ground.
+        const size = event.structure === null ? null : this.#lookup.structure(event.structure, _at);
+        if (size !== null) {
+          const at = { x: _at.x, z: _at.z };
+          this.#power(event.power, event.player, at, at, {
+            size: Math.max(size.width, size.depth),
+            height: size.height,
+            holds: always,
+            busy,
+          });
+        } else if (event.at !== null) {
+          const at = { x: toFloat(event.at.x), z: toFloat(event.at.y) };
+          this.#power(event.power, event.player, at, at, { ...NO_CASTER, busy });
+        }
         break;
       }
       default:
         break;
     }
+  }
+
+  /**
+   * Starts a power's show. A power whose rule has none yet gets a plain ring
+   * in its caster's colour, so nothing a player does goes unseen.
+   */
+  #power(
+    id: string,
+    player: number,
+    from: { x: number; z: number },
+    aim: { x: number; z: number },
+    caster: { size: number; height: number; holds: () => boolean; busy: boolean },
+  ): void {
+    const facts = this.#powers.get(id);
+    const colour = team(player);
+    const shown =
+      facts !== undefined &&
+      showPower(
+        this.#particles,
+        this.#showLater,
+        {
+          facts,
+          colour,
+          x: from.x,
+          z: from.z,
+          aimX: aim.x,
+          aimZ: aim.z,
+          size: caster.size,
+          height: caster.height,
+          holds: caster.holds,
+        },
+        caster.busy,
+      );
+    if (!shown) this.#ring(aim.x, aim.z, 3.2, colour, 0.6);
   }
 
   /** A comet striking the ground: a flash, a ring racing outward, and a crown of dust. */
@@ -256,28 +341,7 @@ export class EffectDirector {
     speed: number,
     size: number,
   ): void {
-    const particles = this.#particles;
-    const random = particles.random;
-    for (let i = 0; i < count; i++) {
-      const angle = random() * Math.PI * 2;
-      const rise = 0.3 + random() * 0.9;
-      const fast = speed * (0.45 + random() * 0.75);
-      particles.light({
-        x,
-        y,
-        z,
-        vx: Math.cos(angle) * fast,
-        vy: rise * fast,
-        vz: Math.sin(angle) * fast,
-        size: size * (0.7 + random() * 0.7),
-        grow: size * 0.2,
-        life: 0.3 + random() * 0.35,
-        colour,
-        bright: 3.5,
-        gravity: 9,
-        drag: 1.2,
-      });
-    }
+    sparks(this.#particles, x, y, z, count, colour, speed, size);
   }
 
   /** A few soft puffs of dust. */
@@ -290,42 +354,12 @@ export class EffectDirector {
     colour: number,
     alpha: number,
   ): void {
-    const particles = this.#particles;
-    const random = particles.random;
-    for (let i = 0; i < count; i++) {
-      const angle = random() * Math.PI * 2;
-      particles.dust({
-        x,
-        y,
-        z,
-        vx: Math.cos(angle) * 0.6,
-        vy: 0.35 + random() * 0.4,
-        vz: Math.sin(angle) * 0.6,
-        size: size * 0.6,
-        grow: size * (1.6 + random()),
-        life: 0.7 + random() * 0.5,
-        colour,
-        alpha,
-        drag: 1.8,
-      });
-    }
+    puffs(this.#particles, x, y, z, count, size, colour, alpha);
   }
 
   /** A ring of light that races outward over the ground and fades. */
   #ring(x: number, z: number, radius: number, colour: number, life: number): void {
-    this.#particles.light({
-      x,
-      y: 0.08,
-      z,
-      size: radius * 0.25,
-      grow: radius,
-      life,
-      colour,
-      bright: 2.4,
-      alpha: 0.9,
-      flat: true,
-      ring: true,
-    });
+    ring(this.#particles, x, z, radius, colour, life);
   }
 
   /** Motes of light rising around something newly made. */
@@ -404,6 +438,10 @@ export class EffectDirector {
     }
   }
 }
+
+const always = (): boolean => true;
+/** For a power that nobody stands and casts: an Invocation, or a Warden's power on the ground. */
+const NO_CASTER = { size: 0.6, height: 1.2, holds: always } as const;
 
 function team(player: number): number {
   return TEAM_COLOURS[player % TEAM_COLOURS.length] ?? 0xffffff;

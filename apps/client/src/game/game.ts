@@ -52,10 +52,12 @@ import { NO_OVERLAY } from './overlay.ts';
 import {
   homeRaidEndedLine,
   otherRaidEndedLine,
+  paragonName,
   raidStartedLine,
   sigilLostLine,
   squadLoadedLine,
   squadReleasedLine,
+  wardenName,
 } from './news.ts';
 import {
   EMPTY_LAYOUT,
@@ -803,11 +805,24 @@ export class Game implements UiActions {
       const news = event.type === 'raidStarted' || event.type === 'raidEnded';
       if (event.island !== away?.island && !news) return;
     }
+    /**
+     * Whose something is, when it is not the player's own: every Warden may
+     * have the same Paragon. Outside a match there is only the defender.
+     */
+    const whose = (owner: number): string | null =>
+      owner === local
+        ? null
+        : this.#scenario.kind === 'skirmish'
+          ? wardenName(owner, seats)
+          : 'the defender';
     switch (event.type) {
       case 'squadLanded': {
         // A Paragon comes down as a comet of its own, under its own name.
         const hero = data.paragon(event.unitType);
-        const name = hero?.name ?? `A ${data.unit(event.unitType)?.name ?? event.unitType} squad`;
+        const name =
+          hero === undefined
+            ? `A ${data.unit(event.unitType)?.name ?? event.unitType} squad`
+            : paragonName(hero.name, whose(event.owner));
         this.#say(atHome ? `${name} landed on your stronghold.` : `${name} landed.`);
         mark(fixedToFloat(event.at.x), fixedToFloat(event.at.y));
         break;
@@ -815,7 +830,7 @@ export class Game implements UiActions {
       case 'unitDied': {
         const hero = data.paragon(event.unitType);
         if (hero !== undefined && event.cause !== 'retreated') {
-          this.#say(`${hero.name} has fallen.`);
+          this.#say(`${paragonName(hero.name, whose(event.owner))} has fallen.`);
           mark(fixedToFloat(event.at.x), fixedToFloat(event.at.y));
         }
         break;
@@ -823,9 +838,16 @@ export class Game implements UiActions {
       case 'paragonPowerUsed': {
         const hero = data.paragon(event.paragon);
         const power = hero?.powers[event.slot];
-        this.#say(`${hero?.name ?? event.paragon} used ${power?.name ?? event.power}.`);
+        const name = paragonName(hero?.name ?? event.paragon, whose(event.player));
+        this.#say(`${name} used ${power?.name ?? event.power}.`);
         break;
       }
+      case 'paragonRevived':
+        if (event.player === local && this.#scenario.kind === 'skirmish') {
+          const name = data.paragon(event.paragon)?.name ?? event.paragon;
+          this.#say(`${name} is back at your stronghold.`);
+        }
+        break;
       case 'invocationCast':
         this.#say(`${data.invocation(event.invocation)?.name ?? event.invocation} was cast.`);
         break;

@@ -1,0 +1,275 @@
+import { GAME_DATA } from '@shattersky/data';
+import { describe, expect, it } from 'vitest';
+import type { Particles, Spawn } from './particles.ts';
+import {
+  powerFacts,
+  showPower,
+  showPowerLanding,
+  type Cast,
+  type Later,
+  type PowerFacts,
+} from './powers.ts';
+
+/** Particles that are only written down, and a clock for the shows that wait their moment. */
+function stage() {
+  const lights: Spawn[] = [];
+  const dust: Spawn[] = [];
+  const waiting: { at: number; show: () => void }[] = [];
+  let now = 0;
+  const particles = {
+    count: 0,
+    random: () => 0.5,
+    light: (spawn: Spawn) => lights.push(spawn),
+    dust: (spawn: Spawn) => dust.push(spawn),
+  } as unknown as Particles;
+  const later: Later = (wait, show) => {
+    waiting.push({ at: now + wait, show });
+  };
+  /** Lets time pass up to `until` seconds, showing whatever falls due on the way, in order. */
+  const run = (until: number): void => {
+    for (;;) {
+      const due = waiting.filter((each) => each.at <= until).sort((a, b) => a.at - b.at)[0];
+      if (due === undefined) break;
+      waiting.splice(waiting.indexOf(due), 1);
+      now = due.at;
+      due.show();
+    }
+    now = until;
+  };
+  return { particles, later, lights, dust, run };
+}
+
+const FACTS = powerFacts(GAME_DATA);
+
+function factsOf(id: string): PowerFacts {
+  const facts = FACTS.get(id);
+  if (facts === undefined) throw new Error(`The game data has no power called ${id}.`);
+  return facts;
+}
+
+/** A cast at (10, 20), aimed at (14, 20), by something 1 tile wide and 2 tall. */
+function cast(id: string, holds = true): Cast {
+  return {
+    facts: factsOf(id),
+    colour: 0x4f8fff,
+    x: 10,
+    z: 20,
+    aimX: 14,
+    aimZ: 20,
+    size: 1,
+    height: 2,
+    holds: () => holds,
+  };
+}
+
+const rings = (lights: readonly Spawn[]): Spawn[] => lights.filter((light) => light.ring === true);
+
+/** The thing itself, or a failed test if it is missing. */
+function must<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error('Something the show should have made is missing.');
+  return value;
+}
+const at = (spawn: Spawn, x: number, within = 0.01): boolean => Math.abs(spawn.x - x) <= within;
+
+describe('what the shows know of each power', () => {
+  it('is read from the game data, in seconds and tiles', () => {
+    expect(factsOf('groundSlam')).toMatchObject({ behaviour: 'groundSlam', windup: 0.75 });
+    expect(factsOf('groundSlam').radius).toBe(3.5);
+    expect(factsOf('starstrike').fall).toBe(1);
+    expect(factsOf('mendingLight').duration).toBe(8);
+    expect(factsOf('titanform').radius).toBe(0);
+    // Titanform makes him three times the size. No other power changes its caster's.
+    expect(factsOf('titanform').grows).toBe(3);
+    expect(factsOf('groundSlam').grows).toBe(1);
+  });
+
+  it('covers every power of every Paragon, every Invocation and every Warden power', () => {
+    const ids = [
+      ...GAME_DATA.paragons.flatMap((paragon) => paragon.powers.map((power) => power.id)),
+      ...GAME_DATA.invocations.map((invocation) => invocation.id),
+      ...GAME_DATA.wardenPowers.map((power) => power.id),
+    ];
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) expect(FACTS.has(id)).toBe(true);
+  });
+});
+
+describe('a power being used', () => {
+  it('has a show of its own for each of the eight rules built so far', () => {
+    for (const id of [
+      'boulderHurl',
+      'groundSlam',
+      'titanform',
+      'starstrike',
+      'mendingLight',
+      'mend',
+      'ward',
+      'thunderclap',
+    ]) {
+      const { particles, later, lights, dust, run } = stage();
+      expect(showPower(particles, later, cast(id), false)).toBe(true);
+      run(10);
+      expect(lights.length + dust.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('leaves a rule it does not know to the caller', () => {
+    const { particles, later, lights, dust } = stage();
+    const unknown = { ...cast('groundSlam'), facts: { ...factsOf('groundSlam'), behaviour: 'x' } };
+    expect(showPower(particles, later, unknown, false)).toBe(false);
+    expect(lights).toEqual([]);
+    expect(dust).toEqual([]);
+  });
+
+  it('still shows the large strokes of a power when the air is full of particles', () => {
+    const { particles, later, lights, run } = stage();
+    showPower(particles, later, cast('thunderclap'), true);
+    run(1);
+    expect(rings(lights).length).toBeGreaterThan(0);
+  });
+});
+
+describe('Ground Slam', () => {
+  it('sends its shockwave when the wind-up ends, out to the edge of what it hits', () => {
+    const { particles, later, lights, dust, run } = stage();
+    showPower(particles, later, cast('groundSlam'), false);
+    // While he winds up there is only the ring that closes on him.
+    run(0.7);
+    expect(dust).toEqual([]);
+    expect(rings(lights)).toHaveLength(1);
+
+    run(0.76);
+    expect(dust.length).toBeGreaterThan(0);
+    const wave = must(rings(lights)[1]);
+    // It is centred on the Paragon, not on where anything was aimed.
+    expect(at(wave, 10)).toBe(true);
+    // A ring's bright band sits at about nine tenths of its size: on the edge of 3.5 tiles.
+    expect((wave.grow ?? 0) * 0.88).toBeCloseTo(3.5, 0);
+  });
+
+  it('shows no shockwave if he was thrown or stunned before it was due', () => {
+    const { particles, later, lights, dust, run } = stage();
+    showPower(particles, later, cast('groundSlam', false), false);
+    run(5);
+    expect(dust).toEqual([]);
+    expect(rings(lights)).toHaveLength(1);
+  });
+});
+
+describe('Titanform', () => {
+  it('gathers light on him through the wind-up and bursts when it ends', () => {
+    const { particles, later, lights, run } = stage();
+    showPower(particles, later, cast('titanform'), false);
+    run(0.5);
+    const gathering = lights.length;
+    expect(gathering).toBeGreaterThan(1);
+    expect(lights.every((light) => at(light, 10, 2.5))).toBe(true);
+    run(1.01);
+    // The burst is the brightest thing in the show.
+    const burst = lights.slice(gathering);
+    const brightest = Math.max(...burst.map((light) => light.bright ?? 1));
+    expect(brightest).toBeGreaterThanOrEqual(4);
+    // It is sized for what he has become, three times as tall, and not for
+    // what he was: the glow sits about his new head, clear of his body.
+    const glow = must(burst.find((light) => (light.bright ?? 1) >= 4));
+    expect(glow.y).toBeCloseTo(6, 5);
+    const thrown = must(rings(burst)[0]);
+    expect(thrown.grow ?? 0).toBeGreaterThan(3);
+  });
+});
+
+describe('Starstrike', () => {
+  it('marks the ground where the star will fall, for as long as it falls', () => {
+    const { particles, later, lights } = stage();
+    showPower(particles, later, cast('starstrike'), false);
+    const mark = must(rings(lights)[0]);
+    expect(at(mark, 14)).toBe(true);
+    expect(mark.life).toBe(1);
+    // It closes in: smaller at its end than at its start.
+    expect(mark.grow ?? mark.size).toBeLessThan(mark.size);
+  });
+
+  it('lands with light, dust and embers', () => {
+    const { particles, later, lights, dust, run } = stage();
+    expect(showPowerLanding(particles, later, factsOf('starstrike'), 14, 20, false)).toBe(true);
+    run(1);
+    expect(dust.length).toBeGreaterThan(8);
+    expect(rings(lights)).toHaveLength(2);
+    expect(Math.max(...lights.map((light) => light.bright ?? 1))).toBeGreaterThanOrEqual(7);
+  });
+});
+
+describe('Mending Light, Mend and Ward', () => {
+  it('keep showing for as long as they last, and then stop', () => {
+    for (const id of ['mendingLight', 'mend', 'ward']) {
+      const { particles, later, lights, run } = stage();
+      const lasts = factsOf(id).duration;
+      expect(lasts).toBeGreaterThan(1);
+      showPower(particles, later, cast(id), false);
+      const atOnce = lights.length;
+      expect(atOnce).toBeGreaterThan(0);
+      run(lasts * 0.5);
+      const halfway = lights.length;
+      expect(halfway).toBeGreaterThan(atOnce);
+      run(lasts);
+      const whole = lights.length;
+      expect(whole).toBeGreaterThan(halfway);
+      run(lasts + 30);
+      expect(lights.length).toBe(whole);
+    }
+  });
+
+  it('show on the building they are used on', () => {
+    const { particles, later, lights, run } = stage();
+    showPower(particles, later, cast('ward'), false);
+    run(10);
+    expect(lights.every((light) => at(light, 10, 1.5))).toBe(true);
+  });
+
+  it('send their motes up outside the building’s walls, where they can be seen', () => {
+    for (const id of ['mend', 'ward']) {
+      const { particles, later, lights, run } = stage();
+      showPower(particles, later, cast(id), false);
+      run(10);
+      const rising = lights.filter((light) => (light.vy ?? 0) > 0);
+      expect(rising.length).toBeGreaterThan(0);
+      // The building is 1 tile wide, so its walls are half a tile from its middle.
+      for (const mote of rising) {
+        expect(Math.hypot(mote.x - 10, mote.z - 20)).toBeGreaterThan(0.5);
+      }
+    }
+  });
+});
+
+describe('Thunderclap', () => {
+  it('strikes where it is aimed with a bolt from high above', () => {
+    const { particles, later, lights } = stage();
+    showPower(particles, later, cast('thunderclap'), false);
+    const bolt = lights.filter((light) => light.ring !== true && light.y > 2);
+    expect(bolt.length).toBeGreaterThan(10);
+    expect(Math.max(...bolt.map((light) => light.y))).toBeGreaterThan(8);
+    // Each light of the bolt reaches the next, so it reads as a line and not as beads.
+    const heights = bolt.map((light) => light.y).sort((a, b) => a - b);
+    for (const [i, y] of heights.entries()) {
+      const next = heights[i + 1];
+      if (next !== undefined) expect(next - y).toBeLessThanOrEqual(must(bolt[0]).size * 1.01);
+    }
+    expect(bolt.every((light) => at(light, 14, 1.5))).toBe(true);
+  });
+});
+
+describe('a shot coming down', () => {
+  it('throws dust and chips where the boulder lands', () => {
+    const { particles, later, lights, dust } = stage();
+    expect(showPowerLanding(particles, later, factsOf('boulderHurl'), 14, 20, false)).toBe(true);
+    expect(dust.length).toBeGreaterThan(5);
+    expect(rings(lights)).toHaveLength(1);
+  });
+
+  it('is left to its plain sparks when it is no power’s shot', () => {
+    const { particles, later, lights, dust } = stage();
+    expect(showPowerLanding(particles, later, factsOf('ward'), 14, 20, false)).toBe(false);
+    expect(lights).toEqual([]);
+    expect(dust).toEqual([]);
+  });
+});
