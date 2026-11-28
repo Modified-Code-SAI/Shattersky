@@ -47,6 +47,11 @@ Each model comes at three levels of detail: `name.glb`, `name_lod1.glb` and
   small gap. A large gap means the clip or the data should change.
 - **Every asset is logged** in [docs/licences.md](../../docs/licences.md), in the
   same pull request that adds it.
+- **A troop's card shows a picture drawn from its model.** After adding or changing a
+  troop or a Paragon, run `pnpm portraits` from the repository root and commit the
+  files it writes in `apps/client/src/ui/portraits/`. It needs no graphics card. How
+  it works is in [apps/client/README.md](../../apps/client/README.md), under "The
+  pictures on the cards".
 - The formatter leaves `apps/client/public/models/` alone.
 
 ## What is here

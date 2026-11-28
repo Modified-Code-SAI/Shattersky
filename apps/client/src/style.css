@@ -769,6 +769,80 @@ button.quiet:hover:not(:disabled) {
   color: var(--accent-bright);
 }
 
+/*
+ * The picture on a troop's card: the figure itself, drawn from its own model.
+ * It stands where a card's key would, with the key over its top corner and
+ * the sign of what the troop does over its bottom one.
+ */
+.portrait {
+  position: relative;
+  grid-area: key;
+  display: block;
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-small);
+  background:
+    radial-gradient(120% 85% at 50% 108%, rgb(240 198 116 / 30%), transparent 68%),
+    linear-gradient(180deg, rgb(84 90 101 / 38%), rgb(8 10 13 / 46%));
+}
+
+.portrait img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 60%));
+  pointer-events: none;
+  user-select: none;
+}
+
+.card.selected .portrait {
+  border-color: var(--accent-bright);
+}
+
+.portrait .key {
+  position: absolute;
+  top: -0.35rem;
+  left: -0.35rem;
+  min-width: 1.15rem;
+  padding: 0 0.2rem;
+  background: rgb(21 24 29 / 94%);
+  font-size: 0.7rem;
+  line-height: 1.05rem;
+}
+
+.portrait .sign {
+  position: absolute;
+  right: -0.35rem;
+  bottom: -0.35rem;
+  display: grid;
+  place-items: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  border: 1px solid var(--edge-strong);
+  border-radius: 50%;
+  background: rgb(21 24 29 / 94%);
+  color: var(--accent-bright);
+  font-size: 0.8rem;
+}
+
+.portrait .sign .icon {
+  vertical-align: 0;
+}
+
+/* A troop with no picture yet shows its sign alone, large. */
+.portrait.bare .sign {
+  position: static;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: none;
+  font-size: 1.5rem;
+}
+
 .card.squad {
   min-width: 9.5rem;
 }
@@ -816,7 +890,7 @@ button.quiet:hover:not(:disabled) {
   grid-template-areas:
     'key name'
     'key role'
-    'bar bar';
+    'key bar';
   grid-template-columns: auto 1fr;
   min-width: 10rem;
 }
@@ -876,6 +950,11 @@ button.quiet:hover:not(:disabled) {
     padding: 0 0.2rem;
   }
 
+  .card .portrait {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
   .card .name {
     font-size: 0.95rem;
   }
@@ -886,6 +965,14 @@ button.quiet:hover:not(:disabled) {
 
   .card .count {
     font-size: 1.05rem;
+  }
+}
+
+/* The narrowest laptops: the pictures give up a little more, and the deck is still one row. */
+@media (max-width: 1320px) {
+  .card .portrait {
+    width: 2.2rem;
+    height: 2.2rem;
   }
 }
 
@@ -1101,10 +1188,10 @@ button.quiet:hover:not(:disabled) {
 /* The Paragon's own card in the defense drawer shows how it fares. It is not a button. */
 .card.hero.still {
   grid-template-areas:
-    'name'
-    'role'
-    'bar';
-  grid-template-columns: 1fr;
+    'key name'
+    'key role'
+    'key bar';
+  grid-template-columns: auto 1fr;
   background: var(--surface-sunken);
   border: 1px solid var(--edge);
   border-radius: var(--radius-small);
@@ -1444,17 +1531,12 @@ button.quiet:hover:not(:disabled) {
   font-variant-numeric: tabular-nums;
 }
 
-/* Two to a row, so a long list of troops still leaves room for the rest. */
+/* Two to a row, where the cards are short enough for it. */
 .plan .train {
   display: grid;
   /* Two equal halves, whatever the names in them would like to take. */
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.3rem;
-}
-
-/* A siege unit has a row to itself: its name and its price are both long. */
-.plan .train .whole-row {
-  grid-column: 1 / -1;
 }
 
 /* In a building's own panel the cards go one to a row: its names are longer. */
@@ -1479,6 +1561,29 @@ button.quiet:hover:not(:disabled) {
   align-items: center;
   padding: 0.3rem 0.5rem;
   text-align: left;
+}
+
+/* A card with the troop's picture on it: the picture stands to the left of the rest. */
+.plan .train .train-card.pictured {
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas:
+    'key name count'
+    'key role count';
+  column-gap: 0.5rem;
+  padding: 0.25rem 0.5rem 0.25rem 0.3rem;
+}
+
+.train-card .portrait {
+  width: 2.3rem;
+  height: 2.3rem;
+}
+
+.train-card .portrait .sign {
+  right: -0.3rem;
+  bottom: -0.3rem;
+  width: 1.05rem;
+  height: 1.05rem;
+  font-size: 0.64rem;
 }
 
 .train-card .name {
@@ -1658,6 +1763,39 @@ button.quiet:hover:not(:disabled) {
 
 .modal .scroll > h3:first-child {
   margin-top: 0;
+}
+
+/* The signs on the troops' pictures, each with what it means. */
+ul.legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem 1.2rem;
+  margin: 0.4rem 0 0.8rem;
+  padding: 0;
+  list-style: none;
+}
+
+ul.legend li {
+  display: flex;
+  gap: 0.55rem;
+  align-items: center;
+}
+
+ul.legend .sign {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--edge-strong);
+  border-radius: 50%;
+  background: var(--surface-sunken);
+  color: var(--accent-bright);
+  font-size: 0.9rem;
+}
+
+ul.legend .sign .icon {
+  vertical-align: 0;
 }
 
 /* A list of keys and what each one does. */

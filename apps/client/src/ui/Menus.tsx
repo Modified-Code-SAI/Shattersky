@@ -11,9 +11,10 @@ import {
 } from '../game/input/bindings.ts';
 import type { UiActions } from './actions.ts';
 import { amount } from './format.ts';
-import { SeatEmblem } from './Icons.tsx';
+import { RoleSignIcon, SeatEmblem } from './Icons.tsx';
 import type { AwardKind, MatchOverModel } from './match-over.ts';
 import { bestRaidInWords } from './replay.ts';
+import { ROLE_SIGNS, SIGN_MEANINGS } from './signs.ts';
 
 /** A window that sits over the game and takes the keyboard. */
 export function Modal({
@@ -327,6 +328,20 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
           as a comet and fights on its own: each kind of troop goes for what it is best against. To
           steer a landing, drag from the landing spot to a building, and the squad goes there first.
         </p>
+        <p>
+          Every card shows its troop. The small sign on the corner of the picture says what that
+          kind of troop does:
+        </p>
+        <ul class="legend" data-testid="sign-legend">
+          {ROLE_SIGNS.map((sign) => (
+            <li key={sign}>
+              <span class="sign">
+                <RoleSignIcon sign={sign} />
+              </span>
+              {SIGN_MEANINGS[sign]}
+            </li>
+          ))}
+        </ul>
         <p>
           Your Paragon lands the same way, once in a raid. Right click the ground to send the
           Paragon there, or right click a building to attack it. Each of the Paragon's powers has a

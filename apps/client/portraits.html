@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Shattersky portrait studio</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <style>
+      body {
+        margin: 0;
+        padding: 16px;
+        background: #1b2a44;
+        color: #f4f1e8;
+        font:
+          13px/1.45 'Segoe UI',
+          system-ui,
+          sans-serif;
+      }
+      #sheet {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      figure {
+        margin: 0;
+        padding: 8px;
+        border: 1px solid rgb(255 255 255 / 14%);
+        border-radius: 10px;
+        background: #22314f;
+      }
+      figure img {
+        vertical-align: bottom;
+      }
+      figcaption {
+        margin-top: 4px;
+        color: #b9c2d6;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      A workshop page, not part of the game: it draws the pictures of the
+      troops for the squad cards. See src/portraits/studio.ts.
+    -->
+    <div id="sheet"></div>
+    <script type="module" src="/src/portraits/studio.ts"></script>
+  </body>
+</html>

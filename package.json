@@ -19,6 +19,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "pnpm --filter @shattersky/client test:e2e",
+    "portraits": "pnpm --filter @shattersky/client portraits",
     "raid": "pnpm --filter @shattersky/balance raid",
     "balance": "pnpm --filter @shattersky/balance balance",
     "soak": "pnpm --filter @shattersky/quality soak",

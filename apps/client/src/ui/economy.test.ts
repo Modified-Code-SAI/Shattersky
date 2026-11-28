@@ -326,6 +326,7 @@ describe('the army at home', () => {
     const kindling = army.cards.find((card) => card.unitType === 'kindling');
     expect(kindling).toMatchObject({
       name: 'Kindling',
+      sign: 'swarm',
       seconds: 5,
       count: 0,
       ready: false,
