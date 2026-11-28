@@ -1,0 +1,265 @@
+# The long checks, run every night and whenever the quality tools change:
+#
+# - The determinism soak on five different machines, which must all agree.
+# - The simulation and the game in Chrome, Firefox and Safari's engine.
+# - The game on a machine with a graphics card, to exercise WebGPU.
+# - The performance budgets.
+#
+# A pull request does not wait for these. When a nightly run fails, it opens an
+# issue called "Nightly checks failed", or adds to the one already open.
+name: Nightly
+
+on:
+  schedule:
+    # 08:23 UTC, the small hours in North America.
+    - cron: '23 8 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/nightly.yml
+      - tools/quality/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Raids per machine in the soak. About five minutes each.
+  SOAK_RAIDS: 2000
+
+jobs:
+  soak:
+    name: Soak (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: linux-intel, name: 'Linux, Intel', os: ubuntu-latest, node: '' }
+          - { id: linux-arm, name: 'Linux, Arm', os: ubuntu-24.04-arm, node: '' }
+          - { id: windows, name: 'Windows', os: windows-latest, node: '' }
+          - { id: macos, name: 'macOS, Apple chip', os: macos-latest, node: '' }
+          # A newer Node has a newer version of the engine Chrome uses.
+          - { id: linux-node-24, name: 'Linux, Node 24', os: ubuntu-latest, node: '24' }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        if: matrix.node == ''
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - uses: actions/setup-node@v7
+        if: matrix.node != ''
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Soak
+        run: pnpm soak --raids "$SOAK_RAIDS" --label "${{ matrix.name }}" --json "$GITHUB_WORKSPACE/soak-${{ matrix.id }}.json"
+
+      - name: Keep the soak report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: soak-${{ matrix.id }}
+          path: soak-${{ matrix.id }}.json
+          retention-days: 14
+          if-no-files-found: ignore
+
+  compare:
+    name: Every machine agrees
+    needs: soak
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: soak-*
+          path: soak-reports
+          merge-multiple: true
+
+      - name: Compare the digests
+        run: pnpm soak:compare "$GITHUB_WORKSPACE/soak-reports" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: All five machines reported
+        run: test "$(ls soak-reports/*.json | wc -l)" -eq 5
+
+  browsers:
+    name: Browsers (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: 'Linux', os: ubuntu-latest }
+          - { name: 'macOS', os: macos-latest }
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Install the test browsers
+        run: pnpm --filter @shattersky/client exec playwright install --with-deps chromium firefox webkit
+
+      # The simulation alone, in each browser's own engine, against Node.
+      - name: Engine check
+        run: pnpm engines
+        env:
+          ENGINE_RAIDS: 200
+
+      - name: Build the client
+        run: pnpm build
+
+      # The game itself in all three browsers.
+      - name: Browser tests in every browser
+        run: pnpm test:e2e
+        env:
+          E2E_BROWSERS: all
+
+      - name: Keep the browser test report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-${{ matrix.os }}
+          path: apps/client/playwright-report
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The build servers for macOS have a graphics card, which the Linux ones do
+  # not. Here the full Chrome draws with it, so the WebGPU renderer gets run.
+  webgpu:
+    name: WebGPU on a graphics card
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Install the full test browser
+        run: pnpm --filter @shattersky/client exec playwright install --with-deps --no-shell chromium
+
+      - name: Build the client
+        run: pnpm build
+
+      - name: Browser tests on WebGPU
+        run: pnpm test:e2e
+        env:
+          E2E_GPU: 1
+          EXPECT_BACKEND: WebGPU
+
+      - name: Keep the browser test report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-webgpu
+          path: apps/client/playwright-report
+          retention-days: 7
+          if-no-files-found: ignore
+
+  performance:
+    name: Performance budgets
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Install the test browser
+        run: pnpm --filter @shattersky/client exec playwright install --with-deps chromium
+
+      - name: Build the client
+        run: pnpm build
+
+      # Draw calls and triangles are judged. Frame time is not, because this
+      # machine has no graphics card. That is measured on the owner's PC.
+      - name: Measure
+        run: pnpm perf
+
+      - name: Keep the measurements
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: performance
+          path: tools/quality/reports/*.json
+          retention-days: 30
+          if-no-files-found: ignore
+
+  report:
+    name: Report a failed night
+    needs: [compare, browsers, webgpu, performance]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create nightly --color B60205 --description "A nightly check failed" --force
+          note="The nightly checks failed on $(date -u +'%-d %B %Y'), at commit ${GITHUB_SHA::12}. The run: $RUN_URL"
+          open=$(gh issue list --label nightly --state open --json number --jq '.[0].number')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$note"
+          else
+            gh issue create --title "Nightly checks failed" --label nightly --body "$note
+
+          The nightly run plays the determinism soak on five machines, runs the game in three browsers and on WebGPU, and measures the performance budgets. Open the run above to see which part failed. See docs/testing.md. Close this issue when a night passes again."
+          fi
