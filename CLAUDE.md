@@ -49,6 +49,7 @@ The genre's mechanics are the only thing we share with other games.
 | `apps/server`       | Lobby, match rooms, accounts and database. Built at milestone 3. |
 | `tools/assets`      | Blender scripts and the export pipeline.                         |
 | `tools/balance`     | The headless raid runner and the bots.                           |
+| `tools/quality`     | The soak, the release checks and the browser checks.             |
 | `docs/`             | The design, the interfaces and the licence log.                  |
 
 `packages/sim` depends on `data` and `protocol` only. Nothing in `packages/` may
@@ -67,6 +68,7 @@ Use Node 22 and pnpm 10. Run everything from the repository root.
 | `pnpm build`    | Builds the client into `apps/client/dist`                                            |
 | `pnpm test:e2e` | Browser tests against the built client. Run `pnpm build` first                       |
 | `pnpm raid`     | Runs a raid with no graphics and prints what happened. `pnpm raid 42` picks the seed |
+| `pnpm soak`     | Plays hundreds of raids with random and hostile commands, to prove determinism       |
 | `pnpm format`   | Formats every file                                                                   |
 
 ## Determinism
@@ -128,6 +130,9 @@ are multiples of 50 (`Ms`), shares in thousandths (`Permille`).
 - **three.js stays pinned** to one exact version. Upgrade it deliberately, between
   milestones, in a pull request of its own.
 - Tests sit next to the code as `*.test.ts`. Browser tests are in `apps/client/e2e`.
+- The browser checks rely on a few things the page must keep, such as its test ids
+  and `?seed=N`. They are listed in [docs/testing.md](docs/testing.md). If you change
+  one, change the checks in the same pull request.
 - Write comments and documents in plain words. Say what something is for.
 - British spelling in names the design uses: `licences`, `centre`, `colour`. The
   design's own word `defense` keeps its spelling.
@@ -148,7 +153,8 @@ are multiples of 50 (`Ms`), shares in thousandths (`Permille`).
 - No paid tools. Art comes from the pipeline on Austin's PC. Audio comes from free
   sources only, or is recorded by Austin.
 - **Every asset goes in [docs/licences.md](docs/licences.md)**, in the same pull
-  request that adds it.
+  request that adds it. `pnpm release:check` fails the build if one is missing. Write
+  the files a row covers inside backticks, so the check can read them.
 - Web-ready models go in `apps/client/public/models/`, with a `manifest.json` that
   ties them to the ids in the game data. The scripts that build them go in
   `tools/assets/`. See [tools/assets/README.md](tools/assets/README.md). Do not use
@@ -161,7 +167,8 @@ are multiples of 50 (`Ms`), shares in thousandths (`Permille`).
 
 - Work on a branch, one per thread. Open a draft pull request. Keep `main` green.
 - A pull request merges when its checks pass: type check, lint, format, unit tests,
-  build and browser tests.
+  headless raid, determinism soak, build, release checks and browser tests. What each
+  one proves is in [docs/testing.md](docs/testing.md).
 - Never skip or disable a test to get a pull request through.
 - The quality gate: milestone 1 ends when Austin approves the look of one finished
   corner of the game. Nothing ships below that bar.

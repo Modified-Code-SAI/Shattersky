@@ -31,6 +31,8 @@ described in [docs/design/build-plan.md](docs/design/build-plan.md).
 | [docs/design/](docs/design/README.md)    | The design of the game and the technical plan         |
 | [docs/interfaces.md](docs/interfaces.md) | The three interfaces every part of the game agrees on |
 | [docs/licences.md](docs/licences.md)     | Where every asset comes from                          |
+| [docs/testing.md](docs/testing.md)       | How the game is tested, and how to run each check     |
+| [docs/release.md](docs/release.md)       | How a release is made, and what 1.0 needs             |
 | [CLAUDE.md](CLAUDE.md)                   | The conventions for working in this repository        |
 
 ## For developers
@@ -53,6 +55,7 @@ pnpm raid       # a raid with no graphics, printed as text
 | `apps/server`       | The match server, built later          |
 | `tools/assets`      | The asset pipeline                     |
 | `tools/balance`     | The headless raid runner and the bots  |
+| `tools/quality`     | The soak and the release checks        |
 
 Add `?webgl` to the address to force the WebGL 2 fallback, and `?seed=7` to choose
 the raid's seed.
