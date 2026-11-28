@@ -576,6 +576,7 @@ and how loud the player wants it (`setLevels`).
 | `lines.ts`       | Every line the game speaks, and who speaks it                                 |
 | `speech.ts`      | Who says what, and when. Start here to give a Paragon its lines               |
 | `voice.ts`       | Speaks the lines one at a time, and hands the game their words to show        |
+| `builder.ts`     | Builds sounds on a thread of their own (`builder.worker.ts`), off the page    |
 
 What to know before changing anything:
 
@@ -599,6 +600,13 @@ What to know before changing anything:
 - **The music follows play** (`moodOf` in `index.ts`): the menu, calm at home, tense
   while a scout is over an island the player cares about, the assault, and Starfall.
   A new mood starts the theme from the top within half a second.
+- **Each Paragon has a theme** (`PARAGON_THEMES` in `score.ts`), over the same chords as
+  the main one. While a Paragon fights on the island on screen (`heroOf` in `index.ts`),
+  the horns play its theme in the assault and in Starfall, from the next phrase. A
+  Paragon with no theme yet fights to the main one.
+- **No frame waits for a sound to be made.** Every sound and instrument note is built by
+  a worker, a thread of its own (`builder.ts`), one at a time after the first click.
+  Where a browser has no worker, or it fails, they are built on the page as before.
 - **The air follows play too** (`airOf` in `index.ts`). The wind is fullest high over a
   calm island and falls back under a battle. Birds sing only while the island is at
   peace. Both are effects, so the Sound effects setting turns them down.

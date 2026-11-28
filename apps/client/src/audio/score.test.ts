@@ -3,6 +3,7 @@ import { INSTRUMENTS, nearestBase, type SampledVoice } from './instruments.ts';
 import {
   barNotes,
   BARS_PER_SECTION,
+  hasTheme,
   isDark,
   MOODS,
   stepSeconds,
@@ -14,14 +15,25 @@ import {
 const BRIGHT_KEY = [0, 2, 4, 5, 7, 9, 11];
 const DARK_KEY = [0, 2, 3, 5, 7, 8, 10, 11];
 
-function section(mood: (typeof MOODS)[number], from = 0): ScoreNote[][] {
-  return Array.from({ length: BARS_PER_SECTION }, (_, bar) => barNotes(mood, from + bar, 1));
+function section(
+  mood: (typeof MOODS)[number],
+  from = 0,
+  hero: string | null = null,
+): ScoreNote[][] {
+  return Array.from({ length: BARS_PER_SECTION }, (_, bar) => barNotes(mood, from + bar, 1, hero));
 }
+
+/** Every Paragon with a theme, and none. */
+const HEROES = [null, 'orrinVale'] as const;
 
 describe('the score', () => {
   it.each(MOODS)('%s keeps every note inside its bar and its key', (mood) => {
     const key = isDark(mood) ? DARK_KEY : BRIGHT_KEY;
-    for (const bar of [...section(mood), ...section(mood, BARS_PER_SECTION)]) {
+    const bars = HEROES.flatMap((hero) => [
+      ...section(mood, 0, hero),
+      ...section(mood, BARS_PER_SECTION, hero),
+    ]);
+    for (const bar of bars) {
       expect(bar.length).toBeGreaterThan(0);
       for (const note of bar) {
         expect(Number.isInteger(note.at)).toBe(true);
@@ -71,7 +83,7 @@ describe('the score', () => {
 
   it('asks each instrument only for notes it can reach', () => {
     for (const mood of MOODS) {
-      for (const bar of section(mood)) {
+      for (const bar of HEROES.flatMap((hero) => section(mood, 0, hero))) {
         for (const note of bar) {
           if (note.voice === 'pad' || note.voice === 'flute') continue;
           const bases = INSTRUMENTS[note.voice satisfies SampledVoice].bases;
@@ -82,6 +94,23 @@ describe('the score', () => {
         }
       }
     }
+  });
+
+  it('gives Orrin Vale a theme of his own in a fight, and only there', () => {
+    expect(hasTheme('orrinVale')).toBe(true);
+    expect(hasTheme('constructor')).toBe(false);
+    const horns = (mood: (typeof MOODS)[number], hero: string | null): number[] =>
+      section(mood, 0, hero).flatMap((bar) =>
+        bar.filter((note) => note.voice === 'brass').map((note) => note.note),
+      );
+    expect(horns('assault', 'orrinVale')).not.toEqual(horns('assault', null));
+    expect(horns('starfall', 'orrinVale')).toEqual(horns('assault', 'orrinVale'));
+    // At home and while scouted the music is the same whoever is about.
+    for (const mood of ['menu', 'calm', 'tense'] as const) {
+      expect(section(mood, 0, 'orrinVale')).toEqual(section(mood, 0, null));
+    }
+    // A Paragon with no theme yet fights to the main one.
+    expect(section('assault', 0, 'somebodyNew')).toEqual(section('assault', 0, null));
   });
 
   it('quickens as the fight grows', () => {
