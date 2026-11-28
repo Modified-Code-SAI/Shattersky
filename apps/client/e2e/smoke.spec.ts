@@ -137,12 +137,22 @@ async function ready(page: Page): Promise<void> {
   await expect(page.getByTestId('selfcheck')).toHaveText('passed');
 }
 
-test('loads everything it asks for, with no errors', async ({ page }) => {
+test('loads everything it asks for, with no errors', async ({ page }, testInfo) => {
   const seen = watch(page);
   await page.goto('./?seed=1');
   await ready(page);
   await settled(page, seen);
   expect(seen.problems).toEqual([]);
+
+  // Written into the run's log, so a slow run can be traced to a browser that
+  // drew in software when it was meant to use the graphics card.
+  const backend = (await page.getByTestId('backend').textContent()) ?? 'unknown';
+  const card = await page.evaluate<string>(
+    "(() => { const gl = document.createElement('canvas').getContext('webgl2'); " +
+      "const names = gl && gl.getExtension('WEBGL_debug_renderer_info'); " +
+      "return gl && names ? String(gl.getParameter(names.UNMASKED_RENDERER_WEBGL)) : 'unknown'; })()",
+  );
+  console.log(`${testInfo.project.name} draws with ${backend} on ${card}`);
 });
 
 test('draws with the renderer this machine is meant to have', async ({ page }) => {

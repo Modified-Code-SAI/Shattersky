@@ -15,7 +15,7 @@ these checks serve are listed in "Testing and quality gates" in
 | Browser tests    | `pnpm test:e2e`                  | The built game loads, plays, and works from the folder GitHub Pages gives it   | Every pull request                   |
 | Published game   | (part of CI on `main`)           | The play link serves the build just merged, and it works there                 | After every merge to `main`          |
 | Engine check     | `pnpm engines`                   | Chrome, Firefox and Safari's engines play every raid exactly as Node does      | Nightly                              |
-| Every browser    | `E2E_BROWSERS=all pnpm test:e2e` | The game itself runs in all three browsers                                     | Nightly                              |
+| Other browsers   | `E2E_BROWSERS=all pnpm test:e2e` | The game itself runs in Firefox and in Safari's engine, on Linux and on macOS  | Nightly                              |
 | WebGPU           | `E2E_GPU=1 pnpm test:e2e`        | The WebGPU renderer runs on a real graphics card                               | Nightly, on a macOS build server     |
 | Performance      | `pnpm perf`                      | Draw calls, triangles and frame time against the design's budgets              | Nightly, and on the owner's PC       |
 | Visual review    | `pnpm visual`                    | The game still looks like the approved reference pictures                      | On the owner's PC, at each look gate |
@@ -118,10 +118,12 @@ in software so they work on a build server with no graphics card.
   folder, as it is on GitHub Pages.
 
 A browser on a machine with no graphics card has to be told to draw in software.
-Chrome gets its SwiftShader flags. Firefox gets a setting, and on Linux it also
-needs a pretend screen to open a window on (`xvfb-run`, with
-`E2E_FIREFOX_WINDOW=1`). The Playwright configuration and the nightly workflow take
-care of both.
+Chrome gets its SwiftShader flags. Firefox gets a setting, and is opened in a window
+(`E2E_FIREFOX_WINDOW=1`): out of sight it cannot draw 3D at all on Linux, and on
+macOS it leaves the graphics card unused. Linux build servers have no screen, so
+there the tests run under `xvfb-run`, which gives Firefox a pretend one. The
+Playwright configuration and the nightly workflow take care of all of this. The
+first smoke test writes what each browser draws with into the run's log.
 
 To run the same tests against a published copy, give its address, ending in a
 slash:
@@ -205,3 +207,9 @@ pictures from `tools/quality/reports/visual/` to the owner with the result.
 changes `tools/quality` or the workflow itself. Other pull requests do not wait for
 it. When a scheduled run fails it opens an issue called "Nightly checks failed", or
 adds to the one already open. Start it by hand from the Actions tab at any time.
+
+The game is played in Firefox and in Safari's engine with one browser to a machine
+(`pnpm test:e2e --project firefox`). Drawing the real game with no graphics card
+takes about a second a frame, and three browsers on one machine ran out of time.
+Chrome is not played again at night: every pull request plays it on Linux, and the
+WebGPU job plays it on macOS.

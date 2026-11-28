@@ -28,10 +28,15 @@ const realGpu = process.env.E2E_GPU === '1';
 
 /**
  * Set E2E_FIREFOX_WINDOW=1 to open Firefox in a window instead of out of
- * sight. On Linux with no graphics card that is the only way Firefox will
- * draw 3D: out of sight it finds no way to draw at all ("Exhausted GL driver
+ * sight. The nightly check does.
+ *
+ * On Linux with no graphics card that is the only way Firefox will draw 3D:
+ * out of sight it finds no way to draw at all ("Exhausted GL driver
  * options"). Run the tests under `xvfb-run`, which gives it a pretend screen.
- * The nightly check does this on Linux.
+ *
+ * On a macOS build server Firefox out of sight draws without the graphics
+ * card, so slowly that the game takes over half a minute to start and every
+ * test runs out of time.
  */
 const firefoxInWindow = process.env.E2E_FIREFOX_WINDOW === '1';
 
@@ -43,7 +48,9 @@ export default defineConfig({
   expect: { timeout: 30_000 },
   forbidOnly: onBuildServer,
   retries: onBuildServer ? 1 : 0,
-  reporter: onBuildServer ? [['github'], ['html', { open: 'never' }]] : 'list',
+  // The list names each test and how long it took, which is what shows a
+  // browser that has become too slow.
+  reporter: onBuildServer ? [['github'], ['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: publishedUrl ?? 'http://localhost:4173',
     trace: 'off',
