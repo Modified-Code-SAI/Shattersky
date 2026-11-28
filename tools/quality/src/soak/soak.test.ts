@@ -119,26 +119,34 @@ describe('the determinism soak', () => {
     expect(cones.whaleBreath).toBeGreaterThan(3);
   });
 
-  it('reaches the defenses whose weapon is a cone in the garrison match', PLAYS_RAIDS, () => {
-    // Counted over twelve raids of that match alone, like the test above, and
-    // by what a cone looks like: a raider that raises its Starheart far enough
-    // can train a Skywhale here, and its breath is the same kind of event.
+  it('reaches the defenses that strike a cone or a ring in the garrison match', PLAYS_RAIDS, () => {
+    // Counted over twelve raids of that match alone, like the test above. Cones
+    // are counted by what they look like: a raider that raises its Starheart
+    // far enough can train a Skywhale here, and its breath is the same kind of
+    // event. A shockwave has one source in the game, so its event is enough.
     const cones: Record<string, number> = {};
+    let waves = 0;
     for (const seed of seedsThatPlay('garrison', 12)) {
       const report = runSoak({ firstSeed: seed, raids: 1 });
       expect(report.failures).toEqual([]);
       for (const [visual, count] of Object.entries(report.cones)) {
         cones[visual] = (cones[visual] ?? 0) + count;
       }
+      waves += report.events.pulseStruck ?? 0;
     }
 
     // The two Gale Horns, whose wind is fixed to the way they face, and the
     // Shard Scatterer, whose burst turns to its target. Measured: the horns
-    // blow 47 times and the scatterer bursts 102 times. The weakest twelve in
-    // a row among the first 36 raids of the match: 47 and 72. A stronghold
+    // blow 53 times and the scatterer bursts 88 times. The weakest twelve in
+    // a row among the first 36 raids of the match: 53 and 72. A stronghold
     // without them has neither in any of the 36.
     expect(cones.galeWind).toBeGreaterThan(3);
     expect(cones.shardBurst).toBeGreaterThan(3);
+
+    // The Repulsor Pylon, whose shockwave goes out all round it. Measured: 42
+    // waves, and 32 in the weakest twelve. Nothing else in the game gives the
+    // event, so a stronghold without the pylon has none.
+    expect(waves).toBeGreaterThan(3);
   });
 
   it('trains squads and starts raids in the matches on the clock', PLAYS_RAIDS, () => {

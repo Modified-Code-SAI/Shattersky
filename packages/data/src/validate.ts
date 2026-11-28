@@ -338,10 +338,16 @@ function checkBody(
   }
 }
 
-/** A unit or a Paragon turns to what it attacks, so its cone cannot be fixed to its facing. */
+/**
+ * A unit or a Paragon turns to what it attacks. Its cone cannot be fixed to
+ * its facing, and it has no shockwave that goes off round it without a target.
+ */
 function checkTurns(path: string, attack: AttackDef, report: Report): void {
   if (attack.delivery.kind === 'cone' && attack.delivery.fixed !== undefined) {
     report(`${path}.delivery.fixed`, "is only for a structure's weapon");
+  }
+  if (attack.delivery.kind === 'pulse') {
+    report(`${path}.delivery`, "cannot be a pulse: only a structure's weapon has one");
   }
 }
 
@@ -369,6 +375,15 @@ function checkAttack(path: string, attack: AttackDef, report: Report): void {
     // A cone is its own area. A blast on top of it would have nowhere to land.
     if (attack.splashRadiusMilli !== undefined) {
       report(`${path}.splashRadiusMilli`, 'must be absent for an attack that is a cone');
+    }
+  }
+  if (attack.delivery.kind === 'pulse') {
+    // A pulse is its own area, and it starts at the structure's side.
+    if (attack.splashRadiusMilli !== undefined) {
+      report(`${path}.splashRadiusMilli`, 'must be absent for an attack that is a pulse');
+    }
+    if (attack.minRangeMilli !== undefined) {
+      report(`${path}.minRangeMilli`, 'must be absent for an attack that is a pulse');
     }
   }
   attack.bonusAgainst?.forEach((bonus, i) => {

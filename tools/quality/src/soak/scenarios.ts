@@ -183,7 +183,7 @@ function withMatchStart(seat: PlayerSetup): PlayerSetup {
 }
 
 // ---------------------------------------------------------------------------
-// The defenses whose weapon is a cone
+// The defenses whose weapon strikes an area of its own: a cone or a pulse
 // ---------------------------------------------------------------------------
 
 function coneDefense(fixed: boolean): StructureDef {
@@ -198,32 +198,54 @@ function coneDefense(fixed: boolean): StructureDef {
   return def;
 }
 
+function pulseDefense(): StructureDef {
+  const def = GAME_DATA.structures.find((structure) => structure.weapon?.delivery.kind === 'pulse');
+  if (def === undefined) {
+    throw new Error('The game data has no defense with a pulse. Update the soak scenarios.');
+  }
+  return def;
+}
+
+/** The lowest tier that may have this many of a structure. */
+function tierFor(def: StructureDef, count: number): number {
+  const tier = 1 + def.maxCount.findIndex((most) => most >= count);
+  if (tier === 0) {
+    throw new Error(`No tier may have ${count} of ${def.id}. Update the soak scenarios.`);
+  }
+  return tier;
+}
+
 /** The Gale Horn: its wind goes the way it was built to face, whoever comes. */
 const HORN = coneDefense(true);
 /** The Shard Scatterer: its burst turns to the raider it shoots at. */
 const SCATTERER = coneDefense(false);
-/** The lowest tier that may have two horns and a scatterer. */
-const CONE_TIER = Math.max(SCATTERER.unlockTier, 1 + HORN.maxCount.findIndex((most) => most >= 2));
+/** The Repulsor Pylon: its shockwave goes out all round it. */
+const PYLON = pulseDefense();
+/** The lowest tier that may have two horns, a scatterer and a pylon. */
+const AREA_TIER = Math.max(tierFor(HORN, 2), tierFor(SCATTERER, 1), tierFor(PYLON, 1));
 
 /**
- * Three more free spots in the Proving ground's stronghold, each two tiles
+ * Four more free spots in the Proving ground's stronghold, each two tiles
  * square. A horn blows only on what comes in front of it, so each of the two
  * faces a defense that raiders come to break: one looks west over the Bolt
  * Turret, the other east over the Watchspire. The scatterer stands between
- * the Starheart and the wall south of it.
+ * the Starheart and the wall south of it. The pylon stands west of the
+ * Starheart, where its wave reaches whoever comes to break the Starheart, the
+ * Research Spire or the Bolt Turret on foot.
  */
 const HORNS: readonly StructureSetup[] = [
   { ...at(HORN, { tx: 19, ty: 25 }), facing: 2 },
   { ...at(HORN, { tx: 23, ty: 17 }), facing: 0 },
 ];
 const SCATTERER_TILE = { tx: 23, ty: 25 };
+const PYLON_TILE = { tx: 17, ty: 21 };
 
-/** A stronghold with two Gale Horns and a Shard Scatterer added to it. */
-function withConeDefenses(seat: PlayerSetup): PlayerSetup {
+/** A stronghold with two Gale Horns, a Shard Scatterer and a Repulsor Pylon added to it. */
+function withAreaDefenses(seat: PlayerSetup): PlayerSetup {
   return {
     ...seat,
-    tier: Math.max(seat.tier, CONE_TIER),
-    layout: [...seat.layout, ...HORNS, at(SCATTERER, SCATTERER_TILE)],
+    tier: Math.max(seat.tier, AREA_TIER),
+    layout: [...seat.layout, ...HORNS, at(SCATTERER, SCATTERER_TILE), at(PYLON, PYLON_TILE)],
   };
 }
 
@@ -532,9 +554,10 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     // The showcase raid on a stronghold with a Garrison Hall, whose squads
-    // come out to meet the raiders, and with the defenses whose weapon is a
-    // cone: two Gale Horns, which blow raiders back from the defenses they
-    // face, and a Shard Scatterer. Played with the game's own numbers.
+    // come out to meet the raiders, and with the defenses whose weapon strikes
+    // an area of its own: two Gale Horns, which blow raiders back from the
+    // defenses they face, a Shard Scatterer, and a Repulsor Pylon, whose wave
+    // throws raiders on foot outward. Played with the game's own numbers.
     name: 'garrison',
     ticks: 900,
     setup: (seed, dice) => {
@@ -544,7 +567,7 @@ export const SCENARIOS: readonly Scenario[] = [
       if (raider === undefined || defender === undefined) {
         throw new Error('The showcase setup has changed shape. Update the soak scenarios.');
       }
-      const stronghold = withConeDefenses(withHallAndSpire(defender, dice, HALL_ROOM));
+      const stronghold = withAreaDefenses(withHallAndSpire(defender, dice, HALL_ROOM));
       return { ...showcase, players: [raider, stronghold] };
     },
   },
