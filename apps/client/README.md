@@ -17,6 +17,7 @@ and turns the player's hands into commands.
 | `src/game/tools/`         | The raid controls and the build controls                                |
 | `src/game/overlay.ts`     | The marks the controls draw on the world: rings, arrows, ghosts         |
 | `src/game/scenarios.ts`   | The matches a player can start alone: Proving ground, builder, skirmish |
+| `src/game/news.ts`        | How the log names the other Wardens and tells of their raids            |
 | `src/game/work-labels.ts` | The labels over buildings at work, and over traps that have gone off    |
 | `src/game/blueprint.ts`   | Saved stronghold layouts                                                |
 | `src/game/settings.ts`    | The player's settings, kept in the browser                              |
@@ -61,6 +62,23 @@ to `session.check`: a card is dim because `placeStructure` would be refused, Asc
 dim because `upgradeStructure` would be, and the sentence under it is that refusal in
 words (`REJECTIONS` in `src/game/tools/tool.ts`). Nothing in the client keeps count of
 Skystone, Wisps or build times by itself.
+
+### The free-for-all
+
+"Play a free-for-all" is the same match among four Wardens, each for themselves
+(`freeForAllScenario` in `src/game/scenarios.ts`, which can also seat three). It has the
+scenario kind `skirmish`, so everything a match has works in it as it is.
+
+- The rivals have the skirmish rival's stronghold, the second and third as its mirror
+  image. Until the bots can play a whole match they follow a written plan: three rounds,
+  in each of which a rival trains a few squads and raids a stronghold no other rival
+  picked that round (`rivalTarget`), the player's among them. A move the simulation
+  refuses is simply not made.
+- The log names the Wardens by seat when there are more than two, and tells of a raid
+  between two others when it sets out and when it ends (`src/game/news.ts`). What happens
+  blow by blow on a third island is left out.
+- The sky chart's cards are small when it has more than one, so that three of them leave
+  the stronghold panel room for the army.
 
 ### The blueprint in a match
 
