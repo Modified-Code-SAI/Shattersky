@@ -55,6 +55,11 @@ jobs:
       - name: Determinism soak
         run: pnpm soak --raids 100
 
+      # A hundred matches on the match server, with players who drop out, come
+      # back and send nonsense. Everyone must stay in step with the server.
+      - name: Live match soak
+        run: pnpm soak:live --matches 100
+
       - name: Build the client
         run: pnpm build
 
@@ -82,6 +87,44 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: apps/client/dist
+
+  # The match server as a container. Google Cloud Run builds the Dockerfile at
+  # the top of the repository after every merge to main, and nothing else builds
+  # it before then. So it is built here first, on every pull request, started,
+  # and asked how it is.
+  server:
+    name: Match server container
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the container
+        run: docker build --tag shattersky-match .
+
+      - name: Start it
+        run: docker run --detach --name match --publish 8080:8080 shattersky-match
+
+      # The server answers a plain request with one line that names it. It gets
+      # half a minute to start.
+      - name: Ask it how it is
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://localhost:8080/ > answer.json; then
+              cat answer.json
+              echo
+              if grep --quiet '"name":"shattersky-match"' answer.json; then exit 0; fi
+              echo "::error::What answered on port 8080 is not the match server."
+              exit 1
+            fi
+            sleep 1
+          done
+          echo "::error::The match server's container did not answer within 30 seconds."
+          exit 1
+
+      - name: What the server wrote
+        if: always()
+        run: docker logs match
 
   publish:
     name: Publish to GitHub Pages

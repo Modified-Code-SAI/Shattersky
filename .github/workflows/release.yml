@@ -73,6 +73,9 @@ jobs:
       - name: Determinism soak
         run: pnpm soak --raids 500
 
+      - name: Live match soak
+        run: pnpm soak:live --matches 500
+
       - name: Build the client
         run: pnpm build
 

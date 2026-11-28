@@ -12,6 +12,8 @@ these checks serve are listed in "Testing and quality gates" in
 | Live match tests | (part of `pnpm test`)            | Several players in one match on the match server stay in step, on real sockets                        | Every pull request                   |
 | Headless raid    | `pnpm raid`                      | A raid runs from start to end with no graphics                                                        | Every pull request                   |
 | Determinism soak | `pnpm soak`                      | Random and hostile commands cannot break or desync the simulation                                     | Every pull request, longer nightly   |
+| Live match soak  | `pnpm soak:live`                 | Players who drop out, come back and send nonsense all stay in step with the match server              | Every pull request                   |
+| Server container | (part of CI)                     | The container Cloud Run builds from the `Dockerfile` builds, starts and answers                       | Every pull request                   |
 | Release checks   | `pnpm release:check`             | Every asset is in the licence log, no secrets in the files or the build, the build is inside its size | Every pull request                   |
 | Browser tests    | `pnpm test:e2e`                  | The built game loads, plays, and works from the folder GitHub Pages gives it                          | Every pull request                   |
 | Published game   | (part of CI on `main`)           | The play link serves the build just merged, and it works there                                        | After every merge to `main`          |
@@ -247,6 +249,66 @@ simulation or in the data: fix the cause. Do not change the soak to make it pass
 
 The digest is not pinned anywhere, so changing the rules does not mean updating a
 number. Only `DEMO_REFERENCE.checksum` is pinned.
+
+## The soak of a live match
+
+`pnpm soak:live` plays whole matches on the match server, with no sockets and no
+clock. It uses the server's own `MatchHost`, and a `ScriptedPlayer` for every seat,
+which keeps its own copy of the match the way a browser does. The determinism soak
+proves that one simulation is the same on every machine. This one proves that the
+server's and every player's stay the same while a match is played over a network that
+misbehaves.
+
+The modes take turns: a duel, a team match, a free-for-all with two to four Wardens.
+In every match the players send made-up commands, some of them damaged, from the same
+generator the determinism soak uses. Now and then one loses the connection and takes
+the seat back a while later, one sends a wrong checksum, time stands still or jumps,
+and sometimes everyone is away at once. The soak fails a match when:
+
+- anything stops with an error, on the server or in a player;
+- a connected player is not on the server's tick, or is there with another state;
+- a player who sent no wrong checksum is told it fell out of step;
+- a player who did is not found out within five seconds;
+- the server gives the match up.
+
+It also counts what the matches held: commands put into a tick, structures built,
+squads trained, raids, seats taken back, and wrong checksums found out. The test in
+`tools/quality/src/soak/live.test.ts` plays twelve matches and fails if those counts
+fall away, for the same reason the determinism soak names its events: a check that
+nothing went wrong is worth little in a match where nothing happened.
+
+A live match starts every Warden with a bare stronghold and no army, so the commands
+lean to building, training and raiding (`LIVE_LEAN` in `live.ts`). With the usual
+weights most of them land squads that nobody has.
+
+Everything comes from the soak's own dice, the match code and the seat tokens too, so
+a seed plays the same match again:
+
+```
+pnpm soak:live                          100 matches from seed 1
+pnpm soak:live --matches 1000           a long run
+pnpm soak:live --seed 42 --matches 1    play one match again, to look into a failure
+```
+
+When you change what the server and a browser say to each other, run it. When you add
+a message, give `ScriptedPlayer` a way to send or take it, and the soak a moment that
+uses it.
+
+## The match server's container
+
+Google Cloud Run builds the `Dockerfile` at the top of the repository after every merge
+to `main`, and nothing else builds it before then. So the build server builds it on
+every pull request, in the job "Match server container", starts it, and asks it how it
+is. A change that breaks the container fails its own pull request, and not the live
+server after the merge.
+
+To try what the container runs without Docker, build the one file it holds and start
+it. `http://localhost:8080/` then answers with a line that names the server:
+
+```
+pnpm --filter @shattersky/server bundle
+node apps/server/dist/server.mjs
+```
 
 ## Browser tests
 

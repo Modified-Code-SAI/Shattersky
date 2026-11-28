@@ -25,6 +25,7 @@
     "balance": "pnpm --filter @shattersky/balance balance",
     "soak": "pnpm --filter @shattersky/quality soak",
     "soak:compare": "pnpm --filter @shattersky/quality soak:compare",
+    "soak:live": "pnpm --filter @shattersky/quality soak:live",
     "engines": "pnpm --filter @shattersky/quality engines",
     "perf": "pnpm --filter @shattersky/quality perf",
     "visual": "pnpm --filter @shattersky/quality visual",

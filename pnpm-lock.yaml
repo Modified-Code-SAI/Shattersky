@@ -133,6 +133,9 @@ importers:
       '@shattersky/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@shattersky/server':
+        specifier: workspace:*
+        version: link:../../apps/server
       '@shattersky/sim':
         specifier: workspace:*
         version: link:../../packages/sim
