@@ -296,10 +296,18 @@ Three things to know when reading it:
 - **`storage`** is what the stronghold can hold. A store in ruins or still being
   built holds nothing. What a Warden already has is never taken away when storage
   shrinks, but nothing more comes in until there is room.
-- **A thrown unit** has the state `airborne` and a `height` above zero until it
-  lands. One that comes down past the rim has the state `falling`: it keeps moving
-  outward, its `height` goes below zero, and after one second it leaves the list
-  with a `unitDied` event whose cause is `fell`. Nothing can aim at it meanwhile.
+- **A unit's `height`** is how far its underside is above the ground. It is zero
+  for a unit on its feet. A unit that flies has the height its data entry gives
+  (`flyHeightMilli`) from the moment it lands, comes out of a Garrison Hall or a
+  siege unit, or stands at home, so draw every unit at its `height` and add
+  nothing.
+- **A thrown unit** has the state `airborne` and a `height` above the one it rests
+  at until it lands. One that comes down past the rim has the state `falling`: it
+  keeps moving outward, its `height` goes below zero, and after one second it
+  leaves the list with a `unitDied` event whose cause is `fell`. Nothing can aim at
+  it meanwhile. A unit that flies is thrown the same way, from the height it flies
+  at, and is back at that height when it lands, also beyond the rim: it never
+  falls.
 - **A Paragon** is a unit of the kind `paragon`, and `players[seat].paragon.unit`
   is its id. It stands on its own island from the first tick. While it falls to a
   raid as a comet it is in `landings` and in no island: `unit` is `null`, and so is
@@ -334,7 +342,7 @@ shows it, and the balance tools tune it. The content itself is in
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `rules`                       | The numbers of a match: phase lengths, island size, raid timings, Sigils, loot, shields, Renown, physics      |
 | `ascension`                   | What each of the five tiers grants (army capacity, structure limit, Wisps), and what reaching it costs        |
-| `units`                       | Squad size, capacity, speed, size, mass, what it seeks, its attack, its traits, and numbers per level         |
+| `units`                       | Squad size, capacity, speed, size, mass, layer and flying height, what it seeks, its attack, traits, levels   |
 | `structures`                  | Category, footprint, height, limits per tier, its weapon or what it produces or stores, and numbers per level |
 | `paragons`                    | A hero: movement, attack, three powers, numbers per level                                                     |
 | `invocations`, `wardenPowers` | A power: how it is aimed, cooldown, cost, range, size, duration, and the numbers its rule reads               |
@@ -357,8 +365,8 @@ a fraction, a duration that does not fall on a tick, a repeated id, a defense wi
 no damage, a missing Starheart. A test runs it on the shipped content, and the
 simulation refuses to start on data that fails it.
 
-**What is in it today**: Kindling, Glintshot, Cragback, Tuskram, Vaulter,
-Phasewalker, the Siege Tortoise, the Starheart, walls, a
+**What is in it today**: Kindling, Glintshot, Cragback, Tuskram, the Thunder
+Manta, Vaulter, Phasewalker, the Siege Tortoise, the Starheart, walls, a
 gate, the Bolt Turret, the Watchspire, the Quarry, the Aether Well, the Stone Vault,
 the Aether Cistern, the Shard Reliquary, the War Hall, the Muster Field, the Sky
 Dock, the Paragon Sanctum, the Wisp Lodge, the Invocation Forge, the Garrison
@@ -368,8 +376,8 @@ from the design. The hit points and damage of units and structures are set by th
 balance runs: see [balance.md](balance.md). Every other number is still a
 placeholder for the balance thread, and so is every number of the Forge, the
 Garrison Hall, the Research Spire, the Muster Field, the Sky Dock, the Paragon
-Sanctum, the Wisp Lodge, the two traps, the Tuskram, the Vaulter, the
-Phasewalker and the Siege Tortoise.
+Sanctum, the Wisp Lodge, the two traps, the Tuskram, the Thunder Manta, the
+Vaulter, the Phasewalker and the Siege Tortoise.
 
 **A unit's special rule is a trait.** `knockbackResist` and `immuneToLaunch` are
 about being thrown. Four are about walls: `chargesBlows` (each tile run since the
@@ -389,13 +397,20 @@ Skywhale or a Colossus. Only a unit that is alone in its squad may carry one,
 and never a Paragon. `rules.raid.siegeSlots` is how many siege units a Warden
 may have.
 
+**A unit that flies** has `layer: 'air'` and a `flyHeightMilli`: how high above
+the ground its underside stays. Units and Paragons both have the field. The data
+check wants it on everything in the air and refuses it on anything on the ground.
+The Thunder Manta flies at 3 tiles, which is above every wall and gate and above
+the top of a Vaulter's leap. An attack's `hits` (`ground`, `air` or `both`) says
+what it can aim at, and also what its blast can harm: see "Shots" below.
+
 **A gate** is the structure type `gate`: a wall piece with `passableByOwner: true`.
 Its owner's units and a partner's walk through it, and to raiders it is a wall.
 
 **Sizes follow the art.** A tile is about one doorway tall. Heights and body radii
 in tiles: Kindling 0.52 and 0.25, Glintshot 0.85 and 0.25, Cragback 1.18 and 0.40,
-Orrin Vale 1.35 and 0.50. Nobody sees over a wall, so the Glintshot's shot is an
-arc. Every structure's `heightMilli` is measured from its model: Starheart 4.8,
+Orrin Vale 1.35 and 0.50, Thunder Manta 0.84 and 0.60 (it is 1.6 across). Nobody
+sees over a wall, so the Glintshot's shot is an arc. Every structure's `heightMilli` is measured from its model: Starheart 4.8,
 Watchspire 6.9, Shard Reliquary 4.2, Quarry 3.5 (the tip of its derrick), Aether
 Well 3.5, War Hall 3.5, Aether Cistern 3.45, Stone Vault 3.35, Bolt Turret 2.9,
 gate 2.05, and wall 1.55 (the top of its battlements; its posts reach 2.0). The
@@ -618,14 +633,31 @@ research and the garrison.
 - **Defenses.** A defense aims at the nearest raider its weapon can reach, by layer
   and by range from edge to edge, and stays on it until it falls or gets away.
 - **Shots.** A straight shot follows its target and always arrives. An arcing shot
-  flies a true arc to a spot on the ground and can miss a unit that moved. An
-  instant one lands at once. A shot with a splash radius hurts everything of the
-  other side around the impact.
+  flies a true arc to a spot on the ground and can miss a unit that moved. At a
+  unit that flies it comes down where that unit is in the air, so its `to.z` is
+  that height. An instant one lands at once. A shot with a splash radius hurts
+  everything of the other side around the impact that its weapon `hits`. A blast
+  from a weapon for the ground leaves flyers alone, however near they are. One
+  from a weapon for the air leaves the units on the ground alone, and the
+  structures too. Distance is measured along the ground, so a flyer above the
+  spot is as near as a unit standing on it. A sweeping melee blow follows the
+  same rule.
 - **Knockback.** A blow with `knockback` throws a unit at that push divided by its
   mass, in thousandths of a tile a second, less whatever its `knockbackResist`
   trait takes off. It flies an arc, can do nothing until it lands, and is stopped
   dead by a structure taller than it is flying. Past the rim it falls out of the
-  raid. Nobody walks or is jostled off the edge: only a throw does that.
+  raid. Nobody walks or is jostled off the edge: only a throw does that. A unit
+  that flies rises from the height it flies at and catches itself there again. It
+  needs no ground under it, so one thrown past the rim flies back and fights on.
+- **Units that fly.** A flyer goes straight for its target over walls, buildings
+  and other units on the ground, and makes room only for other flyers. Only a
+  weapon that hits the air can aim at it: today that is the Watchspire and the
+  Glintshot. The Snapmine and the Launch Plate are for the ground and do not
+  spring under it, and no falling tower crushes it. Of the powers, Boulder Hurl and Ground Slam reach the ground only, and Starstrike,
+  Thunderclap and Mending Light reach the ground and the air alike. The Thunder
+  Manta is the first flyer: slow, alone in its squad, and it goes for defenses.
+  It hovers all but over its target and drops eggs that burst on everything on
+  the ground within 1.2 tiles, walls included. It cannot fight another flyer.
 - **Units with their own way with walls.** A Tuskram's blow grows with its
   run-up: each tile it has run since its last blow adds a quarter, up to three
   times the blow after eight tiles. A blow spends the run, and so does a stun or
@@ -788,8 +820,8 @@ research and the garrison.
   bonus. During Starfall every gain of Renown is doubled, there are no shields,
   and rebuilding and the skyship's recharge take half as long.
 
-It does not yet have: flying units' own height, a structure's modes,
-the other four traps, or team raids beyond joining one. The simulation thread
+It does not yet have: a structure's modes, the other four traps, or team raids
+beyond joining one. The simulation thread
 builds them behind the same three interfaces.
 
 ## Running a raid without the game
@@ -951,9 +983,25 @@ These were left for the thread that owns them to settle. Each is marked in the c
   three resources together.
 - **The campaign has no economy yet.** It is treated like the Proving ground until
   the campaign is designed.
-- **How high a flying unit flies.** The game data has no flying units yet and no
-  field for their height. A flying unit moves and is aimed at correctly, but its
-  `height` stays at zero. The field arrives with the first flying unit.
+- **How high a flying unit flies.** The design gives no height. Each flyer has
+  its own `flyHeightMilli`, and the Thunder Manta's 3 tiles is a placeholder that
+  the art and renderer threads may change for the look of it. It only has to
+  stay above the walls for the picture to make sense: no rule compares it with a
+  structure's height except a throw, which a building taller than the flyer's
+  height stops dead.
+- **A blast reaches the layers its weapon hits.** The design says what each
+  weapon can aim at and no more. So a Thunder Manta's eggs and Orrin Vale's rock
+  and shockwave do nothing to a flyer above them, and a burst made for the air
+  does nothing on the ground. Starstrike comes from
+  the sky and harms both. Thunderclap stuns both, and Mending Light heals both.
+- **A flyer cannot be thrown off the island.** It is thrown like anything else,
+  and where it comes back down to its height it flies on. The design's "thrown
+  off the island's edge" is read as a fate of the units on foot. The Launch Plate
+  does not spring under a flyer in any case.
+- **The Thunder Manta's eggs are a shot, not a blow.** They leave its body,
+  fall for about half a second and burst on the ground, with the shot visual
+  `blastEgg`. Its weapon has a range of half a tile, so it has to be all
+  but over what it bombs. Its numbers are placeholders for the balance thread.
 - **Where a Paragon lives.** A Paragon's home is the doorstep of its Warden's
   Paragon Sanctum: half a tile out from the middle of the side the Sanctum faces,
   facing the same way. That is where it starts, comes home to and revives, also

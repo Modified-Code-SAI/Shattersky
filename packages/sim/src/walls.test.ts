@@ -12,7 +12,7 @@ import {
   type Simulation,
 } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
-import { blowDamage, bodyOf, moverOf, newUnit } from './bodies.ts';
+import { blowDamage, bodyOf, moverOf, newUnit, restHeightOf } from './bodies.ts';
 import { knockBack } from './combat.ts';
 import type { Ctx } from './context.ts';
 import {
@@ -114,6 +114,7 @@ function guardIn(sim: Simulation, x: number, y: number): SimUnit {
     squad: 0,
     x: tiles(x),
     y: tiles(y),
+    height: restHeightOf(VAULTER),
     facing: 0,
     hp: VAULTER.levels[0]!.hp,
   });

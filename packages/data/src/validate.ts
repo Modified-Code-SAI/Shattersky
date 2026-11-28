@@ -8,6 +8,7 @@ import {
   type AbilityDef,
   type AttackDef,
   type GameData,
+  type MovementLayer,
   type ResourceAmounts,
   type TrapDef,
   type UnitTrait,
@@ -292,13 +293,27 @@ function checkAmounts(path: string, amounts: ResourceAmounts, report: Report): v
 
 function checkBody(
   path: string,
-  body: { speedMilliPerSec: number; radiusMilli: number; heightMilli: number; mass: number },
+  body: {
+    layer: MovementLayer;
+    speedMilliPerSec: number;
+    radiusMilli: number;
+    heightMilli: number;
+    flyHeightMilli?: number;
+    mass: number;
+  },
   report: Report,
 ): void {
   if (body.speedMilliPerSec < 1) report(`${path}.speedMilliPerSec`, 'must be at least 1');
   if (body.radiusMilli < 1) report(`${path}.radiusMilli`, 'must be at least 1');
   if (body.heightMilli < 1) report(`${path}.heightMilli`, 'must be at least 1');
   if (body.mass < 1) report(`${path}.mass`, 'must be at least 1');
+  // What flies has a height to fly at, and nothing else has.
+  if (body.layer === 'air' && !(body.flyHeightMilli !== undefined && body.flyHeightMilli >= 1)) {
+    report(`${path}.flyHeightMilli`, 'must be at least 1 for a unit that flies');
+  }
+  if (body.layer !== 'air' && body.flyHeightMilli !== undefined) {
+    report(`${path}.flyHeightMilli`, 'is only for a unit whose layer is air');
+  }
 }
 
 function checkAttack(path: string, attack: AttackDef, report: Report): void {

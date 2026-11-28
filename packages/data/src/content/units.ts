@@ -2,13 +2,13 @@ import type { UnitDef } from '../format.ts';
 
 /**
  * The units in the game so far: the three of the reference corner, the three
- * that deal with walls in a way of their own, and the Siege Tortoise. Roles,
- * squad sizes and capacity come from the Game design tab. Hit points and
- * damage are set by the balance runs: see docs/balance.md. Attack timings are
- * tied to the animation clips. Costs and training times wait for the economy
- * and are still first guesses. So is every number of the Tuskram, the
- * Vaulter, the Phasewalker and the Siege Tortoise, which no balance run has
- * played yet.
+ * that deal with walls in a way of their own, the Thunder Manta, which flies
+ * over them, and the Siege Tortoise. Roles, squad sizes and capacity come
+ * from the Game design tab. Hit points and damage are set by the balance
+ * runs: see docs/balance.md. Attack timings are tied to the animation clips.
+ * Costs and training times wait for the economy and are still first guesses.
+ * So is every number of the Tuskram, the Vaulter, the Phasewalker, the
+ * Thunder Manta and the Siege Tortoise, which no balance run has played yet.
  *
  * Sizes follow the art: a tile is about one doorway tall, and a Kindling
  * stands 0.52 of a tile high, a Glintshot 0.85 and a Cragback 1.18. Nobody
@@ -117,6 +117,39 @@ export const UNITS: readonly UnitDef[] = [
     traits: [{ kind: 'chargesBlows', perTilePermille: 250, maxPermille: 2000 }],
     trainMs: 6000,
     levels: [{ hp: 320, damage: 60, cost: { aether: 60 } }],
+  },
+  {
+    // The first unit that flies. Walls, traps on the ground and everything
+    // that hits only the ground are nothing to it, and it drops its eggs on
+    // the defenses from straight above. It is slow, and what does shoot at
+    // the air has all the time it needs.
+    id: 'thunderManta',
+    name: 'Thunder Manta',
+    role: 'Air bomber',
+    unlockTier: 3,
+    squadSize: 1,
+    capacity: 5,
+    slot: 'army',
+    layer: 'air',
+    seeks: 'defenses',
+    speedMilliPerSec: 1600,
+    radiusMilli: 600,
+    // Measured from its model, which is 1.6 tiles across.
+    heightMilli: 840,
+    flyHeightMilli: 3000,
+    mass: 200,
+    attack: {
+      hits: 'ground',
+      // It has to be all but over its target.
+      rangeMilli: 500,
+      cooldownMs: 2500,
+      windupMs: 600,
+      delivery: { kind: 'projectile', speedMilliPerSec: 5000, arc: false, visual: 'blastEgg' },
+      splashRadiusMilli: 1200,
+    },
+    traits: [],
+    trainMs: 12_000,
+    levels: [{ hp: 420, damage: 110, cost: { aether: 200 } }],
   },
   {
     id: 'vaulter',

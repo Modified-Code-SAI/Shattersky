@@ -245,6 +245,11 @@ export interface UnitDef {
   readonly radiusMilli: number;
   /** How tall the unit is, for shots and for the renderer. */
   readonly heightMilli: number;
+  /**
+   * How high above the ground the underside of a flying unit stays. Required
+   * for a unit whose `layer` is `air`, and absent for one on the ground.
+   */
+  readonly flyHeightMilli?: number;
   /** Mass decides how far knockback throws it. */
   readonly mass: number;
   /** Absent for units that do not attack. */
@@ -534,6 +539,8 @@ export interface ParagonDef {
   readonly speedMilliPerSec: number;
   readonly radiusMilli: number;
   readonly heightMilli: number;
+  /** As for a unit: required for a Paragon that flies, absent for one that walks. */
+  readonly flyHeightMilli?: number;
   readonly mass: number;
   readonly attack: AttackDef;
   readonly traits: readonly UnitTrait[];

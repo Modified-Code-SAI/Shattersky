@@ -277,7 +277,7 @@ describe('when raiders come', () => {
     // Its squads fly, so nothing but the hall's own care keeps them over land.
     const data = dataWith({
       structures: { garrisonHall: { levels: [{ ...HALL.levels[0]!, garrisonCapacity: 75 }] } },
-      units: { kindling: { layer: 'air' } },
+      units: { kindling: { layer: 'air', flyHeightMilli: 3000 } },
     });
     const sim = createSim(
       duel(

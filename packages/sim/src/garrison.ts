@@ -18,7 +18,7 @@ import {
   type RejectReason,
 } from '@shattersky/protocol';
 import { countArmy } from './army.ts';
-import { newUnit } from './bodies.ts';
+import { newUnit, restHeightOf } from './bodies.ts';
 import { isWhole } from './checks.ts';
 import {
   activeRaidOn,
@@ -166,7 +166,14 @@ function sally(ctx: Ctx, host: SimPlayer, hall: SimStructure, def: StructureDef)
   if (island === undefined) return;
 
   // Who comes out, in the order the squads went in.
-  const leaving: { owner: number; type: string; level: number; hp: number; radius: Fixed }[] = [];
+  const leaving: {
+    owner: number;
+    type: string;
+    level: number;
+    hp: number;
+    radius: Fixed;
+    height: Fixed;
+  }[] = [];
   let widest = fx.ZERO;
   for (const stock of host.garrison) {
     const unit = index.unit(stock.unitType);
@@ -177,7 +184,14 @@ function sally(ctx: Ctx, host: SimPlayer, hall: SimStructure, def: StructureDef)
     const radius = fixedFromMilli(unit.radiusMilli);
     widest = fx.max(widest, radius);
     for (let i = 0; i < stock.count * unit.squadSize; i++) {
-      leaving.push({ owner: stock.owner, type: unit.id, level, hp, radius });
+      leaving.push({
+        owner: stock.owner,
+        type: unit.id,
+        level,
+        hp,
+        radius,
+        height: restHeightOf(unit),
+      });
     }
     stock.out += stock.count;
     stock.count = 0;
@@ -231,6 +245,7 @@ function sally(ctx: Ctx, host: SimPlayer, hall: SimStructure, def: StructureDef)
       squad: null,
       x,
       y,
+      height: one.height,
       facing: front.angle,
       hp: one.hp,
     });

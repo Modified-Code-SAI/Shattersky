@@ -74,6 +74,15 @@ export function radiusOf(body: Body): Fixed {
   return fixedFromMilli(body.radiusMilli);
 }
 
+/**
+ * The height a unit keeps when nothing has thrown it: the height it flies at,
+ * or zero for a unit on its feet.
+ */
+export function restHeightOf(body: Body | undefined): Fixed {
+  if (body?.layer !== 'air') return fx.ZERO;
+  return fixedFromMilli(body.flyHeightMilli ?? 0);
+}
+
 /** How far a unit walks in one tick. */
 export function stepOf(body: Body): Fixed {
   return fx.scale(fixedFromMilli(body.speedMilliPerSec), 1, TICK_RATE);
@@ -216,11 +225,13 @@ export interface UnitSpec {
   readonly squad: EntityId | null;
   readonly x: Fixed;
   readonly y: Fixed;
+  /** Its height above the ground: `restHeightOf` its body. */
+  readonly height: Fixed;
   readonly facing: Angle;
   readonly hp: number;
 }
 
-/** A new unit, on its feet and at full strength. The caller adds it to the list. */
+/** A new unit, at rest and at full strength. The caller adds it to the list. */
 export function newUnit(state: SimState, spec: UnitSpec): SimUnit {
   return {
     id: newEntityId(state),
@@ -231,7 +242,7 @@ export function newUnit(state: SimState, spec: UnitSpec): SimUnit {
     island: spec.island,
     squad: spec.squad,
     pos: { x: spec.x, y: spec.y },
-    height: fx.ZERO,
+    height: spec.height,
     facing: spec.facing,
     hp: spec.hp,
     maxHp: spec.hp,

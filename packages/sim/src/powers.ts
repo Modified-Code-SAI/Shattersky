@@ -191,6 +191,8 @@ function hurlBoulder(
     damage: param(power, 'damage'),
     bonus: [{ category: 'wall', permille: param(power, 'wallDamagePermille') }],
     splash: fixedFromMilli(power.radiusMilli ?? 0),
+    // A rock that bursts on the ground.
+    hits: 'ground',
     knockback: param(power, 'knockback'),
   });
 }
@@ -208,6 +210,8 @@ function slamGround(ctx: Ctx, unit: SimUnit, power: ParagonPowerDef): void {
     unit.island,
     { x: unit.pos.x, y: unit.pos.y },
     fixedFromMilli(power.radiusMilli ?? 0),
+    // A shockwave through the ground.
+    'ground',
     blow,
     defendsIsland(ctx.state, unit),
     unit.facing,
@@ -286,6 +290,8 @@ export function applyInvocation(ctx: Ctx, player: SimPlayer, command: CastInvoca
       damage: param(def, 'damage'),
       bonus: [],
       splash: radius,
+      // It falls from the sky, through whatever flies in its way.
+      hits: 'both',
       knockback: param(def, 'knockback'),
     });
   } else if (def.behaviour === 'mendingLight') {

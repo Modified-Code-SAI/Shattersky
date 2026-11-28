@@ -144,7 +144,7 @@ describe('a trap', () => {
 
   it('is set off only by raiders on the layer it is for, and not by one thrown over it', () => {
     // Glintshots that fly, for a trap that is for troops on the ground.
-    const data = dataWith({ units: { glintshot: { layer: 'air' } } });
+    const data = dataWith({ units: { glintshot: { layer: 'air', flyHeightMilli: 3000 } } });
     const sim = trapped(at('snapmine', 28, 20), data);
     held(sim, 'glintshot', TRAP_X, TRAP_Y);
     const own = held(sim, 'kindling', TRAP_X + 300, TRAP_Y);
