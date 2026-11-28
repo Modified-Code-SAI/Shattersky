@@ -121,12 +121,18 @@ const ALERT_DISTANCE = 30;
 /** How far above a structure's roof its label floats, in tiles. */
 const LABEL_LIFT = 0.8;
 
-/** What to do with a building that has a panel of its own, said when the first one is built. */
+/**
+ * What to do with a building that has a panel of its own, said when the first
+ * one is built. A role with nothing to click has no line.
+ */
 const FIRST_STEPS: Record<NonNullable<StructureDef['role']>, string> = {
   trainsSquads: '',
   preparesInvocations: 'Click it to prepare Invocations.',
   researches: 'Click it to research.',
   holdsGarrison: 'Click it to send squads inside.',
+  launchesRaids: '',
+  mustersArmy: '',
+  homesParagon: '',
 };
 
 /** What the page offers scripts and browser tests: where things are on screen. */
