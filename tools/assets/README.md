@@ -117,6 +117,12 @@ straight ahead and has no standard skeleton:
 A flyer rests on the ground in its file with the origin under the middle of its body,
 and its flying cycle is the clip named `walk`.
 
+`unit_animate.py` writes two things about clips into the unit's file, and the manifest
+reads them from there: `strideTiles`, the ground one cycle of a walk or a charge covers,
+and `landMs`, the moment a leap's feet touch down. The stride is measured while the
+clip is baked, from the lowest vertices that the foot bones hold. Clips start at time 0:
+keys run from frame 0 to the clip's last frame.
+
 Nothing is edited by hand, so every model can be rebuilt from these scripts. Generated
 bodies will differ slightly each time they are generated again; the ones in the
 repository are the set shown to Austin.

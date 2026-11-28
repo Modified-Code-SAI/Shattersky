@@ -359,6 +359,48 @@ def attack_thrust(S, t, unit):
     return pose, Vector((0, -0.10 * strike, -0.05 * strike))
 
 
+LEAP_LAND = 0.79   # the part of the leap clip at which the feet touch the ground
+
+
+def leap(S, t, unit):
+    """The Vaulter's leap, played in place: the simulation carries the body up and over. A short plant, a tucked
+    forward somersault that is finished before the landing, legs out to land at LEAP_LAND, then a crouch that
+    plays on the ground."""
+    plant = bump(t, 0.0, 0.05, 0.12)
+    tuck = hold(t, 0.06, 0.20, 0.60, LEAP_LAND - 0.02)
+    turn = ease((t - 0.08) / (LEAP_LAND - 0.14))
+    crouch = bump(t, LEAP_LAND - 0.02, LEAP_LAND + 0.07, 1.0)
+    pose = base_pose(S, 0, 0)
+    add(pose, {"pelvis": (360 * turn + 12 * plant + 10 * crouch, 0, 0),
+               "spine_01": (18 * tuck + 8 * plant + 8 * crouch, 0, 0), "spine_02": (16 * tuck, 0, 0), "spine_03": (12 * tuck, 0, 0),
+               "neck": (14 * tuck - 8 * crouch, 0, 0), "head": (10 * tuck, 0, 0)})
+    for side in (".L", ".R"):
+        add(pose, {"thigh" + side: (-34 * plant - 96 * tuck - 42 * crouch, 0, 0),
+                   "shin" + side: (56 * plant + 118 * tuck + 74 * crouch, 0, 0),
+                   "foot" + side: (-20 * plant - 10 * tuck - 28 * crouch, 0, 0),
+                   "upperarm" + side: (-30 * plant - 70 * tuck - 24 * crouch, 0, 0),   # arms forward, round the knees
+                   "forearm" + side: (-50 * tuck - 16 * crouch, 0, 0)})
+    h = S["h"]
+    return pose, Vector((0, 0, -0.06 * h * plant - 0.10 * h * crouch))
+
+
+def blink(S, t, unit):
+    """The Phasewalker's arrival: it comes out of the blink folded small, snaps open past its stance and settles.
+    It cannot attack until the clip is over."""
+    fold = 1.0 - ease(t / 0.45)
+    snap = bump(t, 0.30, 0.58, 1.0)
+    pose = base_pose(S, 0, 0)
+    add(pose, {"pelvis": (16 * fold - 4 * snap, 0, 0), "spine_01": (20 * fold - 8 * snap, 0, 0),
+               "spine_02": (16 * fold - 8 * snap, 0, 0), "spine_03": (10 * fold - 6 * snap, 0, 0),
+               "neck": (16 * fold - 10 * snap, 0, 0), "head": (10 * fold, 0, 0)})
+    for side, sign in ((".L", 1), (".R", -1)):
+        add(pose, {"thigh" + side: (-48 * fold, 0, 0), "shin" + side: (86 * fold, 0, 0), "foot" + side: (-30 * fold, 0, 0),
+                   "upperarm" + side: (-34 * fold + 10 * snap, sign * (22 * fold - 30 * snap), 0),
+                   "forearm" + side: (-84 * fold - 8 * snap, 0, 0)})
+    h = S["h"]
+    return pose, Vector((0, 0, -0.135 * h * fold + 0.012 * h * snap))
+
+
 ATTACKS = {"kindling": (attack_kindling, 20), "glintshot": (attack_glintshot, 26), "cragback": (attack_cragback, 34), "orrin": (attack_orrin, 28),
            "magpie": (attack_stab, 16), "flarecaster": (attack_cast, 30), "vaulter": (attack_thrust, 22), "phasewalker": (attack_stab, 20),
            "colossus": (attack_cragback, 44)}
@@ -414,6 +456,32 @@ def q_attack(S, t, unit):
                    "thigh" + side: (-10 * wind + 22 * strike, 0, 0), "shin" + side: (8 * wind, 0, 0)})
     h = S["h"]
     return pose, Vector((0, 0.10 * h * wind - 0.22 * h * strike, -0.04 * h * wind))
+
+
+CHARGE_STANCE = 0.25   # the share of a gallop cycle in which a foot is on the ground: three frames of twelve
+
+
+def q_charge(S, t, unit):
+    """The Tuskram's charge: a low gallop with the head down. A foot is on the ground for only a quarter of the cycle
+    and sweeps back fast in that time, which is what makes the ground it covers long: 1.7 tiles a cycle, as measured
+    from the baked frames (the swing and the stance were set to reach that).
+    The hind pair lands, then the front pair, each pair's two feet a moment apart."""
+    f, A = CHARGE_STANCE, S.get("gallop", 43.0)
+    pose = q_base(S, t, breathe=0.0)
+    # the phases are whole frames of the twelve, so every foot is planted for exactly three of them
+    for (up, low, _), side, ph in ((HIND, ".L", 0.0), (HIND, ".R", 1 / 12), (FRONT, ".L", 6 / 12), (FRONT, ".R", 7 / 12)):
+        u = (t + ph + 1e-9) % 1.0
+        if u < f:                      # planted: the leg sweeps from forward to back
+            ang, lift = -A * cos(pi * u / f), 0.0
+        else:                          # in the air: it folds and comes forward again
+            k = (u - f) / (1 - f)
+            ang, lift = A * cos(pi * k), sin(pi * k)
+        pose[up + side] = (ang, 0, 0)
+        pose[low + side] = (A * 1.2 * lift, 0, 0)
+    p = 2 * pi * t
+    add(pose, {"pelvis": (5 * sin(p + 0.9), 0, 0), "spine_02": (-5 * sin(p + 0.5), 0, 0),
+               "neck": (22 + 4 * sin(p), 0, 0), "head": (14, 0, 0)})
+    return pose, Vector((0, 0, 0.05 * S["h"] * abs(sin(p + 0.4))))
 
 
 def q_die(S, t, unit):
@@ -565,9 +633,12 @@ def f_airborne(S, t, unit):
 
 def clip_table(unit):
     if unit in QUADS:
-        return {"idle": (q_idle, 48, True), "walk": (q_walk, MOVE_FRAMES[unit], True), "attack": (q_attack, CREATURE_ATTACK[unit], False),
-                "die": (q_die_slump if "slump" in STYLE[unit] else q_die, 26, False), "land": (q_land, 14, False),
-                "stunned": (q_stunned, 24, True), "airborne": (q_airborne, 16, True), "falling": (q_airborne, 16, True)}
+        clips = {"idle": (q_idle, 48, True), "walk": (q_walk, MOVE_FRAMES[unit], True), "attack": (q_attack, CREATURE_ATTACK[unit], False),
+                 "die": (q_die_slump if "slump" in STYLE[unit] else q_die, 26, False), "land": (q_land, 14, False),
+                 "stunned": (q_stunned, 24, True), "airborne": (q_airborne, 16, True), "falling": (q_airborne, 16, True)}
+        if unit == "tuskram":
+            clips["charge"] = (q_charge, 12, True)     # 500 ms a cycle
+        return clips
     if unit in FLYERS:
         return {"idle": (f_idle, 48, True), "walk": (f_fly, MOVE_FRAMES[unit], True), "attack": (f_attack, CREATURE_ATTACK[unit], False),
                 "die": (f_die, 26, False), "land": (f_land, 14, False), "stunned": (f_stunned, 24, True),
@@ -577,6 +648,10 @@ def clip_table(unit):
              "stunned": (stunned, 24, True), "airborne": (airborne, 16, True), "falling": (falling, 16, True)}
     if unit == "orrin":
         clips.update({"boulder_hurl": (boulder_hurl, 40, False), "ground_slam": (ground_slam, 34, False), "titanform": (titanform, 44, False)})
+    if unit == "vaulter":
+        clips["leap"] = (leap, 29, False)              # 1,208 ms, landing at 954
+    if unit == "phasewalker":
+        clips["blink"] = (blink, 10, False)            # 417 ms: the nearest whole frames to 400
     return clips
 
 
@@ -589,6 +664,47 @@ def apply_pose(rig, rest, pose, offset):
         m = rest[pb.name]
         pb.rotation_quaternion = (m.inverted() @ world.to_matrix() @ m).to_quaternion()
         pb.location = (m.inverted() @ offset) if pb.name == "pelvis" else (0, 0, 0)
+
+
+# The bones that carry each foot. A front leg of a four-legged body is built as an arm.
+BIPED_FEET = {"L": ("foot.L", "toe.L"), "R": ("foot.R", "toe.R")}
+QUAD_FEET = {"hind L": ("foot.L",), "hind R": ("foot.R",), "front L": ("hand.L",), "front R": ("hand.R",)}
+STRIDE_CLIPS = ("walk", "charge")
+
+
+def sole_vertices(ob, unit):
+    """For each foot, the lowest vertices that its bones hold more than half of: the sole."""
+    out = {}
+    for foot, bones in (QUAD_FEET if unit in QUADS else BIPED_FEET).items():
+        idx = {ob.vertex_groups[b].index for b in bones if b in ob.vertex_groups}
+        picked = sorted((v.co.z, v.index) for v in ob.data.vertices
+                        if sum(g.weight for g in v.groups if g.group in idx) > 0.5)
+        if picked:
+            cut = picked[0][0] + 0.20 * (picked[-1][0] - picked[0][0])
+            out[foot] = [i for z, i in picked if z <= cut]
+    return out
+
+
+def sole_positions(ob, soles):
+    """Where each sole is now, front to back, on the posed mesh."""
+    bpy.context.view_layer.update()
+    ev = ob.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    me = ev.to_mesh()
+    out = {k: sum((ev.matrix_world @ me.vertices[i].co).y for i in idx) / len(idx) for k, idx in soles.items()}
+    ev.to_mesh_clear()
+    return out
+
+
+def stride_of(track, length):
+    """The ground one cycle covers. The clip plays in place, so a planted sole moves backward (+Y: the body
+    faces -Y) at the speed the ground would pass. Take the frames in which each sole moves backward, average the
+    distance a frame, and multiply by the frames in the cycle."""
+    per_frame = []
+    for ys in track.values():
+        back = [ys[i + 1] - ys[i] for i in range(len(ys) - 1) if ys[i + 1] > ys[i]]
+        if back:
+            per_frame.append(sum(back) / len(back))
+    return sum(per_frame) / len(per_frame) * length if per_frame else 0.0
 
 
 def paint_from_texture(ob):
@@ -696,18 +812,29 @@ def main():
     S["pelvis_z"] = (rig.matrix_world @ rig.data.bones["pelvis"].head_local).z
     rig.animation_data_create()
     baked = []
+    body = max(meshes, key=lambda o: len(o.data.vertices))
+    soles = sole_vertices(body, unit) if unit not in FLYERS else {}
+    strides = {}
     for name, (func, length, loop) in clip_table(unit).items():
         action = bpy.data.actions.new(name)
         rig.animation_data.action = action
-        last = length + 1 if loop else length
-        for frame in range(1, last + 1):
-            t = (frame - 1) / length if loop else (frame - 1) / (length - 1)
+        # Keys run from frame 0 to frame `length`, so a clip lasts length / FPS seconds and starts at time 0. (They
+        # used to start at frame 1, and a game engine then held the first pose for 42 ms at the start of every
+        # clip and once in every cycle of a walk.) The last key of a looping clip is its first pose again.
+        track = {k: [] for k in soles} if name in STRIDE_CLIPS else None
+        for frame in range(0, length + 1):
+            t = frame / length
             pose, offset = func(S, t, unit)
             apply_pose(rig, rest, pose, offset)
             for pb in rig.pose.bones:
                 pb.keyframe_insert("rotation_quaternion", frame=frame)
                 if pb.name == "pelvis":
                     pb.keyframe_insert("location", frame=frame)
+            if track is not None:
+                for k, y in sole_positions(body, soles).items():
+                    track[k].append(y)
+        if track:
+            strides[name] = stride_of(track, length)
         baked.append((name, action, length, loop))
     rig.animation_data.action = None
     for pb in rig.pose.bones:
@@ -716,7 +843,7 @@ def main():
     for name, action, length, loop in baked:
         track = rig.animation_data.nla_tracks.new()
         track.name = name
-        strip = track.strips.new(name, 1, action)
+        strip = track.strips.new(name, 0, action)
         strip.name = name
         if getattr(strip, "action_slot", None) is None and getattr(action, "slots", None):
             strip.action_slot = action.slots[0]
@@ -735,11 +862,18 @@ def main():
     # Scale rule: a doorway is one tile tall and a person about 0.85 tile. Units are authored twice that size,
     # so the game files carry the scale on the armature root.
     rig.scale = (rig.scale[0] * args.scale, rig.scale[1] * args.scale, rig.scale[2] * args.scale)
+    # What the game needs to know about a clip beyond its length goes into the file, for make_manifest.py:
+    # the ground one cycle covers, in tiles at the exported size, and the moment the leap lands, in seconds.
+    for name, metres in strides.items():
+        rig["sky_stride_" + name] = round(metres * args.scale, 3)
+        print(f"STRIDE {unit} {name}: {metres * args.scale:.2f} tiles a cycle")
+    if "leap" in clip_table(unit):
+        rig["sky_land_leap"] = round(LEAP_LAND * clip_table(unit)["leap"][1] / FPS, 4)
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=args.out, export_format='GLB', use_selection=True, export_yup=True,
                               export_skins=True, export_def_bones=False, export_animations=True,
                               export_animation_mode='NLA_TRACKS', export_vertex_color='ACTIVE',
-                              export_all_vertex_colors=False)
+                              export_all_vertex_colors=False, export_extras=True)
     print(f"WROTE {args.out} ({os.path.getsize(args.out) / 1024:.0f} KB) clips: "
           + ", ".join(f"{n} {l}f{' loop' if lp else ''}" for n, _, l, lp in baked))
 

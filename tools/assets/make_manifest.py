@@ -54,8 +54,10 @@ PARTS = {
 # The renderer looks for idle, walk, attack, stunned, airborne, die and land; a missing clip falls back to idle.
 CLIPS = {"idle": "idle", "walk": "walk", "attack": "attack", "die": "die", "land": "land", "stunned": "stunned",
          "airborne": "airborne", "falling": "falling",
+         # special moves: the Vaulter's leap, the Phasewalker's arrival out of a blink, the Tuskram's charging run
+         "leap": "leap", "blink": "blink", "charge": "charge",
          "boulderHurl": "boulder_hurl", "groundSlam": "ground_slam", "titanform": "titanform"}
-LOOPS = {"idle", "walk", "stunned", "airborne", "falling"}
+LOOPS = {"idle", "walk", "stunned", "airborne", "falling", "charge"}
 # fraction of the clip at which the blow lands or the power takes effect
 HIT = {
     ("kindling", "attack"): 0.52, ("glintshot", "attack"): 0.50, ("cragback", "attack"): 0.56, ("orrin", "attack"): 0.50,
@@ -97,6 +99,15 @@ def clip_info(kind, stem):
             acc = doc["accessors"][sampler["input"]]
             length = max(length, float(acc.get("max", [0.0])[0]))
         by_name[anim.get("name", "")] = length
+    # unit_animate.py writes two things about clips into the file: the ground one cycle of a walk or a charge
+    # covers, in tiles (sky_stride_<clip>), and the moment a leap's feet touch down, in seconds (sky_land_<clip>)
+    stride, landing = {}, {}
+    for node in doc.get("nodes", []):
+        for key, value in (node.get("extras") or {}).items():
+            if key.startswith("sky_stride_"):
+                stride[key[len("sky_stride_"):]] = value
+            elif key.startswith("sky_land_"):
+                landing[key[len("sky_land_"):]] = value
     clips = {}
     for clip_id, name in CLIPS.items():
         if name not in by_name:
@@ -104,6 +115,10 @@ def clip_info(kind, stem):
         entry = {"clip": name, "loop": clip_id in LOOPS, "durationMs": round(by_name[name] * 1000)}
         if (stem, name) in HIT:
             entry["hitMs"] = round(by_name[name] * 1000 * HIT[(stem, name)])
+        if name in stride:
+            entry["strideTiles"] = round(stride[name], 2)
+        if name in landing:
+            entry["landMs"] = round(landing[name] * 1000)
         clips[clip_id] = entry
     return clips
 
@@ -197,7 +212,9 @@ def main():
                 "the style B grade baked in. Material names say what the surface is: sky_stone, sky_timber, "
                 "sky_roof, sky_foliage, sky_base, sky_team (grey, multiply by the player colour), sky_glow, "
                 "sky_metal, sky_crystal, sky_water, sky_cloud, sky_unit, sky_unit_team (grey, multiply by the "
-                "player colour). Units are at game size and skinned to at most two bones a vertex. A structure's "
+                "player colour). Units are at game size and skinned to at most two bones a vertex. Every clip "
+                "starts at time 0. A walk or a charge gives strideTiles, the ground one cycle covers, so the "
+                "clip can be paced by the unit's speed; a leap gives landMs, the moment the feet touch. A structure's "
                 "height and size (width along X, depth along Z) are measured from the model, in tiles. A part's "
                 "pivot is its joint in the model's space; the optimiser moves the part's node to the part's middle, "
                 "so turn the part about the pivot, not about the node. A show part with fromLevel is a look the "
