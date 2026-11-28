@@ -51,8 +51,9 @@ Each model comes at three levels of detail: `name.glb`, `name_lod1.glb` and
 
 ## What is here
 
-The first batch is the reference corner for milestone 1: one Highmeadow island, the
-Starheart, five structures, four wall pieces, three units and one Paragon, in style B.
+The set so far is the reference corner for milestone 1 (one Highmeadow island, the
+Starheart, five structures, four wall pieces, three units and one Paragon) and the ten
+economy and army buildings that followed, all in style B.
 The look and the rules behind it are in [docs/art/README.md](../../docs/art/README.md).
 
 | File                                                                             | What it does                                                                                                                                |
@@ -92,11 +93,23 @@ Those scripts read three environment variables instead of fixed paths: `SKY_ART_
 `SKY_HUNYUAN3D_DIR` (the 3D generator). Sizes, triangle budgets and team-colour settings
 for each unit are in `UNITS` in `blender/sky_units.py`. Export the units for the game
 with `unit_animate.py --scale 0.5`: they are modelled at twice their game size.
-`make_web.sh` needs `gltf-transform` (`npm i -g @gltf-transform/cli`).
+`make_web.sh` needs `gltf-transform` (`npm i -g @gltf-transform/cli`). Set
+`SKY_ONLY="name name"` to pack only those models when adding or replacing a few.
 
 Nothing is edited by hand, so every model can be rebuilt from these scripts. Generated
 bodies will differ slightly each time they are generated again; the ones in the
 repository are the set shown to Austin.
+
+## What the manifest records
+
+`make_manifest.py` reads the finished files, so the manifest never drifts from them.
+For every structure it writes the levels of detail, the footprint, the measured
+`height` and `size` in tiles, and the moving parts. A part has the name of its node,
+how the game moves it (`yaw`, `spin`, `bob` or `show`) and its `pivot`: the joint, in
+the model's own space. The optimiser moves a part's node to the middle of the part, so
+the game must turn a part about the pivot, not about the node. The script fails if a
+structure does not fit inside its footprint, because the simulation treats the
+footprint as the whole building.
 
 ## Checking the look
 
