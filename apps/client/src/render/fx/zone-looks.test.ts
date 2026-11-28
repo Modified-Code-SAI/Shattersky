@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest';
+import { seededRandom } from '../noise.ts';
+import type { Particles, Spawn } from './particles.ts';
+import { ZONE_LOOKS, startWeather, weatherDue, type Weather } from './zone-looks.ts';
+
+/** Particles that are only written down, with seeded random numbers. */
+function written() {
+  const lights: Spawn[] = [];
+  const dust: Spawn[] = [];
+  const particles = {
+    count: 0,
+    random: seededRandom(7),
+    light: (spawn: Spawn) => lights.push(spawn),
+    dust: (spawn: Spawn) => dust.push(spawn),
+  } as unknown as Particles;
+  return { particles, lights, dust };
+}
+
+describe('how each zone looks', () => {
+  it('gives the five Invocations that lie on the ground a colour and a weather of their own', () => {
+    const five = ['battleHymn', 'stasis', 'lightstep', 'veil', 'gust'];
+    const colours = new Set<number>();
+    const weathers = new Set<Weather>();
+    for (const id of five) {
+      const look = ZONE_LOOKS[id];
+      expect(look, id).toBeDefined();
+      colours.add(look?.colour ?? 0);
+      weathers.add(look?.weather ?? 'none');
+    }
+    expect(colours.size).toBe(5);
+    expect(weathers.size).toBe(5);
+    expect(weathers.has('none')).toBe(false);
+  });
+
+  it('keeps the mending powers as they were: their shows already send motes up', () => {
+    expect(ZONE_LOOKS.mendingLight?.weather).toBe('none');
+    expect(ZONE_LOOKS.ward?.colour).toBe(0x9fd0ff);
+  });
+});
+
+describe('how much weather a zone has', () => {
+  it('meets a slow rate over many short frames, by carrying what is left over', () => {
+    let share = 0;
+    let started = 0;
+    for (let frame = 0; frame < 600; frame++) {
+      const due = weatherDue('mist', 3, 1 / 60, 1, share);
+      share = due.share;
+      started += due.count;
+    }
+    // Ten seconds of a mist three tiles across: five a second.
+    expect(started).toBeGreaterThanOrEqual(49);
+    expect(started).toBeLessThanOrEqual(50);
+  });
+
+  it('grows with the zone’s area, fades with it, and has none for no weather', () => {
+    const per = (weather: Weather, radius: number, shown: number): number =>
+      weatherDue(weather, radius, 1, shown, 0).count;
+    expect(per('sparks', 3, 1)).toBe(9);
+    expect(per('frost', 3, 0)).toBe(0);
+    expect(per('none', 3, 1)).toBe(0);
+    expect(weatherDue('sparks', 6, 0.25, 1, 0).count).toBeGreaterThan(
+      weatherDue('sparks', 3, 0.25, 1, 0).count,
+    );
+  });
+
+  it('never starts more than a few at once, however long the frame', () => {
+    expect(weatherDue('wind', 10, 5, 1, 0).count).toBe(10);
+  });
+});
+
+describe('the weather itself', () => {
+  it('starts inside the zone, for every kind but the wind', () => {
+    for (const id of ['battleHymn', 'stasis', 'lightstep', 'veil']) {
+      const look = ZONE_LOOKS[id];
+      if (look === undefined) throw new Error(id);
+      const { particles, lights, dust } = written();
+      startWeather(particles, look, 10, 20, 3, 0, 20);
+      const all = [...lights, ...dust];
+      expect(all, id).toHaveLength(20);
+      for (const spawn of all) expect(Math.hypot(spawn.x - 10, spawn.z - 20)).toBeLessThan(3);
+    }
+  });
+
+  it('sends sparks and floating motes up, and lets frost hang', () => {
+    const rising = (id: string): number[] => {
+      const look = ZONE_LOOKS[id];
+      if (look === undefined) throw new Error(id);
+      const { particles, lights } = written();
+      startWeather(particles, look, 10, 20, 3, 0, 10);
+      return lights.map((light) => light.vy ?? 0);
+    };
+    for (const vy of rising('battleHymn')) expect(vy).toBeGreaterThan(1);
+    for (const vy of rising('lightstep')) expect(vy).toBeGreaterThan(0);
+    for (const vy of rising('stasis')) expect(Math.abs(vy)).toBeLessThan(0.2);
+  });
+
+  it('blows a wind the way the Gust was aimed, from its upwind side', () => {
+    const look = ZONE_LOOKS.gust;
+    if (look === undefined) throw new Error('gust');
+    for (const heading of [0, Math.PI / 2, -Math.PI / 4]) {
+      const { particles, lights, dust } = written();
+      startWeather(particles, look, 10, 20, 3, heading, 40);
+      const way = { x: Math.cos(heading), z: Math.sin(heading) };
+      for (const spawn of [...lights, ...dust]) {
+        expect((spawn.vx ?? 0) * way.x + (spawn.vz ?? 0) * way.z).toBeGreaterThan(2);
+      }
+      // On the whole they set off behind the middle, so they cross it.
+      const behind = lights.reduce(
+        (sum, light) => sum + (light.x - 10) * way.x + (light.z - 20) * way.z,
+        0,
+      );
+      expect(behind).toBeLessThan(0);
+    }
+  });
+});

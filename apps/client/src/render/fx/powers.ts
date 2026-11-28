@@ -12,8 +12,10 @@
  * particles and nothing else.
  */
 import type { AbilityDef, GameData } from '@shattersky/data';
+import { DEFAULT_FAN, FAN_LOOKS } from './fans.ts';
 import type { Particles } from './particles.ts';
-import { closingRing, dustCrown, flash, motes, puffs, ring, sparks } from './strokes.ts';
+import { closingRing, dustCrown, fan, flash, motes, puffs, ring, sparks } from './strokes.ts';
+import { ZONE_LOOKS } from './zone-looks.ts';
 
 /** What a show needs to know of a power, in seconds and tiles. */
 export interface PowerFacts {
@@ -100,6 +102,8 @@ export interface Cast {
    * it did not happen.
    */
   readonly holds: () => boolean;
+  /** The way an aimed power goes, in radians from east toward north. Null or left out for one with no aim. */
+  readonly heading?: number | null;
 }
 
 /** Shows something after a wait, in seconds. */
@@ -131,6 +135,14 @@ const MENDING = 0xb6f08a;
 const WARD = 0x9fd0ff;
 /** Thunder: white with a breath of violet. */
 const THUNDER = 0xe6dcff;
+/** The Invocations that lie on the ground show in the colours of their zones. */
+const HYMN = ZONE_LOOKS.battleHymn?.colour ?? 0xffc27a;
+const STASIS = ZONE_LOOKS.stasis?.colour ?? 0xc4ecff;
+const LIGHTSTEP = ZONE_LOOKS.lightstep?.colour ?? 0xd6c8ff;
+const VEIL = ZONE_LOOKS.veil?.colour ?? 0xc9c3dc;
+const GUST = ZONE_LOOKS.gust?.colour ?? 0xdff3e6;
+/** The warm brown-gold of heaving earth. */
+const EARTH = 0xe0c08e;
 
 /** The band of a ring sits a little inside its size. This puts it on the edge of an area. */
 const TO_EDGE = 1.12;
@@ -259,6 +271,98 @@ export function showPower(tools: ShowTools, cast: Cast, busy: boolean): boolean 
     case 'thunderclap': {
       const reach = Math.max(1, facts.radius);
       thunder(tools, cast.aimX, cast.aimZ, reach, busy);
+      return true;
+    }
+
+    case 'battleHymn': {
+      const reach = Math.max(1, facts.radius);
+      // A war song rings out: a warm glow, a ring of gold to the edge and a
+      // second inside it, and sparks thrown up. Its zone keeps sparking.
+      flash(particles, cast.aimX, 0.7, cast.aimZ, reach * 0.9, HYMN, 3, 0.35);
+      ring(particles, cast.aimX, cast.aimZ, reach * TO_EDGE, HYMN, 0.55);
+      later(0.15, () => ring(particles, cast.aimX, cast.aimZ, reach * 0.7, 0xfff1d6, 0.5));
+      motes(particles, cast.aimX, cast.aimZ, reach * 0.8, busy ? 4 : 12, HYMN, 0.8);
+      return true;
+    }
+
+    case 'stasis': {
+      const reach = Math.max(1, facts.radius);
+      // Frost closes in from beyond the edge, and snaps shut in a cold white
+      // flash. Its zone hangs frost in the air while it holds.
+      closingRing(particles, cast.aimX, cast.aimZ, reach * TO_EDGE * 1.3, STASIS, 0.22);
+      later(0.22, () => {
+        flash(particles, cast.aimX, 0.8, cast.aimZ, reach, STASIS, 3.2, 0.3);
+        ring(particles, cast.aimX, cast.aimZ, reach * TO_EDGE, 0xffffff, 0.35);
+        if (!busy) sparks(particles, cast.aimX, 1, cast.aimZ, 14, STASIS, 2.4, 0.09);
+      });
+      return true;
+    }
+
+    case 'tremor': {
+      const reach = Math.max(1, facts.radius);
+      // The ground heaves three times, each smaller: rings of dust roll out,
+      // earth is thrown up, and the camera shakes hard and then again.
+      flash(particles, cast.aimX, 0.3, cast.aimZ, reach * 0.8, EARTH, 2.2, 0.25);
+      [1, 0.75, 0.5].forEach((share, beat) => {
+        later(beat * 0.18, () =>
+          ring(particles, cast.aimX, cast.aimZ, reach * TO_EDGE * share, EARTH, 0.5),
+        );
+      });
+      dustCrown(particles, cast.aimX, cast.aimZ, 0.4, reach * 2.4, busy ? 10 : 22, DUST);
+      later(0.18, () =>
+        dustCrown(
+          particles,
+          cast.aimX,
+          cast.aimZ,
+          reach * 0.5,
+          reach * 1.6,
+          busy ? 4 : 10,
+          STONE_DUST,
+        ),
+      );
+      if (!busy) sparks(particles, cast.aimX, 0.3, cast.aimZ, 10, STONE_FLASH, 3.5, 0.1);
+      tools.jolt(cast.aimX, cast.aimZ, 0.85);
+      later(0.2, () => tools.jolt(cast.aimX, cast.aimZ, 0.4));
+      return true;
+    }
+
+    case 'lightstep': {
+      const reach = Math.max(1, facts.radius);
+      // The air goes light: a soft violet glow wells up and motes start to float.
+      particles.light({
+        x: cast.aimX,
+        y: 0.5,
+        z: cast.aimZ,
+        size: reach * 0.3,
+        grow: reach * 0.9,
+        life: 0.8,
+        colour: LIGHTSTEP,
+        bright: 1.3,
+        alpha: 0.5,
+      });
+      ring(particles, cast.aimX, cast.aimZ, reach * TO_EDGE, LIGHTSTEP, 0.6);
+      motes(particles, cast.aimX, cast.aimZ, reach * 0.85, busy ? 4 : 10, LIGHTSTEP, 0.4);
+      return true;
+    }
+
+    case 'veil': {
+      const reach = Math.max(1, facts.radius);
+      // A mist rolls out from where it is cast to the edge, and stays while it hides.
+      dustCrown(particles, cast.aimX, cast.aimZ, 0.3, reach * 1.6, busy ? 8 : 16, VEIL);
+      ring(particles, cast.aimX, cast.aimZ, reach * TO_EDGE, VEIL, 0.7);
+      return true;
+    }
+
+    case 'gust': {
+      const reach = Math.max(1, facts.radius);
+      const heading = cast.heading ?? 0;
+      // The wind sets off the way it was aimed: dust is blown flat across the
+      // whole zone, from its upwind side.
+      const backX = cast.aimX - Math.cos(heading) * reach * 0.9;
+      const backZ = cast.aimZ - Math.sin(heading) * reach * 0.9;
+      const look = FAN_LOOKS.galeWind ?? DEFAULT_FAN;
+      fan(particles, backX, 0.4, backZ, heading, reach * 2, reach * 1.6, look, busy);
+      ring(particles, cast.aimX, cast.aimZ, reach * TO_EDGE, GUST, 0.5);
       return true;
     }
 

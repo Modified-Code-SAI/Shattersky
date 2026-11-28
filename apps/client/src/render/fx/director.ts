@@ -434,7 +434,8 @@ export class EffectDirector {
       }
       case 'invocationCast': {
         const at = { x: toFloat(event.at.x), z: toFloat(event.at.y) };
-        this.#power(event.invocation, event.player, at, at, { ...NO_CASTER, busy });
+        const heading = event.direction === null ? null : angleToRadians(event.direction);
+        this.#power(event.invocation, event.player, at, at, { ...NO_CASTER, busy, heading });
         break;
       }
       case 'wardenPowerUsed': {
@@ -468,7 +469,13 @@ export class EffectDirector {
     player: number,
     from: { x: number; z: number },
     aim: { x: number; z: number },
-    caster: { size: number; height: number; holds: () => boolean; busy: boolean },
+    caster: {
+      size: number;
+      height: number;
+      holds: () => boolean;
+      busy: boolean;
+      heading?: number | null;
+    },
   ): void {
     const facts = this.#powers.get(id);
     const colour = team(player);
@@ -486,6 +493,7 @@ export class EffectDirector {
           size: caster.size,
           height: caster.height,
           holds: caster.holds,
+          heading: caster.heading ?? null,
         },
         caster.busy,
       );
