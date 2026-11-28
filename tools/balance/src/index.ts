@@ -6,7 +6,7 @@
  * a bot and build a bot's stronghold without a server. The command-line
  * tools, `pnpm raid` and `pnpm balance`, are separate files.
  */
-export { runRaid, type RaidMoment, type RaidReport, type RaidRun } from './raid.ts';
+export { runRaid, stepRaid, type RaidMoment, type RaidReport, type RaidRun } from './raid.ts';
 export { MAP_KEY, drawIsland } from './map.ts';
 
 // The bots.
@@ -19,7 +19,25 @@ export {
   type RaidBotOptions,
 } from './bots/raid-bot.ts';
 export { createDefenseBot, type DefenseBotOptions } from './bots/defense-bot.ts';
+export {
+  BUILDER_PATTERNS,
+  createBuilderBot,
+  type BuilderBot,
+  type BuilderBotOptions,
+} from './bots/builder-bot.ts';
+export {
+  ARMY_MIX,
+  LIVE_TRIALS,
+  createWardenBot,
+  type WardenBotOptions,
+} from './bots/warden-bot.ts';
 export { driveBots } from './bots/drive.ts';
+export {
+  playBotMatch,
+  startingMatch,
+  startingSeat,
+  type BotMatchReport,
+} from './bots/bot-match.ts';
 
 // Strongholds: checking a layout, and building one from a pattern.
 export {

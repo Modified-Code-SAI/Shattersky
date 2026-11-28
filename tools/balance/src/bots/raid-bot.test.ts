@@ -179,6 +179,30 @@ describe('the raiding bot', () => {
     }
   });
 
+  it('thinks a few ticks of a raid at a time when told to, and comes to the same plan', () => {
+    // Seat 0 launches the skyship, and the bot scouts for 15 seconds.
+    const landings = (options: { trialsPerAct?: number; ticksPerAct?: number }): string[] => {
+      const sim = createSim(setupWith(4, false), GAME_DATA);
+      const bot = createRaidBot({ seat: 0, difficulty: 'veteran', seed: 8, trials: 3, ...options });
+      const drive = driveBots([bot]);
+      sim.step([{ player: 0, seq: 0, command: { type: 'startRaid', target: 1 } }]);
+      const seen: string[] = [];
+      while (sim.world.raids[0]?.phase !== 'ended' && sim.world.tick < 5000) {
+        for (const event of sim.step(drive(sim))) {
+          if (event.type === 'squadLanded') seen.push(`${event.tick} ${event.unitType}`);
+        }
+      }
+      seen.push(`checksum ${sim.checksum()}`);
+      return seen;
+    };
+    const atOnce = landings({ trialsPerAct: 1 });
+    // Three raids of at most 135 seconds fit in 300 calls of 30 ticks each.
+    expect(landings({ ticksPerAct: 30 })).toEqual(atOnce);
+    // With far too little time it still raids, with the plan it began from.
+    const hurried = landings({ ticksPerAct: 1 });
+    expect(hurried.length).toBe(atOnce.length);
+  });
+
   it('does nothing for a seat that is not raiding', () => {
     const sim = createSim(setupWith(2, false), GAME_DATA);
     const bot = createRaidBot({ seat: 0, difficulty: 'veteran', seed: 1 });
