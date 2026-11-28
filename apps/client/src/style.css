@@ -1176,6 +1176,42 @@ button.quiet:hover:not(:disabled) {
   color: var(--accent-bright);
 }
 
+/*
+ * The card the guide asks for, and its tab while that is closed: a soft gold
+ * glow that breathes, so the eye finds where to click. It stops once the
+ * piece is in hand.
+ */
+.card.piece.guided {
+  border-color: var(--accent-bright);
+  animation: guide-glow 1.4s ease-in-out infinite alternate;
+}
+
+/* A closed tab glows in its letters only, so that it is not taken for the open one. */
+.drawer .tab.guided {
+  color: var(--accent-bright);
+  animation: guide-letters 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes guide-glow {
+  from {
+    box-shadow: 0 0 0 0 var(--accent-glow);
+  }
+
+  to {
+    box-shadow: 0 0 0.9rem 0.15rem var(--accent-glow);
+  }
+}
+
+@keyframes guide-letters {
+  from {
+    text-shadow: 0 0 0 transparent;
+  }
+
+  to {
+    text-shadow: 0 0 0.6rem var(--accent-bright);
+  }
+}
+
 /* A dot on a closed tab: the piece in hand is under it. */
 .drawer .tab .in-hand {
   position: absolute;

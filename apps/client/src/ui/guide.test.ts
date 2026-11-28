@@ -64,6 +64,8 @@ describe('the guide of a first match', () => {
     expect(guide.done).toBe(0);
     expect(guide.next?.id).toBe('quarry');
     expect(guide.next?.how).toContain('drawer');
+    // The drawer marks the card it asks for.
+    expect(guide.next?.piece).toBe('quarry');
   });
 
   it('moves on as soon as a building is placed, before it is finished', () => {
@@ -72,6 +74,7 @@ describe('the guide of a first match', () => {
     expect(match.guide().next?.id).toBe('aetherWell');
     match.place('aetherWell', 20, 26);
     expect(match.guide().next?.id).toBe('warHall');
+    expect(match.guide().next?.piece).toBe('warHall');
     expect(match.guide().done).toBe(2);
   });
 
@@ -165,6 +168,9 @@ describe('the guide of a first match', () => {
     expect(done.learning).toBe(false);
     expect(done.next?.urgent).toBe(false);
     expect(AFTER_THE_STEPS).toContain(done.next?.id);
+    // A tip to build names the piece, so the drawer can mark it; any other names none.
+    if (done.next?.id === 'build') expect(done.next.piece).toEqual(expect.any(String));
+    else expect(done.next?.piece).toBeUndefined();
   });
 });
 
