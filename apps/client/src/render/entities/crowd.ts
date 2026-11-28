@@ -62,6 +62,7 @@ import { toFloat } from '../coords.ts';
 import { LAYER_FINE, LAYER_SHADOW, LAYER_SOLID } from '../layers.ts';
 import { clothColour, TEAM_COLOURS } from '../materials/surface.ts';
 import type { Atmosphere } from '../sky/atmosphere.ts';
+import { gaitFor, leapRate } from './gait.ts';
 import {
   groundOf,
   hallAt,
@@ -204,7 +205,12 @@ class Kind {
     readonly falling: Clip;
     readonly die: Clip;
     readonly land: Clip;
+    /** Over a wall on a pole, and through one in a blink. Null for a troop with no such movement. */
+    readonly leap: Clip | null;
+    readonly blink: Clip | null;
   };
+  /** Its walking and running movements, for choosing the one that fits its speed. */
+  readonly gaits: readonly Clip[];
   count = 0;
 
   readonly #material: MeshStandardNodeMaterial;
@@ -246,7 +252,13 @@ class Kind {
       falling: rig.clips.get('falling') ?? clip('airborne'),
       die: clip('die'),
       land: clip('land'),
+      leap: rig.clips.get('leap') ?? null,
+      blink: rig.clips.get('blink') ?? null,
     };
+    // A troop may also have a run or a gallop. Whichever fits its speed is played.
+    this.gaits = [this.clips.walk, rig.clips.get('run'), rig.clips.get('charge')].filter(
+      (gait) => gait !== undefined,
+    );
     this.#material = troopMaterial(rig, atmosphere);
     this.mesh = new Mesh(new InstancedBufferGeometry(), this.#material);
     this.mesh.name = `troops:${name}`;
@@ -556,6 +568,25 @@ export class Crowd {
         this.#play(actor, clip, rate);
         const after = Math.max(0.15, actor.kind.cooldown - windup - FADE_SECONDS);
         actor.rateAfter = Math.max(rate, (clip.seconds - clip.hit) / after);
+        break;
+      }
+      case 'unitCrossedWall': {
+        const actor = this.#actors.get(event.unit);
+        if (actor?.death !== null) break;
+        const clips = actor.kind.clips;
+        if (event.way === 'leap') {
+          // A troop with no leap of its own flails through the air like anything thrown.
+          if (clips.leap === null) break;
+          const flight = (event.landTick - event.tick) / TICKS_PER_SECOND;
+          this.#play(actor, clips.leap, leapRate(clips.leap, flight));
+          // Once down, the crouch plays out at its own pace.
+          actor.rateAfter = 1;
+        } else {
+          // It is on the far side at once, so it is not drawn sliding through the wall.
+          actor.fromX = toFloat(event.to.x);
+          actor.fromZ = toFloat(event.to.y);
+          if (clips.blink !== null) this.#play(actor, clips.blink, 1);
+        }
         break;
       }
       case 'unitDamaged': {
@@ -952,7 +983,8 @@ export class Crowd {
     if (state === 'stunned') {
       this.#play(actor, clips.stunned, 1);
     } else if (state === 'airborne') {
-      this.#play(actor, clips.airborne, 1);
+      // A leap over a wall has its own movement, which its event began.
+      if (!(busy && actor.clip === clips.leap)) this.#play(actor, clips.airborne, 1);
     } else if (state === 'falling') {
       this.#play(actor, clips.falling, 1);
     } else if (
@@ -962,12 +994,14 @@ export class Crowd {
       // Back on its feet: it lands in a crouch first.
       this.#play(actor, clips.land, 1.4);
     } else if (state === 'moving') {
-      if (busy && actor.clip === clips.land) return;
+      // Coming down from a throw or a leap, or out of a blink, is finished first.
+      const arriving =
+        actor.clip === clips.land || actor.clip === clips.leap || actor.clip === clips.blink;
+      if (busy && arriving) return;
       // The legs keep time with how fast it is really going.
       const speed = Math.hypot(actor.toX - actor.fromX, actor.toZ - actor.fromZ) * TICKS_PER_SECOND;
-      const natural = actor.kind.rig.height * 1.67;
-      const rate = Math.min(2.2, Math.max(0.6, speed / natural));
-      this.#play(actor, clips.walk, rate);
+      const gait = gaitFor(actor.kind.gaits, actor.kind.rig.height, speed);
+      if (gait !== null) this.#play(actor, gait.clip, gait.rate);
     } else if (!busy) {
       this.#play(actor, clips.idle, 1);
     }

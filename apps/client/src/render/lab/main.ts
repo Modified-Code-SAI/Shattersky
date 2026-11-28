@@ -5,7 +5,7 @@
  * the camera.
  *
  * Open it at `lab.html`. Everything can also be set from the address:
- * `?quality=high&time=0.6&view=corner&webgl&raid=0&still&skip=200&works&garrison&parade&defenses&viewer=1`.
+ * `?quality=high&time=0.6&view=corner&webgl&raid=0&still&skip=200&hold&works&garrison&parade&defenses&viewer=1`.
  * `?corner` alone is the reference corner.
  * `?webgpu` tries WebGPU in a browser where the game would otherwise use WebGL 2.
  */
@@ -115,8 +115,9 @@ async function main(): Promise<void> {
   const defenses = defending ? createDefenseShow(sim.world, island.id, stood) : null;
   // `?viewer=1` looks through that player's eyes: a rival is not shown what lies hidden.
   if (query.has('viewer')) stage.setViewer(Number(query.get('viewer')) || 0);
-  // With the raid off, the shows still need the steps to go by.
-  const running = raid || parade !== null || defenses !== null;
+  // With the raid off, the shows still need the steps to go by. `?hold` stops
+  // them after the steps `?skip` asks for, to look at one moment for as long as it takes.
+  const running = (raid || parade !== null || defenses !== null) && !query.has('hold');
   let idleSteps = 0;
   const shown = (): WorldView => {
     const tick = sim.world.tick + idleSteps;

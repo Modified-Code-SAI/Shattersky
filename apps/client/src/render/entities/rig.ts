@@ -34,8 +34,13 @@ export interface Clip {
   readonly frames: number;
   readonly seconds: number;
   readonly loop: boolean;
-  /** For an attack: seconds from its start to the blow. 0 otherwise. */
+  /**
+   * For an attack: seconds from its start to the blow. For a leap: seconds to
+   * the landing. 0 otherwise.
+   */
   readonly hit: number;
+  /** For a walk or a run: the ground one cycle covers, in tiles, if the model list says. */
+  readonly stride?: number;
 }
 
 export interface Rig {
