@@ -45,7 +45,6 @@ function play(scenario: Scenario) {
     selected: null,
     canRemove: false,
     blueprint: null,
-    blueprintNext: null,
     bindings: defaultBindings(),
     sandbox: scenario.kind === 'builder',
     check,

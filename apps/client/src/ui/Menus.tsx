@@ -321,6 +321,12 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
           the next tier, which brings a bigger army, more buildings and new troops.
         </p>
         <p>
+          If you saved a blueprint in the builder, the match follows it: Build next, or{' '}
+          {keysText(bindings, 'buildNext')}, builds the next piece of it that you can pay for and
+          have a Wisp for, where the blueprint has it. A building you started the match with is
+          moved to its place instead. You can still place and move anything by hand.
+        </p>
+        <p>
           Build a War Hall, then train squads from the Army list. The sky chart under it shows your
           rival: its Renown, the squads it has ready, and the loot a raid would carry home. When the
           Founding truce ends, its Raid button sends your skyship: it scouts first, then your squads

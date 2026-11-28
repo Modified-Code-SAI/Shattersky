@@ -1,17 +1,18 @@
 import { GAME_DATA, indexGameData } from '@shattersky/data';
-import type { StructureSetup } from '@shattersky/protocol';
+import type { Command, StructureSetup } from '@shattersky/protocol';
 import { createSim } from '@shattersky/sim';
 import { describe, expect, it } from 'vitest';
 import {
   isBuildable,
   layoutOf,
   loadBlueprint,
-  nextPiece,
+  nextStep,
   sanitiseBlueprint,
   saveBlueprint,
   type Blueprint,
 } from './blueprint.ts';
-import { EMPTY_LAYOUT, builderScenario } from './scenarios.ts';
+import { EMPTY_LAYOUT, builderScenario, skirmishScenario, type Scenario } from './scenarios.ts';
+import { Session } from './session.ts';
 import type { KeyValueStore } from './settings.ts';
 
 const data = indexGameData(GAME_DATA);
@@ -130,22 +131,120 @@ describe('sanitiseBlueprint', () => {
   });
 });
 
-describe('nextPiece', () => {
-  it('walks the blueprint in order and stops when it is built', () => {
-    const empty = createSim(builderScenario(1, 1, EMPTY_LAYOUT).setup).world;
-    // The Starheart already stands where the blueprint wants it.
-    expect(nextPiece(BLUEPRINT, empty, 0)).toEqual(LAYOUT[1]);
+/** A match with nobody watching, and the game's own answer to a command. */
+function match(scenario: Scenario) {
+  const session = new Session(
+    { ...scenario, autoplay: false },
+    { beforeStep: () => undefined, onEvent: () => undefined },
+  );
+  return {
+    session,
+    check: (command: Command) => session.check(command),
+    step: (blueprint: Blueprint) =>
+      nextStep(blueprint, session.sim.world, session.localPlayer, (command) =>
+        session.check(command),
+      ),
+  };
+}
 
-    const built = createSim(builderScenario(1, 1, LAYOUT).setup).world;
-    expect(nextPiece(BLUEPRINT, built, 0)).toBeNull();
+describe('the next step toward a blueprint', () => {
+  it('walks the blueprint in order and stops when it is built', () => {
+    const empty = match(builderScenario(1, 1, EMPTY_LAYOUT));
+    // The Starheart already stands where the blueprint wants it.
+    expect(empty.step(BLUEPRINT)).toEqual({
+      piece: LAYOUT[1],
+      command: {
+        type: 'placeStructure',
+        structureType: 'boltTurret',
+        tile: { tx: 14, ty: 14 },
+        facing: 1,
+      },
+      refusal: null,
+    });
+
+    const built = match(builderScenario(1, 1, LAYOUT));
+    expect(built.step(BLUEPRINT)).toBeNull();
   });
 
-  it('asks for the Starheart first when it stands somewhere else', () => {
+  it('moves the Starheart when it stands somewhere else, for there is only ever one', () => {
     const moved: Blueprint = {
       tier: 1,
       layout: [{ type: 'starheart', tile: { tx: 24, ty: 24 }, facing: 0, level: 1 }],
     };
-    const world = createSim(builderScenario(1, 1, EMPTY_LAYOUT).setup).world;
-    expect(nextPiece(moved, world, 0)?.type).toBe('starheart');
+    const { session, step } = match(builderScenario(1, 1, EMPTY_LAYOUT));
+    const heart = session.sim.world.structures.find((entry) => entry.type === 'starheart');
+    expect(step(moved)).toEqual({
+      piece: moved.layout[0],
+      command: {
+        type: 'moveStructure',
+        structure: heart?.id,
+        tile: { tx: 24, ty: 24 },
+        facing: 0,
+      },
+      refusal: null,
+    });
+  });
+
+  it('skips what the game would refuse and takes the first piece it would take', () => {
+    const { session } = match(builderScenario(1, 1, EMPTY_LAYOUT));
+    const noTurrets = (command: Command) =>
+      command.type === 'placeStructure' && command.structureType === 'boltTurret'
+        ? 'notEnoughResources'
+        : null;
+    expect(nextStep(BLUEPRINT, session.sim.world, 0, noTurrets)).toMatchObject({
+      piece: LAYOUT[2],
+      refusal: null,
+    });
+  });
+
+  it('answers with the first piece and its reason when the game would take none', () => {
+    const { session } = match(builderScenario(1, 1, EMPTY_LAYOUT));
+    const step = nextStep(BLUEPRINT, session.sim.world, 0, (command) =>
+      command.type === 'placeStructure' && command.structureType === 'wall'
+        ? 'tileOccupied'
+        : 'notEnoughResources',
+    );
+    expect(step).toMatchObject({ piece: LAYOUT[1], refusal: 'notEnoughResources' });
+  });
+
+  it('moves a building the match began with to where the blueprint has it', () => {
+    const { session, step } = match(skirmishScenario(1));
+    const world = session.sim.world;
+    // Every Warden has one Muster Field from the start, and may have no more.
+    const field = world.structures.find(
+      (entry) => entry.owner === session.localPlayer && entry.type === 'musterField',
+    );
+    const blueprint: Blueprint = {
+      tier: 1,
+      layout: [
+        { type: 'starheart', tile: { tx: 20, ty: 20 }, facing: 0, level: 1 },
+        { type: 'musterField', tile: { tx: 20, ty: 27 }, facing: 0, level: 1 },
+      ],
+    };
+    expect(step(blueprint)).toEqual({
+      piece: blueprint.layout[1],
+      command: {
+        type: 'moveStructure',
+        structure: field?.id,
+        tile: { tx: 20, ty: 27 },
+        facing: 0,
+      },
+      refusal: null,
+    });
+  });
+
+  it('in a match, waits for the truth of the match: a raid on the stronghold stops it', () => {
+    const { session, step } = match(skirmishScenario(1));
+    const blueprint: Blueprint = {
+      tier: 1,
+      layout: [
+        { type: 'starheart', tile: { tx: 20, ty: 20 }, facing: 0, level: 1 },
+        { type: 'quarry', tile: { tx: 26, ty: 25 }, facing: 0, level: 1 },
+      ],
+    };
+    expect(step(blueprint)).toMatchObject({ refusal: null });
+    // The rival is scouting the stronghold by now, and nothing is built during a raid.
+    session.skip(1320);
+    expect(step(blueprint)).toMatchObject({ piece: blueprint.layout[1], refusal: 'underRaid' });
   });
 });

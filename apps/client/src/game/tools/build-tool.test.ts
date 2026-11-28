@@ -718,3 +718,72 @@ describe('defending with the Warden powers', () => {
     expect(tool.overlay().showGrid).toBe(false);
   });
 });
+
+describe('building from a blueprint in a match', () => {
+  const blueprint = {
+    tier: 1,
+    layout: [
+      // What every Warden of the skirmish starts with, where it stands.
+      { type: 'starheart', tile: { tx: 20, ty: 20 }, facing: 0, level: 1 },
+      { type: 'musterField', tile: { tx: 14, ty: 20 }, facing: 0, level: 1 },
+      { type: 'skyDock', tile: { tx: 28, ty: 20 }, facing: 0, level: 1 },
+      { type: 'paragonSanctum', tile: { tx: 25, ty: 13 }, facing: 0, level: 1 },
+      { type: 'quarry', tile: { tx: 26, ty: 25 }, facing: 0, level: 1 },
+      { type: 'warHall', tile: { tx: 20, ty: 13 }, facing: 0, level: 1 },
+      { type: 'boltTurret', tile: { tx: 18, ty: 27 }, facing: 0, level: 1 },
+      { type: 'wall', tile: { tx: 22, ty: 30 }, facing: 0, level: 1 },
+    ] satisfies StructureSetup[],
+  };
+
+  it('builds what the Warden has the means for, and pays for it', () => {
+    const { tool, session, said } = stronghold();
+    const skystone = () => session.sim.world.players[session.localPlayer]?.resources.skystone ?? 0;
+    const has = (type: string) =>
+      session.sim.world.structures.some(
+        (structure) => structure.owner === session.localPlayer && structure.type === type,
+      );
+    const before = skystone();
+
+    // The Quarry and the War Hall take the two Wisps.
+    expect(tool.buildNext(blueprint)).toBe(true);
+    session.skip(1);
+    expect(has('quarry')).toBe(true);
+    expect(skystone()).toBeLessThan(before);
+    expect(tool.buildNext(blueprint)).toBe(true);
+    session.skip(1);
+    expect(has('warHall')).toBe(true);
+
+    // The turret would need a third. The wall needs none, so it comes first.
+    expect(tool.buildNext(blueprint)).toBe(true);
+    session.skip(1);
+    expect(has('wall')).toBe(true);
+    expect(has('boltTurret')).toBe(false);
+    expect(said).toEqual([]);
+
+    // Now only the turret is left, and the game says what it waits for.
+    expect(tool.buildNext(blueprint)).toBe(false);
+    expect(said).toEqual(['Every one of your Wisps is busy building.']);
+
+    // Eight seconds later the Quarry is done and its Wisp is free.
+    session.skip(8 * 20 + 2);
+    expect(tool.buildNext(blueprint)).toBe(true);
+    session.skip(1);
+    expect(has('boltTurret')).toBe(true);
+    expect(tool.buildNext(blueprint)).toBe(false);
+    expect(said[said.length - 1]).toBe('Your blueprint is fully built.');
+  });
+
+  it('moves a building the match began with to where the blueprint has it', () => {
+    const { tool, session, own } = stronghold();
+    const elsewhere = {
+      tier: 1,
+      layout: blueprint.layout.map((piece) =>
+        piece.type === 'musterField' ? { ...piece, tile: { tx: 20, ty: 27 } } : piece,
+      ),
+    };
+    const field = own('musterField').id;
+    expect(tool.buildNext(elsewhere)).toBe(true);
+    session.skip(1);
+    expect(own('musterField')).toMatchObject({ id: field, tile: { tx: 20, ty: 27 } });
+  });
+});

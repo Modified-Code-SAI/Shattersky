@@ -18,7 +18,7 @@ import type {
   StructureState,
   WorldView,
 } from '@shattersky/protocol';
-import type { Blueprint } from '../game/blueprint.ts';
+import { nextStep, type Blueprint } from '../game/blueprint.ts';
 import { keyLabel, keysOf, type Bindings } from '../game/input/bindings.ts';
 import type { ScenarioKind } from '../game/scenarios.ts';
 import type { Settings } from '../game/settings.ts';
@@ -34,6 +34,7 @@ import {
   type FrontMeaning,
 } from '../game/tools/build-tool.ts';
 import { paragonStatus, type Armed, type ParagonStatus } from '../game/tools/raid-tool.ts';
+import { rejectionText } from '../game/tools/tool.ts';
 import { defenseOf, type DefenseModel, type HomeCallModel } from './defense.ts';
 import {
   buildArmy,
@@ -424,6 +425,22 @@ export interface SelectionModel extends ServiceModels {
   readonly upgrade: UpgradeModel | null;
 }
 
+/** The next step toward the saved blueprint, as the "Build next" button shows it. */
+export interface BuildNextModel {
+  /** The piece that comes next. */
+  readonly name: string;
+  /** True when it already stands somewhere else and is moved into place, not built. */
+  readonly moves: boolean;
+  /** What building it costs. Empty where building is free, and for a move. */
+  readonly price: readonly PriceModel[];
+  /** True when the game would take the step right now. */
+  readonly ready: boolean;
+  /** Why not, as a sentence. Null when it is ready. */
+  readonly blocked: string | null;
+  /** The key that takes the step. Empty when it has none. */
+  readonly key: string;
+}
+
 export interface BuildModel {
   readonly tier: number;
   /** The drawer's tabs, in order. One is open. */
@@ -436,8 +453,11 @@ export interface BuildModel {
   readonly selection: SelectionModel | null;
   /** True when a blueprint is saved. */
   readonly hasBlueprint: boolean;
-  /** The name of the next blueprint piece not yet built. Null when there is none. */
-  readonly buildNext: string | null;
+  /**
+   * The next step toward the saved blueprint. Null when no blueprint is saved,
+   * or when it is fully built.
+   */
+  readonly buildNext: BuildNextModel | null;
   readonly hint: string;
   /**
    * True in the builder, where everything is free: the tier is picked by hand
@@ -472,7 +492,6 @@ export interface BuildExtras {
   /** True when the selected structure may be taken off the island. */
   readonly canRemove: boolean;
   readonly blueprint: Blueprint | null;
-  readonly blueprintNext: string | null;
   readonly bindings: Bindings;
   /** True in the builder. See `BuildModel.sandbox`. */
   readonly sandbox: boolean;
@@ -519,6 +538,33 @@ function buildHint(
     );
   }
   return 'Pick a piece from the drawer, or click a structure to move it.';
+}
+
+/**
+ * The next step toward the saved blueprint: the first piece not standing that
+ * the game would build or move into place right now, or failing that the
+ * first one missing, with the game's reason. Null when there is none.
+ */
+function buildNextOf(
+  world: WorldView,
+  data: DataIndex,
+  player: PlayerView,
+  extras: BuildExtras,
+): BuildNextModel | null {
+  if (extras.blueprint === null) return null;
+  const step = nextStep(extras.blueprint, world, player.id, extras.check);
+  if (step === null) return null;
+  const def = data.structure(step.piece.type);
+  const moves = step.command.type === 'moveStructure';
+  const cost = def?.levels[0]?.cost;
+  return {
+    name: def?.name ?? step.piece.type,
+    moves,
+    price: moves || cost === undefined || !hasEconomy(world) ? [] : priceOf(cost, player.resources),
+    ready: step.refusal === null,
+    blocked: step.refusal === null ? null : rejectionText(step.refusal),
+    key: keyOf(extras.bindings, 'buildNext'),
+  };
 }
 
 export function buildBuildModel(
@@ -600,7 +646,7 @@ export function buildBuildModel(
     },
     selection,
     hasBlueprint: extras.blueprint !== null,
-    buildNext: extras.blueprintNext,
+    buildNext: buildNextOf(world, data, player, extras),
     // While the stronghold is raided the line under the island is about defending it.
     hint: defense?.hint ?? buildHint(data, extras, def),
     sandbox: extras.sandbox,

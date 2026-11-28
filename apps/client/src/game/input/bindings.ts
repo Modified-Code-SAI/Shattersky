@@ -76,6 +76,7 @@ export const ACTIONS = [
   action('removePiece', 'Remove the selected building', 'Building', ['Delete', 'Backspace']),
   action('prevDrawerTab', 'Open the drawer tab to the left', 'Building', ['BracketLeft']),
   action('nextDrawerTab', 'Open the drawer tab to the right', 'Building', ['BracketRight']),
+  action('buildNext', 'Build the next piece of your blueprint', 'Building', ['KeyN']),
   action('paragonPower1', 'First power', 'Paragon', ['KeyF']),
   action('paragonPower2', 'Second power', 'Paragon', ['KeyG']),
   action('paragonPower3', 'Ultimate', 'Paragon', ['KeyR']),

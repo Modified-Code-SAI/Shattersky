@@ -102,7 +102,6 @@ describe('the defense of the stronghold', () => {
       selected: null,
       canRemove: false,
       blueprint: null,
-      blueprintNext: null,
       bindings: defaultBindings(),
       sandbox: true,
       check: (command) => builder.check(command),
@@ -231,7 +230,6 @@ describe('the defense of the stronghold', () => {
         selected: null,
         canRemove: false,
         blueprint: null,
-        blueprintNext: null,
         sandbox: false,
       });
     expect(build().defense).toBeNull();

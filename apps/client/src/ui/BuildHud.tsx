@@ -13,6 +13,7 @@ import type { ArmyModel, WorkModel } from './economy.ts';
 import { clock, roman } from './format.ts';
 import type {
   BuildModel,
+  BuildNextModel,
   DrawerCardModel,
   DrawerTabKeys,
   DrawerTabModel,
@@ -277,6 +278,34 @@ function Army({ army, actions }: { army: ArmyModel; actions: UiActions }) {
   );
 }
 
+/**
+ * In a match: the next step toward the saved blueprint, with its price. It is
+ * lit when the game would take the step, and says why when it would not.
+ */
+function BuildNext({ next, actions }: { next: BuildNextModel; actions: UiActions }) {
+  return (
+    <button
+      type="button"
+      class="next"
+      disabled={!next.ready}
+      onClick={() => actions.buildNext()}
+      data-testid="build-next"
+      title={
+        next.moves
+          ? `Your blueprint has the ${next.name} somewhere else. This moves it there.`
+          : `Build the next piece of your saved blueprint: the ${next.name}.`
+      }
+    >
+      <span class="what">
+        {next.key === '' ? null : <span class="key">{next.key}</span>}
+        {next.moves ? 'Move next' : 'Build next'}: {next.name}
+        <Price price={next.price} />
+      </span>
+      {next.blocked === null ? null : <small data-testid="build-next-why">{next.blocked}</small>}
+    </button>
+  );
+}
+
 /** The drawer's tabs: one kind of piece at a time, so the drawer stays one row. */
 function DrawerTabs({
   tabs,
@@ -427,6 +456,9 @@ export function BuildHud({ model, actions }: { model: BuildModel; actions: UiAct
         <p class="dim" data-testid="structure-count">
           {model.structures.count} of {model.structures.limit} buildings
         </p>
+        {!model.sandbox && model.buildNext !== null ? (
+          <BuildNext next={model.buildNext} actions={actions} />
+        ) : null}
         {/* The middle scrolls when it is long, so the buttons under it never leave the screen. */}
         <div class="plan-body">
           {model.sandbox ? null : <Works works={model.works} making={model.making} />}
@@ -444,7 +476,7 @@ export function BuildHud({ model, actions }: { model: BuildModel; actions: UiAct
               data-testid="build-next"
               title="Place the next piece of your saved blueprint"
             >
-              {model.buildNext === null ? 'Build next' : `Build next: ${model.buildNext}`}
+              {model.buildNext === null ? 'Build next' : `Build next: ${model.buildNext.name}`}
             </button>
             <button type="button" onClick={() => actions.saveBlueprint()} data-testid="build-save">
               Save as blueprint

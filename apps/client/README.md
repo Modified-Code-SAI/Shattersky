@@ -61,6 +61,22 @@ dim because `upgradeStructure` would be, and the sentence under it is that refus
 words (`REJECTIONS` in `src/game/tools/tool.ts`). Nothing in the client keeps count of
 Skystone, Wisps or build times by itself.
 
+### The blueprint in a match
+
+A blueprint saved in the builder is followed in a match too. Under the count of
+buildings the stronghold panel has "Build next", with the `buildNext` key: it takes the
+next step toward the blueprint.
+
+- `nextStep` in `src/game/blueprint.ts` finds it: the first piece not standing where
+  the blueprint has it that the simulation would take right now. So in a match it skips
+  what the Warden cannot pay for, has no Wisp for or has not unlocked, and keeps
+  building what it can. When the simulation would take none, the button is dim and says
+  why the first one is refused.
+- A piece the Warden has all they may have of, such as the Starheart or the Muster
+  Field every Warden starts with, is not built: the one standing somewhere the blueprint
+  does not have it is moved there.
+- The builder's own "Build next" follows the same step.
+
 ### The sky chart
 
 Under the army, the stronghold panel has the sky chart: one card for each rival, with
