@@ -1,4 +1,5 @@
 import type { UnitDef } from '../format.ts';
+import { researched } from './levels.ts';
 
 /**
  * The units in the game so far: the three of the reference corner, the three
@@ -6,10 +7,10 @@ import type { UnitDef } from '../format.ts';
  * Manta, the Mendwing, which heals, and the Skywhale), the Magpie, the
  * Flarecaster and the Colossus, and the Siege Tortoise. Roles, squad sizes and
  * capacity come from the Game design tab. Hit points and damage are set by the
- * balance runs: see docs/balance.md. Attack timings are tied to the animation
- * clips. Costs and training times wait for the economy and are still first
- * guesses. So is every number of the Siege Tortoise, which the balance runs
- * have not tuned yet.
+ * balance runs, at level 1: see docs/balance.md. Levels 2 to 5 follow the one
+ * rule in levels.ts. Attack timings are tied to the animation clips. Costs and
+ * training times wait for the economy and are still first guesses. So is every
+ * number of the Siege Tortoise, which the balance runs have not tuned yet.
  *
  * Sizes follow the art: a tile is about one doorway tall, and a Kindling
  * stands 0.52 of a tile high, a Glintshot 0.85 and a Cragback 1.18. Nobody
@@ -39,7 +40,7 @@ export const UNITS: readonly UnitDef[] = [
     },
     traits: [],
     trainMs: 5000,
-    levels: [{ hp: 80, damage: 15, cost: { aether: 40 } }],
+    levels: researched({ hp: 80, damage: 15, cost: { aether: 40 } }, 5),
   },
   {
     id: 'glintshot',
@@ -65,7 +66,7 @@ export const UNITS: readonly UnitDef[] = [
     },
     traits: [],
     trainMs: 6000,
-    levels: [{ hp: 36, damage: 11, cost: { aether: 50 } }],
+    levels: researched({ hp: 36, damage: 11, cost: { aether: 50 } }, 4),
   },
   {
     id: 'cragback',
@@ -90,7 +91,7 @@ export const UNITS: readonly UnitDef[] = [
     },
     traits: [{ kind: 'knockbackResist', permille: 700 }],
     trainMs: 8000,
-    levels: [{ hp: 750, damage: 45, cost: { aether: 90 } }],
+    levels: researched({ hp: 750, damage: 45, cost: { aether: 90 } }, 5),
   },
   {
     id: 'tuskram',
@@ -119,7 +120,7 @@ export const UNITS: readonly UnitDef[] = [
     // A run of four tiles doubles its blow, and one of eight or more trebles it.
     traits: [{ kind: 'chargesBlows', perTilePermille: 250, maxPermille: 2000 }],
     trainMs: 6000,
-    levels: [{ hp: 400, damage: 40, cost: { aether: 60 } }],
+    levels: researched({ hp: 400, damage: 40, cost: { aether: 60 } }, 3),
   },
   {
     // The first unit that flies. Walls, traps on the ground and everything
@@ -152,7 +153,7 @@ export const UNITS: readonly UnitDef[] = [
     },
     traits: [],
     trainMs: 12_000,
-    levels: [{ hp: 420, damage: 110, cost: { aether: 200 } }],
+    levels: researched({ hp: 420, damage: 110, cost: { aether: 200 } }, 5),
   },
   {
     id: 'vaulter',
@@ -180,7 +181,7 @@ export const UNITS: readonly UnitDef[] = [
     // that yet: the Great Charge that is meant to is still to come.
     traits: [{ kind: 'leapsWalls', leapMs: 1000 }],
     trainMs: 8000,
-    levels: [{ hp: 320, damage: 38, cost: { aether: 110 } }],
+    levels: researched({ hp: 320, damage: 38, cost: { aether: 110 } }, 5),
   },
   {
     // A healer that flies. It keeps by whoever on the ground is wounded and
@@ -215,7 +216,7 @@ export const UNITS: readonly UnitDef[] = [
       },
     ],
     trainMs: 15_000,
-    levels: [{ hp: 480, damage: 0, heal: 60, cost: { aether: 250 } }],
+    levels: researched({ hp: 480, damage: 0, heal: 60, cost: { aether: 250 } }, 10),
   },
   {
     id: 'phasewalker',
@@ -243,7 +244,7 @@ export const UNITS: readonly UnitDef[] = [
     // comparisons in ten.
     traits: [{ kind: 'blinksThroughWalls', blinkMs: 400 }],
     trainMs: 9000,
-    levels: [{ hp: 340, damage: 50, cost: { aether: 140 } }],
+    levels: researched({ hp: 340, damage: 50, cost: { aether: 140 } }, 6),
   },
   {
     // The looter. It runs past everything to the collectors and the stores,
@@ -273,7 +274,7 @@ export const UNITS: readonly UnitDef[] = [
     },
     traits: [],
     trainMs: 5500,
-    levels: [{ hp: 60, damage: 12, cost: { aether: 45 } }],
+    levels: researched({ hp: 60, damage: 12, cost: { aether: 45 } }, 4),
   },
   {
     // One caster whose shot bursts: it hurts every building and wall around
@@ -304,7 +305,7 @@ export const UNITS: readonly UnitDef[] = [
     },
     traits: [],
     trainMs: 9000,
-    levels: [{ hp: 160, damage: 34, cost: { aether: 80 } }],
+    levels: researched({ hp: 160, damage: 34, cost: { aether: 80 } }, 4),
   },
   {
     // A walking fortress that takes a quarter of a tier V army's room. Nothing
@@ -334,7 +335,7 @@ export const UNITS: readonly UnitDef[] = [
     },
     traits: [{ kind: 'knockbackResist', permille: 1000 }, { kind: 'immuneToLaunch' }],
     trainMs: 20_000,
-    levels: [{ hp: 2700, damage: 180, cost: { aether: 450 } }],
+    levels: researched({ hp: 2700, damage: 180, cost: { aether: 450 } }, 25),
   },
   {
     id: 'skywhale',
@@ -370,7 +371,7 @@ export const UNITS: readonly UnitDef[] = [
     // One body for the room of four Thunder Mantas. A Skyburst Mine hurts it
     // once where it hurts them four times, and a Stormpiercer needs fifteen
     // bolts for it, so it is the flyer to send in first.
-    levels: [{ hp: 2000, damage: 150, cost: { aether: 700 } }],
+    levels: researched({ hp: 2000, damage: 150, cost: { aether: 700 } }, 20),
   },
   {
     id: 'siegeTortoise',
@@ -397,6 +398,6 @@ export const UNITS: readonly UnitDef[] = [
     // The squad in its howdah may be any of the design's but a Skywhale or a Colossus.
     traits: [{ kind: 'walksThroughWalls' }, { kind: 'carriesSquad', capacity: 10 }],
     trainMs: 20000,
-    levels: [{ hp: 2600, damage: 150, cost: { skystone: 300, aether: 300 } }],
+    levels: researched({ hp: 2600, damage: 150, cost: { skystone: 300, aether: 300 } }, 0),
   },
 ];
