@@ -8,6 +8,9 @@ interface SoundReport {
   notes: number;
   mood: string | null;
   wind: boolean;
+  built: number;
+  background: boolean;
+  hero: string | null;
   voices: number;
   spoken: number;
 }
@@ -48,6 +51,11 @@ test('is silent until the first click, then plays the click and the music', asyn
     // The menu's music.
     await expect.poll(async () => (await sound(page)).notes).toBeGreaterThan(4);
     expect((await sound(page)).mood).toBe('menu');
+    // The sounds are built on a thread of their own, so that no frame waits for them.
+    await expect.poll(async () => (await sound(page)).background).toBe(true);
+    await expect
+      .poll(async () => (await sound(page)).built, { timeout: 30_000 })
+      .toBeGreaterThan(80);
     // And the wind over the island.
     await expect.poll(async () => (await sound(page)).wind).toBe(true);
     // The voice lines are fetched and made ready: all 29 of them.

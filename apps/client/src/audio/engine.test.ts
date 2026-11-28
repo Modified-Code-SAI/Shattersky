@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { Ambience } from './ambience.ts';
 import { SoundEngine } from './engine.ts';
 import { fakeContext } from './fake-context.ts';
-import { airOf, clickSound, GameAudio, moodOf, type Scene } from './index.ts';
+import { airOf, clickSound, GameAudio, heroOf, moodOf, type Scene } from './index.ts';
 
 describe('the sound engine', () => {
   it('is silent and harmless before the first click', () => {
@@ -15,7 +15,7 @@ describe('the sound engine', () => {
     expect(() => engine.play('uiClick')).not.toThrow();
     expect(() => engine.warm()).not.toThrow();
     expect(() => engine.setHidden(true)).not.toThrow();
-    expect(engine.report()).toEqual({ state: 'off', played: 0, dropped: 1 });
+    expect(engine.report()).toMatchObject({ state: 'off', played: 0, dropped: 1 });
   });
 
   it('carries on in silence where the browser has no audio, or refuses it', () => {
@@ -44,7 +44,7 @@ describe('the sound engine', () => {
     fake.raw.currentTime = 1;
     engine.play('hitStone');
     expect(fake.started).toHaveLength(3);
-    expect(engine.report()).toEqual({ state: 'running', played: 3, dropped: 1 });
+    expect(engine.report()).toMatchObject({ state: 'running', played: 3, dropped: 1 });
   });
 
   it('lets a sound wander in pitch a little, and never far', () => {
@@ -81,6 +81,11 @@ describe('the sound engine', () => {
     const master = fake.gains[0]!;
     expect(master.target).toBe(1);
     engine.setLevels({ master: 1, music: 0.5, effects: 1, voice: 1, muted: true });
+    expect(master.target).toBe(0);
+    // A level that is not a number changes nothing and breaks nothing.
+    expect(() =>
+      engine.setLevels({ master: Number.NaN, music: 0.5, effects: 1, voice: 1, muted: false }),
+    ).not.toThrow();
     expect(master.target).toBe(0);
   });
 });
@@ -184,8 +189,8 @@ describe('the game audio', () => {
   camera.lookAt(22, 0, 22);
   camera.updateMatrixWorld();
 
-  const worldWith = (raids: object[], phase = 'openWar'): WorldView =>
-    ({ raids, structures: [], match: { phase } }) as unknown as WorldView;
+  const worldWith = (raids: object[], phase = 'openWar', units: object[] = []): WorldView =>
+    ({ raids, structures: [], units, match: { phase } }) as unknown as WorldView;
   const scene = (change: Partial<Scene> = {}): Scene => ({
     world: worldWith([]),
     localPlayer: 0,
@@ -214,6 +219,25 @@ describe('the game audio', () => {
     const theirs = { id: 2, attackers: [2], defender: 3, island: 3, phase: 'assault' };
     expect(moodOf(scene({ world: worldWith([theirs]) }))).toBe('calm');
     expect(moodOf(scene({ world: worldWith([theirs]), island: 3 }))).toBe('assault');
+  });
+
+  it('knows which Paragon fights on the island on screen', () => {
+    const unit = (id: number, kind: string, type: string, island: number): object => ({
+      id,
+      kind,
+      type,
+      island,
+    });
+    const units = [
+      unit(3, 'raider', 'kindling', 1),
+      unit(7, 'paragon', 'orrinVale', 2),
+      unit(9, 'paragon', 'someoneElse', 1),
+    ];
+    expect(heroOf(scene({ world: worldWith([], 'openWar', units), island: 2 }))).toBe('orrinVale');
+    expect(heroOf(scene({ world: worldWith([], 'openWar', units), island: 1 }))).toBe(
+      'someoneElse',
+    );
+    expect(heroOf(scene({ world: worldWith([], 'openWar', units), island: 0 }))).toBeNull();
   });
 
   it('gives each kind of button its click', () => {

@@ -7,6 +7,9 @@
  * a harp. Under a raid the same theme turns to the dark key and goes to the
  * horns, over low strings and war drums.
  *
+ * Each Paragon has a theme of its own over the same chords. While a Paragon
+ * fights on the island on screen, the horns play its theme instead.
+ *
  * Nothing here touches the browser, so the tests can read every bar.
  *
  * Notes are numbered by the semitone: 60 is middle C, 62 the D above it.
@@ -170,6 +173,61 @@ const THEME_DARK: Line = [
   [[0, 74, 12]],
 ];
 
+/**
+ * Orrin Vale, the Mountain: a slow, heavy tune that falls before it climbs,
+ * low on the horns. Written where the horns play it, an octave under the
+ * main theme as they play that.
+ */
+const THEME_ORRIN: Line = [
+  [
+    [0, 62, 6],
+    [6, 60, 2],
+    [8, 57, 8],
+  ],
+  [
+    [0, 58, 6],
+    [6, 60, 2],
+    [8, 62, 8],
+  ],
+  [
+    [0, 67, 6],
+    [6, 65, 2],
+    [8, 62, 4],
+    [12, 58, 4],
+  ],
+  [
+    [0, 57, 12],
+    [12, 61, 4],
+  ],
+  [
+    [0, 62, 6],
+    [6, 65, 2],
+    [8, 69, 8],
+  ],
+  [
+    [0, 70, 6],
+    [6, 69, 2],
+    [8, 65, 8],
+  ],
+  [
+    [0, 67, 4],
+    [4, 65, 4],
+    [8, 64, 4],
+    [12, 61, 4],
+  ],
+  [[0, 62, 12]],
+];
+
+/** Each Paragon's theme, by its id in the game data. A Paragon with none here fights to the main theme. */
+const PARAGON_THEMES: Readonly<Record<string, Line>> = {
+  orrinVale: THEME_ORRIN,
+};
+
+/** True if a Paragon has a theme of its own. */
+export function hasTheme(paragon: string): boolean {
+  return Object.hasOwn(PARAGON_THEMES, paragon);
+}
+
 /** The chord that sounds at a step of a bar. */
 function chordAt(chords: readonly Chord[], step: number): Chord {
   return chords.length > 1 && step >= STEPS_PER_BAR / 2 ? chords[1]! : chords[0]!;
@@ -195,10 +253,17 @@ const DRUM_HIGH = [0, 0, 0, 0, 0.7, 0, 0, 0, 0, 0, 0, 0, 0.8, 0.4, 0, 0];
 
 /**
  * Every note of one bar. `bar` counts from the moment the mood began, so a
- * mood always opens on the first bar of the theme. The same mood, bar and
- * seed give the same notes.
+ * mood always opens on the first bar of the theme. The same mood, bar, seed
+ * and hero give the same notes. `hero` is the Paragon fighting on the island
+ * on screen, or null: under an assault and in Starfall its theme takes the
+ * place of the main one.
  */
-export function barNotes(mood: Mood, bar: number, seed: number): ScoreNote[] {
+export function barNotes(
+  mood: Mood,
+  bar: number,
+  seed: number,
+  hero: string | null = null,
+): ScoreNote[] {
   const dark = isDark(mood);
   const section = Math.floor(bar / BARS_PER_SECTION);
   const place = bar % BARS_PER_SECTION;
@@ -270,17 +335,29 @@ export function barNotes(mood: Mood, bar: number, seed: number): ScoreNote[] {
       add('drumHigh', 0, step, 1, 0.3 + (step - 8) * 0.08);
     }
   }
-  for (const [at, note, steps] of theme) add('brass', note - 12, at, steps, 1);
-  // The second time round, the flute joins the horns an octave above them.
-  if (section % 2 === 1) for (const [at, note, steps] of theme) add('flute', note, at, steps, 0.7);
+  const heroTheme = hero !== null && hasTheme(hero) ? PARAGON_THEMES[hero]![place]! : null;
+  if (heroTheme !== null) {
+    // The Paragon's theme is its own: low horns, and a footfall on the big drum under every half bar.
+    for (const [at, note, steps] of heroTheme) add('brass', note, at, steps, 1);
+    add('drumLow', 0, 4, 1, 0.75);
+    add('drumLow', 0, 12, 1, 0.8);
+  } else {
+    for (const [at, note, steps] of theme) add('brass', note - 12, at, steps, 1);
+    // The second time round, the flute joins the horns an octave above them.
+    if (section % 2 === 1) {
+      for (const [at, note, steps] of theme) add('flute', note, at, steps, 0.7);
+    }
+  }
 
   if (mood === 'starfall') {
     // Voices hold the chord, and the big drum fills the gaps.
     chords.forEach((chord, index) => {
       for (const note of chord.slice(1)) add('choir', note, index * span, span, 1);
     });
-    add('drumLow', 0, 4, 1, 0.5);
-    add('drumLow', 0, 12, 1, 0.6);
+    if (heroTheme === null) {
+      add('drumLow', 0, 4, 1, 0.5);
+      add('drumLow', 0, 12, 1, 0.6);
+    }
   }
   return notes;
 }
