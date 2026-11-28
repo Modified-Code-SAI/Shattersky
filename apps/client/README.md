@@ -26,6 +26,9 @@ and turns the player's hands into commands.
 | `src/ui/sky-chart.ts`     | The sky chart: every rival, and what a raid there would find            |
 | `src/ui/home-paragon.ts`  | The player's own Paragon in the stronghold panel                        |
 | `src/ui/powers.ts`        | A Paragon's powers as cards, for the raid deck and the defense          |
+| `src/ui/portraits.ts`     | The pictures of the troops on their cards. The files are beside it      |
+| `src/ui/signs.ts`         | The sign of what a troop does, worked out from its rules                |
+| `src/portraits/`          | The portrait studio: a workshop page that draws those pictures          |
 | `src/ui/match-over.ts`    | The end of a match: the scoreboard and the awards                       |
 | `src/ui/replay.ts`        | The best raid of a match, and what its replay shows                     |
 | `src/ui/services.ts`      | The Forge, the Research Spire, the Garrison Hall and re-arming traps    |
@@ -279,6 +282,30 @@ Paragon with its own powers.
   raid deck's. No card is lit while the Paragon is not on the island.
 
 Not built yet: using a power on a partner's island.
+
+## The pictures on the cards
+
+Every card for a troop shows the troop itself: on the raid deck, in the army list, at
+the Garrison Hall and beside the siege unit. The Paragon's cards show the Paragon.
+
+- **The picture** is a small file in `src/ui/portraits/`, named by the id in the game
+  data (`kindling.webp`). The folder is the list: `portraitOf` in `src/ui/portraits.ts`
+  finds whatever is there, and a troop with no file shows its sign alone.
+- **The sign** over the picture's corner says what the troop does: a swarm, a shot, a
+  wall breaker, a flyer and so on. `signOf` in `src/ui/signs.ts` works it out from the
+  troop's own rules in the game data, so a new troop needs no entry anywhere. The help
+  window lists every sign with its meaning.
+- **The key** that picks a card sits on the picture's other corner.
+
+`pnpm portraits` draws the pictures again, from the models in `public/models/`. Run it
+when the art pipeline adds or changes a troop, and commit the files it writes. It opens
+the portrait studio (`portraits.html`, `src/portraits/studio.ts`) in a browser out of
+sight. The studio is a workshop page, not part of the published game. Open
+`http://localhost:5173/portraits.html` while `pnpm dev` runs to see every picture on
+one sheet, and add `?poses` to see each model in several stances. The stance each one
+is drawn in is in `POSES` in the studio: mostly the moment of its own attack that
+shows best what it does. The light is plain studio light, not the renderer's, so that
+a picture reads at the size of a button, and cloth is in the first seat's colour.
 
 ## Changing the look of the interface
 

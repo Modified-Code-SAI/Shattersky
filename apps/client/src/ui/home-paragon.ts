@@ -11,6 +11,8 @@ import { hasEconomy, secondsUntil } from './economy.ts';
 import { clock } from './format.ts';
 
 export interface HomeParagonModel {
+  /** The Paragon's id in the game data, which names its picture. */
+  readonly type: string;
   readonly name: string;
   /** At home, away on the player's raid, or fallen. */
   readonly state: 'home' | 'away' | 'fallen';
@@ -47,10 +49,12 @@ export function homeParagonOf(
   const def = own === null ? undefined : data.paragon(own.type);
   if (own === null || def === undefined) return null;
   const { name } = def;
+  const type = def.id;
 
   if (own.revivesTick !== null) {
     const waits = hasEconomy(world) && !sanctumWorks(world, data, player.id);
     return {
+      type,
       name,
       state: 'fallen',
       hp: 0,
@@ -63,11 +67,11 @@ export function homeParagonOf(
   const unit = own.unit === null ? undefined : world.units.find((entry) => entry.id === own.unit);
   // Falling to a raid as a comet, it is on no island.
   if (unit === undefined) {
-    return { name, state: 'away', hp: 0, maxHp: 0, line: 'On the way down to your raid.' };
+    return { type, name, state: 'away', hp: 0, maxHp: 0, line: 'On the way down to your raid.' };
   }
   const { hp, maxHp } = unit;
   if (unit.island !== player.id) {
-    return { name, state: 'away', hp, maxHp, line: 'Away on your raid.' };
+    return { type, name, state: 'away', hp, maxHp, line: 'Away on your raid.' };
   }
   const line =
     raidOn(world, player.id) !== undefined
@@ -75,5 +79,5 @@ export function homeParagonOf(
       : hp < maxHp
         ? 'At home, healing.'
         : 'At home, ready to raid.';
-  return { name, state: 'home', hp, maxHp, line };
+  return { type, name, state: 'home', hp, maxHp, line };
 }

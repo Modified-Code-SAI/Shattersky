@@ -119,6 +119,8 @@ describe('the raid deck', () => {
       ['cragback', 2, '3'],
     ]);
     expect(model.squads[0]).toMatchObject({ name: 'Kindling', selected: false });
+    // Each card carries the sign of what its troop does, for its picture.
+    expect(model.squads.map((card) => card.sign)).toEqual(['swarm', 'shot', 'bulwark']);
     expect(model.squads[0]?.squadSize).toBeGreaterThan(1);
     expect(model.paragon).toBeNull();
     expect(model.invocations).toEqual([]);
@@ -203,7 +205,13 @@ describe('the Paragon and the powers in the raid deck', () => {
   it('shows the Paragon waiting, with its key after the squads’ and its powers dark', () => {
     const { model } = showcase();
     const paragon = model().paragon;
-    expect(paragon).toMatchObject({ name: 'Orrin Vale', state: 'ready', key: '4', hp: 0 });
+    expect(paragon).toMatchObject({
+      type: 'orrinVale',
+      name: 'Orrin Vale',
+      state: 'ready',
+      key: '4',
+      hp: 0,
+    });
     expect(paragon?.powers.map((power) => [power.name, power.key, power.ready])).toEqual([
       ['Boulder Hurl', 'F', false],
       ['Ground Slam', 'G', false],
