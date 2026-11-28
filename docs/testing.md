@@ -164,11 +164,11 @@ the page a second time, or reloading it, while it is still fetching models cuts 
 downloads off. Chrome says nothing about that. Firefox and Safari's engine report
 every one as an error ("Failed to read data from the ReadableStream" in Firefox,
 "due to access control checks" in Safari's engine), and `watchForErrors` collects
-them. A pull request's own check plays its tests in Chrome only, so such a test passes there and
-first fails in the nightly run, or on the next pull request that runs it. To put
-something in the browser's storage before the game starts, use `page.addInitScript`
-and load the page once. That the game has appeared does not show that its downloads
-have finished.
+them. A pull request's own check plays its tests in Chrome only, so such a test
+passes there and first fails in the nightly run, or on the next pull request that
+runs it. To put something in the browser's storage before the game starts, use
+`page.addInitScript` and load the page once. That the game has appeared does not
+show that its downloads have finished.
 
 To run the same tests against a published copy, give its address, ending in a
 slash:
