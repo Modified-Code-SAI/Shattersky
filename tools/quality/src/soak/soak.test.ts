@@ -31,8 +31,14 @@ describe('the soak dice', () => {
   });
 });
 
+/**
+ * A test that plays whole raids takes as long as the game is big, and a build
+ * server is slower than a desk. The usual five seconds is not a fair limit.
+ */
+const PLAYS_RAIDS = { timeout: 60_000 };
+
 describe('the determinism soak', () => {
-  it('finds every promise kept over a short run', () => {
+  it('finds every promise kept over a short run', PLAYS_RAIDS, () => {
     const report = runSoak({ firstSeed: 1, raids: 15 });
     expect(report.failures).toEqual([]);
     expect(report.failureCount).toBe(0);
@@ -46,7 +52,7 @@ describe('the determinism soak', () => {
     expect(report.events.raidEnded).toBeGreaterThan(3);
   });
 
-  it('gives the same digest when the same run is made twice', () => {
+  it('gives the same digest when the same run is made twice', PLAYS_RAIDS, () => {
     const first = runSoak({ firstSeed: 40, raids: 5 });
     const second = runSoak({ firstSeed: 40, raids: 5 });
     expect(second).toEqual(first);
@@ -83,7 +89,7 @@ function holdsFraction(value: unknown): boolean {
 }
 
 describe('the soak notices', () => {
-  it('a simulation that plays the same raid differently the second time', () => {
+  it('a simulation that plays the same raid differently the second time', PLAYS_RAIDS, () => {
     // Every simulation after the first drifts once the raid is under way.
     const drifting = engineWith((sim, made) => ({
       checksum: () => (made > 1 && sim.world.tick > 100 ? sim.checksum() ^ 1 : sim.checksum()),
@@ -114,7 +120,7 @@ describe('the soak notices', () => {
     expect(report.failures[0]?.what).toMatch(/check said the command was fine but step refused/);
   });
 
-  it('a snapshot that does not bring the whole state back', () => {
+  it('a snapshot that does not bring the whole state back', PLAYS_RAIDS, () => {
     const forgetful = engineWith((sim) => ({
       snapshot: () => {
         const snapshot = sim.snapshot();
