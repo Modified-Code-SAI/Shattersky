@@ -113,17 +113,20 @@ The service needs these settings:
 
 `pnpm server:check` plays a short match on the live server, the way two players
 would: one makes a match, the other joins it by its code, they play, one loses the
-line and comes back, and both leave. Each runs its own copy of the simulation and
+line and comes back, and both leave. Then one player starts a match alone and is
+given a bot for a rival. Each player runs its own copy of the simulation and
 compares it with the server's checksums. It prints what it measured, and ends with
-an error if the match could not be played.
+an error if a match could not be played.
 
 `pnpm server:check http://localhost:8080` does the same on a server on this
 machine. `--wait 15` waits up to 15 minutes for the server to run this code's
-build, and `--tries 2` plays a second match if the first fails.
+build, and `--tries 2` plays a second time if the first fails.
 
 The workflow `.github/workflows/match-server.yml` runs it on a build server, which
-can reach the live server from outside. It is started by hand for now (Actions,
-"Match server", "Run workflow"), and needs no secret.
+can reach the live server from outside, after every change to `main`. It can also
+be started by hand (Actions, "Match server", "Run workflow"). It needs no secret.
+A cloud thread cannot run it against the live server itself: its network does not
+pass WebSockets.
 
 ## What it does not do yet
 
