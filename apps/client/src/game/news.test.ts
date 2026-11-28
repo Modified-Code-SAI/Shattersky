@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   homeRaidEndedLine,
   otherRaidEndedLine,
+  paragonName,
   raidStartedLine,
   sigilLostLine,
   squadLoadedLine,
@@ -109,5 +110,14 @@ describe('the log of a siege unit', () => {
     expect(squadReleasedLine('Siege Tortoise', 'Kindling')).toBe(
       'The Siege Tortoise has fallen, and its Kindling squad came out to fight.',
     );
+  });
+});
+
+describe('the log of the Paragons', () => {
+  it('names the player’s own Paragon alone, and says whose any other is', () => {
+    expect(paragonName('Orrin Vale', null)).toBe('Orrin Vale');
+    expect(paragonName('Orrin Vale', wardenName(1, 2))).toBe("The rival's Orrin Vale");
+    expect(paragonName('Orrin Vale', wardenName(2, 4))).toBe("Warden 3's Orrin Vale");
+    expect(paragonName('Orrin Vale', 'the defender')).toBe("The defender's Orrin Vale");
   });
 });

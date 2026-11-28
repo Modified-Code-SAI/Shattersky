@@ -559,6 +559,12 @@ export interface LaunchModel {
 /** Said of every other rival while the skyship is over one of them. */
 export const SKYSHIP_OUT = 'Your skyship is out. It raids one stronghold at a time.';
 
+/** Said when the skyship would go out empty, by a Warden with no Paragon. */
+export const NO_SQUAD_TO_RAID = 'Train a squad at the War Hall first.';
+
+/** Said when the skyship would go out empty while the Warden's Paragon is fallen. */
+export const NOBODY_TO_RAID = 'Train a squad at the War Hall first, or wait for your Paragon.';
+
 export function buildLaunch(
   world: WorldView,
   player: PlayerView,
@@ -586,9 +592,10 @@ export function buildLaunch(
     blocked = NO_SKY_DOCK;
   } else if (reason !== null) {
     blocked = rejectionText(reason);
-  } else if (player.paragon === null && !player.squads.some((stock) => stock.count > 0)) {
+  } else if (!player.squads.some((stock) => stock.count > 0)) {
     // The game would let the skyship go out empty. There is nothing to gain by it.
-    blocked = 'Train a squad at the War Hall first.';
+    if (player.paragon === null) blocked = NO_SQUAD_TO_RAID;
+    else if (player.paragon.revivesTick !== null) blocked = NOBODY_TO_RAID;
   }
   return { target, raiding: false, ready: blocked === null, blocked };
 }

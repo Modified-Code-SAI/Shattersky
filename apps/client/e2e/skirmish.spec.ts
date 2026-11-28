@@ -196,6 +196,38 @@ test('trains a squad, raids the rival when the truce ends, and flies home', asyn
   expect(errors).toEqual([]);
 });
 
+test('raids with the Paragon alone, and tells the two Paragons apart', async ({ page }) => {
+  const errors = watchForErrors(page);
+  const log = page.getByTestId('log');
+  const hint = page.getByTestId('hint');
+  const paragon = page.getByTestId('paragon');
+
+  // He stands at home from the first tick, and the skyship can take him with no squad.
+  await expect(page.getByTestId('home-paragon')).toHaveText('Orrin Vale · At home, ready to raid.');
+  await skipTicks(page, seconds(60) + 2);
+  await page.getByTestId('scout-1').click();
+  await expect(hint).toContainText('Scouting');
+  await skipTicks(page, seconds(15) + 2);
+
+  // With no squad to land, the hint points at his card.
+  await expect(hint).toHaveText(
+    "Pick Orrin Vale's card, then click the sandy ring to land your Paragon.",
+  );
+  await page.keyboard.press('Digit1');
+  await expect(paragon).toHaveClass(/selected/);
+  await clickOnGround(page, MIDDLE, MIDDLE + 19.5);
+  await skipTicks(page, seconds(2));
+  await expect(log).toContainText('Orrin Vale landed.');
+  await expect(paragon).toContainText(/\d+ of \d+/);
+  await expect(hint).toContainText('Right click sends Orrin Vale');
+
+  // Meanwhile the rival comes with the same hero, and the log says whose is whose.
+  await skipTicks(page, seconds(10));
+  await expect(log).toContainText("The rival's Orrin Vale landed on your stronghold.");
+
+  expect(errors).toEqual([]);
+});
+
 test('tells the player when the rival raids, and ends the match with the standings', async ({
   page,
 }) => {

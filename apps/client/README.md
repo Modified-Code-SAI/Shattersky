@@ -24,6 +24,7 @@ and turns the player's hands into commands.
 | `src/ui/`                 | The interface, in Preact. It draws a model and calls actions            |
 | `src/ui/economy.ts`       | What the interface shows of the economy: prices, work, army, skyship    |
 | `src/ui/sky-chart.ts`     | The sky chart: every rival, and what a raid there would find            |
+| `src/ui/home-paragon.ts`  | The player's own Paragon in the stronghold panel                        |
 | `src/ui/match-over.ts`    | The end of a match: the scoreboard and the awards                       |
 | `src/ui/replay.ts`        | The best raid of a match, and what its replay shows                     |
 | `src/ui/services.ts`      | The Forge, the Research Spire, the Garrison Hall and re-arming traps    |
@@ -52,9 +53,23 @@ Three rules keep the parts apart:
 on the simulation's quick clock (`createSkirmishSetup`). The player has seat 0 and
 starts with a Starheart and the three buildings every Warden has from the start: a
 Muster Field, which gives the army its room, a Sky Dock, which raids are launched
-from, and a Paragon Sanctum, where a Paragon lives. Seat 1 is the rival, whose moves come from the simulation's own script
-(`createSkirmishScript`): it trains a squad and raids once. A rival that thinks for
-itself takes its place when the bots can play a whole match.
+from, and a Paragon Sanctum, where a Paragon lives. Seat 1 is the rival, whose moves
+come from the simulation's own script (`createSkirmishScript`): it trains a squad and
+raids once, with its Paragon. A rival that thinks for itself takes its place when the
+bots can play a whole match.
+
+Both Wardens have a Paragon, and it is the same hero. So:
+
+- The skyship can go with the Paragon alone. On the raid the deck is the Proving
+  ground's: the Paragon's card lands it, a right click orders it, and its powers are on
+  its card. When no squad is left to land, the hint under the island points at the
+  Paragon (`raidHint` in `src/ui/model.ts`).
+- The log says whose Paragon it tells of whenever it is not the player's own: "The
+  rival's Orrin Vale landed on your stronghold." (`paragonName` in `src/game/news.ts`).
+- The stronghold panel has a line for the player's Paragon: at home, away on the raid,
+  healing, defending, or fallen with the time until it is back. A fallen Paragon's
+  wait stands still while no Paragon Sanctum stands and works, and the line then says
+  so in place of a clock (`src/ui/home-paragon.ts`).
 
 Everything the player is shown about the economy is worked out in `src/ui/economy.ts`
 from the readable state, and whether a button is lit is always the simulation's answer

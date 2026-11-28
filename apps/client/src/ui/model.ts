@@ -62,6 +62,7 @@ import {
   type RearmModel,
   type ServiceModels,
 } from './services.ts';
+import { homeParagonOf, type HomeParagonModel } from './home-paragon.ts';
 import type { MatchOverModel } from './match-over.ts';
 import type { ReplayModel } from './replay.ts';
 import { skyChartOf, type SkyChartModel } from './sky-chart.ts';
@@ -254,7 +255,12 @@ export function keyOf(bindings: Bindings, action: string): string {
   return key === undefined ? '' : keyLabel(key);
 }
 
-function raidHint(raid: RaidView, squads: readonly SquadCardModel[], extras: RaidExtras): string {
+function raidHint(
+  raid: RaidView,
+  squads: readonly SquadCardModel[],
+  paragon: ParagonCardModel | null,
+  extras: RaidExtras,
+): string {
   if (raid.phase === 'scout')
     return 'Scouting. Read the stronghold: squads can land when the assault begins.';
   const squadsLeft = squads.some((squad) => squad.count > 0);
@@ -269,9 +275,16 @@ function raidHint(raid: RaidView, squads: readonly SquadCardModel[], extras: Rai
   }
   if (armed?.kind === 'paragon') return 'Click the sandy ring to land your Paragon.';
   if (armed !== null) return 'Click where the power should strike. Right click puts it away.';
-  return squadsLeft
-    ? 'Pick a squad, then click the sandy ring to land it.'
-    : 'All squads have landed. They fight on their own.';
+  if (squadsLeft) return 'Pick a squad, then click the sandy ring to land it.';
+  // With no squad left to land, the Paragon is what there is to do.
+  if (paragon?.state === 'ready') {
+    return `Pick ${paragon.name}'s card, then click the sandy ring to land your Paragon.`;
+  }
+  if (paragon?.state === 'landing') return `${paragon.name} is on the way down.`;
+  if (paragon?.state === 'fighting') {
+    return `Right click sends ${paragon.name} to a spot, or at a building or a defender.`;
+  }
+  return 'All squads have landed. They fight on their own.';
 }
 
 export function buildRaidModel(
@@ -384,7 +397,7 @@ export function buildRaidModel(
     paragon,
     invocations,
     autoplay: extras.autoplay,
-    hint: raidHint(raid, squads, extras),
+    hint: raidHint(raid, squads, paragon, extras),
   };
 }
 
@@ -493,6 +506,8 @@ export interface BuildModel {
   readonly rearm: RearmModel | null;
   /** Training and the squads at home. Null in the builder, which has no army. */
   readonly army: ArmyModel | null;
+  /** The player's own Paragon: where it is and how it fares. Null in the builder, and with none. */
+  readonly paragon: HomeParagonModel | null;
   /** The sky chart: every rival, and whether the skyship can go there. Null when there is nobody to raid. */
   readonly chart: SkyChartModel | null;
   /**
@@ -674,6 +689,7 @@ export function buildBuildModel(
     making: extras.sandbox ? [] : makingOf(data, player),
     rearm: extras.sandbox ? null : rearmOf(world, data, player, extras.check),
     army: extras.sandbox ? null : buildArmy(world, data, player, extras.check),
+    paragon: extras.sandbox ? null : homeParagonOf(world, data, player),
     // The builder is one island alone: there is no sky around it to chart.
     chart: extras.sandbox ? null : skyChartOf(world, data, player, extras.check),
     defense,
