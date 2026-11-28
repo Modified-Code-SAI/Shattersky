@@ -2,7 +2,9 @@
 
   blender -b --factory-startup -P unit_animate.py -- --name kindling --in kindling_rigged.glb --out kindling.glb
 
-Clips for every unit: idle (loop), move (loop, in place), attack, death.
+Clips for every unit, named as the renderer looks for them: idle (loop), walk (loop, in place), attack, die,
+land (the comet landing), and the looping states
+stunned, airborne and falling.
 Orrin Vale also gets his powers: boulder_hurl, ground_slam, titanform (the size change itself is
 applied by the game; the clip is the wind-up and flex).
 
@@ -255,13 +257,60 @@ def titanform(S, t, unit):
     return pose, Vector((0, 0, -0.16 * gather + 0.03 * flex))
 
 
+# ----------------------------------------------------------------------------- states the simulation uses
+def stunned(S, t, unit):
+    """Dazed on its feet: swaying, head rolling, arms limp."""
+    p = 2 * pi * t
+    pose = base_pose(S, 0, breathe=0.0)
+    add(pose, {"pelvis": (4 * sin(p), 5 * cos(p), 0), "spine_01": (8 + 4 * sin(p), 4 * cos(p), 0), "spine_02": (6, 4 * cos(p + 0.5), 0),
+               "neck": (10, 0, 8 * sin(p)), "head": (14 + 6 * sin(2 * p), 10 * cos(p), 12 * sin(p)),
+               "upperarm.L": (6 * sin(p), 0, 0), "upperarm.R": (6 * sin(p + 1), 0, 0),
+               "forearm.L": (-12, 0, 0), "forearm.R": (-12, 0, 0),
+               "thigh.L": (-6, 0, 0), "shin.L": (12, 0, 0), "thigh.R": (-6, 0, 0), "shin.R": (12, 0, 0)})
+    return pose, Vector((0.01 * S["h"] * sin(p), 0, -0.02 * S["h"]))
+
+
+def airborne(S, t, unit):
+    """Flung into the air: leaning back, arms and legs flailing. The game moves the body."""
+    p = 2 * pi * t
+    pose = base_pose(S, 0, breathe=0.0)
+    add(pose, {"pelvis": (-14 + 6 * sin(p), 0, 8 * sin(p)), "spine_02": (-8, 0, 0), "head": (-10, 0, 0)})
+    for side, sign, ph in ((".L", 1, 0.0), (".R", -1, pi)):
+        add(pose, {"upperarm" + side: (-60 + 30 * sin(p + ph), -sign * 50, 0), "forearm" + side: (-40 + 20 * sin(p + ph + 1), 0, 0),
+                   "thigh" + side: (-35 + 25 * sin(p + ph + pi), -sign * 8, 0), "shin" + side: (50 + 20 * sin(p + ph), 0, 0)})
+    return pose, Vector((0, 0, 0))
+
+
+def falling(S, t, unit):
+    """Dropping off the island edge: pitched forward, arms thrown up, legs trailing."""
+    p = 2 * pi * t
+    pose = base_pose(S, 0, breathe=0.0)
+    add(pose, {"pelvis": (30 + 10 * sin(p), 0, 12 * sin(p)), "spine_02": (10, 0, 0), "neck": (-20, 0, 0), "head": (-16, 0, 0)})
+    for side, sign, ph in ((".L", 1, 0.0), (".R", -1, pi)):
+        add(pose, {"upperarm" + side: (-150 + 14 * sin(2 * p + ph), -sign * 30, 0), "forearm" + side: (-20 + 10 * sin(2 * p + ph), 0, 0),
+                   "thigh" + side: (-20 + 14 * sin(2 * p + ph + pi), -sign * 10, 0), "shin" + side: (60 + 14 * sin(2 * p + ph), 0, 0)})
+    return pose, Vector((0, 0, 0))
+
+
+def land(S, t, unit):
+    """Comet landing: hits the ground in a deep crouch, then rises ready."""
+    hit = 1.0 - ease(min(1.0, t / 0.55))
+    pose = base_pose(S, 0, breathe=0.0)
+    add(pose, {"pelvis": (18 * hit, 0, 0), "spine_01": (16 * hit, 0, 0), "spine_02": (10 * hit, 0, 0), "head": (-14 * hit, 0, 0)})
+    for side, sign in ((".L", 1), (".R", -1)):
+        add(pose, {"upperarm" + side: (20 * hit, -sign * 30 * hit, 0), "forearm" + side: (-30 * hit, 0, 0),
+                   "thigh" + side: (-50 * hit, -sign * 8 * hit, 0), "shin" + side: (80 * hit, 0, 0), "foot" + side: (-28 * hit, 0, 0)})
+    return pose, Vector((0, 0, -0.22 * S["pelvis_z"] * hit))
+
+
 ATTACKS = {"kindling": (attack_kindling, 20), "glintshot": (attack_glintshot, 26), "cragback": (attack_cragback, 34), "orrin": (attack_orrin, 28)}
 MOVE_FRAMES = {"kindling": 12, "glintshot": 20, "cragback": 30, "orrin": 26}
 
 
 def clip_table(unit):
-    clips = {"idle": (idle, 48, True), "move": (move, MOVE_FRAMES[unit], True),
-             "attack": (ATTACKS[unit][0], ATTACKS[unit][1], False), "death": (death, 22, False)}
+    clips = {"idle": (idle, 48, True), "walk": (move, MOVE_FRAMES[unit], True),
+             "attack": (ATTACKS[unit][0], ATTACKS[unit][1], False), "die": (death, 22, False), "land": (land, 14, False),
+             "stunned": (stunned, 24, True), "airborne": (airborne, 16, True), "falling": (falling, 16, True)}
     if unit == "orrin":
         clips.update({"boulder_hurl": (boulder_hurl, 40, False), "ground_slam": (ground_slam, 34, False), "titanform": (titanform, 44, False)})
     return clips
@@ -278,12 +327,79 @@ def apply_pose(rig, rest, pose, offset):
         pb.location = (m.inverted() @ offset) if pb.name == "pelvis" else (0, 0, 0)
 
 
+def paint_from_texture(ob):
+    """Sample the body texture into the vertex colours and drop the image and the UVs.
+
+    The game draws every model from COLOR_0 with one shader (no texture fetch), so a unit must carry its colour the
+    same way. Each corner samples the texture a little inside its own face (so a UV island edge never bleeds in), and
+    corners that share a vertex and a material are averaged, which gives soft painted edges between colour areas.
+    Team parts are grey in the texture and stay grey here: the game multiplies them by the team colour.
+    """
+    import numpy as np
+    me = ob.data
+    attr = me.color_attributes.get("Col") or me.color_attributes.get("Color")
+    uv = me.uv_layers.active
+    if attr is None or uv is None or attr.domain != 'CORNER':
+        return 0
+    images = {}
+    for mi, mat in enumerate(me.materials):
+        if mat is None or mat.node_tree is None:
+            continue
+        tex = next((n for n in mat.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image is not None), None)
+        if tex is None:
+            continue
+        w, h = tex.image.size
+        px = np.empty(w * h * 4, dtype=np.float32)
+        tex.image.pixels.foreach_get(px)
+        images[mi] = (px.reshape(h, w, 4), w, h)
+    if not images:
+        return 0
+    sums, owner = {}, {}
+    for poly in me.polygons:
+        if poly.material_index not in images:
+            continue
+        px, w, h = images[poly.material_index]
+        uvs = [uv.data[li].uv for li in poly.loop_indices]
+        cu = sum(p[0] for p in uvs) / len(uvs)
+        cv = sum(p[1] for p in uvs) / len(uvs)
+        for li, vi, p in zip(poly.loop_indices, poly.vertices, uvs):
+            u, v = p[0] + (cu - p[0]) * 0.2, p[1] + (cv - p[1]) * 0.2
+            x = min(w - 1, max(0, int((u % 1.0) * w)))
+            y = min(h - 1, max(0, int((v % 1.0) * h)))
+            c = px[y, x]
+            key = (vi, poly.material_index)
+            acc = sums.setdefault(key, [0.0, 0.0, 0.0, 0])
+            acc[0] += float(c[0])
+            acc[1] += float(c[1])
+            acc[2] += float(c[2])
+            acc[3] += 1
+            owner[li] = key
+    for li, key in owner.items():
+        acc = sums[key]
+        attr.data[li].color_srgb = (acc[0] / acc[3], acc[1] / acc[3], acc[2] / acc[3], 1.0)   # texture values are sRGB
+    for mi in images:   # plain vertex-colour materials under the same names
+        nt = me.materials[mi].node_tree
+        nt.nodes.clear()
+        out = nt.nodes.new("ShaderNodeOutputMaterial")
+        bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+        col = nt.nodes.new("ShaderNodeVertexColor")
+        col.layer_name = attr.name
+        bsdf.inputs["Roughness"].default_value = 0.85
+        nt.links.new(col.outputs["Color"], bsdf.inputs["Base Color"])
+        nt.links.new(bsdf.outputs[0], out.inputs["Surface"])
+    while me.uv_layers:
+        me.uv_layers.remove(me.uv_layers[0])
+    return len(owner)
+
+
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", required=True)
     ap.add_argument("--in", dest="src", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--scale", type=float, default=1.0, help="size of the exported unit against its authoring size")
+    ap.add_argument("--keep-texture", action="store_true", help="leave the body texture in the file instead of painting it into COLOR_0")
     args = ap.parse_args(argv)
     unit = args.name
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -329,10 +445,18 @@ def main():
     for o in bpy.data.objects:
         o.select_set(o == rig or o in meshes)
     bpy.context.view_layer.objects.active = rig
-    for m in meshes:
+    for i, m in enumerate(meshes):
+        m.data.name = unit if i == 0 else f"{unit}_{i}"   # not the generator's temporary file name
         attr = m.data.color_attributes.get("Col") or m.data.color_attributes.get("Color")
         if attr is not None:
             m.data.color_attributes.active_color = attr
+        if not args.keep_texture:
+            n = paint_from_texture(m)
+            if n:
+                print(f"PAINTED {m.name}: {n} corners from the texture into the vertex colours")
+    # Scale rule: a doorway is one tile tall and a person about 0.85 tile. Units are authored twice that size,
+    # so the game files carry the scale on the armature root.
+    rig.scale = (rig.scale[0] * args.scale, rig.scale[1] * args.scale, rig.scale[2] * args.scale)
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=args.out, export_format='GLB', use_selection=True, export_yup=True,
                               export_skins=True, export_def_bones=False, export_animations=True,

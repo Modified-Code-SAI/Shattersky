@@ -1,76 +1,153 @@
-# Art direction: Highmeadow and the reference corner
+# Art direction: style B, stylised realism
 
-Shattersky looks like a painted storybook: chunky shapes, flat hand-picked colour, soft
-toon light with cool shadows, and glowing Aether as the only magic light. The full style
-guide is a living document: https://claude.ai/artifact/8SuZ76qrkm3DEv4bzvVhCC
+Austin chose this look on 27 November 2026 from five painted options. The reference
+is the picture below, and his words for it are the brief: soft, not grainy or sharp,
+pleasant to look at, "almost like a painting of nature". Getting there must not make
+the game noticeably heavier to draw.
 
-![The Highmeadow style sheet: palette, team colours and silhouettes](style-sheet.png)
+![The style B reference painting](style-b-reference.png)
+
+The reference corner built from the models in this repository, as a Blender preview:
+
+![The reference corner in style B](style-b-corner.jpg)
+
+The earlier storybook look, with flat toon colour, is retired.
+
+## The rule: check every pass against the painting
+
+No frame is shown or merged before it has been compared with the reference, side by
+side and by numbers.
+
+1. Render the corner and tile it under the painting
+   (`tools/assets/contact_sheet.py`). Look at both.
+2. Sample the same surfaces in both pictures (`tools/assets/sample_colors.py`):
+   grass, tree tops, roofs, rock, sky.
+3. Where a colour is off, fix the model's paint, not the lighting. The paint is
+   set by measurement: `tools/assets/blender/measure_roles.py` prints the average
+   painted colour of every surface, and the grade for a surface is the painting's
+   mid tone divided by that average.
+
+## Measured colours
+
+These are the painting's mid tones and what the models carry in their vertex
+colours after the grade.
+
+| Surface          | The painting | In the models                          | Material      |
+| ---------------- | ------------ | -------------------------------------- | ------------- |
+| Meadow           | `#717a29`    | `#727c29`                              | `sky_foliage` |
+| Tree tops        | `#696f22`    | `#6b7430`                              | `sky_foliage` |
+| Roof tiles       | `#c86950`    | `#c37660`                              | `sky_roof`    |
+| Stone and walls  | `#b9a083`    | `#af9a79`                              | `sky_stone`   |
+| Timber           | dark brown   | `#6e4324`                              | `sky_timber`  |
+| Sky near the top | `#7799a4`    | set in the renderer, not in the models |               |
+
+The greens are a yellow olive, not an emerald: red is almost as high as green. That
+single fact was the largest difference between our first passes and the painting.
+
+## What makes it soft
+
+- **Paint, not texture.** Every surface is a painted colour with broad, gentle
+  variation. Moss creeps up stone from the ground, roofs have older, darker patches,
+  and walls carry soft washes of tone. All of it is baked into the vertex colours,
+  so it costs nothing to draw.
+- **Round natural forms.** Rocks, cliffs, islets and clouds are smooth shaded. Tree
+  tops are low clusters of soft clumps on a leaning trunk, light on top and dark
+  underneath.
+- **No specks.** There are no grass blades or flowers. At game distance they read
+  as dark noise. The lawn is a painted carpet with low mounds of meadow in drifts
+  outside the walls.
+- **Soft light.** One warm sun with wide, soft shadows and a gentle, nearly neutral
+  sky fill.
 
 ## Signature shapes
 
-- **Keel roofs.** Roofs are built like upturned sky-ship hulls. The ridge beam sweeps up
-  at both ends and finishes in a curl with a hanging Aether lantern.
-- **Chunky chalkstone.** Footings and walls are fat, rounded blocks in warm cream, with a
-  few cooler and mossier ones so a wall never looks stamped.
+- **Keel roofs.** Roofs are built like upturned sky-ship hulls. The ridge beam sweeps
+  up at both ends and finishes in a curl with a hanging Aether lantern.
+- **Chunky stone.** Footings and walls are fat, rounded blocks in warm beige.
+- **Timber frames.** Dark, slightly bowed posts and braces over pale plaster.
 - **Bronze rings and floating shards.** Anything magical is a faceted crystal held or
   orbited by bronze rings.
 
 Nothing is perfectly straight: towers lean, timbers bow, walls bulge a little.
 
+## Scale
+
+Everything is sized against the characters. One tile is one metre in the files.
+
+- A normal person is about 0.85 of a tile tall, and a doorway about one tile.
+- Kindling 0.5, Glintshot 0.85, Cragback 1.2 and Orrin Vale 1.35 tiles tall.
+- Walls are about 1.3 tiles to the walkway and 1.5 to the top of the battlements.
+  A gate is about 1.75.
+
 ## What the models carry
 
-One tile is one metre. A model's origin is the centre of its footprint on the ground and
-its front faces +Z. Scripted models have no textures: colour is painted per vertex
-(`COLOR_0`) with soft occlusion and lighter edges baked in, and the game shader supplies
-the lighting. The material name says what the shader should do.
+A model's origin is the centre of its footprint on the ground and its front faces
++Z. **No model has a texture.** Colour is painted per vertex (`COLOR_0`) with the
+colour grade, soft occlusion and weathering baked in. The renderer lights it and
+adds its own faint grain. The material name says what kind of surface it is.
 
-| Material name   | What it holds                                     | What the shader does                                  |
-| --------------- | ------------------------------------------------- | ----------------------------------------------------- |
-| `sky_base`      | Painted colour                                    | Toon lighting                                         |
-| `sky_team`      | A neutral grey value                              | Multiplies by the player's colour, then toon lighting |
-| `sky_glow`      | Aether, lamps, lit windows, amber seams           | Emissive, feeds bloom                                 |
-| `sky_metal`     | Bronze and iron                                   | Toon lighting plus one hard highlight                 |
-| `sky_crystal`   | Star shards                                       | Faceted toon lighting, inner glow, a pale edge light  |
-| `sky_water`     | Streams and waterfalls                            | Scrolling streaks                                     |
-| `sky_cloud`     | Clouds                                            | Soft two-tone light, no dark band                     |
-| `sky_unit`      | A character's flattened colour texture            | Toon lighting                                         |
-| `sky_unit_team` | The same texture, grey where the team colour goes | Multiplies by the player's colour                     |
+| Material name   | What it holds                               | What the renderer does                 |
+| --------------- | ------------------------------------------- | -------------------------------------- |
+| `sky_stone`     | Stone blocks, plaster, rock, cliffs         | Stone grain                            |
+| `sky_timber`    | Beams, planks, tree trunks                  | Timber grain                           |
+| `sky_roof`      | Clay roof tiles, already salmon coloured    | Roof grain                             |
+| `sky_foliage`   | Meadow, tree tops, bushes, mounds           | Grass grain                            |
+| `sky_base`      | Painted colour that is none of the above    | Plain                                  |
+| `sky_team`      | A neutral grey value                        | Multiplies by the player's colour      |
+| `sky_glow`      | Aether, lamps, lit windows, amber seams     | Emissive, feeds bloom                  |
+| `sky_metal`     | Bronze and iron                             | Metal, one soft highlight              |
+| `sky_crystal`   | Star shards                                 | Faceted, inner glow, a pale edge light |
+| `sky_water`     | Streams and waterfalls, turquoise with foam | Scrolling streaks                      |
+| `sky_cloud`     | Clouds                                      | Soft two-tone light, no dark band      |
+| `sky_unit`      | A character's body, in painted colours      | Plain                                  |
+| `sky_unit_team` | The character's team cloth, as a grey value | Multiplies by the player's colour      |
 
 Moving parts are child nodes with the pivot at the joint. They are listed for each
 structure in `apps/client/public/models/manifest.json`, together with the levels of
 detail, the animation clips and the moment each attack lands.
 
-## Light and shading
+## Characters
 
-The preview renders use this recipe (`toon_material` in `tools/assets/blender/sky_kit.py`),
-and the game shader should match it.
+Each character is skinned to at most two bones a vertex and has these clips: `idle`,
+`walk`, `attack`, `die`, `land` (the comet landing), `stunned`, `airborne` and
+`falling`. Orrin Vale also has `boulder_hurl`, `ground_slam` and `titanform`. The
+files are at game size already, so they need no scaling.
 
-1. Three soft bands of light, with eased edges: shadow, mid and light.
-2. Shadows are cool and coloured, never grey or black. The painted colour is multiplied
-   by these linear tints: shadow (0.36, 0.40, 0.72), mid (0.78, 0.80, 0.92), light
-   (1.02, 0.98, 0.88).
-3. A low-frequency noise nudges the band position so edges look brushed.
-4. A thin warm rim, toward (1.0, 0.93, 0.78), only where the surface is already lit.
-5. One warm sun from the side, colour (1.0, 0.93, 0.78), and a cool sky fill,
-   colour (0.62, 0.78, 1.0) at about 40%.
-6. Aether is the only local light. Lamps, crystals and windows bloom.
-7. Clouds stay airy: white tops, lilac undersides, no dark band.
-8. No ink outlines. Shapes separate by value and colour.
+The character bodies are machine generated (Tencent Hunyuan3D-2, from our own concept
+images). See [the licence log](../licences.md).
 
 ## Team colour
 
 Poppy `#E2483F`, cobalt `#2F6FE4`, sunflower `#F5B81F` and orchid `#9A52D9`, always
 paired with the player's emblem. Green and teal are never team colours: green is the
-meadow and teal is Aether. On structures the team colour goes on roofs, hoods, banners,
-shields and wall-post caps. On units it goes on one clear cloth area each.
+meadow and teal is Aether. On structures the team colour goes on banners, shields and
+wall-post caps. Roofs are natural clay and do not carry it. On units it goes on one
+clear cloth area each.
+
+## Size
+
+Measured with `tools/assets/model_stats.py` on the files in the repository:
+
+- All 86 model files together are 5.0 MB, with no textures. The budget for the first
+  download is 60 MB.
+- The reference corner (six structures, the wall ring, the island with 43 trees and
+  its bushes, mounds and rocks, and a raiding party of 41) is about 635,000 triangles
+  at full detail, 485,000 at the middle level and 271,000 at the lowest. The budget is
+  1.5 million.
+- Drawn one model at a time, that corner would be 962 draw calls, over the budget of 500. Drawn with copies of a model together (instancing), it is 98. Walls, trees,
+  mounds and troops must be instanced.
+- A structure is 6,000 to 9,000 triangles, a tree 2,100 to 2,900, a troop 6,000 to
+  11,000 and Orrin Vale 15,500. On structures the two lighter levels of detail save
+  about a fifth and about 40%. Troops and trees fall to between a quarter and a half
+  of their triangles at the lowest level.
 
 ## Known limits
 
 - The look is waiting for Austin's approval.
-- Character bodies are generated from one front view each, so backs are the model's guess,
-  skin weights are automatic and long coats stretch at wide poses.
+- The painting is denser than a playable base: bigger trees, taller houses, more
+  clutter. The base keeps its lawn clear so that troops and buildings read cleanly.
+- Character bodies are generated from one front view each, so backs are the model's
+  guess, skin weights are automatic and long coats stretch at wide poses.
 - Animation clips are procedural curves: no foot locking and no finger motion.
-- Unit textures are WebP, not KTX2 yet, and their atlases are still the generator's
-  fragmented layout.
-- The lighter levels of detail for structures save about 30% and 50% of the triangles.
-- The frames so far are Blender previews. The in-game check needs the renderer.
+- The comparison frames are Blender previews. The game's own renderer sets the final
+  light, sky and filter.

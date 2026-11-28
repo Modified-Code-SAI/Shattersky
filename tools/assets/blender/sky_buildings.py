@@ -17,6 +17,9 @@ from sky_parts import (KeelRoof, accent_stones, add_barrel, add_shield, banner, 
                        crystal_cluster, door, lamp_post, stone_block, stone_rect, stone_ring, wedge_deck, window)
 
 
+import sky_parts as _SP  # noqa: E402  (read ROOF_ROLE at build time)
+
+
 def _resample(profile, n):
     """Evenly re-sample a lathe profile to n rows so painting and wobble have vertices to work with."""
     zs = [z for _, z in profile]
@@ -71,48 +74,65 @@ def _plaster_box(w, d, h, z0=0.0, seed=0, taper=0.97):
 
 
 # ----------------------------------------------------------------------------- walls
+# Scale rule: doors are about one tile tall, so a person stands about 0.85 tile. Walls rise to about 1.3 tiles,
+# just above head height for every troop except the giants.
+WALL_COURSES = (0.34, 0.32, 0.31, 0.30)
+
+
 def build_wall_post():
     a = Asset("wall_post", (1, 1), "wall")
     rnd = random.Random(3)
     z = 0.0
-    for sx, sz in ((0.64, 0.44), (0.56, 0.40), (0.60, 0.20)):
-        st = stone_block(sx, sx, sz, rnd, "stone", "stone_hi", seg=2, bevel=0.22)
-        a.add(st, "base", "root", T(0, 0, z) @ R('Z', rnd.uniform(-5, 5)), smooth=32)
+    for sx, sz in ((0.70, 0.36), (0.64, 0.33), (0.62, 0.32), (0.60, 0.31), (0.60, 0.28)):
+        st = stone_block(sx, sx, sz, rnd, "stone", "stone_hi", seg=2, bevel=0.18)
+        a.add(st, "base", "root", T(0, 0, z) @ R('Z', rnd.uniform(-4, 4)), smooth=32)
         z += sz - 0.015
-    cap = lathe([(0.27, 0.0), (0.29, 0.03), (0.09, 0.15), (0.0, 0.20)], sides=4, phase=math.pi / 4, cap_bottom=True, cap_top=False)
+    slab = stone_block(0.76, 0.76, 0.15, rnd, "stone_hi", "stone_hi", seg=1, bevel=0.3)
+    a.add(slab, "base", "root", T(0, 0, z), smooth=32)
+    z += 0.14
+    cap = lathe([(0.30, 0.0), (0.32, 0.03), (0.10, 0.20), (0.0, 0.26)], sides=4, phase=math.pi / 4, cap_bottom=True, cap_top=False)
     grad_z(cap, (0.80, 0.80, 0.82), (1, 1, 1))
     a.add(cap, "team", "root", T(0, 0, z), smooth=None)
     knob = icosphere(0.055, 1, color=P["bronze_hi"])
-    a.add(knob, "metal", "root", T(0, 0, z + 0.21), smooth=60)
+    a.add(knob, "metal", "root", T(0, 0, z + 0.27), smooth=60)
     return a.finish()
+
+
+def _wall_run(a, rnd, x0, x1, merlon=True):
+    """Courses of running-bond blocks between x0 and x1, a cap slab and one battlement block."""
+    z = 0.0
+    length = x1 - x0
+    for k, h in enumerate(WALL_COURSES):
+        thick = 0.50 - 0.02 * k
+        if length > 0.6 and k % 2 == 1:
+            cuts = (x0, x0 + length * 0.25, x0 + length * 0.75, x1)
+        elif length > 0.6:
+            cuts = (x0, x0 + length * 0.5, x1)
+        else:
+            cuts = (x0, x1)
+        for c0, c1 in zip(cuts[:-1], cuts[1:]):
+            st = stone_block((c1 - c0) * 0.98, thick, h, rnd, seg=2, bevel=0.2)
+            a.add(st, "base", "root", T((c0 + c1) / 2, rnd.uniform(-0.01, 0.01), z) @ R('Z', rnd.uniform(-1.5, 1.5)), smooth=32)
+        z += h - 0.015
+    slab = stone_block(length * 0.99, 0.56, 0.13, rnd, "stone_hi", "stone_hi", seg=1, bevel=0.3)
+    a.add(slab, "base", "root", T((x0 + x1) / 2, 0, z), smooth=32)
+    z += 0.12
+    if merlon:
+        m = stone_block(min(0.36, length * 0.8), 0.50, 0.22, rnd, "stone", "stone_hi", seg=2, bevel=0.2)
+        a.add(m, "base", "root", T(x0 + min(0.25, length / 2), 0, z), smooth=32)
 
 
 def build_wall_straight():
     """One full tile of wall running along X. Used where a wall tile has exactly two opposite neighbours."""
     a = Asset("wall_straight", (1, 1), "wall")
-    rnd = random.Random(5)
-    for x in (-0.25, 0.25):
-        st = stone_block(0.49, 0.46, 0.50, rnd, seg=2, bevel=0.2)
-        a.add(st, "base", "root", T(x, rnd.uniform(-0.01, 0.01), 0) @ R('Z', rnd.uniform(-2, 2)), smooth=32)
-    for x, w in ((-0.375, 0.24), (0.0, 0.49), (0.375, 0.24)):
-        st = stone_block(w, 0.42, 0.40, rnd, seg=2, bevel=0.2)
-        a.add(st, "base", "root", T(x, rnd.uniform(-0.01, 0.01), 0.485), smooth=32)
-    for x in (-0.25, 0.25):
-        st = stone_block(0.495, 0.52, 0.13, rnd, "stone_hi", "stone_hi", seg=1, bevel=0.3)
-        a.add(st, "base", "root", T(x, 0, 0.87), smooth=32)
+    _wall_run(a, random.Random(5), -0.5, 0.5)
     return a.finish()
 
 
 def build_wall_arm():
     """Stub from a post to the tile edge (+X side). Place one per neighbouring wall tile, rotated."""
     a = Asset("wall_arm", (1, 1), "wall")
-    rnd = random.Random(9)
-    st = stone_block(0.27, 0.44, 0.50, rnd, seg=2, bevel=0.2)
-    a.add(st, "base", "root", T(0.365, 0, 0), smooth=32)
-    st = stone_block(0.27, 0.40, 0.40, rnd, seg=2, bevel=0.2)
-    a.add(st, "base", "root", T(0.365, 0, 0.485), smooth=32)
-    st = stone_block(0.275, 0.50, 0.13, rnd, "stone_hi", "stone_hi", seg=1, bevel=0.3)
-    a.add(st, "base", "root", T(0.3625, 0, 0.87), smooth=32)
+    _wall_run(a, random.Random(9), 0.23, 0.5, merlon=False)
     return a.finish()
 
 
@@ -120,18 +140,20 @@ def build_wall_gate():
     """Gate tile: wall runs along X, units pass along Y. Team curtain shows whose gate it is."""
     a = Asset("wall_gate", (1, 1), "wall")
     rnd = random.Random(21)
+    top = 0.0
     for sx in (-1, 1):
         z = 0.0
-        for w, h in ((0.30, 0.50), (0.27, 0.46), (0.27, 0.42)):
-            st = stone_block(w, 0.52, h, rnd, seg=2, bevel=0.2)
-            a.add(st, "base", "root", T(sx * 0.355, 0, z) @ R('Z', rnd.uniform(-3, 3)), smooth=32)
+        for w, h in ((0.22, 0.38), (0.21, 0.35), (0.21, 0.34), (0.20, 0.33), (0.20, 0.31)):
+            st = stone_block(w, 0.56, h, rnd, seg=2, bevel=0.2)
+            a.add(st, "base", "root", T(sx * 0.39, 0, z) @ R('Z', rnd.uniform(-3, 3)), smooth=32)
             z += h - 0.015
-    arch = _timber(beam((-0.5, 0, 1.34), (0.5, 0, 1.34), 0.5, 0.16, 0.03, sag=0.10, color=P["timber"], up=(0, 0, 1)))
+        top = z
+    arch = _timber(beam((-0.5, 0, top + 0.02), (0.5, 0, top + 0.02), 0.56, 0.20, 0.03, sag=0.12, color=P["timber"], up=(0, 0, 1)))
     a.add(arch, "base")
-    a.add(banner(0.40, 0.42, wave=0.03, split=True, nx=3, ny=4, seed=2), "team", "root", T(0, -0.27, 1.36), smooth=60)
-    a.add(banner(0.40, 0.42, wave=0.03, split=True, nx=3, ny=4, seed=5), "team", "root", R('Z', 180) @ T(0, -0.27, 1.36), smooth=60)
+    a.add(banner(0.40, 0.42, wave=0.03, split=True, nx=3, ny=4, seed=2), "team", "root", T(0, -0.30, top + 0.04), smooth=60)
+    a.add(banner(0.40, 0.42, wave=0.03, split=True, nx=3, ny=4, seed=5), "team", "root", R('Z', 180) @ T(0, -0.30, top + 0.04), smooth=60)
     for sx in (-1, 1):
-        a.add(icosphere(0.06, 2, color=P["aether"]), "glow", "root", T(sx * 0.36, 0, 1.60), smooth=60)
+        a.add(icosphere(0.07, 2, color=P["aether"]), "glow", "root", T(sx * 0.375, 0, top + 0.34), smooth=60)
     return a.finish()
 
 
@@ -252,7 +274,7 @@ def build_watchspire():
     a.add(ringb, "base", smooth=40)
     cap = cap_roof(0.98, 1.95, rows=7, lap=0.04, flare=0.20, sides=18, seed=12, power=1.45)
     bend_above(cap, 1.95 * 0.50, 1.95, 46, direction=(0.85, -0.5))
-    a.add(cap, "team", "root", T(0, 0, zc + 0.06), smooth=45)
+    a.add(cap, _SP.ROOF_ROLE, "root", T(0, 0, zc + 0.06), smooth=45)
     # lantern hanging from the curled tip
     tb = new_bm()
     tv = tb.verts.new((0, 0, 1.95))

@@ -14,6 +14,12 @@ from sky_kit import (PAL as P, R, S, T, Asset, arc_points, beam, box, crystal, g
                      lay, loft, mix, mottle, mul, new_bm, sec_circle, sec_rect, sweep, tint, torus, transform)
 
 
+# Tile density of every roof. 1.0 is the storybook look; style B uses about 1.7 for small clay tiles.
+ROOF_DETAIL = 1.0
+# Material role of roof tiles: "team" (storybook look: roofs carry the team colour) or "roof" (style B: clay).
+ROOF_ROLE = "team"
+
+
 # ----------------------------------------------------------------------------- stones
 def stone_block(sx, sy, sz, rnd, lo="stone", hi="stone_hi", seg=1, bevel=0.2):
     """One chunky chalkstone. A few come out cooler or mossier so a wall never looks stamped."""
@@ -152,6 +158,9 @@ class KeelRoof:
                tile_lo=0.80, tile_hi=1.0, keel_w=0.13):
         rnd = random.Random(seed)
         M = M if M is not None else T()
+        rows = max(2, int(round(rows * ROOF_DETAIL)))
+        n_len = max(2, int(round(n_len * ROOF_DETAIL)))
+        lap = lap / (ROOF_DETAIL ** 0.5)
         # tiles
         bm = new_bm()
         layer = lay(bm)
@@ -185,7 +194,7 @@ class KeelRoof:
                     bm.faces.new(order)
                     lipf = [ls[0], ls[1], vs[1], vs[0]]
                     bm.faces.new(lipf[::-1] if side == 1 else lipf)
-        asset.add(bm, role, node, M, smooth=None)
+        asset.add(bm, ROOF_ROLE if role == "team" else role, node, M, smooth=None)
         # underside
         if under:
             secs = []
@@ -272,6 +281,8 @@ class KeelRoof:
 def cap_roof(r_eave, height, rows=6, lap=0.035, flare=0.22, sides=18, seed=0, power=1.5, lo=0.80, hi=1.0):
     """Witch-hat tower roof with overlapping tile bands. Painted as team value."""
     rnd = random.Random(seed)
+    rows = max(2, int(round(rows * ROOF_DETAIL)))
+    lap = lap / (ROOF_DETAIL ** 0.5)
 
     def rr(u):
         return r_eave * ((1 - u) ** power) * (1 + flare * (1 - u) ** 5)

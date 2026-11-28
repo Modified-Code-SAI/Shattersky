@@ -81,9 +81,9 @@ def cragback_parts(J):
     rnd = random.Random(8)
     parts = []
     spots = [  # x, y, z, radius, bone
-        (0.0, 0.18, 1.18, 0.34, "spine_03"), (-0.36, 0.10, 1.26, 0.27, "spine_03"), (0.36, 0.10, 1.26, 0.27, "spine_03"),
-        (0.0, 0.16, 0.86, 0.28, "spine_01"), (-0.30, 0.10, 0.98, 0.22, "spine_02"), (0.30, 0.10, 0.98, 0.22, "spine_02"),
-        (-0.66, -0.16, 1.30, 0.20, "clavicle.R"), (0.66, -0.16, 1.30, 0.20, "clavicle.L"),
+        (0.0, 0.24, 1.48, 0.36, "spine_03"), (-0.38, 0.18, 1.58, 0.28, "spine_03"), (0.38, 0.18, 1.58, 0.28, "spine_03"),
+        (0.0, 0.30, 1.06, 0.30, "spine_01"), (-0.32, 0.22, 1.24, 0.24, "spine_02"), (0.32, 0.22, 1.24, 0.24, "spine_02"),
+        (-0.72, -0.26, 1.76, 0.20, "clavicle.R"), (0.72, -0.26, 1.76, 0.20, "clavicle.L"),
     ]
     for i, (x, y, z, r, bone) in enumerate(spots):
         rk = rock(r, seed=60 + i, squash=(1.0, 0.62, 1.0), rough=0.30, sub=2)
@@ -91,13 +91,13 @@ def cragback_parts(J):
         grad_z(rk, mul(c, 0.72), mix(c, P["stone_moss"], 0.55))
         transform(rk, T(x, y, z) @ R('X', rnd.uniform(-12, 12)) @ R('Z', rnd.uniform(-20, 20)))
         parts.append((rk, "base", bone, None))
-    pole = _timber(beam((0.20, 0.30, 1.15), (0.30, 0.52, 2.72), 0.045, 0.045, 0.01))
+    pole = _timber(beam((0.20, 0.36, 1.40), (0.30, 0.56, 2.95), 0.045, 0.045, 0.01))
     parts.append((pole, "base", "spine_03", 40))
     flag = banner(0.42, 0.70, wave=0.05, split=True, nx=3, ny=6, seed=4)
-    transform(flag, T(0.30, 0.52, 2.70) @ R('Z', 90) @ T(0.23, 0, 0))
+    transform(flag, T(0.30, 0.56, 2.93) @ R('Z', 90) @ T(0.23, 0, 0))
     parts.append((flag, "team", "spine_03", 60))
     knob = icosphere(0.05, 1, color=P["bronze_hi"])
-    transform(knob, T(0.30, 0.52, 2.74))
+    transform(knob, T(0.30, 0.56, 2.97))
     parts.append((knob, "metal", "spine_03", 60))
     return parts
 

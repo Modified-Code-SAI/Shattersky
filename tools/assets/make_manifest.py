@@ -16,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 MODELS = os.path.join(ROOT, "apps", "client", "public", "models")
 
 STRUCTURES = {"starheart": "starheart", "warHall": "war_hall", "stoneVault": "stone_vault", "quarry": "quarry",
-              "watchspire": "watchspire", "boltTurret": "bolt_turret"}
+              "watchspire": "watchspire", "boltTurret": "bolt_turret", "gate": "wall_gate"}
 WALL_PIECES = {"post": "wall_post", "arm": "wall_arm", "straight": "wall_straight", "gate": "wall_gate"}
 UNITS = {"kindling": "kindling", "glintshot": "glintshot", "cragback": "cragback"}
 PARAGONS = {"orrinVale": "orrin"}
@@ -30,9 +30,11 @@ PARTS = {
                    "fill3": ("stone_vault.fill_3", "show")},
 }
 # clip id used by the game -> clip name in the file
-CLIPS = {"idle": "idle", "move": "move", "attack": "attack", "death": "death",
+# The renderer looks for idle, walk, attack, stunned, airborne, die and land; a missing clip falls back to idle.
+CLIPS = {"idle": "idle", "walk": "walk", "attack": "attack", "die": "die", "land": "land", "stunned": "stunned",
+         "airborne": "airborne", "falling": "falling",
          "boulderHurl": "boulder_hurl", "groundSlam": "ground_slam", "titanform": "titanform"}
-LOOPS = {"idle", "move"}
+LOOPS = {"idle", "walk", "stunned", "airborne", "falling"}
 # fraction of the clip at which the blow lands or the power takes effect
 HIT = {
     ("kindling", "attack"): 0.52, ("glintshot", "attack"): 0.50, ("cragback", "attack"): 0.56, ("orrin", "attack"): 0.50,
@@ -57,9 +59,9 @@ def lods(kind, stem):
         rel = f"{kind}/{stem}{suffix}.glb"
         if os.path.isfile(os.path.join(MODELS, rel)):
             out.append(rel)
-    if not out and kind != "units":
+    if not out:
         raise SystemExit(f"missing model: {kind}/{stem}.glb")
-    return out  # units may be absent: they are added by their own pull request
+    return out
 
 
 def clip_info(kind, stem):
@@ -97,10 +99,13 @@ def footprint(kind, stem):
 def main():
     problems = []
     manifest = {
-        "version": 1,
+        "version": 2,
         "note": "Written by tools/assets/make_manifest.py. One tile is one metre, the origin is the centre of the "
-                "footprint on the ground and the front faces +Z. Material names carry the shading role: sky_base, "
-                "sky_team, sky_glow, sky_metal, sky_crystal, sky_water, sky_cloud, sky_unit, sky_unit_team.",
+                "footprint on the ground and the front faces +Z. No model has a texture: colour is in COLOR_0, with "
+                "the style B grade baked in. Material names say what the surface is: sky_stone, sky_timber, "
+                "sky_roof, sky_foliage, sky_base, sky_team (grey, multiply by the player colour), sky_glow, "
+                "sky_metal, sky_crystal, sky_water, sky_cloud, sky_unit, sky_unit_team (grey, multiply by the "
+                "player colour). Units are at game size and skinned to at most two bones a vertex.",
         "structures": {}, "units": {}, "paragons": {}, "terrain": {},
     }
     for data_id, stem in STRUCTURES.items():

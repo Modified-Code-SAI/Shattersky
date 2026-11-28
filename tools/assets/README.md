@@ -52,23 +52,26 @@ Each model comes at three levels of detail: `name.glb`, `name_lod1.glb` and
 ## What is here
 
 The first batch is the reference corner for milestone 1: one Highmeadow island, the
-Starheart, five structures, four wall pieces, three units and one Paragon. The look and
-the rules behind it are in [docs/art/README.md](../../docs/art/README.md).
+Starheart, five structures, four wall pieces, three units and one Paragon, in style B.
+The look and the rules behind it are in [docs/art/README.md](../../docs/art/README.md).
 
-| File                                                                             | What it does                                                                                 |
-| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `blender/sky_kit.py`                                                             | The palette, mesh helpers, baked vertex painting, the toon preview shader and the GLB export |
-| `blender/sky_parts.py`                                                           | Shared building parts: keel roofs, chalkstone courses, doors, windows, banners               |
-| `blender/sky_buildings.py`, `blender/build.py`                                   | The structures and walls, and the script that builds and exports them                        |
-| `blender/sky_island.py`, `blender/export_terrain.py`                             | The island, trees, rocks, clouds, waterfall, and their export                                |
-| `gen_concepts.ps1`, `gen_characters.ps1`                                         | Character concept images, then 3D bodies, on the art PC's graphics card                      |
-| `blender/unit_texture.py`                                                        | Flattens a generated texture to painted colour and splits off the team-colour faces          |
-| `blender/unit_rig.py`, `rigs/*.joints.json`, `blender/sky_units.py`              | Skeleton, skin weights and the scripted weapons and attachments                              |
-| `blender/unit_animate.py`                                                        | The animation clips                                                                          |
-| `make_web.sh`                                                                    | Three levels of detail and Meshopt compression for every model                               |
-| `make_manifest.py`                                                               | Writes `apps/client/public/models/manifest.json` from the files in that folder               |
-| `blender/compose_corner.py`, `blender/unit_preview.py`, `blender/silhouettes.py` | Preview renders: the corner, a unit's clips, the silhouette row                              |
-| `contact_sheet.py`, `style_sheet.py`                                             | Tile images into one sheet, and draw the style sheet                                         |
+| File                                                                             | What it does                                                                                                                                |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `blender/sky_kit.py`                                                             | The palette, mesh helpers, the baked vertex painting (colour grade, occlusion, weathering), the preview materials and the GLB export        |
+| `blender/sky_parts.py`                                                           | Shared building parts: keel roofs, stone courses, doors, windows, banners                                                                   |
+| `blender/sky_buildings.py`, `blender/build.py`                                   | The structures and walls, and the script that builds and exports them                                                                       |
+| `blender/sky_island.py`, `blender/export_terrain.py`                             | The island, trees, bushes, mounds, rocks, clouds, waterfall, and their export                                                               |
+| `gen_style_targets.ps1`                                                          | The five painted style options Austin chose from                                                                                            |
+| `gen_concepts.ps1`, `gen_characters.ps1`                                         | Character concept images, then 3D bodies, on the art PC's graphics card                                                                     |
+| `blender/unit_texture.py`                                                        | Flattens a generated texture to painted colour and splits off the team-colour faces                                                         |
+| `blender/unit_rig.py`, `rigs/*.joints.json`, `blender/sky_units.py`              | Skeleton, skin weights (two bones a vertex) and the scripted weapons and attachments                                                        |
+| `blender/unit_animate.py`                                                        | The animation clips. It also paints the body texture into the vertex colours and drops the image                                            |
+| `make_web.sh`                                                                    | Three levels of detail and Meshopt compression for every model                                                                              |
+| `make_manifest.py`                                                               | Writes `apps/client/public/models/manifest.json` from the files in that folder                                                              |
+| `model_stats.py`                                                                 | Counts triangles, draw calls and bytes, for the models and for one reference corner                                                         |
+| `blender/compose_corner.py`, `blender/unit_preview.py`, `blender/silhouettes.py` | Preview renders: the corner, a unit's clips, the silhouette row                                                                             |
+| `contact_sheet.py`, `sample_colors.py`, `blender/measure_roles.py`               | Checking a pass against the style B painting: tile the two pictures, sample colours in both, and measure the painted colour of each surface |
+| `style_sheet.py`                                                                 | Draws a palette and silhouette sheet                                                                                                        |
 
 ## Rebuilding
 
@@ -76,19 +79,35 @@ Structures and terrain need only Blender 5.2 and take seconds. Give Blender abso
 paths: it resolves relative ones against the drive, not the folder you are in.
 
 ```bash
-blender -b --factory-startup -P tools/assets/blender/build.py -- --assets all --export <work>/models/_raw/buildings
-blender -b --factory-startup -P tools/assets/blender/export_terrain.py -- --out <work>/models/_raw/terrain
-SKY_ART_DIR=<work> SKY_WEB_OUT=<repository>/apps/client/public/models bash tools/assets/make_web.sh
+blender -b --factory-startup -P tools/assets/blender/build.py -- --assets all --style b --export <work>/models/_raw/buildings
+blender -b --factory-startup -P tools/assets/blender/export_terrain.py -- --out <work>/models/_raw/terrain --style b
+SKY_ART_DIR=<work> SKY_UNIT_DIR=<work>/work/anim_game SKY_WEB_OUT=<repository>/apps/client/public/models bash tools/assets/make_web.sh
 python tools/assets/make_manifest.py
+python tools/assets/model_stats.py apps/client/public/models
 ```
 
 The characters need the art PC: its image and 3D generators and its pipeline tools.
 Those scripts read three environment variables instead of fixed paths: `SKY_ART_DIR`
 (the work folder), `SKY_PIPELINE_TOOLS` (the pipeline's tools folder) and
 `SKY_HUNYUAN3D_DIR` (the 3D generator). Sizes, triangle budgets and team-colour settings
-for each unit are in `UNITS` in `blender/sky_units.py`. `make_web.sh` needs
-`gltf-transform` (`npm i -g @gltf-transform/cli`).
+for each unit are in `UNITS` in `blender/sky_units.py`. Export the units for the game
+with `unit_animate.py --scale 0.5`: they are modelled at twice their game size.
+`make_web.sh` needs `gltf-transform` (`npm i -g @gltf-transform/cli`).
 
 Nothing is edited by hand, so every model can be rebuilt from these scripts. Generated
 bodies will differ slightly each time they are generated again; the ones in the
 repository are the set shown to Austin.
+
+## Checking the look
+
+Every pass is compared with the style B painting before it is shown or merged:
+
+```bash
+blender -b --factory-startup -P tools/assets/blender/compose_corner.py -- --out <work>/renders --shots bwide,play --look b --unit-scale 0.5 --units <work>/work/anim
+python tools/assets/contact_sheet.py <work>/compare.png 1 1100 docs/art/style-b-reference.png <work>/renders/corner_play.png
+python tools/assets/sample_colors.py <work>/renders/corner_play.png grass=0.50,0.80,0.64,0.90
+blender -b --factory-startup -P tools/assets/blender/measure_roles.py -- --style b --graded
+```
+
+`compose_corner.py --probe "x,y"` names the object under a point of the frame, for
+tracking down a shape that should not be there.

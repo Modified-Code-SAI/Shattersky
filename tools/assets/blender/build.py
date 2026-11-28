@@ -17,6 +17,7 @@ from mathutils import Vector  # noqa: E402
 
 import sky_kit as K  # noqa: E402
 import sky_buildings as B  # noqa: E402
+import sky_parts as SP  # noqa: E402
 
 
 def ground(radius):
@@ -37,6 +38,7 @@ def main():
     ap.add_argument("--render", default="")
     ap.add_argument("--export", default="")
     ap.add_argument("--team", default="poppy")
+    ap.add_argument("--style", default="b", choices=("storybook", "b"))
     ap.add_argument("--size", default="1600x900")
     ap.add_argument("--pitch", type=float, default=32.0)
     ap.add_argument("--yaw", type=float, default=35.0)
@@ -45,6 +47,12 @@ def main():
     args = ap.parse_args(argv)
 
     K.reset()
+    if args.style == "b":   # style B: small clay roof tiles that do not carry the team colour
+        SP.ROOF_DETAIL = 1.7
+        SP.ROOF_ROLE = "roof"
+        K.BAKE_GRADE = True   # the game reads only COLOR_0, so the colour grade is baked into it
+        K.WEATHER = 1.0
+        K.SOFT = True
     names = list(B.BUILDERS) if args.assets == "all" else [n.strip() for n in args.assets.split(",") if n.strip()]
     roots = []
     x = 0.0

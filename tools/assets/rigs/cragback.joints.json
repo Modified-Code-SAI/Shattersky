@@ -1,77 +1,103 @@
 {
-  "comment": "Cragback, 2.35 m. Blender space: Z up, faces -Y, left side +X. Read from cragback_ortho.png (348 px per metre). Hunched: the head sits forward of the chest.",
+  "comment": "Cragback (style B), 2.35 m at authoring size. Hunched: the head sits forward of the chest. Blender space: Z up, faces -Y, left side +X. Read from the ortho render on 2026-11-27.",
   "bones": [
-    { "name": "root", "parent": null, "head": [0, 0, 0], "tail": [0, 0.3, 0], "deform": false },
-    { "name": "pelvis", "parent": "root", "head": [0, -0.11, 0.62], "tail": [0, -0.12, 0.78] },
-    { "name": "spine_01", "parent": "pelvis", "head": [0, -0.12, 0.78], "tail": [0, -0.13, 0.93] },
+    {
+      "name": "root",
+      "parent": null,
+      "head": [0, 0, 0],
+      "tail": [0, 0.2, 0],
+      "deform": false
+    },
+    {
+      "name": "pelvis",
+      "parent": "root",
+      "head": [0, -0.08, 0.68],
+      "tail": [0, -0.1, 0.88]
+    },
+    {
+      "name": "spine_01",
+      "parent": "pelvis",
+      "head": [0, -0.1, 0.88],
+      "tail": [0, -0.13, 1.1]
+    },
     {
       "name": "spine_02",
       "parent": "spine_01",
-      "head": [0, -0.13, 0.93],
-      "tail": [0, -0.15, 1.08]
+      "head": [0, -0.13, 1.1],
+      "tail": [0, -0.16, 1.32]
     },
     {
       "name": "spine_03",
       "parent": "spine_02",
-      "head": [0, -0.15, 1.08],
-      "tail": [0, -0.18, 1.25]
+      "head": [0, -0.16, 1.32],
+      "tail": [0, -0.2, 1.6]
     },
-    { "name": "neck", "parent": "spine_03", "head": [0, -0.18, 1.25], "tail": [0, -0.26, 1.4] },
-    { "name": "head", "parent": "neck", "head": [0, -0.26, 1.4], "tail": [0, -0.34, 1.95] },
+    {
+      "name": "neck",
+      "parent": "spine_03",
+      "head": [0, -0.2, 1.6],
+      "tail": [0, -0.34, 1.85]
+    },
+    {
+      "name": "head",
+      "parent": "neck",
+      "head": [0, -0.34, 1.85],
+      "tail": [0, -0.44, 2.25]
+    },
     {
       "name": "clavicle.L",
       "parent": "spine_03",
-      "head": [0.12, -0.17, 1.22],
-      "tail": [0.52, -0.17, 1.22],
+      "head": [0.15, -0.22, 1.62],
+      "tail": [0.62, -0.26, 1.66],
       "mirror": true
     },
     {
       "name": "upperarm.L",
       "parent": "clavicle.L",
-      "head": [0.52, -0.17, 1.22],
-      "tail": [0.67, -0.2, 0.86],
+      "head": [0.62, -0.26, 1.66],
+      "tail": [0.78, -0.31, 1.12],
       "mirror": true
     },
     {
       "name": "forearm.L",
       "parent": "upperarm.L",
-      "head": [0.67, -0.2, 0.86],
-      "tail": [0.58, -0.28, 0.64],
+      "head": [0.78, -0.31, 1.12],
+      "tail": [0.68, -0.34, 0.86],
       "mirror": true
     },
     {
       "name": "hand.L",
       "parent": "forearm.L",
-      "head": [0.58, -0.28, 0.64],
-      "tail": [0.52, -0.36, 0.44],
+      "head": [0.68, -0.34, 0.86],
+      "tail": [0.6, -0.36, 0.64],
       "mirror": true
     },
     {
       "name": "thigh.L",
       "parent": "pelvis",
-      "head": [0.22, -0.1, 0.62],
-      "tail": [0.3, -0.14, 0.4],
+      "head": [0.25, -0.06, 0.68],
+      "tail": [0.32, -0.1, 0.42],
       "mirror": true
     },
     {
       "name": "shin.L",
       "parent": "thigh.L",
-      "head": [0.3, -0.14, 0.4],
-      "tail": [0.33, -0.06, 0.19],
+      "head": [0.32, -0.1, 0.42],
+      "tail": [0.36, -0.03, 0.19],
       "mirror": true
     },
     {
       "name": "foot.L",
       "parent": "shin.L",
-      "head": [0.33, -0.06, 0.19],
-      "tail": [0.33, -0.34, 0.06],
+      "head": [0.36, -0.03, 0.19],
+      "tail": [0.36, -0.26, 0.06],
       "mirror": true
     },
     {
       "name": "toe.L",
       "parent": "foot.L",
-      "head": [0.33, -0.34, 0.06],
-      "tail": [0.33, -0.47, 0.05],
+      "head": [0.36, -0.26, 0.06],
+      "tail": [0.36, -0.36, 0.05],
       "mirror": true
     }
   ]

@@ -11,6 +11,7 @@ Conventions
 """
 import colorsys
 import math
+import os
 import random
 
 import bmesh
@@ -19,7 +20,7 @@ from mathutils import Matrix, Vector, noise
 from mathutils.bvhtree import BVHTree
 
 COL = "Col"
-ROLES = ["base", "team", "glow", "metal", "crystal", "water", "cloud"]
+ROLES = ["base", "team", "glow", "metal", "crystal", "water", "cloud", "timber", "stone", "foliage", "roof"]
 NO_AO_ROLES = {ROLES.index("glow"), ROLES.index("crystal"), ROLES.index("water")}
 
 
@@ -567,6 +568,59 @@ def edge_paint(bms, light=0.16, dark=0.10, warm=(1.0, 0.97, 0.90)):
 
 
 # ----------------------------------------------------------------------------- asset container
+AUTO_SURFACE = True
+BAKE_GRADE = False   # style B: multiply the colour grade into the vertex colours (the game reads only COLOR_0)
+WEATHER = 0.0        # style B: strength (0..1) of the painted weathering on built things
+SOFT = False         # style B: natural forms are rounded and smooth shaded, not faceted
+MOSS = (0.115, 0.135, 0.030)   # dull olive moss, linear
+
+
+def bake_grade(bm, role, M=None, weather=0.0):
+    """Style B: multiply the surface grade into the painted colours and add soft weathering.
+
+    Weathering is paint only (no extra triangles): broad washes of tone, and damp moss creeping up from the ground.
+    Positions are taken in asset space (after M), so the moss line follows the ground whatever the part's pose.
+    """
+    g = ROOF_COLOR if role == "roof" else ROLE_GRADE.get(role)
+    if g is None:
+        return bm
+    layer = lay(bm)
+    worn = weather > 0.0 and role in ("stone", "timber", "roof", "base")
+    for v in bm.verts:
+        c = v[layer]
+        r, gg, b = c[0] * g[0], c[1] * g[1], c[2] * g[2]
+        if worn:
+            p = M @ v.co if M is not None else v.co
+            wash = 1.0 + 0.11 * weather * noise.noise(p * 0.85 + Vector((3.1, 7.7, 1.3)))
+            r, gg, b = r * wash, gg * wash, b * wash
+            if role == "roof":   # older, darker tiles in soft patches
+                k = max(0.0, noise.noise(p * 0.7 + Vector((11.0, 2.0, 5.0))) - 0.25) * 0.8 * weather
+                r, gg, b = r * (1 - 0.30 * k), gg * (1 - 0.32 * k), b * (1 - 0.26 * k)
+            else:
+                k = max(0.0, 1.0 - max(0.0, p.z) / 0.55) ** 1.5 * (0.55 + 0.45 * noise.noise(Vector((p.x * 1.4, p.y * 1.4, 4.0))))
+                k = max(0.0, min(1.0, k)) * weather * (0.28 if role == "timber" else 0.42)
+                r, gg, b = r + (MOSS[0] - r) * k, gg + (MOSS[1] - gg) * k, b + (MOSS[2] - b) * k
+        v[layer] = (r, gg, b, c[3])
+    return bm
+
+
+def classify_surface(bm):
+    """Sort a "base" part into stone, timber or foliage by its painted colour, so each gets its own material."""
+    layer = lay(bm)
+    n = max(1, len(bm.verts))
+    r = sum(v[layer][0] for v in bm.verts) / n
+    g = sum(v[layer][1] for v in bm.verts) / n
+    b = sum(v[layer][2] for v in bm.verts) / n
+    h, s, v = colorsys.rgb_to_hsv(min(1.0, _l2s(r)), min(1.0, _l2s(g)), min(1.0, _l2s(b)))
+    if 0.035 <= h <= 0.115 and s >= 0.40:
+        return "timber"
+    if 0.16 <= h <= 0.46 and s >= 0.28:
+        return "foliage"
+    if s < 0.30 and v > 0.40:
+        return "stone"
+    return "base"
+
+
 class Asset:
     """Collects painted parts into named nodes (root plus optional moving parts such as a turret head)."""
 
@@ -584,8 +638,12 @@ class Asset:
             self.pivots[name] = Vector(pivot)
         return name
 
-    def add(self, bm, role="base", node="root", M=None, smooth=38.0, free=True):
+    def add(self, bm, role="base", node="root", M=None, smooth=38.0, free=True, grade=True):
         shade(bm, smooth)
+        if role == "base" and AUTO_SURFACE and len(bm.verts) > 0:
+            role = classify_surface(bm)
+        if BAKE_GRADE and grade and len(bm.verts) > 0:   # grade=False: the part is already painted in final colours
+            bake_grade(bm, role, M, WEATHER if self.kind not in ("terrain", "scenery") else 0.0)
         idx = ROLES.index(role)
         for f in bm.faces:
             f.material_index = idx
@@ -774,9 +832,178 @@ def use_clean_materials(objs, clean=True):
                 slot.material = target[role]
 
 
+# Which preview shading the scene uses: "toon" (storybook bands), "ink" (hard bands, for outlined
+# looks) or "pbr" (physically based materials with surface grain, for the desktop-class looks).
+LOOK = "toon"
+GLOW_BOOST = 1.0
+
+
+# Style B texture sets: folder with one sub-folder per set (color, rough, height images), from get_textures.py.
+# Each role maps to (set name, metres per repeat, how much of the texture's own colour detail to keep).
+TEXTURE_DIR = ""
+# Style B is soft and painted, so textures give only a gentle, large-scale variation (low strength, big repeat).
+TEX_ROLE = {"stone": ("stone", 3.2, 0.32), "timber": ("timber", 2.2, 0.40), "team": ("roof", 1.6, 0.45), "foliage": ("grass", 5.0, 0.22),
+            "roof": ("roof", 1.6, 0.45)}
+# Style B colour grade per surface (linear multipliers on the painted colour). Set by measurement: grade = the
+# reference painting's mid tone for that surface / the average painted colour (measure_roles.py and
+# sample_colors.py). Roof tiles are painted as grey values and fired to salmon clay, about #c27560;
+# stone lands near #b09a7c; meadow near #717a29, a yellow olive.
+ROOF_COLOR = (0.84, 0.287, 0.175)
+ROLE_GRADE = {"foliage": (0.715, 0.405, 0.262), "stone": (0.83, 0.71, 0.55), "timber": (0.62, 0.52, 0.44),
+              "base": (0.85, 0.80, 0.74)}
+_TEX_AVG = {}
+
+
+def _texture_nodes(nt, coord, set_name, metres):
+    """Box-projected colour, roughness and height from one texture set. Returns None if the set is missing."""
+    import numpy as np
+    folder = os.path.join(TEXTURE_DIR, set_name)
+    out = {}
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (1.0 / metres, 1.0 / metres, 1.0 / metres)
+    nt.links.new(coord.outputs["Object"], mp.inputs["Vector"])
+    for key in ("color", "rough", "height"):
+        path = next((os.path.join(folder, key + ext) for ext in (".jpg", ".png") if os.path.isfile(os.path.join(folder, key + ext))), None)
+        if path is None:
+            return None
+        img = bpy.data.images.load(path, check_existing=True)
+        if key != "color":
+            img.colorspace_settings.name = 'Non-Color'
+        tex = nt.nodes.new("ShaderNodeTexImage")
+        tex.image = img
+        tex.projection = 'BOX'
+        tex.projection_blend = 0.3
+        nt.links.new(mp.outputs[0], tex.inputs["Vector"])
+        out[key] = tex.outputs["Color"]
+        if key == "color":
+            if path not in _TEX_AVG:
+                arr = np.empty(img.size[0] * img.size[1] * 4, dtype=np.float32)
+                img.pixels.foreach_get(arr)
+                # pixels of an sRGB image are already linear here; average them for a neutral reference
+                _TEX_AVG[path] = tuple(float(v) for v in arr.reshape(-1, 4)[::16, :3].mean(axis=0))
+            out["avg"] = _TEX_AVG[path]
+    return out
+
+
+def pbr_material(name, role="base", image=None):
+    """Physically based preview material: painted colour as albedo, plus grain, roughness and metal by role."""
+    m = bpy.data.materials.new(name)
+    if m.node_tree is None:
+        m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    N, L = nt.nodes.new, nt.links.new
+    out = N("ShaderNodeOutputMaterial")
+    bsdf = N("ShaderNodeBsdfPrincipled")
+    L(bsdf.outputs[0], out.inputs["Surface"])
+    if image is not None:
+        tex = N("ShaderNodeTexImage")
+        tex.image = image
+        albedo = tex.outputs["Color"]
+    else:
+        attr = N("ShaderNodeAttribute")
+        attr.attribute_name = COL
+        albedo = attr.outputs["Color"]
+    if role == "team":
+        info = N("ShaderNodeObjectInfo")
+        albedo = _mixc(nt, 'MULTIPLY', albedo, info.outputs["Color"])
+    if role == "roof" and not BAKE_GRADE:   # roof tiles are painted as grey values; style B fires them as clay
+        albedo = _mixc(nt, 'MULTIPLY', albedo, ROOF_COLOR)
+    if role in ROLE_GRADE and image is None and TEXTURE_DIR and not BAKE_GRADE:
+        albedo = _mixc(nt, 'MULTIPLY', albedo, ROLE_GRADE[role])
+    m.use_backface_culling = False
+    m["sky_toon"] = 1
+    if role == "glow":
+        bsdf.inputs["Base Color"].default_value = (0, 0, 0, 1)
+        L(albedo, bsdf.inputs["Emission Color"])
+        bsdf.inputs["Emission Strength"].default_value = 7.0 * GLOW_BOOST
+        return m
+    scale, bump_k, rough, metal = {
+        "base": (14.0, 0.45, 0.82, 0.0), "team": (30.0, 0.55, 0.62, 0.0), "metal": (40.0, 0.12, 0.32, 1.0),
+        "crystal": (6.0, 0.05, 0.08, 0.0), "water": (3.0, 0.20, 0.06, 0.0), "cloud": (0.2, 0.0, 1.0, 0.0),
+        "stone": (22.0, 0.80, 0.90, 0.0), "timber": (30.0, 0.70, 0.72, 0.0), "foliage": (9.0, 1.0, 0.85, 0.0),
+    }.get(role, (14.0, 0.45, 0.82, 0.0))
+    coord = N("ShaderNodeTexCoord")
+    nz = N("ShaderNodeTexNoise")
+    nz.inputs["Scale"].default_value = scale
+    nz.inputs["Detail"].default_value = 6.0
+    L(coord.outputs["Object"], nz.inputs["Vector"])
+    height = nz.outputs[0]
+    tone = _math(nt, 'MULTIPLY_ADD', nz.outputs[0], 0.30, 0.85)
+    if role == "stone":      # pitted, veined chalkstone: broad stains, fine pits, thin cracks
+        big = N("ShaderNodeTexNoise")
+        big.inputs["Scale"].default_value = 1.6
+        big.inputs["Detail"].default_value = 3.0
+        L(coord.outputs["Object"], big.inputs["Vector"])
+        vor = N("ShaderNodeTexVoronoi")
+        vor.feature = 'DISTANCE_TO_EDGE'
+        vor.inputs["Scale"].default_value = 3.4
+        L(coord.outputs["Object"], vor.inputs["Vector"])
+        crack = _ramp(nt, vor.outputs["Distance"], [(0.0, (0, 0, 0)), (0.02, (1, 1, 1)), (1.0, (1, 1, 1))], 'LINEAR')
+        height = _math(nt, 'ADD', _math(nt, 'MULTIPLY', crack, 0.25), _math(nt, 'MULTIPLY', nz.outputs[0], 0.75))
+        tone = _math(nt, 'MULTIPLY', _math(nt, 'MULTIPLY_ADD', big.outputs[0], 0.40, 0.78),
+                     _math(nt, 'MULTIPLY_ADD', crack, 0.10, 0.90))
+    elif role == "timber":   # sawn grain running through the piece
+        wave = N("ShaderNodeTexWave")
+        wave.inputs["Scale"].default_value = 3.2
+        wave.inputs["Distortion"].default_value = 7.0
+        wave.inputs["Detail"].default_value = 3.0
+        wave.inputs["Detail Scale"].default_value = 2.2
+        L(coord.outputs["Object"], wave.inputs["Vector"])
+        height = _math(nt, 'ADD', _math(nt, 'MULTIPLY', wave.outputs[0], 0.7), _math(nt, 'MULTIPLY', nz.outputs[0], 0.3))
+        tone = _math(nt, 'MULTIPLY_ADD', wave.outputs[0], 0.34, 0.78)
+    elif role == "foliage":  # leafy clumps
+        tone = _math(nt, 'MULTIPLY_ADD', nz.outputs[0], 0.55, 0.72)
+    grain = tone
+    col = N("ShaderNodeVectorMath")
+    col.operation = 'SCALE'
+    L(albedo, col.inputs[0])
+    L(grain, col.inputs["Scale"])
+    base_out = col.outputs[0]
+    rough_out = _math(nt, 'MULTIPLY_ADD', nz.outputs[0], 0.25, rough - 0.125, clamp=True)
+    tex_set = TEX_ROLE.get(role) if (TEXTURE_DIR and image is None) else None
+    tset = _texture_nodes(nt, coord, tex_set[0], tex_set[1]) if tex_set else None
+    if tset:
+        avg = tset["avg"]
+        if role == "team":   # keep the team hue: take only the light and dark of the tile texture
+            bw = N("ShaderNodeRGBToBW")
+            L(tset["color"], bw.inputs[0])
+            k = _math(nt, 'DIVIDE', bw.outputs[0], max(0.02, 0.2126 * avg[0] + 0.7152 * avg[1] + 0.0722 * avg[2]))
+            k = _math(nt, 'MULTIPLY_ADD', k, tex_set[2], 1.0 - tex_set[2])   # soften toward flat paint
+            sc = N("ShaderNodeVectorMath")
+            sc.operation = 'SCALE'
+            L(albedo, sc.inputs[0])
+            L(k, sc.inputs["Scale"])
+            base_out = sc.outputs[0]
+        else:                # painted colour times the texture's detail (texture divided by its own average)
+            dv = N("ShaderNodeVectorMath")
+            dv.operation = 'DIVIDE'
+            L(tset["color"], dv.inputs[0])
+            dv.inputs[1].default_value = (max(0.02, avg[0]), max(0.02, avg[1]), max(0.02, avg[2]))
+            detail = _mixc(nt, 'MIX', (1, 1, 1), dv.outputs[0], tex_set[2])
+            base_out = _mixc(nt, 'MULTIPLY', albedo, detail)
+        height = tset["height"]
+        bump_k = 0.16   # barely there: painted surfaces, not gritty ones
+    L(base_out, bsdf.inputs["Base Color"])
+    L(rough_out, bsdf.inputs["Roughness"])
+    bsdf.inputs["Metallic"].default_value = metal
+    if bump_k > 0:
+        bp = N("ShaderNodeBump")
+        bp.inputs["Strength"].default_value = bump_k
+        bp.inputs["Distance"].default_value = 0.012 if tset else 0.02
+        L(height, bp.inputs["Height"])
+        L(bp.outputs[0], bsdf.inputs["Normal"])
+    if role in ("crystal", "water", "cloud"):
+        L(albedo, bsdf.inputs["Emission Color"])
+        bsdf.inputs["Emission Strength"].default_value = {"crystal": 1.6 * GLOW_BOOST, "water": 0.25, "cloud": 0.60 if SOFT else 0.45}[role]
+    return m
+
+
 def toon_material(name, role="base", image=None, team_from_alpha=False):
     """One preview material. Albedo is the "Col" attribute, or 'image' for generated characters.
     team_from_alpha: the image's alpha is 1 for normal paint and 0 where the team colour goes."""
+    if LOOK == "pbr":
+        return pbr_material(name, role, image)
     if True:
         m = bpy.data.materials.new(name)
         if m.node_tree is None:
@@ -834,7 +1061,8 @@ def toon_material(name, role="base", image=None, team_from_alpha=False):
             band = _ramp(nt, lum, [(0.0, (0.74, 0.80, 0.98)), (0.25, (0.80, 0.86, 1.0)), (0.6, (0.97, 0.98, 1.0)), (1.0, (1.04, 1.02, 0.98))])
         else:
             band = _ramp(nt, lum, [(0.0, SHADOW_TINT), (0.20, SHADOW_TINT), (0.34, MID_TINT),
-                                   (0.62, MID_TINT), (0.80, LIGHT_TINT), (1.0, LIGHT_TINT)])
+                                   (0.62, MID_TINT), (0.80, LIGHT_TINT), (1.0, LIGHT_TINT)],
+                          'CONSTANT' if LOOK == "ink" else 'EASE')
         # keep the colour of coloured lights (Aether lamps) without letting them wash the paint out
         safe = _math(nt, 'MAXIMUM', bw.outputs[0], 0.02)
         chroma = N("ShaderNodeVectorMath")
@@ -924,6 +1152,7 @@ def apply_unit_materials(ob, team="poppy"):
         base_name = src.name.split(".")[0]
         if image is None:
             role = base_name[4:] if base_name.startswith("sky_") else None
+            role = {"unit": "base", "unit_team": "team"}.get(role, role)   # vertex-painted unit bodies
             if role in toon:
                 slot.material = toon[role]
             continue
@@ -954,7 +1183,7 @@ def reset():
     _CLEAN.clear()
 
 
-def setup_world(zenith="#2B78D4", horizon="#9FD6F2", below="#CDEAF7", ambient=(0.62, 0.78, 1.0), ambient_strength=0.42):
+def setup_world(zenith="#2B78D4", horizon="#9FD6F2", below="#CDEAF7", ambient=(0.62, 0.78, 1.0), ambient_strength=0.42, haze=0.0):
     """Sky gradient for the camera, a flat cool fill for lighting."""
     sc = bpy.context.scene
     w = bpy.data.worlds.new("sky_world")
@@ -983,6 +1212,29 @@ def setup_world(zenith="#2B78D4", horizon="#9FD6F2", below="#CDEAF7", ambient=(0
     L(amb_bg.outputs[0], mx.inputs[1])
     L(cam_bg.outputs[0], mx.inputs[2])
     L(mx.outputs[0], out.inputs["Surface"])
+    if haze > 0:
+        # Thin air that catches the light: real shafts and distance haze. It is a finite box, because a
+        # world volume blocks the sun and the sky in EEVEE.
+        vm = bpy.data.materials.new("sky_air")
+        if vm.node_tree is None:
+            vm.use_nodes = True
+        vm.node_tree.nodes.clear()
+        vo = vm.node_tree.nodes.new("ShaderNodeOutputMaterial")
+        vs = vm.node_tree.nodes.new("ShaderNodeVolumeScatter")
+        vs.inputs["Density"].default_value = haze
+        vs.inputs["Anisotropy"].default_value = 0.55
+        vm.node_tree.links.new(vs.outputs[0], vo.inputs["Volume"])
+        me = bpy.data.meshes.new("sky_air")
+        bmv = bmesh.new()
+        bmesh.ops.create_cube(bmv, size=1.0)
+        bmv.to_mesh(me)
+        bmv.free()
+        me.materials.append(vm)
+        air = bpy.data.objects.new("sky_air", me)
+        air.scale = (420.0, 420.0, 150.0)
+        air.location = (0.0, 0.0, 20.0)
+        air.visible_shadow = False
+        sc.collection.objects.link(air)
     sc.world = w
     return w
 
@@ -1034,7 +1286,7 @@ def add_camera(loc, look_at, lens=50.0, ortho=None):
     return ob
 
 
-def setup_render(width=1600, height=900, samples=48, bloom=True, bloom_strength=0.55, bloom_threshold=1.05, mist=None):
+def setup_render(width=1600, height=900, samples=48, bloom=True, bloom_strength=0.55, bloom_threshold=1.05, mist=None, view="Standard", raytrace=False, view_look="None", exposure=0.0, saturation=1.0, paint=0):
     sc = bpy.context.scene
     sc.render.engine = 'BLENDER_EEVEE'
     sc.render.resolution_x = width
@@ -1043,14 +1295,19 @@ def setup_render(width=1600, height=900, samples=48, bloom=True, bloom_strength=
     sc.render.image_settings.file_format = 'PNG'
     sc.render.film_transparent = False
     try:
-        sc.view_settings.view_transform = 'Standard'
-        sc.view_settings.look = 'None'
+        sc.view_settings.view_transform = view
+        sc.view_settings.exposure = exposure
+        try:
+            sc.view_settings.look = view_look
+        except Exception:
+            sc.view_settings.look = 'None'
     except Exception as e:  # noqa: BLE001
         print("view settings:", e)
     ev = sc.eevee
     ev.taa_render_samples = samples
     ev.use_shadows = True
-    for k, v in (("shadow_ray_count", 2), ("shadow_step_count", 8), ("use_raytracing", False),
+    for k, v in (("shadow_ray_count", 2), ("shadow_step_count", 8), ("use_raytracing", raytrace), ("use_volumetric_shadows", True),
+                 ("volumetric_end", 260.0), ("volumetric_samples", 96),
                  ("shadow_resolution_scale", 1.0)):
         try:
             setattr(ev, k, v)
@@ -1062,7 +1319,7 @@ def setup_render(width=1600, height=900, samples=48, bloom=True, bloom_strength=
         sc.world.mist_settings.start = mist[0]
         sc.world.mist_settings.depth = mist[1]
         sc.world.mist_settings.falloff = 'QUADRATIC'
-    if not bloom and mist is None:
+    if not bloom and mist is None and saturation == 1.0 and not paint:
         return
     ng = bpy.data.node_groups.new("sky_comp", "CompositorNodeTree")
     ng.interface.new_socket(name="Image", in_out='OUTPUT', socket_type='NodeSocketColor')
@@ -1095,6 +1352,19 @@ def setup_render(width=1600, height=900, samples=48, bloom=True, bloom_strength=
             print("glare:", e)
         L(img, gl.inputs["Image"])
         img = gl.outputs["Image"]
+    if paint:   # light painterly filter: flattens fine noise into brush-like patches, keeps edges
+        try:
+            kw = N("CompositorNodeKuwahara")
+            kw.inputs["Size"].default_value = paint
+            L(img, kw.inputs["Image"])
+            img = kw.outputs["Image"]
+        except Exception as e:  # noqa: BLE001
+            print("kuwahara:", e)
+    if saturation != 1.0:
+        hs = N("CompositorNodeHueSat")
+        hs.inputs["Saturation"].default_value = saturation
+        L(img, hs.inputs["Image"])
+        img = hs.outputs["Image"]
     L(img, go.inputs[0])
     sc.compositing_node_group = ng
 

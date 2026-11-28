@@ -91,7 +91,7 @@ def main():
         print("ERROR: skinning failed")
         sys.exit(1)
     fixed = fix_unweighted(mesh)
-    RJ.limit_influences(mesh)
+    RJ.limit_influences(mesh, 2)   # the renderer skins with at most two bones a vertex
     print(f"SKINNED {len(mesh.data.vertices)} verts, {fixed} loose vertices given neighbour weights")
 
     # body gets a white colour attribute so one "Col" attribute serves the whole unit

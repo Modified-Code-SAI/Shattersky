@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Shattersky web export: raw GLBs -> three levels of detail with Meshopt compression.
-# Usage (Git Bash):  SKY_ART_DIR=<art work folder> bash make_web.sh   (optional: SKY_WEB_OUT=<models folder>)
-# Needs gltf-transform (npm i -g @gltf-transform/cli). KTX2 is not produced here because
-# KTX-Software is not installed on this PC; unit textures are stored as WebP instead.
+# Usage (Git Bash):  SKY_ART_DIR=<art work folder> bash make_web.sh
+#   optional: SKY_RAW=<folder with buildings/ and terrain/>, SKY_WEB_OUT=<models folder>, SKY_UNIT_DIR=<animated units>
+# Needs gltf-transform (npm i -g @gltf-transform/cli). Style B models carry no textures (colour is in COLOR_0);
+# a unit that still has one gets it resized and stored as WebP.
 set -u
 ART="${SKY_ART_DIR:?Set SKY_ART_DIR to the art work folder}"
-RAW="$ART/models/_raw"
+RAW="${SKY_RAW:-$ART/models/_raw}"
 OUT="${SKY_WEB_OUT:-$ART/models/web}"
 TMP="$ART/work/web_tmp"
 mkdir -p "$OUT/structures" "$OUT/terrain" "$OUT/units" "$TMP"
@@ -27,7 +28,7 @@ for kind in buildings terrain; do
     [ "$kind" = "buildings" ] && dest=structures   # the game calls them structures
     lod "$f" "$OUT/$dest/$n.glb" 1 0
     case "$n" in
-      grass_tuft|flower|rock_*|bush_*|wall_arm) ;;  # already tiny: one level is enough
+      grass_tuft|flower|rock_*|bush_*|mound_*|wall_arm) ;;  # already tiny: one level is enough
       *) lod "$f" "$OUT/$dest/${n}_lod1.glb" 0.5 0.004
          lod "$f" "$OUT/$dest/${n}_lod2.glb" 0.2 0.02 ;;
     esac
@@ -36,7 +37,7 @@ for kind in buildings terrain; do
 done
 
 for n in kindling glintshot cragback orrin; do
-  f="$ART/work/anim/$n.glb"
+  f="${SKY_UNIT_DIR:-$ART/work/anim}/$n.glb"
   [ -f "$f" ] || continue
   size=1024
   case "$n" in kindling|glintshot) size=512 ;; esac

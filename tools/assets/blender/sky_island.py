@@ -9,10 +9,16 @@ import random
 import bmesh
 from mathutils import Vector, noise
 
+import sky_kit as K
 from sky_kit import (PAL as P, R, S, T, Asset, box, crystal, densify, grad_z, grid, icosphere, jitter, lathe, lay,
                      loft, merge, mix, mottle, mul, new_bm, rock, sec_circle, sec_rect, shade, sweep, tint, transform, wobble)
 
 ISLAND_R = 22.0
+# Style B canopy colours, underside to sunlit top (final colours, measured from the reference painting).
+B_LEAF = [K.hx("#333F1B"), K.hx("#47531F"), K.hx("#6B7430"), K.hx("#8A9139")]
+B_BARK = [K.hx("#5E4630"), K.hx("#8A6A4A")]                    # trunk foot to branch tips
+B_WATER = [K.hx("#3FA898"), K.hx("#9ADBCF"), K.hx("#EEF7F0")]   # turquoise water, its highlight, foam
+B_CLIFF = [K.hx("#C4AD8C"), K.hx("#A8927A"), K.hx("#857362"), K.hx("#665A52")]   # beige rock, top to deep underside
 LANDING_INNER = 19.0
 
 
@@ -127,21 +133,23 @@ def build_island(seed=3, cell=0.5):
             c = mul(c, 1.0 + 0.08 * noise.noise(v.co * 0.6))
         v[cll] = (c[0], c[1], c[2], 1.0)
     # top three rings smooth (turf), rock below faceted: split by adding twice with different shading
-    a.add(cl, "base", smooth=None)
+    a.add(cl, "base", smooth=55 if K.SOFT else None)
 
     # ---- craggy buttresses and hanging spikes under the island
     for i in range(16):
         th = rnd.uniform(0, 2 * math.pi)
         z = rnd.uniform(-9.0, -2.2)
+        rsz, rsq = rnd.uniform(1.6, 3.4), rnd.uniform(1.2, 2.0)
+        z = min(z, -rsz * rsq * 1.4 - 0.4)   # the whole buttress stays below the turf; it must never poke through the meadow
         k = 1.0 - (-z - 1.0) / 30.0
         rr = rim_radius(th, seed) * (0.965 + (z + 1.6) * 0.036 if z > -5.5 else 0.84 - (-z - 5.5) * 0.047)
-        rk = rock(rnd.uniform(1.6, 3.4), seed=200 + i, squash=(1.0, 0.8, rnd.uniform(1.2, 2.0)), rough=0.38, sub=2)
+        rk = rock(rsz, seed=200 + i, squash=(1.0, 0.8, rsq), rough=0.38, sub=2)
         rl = lay(rk)
         for v in rk.verts:
             c = _ramp(cliff_stops, (-(v.co.z + z) - 1.0) / 22.0)
             c = mul(c, 1.0 + 0.09 * noise.noise(v.co * 0.8 + Vector((i, 0, 0))))
             v[rl] = (c[0], c[1], c[2], 1.0)
-        a.add(rk, "base", "root", R('Z', math.degrees(th)) @ T(rr * k ** 0.2, 0, z), smooth=None)
+        a.add(rk, "base", "root", R('Z', math.degrees(th)) @ T(rr * k ** 0.2, 0, z), smooth=55 if K.SOFT else None)
     for i in range(22):
         th = rnd.uniform(0, 2 * math.pi)
         d = rnd.uniform(1.5, 15.0)
@@ -153,7 +161,7 @@ def build_island(seed=3, cell=0.5):
         for v in sp.verts:
             c = _ramp(cliff_stops, (-(v.co.z + ztop) - 1.0) / 22.0)
             v[sl] = (c[0], c[1], c[2], 1.0)
-        a.add(sp, "base", "root", T(math.cos(th) * d, math.sin(th) * d, ztop) @ R('X', rnd.uniform(-8, 8)), smooth=None)
+        a.add(sp, "base", "root", T(math.cos(th) * d, math.sin(th) * d, ztop) @ R('X', rnd.uniform(-8, 8)), smooth=55 if K.SOFT else None)
     # ---- the star shard that holds the island up, glowing at the underside
     for i in range(7):
         ang = rnd.uniform(0, 360)
@@ -187,7 +195,7 @@ def build_waterfall(theta_deg=200.0, width=1.7, drop=15.0, seed=3, inland=3.6):
     bm = new_bm()
     layer = lay(bm)
     rows = []
-    nx = 6
+    nx = 10 if K.SOFT else 6
     total = len(path)
     for j, (p, w) in enumerate(path):
         row = []
@@ -198,11 +206,19 @@ def build_waterfall(theta_deg=200.0, width=1.7, drop=15.0, seed=3, inland=3.6):
             pos = p + side * (u * w) + (d * bow if falling else Vector((0, 0, bow)))
             v = bm.verts.new(pos)
             t = j / (total - 1)
-            c = mix(P["water"], P["water_hi"], 0.25 + 0.5 * abs(math.sin(j * 1.7 + i * 2.1)))
-            if abs(u) > 0.38:
-                c = mix(c, P["foam"], 0.75)
-            if falling:
-                c = mix(c, P["foam"], min(1.0, 0.25 + ((j - 8) / 14) ** 1.3))
+            if K.SOFT:   # style B: turquoise water, the fall streaked with white instead of one pale sheet
+                c = mix(B_WATER[0], B_WATER[1], 0.2 + 0.4 * abs(math.sin(j * 1.7 + i * 2.1)))
+                if abs(u) > 0.40:
+                    c = mix(c, B_WATER[2], 0.6)
+                if falling:
+                    streak = 0.5 + 0.5 * math.sin(i * 2.9 + 1.3 * math.sin(j * 0.9 + i))
+                    c = mix(c, B_WATER[2], min(0.9, 0.10 + 0.55 * streak + 0.30 * ((j - 8) / 14) ** 1.5))
+            else:
+                c = mix(P["water"], P["water_hi"], 0.25 + 0.5 * abs(math.sin(j * 1.7 + i * 2.1)))
+                if abs(u) > 0.38:
+                    c = mix(c, P["foam"], 0.75)
+                if falling:
+                    c = mix(c, P["foam"], min(1.0, 0.25 + ((j - 8) / 14) ** 1.3))
             v[layer] = (c[0], c[1], c[2], 1.0)
             row.append(v)
         rows.append(row)
@@ -218,9 +234,14 @@ def build_waterfall(theta_deg=200.0, width=1.7, drop=15.0, seed=3, inland=3.6):
     for v in pond.verts:
         rad = math.hypot(v.co.x, v.co.y)
         v.co.x *= 1.25
-        c = mix(P["water_dk"], P["water"], rad / 1.25)
-        if rad > 1.1:
-            c = mix(c, P["foam"], 0.6)
+        if K.SOFT:
+            c = mix(K.hx("#2A7F78"), B_WATER[0], rad / 1.25)
+            if rad > 1.1:
+                c = mix(c, B_WATER[2], 0.5)
+        else:
+            c = mix(P["water_dk"], P["water"], rad / 1.25)
+            if rad > 1.1:
+                c = mix(c, P["foam"], 0.6)
         v[pl] = (c[0], c[1], c[2], 1.0)
     a.add(pond, "water", "root", T(src.x, src.y, src.z) @ R('Z', theta_deg), smooth=60)
     for i in range(16):
@@ -232,13 +253,13 @@ def build_waterfall(theta_deg=200.0, width=1.7, drop=15.0, seed=3, inland=3.6):
         rk = rock(rnd.uniform(0.14, 0.34), seed=400 + i, squash=(1, 1, 0.7))
         c = jitter(mix(P["stone"], P["stone_hi"], rnd.random()), rnd)
         grad_z(rk, mix(c, P["stone_moss"], 0.6), c)
-        a.add(rk, "base", "root", T(p.x, p.y, 0.02), smooth=None)
+        a.add(rk, "base", "root", T(p.x, p.y, 0.02), smooth=55 if K.SOFT else None)
     for i in range(9):
         ang = rnd.uniform(0, 360)
         rk = rock(rnd.uniform(0.16, 0.36), seed=440 + i, squash=(1, 1, 0.7))
         c = jitter(mix(P["stone"], P["stone_hi"], rnd.random()), rnd)
         grad_z(rk, mix(c, P["stone_moss"], 0.6), c)
-        a.add(rk, "base", "root", T(src.x, src.y, 0.02) @ R('Z', ang) @ T(rnd.uniform(1.35, 1.75), 0, 0), smooth=None)
+        a.add(rk, "base", "root", T(src.x, src.y, 0.02) @ R('Z', ang) @ T(rnd.uniform(1.35, 1.75), 0, 0), smooth=55 if K.SOFT else None)
     root = a.finish(ao=True, ao_strength=0.45, edges=False, ground=False)
     foot = d * (rr + 1.2) + Vector((0, 0, -drop))
     return root, foot
@@ -250,7 +271,7 @@ def grass_tuft(ground, seed=0, blades=6, h=0.20, spread=0.10):
     rnd = random.Random(seed)
     bm = new_bm()
     layer = lay(bm)
-    tipc = mix(P["grass_hi"], P["leaf_hi"], rnd.random() * 0.6)
+    tipc = mix(ground, P["grass_hi"], 0.55) if K.SOFT else mix(P["grass_hi"], P["leaf_hi"], rnd.random() * 0.6)
     for b in range(blades):
         ang = rnd.uniform(0, 2 * math.pi)
         d = Vector((math.cos(ang), math.sin(ang), 0))
@@ -316,19 +337,95 @@ def blob(r=1.0, seed=0, squash=(1, 1, 0.8), rough=0.18, sub=3):
     return bm
 
 
+def build_tussock(seed=0, r=0.4, ground=None):
+    """Style B ground cover: a low, soft mound of meadow, a little lighter on top, that melts into the lawn."""
+    a = Asset(f"tussock_{seed}", (1, 1), "prop")
+    rnd = random.Random(seed)
+    g = ground if ground is not None else P["grass"]
+    top = mix(g, P["grass_hi"], 0.55)
+    for i in range(rnd.randint(2, 3)):
+        rr = r * (1.0 if i == 0 else rnd.uniform(0.5, 0.75))
+        zs = rnd.uniform(0.38, 0.50)
+        b = blob(rr, seed * 9 + i, squash=(1.0, rnd.uniform(0.8, 1.0), zs), rough=0.14, sub=2)
+        bmesh.ops.delete(b, geom=[f for f in b.faces if max(v.co.z for v in f.verts) < -0.05 * rr], context='FACES')
+        bl = lay(b)
+        for v in b.verts:
+            c = mix(g, top, max(0.0, min(1.0, v.co.z / (rr * zs))))
+            v[bl] = (c[0], c[1], c[2], 1.0)
+        ang = rnd.uniform(0, 2 * math.pi)
+        d = 0.0 if i == 0 else r * rnd.uniform(0.6, 0.9)
+        a.add(b, "foliage", "root", T(math.cos(ang) * d, math.sin(ang) * d, rr * 0.05), smooth=80)
+    return a.finish(ao=False, edges=False)
+
+
 def build_bush(seed=0, r=0.32):
     a = Asset(f"bush_{seed}", (1, 1), "prop")
     rnd = random.Random(seed)
     for i in range(rnd.randint(3, 4)):
         b = blob(r * rnd.uniform(0.7, 1.1), seed * 10 + i, sub=2)
         z0 = r * 0.5
-        grad_z(b, P["leaf_lo"], mix(P["leaf"], P["leaf_hi"], rnd.random()))
+        grad_z(b, P["leaf_lo"], mix(P["leaf"], P["leaf_hi"], rnd.random() * (0.45 if K.SOFT else 1.0)))
         a.add(b, "base", "root", T(rnd.uniform(-r, r) * 0.8, rnd.uniform(-r, r) * 0.8, z0 + rnd.uniform(0, r * 0.4)), smooth=70)
     return a.finish(ao_strength=0.5, edges=False)
 
 
-def build_cloud_tree(seed=0, h=2.6, blossom=False):
+def build_layer_tree(seed=0, h=3.5):
+    """Style B tree: a leaning trunk carrying a few broad, flat-topped pads of foliage, like a wind-shaped cedar."""
+    a = Asset(f"tree_{seed}", (1, 1), "prop")
+    rnd = random.Random(seed)
+    lx, ly = rnd.uniform(-0.35, 0.35), rnd.uniform(-0.35, 0.35)
+    path = [Vector((lx * t * t, ly * t * t + 0.05 * math.sin(t * 5), h * 0.78 * t)) for t in (i / 7 for i in range(8))]
+    trunk = sweep(path, sec_circle(1.0, 7), scale=lambda t: 0.22 * (1 - 0.6 * t) * h / 3.5, cap=True)
+    grad_z(trunk, B_BARK[0], B_BARK[1])
+    a.add(trunk, "timber", smooth=60, grade=False)
+    n = rnd.randint(3, 4)
+    tone = rnd.uniform(0.86, 1.08)   # each tree a touch lighter or darker
+    for i in range(n):
+        t = 0.45 + 0.55 * i / (n - 1)
+        base = path[min(7, int(t * 7))]
+        ang = rnd.uniform(0, 2 * math.pi)
+        off = (1 - t) * h * 0.30 + rnd.uniform(0, 0.15) * h
+        rr = h * (0.30 - 0.10 * t) * rnd.uniform(0.9, 1.2)
+        cx, cy = base.x + math.cos(ang) * off, base.y + math.sin(ang) * off
+        cz = h * (0.50 + 0.42 * t)
+        if off > 0.25:
+            mid = Vector(((base.x + cx) / 2, (base.y + cy) / 2, (base.z + cz) / 2))
+            br = sweep([base, mid, Vector((cx, cy, cz - rr * 0.15))], sec_circle(1.0, 5),
+                       scale=lambda u: 0.09 * (1 - 0.5 * u) * h / 3.5, cap=True)
+            grad_z(br, B_BARK[0], B_BARK[1])
+            a.add(br, "timber", smooth=60, grade=False)
+        # a pad is a low cluster of soft clumps: one broad centre and a ring of smaller ones, so the outline is lumpy
+        ysq = rnd.uniform(0.8, 1.0)
+        spin = rnd.uniform(0, 2 * math.pi)
+        nclump = rnd.randint(5, 6)
+        for j in range(nclump):
+            if j == 0:
+                ox, oy, oz, cr = 0.0, 0.0, 0.10 * rr, rr * 0.66
+            else:
+                a2 = spin + 2 * math.pi * (j - 1) / (nclump - 1) + rnd.uniform(-0.35, 0.35)
+                d2 = rr * rnd.uniform(0.48, 0.72)
+                ox, oy, oz, cr = math.cos(a2) * d2, math.sin(a2) * d2 * ysq, rnd.uniform(-0.08, 0.05) * rr, rr * rnd.uniform(0.34, 0.50)
+            zsq = rnd.uniform(0.42, 0.56)
+            cl = blob(cr, seed * 131 + i * 17 + j, squash=(1.0, 1.0, zsq), rough=0.16, sub=3 if j == 0 else 2)
+            pl = lay(cl)
+            kk = tone * rnd.uniform(0.94, 1.06)
+            for v in cl.verts:
+                u = (v.co.z / (cr * zsq) + 1) / 2
+                if u < 0.35:
+                    c = mix(B_LEAF[0], B_LEAF[1], u / 0.35)
+                elif u < 0.65:
+                    c = mix(B_LEAF[1], B_LEAF[2], (u - 0.35) / 0.30)
+                else:
+                    c = mix(B_LEAF[2], B_LEAF[3], min(1.0, (u - 0.65) / 0.35))
+                v[pl] = (c[0] * kk, c[1] * kk, c[2] * kk, 1.0)
+            a.add(cl, "foliage", "root", T(cx + ox, cy + oy, cz + oz), smooth=80, grade=False)
+    return a.finish(ao_strength=0.5, edges=False, ao_dist=1.8)
+
+
+def build_cloud_tree(seed=0, h=2.6, blossom=False, leafy=False):
     """Round storybook tree: bent trunk and a canopy of soft blobs."""
+    if leafy and not blossom:
+        return build_layer_tree(seed, h)
     a = Asset(f"tree_{seed}", (1, 1), "prop")
     rnd = random.Random(seed)
     bendx, bendy = rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3)
@@ -339,12 +436,12 @@ def build_cloud_tree(seed=0, h=2.6, blossom=False):
     top = path[-1]
     lo, mid, hi = (P["blossom_pink"], P["blossom"], P["white"]) if blossom else (P["leaf_shade"], P["leaf"], P["leaf_hi"])
     R0 = h * 0.30
-    for i in range(rnd.randint(5, 7)):
+    for i in range(rnd.randint(12, 16) if leafy else rnd.randint(5, 7)):
         ang = rnd.uniform(0, 2 * math.pi)
-        d = 0 if i == 0 else rnd.uniform(0.4, 0.95) * R0
-        rr = R0 * (1.0 if i == 0 else rnd.uniform(0.55, 0.85))
+        d = 0 if i == 0 else rnd.uniform(0.4, 1.15 if leafy else 0.95) * R0
+        rr = R0 * (1.0 if i == 0 else (rnd.uniform(0.34, 0.62) if leafy else rnd.uniform(0.55, 0.85)))
         z = top.z + (R0 * 0.55 if i == 0 else rnd.uniform(-0.1, 0.45) * R0)
-        b = blob(rr, seed * 20 + i, squash=(1, 1, 0.82), sub=3)
+        b = blob(rr, seed * 20 + i, squash=(1, 1, 0.82), rough=0.34 if leafy else 0.18, sub=3)
         bl = lay(b)
         for v in b.verts:
             t = (v.co.z / (rr * 0.82) + 1) / 2
@@ -355,16 +452,17 @@ def build_cloud_tree(seed=0, h=2.6, blossom=False):
     return a.finish(ao_strength=0.55, edges=False, ao_dist=1.6)
 
 
-def build_rock(seed=0, r=0.5):
+def build_rock(seed=0, r=0.5, smooth=None, sub=2):
     a = Asset(f"rock_{seed}", (1, 1), "prop")
     rnd = random.Random(seed)
     for i in range(rnd.randint(1, 3)):
-        rk = rock(r * (1.0 if i == 0 else rnd.uniform(0.4, 0.7)), seed * 7 + i, squash=(1, rnd.uniform(0.7, 1.0), rnd.uniform(0.6, 0.95)))
+        rk = rock(r * (1.0 if i == 0 else rnd.uniform(0.4, 0.7)), seed * 7 + i, squash=(1, rnd.uniform(0.7, 1.0), rnd.uniform(0.6, 0.95)),
+                  rough=0.22 if smooth else 0.35, sub=sub)
         c = jitter(mix(P["cliff"], P["cliff_hi"], rnd.random()), rnd)
         grad_z(rk, mix(c, P["stone_moss"], 0.55), c)
         ang = rnd.uniform(0, 6.28)
         d = 0 if i == 0 else r * 0.9
-        a.add(rk, "base", "root", T(math.cos(ang) * d, math.sin(ang) * d, r * 0.18), smooth=None)
+        a.add(rk, "base", "root", T(math.cos(ang) * d, math.sin(ang) * d, r * 0.18), smooth=smooth if smooth is not None else (50 if K.SOFT else None))
     return a.finish(ao_strength=0.5, edges=True)
 
 
@@ -397,6 +495,10 @@ def build_islet(seed=0, r=2.2):
     bl = lay(body)
     off = Vector((seed * 3.3, seed * 1.7, seed * 0.9))
     stops = [(0.0, P["cliff_hi"]), (0.35, P["cliff"]), (0.7, P["cliff_lo"]), (1.0, P["cliff_deep"])]
+    soft = K.SOFT   # style B: painted straight in final colours (grass graded here, rock from the painting)
+    fol = K.ROLE_GRADE["foliage"]
+    if soft:
+        stops = [(0.0, B_CLIFF[0]), (0.35, B_CLIFF[1]), (0.7, B_CLIFF[2]), (1.0, B_CLIFF[3])]
     for v in body.verts:
         d = v.co.copy()
         n1 = noise.noise(d * 1.1 + off)
@@ -408,6 +510,8 @@ def build_islet(seed=0, r=2.2):
             c = mix(P["grass"], P["grass_hi"], 0.5 + 0.5 * n1)
             if d.z < 0.18:
                 c = mix(P["grass_lo"], c, d.z / 0.18)
+            if soft:
+                c = (c[0] * fol[0], c[1] * fol[1], c[2] * fol[2])
         else:
             depth = -d.z
             taper = (1 - depth ** 1.25) ** 0.9 if depth < 1 else 0.0
@@ -419,5 +523,5 @@ def build_islet(seed=0, r=2.2):
             if depth < 0.10:
                 c = mix(P["soil_dk"], c, depth / 0.10)
         v[bl] = (c[0], c[1], c[2], 1.0)
-    a.add(body, "base", smooth=None)
+    a.add(body, "base", smooth=60 if soft else None, grade=not soft)
     return a.finish(ao=True, ao_strength=0.35, edges=False, ground=False, ao_dist=1.5)

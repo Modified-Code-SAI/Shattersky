@@ -19,10 +19,12 @@ $tools = $env:SKY_PIPELINE_TOOLS
 $hy = $env:SKY_HUNYUAN3D_DIR
 $hp = Join-Path $hy '.venv\Scripts\python.exe'
 $picks = [ordered]@{
-    kindling  = 'kindling_v2_s11.png'
-    glintshot = 'glintshot_v3_s33.png'
-    cragback  = 'cragback_v2_s44.png'
-    orrin     = 'orrin_v3_s112233445566.png'
+    # Style B picks (round v4). The first-look picks were kindling_v2_s11, glintshot_v3_s33,
+    # cragback_v2_s44 and orrin_v3_s112233445566.
+    kindling  = 'kindling_v4_s33.png'
+    glintshot = 'glintshot_v4_s33.png'
+    cragback  = 'cragback_v4_s33.png'
+    orrin     = 'orrin_v4_s11.png'
 }
 & (Join-Path $tools 'gpu-stop.ps1')
 $names = if ($Only.Count) { $Only } else { @($picks.Keys) }
