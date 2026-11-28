@@ -692,8 +692,8 @@ export class Game implements UiActions {
   #onLink(status: LinkStatus): void {
     switch (status.state) {
       case 'closed':
-        // After the match there is nothing to come back to.
-        if (this.#session.sim.world.match.phase === 'ended') break;
+        // After the match there is nothing to come back to. A replay runs beside the match it shows.
+        if ((this.#watching?.match ?? this.#session).sim.world.match.phase === 'ended') break;
         if (this.#online.comeBackByItself()) {
           this.#say('The line to the match server dropped. Trying to come back.');
         } else {
@@ -722,7 +722,12 @@ export class Game implements UiActions {
       if (seat.seat === local || seat.kind !== 'human' || was?.kind !== 'human') continue;
       if (was.connected === seat.connected) continue;
       const name = seat.name ?? `Warden ${seat.seat + 1}`;
-      this.#say(seat.connected ? `${name} is back.` : `${name} has lost the line to the match.`);
+      // The server does not say whether a Warden walked out or only lost the line.
+      this.#say(
+        seat.connected
+          ? `${name} is back in the match.`
+          : `${name} is no longer connected to the match.`,
+      );
     }
   }
 
@@ -1434,7 +1439,19 @@ export class Game implements UiActions {
         onLobby: (wardens) => this.#onWardens(wardens),
       },
     );
-    this.#start(liveScenario(welcome.setup, welcome.player), 'build', false, session);
+    const scenario = liveScenario(welcome.setup, welcome.player);
+    if (same && this.#watching === null && this.#screen !== 'menu') {
+      // Back in the match in hand, whose line had dropped: it goes on from the
+      // server's snapshot, and the screen, the camera and the log stay as they were.
+      this.#scenario = scenario;
+      this.#session = session;
+      const island = session.sim.world.islands.find((entry) => entry.id === this.#island.id);
+      if (island !== undefined) this.#island = island;
+      this.#lastTick = -1;
+      this.#dirty = true;
+    } else {
+      this.#start(scenario, 'build', false, session);
+    }
     if (welcome.snapshot !== null) this.#say('You are back in the match.');
   }
 
