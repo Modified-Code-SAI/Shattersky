@@ -124,6 +124,8 @@ export interface TopBarModel {
   readonly wisps: { readonly free: number; readonly total: number } | null;
   /** The name of the match phase, or of the solo mode when there is no clock. */
   readonly phase: string;
+  /** What the phase means, in a sentence, for a pointer resting on it. Empty with no clock. */
+  readonly phaseMeans: string;
   /** Seconds left in the phase. Null when the phase has no clock. */
   readonly secondsLeft: number | null;
   readonly players: readonly RenownModel[];
@@ -134,6 +136,15 @@ const PHASE_NAMES: Record<MatchPhase, string> = {
   openWar: 'Open war',
   starfall: 'Starfall',
   ended: 'Match over',
+};
+
+/** What each phase means for the player, in plain words. */
+export const PHASE_MEANINGS: Record<MatchPhase, string> = {
+  founding: 'A truce: nobody can raid yet. Build, and train troops. The clock says when it ends.',
+  openWar:
+    'Raids are open. Raid when your army is ready, and defend when a rival comes. Raids earn Renown.',
+  starfall: 'The last part of the match: every Renown earned counts double.',
+  ended: 'The match is over. Whoever holds the most Renown wins.',
 };
 
 const SOLO_NAMES: Record<ScenarioKind, string> = {
@@ -155,6 +166,7 @@ export function buildTopBar(world: WorldView, player: PlayerView, kind: Scenario
       ? { free: Math.max(0, player.wisps - player.wispsBusy), total: player.wisps }
       : null,
     phase: clocked ? PHASE_NAMES[world.match.phase] : SOLO_NAMES[kind],
+    phaseMeans: clocked ? PHASE_MEANINGS[world.match.phase] : '',
     secondsLeft: clocked ? secondsUntil(world, world.match.phaseEndsTick) : null,
     players: renownRow(world, player),
   };

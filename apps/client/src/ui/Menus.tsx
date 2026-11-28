@@ -509,6 +509,33 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
   return (
     <Modal title="How to play" testid="help" wide>
       <div class="scroll">
+        <h3>The match in short</h3>
+        <p data-testid="help-short">
+          Every Warden has an island. Build it up, train troops, and raid the other Wardens to bring
+          down their buildings and carry off their loot. Raids earn Renown. When the clock at the
+          top runs out, whoever holds the most Renown wins. The guide in the corner says what to do
+          next, one step at a time. Settings turns it on and off.
+        </p>
+        <ul>
+          <li>
+            <strong>Founding</strong> is a truce at the start: nobody can raid. Build a Quarry, an
+            Aether Well and a War Hall, then train troops.
+          </li>
+          <li>
+            <strong>Open war</strong>: raids are open. Raid when your army is ready, and defend when
+            a rival comes. Your defenses shoot by themselves, and your Warden powers help them.
+          </li>
+          <li>
+            <strong>Starfall</strong> is the last part of the match: every Renown earned counts
+            double.
+          </li>
+        </ul>
+        <p>
+          Skystone pays for buildings, and Aether pays for troops. Quarries and Aether Wells make
+          them, and Vaults and Cisterns hold more. Click a troop in the Army list to train a squad
+          at the War Hall. Raise your Starheart, the crystal in the middle of your island, to the
+          next tier for new buildings and troops.
+        </p>
         <h3>The raid</h3>
         <p>
           Pick a squad card, then click the sandy ring around the island to drop it. The squad falls
