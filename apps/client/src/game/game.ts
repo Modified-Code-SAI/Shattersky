@@ -165,7 +165,13 @@ const WATCH_LEAD_IN_TICKS = 3 * TICK_RATE;
 /** How long a replay runs on after its raid is over, so that what was falling lands. In ticks. */
 const WATCH_AFTERMATH_TICKS = 4 * TICK_RATE;
 /** The keys that still do something while a replay plays: they move the view or open the menu. */
-const WATCH_ACTIONS: readonly string[] = ['cancel', 'toggleReadout', 'resetCamera', 'jumpToAlert'];
+const WATCH_ACTIONS: readonly string[] = [
+  'cancel',
+  'toggleReadout',
+  'toggleMute',
+  'resetCamera',
+  'jumpToAlert',
+];
 
 /** A replay that is playing, and the finished match it is a replay of. */
 interface Watching {
@@ -1262,6 +1268,10 @@ export class Game implements UiActions {
         break;
       case 'toggleReadout':
         this.changeSetting('showReadout', !this.#settings.showReadout);
+        break;
+      case 'toggleMute':
+        this.changeSetting('muted', !this.#settings.muted);
+        this.#say(this.#settings.muted ? 'Sound off.' : 'Sound on.');
         break;
       case 'resetCamera':
         this.#rig.flyTo({ ...overviewOf(this.#rig.limits), yaw: this.#rig.goal.yaw });

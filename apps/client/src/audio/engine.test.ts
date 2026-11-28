@@ -2,8 +2,9 @@ import { GAME_DATA, indexGameData } from '@shattersky/data';
 import { fixedFromFloat, type WorldView } from '@shattersky/protocol';
 import { PerspectiveCamera } from 'three';
 import { describe, expect, it } from 'vitest';
+import { Ambience } from './ambience.ts';
 import { SoundEngine } from './engine.ts';
-import { clickSound, GameAudio, moodOf, type Scene } from './index.ts';
+import { airOf, clickSound, GameAudio, moodOf, type Scene } from './index.ts';
 
 /** Enough of a browser's audio for the engine to run on, and a record of what it was asked. */
 function fakeContext(state: AudioContextState = 'running') {
@@ -163,6 +164,98 @@ describe('the sound engine', () => {
   });
 });
 
+describe('the air of the island', () => {
+  it('does nothing before the audio has started', () => {
+    const engine = new SoundEngine(() => {
+      throw new Error('Not before a click.');
+    });
+    const air = new Ambience(engine);
+    expect(() => air.frame({ wind: 1, life: true })).not.toThrow();
+    expect(air.running).toBe(false);
+  });
+
+  it('blows once the audio runs, and follows the air it is told of at once', () => {
+    const fake = fakeContext();
+    const engine = new SoundEngine(() => fake.context);
+    engine.unlock();
+    const before = fake.gains.length;
+    const air = new Ambience(engine);
+    air.frame({ wind: 1, life: false });
+    expect(air.running).toBe(true);
+    // One side of the wind. It starts from silence, so that it never begins with a bang.
+    const side = fake.gains[before]!;
+    expect(side.value).toBe(0);
+    const full = side.target;
+    expect(full).toBeGreaterThan(0);
+    expect(full).toBeLessThan(0.2);
+    fake.raw.currentTime = 0.1;
+    air.frame({ wind: 0.5, life: false });
+    expect(side.target).toBeCloseTo(full / 2);
+    air.frame({ wind: 0, life: false });
+    expect(side.target).toBe(0);
+  });
+
+  it('never blows the same way for long', () => {
+    const fake = fakeContext();
+    const engine = new SoundEngine(() => fake.context);
+    engine.unlock();
+    const before = fake.gains.length;
+    const air = new Ambience(engine);
+    const heard = new Set<number>();
+    for (let t = 0; t < 60; t += 0.25) {
+      fake.raw.currentTime = t;
+      air.frame({ wind: 1, life: false });
+      heard.add(fake.gains[before]!.target);
+    }
+    expect(heard.size).toBeGreaterThan(6);
+  });
+
+  it('lets the birds sing only while the island is at peace', () => {
+    const fake = fakeContext();
+    const engine = new SoundEngine(() => fake.context);
+    engine.unlock();
+    const air = new Ambience(engine);
+    for (let t = 0; t < 120; t += 0.5) {
+      fake.raw.currentTime = t;
+      air.frame({ wind: 0.5, life: false });
+    }
+    expect(engine.report().played).toBe(0);
+    for (let t = 120; t < 240; t += 0.5) {
+      fake.raw.currentTime = t;
+      air.frame({ wind: 1, life: true });
+    }
+    // A bird every ten seconds or so: heard, and never a chorus.
+    const sung = engine.report().played;
+    expect(sung).toBeGreaterThan(4);
+    expect(sung).toBeLessThan(30);
+  });
+
+  it('gives up quietly on a machine that cannot make wind', () => {
+    const fake = fakeContext();
+    (fake.raw as { createBiquadFilter: unknown }).createBiquadFilter = () => {
+      throw new Error('No filters here.');
+    };
+    const engine = new SoundEngine(() => fake.context);
+    engine.unlock();
+    const air = new Ambience(engine);
+    expect(() => air.frame({ wind: 1, life: true })).not.toThrow();
+    expect(() => air.frame({ wind: 1, life: true })).not.toThrow();
+    expect(air.running).toBe(false);
+    engine.play('uiClick');
+    expect(engine.report().played).toBe(1);
+  });
+
+  it('is windiest high over a calm island, and quieter under a battle', () => {
+    expect(airOf('calm', 60)).toEqual({ wind: 1, life: true });
+    expect(airOf('calm', 5).wind).toBeCloseTo(0.7);
+    expect(airOf('assault', 60).wind).toBeLessThan(airOf('tense', 60).wind);
+    expect(airOf('tense', 60).wind).toBeLessThan(airOf('calm', 60).wind);
+    for (const mood of ['menu', 'tense', 'assault', 'starfall'] as const) {
+      expect(airOf(mood, 30).life).toBe(false);
+    }
+  });
+});
+
 describe('the game audio', () => {
   const data = indexGameData(GAME_DATA);
   const camera = new PerspectiveCamera();
@@ -249,6 +342,7 @@ describe('the game audio', () => {
     expect(report.state).toBe('running');
     expect(report.mood).toBe('calm');
     expect(report.notes).toBeGreaterThan(5);
+    expect(report.wind).toBe(true);
     // The window opening, and the landing.
     expect(report.played).toBe(2);
   });
