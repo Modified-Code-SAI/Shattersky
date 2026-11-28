@@ -102,7 +102,8 @@ function muster(units: readonly UnitDef[], shares: readonly number[], capacity: 
  * With up to three unit types that is every mix in quarter steps: all of
  * one, three quarters and a quarter, half and half, and so on. With more it
  * is every army of one type, every half-and-half pair, and one even mix of
- * everything. Each army fills the tier's capacity as nearly as it can.
+ * everything. Each army fills the tier's capacity as nearly as it can, and a
+ * mix that cannot fill nine tenths of it is left out.
  */
 export function armiesFor(data: GameData, tier: number): Army[] {
   const index = indexGameData(data);
@@ -131,6 +132,10 @@ export function armiesFor(data: GameData, tier: number): Army[] {
   const armies: Army[] = [];
   for (const shares of mixes) {
     const army = muster(units, shares, capacity);
+    // Squads come in whole numbers, so some mixes cannot fill the capacity.
+    // One that leaves more than a tenth of it empty is an army nobody would
+    // bring, and comparing it with a full one would say nothing about its units.
+    if (army.capacity * 10 < capacity * 9) continue;
     if (army.squads.length > 0 && !armies.some((other) => other.id === army.id)) armies.push(army);
   }
   return armies;

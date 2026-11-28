@@ -94,15 +94,15 @@ nothing and produces a `commandRejected` event with a `RejectReason`.
 | `removeStructure`   | Take one of your structures off the island                      | Yes, for anything but a Starheart |
 | `upgradeStructure`  | Raise a structure one level. On the Starheart this is Ascension | Yes                               |
 | `setStructureMode`  | Switch a structure's mode                                       | Not yet                           |
-| `rearmTraps`        | Re-arm sprung traps                                             | Not yet                           |
+| `rearmTraps`        | Re-arm every sprung trap you can afford                         | Yes                               |
 | `trainSquad`        | Train one squad                                                 | Yes                               |
-| `prepareInvocation` | Prepare one Invocation                                          | Not yet                           |
+| `prepareInvocation` | Prepare one Invocation at the Invocation Forge                  | Yes                               |
 | `startResearch`     | Research the next level of a unit or Invocation                 | Not yet                           |
 | `garrisonSquad`     | Send a squad to a Garrison Hall                                 | Not yet                           |
 | `startRaid`         | Launch the skyship at a rival: scout, then assault              | Yes                               |
 | `landSquad`         | Land a squad in the landing ring, with an optional first target | Yes                               |
 | `landParagon`       | Land your Paragon in the landing ring of the island you raid    | Yes                               |
-| `castInvocation`    | Cast a prepared Invocation at a spot                            | Yes, from the stock in the setup  |
+| `castInvocation`    | Cast a prepared Invocation at a spot                            | Yes                               |
 | `orderParagon`      | Tell your Paragon to move or attack, at home or on a raid       | Yes                               |
 | `useParagonPower`   | Use one of your Paragon's three powers                          | Yes                               |
 | `retreat`           | End your raid now                                               | Yes, for a raid with one attacker |
@@ -143,6 +143,20 @@ unit), `limitReached` (no higher level exists, or tier V is reached), `armyFull`
 the same answer without running the command, so a card can be greyed out with the
 right reason before the player clicks.
 
+**Preparing an Invocation** works like training. In a match `prepareInvocation` is
+paid for at once, at the Invocation's `cost`, and joins the Forge's queue. It is
+refused with `locked` (the tier is too low), `needsStructure` (no Invocation Forge
+stands and works), `invocationsFull` (the Warden already carries as many as the
+Forge's level allows, counting the queue) or `notEnoughResources`. `needsStructure`
+is one reason for every building a command may need, and the `command` of the
+`commandRejected` event says which: a War Hall for `trainSquad`, an Invocation
+Forge for `prepareInvocation`.
+
+**Re-arming traps** is one command for all of them. `rearmTraps` re-arms every
+sprung trap the Warden can pay for, in the order of their ids, at once and with no
+Wisp. It is refused with `underRaid`, with `nothingToRearm` when no trap has gone
+off, and with `notEnoughResources` when not even one can be paid for.
+
 **A raid on ruins is refused** with `targetInRuins` until the Starheart has put
 every destroyed structure of that stronghold back.
 
@@ -160,7 +174,7 @@ the latest tick.
 | ------------- | --------------------------------------------------------------------------------------------------- |
 | `tick`        | How many ticks have run                                                                             |
 | `match`       | Mode, length, phase (Founding, Open war, Starfall, ended) and when the phase ends                   |
-| `players`     | By seat: team, Renown, tier, resources, storage, army, squads, Wisps, Paragon, power clocks, shield |
+| `players`     | By seat: team, Renown, tier, resources, storage, army, Invocations, Wisps, Paragon, clocks, shields |
 | `islands`     | By seat: size, centre, build radius, rim radius                                                     |
 | `structures`  | Type, owner, tile, facing, level, hit points, state, whether raiders may see it                     |
 | `units`       | Kind, type, owner, island, squad, position, height, facing, hit points, state, target               |
@@ -190,6 +204,16 @@ Three things to know when reading it:
   down. `healing` are survivors of a raid, with the tick they stand ready again.
   `armyUsed` counts all of them and the squads away on a raid, against
   `armyCapacity`.
+- **Invocations.** `invocations` are the ones ready to cast. `preparing` is the
+  queue at the Invocation Forge, first in line first, and only the first one's
+  `ticksLeft` runs down. A Warden carries both, up to the `invocationSlots` of the
+  Forge's level.
+- **A trap** has `hidden: true` while it waits. The moment a raider sets it off it
+  is no longer hidden, and after its fuse it goes off with a `trapSprung` event.
+  From then on its state is `destroyed` with `stateEndsTick` null, for as long as
+  it takes its Warden to re-arm it: the Starheart does not rebuild a trap. Re-armed,
+  it is `active` and hidden again. A trap is never a `target` and has no hit points
+  to lose.
 - **Wisps.** `wisps` is how many a Warden has and `wispsBusy` how many are at work:
   one for each structure being built or upgraded.
 - **`storage`** is what the stronghold can hold. A store in ruins or still being
@@ -254,19 +278,26 @@ a fraction, a duration that does not fall on a tick, a repeated id, a defense wi
 no damage, a missing Starheart. A test runs it on the shipped content, and the
 simulation refuses to start on data that fails it.
 
-**What is in it today** is the milestone 1 set: Kindling, Glintshot, Cragback, the
-Starheart, walls, a gate, five buildings, Orrin Vale, two Invocations and the three
-Warden powers. Names, roles, squad sizes, capacities, footprints and the match rules
-come from the design. Every other number is a placeholder for the balance thread.
+**What is in it today**: Kindling, Glintshot, Cragback, the Starheart, walls, a
+gate, the Bolt Turret, the Watchspire, the Quarry, the Aether Well, the Stone Vault,
+the Aether Cistern, the Shard Reliquary, the War Hall, the Invocation Forge, the
+Snapmine, the Launch Plate, Orrin Vale, two Invocations and the three Warden
+powers. Names, roles, squad sizes, capacities, footprints and the match rules come
+from the design. The hit points and damage of units and structures are set by the
+balance runs: see [balance.md](balance.md). Every other number is still a
+placeholder for the balance thread, and so is every number of the Forge and the
+two traps.
 
 **A gate** is the structure type `gate`: a wall piece with `passableByOwner: true`.
 Its owner's units and a partner's walk through it, and to raiders it is a wall.
 
 **Sizes follow the art.** A tile is about one doorway tall. Heights and body radii
 in tiles: Kindling 0.52 and 0.25, Glintshot 0.85 and 0.25, Cragback 1.18 and 0.40,
-Orrin Vale 1.35 and 0.50. A wall's `heightMilli` is 1500 (the top of its
-battlements) and a gate's is 1750. Nobody sees over a wall, so the Glintshot's shot
-is an arc.
+Orrin Vale 1.35 and 0.50. Nobody sees over a wall, so the Glintshot's shot is an
+arc. Every structure's `heightMilli` is measured from its model: Starheart 4.8,
+Watchspire 6.9, Shard Reliquary 4.2, Quarry 3.5 (the tip of its derrick), Aether
+Well 3.5, War Hall 3.5, Aether Cistern 3.45, Stone Vault 3.35, Bolt Turret 2.9,
+gate 2.05, and wall 1.55 (the top of its battlements; its posts reach 2.0).
 
 **`rules.raid.engageMilli`** is how near an enemy unit must come before a unit
 that guards the island goes for it, and how far a raider follows a unit that
@@ -290,8 +321,24 @@ trickle of Starshards at each tier. Every other structure and every unit has one
 level so far. Levels 2 to 5 are numbers for the balance thread to add.
 
 **A structure's `role`** names the rule a building has of its own, the way a unit
-trait does. `trainsSquads` is the War Hall. A collector is any structure with
-`produces`, and its `producedPerMinute` goes straight into its Warden's stores.
+trait does. `trainsSquads` is the War Hall. `preparesInvocations` is the Invocation
+Forge, and each of its levels says in `invocationSlots` how many Invocations its
+Warden may carry. A collector is any structure with `produces`, and its
+`producedPerMinute` goes straight into its Warden's stores.
+
+**A trap** is a structure of the category `trap` with a `trap` entry: which layer
+of raiders sets it off and is reached by it (`hits`), how close a raider's middle
+must come (`triggerRadiusMilli`), the time from being set off to going off
+(`fuseMs`), how far it reaches (`radiusMilli`), what re-arming costs (`rearmCost`)
+and its `effect`. An effect names one rule, the way a unit trait does. `blast` does
+the level's `damage` to every raider in reach and pushes it away with `knockback`.
+`launch` throws every raider in reach the way the trap faces with `push`, does no
+damage, and leaves alone a unit with the trait `immuneToLaunch`. The four traps
+still to come (Skyburst Mine, Great Charge, Whirlwind Snare, Phantom Cage) are a
+data entry each, and the last two a new effect each.
+
+**An Invocation's `cost` and `prepareMs`** are what preparing one at the Forge
+costs and how long it takes. Casting one costs nothing more.
 
 **The economy's rules** are `rules.sigils.starshards` (Starshards each raider gains
 for every Sigil), `rules.rebuild` (the Starheart is back after `minMs` and the last
@@ -321,8 +368,8 @@ looking anything up, because the thing it is about may already be gone.
 | The match        | `matchPhaseChanged`, `renownChanged`                                                              | Yes             |
 | The stronghold   | `structurePlaced`, `structureMoved`, `structureRemoved`, `structureDamaged`, `structureDestroyed` | Yes             |
 |                  | `structureUpgradeStarted`, `structureCompleted`, `ascended`, `structureRebuilt`                   | Yes             |
-|                  | `trapSprung`                                                                                      | Not yet         |
-| The army at home | `squadTrained`, `squadsReturned`                                                                  | Yes             |
+|                  | `trapSprung`, `trapsRearmed`                                                                      | Yes             |
+| The army at home | `squadTrained`, `squadsReturned`, `invocationPrepared`                                            | Yes             |
 | Raids            | `raidStarted`, `raidAssaultStarted`, `sigilEarned`, `lootTaken`, `raidEnded`, `shieldRaised`      | Yes             |
 | Squads and units | `squadLaunched`, `squadLanded`, `unitAttacked`, `unitDied`, `projectileFired`, `projectileLanded` | Yes             |
 |                  | `unitDamaged`, `unitKnockedBack`                                                                  | Yes             |
@@ -349,6 +396,12 @@ structure with no build time, such as a wall, gives only `structurePlaced`. As a
 raid ends, `squadsReturned` says how many squads of each unit type are flying home
 and when they will be ready, and each structure that fell gives `structureRebuilt`
 when it is back. Resources have no event: read them from `players`.
+
+A trap gives `trapSprung` when it goes off, at the middle of its tile, a fuse after
+a raider set it off. The reveal itself has no event: `hidden` turns false on the
+structure. What the trap did follows as `unitDamaged` and `unitKnockedBack`, with
+the trap as the `source` of the damage. `trapsRearmed` lists the traps a Warden
+re-armed and what it cost in all.
 
 A `unitDied` event gives the cause: `slain`, `fell` (off the rim), `crushed` (under a
 falling tower) or `retreated` (alive when the raid ended). An instant bolt or beam
@@ -493,15 +546,36 @@ match that the raid is part of: building, upgrading, Ascension and training.
   order of their ids, evenly spaced, the last after `rebuild.maxMs`. A Wisp that
   was at work on a structure carries on while it lies in ruins. Nobody can raid a
   stronghold until all of it is back. This part runs in every mode.
+- **Traps.** A trap that is built and armed waits, hidden. A raider on a layer the
+  trap is for sets it off by coming within its trigger radius, measured from the
+  middle of the trap to the middle of the raider. A unit thrown through the air
+  sets nothing off, and neither does the island's own side. Once set off, raiders
+  can see it, and after its fuse it goes off on whoever is within its reach at
+  that moment: a Snapmine hurts ground troops and pushes them away, and a Launch
+  Plate flings them the way it faces, far if they are light and not at all if
+  they are heavy, so one near the rim throws light troops off the island. Nothing
+  can be aimed at a trap and nothing harms one. It does not count toward
+  destruction or the structure limit.
+- **Re-arming.** A trap that has gone off stays as it is when the raid ends: the
+  Starheart rebuilds everything else, and a sprung trap does not hold up the next
+  raid. `rearmTraps` puts back every sprung trap its Warden can pay for, at once.
+  Outside a match it is free.
+- **Preparing Invocations.** `prepareInvocation` needs an Invocation Forge that
+  stands and works, a free place and the Invocation's cost. Invocations are
+  prepared one after another, and the queue waits while the Forge is being
+  upgraded or lies in ruins. A Warden carries as many as the Forge's level allows,
+  counting the ones in the queue: 2 at levels 1 and 2, then 3, 4 and 5. What is
+  prepared is kept from raid to raid until it is cast. In the Proving ground and
+  the campaign preparing is free, done at once and needs no Forge, and a Warden
+  carries what a Forge of their tier would allow.
 - **Renown and Starfall.** A raid that earns two Sigils against the team that led
   in Renown when the raid began, and was ahead of the raiders, earns the leader
   bonus. During Starfall every gain of Renown is doubled, there are no shields,
   and rebuilding and the skyship's recharge take half as long.
 
-It does not yet have: preparing Invocations at an Invocation Forge, defending
-squads from a Garrison Hall, traps and re-arming them, research, siege units and
-the Sky Dock, or team raids beyond joining one. Those commands still answer
-`notImplemented`. The simulation thread builds them behind the same three
+It does not yet have: defending squads from a Garrison Hall, research, siege units
+and the Sky Dock, the other four traps, or team raids beyond joining one. Those
+commands still answer `notImplemented`. The simulation thread builds them behind the same three
 interfaces.
 
 ## Running a raid without the game
@@ -569,6 +643,25 @@ These were left for the thread that owns them to settle. Each is marked in the c
   rubble. Otherwise, in Starfall, a second raider could take the three Sigils
   off the Starheart alone, which is back first. In Open war the shield usually
   covers this time anyway.
+- **A sprung trap is `destroyed`.** There is no state of its own for it, so that
+  nothing that reads `state` had to change. It is told from rubble by its category
+  and by `stateEndsTick` staying null. If the interface wants its own word for it,
+  a `sprung` flag on the structure is an addition.
+- **Re-arming is instant and needs no Wisp.** The design says only that it costs a
+  little Skystone. It waits for the raid to end, like all building.
+- **Traps cannot be destroyed.** The design gives them no hit points and leaves
+  them out of the destruction count, so no blow or blast touches one, seen or not.
+- **A trap has a short fuse.** The Snapmine goes off 0.3 seconds after it is set
+  off and the Launch Plate after 0.15, so a fast unit can run clear of a small
+  one. The design does not speak of it. The times are the balance thread's, and
+  zero makes a trap go off at once.
+- **The Launch Plate's direction** is the way it faces: one of four, chosen when
+  it is placed or moved. The design says "a direction you choose".
+- **The Forge has five levels.** It is unlocked at tier II and the design says its
+  level sets how many Invocations you carry, from 2 to 5. So levels 1 and 2 both
+  carry 2, and a new Forge at tier II is not behind one raised to level 2.
+- **Invocations in the queue count as carried**, so a Warden cannot queue more
+  than they may hold. Preparing is allowed while raiding and while under raid.
 - **Wisps work through a raid.** Nothing new can be started while a stronghold is
   raided, but work already under way carries on, and finishes even on rubble.
 - **The leader is judged when a raid begins**, by team Renown. A team level with

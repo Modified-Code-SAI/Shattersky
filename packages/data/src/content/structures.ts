@@ -1,10 +1,15 @@
 import type { StructureDef } from '../format.ts';
 
 /**
- * Structures for milestone 1: the Starheart, walls, the gate and the buildings
- * of the reference corner. Footprints follow the Game design tab (walls one tile, most
- * buildings 2 by 2 or 3 by 3, the Starheart 4 by 4). Every other number is a
- * placeholder for the balance thread.
+ * The structures in the game so far: the Starheart, walls, the gate, two
+ * defenses, the collectors and stores of all three resources, and the War
+ * Hall. Footprints follow the Game design tab (walls one tile, most buildings
+ * 2 by 2 or 3 by 3, the Starheart 4 by 4).
+ *
+ * Heights are measured from the art, in thousandths of a tile, for the
+ * structures that have a model. Hit points and damage are set by the balance
+ * runs: see docs/balance.md. Costs, build times, production and storage wait
+ * for the economy and are still first guesses.
  */
 export const STRUCTURES: readonly StructureDef[] = [
   {
@@ -13,7 +18,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     category: 'core',
     unlockTier: 1,
     footprint: { w: 4, h: 4 },
-    heightMilli: 6000,
+    heightMilli: 4800,
     topples: false,
     countsForDestruction: true,
     hiddenFromRaiders: false,
@@ -25,7 +30,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     // takes is in the ascension list, not here.
     levels: [
       {
-        hp: 2400,
+        hp: 2700,
         cost: {},
         buildMs: 0,
         producedPerMinute: 3,
@@ -68,7 +73,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     unlockTier: 1,
     footprint: { w: 1, h: 1 },
     // To the top of the battlements.
-    heightMilli: 1500,
+    heightMilli: 1550,
     topples: false,
     countsForDestruction: false,
     hiddenFromRaiders: false,
@@ -83,7 +88,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     unlockTier: 1,
     footprint: { w: 1, h: 1 },
     // To the top of the gate pillars.
-    heightMilli: 1750,
+    heightMilli: 2050,
     topples: false,
     countsForDestruction: false,
     hiddenFromRaiders: false,
@@ -97,7 +102,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     category: 'defense',
     unlockTier: 1,
     footprint: { w: 2, h: 2 },
-    heightMilli: 2500,
+    heightMilli: 2900,
     topples: false,
     countsForDestruction: true,
     hiddenFromRaiders: false,
@@ -109,7 +114,7 @@ export const STRUCTURES: readonly StructureDef[] = [
       windupMs: 100,
       delivery: { kind: 'projectile', speedMilliPerSec: 18_000, arc: false, visual: 'bolt' },
     },
-    levels: [{ hp: 500, cost: { skystone: 120 }, buildMs: 10_000, damage: 18 }],
+    levels: [{ hp: 700, cost: { skystone: 120 }, buildMs: 10_000, damage: 18 }],
   },
   {
     id: 'watchspire',
@@ -117,7 +122,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     category: 'defense',
     unlockTier: 1,
     footprint: { w: 2, h: 2 },
-    heightMilli: 6000,
+    heightMilli: 6900,
     topples: true,
     countsForDestruction: true,
     hiddenFromRaiders: false,
@@ -129,7 +134,7 @@ export const STRUCTURES: readonly StructureDef[] = [
       windupMs: 200,
       delivery: { kind: 'projectile', speedMilliPerSec: 22_000, arc: false, visual: 'spireShot' },
     },
-    levels: [{ hp: 420, cost: { skystone: 180 }, buildMs: 15_000, damage: 40 }],
+    levels: [{ hp: 800, cost: { skystone: 180 }, buildMs: 15_000, damage: 54 }],
   },
   {
     id: 'quarry',
@@ -137,13 +142,28 @@ export const STRUCTURES: readonly StructureDef[] = [
     category: 'resource',
     unlockTier: 1,
     footprint: { w: 3, h: 3 },
-    heightMilli: 2000,
+    heightMilli: 3500,
     topples: false,
     countsForDestruction: true,
     hiddenFromRaiders: false,
     maxCount: [2, 3, 4, 5, 6],
     produces: 'skystone',
-    levels: [{ hp: 400, cost: { skystone: 80 }, buildMs: 8000, producedPerMinute: 240 }],
+    levels: [{ hp: 450, cost: { skystone: 80 }, buildMs: 8000, producedPerMinute: 240 }],
+  },
+  {
+    id: 'aetherWell',
+    name: 'Aether Well',
+    category: 'resource',
+    unlockTier: 1,
+    footprint: { w: 3, h: 3 },
+    // No model yet. The art thread sets this when there is one.
+    heightMilli: 3500,
+    topples: false,
+    countsForDestruction: true,
+    hiddenFromRaiders: false,
+    maxCount: [2, 3, 4, 5, 6],
+    produces: 'aether',
+    levels: [{ hp: 450, cost: { skystone: 80 }, buildMs: 8000, producedPerMinute: 200 }],
   },
   {
     id: 'stoneVault',
@@ -151,13 +171,44 @@ export const STRUCTURES: readonly StructureDef[] = [
     category: 'resource',
     unlockTier: 1,
     footprint: { w: 3, h: 3 },
-    heightMilli: 2500,
+    heightMilli: 3350,
     topples: false,
     countsForDestruction: true,
     hiddenFromRaiders: false,
     maxCount: [1, 2, 2, 3, 4],
     stores: ['skystone'],
     levels: [{ hp: 600, cost: { skystone: 100 }, buildMs: 10_000, storage: { skystone: 1500 } }],
+  },
+  {
+    id: 'aetherCistern',
+    name: 'Aether Cistern',
+    category: 'resource',
+    unlockTier: 1,
+    footprint: { w: 3, h: 3 },
+    // No model yet. The art thread sets this when there is one.
+    heightMilli: 3450,
+    topples: false,
+    countsForDestruction: true,
+    hiddenFromRaiders: false,
+    maxCount: [1, 2, 2, 3, 4],
+    stores: ['aether'],
+    levels: [{ hp: 600, cost: { skystone: 100 }, buildMs: 10_000, storage: { aether: 1500 } }],
+  },
+  {
+    // The prize target: one to a stronghold, and it holds what rivals most want.
+    id: 'shardReliquary',
+    name: 'Shard Reliquary',
+    category: 'resource',
+    unlockTier: 2,
+    footprint: { w: 2, h: 2 },
+    // No model yet. The art thread sets this when there is one.
+    heightMilli: 4200,
+    topples: false,
+    countsForDestruction: true,
+    hiddenFromRaiders: false,
+    maxCount: [0, 1, 1, 1, 1],
+    stores: ['starshards'],
+    levels: [{ hp: 500, cost: { skystone: 200 }, buildMs: 15_000, storage: { starshards: 100 } }],
   },
   {
     id: 'warHall',
@@ -172,5 +223,77 @@ export const STRUCTURES: readonly StructureDef[] = [
     maxCount: [1, 1, 1, 1, 1],
     role: 'trainsSquads',
     levels: [{ hp: 700, cost: { skystone: 150 }, buildMs: 12_000 }],
+  },
+  {
+    // Prepares Invocations. Its level says how many its Warden may carry, from
+    // 2 when it is first built at tier II up to 5 at tier V. Every number but
+    // the slots is a placeholder for the balance thread.
+    id: 'invocationForge',
+    name: 'Invocation Forge',
+    category: 'army',
+    unlockTier: 2,
+    footprint: { w: 3, h: 3 },
+    // Measured from its model.
+    heightMilli: 3370,
+    topples: false,
+    countsForDestruction: true,
+    hiddenFromRaiders: false,
+    maxCount: [0, 1, 1, 1, 1],
+    role: 'preparesInvocations',
+    levels: [
+      { hp: 800, cost: { skystone: 200, aether: 100 }, buildMs: 15_000, invocationSlots: 2 },
+      { hp: 800, cost: { skystone: 200, aether: 100 }, buildMs: 15_000, invocationSlots: 2 },
+      { hp: 1000, cost: { skystone: 350, aether: 200 }, buildMs: 20_000, invocationSlots: 3 },
+      { hp: 1200, cost: { skystone: 500, aether: 350 }, buildMs: 25_000, invocationSlots: 4 },
+      { hp: 1400, cost: { skystone: 700, aether: 500 }, buildMs: 30_000, invocationSlots: 5 },
+    ],
+  },
+  {
+    // A small blast against ground troops. Raiders cannot see it until one of
+    // them steps close. The numbers are placeholders for the balance thread.
+    id: 'snapmine',
+    name: 'Snapmine',
+    category: 'trap',
+    unlockTier: 1,
+    footprint: { w: 1, h: 1 },
+    // Flat to the ground.
+    heightMilli: 100,
+    topples: false,
+    countsForDestruction: false,
+    hiddenFromRaiders: true,
+    maxCount: [2, 3, 4, 5, 6],
+    trap: {
+      hits: 'ground',
+      triggerRadiusMilli: 1000,
+      fuseMs: 300,
+      radiusMilli: 1500,
+      effect: { kind: 'blast', knockback: 100_000 },
+      rearmCost: { skystone: 15 },
+    },
+    levels: [{ hp: 1, cost: { skystone: 40 }, buildMs: 0, damage: 120 }],
+  },
+  {
+    // Flings light troops the way it faces. Near the rim it throws them off
+    // the island. The numbers are placeholders for the balance thread.
+    id: 'launchPlate',
+    name: 'Launch Plate',
+    category: 'trap',
+    unlockTier: 2,
+    footprint: { w: 1, h: 1 },
+    // Flat to the ground.
+    heightMilli: 100,
+    topples: false,
+    countsForDestruction: false,
+    hiddenFromRaiders: true,
+    maxCount: [0, 2, 2, 3, 4],
+    trap: {
+      hits: 'ground',
+      triggerRadiusMilli: 700,
+      fuseMs: 150,
+      radiusMilli: 1000,
+      effect: { kind: 'launch', push: 500_000 },
+      rearmCost: { skystone: 20 },
+    },
+    levels: [{ hp: 1, cost: { skystone: 80 }, buildMs: 0 }],
   },
 ];

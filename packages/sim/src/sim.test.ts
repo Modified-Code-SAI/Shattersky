@@ -12,6 +12,7 @@ import {
   type Simulation,
   type StructureSetup,
 } from '@shattersky/protocol';
+import { GAME_DATA } from '@shattersky/data';
 import { describe, expect, it } from 'vitest';
 import { createDemoSetup } from './demo.ts';
 import { createSim } from './sim.ts';
@@ -21,6 +22,11 @@ function at(type: string, tx: number, ty: number): StructureSetup {
 }
 
 const NOTHING = { skystone: 0, aether: 0, starshards: 0 };
+
+/** The numbers the balance runs tune, read from the data so that a test follows them. */
+const KINDLING_HP = GAME_DATA.units.find((def) => def.id === 'kindling')!.levels[0]!.hp;
+const QUARRY_HP = GAME_DATA.structures.find((def) => def.id === 'quarry')!.levels[0]!.hp;
+const TURRET_HP = GAME_DATA.structures.find((def) => def.id === 'boltTurret')!.levels[0]!.hp;
 
 /** Seat 0 raids seat 1, whose stronghold is whatever `layout` says. */
 function raidSetup(layout: readonly StructureSetup[], kindlingSquads = 1): MatchSetup {
@@ -93,7 +99,13 @@ describe('the trivial raid', () => {
     expect(landed.units).toHaveLength(5);
     expect(sim.world.landings).toHaveLength(0);
     for (const unit of sim.world.units) {
-      expect(unit).toMatchObject({ kind: 'raider', type: 'kindling', owner: 0, island: 1, hp: 60 });
+      expect(unit).toMatchObject({
+        kind: 'raider',
+        type: 'kindling',
+        owner: 0,
+        island: 1,
+        hp: KINDLING_HP,
+      });
       expect(Math.abs(unit.pos.x - fixedFromInt(22))).toBeLessThan(fixedFromInt(2));
       expect(Math.abs(unit.pos.y - fixedFromInt(41))).toBeLessThan(fixedFromInt(2));
     }
@@ -108,7 +120,7 @@ describe('the trivial raid', () => {
     const rest = runRaid(sim, []);
     expect(ofType(rest, 'unitAttacked').length).toBeGreaterThan(0);
     const damage = ofType(rest, 'structureDamaged');
-    expect(damage.reduce((sum, event) => sum + event.amount, 0)).toBeGreaterThanOrEqual(400);
+    expect(damage.reduce((sum, event) => sum + event.amount, 0)).toBeGreaterThanOrEqual(QUARRY_HP);
     expect(damage.at(-1)!.hp).toBe(0);
     expect(ofType(rest, 'structureDestroyed')).toMatchObject([
       { structure: quarry.id, structureType: 'quarry', owner: 1, island: 1 },
@@ -274,10 +286,12 @@ describe('commands', () => {
 
   it('answers commands it does not carry out yet with notImplemented', () => {
     const sim = createSim(raidSetup([at('quarry', 20, 20)]));
-    expect(rejection(sim, from(0, { type: 'prepareInvocation', invocation: 'starstrike' }))).toBe(
+    expect(rejection(sim, from(0, { type: 'startResearch', subject: 'kindling' }))).toBe(
       'notImplemented',
     );
-    expect(rejection(sim, from(0, { type: 'rearmTraps' }))).toBe('notImplemented');
+    expect(rejection(sim, from(0, { type: 'garrisonSquad', unitType: 'kindling', host: 0 }))).toBe(
+      'notImplemented',
+    );
     expect(rejection(sim, from(9, { type: 'retreat' }))).toBe('unknownPlayer');
   });
 
@@ -318,8 +332,8 @@ describe('building', () => {
       type: 'boltTurret',
       owner: 1,
       state: 'active',
-      hp: 500,
-      maxHp: 500,
+      hp: TURRET_HP,
+      maxHp: TURRET_HP,
     });
   });
 
