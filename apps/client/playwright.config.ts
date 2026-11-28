@@ -2,6 +2,32 @@ import { defineConfig, devices } from '@playwright/test';
 
 const onBuildServer = process.env.CI !== undefined;
 
+/**
+ * Set SHATTERSKY_URL to run the same tests against a published copy of the
+ * game instead of the one built here, for example the play link:
+ *
+ *   SHATTERSKY_URL=https://modified-code-sai.github.io/Shattersky/ pnpm test:e2e
+ *
+ * The address must end in a slash.
+ */
+const publishedUrl = process.env.SHATTERSKY_URL;
+
+/**
+ * Set E2E_BROWSERS=all to run in Firefox and Safari's engine as well as
+ * Chrome's. The nightly check does. Pull requests test Chrome only.
+ */
+const everyBrowser = process.env.E2E_BROWSERS === 'all';
+
+/**
+ * Set E2E_GPU=1 on a machine with a graphics card to let Chrome use it,
+ * through the full browser instead of the cut-down test one. That is how
+ * WebGPU gets tested. Without it Chrome draws in software, which works
+ * anywhere.
+ */
+const realGpu = process.env.E2E_GPU === '1';
+
+const viewport = { width: 1280, height: 800 };
+
 export default defineConfig({
   testDir: './e2e',
   timeout: 90_000,
@@ -10,32 +36,44 @@ export default defineConfig({
   retries: onBuildServer ? 1 : 0,
   reporter: onBuildServer ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: {
-    baseURL: 'http://localhost:4173',
+    baseURL: publishedUrl ?? 'http://localhost:4173',
     trace: 'off',
   },
   projects: [
     {
       name: 'chromium',
-      use: {
-        ...devices['Desktop Chrome'],
-        viewport: { width: 1280, height: 800 },
-        launchOptions: {
-          // Machines without a graphics card draw in software, so the 3D view
-          // still starts on the build server.
-          args: [
-            '--enable-unsafe-swiftshader',
-            '--use-angle=swiftshader',
-            '--ignore-gpu-blocklist',
-          ],
-        },
-      },
+      use: realGpu
+        ? { ...devices['Desktop Chrome'], viewport, channel: 'chromium' }
+        : {
+            ...devices['Desktop Chrome'],
+            viewport,
+            launchOptions: {
+              // Machines without a graphics card draw in software, so the 3D
+              // view still starts on the build server.
+              args: [
+                '--enable-unsafe-swiftshader',
+                '--use-angle=swiftshader',
+                '--ignore-gpu-blocklist',
+              ],
+            },
+          },
     },
+    ...(everyBrowser
+      ? [
+          { name: 'firefox', use: { ...devices['Desktop Firefox'], viewport } },
+          { name: 'webkit', use: { ...devices['Desktop Safari'], viewport } },
+        ]
+      : []),
   ],
   // The tests run against the finished build, the same files that go to GitHub Pages.
-  webServer: {
-    command: 'pnpm exec vite preview --port 4173 --strictPort',
-    url: 'http://localhost:4173',
-    reuseExistingServer: !onBuildServer,
-    timeout: 60_000,
-  },
+  ...(publishedUrl === undefined
+    ? {
+        webServer: {
+          command: 'pnpm exec vite preview --port 4173 --strictPort',
+          url: 'http://localhost:4173',
+          reuseExistingServer: !onBuildServer,
+          timeout: 60_000,
+        },
+      }
+    : {}),
 });
