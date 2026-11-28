@@ -35,6 +35,8 @@ export interface UiActions {
   pickPiece(type: string): void;
   /** Opens a tab of the build drawer. */
   openDrawerTab(tab: DrawerTab): void;
+  /** While the stronghold is raided: takes a Warden power in hand, or puts it back. */
+  armWardenPower(power: string): void;
   rotateSelected(): void;
   /** Takes the selected building off the island. */
   removeSelected(): void;

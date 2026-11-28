@@ -264,6 +264,14 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
           to raise your troops and Invocations a level. From tier III, click your Garrison Hall to
           send ready squads inside: they stay to defend, and come out when raiders come close.
         </p>
+        <p>
+          When the rival raids you, nothing can be built until the raid is over, and the drawer
+          holds your three Warden powers instead. Each costs Aether and then needs a rest.{' '}
+          {keysText(bindings, 'wardenPower1')} is Mend, which repairs a building.{' '}
+          {keysText(bindings, 'wardenPower2')} is Ward, which keeps a building from harm for a
+          moment. {keysText(bindings, 'wardenPower3')} is Thunderclap, which stuns the raiders in a
+          small circle. Pick one, then click the building or the spot.
+        </p>
         <h3>Mouse</h3>
         <dl class="keys">
           {MOUSE.map(([input, meaning]) => (

@@ -44,6 +44,41 @@ describe('Session', () => {
     expect(match.sim.world.tick).toBe(MAX_CATCH_UP_TICKS + 1);
   });
 
+  // A browser test that counts ticks holds the clock. On a busy build server
+  // seconds pass between two of its steps, and they must not reach the match.
+  it('passes no time while the clock is held, but still takes a command with one tick', () => {
+    const match = session();
+    expect(match.settle()).toBe(0);
+    expect(match.settle()).toBe(0);
+    expect(match.sim.world.tick).toBe(0);
+
+    match.send({ type: 'retreat' });
+    match.settle();
+    expect(match.sim.world.tick).toBe(1);
+    // The command was taken with that tick, so the next frame adds none.
+    match.settle();
+    expect(match.sim.world.tick).toBe(1);
+
+    // Time passes when the test says so, and only then.
+    match.skip(40);
+    expect(match.sim.world.tick).toBe(41);
+    // Nothing is owed from before the clock was held.
+    match.advance(TICK_MS / 2);
+    match.settle();
+    expect(match.advance(TICK_MS / 2)).toBe(0.5);
+  });
+
+  it('takes no command while paused, held clock or not', () => {
+    const match = session();
+    match.paused = true;
+    match.send({ type: 'retreat' });
+    match.settle();
+    expect(match.sim.world.tick).toBe(0);
+    match.paused = false;
+    match.settle();
+    expect(match.sim.world.tick).toBe(1);
+  });
+
   it('stands still while paused, and does not make up the time after', () => {
     const match = session();
     match.paused = true;
