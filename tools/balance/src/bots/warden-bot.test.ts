@@ -47,9 +47,13 @@ describe('the Warden bot', () => {
     const { rejected, raids } = playBotMatch(setup, bots, 6 * MINUTE);
     expect(rejected.filter((entry) => !HARMLESS.has(entry.reason))).toEqual([]);
     expect(raids.length).toBeGreaterThan(0);
+    const truceOver = GAME_DATA.rules.match.quick.foundingMs / 50;
     for (const raid of raids) {
       for (const attacker of raid.attackers) {
         expect(teams[attacker], `raid at tick ${raid.tick}`).not.toBe(teams[raid.defender]);
+        // A novice leaves everyone a minute of peace after the truce, a veteran 20 seconds.
+        const peace = attacker % 2 === 0 ? 60 : 20;
+        expect(raid.tick, `seat ${attacker}`).toBeGreaterThan(truceOver + peace * TICK_RATE);
       }
     }
   }, 30_000);
