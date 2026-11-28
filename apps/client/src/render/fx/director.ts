@@ -12,9 +12,10 @@ import { toFloat } from '../coords.ts';
 import { SHOT_LOOKS } from '../entities/flight.ts';
 import { TEAM_COLOURS } from '../materials/surface.ts';
 import type { Debris } from './debris.ts';
+import { DEFAULT_FAN, FAN_LOOKS } from './fans.ts';
 import type { Particles } from './particles.ts';
 import { showPower, showPowerLanding, type PowerFacts, type ShowTools } from './powers.ts';
-import { flash, motes, puffs, ring, sparks } from './strokes.ts';
+import { fan, flash, motes, puffs, ring, sparks } from './strokes.ts';
 
 /** Where things are, for effects that happen on something rather than at a spot. */
 export interface EffectLookup {
@@ -212,6 +213,22 @@ export class EffectDirector {
         this.#ring(toFloat(event.at.x), toFloat(event.at.y), 1.8, 0xffb070, 0.35);
         this.#sparks(toFloat(event.at.x), 0.3, toFloat(event.at.y), 10, 0xffc080, 3, 0.14);
         break;
+      case 'coneStruck': {
+        // A breath, a wind or a burst rolls out over the ground it struck,
+        // from wherever it left its source: a flyer's is up in the air.
+        fan(
+          this.#particles,
+          toFloat(event.from.x),
+          Math.max(0.3, toFloat(event.from.z)),
+          toFloat(event.from.y),
+          angleToRadians(event.direction),
+          toFloat(event.length),
+          toFloat(event.width),
+          FAN_LOOKS[event.visual] ?? DEFAULT_FAN,
+          busy,
+        );
+        break;
+      }
       case 'projectileLanded': {
         const x = toFloat(event.at.x);
         const y = Math.max(0.05, toFloat(event.at.z));
