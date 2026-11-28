@@ -21,6 +21,7 @@ import { countHoldings } from './create.ts';
 import { rebuildSoon, restoreAfterRaid, starfallTicks } from './economy.ts';
 import { garrisonGoesIn } from './garrison.ts';
 import { bringParagonHome, paragonLost, paragonUnit } from './paragons.ts';
+import { carriedComeHome } from './siege.ts';
 import type { SimPlayer, SimRaid, SimStructure, SimUnit } from './state.ts';
 
 /** Gives a Warden Renown. It counts for more during Starfall. */
@@ -170,8 +171,8 @@ export function endRaid(ctx: Ctx, raid: SimRaid, reason: RaidEndReason): void {
 
   // Squads go home: the ones still falling straight back on the skyship, and
   // of the ones that landed, whoever is still alive. A Paragon still falling
-  // goes home too.
-  squadsComeHome(ctx, raid);
+  // goes home too. The squads that siege units brought along go back aboard.
+  squadsComeHome(ctx, raid, carriedComeHome(ctx, raid));
   for (const landing of state.landings) {
     if (landing.island !== raid.island || landing.passenger === null) continue;
     bringParagonHome(state, index, landing.passenger);

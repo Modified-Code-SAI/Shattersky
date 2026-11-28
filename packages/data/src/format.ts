@@ -200,7 +200,14 @@ export type UnitTrait =
       readonly kind: 'chargesBlows';
       readonly perTilePermille: number;
       readonly maxPermille: number;
-    };
+    }
+  /**
+   * Carries one squad into a raid and lets it out where it dies. Its Warden
+   * or their partner puts the squad aboard at home, and it may take up to
+   * `capacity` of army capacity. Only a unit that lands alone can carry: one
+   * with a squad size of 1.
+   */
+  | { readonly kind: 'carriesSquad'; readonly capacity: number };
 
 /** The numbers of a unit that change with its level. */
 export interface UnitLevel {
@@ -597,6 +604,11 @@ export interface MatchRules {
      * hall's edge, for the squads inside to come out.
      */
     readonly sallyMilli: number;
+    /**
+     * How many siege units a Warden may have at a time: the ones ready, in
+     * training, away on a raid and healing. They take no army capacity.
+     */
+    readonly siegeSlots: number;
   };
   readonly sigils: {
     /** Share of structures destroyed that earns the Breach Sigil. */

@@ -8,7 +8,7 @@
  * match that has it. The soak's own test names events that a short run must
  * produce, so a rule that drops out of reach is noticed.
  */
-import { GAME_DATA, type GameData, type StructureDef } from '@shattersky/data';
+import { GAME_DATA, type GameData, type StructureDef, type UnitDef } from '@shattersky/data';
 import type {
   MatchSetup,
   PlayerSetup,
@@ -38,8 +38,9 @@ export interface Scenario {
 
 /**
  * Four strongholds, each a copy of the Proving ground's, each with an army of
- * its own. An army is never larger than the Proving ground's, so it always
- * fits the capacity that setup was made for.
+ * its own. An army here is never larger than the Proving ground's, so it fits
+ * the capacity that setup was made for. A match that adds squads to it raises
+ * the tier to make room for them, as `withWallsAndSiege` does.
  */
 function fourSeats(seed: number, dice: Dice): readonly PlayerSetup[] {
   const demo = createDemoSetup(seed);
@@ -231,7 +232,7 @@ function researchDone(dice: Dice, tier: number): ResearchLevelView[] {
 }
 
 // ---------------------------------------------------------------------------
-// Walls, and the units with their own way with them
+// Walls, the units with their own way with them, and siege units
 // ---------------------------------------------------------------------------
 
 /** The units whose rule is about walls: they leap them, blink through them or charge them. */
@@ -243,8 +244,73 @@ const WALL_UNITS = GAME_DATA.units.filter((unit) =>
       trait.kind === 'chargesBlows',
   ),
 );
-/** A tier that may have all of them, with room for three squads of each. */
-const WALL_UNITS_TIER = Math.max(5, ...WALL_UNITS.map((unit) => unit.unlockTier));
+/** The siege units, which take a siege slot each and none of the army's capacity. */
+const SIEGE_UNITS = GAME_DATA.units.filter((unit) => unit.slot === 'siege');
+/** A tier that may have all of them, with room for three squads of each wall unit. */
+const WALL_UNITS_TIER = Math.max(
+  5,
+  ...WALL_UNITS.map((unit) => unit.unlockTier),
+  ...SIEGE_UNITS.map((unit) => unit.unlockTier),
+);
+
+/** The army capacity of the squad a siege unit carries. Zero for one that carries none. */
+function carryRoom(unit: UnitDef): number {
+  for (const trait of unit.traits) {
+    if (trait.kind === 'carriesSquad') return trait.capacity;
+  }
+  return 0;
+}
+
+/**
+ * The game data with siege units that fall quickly: a tenth of their hit
+ * points. A Siege Tortoise outlives nearly every raid as short as the soak's
+ * (none fell in a hundred), and the squad aboard comes out only where it
+ * falls. Everything else is the game's own numbers.
+ */
+const DATA_WITH_FRAIL_SIEGE: GameData = {
+  ...GAME_DATA,
+  units: GAME_DATA.units.map((unit) =>
+    unit.slot !== 'siege'
+      ? unit
+      : {
+          ...unit,
+          levels: unit.levels.map((level) => ({
+            ...level,
+            hp: Math.max(1, Math.trunc(level.hp / 10)),
+          })),
+        },
+  ),
+};
+
+/**
+ * As many siege units as a Warden has siege slots. With `aboard`, each one
+ * that carries has a squad aboard, which comes out where the siege unit
+ * falls. Without, they are empty, so that squads can be sent aboard.
+ */
+function siegeUnits(
+  dice: Dice,
+  tier: number,
+  aboard: boolean,
+): { readonly squads: SquadStockView[]; readonly carried: SquadStockView[] } {
+  const squads: SquadStockView[] = [];
+  const carried: SquadStockView[] = [];
+  let slots = GAME_DATA.rules.raid.siegeSlots;
+  for (const unit of SIEGE_UNITS) {
+    if (slots === 0) break;
+    slots -= 1;
+    squads.push({ unitType: unit.id, count: 1 });
+    const room = carryRoom(unit);
+    const fits = GAME_DATA.units.filter(
+      (other) => other.slot === 'army' && other.capacity <= room && other.unlockTier <= tier,
+    );
+    const squad = aboard ? fits[dice.below(fits.length)] : undefined;
+    if (squad === undefined) continue;
+    const listed = carried.findIndex((stock) => stock.unitType === squad.id);
+    if (listed === -1) carried.push({ unitType: squad.id, count: 1 });
+    else carried[listed] = { unitType: squad.id, count: (carried[listed]?.count ?? 0) + 1 };
+  }
+  return { squads, carried };
+}
 
 /**
  * The rows and columns of a ring of walls with the whole of the Proving
@@ -259,8 +325,12 @@ const RING = { west: 12, east: 29, north: 11, south: 28 };
  * outside the ring has to get past it: most units break it, and these do not.
  * The ring runs along the short wall the Proving ground's stronghold has
  * already, and leaves those pieces as they are.
+ *
+ * The Warden has their siege units too: with a squad aboard each if `aboard`,
+ * and empty otherwise. A siege unit walks through the ring, and lets its
+ * squad out where it falls.
  */
-function withRingOfWalls(seat: PlayerSetup, dice: Dice): PlayerSetup {
+function withWallsAndSiege(seat: PlayerSetup, dice: Dice, aboard: boolean): PlayerSetup {
   const wall = GAME_DATA.structures.find(
     (def) => def.category === 'wall' && def.passableByOwner !== true,
   );
@@ -280,14 +350,15 @@ function withRingOfWalls(seat: PlayerSetup, dice: Dice): PlayerSetup {
     add(RING.west, ty);
     add(RING.east, ty);
   }
+  const tier = Math.max(seat.tier, WALL_UNITS_TIER);
+  const wallUnits = WALL_UNITS.map((unit) => ({ unitType: unit.id, count: 2 + dice.below(2) }));
+  const siege = siegeUnits(dice, tier, aboard);
   return {
     ...seat,
-    tier: Math.max(seat.tier, WALL_UNITS_TIER),
+    tier,
     layout: [...seat.layout, ...ring],
-    squads: [
-      ...seat.squads,
-      ...WALL_UNITS.map((unit) => ({ unitType: unit.id, count: 2 + dice.below(2) })),
-    ],
+    squads: [...seat.squads, ...wallUnits, ...siege.squads],
+    carried: siege.carried,
   };
 }
 
@@ -313,12 +384,18 @@ export const SCENARIOS: readonly Scenario[] = [
     // Two raids at once on two islands, with the defenders free to raid back.
     // Every stronghold has a ring of walls round it, and every army has
     // Tuskrams to charge the walls, Vaulters to leap them and Phasewalkers to
-    // blink through them.
+    // blink through them. Every Warden has a Siege Tortoise as well. The two
+    // who raid have a squad aboard, which comes out where the Tortoise falls:
+    // the match makes siege units frail, so that one does fall. The two at
+    // home send squads aboard theirs.
     name: 'twoRaids',
     ticks: 900,
+    data: DATA_WITH_FRAIL_SIEGE,
+    lean: { loadSquad: 24 },
     setup: (seed, dice) => ({
       ...createDemoSetup(seed),
-      players: fourSeats(seed, dice).map((seat) => withRingOfWalls(seat, dice)),
+      // Seats 0 and 2 raid from the start.
+      players: fourSeats(seed, dice).map((seat, i) => withWallsAndSiege(seat, dice, i % 2 === 0)),
       openingRaids: [
         { attacker: 0, defender: 1 },
         { attacker: 2, defender: 3 },

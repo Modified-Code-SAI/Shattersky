@@ -17,7 +17,7 @@
  * Warden gives it an order. An order comes first.
  */
 import type { AttackDef, StructureDef, TargetPreference } from '@shattersky/data';
-import { ANGLE_TURN, fixedFromMilli, ticksFromMs, type Fixed } from '@shattersky/protocol';
+import { fixedFromMilli, ticksFromMs, type Fixed } from '@shattersky/protocol';
 import {
   blowDamage,
   bodyOf,
@@ -26,6 +26,7 @@ import {
   moverOf,
   newUnit,
   radiusOf,
+  squadSpot,
   stepOf,
   wallCrossingOf,
   type Body,
@@ -57,7 +58,6 @@ import { landParagon } from './paragons.ts';
 import { leap } from './physics.ts';
 import { finishCast } from './powers.ts';
 import { fire } from './projectiles.ts';
-import { nextRange } from './rng.ts';
 import type { SimLanding, SimStructure, SimUnit } from './state.ts';
 
 /** Close enough to count as arrived: about a thousandth of a tile. */
@@ -109,10 +109,6 @@ function landSquad(ctx: Ctx, landing: SimLanding): void {
   const level = unitLevelOf(def, rank);
   if (level === undefined) return;
 
-  const radius = fixedFromMilli(def.radiusMilli);
-  const spread = fx.scale(radius, 5, 2);
-  // Units must stand inside the rim.
-  const edge = fx.sub(island.rimRadius, radius);
   const ids: number[] = [];
 
   // Pointing at a spot that a structure stands on means: go for that structure.
@@ -123,24 +119,7 @@ function landSquad(ctx: Ctx, landing: SimLanding): void {
   }
 
   for (let i = 0; i < def.squadSize; i++) {
-    let x = landing.at.x;
-    let y = landing.at.y;
-    if (def.squadSize > 1) {
-      // A loose ring around the landing spot, a little different every time.
-      const slot = Math.trunc((ANGLE_TURN * i) / def.squadSize);
-      const angle = slot + nextRange(state.rng, -2048, 2048);
-      const distance = fx.scale(spread, nextRange(state.rng, 80, 120), 100);
-      x = fx.add(x, fx.mul(fx.cos(angle), distance));
-      y = fx.add(y, fx.mul(fx.sin(angle), distance));
-    }
-    const fromCentreX = fx.sub(x, island.centre.x);
-    const fromCentreY = fx.sub(y, island.centre.y);
-    const fromCentre = fx.length(fromCentreX, fromCentreY);
-    if (fromCentre > edge) {
-      x = fx.add(island.centre.x, fx.scale(fromCentreX, edge, fromCentre));
-      y = fx.add(island.centre.y, fx.scale(fromCentreY, edge, fromCentre));
-    }
-
+    const { x, y } = squadSpot(state, island, def, landing.at, i);
     const unit = newUnit(state, {
       kind: 'raider',
       type: def.id,

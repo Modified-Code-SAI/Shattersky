@@ -119,10 +119,11 @@ describe('sending a squad to a Garrison Hall', () => {
     expect(sim.check(from(0, garrison('kindling', 0)))).toBe('needsStructure');
   });
 
-  it('takes no siege unit, which waits for the Sky Dock', () => {
+  it('takes no siege unit, however empty the hall is', () => {
     const data = dataWith({ units: { kindling: { slot: 'siege', capacity: 0 } } });
     const sim = createSim(atHome(), data);
-    expect(sim.check(from(0, garrison('kindling', 0)))).toBe('notImplemented');
+    expect(sim.world.players[0]!.garrison).toEqual([]);
+    expect(sim.check(from(0, garrison('kindling', 0)))).toBe('garrisonFull');
   });
 
   it('takes the squad out of the army and into the hall', () => {

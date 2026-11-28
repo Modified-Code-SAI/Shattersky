@@ -88,6 +88,7 @@ export interface SeatOptions {
   readonly paragon?: string | null;
   readonly invocations?: readonly InvocationStockView[];
   readonly garrison?: readonly SquadStockView[];
+  readonly carried?: readonly SquadStockView[];
   readonly research?: readonly ResearchLevelView[];
 }
 
@@ -101,6 +102,7 @@ function seat(team: number, options: SeatOptions): PlayerSetup {
     paragon: options.paragon ?? null,
     invocations: options.invocations ?? [],
     garrison: options.garrison ?? [],
+    carried: options.carried ?? [],
     research: options.research ?? [],
   };
 }

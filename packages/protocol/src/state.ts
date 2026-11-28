@@ -143,6 +143,15 @@ export interface GarrisonStockView {
   readonly count: number;
 }
 
+/** Squads of one Warden and one unit type that ride in a Warden's siege units. */
+export interface CarriedStockView {
+  /** The seat that sent them: the siege unit's owner, or the owner's partner. */
+  readonly owner: PlayerId;
+  readonly unitType: UnitTypeId;
+  /** Squads aboard at home. Zero while they are away on a raid. */
+  readonly count: number;
+}
+
 /**
  * A Warden's Paragon. It stands at home from the first tick. While it falls
  * to a raid as a comet it is on no island: `unit` is null and so is
@@ -199,6 +208,13 @@ export interface PlayerView {
    * inside a Garrison Hall.
    */
   readonly garrison: readonly GarrisonStockView[];
+  /**
+   * The squads that ride in this Warden's siege units, their own and their
+   * partner's, in the order each kind was first sent. They take no army
+   * capacity. A siege unit takes one along when it lands on a raid. Rivals
+   * must not be shown this list.
+   */
+  readonly carried: readonly CarriedStockView[];
   /** Null when the Warden brought no Paragon. */
   readonly paragon: ParagonView | null;
   /**
@@ -305,7 +321,10 @@ export interface UnitView {
   readonly owner: PlayerId;
   /** The island it stands on, which for a raider is not its owner's. */
   readonly island: IslandId;
-  /** The squad it landed with. Null for Paragons and garrison defenders. */
+  /**
+   * The squad it landed with, or came out of a siege unit with. Null for
+   * Paragons and garrison defenders.
+   */
   readonly squad: EntityId | null;
   readonly pos: Vec2;
   /** Height above the ground. Zero for a unit on its feet. */

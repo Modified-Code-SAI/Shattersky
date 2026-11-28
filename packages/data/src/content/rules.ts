@@ -26,6 +26,8 @@ export const RULES: MatchRules = {
     // Placeholders for the balance thread.
     engageMilli: 6000,
     sallyMilli: 6000,
+    // The design gives every Warden one siege slot.
+    siegeSlots: 1,
   },
   // The Starshards for a Sigil are a placeholder for the balance thread.
   sigils: { breachPermille: 500, starshards: 2 },

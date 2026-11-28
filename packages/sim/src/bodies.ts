@@ -4,6 +4,7 @@
  */
 import type { ParagonDef, UnitDef } from '@shattersky/data';
 import {
+  ANGLE_TURN,
   TICK_RATE,
   fixedFromMilli,
   type Angle,
@@ -16,7 +17,8 @@ import {
 import { defendsIsland, newEntityId, type Ctx } from './context.ts';
 import * as fx from './fx.ts';
 import { MAX_BODY, type Mover } from './nav.ts';
-import type { SimState, SimUnit } from './state.ts';
+import { nextRange } from './rng.ts';
+import type { SimIsland, SimState, SimUnit } from './state.ts';
 
 /** The data entry behind a unit: a unit type, or a Paragon. */
 export type Body = UnitDef | ParagonDef;
@@ -168,6 +170,40 @@ export function moverOf(ctx: Ctx, unit: SimUnit, body: Body): Mover {
     ctx.cache.movers.set(key, mover);
   }
   return mover;
+}
+
+/**
+ * Where the unit number `i` of a squad stands as the squad arrives round a
+ * spot: alone on the spot, or in a loose ring round it that is a little
+ * different every time. Always inside the rim.
+ */
+export function squadSpot(
+  state: SimState,
+  island: SimIsland,
+  def: UnitDef,
+  at: { readonly x: Fixed; readonly y: Fixed },
+  i: number,
+): { x: Fixed; y: Fixed } {
+  const radius = fixedFromMilli(def.radiusMilli);
+  let x = at.x;
+  let y = at.y;
+  if (def.squadSize > 1) {
+    const slot = Math.trunc((ANGLE_TURN * i) / def.squadSize);
+    const angle = slot + nextRange(state.rng, -2048, 2048);
+    const distance = fx.scale(fx.scale(radius, 5, 2), nextRange(state.rng, 80, 120), 100);
+    x = fx.add(x, fx.mul(fx.cos(angle), distance));
+    y = fx.add(y, fx.mul(fx.sin(angle), distance));
+  }
+  // Units must stand inside the rim.
+  const edge = fx.sub(island.rimRadius, radius);
+  const fromCentreX = fx.sub(x, island.centre.x);
+  const fromCentreY = fx.sub(y, island.centre.y);
+  const fromCentre = fx.length(fromCentreX, fromCentreY);
+  if (fromCentre > edge) {
+    x = fx.add(island.centre.x, fx.scale(fromCentreX, edge, fromCentre));
+    y = fx.add(island.centre.y, fx.scale(fromCentreY, edge, fromCentre));
+  }
+  return { x, y };
 }
 
 /** What a new unit starts with. Everything else starts empty. */

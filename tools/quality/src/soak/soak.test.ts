@@ -76,6 +76,13 @@ describe('the determinism soak', () => {
     // The walls round every Starheart of the match with two raids, and the
     // Vaulters and Phasewalkers its armies have: they leap and blink past them.
     expect(report.events.unitCrossedWall).toBeGreaterThan(3);
+
+    // The Siege Tortoises of the same match: the Wardens at home send squads
+    // aboard, and a raider's squad comes out where its Tortoise falls.
+    expect(report.events.squadLoaded).toBeGreaterThan(0);
+    expect(report.events.squadReleased).toBeGreaterThan(0);
+    expect(report.refused.siegeFull).toBeGreaterThan(0);
+    expect(report.refused.noSiegeUnit).toBeGreaterThan(0);
   });
 
   it('trains squads and starts raids in the matches on the clock', PLAYS_RAIDS, () => {

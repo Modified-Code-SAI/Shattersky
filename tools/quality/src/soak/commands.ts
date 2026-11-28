@@ -53,6 +53,7 @@ const WEIGHTS: Record<CommandType, number> = {
   prepareInvocation: 12,
   startResearch: 8,
   garrisonSquad: 8,
+  loadSquad: 8,
   landParagon: 12,
   castInvocation: 16,
   orderParagon: 12,
@@ -162,6 +163,17 @@ function sensible(dice: Dice, world: WorldView, seat: number, weights: Weights):
     case 'garrisonSquad': {
       // Mostly a squad they have ready, sent to their own hall. Otherwise any
       // unit, and any seat, at the table or not.
+      const ready = (player?.squads ?? []).filter((stock) => stock.count > 0);
+      const known = ready.length > 0 && dice.chance(700);
+      return {
+        type,
+        unitType: nameFrom(dice, known ? ready.map((stock) => stock.unitType) : UNIT_TYPES),
+        host: dice.chance(500) ? seat : dice.between(-1, world.players.length),
+      };
+    }
+    case 'loadSquad': {
+      // Mostly a squad they have ready, sent to their own siege unit. Otherwise
+      // any unit, the siege unit itself among them, and any seat.
       const ready = (player?.squads ?? []).filter((stock) => stock.count > 0);
       const known = ready.length > 0 && dice.chance(700);
       return {
