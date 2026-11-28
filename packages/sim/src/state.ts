@@ -16,6 +16,7 @@ import type {
   Angle,
   EntityId,
   Fixed,
+  GarrisonStockView,
   IslandId,
   IslandView,
   LandingView,
@@ -54,8 +55,21 @@ export interface SimSquadStock extends Mutable<SquadStockView> {
   spare: number;
 }
 
-export interface SimPlayer extends Omit<Mutable<PlayerView>, 'squads'> {
+/** Squads of one kind in a Garrison Hall, and what is known only here. */
+export interface SimGarrisonStock extends Mutable<GarrisonStockView> {
+  /** Squads of this kind that are out of the hall, fighting the raid on the island. */
+  out: number;
+  /**
+   * Survivors of earlier raids that did not make up a whole squad. They wait
+   * in the hall, take none of its capacity, and join the survivors of the
+   * next raid.
+   */
+  spare: number;
+}
+
+export interface SimPlayer extends Omit<Mutable<PlayerView>, 'squads' | 'garrison'> {
   squads: SimSquadStock[];
+  garrison: SimGarrisonStock[];
   /**
    * What the collectors have made that is not a whole unit of a resource yet.
    * Counted in 1200ths of a unit, since a collector's rate is per minute and

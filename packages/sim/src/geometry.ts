@@ -3,7 +3,9 @@
  */
 import type { StructureDef } from '@shattersky/data';
 import {
+  ANGLE_TURN,
   fixedFromInt,
+  type Angle,
   type Facing,
   type Fixed,
   type TilePos,
@@ -42,6 +44,19 @@ export function rectCentre(rect: Rect): { x: Fixed; y: Fixed } {
     x: fx.scale(fx.add(rect.x0, rect.x1), 1, 2),
     y: fx.scale(fx.add(rect.y0, rect.y1), 1, 2),
   };
+}
+
+/**
+ * The front of a structure: the middle of the side it faces, where its door
+ * is, and the way out of that door.
+ */
+export function frontOf(rect: Rect, facing: Facing): { x: Fixed; y: Fixed; angle: Angle } {
+  const centre = rectCentre(rect);
+  const angle = facing * (ANGLE_TURN / 4);
+  if (facing === 0) return { x: rect.x1, y: centre.y, angle };
+  if (facing === 1) return { x: centre.x, y: rect.y1, angle };
+  if (facing === 2) return { x: rect.x0, y: centre.y, angle };
+  return { x: centre.x, y: rect.y0, angle };
 }
 
 /** The point of a rectangle closest to `point`. Inside the rectangle, that is `point` itself. */

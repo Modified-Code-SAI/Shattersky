@@ -88,9 +88,11 @@ const REJECTIONS: Record<RejectReason, string> = {
   structureBusy: 'That is being built or upgraded, or it lies in ruins.',
   armyFull: 'Your army has no room for another squad.',
   needsStructure:
-    'That needs its building standing: a War Hall for squads, an Invocation Forge for Invocations.',
+    'That needs its building standing: a War Hall for squads, an Invocation Forge for Invocations, a Research Spire for research, a Garrison Hall for a garrison.',
   nothingToRearm: 'None of your traps has gone off.',
   invocationsFull: 'Your Invocation Forge can hold no more Invocations.',
+  garrisonFull: 'The Garrison Hall has no room for that squad.',
+  alreadyResearching: 'The Research Spire is busy. It researches one thing at a time.',
   onCooldown: 'That is not ready yet.',
   limitReached: 'You have as many of those as your tier allows.',
   locked: 'Your Ascension tier does not unlock that yet.',
