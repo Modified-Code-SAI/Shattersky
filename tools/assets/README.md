@@ -16,12 +16,15 @@ The client serves everything under `apps/client/public/` as it is, so a model at
 `./models/structures/bolt_turret.glb`. Always load with a relative address like
 that one, because the game is published in a folder, not at the top of a site.
 
-Tiling surface textures (grass, soil, sand, rock) live in
-`apps/client/public/textures/`. They are photo scans from Poly Haven and
-ambientCG, which publish everything under CC0. `tools/assets/terrain_textures.py`
-downloads them and writes three WebP files for each: colour, bumps, and one that
-packs shading, roughness and height together. Run it again only to change which
-scans are used; its results are committed.
+The game's surfaces are painted colours. Photo scans only add a faint, blurred
+grain on top, so the scans are small: one 512 pixel colour picture each. They
+live in `apps/client/public/textures/`, in two groups: `terrain/` (grass and
+rock) and `surfaces/` (stone, masonry, timber, roof tiles, plaster and metal,
+for buildings). Each group has a list, `<group>.json`, with every scan's name,
+repeat size and average colour. The scans come from Poly Haven and ambientCG,
+which publish everything under CC0. `tools/assets/surface_textures.py`
+downloads them and writes the files. Run it again only to change which scans
+are used; its results are committed.
 
 Inside `models/`, use one folder per kind: `structures/`, `terrain/`, `units/`.
 Each model comes at three levels of detail: `name.glb`, `name_lod1.glb` and

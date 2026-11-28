@@ -22,12 +22,16 @@ CC0 means the author has given the work to the public domain: it may be used in
 a released game, changed, and shipped without credit. We credit the authors here
 anyway.
 
-| Asset                 | Files                                              | Made with or taken from                                                           | Author                          | Licence | Link                                 | Added      |
-| --------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------- | ------- | ------------------------------------ | ---------- |
-| Ground texture: grass | `apps/client/public/textures/terrain/grass_*.webp` | ambientCG "Grass 004", resized and repacked by `tools/assets/terrain_textures.py` | Lennart Demes (ambientCG)       | CC0 1.0 | https://ambientcg.com/a/Grass004     | 2026-11-28 |
-| Ground texture: soil  | `apps/client/public/textures/terrain/soil_*.webp`  | Poly Haven "Dirt", resized and repacked by the same script                        | Charlotte Baglioni              | CC0 1.0 | https://polyhaven.com/a/dirt         | 2026-11-28 |
-| Ground texture: sand  | `apps/client/public/textures/terrain/sand_*.webp`  | Poly Haven "Sand 01", resized and repacked by the same script                     | Rob Tuytel                      | CC0 1.0 | https://polyhaven.com/a/sand_01      | 2026-11-28 |
-| Ground texture: rock  | `apps/client/public/textures/terrain/rock_*.webp`  | Poly Haven "Rock Face 03", resized and repacked by the same script                | Dario Barresi and Rico Cilliers | CC0 1.0 | https://polyhaven.com/a/rock_face_03 | 2026-11-28 |
+| Asset                   | Files                                                      | Made with or taken from                                              | Author                            | Licence | Link                                           | Added      |
+| ----------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------- | --------------------------------- | ------- | ---------------------------------------------- | ---------- |
+| Ground grain: grass     | `apps/client/public/textures/terrain/grass_colour.webp`    | ambientCG "Grass 004", resized by `tools/assets/surface_textures.py` | Lennart Demes (ambientCG)         | CC0 1.0 | https://ambientcg.com/a/Grass004               | 2026-11-28 |
+| Ground grain: rock      | `apps/client/public/textures/terrain/rock_colour.webp`     | Poly Haven "Rock Face 03", resized by the same script                | Dario Barresi and Rico Cilliers   | CC0 1.0 | https://polyhaven.com/a/rock_face_03           | 2026-11-28 |
+| Building grain: stone   | `apps/client/public/textures/surfaces/stone_colour.webp`   | Poly Haven "Sandstone Cracks", resized by the same script            | Rob Tuytel                        | CC0 1.0 | https://polyhaven.com/a/sandstone_cracks       | 2026-11-28 |
+| Building grain: masonry | `apps/client/public/textures/surfaces/masonry_colour.webp` | Poly Haven "Castle Wall Slates", resized by the same script          | Rob Tuytel                        | CC0 1.0 | https://polyhaven.com/a/castle_wall_slates     | 2026-11-28 |
+| Building grain: timber  | `apps/client/public/textures/surfaces/timber_colour.webp`  | Poly Haven "Weathered Brown Planks", resized by the same script      | Dimitrios Savva and Rico Cilliers | CC0 1.0 | https://polyhaven.com/a/weathered_brown_planks | 2026-11-28 |
+| Building grain: roof    | `apps/client/public/textures/surfaces/roof_colour.webp`    | Poly Haven "Clay Roof Tiles 02", resized by the same script          | Amal Kumar                        | CC0 1.0 | https://polyhaven.com/a/clay_roof_tiles_02     | 2026-11-28 |
+| Building grain: plaster | `apps/client/public/textures/surfaces/plaster_colour.webp` | Poly Haven "White Rough Plaster", resized by the same script         | Rob Tuytel                        | CC0 1.0 | https://polyhaven.com/a/white_rough_plaster    | 2026-11-28 |
+| Building grain: metal   | `apps/client/public/textures/surfaces/metal_colour.webp`   | Poly Haven "Rusty Metal 02", resized by the same script              | Rob Tuytel                        | CC0 1.0 | https://polyhaven.com/a/rusty_metal_02         | 2026-11-28 |
 
 ## Code we depend on
 

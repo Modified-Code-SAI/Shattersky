@@ -20,6 +20,7 @@ import {
   max,
   mix,
   normalize,
+  positionGeometry,
   positionLocal,
   positionWorld,
   pow,
@@ -28,6 +29,7 @@ import {
   texture,
   transformNormalByViewMatrix,
   uniform,
+  varying,
   vec2,
   vec3,
 } from 'three/tsl';
@@ -56,7 +58,7 @@ import type { QualitySettings } from '../quality.ts';
 import type { Atmosphere } from '../sky/atmosphere.ts';
 import { groundCoverAt, type NoiseField } from './cover.ts';
 import type { IslandShape } from './island-shape.ts';
-import { meadowGreen } from './island.ts';
+import { groundNoise, meadowAt, meadowFacing } from './palette.ts';
 
 type Vec3Node = Node<'vec3'>;
 type Vec4Node = Node<'vec4'>;
@@ -65,11 +67,10 @@ type Vec4Node = Node<'vec4'>;
 const PATCH = 8;
 /** Side of the map that records which tiles are built on. A power of two that holds the island. */
 const OCCUPANCY_SIZE = 64;
-/** The average colour of the scanned grass, in linear light. Blades start from it so they match the ground. */
-const GRASS_COLOUR = [0.117, 0.153, 0.03] as const;
 /** How tall a blade stands, in tiles. Troops are about half a tile tall, so grass stays near their ankles. */
-const BLADE_HEIGHT = 0.19;
-const BLADE_WIDTH = 0.045;
+const BLADE_HEIGHT = 0.17;
+/** Blades are broad and leafy, so a tuft reads as a soft clump and not as needles. */
+const BLADE_WIDTH = 0.085;
 
 interface Patch {
   readonly mesh: Mesh;
@@ -103,10 +104,10 @@ function tuftShape(): { positions: Float32Array; indices: Uint16Array } {
     const base = positions.length / 3;
     const cosT = Math.cos(turn);
     const sinT = Math.sin(turn);
-    // Each row is [how far up, how wide]: full width at the root, a point at the tip.
+    // Each row is [how far up, how wide]: a leaf shape, widest below the middle.
     const rows: readonly (readonly [number, number])[] = [
-      [0, 1],
-      [0.5, 0.78],
+      [0, 0.7],
+      [0.45, 1],
       [1, 0],
     ];
     for (const [height, width] of rows) {
@@ -259,11 +260,11 @@ export class Grass {
             // Grass grows in clumps: thick where the ground is green, and
             // nothing at all where it is mostly bare.
             // On the landing ring only the densest clumps survive.
-            const least = 0.34 + 0.14 * cover.ring;
-            const thick = (cover.grass - least) / (0.3 - 0.16 * cover.ring);
+            const least = 0.5 + 0.02 * cover.ring;
+            const thick = (cover.grass - least) / (0.3 - 0.2 * cover.ring);
             if (thick <= 0 || keep > thick) continue;
             places.push(x, z, turn, size * (0.6 + 0.4 * Math.min(1, thick)));
-            traits.push(tint, cover.lush);
+            traits.push(tint, cover.lush, cover.ring);
           }
         }
         const total = places.length / 4;
@@ -279,17 +280,17 @@ export class Grass {
           order[j] = a;
         }
         const placeArray = new Float32Array(total * 4);
-        const traitArray = new Float32Array(total * 2);
+        const traitArray = new Float32Array(total * 3);
         order.forEach((from, to) => {
           for (let k = 0; k < 4; k++) placeArray[to * 4 + k] = places[from * 4 + k] ?? 0;
-          for (let k = 0; k < 2; k++) traitArray[to * 2 + k] = traits[from * 2 + k] ?? 0;
+          for (let k = 0; k < 3; k++) traitArray[to * 3 + k] = traits[from * 3 + k] ?? 0;
         });
 
         const geometry = new InstancedBufferGeometry();
         geometry.setAttribute('position', new BufferAttribute(tuft.positions, 3));
         geometry.setIndex(new BufferAttribute(tuft.indices, 1));
         geometry.setAttribute('tuftPlace', new InstancedBufferAttribute(placeArray, 4));
-        geometry.setAttribute('tuftTrait', new InstancedBufferAttribute(traitArray, 2));
+        geometry.setAttribute('tuftTrait', new InstancedBufferAttribute(traitArray, 3));
         geometry.instanceCount = total;
         const centre = new Vector3(originX + PATCH / 2, 0, originZ + PATCH / 2);
         geometry.boundingSphere = new Sphere(centre, PATCH * 0.75);
@@ -308,7 +309,7 @@ export class Grass {
   #createMaterial(noiseTexture: Texture, atmosphere: Atmosphere): MeshStandardNodeMaterial {
     const material = new MeshStandardNodeMaterial({ side: DoubleSide });
     const place: Vec4Node = attribute('tuftPlace', 'vec4');
-    const trait = attribute('tuftTrait', 'vec2');
+    const trait: Vec3Node = attribute('tuftTrait', 'vec3');
     const root = vec2(place.x, place.y);
     const turn = place.z;
     const size = place.w;
@@ -342,23 +343,28 @@ export class Grass {
       root.y.add(s.mul(wide).add(c.mul(deep))).add(windDirection.y.mul(lean)),
     );
 
-    // Dark at the root, where blades shade each other, and bright at the tip.
-    const base = vec3(...GRASS_COLOUR);
-    const tinted = meadowGreen(base, trait.y).mul(mix(float(0.86), float(1.16), trait.x));
-    const tip = tinted.mul(vec3(1.5, 1.42, 0.9));
-    const shaded: Vec3Node = mix(tinted.mul(0.9), tip, height.mul(height));
+    // How far up the blade this point is, from 0 at the root to 1 at the tip.
+    const up = varying(positionGeometry.y);
+    // The very green of the ground under the tuft, worked out the same way,
+    // so a tuft grows out of the meadow without an edge. It is a little
+    // sunnier toward the tip.
+    const ground = groundNoise(noiseTexture, root);
+    const tinted = varying(meadowAt(ground, trait.z).mul(mix(float(0.95), float(1.06), trait.x)));
+    const tip = tinted.mul(vec3(1.24, 1.22, 0.96));
+    const shaded: Vec3Node = mix(tinted, tip, smoothstep(0.15, 1, up));
     material.colorNode = shaded;
     // Sunlight coming through the blades toward the camera makes them glow.
     const toCamera = normalize(cameraPosition.sub(positionWorld));
     const through = pow(max(dot(toCamera, atmosphere.sunDirection.negate()), 0), 3);
-    material.emissiveNode = tinted.mul(atmosphere.sunLight).mul(through.mul(height).mul(0.035));
-    material.roughnessNode = float(0.78);
+    material.emissiveNode = tinted.mul(atmosphere.sunLight).mul(through.mul(up).mul(0.035));
+    material.roughnessNode = float(0.93);
     material.metalnessNode = float(0);
-    material.aoNode = mix(float(0.7), float(1), height);
-    // Blades are lit as the ground under them is, tipped a little by the wind,
-    // so a gust shows as a wave of light crossing the meadow.
+    material.aoNode = mix(float(0.88), float(1), up);
+    // Blades are lit as the ground under them is, lumps and all, tipped a
+    // little by the wind, so a gust shows as a wave of light crossing the meadow.
+    const facing = varying(meadowFacing(ground, 1));
     const tipped = normalize(
-      vec3(windDirection.x.mul(lean).mul(2.2), float(1), windDirection.y.mul(lean).mul(2.2)),
+      facing.add(vec3(windDirection.x.mul(lean).mul(2.2), 0, windDirection.y.mul(lean).mul(2.2))),
     );
     material.normalNode = transformNormalByViewMatrix(tipped, cameraViewMatrix);
     return material;

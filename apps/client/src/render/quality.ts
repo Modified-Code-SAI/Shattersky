@@ -48,6 +48,11 @@ export interface QualitySettings {
   readonly anisotropy: number;
   /** Whether water shows the scene bent through it and reflected on it. */
   readonly waterRefraction: boolean;
+  /**
+   * How far the painterly brush reaches, as a share of the picture's height.
+   * 0 leaves the brush out. See post/painterly.ts.
+   */
+  readonly brush: number;
 }
 
 export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
@@ -63,13 +68,14 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
     bloom: true,
     antiAliasing: 'temporal',
     environmentSize: 256,
-    grassDensity: 56,
+    grassDensity: 22,
     grassDistance: 130,
     cloudDepthSteps: 2,
     maxParticles: 24_000,
     maxDebris: 600,
     anisotropy: 16,
     waterRefraction: true,
+    brush: 0.0038,
   },
   high: {
     name: 'high',
@@ -83,13 +89,14 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
     bloom: true,
     antiAliasing: 'temporal',
     environmentSize: 256,
-    grassDensity: 36,
+    grassDensity: 15,
     grassDistance: 110,
     cloudDepthSteps: 1,
     maxParticles: 16_000,
     maxDebris: 400,
     anisotropy: 8,
     waterRefraction: true,
+    brush: 0.0038,
   },
   medium: {
     name: 'medium',
@@ -103,13 +110,14 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
     bloom: true,
     antiAliasing: 'fxaa',
     environmentSize: 128,
-    grassDensity: 18,
+    grassDensity: 8,
     grassDistance: 90,
     cloudDepthSteps: 1,
     maxParticles: 8_000,
     maxDebris: 200,
     anisotropy: 4,
     waterRefraction: false,
+    brush: 0.0034,
   },
   low: {
     name: 'low',
@@ -130,6 +138,7 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
     maxDebris: 80,
     anisotropy: 2,
     waterRefraction: false,
+    brush: 0,
   },
 };
 

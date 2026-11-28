@@ -211,18 +211,20 @@ export function buildRockGeometry(shape: IslandShape, detail: IslandDetail): Buf
       const smallCrease = smoothstep(0, 0.12, pebble.second - pebble.distance);
       const rough = fbm3(x * 0.33, y * 0.33, z * 0.33, 4, seed + 41);
       const ridge = ridged3(x * 0.9, y * 1.4, z * 0.9, 3, seed + 47);
+      // Smooth, rounded boulders: the small roughness is kept faint, so the
+      // rock is shaped by light and shade and not by grit.
       const push =
-        (0.3 + bulge * 0.75) * crease * 1.05 -
+        (0.3 + bulge * 0.8) * crease * 1.05 -
         0.42 +
-        rough * 0.7 +
-        (smallCrease - 0.6) * 0.12 +
-        (ridge - 0.5) * 0.22;
+        rough * 0.42 +
+        (smallCrease - 0.6) * 0.03 +
+        (ridge - 0.5) * 0.07;
       const amount = push * hold;
       positions[i * 3] = shape.centreX + x + outward.getX(i) * amount;
       positions[i * 3 + 1] = y + outward.getY(i) * amount;
       positions[i * 3 + 2] = shape.centreZ + z + outward.getZ(i) * amount;
 
-      colours[i * 3] = clamp(1 - crease * (0.55 + 0.45 * smallCrease), 0, 1);
+      colours[i * 3] = clamp(1 - crease * (0.85 + 0.15 * smallCrease), 0, 1);
       // Grass and moss creep down from the lip, further where the rock faces up.
       const facingUp = clamp(outward.getY(i) * 0.5 + 0.5, 0, 1);
       const reach = 1.3 + 2.4 * (noise3(x * 0.4, 1.7, z * 0.4, seed + 55) * 0.5 + 0.5);

@@ -1,9 +1,11 @@
 /**
  * The look: every number that decides how the world is lit and coloured.
  *
- * Austin chose style B, stylised realism: real-looking stone, wood and water
- * under natural light. So the renderer lights everything physically and the
- * style comes from here, from the light, the air and the final colour grade.
+ * Austin chose style B, stylised realism, and described it as soft, with no
+ * harsh grain, "almost like a painting of nature". So the renderer lights
+ * everything physically, surfaces are painted colours (see materials/paint.ts)
+ * and the mood comes from here: a warm sun, a muted teal sky, soft air and a
+ * gentle colour grade.
  * Changing the look of the whole game means changing this file, not shaders.
  *
  * Colours are written as ordinary sRGB hex values, the way a colour picker
@@ -64,6 +66,8 @@ export interface Grade {
   readonly bloomRadius: number;
   /** How dark the creases between surfaces get, 0 to 1. */
   readonly occlusion: number;
+  /** How strongly the painterly brush shows, 0 to 1. See post/painterly.ts. */
+  readonly brush: number;
 }
 
 export interface Look {
@@ -83,16 +87,16 @@ export const HIGHMEADOW: Look = {
       at: 0,
       sunElevation: 34,
       sunAzimuth: 28,
-      sunColour: 0xfff0dc,
+      sunColour: 0xffe8c6,
       sunIntensity: 3.6,
-      zenith: 0x1c5cc4,
-      horizon: 0xa6cff2,
-      abyss: 0x4a86cc,
-      haze: 0xb4d4f0,
+      zenith: 0x3d7ea8,
+      horizon: 0xb4d1d6,
+      abyss: 0x5c96aa,
+      haze: 0xbcd6da,
       hazeDensity: 0.0013,
-      cloudLight: 0xffffff,
-      cloudShade: 0x8fa9cf,
-      skyLight: 1.0,
+      cloudLight: 0xfffaf0,
+      cloudShade: 0x9bb6c4,
+      skyLight: 0.92,
       exposure: 1.0,
       glow: 1.0,
     },
@@ -100,16 +104,16 @@ export const HIGHMEADOW: Look = {
       at: 0.1,
       sunElevation: 46,
       sunAzimuth: 40,
-      sunColour: 0xfff4e6,
-      sunIntensity: 4.0,
-      zenith: 0x1a58c4,
-      horizon: 0xa2ccf2,
-      abyss: 0x4682cc,
-      haze: 0xb0d2f0,
+      sunColour: 0xffecd0,
+      sunIntensity: 3.9,
+      zenith: 0x3a7ba8,
+      horizon: 0xb0cfd6,
+      abyss: 0x5893aa,
+      haze: 0xb9d4da,
       hazeDensity: 0.0011,
-      cloudLight: 0xffffff,
-      cloudShade: 0x8ea8cf,
-      skyLight: 1.0,
+      cloudLight: 0xfffaf0,
+      cloudShade: 0x9ab5c4,
+      skyLight: 0.92,
       exposure: 1.0,
       glow: 1.0,
     },
@@ -119,14 +123,14 @@ export const HIGHMEADOW: Look = {
       sunAzimuth: 150,
       sunColour: 0xffe2bd,
       sunIntensity: 3.9,
-      zenith: 0x3168c2,
-      horizon: 0xcfdcee,
-      abyss: 0x6f95c8,
-      haze: 0xd3dcec,
+      zenith: 0x4680a8,
+      horizon: 0xcdd9d8,
+      abyss: 0x7098aa,
+      haze: 0xd2dbd8,
       hazeDensity: 0.0013,
       cloudLight: 0xfff4e2,
-      cloudShade: 0x8b9cc4,
-      skyLight: 0.95,
+      cloudShade: 0x98aebc,
+      skyLight: 0.9,
       exposure: 1.0,
       glow: 1.1,
     },
@@ -166,15 +170,16 @@ export const HIGHMEADOW: Look = {
     },
   ],
   grade: {
-    contrast: 1.07,
-    saturation: 1.06,
-    vibrance: 0.18,
-    shadowTint: 0x0b1626,
+    contrast: 1.1,
+    saturation: 1.08,
+    vibrance: 0.16,
+    shadowTint: 0x0a1820,
     highlightTint: 0xfffaf0,
     vignette: 0.22,
     bloomStrength: 0.42,
     bloomRadius: 0.62,
     occlusion: 0.85,
+    brush: 0.8,
   },
 };
 

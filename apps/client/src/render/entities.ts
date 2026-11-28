@@ -93,6 +93,8 @@ export class EntityView {
   readonly #comets = new Map<number, { comet: Mesh; marker: Mesh }>();
   readonly #shots = new Map<number, Mesh>();
   readonly #effects: Effect[] = [];
+  /** False when something else draws the structures. */
+  drawStructures = true;
 
   /** Shows the entities of one island. */
   constructor(scene: Scene, data: DataIndex, island: number) {
@@ -147,7 +149,7 @@ export class EntityView {
    * last frame.
    */
   update(world: WorldView, blend: number, seconds: number, time: number): void {
-    this.#syncStructures(world, seconds, time);
+    if (this.drawStructures) this.#syncStructures(world, seconds, time);
     this.#syncUnits(world, blend, seconds);
     this.#syncComets(world, blend, time);
     this.#syncShots(world, blend);

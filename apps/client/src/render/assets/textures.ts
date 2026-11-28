@@ -1,11 +1,10 @@
 /**
  * Loading textures.
  *
- * The ground materials (grass, soil, sand, rock) are loaded into three stacked
- * textures: one stack of colours, one of bump detail and one that packs
- * ambient occlusion, roughness and height together. A stack counts as a single
- * texture to the graphics card, which matters because a shader may only use
- * sixteen, and the terrain alone would otherwise need twelve.
+ * The game's surfaces are painted colours, and photo scans only add a faint
+ * grain on top (see materials/paint.ts). The scans of a group are loaded
+ * into one stacked texture, which counts as a single texture to the graphics
+ * card however many surfaces it holds.
  */
 import {
   DataArrayTexture,
@@ -46,7 +45,6 @@ async function loadPixels(url: string, size: number): Promise<Uint8ClampedArray>
 function stack(
   layers: readonly Uint8ClampedArray[],
   size: number,
-  colour: boolean,
   anisotropy: number,
 ): DataArrayTexture {
   const data = new Uint8Array(size * size * 4 * layers.length);
@@ -54,7 +52,7 @@ function stack(
   const texture = new DataArrayTexture(data, size, size, layers.length);
   texture.format = RGBAFormat;
   texture.type = UnsignedByteType;
-  texture.colorSpace = colour ? SRGBColorSpace : NoColorSpace;
+  texture.colorSpace = SRGBColorSpace;
   texture.wrapS = RepeatWrapping;
   texture.wrapT = RepeatWrapping;
   texture.minFilter = LinearMipmapLinearFilter;
@@ -65,34 +63,53 @@ function stack(
   return texture;
 }
 
-/** A set of tiling surface materials, stacked. Layer i is the i-th name given to the loader. */
+/** A set of tiling scanned surfaces, stacked. Layer i is the i-th name. */
 export interface MaterialLayers {
   readonly names: readonly string[];
   readonly colour: DataArrayTexture;
-  readonly normal: DataArrayTexture;
-  /** Red: ambient occlusion. Green: roughness. Blue: height. */
-  readonly arh: DataArrayTexture;
+  /** How many tiles one repeat of each surface covers. */
+  readonly repeats: readonly number[];
+  /** Each surface's average colour in linear light. */
+  readonly averages: readonly (readonly [number, number, number])[];
+}
+
+interface GroupListing {
+  readonly materials: readonly {
+    readonly name: string;
+    readonly repeat: number;
+    readonly average: readonly [number, number, number];
+  }[];
 }
 
 /**
- * Loads `<folder>/<name>_colour.webp`, `_normal.webp` and `_arh.webp` for each
- * name and stacks them.
+ * Loads one group of scans from `textures/<group>/`. The group's own list,
+ * `<group>.json`, says which surfaces it holds, and each has one picture,
+ * `<name>_colour.webp`. They are made by `tools/assets/surface_textures.py`.
  */
 export async function loadMaterialLayers(
-  folder: string,
-  names: readonly string[],
+  group: string,
   size: number,
   anisotropy: number,
 ): Promise<MaterialLayers> {
-  const load = (kind: string): Promise<Uint8ClampedArray[]> =>
-    Promise.all(names.map((name) => loadPixels(assetUrl(`${folder}/${name}_${kind}.webp`), size)));
-  const [colour, normal, arh] = await Promise.all([load('colour'), load('normal'), load('arh')]);
+  const folder = `textures/${group}`;
+  const response = await fetch(assetUrl(`${folder}/${group}.json`));
+  if (!response.ok) throw new Error(`Could not load the list of ${group} textures.`);
+  const listing = (await response.json()) as GroupListing;
+  const names = listing.materials.map((material) => material.name);
+  const colour = await Promise.all(
+    names.map((name) => loadPixels(assetUrl(`${folder}/${name}_colour.webp`), size)),
+  );
   return {
     names,
-    colour: stack(colour, size, true, anisotropy),
-    normal: stack(normal, size, false, anisotropy),
-    arh: stack(arh, size, false, anisotropy),
+    colour: stack(colour, size, anisotropy),
+    repeats: listing.materials.map((material) => material.repeat),
+    averages: listing.materials.map((material) => material.average),
   };
+}
+
+/** Frees the stacked texture of a group. */
+export function disposeMaterialLayers(layers: MaterialLayers): void {
+  layers.colour.dispose();
 }
 
 /**

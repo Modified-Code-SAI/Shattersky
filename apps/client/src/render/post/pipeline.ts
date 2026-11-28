@@ -4,7 +4,8 @@
  * In order: soft darkening where surfaces meet (ambient occlusion), smoothing
  * of edges over time, the glow around bright things (bloom), squeezing the
  * sun's huge brightness range onto a screen (tone mapping), the colour grade
- * that gives the game its style, and a last edge smoothing on cheaper presets.
+ * that gives the game its style, the brush that makes it read as painted, and
+ * a last edge smoothing on cheaper presets.
  * The preset decides which of these run.
  */
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
@@ -49,6 +50,7 @@ import {
 import { LAYER_SOLID } from '../layers.ts';
 import type { Grade } from '../look.ts';
 import type { QualitySettings } from '../quality.ts';
+import { painterly } from './painterly.ts';
 
 export class PostPipeline {
   /** Overall brightness of the picture. */
@@ -68,6 +70,7 @@ export class PostPipeline {
   readonly #bloomStrength = uniform(0.4);
   readonly #bloomRadius = uniform(0.6);
   readonly #occlusion = uniform(0.85);
+  readonly #brush = uniform(0.85);
   #pipeline: RenderPipeline;
 
   constructor(
@@ -95,6 +98,7 @@ export class PostPipeline {
     this.#bloomStrength.value = grade.bloomStrength;
     this.#bloomRadius.value = grade.bloomRadius;
     this.#occlusion.value = grade.occlusion;
+    this.#brush.value = grade.brush;
   }
 
   /** Rebuilds the chain for a different preset. */
@@ -167,8 +171,10 @@ export class PostPipeline {
 
     // From here on the picture is in screen brightness, 0 to 1.
     const mapped = toneMapping(ACESFilmicToneMapping, this.exposure, colour);
-    const graded = this.#grade(mapped.rgb);
-    let final: Node = workingToColorSpace(vec4(graded, 1), SRGBColorSpace);
+    let graded: Node<'vec4'> = vec4(this.#grade(mapped.rgb), 1);
+    // The brush that makes the picture read as painted. See painterly.ts.
+    if (quality.brush > 0) graded = painterly(graded, quality.brush, this.#brush);
+    let final: Node = workingToColorSpace(graded, SRGBColorSpace);
 
     if (quality.antiAliasing === 'fxaa') final = fxaa(final);
     else if (quality.antiAliasing === 'smaa') final = smaa(final);

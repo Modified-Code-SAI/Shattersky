@@ -37,7 +37,8 @@ export class SunRig {
       shadow.map = null;
     }
     // How many texels the soft edge is spread over.
-    shadow.radius = size >= 4096 ? 2.5 : 1.6;
+    // Wide, soft shadow edges, as in a painting.
+    shadow.radius = size >= 4096 ? 5 : 3.2;
     this.#fit();
   }
 

@@ -19,11 +19,22 @@ import {
   Vector3,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { createBillowTexture, createNoiseTexture, loadMaterialLayers } from './assets/textures.ts';
+import {
+  createBillowTexture,
+  createNoiseTexture,
+  disposeMaterialLayers,
+  loadMaterialLayers,
+  type MaterialLayers,
+} from './assets/textures.ts';
 import { toFloat } from './coords.ts';
-import { EntityView } from './entities.ts';
+import { Crowd } from './entities/crowd.ts';
+import { Flight } from './entities/flight.ts';
+import { StructureLayer } from './entities/structures.ts';
+import { EffectDirector } from './fx/director.ts';
+import { Particles } from './fx/particles.ts';
 import { createGpu, type BackendName } from './gpu.ts';
 import { LAYER_FINE } from './layers.ts';
+import { SurfaceLibrary, TEAM_COLOURS } from './materials/surface.ts';
 import { SunRig } from './light/sun.ts';
 import { HIGHMEADOW, LightState, sampleLight, type Look } from './look.ts';
 import { PostPipeline } from './post/pipeline.ts';
@@ -38,9 +49,9 @@ import { Atmosphere } from './sky/atmosphere.ts';
 import { CloudSea } from './sky/cloud-sea.ts';
 import { Sky } from './sky/sky.ts';
 import { NoiseField } from './terrain/cover.ts';
-import { Grass, type Footprint } from './terrain/grass.ts';
+import { Grass } from './terrain/grass.ts';
 import { ISLAND_DEPTH, ISLAND_DETAIL, type IslandShape } from './terrain/island-shape.ts';
-import { GROUND_LAYERS, Island, type IslandTextures } from './terrain/island.ts';
+import { Island, type IslandTextures } from './terrain/island.ts';
 
 export interface StageOptions {
   readonly canvas: HTMLCanvasElement;
@@ -67,6 +78,12 @@ export interface StageStats {
   auto: boolean;
 }
 
+/** Something under the pointer that a player can choose. */
+export interface Picked {
+  readonly kind: 'structure' | 'unit';
+  readonly id: number;
+}
+
 export interface GroundPoint {
   /** Tiles east, in the simulation's own measure. */
   readonly x: number;
@@ -74,8 +91,8 @@ export interface GroundPoint {
   readonly z: number;
 }
 
-/** The size of the texture each ground material is loaded at. */
-const GROUND_TEXTURE_SIZE = 1024;
+/** The size each scanned surface is loaded at. They only add a blurred grain, so small is enough. */
+const TEXTURE_SIZE = 512;
 
 export class Stage {
   readonly backend: BackendName;
@@ -100,6 +117,7 @@ export class Stage {
   readonly #sun: SunRig;
   readonly #post: PostPipeline;
   readonly #textures: IslandTextures;
+  readonly #surfaces: MaterialLayers;
   readonly #governor = new QualityGovernor();
   readonly #raycaster = new Raycaster();
   readonly #ground = new Plane(new Vector3(0, 1, 0), 0);
@@ -109,10 +127,15 @@ export class Stage {
 
   #quality: QualitySettings;
   #island: Island | null = null;
-  #islandId = -1;
   #grass: Grass | null = null;
-  readonly #footprints: Footprint[] = [];
-  #entities: EntityView | null = null;
+  #structures: StructureLayer | null = null;
+  #crowd: Crowd | null = null;
+  #flight: Flight | null = null;
+  #director: EffectDirector | null = null;
+  readonly #library: SurfaceLibrary;
+  readonly #particles: Particles;
+  /** The seat whose eyes the picture is seen through. It decides which hidden things show. */
+  #viewer = 0;
   #time = 0;
   #lastFrameAt: number | null = null;
   #bakedAt = -1;
@@ -126,6 +149,7 @@ export class Stage {
     quality: QualityName,
     auto: boolean,
     textures: IslandTextures,
+    surfaces: MaterialLayers,
   ) {
     this.#renderer = renderer;
     this.backend = backend;
@@ -133,6 +157,8 @@ export class Stage {
     this.#look = options.look ?? HIGHMEADOW;
     this.#quality = QUALITY[quality];
     this.#textures = textures;
+    this.#surfaces = surfaces;
+    this.#library = new SurfaceLibrary(surfaces, this.#atmosphere, textures.noise);
     this.stats = { frameMs: 16.7, workMs: 0, drawCalls: 0, triangles: 0, quality, auto };
 
     this.#sky = new Sky(renderer, this.#atmosphere, textures.noise);
@@ -140,6 +166,8 @@ export class Stage {
     this.#cloudSea = new CloudSea(this.#atmosphere, textures.noise, this.#billow, this.#quality);
     this.scene.add(this.#cloudSea.mesh);
     this.#sun = new SunRig(this.scene, this.#quality);
+    this.#particles = new Particles(this.#atmosphere, textures.noise);
+    this.scene.add(this.#particles.group);
 
     // Distance fades everything toward the colour of the sky behind it.
     const toSurface = positionWorld.sub(cameraPosition);
@@ -170,14 +198,19 @@ export class Stage {
     return this.#renderer.domElement;
   }
 
-  /** Chooses which island is on screen and builds its terrain. */
+  /**
+   * Chooses which island is on screen and builds its terrain. Everything
+   * drawn so far is dropped, so it is safe to call again for a new match.
+   */
   showIsland(island: IslandView): void {
     this.#island?.group.removeFromParent();
     this.#island?.dispose();
-    this.#entities?.clear();
-
     this.#grass?.group.removeFromParent();
     this.#grass?.dispose();
+    this.#structures?.dispose();
+    this.#crowd?.dispose();
+    this.#flight?.dispose();
+    this.#particles.clear();
 
     const centreX = toFloat(island.centre.x);
     const centreZ = toFloat(island.centre.y);
@@ -190,7 +223,6 @@ export class Stage {
       // Each seat's island gets its own coastline, the same on every machine.
       seed: 1009 + island.id * 7919,
     };
-    this.#islandId = island.id;
     this.#island = new Island(
       shape,
       this.#textures,
@@ -205,7 +237,26 @@ export class Stage {
       this.#quality,
     );
     this.scene.add(this.#grass.group);
-    this.#entities = new EntityView(this.scene, this.#data, island.id);
+    this.#library.teamColour.value.setHex(
+      TEAM_COLOURS[island.owner % TEAM_COLOURS.length] ?? 0xffffff,
+    );
+    this.#structures = new StructureLayer(this.#data, this.#library, island.id);
+    this.#structures.viewer = this.#viewer;
+    this.scene.add(this.#structures.group);
+    this.#crowd = new Crowd(this.#data, this.#atmosphere, island.id);
+    this.scene.add(this.#crowd.group);
+    this.#flight = new Flight(island.id, this.#particles);
+    this.scene.add(this.#flight.group);
+    const structures = this.#structures;
+    const crowd = this.#crowd;
+    this.#director = new EffectDirector(
+      this.#particles,
+      {
+        structure: (id, out) => structures.sizeOf(id, out),
+        unit: (id, out) => crowd.centreOf(id, out),
+      },
+      island.id,
+    );
 
     // The shadow must hold the whole island and its tallest building.
     const reach = Math.hypot(rimRadius + 2, ISLAND_DEPTH * 0.5 + 6);
@@ -215,12 +266,24 @@ export class Stage {
 
   /** Remembers where everything stands. Call just before each simulation step. */
   capture(world: WorldView): void {
-    this.#entities?.capture(world);
+    this.#crowd?.capture(world);
   }
 
   /** Reacts to something that happened in the simulation. */
   onEvent(event: SimEvent): void {
-    this.#entities?.onEvent(event);
+    // The effects go first: they ask where things are, before those things react.
+    this.#director?.onEvent(event);
+    this.#structures?.onEvent(event);
+    this.#crowd?.onEvent(event);
+  }
+
+  /**
+   * Says which seat is watching. A player sees their own hidden traps, and
+   * their partner's, but not a rival's.
+   */
+  setViewer(player: number): void {
+    this.#viewer = player;
+    if (this.#structures !== null) this.#structures.viewer = player;
   }
 
   /**
@@ -242,11 +305,7 @@ export class Stage {
     this.#lastFrameAt = startedAt;
     this.#time += seconds;
 
-    this.#updateLight();
-    this.#entities?.update(world, blend, seconds, this.#time);
-    this.#updateGrass(world);
-    this.#sky.follow(this.camera);
-    this.#cloudSea.follow(this.camera);
+    this.prepare(world, seconds, blend);
 
     const info = this.#renderer.info;
     info.reset();
@@ -254,6 +313,24 @@ export class Stage {
     this.stats.drawCalls = info.render.drawCalls;
     this.stats.triangles = info.render.triangles;
     this.stats.workMs = performance.now() - startedAt;
+  }
+
+  /**
+   * Brings everything in line with the world without drawing a picture.
+   * `frame` does this itself. It is here for running a match forward quickly.
+   */
+  prepare(world: WorldView, seconds: number, blend = 1): void {
+    this.#updateLight();
+    this.#structures?.sync(world, seconds, this.#time);
+    this.#crowd?.sync(world, blend, seconds);
+    this.#flight?.sync(world, blend, this.#time);
+    this.#particles.update(seconds, this.camera);
+    if (this.#grass !== null) {
+      this.#grass.setOccupied(this.#structures?.footprints ?? []);
+      this.#grass.update(this.camera);
+    }
+    this.#sky.follow(this.camera);
+    this.#cloudSea.follow(this.camera);
   }
 
   /** Fits the picture to the canvas's size on the page. Called by itself when the size changes. */
@@ -272,15 +349,24 @@ export class Stage {
    * Null only when the pointer is above the horizon.
    */
   groundPoint(clientX: number, clientY: number): GroundPoint | null {
-    const box = this.#renderer.domElement.getBoundingClientRect();
-    this.#pointer.set(
-      ((clientX - box.left) / box.width) * 2 - 1,
-      -((clientY - box.top) / box.height) * 2 + 1,
-    );
-    this.camera.updateMatrixWorld();
-    this.#raycaster.setFromCamera(this.#pointer, this.camera);
+    this.#aim(clientX, clientY);
     if (this.#raycaster.ray.intersectPlane(this.#ground, this.#hit) === null) return null;
     return { x: this.#hit.x, z: this.#hit.z };
+  }
+
+  /**
+   * The structure or unit under a point of the page, whichever is nearer the
+   * camera. Null when there is neither.
+   */
+  pick(clientX: number, clientY: number): Picked | null {
+    this.#aim(clientX, clientY);
+    const ray = this.#raycaster.ray;
+    const structure = this.#structures?.pick(ray) ?? null;
+    const unit = this.#crowd?.pick(ray) ?? null;
+    if (unit !== null && (structure === null || unit.distance <= structure.distance)) {
+      return { kind: 'unit', id: unit.id };
+    }
+    return structure === null ? null : { kind: 'structure', id: structure.id };
   }
 
   /** Sets a preset, or `auto` to let the stage follow the machine's speed. */
@@ -302,18 +388,32 @@ export class Stage {
   dispose(): void {
     this.#disposed = true;
     this.#observer.disconnect();
-    this.#entities?.clear();
     this.#island?.dispose();
     this.#grass?.dispose();
+    this.#structures?.dispose();
+    this.#crowd?.dispose();
+    this.#flight?.dispose();
+    this.#particles.dispose();
+    this.#library.dispose();
     this.#post.dispose();
     this.#sky.dispose();
     this.#cloudSea.dispose();
     this.#billow.dispose();
-    this.#textures.layers.colour.dispose();
-    this.#textures.layers.normal.dispose();
-    this.#textures.layers.arh.dispose();
+    disposeMaterialLayers(this.#textures.layers);
+    disposeMaterialLayers(this.#surfaces);
     this.#textures.noise.dispose();
     void this.#renderer.dispose();
+  }
+
+  /** Points the ray through a point of the page. */
+  #aim(clientX: number, clientY: number): void {
+    const box = this.#renderer.domElement.getBoundingClientRect();
+    this.#pointer.set(
+      ((clientX - box.left) / box.width) * 2 - 1,
+      -((clientY - box.top) / box.height) * 2 + 1,
+    );
+    this.camera.updateMatrixWorld();
+    this.#raycaster.setFromCamera(this.#pointer, this.camera);
   }
 
   #applyQuality(name: QualityName): void {
@@ -326,27 +426,6 @@ export class Stage {
     this.#cloudSea.setQuality(this.#quality);
     this.#bakedAt = -1;
     this.resize();
-  }
-
-  #updateGrass(world: WorldView): void {
-    const grass = this.#grass;
-    if (grass === null) return;
-    const footprints = this.#footprints;
-    footprints.length = 0;
-    for (const structure of world.structures) {
-      if (structure.island !== this.#islandId) continue;
-      const def = this.#data.structure(structure.type);
-      if (def === undefined) continue;
-      const turned = structure.facing === 1 || structure.facing === 3;
-      footprints.push({
-        x: structure.tile.tx,
-        z: structure.tile.ty,
-        width: turned ? def.footprint.h : def.footprint.w,
-        depth: turned ? def.footprint.w : def.footprint.h,
-      });
-    }
-    grass.setOccupied(footprints);
-    grass.update(this.camera);
   }
 
   #updateLight(): void {
@@ -373,12 +452,11 @@ export async function createStage(options: StageOptions): Promise<Stage> {
   const gpu = await createGpu(options.canvas, options.forceWebGL === true);
   const asked = options.quality ?? 'auto';
   const quality = asked === 'auto' ? startingQuality(gpu.hints) : asked;
-  const layers = await loadMaterialLayers(
-    'textures/terrain',
-    GROUND_LAYERS,
-    GROUND_TEXTURE_SIZE,
-    QUALITY[quality].anisotropy,
-  );
+  const anisotropy = QUALITY[quality].anisotropy;
+  const [layers, surfaces] = await Promise.all([
+    loadMaterialLayers('terrain', TEXTURE_SIZE, anisotropy),
+    loadMaterialLayers('surfaces', TEXTURE_SIZE, anisotropy),
+  ]);
   const noise = createNoiseTexture();
   const pixels = noise.image.data as Uint8Array;
   const textures: IslandTextures = {
@@ -386,5 +464,13 @@ export async function createStage(options: StageOptions): Promise<Stage> {
     noise,
     noiseField: new NoiseField(pixels, noise.image.width),
   };
-  return new Stage(gpu.renderer, gpu.backend, options, quality, asked === 'auto', textures);
+  return new Stage(
+    gpu.renderer,
+    gpu.backend,
+    options,
+    quality,
+    asked === 'auto',
+    textures,
+    surfaces,
+  );
 }

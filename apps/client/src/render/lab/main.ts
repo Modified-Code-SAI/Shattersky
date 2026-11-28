@@ -5,7 +5,7 @@
  * the camera.
  *
  * Open it at `lab.html`. Everything can also be set from the address:
- * `?quality=high&time=0.6&view=corner&webgl&raid=0&still`.
+ * `?quality=high&time=0.6&view=corner&webgl&raid=0&still&skip=200`.
  */
 import { GAME_DATA, indexGameData } from '@shattersky/data';
 import { TICK_MS } from '@shattersky/protocol';
@@ -91,9 +91,34 @@ async function main(): Promise<void> {
   viewBox.value = query.get('view') ?? 'wide';
   viewBox.addEventListener('change', () => setView(viewBox.value));
   setView(viewBox.value);
+  // `?from=8,5,12&at=0,1,0` puts the camera anywhere, measured from the island's middle.
+  const triple = (name: string): [number, number, number] | null => {
+    const parts = (query.get(name) ?? '').split(',').map(Number);
+    const [x, y, z] = parts;
+    if (parts.length !== 3 || x === undefined || y === undefined || z === undefined) return null;
+    return parts.some(Number.isNaN) ? null : [x, y, z];
+  };
+  const from = triple('from');
+  const at = triple('at');
+  if (from !== null && at !== null) {
+    stage.camera.position.set(centreX + from[0], from[1], centreZ + from[2]);
+    controls.target.set(centreX + at[0], at[1], centreZ + at[2]);
+    controls.update();
+  }
   grid.checked = query.has('grid');
   ring.checked = query.has('ring');
   if (query.has('bare')) must<HTMLElement>('#panel').style.display = 'none';
+
+  // `?skip=200` runs the raid forward that many steps before the first picture.
+  const skip = Math.max(0, Math.floor(Number(query.get('skip') ?? 0) || 0));
+  for (let i = 0; i < skip; i++) {
+    stage.capture(sim.world);
+    for (const event of sim.step(commandsForTick(script, sim.world.tick + 1))) {
+      stage.onEvent(event);
+    }
+    // The stage sees each step, so that what has fallen by then has fallen in the picture.
+    if (i % 4 === 0 || i === skip - 1) stage.prepare(sim.world, 0.2);
+  }
 
   let last: number | null = null;
   let owed = 0;
