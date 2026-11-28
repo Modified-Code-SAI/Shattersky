@@ -4,14 +4,27 @@
  */
 import { SIGILS, type RaidEndReason, type Sigil } from '@shattersky/protocol';
 import type { UiActions } from './actions.ts';
-import { amount, clock } from './format.ts';
+import { amount, clock, roman } from './format.ts';
 import { AetherIcon, SigilIcon, SkystoneIcon, StarshardIcon } from './Icons.tsx';
 import {
   SIGIL_NAMES,
   type ParagonCardModel,
   type PowerCardModel,
+  type PriceModel,
   type RaidModel,
 } from './model.ts';
+
+const RESOURCE_NAMES: Record<PriceModel['resource'], string> = {
+  skystone: 'Skystone',
+  aether: 'Aether',
+  starshards: 'Starshards',
+};
+
+function ResourceIcon({ resource }: { resource: PriceModel['resource'] }) {
+  if (resource === 'skystone') return <SkystoneIcon />;
+  if (resource === 'aether') return <AetherIcon />;
+  return <StarshardIcon />;
+}
 
 const SIGIL_MEANINGS: Record<Sigil, string> = {
   breach: 'Breach: half the structures destroyed',
@@ -64,6 +77,13 @@ function PowerCard({
   onPick: () => void;
   testid: string;
 }) {
+  const costs = power.price.map((part) => `${part.amount} ${RESOURCE_NAMES[part.resource]}`);
+  const title =
+    power.lockedUntilTier !== null
+      ? `${power.name}. Unlocks at Ascension tier ${roman(power.lockedUntilTier)}.`
+      : costs.length > 0
+        ? `${power.name}. Costs ${costs.join(' and ')}.`
+        : power.name;
   return (
     <button
       type="button"
@@ -71,23 +91,47 @@ function PowerCard({
       disabled={!power.ready}
       onClick={onPick}
       data-testid={testid}
-      title={power.name}
+      title={title}
     >
       {power.key === '' ? null : <span class="key">{power.key}</span>}
       <span class="name">{power.name}</span>
-      {power.cooldown > 0 ? <span class="count">{power.cooldown}s</span> : null}
-      {power.count === null ? null : <span class="count">×{power.count}</span>}
+      {power.lockedUntilTier !== null ? (
+        <span class="role">Tier {roman(power.lockedUntilTier)}</span>
+      ) : power.price.length > 0 ? (
+        <span class="role price">
+          {power.price.map((part) => (
+            <span
+              key={part.resource}
+              class={`resource ${part.resource}${part.affordable ? '' : ' short'}`}
+            >
+              <ResourceIcon resource={part.resource} /> {amount(part.amount)}
+            </span>
+          ))}
+        </span>
+      ) : null}
+      {power.cooldown > 0 ? (
+        <span class="count">{power.cooldown}s</span>
+      ) : power.count === null ? null : (
+        <span class="count">×{power.count}</span>
+      )}
     </button>
   );
 }
 
+const PARAGON_STATUS: Record<ParagonCardModel['state'], string> = {
+  ready: 'Ready to land',
+  landing: 'On the way down',
+  fighting: '',
+  fallen: '',
+};
+
 function ParagonCard({ paragon, actions }: { paragon: ParagonCardModel; actions: UiActions }) {
   const status =
-    paragon.state === 'ready'
-      ? 'Ready to land'
+    paragon.state === 'fighting'
+      ? `${paragon.hp} of ${paragon.maxHp}`
       : paragon.state === 'fallen'
         ? `Revives in ${paragon.revivesIn}s`
-        : `${paragon.hp} of ${paragon.maxHp}`;
+        : PARAGON_STATUS[paragon.state];
   return (
     <div class="paragon" aria-label="Your Paragon">
       <button
@@ -136,6 +180,18 @@ export function RaidHud({ model, actions }: { model: RaidModel; actions: UiActio
           <Sigils earned={model.sigils} />
         </div>
         <Loot loot={model.loot} />
+        {/* Up here, away from the deck, where a hurried click cannot end the raid by mistake. */}
+        {ended ? null : (
+          <button
+            type="button"
+            class="retreat"
+            onClick={() => actions.retreat()}
+            data-testid="retreat"
+            title="End the raid now and bring the survivors home"
+          >
+            Retreat
+          </button>
+        )}
       </section>
 
       {ended ? (
@@ -210,15 +266,6 @@ export function RaidHud({ model, actions }: { model: RaidModel; actions: UiActio
                 ))}
               </div>
             )}
-            <button
-              type="button"
-              class="card retreat"
-              onClick={() => actions.retreat()}
-              data-testid="retreat"
-              title="End the raid now and bring the survivors home"
-            >
-              <span class="name">Retreat</span>
-            </button>
           </div>
         </section>
       )}

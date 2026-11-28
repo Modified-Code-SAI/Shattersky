@@ -291,6 +291,80 @@ describe('selecting and moving', () => {
   });
 });
 
+describe('removing a structure', () => {
+  const TURRET: StructureSetup = {
+    type: 'boltTurret',
+    tile: { tx: 11, ty: 11 },
+    facing: 0,
+    level: 1,
+  };
+
+  it('takes the selected structure off the island and lets go of it', () => {
+    const { tool, tick, clickAt, count, said } = workshop([...EMPTY_LAYOUT, TURRET]);
+    clickAt({ x: 12, z: 12 });
+    expect(tool.selected?.type).toBe('boltTurret');
+    expect(tool.canRemoveSelected).toBe(true);
+    expect(tool.removeSelected()).toBe(true);
+    tick();
+    expect(count('boltTurret')).toBe(0);
+    expect(tool.selected).toBeNull();
+    expect(tool.overlay().highlights).toHaveLength(0);
+    expect(said).toEqual([]);
+  });
+
+  it('frees the ground and the place in the tier limit', () => {
+    const { tool, session, tick, clickAt, count } = workshop([...EMPTY_LAYOUT, TURRET]);
+    expect(countedStructures(session.sim.world, data, 0)).toBe(2);
+    clickAt({ x: 12, z: 12 });
+    tool.removeSelected();
+    tick();
+    expect(countedStructures(session.sim.world, data, 0)).toBe(1);
+    // Another piece fits where it stood.
+    tool.pick('quarry');
+    clickAt({ x: 12, z: 12 });
+    expect(count('quarry')).toBe(1);
+  });
+
+  it('removes with the key, and the key means nothing with no structure selected', () => {
+    const { tool, tick, clickAt, count } = workshop([...EMPTY_LAYOUT, TURRET]);
+    expect(tool.act('removePiece')).toBe(false);
+    clickAt({ x: 12, z: 12 });
+    expect(tool.act('removePiece')).toBe(true);
+    tick();
+    expect(count('boltTurret')).toBe(0);
+  });
+
+  it('leaves a structure alone while it is being carried', () => {
+    const { tool, tick, count } = workshop([...EMPTY_LAYOUT, TURRET]);
+    tool.press(at(12, 12));
+    tool.drag(at(30, 14));
+    expect(tool.act('removePiece')).toBe(false);
+    tool.release(at(30, 14));
+    tick();
+    expect(count('boltTurret')).toBe(1);
+  });
+
+  it('never removes the Starheart, and says so', () => {
+    const { tool, tick, clickAt, count, said } = workshop();
+    clickAt({ x: 21.5, z: 21.5 });
+    expect(tool.selected?.type).toBe('starheart');
+    expect(tool.canRemoveSelected).toBe(false);
+    expect(tool.removeSelected()).toBe(false);
+    tick();
+    expect(count('starheart')).toBe(1);
+    expect(said).toEqual(['The Starheart cannot be removed. Drag it to move it.']);
+    // It stays selected, so it can still be moved.
+    expect(tool.selected?.type).toBe('starheart');
+  });
+
+  it('does nothing with nothing selected', () => {
+    const { tool, said } = workshop([...EMPTY_LAYOUT, TURRET]);
+    expect(tool.canRemoveSelected).toBe(false);
+    expect(tool.removeSelected()).toBe(false);
+    expect(said).toEqual([]);
+  });
+});
+
 describe('building from a blueprint', () => {
   it('places the blueprint one piece at a time, then says it is done', () => {
     const { tool, tick, count, said } = workshop();

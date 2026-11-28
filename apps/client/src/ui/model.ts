@@ -6,13 +6,16 @@
  * to Preact. Everything in this file is plain data and arithmetic, so it is
  * tested without a browser.
  */
-import type { DataIndex, StructureCategory } from '@shattersky/data';
+import type { DataIndex, ResourceAmounts, StructureCategory } from '@shattersky/data';
 import {
   TICK_RATE,
+  type Command,
   type MatchPhase,
   type PlayerView,
   type RaidEndReason,
   type RaidView,
+  type RejectReason,
+  type ResourcesView,
   type Sigil,
   type WorldView,
 } from '@shattersky/protocol';
@@ -21,7 +24,7 @@ import { keyLabel, keysOf, type Bindings } from '../game/input/bindings.ts';
 import type { ScenarioKind } from '../game/scenarios.ts';
 import type { Settings } from '../game/settings.ts';
 import { buildDrawer, countedStructures, type DrawerCard } from '../game/tools/build-tool.ts';
-import type { Armed } from '../game/tools/raid-tool.ts';
+import { paragonStatus, type Armed, type ParagonStatus } from '../game/tools/raid-tool.ts';
 
 export type Screen = 'menu' | 'raid' | 'build';
 export type Panel = 'settings' | 'help' | 'pause';
@@ -114,24 +117,36 @@ export interface SquadCardModel {
   readonly key: string;
 }
 
+/** One part of what a power costs. */
+export interface PriceModel {
+  readonly resource: keyof ResourcesView;
+  readonly amount: number;
+  /** False when the player does not hold that much. */
+  readonly affordable: boolean;
+}
+
 export interface PowerCardModel {
   readonly id: string;
   readonly name: string;
   readonly key: string;
   readonly selected: boolean;
-  /** False while the power is locked, spent or cooling down. */
+  /** True when the game would take it right now. */
   readonly ready: boolean;
   /** Seconds until it is ready again. Zero when it is, or when it is locked. */
   readonly cooldown: number;
   /** How many are prepared, for an Invocation. Null for a Paragon power. */
   readonly count: number | null;
+  /** What each use costs. Empty when it is free. */
+  readonly price: readonly PriceModel[];
+  /** The tier that unlocks it, while the player's tier is lower. Null once it is unlocked. */
+  readonly lockedUntilTier: number | null;
 }
 
 export interface ParagonCardModel {
   readonly name: string;
   readonly title: string;
-  /** In the skyship, fighting on an island, or fallen and reviving. */
-  readonly state: 'ready' | 'fighting' | 'fallen';
+  /** Waiting to be sent down, on its way, fighting on the island, or fallen and reviving. */
+  readonly state: ParagonStatus;
   readonly selected: boolean;
   /** Hit points, when it is fighting. */
   readonly hp: number;
@@ -169,6 +184,35 @@ export interface RaidExtras {
   readonly armed: Armed | null;
   readonly autoplay: boolean;
   readonly bindings: Bindings;
+  /**
+   * Asks the simulation whether it would take a command from the player right
+   * now. Null means yes. A card is lit exactly when the game would act on it.
+   */
+  check(command: Command): RejectReason | null;
+}
+
+const RESOURCES = ['skystone', 'aether', 'starshards'] as const;
+
+/** What a power costs, part by part, and whether the player can pay each part. */
+function priceOf(cost: ResourceAmounts, held: ResourcesView): PriceModel[] {
+  const price: PriceModel[] = [];
+  for (const resource of RESOURCES) {
+    const amount = cost[resource] ?? 0;
+    if (amount > 0) price.push({ resource, amount, affordable: held[resource] >= amount });
+  }
+  return price;
+}
+
+/** Refusals that only mean the card still has to be aimed. Any other reason greys the card. */
+const NEEDS_AIM: readonly RejectReason[] = [
+  'malformed',
+  'unknownTarget',
+  'outsideLandingRing',
+  'outsideBuildArea',
+];
+
+function wouldTake(reason: RejectReason | null): boolean {
+  return reason === null || NEEDS_AIM.includes(reason);
 }
 
 /** The first key of an action, as shown on a card. Empty when it has none. */
@@ -221,43 +265,69 @@ export function buildRaidModel(
   let paragon: ParagonCardModel | null = null;
   const own = player.paragon;
   const def = own === null ? undefined : data.paragon(own.type);
-  if (own !== null && def !== undefined) {
+  const status = paragonStatus(world, player, raid.island);
+  if (own !== null && def !== undefined && status !== null) {
     const unit = own.unit === null ? undefined : world.units.find((entry) => entry.id === own.unit);
-    const fighting = unit !== undefined;
+    const fighting = status === 'fighting' && unit !== undefined;
     paragon = {
       name: def.name,
       title: def.title,
-      state: fighting ? 'fighting' : own.revivesTick !== null ? 'fallen' : 'ready',
+      state: status,
       selected: armed?.kind === 'paragon',
-      hp: unit?.hp ?? 0,
-      maxHp: unit?.maxHp ?? 0,
+      hp: fighting ? unit.hp : 0,
+      maxHp: fighting ? unit.maxHp : 0,
       revivesIn: secondsUntil(world, own.revivesTick),
       key: keyOf(bindings, `slot${player.squads.length + 1}`),
       powers: def.powers.map((power) => {
         const cooldown = secondsUntil(world, own.powerReadyTicks[power.slot] ?? 0);
         const unlocked = power.unlockTier <= player.tier;
+        // Asked as if aimed at the Paragon's own feet, which is always in range.
+        const refusal = extras.check({
+          type: 'useParagonPower',
+          slot: power.slot,
+          at: fighting ? unit.pos : null,
+          target: null,
+        });
         return {
           id: power.id,
           name: power.name,
           key: keyOf(bindings, `paragonPower${power.slot + 1}`),
           selected: armed?.kind === 'power' && armed.slot === power.slot,
-          ready: fighting && unlocked && cooldown === 0,
+          ready: fighting && wouldTake(refusal),
           cooldown: unlocked ? cooldown : 0,
           count: null,
+          price: priceOf(power.cost, player.resources),
+          lockedUntilTier: unlocked ? null : power.unlockTier,
         };
       }),
     };
   }
 
-  const invocations: PowerCardModel[] = player.invocations.map((stock, i) => ({
-    id: stock.invocation,
-    name: data.invocation(stock.invocation)?.name ?? stock.invocation,
-    key: keyOf(bindings, `invocation${i + 1}`),
-    selected: armed?.kind === 'invocation' && armed.invocation === stock.invocation,
-    ready: stock.count > 0,
-    cooldown: 0,
-    count: stock.count,
-  }));
+  const island = world.islands[raid.island];
+  const invocations: PowerCardModel[] = player.invocations.map((stock, i) => {
+    // Asked as if aimed at the middle of the island.
+    const refusal =
+      island === undefined
+        ? null
+        : extras.check({
+            type: 'castInvocation',
+            invocation: stock.invocation,
+            at: island.centre,
+            direction: null,
+          });
+    return {
+      id: stock.invocation,
+      name: data.invocation(stock.invocation)?.name ?? stock.invocation,
+      key: keyOf(bindings, `invocation${i + 1}`),
+      selected: armed?.kind === 'invocation' && armed.invocation === stock.invocation,
+      ready: stock.count > 0 && wouldTake(refusal),
+      cooldown: 0,
+      count: stock.count,
+      // An Invocation is paid for when it is prepared, not when it is cast.
+      price: [],
+      lockedUntilTier: null,
+    };
+  });
 
   return {
     kind: extras.kind,
@@ -293,6 +363,10 @@ export interface SelectionModel {
   readonly maxHp: number;
   /** True for a piece that is not square, or that aims: turning it changes something. */
   readonly canRotate: boolean;
+  /** False for the Starheart, which can be moved but never taken away. */
+  readonly canRemove: boolean;
+  /** The key that removes it. Empty when it has none. */
+  readonly removeKey: string;
 }
 
 export interface BuildModel {
@@ -311,6 +385,8 @@ export interface BuildModel {
 export interface BuildExtras {
   readonly piece: string | null;
   readonly selected: number | null;
+  /** True when the selected structure may be taken off the island. */
+  readonly canRemove: boolean;
   readonly blueprint: Blueprint | null;
   readonly blueprintNext: string | null;
   readonly bindings: Bindings;
@@ -324,7 +400,10 @@ function buildHint(data: DataIndex, extras: BuildExtras): string {
     const turn = keyOf(extras.bindings, 'rotatePiece');
     return `Click the grid to place it${turn === '' ? '' : `, ${turn} to turn it`}. Right click puts it away.`;
   }
-  if (extras.selected !== null) return 'Drag it to move it. Click open ground to let go.';
+  if (extras.selected !== null) {
+    const remove = extras.canRemove ? keyOf(extras.bindings, 'removePiece') : '';
+    return `Drag it to move it${remove === '' ? '' : `, ${remove} to remove it`}. Click open ground to let go.`;
+  }
   return 'Pick a piece from the drawer, or click a structure to move it.';
 }
 
@@ -354,6 +433,8 @@ export function buildBuildModel(
       hp: structure.hp,
       maxHp: structure.maxHp,
       canRotate: def.footprint.w !== def.footprint.h || def.weapon !== undefined,
+      canRemove: extras.canRemove,
+      removeKey: keyOf(extras.bindings, 'removePiece'),
     };
   }
 
