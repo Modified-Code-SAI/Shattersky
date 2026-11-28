@@ -78,6 +78,7 @@ import {
   teamScenario,
   type Scenario,
 } from './scenarios.ts';
+import type { GameSounds, Scene } from '../audio/index.ts';
 import { Session } from './session.ts';
 import {
   defaultSettings,
@@ -105,6 +106,8 @@ export interface GameOptions {
   readonly present: (model: UiModel) => void;
   /** Where the labels that float over the island are drawn. Null to do without them. */
   readonly labels?: HTMLElement | null;
+  /** The game's sound and music. Null, or left out, for a silent game. */
+  readonly sounds?: GameSounds | null;
 }
 
 const LOG_LINES = 6;
@@ -211,6 +214,7 @@ export class Game implements UiActions {
   readonly #overlay: OverlayShapes;
   readonly #rig: CameraRig;
   readonly #labels: WorkLabels | null;
+  readonly #sounds: GameSounds | null;
   readonly #projected = new Vector3();
 
   #settings: Settings;
@@ -268,6 +272,8 @@ export class Game implements UiActions {
     this.#settings = loadSettings(options.store);
     this.#blueprint = loadBlueprint(options.store, options.data);
     this.#stage.setQuality(this.#settings.quality);
+    this.#sounds = options.sounds ?? null;
+    this.#sounds?.setLevels(this.#settings);
     this.#labels =
       options.labels === undefined || options.labels === null
         ? null
@@ -457,6 +463,7 @@ export class Game implements UiActions {
     this.#feedPointer();
     this.#overlay.show(this.#playing ? (this.#tool?.overlay() ?? NO_OVERLAY) : NO_OVERLAY, seconds);
     this.#stage.frame(world, blend, seconds);
+    this.#sounds?.frame(this.#scene());
     this.#labels?.show(this.#workLabels());
 
     this.#frames += 1;
@@ -471,6 +478,18 @@ export class Game implements UiActions {
       this.#dirty = false;
       this.#present(this.#model());
     }
+  }
+
+  /** What the player is looking at, for the sound: it plays what is on screen, from where it is. */
+  #scene(): Scene {
+    return {
+      world: this.#session.sim.world,
+      localPlayer: this.#session.localPlayer,
+      island: this.#island.id,
+      screen: this.#screen,
+      panel: this.#panel,
+      camera: this.#stage.camera,
+    };
   }
 
   /** True while the player is in a match with no panel in the way. */
@@ -643,6 +662,7 @@ export class Game implements UiActions {
           if (this.#quiet) return;
           if (event.type === 'raidStarted') this.#crews.set(event.raid, [...event.attackers]);
           this.#stage.onEvent(event);
+          this.#sounds?.onEvent(event, this.#scene());
           this.#describe(event);
         },
       },
@@ -1594,6 +1614,7 @@ export class Game implements UiActions {
     this.#settings = { ...this.#settings, [key]: value };
     saveSettings(this.#store, this.#settings);
     if (key === 'quality') this.#stage.setQuality(this.#settings.quality);
+    this.#sounds?.setLevels(this.#settings);
     this.#dirty = true;
   }
 

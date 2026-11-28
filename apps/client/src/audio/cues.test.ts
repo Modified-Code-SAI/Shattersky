@@ -1,0 +1,175 @@
+import { GAME_DATA, indexGameData } from '@shattersky/data';
+import { EVENT_TYPES, fixedFromFloat, type SimEvent, type WorldView } from '@shattersky/protocol';
+import { describe, expect, it } from 'vitest';
+import { CONE_SOUNDS, cuesFor, IMPACT_SOUNDS, SHOT_SOUNDS, type Hearer } from './cues.ts';
+import { SOUND_NAMES } from './sounds.ts';
+
+const data = indexGameData(GAME_DATA);
+
+/** A world with one raid: seat 0 raids seat 1 on island 1, and a Bolt Turret stands there. */
+const world = {
+  raids: [{ id: 5, attackers: [0], defender: 1, island: 1, phase: 'assault' }],
+  structures: [{ id: 40, type: 'boltTurret', owner: 1, island: 1, tile: { tx: 10, ty: 20 } }],
+} as unknown as WorldView;
+
+function hearer(change: Partial<Hearer> = {}): Hearer {
+  return { world, localPlayer: 0, island: 1, data, ...change };
+}
+
+const at = { x: fixedFromFloat(12), y: fixedFromFloat(30) };
+const up = { ...at, z: fixedFromFloat(2) };
+
+function sounds(event: object, who: Hearer = hearer()): string[] {
+  return cuesFor({ tick: 1, ...event } as SimEvent, who).map((cue) => cue.sound);
+}
+
+describe('which sound goes with which event', () => {
+  it('names only sounds that exist', () => {
+    for (const table of [SHOT_SOUNDS, IMPACT_SOUNDS, CONE_SOUNDS]) {
+      for (const sound of Object.values(table)) expect(SOUND_NAMES).toContain(sound);
+    }
+  });
+
+  it('takes any event the simulation can send without complaint', () => {
+    for (const type of EVENT_TYPES) {
+      // An event with nothing in it but its name: whatever is missing, nothing may throw.
+      expect(() => {
+        try {
+          cuesFor({ type, tick: 1, island: 9 } as unknown as SimEvent, hearer());
+        } catch (error) {
+          // Reading a field that a real event always has may fail. Anything else is a bug.
+          if (!(error instanceof TypeError)) throw error;
+        }
+      }).not.toThrow();
+    }
+  });
+
+  it('gives each defense its own voice, and a plain one to a shot it does not know', () => {
+    const shot = (visual: string): string[] =>
+      sounds({ type: 'projectileFired', visual, island: 1, from: up, to: up });
+    expect(shot('bolt')).toEqual(['shotBolt']);
+    expect(shot('spireShot')).toEqual(['shotSpire']);
+    expect(shot('cometShot')).toEqual(['shotComet']);
+    expect(shot('somethingNew')).toEqual(['shotPlain']);
+    // A name that every object has must not be taken for a sound.
+    expect(shot('constructor')).toEqual(['shotPlain']);
+    expect(sounds({ type: 'projectileLanded', visual: 'cometShot', island: 1, at: up })).toEqual([
+      'explosion',
+    ]);
+    expect(
+      sounds({ type: 'coneStruck', visual: 'galeWind', island: 1, from: up, direction: 0 }),
+    ).toEqual(['coneGale']);
+  });
+
+  it('plays the fight only for the island on screen', () => {
+    const hit = { type: 'unitDamaged', unit: 3, island: 1, at, amount: 5, hp: 10, source: null };
+    expect(sounds(hit)).toEqual(['hitUnit']);
+    expect(sounds(hit, hearer({ island: 0 }))).toEqual([]);
+  });
+
+  it('places a sound where it happened', () => {
+    const [cue] = cuesFor(
+      { type: 'unitDamaged', tick: 1, unit: 3, island: 1, at, amount: 5, hp: 10, source: null },
+      hearer(),
+    );
+    expect(cue?.at).toEqual({ x: 12, y: 0, z: 30 });
+    const [struck] = cuesFor(
+      { type: 'structureDamaged', tick: 1, structure: 40, island: 1, amount: 5, hp: 10, source: 3 },
+      hearer(),
+    );
+    expect(struck?.sound).toBe('hitStone');
+    expect(struck?.at).toEqual({ x: 10.5, y: 0, z: 20.5 });
+  });
+
+  it('sounds a swing for a troop that strikes by hand, and leaves a shot to the shot', () => {
+    const attack = (unitType: string): string[] =>
+      sounds({ type: 'unitAttacked', unit: 3, unitType, island: 1, at, target: 40 });
+    expect(attack('kindling')).toEqual(['swingLight']);
+    expect(attack('cragback')).toEqual(['swingHeavy']);
+    expect(attack('orrinVale')).toEqual(['swingHeavy']);
+    expect(attack('glintshot')).toEqual([]);
+  });
+
+  it('warns the defender with one horn and calls the raider with another', () => {
+    const started = { type: 'raidStarted', raid: 5, attackers: [0], defender: 1, island: 1 };
+    expect(sounds(started, hearer({ localPlayer: 1, island: 0 }))).toEqual(['hornScouted']);
+    expect(sounds(started, hearer({ localPlayer: 0, island: 0 }))).toEqual(['hornRaid']);
+    expect(sounds(started, hearer({ localPlayer: 2, island: 0 }))).toEqual([]);
+  });
+
+  it('chimes higher for each Sigil, wherever the player is looking', () => {
+    const sigil = (name: string): string[] =>
+      sounds({ type: 'sigilEarned', raid: 5, island: 1, sigil: name }, hearer({ island: 0 }));
+    expect(sigil('breach')).toEqual(['sigil1']);
+    expect(sigil('heartfall')).toEqual(['sigil2']);
+    expect(sigil('ruin')).toEqual(['sigil3']);
+  });
+
+  it('ends a raid well for whoever got what they wanted', () => {
+    const ended = (sigils: string[]): object => ({
+      type: 'raidEnded',
+      raid: 5,
+      attackers: [0],
+      defender: 1,
+      island: 1,
+      reason: 'timeUp',
+      sigils,
+      loot: {},
+    });
+    expect(sounds(ended(['breach']))).toEqual(['victory']);
+    expect(sounds(ended([]))).toEqual(['raidOver']);
+    expect(sounds(ended([]), hearer({ localPlayer: 1 }))).toEqual(['victory']);
+    expect(sounds(ended(['breach']), hearer({ localPlayer: 1 }))).toEqual(['raidOver']);
+    expect(sounds(ended(['breach']), hearer({ localPlayer: 3 }))).toEqual([]);
+  });
+
+  it('tells a wall from a building, and the Starheart from both', () => {
+    const fell = (structureType: string): string[] =>
+      sounds({
+        type: 'structureDestroyed',
+        structure: 40,
+        structureType,
+        owner: 1,
+        island: 1,
+        tile: { tx: 1, ty: 1 },
+        toppleDirection: null,
+      });
+    expect(fell('wall')).toEqual(['collapseWall']);
+    expect(fell('boltTurret')).toEqual(['collapse']);
+    expect(fell('starheart')).toEqual(['collapseHeart']);
+    expect(fell('snapmine')).toEqual([]);
+  });
+
+  it('snaps a trap and then does what the trap does', () => {
+    const sprung = (structureType: string): string[] =>
+      sounds({ type: 'trapSprung', structure: 41, structureType, island: 1, at });
+    expect(sprung('snapmine')).toEqual(['trapSnap', 'explosion']);
+    expect(sprung('launchPlate')).toEqual(['trapSnap', 'spring']);
+  });
+
+  it('holds the slam back until it lands', () => {
+    const [cue] = cuesFor(
+      {
+        type: 'paragonPowerUsed',
+        tick: 1,
+        player: 0,
+        paragon: 'orrinVale',
+        unit: 9,
+        power: 'groundSlam',
+        slot: 1,
+        island: 1,
+        from: at,
+        at: null,
+      },
+      hearer(),
+    );
+    expect(cue?.sound).toBe('powerSlam');
+    expect(cue?.delay).toBeGreaterThan(0.3);
+  });
+
+  it('says no only to the player who was refused', () => {
+    const refused = { type: 'commandRejected', player: 0, seq: 1, command: 'place', reason: 'x' };
+    expect(sounds(refused)).toEqual(['uiDenied']);
+    expect(sounds(refused, hearer({ localPlayer: 1 }))).toEqual([]);
+  });
+});

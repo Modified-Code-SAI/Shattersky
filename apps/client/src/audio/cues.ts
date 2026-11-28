@@ -1,0 +1,362 @@
+/**
+ * Which sound goes with which event.
+ *
+ * The simulation says what happened during a tick (`SimEvent`). This file
+ * turns each event into the sounds a player should hear: none, one or a few.
+ * It only decides. `index.ts` works out where each one is and plays it.
+ *
+ * Two kinds of sound come out of here:
+ * - Sounds with a place (`at`): a hit, a shot, a collapse. They are only
+ *   given for the island the player is looking at, and are heard from where
+ *   they happen.
+ * - Signals with no place (`at` is null): the horn when your stronghold is
+ *   scouted, the chime of a Sigil. They are heard wherever the player looks.
+ *
+ * An event, a shot or a power that is not named here is not an error: an
+ * event stays silent, and a shot or a power gets a plain sound of its kind.
+ * So another thread can add one without touching this file, and give it a
+ * voice of its own later.
+ */
+import type { DataIndex } from '@shattersky/data';
+import {
+  fixedToFloat,
+  type SimEvent,
+  type StructureView,
+  type TilePos,
+  type Vec2,
+  type Vec3,
+  type WorldView,
+} from '@shattersky/protocol';
+import type { SoundName } from './sounds.ts';
+
+/** A place on the island, in tiles: `x` east, `z` south, `y` up. */
+export interface Place {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+export interface Cue {
+  readonly sound: SoundName;
+  /** Where it is heard from. Null for a signal that has no place. */
+  readonly at: Place | null;
+  /** Louder or softer than the sound's own level. */
+  readonly gain: number;
+  /** Seconds to wait before it plays. */
+  readonly delay: number;
+}
+
+/** Who is listening, and to what. */
+export interface Hearer {
+  readonly world: WorldView;
+  /** The seat of the player at this screen. */
+  readonly localPlayer: number;
+  /** The island on screen. */
+  readonly island: number;
+  readonly data: DataIndex;
+}
+
+/** The voice of each kind of shot, by the name in the game data's `visual`. */
+export const SHOT_SOUNDS: Readonly<Record<string, SoundName>> = {
+  bolt: 'shotBolt',
+  spireShot: 'shotSpire',
+  stormBolt: 'shotStorm',
+  cometShot: 'shotComet',
+  glintBolt: 'shotGlint',
+  flareShot: 'shotFlare',
+  blastEgg: 'shotEgg',
+};
+
+/** What each kind of shot sounds like when it arrives. */
+export const IMPACT_SOUNDS: Readonly<Record<string, SoundName>> = {
+  bolt: 'impact',
+  spireShot: 'impactSpark',
+  stormBolt: 'impactSpark',
+  cometShot: 'explosion',
+  glintBolt: 'impact',
+  flareShot: 'explosionFire',
+  blastEgg: 'explosion',
+  starstrike: 'explosion',
+};
+
+/** The voice of each breath or wave. */
+export const CONE_SOUNDS: Readonly<Record<string, SoundName>> = {
+  galeWind: 'coneGale',
+  shardBurst: 'coneShard',
+  whaleBreath: 'coneBreath',
+};
+
+const INVOCATION_SOUNDS: Readonly<Record<string, SoundName>> = {
+  starstrike: 'castStarstrike',
+  mendingLight: 'castMending',
+};
+
+const PARAGON_POWER_SOUNDS: Readonly<Record<string, SoundName>> = {
+  boulderHurl: 'powerHurl',
+  groundSlam: 'powerSlam',
+  titanform: 'powerTitan',
+};
+
+const WARDEN_POWER_SOUNDS: Readonly<Record<string, SoundName>> = {
+  mend: 'wardenMend',
+  ward: 'wardenWard',
+  thunderclap: 'thunderclap',
+};
+
+/** A troop this heavy swings with weight. A Cragback is 600, a Kindling 40. */
+const HEAVY_MASS = 250;
+
+function ground(spot: Vec2): Place {
+  return { x: fixedToFloat(spot.x), y: 0, z: fixedToFloat(spot.y) };
+}
+
+function air(spot: Vec3): Place {
+  return { x: fixedToFloat(spot.x), y: fixedToFloat(spot.z), z: fixedToFloat(spot.y) };
+}
+
+function tile(spot: TilePos): Place {
+  return { x: spot.tx + 0.5, y: 0, z: spot.ty + 0.5 };
+}
+
+function structureOf(world: WorldView, id: number): StructureView | undefined {
+  return world.structures.find((structure) => structure.id === id);
+}
+
+/** Looks a name up in a table. A name the table lacks, or one like `constructor`, gets the plain sound. */
+function pick(
+  table: Readonly<Record<string, SoundName>>,
+  name: string,
+  plain: SoundName,
+): SoundName {
+  return Object.hasOwn(table, name) ? table[name]! : plain;
+}
+
+/** The sounds one event calls for. */
+export function cuesFor(event: SimEvent, hearer: Hearer): Cue[] {
+  const { world, localPlayer, data } = hearer;
+  const cues: Cue[] = [];
+  const play = (sound: SoundName, at: Place | null, gain = 1, delay = 0): void => {
+    cues.push({ sound, at, gain, delay });
+  };
+  /** True if it happened on the island on screen. */
+  const seen = (island: number): boolean => island === hearer.island;
+  /** True if the player at this screen flies or suffers the raid. */
+  const mine = (raid: number): boolean => {
+    const found = world.raids.find((entry) => entry.id === raid);
+    return (
+      found !== undefined &&
+      (found.defender === localPlayer || found.attackers.includes(localPlayer))
+    );
+  };
+
+  switch (event.type) {
+    case 'commandRejected':
+      if (event.player === localPlayer) play('uiDenied', null);
+      break;
+
+    case 'matchPhaseChanged':
+      if (event.phase === 'openWar') play('phaseWar', null);
+      else if (event.phase === 'starfall') play('phaseStarfall', null);
+      else if (event.phase === 'ended') play('matchEnd', null);
+      break;
+
+    case 'structurePlaced': {
+      if (!seen(event.island)) break;
+      const category = data.structure(event.structureType)?.category;
+      play(category === 'wall' ? 'placeWall' : 'place', tile(event.tile));
+      break;
+    }
+    case 'structureMoved':
+      if (seen(event.island)) play('move', tile(event.tile));
+      break;
+    case 'structureRemoved':
+      if (seen(event.island)) play('remove', tile(event.tile));
+      break;
+    case 'structureUpgradeStarted': {
+      if (!seen(event.island)) break;
+      const structure = structureOf(world, event.structure);
+      play('buildStart', structure === undefined ? null : tile(structure.tile));
+      break;
+    }
+    case 'structureCompleted': {
+      if (!seen(event.island)) break;
+      const structure = structureOf(world, event.structure);
+      // Walls go up by the dozen: one chime for the lot is plenty.
+      const wall = data.structure(event.structureType)?.category === 'wall';
+      play('complete', structure === undefined ? null : tile(structure.tile), wall ? 0.5 : 1);
+      break;
+    }
+    case 'ascended':
+      if (event.player === localPlayer) play('ascended', null);
+      break;
+    case 'structureDamaged': {
+      if (!seen(event.island)) break;
+      const structure = structureOf(world, event.structure);
+      play('hitStone', structure === undefined ? null : tile(structure.tile));
+      break;
+    }
+    case 'structureDestroyed': {
+      if (!seen(event.island)) break;
+      const category = data.structure(event.structureType)?.category;
+      // A trap that has gone off made its own noise.
+      if (category === 'trap') break;
+      const sound: SoundName =
+        category === 'core' ? 'collapseHeart' : category === 'wall' ? 'collapseWall' : 'collapse';
+      play(sound, tile(event.tile));
+      break;
+    }
+    case 'structureRebuilt': {
+      if (!seen(event.island)) break;
+      const structure = structureOf(world, event.structure);
+      play('rebuilt', structure === undefined ? null : tile(structure.tile));
+      break;
+    }
+    case 'trapSprung': {
+      if (!seen(event.island)) break;
+      const at = ground(event.at);
+      play('trapSnap', at);
+      const effect = data.structure(event.structureType)?.trap?.effect.kind;
+      if (effect === 'blast') play('explosion', at, 1, 0.04);
+      else if (effect === 'launch') play('spring', at, 1, 0.02);
+      break;
+    }
+    case 'trapsRearmed':
+      if (event.player === localPlayer) play('rearm', null);
+      break;
+
+    case 'raidStarted':
+      if (event.defender === localPlayer) play('hornScouted', null);
+      else if (event.attackers.includes(localPlayer)) play('hornRaid', null);
+      break;
+    case 'raidAssaultStarted':
+      if (seen(event.island) || mine(event.raid)) play('assault', null);
+      break;
+    case 'sigilEarned':
+      if (seen(event.island) || mine(event.raid)) {
+        play(
+          event.sigil === 'ruin' ? 'sigil3' : event.sigil === 'heartfall' ? 'sigil2' : 'sigil1',
+          null,
+        );
+      }
+      break;
+    case 'lootTaken': {
+      if (!seen(event.island)) break;
+      const structure = structureOf(world, event.structure);
+      play('loot', structure === undefined ? null : tile(structure.tile));
+      break;
+    }
+    case 'raidEnded': {
+      const raiding = event.attackers.includes(localPlayer);
+      if (!raiding && event.defender !== localPlayer) break;
+      // A raider wants Sigils. A defender wants the raider to leave with none.
+      const won = raiding ? event.sigils.length > 0 : event.sigils.length === 0;
+      play(won ? 'victory' : 'raidOver', null);
+      break;
+    }
+    case 'shieldRaised':
+      if (event.player === localPlayer) play('shield', null);
+      break;
+
+    case 'squadTrained':
+      if (event.player === localPlayer) play('trained', null);
+      break;
+    case 'invocationPrepared':
+      if (event.player === localPlayer) play('prepared', null);
+      break;
+    case 'researchCompleted':
+      if (event.player === localPlayer) play('research', null);
+      break;
+
+    case 'squadLaunched':
+      if (seen(event.island)) play('launch', ground(event.at));
+      break;
+    case 'squadLanded': {
+      if (!seen(event.island)) break;
+      const paragon = data.paragon(event.unitType) !== undefined;
+      play(paragon ? 'landingParagon' : 'landing', ground(event.at));
+      break;
+    }
+    case 'garrisonSallied':
+      if (seen(event.island)) play('sally', ground(event.at));
+      break;
+    case 'squadReleased':
+      if (seen(event.island)) play('release', ground(event.at));
+      break;
+
+    case 'unitAttacked': {
+      if (!seen(event.island)) break;
+      // A shot or a breath makes its own sound when it leaves. A swing is heard here.
+      const def = data.unit(event.unitType) ?? data.paragon(event.unitType);
+      if (def?.attack?.delivery.kind !== 'melee') break;
+      play(def.mass >= HEAVY_MASS ? 'swingHeavy' : 'swingLight', ground(event.at));
+      break;
+    }
+    case 'unitMended':
+      if (seen(event.island)) play('mend', ground(event.at));
+      break;
+    case 'unitDamaged':
+      if (seen(event.island)) play('hitUnit', ground(event.at));
+      break;
+    case 'unitKnockedBack':
+      if (seen(event.island)) play('knockback', ground(event.at));
+      break;
+    case 'unitCrossedWall':
+      if (seen(event.island)) play(event.way === 'blink' ? 'blink' : 'leap', ground(event.from));
+      break;
+    case 'unitDied':
+      if (!seen(event.island) || event.cause === 'retreated') break;
+      play(
+        event.cause === 'fell' ? 'fall' : event.cause === 'crushed' ? 'crushed' : 'death',
+        ground(event.at),
+      );
+      break;
+
+    case 'projectileFired':
+      if (seen(event.island)) play(pick(SHOT_SOUNDS, event.visual, 'shotPlain'), air(event.from));
+      break;
+    case 'projectileLanded':
+      if (seen(event.island)) play(pick(IMPACT_SOUNDS, event.visual, 'impact'), air(event.at));
+      break;
+    case 'coneStruck':
+      if (seen(event.island)) play(pick(CONE_SOUNDS, event.visual, 'coneGale'), air(event.from));
+      break;
+
+    case 'invocationCast':
+      if (seen(event.island))
+        play(pick(INVOCATION_SOUNDS, event.invocation, 'cast'), ground(event.at));
+      break;
+    case 'paragonPowerUsed': {
+      if (!seen(event.island)) break;
+      const sound = pick(PARAGON_POWER_SOUNDS, event.power, 'power');
+      // The slam is heard when it lands, a wind-up after the cast begins.
+      const windup =
+        sound === 'powerSlam'
+          ? (data.paragon(event.paragon)?.powers.find((power) => power.id === event.power)
+              ?.windupMs ?? 0)
+          : 0;
+      play(sound, ground(event.at ?? event.from), 1, windup / 1000);
+      break;
+    }
+    case 'wardenPowerUsed': {
+      if (!seen(event.island)) break;
+      const structure = event.structure === null ? undefined : structureOf(world, event.structure);
+      const at =
+        event.at !== null
+          ? ground(event.at)
+          : structure !== undefined
+            ? tile(structure.tile)
+            : null;
+      play(pick(WARDEN_POWER_SOUNDS, event.power, 'wardenPower'), at);
+      break;
+    }
+    case 'paragonRevived':
+      if (seen(event.island)) play('revive', ground(event.at));
+      else if (event.player === localPlayer) play('revive', null, 0.7);
+      break;
+
+    default:
+      // Everything else is silent: Renown, squads going home, and whatever is added later.
+      break;
+  }
+  return cues;
+}
