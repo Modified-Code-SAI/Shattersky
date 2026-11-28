@@ -18,7 +18,7 @@ import {
   SRGBColorSpace,
   UnsignedByteType,
 } from 'three/webgpu';
-import { fbm3 } from '../noise.ts';
+import { fbm3, seededRandom } from '../noise.ts';
 
 /** Where a file under `public/` is served from, wherever the game is hosted. */
 export function assetUrl(path: string): string {
@@ -120,6 +120,67 @@ export function createNoiseTexture(size = 256): DataTexture {
         const value = (first + second) * 0.5 * 1.9 + 0.5;
         data[i + channel] = Math.max(0, Math.min(255, Math.round(value * 255)));
       }
+    }
+  }
+  const texture = new DataTexture(data, size, size, RGBAFormat, UnsignedByteType);
+  texture.wrapS = RepeatWrapping;
+  texture.wrapT = RepeatWrapping;
+  texture.minFilter = LinearMipmapLinearFilter;
+  texture.magFilter = LinearFilter;
+  texture.generateMipmaps = true;
+  texture.colorSpace = NoColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/**
+ * A small tiling texture of puffy, cauliflower-like noise for clouds. Red,
+ * green and blue hold puffs of three sizes, large to small. Alpha holds the
+ * three mixed, which is the one most shaders want.
+ */
+export function createBillowTexture(size = 256): DataTexture {
+  const scales = [4, 9, 19] as const;
+  // One point in each cell of a grid. A puff is the nearness of the closest point.
+  const points = scales.map((cells, index) => {
+    const random = seededRandom(977 + index * 131);
+    const list = new Float32Array(cells * cells * 2);
+    for (let i = 0; i < list.length; i++) list[i] = random();
+    return list;
+  });
+  const puff = (index: number, u: number, v: number): number => {
+    const cells = scales[index] ?? 4;
+    const list = points[index];
+    if (list === undefined) return 0;
+    const x = u * cells;
+    const y = v * cells;
+    const cx = Math.floor(x);
+    const cy = Math.floor(y);
+    let nearest = 9;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        // Cells wrap round at the edges, so the texture tiles.
+        const wx = (((cx + dx) % cells) + cells) % cells;
+        const wy = (((cy + dy) % cells) + cells) % cells;
+        const px = cx + dx + (list[(wy * cells + wx) * 2] ?? 0);
+        const py = cy + dy + (list[(wy * cells + wx) * 2 + 1] ?? 0);
+        nearest = Math.min(nearest, Math.hypot(px - x, py - y));
+      }
+    }
+    return Math.max(0, 1 - nearest);
+  };
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = (x + 0.5) / size;
+      const v = (y + 0.5) / size;
+      const large = puff(0, u, v);
+      const medium = puff(1, u, v);
+      const small = puff(2, u, v);
+      const i = (y * size + x) * 4;
+      data[i] = Math.round(large * 255);
+      data[i + 1] = Math.round(medium * 255);
+      data[i + 2] = Math.round(small * 255);
+      data[i + 3] = Math.round((large * 0.56 + medium * 0.3 + small * 0.14) * 255);
     }
   }
   const texture = new DataTexture(data, size, size, RGBAFormat, UnsignedByteType);

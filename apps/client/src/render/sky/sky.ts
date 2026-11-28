@@ -7,7 +7,7 @@
  * from the sky and its reflections, so shadows are filled with sky blue and
  * metal mirrors the clouds.
  */
-import { mix, normalize, positionLocal, smoothstep } from 'three/tsl';
+import { max, mix, normalize, positionLocal, smoothstep, texture, vec2 } from 'three/tsl';
 import {
   BackSide,
   IcosahedronGeometry,
@@ -17,6 +17,7 @@ import {
   Scene,
   type Camera,
   type CubeRenderTarget,
+  type Node,
   type Texture,
   type WebGPURenderer,
 } from 'three/webgpu';
@@ -35,14 +36,31 @@ export class Sky {
   #target: CubeRenderTarget | null = null;
   #size = 0;
 
-  constructor(renderer: WebGPURenderer, atmosphere: Atmosphere) {
+  constructor(renderer: WebGPURenderer, atmosphere: Atmosphere, noise: Texture) {
     this.#renderer = renderer;
     this.#pmrem = new PMREMGenerator(renderer);
 
     const direction = normalize(positionLocal);
 
     const visible = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, fog: false });
-    visible.colorNode = atmosphere.sky(direction, { sunDisc: true });
+    // High, thin cloud drifting far overhead. It is painted on the dome as
+    // if on a flat ceiling, so it gathers toward the horizon as real cloud does.
+    const ceiling = vec2(direction.x, direction.z).div(max(direction.y, 0).add(0.12));
+    const drift = vec2(atmosphere.wind.x, atmosphere.wind.y).mul(atmosphere.time).mul(0.0016);
+    const broad: Node<'vec4'> = texture(noise, ceiling.mul(0.085).add(drift));
+    const fine: Node<'vec4'> = texture(noise, ceiling.mul(0.31).add(drift.mul(2.2)));
+    const wisp = broad.r.mul(0.62).add(fine.g.mul(0.38));
+    const cover = smoothstep(0.5, 0.74, wisp)
+      .mul(smoothstep(0.01, 0.16, direction.y))
+      .mul(0.82);
+    const cloud = mix(
+      atmosphere.cloudShade.rgb,
+      atmosphere.cloudLight.rgb,
+      smoothstep(0.52, 0.86, wisp),
+    )
+      .mul(atmosphere.skyLight)
+      .add(atmosphere.sunLight.mul(0.05));
+    visible.colorNode = mix(atmosphere.sky(direction, { sunDisc: true }), cloud, cover);
     this.dome = new Mesh(new IcosahedronGeometry(DOME_RADIUS, 5), visible);
     this.dome.name = 'sky';
     this.dome.frustumCulled = false;

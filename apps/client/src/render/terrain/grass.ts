@@ -1,0 +1,366 @@
+/**
+ * Grass: tufts of blades planted over the meadow, swaying in the wind.
+ *
+ * Each tuft is three blades drawn from one small shape, and tens of thousands
+ * of them are drawn together in a handful of drawing commands. The graphics
+ * card bends every blade itself, so the wind costs the processor nothing.
+ *
+ * To keep it cheap: blades cast no shadows of their own, tufts under a
+ * building shrink away instead of being removed, and when the camera pulls
+ * back each patch draws fewer, wider tufts. From far off a blade is smaller
+ * than a pixel and the ground's own texture carries the meadow.
+ */
+import {
+  attribute,
+  cameraPosition,
+  cameraViewMatrix,
+  cos,
+  dot,
+  float,
+  max,
+  mix,
+  normalize,
+  positionLocal,
+  positionWorld,
+  pow,
+  sin,
+  smoothstep,
+  texture,
+  transformNormalByViewMatrix,
+  uniform,
+  vec2,
+  vec3,
+} from 'three/tsl';
+import {
+  BufferAttribute,
+  ClampToEdgeWrapping,
+  DataTexture,
+  DoubleSide,
+  Group,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  LinearFilter,
+  Mesh,
+  MeshStandardNodeMaterial,
+  RedFormat,
+  Sphere,
+  UnsignedByteType,
+  Vector3,
+  type Camera,
+  type Node,
+  type Texture,
+} from 'three/webgpu';
+import { LAYER_FINE } from '../layers.ts';
+import { seededRandom } from '../noise.ts';
+import type { QualitySettings } from '../quality.ts';
+import type { Atmosphere } from '../sky/atmosphere.ts';
+import { groundCoverAt, type NoiseField } from './cover.ts';
+import type { IslandShape } from './island-shape.ts';
+import { meadowGreen } from './island.ts';
+
+type Vec3Node = Node<'vec3'>;
+type Vec4Node = Node<'vec4'>;
+
+/** Side of one patch of grass, in tiles. Patches out of view are skipped whole. */
+const PATCH = 8;
+/** Side of the map that records which tiles are built on. A power of two that holds the island. */
+const OCCUPANCY_SIZE = 64;
+/** The average colour of the scanned grass, in linear light. Blades start from it so they match the ground. */
+const GRASS_COLOUR = [0.117, 0.153, 0.03] as const;
+/** How tall a blade stands, in tiles. Troops are about half a tile tall, so grass stays near their ankles. */
+const BLADE_HEIGHT = 0.19;
+const BLADE_WIDTH = 0.045;
+
+interface Patch {
+  readonly mesh: Mesh;
+  readonly geometry: InstancedBufferGeometry;
+  readonly total: number;
+  readonly centre: Vector3;
+}
+
+/** A rectangle of tiles that something stands on. */
+export interface Footprint {
+  readonly x: number;
+  readonly z: number;
+  readonly width: number;
+  readonly depth: number;
+}
+
+/**
+ * The shape of one tuft: three blades leaning apart. Each blade is a narrow
+ * strip that tapers to a point. Heights run from 0 at the root to 1 at the tip.
+ */
+function tuftShape(): { positions: Float32Array; indices: Uint16Array } {
+  const blades: readonly (readonly [number, number, number, number])[] = [
+    // offset x, offset z, turn, lean
+    [0, 0, 0.3, 0.12],
+    [0.075, 0.05, 2.4, 0.38],
+    [-0.06, 0.07, 4.5, 0.3],
+  ];
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (const [ox, oz, turn, lean] of blades) {
+    const base = positions.length / 3;
+    const cosT = Math.cos(turn);
+    const sinT = Math.sin(turn);
+    // Each row is [how far up, how wide]: full width at the root, a point at the tip.
+    const rows: readonly (readonly [number, number])[] = [
+      [0, 1],
+      [0.5, 0.78],
+      [1, 0],
+    ];
+    for (const [height, width] of rows) {
+      const out = lean * height * height * BLADE_HEIGHT;
+      const sides = width === 0 ? [0] : [-0.5, 0.5];
+      for (const side of sides) {
+        const across = side * width * BLADE_WIDTH;
+        positions.push(ox + cosT * across - sinT * out, height, oz + sinT * across + cosT * out);
+      }
+    }
+    indices.push(
+      base,
+      base + 1,
+      base + 2,
+      base + 1,
+      base + 3,
+      base + 2,
+      base + 2,
+      base + 3,
+      base + 4,
+    );
+  }
+  return { positions: new Float32Array(positions), indices: new Uint16Array(indices) };
+}
+
+export class Grass {
+  readonly group = new Group();
+
+  readonly #shape: IslandShape;
+  readonly #patches: Patch[] = [];
+  readonly #material: MeshStandardNodeMaterial;
+  readonly #occupancy: DataTexture;
+  readonly #occupied = new Uint8Array(OCCUPANCY_SIZE * OCCUPANCY_SIZE);
+  readonly #widen = uniform(1);
+  #thinBy = 100;
+  #occupancyKey = '';
+
+  constructor(
+    shape: IslandShape,
+    noise: NoiseField,
+    noiseTexture: Texture,
+    atmosphere: Atmosphere,
+    quality: QualitySettings,
+  ) {
+    this.#shape = shape;
+    this.group.name = 'grass';
+
+    this.#occupancy = new DataTexture(
+      this.#occupied,
+      OCCUPANCY_SIZE,
+      OCCUPANCY_SIZE,
+      RedFormat,
+      UnsignedByteType,
+    );
+    this.#occupancy.magFilter = LinearFilter;
+    this.#occupancy.minFilter = LinearFilter;
+    this.#occupancy.wrapS = ClampToEdgeWrapping;
+    this.#occupancy.wrapT = ClampToEdgeWrapping;
+    this.#occupancy.needsUpdate = true;
+
+    this.#material = this.#createMaterial(noiseTexture, atmosphere);
+    this.#plant(noise, quality);
+  }
+
+  /** Replants for a different preset. */
+  setQuality(noise: NoiseField, quality: QualitySettings): void {
+    this.#clear();
+    this.#plant(noise, quality);
+  }
+
+  /**
+   * Tells the grass which tiles are built on, so nothing grows through a
+   * floor. Cheap to call every frame: it only does work when the list changes.
+   */
+  setOccupied(footprints: readonly Footprint[]): void {
+    let key = '';
+    for (const f of footprints) key += `${f.x},${f.z},${f.width},${f.depth};`;
+    if (key === this.#occupancyKey) return;
+    this.#occupancyKey = key;
+    this.#occupied.fill(0);
+    for (const f of footprints) {
+      for (let z = f.z; z < f.z + f.depth; z++) {
+        for (let x = f.x; x < f.x + f.width; x++) {
+          if (x < 0 || z < 0 || x >= OCCUPANCY_SIZE || z >= OCCUPANCY_SIZE) continue;
+          this.#occupied[z * OCCUPANCY_SIZE + x] = 255;
+        }
+      }
+    }
+    this.#occupancy.needsUpdate = true;
+  }
+
+  /** Thins the grass as the camera pulls away. Call once a frame. */
+  update(camera: Camera): void {
+    let nearest = Infinity;
+    for (const patch of this.#patches) {
+      const distance = camera.position.distanceTo(patch.centre);
+      nearest = Math.min(nearest, distance);
+      // All of it up close, a third of it from far away.
+      const share = 1 - 0.67 * Math.min(1, Math.max(0, (distance - 26) / (this.#thinBy - 26)));
+      patch.geometry.instanceCount = Math.max(1, Math.floor(patch.total * share));
+    }
+    // Fewer tufts are drawn wider, so the meadow keeps its cover.
+    const nearShare = 1 - 0.67 * Math.min(1, Math.max(0, (nearest - 26) / (this.#thinBy - 26)));
+    this.#widen.value = 1 / Math.sqrt(nearShare);
+  }
+
+  dispose(): void {
+    this.#clear();
+    this.#material.dispose();
+    this.#occupancy.dispose();
+  }
+
+  #clear(): void {
+    for (const patch of this.#patches) {
+      patch.mesh.removeFromParent();
+      patch.geometry.dispose();
+    }
+    this.#patches.length = 0;
+  }
+
+  #plant(noise: NoiseField, quality: QualitySettings): void {
+    this.#thinBy = quality.grassDistance;
+    const perTile = quality.grassDensity;
+    if (perTile <= 0) return;
+    const shape = this.#shape;
+    const tuft = tuftShape();
+    const reach = shape.rimRadius + 1;
+    const first = -Math.ceil(reach / PATCH);
+    const last = Math.ceil(reach / PATCH);
+    // Tufts sit on a grid, each nudged off its spot so no rows show.
+    const step = 1 / Math.sqrt(perTile);
+    const perSide = Math.ceil(PATCH / step);
+
+    for (let pz = first; pz < last; pz++) {
+      for (let px = first; px < last; px++) {
+        const originX = shape.centreX + px * PATCH;
+        const originZ = shape.centreZ + pz * PATCH;
+        const random = seededRandom(shape.seed * 31 + (px + 64) * 131 + (pz + 64) * 7919);
+        const places: number[] = [];
+        const traits: number[] = [];
+        for (let i = 0; i < perSide; i++) {
+          for (let j = 0; j < perSide; j++) {
+            const x = originX + (i + random()) * step;
+            const z = originZ + (j + random()) * step;
+            const turn = random() * Math.PI * 2;
+            const size = 0.7 + random() * 0.6;
+            const tint = random();
+            const keep = random();
+            const cover = groundCoverAt(shape, noise, x, z);
+            // Grass grows in clumps: thick where the ground is green, and
+            // nothing at all where it is mostly bare.
+            // On the landing ring only the densest clumps survive.
+            const least = 0.34 + 0.14 * cover.ring;
+            const thick = (cover.grass - least) / (0.3 - 0.16 * cover.ring);
+            if (thick <= 0 || keep > thick) continue;
+            places.push(x, z, turn, size * (0.6 + 0.4 * Math.min(1, thick)));
+            traits.push(tint, cover.lush);
+          }
+        }
+        const total = places.length / 4;
+        if (total === 0) continue;
+
+        // The order is shuffled so that drawing only the first part of the
+        // list thins the patch evenly instead of emptying one side of it.
+        const order = Array.from({ length: total }, (_, index) => index);
+        for (let i = total - 1; i > 0; i--) {
+          const j = Math.floor(random() * (i + 1));
+          const a = order[i] ?? 0;
+          order[i] = order[j] ?? 0;
+          order[j] = a;
+        }
+        const placeArray = new Float32Array(total * 4);
+        const traitArray = new Float32Array(total * 2);
+        order.forEach((from, to) => {
+          for (let k = 0; k < 4; k++) placeArray[to * 4 + k] = places[from * 4 + k] ?? 0;
+          for (let k = 0; k < 2; k++) traitArray[to * 2 + k] = traits[from * 2 + k] ?? 0;
+        });
+
+        const geometry = new InstancedBufferGeometry();
+        geometry.setAttribute('position', new BufferAttribute(tuft.positions, 3));
+        geometry.setIndex(new BufferAttribute(tuft.indices, 1));
+        geometry.setAttribute('tuftPlace', new InstancedBufferAttribute(placeArray, 4));
+        geometry.setAttribute('tuftTrait', new InstancedBufferAttribute(traitArray, 2));
+        geometry.instanceCount = total;
+        const centre = new Vector3(originX + PATCH / 2, 0, originZ + PATCH / 2);
+        geometry.boundingSphere = new Sphere(centre, PATCH * 0.75);
+
+        const mesh = new Mesh(geometry, this.#material);
+        mesh.name = 'grass patch';
+        mesh.receiveShadow = true;
+        mesh.castShadow = false;
+        mesh.layers.set(LAYER_FINE);
+        this.group.add(mesh);
+        this.#patches.push({ mesh, geometry, total, centre });
+      }
+    }
+  }
+
+  #createMaterial(noiseTexture: Texture, atmosphere: Atmosphere): MeshStandardNodeMaterial {
+    const material = new MeshStandardNodeMaterial({ side: DoubleSide });
+    const place: Vec4Node = attribute('tuftPlace', 'vec4');
+    const trait = attribute('tuftTrait', 'vec2');
+    const root = vec2(place.x, place.y);
+    const turn = place.z;
+    const size = place.w;
+    const height = positionLocal.y;
+
+    // Nothing grows where a building stands.
+    const built = texture(this.#occupancy, root.div(OCCUPANCY_SIZE)).r;
+    const standing = smoothstep(0.55, 0.2, built);
+
+    // Gusts are read from the drifting noise, so whole swathes lean together,
+    // with a quick small shiver on top.
+    const windDirection = vec2(atmosphere.wind.x, atmosphere.wind.y);
+    const strength = atmosphere.wind.z;
+    const drift = windDirection.mul(atmosphere.time).mul(0.035);
+    const gustSample: Vec4Node = texture(noiseTexture, root.mul(0.021).sub(drift));
+    const gust = gustSample.r.sub(0.35).mul(1.6);
+    const shiver = sin(atmosphere.time.mul(3.1).add(root.x.mul(1.7)).add(root.y.mul(2.3))).mul(
+      0.12,
+    );
+    const lean = gust.add(shiver).mul(strength).mul(height.mul(height)).mul(0.11);
+
+    const c = cos(turn);
+    const s = sin(turn);
+    const wide = positionLocal.x.mul(size).mul(this.#widen);
+    const deep = positionLocal.z.mul(size).mul(this.#widen);
+    const tall = size.mul(BLADE_HEIGHT).mul(standing);
+    material.positionNode = vec3(
+      root.x.add(c.mul(wide).sub(s.mul(deep))).add(windDirection.x.mul(lean)),
+      // A leaning blade is a little lower than a standing one.
+      height.mul(tall).mul(float(1).sub(lean.abs().mul(0.6))),
+      root.y.add(s.mul(wide).add(c.mul(deep))).add(windDirection.y.mul(lean)),
+    );
+
+    // Dark at the root, where blades shade each other, and bright at the tip.
+    const base = vec3(...GRASS_COLOUR);
+    const tinted = meadowGreen(base, trait.y).mul(mix(float(0.86), float(1.16), trait.x));
+    const tip = tinted.mul(vec3(1.5, 1.42, 0.9));
+    const shaded: Vec3Node = mix(tinted.mul(0.9), tip, height.mul(height));
+    material.colorNode = shaded;
+    // Sunlight coming through the blades toward the camera makes them glow.
+    const toCamera = normalize(cameraPosition.sub(positionWorld));
+    const through = pow(max(dot(toCamera, atmosphere.sunDirection.negate()), 0), 3);
+    material.emissiveNode = tinted.mul(atmosphere.sunLight).mul(through.mul(height).mul(0.035));
+    material.roughnessNode = float(0.78);
+    material.metalnessNode = float(0);
+    material.aoNode = mix(float(0.7), float(1), height);
+    // Blades are lit as the ground under them is, tipped a little by the wind,
+    // so a gust shows as a wave of light crossing the meadow.
+    const tipped = normalize(
+      vec3(windDirection.x.mul(lean).mul(2.2), float(1), windDirection.y.mul(lean).mul(2.2)),
+    );
+    material.normalNode = transformNormalByViewMatrix(tipped, cameraViewMatrix);
+    return material;
+  }
+}

@@ -38,6 +38,7 @@ import {
   type Texture,
 } from 'three/webgpu';
 import type { MaterialLayers } from '../assets/textures.ts';
+import type { NoiseField } from './cover.ts';
 import {
   ISLAND_DETAIL,
   buildRockGeometry,
@@ -138,6 +139,8 @@ function blend(surfaces: readonly Surface[], weights: readonly FloatNode[]): Sur
 export interface IslandTextures {
   readonly layers: MaterialLayers;
   readonly noise: Texture;
+  /** The same noise, readable on the processor. */
+  readonly noiseField: NoiseField;
 }
 
 export class Island {
@@ -226,7 +229,7 @@ export class Island {
       [
         // Grass is never glossy, whatever the scan says.
         { ...grass, colour: grassColour, roughness: max(grass.roughness, 0.86) },
-        { ...soil, colour: soil.colour.mul(vec3(1.5, 1.38, 1.2)) },
+        { ...soil, colour: soil.colour.mul(vec3(1.3, 1.18, 0.95)) },
         { ...sand, colour: sand.colour.mul(vec3(1.22, 1.16, 1.02)) },
         { ...rock, colour: paleStone(rock.colour) },
       ],

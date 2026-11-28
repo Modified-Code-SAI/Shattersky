@@ -38,13 +38,15 @@ import {
 import {
   ACESFilmicToneMapping,
   Color,
+  Layers,
   RenderPipeline,
   SRGBColorSpace,
-  type Camera,
+  type PerspectiveCamera,
   type Node,
   type Scene,
   type WebGPURenderer,
 } from 'three/webgpu';
+import { LAYER_SOLID } from '../layers.ts';
 import type { Grade } from '../look.ts';
 import type { QualitySettings } from '../quality.ts';
 
@@ -54,7 +56,9 @@ export class PostPipeline {
 
   readonly #renderer: WebGPURenderer;
   readonly #scene: Scene;
-  readonly #camera: Camera;
+  readonly #camera: PerspectiveCamera;
+  /** A copy of the camera, kept in step with it, for the first cheap pass. */
+  readonly #twin: PerspectiveCamera;
   readonly #contrast = uniform(1);
   readonly #saturation = uniform(1);
   readonly #vibrance = uniform(0);
@@ -69,13 +73,14 @@ export class PostPipeline {
   constructor(
     renderer: WebGPURenderer,
     scene: Scene,
-    camera: Camera,
+    camera: PerspectiveCamera,
     quality: QualitySettings,
     grade: Grade,
   ) {
     this.#renderer = renderer;
     this.#scene = scene;
     this.#camera = camera;
+    this.#twin = camera.clone();
     this.setGrade(grade);
     this.#pipeline = this.#build(quality);
   }
@@ -100,6 +105,7 @@ export class PostPipeline {
 
   /** Draws the scene through the whole chain to the screen. */
   render(): void {
+    this.#twin.copy(this.#camera, false);
     this.#pipeline.render();
   }
 
@@ -120,9 +126,16 @@ export class PostPipeline {
       // A first, cheap drawing of the scene records how far away and which way
       // every surface faces. From that, creases and corners are found and only
       // the light from the sky is dimmed there. Direct sunlight stays clean.
-      const prePass = pass(scene, camera);
+      // It is drawn from a twin of the camera. three.js keeps one list of
+      // things to draw for each camera, and this pass runs in the middle of
+      // the main one, so sharing the camera would scramble that list.
+      const prePass = pass(scene, this.#twin);
       prePass.setResolutionScale(quality.renderScale);
       prePass.transparent = false;
+      // Solid things only. Grass and effects are skipped: see layers.ts.
+      const solid = new Layers();
+      solid.set(LAYER_SOLID);
+      prePass.setLayers(solid);
       prePass.setMRT(mrt({ output: normalView }));
       const occlusion = ao(prePass.getTextureNode('depth'), prePass.getTextureNode(), camera);
       occlusion.resolutionScale = quality.ambientOcclusionScale;

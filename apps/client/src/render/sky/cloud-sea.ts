@@ -1,0 +1,186 @@
+/**
+ * The cloud sea: the floor of cloud far below the islands.
+ *
+ * It is one flat sheet. The billows are painted onto it by the shader from
+ * drifting noise, lit from the sun's side and shaded on the other, and shifted
+ * a little with the viewing angle so they seem to have depth. That costs a
+ * handful of texture reads per pixel, where clouds with real volume would cost
+ * dozens of steps each.
+ */
+import {
+  cameraPosition,
+  dot,
+  float,
+  length,
+  max,
+  mix,
+  normalize,
+  positionWorld,
+  pow,
+  smoothstep,
+  texture,
+  uniform,
+  vec2,
+} from 'three/tsl';
+import {
+  CircleGeometry,
+  Mesh,
+  MeshBasicNodeMaterial,
+  Vector3,
+  type Camera,
+  type Node,
+  type Texture,
+} from 'three/webgpu';
+import { LAYER_FINE } from '../layers.ts';
+import type { QualitySettings } from '../quality.ts';
+import type { Atmosphere } from './atmosphere.ts';
+
+type Vec2Node = Node<'vec2'>;
+type Vec3Node = Node<'vec3'>;
+type Vec4Node = Node<'vec4'>;
+type FloatNode = Node<'float'>;
+
+/** How far below the ground the top of the cloud lies. */
+export const CLOUD_SEA_LEVEL = -52;
+const RADIUS = 1500;
+/** How tall the billows are treated as being, for the sense of depth. */
+const BILLOW_HEIGHT = 26;
+
+export class CloudSea {
+  readonly mesh: Mesh;
+
+  readonly #atmosphere: Atmosphere;
+  readonly #noise: Texture;
+  readonly #billow: Texture;
+  /** The middle of the island whose shadow falls on the cloud, and its radius in w. */
+  readonly #shadowCentre = uniform(new Vector3(22, 0, 22));
+  readonly #shadowRadius = uniform(24);
+
+  constructor(atmosphere: Atmosphere, noise: Texture, billow: Texture, quality: QualitySettings) {
+    this.#atmosphere = atmosphere;
+    this.#noise = noise;
+    this.#billow = billow;
+    const geometry = new CircleGeometry(RADIUS, 48);
+    geometry.rotateX(-Math.PI / 2);
+    this.mesh = new Mesh(geometry, this.#createMaterial(quality));
+    this.mesh.name = 'cloud sea';
+    this.mesh.position.y = CLOUD_SEA_LEVEL;
+    this.mesh.frustumCulled = false;
+    this.mesh.layers.set(LAYER_FINE);
+    this.mesh.renderOrder = -50;
+  }
+
+  setQuality(quality: QualitySettings): void {
+    const old = this.mesh.material as MeshBasicNodeMaterial;
+    this.mesh.material = this.#createMaterial(quality);
+    old.dispose();
+  }
+
+  /** The island whose shadow falls on the cloud. */
+  setShadow(centre: Vector3, radius: number): void {
+    this.#shadowCentre.value.copy(centre);
+    this.#shadowRadius.value = radius;
+  }
+
+  /** Keeps the sheet under the camera, so its edge is always beyond the haze. */
+  follow(camera: Camera): void {
+    this.mesh.position.x = camera.position.x;
+    this.mesh.position.z = camera.position.z;
+  }
+
+  dispose(): void {
+    this.mesh.geometry.dispose();
+    (this.mesh.material as MeshBasicNodeMaterial).dispose();
+  }
+
+  #createMaterial(quality: QualitySettings): MeshBasicNodeMaterial {
+    const atmosphere = this.#atmosphere;
+    const noise = this.#noise;
+    const billow = this.#billow;
+    const material = new MeshBasicNodeMaterial({ fog: false });
+
+    const toSurface: Vec3Node = positionWorld.sub(cameraPosition);
+    const distance = length(toSurface);
+    const view = toSurface.div(distance);
+    const drift: Vec2Node = vec2(atmosphere.wind.x, atmosphere.wind.y)
+      .mul(atmosphere.time)
+      .mul(0.4);
+
+    // Where the cloud is heaped high and where it thins: slow, huge swells.
+    const swell = (at: Vec2Node): FloatNode => {
+      const huge: Vec4Node = texture(noise, at.add(drift.mul(0.5)).mul(0.00137));
+      const large: Vec4Node = texture(noise, at.add(drift).mul(0.0049));
+      return huge.r.mul(0.62).add(large.g.mul(0.38));
+    };
+    // The puffs that make it look like cloud and not like smoke.
+    const puffs = (at: Vec2Node): FloatNode => {
+      const sample: Vec4Node = texture(billow, at.add(drift.mul(1.3)).mul(0.0043));
+      return sample.a;
+    };
+    const thicknessAt = (at: Vec2Node): FloatNode => swell(at).mul(0.72).add(puffs(at).mul(0.52));
+
+    // Looking across the sheet at a shallow angle, a tall billow hides what is
+    // behind it. Sliding the pattern toward the viewer by its own height fakes
+    // that. Each step refines the guess.
+    const slide = vec2(view.x, view.z).div(max(view.y.negate(), 0.22)).mul(BILLOW_HEIGHT);
+    let at: Vec2Node = positionWorld.xz;
+    for (let step = 0; step < quality.cloudDepthSteps; step++) {
+      at = positionWorld.xz.add(slide.mul(thicknessAt(at).sub(0.55)));
+    }
+    const thickness = thicknessAt(at);
+
+    // The side of a billow that faces the sun is the side where the cloud
+    // gets thinner as you walk toward the sun.
+    const sunAlong = normalize(vec2(atmosphere.sunDirection.x, atmosphere.sunDirection.z));
+    const facing = smoothstep(-0.1, 0.12, thickness.sub(thicknessAt(at.add(sunAlong.mul(11)))));
+    // Low sun rakes across the tops, so less of each billow is lit.
+    const sunHeight = max(atmosphere.sunDirection.y, 0);
+    // The hollows between billows sit in shade whichever way they face.
+    const raised = smoothstep(0.42, 0.86, thickness);
+    const lit = facing
+      .mul(mix(float(0.5), float(0.8), sunHeight))
+      .mul(raised.mul(0.6).add(0.4))
+      .add(raised.mul(0.3));
+
+    const shade = atmosphere.cloudShade.rgb.mul(atmosphere.skyLight);
+    const bright = atmosphere.cloudLight.rgb
+      .mul(atmosphere.skyLight)
+      .mul(0.86)
+      .add(atmosphere.sunLight.mul(0.06));
+    let colour: Vec3Node = mix(shade, bright, lit.clamp(0, 1));
+    // Looking toward the sun, the thin edges of the cloud shine.
+    const towardSunView = max(dot(view, atmosphere.sunDirection), 0);
+    colour = colour.add(
+      atmosphere.sunLight.mul(pow(towardSunView, 5).mul(0.06).mul(raised.oneMinus())),
+    );
+
+    // The island's shadow, cast down along the sun's rays.
+    const rise = this.#shadowCentre.y
+      .sub(positionWorld.y)
+      .div(max(atmosphere.sunDirection.y, 0.06));
+    const under = positionWorld.xz.add(
+      vec2(atmosphere.sunDirection.x, atmosphere.sunDirection.z).mul(rise),
+    );
+    const fromIsland = length(under.sub(vec2(this.#shadowCentre.x, this.#shadowCentre.z)));
+    const shadow = smoothstep(
+      this.#shadowRadius.mul(1.35),
+      this.#shadowRadius.mul(0.55),
+      fromIsland,
+    ).mul(smoothstep(0.02, 0.2, atmosphere.sunDirection.y));
+    colour = mix(colour, shade.mul(0.72), shadow.mul(0.6));
+
+    // Gaps in the cloud show the depths beneath.
+    const cover = smoothstep(0.4, 0.52, thickness);
+    const depths = atmosphere.abyss.rgb.mul(atmosphere.skyLight).mul(0.82);
+    colour = mix(depths, colour, cover);
+
+    // Far away the cloud melts into the sky, so the sheet has no visible edge.
+    const haze = atmosphere.hazeAmount(distance.mul(1.4), float(0));
+    const fromCentre = length(positionWorld.xz.sub(cameraPosition.xz));
+    const edge = smoothstep(RADIUS * 0.45, RADIUS * 0.96, fromCentre);
+    colour = mix(colour, atmosphere.hazeColour(view), max(haze, edge));
+
+    material.colorNode = colour;
+    return material;
+  }
+}

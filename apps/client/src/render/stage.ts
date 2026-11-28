@@ -19,10 +19,11 @@ import {
   Vector3,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { loadMaterialLayers, createNoiseTexture } from './assets/textures.ts';
+import { createBillowTexture, createNoiseTexture, loadMaterialLayers } from './assets/textures.ts';
 import { toFloat } from './coords.ts';
 import { EntityView } from './entities.ts';
 import { createGpu, type BackendName } from './gpu.ts';
+import { LAYER_FINE } from './layers.ts';
 import { SunRig } from './light/sun.ts';
 import { HIGHMEADOW, LightState, sampleLight, type Look } from './look.ts';
 import { PostPipeline } from './post/pipeline.ts';
@@ -34,8 +35,11 @@ import {
   type QualitySettings,
 } from './quality.ts';
 import { Atmosphere } from './sky/atmosphere.ts';
+import { CloudSea } from './sky/cloud-sea.ts';
 import { Sky } from './sky/sky.ts';
-import { ISLAND_DEPTH, ISLAND_DETAIL } from './terrain/island-shape.ts';
+import { NoiseField } from './terrain/cover.ts';
+import { Grass, type Footprint } from './terrain/grass.ts';
+import { ISLAND_DEPTH, ISLAND_DETAIL, type IslandShape } from './terrain/island-shape.ts';
 import { GROUND_LAYERS, Island, type IslandTextures } from './terrain/island.ts';
 
 export interface StageOptions {
@@ -91,6 +95,8 @@ export class Stage {
   readonly #atmosphere = new Atmosphere();
   readonly #light = new LightState();
   readonly #sky: Sky;
+  readonly #cloudSea: CloudSea;
+  readonly #billow = createBillowTexture();
   readonly #sun: SunRig;
   readonly #post: PostPipeline;
   readonly #textures: IslandTextures;
@@ -103,6 +109,9 @@ export class Stage {
 
   #quality: QualitySettings;
   #island: Island | null = null;
+  #islandId = -1;
+  #grass: Grass | null = null;
+  readonly #footprints: Footprint[] = [];
   #entities: EntityView | null = null;
   #time = 0;
   #lastFrameAt: number | null = null;
@@ -126,8 +135,10 @@ export class Stage {
     this.#textures = textures;
     this.stats = { frameMs: 16.7, workMs: 0, drawCalls: 0, triangles: 0, quality, auto };
 
-    this.#sky = new Sky(renderer, this.#atmosphere);
+    this.#sky = new Sky(renderer, this.#atmosphere, textures.noise);
     this.scene.add(this.#sky.dome);
+    this.#cloudSea = new CloudSea(this.#atmosphere, textures.noise, this.#billow, this.#quality);
+    this.scene.add(this.#cloudSea.mesh);
     this.#sun = new SunRig(this.scene, this.#quality);
 
     // Distance fades everything toward the colour of the sky behind it.
@@ -137,6 +148,7 @@ export class Stage {
       this.#atmosphere.hazeAmount(length(toSurface), positionWorld.y),
     );
 
+    this.camera.layers.enable(LAYER_FINE);
     this.camera.position.set(22 + 34, 30, 22 + 44);
     this.camera.lookAt(22, 1, 22);
 
@@ -164,27 +176,41 @@ export class Stage {
     this.#island?.dispose();
     this.#entities?.clear();
 
+    this.#grass?.group.removeFromParent();
+    this.#grass?.dispose();
+
     const centreX = toFloat(island.centre.x);
     const centreZ = toFloat(island.centre.y);
     const rimRadius = toFloat(island.rimRadius);
+    const shape: IslandShape = {
+      centreX,
+      centreZ,
+      buildRadius: toFloat(island.buildRadius),
+      rimRadius,
+      // Each seat's island gets its own coastline, the same on every machine.
+      seed: 1009 + island.id * 7919,
+    };
+    this.#islandId = island.id;
     this.#island = new Island(
-      {
-        centreX,
-        centreZ,
-        buildRadius: toFloat(island.buildRadius),
-        rimRadius,
-        // Each seat's island gets its own coastline, the same on every machine.
-        seed: 1009 + island.id * 7919,
-      },
+      shape,
       this.#textures,
       this.#quality.name === 'low' ? ISLAND_DETAIL.reduced : ISLAND_DETAIL.full,
     );
     this.scene.add(this.#island.group);
+    this.#grass = new Grass(
+      shape,
+      this.#textures.noiseField,
+      this.#textures.noise,
+      this.#atmosphere,
+      this.#quality,
+    );
+    this.scene.add(this.#grass.group);
     this.#entities = new EntityView(this.scene, this.#data, island.id);
 
     // The shadow must hold the whole island and its tallest building.
     const reach = Math.hypot(rimRadius + 2, ISLAND_DEPTH * 0.5 + 6);
     this.#sun.cover(new Vector3(centreX, -ISLAND_DEPTH * 0.5 + 6, centreZ), reach);
+    this.#cloudSea.setShadow(new Vector3(centreX, -6, centreZ), rimRadius);
   }
 
   /** Remembers where everything stands. Call just before each simulation step. */
@@ -218,7 +244,9 @@ export class Stage {
 
     this.#updateLight();
     this.#entities?.update(world, blend, seconds, this.#time);
+    this.#updateGrass(world);
     this.#sky.follow(this.camera);
+    this.#cloudSea.follow(this.camera);
 
     const info = this.#renderer.info;
     info.reset();
@@ -276,8 +304,11 @@ export class Stage {
     this.#observer.disconnect();
     this.#entities?.clear();
     this.#island?.dispose();
+    this.#grass?.dispose();
     this.#post.dispose();
     this.#sky.dispose();
+    this.#cloudSea.dispose();
+    this.#billow.dispose();
     this.#textures.layers.colour.dispose();
     this.#textures.layers.normal.dispose();
     this.#textures.layers.arh.dispose();
@@ -291,8 +322,31 @@ export class Stage {
     this.stats.quality = name;
     this.#sun.setQuality(this.#quality);
     this.#post.setQuality(this.#quality);
+    this.#grass?.setQuality(this.#textures.noiseField, this.#quality);
+    this.#cloudSea.setQuality(this.#quality);
     this.#bakedAt = -1;
     this.resize();
+  }
+
+  #updateGrass(world: WorldView): void {
+    const grass = this.#grass;
+    if (grass === null) return;
+    const footprints = this.#footprints;
+    footprints.length = 0;
+    for (const structure of world.structures) {
+      if (structure.island !== this.#islandId) continue;
+      const def = this.#data.structure(structure.type);
+      if (def === undefined) continue;
+      const turned = structure.facing === 1 || structure.facing === 3;
+      footprints.push({
+        x: structure.tile.tx,
+        z: structure.tile.ty,
+        width: turned ? def.footprint.h : def.footprint.w,
+        depth: turned ? def.footprint.w : def.footprint.h,
+      });
+    }
+    grass.setOccupied(footprints);
+    grass.update(this.camera);
   }
 
   #updateLight(): void {
@@ -325,6 +379,12 @@ export async function createStage(options: StageOptions): Promise<Stage> {
     GROUND_TEXTURE_SIZE,
     QUALITY[quality].anisotropy,
   );
-  const textures: IslandTextures = { layers, noise: createNoiseTexture() };
+  const noise = createNoiseTexture();
+  const pixels = noise.image.data as Uint8Array;
+  const textures: IslandTextures = {
+    layers,
+    noise,
+    noiseField: new NoiseField(pixels, noise.image.width),
+  };
   return new Stage(gpu.renderer, gpu.backend, options, quality, asked === 'auto', textures);
 }

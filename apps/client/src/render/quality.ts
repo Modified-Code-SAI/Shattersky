@@ -34,12 +34,12 @@ export interface QualitySettings {
   readonly antiAliasing: AntiAliasing;
   /** Size of one face of the sky's reflection map. */
   readonly environmentSize: number;
-  /** Blades of grass per square metre. */
+  /** Tufts of grass planted on each tile of meadow. 0 leaves the ground bare of blades. */
   readonly grassDensity: number;
-  /** How far out grass is drawn, in metres from the camera's target. */
+  /** The camera distance, in tiles, by which the grass has thinned to a third. */
   readonly grassDistance: number;
-  /** Steps taken through the cloud sea for each pixel. 0 draws flat cloud. */
-  readonly cloudSteps: number;
+  /** How many times the cloud sea's billows are refined for depth. 0 draws them flat. */
+  readonly cloudDepthSteps: number;
   /** The most particles alive at once. */
   readonly maxParticles: number;
   /** The most pieces of rubble simulated at once. */
@@ -63,9 +63,9 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
     bloom: true,
     antiAliasing: 'temporal',
     environmentSize: 256,
-    grassDensity: 110,
-    grassDistance: 90,
-    cloudSteps: 28,
+    grassDensity: 56,
+    grassDistance: 130,
+    cloudDepthSteps: 2,
     maxParticles: 24_000,
     maxDebris: 600,
     anisotropy: 16,
@@ -83,9 +83,9 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
     bloom: true,
     antiAliasing: 'temporal',
     environmentSize: 256,
-    grassDensity: 70,
-    grassDistance: 70,
-    cloudSteps: 18,
+    grassDensity: 36,
+    grassDistance: 110,
+    cloudDepthSteps: 1,
     maxParticles: 16_000,
     maxDebris: 400,
     anisotropy: 8,
@@ -103,9 +103,9 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
     bloom: true,
     antiAliasing: 'fxaa',
     environmentSize: 128,
-    grassDensity: 32,
-    grassDistance: 50,
-    cloudSteps: 10,
+    grassDensity: 18,
+    grassDistance: 90,
+    cloudDepthSteps: 1,
     maxParticles: 8_000,
     maxDebris: 200,
     anisotropy: 4,
@@ -123,9 +123,9 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
     bloom: false,
     antiAliasing: 'fxaa',
     environmentSize: 64,
-    grassDensity: 10,
-    grassDistance: 36,
-    cloudSteps: 0,
+    grassDensity: 0,
+    grassDistance: 60,
+    cloudDepthSteps: 0,
     maxParticles: 3_000,
     maxDebris: 80,
     anisotropy: 2,
