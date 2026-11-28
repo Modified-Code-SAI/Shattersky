@@ -117,6 +117,30 @@ animation clips and the moment each attack lands. Each part's `pivot` there is i
 joint. The optimiser moves a part's node to the middle of the part, so the game turns
 a part about the pivot, not about the node.
 
+## Looks by level
+
+A building's look grows at level 3 and at level 5. The dressing is two add-on nodes in
+the same file, `level_3` and `level_5`, listed in the manifest as parts with the motion
+`show` and a `fromLevel` number. The game draws a node once the building's level is at
+least that number, so a higher level costs no extra download and one more draw call a
+step.
+
+- **Level 3** lights the corners: stone bollards with bronze caps and Aether lamps, and
+  a bronze ring round the top where the building has a clear top.
+- **Level 5** adds team standards at the front, floating Starshards at the back and a
+  crown of shards round the top.
+
+The dressing stays inside the footprint and below the building's own top, so the
+measured sizes do not change with level. `_dress` in
+`tools/assets/blender/sky_buildings.py` builds it. Walls and traps have no level looks.
+
+## Traps
+
+Traps are one tile and lie flat, about a tenth of a tile high, so a raider can overlook
+them. The Snapmine is a bronze dish of teeth round an Aether core. The Launch Plate is a
+sprung timber plate in a stone frame; its chevrons point to the front, which is the way
+it throws.
+
 ## Characters
 
 Each character is skinned to at most two bones a vertex and has these clips: `idle`,
@@ -139,15 +163,17 @@ clear cloth area each.
 
 Measured with `tools/assets/model_stats.py` on the files in the repository:
 
-- All 118 model files together are 6.9 MB, with no textures. The budget for the first
+- All 124 model files together are 7.9 MB, with no textures. The budget for the first
   download is 60 MB.
 - The reference corner (six structures, the wall ring, the island with 43 trees and
-  its bushes, mounds and rocks, and a raiding party of 41) is about 635,000 triangles
-  at full detail, 398,000 at the middle level and 204,000 at the lowest. The budget is
+  its bushes, mounds and rocks, and a raiding party of 41) is about 643,000 triangles
+  at full detail, 405,000 at the middle level and 209,000 at the lowest. The budget is
   1.5 million.
-- Drawn one model at a time, that corner would be 962 draw calls, over the budget of 500. Drawn with copies of a model together (instancing), it is 98. Walls, trees,
-  mounds and troops must be instanced.
-- A structure is 2,000 to 9,200 triangles, a tree 2,100 to 2,900, a troop 6,000 to
+- Drawn one model at a time, that corner would be about 1,000 draw calls, over the
+  budget of 500. Drawn with copies of a model together (instancing), it is 98 with
+  buildings at level 1 and 134 with every building at level 5. Walls, trees, mounds
+  and troops must be instanced.
+- A structure is 2,000 to 10,300 triangles with its level looks, a tree 2,100 to 2,900, a troop 6,000 to
   11,000 and Orrin Vale 15,500 at full detail. At the lightest level a troop is 1,450
   to 1,750 triangles, a wall arm 118 and a wall post 188. Structures save about a fifth
   and about 40% at their two lighter levels.

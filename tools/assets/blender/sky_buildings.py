@@ -73,6 +73,52 @@ def _plaster_box(w, d, h, z0=0.0, seed=0, taper=0.97):
     return bm
 
 
+# ----------------------------------------------------------------------------- looks by level
+def _dress(a, points=None, crown=None, crown_r=0.22):
+    """Add the two level looks as nodes "level_3" and "level_5". Each node uses three materials at most (stone,
+    metal and glow at level 3; metal, team cloth and crystal at level 5), so a step costs three draw calls.
+
+    points: where the corner dressing stands, as (x, y) or (x, y, ground height); default is just inside the four
+    corners of the footprint. Points with y < 0 are at the front. crown: (x, y, z) of a clear top to ring, if any.
+    Everything stays inside the footprint and below the building's own top, so sizes in the manifest do not change.
+    """
+    fx, fy = a.footprint
+    if points is None:
+        px, py = fx / 2 - 0.14, fy / 2 - 0.14
+        points = [(sx * px, sy * py) for sx in (-1, 1) for sy in (-1, 1)]
+    n3 = a.node("level_3", (0, 0, 0))
+    n5 = a.node("level_5", (0, 0, 0))
+    rnd = random.Random(sum(ord(c) for c in a.name))
+    for k, pt in enumerate(points):
+        x, y = pt[0], pt[1]
+        z0 = pt[2] if len(pt) > 2 else 0.0
+        sx = 1 if x >= 0 else -1
+        # level 3: a stone bollard with a bronze cap and an Aether lamp
+        a.add(stone_block(0.20, 0.20, 0.34, rnd, "stone", "stone_hi", seg=1, bevel=0.2), "base", n3, T(x, y, z0), smooth=32)
+        a.add(lathe([(0.11, 0.0), (0.12, 0.03), (0.05, 0.08)], sides=8, color=P["bronze"]), "metal", n3, T(x, y, z0 + 0.33), smooth=40)
+        a.add(icosphere(0.055, 2, color=P["aether"]), "glow", n3, T(x, y, z0 + 0.45), smooth=60)
+        if y < 0:   # level 5, front: a team standard rising from the bollard
+            # the pole is bronze, not timber, so the whole step uses three materials (three draw calls) and no more
+            pole = beam((x, y, z0 + 0.40), (x, y, z0 + 1.50), 0.045, 0.045, 0.01, color=P["bronze"])
+            grad_z(pole, P["bronze_lo"], P["bronze_hi"])
+            a.add(pole, "metal", n5)
+            a.add(beam((x, y, z0 + 1.42), (x - sx * 0.30, y, z0 + 1.45), 0.03, 0.03, 0.008, color=P["bronze"]), "metal", n5)
+            a.add(banner(0.24, 0.62, wave=0.04, split=True, nx=3, ny=5, seed=k + 11), "team", n5, T(x - sx * 0.17, y, z0 + 1.44), smooth=60)
+            a.add(lathe([(0.03, 0.0), (0.05, 0.03), (0.0, 0.12)], sides=6, color=P["bronze_hi"]), "metal", n5, T(x, y, z0 + 1.50), smooth=40)
+        else:       # level 5, back: a Starshard floating in a bronze ring
+            sh = crystal(0.06, 0.26, sides=5, tip=0.38, base_tip=0.38, seed=k + 3, color_lo=P["shard_lo"], color_hi=P["shard_hi"])
+            a.add(sh, "crystal", n5, T(x, y, z0 + 0.60), smooth=None)
+            a.add(torus(0.10, 0.014, n=10, m=4, color=P["bronze_hi"]), "metal", n5, T(x, y, z0 + 0.73) @ R('X', 70), smooth=60)
+    if crown is not None:
+        cx, cy, cz = crown
+        ring = torus(crown_r, 0.028, n=18, m=5, color=P["bronze"])
+        grad_z(ring, P["bronze_lo"], P["bronze_hi"])
+        a.add(ring, "metal", n3, T(cx, cy, cz), smooth=60)
+        for i in range(3):
+            sh = crystal(0.05, 0.24, sides=5, tip=0.40, base_tip=0.40, seed=20 + i, color_lo=P["shard_lo"], color_hi=P["shard_hi"])
+            a.add(sh, "crystal", n5, T(cx, cy, cz) @ R('Z', 120 * i + 20) @ T(crown_r + 0.07, 0, -0.10) @ R('Y', 14), smooth=None)
+
+
 # ----------------------------------------------------------------------------- walls
 # Scale rule: doors are about one tile tall, so a person stands about 0.85 tile. Walls rise to about 1.3 tiles,
 # just above head height for every troop except the giants.
@@ -226,6 +272,7 @@ def build_bolt_turret():
     hood = KeelRoof(1.02, 0.86, 0.32, sheer=0.36, prow=0.24, eave_lift=0.16, flare=0.10)
     hood.add_to(a, "head", T(0, 0.18, hz) @ R('Z', 90), rows=4, n_len=4, lap=0.03, seed=3, keel_ext=0.18, curl=0.09,
                 lantern=False, keel_w=0.075)
+    _dress(a)
     return a.finish()
 
 
@@ -301,7 +348,8 @@ def build_watchspire():
     grad_z(barrel_, P["bronze_lo"], P["bronze_hi"])
     a.add(barrel_, "metal", "head", T(0, -0.30, zh) @ R('X', 90), smooth=40)
     a.add(lathe([(0.0, 0.0), (0.13, 0.0), (0.0, 0.05)], sides=12, color=P["aether_core"]), "glow", "head", T(0, -0.44, zh) @ R('X', 90), smooth=50)
-    a.lean_all(dx=0.09, dy=0.03, height=6.0, power=1.7)
+    a.lean_all(dx=0.05, dy=0.02, height=6.0, power=1.7)   # a gentler lean keeps the cap inside the footprint
+    _dress(a)
     return a.finish()
 
 
@@ -373,6 +421,7 @@ def build_starheart():
         for k in range(3):
             ang = math.radians(120 * k + 30)
             a.add(icosphere(0.085, 2, color=P["aether"]), "glow", "rings", Mr @ T(rr * math.cos(ang), rr * math.sin(ang), 0), smooth=60)
+    _dress(a)
     return a.finish(ao_dist=1.6)
 
 
@@ -426,18 +475,19 @@ def build_quarry():
         grad_z(blk, mul(c, 0.8), c)
         a.add(blk, "base", "root", T(x, y, z) @ R('Z', rnd.uniform(-14, 14)), smooth=30)
     # tool shed, back left, team keel roof
-    sx, sy = -0.92, 0.95
+    sx, sy = -0.74, 0.90   # the shed and its roof stay inside the footprint
     a.add(_plaster_box(0.86, 0.70, 0.62, seed=3), "base", "root", T(sx, sy, 0.0), smooth=40)
     stone_rect(a, 0.96, 0.80, 0.22, 0.18, seed=58, node="root", block=0.3, M=T(sx, sy, 0))
-    shed = KeelRoof(1.25, 1.02, 0.50, sheer=0.34, prow=0.22)
-    shed.add_to(a, "root", T(sx, sy, 0.60), rows=4, n_len=5, lap=0.035, seed=8, keel_ext=0.18, curl=0.10, lantern=False, keel_w=0.08)
+    shed = KeelRoof(1.14, 1.02, 0.50, sheer=0.34, prow=0.22)
+    shed.add_to(a, "root", T(sx, sy, 0.60), rows=4, n_len=5, lap=0.035, seed=8, keel_ext=0.05, curl=0.08, lantern=False, keel_w=0.08)
     for t in (-1, 1):
-        a.add(shed.gable(t * 0.66), "base", "root", T(sx, sy, 0.60), smooth=None)
+        a.add(shed.gable(t * 0.72), "base", "root", T(sx, sy, 0.60), smooth=None)
     door(a, T(sx, sy - 0.36, 0.0), w=0.30, h=0.50, bands=1)
     # pick and a crate
     a.add(crate(0.30, 3), "base", "root", T(-1.15, -0.95, 0) @ R('Z', 18), smooth=30)
     a.add(_timber(beam((-0.86, -1.08, 0.0), (-1.02, -0.92, 0.62), 0.04, 0.04, 0.008)), "base")
     a.add(sweep(_bezier((-1.20, -0.86, 0.50), (-1.03, -0.93, 0.70), (-0.86, -1.00, 0.52), 6), sec_rect(0.035, 0.05, 0.01), color=P["iron"]), "metal", smooth=40)
+    _dress(a, crown=(0.0, 0.05, 2.96), crown_r=0.26)
     return a.finish()
 
 
@@ -509,6 +559,7 @@ def build_stone_vault():
                 z = 0.25
             a.add(blk, "base", nd, T(x, y, z) @ R('Z', rnd.uniform(-10, 10)), smooth=30)
             heights[key] = z + 0.25
+    _dress(a, points=[(-0.86, -1.38), (0.86, -1.38), (-0.86, 1.38), (0.86, 1.38)])
     return a.finish()
 
 
@@ -561,8 +612,8 @@ def build_war_hall():
         horn_path.append(Vector((0.0 + j * 0.006, -math.cos(ang) * rr, math.sin(ang) * rr)))
     horn = sweep(horn_path, sec_circle(1.0, 9), scale=lambda t: 0.030 + 0.13 * t ** 2.2, up=(1, 0, 0), cap=False, color=P["bronze"])
     grad_z(horn, P["bronze_lo"], P["bronze_hi"])
-    a.add(horn, "metal", "root", T(0, -D / 2 - 0.30, H + 0.42) @ R('Z', 0), smooth=50)
-    a.add(_timber(beam((0, -D / 2, H + 0.34), (0, -D / 2 - 0.40, H + 0.26), 0.07, 0.07, 0.015)), "base")
+    a.add(horn, "metal", "root", T(0, -D / 2 - 0.24, H + 0.42) @ R('Z', 0), smooth=50)
+    a.add(_timber(beam((0, -D / 2, H + 0.34), (0, -D / 2 - 0.34, H + 0.26), 0.07, 0.07, 0.015)), "base")
     # team banners beside the door
     for sx in (-1, 1):
         a.add(_timber(beam((sx * 0.94, -D / 2 - 0.02, H - 0.10), (sx * 0.94, -D / 2 - 0.30, H - 0.02), 0.045, 0.045, 0.01)), "base")
@@ -584,6 +635,7 @@ def build_war_hall():
     pot = lathe([(0.115, 0.0), (0.12, 0.08), (0.07, 0.15), (0.0, 0.17)], sides=10, color=P["iron"])
     a.add(pot, "metal", "root", T(dx_, dy_, 0.70), smooth=45)
     add_barrel(a, T(1.20, 0.95, 0), 0.17, 0.36, seed=2)
+    _dress(a)
     return a.finish()
 
 
@@ -653,6 +705,7 @@ def build_aether_well():
     lamp_post(a, T(-1.16, -1.06, 0), h=0.95)
     a.add(crate(0.30, 5), "base", "root", T(1.12, 1.00, 0) @ R('Z', 24), smooth=30)
     add_barrel(a, T(-0.74, 1.16, 0), 0.15, 0.32, seed=4)
+    _dress(a)
     return a.finish()
 
 
@@ -711,6 +764,7 @@ def build_aether_cistern():
     a.add(banner(0.40, 1.10, wave=0.05, split=True, nx=4, ny=8, seed=6), "team", "root", T(0, 1.17, 1.95) @ R('Z', 180), smooth=60)
     add_barrel(a, T(1.10, 1.02, 0), 0.17, 0.36, seed=7)
     add_barrel(a, T(0.82, 1.20, 0), 0.14, 0.30, seed=8)
+    _dress(a, crown=(0.0, 0.0, 2.86), crown_r=0.24)
     return a.finish()
 
 
@@ -772,6 +826,7 @@ def build_shard_reliquary():
         a.add(banner(0.34, 0.86, wave=0.04, split=True, nx=3, ny=6, seed=ang), "team", "root", Mz @ T(0, -0.91, zt - 0.03), smooth=60)
     lamp_post(a, T(-0.84, -0.90, 0), h=0.70)
     lamp_post(a, T(0.84, -0.90, 0) @ R('Z', 180), h=0.70)
+    _dress(a, points=[(-0.84, 0.84, 0.28), (0.84, 0.84, 0.28)], crown=(0.0, 0.0, 3.36), crown_r=0.20)
     return a.finish(ao_dist=1.4)
 
 
@@ -888,6 +943,7 @@ def build_invocation_forge():
     a.add(banner(0.26, 0.66, wave=0.04, split=True, nx=3, ny=5, seed=5), "team", "root", T(-0.94, -Dp / 2 - 0.24, H - 0.01), smooth=60)
     add_barrel(a, T(-1.16, 0.92, 0), 0.16, 0.34, seed=11)
     a.add(crate(0.28, 12), "base", "root", T(-1.12, 0.40, 0) @ R('Z', 12), smooth=30)
+    _dress(a)
     return a.finish()
 
 
@@ -929,6 +985,7 @@ def build_paragon_sanctum():
         a.add(banner(0.26, 0.80, wave=0.04, split=True, nx=3, ny=6, seed=sx + 7), "team", "root", T(sx * 0.62, -1.04, 0.18 + H - 0.03), smooth=60)
     crystal_cluster(a, T(1.08, 0.98, 0.24), n=4, r=0.08, h=0.42, spread=0.12, seed=77)
     crystal_cluster(a, T(-1.10, 0.90, 0.24), n=3, r=0.07, h=0.34, spread=0.10, seed=78)
+    _dress(a)
     return a.finish()
 
 
@@ -976,7 +1033,7 @@ def build_garrison_hall():
     window(a, T(tx, ty, 0) @ R('Z', 135) @ T(0, -0.43, 1.30), w=0.14, h=0.24)
     _weapon_rack(a, -1.02, -1.20, rot=0)
     add_barrel(a, T(0.52, -1.20, 0), 0.15, 0.32, seed=21)
-    lamp_post(a, T(1.20, -1.16, 0) @ R('Z', 180), h=0.90)
+    _dress(a)
     return a.finish()
 
 
@@ -1010,6 +1067,7 @@ def build_muster_field():
     _dummy(a, 1.05, 1.56)
     a.add(crate(0.30, 31), "base", "root", T(-1.58, 0.70, 0.02) @ R('Z', 8), smooth=30)
     add_barrel(a, T(1.60, 0.62, 0.02), 0.15, 0.32, seed=33)
+    _dress(a, points=[(-1.86, -0.90), (1.86, -0.90), (-1.86, 0.90), (1.86, 0.90)])
     return a.finish(ao_strength=0.5)
 
 
@@ -1073,6 +1131,7 @@ def build_sky_dock():
     a.add(crate(0.26, 43), "base", "root", T(0.34, 1.26, 0.78) @ R('Z', 34), smooth=30)
     add_barrel(a, T(0.72, 0.60, 0.46), 0.16, 0.34, seed=44)
     add_barrel(a, T(1.50, 0.48, 0.46), 0.14, 0.30, seed=45)
+    _dress(a, points=[(-1.86, -1.86), (1.86, -1.86), (-1.58, 1.62, 0.44), (1.58, 1.62, 0.44)])
     return a.finish(ao_dist=1.3)
 
 
@@ -1143,6 +1202,7 @@ def build_research_spire():
     a.add(star, "crystal", "crystal", T(0, 0, zc - 0.31), smooth=None)
     a.add(lathe([(0.05, 0.0), (0.07, 0.03), (0.0, 0.30)], sides=8, color=P["bronze_hi"]), "metal", "root", T(0, 0, zr + 1.26), smooth=40)
     a.lean_all(dx=0.06, dy=0.03, height=7.0, power=1.7)
+    _dress(a)
     return a.finish()
 
 
@@ -1181,7 +1241,59 @@ def build_wisp_lodge():
         tail = lathe([(0.0, -0.22 * s), (0.04 * s, -0.08 * s), (0.065 * s, 0.0)], sides=8, cap_top=False, cap_bottom=False)
         grad_z(tail, P["aether_dk"], P["aether"])
         a.add(tail, "glow", "float", T(x, y, z - 0.05 * s) @ R('Y', 18 if k == 0 else -24), smooth=60)
+    _dress(a)
     return a.finish()
+
+
+# ----------------------------------------------------------------------------- traps (1 x 1, flat to the ground)
+def build_snapmine():
+    """A shallow bronze dish sunk in a ring of turned earth, with a ring of teeth around a small Aether core."""
+    a = Asset("snapmine", (1, 1), "trap")
+    rnd = random.Random(301)
+    earth = lathe([(0.0, 0.012), (0.30, 0.02), (0.44, 0.0)], sides=14, cap_top=False, cap_bottom=False)
+    tint(earth, P["soil"])
+    mottle(earth, 0.16, 4.0, 3, hue=P["soil_dk"])
+    a.add(earth, "base", smooth=60)
+    dish = lathe([(0.0, 0.035), (0.20, 0.03), (0.30, 0.06), (0.33, 0.045), (0.34, 0.015)], sides=14, cap_top=False, cap_bottom=False, color=P["bronze"])
+    grad_z(dish, P["bronze_lo"], P["bronze_hi"])
+    a.add(dish, "metal", smooth=45)
+    for i in range(10):   # teeth, folded almost flat
+        ang = 36 * i + rnd.uniform(-4, 4)
+        tooth = lathe([(0.035, 0.0), (0.03, 0.03), (0.0, 0.10)], sides=4, color=P["bronze_hi"])
+        a.add(tooth, "metal", "root", R('Z', ang) @ T(0.27, 0, 0.055) @ R('Y', -62), smooth=None)
+    core = lathe([(0.0, 0.03), (0.07, 0.025), (0.10, 0.0)], sides=10, cap_bottom=False)
+    grad_z(core, P["aether_dk"], P["aether_core"])
+    a.add(core, "glow", "root", T(0, 0, 0.035), smooth=50)
+    for i in range(3):   # a few pebbles on the rim
+        ang = rnd.uniform(0, 6.283)
+        pb = rock(rnd.uniform(0.03, 0.05), seed=310 + i, squash=(1, 1, 0.6))
+        grad_z(pb, P["stone_lo"], P["stone_hi"])
+        a.add(pb, "base", "root", T(math.cos(ang) * 0.40, math.sin(ang) * 0.40, 0.01), smooth=None)
+    return a.finish(ao_strength=0.5)
+
+
+def build_launch_plate():
+    """A sprung timber plate in a stone frame. Two glowing chevrons point to the front, the way it throws."""
+    a = Asset("launch_plate", (1, 1), "trap")
+    stone_rect(a, 0.94, 0.94, 0.07, 0.14, seed=321, block=0.30)
+    plate = box(0.68, 0.68, 0.035, bevel=0.012, seg=1, z0=0.045)
+    for v in plate.verts:   # the front edge sits a little proud: it is the lip that flicks up
+        if v.co.y < -0.2:
+            v.co.z += 0.02
+    grad_z(plate, P["timber_lo"], P["timber_hi"])
+    mottle(plate, 0.10, 6.0, 5)
+    a.add(plate, "base", smooth=30)
+    for x in (-0.24, 0.24):   # bronze straps along the plate
+        strap = box(0.07, 0.70, 0.012, bevel=0.004, seg=1, z0=0.082, color=P["bronze"])
+        a.add(strap, "metal", "root", T(x, 0, 0), smooth=30)
+    for k, y in enumerate((-0.12, 0.10)):   # chevrons pointing to the front (toward -Y here, +Z in the game)
+        for sx in (-1, 1):
+            bar = box(0.20, 0.045, 0.012, bevel=0, seg=1, z0=0.084)
+            tint(bar, P["aether"] if k == 0 else P["aether_dk"])
+            a.add(bar, "glow", "root", T(sx * 0.065, y, 0) @ R('Z', sx * 38), smooth=None)
+    for sx in (-1, 1):   # hinge pins at the back
+        a.add(lathe([(0.03, -0.05), (0.035, 0.0), (0.03, 0.05)], sides=8, color=P["bronze_hi"]), "metal", "root", T(sx * 0.26, 0.36, 0.085) @ R('Y', 90), smooth=45)
+    return a.finish(ao_strength=0.5)
 
 
 BUILDERS = {
@@ -1205,4 +1317,6 @@ BUILDERS = {
     "sky_dock": build_sky_dock,
     "research_spire": build_research_spire,
     "wisp_lodge": build_wisp_lodge,
+    "snapmine": build_snapmine,
+    "launch_plate": build_launch_plate,
 }

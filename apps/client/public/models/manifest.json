@@ -1,6 +1,6 @@
 {
-  "version": 3,
-  "note": "Written by tools/assets/make_manifest.py. One tile is one metre, the origin is the centre of the footprint on the ground and the front faces +Z. No model has a texture: colour is in COLOR_0, with the style B grade baked in. Material names say what the surface is: sky_stone, sky_timber, sky_roof, sky_foliage, sky_base, sky_team (grey, multiply by the player colour), sky_glow, sky_metal, sky_crystal, sky_water, sky_cloud, sky_unit, sky_unit_team (grey, multiply by the player colour). Units are at game size and skinned to at most two bones a vertex. A structure's height and size (width along X, depth along Z) are measured from the model, in tiles. A part's pivot is its joint in the model's space; the optimiser moves the part's node to the part's middle, so turn the part about the pivot, not about the node.",
+  "version": 4,
+  "note": "Written by tools/assets/make_manifest.py. One tile is one metre, the origin is the centre of the footprint on the ground and the front faces +Z. No model has a texture: colour is in COLOR_0, with the style B grade baked in. Material names say what the surface is: sky_stone, sky_timber, sky_roof, sky_foliage, sky_base, sky_team (grey, multiply by the player colour), sky_glow, sky_metal, sky_crystal, sky_water, sky_cloud, sky_unit, sky_unit_team (grey, multiply by the player colour). Units are at game size and skinned to at most two bones a vertex. A structure's height and size (width along X, depth along Z) are measured from the model, in tiles. A part's pivot is its joint in the model's space; the optimiser moves the part's node to the part's middle, so turn the part about the pivot, not about the node. A show part with fromLevel is a look the building gains at that level; a show part without it is a store heap.",
   "structures": {
     "starheart": {
       "lods": [
@@ -14,8 +14,8 @@
       ],
       "height": 4.82,
       "size": [
-        3.91,
-        3.88
+        3.96,
+        3.96
       ],
       "parts": {
         "crystal": {
@@ -35,6 +35,16 @@
             2.75,
             0
           ]
+        },
+        "level3": {
+          "node": "starheart.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "starheart.level_5",
+          "motion": "show",
+          "fromLevel": 5
         }
       }
     },
@@ -50,9 +60,21 @@
       ],
       "height": 3.32,
       "size": [
-        2.95,
-        3.01
-      ]
+        2.96,
+        2.96
+      ],
+      "parts": {
+        "level3": {
+          "node": "war_hall.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "war_hall.level_5",
+          "motion": "show",
+          "fromLevel": 5
+        }
+      }
     },
     "stoneVault": {
       "lods": [
@@ -67,7 +89,7 @@
       "height": 3.24,
       "size": [
         3.02,
-        2.93
+        3.0
       ],
       "parts": {
         "fill1": {
@@ -96,6 +118,16 @@
             0,
             0
           ]
+        },
+        "level3": {
+          "node": "stone_vault.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "stone_vault.level_5",
+          "motion": "show",
+          "fromLevel": 5
         }
       }
     },
@@ -111,8 +143,8 @@
       ],
       "height": 3.53,
       "size": [
-        3.0,
-        2.83
+        2.96,
+        2.97
       ],
       "parts": {
         "float": {
@@ -123,6 +155,16 @@
             1.72,
             0
           ]
+        },
+        "level3": {
+          "node": "quarry.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "quarry.level_5",
+          "motion": "show",
+          "fromLevel": 5
         }
       }
     },
@@ -138,18 +180,28 @@
       ],
       "height": 6.89,
       "size": [
-        1.99,
-        2.01
+        2.01,
+        2.0
       ],
       "parts": {
         "head": {
           "node": "watchspire.head",
           "motion": "yaw",
           "pivot": [
-            0.055,
+            0.03,
             4.48,
-            -0.018
+            -0.012
           ]
+        },
+        "level3": {
+          "node": "watchspire.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "watchspire.level_5",
+          "motion": "show",
+          "fromLevel": 5
         }
       }
     },
@@ -177,6 +229,16 @@
             1.39,
             0
           ]
+        },
+        "level3": {
+          "node": "bolt_turret.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "bolt_turret.level_5",
+          "motion": "show",
+          "fromLevel": 5
         }
       }
     },
@@ -208,8 +270,8 @@
       ],
       "height": 3.48,
       "size": [
-        2.93,
-        2.67
+        2.96,
+        2.96
       ],
       "parts": {
         "float": {
@@ -220,6 +282,16 @@
             1.08,
             0
           ]
+        },
+        "level3": {
+          "node": "aether_well.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "aether_well.level_5",
+          "motion": "show",
+          "fromLevel": 5
         }
       }
     },
@@ -235,8 +307,8 @@
       ],
       "height": 3.45,
       "size": [
-        2.94,
-        2.92
+        2.96,
+        2.96
       ],
       "parts": {
         "fill1": {
@@ -265,6 +337,16 @@
             0,
             0
           ]
+        },
+        "level3": {
+          "node": "aether_cistern.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "aether_cistern.level_5",
+          "motion": "show",
+          "fromLevel": 5
         }
       }
     },
@@ -319,6 +401,16 @@
             0,
             0
           ]
+        },
+        "level3": {
+          "node": "shard_reliquary.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "shard_reliquary.level_5",
+          "motion": "show",
+          "fromLevel": 5
         }
       }
     },
@@ -334,8 +426,8 @@
       ],
       "height": 3.37,
       "size": [
-        2.69,
-        2.59
+        2.96,
+        2.96
       ],
       "parts": {
         "float": {
@@ -346,6 +438,16 @@
             3.12,
             -0.86
           ]
+        },
+        "level3": {
+          "node": "invocation_forge.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "invocation_forge.level_5",
+          "motion": "show",
+          "fromLevel": 5
         }
       }
     },
@@ -361,9 +463,21 @@
       ],
       "height": 3.22,
       "size": [
-        2.61,
-        2.57
-      ]
+        2.96,
+        2.96
+      ],
+      "parts": {
+        "level3": {
+          "node": "paragon_sanctum.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "paragon_sanctum.level_5",
+          "motion": "show",
+          "fromLevel": 5
+        }
+      }
     },
     "garrisonHall": {
       "lods": [
@@ -377,9 +491,21 @@
       ],
       "height": 3.05,
       "size": [
-        2.8,
-        2.78
-      ]
+        2.96,
+        2.96
+      ],
+      "parts": {
+        "level3": {
+          "node": "garrison_hall.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "garrison_hall.level_5",
+          "motion": "show",
+          "fromLevel": 5
+        }
+      }
     },
     "musterField": {
       "lods": [
@@ -393,9 +519,21 @@
       ],
       "height": 2.38,
       "size": [
-        3.88,
+        3.96,
         3.88
-      ]
+      ],
+      "parts": {
+        "level3": {
+          "node": "muster_field.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "muster_field.level_5",
+          "motion": "show",
+          "fromLevel": 5
+        }
+      }
     },
     "skyDock": {
       "lods": [
@@ -409,9 +547,21 @@
       ],
       "height": 3.58,
       "size": [
-        3.71,
-        3.74
-      ]
+        3.96,
+        3.84
+      ],
+      "parts": {
+        "level3": {
+          "node": "sky_dock.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "sky_dock.level_5",
+          "motion": "show",
+          "fromLevel": 5
+        }
+      }
     },
     "researchSpire": {
       "lods": [
@@ -425,8 +575,8 @@
       ],
       "height": 6.96,
       "size": [
-        2.44,
-        2.45
+        2.96,
+        2.96
       ],
       "parts": {
         "rings": {
@@ -446,6 +596,16 @@
             6.12,
             -0.024
           ]
+        },
+        "level3": {
+          "node": "research_spire.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "research_spire.level_5",
+          "motion": "show",
+          "fromLevel": 5
         }
       }
     },
@@ -461,8 +621,8 @@
       ],
       "height": 2.25,
       "size": [
-        1.88,
-        1.88
+        1.96,
+        1.96
       ],
       "parts": {
         "float": {
@@ -473,8 +633,50 @@
             1.05,
             0
           ]
+        },
+        "level3": {
+          "node": "wisp_lodge.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "wisp_lodge.level_5",
+          "motion": "show",
+          "fromLevel": 5
         }
       }
+    },
+    "snapmine": {
+      "lods": [
+        "structures/snapmine.glb",
+        "structures/snapmine_lod1.glb",
+        "structures/snapmine_lod2.glb"
+      ],
+      "footprint": [
+        1,
+        1
+      ],
+      "height": 0.1,
+      "size": [
+        0.88,
+        0.86
+      ]
+    },
+    "launchPlate": {
+      "lods": [
+        "structures/launch_plate.glb",
+        "structures/launch_plate_lod1.glb",
+        "structures/launch_plate_lod2.glb"
+      ],
+      "footprint": [
+        1,
+        1
+      ],
+      "height": 0.12,
+      "size": [
+        0.95,
+        0.95
+      ]
     },
     "wall": {
       "footprint": [
@@ -872,6 +1074,6 @@
       ]
     }
   },
-  "files": 118,
-  "bytes": 7179660
+  "files": 124,
+  "bytes": 8235072
 }

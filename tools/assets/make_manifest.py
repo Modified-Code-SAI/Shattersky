@@ -20,7 +20,7 @@ STRUCTURES = {"starheart": "starheart", "warHall": "war_hall", "stoneVault": "st
               "aetherWell": "aether_well", "aetherCistern": "aether_cistern", "shardReliquary": "shard_reliquary",
               "invocationForge": "invocation_forge", "paragonSanctum": "paragon_sanctum", "garrisonHall": "garrison_hall",
               "musterField": "muster_field", "skyDock": "sky_dock", "researchSpire": "research_spire",
-              "wispLodge": "wisp_lodge"}
+              "wispLodge": "wisp_lodge", "snapmine": "snapmine", "launchPlate": "launch_plate"}
 WALL_PIECES = {"post": "wall_post", "arm": "wall_arm", "straight": "wall_straight", "gate": "wall_gate"}
 UNITS = {"kindling": "kindling", "glintshot": "glintshot", "cragback": "cragback"}
 PARAGONS = {"orrinVale": "orrin"}
@@ -163,7 +163,9 @@ def bounds(kind, stem):
     identity = [[1.0 if r == c else 0.0 for c in range(4)] for r in range(4)]
     for root in doc["scenes"][doc.get("scene", 0)]["nodes"]:
         visit(root, identity)
-    return round(hi[1], 2), [round(hi[0] - lo[0], 2), round(hi[2] - lo[2], 2)]
+    # how far the model reaches past the centre on its worst side, along X and along Z
+    reach = [round(max(-lo[0], hi[0]), 3), round(max(-lo[2], hi[2]), 3)]
+    return round(hi[1], 2), [round(hi[0] - lo[0], 2), round(hi[2] - lo[2], 2)], reach
 
 
 def footprint(kind, stem):
@@ -177,7 +179,7 @@ def footprint(kind, stem):
 def main():
     problems = []
     manifest = {
-        "version": 3,
+        "version": 4,
         "note": "Written by tools/assets/make_manifest.py. One tile is one metre, the origin is the centre of the "
                 "footprint on the ground and the front faces +Z. No model has a texture: colour is in COLOR_0, with "
                 "the style B grade baked in. Material names say what the surface is: sky_stone, sky_timber, "
@@ -186,7 +188,8 @@ def main():
                 "player colour). Units are at game size and skinned to at most two bones a vertex. A structure's "
                 "height and size (width along X, depth along Z) are measured from the model, in tiles. A part's "
                 "pivot is its joint in the model's space; the optimiser moves the part's node to the part's middle, "
-                "so turn the part about the pivot, not about the node.",
+                "so turn the part about the pivot, not about the node. A show part with fromLevel is a look the "
+                "building gains at that level; a show part without it is a store heap.",
         "structures": {}, "units": {}, "paragons": {}, "terrain": {},
     }
     for data_id, stem in STRUCTURES.items():
@@ -194,9 +197,10 @@ def main():
         fp = footprint("structures", stem)
         if fp:
             entry["footprint"] = fp
-        entry["height"], entry["size"] = bounds("structures", stem)
-        if fp and (entry["size"][0] > fp[0] + 0.08 or entry["size"][1] > fp[1] + 0.08):
-            problems.append(f"{stem}: {entry['size']} does not fit its footprint {fp}")
+        entry["height"], entry["size"], reach = bounds("structures", stem)
+        # the simulation treats the footprint as the whole building, so no side may reach past it (4 cm of grace)
+        if fp and (reach[0] > fp[0] / 2 + 0.04 or reach[1] > fp[1] / 2 + 0.04):
+            problems.append(f"{stem}: reaches {reach} from its centre, outside its footprint {fp}")
         names = node_names("structures", stem)
         joints = pivots("structures", stem)
         parts = {}
@@ -206,6 +210,10 @@ def main():
             parts[part_id] = {"node": node, "motion": motion}
             if node in joints:
                 parts[part_id]["pivot"] = joints[node]
+        for step in (3, 5):   # looks by level: an add-on node the game shows once the building reaches that level
+            node = f"{stem}.level_{step}"
+            if node in names:
+                parts[f"level{step}"] = {"node": node, "motion": "show", "fromLevel": step}
         if parts:
             entry["parts"] = parts
         manifest["structures"][data_id] = entry
