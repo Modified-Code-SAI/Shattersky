@@ -155,7 +155,7 @@ differently. The result is always legal for the tier.
 | `corner`   | The whole stronghold packed against one edge of the island.                    |
 | `twin`     | Two clusters far apart: the Starheart in one, the stores in the other.         |
 
-Three things are the same in every pattern, because any careful Warden would do them:
+Four things are the same in every pattern, because any careful Warden would do them:
 
 - **The Paragon Sanctum and the Garrison Hall stand close to the Starheart.** A
   Paragon at home starts at its Sanctum's door and a garrison comes out of its
@@ -164,6 +164,11 @@ Three things are the same in every pattern, because any careful Warden would do 
 - **No defense against flyers while nothing flies.** A Stormpiercer can be built
   at tier II, a tier before the first flyer, and it does nothing to an army on
   foot. A stronghold has none until its own tier has a unit that flies.
+- **A weapon that does not turn is aimed.** A Gale Horn blows the way it was built
+  to face. Once every building stands, `aimFixedWeapons` turns each one outward,
+  over as many buildings as its wind can cover, a defense counting twice: raiders
+  stand still in front of what they attack, and the wind must shove them away from
+  the stronghold and never further in. Aiming moves no building.
 - **Traps.** Once the buildings and walls stand, `layTraps` hides every trap the
   tier allows. A Snapmine goes on open ground right beside a building that
   raiders can walk to, the outermost buildings first, since raiders reach those
@@ -582,8 +587,10 @@ before a number is changed for it.
 
 - **The Gale Horn and the Shard Scatterer.** They came into the data as this set
   was finished, with first guesses for numbers, and the readings above were made
-  just before them. Every Gale Horn in a bot's stronghold faces east for now. It
-  wants to face the way raiders come.
+  just before them. A first reading with both in, the horns aimed: at tier III
+  one Gale Horn changes next to nothing (1.67 Sigils for the better half), and at
+  tier V two of each take 0.16 of a Sigil from every army, with the Colossus and
+  the Flarecaster at 58% and the Thunder Manta at 46%.
 - **Flyers in good hands.** The raiding bot lands flyers with everyone else. A
   plan that takes the Stormpiercers down first is still to be written, and the
   flyers' numbers want another look once it is.
@@ -598,13 +605,27 @@ before a number is changed for it.
   tier III up `keep` falls and `bastions` holds. This is next, with stores inside
   the walls in some patterns and with a master bot.
 - **The Siege Tortoise.** No bot fields one yet.
-- **Levels 2 to 5** of everything, the later defenses, research costs and
-  times, and the economy (what things cost and how fast resources come in) still
-  hold first guesses or are missing.
+- **Levels 2 to 5 follow one rule and are not tuned one by one.** Every unit and
+  every structure but the Launch Plate has five levels, one for each tier
+  (`packages/data/src/content/levels.ts`). A level adds a tenth of the first
+  level's hit points, damage and healing. A structure's level 2 costs what
+  building it cost and each level after that half as much again, and a Wisp is
+  busy half the first build time longer each time. A squad costs the same to
+  train at every level; researching a level costs the Aether of fifteen points
+  of army room of that troop for each step, and takes 30, 45, 60 and 75 seconds.
+  A Quarry and an Aether Well give about a fifth more a level, a store holds 500
+  more, a Sky Dock's skyship is back 5 seconds sooner and a Garrison Hall holds
+  2 more. Both sides grow alike, so a raid between an army and a stronghold of
+  the same level goes much as the readings here say, which are all at level 1.
+  What does not grow yet: the Paragon, the Invocations, the Warden powers and
+  what a knockback throws. No reading has been made above level 1.
+- **The later defenses and the economy** (what things cost and how fast
+  resources come in) still hold first guesses or are missing.
 - **The newer buildings** (Muster Field, Sky Dock, Paragon Sanctum, Wisp Lodge,
   Invocation Forge, Research Spire, Garrison Hall) have hit points in line with
   the others and nothing more. A Garrison Hall stands empty in the bots'
   strongholds: no bot garrisons troops yet.
 
-Next for the balance thread: the stronghold patterns, with the Gale Horn facing
-the way raiders come, then the campaign strongholds.
+Next for the balance thread: a bot that plays a whole match, the Gale Horn's,
+the Shard Scatterer's and the Repulsor Pylon's numbers, the stronghold patterns,
+then the campaign strongholds.

@@ -522,6 +522,47 @@ export interface ConeStruckEvent extends EventBase {
   readonly width: Fixed;
 }
 
+/**
+ * A structure's weapon began an attack that has a wind-up: a defense takes
+ * aim, a Gale Horn draws breath, a Repulsor Pylon's ring starts to drop. The
+ * attack lands on `strikeTick`: a shot leaves, or a cone or a pulse strikes.
+ * Nothing follows if the structure falls before then, or if a weapon that
+ * aims has lost its target by then. A weapon with no wind-up gives no such
+ * event: its shot or its strike is the first that is heard of it.
+ */
+export interface StructureWindupEvent extends EventBase {
+  readonly type: 'structureWindup';
+  readonly structure: EntityId;
+  readonly structureType: StructureTypeId;
+  readonly island: IslandId;
+  /**
+   * The raider that set it off: the one it aims at, or for a weapon that does
+   * not aim, the nearest one in its reach.
+   */
+  readonly target: EntityId;
+  /** The tick on which the attack lands. */
+  readonly strikeTick: number;
+}
+
+/**
+ * A shockwave went out all round a structure and struck everything it
+ * reached: a weapon whose `delivery` is a pulse. It is over on this tick. What
+ * it did follows as `unitDamaged` and `unitKnockedBack`. It comes even when
+ * nobody was left in its reach.
+ */
+export interface PulseStruckEvent extends EventBase {
+  readonly type: 'pulseStruck';
+  /** The name from the weapon's `delivery`, for its look and sound. */
+  readonly visual: string;
+  readonly island: IslandId;
+  /** The structure it came from. */
+  readonly source: EntityId;
+  /** The middle of the structure, on the ground. */
+  readonly at: Vec2;
+  /** How far it reaches from `at`, along the ground. */
+  readonly radius: Fixed;
+}
+
 // ---------------------------------------------------------------------------
 // Powers
 // ---------------------------------------------------------------------------
@@ -619,6 +660,8 @@ export type SimEvent =
   | ProjectileFiredEvent
   | ProjectileLandedEvent
   | ConeStruckEvent
+  | StructureWindupEvent
+  | PulseStruckEvent
   | InvocationCastEvent
   | ParagonPowerUsedEvent
   | WardenPowerUsedEvent
@@ -671,6 +714,8 @@ export const EVENT_TYPES = [
   'projectileFired',
   'projectileLanded',
   'coneStruck',
+  'structureWindup',
+  'pulseStruck',
   'invocationCast',
   'paragonPowerUsed',
   'wardenPowerUsed',

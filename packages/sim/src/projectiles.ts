@@ -220,7 +220,8 @@ export function breathe(ctx: Ctx, breath: Breath, direction: Angle): void {
 /** Carries out an attack that is not a blow at arm's length. */
 export function fire(ctx: Ctx, shot: Shot): void {
   const { attack, aim } = shot;
-  if (attack.delivery.kind === 'melee') return;
+  // A pulse has no target to be fired at. A structure lets it go by itself.
+  if (attack.delivery.kind === 'melee' || attack.delivery.kind === 'pulse') return;
   if (attack.delivery.kind === 'cone') {
     fan(ctx, shot);
     return;

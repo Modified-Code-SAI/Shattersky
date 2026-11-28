@@ -367,7 +367,7 @@ simulation refuses to start on data that fails it.
 
 **What is in it today**: Kindling, Glintshot, Cragback, Tuskram, the Thunder
 Manta, Vaulter, the Mendwing, Phasewalker, the Skywhale, the Siege Tortoise, the Starheart, walls, a
-gate, the Bolt Turret, the Watchspire, the Gale Horn, the Shard Scatterer, the Quarry, the Aether Well, the Stone Vault,
+gate, the Bolt Turret, the Watchspire, the Gale Horn, the Shard Scatterer, the Repulsor Pylon, the Quarry, the Aether Well, the Stone Vault,
 the Aether Cistern, the Shard Reliquary, the War Hall, the Muster Field, the Sky
 Dock, the Paragon Sanctum, the Wisp Lodge, the Invocation Forge, the Garrison
 Hall, the Research Spire, the Snapmine, the Launch Plate, Orrin Vale, two
@@ -376,7 +376,7 @@ from the design. The hit points and damage of units and structures are set by th
 balance runs: see [balance.md](balance.md). Every other number is still a
 placeholder for the balance thread, and so is every number of the Forge, the
 Garrison Hall, the Research Spire, the Muster Field, the Sky Dock, the Paragon
-Sanctum, the Wisp Lodge, the two traps, the Gale Horn, the Shard Scatterer, the Tuskram, the Thunder Manta, the
+Sanctum, the Wisp Lodge, the two traps, the Gale Horn, the Shard Scatterer, the Repulsor Pylon, the Tuskram, the Thunder Manta, the
 Vaulter, the Mendwing, the Phasewalker, the Skywhale and the Siege Tortoise.
 
 **A unit's special rule is a trait.** `knockbackResist` and `immuneToLaunch` are
@@ -433,6 +433,17 @@ only: the data check refuses it on a unit or a Paragon, set to anything at all.
 The Shard Scatterer's cone turns and the Gale Horn's is fixed. A weapon's
 `damage` may be 0: the Gale Horn does no harm, and its `knockback` does the work.
 
+**A structure's `weapon` can be a pulse**: the delivery `pulse`, with a `visual`.
+It is a shockwave that goes out all round the structure. Nothing is aimed and
+nothing flies. The weapon goes off when a raider it can hit is in its reach, and
+at the end of the wind-up everyone in reach is struck at once, each thrown
+straight away from the structure's middle. Its reach is a circle round that
+middle: the attack's `rangeMilli`, counted from the structure's side (for one
+that is not square, from the nearer pair of its sides). It harms the layers the
+attack `hits`, like a blast. A pulse is for a structure's weapon only: the data
+check refuses it on a unit or a Paragon, and refuses a `splashRadiusMilli` or a
+`minRangeMilli` beside it. The Repulsor Pylon has one.
+
 **A gate** is the structure type `gate`: a wall piece with `passableByOwner: true`.
 Its owner's units and a partner's walk through it, and to raiders it is a wall.
 
@@ -445,7 +456,8 @@ Watchspire 6.9, Shard Reliquary 4.2, Quarry 3.5 (the tip of its derrick), Aether
 Well 3.5, War Hall 3.5, Aether Cistern 3.45, Stone Vault 3.35, Bolt Turret 2.9,
 gate 2.05, and wall 1.55 (the top of its battlements; its posts reach 2.0). The
 Sky Dock is 3.58, the Paragon Sanctum 3.22, the Muster Field 2.38 and the Wisp
-Lodge 2.25. The Gale Horn is 2.51 and the Shard Scatterer 2.40.
+Lodge 2.25. The Gale Horn is 2.51, the Shard Scatterer 2.40 and the Repulsor
+Pylon 3.46.
 
 **`rules.raid.engageMilli`** is how near an enemy unit must come before a unit
 that guards the island goes for it, and how far a raider follows a unit that
@@ -543,7 +555,7 @@ looking anything up, because the thing it is about may already be gone.
 | Raids            | `raidStarted`, `raidAssaultStarted`, `sigilEarned`, `lootTaken`, `raidEnded`, `shieldRaised`                  | Yes             |
 | Squads and units | `squadLaunched`, `squadLanded`, `unitAttacked`, `unitDied`, `projectileFired`, `projectileLanded`             | Yes             |
 |                  | `unitDamaged`, `unitKnockedBack`, `unitCrossedWall`, `garrisonSallied`, `squadReleased`, `unitMended`         | Yes             |
-|                  | `coneStruck`                                                                                                  | Yes             |
+|                  | `coneStruck`, `pulseStruck`, `structureWindup`                                                                | Yes             |
 | Powers           | `invocationCast`, `paragonPowerUsed`, `wardenPowerUsed`, `paragonRevived`                                     | Yes             |
 
 The moments that most need a good effect and sound are `squadLanded` (the comet
@@ -626,6 +638,28 @@ wind-up, even when the raider that set it off is gone and nobody is left in
 its wind: the horn has blown. Its `direction` is always the way it faces: 0
 for east, and a quarter turn more for south, west and north. Whom it shoved
 follows as `unitKnockedBack` on the same tick.
+
+A weapon that is a pulse gives `pulseStruck` on the tick its shockwave goes
+out and does its harm. The event has the `visual` from the data, the `island`,
+the `source` (the structure), the spot `at` on the ground the wave spreads
+from, which is the structure's middle, and the `radius` it reaches from there.
+The wave is over on that tick: nothing is in `projectiles`, and there is no
+`projectileFired` or `projectileLanded` for it. Whom it struck follows as
+`unitDamaged` and `unitKnockedBack` on the same tick. A Repulsor Pylon that
+still stands gives one at the end of its wind-up, even when the raider that
+set it off is gone and nobody is left in reach: its ring has dropped.
+
+A structure's weapon gives `structureWindup` when it begins an attack that has
+a wind-up: a defense takes aim, a Gale Horn draws breath, a Repulsor Pylon's
+ring starts to drop. It is to a structure what `unitAttacked` is to a unit. It
+has the `structure` and its `structureType`, the `island`, the `target` (the
+raider it aims at, or for a weapon that does not aim, the nearest raider in
+its reach) and `strikeTick`, the tick on which the attack lands: the shot
+leaves (`projectileFired`), or the cone or the pulse strikes. Nothing follows
+when the structure falls before then, or when a weapon that aims has lost its
+target by then. A weapon whose `windupMs` is 0 gives no `structureWindup`.
+Every defense in the game today has a wind-up, so every attack of a defense
+begins with one.
 
 A `unitDied` event gives the cause: `slain`, `fell` (off the rim), `crushed` (under a
 falling tower) or `retreated` (alive when the raid ended: a raider flying home, or
@@ -747,6 +781,19 @@ research and the garrison.
   or a Siege Tortoise does not move. A horn is turned by moving it (`moveStructure` with a new
   `facing`). Neither harms a building, a trap or its own side, and neither
   works in ruins or while it is being built.
+- **A defense whose weapon is a pulse.** The Repulsor Pylon waits until a
+  raider on the ground is within 2.5 tiles of its side. 0.4 seconds later a
+  shockwave goes out all round it, and again every 5 seconds while a raider is
+  there. The wave is a circle of 3.5 tiles round the pylon's middle. Every
+  raider on the ground whose body reaches into it when it goes is struck at
+  once, whoever set it off: each takes a little harm (12) and is
+  thrown straight away from the pylon's middle, as hard as it is light. A
+  Kindling, a Glintshot, a Vaulter or a Tuskram is thrown, and goes off the
+  island if the rim is near. A Cragback or a Siege Tortoise takes the harm and
+  stands, and so does a Colossus. A flyer is not reached, and a flyer alone
+  does not set the pylon off. It harms no building, no trap and nothing of its
+  own side, and does not work in ruins or while it is being built. Its `target`
+  in the state is the nearest raider in its reach, or `null`.
 - **Units that mend.** A Mendwing has no weapon. It flies to the nearest wounded
   ally on the ground, and of two as near to the one with the lower id. Within
   3 tiles of it, it mends: 0.6 seconds later the ally it tends and every wounded
@@ -1136,6 +1183,20 @@ These were left for the thread that owns them to settle. Each is marked in the c
   counted from the scatterer's side, and the cone is that long from the side
   and a tenth of a tile more. The shot visual is `shardBurst`. Every number of
   it is a placeholder for the balance thread.
+- **The Repulsor Pylon's shockwave.** The design says "a shockwave every few
+  seconds that throws troops outward", against the ground, weak against the
+  Colossus and flyers. Read as: the pylon is quiet while no raider on the
+  ground is in reach, sends a wave out the moment one is, and then every 5
+  seconds while one stays. The wave is a circle round the pylon's middle, the
+  same for everyone in it: it does not weaken with distance. It does a little
+  harm, so that a unit too heavy to throw still has a reason to mind it, and
+  its push is what it is for. Nothing in the data names the Colossus: its mass
+  and its `knockbackResist` keep it standing, as against every push. Its
+  wind-up of 0.4 seconds is the time the model's ring takes to drop: the
+  renderer starts the drop on `structureWindup` and the ring lands with the
+  wave. It is also the warning a raider gets. The wave strikes whoever is in
+  reach when the ring lands, not the raider that set it off. The visual is
+  `repulsorWave`. Every number of it is a placeholder for the balance thread.
 - **Whom a Mendwing tends.** The design says "flying healer" and that it seeks
   wounded allies. Read as: the nearest wounded ally, not the weakest, so that it
   does not cross the island for one unit while the squad under it bleeds. It

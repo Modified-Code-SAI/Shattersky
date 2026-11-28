@@ -74,6 +74,57 @@ const RING_LINE_SHARE = 0.03;
 /** The least width of a ring's line, in tiles. A small ring must still be seen from far up. */
 const RING_LINE = 0.12;
 
+/** The width of the line around a defense's reach, and of the fainter one of its blind spot, in tiles. */
+const REACH_LINE = 0.12;
+const BLIND_LINE = 0.07;
+/** How many straight pieces draw each round corner of a reach. */
+const CORNER_STEPS = 18;
+
+const reachShapes = new Map<string, BufferGeometry>();
+
+/**
+ * A line around a rectangle of `w` by `h` tiles, `distance` tiles out from its
+ * edge, with round corners: all that is exactly that far from the rectangle.
+ * The rectangle's middle is the shape's own, and the line is `line` wide,
+ * inward from that distance.
+ */
+function lineAround(w: number, h: number, distance: number, line: number): BufferGeometry {
+  const key = `${w}:${h}:${distance}:${line}`;
+  const known = reachShapes.get(key);
+  if (known !== undefined) return known;
+  const inner = Math.max(0, distance - line);
+  const positions: number[] = [];
+  // A quarter turn about each corner of the rectangle in turn, all the way round.
+  const corners: readonly (readonly [number, number])[] = [
+    [w / 2, h / 2],
+    [-w / 2, h / 2],
+    [-w / 2, -h / 2],
+    [w / 2, -h / 2],
+  ];
+  corners.forEach(([cx, cy], quarter) => {
+    for (let step = 0; step <= CORNER_STEPS; step++) {
+      const angle = ((quarter + step / CORNER_STEPS) * Math.PI) / 2;
+      const ax = Math.cos(angle);
+      const ay = Math.sin(angle);
+      positions.push(cx + ax * distance, cy + ay * distance, 0);
+      positions.push(cx + ax * inner, cy + ay * inner, 0);
+    }
+  });
+  // Two triangles between each pair of points and the next, and round to the first.
+  const pairs = positions.length / 6;
+  const index: number[] = [];
+  for (let i = 0; i < pairs; i++) {
+    const a = i * 2;
+    const b = ((i + 1) % pairs) * 2;
+    index.push(a, a + 1, b, b, a + 1, b + 1);
+  }
+  const shape = new BufferGeometry();
+  shape.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  shape.setIndex(index);
+  reachShapes.set(key, shape);
+  return shape;
+}
+
 const ringShapes = new Map<number, RingGeometry>();
 
 /**
@@ -179,6 +230,7 @@ export class OverlayShapes implements OverlayView {
   readonly #frames: Pool<Group>;
   readonly #fronts: Pool<Group>;
   readonly #frontParts = new Map<Group, FrontArrow>();
+  readonly #reaches: Pool<Mesh<BufferGeometry, MeshBasicMaterial>>;
   readonly #cones: Pool<Group>;
   readonly #coneParts = new Map<Group, Wedge>();
   readonly #ghostParts = new Map<Group, Ghost>();
@@ -232,6 +284,8 @@ export class OverlayShapes implements OverlayView {
       this.#frontParts.set(group, { group, shaft, head });
       return group;
     });
+
+    this.#reaches = new Pool(this.#root, () => flat(new Mesh(WEDGE, glow(0.85))));
 
     this.#cones = new Pool(this.#root, () => {
       const group = flat(new Group());
@@ -346,6 +400,24 @@ export class OverlayShapes implements OverlayView {
       parts.edges.material.color.copy(colour);
     }
     this.#cones.end();
+
+    this.#reaches.begin();
+    for (const mark of state.reaches) {
+      const colour = FRONTS[mark.tone];
+      const far = this.#reaches.next();
+      far.geometry = lineAround(mark.w, mark.h, mark.range, REACH_LINE);
+      far.position.set(mark.x, 0.06, mark.z);
+      far.material.color.copy(colour);
+      far.material.opacity = 0.85;
+      if (mark.blind <= 0) continue;
+      // Where the blind spot ends: the same line, thinner and fainter.
+      const near = this.#reaches.next();
+      near.geometry = lineAround(mark.w, mark.h, mark.blind, BLIND_LINE);
+      near.position.set(mark.x, 0.06, mark.z);
+      near.material.color.copy(colour);
+      near.material.opacity = 0.5;
+    }
+    this.#reaches.end();
 
     const arrow = state.arrow;
     const length =

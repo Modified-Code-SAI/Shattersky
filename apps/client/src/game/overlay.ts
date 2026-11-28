@@ -81,7 +81,26 @@ export interface ConeMark {
   readonly tone: 'good' | 'bad' | 'selected';
 }
 
-/** A circle on the ground: the reach of a power or of a defense. */
+/**
+ * The reach of a defense whose weapon turns to its target: a line around the
+ * structure, as far from its edge as the weapon reaches. A weapon with a
+ * blind spot has a second, fainter line where the blind spot ends.
+ */
+export interface ReachMark {
+  /** The middle of the structure, and its size as it stands, in tiles. */
+  readonly x: number;
+  readonly z: number;
+  readonly w: number;
+  readonly h: number;
+  /** How far from the structure's edge the weapon reaches. */
+  readonly range: number;
+  /** Nothing closer to its edge than this is hit. Zero for no blind spot. */
+  readonly blind: number;
+  /** A piece in hand that fits, one that does not, or a structure that stands. */
+  readonly tone: 'good' | 'bad' | 'selected';
+}
+
+/** A circle on the ground: the reach of a power. */
 export interface RingMark {
   readonly x: number;
   readonly z: number;
@@ -96,6 +115,7 @@ export interface OverlayState {
   readonly ghosts: readonly GhostMark[];
   readonly fronts: readonly FrontMark[];
   readonly cones: readonly ConeMark[];
+  readonly reaches: readonly ReachMark[];
   readonly rings: readonly RingMark[];
   /** True while building, when the tile grid should stand out. */
   readonly showGrid: boolean;
@@ -108,6 +128,7 @@ export const NO_OVERLAY: OverlayState = {
   ghosts: [],
   fronts: [],
   cones: [],
+  reaches: [],
   rings: [],
   showGrid: false,
 };

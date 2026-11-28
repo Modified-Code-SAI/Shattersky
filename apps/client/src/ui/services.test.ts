@@ -330,13 +330,19 @@ describe('the Invocation Forge', () => {
 
 // ---------------------------------------------------------------------------
 
+/** The game's own data with every unit cut to its first level, so nothing can be researched. */
+const FLAT: GameData = {
+  ...GAME_DATA,
+  units: GAME_DATA.units.map((unit) => ({ ...unit, levels: unit.levels.slice(0, 1) })),
+};
+
 /**
- * The game's own data, with levels the game does not ship yet: a second level
- * for the Kindling and for Starstrike, and three levels for the Glintshot.
+ * That data with a few levels of the tests' own: a second level for the
+ * Kindling and for Starstrike, and three levels for the Glintshot.
  */
 const LEVELLED: GameData = {
-  ...GAME_DATA,
-  units: GAME_DATA.units.map((unit) => {
+  ...FLAT,
+  units: FLAT.units.map((unit) => {
     const first = unit.levels[0];
     if (first === undefined) return unit;
     const higher = { ...first, researchCost: { aether: 150 }, researchMs: 20_000 };
@@ -363,7 +369,7 @@ function unitsUnlockedAt(tier: number): string[] {
 
 describe('the Research Spire', () => {
   it('lists what the tier has unlocked, and says so when the game has no higher level', () => {
-    const match = play(rich(2));
+    const match = play(rich(2), FLAT);
     match.place('researchSpire', 16, 26);
     expect(match.selection('researchSpire').research).toBeNull();
     match.skip(seconds(15) + 1);

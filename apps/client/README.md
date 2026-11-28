@@ -28,6 +28,7 @@ and turns the player's hands into commands.
 | `src/ui/powers.ts`        | A Paragon's powers as cards, for the raid deck and the defense          |
 | `src/ui/portraits.ts`     | The pictures of the troops on their cards. The files are beside it      |
 | `src/ui/signs.ts`         | The sign of what a troop does, worked out from its rules                |
+| `src/ui/weapons.ts`       | What a defense's weapon does, in one line of words                      |
 | `src/portraits/`          | The portrait studio: a workshop page that draws those pictures          |
 | `src/ui/match-over.ts`    | The end of a match: the scoreboard and the awards                       |
 | `src/ui/replay.ts`        | The best raid of a match, and what its replay shows                     |
@@ -260,10 +261,11 @@ defend. `src/ui/services.ts` works the panels out and `src/ui/Services.tsx` draw
 The same rule holds as for the economy: a card is lit when `session.check` says the
 command would be taken, and otherwise says why.
 
-- The Research Spire's cards are built from whatever levels the game data has. While
-  it has only level 1 of everything, every card says "Highest level" and the panel
-  says that more are on their way. Nothing in the client needs changing when levels
-  are added: `services.test.ts` proves it with game data that has some.
+- The Research Spire's cards are built from whatever levels the game data has. Every
+  troop has five, one for each tier. An Invocation has only level 1 for now, so its
+  card says "Highest level". When nothing on the panel can go higher, the panel says
+  that more levels are on their way. Nothing in the client needs changing when levels
+  are added: `services.test.ts` proves it with game data of its own.
 - Only the player's own Garrison Hall is ever read. A scout cannot see inside a rival's
   hall, so nothing in `src/ui/` or `src/game/` may read another seat's `garrison`, and
   a test in `services.test.ts` checks that the raid screen does not.
@@ -281,6 +283,16 @@ command would be taken, and otherwise says why.
   `fixedReachOf` in `src/game/ground.ts` works the wedge out as the simulation does:
   from the middle of the structure, with the weapon's range counted from the side it
   faces. A weapon that turns to its target has no wedge.
+- A weapon that turns to its target shows how far it reaches as a line around its
+  structure, in hand and when selected (`ReachMark` in `src/game/overlay.ts`). The
+  simulation counts a range from the structure's edge, so the line is the footprint
+  grown by the range, with round corners, and `reachOf` in `src/game/ground.ts` works
+  it out. A weapon with a blind spot, such as the Cometcaster's, has a second, fainter
+  line where the blind spot ends.
+- What a defense's weapon does is said in one line, such as "Reach 6 tiles · ground
+  only · 18 damage every 0.6s": on its card when the pointer rests there, and in the
+  panel when it is selected. `weaponLine` in `src/ui/weapons.ts` writes the line from
+  the game data, so a new defense or a change to the numbers needs nothing here.
 
 The stronghold panel has the right edge of the screen to itself and the build drawer
 keeps clear of it (`--plan-width` in `src/style.css`), so a long panel and the drawer

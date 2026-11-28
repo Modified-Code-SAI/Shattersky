@@ -183,10 +183,49 @@ describe('placing a piece', () => {
     // Where it cannot stand, the wedge is as red as the piece.
     tool.hover(at(21.5, 21.5));
     expect(tool.overlay().cones.map((cone) => cone.tone)).toEqual(['bad']);
+    // It has its wedge, so no line is drawn around it.
+    expect(tool.overlay().reaches).toEqual([]);
     // A weapon that turns by itself has no wedge.
     tool.pick('boltTurret');
     tool.hover(at(12, 12));
     expect(tool.overlay().cones).toEqual([]);
+  });
+
+  it('shows how far a defense reaches, in hand and where it stands', () => {
+    const { tool, session, clickAt } = workshop(EMPTY_LAYOUT, 2);
+    const range = (type: string): number => (data.structure(type)?.weapon?.rangeMilli ?? 0) / 1000;
+    tool.pick('boltTurret');
+    tool.hover(at(12, 12));
+    // Two tiles a side, from (11, 11): a line around it, its range from its edge.
+    expect(tool.overlay().reaches).toEqual([
+      { x: 12, z: 12, w: 2, h: 2, range: range('boltTurret'), blind: 0, tone: 'good' },
+    ]);
+    // Where it cannot stand, the line is as red as the piece.
+    tool.hover(at(21.5, 21.5));
+    expect(tool.overlay().reaches.map((reach) => reach.tone)).toEqual(['bad']);
+
+    // Standing and picked out, it shows the same. Let go of, it shows nothing.
+    clickAt({ x: 12, z: 12 });
+    tool.secondary(at(30, 30));
+    expect(session.sim.world.structures.some((entry) => entry.type === 'boltTurret')).toBe(true);
+    expect(tool.overlay().reaches).toEqual([]);
+    clickAt({ x: 12, z: 12 });
+    expect(tool.overlay().reaches).toEqual([
+      { x: 12, z: 12, w: 2, h: 2, range: range('boltTurret'), blind: 0, tone: 'selected' },
+    ]);
+
+    // A Cometcaster cannot hit close by: its blind spot gets a line of its own.
+    tool.pick('cometcaster');
+    tool.hover(at(28.5, 12.5));
+    const caster = tool.overlay().reaches;
+    expect(caster).toHaveLength(1);
+    expect(caster[0]).toMatchObject({ w: 3, h: 3, range: range('cometcaster') });
+    expect(caster[0]?.blind).toBeGreaterThan(0);
+
+    // A wall and a store have no weapon, and so no line.
+    tool.pick('wall');
+    tool.hover(at(12.5, 16.5));
+    expect(tool.overlay().reaches).toEqual([]);
   });
 
   it('places a Launch Plate the way it was turned', () => {

@@ -55,7 +55,8 @@ version that already has a release.
 
 What the workflow checks before it packs anything: the type check, lint, format and
 unit tests; a 500-raid determinism soak; the release checks (licence log, personal
-details, size); the browser tests; and the draw-call and triangle budgets.
+details and secrets in the files and in the built game, size); the browser tests; and
+the draw-call and triangle budgets.
 
 ## What must be true for 1.0
 
@@ -85,8 +86,8 @@ lines close.
 
 The character bodies are made with Tencent's Hunyuan3D-2. Its terms, and the
 owner's decision to put the characters in the play link, are under "Licences with
-conditions" in [the licence log](licences.md). Two things follow before a public
-1.0:
+conditions" in [the licence log](licences.md). Two things follow. The first is
+still open before a public 1.0, and the second is done:
 
 1. **The licence leaves out the European Union, the United Kingdom and South
    Korea**, and does not allow what the tool made to be shown there. GitHub Pages
@@ -95,9 +96,12 @@ conditions" in [the licence log](licences.md). Two things follow before a public
    decide it again with that in view. The ways through are: remake the characters
    by a route with no such limit; put the public game behind a host that can block
    those countries; or accept the risk knowingly.
-2. **The game must say the character models are machine generated**, where players
-   can see it, and must not suggest any link with Tencent. This belongs on the
-   credits screen. Until there is one, it goes in the README.
+2. **Done: the game says the character models are machine generated**, where
+   players can see it, and suggests no link with Tencent. The Credits window on the
+   main menu says both, and so does the README. A browser test in
+   `apps/client/e2e/menus.spec.ts` fails if either sentence goes. When a model made
+   with Hunyuan3D is added that is neither a troop nor a Paragon, widen the
+   sentence in the same pull request.
 
 ### Browsers on a Mac
 

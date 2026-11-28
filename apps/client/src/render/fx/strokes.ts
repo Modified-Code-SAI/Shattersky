@@ -274,10 +274,17 @@ export function fan(
   const random = particles.random;
   const ahead = { x: Math.cos(angle), z: Math.sin(angle) };
   const aside = { x: -ahead.z, z: ahead.x };
-  const drag = 3;
-  const send = (far: number, side: number, height: number): [number, number, number] => {
+  // Slowed hard, so it bursts from the mouth and is most of the way in a tenth of a second.
+  const drag = 6;
+  // The speed that brings something from the mouth to a place in the fan by the end of its life.
+  const send = (
+    far: number,
+    side: number,
+    height: number,
+    life: number,
+  ): [number, number, number] => {
     const place = fanPlace(far, side, length, width);
-    const k = speedToCover(1, look.life, drag);
+    const k = speedToCover(1, life, drag);
     return [
       (ahead.x * place.along + aside.x * place.across) * k,
       (height - y) * k,
@@ -287,7 +294,8 @@ export function fan(
   for (let i = 0; i < look.puffs; i++) {
     // The square root spreads them evenly over the fan's ground, not bunched at its point.
     const far = Math.sqrt((i + 0.3 + random() * 0.7) / look.puffs);
-    const [vx, vy, vz] = send(far, random() * 2 - 1, 0.3);
+    const life = look.life * (1.1 + random() * 0.5);
+    const [vx, vy, vz] = send(far, random() * 2 - 1, 0.3, life);
     particles.dust({
       x,
       y,
@@ -295,9 +303,9 @@ export function fan(
       vx,
       vy,
       vz,
-      size: look.spread * 0.3,
+      size: look.spread * 0.18,
       grow: look.spread * (0.8 + random() * 0.4),
-      life: look.life * (1.1 + random() * 0.5),
+      life,
       colour: look.colour,
       alpha: look.alpha,
       drag,
@@ -324,7 +332,8 @@ export function fan(
   if (busy) return;
   for (let i = 0; i < look.flecks; i++) {
     const far = Math.sqrt(0.2 + 0.8 * random());
-    const [vx, vy, vz] = send(far, random() * 2 - 1, 0.15 + random() * 0.5);
+    const life = look.life * (0.7 + random() * 0.5);
+    const [vx, vy, vz] = send(far, random() * 2 - 1, 0.15 + random() * 0.5, life);
     particles.light({
       x,
       y,
@@ -333,7 +342,7 @@ export function fan(
       vy,
       vz,
       size: 0.09 + random() * 0.08,
-      life: look.life * (0.7 + random() * 0.5),
+      life,
       colour: look.fleckColour,
       bright: 2.6,
       drag,

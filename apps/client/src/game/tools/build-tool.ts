@@ -26,6 +26,7 @@ import {
   footprintOf,
   fixedReachOf,
   frontOf,
+  reachOf,
   sameTile,
   structureAt,
   tileAt,
@@ -39,6 +40,7 @@ import {
   type GhostMark,
   type HighlightMark,
   type OverlayState,
+  type ReachMark,
   type RingMark,
 } from '../overlay.ts';
 import type { GroundPoint } from '../stage.ts';
@@ -631,6 +633,7 @@ export class BuildTool implements Tool {
     const highlights: HighlightMark[] = [];
     const fronts: FrontMark[] = [];
     const cones: ConeMark[] = [];
+    const reaches: ReachMark[] = [];
     const { session, data } = this.#host;
     const power = this.#powerDef();
     if (power !== undefined) return this.#aimOverlay(power);
@@ -641,13 +644,16 @@ export class BuildTool implements Tool {
     }
     /**
      * An arrow at the front of a piece whose front matters, wherever the piece
-     * is shown. A weapon that never turns also shows all the ground it reaches.
+     * is shown, and the ground a defense's weapon reaches: a line around a
+     * weapon that turns to its target, a wedge for one that never turns.
      */
     const front = (def: StructureDef, tile: TilePos, facing: Facing, tone: FrontMark['tone']) => {
       if (frontMeaningOf(def) !== null)
         fronts.push({ ...frontOf(def, tile, facing), facing, tone });
-      const reach = fixedReachOf(def, tile, facing);
-      if (reach !== null) cones.push({ ...reach, facing, tone });
+      const wedge = fixedReachOf(def, tile, facing);
+      if (wedge !== null) cones.push({ ...wedge, facing, tone });
+      const reach = reachOf(def, tile, facing);
+      if (reach !== null) reaches.push({ ...reach, tone });
     };
 
     if (this.#paint !== null && this.#piece !== null) {
@@ -689,7 +695,15 @@ export class BuildTool implements Tool {
     }
 
     // The grid is for building, and nothing is built while a raid is on.
-    return { ...NO_OVERLAY, ghosts, highlights, fronts, cones, showGrid: !this.defending };
+    return {
+      ...NO_OVERLAY,
+      ghosts,
+      highlights,
+      fronts,
+      cones,
+      reaches,
+      showGrid: !this.defending,
+    };
   }
 
   // -------------------------------------------------------------------------

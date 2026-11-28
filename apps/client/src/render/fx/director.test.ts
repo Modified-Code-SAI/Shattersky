@@ -3,6 +3,7 @@ import { fixedFromFloat, type SimEvent } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
 import type { Debris } from './debris.ts';
 import { EffectDirector, type EffectLookup } from './director.ts';
+import { FAN_LOOKS } from './fans.ts';
 import type { Particles, Spawn } from './particles.ts';
 import { mendReaches, powerFacts } from './powers.ts';
 
@@ -343,6 +344,81 @@ describe('a Mendwing’s mend', () => {
   it('shows nothing for a mend on another island', () => {
     const { effects, lights, dust } = director(undefined, undefined, stands);
     effects.onEvent(mended([7, 8], 2));
+    expect(lights).toEqual([]);
+    expect(dust).toEqual([]);
+  });
+});
+
+describe('an attack that is a cone', () => {
+  /** A Skywhale 4.5 tiles up at (10, 20) breathes east: 3.3 tiles long, 3 wide at its far end. */
+  const breath = (visual: string, island = 1): SimEvent => ({
+    tick: 700,
+    type: 'coneStruck',
+    visual,
+    island,
+    source: 40,
+    from: { x: fixedFromFloat(10), y: fixedFromFloat(20), z: fixedFromFloat(4.5) },
+    direction: 0,
+    length: fixedFromFloat(3.3),
+    width: fixedFromFloat(3),
+  });
+  /** Where something that sets off with this speed and is slowed by its drag is when it fades. */
+  const rests = (spawn: Spawn): { x: number; y: number; z: number } => {
+    const drag = spawn.drag ?? 0;
+    const far = (1 - Math.exp(-drag * spawn.life)) / drag;
+    return {
+      x: spawn.x + (spawn.vx ?? 0) * far,
+      y: spawn.y + (spawn.vy ?? 0) * far,
+      z: spawn.z + (spawn.vz ?? 0) * far,
+    };
+  };
+
+  it('rolls its breath from the mouth down over the ground it struck, and nowhere else', () => {
+    const { effects, dust } = director();
+    effects.onEvent(breath('whaleBreath'));
+    expect(dust).toHaveLength(FAN_LOOKS.whaleBreath?.puffs ?? 0);
+    for (const puff of dust) {
+      // Every puff leaves the mouth, up in the air.
+      expect([puff.x, puff.y, puff.z]).toEqual([10, 4.5, 20]);
+      const end = rests(puff);
+      // And fades low over the ground, inside the triangle: east of the
+      // point under the whale, no further than the breath reaches, and no
+      // further to a side than the fan is wide there.
+      expect(end.y).toBeCloseTo(0.3, 5);
+      const along = end.x - 10;
+      expect(along).toBeGreaterThan(0);
+      expect(along).toBeLessThanOrEqual(3.3 + 1e-6);
+      expect(Math.abs(end.z - 20)).toBeLessThanOrEqual((along / 3.3) * 1.5 + 1e-6);
+    }
+  });
+
+  it('lights the struck ground and carries bright flecks, unless the screen is full', () => {
+    const { effects, lights } = director();
+    effects.onEvent(breath('whaleBreath'));
+    const wash = lights.filter((light) => light.flat === true);
+    expect(wash.length).toBeGreaterThan(0);
+    expect(wash.every((light) => light.x > 10 && light.x < 13.3 && light.z === 20)).toBe(true);
+    expect(lights.filter((light) => light.flat !== true)).toHaveLength(
+      FAN_LOOKS.whaleBreath?.flecks ?? 0,
+    );
+  });
+
+  it('blows the Gale Horn’s wind as dust alone, since it harms nobody', () => {
+    const { effects, lights, dust } = director();
+    effects.onEvent(breath('galeWind'));
+    expect(dust.length).toBeGreaterThan(0);
+    expect(lights).toEqual([]);
+  });
+
+  it('still shows a cone whose name it does not know', () => {
+    const { effects, dust } = director();
+    effects.onEvent(breath('somethingNew'));
+    expect(dust.length).toBeGreaterThan(0);
+  });
+
+  it('shows nothing for a cone on another island', () => {
+    const { effects, lights, dust } = director();
+    effects.onEvent(breath('whaleBreath', 2));
     expect(lights).toEqual([]);
     expect(dust).toEqual([]);
   });

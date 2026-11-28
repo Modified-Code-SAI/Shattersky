@@ -87,6 +87,8 @@ function PieceCard({ card, actions }: { card: DrawerCardModel; actions: UiAction
   ]
     .filter((part) => part !== '')
     .join(' ');
+  // What a defense's weapon does, for the player who rests the pointer on its card.
+  const weapon = card.weapon === null ? '' : ` ${card.weapon}.`;
   return (
     <button
       type="button"
@@ -94,7 +96,7 @@ function PieceCard({ card, actions }: { card: DrawerCardModel; actions: UiAction
       disabled={!card.available && !card.selected}
       onClick={() => actions.pickPiece(card.type)}
       data-testid={`piece-${card.type}`}
-      title={`${card.name}: ${note}. You have ${card.owned} of ${card.limit}.${cost === '' ? '' : ` ${cost}`}`}
+      title={`${card.name}: ${note}.${weapon} You have ${card.owned} of ${card.limit}.${cost === '' ? '' : ` ${cost}`}`}
     >
       {card.key === '' ? null : <span class="key">{card.key}</span>}
       <span class="name">{card.name}</span>
@@ -119,6 +121,11 @@ function Selection({ selection, actions }: { selection: SelectionModel; actions:
       <p class="dim">
         Level {selection.level} · {selection.hp} of {selection.maxHp} hit points
       </p>
+      {selection.weapon === null ? null : (
+        <p class="dim note" data-testid="selection-weapon">
+          {selection.weapon}
+        </p>
+      )}
       {work === null ? null : (
         <p class="work" data-testid="selection-work">
           <span>
