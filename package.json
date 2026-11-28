@@ -20,6 +20,7 @@
     "test:watch": "vitest",
     "test:e2e": "pnpm --filter @shattersky/client test:e2e",
     "raid": "pnpm --filter @shattersky/balance raid",
+    "balance": "pnpm --filter @shattersky/balance balance",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test"
   },
   "devDependencies": {
