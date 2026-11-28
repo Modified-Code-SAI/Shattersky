@@ -33,6 +33,12 @@ export interface RaidRecord {
   readonly powersUsed: Readonly<Record<string, number>>;
   readonly sigils: number;
   readonly destructionPermille: number;
+  /**
+   * The Skystone taken, in thousandths of the Skystone that was on offer. It
+   * stands for all the loot: Aether is shared out the same way, but a
+   * defender spends Aether on Warden powers while the raid is on.
+   */
+  readonly lootPermille: number;
   readonly seconds: number;
   readonly unitsLanded: number;
   /** Units that did not come home: slain, crushed or thrown off the rim. */
@@ -155,6 +161,9 @@ export function playJob(job: Job, data: GameData = GAME_DATA): RaidRecord {
     defenses[entry.type] = (defenses[entry.type] ?? 0) + 1;
   }
   const lost = report.unitsLost;
+  const onOffer = Math.floor(
+    (setup.players[1]!.resources.skystone * data.rules.loot.skystonePermille) / 1000,
+  );
   return {
     tier: job.tier,
     pattern: job.pattern,
@@ -171,6 +180,7 @@ export function playJob(job: Job, data: GameData = GAME_DATA): RaidRecord {
     powersUsed,
     sigils: report.sigils.length,
     destructionPermille: report.destructionPermille,
+    lootPermille: onOffer <= 0 ? 0 : Math.round((report.loot.skystone * 1000) / onOffer),
     seconds: report.seconds,
     unitsLanded: report.unitsLanded,
     unitsLost: lost.slain + lost.crushed + lost.fell,

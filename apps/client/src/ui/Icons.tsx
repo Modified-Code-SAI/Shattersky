@@ -160,6 +160,10 @@ const ROLE_SHAPES: Record<RoleSign, ComponentChildren> = {
       />
     </>
   ),
+  // A burst, for a shot that bursts.
+  blast: (
+    <path d="M8 1.1 9.1 5.2 12.9 3.1 10.8 6.9 14.9 8 10.8 9.1 12.9 12.9 9.1 10.8 8 14.9 6.9 10.8 3.1 12.9 5.2 9.1 1.1 8 5.2 6.9 3.1 3.1 6.9 5.2z" />
+  ),
   // A shield.
   bulwark: (
     <>
@@ -167,6 +171,8 @@ const ROLE_SHAPES: Record<RoleSign, ComponentChildren> = {
       <path d="M8 3.4v9.4M4.6 6.8h6.8" fill="none" stroke="var(--icon-cut)" stroke-width="1.2" />
     </>
   ),
+  // A mountain.
+  giant: <path d="M.8 14.2 5.9 3 8.5 7.8 10.3 5.2 15.2 14.2z" />,
   // A wall split from the top.
   breaker: (
     <>
@@ -194,6 +200,13 @@ const ROLE_SHAPES: Record<RoleSign, ComponentChildren> = {
       <path d="M.9 8h4M11 8h1.4" {...LINE} stroke-width="1.7" stroke-dasharray="1.6 2" />
       <path d="M7.2 8h1.6" fill="none" stroke="var(--icon-cut)" stroke-width="1.7" />
       <path d="M15.6 8 12 5.4v5.2z" />
+    </>
+  ),
+  // A sack tied at the neck.
+  looter: (
+    <>
+      <path d="M5.6 1.5 8 2.7l2.4-1.2-1 3.1H6.6z" />
+      <path d="M5.3 5.6C2.6 7.6 1.7 10.3 2.5 12.5c.6 1.6 2.1 2.2 5.5 2.2s4.9-.6 5.5-2.2c.8-2.2-.1-4.9-2.8-6.9z" />
     </>
   ),
   // Two heads in an open box.

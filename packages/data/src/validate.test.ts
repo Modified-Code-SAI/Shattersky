@@ -464,9 +464,11 @@ describe('units that fly', () => {
     // It drops its eggs on what stands on the ground, and cannot fight in the air.
     expect(manta?.attack).toMatchObject({ hits: 'ground' });
     expect(manta?.attack?.splashRadiusMilli).toBeGreaterThan(0);
-    // Slow: nothing else in an army but the Cragback is slower.
+    // Slow: nothing else in an army but the two heavies, the Cragback and the
+    // Colossus, is slower.
+    const heavies = ['cragback', 'colossus'];
     for (const unit of GAME_DATA.units) {
-      if (unit.slot !== 'army' || unit.id === 'thunderManta' || unit.id === 'cragback') continue;
+      if (unit.slot !== 'army' || unit.id === 'thunderManta' || heavies.includes(unit.id)) continue;
       expect(unit.speedMilliPerSec, unit.id).toBeGreaterThan(manta!.speedMilliPerSec);
     }
     // It flies higher than any wall piece is tall.

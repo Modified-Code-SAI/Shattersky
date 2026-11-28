@@ -11,7 +11,7 @@
  * Traps do not count toward the structure limit, and a raider cannot see them
  * until one is set off.
  */
-import type { GameData, StructureDef } from '@shattersky/data';
+import type { GameData, StructureDef, UnitDef } from '@shattersky/data';
 import type { Facing, StructureSetup } from '@shattersky/protocol';
 import { nextInt, type RngState } from '@shattersky/sim';
 import type { Plot } from './plot.ts';
@@ -43,26 +43,32 @@ function distance(dx: number, dy: number): number {
 const TRAPS_APART = 3;
 
 /**
- * How far a trap's push throws the lightest ground troops that it can throw,
- * in tiles. The same sums as the simulation's knockback: the speed is the push
- * over the mass, part of it goes upward, and gravity brings the unit down.
+ * How far a trap's push throws one kind of unit, in tiles: nothing when the
+ * unit flies, cannot be launched, or is too heavy to be moved. The same sums
+ * as the simulation's knockback: the speed is the push over the mass, part of
+ * it goes upward, and gravity brings the unit down.
  */
-export function throwDistance(data: GameData, push: number): number {
+export function throwOf(data: GameData, push: number, unit: UnitDef): number {
   const { gravityMilliPerSec2, knockUpPermille, knockbackMinMilliPerSec } = data.rules.physics;
-  let fastest = 0;
-  for (const unit of data.units) {
-    if (unit.layer !== 'ground') continue;
-    if (unit.traits.some((trait) => trait.kind === 'immuneToLaunch')) continue;
-    let resist = 0;
-    for (const trait of unit.traits) {
-      if (trait.kind === 'knockbackResist') resist = Math.max(resist, trait.permille);
-    }
-    const speed = Math.trunc((push * (1000 - resist)) / (unit.mass * 1000));
-    if (speed >= knockbackMinMilliPerSec) fastest = Math.max(fastest, speed);
+  if (unit.layer !== 'ground') return 0;
+  if (unit.traits.some((trait) => trait.kind === 'immuneToLaunch')) return 0;
+  let resist = 0;
+  for (const trait of unit.traits) {
+    if (trait.kind === 'knockbackResist') resist = Math.max(resist, trait.permille);
   }
+  const speed = Math.trunc((push * (1000 - resist)) / (unit.mass * 1000));
+  if (speed < knockbackMinMilliPerSec) return 0;
   // Up at a share of its speed, so it is in the air for twice that over gravity.
-  const airMs = (2 * fastest * knockUpPermille) / gravityMilliPerSec2;
-  return (fastest * airMs) / 1_000_000;
+  const airMs = (2 * speed * knockUpPermille) / gravityMilliPerSec2;
+  return (speed * airMs) / 1_000_000;
+}
+
+/** How far a trap's push throws each kind of troop it can move, in tiles, the farthest first. */
+export function throwDistances(data: GameData, push: number): number[] {
+  return data.units
+    .map((unit) => throwOf(data, push, unit))
+    .filter((reach) => reach > 0)
+    .sort((a, b) => b - a);
 }
 
 /** Every bare tile beside a building that raiders can walk to from the landing ring. */
@@ -190,24 +196,29 @@ export function layTraps(plot: Plot, rng: RngState): void {
     }
     // At the edge of the stronghold, on the way in to a building. From there
     // the throw can carry light troops over the rim.
-    const reach = throwDistance(plot.data, effect.push);
+    const reaches = throwDistances(plot.data, effect.push);
+    const farthest = reaches[0] ?? 0;
     lay(plot, def.id, spotsAtTheEdge(plot, def.id), rng, (spot) => {
+      const landsAt = (step: { readonly dx: number; readonly dy: number }, reach: number): number =>
+        distance(
+          spot.tx + 0.5 + step.dx * reach - middle,
+          spot.ty + 0.5 + step.dy * reach - middle,
+        );
       // It faces whichever way throws a raider farthest from the middle of the island.
       let facing: Facing = 0;
       let lands = 0;
       FACING_STEPS.forEach((step, i) => {
-        const at = distance(
-          spot.tx + 0.5 + step.dx * reach - middle,
-          spot.ty + 0.5 + step.dy * reach - middle,
-        );
+        const at = landsAt(step, farthest);
         if (at > lands) {
           lands = at;
           facing = i as Facing;
         }
       });
-      // A throw that clears the rim is worth far more than one that does not.
-      // Among those, the plate goes before the building raiders reach first.
-      return { score: lands > rim ? 100 + spot.out : lands, facing };
+      // Every kind of troop it throws over the rim is worth far more than a
+      // longer throw that stays on the island. Among equals, the plate goes
+      // before the building raiders reach first.
+      const over = reaches.filter((reach) => landsAt(FACING_STEPS[facing]!, reach) > rim).length;
+      return { score: over > 0 ? 100 * over + spot.out : lands, facing };
     });
   }
 }
