@@ -104,7 +104,9 @@ at the same tier.
 - **Armies.** With up to three unit types the spread is every mix in quarter steps:
   all of one unit, three quarters and a quarter, half and half, and so on. With
   more unit types it is every army of one type, every half-and-half pair, and one
-  even mix. Each army fills the tier's capacity as nearly as it can.
+  even mix. Each army fills the tier's capacity as nearly as it can. Squads come in
+  whole numbers, so some mixes cannot fill it. A mix that leaves more than a tenth
+  of the capacity empty is left out: nobody would bring it.
 - **Full strongholds.** Every army raids every pattern with everything the tier
   allows built. These raids give the unit and pattern win rates.
 - **Defense duels.** Two sets of one defense each that cost the same Skystone, say
@@ -169,23 +171,59 @@ simulation thread owns the format and adds new entries with placeholder numbers.
    path names an entry by its id or its position. `--set` can be given many times.
 2. Look at how raids go and at the win rates, at both tiers, with enough variations.
 3. Edit the data, raise `contentVersion`, and re-pin the checksum as
-   [CLAUDE.md](../CLAUDE.md) says under "Determinism".
-4. Attack cooldowns and wind-ups are tied to animation clips. Tell the art thread
+   [CLAUDE.md](../CLAUDE.md) says under "Determinism". The inline snapshots in
+   `packages/sim/src/determinism.test.ts` are pinned again with
+   `pnpm exec vitest run packages/sim/src/determinism.test.ts -u`.
+4. Run every test. The simulation's tests read hit points and damage from the data,
+   so a new number does not break them. The scripted matches in
+   `packages/sim/src/demo.ts` are different: each tells a story (the Proving ground
+   raid ends in Ruin, the skirmish's builder wins its raid and brings troops home),
+   and a big enough change can break the story. Then the script, or the number of
+   ticks it runs for, has to change with the numbers.
+5. Attack cooldowns and wind-ups are tied to animation clips. Tell the art thread
    before changing one by more than a quarter.
 
 ## Where the numbers stand
 
-The numbers in the data today are the placeholders the simulation was built with.
-They have not been tuned yet. A run on them (672 raids, tiers I and II, four
-variations) says:
+Content version 5 holds the first tuned set: hit points and damage for the three
+units, the two defenses and every building.
 
-- **Attackers win far too easily.** The veteran bot averages 2.1 Sigils at tier I
-  and 2.7 at tier II, and takes all three Sigils in three raids of four at tier II.
-- **The Cragback is too strong** (about 60%) and **the Kindling too weak** (about
-  35%). The Glintshot sits on the line.
-- **Bolt Turrets and Watchspires are even** for their Skystone.
-- **Packed strongholds hold best.** `keep` and `corner` win about 70% of their
-  comparisons and `outposts` under 40%. Nothing in the game punishes packing
-  buildings together yet: that is the job of splash damage and Invocations.
+|                   | Hit points   | Damage   |
+| ----------------- | ------------ | -------- |
+| Kindling          | 60 to 80     | 12 to 13 |
+| Glintshot         | 45 to 30     | 14 to 9  |
+| Cragback          | 900 to 750   | 60 to 42 |
+| Bolt Turret       | 500 to 700   | 18       |
+| Watchspire        | 420 to 800   | 40 to 54 |
+| Starheart, tier I | 2400 to 2700 |          |
+| Quarry            | 400 to 450   |          |
 
-Tuning those numbers is the balance thread's next pull request.
+The Stone Vault (600) and the War Hall (700) kept their hit points. The three
+buildings that are new in this version have 450 (Aether Well), 600 (Aether Cistern)
+and 500 (Shard Reliquary).
+
+A run on these numbers (`pnpm balance --seeds 12`: 1,944 raids, veteran bot, tiers
+I and II) says:
+
+- **An equal raid is a fair fight.** The veteran bot averages 1.44 Sigils at tier
+  I and 1.23 at tier II, and takes all three in about one raid in forty. Raids
+  last about 80 seconds of the 120. That is a little under the target of 1.5 on
+  purpose: the bots do not use a Paragon or Invocations yet, and those will add
+  to every attack.
+- **The units are even.** Cragback 48%, Glintshot 52%, Kindling 49%, each within
+  its margin of 50%. Their best armies are mixed ones: five squads of Glintshots
+  behind three Cragbacks does best at tier II, and seven Cragbacks alone does
+  worst.
+- **At tier I alone the Glintshot leads the Kindling**, 58% to 42%, give or take 8. There is no tank at tier I, so Kindlings have nobody to walk behind. A
+  Paragon is that tank, so this is measured again when the bots land one.
+- **The defenses are even.** Bolt Turret 48%, Watchspire 52% for their Skystone.
+- **Packed strongholds still hold far too well.** `corner` wins 88% of its
+  comparisons and `keep` 79%, against 10% for `outposts`. A veteran earns half a
+  Sigil from a `keep` and two from `outposts`. No change to these numbers mends
+  that. Packing is meant to be punished by blasts (Starstrike, Boulder Hurl, the
+  Cometcaster), and no bot throws one yet. So `pnpm balance --gate` fails today,
+  on the patterns only.
+
+Next for the balance thread: bots that land a Paragon, use its powers and cast
+Invocations, and a defending bot that uses the Warden powers. Then the patterns
+are judged again, and the numbers are tuned again with everything in play.

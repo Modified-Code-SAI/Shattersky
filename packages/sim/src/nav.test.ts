@@ -213,8 +213,15 @@ describe('routes', () => {
 
     const raiderMs = travelMs(ctx, grid, moverFor(ctx, raider), goal, raider.pos)!;
     const guardMs = travelMs(ctx, grid, moverFor(ctx, guard), goal, guard.pos)!;
-    // The gate costs the guard nothing, and the raider four seconds of breaking.
-    expect(raiderMs - guardMs).toBeGreaterThanOrEqual(4000);
+    // The gate costs the guard nothing, and the raider the time its squad
+    // takes to break the weakest piece of the ring: a wall.
+    const kindling = ctx.index.unit('kindling')!;
+    const wall = ctx.index.structure('wall')!;
+    const breakMs = Math.ceil(
+      (wall.levels[0]!.hp * kindling.attack!.cooldownMs) /
+        (kindling.levels[0]!.damage * kindling.squadSize),
+    );
+    expect(raiderMs - guardMs).toBeGreaterThanOrEqual(breakMs);
     expect(walkRoute(ctx, guard, goal)).toBe(0);
     expect(walkRoute(ctx, raider, goal)).not.toBe(0);
   });

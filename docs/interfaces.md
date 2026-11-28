@@ -254,10 +254,13 @@ a fraction, a duration that does not fall on a tick, a repeated id, a defense wi
 no damage, a missing Starheart. A test runs it on the shipped content, and the
 simulation refuses to start on data that fails it.
 
-**What is in it today** is the milestone 1 set: Kindling, Glintshot, Cragback, the
-Starheart, walls, a gate, five buildings, Orrin Vale, two Invocations and the three
-Warden powers. Names, roles, squad sizes, capacities, footprints and the match rules
-come from the design. Every other number is a placeholder for the balance thread.
+**What is in it today**: Kindling, Glintshot, Cragback, the Starheart, walls, a
+gate, the Bolt Turret, the Watchspire, the Quarry, the Aether Well, the Stone Vault,
+the Aether Cistern, the Shard Reliquary, the War Hall, Orrin Vale, two Invocations
+and the three Warden powers. Names, roles, squad sizes, capacities, footprints and
+the match rules come from the design. The hit points and damage of units and
+structures are set by the balance runs: see [balance.md](balance.md). Every other
+number is still a placeholder for the balance thread.
 
 **A gate** is the structure type `gate`: a wall piece with `passableByOwner: true`.
 Its owner's units and a partner's walk through it, and to raiders it is a wall.
@@ -266,7 +269,10 @@ Its owner's units and a partner's walk through it, and to raiders it is a wall.
 in tiles: Kindling 0.52 and 0.25, Glintshot 0.85 and 0.25, Cragback 1.18 and 0.40,
 Orrin Vale 1.35 and 0.50. A wall's `heightMilli` is 1500 (the top of its
 battlements) and a gate's is 1750. Nobody sees over a wall, so the Glintshot's shot
-is an arc.
+is an arc. The heights of the buildings that have a model are measured from it:
+Starheart 4.8, Watchspire 6.9, Quarry 3.5, Stone Vault 3.3, Bolt Turret 2.9. The
+Aether Well, the Aether Cistern and the Shard Reliquary have no model yet, and
+their heights are guesses for the art thread to replace.
 
 **`rules.raid.engageMilli`** is how near an enemy unit must come before a unit
 that guards the island goes for it, and how far a raider follows a unit that
