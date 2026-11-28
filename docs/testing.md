@@ -137,8 +137,8 @@ raids at once on four islands; a quick match on the clock; a raid on a stronghol
 whose Garrison Hall has squads inside; two teams of two that research, send squads
 to their own hall and their partner's, and raid with what they have researched; and
 two raids on strongholds with Snapmines and Launch Plates, one of them by Colossi
-alone. The game data has no second level of anything yet, so the research match
-brings game data of its own with levels to research.
+alone. The Invocations have no second level yet, so the research match brings game
+data of its own with levels of them to research.
 
 It makes up commands of every type in the protocol. A new command type fails the type
 check until the soak has a way to make one, in `tools/quality/src/soak/commands.ts`.

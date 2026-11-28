@@ -31,6 +31,7 @@ import {
 const KINDLING = GAME_DATA.units.find((def) => def.id === 'kindling')!;
 const STARSTRIKE = GAME_DATA.invocations.find((def) => def.id === 'starstrike')!;
 const MENDING_LIGHT = GAME_DATA.invocations.find((def) => def.id === 'mendingLight')!;
+const GLINTSHOT = GAME_DATA.units.find((def) => def.id === 'glintshot')!;
 
 const FIRST = KINDLING.levels[0]!;
 const SECOND: UnitLevel = {
@@ -59,9 +60,12 @@ const LIGHT_2 = {
   researchCost: { aether: 150 },
   researchMs: 15_000,
 };
-/** The game data with levels to research. */
+/** The game data with levels to research: three of the Kindling, and only one of the Glintshot. */
 const DATA: GameData = dataWith({
-  units: { kindling: { levels: [FIRST, SECOND, THIRD] } },
+  units: {
+    kindling: { levels: [FIRST, SECOND, THIRD] },
+    glintshot: { levels: [GLINTSHOT.levels[0]!] },
+  },
   invocations: { starstrike: { upgrades: [STRIKE_2] }, mendingLight: { upgrades: [LIGHT_2] } },
 });
 const SECOND_TICKS = ticksFromMs(SECOND.researchMs!);
@@ -83,7 +87,7 @@ describe('starting research', () => {
     expect(sim.check(from(0, research('starstrike')))).toBeNull();
     expect(sim.check(from(0, { type: 'startResearch', subject: 7 } as never))).toBe('malformed');
     expect(sim.check(from(0, research('nothing')))).toBe('unknownType');
-    // The game data has only one level of the Glintshot.
+    // This data has only one level of the Glintshot.
     expect(sim.check(from(0, research('glintshot')))).toBe('limitReached');
     // Seat 1 has no Spire.
     expect(sim.check(from(1, research('kindling')))).toBe('needsStructure');

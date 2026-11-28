@@ -261,10 +261,11 @@ defend. `src/ui/services.ts` works the panels out and `src/ui/Services.tsx` draw
 The same rule holds as for the economy: a card is lit when `session.check` says the
 command would be taken, and otherwise says why.
 
-- The Research Spire's cards are built from whatever levels the game data has. While
-  it has only level 1 of everything, every card says "Highest level" and the panel
-  says that more are on their way. Nothing in the client needs changing when levels
-  are added: `services.test.ts` proves it with game data that has some.
+- The Research Spire's cards are built from whatever levels the game data has. Every
+  troop has five, one for each tier. An Invocation has only level 1 for now, so its
+  card says "Highest level". When nothing on the panel can go higher, the panel says
+  that more levels are on their way. Nothing in the client needs changing when levels
+  are added: `services.test.ts` proves it with game data of its own.
 - Only the player's own Garrison Hall is ever read. A scout cannot see inside a rival's
   hall, so nothing in `src/ui/` or `src/game/` may read another seat's `garrison`, and
   a test in `services.test.ts` checks that the raid screen does not.
