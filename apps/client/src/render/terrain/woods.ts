@@ -2,12 +2,21 @@
  * The trees and bushes on an island's shoulders, drawn as one mesh that sways
  * in the wind.
  *
- * Their shapes and colours are made in `woods-shape.ts`. This file only puts
- * them on screen: soft painted leaves, lit like everything else, with the
- * graphics card doing the swaying.
+ * Their shapes and colours are made in `woods-shape.ts`, from the art
+ * pipeline's models where there are any. This file only puts them on screen:
+ * soft painted leaves, lit like everything else, with the graphics card doing
+ * the swaying.
  */
 import { attribute, float, positionGeometry, sin, texture, vec3 } from 'three/tsl';
-import { Group, Mesh, MeshStandardNodeMaterial, type Node, type Texture } from 'three/webgpu';
+import {
+  Group,
+  Mesh,
+  MeshStandardNodeMaterial,
+  type BufferGeometry,
+  type Node,
+  type Texture,
+} from 'three/webgpu';
+import type { ModelLibrary } from '../assets/models.ts';
 import { wash } from '../materials/paint.ts';
 import type { Atmosphere } from '../sky/atmosphere.ts';
 import type { IslandShape } from './island-shape.ts';
@@ -23,10 +32,22 @@ export class Woods {
   readonly #mesh: Mesh;
   readonly #material: MeshStandardNodeMaterial;
 
-  constructor(shape: IslandShape, scatter: Scatter, noise: Texture, atmosphere: Atmosphere) {
+  constructor(
+    shape: IslandShape,
+    scatter: Scatter,
+    noise: Texture,
+    atmosphere: Atmosphere,
+    models: ModelLibrary,
+  ) {
     this.group.name = 'woods';
     this.#material = foliageMaterial(noise, atmosphere);
-    this.#mesh = new Mesh(buildFoliageGeometry(scatter, shape.seed), this.#material);
+    const kind = (name: string): BufferGeometry[] =>
+      models
+        .terrainNames(name)
+        .map((each) => models.terrain(each))
+        .filter((model) => model !== null);
+    const scenery = { trees: kind('tree'), bushes: kind('bush'), mounds: kind('mound') };
+    this.#mesh = new Mesh(buildFoliageGeometry(scatter, shape.seed, scenery), this.#material);
     this.#mesh.name = 'trees and bushes';
     this.#mesh.castShadow = true;
     this.#mesh.receiveShadow = true;
