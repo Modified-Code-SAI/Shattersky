@@ -1,9 +1,9 @@
 /**
  * Commands: checking each one, then carrying it out.
  *
- * The skeleton carries out `placeStructure`, `moveStructure`, `startRaid`,
- * `landSquad` and `retreat`. Every other command is refused with
- * `notImplemented` until the simulation thread builds it.
+ * `placeStructure`, `moveStructure`, `startRaid`, `landSquad` and `retreat` are
+ * carried out. Every other command is refused with `notImplemented` until its
+ * rules are built.
  *
  * A command's contents come from a player, so nothing in them is trusted.
  * Every value is checked before it is used, and only whole numbers ever reach
@@ -24,11 +24,11 @@ import {
   type TilePos,
   type Vec2,
 } from '@shattersky/protocol';
-import { activeRaidOn, findById, newEntityId, raidOf, type Ctx } from './context.ts';
-import { openRaid, storageOf, tilesFree } from './create.ts';
+import { activeRaidOn, findById, newEntityId, raidOf, touchRoutes, type Ctx } from './context.ts';
+import { newStructure, openRaid, storageOf, tilesFree } from './create.ts';
 import { distanceSqToCentre, footprintOf, inBuildArea, inLandingRing } from './geometry.ts';
 import { endRaid } from './raids.ts';
-import type { SimIsland, SimPlayer, SimStructure } from './state.ts';
+import type { SimIsland, SimPlayer } from './state.ts';
 
 // ---------------------------------------------------------------------------
 // Checking the contents of a command
@@ -109,26 +109,12 @@ function checkPlace(ctx: Ctx, player: SimPlayer, command: PlaceStructureCommand)
 function applyPlace(ctx: Ctx, player: SimPlayer, command: PlaceStructureCommand): void {
   const { state, index, events } = ctx;
   const def = index.structure(command.structureType);
-  const level = def?.levels[0];
-  if (def === undefined || level === undefined) return;
-  // The skeleton builds at once and for free. Costs, Wisps and build times
-  // come with the economy.
-  const structure: SimStructure = {
-    id: newEntityId(state),
-    type: def.id,
-    owner: player.id,
-    island: player.id,
-    tile: { tx: command.tile.tx, ty: command.tile.ty },
-    facing: command.facing,
-    level: 1,
-    hp: level.hp,
-    maxHp: level.hp,
-    state: 'active',
-    stateEndsTick: null,
-    hidden: def.hiddenFromRaiders,
-    target: null,
-  };
+  if (def === undefined) return;
+  // For now a structure is built at once and for free. Costs, Wisps and build
+  // times come with the economy.
+  const structure = newStructure(state, def, player.id, command.tile, command.facing, 1);
   state.structures.push(structure);
+  touchRoutes(state.islands[player.id]);
   player.storage = storageOf(state, index, player.id);
   events.push({
     tick: state.tick,
@@ -163,6 +149,7 @@ function applyMove(ctx: Ctx, command: MoveStructureCommand): void {
   const from = { tx: structure.tile.tx, ty: structure.tile.ty };
   structure.tile = { tx: command.tile.tx, ty: command.tile.ty };
   structure.facing = command.facing;
+  touchRoutes(state.islands[structure.island]);
   events.push({
     tick: state.tick,
     type: 'structureMoved',

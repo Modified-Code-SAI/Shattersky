@@ -13,16 +13,18 @@ export const PARAGONS: readonly ParagonDef[] = [
     archetype: 'Titan bruiser',
     layer: 'ground',
     speedMilliPerSec: 2400,
-    radiusMilli: 600,
-    heightMilli: 2400,
+    // 1.35 tiles tall, to the art's scale.
+    radiusMilli: 500,
+    heightMilli: 1350,
     mass: 400,
     attack: {
       hits: 'ground',
-      rangeMilli: 700,
+      rangeMilli: 450,
       cooldownMs: 1000,
       windupMs: 550,
       delivery: { kind: 'melee' },
-      knockback: 4000,
+      // Sends a Kindling (mass 40) back at 4 tiles a second.
+      knockback: 160_000,
     },
     traits: [{ kind: 'knockbackResist', permille: 500 }],
     powers: [
@@ -41,7 +43,7 @@ export const PARAGONS: readonly ParagonDef[] = [
         behaviour: 'boulderHurl',
         params: {
           damage: 250,
-          knockback: 6000,
+          knockback: 240_000,
           speedMilliPerSec: 12_000,
           wallDamagePermille: 4000,
         },
@@ -58,7 +60,7 @@ export const PARAGONS: readonly ParagonDef[] = [
         cost: {},
         radiusMilli: 3500,
         behaviour: 'groundSlam',
-        params: { damage: 120, knockback: 20_000 },
+        params: { damage: 120, knockback: 480_000 },
       },
       {
         // Triples in size for 12 seconds and walks through walls.
@@ -94,7 +96,7 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     cost: { aether: 120 },
     radiusMilli: 2500,
     behaviour: 'starstrike',
-    params: { damage: 300, fallMs: 1000, knockback: 15_000 },
+    params: { damage: 300, fallMs: 1000, knockback: 400_000 },
   },
   {
     // A zone that heals your troops.

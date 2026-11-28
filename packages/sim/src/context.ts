@@ -4,13 +4,33 @@
  */
 import type { DataIndex, ResourceAmounts } from '@shattersky/data';
 import type { ResourcesView, SimEvent } from '@shattersky/protocol';
-import type { SimPlayer, SimRaid, SimState } from './state.ts';
+import type { Mover, NavGrid } from './nav.ts';
+import type { SimIsland, SimPlayer, SimRaid, SimState, SimUnit } from './state.ts';
 
 export interface Ctx {
   readonly state: SimState;
   readonly index: DataIndex;
   /** Events of the current tick, in the order they happened. */
   events: SimEvent[];
+  /**
+   * Worked-out answers that are kept to save time: the grid of each island,
+   * the route maps over it and the way each unit type moves. None of it is
+   * part of the state. Each is a pure function of the state and the game
+   * data, so throwing it all away at any moment changes nothing.
+   */
+  readonly cache: {
+    readonly grids: (NavGrid | undefined)[];
+    readonly movers: Map<string, Mover>;
+    /** False makes every route be worked out afresh. Only tests switch it off. */
+    keepRoutes: boolean;
+  };
+  /**
+   * The units on each island, by island and in rising id order. Rebuilt at the
+   * start of each tick's fighting, so it is only good within one tick.
+   */
+  unitsOn: SimUnit[][];
+  /** True when a unit has died this tick and still has to leave the list. */
+  unitsLeft: boolean;
 }
 
 /**
@@ -58,4 +78,28 @@ export function fullAmounts(amounts: ResourceAmounts): ResourcesView {
     aether: amounts.aether ?? 0,
     starshards: amounts.starshards ?? 0,
   };
+}
+
+/**
+ * Says that routes on an island are out of date. Call it whenever a structure
+ * there is placed, moved, destroyed or rebuilt, or crosses a quarter of its
+ * hit points.
+ */
+export function touchRoutes(island: SimIsland | undefined): void {
+  if (island !== undefined) island.navRevision += 1;
+}
+
+/** True when a unit belongs to the side that defends the island it stands on. */
+export function defendsIsland(state: SimState, unit: SimUnit): boolean {
+  if (unit.kind === 'defender') return true;
+  if (unit.kind === 'raider') return false;
+  // A Paragon defends at home and on a partner's island, and raids elsewhere.
+  const host = state.players[unit.island];
+  const owner = state.players[unit.owner];
+  return host !== undefined && host.team === owner?.team;
+}
+
+/** True while a unit can be aimed at and hurt: alive, and not on its way over the rim. */
+export function inTheFight(unit: SimUnit): boolean {
+  return unit.hp > 0 && unit.state !== 'falling';
 }

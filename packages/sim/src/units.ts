@@ -1,27 +1,29 @@
 /**
- * Squads landing, units choosing targets, walking and attacking, and shots in
- * flight.
+ * Squads landing, and what each unit decides to do on its turn: choose a
+ * target, find the way to it, and attack.
  *
- * Skeleton only. Units walk in straight lines with no pathfinding, do not
- * bump into each other, and nothing shoots back at them yet.
+ * A raider thinks in two steps. Its `goal` is the structure it has set out to
+ * destroy: the one the player pointed at, or the nearest of the kind its type
+ * looks for. Its `target` is what it is dealing with right now. That is the
+ * goal itself, unless the cheapest way there runs through a wall, in which
+ * case it is the wall.
  */
-import type { AttackDef, StructureDef, TargetPreference, UnitDef } from '@shattersky/data';
-import {
-  ANGLE_TURN,
-  TICK_RATE,
-  fixedFromMilli,
-  ticksFromMs,
-  type Fixed,
-} from '@shattersky/protocol';
-import { findById, newEntityId, type Ctx } from './context.ts';
+import type { StructureDef, TargetPreference } from '@shattersky/data';
+import { ANGLE_TURN, fixedFromMilli, ticksFromMs, type Fixed } from '@shattersky/protocol';
+import { bodyOf, damageOf, moverOf, radiusOf, stepOf, type Body } from './bodies.ts';
+import { standing, strikeArea, strikeStructure } from './combat.ts';
+import { defendsIsland, findById, newEntityId, type Ctx } from './context.ts';
 import * as fx from './fx.ts';
-import { closestPointOnRect, distanceSqToRect, rectCentre, rectOf } from './geometry.ts';
-import { damageStructure } from './raids.ts';
+import { closestPointOnRect, distanceSqToRect, rectCentre, rectOf, type Rect } from './geometry.ts';
+import { findRoute, gridOf, tileAt, type Goal, type Mover, type NavGrid } from './nav.ts';
+import { fire } from './projectiles.ts';
 import { nextRange } from './rng.ts';
 import type { SimLanding, SimStructure, SimUnit } from './state.ts';
 
 /** Close enough to count as arrived: about a thousandth of a tile. */
 const NEAR = 64 as Fixed;
+/** How near a spot a unit has to come, beyond its own radius, to have reached it. */
+const SPOT_REACH = fixedFromMilli(500);
 
 // ---------------------------------------------------------------------------
 // Landing
@@ -39,6 +41,19 @@ export function advanceLandings(ctx: Ctx): void {
   state.landings = stillFalling;
 }
 
+/** The structure that covers a point, if a standing one that raiders can see does. */
+function structureAt(
+  ctx: Ctx,
+  island: number,
+  at: { x: Fixed; y: Fixed },
+): SimStructure | undefined {
+  const grid = gridOf(ctx, island);
+  if (grid === undefined) return undefined;
+  const id = grid.blocker[tileAt(grid, at.x, at.y)] ?? 0;
+  const structure = id === 0 ? undefined : findById(ctx.state.structures, id);
+  return structure === undefined || structure.hidden ? undefined : structure;
+}
+
 function landSquad(ctx: Ctx, landing: SimLanding): void {
   const { state, index, events } = ctx;
   const def = index.unit(landing.unitType);
@@ -51,6 +66,13 @@ function landSquad(ctx: Ctx, landing: SimLanding): void {
   // Units must stand inside the rim.
   const edge = fx.sub(island.rimRadius, radius);
   const ids: number[] = [];
+
+  // Pointing at a spot that a structure stands on means: go for that structure.
+  let first = landing.firstTarget;
+  if (first?.kind === 'point') {
+    const pointedAt = structureAt(ctx, landing.island, first.at);
+    if (pointedAt !== undefined) first = { kind: 'structure', structure: pointedAt.id };
+  }
 
   for (let i = 0; i < def.squadSize; i++) {
     let x = landing.at.x;
@@ -71,7 +93,6 @@ function landSquad(ctx: Ctx, landing: SimLanding): void {
       y = fx.add(island.centre.y, fx.scale(fromCentreY, edge, fromCentre));
     }
 
-    const first = landing.firstTarget;
     const unit: SimUnit = {
       id: newEntityId(state),
       kind: 'raider',
@@ -94,8 +115,14 @@ function landSquad(ctx: Ctx, landing: SimLanding): void {
           : first.kind === 'structure'
             ? { kind: 'structure', structure: first.structure }
             : { kind: 'point', at: { x: first.at.x, y: first.at.y } },
+      goal: null,
       attackReadyTick: state.tick,
       strikeTick: null,
+      strikeTarget: null,
+      vel: { x: fx.ZERO, y: fx.ZERO },
+      climb: fx.ZERO,
+      stunnedUntilTick: 0,
+      goneTick: null,
     };
     state.units.push(unit);
     ids.push(unit.id);
@@ -114,7 +141,7 @@ function landSquad(ctx: Ctx, landing: SimLanding): void {
 }
 
 // ---------------------------------------------------------------------------
-// Choosing a target
+// Choosing a goal
 // ---------------------------------------------------------------------------
 
 function wants(preference: TargetPreference, def: StructureDef): boolean {
@@ -153,153 +180,58 @@ function seek(ctx: Ctx, unit: SimUnit, preference: TargetPreference): SimStructu
   return best;
 }
 
-function chooseTarget(ctx: Ctx, unit: SimUnit, def: UnitDef): SimStructure | undefined {
+function chooseGoal(ctx: Ctx, unit: SimUnit, body: Body): SimStructure | undefined {
   const { state } = ctx;
   // The player's order comes first, for as long as that structure stands.
   if (unit.order?.kind === 'structure') {
     const ordered = findById(state.structures, unit.order.structure);
-    if (ordered !== undefined && ordered.state !== 'destroyed') return ordered;
+    if (standing(ordered)) return ordered;
     unit.order = null;
   }
-  // Then stay on the current target until it falls.
-  if (unit.target !== null) {
-    const current = findById(state.structures, unit.target);
-    if (current !== undefined && current.state !== 'destroyed') return current;
+  // Then stay on the current goal until it falls.
+  if (unit.goal !== null) {
+    const current = findById(state.structures, unit.goal);
+    if (standing(current)) return current;
   }
   // Then what this unit type looks for, or failing that, anything that counts.
-  return seek(ctx, unit, def.seeks) ?? seek(ctx, unit, 'nearest');
+  const seeks = 'seeks' in body ? body.seeks : 'nearest';
+  return seek(ctx, unit, seeks) ?? seek(ctx, unit, 'nearest');
 }
 
 // ---------------------------------------------------------------------------
 // Walking and attacking
 // ---------------------------------------------------------------------------
 
-/**
- * Walks a unit toward a point, stopping `reach` short of it. Returns true when
- * it was already within reach and did not need to move.
- */
-function approach(
-  unit: SimUnit,
-  target: { x: Fixed; y: Fixed },
-  reach: Fixed,
-  step: Fixed,
-): boolean {
-  const dx = fx.sub(target.x, unit.pos.x);
-  const dy = fx.sub(target.y, unit.pos.y);
+/** Walks a unit one step toward a point, without overshooting it. */
+function walkToward(unit: SimUnit, x: Fixed, y: Fixed, step: Fixed): void {
+  const dx = fx.sub(x, unit.pos.x);
+  const dy = fx.sub(y, unit.pos.y);
   const distance = fx.length(dx, dy);
-  if (distance <= reach + NEAR) return true;
-  const travel = fx.min(step, fx.sub(distance, reach));
+  unit.state = 'moving';
+  if (distance <= NEAR) return;
+  const travel = fx.min(step, distance);
   unit.facing = fx.atan2(dy, dx);
   unit.pos.x = fx.add(unit.pos.x, fx.scale(dx, travel, distance));
   unit.pos.y = fx.add(unit.pos.y, fx.scale(dy, travel, distance));
-  return false;
 }
 
-function damageAgainst(attack: AttackDef, damage: number, def: StructureDef): number {
-  const bonus = attack.bonusAgainst?.find((entry) => entry.category === def.category);
-  return bonus === undefined ? damage : Math.trunc((damage * bonus.permille) / 1000);
+/** True when a unit stands close enough to a structure to attack it. */
+function inReach(unit: SimUnit, rect: Rect, reach: Fixed): boolean {
+  const limit = reach + NEAR;
+  return distanceSqToRect(rect, unit.pos) <= limit * limit;
 }
 
-/** The moment an attack lands: a blow strikes, or a shot leaves. */
-function strike(ctx: Ctx, unit: SimUnit, def: UnitDef, attack: AttackDef): void {
-  const { state, index, events } = ctx;
-  const target = unit.target === null ? undefined : findById(state.structures, unit.target);
-  if (target === undefined || target.state === 'destroyed') return;
-  const targetDef = index.structure(target.type);
-  if (targetDef === undefined) return;
-  const damage = damageAgainst(attack, def.levels[unit.level - 1]?.damage ?? 0, targetDef);
-  const centre = rectCentre(rectOf(targetDef, target.tile, target.facing));
-  const dx = fx.sub(centre.x, unit.pos.x);
-  const dy = fx.sub(centre.y, unit.pos.y);
-  const direction = fx.atan2(dy, dx);
-
-  if (attack.delivery.kind !== 'projectile') {
-    damageStructure(ctx, target, targetDef, damage, unit.id, direction);
-    return;
-  }
-
-  const perTick = fx.scale(fixedFromMilli(attack.delivery.speedMilliPerSec), 1, TICK_RATE);
-  const flightTicks = Math.max(1, Math.ceil(fx.length(dx, dy) / Math.max(1, perTick)));
-  const from = {
-    x: unit.pos.x,
-    y: unit.pos.y,
-    z: fx.scale(fixedFromMilli(def.heightMilli), 3, 4),
-  };
-  const to = { x: centre.x, y: centre.y, z: fx.scale(fixedFromMilli(targetDef.heightMilli), 1, 2) };
-  const id = newEntityId(state);
-  state.projectiles.push({
-    id,
-    visual: attack.delivery.visual,
-    owner: unit.owner,
-    island: unit.island,
-    from,
-    to,
-    launchTick: state.tick,
-    landTick: state.tick + flightTicks,
-    apex: fx.ZERO,
-    source: unit.id,
-    target: target.id,
-    damage,
-  });
-  events.push({
-    tick: state.tick,
-    type: 'projectileFired',
-    projectile: id,
-    visual: attack.delivery.visual,
-    island: unit.island,
-    source: unit.id,
-    from: { ...from },
-    to: { ...to },
-    landTick: state.tick + flightTicks,
-  });
-}
-
-function updateUnit(ctx: Ctx, unit: SimUnit): void {
-  const { state, index, events } = ctx;
-  // Paragons and defenders come with the simulation thread.
-  const def = unit.kind === 'raider' ? index.unit(unit.type) : undefined;
-  if (def === undefined) return;
-  const attack = def.attack;
-
-  // An attack that has started always finishes.
-  if (unit.strikeTick !== null) {
-    if (state.tick < unit.strikeTick) return;
-    unit.strikeTick = null;
-    if (attack !== undefined) strike(ctx, unit, def, attack);
-  }
-
-  const step = fx.scale(fixedFromMilli(def.speedMilliPerSec), 1, TICK_RATE);
-
-  if (unit.order?.kind === 'point') {
-    if (!approach(unit, unit.order.at, fx.ZERO, step)) {
-      unit.state = 'moving';
-      unit.target = null;
-      return;
-    }
-    unit.order = null;
-  }
-
-  const target = chooseTarget(ctx, unit, def);
-  const targetDef = target === undefined ? undefined : index.structure(target.type);
-  if (target === undefined || targetDef === undefined || attack === undefined) {
-    unit.state = 'idle';
-    unit.target = null;
-    return;
-  }
+/** Attacks a structure in reach: starts the next swing or shot as soon as the last is over. */
+function attack(ctx: Ctx, unit: SimUnit, body: Body, target: SimStructure, rect: Rect): void {
+  const { state, events } = ctx;
   unit.target = target.id;
-
-  const rect = rectOf(targetDef, target.tile, target.facing);
-  const reach = fixedFromMilli(def.radiusMilli + attack.rangeMilli);
-  if (!approach(unit, closestPointOnRect(rect, unit.pos), reach, step)) {
-    unit.state = 'moving';
-    return;
-  }
-
   unit.state = 'attacking';
-  if (state.tick < unit.attackReadyTick) return;
+  const weapon = body.attack;
+  if (weapon === undefined || state.tick < unit.attackReadyTick) return;
   const centre = rectCentre(rect);
   unit.facing = fx.atan2(fx.sub(centre.y, unit.pos.y), fx.sub(centre.x, unit.pos.x));
-  unit.attackReadyTick = state.tick + ticksFromMs(attack.cooldownMs);
+  unit.attackReadyTick = state.tick + ticksFromMs(weapon.cooldownMs);
+  unit.strikeTarget = target.id;
   events.push({
     tick: state.tick,
     type: 'unitAttacked',
@@ -309,40 +241,192 @@ function updateUnit(ctx: Ctx, unit: SimUnit): void {
     at: { x: unit.pos.x, y: unit.pos.y },
     target: target.id,
   });
-  const windup = ticksFromMs(attack.windupMs);
-  if (windup === 0) strike(ctx, unit, def, attack);
+  const windup = ticksFromMs(weapon.windupMs);
+  if (windup === 0) strike(ctx, unit, body);
   else unit.strikeTick = state.tick + windup;
 }
 
-/** Runs every unit for one tick, in rising id order. */
-export function advanceUnits(ctx: Ctx): void {
-  for (const unit of ctx.state.units) updateUnit(ctx, unit);
+/** The moment an attack lands: a blow strikes, or a shot leaves. */
+function strike(ctx: Ctx, unit: SimUnit, body: Body): void {
+  const { state, index } = ctx;
+  const weapon = body.attack;
+  const target =
+    unit.strikeTarget === null ? undefined : findById(state.structures, unit.strikeTarget);
+  unit.strikeTick = null;
+  unit.strikeTarget = null;
+  if (weapon === undefined || !standing(target)) return;
+  const def = index.structure(target.type);
+  if (def === undefined) return;
+  const damage = damageOf(body, unit.level);
+  const fromDefender = defendsIsland(state, unit);
+
+  if (weapon.delivery.kind !== 'melee') {
+    fire(ctx, {
+      attack: weapon,
+      damage,
+      owner: unit.owner,
+      island: unit.island,
+      source: unit.id,
+      fromDefender,
+      from: {
+        x: unit.pos.x,
+        y: unit.pos.y,
+        z: fx.add(unit.height, fx.scale(fixedFromMilli(body.heightMilli), 3, 4)),
+      },
+      aim: { kind: 'structure', structure: target, def },
+    });
+    return;
+  }
+
+  const rect = rectOf(def, target.tile, target.facing);
+  const centre = rectCentre(rect);
+  const heading = fx.atan2(fx.sub(centre.y, unit.pos.y), fx.sub(centre.x, unit.pos.x));
+  const blow = {
+    damage,
+    bonus: weapon.bonusAgainst ?? [],
+    knockback: weapon.knockback ?? 0,
+    source: unit.id,
+  };
+  if (weapon.splashRadiusMilli === undefined) {
+    strikeStructure(ctx, target, def, blow, heading);
+  } else {
+    // A sweeping blow lands where it meets the target and catches what is near.
+    const at = closestPointOnRect(rect, unit.pos);
+    const radius = fixedFromMilli(weapon.splashRadiusMilli);
+    strikeArea(ctx, unit.island, at, radius, blow, fromDefender, heading);
+  }
 }
 
-// ---------------------------------------------------------------------------
-// Shots in flight
-// ---------------------------------------------------------------------------
-
-/** Lands every shot that has reached its target. */
-export function advanceProjectiles(ctx: Ctx): void {
-  const { state, index, events } = ctx;
-  if (state.projectiles.length === 0) return;
-  const landed = state.projectiles.filter((shot) => state.tick >= shot.landTick);
-  if (landed.length === 0) return;
-  state.projectiles = state.projectiles.filter((shot) => state.tick < shot.landTick);
-  for (const shot of landed) {
-    events.push({
-      tick: state.tick,
-      type: 'projectileLanded',
-      projectile: shot.id,
-      visual: shot.visual,
-      island: shot.island,
-      at: { ...shot.to },
-    });
-    const target = findById(state.structures, shot.target);
-    const def = target === undefined ? undefined : index.structure(target.type);
-    if (target === undefined || def === undefined) continue;
-    const direction = fx.atan2(fx.sub(shot.to.y, shot.from.y), fx.sub(shot.to.x, shot.from.x));
-    damageStructure(ctx, target, def, shot.damage, shot.source, direction);
+/**
+ * One step on the way to a goal: a step along the route, or an attack on the
+ * structure that stands in the way when the cheapest route runs through one.
+ * `fallback` is where to head when the route map has no more to say.
+ */
+function advance(
+  ctx: Ctx,
+  unit: SimUnit,
+  body: Body,
+  grid: NavGrid,
+  mover: Mover,
+  goal: Goal,
+  fallback: { readonly x: Fixed; readonly y: Fixed },
+): void {
+  const { state, index } = ctx;
+  const step = stepOf(body);
+  // Nothing on the ground is in the way of a unit that flies.
+  if (body.layer === 'air') {
+    walkToward(unit, fallback.x, fallback.y, step);
+    return;
   }
+  const route = findRoute(ctx, grid, mover, goal, unit.pos);
+  if (route.kind === 'walk') {
+    walkToward(unit, route.x, route.y, step);
+    return;
+  }
+  if (route.kind === 'break') {
+    const wayX = route.x;
+    const wayY = route.y;
+    const obstacle = findById(state.structures, route.obstacle);
+    const def = obstacle === undefined ? undefined : index.structure(obstacle.type);
+    if (standing(obstacle) && def !== undefined) {
+      const rect = rectOf(def, obstacle.tile, obstacle.facing);
+      if (inReach(unit, rect, mover.reach)) {
+        attack(ctx, unit, body, obstacle, rect);
+        return;
+      }
+      unit.target = obstacle.id;
+      // Up to the last open tile first, then right up to the obstacle.
+      if (wayX !== unit.pos.x || wayY !== unit.pos.y) {
+        walkToward(unit, wayX, wayY, step);
+      } else {
+        const near = closestPointOnRect(rect, unit.pos);
+        walkToward(unit, near.x, near.y, step);
+      }
+      return;
+    }
+  }
+  // As close as the map can bring it, or no map at all: make straight for it.
+  walkToward(unit, fallback.x, fallback.y, step);
+}
+
+function raiderTurn(ctx: Ctx, unit: SimUnit, body: Body): void {
+  const { index } = ctx;
+  const grid = gridOf(ctx, unit.island);
+  if (grid === undefined) return;
+  const mover = moverOf(ctx, unit, body);
+
+  // A spot the player sent the squad to comes before anything else.
+  if (unit.order?.kind === 'point') {
+    const spot = unit.order.at;
+    const reach = radiusOf(body) + SPOT_REACH;
+    const dx = fx.sub(spot.x, unit.pos.x);
+    const dy = fx.sub(spot.y, unit.pos.y);
+    if (fx.lengthSq(dx, dy) <= reach * reach) {
+      unit.order = null;
+    } else {
+      unit.target = null;
+      const goal: Goal = {
+        kind: 'spot',
+        key: `p${tileAt(grid, spot.x, spot.y)}`,
+        x: spot.x,
+        y: spot.y,
+      };
+      advance(ctx, unit, body, grid, mover, goal, spot);
+      return;
+    }
+  }
+
+  const goal = chooseGoal(ctx, unit, body);
+  const def = goal === undefined ? undefined : index.structure(goal.type);
+  if (goal === undefined || def === undefined || body.attack === undefined) {
+    unit.state = 'idle';
+    unit.goal = null;
+    unit.target = null;
+    return;
+  }
+  unit.goal = goal.id;
+  const rect = rectOf(def, goal.tile, goal.facing);
+  if (inReach(unit, rect, mover.reach)) {
+    attack(ctx, unit, body, goal, rect);
+    return;
+  }
+  unit.target = goal.id;
+  advance(
+    ctx,
+    unit,
+    body,
+    grid,
+    mover,
+    { kind: 'structure', key: `s${goal.id}`, rect, id: goal.id },
+    closestPointOnRect(rect, unit.pos),
+  );
+}
+
+function updateUnit(ctx: Ctx, unit: SimUnit): void {
+  const { state } = ctx;
+  // Gone this tick, or in the air: nothing to decide.
+  if (unit.hp <= 0 || unit.state === 'airborne' || unit.state === 'falling') return;
+  const body = bodyOf(ctx, unit);
+  if (body === undefined) return;
+  if (state.tick < unit.stunnedUntilTick) {
+    unit.state = 'stunned';
+    unit.strikeTick = null;
+    unit.strikeTarget = null;
+    return;
+  }
+
+  // An attack that has started holds the unit in place until it lands.
+  if (unit.strikeTick !== null) {
+    if (state.tick < unit.strikeTick) return;
+    strike(ctx, unit, body);
+  }
+
+  // Paragons and defending squads get their turn with the next step of the build.
+  if (unit.kind === 'raider') raiderTurn(ctx, unit, body);
+  else unit.state = 'idle';
+}
+
+/** Gives every unit its turn, in rising id order. */
+export function advanceUnits(ctx: Ctx): void {
+  for (const unit of ctx.state.units) updateUnit(ctx, unit);
 }

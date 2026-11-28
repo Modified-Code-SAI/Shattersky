@@ -227,6 +227,11 @@ export interface LandingView {
  * A shot in flight. It travels from `from` to `to` between `launchTick` and
  * `landTick`. With an `apex` above zero it follows an arc that rises that much
  * above the straight line at its midpoint.
+ *
+ * A straight shot follows what it was fired at: while `target` is a unit that
+ * is still in the fight, `to` moves with it every tick. An arcing shot flies
+ * to a spot on the ground, has no `target`, and hits whatever is there when it
+ * lands.
  */
 export interface ProjectileView {
   readonly id: EntityId;
@@ -239,6 +244,8 @@ export interface ProjectileView {
   readonly launchTick: number;
   readonly landTick: number;
   readonly apex: Fixed;
+  /** The unit or structure it was fired at. Null for a shot at a spot on the ground. */
+  readonly target: EntityId | null;
 }
 
 /** A lasting area effect on the ground: a Mending Light, a Stasis field. */
