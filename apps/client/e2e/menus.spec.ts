@@ -1,0 +1,118 @@
+import { expect } from '@playwright/test';
+import { remSize, test, watchForErrors } from './helpers.ts';
+
+test('opens on the main menu and starts a raid from it', async ({ page }) => {
+  const errors = watchForErrors(page);
+  await page.goto('./');
+
+  await expect(page.getByTestId('menu')).toBeVisible();
+  await expect(page.getByTestId('menu')).toContainText('Shattersky');
+  // Nothing is saved yet, so there is no stronghold of your own to raid.
+  await expect(page.getByTestId('menu-raid-own')).toBeDisabled();
+  // A raid plays behind the menu.
+  await expect
+    .poll(async () => Number(await page.getByTestId('tick').textContent()))
+    .toBeGreaterThan(20);
+
+  await page.getByTestId('menu-play').click();
+  await expect(page.getByTestId('menu')).toBeHidden();
+  await expect(page.getByTestId('topbar')).toBeVisible();
+  await expect(page.getByTestId('phase')).toHaveText('Proving ground');
+  await expect(page.getByTestId('squad-kindling')).toContainText('×3');
+  await expect(page.getByTestId('hint')).toHaveText(
+    'Pick a squad, then click the sandy ring to land it.',
+  );
+
+  expect(errors).toEqual([]);
+});
+
+test('explains the controls', async ({ page }) => {
+  await page.goto('./');
+  await page.getByTestId('menu-help').click();
+  const help = page.getByTestId('help');
+  await expect(help).toBeVisible();
+  await expect(help).toContainText('Shift and left drag');
+  await expect(help).toContainText('W or ↑');
+  // Escape closes a window.
+  await page.keyboard.press('Escape');
+  await expect(help).toBeHidden();
+  await expect(page.getByTestId('menu')).toBeVisible();
+});
+
+test('pauses a raid, and Escape puts a card down before it opens the menu', async ({ page }) => {
+  await page.goto('./?auto=0');
+  const kindling = page.getByTestId('squad-kindling');
+  await kindling.click();
+  await expect(kindling).toHaveClass(/selected/);
+
+  await page.keyboard.press('Escape');
+  await expect(kindling).not.toHaveClass(/selected/);
+  await expect(page.getByTestId('pause-menu')).toBeHidden();
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('pause-menu')).toBeVisible();
+  // Time stands still while the game is paused.
+  const tick = page.getByTestId('tick');
+  const paused = await tick.textContent();
+  await page.waitForTimeout(600);
+  expect(await tick.textContent()).toBe(paused);
+
+  await page.getByTestId('resume').click();
+  await expect(page.getByTestId('pause-menu')).toBeHidden();
+  await expect.poll(async () => Number(await tick.textContent())).toBeGreaterThan(Number(paused));
+
+  // The menu button in the top bar opens it too, and leads back to the main menu.
+  await page.getByTestId('pause').click();
+  await page.getByTestId('pause-quit').click();
+  await expect(page.getByTestId('menu')).toBeVisible();
+});
+
+test('changes a key, keeps it after a reload, and puts it back', async ({ page }) => {
+  await page.goto('./');
+  await page.getByTestId('menu-settings').click();
+  const key = page.getByTestId('bind-panForward-0');
+  await expect(key).toHaveText('W');
+
+  await key.click();
+  await expect(key).toHaveText('Press a key');
+  await page.keyboard.press('KeyI');
+  await expect(key).toHaveText('I');
+
+  // Giving an action a key that another one has takes it from the other, and says so.
+  await page.getByTestId('bind-rotateLeft-0').click();
+  await page.keyboard.press('KeyE');
+  await expect(page.getByTestId('bind-rotateRight-0')).toHaveText('Not set');
+  await expect(page.getByTestId('settings-notice')).toHaveText('E was taken from: Turn right.');
+
+  // Escape leaves a key as it was.
+  await page.getByTestId('bind-panBack-0').click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('bind-panBack-0')).toHaveText('S');
+  await expect(page.getByTestId('settings')).toBeVisible();
+
+  await page.reload();
+  await page.getByTestId('menu-settings').click();
+  await expect(page.getByTestId('bind-panForward-0')).toHaveText('I');
+
+  await page.getByTestId('reset-keys').click();
+  await expect(page.getByTestId('bind-panForward-0')).toHaveText('W');
+  await expect(page.getByTestId('bind-rotateRight-0')).toHaveText('E');
+});
+
+test('shows the technical readout when asked, and scales the interface', async ({ page }) => {
+  await page.goto('./?auto=0');
+  const backend = page.getByTestId('backend');
+  await expect(backend).toBeHidden();
+  await page.keyboard.press('F3');
+  await expect(backend).toBeVisible();
+  await expect(page.getByTestId('checksum')).toHaveText(/^[0-9A-F]{8}$/);
+
+  await page.getByTestId('pause').click();
+  await page.getByTestId('pause-settings').click();
+  const before = await remSize(page);
+  await page.getByTestId('setting-uiScale').fill('1.5');
+  await expect.poll(() => remSize(page)).toBeGreaterThan(before);
+  // Done goes back to the pause menu it was opened from.
+  await page.getByTestId('close-panel').click();
+  await expect(page.getByTestId('pause-menu')).toBeVisible();
+});

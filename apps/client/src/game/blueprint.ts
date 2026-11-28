@@ -1,0 +1,124 @@
+/**
+ * Blueprints: a stronghold layout the player has saved.
+ *
+ * For now a blueprint lives in the browser's local storage. Accounts move it
+ * to the cloud later, in the same shape: a tier and a list of structures.
+ */
+import type { DataIndex } from '@shattersky/data';
+import type { Facing, StructureSetup, WorldView } from '@shattersky/protocol';
+import { createSim } from '@shattersky/sim';
+import { builderScenario } from './scenarios.ts';
+import type { KeyValueStore } from './settings.ts';
+
+export interface Blueprint {
+  /** The Ascension tier it was built at, 1 to 5. */
+  readonly tier: number;
+  readonly layout: readonly StructureSetup[];
+}
+
+const STORAGE_KEY = 'shattersky.blueprint.v1';
+const MAX_PIECES = 400;
+
+/** The layout standing on an island right now. */
+export function layoutOf(world: WorldView, island: number): StructureSetup[] {
+  const layout: StructureSetup[] = [];
+  for (const structure of world.structures) {
+    if (structure.island !== island) continue;
+    layout.push({
+      type: structure.type,
+      tile: { tx: structure.tile.tx, ty: structure.tile.ty },
+      facing: structure.facing,
+      level: structure.level,
+    });
+  }
+  return layout;
+}
+
+function isWhole(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value);
+}
+
+/**
+ * Turns whatever was saved into a blueprint the simulation will accept, or
+ * null when nothing usable is left. Saved data is old data: a structure may
+ * have been renamed or resized since, so nothing in it is trusted.
+ */
+export function sanitiseBlueprint(saved: unknown, data: DataIndex): Blueprint | null {
+  if (typeof saved !== 'object' || saved === null) return null;
+  const record = saved as Record<string, unknown>;
+  const tier = isWhole(record.tier) && data.tier(record.tier) !== undefined ? record.tier : 1;
+  if (!Array.isArray(record.layout)) return null;
+
+  const layout: StructureSetup[] = [];
+  for (const entry of record.layout.slice(0, MAX_PIECES) as unknown[]) {
+    if (typeof entry !== 'object' || entry === null) continue;
+    const piece = entry as Record<string, unknown>;
+    const tile = piece.tile as Record<string, unknown> | null | undefined;
+    if (typeof piece.type !== 'string' || typeof tile !== 'object' || tile === null) continue;
+    if (!isWhole(tile.tx) || !isWhole(tile.ty)) continue;
+    const def = data.structure(piece.type);
+    if (def === undefined) continue;
+    const facing = [0, 1, 2, 3].includes(piece.facing as number) ? (piece.facing as Facing) : 0;
+    const level =
+      isWhole(piece.level) && def.levels[piece.level - 1] !== undefined ? piece.level : 1;
+    layout.push({ type: def.id, tile: { tx: tile.tx, ty: tile.ty }, facing, level });
+  }
+
+  const cores = layout.filter((piece) => data.structure(piece.type)?.category === 'core');
+  if (cores.length !== 1) return null;
+  const blueprint = { tier, layout };
+  return isBuildable(blueprint) ? blueprint : null;
+}
+
+/** True when the simulation can start a match from this layout. */
+export function isBuildable(blueprint: Blueprint): boolean {
+  try {
+    createSim(builderScenario(1, blueprint.tier, blueprint.layout).setup);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadBlueprint(store: KeyValueStore | null, data: DataIndex): Blueprint | null {
+  if (store === null) return null;
+  try {
+    const text = store.getItem(STORAGE_KEY);
+    return text === null ? null : sanitiseBlueprint(JSON.parse(text) as unknown, data);
+  } catch {
+    return null;
+  }
+}
+
+/** Saves a blueprint. Returns false when the browser refused. */
+export function saveBlueprint(store: KeyValueStore | null, blueprint: Blueprint): boolean {
+  if (store === null) return false;
+  try {
+    store.setItem(STORAGE_KEY, JSON.stringify(blueprint));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The next piece of a blueprint that is not standing yet: the first entry
+ * with no structure of its type on its tile. Null when the blueprint is built.
+ */
+export function nextPiece(
+  blueprint: Blueprint,
+  world: WorldView,
+  island: number,
+): StructureSetup | null {
+  for (const piece of blueprint.layout) {
+    const standing = world.structures.some(
+      (structure) =>
+        structure.island === island &&
+        structure.type === piece.type &&
+        structure.tile.tx === piece.tile.tx &&
+        structure.tile.ty === piece.tile.ty,
+    );
+    if (!standing) return piece;
+  }
+  return null;
+}

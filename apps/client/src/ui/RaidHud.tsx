@@ -1,0 +1,227 @@
+/**
+ * The raid deck and the raid's status: squad cards with counts, the Paragon
+ * and its powers, Invocations, the raid clock, Sigils earned and loot taken.
+ */
+import { SIGILS, type RaidEndReason, type Sigil } from '@shattersky/protocol';
+import type { UiActions } from './actions.ts';
+import { amount, clock } from './format.ts';
+import { AetherIcon, SigilIcon, SkystoneIcon, StarshardIcon } from './Icons.tsx';
+import {
+  SIGIL_NAMES,
+  type ParagonCardModel,
+  type PowerCardModel,
+  type RaidModel,
+} from './model.ts';
+
+const SIGIL_MEANINGS: Record<Sigil, string> = {
+  breach: 'Breach: half the structures destroyed',
+  heartfall: 'Heartfall: the Starheart destroyed',
+  ruin: 'Ruin: everything destroyed',
+};
+
+const END_TITLES: Record<RaidEndReason, string> = {
+  ruin: 'Ruin!',
+  timeUp: 'Time is up',
+  noRaiders: 'The raid is spent',
+  retreat: 'Retreat',
+};
+
+function Sigils({ earned }: { earned: readonly Sigil[] }) {
+  return (
+    <span class="sigils" aria-label={`Sigils earned: ${earned.length} of 3`}>
+      {SIGILS.map((sigil) => (
+        <span key={sigil} title={SIGIL_MEANINGS[sigil]}>
+          <SigilIcon earned={earned.includes(sigil)} />
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function Loot({ loot }: { loot: RaidModel['loot'] }) {
+  if (loot.skystone + loot.aether + loot.starshards === 0) return null;
+  return (
+    <span class="loot" aria-label="Loot taken" data-testid="loot">
+      <span class="resource skystone">
+        <SkystoneIcon /> {amount(loot.skystone)}
+      </span>
+      <span class="resource aether">
+        <AetherIcon /> {amount(loot.aether)}
+      </span>
+      <span class="resource starshards">
+        <StarshardIcon /> {amount(loot.starshards)}
+      </span>
+    </span>
+  );
+}
+
+function PowerCard({
+  power,
+  onPick,
+  testid,
+}: {
+  power: PowerCardModel;
+  onPick: () => void;
+  testid: string;
+}) {
+  return (
+    <button
+      type="button"
+      class={`card power${power.selected ? ' selected' : ''}`}
+      disabled={!power.ready}
+      onClick={onPick}
+      data-testid={testid}
+      title={power.name}
+    >
+      {power.key === '' ? null : <span class="key">{power.key}</span>}
+      <span class="name">{power.name}</span>
+      {power.cooldown > 0 ? <span class="count">{power.cooldown}s</span> : null}
+      {power.count === null ? null : <span class="count">×{power.count}</span>}
+    </button>
+  );
+}
+
+function ParagonCard({ paragon, actions }: { paragon: ParagonCardModel; actions: UiActions }) {
+  const status =
+    paragon.state === 'ready'
+      ? 'Ready to land'
+      : paragon.state === 'fallen'
+        ? `Revives in ${paragon.revivesIn}s`
+        : `${paragon.hp} of ${paragon.maxHp}`;
+  return (
+    <div class="paragon" aria-label="Your Paragon">
+      <button
+        type="button"
+        class={`card hero${paragon.selected ? ' selected' : ''}`}
+        disabled={paragon.state !== 'ready'}
+        onClick={() => actions.armParagon()}
+        data-testid="paragon"
+      >
+        {paragon.key === '' ? null : <span class="key">{paragon.key}</span>}
+        <span class="name">{paragon.name}</span>
+        <span class="role">{status}</span>
+        {paragon.state === 'fighting' ? (
+          <span class="bar" aria-hidden="true">
+            <span style={{ width: `${(paragon.hp / Math.max(1, paragon.maxHp)) * 100}%` }} />
+          </span>
+        ) : null}
+      </button>
+      <div class="powers">
+        {paragon.powers.map((power, slot) => (
+          <PowerCard
+            key={power.id}
+            power={power}
+            onPick={() => actions.pickPower(slot as 0 | 1 | 2)}
+            testid={`power-${slot + 1}`}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function RaidHud({ model, actions }: { model: RaidModel; actions: UiActions }) {
+  const ended = model.phase === 'ended';
+  const phase = model.phase === 'scout' ? 'Scout' : 'Assault';
+  return (
+    <>
+      <section class="panel raid" aria-label="Raid status">
+        <div class="clock" data-testid="clock">
+          {ended ? 'Raid over' : `${phase} ${clock(model.secondsLeft)}`}
+        </div>
+        <div class="progress">
+          <span data-testid="destroyed">
+            {model.destroyed} of {model.destructible} destroyed
+          </span>
+          <Sigils earned={model.sigils} />
+        </div>
+        <Loot loot={model.loot} />
+      </section>
+
+      {ended ? (
+        <section class="panel result" data-testid="result" aria-label="How the raid ended">
+          <h2>{model.endReason === null ? 'Raid over' : END_TITLES[model.endReason]}</h2>
+          <div class="earned">
+            <Sigils earned={model.sigils} />
+          </div>
+          <p>
+            {model.sigils.length === 0
+              ? 'No Sigils earned.'
+              : `Sigils earned: ${model.sigils.map((sigil) => SIGIL_NAMES[sigil]).join(', ')}.`}
+          </p>
+          <p class="dim">
+            {model.destroyed} of {model.destructible} structures destroyed.
+          </p>
+          <div class="row">
+            <button
+              type="button"
+              class="primary"
+              onClick={() => actions.restart()}
+              data-testid="restart"
+            >
+              Raid again
+            </button>
+            {model.kind === 'ownRaid' ? (
+              <button type="button" onClick={() => actions.openBuilder()} data-testid="to-builder">
+                Back to the builder
+              </button>
+            ) : null}
+            <button type="button" onClick={() => actions.toMenu()} data-testid="to-menu">
+              Main menu
+            </button>
+          </div>
+        </section>
+      ) : (
+        <section class="panel deck" aria-label="Your raid deck">
+          <p class="hint" data-testid="hint">
+            {model.hint}
+          </p>
+          <div class="cards">
+            <div class="squads">
+              {model.squads.map((squad) => (
+                <button
+                  type="button"
+                  key={squad.unitType}
+                  class={squad.selected ? 'card squad selected' : 'card squad'}
+                  disabled={squad.count === 0}
+                  onClick={() => actions.armSquad(squad.unitType)}
+                  data-testid={`squad-${squad.unitType}`}
+                  title={`${squad.name}: ${squad.role}. ${squad.squadSize} to a squad.`}
+                >
+                  {squad.key === '' ? null : <span class="key">{squad.key}</span>}
+                  <span class="name">{squad.name}</span>
+                  <span class="role">{squad.role}</span>
+                  <span class="count">×{squad.count}</span>
+                </button>
+              ))}
+            </div>
+            {model.paragon === null ? null : (
+              <ParagonCard paragon={model.paragon} actions={actions} />
+            )}
+            {model.invocations.length === 0 ? null : (
+              <div class="powers" aria-label="Invocations">
+                {model.invocations.map((invocation) => (
+                  <PowerCard
+                    key={invocation.id}
+                    power={invocation}
+                    onPick={() => actions.armInvocation(invocation.id)}
+                    testid={`invocation-${invocation.id}`}
+                  />
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              class="card retreat"
+              onClick={() => actions.retreat()}
+              data-testid="retreat"
+              title="End the raid now and bring the survivors home"
+            >
+              <span class="name">Retreat</span>
+            </button>
+          </div>
+        </section>
+      )}
+    </>
+  );
+}

@@ -6,9 +6,10 @@
  */
 import { RESOURCES, type StructureDef } from '@shattersky/data';
 import { ticksFromMs, type RaidEndReason, type Sigil } from '@shattersky/protocol';
-import { activeRaidOn, defendsIsland, type Ctx } from './context.ts';
+import { activeRaidOn, defendsIsland, seatDefends, type Ctx } from './context.ts';
 import { storageOf } from './create.ts';
-import type { SimRaid, SimStructure } from './state.ts';
+import { bringParagonHome, paragonLost, paragonUnit } from './paragons.ts';
+import type { SimRaid, SimStructure, SimUnit } from './state.ts';
 
 /**
  * What a raid gains when a structure falls: destruction, Sigils and loot.
@@ -120,9 +121,13 @@ export function endRaid(ctx: Ctx, raid: SimRaid, reason: RaidEndReason): void {
   raid.phaseEndsTick = null;
   raid.endReason = reason;
 
-  // Squads still falling go back on the skyship.
+  // Squads still falling go back on the skyship, and a Paragon still falling goes home.
   for (const landing of state.landings) {
     if (landing.island !== raid.island) continue;
+    if (landing.passenger !== null) {
+      bringParagonHome(state, index, landing.passenger);
+      continue;
+    }
     const owner = state.players[landing.owner];
     const stock = owner?.squads.find((entry) => entry.unitType === landing.unitType);
     const def = index.unit(landing.unitType);
@@ -132,9 +137,25 @@ export function endRaid(ctx: Ctx, raid: SimRaid, reason: RaidEndReason): void {
   }
   state.landings = state.landings.filter((landing) => landing.island !== raid.island);
   state.projectiles = state.projectiles.filter((shot) => shot.island !== raid.island);
+  // What the raiders cast goes with them. A Mend the defender paid for carries on.
+  state.zones = state.zones.filter(
+    (zone) => zone.island !== raid.island || seatDefends(state, zone.owner, zone.island),
+  );
 
+  const goingHome: SimUnit[] = [];
+  const staying: SimUnit[] = [];
   for (const unit of state.units) {
-    if (unit.island !== raid.island || unit.kind !== 'raider' || unit.hp <= 0) continue;
+    if (unit.island !== raid.island || defendsIsland(state, unit)) {
+      staying.push(unit);
+      continue;
+    }
+    if (unit.hp <= 0) continue;
+    // A Paragon goes home as it is. One that is past the rim falls like anyone else.
+    if (unit.kind === 'paragon' && unit.state !== 'falling') {
+      goingHome.push(unit);
+      staying.push(unit);
+      continue;
+    }
     events.push({
       tick: state.tick,
       type: 'unitDied',
@@ -146,8 +167,10 @@ export function endRaid(ctx: Ctx, raid: SimRaid, reason: RaidEndReason): void {
       // One that was already over the rim when the horn sounded does not come home.
       cause: unit.state === 'falling' ? 'fell' : 'retreated',
     });
+    if (unit.kind === 'paragon') paragonLost(state, index, unit);
   }
-  state.units = state.units.filter((unit) => unit.island !== raid.island || unit.kind !== 'raider');
+  state.units = staying;
+  for (const unit of goingHome) bringParagonHome(state, index, unit);
   for (const structure of state.structures) {
     if (structure.island !== raid.island) continue;
     structure.target = null;
@@ -229,7 +252,10 @@ export function settleRaids(ctx: Ctx): void {
   }
 }
 
-/** True while the attackers have anything on the island, on its way, or ready to land. */
+/**
+ * True while the attackers have anything on the island, on its way, or ready
+ * to land. A Paragon that is alive at home counts as ready to land.
+ */
 function hasRaiders(ctx: Ctx, raid: SimRaid): boolean {
   const { state } = ctx;
   for (const unit of state.units) {
@@ -240,7 +266,10 @@ function hasRaiders(ctx: Ctx, raid: SimRaid): boolean {
   }
   for (const seat of raid.attackers) {
     const player = state.players[seat];
-    if (player?.squads.some((stock) => stock.count > 0) === true) return true;
+    if (player === undefined) continue;
+    if (player.squads.some((stock) => stock.count > 0)) return true;
+    // A Paragon standing at home can still be sent.
+    if (paragonUnit(state, player)?.island === seat) return true;
   }
   return false;
 }
