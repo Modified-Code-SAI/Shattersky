@@ -138,6 +138,18 @@ describe('the field', () => {
     expect(quick.every((job) => job.mix.id === 'full')).toBe(true);
   });
 
+  it('leaves a unit out of every army when it is told to', () => {
+    const options = { tiers: [2], seeds: 1, difficulty: 'veteran' } as const;
+    const all = buildField(GAME_DATA, options);
+    const some = buildField(GAME_DATA, { ...options, without: ['cragback'] });
+    expect(all.some((job) => job.army.shares.cragback !== undefined)).toBe(true);
+    expect(some.every((job) => job.army.shares.cragback === undefined)).toBe(true);
+    expect(some.length).toBeGreaterThan(0);
+    expect(some.length).toBeLessThan(all.length);
+    // The strongholds are the same ones, defense for defense.
+    expect(new Set(some.map((job) => job.mix.id))).toEqual(new Set(all.map((job) => job.mix.id)));
+  });
+
   it('is the same list every time, and takes its options', () => {
     const options = { tiers: [1, 2], seeds: 1, difficulty: 'novice' } as const;
     expect(buildField(GAME_DATA, options)).toEqual(buildField(GAME_DATA, options));

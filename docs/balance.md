@@ -18,6 +18,8 @@ pnpm balance --troops-only    no Paragons, Invocations or Warden powers
 pnpm balance --paragons home  every raid with a Paragon at the stronghold only
 pnpm balance --no-traps       strongholds without their Snapmines and Launch Plates
 pnpm balance --no-duels       leave out the defense duels: quicker, for judging units
+pnpm balance --without thunderManta
+                              leave a unit out of every army, to judge the others
 pnpm balance --set units.glintshot.levels.0.hp=40
                               try a number without editing the data
 pnpm balance --gate           exit with an error when the 55% rule is surely broken

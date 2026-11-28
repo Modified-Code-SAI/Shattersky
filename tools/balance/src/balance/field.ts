@@ -93,6 +93,11 @@ export interface FieldOptions {
    * For when only the units and the patterns are being judged. Defaults to true.
    */
   readonly duels?: boolean;
+  /**
+   * Units to leave out of every army, by id. For judging the others while
+   * one unit is not tuned yet and would be in every winning army.
+   */
+  readonly without?: readonly string[];
 }
 
 /** What a Warden brings to a raid besides squads, on either side of it. */
@@ -330,16 +335,22 @@ export function buildField(data: GameData, options: FieldOptions): Job[] {
   const powers = options.powers ?? true;
   const traps = options.traps ?? true;
   const { difficulty } = options;
+  // Only the armies change. The strongholds are laid out for the whole game.
+  const without = options.without ?? [];
+  const fielded =
+    without.length === 0
+      ? data
+      : { ...data, units: data.units.filter((unit) => !without.includes(unit.id)) };
   for (const tier of options.tiers) {
     const full = fullMix(data, tier);
-    const armies = armiesFor(data, tier);
+    const armies = armiesFor(fielded, tier);
     const duelMixes: DefenseMix[] = [];
     for (const duel of options.duels === false ? [] : defenseDuelsFor(data, tier)) {
       for (const mix of duel) {
         if (!duelMixes.some((other) => other.id === mix.id)) duelMixes.push(mix);
       }
     }
-    const duelArmies = coreArmiesFor(data, tier);
+    const duelArmies = coreArmiesFor(fielded, tier);
     for (const pattern of patterns) {
       for (let s = 0; s < options.seeds; s++) {
         const seed = firstSeed + s;

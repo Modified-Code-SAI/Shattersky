@@ -14,6 +14,9 @@
  *   pnpm balance --no-traps         strongholds without their Snapmines and Launch Plates
  *   pnpm balance --no-duels         leave out the defense duels: quicker, and enough
  *                                   to judge units and patterns
+ *   pnpm balance --without thunderManta
+ *                                   leave a unit out of every army, to judge the others
+ *                                   while it is not tuned yet (several: a,b)
  *   pnpm balance --set units.glintshot.levels.0.hp=40
  *                                   try a number without editing the data
  *   pnpm balance --json             the whole report as JSON and nothing else
@@ -90,6 +93,13 @@ try {
   fail(error instanceof Error ? error.message : String(error));
 }
 
+const without = valuesOf('--without').flatMap((value) => value.split(','));
+for (const id of without) {
+  if (!data.units.some((unit) => unit.id === id)) {
+    fail(`--without takes unit ids, and there is no unit "${id}".`);
+  }
+}
+
 /** Plays the field on several processors. The records come back in the field's own order. */
 async function play(jobs: readonly Job[]): Promise<RaidRecord[]> {
   const records = new Array<RaidRecord>(jobs.length);
@@ -143,6 +153,7 @@ const jobs = buildField(data, {
   paragons,
   traps,
   duels,
+  without,
 });
 const records = await play(jobs);
 const costs: Record<string, number> = {};
@@ -163,6 +174,7 @@ if (asJson) {
     (powers ? '' : '\nTroops only: no Paragons, no Invocations and no Warden powers') +
     (traps ? '' : '\nNo traps in any stronghold') +
     (duels ? '' : '\nNo defense duels: the defenses are not judged') +
+    (without.length === 0 ? '' : `\nLeft out of every army: ${without.join(', ')}`) +
     (paragons === undefined
       ? ''
       : `\nEvery raid with a Paragon on ${PARAGON_SIDES_NAMES[paragons]}`) +
