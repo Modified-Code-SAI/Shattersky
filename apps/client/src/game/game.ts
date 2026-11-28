@@ -12,8 +12,10 @@ import {
   fixedToFloat,
   type Command,
   type IslandView,
+  type LobbyView,
   type PlayerView,
   type RaidView,
+  type ServerMessage,
   type SimEvent,
 } from '@shattersky/protocol';
 import { DEMO_REFERENCE, runDemoReference } from '@shattersky/sim';
@@ -73,13 +75,18 @@ import {
   builderScenario,
   freeForAllScenario,
   ownRaidScenario,
+  liveScenario,
   provingGroundScenario,
   skirmishScenario,
   teamScenario,
   type Scenario,
 } from './scenarios.ts';
 import type { GameSounds, Scene } from '../audio/index.ts';
-import { Session } from './session.ts';
+import { LiveSession, type LinkStatus, type MatchLink, type Welcome } from './live-session.ts';
+import type { OnlineKind } from './lobby.ts';
+import { MATCH_SERVER, Online } from './online.ts';
+import { withRivals } from './rivals.ts';
+import { Session, type MatchSession, type SessionListener } from './session.ts';
 import {
   defaultSettings,
   loadSettings,
@@ -102,6 +109,11 @@ export interface GameOptions {
   readonly query: URLSearchParams;
   /** Where settings and blueprints are kept. Null when the browser refuses storage. */
   readonly store: KeyValueStore | null;
+  /**
+   * Where the seat in a live match is kept, to come back to after the line
+   * drops: storage that lasts as long as the tab. Null or left out to do without.
+   */
+  readonly tabStore?: KeyValueStore | null;
   /** Shows a new model in the interface. */
   readonly present: (model: UiModel) => void;
   /** Where the labels that float over the island are drawn. Null to do without them. */
@@ -153,12 +165,18 @@ const WATCH_LEAD_IN_TICKS = 3 * TICK_RATE;
 /** How long a replay runs on after its raid is over, so that what was falling lands. In ticks. */
 const WATCH_AFTERMATH_TICKS = 4 * TICK_RATE;
 /** The keys that still do something while a replay plays: they move the view or open the menu. */
-const WATCH_ACTIONS: readonly string[] = ['cancel', 'toggleReadout', 'resetCamera', 'jumpToAlert'];
+const WATCH_ACTIONS: readonly string[] = [
+  'cancel',
+  'toggleReadout',
+  'toggleMute',
+  'resetCamera',
+  'jumpToAlert',
+];
 
 /** A replay that is playing, and the finished match it is a replay of. */
 interface Watching {
   /** The match as it ended, set aside to come back to. */
-  readonly match: Session;
+  readonly match: MatchSession;
   /** The raid being watched, by its id. */
   readonly raid: number;
   /** The watcher has stopped the replay. */
@@ -216,13 +234,17 @@ export class Game implements UiActions {
   readonly #labels: WorkLabels | null;
   readonly #sounds: GameSounds | null;
   readonly #projected = new Vector3();
+  /** Playing online: the lobby, and the seat kept for coming back. */
+  readonly #online: Online;
+  /** Who is in the live match, as the server last said. Null in a match made on this machine. */
+  #wardens: LobbyView | null = null;
 
   #settings: Settings;
   #blueprint: Blueprint | null;
   #screen: Screen = 'menu';
   #panel: Panel | null = null;
   #scenario: Scenario;
-  #session: Session;
+  #session: MatchSession;
   #island: IslandView;
   #raidTool: RaidTool | null = null;
   #buildTool: BuildTool | null = null;
@@ -279,6 +301,23 @@ export class Game implements UiActions {
         ? null
         : new WorkLabels(options.labels);
 
+    this.#online = new Online({
+      query: options.query,
+      built: (import.meta.env.VITE_MATCH_SERVER as string | undefined) ?? MATCH_SERVER,
+      store: options.store,
+      tabStore: options.tabStore ?? null,
+      page: `${window.location.origin}${window.location.pathname}`,
+      changed: () => {
+        this.#dirty = true;
+      },
+      onWelcome: (link, welcome, early, lobby) => this.playLive(link, welcome, early, lobby),
+      onGaveUp: () => {
+        this.#say(
+          'The match server cannot be reached. Your seat is kept: go to the main menu and open Play online to try again.',
+        );
+      },
+    });
+
     const seedText = options.query.get('seed');
     const firstSeed = seedText === null ? Number.NaN : Number(seedText);
     this.#seed = Number.isSafeInteger(firstSeed) && firstSeed >= 0 ? firstSeed % MAX_SEED : 1;
@@ -316,6 +355,8 @@ export class Game implements UiActions {
       sizeTiles: this.#island.sizeTiles,
     });
     this.#enter(direct ? 'raid' : 'menu');
+    // An address that asks to join a match, or a seat still held in one, opens the window for it.
+    if (!direct && (this.#online.asked || this.#online.hasSeat)) this.#panel = 'online';
 
     this.#keyboard = new Keyboard({
       bindings: () => this.#settings.bindings,
@@ -650,23 +691,86 @@ export class Game implements UiActions {
         script: scenario.script,
         autoplay: autoplay && scenario.script.length > 0,
         rivals: scenario.rivals,
+        bots: scenario.bots ?? [],
       },
-      {
-        beforeStep: (sim) => {
-          if (this.#quiet) return;
-          // What the tick before this one left: a partner may have joined a raid in it.
-          this.#noteJoins();
-          this.#stage.capture(sim.world);
-        },
-        onEvent: (event) => {
-          if (this.#quiet) return;
-          if (event.type === 'raidStarted') this.#crews.set(event.raid, [...event.attackers]);
-          this.#stage.onEvent(event);
-          this.#sounds?.onEvent(event, this.#scene());
-          this.#describe(event);
-        },
-      },
+      this.#listener(),
     );
+  }
+
+  /** What every match tells the game as it runs, wherever its clock is. */
+  #listener(): SessionListener {
+    return {
+      beforeStep: (sim) => {
+        if (this.#quiet) return;
+        // What the tick before this one left: a partner may have joined a raid in it.
+        this.#noteJoins();
+        this.#stage.capture(sim.world);
+      },
+      onEvent: (event) => {
+        if (this.#quiet) return;
+        if (event.type === 'raidStarted') this.#crews.set(event.raid, [...event.attackers]);
+        this.#stage.onEvent(event);
+        this.#sounds?.onEvent(event, this.#scene());
+        this.#describe(event);
+      },
+    };
+  }
+
+  /** Tells the player what became of the line to the match server. */
+  #onLink(status: LinkStatus): void {
+    switch (status.state) {
+      case 'closed':
+        // After the match there is nothing to come back to. A replay runs beside the match it shows.
+        if ((this.#watching?.match ?? this.#session).sim.world.match.phase === 'ended') break;
+        if (this.#online.comeBackByItself()) {
+          this.#say('The line to the match server dropped. Trying to come back.');
+        } else {
+          this.#say(`The line to the match server is gone: ${status.reason}`);
+        }
+        break;
+      case 'resynced':
+        this.#say('This game had drifted from the match server and was set right.');
+        break;
+      case 'error':
+        this.#say(status.reason);
+        break;
+      case 'live':
+        break;
+    }
+  }
+
+  /** The server said who is in the match now: says whose line dropped, and who is back. */
+  #onWardens(lobby: LobbyView): void {
+    const before = this.#wardens;
+    this.#wardens = lobby;
+    if (before === null) return;
+    const local = this.#session.localPlayer;
+    for (const seat of lobby.seats) {
+      const was = before.seats.find((entry) => entry.seat === seat.seat);
+      if (seat.seat === local || was?.kind !== 'human') continue;
+      const name = seat.name ?? was.name ?? `Warden ${seat.seat + 1}`;
+      // A seat the server plays where a person sat: that person left for good.
+      if (seat.kind === 'bot') {
+        this.#say(`${name} has left the match. The match server plays that seat from here.`);
+      } else if (seat.kind === 'human' && was.connected !== seat.connected) {
+        // A line that is down may come back: the seat is still that Warden's.
+        this.#say(
+          seat.connected
+            ? `${name} is back in the match.`
+            : `${name} is no longer connected to the match.`,
+        );
+      }
+    }
+  }
+
+  /** The Wardens' names by seat, where the match server gave them. */
+  #names(): readonly (string | null)[] | undefined {
+    const wardens = this.#wardens;
+    if (wardens === null) return undefined;
+    const names: (string | null)[] = [];
+    // A seat the server plays keeps the name of a Warden who left it, and has none otherwise.
+    for (const seat of wardens.seats) names[seat.seat] = seat.name;
+    return names;
   }
 
   #islandOf(scenario: Scenario): IslandView {
@@ -686,11 +790,27 @@ export class Game implements UiActions {
     };
   }
 
-  /** Starts a match and shows it. */
-  #start(scenario: Scenario, screen: Screen, autoplay: boolean): void {
+  /**
+   * Starts a match and shows it. `live` is the session of a match the match
+   * server runs. Without it the match is made here, on this machine.
+   */
+  #start(scenario: Scenario, screen: Screen, autoplay: boolean, live?: LiveSession): void {
+    // Whoever walks out of a live match leaves it, so the server can seat a bot.
+    const left = this.#watching?.match ?? this.#session;
+    if (left instanceof LiveSession && left !== live) {
+      const dropped = left.closed;
+      left.leave();
+      // Walking out of a match gives its seat up. A match whose line dropped
+      // keeps the seat, so that the menu can still lead back to it.
+      if (live === undefined) {
+        if (dropped) this.#online.leave();
+        else this.#online.forget();
+      }
+    }
+    if (live === undefined) this.#wardens = null;
     this.#watching = null;
     this.#scenario = scenario;
-    this.#session = this.#createSession(scenario, autoplay);
+    this.#session = live ?? this.#createSession(scenario, autoplay);
     this.#island = this.#islandOf(scenario);
     this.#rig.setLimits(this.#limitsOf(this.#island));
     this.#enter(screen);
@@ -835,7 +955,7 @@ export class Game implements UiActions {
       this.#crews.set(raid.id, [...raid.attackers]);
       // A raid the log never heard set out is taken as it is.
       if (known === undefined) continue;
-      const cast = castOf(world.players, local);
+      const cast = castOf(world.players, local, this.#names());
       for (const seat of raid.attackers) {
         if (known.includes(seat)) continue;
         this.#say(raidJoinedLine(seat, raid, local, cast));
@@ -867,7 +987,7 @@ export class Game implements UiActions {
     if (watching && !onView) return;
     const world = this.#session.sim.world;
     const seats = world.players.length;
-    const cast = castOf(world.players, local);
+    const cast = castOf(world.players, local, this.#names());
     // Among several Wardens, what happens on a third island is not told blow by blow:
     // only that a raid set out there, and how it ended.
     if (seats > 2 && 'island' in event && !onView && !atHome) {
@@ -1149,6 +1269,10 @@ export class Game implements UiActions {
       case 'toggleReadout':
         this.changeSetting('showReadout', !this.#settings.showReadout);
         break;
+      case 'toggleMute':
+        this.changeSetting('muted', !this.#settings.muted);
+        this.#say(this.#settings.muted ? 'Sound off.' : 'Sound on.');
+        break;
       case 'resetCamera':
         this.#rig.flyTo({ ...overviewOf(this.#rig.limits), yaw: this.#rig.goal.yaw });
         break;
@@ -1279,6 +1403,7 @@ export class Game implements UiActions {
           : null,
       homeCall:
         inMatch && this.#calledHome() ? homeCallOf(world, player, this.#settings.bindings) : null,
+      online: this.#online.model(),
     };
   }
 
@@ -1295,19 +1420,23 @@ export class Game implements UiActions {
     this.#seed = (this.#seed + 1) % MAX_SEED;
     // A match opens the drawer at what the first Wisp should build: a Quarry.
     this.#openDrawerAt('economy');
-    this.#start(skirmishScenario(this.#seed), 'build', false);
+    this.#start(withRivals(skirmishScenario(this.#seed), this.#settings.rivals), 'build', false);
   }
 
   playFreeForAll(): void {
     this.#seed = (this.#seed + 1) % MAX_SEED;
     this.#openDrawerAt('economy');
-    this.#start(freeForAllScenario(this.#seed, 4), 'build', false);
+    this.#start(
+      withRivals(freeForAllScenario(this.#seed, 4), this.#settings.rivals),
+      'build',
+      false,
+    );
   }
 
   playTeamMatch(): void {
     this.#seed = (this.#seed + 1) % MAX_SEED;
     this.#openDrawerAt('economy');
-    this.#start(teamScenario(this.#seed), 'build', false);
+    this.#start(withRivals(teamScenario(this.#seed), this.#settings.rivals), 'build', false);
   }
 
   openBuilder(): void {
@@ -1324,6 +1453,79 @@ export class Game implements UiActions {
     if (blueprint === null) return;
     this.#seed = (this.#seed + 1) % MAX_SEED;
     this.#start(ownRaidScenario(this.#seed, blueprint.tier, blueprint.layout), 'raid', false);
+  }
+
+  /**
+   * Joins a match the match server runs. Whoever calls this has been seated
+   * on the link and got the server's `welcome`: the lobby does that. From here
+   * the game owns the link, and the match plays as a skirmish does, from the
+   * seat the server gave. `early` is what the server sent in between, and
+   * `lobby` is who is in the match, where the lobby saw them.
+   */
+  playLive(
+    link: MatchLink,
+    welcome: Welcome,
+    early: readonly ServerMessage[] = [],
+    lobby: LobbyView | null = null,
+  ): void {
+    // Coming back to the match in hand, the Wardens are who they were.
+    const same = this.#scenario.live === true && welcome.snapshot !== null;
+    this.#wardens = lobby ?? (same ? this.#wardens : null);
+    this.#openDrawerAt('economy');
+    const session = new LiveSession(
+      { link, welcome, early },
+      {
+        ...this.#listener(),
+        onLink: (status) => this.#onLink(status),
+        onLobby: (wardens) => this.#onWardens(wardens),
+      },
+    );
+    const scenario = liveScenario(welcome.setup, welcome.player);
+    if (same && this.#watching === null && this.#screen !== 'menu') {
+      // Back in the match in hand, whose line had dropped: it goes on from the
+      // server's snapshot, and the screen, the camera and the log stay as they were.
+      this.#scenario = scenario;
+      this.#session = session;
+      const island = session.sim.world.islands.find((entry) => entry.id === this.#island.id);
+      if (island !== undefined) this.#island = island;
+      this.#lastTick = -1;
+      this.#dirty = true;
+    } else {
+      this.#start(scenario, 'build', false, session);
+    }
+    if (welcome.snapshot !== null) this.#say('You are back in the match.');
+  }
+
+  setOnlineName(name: string): void {
+    this.#online.setName(name);
+  }
+
+  setOnlineCode(code: string): void {
+    this.#online.setCode(code);
+  }
+
+  createOnline(kind: OnlineKind): void {
+    this.#online.create(kind);
+  }
+
+  joinOnline(): void {
+    this.#online.join();
+  }
+
+  startOnline(): void {
+    this.#online.start();
+  }
+
+  takeOnlineSeat(seat: number): void {
+    this.#online.takeSeat(seat);
+  }
+
+  comeBackOnline(): void {
+    this.#online.comeBack();
+  }
+
+  tryOnlineStandIn(): void {
+    this.#online.tryStandIn();
   }
 
   toMenu(): void {
@@ -1347,6 +1549,8 @@ export class Game implements UiActions {
   }
 
   closePanel(): void {
+    // Closing the window leaves the lobby, or gives up a try that has not been answered.
+    if (this.#panel === 'online') this.#online.leave();
     // Settings and help opened from the pause menu go back to it.
     const backToPause =
       this.#screen !== 'menu' && (this.#panel === 'settings' || this.#panel === 'help');
@@ -1381,6 +1585,11 @@ export class Game implements UiActions {
   }
 
   restart(): void {
+    // A live match is made in the lobby, not here: the way to another one is the menu.
+    if (this.#scenario.live === true) {
+      this.toMenu();
+      return;
+    }
     if (this.#scenario.kind === 'skirmish') {
       // The same kind of match again: a duel, a free-for-all or a team match.
       const mode = this.#scenario.setup.mode;
@@ -1456,6 +1665,8 @@ export class Game implements UiActions {
    */
   watchBestRaid(): void {
     const match = this.#watching?.match ?? this.#session;
+    // A replay runs the match again from its first tick, so a player who joined later has none.
+    if (match instanceof LiveSession && !match.fromStart) return;
     const ended = match.sim.world;
     if (ended.match.phase !== 'ended') return;
     const best = bestRaidOf(ended);
@@ -1463,7 +1674,8 @@ export class Game implements UiActions {
 
     this.#quiet = true;
     const replay = this.#createSession(
-      { ...this.#scenario, script: [], rivals: match.record },
+      // The record holds what the computer's Wardens did as well: nobody plays them again.
+      { ...this.#scenario, script: [], rivals: match.record, bots: [] },
       false,
     );
     for (;;) {

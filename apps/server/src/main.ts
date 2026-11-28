@@ -8,6 +8,7 @@
  */
 import { GAME_DATA } from '@shattersky/data';
 import { PROTOCOL_VERSION } from '@shattersky/protocol';
+import { wardenBots } from './bots.ts';
 import { DEFAULT_ALLOWED_ORIGINS, MATCH_PATH, startServer } from './server.ts';
 
 const port = Number(process.env.PORT ?? 8080);
@@ -19,6 +20,8 @@ const origins = (process.env.ALLOWED_ORIGINS ?? '')
 const server = await startServer({
   port,
   allowedOrigins: origins.length > 0 ? origins : DEFAULT_ALLOWED_ORIGINS,
+  // A seat nobody takes is played by the server.
+  createBot: wardenBots(),
   // One line of JSON per event: Google Cloud's log viewer reads these as they are.
   log: (event, details) => console.log(JSON.stringify({ event, ...details })),
 });

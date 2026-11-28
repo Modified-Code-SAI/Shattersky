@@ -7,6 +7,7 @@ interface SoundReport {
   dropped: number;
   notes: number;
   mood: string | null;
+  wind: boolean;
 }
 
 function sound(page: Page): Promise<SoundReport> {
@@ -45,6 +46,8 @@ test('is silent until the first click, then plays the click and the music', asyn
     // The menu's music.
     await expect.poll(async () => (await sound(page)).notes).toBeGreaterThan(4);
     expect((await sound(page)).mood).toBe('menu');
+    // And the wind over the island.
+    await expect.poll(async () => (await sound(page)).wind).toBe(true);
   }
   expect(errors).toEqual([]);
 });
@@ -75,6 +78,24 @@ test('keeps the volume and the mute where the player put them', async ({ page, b
     await page.getByTestId('setting-muted').uncheck();
     await expect.poll(async () => (await sound(page)).notes).toBeGreaterThan(resting);
   }
+  expect(errors).toEqual([]);
+});
+
+test('turns the sound off and back on with a key', async ({ page }) => {
+  const errors = watchForErrors(page);
+  await page.goto('./?auto=0');
+  // A key pressed before the game has started would reach nothing.
+  await expect(page.getByTestId('backend')).toBeAttached();
+  const muted = async (): Promise<unknown> => {
+    const kept = await page.evaluate<string | null>(
+      "window.localStorage.getItem('shattersky.settings.v1')",
+    );
+    return (JSON.parse(kept ?? '{}') as { muted?: unknown }).muted;
+  };
+  await page.keyboard.press('KeyM');
+  await expect.poll(muted).toBe(true);
+  await page.keyboard.press('KeyM');
+  await expect.poll(muted).toBe(false);
   expect(errors).toEqual([]);
 });
 

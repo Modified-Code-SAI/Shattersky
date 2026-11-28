@@ -25,7 +25,16 @@ export interface Settings {
   effectsVolume: number;
   /** Silences everything, and keeps the volumes as they were. */
   muted: boolean;
+  /** How well the computer's Wardens play in a match on this machine. */
+  rivals: RivalLevel;
 }
+
+/**
+ * How well the computer's Wardens play. `practice` is a rival that follows a
+ * script. The other three are the levels of the bots in `@shattersky/balance`.
+ */
+export const RIVAL_LEVELS = ['practice', 'novice', 'veteran', 'master'] as const;
+export type RivalLevel = (typeof RIVAL_LEVELS)[number];
 
 export const SPEED_RANGE = { min: 0.4, max: 2.5, step: 0.1 } as const;
 export const UI_SCALE_RANGE = { min: 0.8, max: 1.6, step: 0.05 } as const;
@@ -55,6 +64,7 @@ export function defaultSettings(): Settings {
     musicVolume: 0.6,
     effectsVolume: 0.8,
     muted: false,
+    rivals: 'novice',
   };
 }
 
@@ -82,6 +92,8 @@ export function sanitiseSettings(saved: unknown): Settings {
   settings.musicVolume = numberIn(record.musicVolume, VOLUME_RANGE, settings.musicVolume);
   settings.effectsVolume = numberIn(record.effectsVolume, VOLUME_RANGE, settings.effectsVolume);
   if (typeof record.muted === 'boolean') settings.muted = record.muted;
+  const rivals = RIVAL_LEVELS.find((level) => level === record.rivals);
+  if (rivals !== undefined) settings.rivals = rivals;
   return settings;
 }
 
@@ -109,6 +121,15 @@ export function saveSettings(store: KeyValueStore | null, settings: Settings): v
 export function browserStore(): KeyValueStore | null {
   try {
     return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** The storage that lasts as long as the tab does, or null where it is switched off. */
+export function tabStore(): KeyValueStore | null {
+  try {
+    return window.sessionStorage;
   } catch {
     return null;
   }

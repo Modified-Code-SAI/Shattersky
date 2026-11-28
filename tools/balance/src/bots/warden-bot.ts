@@ -9,7 +9,8 @@
  * in the browser, or in an empty seat of an online match on the server.
  *
  * - A **novice** trains whatever its tier has, in no order, raids with half
- *   an army, at anyone, and researches nothing.
+ *   an army, at anyone, and researches nothing. It leaves everyone a minute
+ *   of peace after the truce.
  * - A **veteran** trains the mix of troops that does well at its tier in the
  *   balance runs, waits for a full army, and raids whoever leads.
  * - A **master** does the same, sooner, and thinks longer before it lands.
@@ -33,6 +34,7 @@ import { createBuilderBot } from './builder-bot.ts';
 import { createDefenseBot } from './defense-bot.ts';
 import { partOf } from './plan.ts';
 import { createRaidBot, type Bot, type Difficulty } from './raid-bot.ts';
+import { castByBots } from './tactics.ts';
 
 export interface WardenBotOptions {
   readonly seat: number;
@@ -90,17 +92,17 @@ const PACE: Readonly<Record<Difficulty, number>> = {
   master: TICK_RATE,
 };
 
+/**
+ * How long after the truce it leaves everyone in peace, in seconds. A novice
+ * gives a new player a minute to find their feet, a master none.
+ */
+const GRACE_S: Readonly<Record<Difficulty, number>> = { novice: 60, veteran: 20, master: 0 };
+
 /** Aether it keeps back from research, so that training never waits for it. */
 const RESEARCH_RESERVE = 300;
 
 /** Aether it keeps back from an Invocation, so that training never waits for one. */
 const INVOCATION_RESERVE = 100;
-
-/**
- * The Invocations it carries, one of each: the ones the raid bot knows how to
- * cast. See `tactics.ts`.
- */
-const CARRIED: readonly string[] = ['starstrike', 'mendingLight'];
 
 /**
  * The share of its army room it fills before it starts to save for the next
@@ -122,8 +124,10 @@ function createGeneral(options: GeneralOptions): Bot {
   const { seat, difficulty, index } = options;
   const rng = seedRng((options.seed ^ 0x9e3779b9) >>> 0);
   const pace = PACE[difficulty];
-  /** Counts launches asked for, so that a rival it cannot raid is not asked for twice running. */
-  let launches = 0;
+  /** The tick it last asked for a raid, so that it can tell when the ask came to nothing. */
+  let askedTick = -1;
+  /** The first tick it saw the truce over. */
+  let warSince = -1;
 
   const works = (world: WorldView, role: string): boolean =>
     world.structures.some(
@@ -211,10 +215,13 @@ function createGeneral(options: GeneralOptions): Bot {
         open(other),
     );
     if (rivals.length === 0) return undefined;
-    if (difficulty === 'novice') return rivals[nextInt(rng, rivals.length)];
-    // Whoever leads, and the next one down when the last ask came to nothing.
-    const ranked = [...rivals].sort((a, b) => b.renown - a.renown || a.id - b.id);
-    return ranked[launches % ranked.length];
+    // When its last ask came to nothing, someone else had the same idea: anyone will do.
+    const refused = askedTick >= 0 && world.tick - askedTick <= pace;
+    if (difficulty === 'novice' || refused) return rivals[nextInt(rng, rivals.length)];
+    // Whoever leads. Among equals the dice choose, so that no seat is always first.
+    const most = rivals.reduce((best, other) => Math.max(best, other.renown), 0);
+    const leaders = rivals.filter((other) => other.renown === most);
+    return leaders[nextInt(rng, leaders.length)];
   };
 
   const act = (world: WorldView): Command[] => {
@@ -258,11 +265,11 @@ function createGeneral(options: GeneralOptions): Bot {
           aether -= subject.levels[level]?.researchCost?.aether ?? 0;
         }
       }
-      // Carry one of each Invocation it knows how to cast, one asked for at a time.
+      // Carry one of each Invocation the raid bot knows how to cast, one asked for at a time.
       if (works(world, 'preparesInvocations') && player.preparing.length === 0) {
-        const wanted = CARRIED.map((id) => index.invocation(id)).find(
+        const wanted = index.data.invocations.find(
           (def) =>
-            def !== undefined &&
+            castByBots(def) &&
             def.unlockTier <= player.tier &&
             !player.invocations.some((stock) => stock.invocation === def.id && stock.count > 0),
         );
@@ -276,9 +283,11 @@ function createGeneral(options: GeneralOptions): Bot {
       }
     }
 
-    // Launch when the army stands ready, the truce is over and the skyship is home.
+    // Launch when the army stands ready, the truce is well over and the skyship is home.
     const atWar = world.match.phase === 'openWar' || world.match.phase === 'starfall';
-    if (atWar && player.raid === null && world.tick >= player.skyshipReadyTick) {
+    if (atWar && warSince < 0) warSince = world.tick;
+    const peace = warSince < 0 || world.tick < warSince + GRACE_S[difficulty] * TICK_RATE;
+    if (!peace && player.raid === null && world.tick >= player.skyshipReadyTick) {
       let ready = 0;
       let fighters = 0;
       for (const stock of player.squads) {
@@ -294,7 +303,7 @@ function createGeneral(options: GeneralOptions): Bot {
       if (fighters > 0 && (enough || full) && works(world, 'launchesRaids')) {
         const rival = pickRival(world, player);
         if (rival !== undefined) {
-          launches += 1;
+          askedTick = world.tick;
           commands.push({ type: 'startRaid', target: rival.id });
         }
       }

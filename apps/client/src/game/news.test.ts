@@ -61,6 +61,36 @@ describe('the log in a duel', () => {
   });
 });
 
+describe('the log of a match with other people', () => {
+  it('calls the other Wardens by the names they gave', () => {
+    const duel = castOf(
+      [
+        { id: 0, team: 0 },
+        { id: 1, team: 1 },
+      ],
+      0,
+      ['Ash', 'Brindle'],
+    );
+    expect(wardenName(1, duel)).toBe('Brindle');
+    expect(raidStartedLine(started([0], 1), 0, duel)).toBe(
+      "Your skyship is over Brindle's stronghold. Scouting before the assault.",
+    );
+    expect(raidStartedLine(started([1], 0), 0, duel)).toBe(
+      "Brindle's skyship is scouting your stronghold.",
+    );
+    expect(sigilLostLine([1], 'Breach', duel)).toBe('Brindle earned the Breach Sigil.');
+  });
+
+  it('falls back on the seat for a Warden with no name, and a partner stays a partner', () => {
+    const four: Cast = { seats: 4, partners: [1], names: ['Ash', 'Brindle', null, ''] };
+    expect(wardenName(1, four)).toBe('your partner');
+    expect(wardenName(2, four)).toBe('Warden 3');
+    expect(wardenName(3, four)).toBe('Warden 4');
+    // A duel with a seat the server plays has names, and none for that seat.
+    expect(wardenName(1, { seats: 2, partners: [], names: ['Ash', null] })).toBe('the rival');
+  });
+});
+
 describe('the log among several Wardens', () => {
   it('names each Warden by their seat', () => {
     expect(wardenName(2, FOUR)).toBe('Warden 3');
