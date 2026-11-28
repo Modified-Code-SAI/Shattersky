@@ -54,8 +54,10 @@ export default defineConfig({
   plugins: [buildStamp()],
   build: {
     target: 'esnext',
-    // three.js alone is larger than Vite's default warning size.
-    chunkSizeWarningLimit: 1500,
+    // three.js alone is larger than Vite's default warning size. The physics
+    // for rubble is larger still, at two megabytes, but it is a file of its
+    // own that the page fetches after the game has started.
+    chunkSizeWarningLimit: 2200,
     // Two pages: the game, and the look lab for judging the renderer alone.
     rollupOptions: { input: { main: page('index.html'), lab: page('lab.html') } },
   },
