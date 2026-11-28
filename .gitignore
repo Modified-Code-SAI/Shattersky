@@ -11,6 +11,9 @@ test-results/
 playwright-report/
 blob-report/
 
+# Logs of the Firebase emulator (pnpm rules)
+*-debug.log
+
 # Local settings
 .env
 .env.*

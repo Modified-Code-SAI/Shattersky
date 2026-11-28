@@ -31,6 +31,7 @@
     "visual": "pnpm --filter @shattersky/quality visual",
     "visual:approve": "pnpm --filter @shattersky/quality visual:approve",
     "release:check": "pnpm --filter @shattersky/quality release:check",
+    "rules": "pnpm dlx firebase-tools@15.37.0 emulators:exec --only auth,firestore --project demo-shattersky \"pnpm exec vitest run --no-file-parallelism apps/client/src/account/rules.test.ts apps/client/src/account/firebase.test.ts\"",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test"
   },
   "devDependencies": {

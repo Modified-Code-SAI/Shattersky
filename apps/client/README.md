@@ -28,6 +28,7 @@ and turns the player's hands into commands.
 | `src/game/work-labels.ts`    | The labels over buildings at work, and over traps that have gone off    |
 | `src/game/blueprint.ts`      | Saved stronghold layouts                                                |
 | `src/game/settings.ts`       | The player's settings, kept in the browser                              |
+| `src/account/`               | The Warden's account, kept in the browser and in the cloud              |
 | `src/ui/`                    | The interface, in Preact. It draws a model and calls actions            |
 | `src/ui/economy.ts`          | What the interface shows of the economy: prices, work, army, skyship    |
 | `src/ui/sky-chart.ts`        | The sky chart: every rival, and what a raid there would find            |

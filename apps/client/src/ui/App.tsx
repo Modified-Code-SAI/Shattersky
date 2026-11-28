@@ -4,6 +4,7 @@
  * It draws what the model says and calls the game's actions. It holds no
  * state of its own, so what is on screen is always what the game last said.
  */
+import { AccountPanel } from './Account.tsx';
 import type { UiActions } from './actions.ts';
 import { AidHud } from './AidHud.tsx';
 import { BuildHud } from './BuildHud.tsx';
@@ -95,6 +96,7 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
         <MainMenu
           hasBlueprint={model.hasBlueprint}
           rivals={model.settings.values.rivals}
+          account={model.account}
           actions={actions}
         />
       ) : null}
@@ -116,6 +118,7 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
         <HelpPanel bindings={model.settings.values.bindings} actions={actions} />
       ) : null}
       {model.panel === 'credits' ? <CreditsPanel actions={actions} /> : null}
+      {model.panel === 'account' ? <AccountPanel model={model.account} actions={actions} /> : null}
       {model.panel === 'online' ? <OnlinePanel model={model.online} actions={actions} /> : null}
     </Names.Provider>
   );

@@ -4,10 +4,13 @@
  */
 import { GAME_DATA, indexGameData } from '@shattersky/data';
 import { render } from 'preact';
+import { Account } from './account/account.ts';
+import type { Cloud } from './account/cloud.ts';
+import { EMULATOR_SETTINGS, FIREBASE_SETTINGS } from './account/firebase-config.ts';
 import { GameAudio, type LineId, type SoundReport } from './audio/index.ts';
 import { Game, type TestHooks } from './game/game.ts';
 import { playLoopback } from './game/loopback.ts';
-import { browserStore, loadSettings, tabStore } from './game/settings.ts';
+import { browserStore, loadSettings, tabStore, type KeyValueStore } from './game/settings.ts';
 import { createStage } from './game/stage.ts';
 import './style.css';
 import { App } from './ui/App.tsx';
@@ -31,6 +34,30 @@ function fail(message: string): void {
   document.body.append(box);
 }
 
+/**
+ * How the game reaches the online service, or null where there is none.
+ *
+ * The service's code is fetched only when this is called, which is when a
+ * player signs in. Two addresses are for testing: `?cloud=stand-in` signs in
+ * to a pretend service kept in the browser's own storage, and `?emulator`, on
+ * a developer's machine, to the Firebase emulator.
+ */
+function cloudOpener(
+  query: URLSearchParams,
+  store: KeyValueStore | null,
+): (() => Promise<Cloud>) | null {
+  if (query.get('cloud') === 'stand-in') {
+    if (store === null) return null;
+    return async () =>
+      (await import('./account/stand-in.ts')).openStandIn({ session: store, cloud: store });
+  }
+  const local = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+  const emulator = local && query.has('emulator');
+  const settings = emulator ? EMULATOR_SETTINGS : FIREBASE_SETTINGS;
+  if (settings === null) return null;
+  return async () => (await import('./account/firebase.ts')).openFirebase(settings, emulator);
+}
+
 async function main(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#scene');
   const hudRoot = document.querySelector<HTMLElement>('#hud');
@@ -47,6 +74,13 @@ async function main(): Promise<void> {
     quality: loadSettings(store).quality,
   });
 
+  const account = new Account({
+    store,
+    data,
+    openCloud: cloudOpener(query, store),
+    now: () => Date.now(),
+  });
+
   // Sound starts with the player's first click or key. Until then it is silent and costs nothing.
   const audio = new GameAudio(data);
   audio.attach(window);
@@ -57,6 +91,7 @@ async function main(): Promise<void> {
     data,
     query,
     store,
+    account,
     tabStore: tabStore(),
     sounds: audio,
     labels: document.querySelector<HTMLElement>('#labels'),
@@ -83,6 +118,8 @@ async function main(): Promise<void> {
     sound: () => audio.report(),
     say: (line) => audio.say(line),
   };
+  // Signed in the last time: signed in again, without holding up the game.
+  account.start();
   // The live path with a match server in this page: for tests, and for trying it out.
   if (query.get('live') === 'loopback') playLoopback(game, query);
 

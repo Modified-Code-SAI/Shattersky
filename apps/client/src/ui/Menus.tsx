@@ -10,6 +10,8 @@ import {
   type ActionGroup,
   type Bindings,
 } from '../game/input/bindings.ts';
+import type { AccountModel } from '../account/account.ts';
+import { keepingInShort } from './account-words.ts';
 import { RIVAL_NAMES } from '../game/rivals.ts';
 import { RIVAL_LEVELS, type RivalLevel } from '../game/settings.ts';
 import type { UiActions } from './actions.ts';
@@ -77,17 +79,31 @@ function RivalPicker({ rivals, actions }: { rivals: RivalLevel; actions: UiActio
 export function MainMenu({
   hasBlueprint,
   rivals,
+  account,
   actions,
 }: {
   hasBlueprint: boolean;
   /** How well the computer's Wardens play in the matches of this machine. */
   rivals: RivalLevel;
+  account: AccountModel;
   actions: UiActions;
 }) {
   return (
     <nav class="panel menu" aria-label="Main menu" data-testid="menu">
       <h1>Shattersky</h1>
       <p class="tagline">Build a stronghold in the sky. Raid your rivals.</p>
+      <button
+        type="button"
+        class="quiet warden"
+        onClick={() => actions.openPanel('account')}
+        title="Your name, your account and your record"
+        data-testid="menu-account"
+      >
+        <span>
+          Playing as <strong data-testid="menu-warden">{account.name}</strong>
+        </span>
+        <small>{keepingInShort(account)}</small>
+      </button>
       <div class="stack">
         <button
           type="button"
