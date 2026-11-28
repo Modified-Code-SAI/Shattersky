@@ -236,32 +236,14 @@ export class BuildTool implements Tool {
 
   drag(info: PointerInfo): void {
     this.#hover = info.ground;
-    if (info.ground === null) return;
-    if (this.#paint !== null) {
-      const last = this.#paint[this.#paint.length - 1];
-      if (last === undefined) return;
-      for (const tile of tileLine(last, tileAt(info.ground)).slice(1)) {
-        if (this.#paint.length >= MAX_PAINT) break;
-        if (!this.#paint.some((painted) => sameTile(painted, tile))) this.#paint.push(tile);
-      }
-      return;
-    }
-    const grab = this.#grab;
-    if (grab !== null) {
-      const tile = {
-        tx: Math.round(info.ground.x - grab.holdX),
-        ty: Math.round(info.ground.z - grab.holdZ),
-      };
-      // The pointer is reported every frame, moved or not. A structure is only
-      // lifted once the pointer has carried it to another tile.
-      if (!grab.lifted && sameTile(tile, grab.tile)) return;
-      grab.lifted = true;
-      grab.tile = tile;
-    }
+    if (info.ground !== null) this.#follow(info.ground);
   }
 
   release(info: PointerInfo): void {
     this.#hover = info.ground;
+    // Where the button came up is where the stroke or the carry ends, whether
+    // or not a drag was ever reported there.
+    if (info.ground !== null) this.#follow(info.ground);
     if (this.#paint !== null) {
       this.#placePainted();
     } else if (this.#grab !== null) {
@@ -370,6 +352,31 @@ export class BuildTool implements Tool {
   }
 
   // -------------------------------------------------------------------------
+
+  /** Brings the wall being painted, or the structure being carried, to where the pointer is. */
+  #follow(ground: GroundPoint): void {
+    if (this.#paint !== null) {
+      const last = this.#paint[this.#paint.length - 1];
+      if (last === undefined) return;
+      for (const tile of tileLine(last, tileAt(ground)).slice(1)) {
+        if (this.#paint.length >= MAX_PAINT) break;
+        if (!this.#paint.some((painted) => sameTile(painted, tile))) this.#paint.push(tile);
+      }
+      return;
+    }
+    const grab = this.#grab;
+    if (grab !== null) {
+      const tile = {
+        tx: Math.round(ground.x - grab.holdX),
+        ty: Math.round(ground.z - grab.holdZ),
+      };
+      // The pointer is reported every frame, moved or not. A structure is only
+      // lifted once the pointer has carried it to another tile.
+      if (!grab.lifted && sameTile(tile, grab.tile)) return;
+      grab.lifted = true;
+      grab.tile = tile;
+    }
+  }
 
   #isPainted(type: string): boolean {
     return this.#host.data.structure(type)?.category === 'wall';

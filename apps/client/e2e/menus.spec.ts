@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { remSize, watchForErrors } from './helpers.ts';
+import { expect } from '@playwright/test';
+import { remSize, test, watchForErrors } from './helpers.ts';
 
 test('opens on the main menu and starts a raid from it', async ({ page }) => {
   const errors = watchForErrors(page);

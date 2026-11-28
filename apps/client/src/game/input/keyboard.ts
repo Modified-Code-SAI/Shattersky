@@ -1,7 +1,8 @@
 /**
- * The keyboard: which bound keys are down, and which action a press means.
+ * The keyboard: which bound keys are held, and which action a press means.
  */
 import { actionDef, actionForKey, keysOf, type Bindings } from './bindings.ts';
+import { HeldKeys } from './held-keys.ts';
 
 export interface KeyboardOptions {
   /** The bindings in force. Asked on every press, so a rebind applies at once. */
@@ -10,8 +11,8 @@ export interface KeyboardOptions {
   placing(): boolean;
   /** False while a menu is open or the player is typing: game keys do nothing. */
   enabled(): boolean;
-  /** A key that acts once per press went down. */
-  onAction(action: string): void;
+  /** A key that acts once per press went down. `at` is when, on the browser's clock. */
+  onAction(action: string, at: number): void;
 }
 
 function isTyping(target: EventTarget | null): boolean {
@@ -22,7 +23,7 @@ function isTyping(target: EventTarget | null): boolean {
 
 export class Keyboard {
   readonly #options: KeyboardOptions;
-  readonly #down = new Set<string>();
+  readonly #held = new HeldKeys();
 
   constructor(options: KeyboardOptions) {
     this.#options = options;
@@ -32,21 +33,33 @@ export class Keyboard {
     target.addEventListener('keydown', (event) => this.#onDown(event));
     target.addEventListener('keyup', (event) => this.#onUp(event));
     // A key let go while the window is elsewhere never reports it.
-    target.addEventListener('blur', () => this.#down.clear());
+    target.addEventListener('blur', () => this.#held.clear());
   }
 
-  /** True while any key of a held action, such as panning, is down. */
-  isHeld(action: string): boolean {
-    if (!this.#options.enabled()) return false;
+  /**
+   * Takes a reading of the held keys, up to the time `now`. No key counts for
+   * more than `limit`. Both are in milliseconds. Take one before asking what
+   * is held.
+   */
+  read(now: number, limit: number): void {
+    this.#held.read(now, limit, this.#options.enabled());
+  }
+
+  /**
+   * How long a held action, such as panning, had a key down between the last
+   * two readings, in seconds.
+   */
+  held(action: string): number {
+    let longest = 0;
     for (const key of keysOf(this.#options.bindings(), action)) {
-      if (this.#down.has(key)) return true;
+      longest = Math.max(longest, this.#held.held(key));
     }
-    return false;
+    return longest / 1000;
   }
 
-  /** -1, 0 or 1 from a pair of opposite held actions. */
+  /** Seconds of one held action less seconds of its opposite. */
   axis(negative: string, positive: string): number {
-    return (this.isHeld(positive) ? 1 : 0) - (this.isHeld(negative) ? 1 : 0);
+    return this.held(positive) - this.held(negative);
   }
 
   #onDown(event: KeyboardEvent): void {
@@ -57,11 +70,13 @@ export class Keyboard {
     if (action === null) return;
     // Bound keys belong to the game: Tab must not move focus, Space must not press a button.
     event.preventDefault();
-    this.#down.add(event.code);
-    if (!event.repeat && actionDef(action)?.held !== true) this.#options.onAction(action);
+    this.#held.press(event.code, event.timeStamp);
+    if (!event.repeat && actionDef(action)?.held !== true) {
+      this.#options.onAction(action, event.timeStamp);
+    }
   }
 
   #onUp(event: KeyboardEvent): void {
-    if (this.#down.delete(event.code)) event.preventDefault();
+    if (this.#held.release(event.code, event.timeStamp)) event.preventDefault();
   }
 }

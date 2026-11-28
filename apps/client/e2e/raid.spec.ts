@@ -1,10 +1,11 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import {
   MIDDLE,
   cameraView,
   clickOnGround,
   dragOnGround,
   screenOf,
+  test,
   watchForErrors,
 } from './helpers.ts';
 
@@ -66,8 +67,12 @@ test('moves the camera with the keys, the wheel and a drag', async ({ page }) =>
   await page.keyboard.down('KeyD');
   await page.waitForTimeout(400);
   await page.keyboard.up('KeyD');
-  const panned = await cameraView(page);
-  expect(Math.hypot(panned.focusX - start.focusX, panned.focusZ - start.focusZ)).toBeGreaterThan(2);
+  await expect
+    .poll(async () => {
+      const panned = await cameraView(page);
+      return Math.hypot(panned.focusX - start.focusX, panned.focusZ - start.focusZ);
+    })
+    .toBeGreaterThan(2);
 
   // Q and E turn it.
   await page.keyboard.down('KeyE');
@@ -98,11 +103,16 @@ test('moves the camera with the keys, the wheel and a drag', async ({ page }) =>
 });
 
 test('keeps the view on the island however far it is pushed', async ({ page }) => {
+  const fromMiddle = async (): Promise<number> => {
+    const view = await cameraView(page);
+    return Math.hypot(view.focusX - MIDDLE, view.focusZ - MIDDLE);
+  };
   await page.keyboard.down('KeyA');
   await page.waitForTimeout(2500);
   await page.keyboard.up('KeyA');
-  const view = await cameraView(page);
-  expect(Math.hypot(view.focusX - MIDDLE, view.focusZ - MIDDLE)).toBeLessThanOrEqual(22.01);
+  // It went a long way, and stopped at the rim.
+  await expect.poll(fromMiddle).toBeGreaterThan(15);
+  expect(await fromMiddle()).toBeLessThanOrEqual(22.01);
   // The middle of the island is still somewhere to be found.
   await page.keyboard.press('Home');
   await expect.poll(async () => (await screenOf(page, MIDDLE, MIDDLE)).x).toBeCloseTo(640, -1);

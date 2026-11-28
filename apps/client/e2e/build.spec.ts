@@ -1,5 +1,12 @@
-import { expect, test } from '@playwright/test';
-import { MIDDLE, clickOnGround, dragOnGround, watchForErrors } from './helpers.ts';
+import { expect } from '@playwright/test';
+import {
+  MIDDLE,
+  clickOnGround,
+  commandsTaken,
+  dragOnGround,
+  test,
+  watchForErrors,
+} from './helpers.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('./');
@@ -69,6 +76,7 @@ test('selects a building, turns it and drags it somewhere else', async ({ page }
   const selection = page.getByTestId('selection');
   await expect(selection).toContainText('War Hall');
   await page.getByTestId('rotate').click();
+  await commandsTaken(page);
   await expect(selection).toContainText('War Hall');
 
   // Drag it east. It stays selected where it lands, and its old ground is free again.
@@ -77,6 +85,7 @@ test('selects a building, turns it and drags it somewhere else', async ({ page }
     [MIDDLE, MIDDLE + 8.5],
     [MIDDLE + 8.5, MIDDLE + 2.5],
   ]);
+  await commandsTaken(page);
   await expect(selection).toContainText('War Hall');
   await clickOnGround(page, MIDDLE - 8.5, MIDDLE + 2.5);
   await expect(selection).toBeHidden();

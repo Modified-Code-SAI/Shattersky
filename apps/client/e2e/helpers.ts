@@ -1,4 +1,28 @@
-import type { Page } from '@playwright/test';
+import { test as base, expect, type Page } from '@playwright/test';
+
+/**
+ * The tests' own `test`. Set SHATTERSKY_FRAME_MS to a number and every page
+ * draws one frame in that many milliseconds, the way the build server does when
+ * it is busy, while the mouse and keys arrive as fast as ever.
+ * `SHATTERSKY_FRAME_MS=400 pnpm test:e2e` shows up a test, or a control, that
+ * only works at a high frame rate.
+ */
+export const test = base.extend<{ slowFrames: undefined }>({
+  slowFrames: [
+    async ({ page }, use) => {
+      const gap = Number(process.env.SHATTERSKY_FRAME_MS ?? '0');
+      if (gap > 0) {
+        await page.addInitScript(`{
+          const frame = window.requestAnimationFrame.bind(window);
+          window.requestAnimationFrame = (callback) =>
+            window.setTimeout(() => frame(callback), ${gap});
+        }`);
+      }
+      await use(undefined);
+    },
+    { auto: true },
+  ],
+});
 
 /** Collects anything the page reports as an error. */
 export function watchForErrors(page: Page): string[] {
@@ -45,6 +69,17 @@ export function cameraView(page: Page): Promise<CameraView> {
 export async function remSize(page: Page): Promise<number> {
   const size = await page.evaluate<string>('getComputedStyle(document.documentElement).fontSize');
   return Number.parseFloat(size);
+}
+
+/**
+ * Waits until the simulation has taken every command sent so far. A command
+ * goes in with the next tick, a twentieth of a second later at best, and a
+ * script is quick enough to click on the world as it was before.
+ */
+export async function commandsTaken(page: Page): Promise<void> {
+  const tick = page.getByTestId('tick');
+  const sent = Number(await tick.textContent());
+  await expect.poll(async () => Number(await tick.textContent())).toBeGreaterThan(sent);
 }
 
 /** The middle of every island, in tiles. */

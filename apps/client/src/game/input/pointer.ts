@@ -14,6 +14,8 @@ export interface PointerHandlers {
   /** Asks who owns a left press: true for the controls, false for the camera. */
   wantsPress(spot: PointerSpot): boolean;
   press(spot: PointerSpot): void;
+  /** The pointer moved during a press the controls own. */
+  drag(spot: PointerSpot): void;
   /** The left button came up after a press the controls owned. */
   release(spot: PointerSpot, dragged: boolean): void;
   /** A left click on the world that the controls did not own and that never moved. */
@@ -147,6 +149,9 @@ export class Pointer {
       this.#lastX = event.clientX;
       this.#lastY = event.clientY;
     }
+    // Told of every move as it happens, so a stroke follows the pointer's
+    // whole path even when few frames are drawn along the way.
+    if (press.kind === 'controls') this.#handlers.drag(this.spot);
     if (!this.#moved) return;
     if (press.kind === 'camera' || press.kind === 'maybeClick') {
       this.#handlers.orbit(event.clientX - this.#lastX, event.clientY - this.#lastY);

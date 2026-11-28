@@ -161,6 +161,21 @@ describe('painting walls', () => {
     expect(tool.piece).toBe('wall');
   });
 
+  it('lays the wall to where the button came up, even if no drag was reported there', () => {
+    // On a slow machine the button can come up before a frame has shown the move.
+    const { tool, tick, count, session } = workshop();
+    tool.pick('wall');
+    tool.press(at(10.5, 10.5));
+    tool.release(at(14.5, 10.5));
+    tick();
+    expect(count('wall')).toBe(5);
+    const tiles = session.sim.world.structures
+      .filter((structure) => structure.type === 'wall')
+      .map((structure) => `${structure.tile.tx},${structure.tile.ty}`);
+    expect(tiles).toContain('10,10');
+    expect(tiles).toContain('14,10');
+  });
+
   it('skips tiles that are taken and still lays the rest', () => {
     const { tool, tick, count } = workshop();
     tool.pick('wall');
@@ -227,6 +242,21 @@ describe('selecting and moving', () => {
     const moved = session.sim.world.structures.find((entry) => entry.type === 'boltTurret');
     expect(moved?.tile).toEqual({ tx: 29, ty: 13 });
     // It stays selected where it landed.
+    expect(tool.selected?.id).toBe(moved?.id);
+  });
+
+  it('moves a structure to where the button came up, even if no drag was reported there', () => {
+    // On a slow machine the button can come up before a frame has shown the move.
+    const { tool, session, tick, clickAt } = workshop();
+    tool.pick('boltTurret');
+    clickAt({ x: 12, z: 12 });
+    tool.secondary();
+
+    tool.press(at(12, 12));
+    tool.release(at(30, 14));
+    tick();
+    const moved = session.sim.world.structures.find((entry) => entry.type === 'boltTurret');
+    expect(moved?.tile).toEqual({ tx: 29, ty: 13 });
     expect(tool.selected?.id).toBe(moved?.id);
   });
 

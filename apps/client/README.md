@@ -66,3 +66,12 @@ Every colour, corner, shadow and font is a named value in the first block of
   `e2e/helpers.ts` wraps them.
 - Settings are saved under `shattersky.settings.v1` and the blueprint under
   `shattersky.blueprint.v1`, in the browser's local storage.
+- The controls must not depend on the frame rate. A drag ends where the button comes
+  up, and a held key counts for as long as it was held, however few frames were drawn
+  meanwhile. To check, import `test` from `e2e/helpers.ts` and run the browser tests
+  slowly: `SHATTERSKY_FRAME_MS=400 pnpm test:e2e` draws one frame every 400
+  milliseconds while the mouse and keys arrive as fast as ever, which is how a busy
+  build server behaves.
+- A command goes into the simulation with the next tick. A test that acts on the
+  result of one waits for it first, with `commandsTaken` from `e2e/helpers.ts` or by
+  waiting for something on the page to change.

@@ -78,6 +78,8 @@ const LOG_LINES = 6;
 /** How long a finished raid stays on screen before the next one, when nobody is playing. */
 const REPLAY_DELAY_MS = 7000;
 const MAX_SEED = 4294967296;
+/** The most time one frame may stand for, so a long stall is not played back in one jump. */
+const MAX_FRAME_MS = 250;
 
 /** The closest and the furthest the camera goes, in tiles. */
 const MIN_DISTANCE = 8;
@@ -136,6 +138,8 @@ export class Game implements UiActions {
 
   #dirty = true;
   #lastTime: number | null = null;
+  /** When the held keys were last read, on the browser's clock. */
+  #keysReadAt: number | null = null;
   #lastTick = -1;
   #endedAt: number | null = null;
   #frames = 0;
@@ -196,11 +200,14 @@ export class Game implements UiActions {
       bindings: () => this.#settings.bindings,
       placing: () => this.#tool?.placing === true,
       enabled: () => this.#playing && this.#capture === null,
-      onAction: (action) => this.#act(action),
+      onAction: (action, at) => this.#act(action, at),
     });
     this.#pointer = new Pointer({
       wantsPress: (spot) => this.#playing && this.#tool?.wantsPress(this.#info(spot)) === true,
       press: (spot) => this.#tool?.press(this.#info(spot)),
+      drag: (spot) => {
+        if (this.#playing) this.#tool?.drag(this.#info(spot));
+      },
       release: (spot, dragged) => this.#tool?.release(this.#info(spot), dragged),
       click: (spot) => {
         if (this.#playing) this.#tool?.click(this.#info(spot));
@@ -279,7 +286,7 @@ export class Game implements UiActions {
 
   /** Runs one frame. `time` is the browser's clock in milliseconds. */
   frame(time: number): void {
-    const elapsed = this.#lastTime === null ? 0 : Math.min(250, time - this.#lastTime);
+    const elapsed = this.#lastTime === null ? 0 : Math.min(MAX_FRAME_MS, time - this.#lastTime);
     this.#lastTime = time;
     const seconds = elapsed / 1000;
 
@@ -298,7 +305,7 @@ export class Game implements UiActions {
       if (this.#session.autoplay && time - this.#endedAt > REPLAY_DELAY_MS) this.#replay();
     }
 
-    this.#moveCamera(seconds);
+    this.#moveCamera(time, seconds);
     this.#feedPointer();
     this.#overlay.show(this.#playing ? (this.#tool?.overlay() ?? NO_OVERLAY) : NO_OVERLAY, seconds);
     this.#stage.frame(world, blend, seconds);
@@ -326,34 +333,62 @@ export class Game implements UiActions {
     return this.#raidTool ?? this.#buildTool;
   }
 
-  #moveCamera(seconds: number): void {
+  /**
+   * Moves the camera's target by what the held keys have asked for since they
+   * were last read, up to the time `now`. It runs every frame, and also just
+   * before a key that acts at once, so that what was held before that press
+   * takes effect before it. A key counts for as long as it was really held,
+   * not for the frames that happened to see it, so the camera goes as far on
+   * a slow machine as on a fast one.
+   *
+   * `edgeRight` and `edgeForward` are panning asked for by the pointer resting
+   * on the screen's edge: seconds each way, in a frame that lasts `seconds`.
+   */
+  #steer(now: number, seconds = 0, edgeRight = 0, edgeForward = 0): void {
+    const since = this.#keysReadAt;
+    const limit = since === null ? 0 : Math.min(MAX_FRAME_MS, Math.max(0, now - since));
+    this.#keysReadAt = since === null ? now : Math.max(since, now);
+    const keys = this.#keyboard;
+    keys.read(now, limit);
+
     const rig = this.#rig;
     const settings = this.#settings;
-    if (this.#playing && this.#capture === null) {
-      const keys = this.#keyboard;
-      let right = keys.axis('panLeft', 'panRight');
-      let forward = keys.axis('panBack', 'panForward');
-      if (settings.edgePan && this.#edge.inside && document.hasFocus()) {
-        const edge = edgePan(
-          this.#edge.x,
-          this.#edge.y,
-          window.innerWidth,
-          window.innerHeight,
-          this.#edge.overPanel,
-        );
-        right += edge.right;
-        forward += edge.forward;
-      }
-      const length = Math.hypot(right, forward);
-      if (length > 0) {
-        const amount = PAN_PER_SECOND * settings.panSpeed * seconds;
-        rig.pan(right / length, forward / length, amount);
-      }
-      const turn = keys.axis('rotateLeft', 'rotateRight');
-      if (turn !== 0) rig.rotate(turn * TURN_PER_SECOND * settings.rotateSpeed * seconds);
-      const zoom = keys.axis('zoomIn', 'zoomOut');
-      if (zoom !== 0) rig.zoom(Math.exp(zoom * ZOOM_PER_SECOND * settings.zoomSpeed * seconds));
+    const right = keys.axis('panLeft', 'panRight') + edgeRight;
+    const forward = keys.axis('panBack', 'panForward') + edgeForward;
+    const length = Math.hypot(right, forward);
+    if (length > 0) {
+      // Two keys at once, or a key and the edge, pan no faster than one alone.
+      const scale = Math.min(1, Math.max(limit / 1000, seconds) / length);
+      rig.pan(right * scale, forward * scale, PAN_PER_SECOND * settings.panSpeed);
     }
+    const turn = keys.axis('rotateLeft', 'rotateRight');
+    if (turn !== 0) rig.rotate(turn * TURN_PER_SECOND * settings.rotateSpeed);
+    const zoom = keys.axis('zoomIn', 'zoomOut');
+    if (zoom !== 0) rig.zoom(Math.exp(zoom * ZOOM_PER_SECOND * settings.zoomSpeed));
+  }
+
+  #moveCamera(time: number, seconds: number): void {
+    const rig = this.#rig;
+    let edgeRight = 0;
+    let edgeForward = 0;
+    if (
+      this.#playing &&
+      this.#capture === null &&
+      this.#settings.edgePan &&
+      this.#edge.inside &&
+      document.hasFocus()
+    ) {
+      const edge = edgePan(
+        this.#edge.x,
+        this.#edge.y,
+        window.innerWidth,
+        window.innerHeight,
+        this.#edge.overPanel,
+      );
+      edgeRight = edge.right * seconds;
+      edgeForward = edge.forward * seconds;
+    }
+    this.#steer(time, seconds, edgeRight, edgeForward);
     rig.update(seconds);
 
     const place = rig.placement();
@@ -367,8 +402,9 @@ export class Game implements UiActions {
   }
 
   /**
-   * Tells the controls what the pointer touches now. Asked every frame, not
-   * only when the pointer moves, because the camera moves under a still pointer.
+   * Tells the controls what the pointer touches now. Asked every frame, as
+   * well as when the pointer moves, because the camera moves under a still
+   * pointer.
    */
   #feedPointer(): void {
     const tool = this.#tool;
@@ -542,7 +578,10 @@ export class Game implements UiActions {
   // Keys
   // -------------------------------------------------------------------------
 
-  #act(action: string): void {
+  #act(action: string, at: number): void {
+    // First whatever the held keys asked for before this press. Without this
+    // a pan let go just before Home would be added on after it.
+    this.#steer(at);
     switch (action) {
       case 'cancel':
         if (this.#tool?.cancel() !== true) this.openPanel('pause');
