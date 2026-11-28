@@ -16,7 +16,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 MODELS = os.path.join(ROOT, "apps", "client", "public", "models")
 
 STRUCTURES = {"starheart": "starheart", "warHall": "war_hall", "stoneVault": "stone_vault", "quarry": "quarry",
-              "watchspire": "watchspire", "boltTurret": "bolt_turret", "gate": "wall_gate"}
+              "watchspire": "watchspire", "boltTurret": "bolt_turret", "gate": "wall_gate",
+              "aetherWell": "aether_well", "aetherCistern": "aether_cistern", "shardReliquary": "shard_reliquary"}
 WALL_PIECES = {"post": "wall_post", "arm": "wall_arm", "straight": "wall_straight", "gate": "wall_gate"}
 UNITS = {"kindling": "kindling", "glintshot": "glintshot", "cragback": "cragback"}
 PARAGONS = {"orrinVale": "orrin"}
@@ -28,6 +29,11 @@ PARTS = {
     "quarry": {"float": ("quarry.float", "bob")},
     "stoneVault": {"fill1": ("stone_vault.fill_1", "show"), "fill2": ("stone_vault.fill_2", "show"),
                    "fill3": ("stone_vault.fill_3", "show")},
+    "aetherWell": {"float": ("aether_well.float", "bob")},
+    "aetherCistern": {"fill1": ("aether_cistern.fill_1", "show"), "fill2": ("aether_cistern.fill_2", "show"),
+                      "fill3": ("aether_cistern.fill_3", "show")},
+    "shardReliquary": {"crystal": ("shard_reliquary.crystal", "bob"), "fill1": ("shard_reliquary.fill_1", "show"),
+                       "fill2": ("shard_reliquary.fill_2", "show"), "fill3": ("shard_reliquary.fill_3", "show")},
 }
 # clip id used by the game -> clip name in the file
 # The renderer looks for idle, walk, attack, stunned, airborne, die and land; a missing clip falls back to idle.
