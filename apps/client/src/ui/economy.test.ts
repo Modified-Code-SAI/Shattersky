@@ -12,6 +12,8 @@ import {
 import { Session } from '../game/session.ts';
 import { rejectionText } from '../game/tools/tool.ts';
 import {
+  NO_MUSTER_FIELD,
+  NO_SKY_DOCK,
   NO_WAR_HALL,
   buildArmy,
   buildLaunch,
@@ -39,6 +41,7 @@ function play(scenario: Scenario) {
   };
   const extras: BuildExtras = {
     piece: null,
+    tab: 'defense',
     selected: null,
     canRemove: false,
     blueprint: null,
@@ -341,6 +344,27 @@ describe('the army at home', () => {
     expect(army.cards.find((card) => card.unitType === 'kindling')?.count).toBe(1);
   });
 
+  it('says that the army has no room while no Muster Field stands', () => {
+    const match = skirmish();
+    match.place('warHall', 20, 13);
+    match.session.skip(241);
+    const kindling = () =>
+      buildArmy(match.world, data, match.player(), match.check).cards.find(
+        (card) => card.unitType === 'kindling',
+      );
+    expect(kindling()).toMatchObject({ ready: true, blocked: null });
+
+    match.send({ type: 'removeStructure', structure: match.own('musterField').id });
+    expect(match.player().armyCapacity).toBe(0);
+    expect(kindling()).toMatchObject({ ready: false, blocked: NO_MUSTER_FIELD });
+
+    // With a Muster Field going up again the army has its room back when it is done.
+    match.place('musterField', 14, 20);
+    match.session.skip(161);
+    expect(match.player().armyCapacity).toBe(20);
+    expect(kindling()).toMatchObject({ ready: true, blocked: null });
+  });
+
   it('is left out of the builder, which has no army', () => {
     expect(builder().model().army).toBeNull();
     expect(skirmish().model().army).not.toBeNull();
@@ -377,6 +401,18 @@ describe('the skyship', () => {
       ready: false,
       blocked: null,
     });
+  });
+
+  it('says that a raid needs a Sky Dock while none stands', () => {
+    const match = skirmish();
+    match.session.skip(1200);
+    expect(match.world.match.phase).toBe('openWar');
+    const launch = () => buildLaunch(match.world, match.player(), SKIRMISH_RIVAL, match.check);
+    // With a Sky Dock, all that is missing is a squad.
+    expect(launch()).toMatchObject({ blocked: 'Train a squad at the War Hall first.' });
+
+    match.send({ type: 'removeStructure', structure: match.own('skyDock').id });
+    expect(launch()).toMatchObject({ ready: false, blocked: NO_SKY_DOCK });
   });
 
   it('is left out where there is nobody to raid', () => {

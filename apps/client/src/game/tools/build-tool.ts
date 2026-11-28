@@ -68,6 +68,49 @@ export const DRAWER_CATEGORIES: readonly StructureCategory[] = [
 ];
 
 /**
+ * A tab of the build drawer. The drawer shows one tab at a time, so it stays
+ * one row of cards however many pieces the game has.
+ */
+export type DrawerTab = 'defense' | 'walls' | 'economy' | 'army';
+
+export interface DrawerTabDef {
+  readonly id: DrawerTab;
+  readonly name: string;
+  /** The categories of piece under this tab, in the order the drawer shows them. */
+  readonly categories: readonly StructureCategory[];
+}
+
+/** The drawer's tabs, in the order they are shown. Every drawer category is under one. */
+export const DRAWER_TABS: readonly DrawerTabDef[] = [
+  { id: 'defense', name: 'Defenses', categories: ['defense'] },
+  { id: 'walls', name: 'Walls and traps', categories: ['wall', 'trap'] },
+  { id: 'economy', name: 'Economy', categories: ['resource'] },
+  { id: 'army', name: 'Army', categories: ['army'] },
+];
+
+/** The tab a category of piece is under. */
+export function tabOf(category: StructureCategory): DrawerTab {
+  const tab = DRAWER_TABS.find((entry) => entry.categories.includes(category));
+  return tab?.id ?? 'defense';
+}
+
+/** The tab a number of steps to the right of another, going round at the ends. */
+export function neighbourTab(tab: DrawerTab, steps: number): DrawerTab {
+  const count = DRAWER_TABS.length;
+  const from = DRAWER_TABS.findIndex((entry) => entry.id === tab);
+  const to = (((from + steps) % count) + count) % count;
+  return DRAWER_TABS[to]?.id ?? tab;
+}
+
+/** The cards under one tab, in the drawer's order. The number keys pick from these. */
+export function cardsOfTab<Card extends { readonly category: StructureCategory }>(
+  cards: readonly Card[],
+  tab: DrawerTab,
+): Card[] {
+  return cards.filter((card) => tabOf(card.category) === tab);
+}
+
+/**
  * What the front of a piece means to the player, for a piece whose front
  * matters: a trap that throws raiders the way it faces, or a hall whose
  * garrison comes out of its door. Null for every other piece.
@@ -152,6 +195,7 @@ export function buildDrawer(world: WorldView, data: DataIndex, player: PlayerVie
 
 export class BuildTool implements Tool {
   readonly #host: ToolHost;
+  #tab: DrawerTab;
   #piece: string | null = null;
   #facing: Facing = 0;
   #paint: TilePos[] | null = null;
@@ -159,8 +203,21 @@ export class BuildTool implements Tool {
   #grab: Grab | null = null;
   #hover: GroundPoint | null = null;
 
-  constructor(host: ToolHost) {
+  constructor(host: ToolHost, tab: DrawerTab = 'defense') {
     this.#host = host;
+    this.#tab = tab;
+  }
+
+  /** The drawer tab that is open. The number keys pick from its cards. */
+  get tab(): DrawerTab {
+    return this.#tab;
+  }
+
+  /** Opens a tab of the drawer. A piece in hand stays in hand. */
+  openTab(tab: DrawerTab): void {
+    if (this.#tab === tab) return;
+    this.#tab = tab;
+    this.#host.changed();
   }
 
   /** The type of piece in hand. */
@@ -383,12 +440,18 @@ export class BuildTool implements Tool {
       this.removeSelected();
       return true;
     }
+    if (action === 'nextDrawerTab' || action === 'prevDrawerTab') {
+      this.openTab(neighbourTab(this.#tab, action === 'nextDrawerTab' ? 1 : -1));
+      return true;
+    }
     const slot = /^slot([1-9])$/.exec(action);
     if (slot !== null) {
       const player = localPlayerOf(this.#host);
       if (player === undefined) return false;
       const { session, data } = this.#host;
-      const card = buildDrawer(session.sim.world, data, player)[Number(slot[1]) - 1];
+      // The keys count along the open tab, as the cards on screen do.
+      const cards = cardsOfTab(buildDrawer(session.sim.world, data, player), this.#tab);
+      const card = cards[Number(slot[1]) - 1];
       if (card?.available !== true) return false;
       this.pick(card.type);
       return true;

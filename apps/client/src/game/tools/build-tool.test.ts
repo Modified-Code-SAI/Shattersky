@@ -1,10 +1,19 @@
-import { GAME_DATA, indexGameData } from '@shattersky/data';
+import { GAME_DATA, STRUCTURE_CATEGORIES, indexGameData } from '@shattersky/data';
 import { TICK_MS, type StructureSetup } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
 import { EMPTY_LAYOUT, builderScenario } from '../scenarios.ts';
 import { Session } from '../session.ts';
 import type { GroundPoint } from '../stage.ts';
-import { BuildTool, buildDrawer, countedStructures } from './build-tool.ts';
+import {
+  BuildTool,
+  DRAWER_CATEGORIES,
+  DRAWER_TABS,
+  buildDrawer,
+  cardsOfTab,
+  countedStructures,
+  neighbourTab,
+  tabOf,
+} from './build-tool.ts';
 import type { PointerInfo, ToolHost } from './tool.ts';
 
 const data = indexGameData(GAME_DATA);
@@ -33,6 +42,7 @@ function workshop(layout: readonly StructureSetup[] = EMPTY_LAYOUT, tier = 1) {
   const tool = new BuildTool(host);
   return {
     tool,
+    host,
     session,
     said,
     /** Lets the simulation take the commands sent so far. */
@@ -172,12 +182,89 @@ describe('placing a piece', () => {
     expect(tool.piece).not.toBeNull();
   });
 
+  it('counts the number keys along the open tab of the drawer', () => {
+    const { tool } = workshop();
+    expect(tool.tab).toBe('defense');
+    tool.act('slot1');
+    expect(tool.piece).toBe('boltTurret');
+    tool.openTab('walls');
+    tool.act('slot1');
+    expect(tool.piece).toBe('wall');
+    tool.act('slot2');
+    expect(tool.piece).toBe('gate');
+    tool.openTab('economy');
+    tool.act('slot1');
+    expect(tool.piece).toBe('quarry');
+    // A key past the end of the tab picks nothing, and the piece stays in hand.
+    expect(tool.act('slot9')).toBe(false);
+    expect(tool.piece).toBe('quarry');
+  });
+
+  it('steps through the tabs with the keys, round and round', () => {
+    const { tool } = workshop();
+    const seen = [tool.tab];
+    DRAWER_TABS.forEach(() => {
+      expect(tool.act('nextDrawerTab')).toBe(true);
+      seen.push(tool.tab);
+    });
+    expect(seen).toEqual(['defense', 'walls', 'economy', 'army', 'defense']);
+    tool.act('prevDrawerTab');
+    expect(tool.tab).toBe('army');
+  });
+
+  it('keeps the piece in hand when another tab is opened', () => {
+    const { tool } = workshop();
+    tool.pick('boltTurret');
+    tool.openTab('army');
+    expect(tool.piece).toBe('boltTurret');
+  });
+
+  it('opens at the tab it is given', () => {
+    const { host } = workshop();
+    expect(new BuildTool(host, 'economy').tab).toBe('economy');
+  });
+
   it('puts the piece away on a right click', () => {
     const { tool } = workshop();
     tool.pick('wall');
     tool.secondary();
     expect(tool.piece).toBeNull();
     expect(tool.cancel()).toBe(false);
+  });
+});
+
+describe('the tabs of the drawer', () => {
+  it('puts every category of the drawer under exactly one tab', () => {
+    // Every category the game data knows is in the drawer, but for the Starheart's own.
+    expect([...DRAWER_CATEGORIES, 'core'].sort()).toEqual([...STRUCTURE_CATEGORIES].sort());
+    const under = DRAWER_TABS.flatMap((tab) => tab.categories);
+    expect([...under].sort()).toEqual([...DRAWER_CATEGORIES].sort());
+    // In the drawer's own order, so the cards of a tab stay in the order they always had.
+    expect(under).toEqual(DRAWER_CATEGORIES);
+    for (const tab of DRAWER_TABS) {
+      for (const category of tab.categories) expect(tabOf(category)).toBe(tab.id);
+    }
+  });
+
+  it('shares every card out, and loses none', () => {
+    const { session } = workshop(EMPTY_LAYOUT, 5);
+    const player = session.sim.world.players[0];
+    if (player === undefined) throw new Error('No player.');
+    const cards = buildDrawer(session.sim.world, data, player);
+    const shared = DRAWER_TABS.flatMap((tab) => cardsOfTab(cards, tab.id));
+    expect(shared.map((card) => card.type)).toEqual(cards.map((card) => card.type));
+    // The number keys reach every card: no tab holds more than nine.
+    for (const tab of DRAWER_TABS) {
+      expect(cardsOfTab(cards, tab.id).length).toBeGreaterThan(0);
+      expect(cardsOfTab(cards, tab.id).length).toBeLessThanOrEqual(9);
+    }
+  });
+
+  it('finds the neighbour of a tab, going round at the ends', () => {
+    expect(neighbourTab('defense', 1)).toBe('walls');
+    expect(neighbourTab('army', 1)).toBe('defense');
+    expect(neighbourTab('defense', -1)).toBe('army');
+    expect(neighbourTab('economy', 0)).toBe('economy');
   });
 });
 

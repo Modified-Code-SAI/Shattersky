@@ -65,7 +65,7 @@ import {
   type Settings,
 } from './settings.ts';
 import type { GroundPoint, Stage } from './stage.ts';
-import { BuildTool } from './tools/build-tool.ts';
+import { BuildTool, type DrawerTab } from './tools/build-tool.ts';
 import { RaidTool } from './tools/raid-tool.ts';
 import { rejectionText, type PointerInfo, type Tool, type ToolHost } from './tools/tool.ts';
 import { WorkLabels, type WorkLabel } from './work-labels.ts';
@@ -170,6 +170,8 @@ export class Game implements UiActions {
   #island: IslandView;
   #raidTool: RaidTool | null = null;
   #buildTool: BuildTool | null = null;
+  /** The drawer tab to open the build screen at. It is kept while the player is away on a raid. */
+  #drawerTab: DrawerTab = 'defense';
   #seed: number;
   /** The island and screen to turn to once the tick that asked for it is over. */
   #turnTo: { island: number; screen: Screen } | null = null;
@@ -621,9 +623,12 @@ export class Game implements UiActions {
 
   /** Hands the player the controls that go with a screen: building at home, raiding away. */
   #equip(screen: Screen): void {
+    // The drawer comes back open at the tab it was left on: after a raid, and
+    // when the builder starts its island again for another tier.
+    if (this.#buildTool !== null) this.#drawerTab = this.#buildTool.tab;
     this.#raidTool = null;
     this.#buildTool = null;
-    if (screen === 'build') this.#buildTool = new BuildTool(this.#host);
+    if (screen === 'build') this.#buildTool = new BuildTool(this.#host, this.#drawerTab);
     else this.#raidTool = new RaidTool(this.#host);
   }
 
@@ -978,6 +983,7 @@ export class Game implements UiActions {
         this.#screen === 'build' && player !== undefined && buildTool !== null
           ? buildBuildModel(world, this.#data, player, {
               piece: buildTool.piece,
+              tab: buildTool.tab,
               selected: buildTool.selected?.id ?? null,
               canRemove: buildTool.canRemoveSelected,
               blueprint: this.#blueprint,
@@ -1017,6 +1023,8 @@ export class Game implements UiActions {
 
   playSkirmish(): void {
     this.#seed = (this.#seed + 1) % MAX_SEED;
+    // A match opens the drawer at what the first Wisp should build: a Quarry.
+    this.#openDrawerAt('economy');
     this.#start(skirmishScenario(this.#seed), 'build', false);
   }
 
@@ -1037,7 +1045,15 @@ export class Game implements UiActions {
   }
 
   toMenu(): void {
+    // Whatever is played next finds the drawer at its first tab.
+    this.#openDrawerAt('defense');
     this.#start(provingGroundScenario(this.#seed), 'menu', true);
+  }
+
+  /** Says which tab the drawer opens at the next time the build screen comes up. */
+  #openDrawerAt(tab: DrawerTab): void {
+    this.#buildTool = null;
+    this.#drawerTab = tab;
   }
 
   openPanel(panel: Panel): void {
@@ -1110,6 +1126,10 @@ export class Game implements UiActions {
 
   pickPiece(type: string): void {
     this.#buildTool?.pick(type);
+  }
+
+  openDrawerTab(tab: DrawerTab): void {
+    this.#buildTool?.openTab(tab);
   }
 
   rotateSelected(): void {

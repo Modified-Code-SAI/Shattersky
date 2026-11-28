@@ -163,6 +163,62 @@ describe('a building from a model', () => {
     expect(parts.map((part) => part.fromLevel)).toEqual([3, 0, 0]);
   });
 
+  it('reads how far a part rises or drops, and trusts only a number that makes sense', () => {
+    const scene = new Group();
+    for (const name of ['coil.coil', 'pylon.ring', 'pylon.other', 'pylon.wrong']) {
+      const node = named(new Group(), name);
+      node.position.set(0, 1, 0);
+      node.add(triangle('sky_metal', [1, 1, 1]));
+      scene.add(node);
+    }
+    const { parts } = convertStructure(scene, {
+      coil: { node: 'coil.coil', motion: 'rise', travel: 1.4 },
+      ring: { node: 'pylon.ring', motion: 'drop', travel: 0.6 },
+      // A travel means nothing on a part that turns, and a part cannot travel upward.
+      head: { node: 'pylon.other', motion: 'yaw', travel: 2 },
+      wrong: { node: 'pylon.wrong', motion: 'rise', travel: -3 },
+    });
+    expect(parts.map((part) => part.motion)).toEqual(['rise', 'drop', 'yaw', 'rise']);
+    expect(parts.map((part) => part.travel)).toEqual([1.4, 0.6, undefined, 0]);
+    // The part is kept where the file has it: risen, or at rest.
+    expect(parts[0]?.pivot).toEqual([0, 1, 0]);
+  });
+
+  it('reads the line a tilted ring spins about, made one tile long, and its speed', () => {
+    const scene = new Group();
+    for (const name of ['orrery.ring_a', 'orrery.ring_b', 'orrery.ring_c']) {
+      const node = named(new Group(), name);
+      node.add(triangle('sky_metal', [1, 1, 1]));
+      scene.add(node);
+    }
+    const { parts } = convertStructure(scene, {
+      tilted: { node: 'orrery.ring_a', motion: 'spin', axis: [0, 3, 4], speed: -0.5 },
+      plain: { node: 'orrery.ring_b', motion: 'spin' },
+      // A line with no length, or one that is not three numbers, is not trusted.
+      wrong: { node: 'orrery.ring_c', motion: 'spin', axis: [0, 0, 0], speed: Number.NaN },
+    });
+    expect(parts[0]?.axis?.map((each) => Math.round(each * 1000) / 1000)).toEqual([0, 0.6, 0.8]);
+    expect(parts[0]?.speed).toBe(-0.5);
+    expect(parts[1]?.axis).toBeUndefined();
+    expect(parts[1]?.speed).toBeUndefined();
+    expect(parts[2]?.axis).toBeUndefined();
+    expect(parts[2]?.speed).toBeUndefined();
+  });
+
+  it('keeps a part still, in the body, when the list asks for a movement it does not know', () => {
+    const scene = new Group();
+    scene.add(triangle('sky_stone', [1, 1, 1]));
+    const arm = named(new Group(), 'crane.arm');
+    arm.add(triangle('sky_timber', [1, 1, 1]));
+    scene.add(arm);
+    const { body, parts } = convertStructure(scene, {
+      // A newer model list may name a movement that this version has not learned.
+      arm: { node: 'crane.arm', motion: 'swing' as unknown as 'spin' },
+    });
+    expect(parts).toHaveLength(0);
+    expect(body.getAttribute('position').count).toBe(6);
+  });
+
   it('leaves a part that the file does not have out, and still builds the rest', () => {
     const scene = new Group();
     scene.add(triangle('sky_stone', [1, 1, 1]));

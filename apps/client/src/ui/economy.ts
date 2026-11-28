@@ -347,6 +347,13 @@ export interface ArmyModel {
 /** Why no squad can be trained while no War Hall stands and works. */
 export const NO_WAR_HALL = 'Squads are trained at a War Hall. Build one, or wait for yours.';
 
+/** Said when a Warden's army has no room at all: the Muster Field gives it its room. */
+export const NO_MUSTER_FIELD =
+  'An army gathers on a Muster Field, and yours has none standing. Build one, or wait for yours.';
+
+/** Said when a Warden has no working Sky Dock to launch a raid from. */
+export const NO_SKY_DOCK = 'Raids are launched from a Sky Dock. Build one, or wait for yours.';
+
 export function buildArmy(
   world: WorldView,
   data: DataIndex,
@@ -374,7 +381,10 @@ export function buildArmy(
             ? `Unlocks at tier ${roman(def.unlockTier)}.`
             : reason === 'needsStructure'
               ? NO_WAR_HALL
-              : rejectionText(reason),
+              : // No room for any squad at all is a missing Muster Field, not a full army.
+                reason === 'armyFull' && player.armyCapacity === 0
+                ? NO_MUSTER_FIELD
+                : rejectionText(reason),
       lockedUntilTier: locked ? def.unlockTier : null,
     };
   });
@@ -431,6 +441,8 @@ export function buildLaunch(
   } else if (reason === 'targetShielded') {
     const shield = world.players[target]?.shieldEndsTick ?? null;
     blocked = `That stronghold is behind its Aegis shield for ${clock(secondsUntil(world, shield))}.`;
+  } else if (reason === 'needsStructure') {
+    blocked = NO_SKY_DOCK;
   } else if (reason !== null) {
     blocked = rejectionText(reason);
   } else if (player.paragon === null && !player.squads.some((stock) => stock.count > 0)) {
