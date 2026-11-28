@@ -230,7 +230,7 @@ export function SettingsPanel({ model, actions }: { model: SettingsModel; action
         </label>
         <Toggle
           name="guide"
-          label="Show the guide of a first match, step by step"
+          label="Show the guide in every match: what to do next, step by step"
           values={values}
           actions={actions}
         />

@@ -775,6 +775,6 @@ export interface UiModel {
   readonly online: OnlineModel;
   /** The Wardens' names by seat, in a match with other people. Null against the computer. */
   readonly names: SeatNames;
-  /** The guide of a first match. Null once it is done or hidden, and outside a match. */
+  /** The guide. Null while it is switched off, and outside a match. */
   readonly guide: GuideModel | null;
 }

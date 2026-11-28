@@ -31,7 +31,7 @@ and turns the player's hands into commands.
 | `src/ui/`                    | The interface, in Preact. It draws a model and calls actions            |
 | `src/ui/economy.ts`          | What the interface shows of the economy: prices, work, army, skyship    |
 | `src/ui/sky-chart.ts`        | The sky chart: every rival, and what a raid there would find            |
-| `src/ui/guide.ts`            | The guide of a first match: its steps, each ticked off by the match     |
+| `src/ui/guide.ts`            | The guide: its steps, each ticked off by what the match shows           |
 | `src/ui/names.ts`            | The Wardens' names in a match with other people, for every panel        |
 | `src/ui/home-paragon.ts`     | The player's own Paragon in the stronghold panel                        |
 | `src/ui/powers.ts`           | A Paragon's powers as cards, for the raid deck and the defense          |
@@ -89,24 +89,6 @@ Wardens play in the three matches above it. It is a setting (`rivals`), so it is
   at this level. `e2e/rivals.spec.ts` picks another.
 
 A match on the match server seats no bot here: there the server plays the open seats.
-
-### The guide of a first match
-
-A first visit has a guide in the corner of a match, above the log: "Your first match".
-It says one step at a time, with how to take it in a sentence or two: build a Quarry,
-an Aether Well and a War Hall, train two squads, build a defense, send the skyship on
-a raid, bring down a building there, and raise the Starheart to tier II.
-
-- The steps are in `src/ui/guide.ts`. Each has a `done` that reads only the readable
-  state, so nothing on the guide is clicked: placing the Quarry ticks the Quarry off.
-  A step taken out of turn is ticked all the same, and the guide stays at the first
-  step still to do. It works the same in a match on the match server.
-- It is a setting (`guide`, on at first). "Hide the guide" puts it away, the last step
-  puts it away for good, and Settings has the switch that brings it back. The log says
-  so each time.
-- The browser tests start with the guide put away, beside the scripted rivals in
-  `e2e/helpers.ts`, since its panel sits over a corner of the island. `e2e/guide.spec.ts`
-  switches it on.
 
 Both Wardens have a Paragon, and it is the same hero. So:
 
@@ -467,6 +449,24 @@ Paragon with its own powers.
   raid deck's. No card is lit while the Paragon is not on the island.
 
 Using a power on a partner's island is told under "The team match".
+
+## The guide
+
+Every match has a guide in its corner, above the log, while the setting `guide` is on
+(it is at first). It says one step at a time, with how to take it in a sentence or two:
+build a Quarry, an Aether Well and a War Hall, train two squads, build a defense, send
+the skyship on a raid, bring down a building there, and raise the Starheart to tier II.
+
+- The steps are in `src/ui/guide.ts`. Each has a `done` that reads only the readable
+  state, so nothing on the guide is clicked: placing the Quarry ticks the Quarry off.
+  A step taken out of turn is ticked all the same, and the guide stays at the first
+  step still to do. It works the same in a match on the match server.
+- "Hide the guide" turns the setting off, and the switch in Settings turns it on again.
+  The log says so. Austin asked on 2026-11-28 for the guide in every match, not only
+  the first, with that switch.
+- The browser tests start with the guide put away, beside the scripted rivals in
+  `e2e/helpers.ts`, since its panel sits over a corner of the island. `e2e/guide.spec.ts`
+  switches it on.
 
 ## A live match
 

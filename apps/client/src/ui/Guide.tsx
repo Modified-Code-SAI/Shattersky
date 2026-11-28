@@ -1,6 +1,7 @@
 /**
- * The guide of a first match, in the corner of the screen: the step in hand,
- * how to take it, and how far along the Warden is.
+ * The guide, in the corner of the screen in every match: the step in hand,
+ * how to take it, and how far along the Warden is. A switch in Settings puts
+ * it away and brings it back.
  *
  * It has no "next" button. The match itself ticks a step off, so the guide
  * always says what the game is waiting for.
@@ -12,9 +13,9 @@ export function Guide({ model, actions }: { model: GuideModel; actions: UiAction
   const { next } = model;
   if (next === null) return null;
   return (
-    <section class="panel guide" aria-label="Your first match" data-testid="guide">
+    <section class="panel guide" aria-label="Guide" data-testid="guide">
       <p class="head dim small">
-        <span>Your first match</span>
+        <span>Guide</span>
         <span data-testid="guide-count">
           {model.done} of {model.steps.length} done
         </span>

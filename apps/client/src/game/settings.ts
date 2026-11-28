@@ -28,8 +28,8 @@ export interface Settings {
   /** How well the computer's Wardens play in a match on this machine. */
   rivals: RivalLevel;
   /**
-   * Show the guide of a first match. It turns itself off when its last step
-   * is done, and the player can hide it sooner.
+   * Show the guide in every match: what to do next, step by step. On at
+   * first. The player may hide it, and Settings brings it back.
    */
   guide: boolean;
 }

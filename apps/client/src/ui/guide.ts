@@ -1,7 +1,7 @@
 /**
- * The guide of a first match: a short list of steps from the first Quarry to
- * the first raid and the second tier, with the one in hand said in a sentence
- * or two.
+ * The guide, shown in every match while it is switched on: a short list of
+ * steps from the first Quarry to the first raid and the second tier, with the
+ * one in hand said in a sentence or two.
  *
  * Every step is ticked off by what the match itself shows, never by a click
  * on the guide, so it cannot get out of step with the game. It reads only the

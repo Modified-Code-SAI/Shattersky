@@ -709,7 +709,6 @@ export class Game implements UiActions {
         if (this.#quiet) return;
         // What the tick before this one left: a partner may have joined a raid in it.
         this.#noteJoins();
-        this.#retireGuide();
         this.#stage.capture(sim.world);
       },
       onEvent: (event) => {
@@ -1418,7 +1417,7 @@ export class Game implements UiActions {
     };
   }
 
-  /** True while the guide of a first match has something to say: in a match, not over, not a replay. */
+  /** True while the guide has something to say: in a match, not over, not a replay. */
   #guided(): boolean {
     return (
       this.#settings.guide &&
@@ -1427,17 +1426,6 @@ export class Game implements UiActions {
       this.#watching === null &&
       this.#session.sim.world.match.phase !== 'ended'
     );
-  }
-
-  /** Puts the guide away for good once the match shows its last step done. */
-  #retireGuide(): void {
-    const world = this.#session.sim.world;
-    // Once a second is soon enough, and spares the count on the other ticks.
-    if (world.tick % 20 !== 0 || !this.#guided()) return;
-    const player = this.#player();
-    if (player === undefined || guideOf(world, this.#data, player).next !== null) return;
-    this.changeSetting('guide', false);
-    this.#say('That was every step of the guide. It is put away now, and Settings brings it back.');
   }
 
   // -------------------------------------------------------------------------

@@ -1,12 +1,12 @@
 /*
- * The guide of a first match: a panel in the corner that says the step in
+ * The guide: a panel in the corner of every match that says the step in
  * hand, ticked off by what the match shows. The other tests start with the
  * guide put away (`scriptedRivals` in `helpers.ts`); this one switches it on.
  */
 import { expect } from '@playwright/test';
 import { MIDDLE, clickOnGround, holdClock, test, watchForErrors } from './helpers.ts';
 
-test('walks a first match step by step, can be hidden, and comes back from Settings', async ({
+test('walks a match step by step, can be hidden, and comes back from Settings', async ({
   page,
 }) => {
   const errors = watchForErrors(page);
