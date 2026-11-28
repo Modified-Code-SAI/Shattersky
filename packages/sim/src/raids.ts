@@ -1,15 +1,38 @@
 /**
- * Raid rules: destruction, Sigils, loot, and how a raid ends.
- *
- * Rebuilding and survivors coming home are not here yet. They come with the
- * economy.
+ * Raid rules: destruction, Sigils, loot, Renown, and how a raid ends.
  */
 import { RESOURCES, type StructureDef } from '@shattersky/data';
-import { ticksFromMs, type RaidEndReason, type Sigil } from '@shattersky/protocol';
-import { activeRaidOn, defendsIsland, seatDefends, type Ctx } from './context.ts';
+import {
+  ticksFromMs,
+  type RaidEndReason,
+  type RenownReason,
+  type Sigil,
+} from '@shattersky/protocol';
+import { squadsComeHome } from './army.ts';
+import { activeRaidOn, defendsIsland, levelOf, seatDefends, type Ctx } from './context.ts';
 import { storageOf } from './create.ts';
+import { rebuildSoon, restoreAfterRaid, starfallTicks } from './economy.ts';
 import { bringParagonHome, paragonLost, paragonUnit } from './paragons.ts';
-import type { SimRaid, SimStructure, SimUnit } from './state.ts';
+import type { SimPlayer, SimRaid, SimStructure, SimUnit } from './state.ts';
+
+/** Gives a Warden Renown. It counts for more during Starfall. */
+function giveRenown(ctx: Ctx, player: SimPlayer, amount: number, reason: RenownReason): void {
+  const { state, events } = ctx;
+  const rules = ctx.index.data.rules.renown;
+  const change =
+    state.match.phase === 'starfall'
+      ? Math.trunc((amount * rules.starfallPermille) / 1000)
+      : amount;
+  player.renown += change;
+  events.push({
+    tick: state.tick,
+    type: 'renownChanged',
+    player: player.id,
+    change,
+    renown: player.renown,
+    reason,
+  });
+}
 
 /**
  * What a raid gains when a structure falls: destruction, Sigils and loot.
@@ -24,7 +47,10 @@ export function structureFell(ctx: Ctx, structure: SimStructure, def: StructureD
   }
 
   const raid = activeRaidOn(state, structure.island);
-  if (raid === undefined) return;
+  if (raid === undefined) {
+    rebuildSoon(ctx, structure);
+    return;
+  }
   takeLoot(ctx, raid, structure, def);
   if (!def.countsForDestruction) return;
   raid.destroyed += 1;
@@ -42,7 +68,11 @@ export function structureFell(ctx: Ctx, structure: SimStructure, def: StructureD
  */
 function takeLoot(ctx: Ctx, raid: SimRaid, structure: SimStructure, def: StructureDef): void {
   const { state, events } = ctx;
-  const storage = def.levels[structure.level - 1]?.storage;
+  // A store that was still being built held nothing. One that was finished or
+  // upgraded after the raid began counts for what it holds now, and the loot
+  // on offer still caps what the raid can take.
+  if (structure.work === 'building') return;
+  const storage = levelOf(def, structure.level)?.storage;
   const defender = state.players[raid.defender];
   if (storage === undefined || defender === undefined) return;
 
@@ -93,23 +123,17 @@ function awardSigil(ctx: Ctx, raid: SimRaid, sigil: Sigil): void {
     island: raid.island,
     sigil,
   });
-  // Renown counts double during Starfall.
-  const change =
-    state.match.phase === 'starfall'
-      ? Math.trunc((rules.perSigil * rules.starfallPermille) / 1000)
-      : rules.perSigil;
+  // Two Sigils or more against the Warden in the lead are worth a bonus.
+  const bonus = raid.againstLeader && raid.sigils.length === rules.leaderBonusMinSigils;
+  const shards = ctx.index.data.rules.sigils.starshards;
   for (const seat of raid.attackers) {
     const player = state.players[seat];
     if (player === undefined) continue;
-    player.renown += change;
-    events.push({
-      tick: state.tick,
-      type: 'renownChanged',
-      player: seat,
-      change,
-      renown: player.renown,
-      reason: 'sigil',
-    });
+    giveRenown(ctx, player, rules.perSigil, 'sigil');
+    if (bonus) giveRenown(ctx, player, rules.leaderBonus, 'leaderBonus');
+    // Every Sigil brings a few Starshards, as far as there is room for them.
+    const room = Math.max(0, player.storage.starshards - player.resources.starshards);
+    player.resources.starshards += Math.min(room, shards);
   }
 }
 
@@ -121,19 +145,13 @@ export function endRaid(ctx: Ctx, raid: SimRaid, reason: RaidEndReason): void {
   raid.phaseEndsTick = null;
   raid.endReason = reason;
 
-  // Squads still falling go back on the skyship, and a Paragon still falling goes home.
+  // Squads go home: the ones still falling straight back on the skyship, and
+  // of the ones that landed, whoever is still alive. A Paragon still falling
+  // goes home too.
+  squadsComeHome(ctx, raid);
   for (const landing of state.landings) {
-    if (landing.island !== raid.island) continue;
-    if (landing.passenger !== null) {
-      bringParagonHome(state, index, landing.passenger);
-      continue;
-    }
-    const owner = state.players[landing.owner];
-    const stock = owner?.squads.find((entry) => entry.unitType === landing.unitType);
-    const def = index.unit(landing.unitType);
-    if (owner === undefined || stock === undefined || def === undefined) continue;
-    stock.count += 1;
-    owner.armyUsed += def.capacity;
+    if (landing.island !== raid.island || landing.passenger === null) continue;
+    bringParagonHome(state, index, landing.passenger);
   }
   state.landings = state.landings.filter((landing) => landing.island !== raid.island);
   state.projectiles = state.projectiles.filter((shot) => shot.island !== raid.island);
@@ -181,22 +199,17 @@ export function endRaid(ctx: Ctx, raid: SimRaid, reason: RaidEndReason): void {
     const attacker = state.players[seat];
     if (attacker === undefined) continue;
     attacker.raid = null;
-    attacker.skyshipReadyTick = state.tick + ticksFromMs(rules.raid.skyshipRechargeMs);
+    attacker.skyshipReadyTick =
+      state.tick + starfallTicks(ctx, ticksFromMs(rules.raid.skyshipRechargeMs));
   }
+  // What stands is whole again, and the Starheart starts on what fell.
+  restoreAfterRaid(ctx, raid.island);
 
   const defender = state.players[raid.defender];
   if (defender !== undefined) {
     defender.raidedBy = null;
     if (raid.sigils.length === 0) {
-      defender.renown += rules.renown.cleanDefense;
-      events.push({
-        tick: state.tick,
-        type: 'renownChanged',
-        player: defender.id,
-        change: rules.renown.cleanDefense,
-        renown: defender.renown,
-        reason: 'cleanDefense',
-      });
+      giveRenown(ctx, defender, rules.renown.cleanDefense, 'cleanDefense');
     }
     // There are no shields during Starfall.
     if (state.match.phase === 'founding' || state.match.phase === 'openWar') {

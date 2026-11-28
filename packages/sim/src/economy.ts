@@ -1,0 +1,336 @@
+/**
+ * The economy of a stronghold: what its collectors make, what its Wisps build
+ * and upgrade, Ascension, and how the Starheart knits back what a raid broke.
+ *
+ * Costs, Wisps, build times and production belong to a match that is played
+ * for Renown (`hasEconomy`). In the Proving ground and the campaign, building
+ * and upgrading are free and done at once. Rebuilding after a raid happens in
+ * every mode.
+ */
+import { RESOURCES, type ResourceAmounts, type StructureDef } from '@shattersky/data';
+import { ticksFromMs, type RejectReason, type UpgradeStructureCommand } from '@shattersky/protocol';
+import { canPay, isWhole, pay } from './checks.ts';
+import { findById, hasEconomy, levelOf, touchRoutes, works, type Ctx } from './context.ts';
+import { storageOf } from './create.ts';
+import type { SimPlayer, SimState, SimStructure } from './state.ts';
+
+/** A collector's rate is per minute, so its output is counted in this many parts of a unit. */
+const TICKS_PER_MINUTE = ticksFromMs(60_000);
+
+/**
+ * A clock that runs faster during Starfall: rebuilding, and the skyship's
+ * recharge. Takes and gives ticks.
+ */
+export function starfallTicks(ctx: Ctx, ticks: number): number {
+  if (ticks <= 0 || ctx.state.match.phase !== 'starfall') return ticks;
+  const permille = ctx.index.data.rules.starfall.timersPermille;
+  return Math.max(1, Math.floor((ticks * permille) / 1000));
+}
+
+/** Counts a Warden's busy Wisps again: one for every structure being built or upgraded. */
+export function countWisps(state: SimState, player: SimPlayer): void {
+  let busy = 0;
+  for (const structure of state.structures) {
+    if (structure.owner === player.id && structure.work !== null) busy += 1;
+  }
+  player.wispsBusy = busy;
+}
+
+// ---------------------------------------------------------------------------
+// Building and upgrading
+// ---------------------------------------------------------------------------
+
+/** Why a new structure cannot be paid for or built just now. Null when it can. */
+export function checkBuildCost(
+  ctx: Ctx,
+  player: SimPlayer,
+  def: StructureDef,
+): RejectReason | null {
+  if (!hasEconomy(ctx.state)) return null;
+  const level = levelOf(def, 1);
+  if (level === undefined) return 'unknownType';
+  if (!canPay(player, level.cost)) return 'notEnoughResources';
+  if (level.buildMs > 0 && player.wispsBusy >= player.wisps) return 'noWispFree';
+  return null;
+}
+
+/** Sets a Wisp to work on a structure for a number of ticks. */
+function startWork(
+  ctx: Ctx,
+  structure: SimStructure,
+  work: 'building' | 'upgrading',
+  ticks: number,
+): void {
+  const { state } = ctx;
+  structure.work = work;
+  structure.workEndsTick = state.tick + ticks;
+  structure.state = work;
+  structure.stateEndsTick = structure.workEndsTick;
+  // It does not work until the Wisp is done.
+  structure.target = null;
+  structure.strikeTick = null;
+  const owner = state.players[structure.owner];
+  if (owner === undefined) return;
+  countWisps(state, owner);
+  owner.storage = storageOf(state, ctx.index, owner.id);
+}
+
+/**
+ * Pays for a structure that has just been placed, and starts building it when
+ * it has a build time. One with none, such as a wall, stands at once.
+ */
+export function startBuilding(
+  ctx: Ctx,
+  player: SimPlayer,
+  structure: SimStructure,
+  def: StructureDef,
+): void {
+  if (!hasEconomy(ctx.state)) return;
+  const level = levelOf(def, 1);
+  if (level === undefined) return;
+  pay(player, level.cost);
+  const ticks = ticksFromMs(level.buildMs);
+  if (ticks > 0) startWork(ctx, structure, 'building', ticks);
+}
+
+/** What the next level, or the next Ascension tier, costs and how long it takes. */
+interface Step {
+  readonly cost: ResourceAmounts;
+  readonly ticks: number;
+}
+
+function upgradeStep(
+  ctx: Ctx,
+  player: SimPlayer,
+  structure: SimStructure,
+  def: StructureDef,
+): Step | 'limitReached' | 'locked' {
+  // Raising the Starheart is Ascension, at the cost and time of the next tier.
+  if (def.category === 'core') {
+    const next = ctx.index.tier(player.tier + 1);
+    if (next === undefined) return 'limitReached';
+    return { cost: next.ascendCost, ticks: ticksFromMs(next.ascendMs) };
+  }
+  const next = def.levels[structure.level];
+  if (next === undefined) return 'limitReached';
+  // Structure levels run from 1 to the Warden's tier.
+  if (structure.level + 1 > player.tier) return 'locked';
+  return { cost: next.cost, ticks: ticksFromMs(next.buildMs) };
+}
+
+export function checkUpgrade(
+  ctx: Ctx,
+  player: SimPlayer,
+  command: UpgradeStructureCommand,
+): RejectReason | null {
+  const { state, index } = ctx;
+  if (!isWhole(command.structure)) return 'malformed';
+  const structure = findById(state.structures, command.structure);
+  if (structure === undefined) return 'unknownTarget';
+  if (structure.owner !== player.id) return 'notYours';
+  if (player.raidedBy !== null) return 'underRaid';
+  const def = index.structure(structure.type);
+  if (def === undefined) return 'unknownType';
+  // In ruins, or a Wisp is at work on it already.
+  if (structure.state !== 'active') return 'structureBusy';
+  const step = upgradeStep(ctx, player, structure, def);
+  if (typeof step === 'string') return step;
+  if (!hasEconomy(state)) return null;
+  if (!canPay(player, step.cost)) return 'notEnoughResources';
+  if (step.ticks > 0 && player.wispsBusy >= player.wisps) return 'noWispFree';
+  return null;
+}
+
+export function applyUpgrade(ctx: Ctx, player: SimPlayer, command: UpgradeStructureCommand): void {
+  const { state, index, events } = ctx;
+  const structure = findById(state.structures, command.structure);
+  const def = structure === undefined ? undefined : index.structure(structure.type);
+  if (structure === undefined || def === undefined) return;
+  const step = upgradeStep(ctx, player, structure, def);
+  if (typeof step === 'string') return;
+
+  if (!hasEconomy(state) || step.ticks === 0) {
+    if (hasEconomy(state)) pay(player, step.cost);
+    structure.work = 'upgrading';
+    finishWork(ctx, structure);
+    return;
+  }
+  pay(player, step.cost);
+  startWork(ctx, structure, 'upgrading', step.ticks);
+  events.push({
+    tick: state.tick,
+    type: 'structureUpgradeStarted',
+    structure: structure.id,
+    structureType: structure.type,
+    island: structure.island,
+    level: structure.level + 1,
+    endsTick: state.tick + step.ticks,
+  });
+}
+
+/**
+ * A Wisp is done. A new structure starts to work, and an upgraded one goes up
+ * a level. Work that ends on a structure in ruins still counts: it has its
+ * new level when the Starheart rebuilds it.
+ */
+function finishWork(ctx: Ctx, structure: SimStructure): void {
+  const { state, index, events } = ctx;
+  const upgraded = structure.work === 'upgrading';
+  structure.work = null;
+  structure.workEndsTick = null;
+  if (structure.state !== 'destroyed') {
+    structure.state = 'active';
+    structure.stateEndsTick = null;
+  }
+  const def = index.structure(structure.type);
+  const owner = state.players[structure.owner];
+  if (def === undefined || owner === undefined) return;
+
+  let ascended = false;
+  if (upgraded) {
+    structure.level += 1;
+    const hp = levelOf(def, structure.level)?.hp ?? structure.maxHp;
+    // It keeps whatever damage it has taken.
+    if (structure.state !== 'destroyed') {
+      structure.hp = Math.max(1, structure.hp + hp - structure.maxHp);
+    }
+    structure.maxHp = hp;
+    touchRoutes(state.islands[structure.island]);
+
+    const tier = def.category === 'core' ? index.tier(owner.tier + 1) : undefined;
+    if (tier !== undefined) {
+      owner.tier = tier.tier;
+      owner.armyCapacity = tier.armyCapacity;
+      owner.wisps = tier.wisps;
+      ascended = true;
+    }
+  }
+  countWisps(state, owner);
+  owner.storage = storageOf(state, index, owner.id);
+  events.push({
+    tick: state.tick,
+    type: 'structureCompleted',
+    structure: structure.id,
+    structureType: structure.type,
+    island: structure.island,
+    level: structure.level,
+  });
+  if (ascended) {
+    events.push({ tick: state.tick, type: 'ascended', player: owner.id, tier: owner.tier });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Rebuilding after a raid
+// ---------------------------------------------------------------------------
+
+/**
+ * A structure that fell with no raid under way, such as one a toppling tower
+ * landed on after the horn, is back as soon as a Starheart can manage.
+ */
+export function rebuildSoon(ctx: Ctx, structure: SimStructure): void {
+  const ticks = ticksFromMs(ctx.index.data.rules.rebuild.minMs);
+  structure.stateEndsTick = ctx.state.tick + Math.max(1, starfallTicks(ctx, ticks));
+}
+
+/**
+ * The aftermath of a raid on an island. What still stands is whole again at
+ * once. What fell is rebuilt free: the Starheart first, then the others one
+ * by one in id order, evenly spaced up to the longest rebuild time.
+ */
+export function restoreAfterRaid(ctx: Ctx, islandId: number): void {
+  const { state, index } = ctx;
+  const rules = index.data.rules.rebuild;
+  const first = ticksFromMs(rules.minMs);
+  const last = ticksFromMs(rules.maxMs);
+
+  let others = 0;
+  let mended = false;
+  for (const structure of state.structures) {
+    if (structure.island !== islandId) continue;
+    if (structure.state !== 'destroyed') {
+      if (structure.hp < structure.maxHp) mended = true;
+      structure.hp = structure.maxHp;
+    } else if (
+      structure.stateEndsTick === null &&
+      index.structure(structure.type)?.category !== 'core'
+    ) {
+      others += 1;
+    }
+  }
+  if (mended) touchRoutes(state.islands[islandId]);
+
+  let place = 0;
+  for (const structure of state.structures) {
+    if (structure.island !== islandId || structure.state !== 'destroyed') continue;
+    // One that fell outside a raid has its time already.
+    if (structure.stateEndsTick !== null) continue;
+    let ticks = first;
+    if (index.structure(structure.type)?.category !== 'core') {
+      place += 1;
+      ticks += Math.floor(((last - first) * place) / others);
+    }
+    structure.stateEndsTick = state.tick + Math.max(1, starfallTicks(ctx, ticks));
+  }
+}
+
+/** The Starheart puts a destroyed structure back, at full strength. */
+function rebuild(ctx: Ctx, structure: SimStructure): void {
+  const { state, index, events } = ctx;
+  structure.hp = structure.maxHp;
+  // A Wisp that was at work on it carries on.
+  structure.state = structure.work ?? 'active';
+  structure.stateEndsTick = structure.workEndsTick;
+  touchRoutes(state.islands[structure.island]);
+  const owner = state.players[structure.owner];
+  if (owner !== undefined) owner.storage = storageOf(state, index, owner.id);
+  events.push({
+    tick: state.tick,
+    type: 'structureRebuilt',
+    structure: structure.id,
+    structureType: structure.type,
+    island: structure.island,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Each tick
+// ---------------------------------------------------------------------------
+
+/**
+ * Runs the economy for one tick: Wisps finish their work, the Starheart
+ * rebuilds what is due, and collectors add to the stores.
+ */
+export function advanceEconomy(ctx: Ctx): void {
+  const { state, index } = ctx;
+  const produces = hasEconomy(state);
+  for (const structure of state.structures) {
+    if (structure.workEndsTick !== null && state.tick >= structure.workEndsTick) {
+      finishWork(ctx, structure);
+    }
+    if (
+      structure.state === 'destroyed' &&
+      structure.stateEndsTick !== null &&
+      state.tick >= structure.stateEndsTick
+    ) {
+      rebuild(ctx, structure);
+    }
+    if (!produces || !works(structure)) continue;
+    const def = index.structure(structure.type);
+    const owner = state.players[structure.owner];
+    if (def?.produces === undefined || owner === undefined) continue;
+    owner.produced[def.produces] += levelOf(def, structure.level)?.producedPerMinute ?? 0;
+  }
+  if (!produces) return;
+
+  for (const player of state.players) {
+    for (const resource of RESOURCES) {
+      const whole = Math.floor(player.produced[resource] / TICKS_PER_MINUTE);
+      if (whole === 0) continue;
+      player.produced[resource] -= whole * TICKS_PER_MINUTE;
+      // What does not fit in the stores is wasted.
+      const room = Math.max(0, player.storage[resource] - player.resources[resource]);
+      player.resources[resource] += Math.min(room, whole);
+    }
+  }
+}

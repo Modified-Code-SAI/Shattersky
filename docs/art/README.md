@@ -79,6 +79,11 @@ Everything is sized against the characters. One tile is one metre in the files.
 - Walls are about 1.3 tiles to the walkway and 1.5 to the top of the battlements.
   A gate is about 1.75.
 
+Measured heights of the structures, in tiles: Starheart 4.8, War Hall 3.5, Stone Vault
+3.35, Quarry 3.5 (the tip of its derrick), Watchspire 6.9, Bolt Turret 2.9, Aether Well
+3.5, Aether Cistern 3.45, Shard Reliquary 4.2. Roofs overhang a footprint by up to a
+fifth of a tile.
+
 ## What the models carry
 
 A model's origin is the centre of its footprint on the ground and its front faces
@@ -128,7 +133,7 @@ clear cloth area each.
 
 Measured with `tools/assets/model_stats.py` on the files in the repository:
 
-- All 86 model files together are 5.0 MB, with no textures. The budget for the first
+- All 95 model files together are 5.7 MB, with no textures. The budget for the first
   download is 60 MB.
 - The reference corner (six structures, the wall ring, the island with 43 trees and
   its bushes, mounds and rocks, and a raiding party of 41) is about 635,000 triangles
@@ -136,7 +141,7 @@ Measured with `tools/assets/model_stats.py` on the files in the repository:
   1.5 million.
 - Drawn one model at a time, that corner would be 962 draw calls, over the budget of 500. Drawn with copies of a model together (instancing), it is 98. Walls, trees,
   mounds and troops must be instanced.
-- A structure is 6,000 to 9,000 triangles, a tree 2,100 to 2,900, a troop 6,000 to
+- A structure is 4,300 to 9,200 triangles, a tree 2,100 to 2,900, a troop 6,000 to
   11,000 and Orrin Vale 15,500. On structures the two lighter levels of detail save
   about a fifth and about 40%. Troops and trees fall to between a quarter and a half
   of their triangles at the lowest level.

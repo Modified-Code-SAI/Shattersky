@@ -26,7 +26,12 @@ import type { Angle, Facing, TilePos, Vec2 } from './space.ts';
 // Building the stronghold
 // ---------------------------------------------------------------------------
 
-/** Place a new structure on your own island. Walls are placed one tile at a time. */
+/**
+ * Place a new structure on your own island. Walls are placed one tile at a
+ * time. In a match it is paid for at once, and a structure with a build time
+ * takes one free Wisp until it is finished. In the Proving ground and the
+ * campaign it is free and stands at once.
+ */
 export interface PlaceStructureCommand {
   readonly type: 'placeStructure';
   readonly structureType: StructureTypeId;
@@ -52,7 +57,11 @@ export interface RemoveStructureCommand {
   readonly structure: EntityId;
 }
 
-/** Raise a structure one level. On the Starheart this is Ascension. */
+/**
+ * Raise a structure one level, up to your Ascension tier. On the Starheart
+ * this is Ascension, at the cost and time of the next tier. It takes one free
+ * Wisp, and the structure does not work until it is done.
+ */
 export interface UpgradeStructureCommand {
   readonly type: 'upgradeStructure';
   readonly structure: EntityId;
@@ -74,7 +83,10 @@ export interface RearmTrapsCommand {
 // Raising the army
 // ---------------------------------------------------------------------------
 
-/** Train one squad at the War Hall. */
+/**
+ * Train one squad at the War Hall. It is paid for at once and joins the
+ * training queue, where squads are trained one after another.
+ */
 export interface TrainSquadCommand {
   readonly type: 'trainSquad';
   readonly unitType: UnitTypeId;
@@ -286,6 +298,8 @@ export type RejectReason =
   | 'targetUnderRaid'
   /** That stronghold is behind its Aegis shield. */
   | 'targetShielded'
+  /** That stronghold is still rebuilding after its last raid. */
+  | 'targetInRuins'
   /** You are not raiding, or the raid is not in its assault. */
   | 'notRaiding'
   /** Building and moving are locked while your stronghold is raided. */
@@ -297,13 +311,24 @@ export type RejectReason =
   /** You have none of that Invocation prepared. */
   | 'noInvocationReady'
   | 'notEnoughResources'
+  /** Every one of your Wisps is busy building. */
+  | 'noWispFree'
+  /** The structure is being built or upgraded, or lies in ruins. */
+  | 'structureBusy'
+  /** Your army has no room for another squad. */
+  | 'armyFull'
+  /** A building this needs is not standing and working: a War Hall, to train a squad. */
+  | 'needsStructure'
   /**
    * It cannot be done just now: a power or the skyship is recharging, or your
    * Paragon has fallen, is in the air, is stunned or is busy with another power.
    */
   | 'onCooldown'
   | 'limitReached'
-  /** Your Ascension tier does not unlock it yet, or it is the Starheart, which stays. */
+  /**
+   * Your Ascension tier does not unlock it yet, or it is the Starheart, which
+   * stays. `limitReached` is for a count or a level that can go no higher.
+   */
   | 'locked';
 
 /** Every reason, in a fixed order. */
@@ -319,6 +344,7 @@ export const REJECT_REASONS = [
   'alreadyRaiding',
   'targetUnderRaid',
   'targetShielded',
+  'targetInRuins',
   'notRaiding',
   'underRaid',
   'outsideLandingRing',
@@ -327,6 +353,10 @@ export const REJECT_REASONS = [
   'noSquadReady',
   'noInvocationReady',
   'notEnoughResources',
+  'noWispFree',
+  'structureBusy',
+  'armyFull',
+  'needsStructure',
   'onCooldown',
   'limitReached',
   'locked',

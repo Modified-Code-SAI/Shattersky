@@ -76,6 +76,24 @@ export interface SquadStockView {
   readonly count: number;
 }
 
+/**
+ * One squad in the training queue. Squads are trained one after another, so
+ * only the first one's clock runs, and only while a War Hall stands and works.
+ */
+export interface SquadTrainingView {
+  readonly unitType: UnitTypeId;
+  /** Ticks of training it still needs. */
+  readonly ticksLeft: number;
+}
+
+/** Squads of one unit type that came home from a raid and are healing. */
+export interface SquadHealingView {
+  readonly unitType: UnitTypeId;
+  readonly count: number;
+  /** The tick on which they stand ready to land again. */
+  readonly readyTick: number;
+}
+
 /** Prepared Invocations of one type, ready to cast. */
 export interface InvocationStockView {
   readonly invocation: InvocationTypeId;
@@ -108,9 +126,18 @@ export interface PlayerView {
   /** How much of each resource the stronghold can hold. */
   readonly storage: ResourcesView;
   readonly armyCapacity: number;
-  /** Army capacity taken by trained squads. */
+  /**
+   * Army capacity taken by your squads: the ones ready, in training, away on
+   * a raid and healing. A squad sent on a raid keeps its place until the raid
+   * ends, and then only the squads that come home keep theirs.
+   */
   readonly armyUsed: number;
+  /** Squads that stand ready to land. */
   readonly squads: readonly SquadStockView[];
+  /** The training queue, first in line first. */
+  readonly training: readonly SquadTrainingView[];
+  /** Survivors of your raids, healing at home, in the order they will be ready. */
+  readonly healing: readonly SquadHealingView[];
   readonly invocations: readonly InvocationStockView[];
   /** Null when the Warden brought no Paragon. */
   readonly paragon: ParagonView | null;
@@ -119,7 +146,10 @@ export interface PlayerView {
    * list, the first tick on which this Warden can use it again.
    */
   readonly wardenPowerReadyTicks: readonly number[];
-  /** Builder Wisps: how many the Warden has, and how many are busy. */
+  /**
+   * Builder Wisps: how many the Warden has, and how many are busy. One is
+   * busy for every structure being built or upgraded.
+   */
   readonly wisps: number;
   readonly wispsBusy: number;
   /** The tick on which the Aegis shield drops. Null when there is no shield. */
@@ -151,7 +181,10 @@ export interface IslandView {
 
 /**
  * `building` and `upgrading` end on `stateEndsTick`. A `destroyed` structure
- * stays in the list as rubble until the Starheart rebuilds it.
+ * stays in the list as rubble until the Starheart rebuilds it, which is also
+ * on `stateEndsTick`. Only an `active` structure works: a defense that is
+ * being built or upgraded does not fire, and a collector does not produce. A
+ * store keeps what it holds while it is upgraded.
  */
 export type StructureState = 'building' | 'active' | 'upgrading' | 'destroyed';
 
