@@ -5,6 +5,7 @@
  * state of its own, so what is on screen is always what the game last said.
  */
 import type { UiActions } from './actions.ts';
+import { AidHud } from './AidHud.tsx';
 import { BuildHud } from './BuildHud.tsx';
 import { hex } from './format.ts';
 import { HomeCall } from './HomeCall.tsx';
@@ -70,6 +71,7 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
       {model.topBar === null ? null : <TopBar model={model.topBar} actions={actions} />}
       {model.raid === null ? null : <RaidHud model={model.raid} actions={actions} />}
       {model.build === null ? null : <BuildHud model={model.build} actions={actions} />}
+      {model.aid === null ? null : <AidHud model={model.aid} actions={actions} />}
       {model.replay === null ? null : <ReplayHud model={model.replay} actions={actions} />}
       {model.homeCall === null ? null : <HomeCall call={model.homeCall} actions={actions} />}
       <div class="corner">

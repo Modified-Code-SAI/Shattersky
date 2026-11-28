@@ -1,10 +1,11 @@
 /**
  * Warden powers: what a Warden does for their own stronghold while it is
- * raided. Mend repairs a building, Ward keeps one from harm for a moment, and
- * Thunderclap stuns the raiders in a small circle.
+ * raided, and for a partner's. Mend repairs a building, Ward keeps one from
+ * harm for a moment, and Thunderclap stuns the raiders in a small circle.
  *
- * This file is the plain part: which raid is on, and the command that uses a
- * power. The build tool aims them and `src/ui/defense.ts` puts them on cards.
+ * This file is the plain part: which raid is on, where an aim lands, and the
+ * command that uses a power. The build tool aims them at home and the aid
+ * tool on a partner's island, and `src/ui/defense.ts` puts them on cards.
  */
 import type { DataIndex, WardenPowerDef } from '@shattersky/data';
 import {
@@ -18,6 +19,8 @@ import {
   type Vec2,
   type WorldView,
 } from '@shattersky/protocol';
+import { structureAt, toVec2 } from '../ground.ts';
+import type { GroundPoint } from '../stage.ts';
 import { rejectionText } from './tool.ts';
 
 /** The raid on a seat's stronghold that is under way. Undefined while it is at peace. */
@@ -80,13 +83,18 @@ export function wardenWait(
   return Math.ceil(Math.max(0, readyTick - world.tick) / TICK_RATE);
 }
 
-/** What to tell a Warden when a power cannot be used, with the power's own name and wait. */
+/**
+ * What to tell a Warden when a power cannot be used, with the power's own
+ * name and wait. `partner` is true when it was aimed at a partner's
+ * stronghold, whose buildings and island are then the ones spoken of.
+ */
 export function wardenRefusal(
   world: WorldView,
   data: DataIndex,
   player: PlayerView,
   def: WardenPowerDef,
   reason: RejectReason,
+  partner = false,
 ): string {
   if (reason === 'onCooldown') {
     const seconds = wardenWait(world, data, player, def.id);
@@ -94,11 +102,63 @@ export function wardenRefusal(
   }
   if (reason === 'notEnoughResources') return `You cannot afford ${def.name} yet.`;
   if (reason === 'unknownTarget') {
+    if (partner) {
+      return def.targeting === 'structure'
+        ? `Click one of your partner's buildings that still stands to use ${def.name} on it.`
+        : `${def.name} can only strike on your partner's island from here.`;
+    }
     return def.targeting === 'structure'
       ? `Click one of your buildings that still stands to use ${def.name} on it.`
       : `${def.name} can only strike on your own island.`;
   }
   return rejectionText(reason);
+}
+
+/** The partners of a seat: the other Wardens of its team, in seat order. */
+export function partnersOf(world: WorldView, seat: number): number[] {
+  const team = world.players[seat]?.team;
+  if (team === undefined) return [];
+  return world.players
+    .filter((other) => other.id !== seat && other.team === team)
+    .map((other) => other.id);
+}
+
+/**
+ * Where a power's aim lands when the player clicks a spot on a stronghold: a
+ * building of that seat near the spot for a power that is used on buildings,
+ * and the spot itself for the others. Null when a power for buildings has no
+ * building under it.
+ */
+export function wardenAim(
+  world: WorldView,
+  data: DataIndex,
+  def: WardenPowerDef,
+  seat: number,
+  viewer: number,
+  point: GroundPoint,
+): WardenTarget | null {
+  if (def.targeting !== 'structure') return { at: toVec2(point) };
+  const structure = wardable(world, data, seat, viewer, point);
+  return structure === null ? null : { structure: structure.id };
+}
+
+/** How near a building a click still counts as on it when a power is aimed, in tiles. */
+const POWER_REACH = 0.6;
+
+/** The building of a seat that a power would be used on from a spot. */
+export function wardable(
+  world: WorldView,
+  data: DataIndex,
+  seat: number,
+  viewer: number,
+  point: GroundPoint,
+): StructureView | null {
+  const structure = structureAt(world, data, seat, point, {
+    viewer,
+    standingOnly: true,
+    reach: POWER_REACH,
+  });
+  return structure?.owner === seat && canBeWarded(structure) ? structure : null;
 }
 
 /** Said when a power is asked for while no raid is on. */

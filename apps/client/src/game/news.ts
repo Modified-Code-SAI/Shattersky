@@ -63,6 +63,39 @@ export function squadName(unit: string, owner: number, cast: Cast): string {
   return cast.partners.includes(owner) ? `Your partner's ${unit} squad` : `A ${unit} squad`;
 }
 
+/** Said after a raid on a partner's stronghold sets out: the player can go and help. */
+export const AID_FROM_CHART = 'You can help defend it from the sky chart.';
+
+/**
+ * A Warden power was used. The player's own use says what it was used on, a
+ * partner's says so too, and a rival's is the defender of the raid in view.
+ */
+export function wardenUsedLine(
+  event: { readonly player: number; readonly island: number },
+  power: string,
+  building: string | undefined,
+  local: number,
+  cast: Cast,
+): string {
+  const mine = event.player === local;
+  if (!mine && !cast.partners.includes(event.player)) return `The defending Warden used ${power}.`;
+  const who = mine ? 'You' : 'Your partner';
+  // Whose stronghold it was used on, as the one who reads the line calls it.
+  const whose =
+    event.island === local
+      ? 'your'
+      : event.island === event.player
+        ? 'their'
+        : cast.partners.includes(event.island)
+          ? "your partner's"
+          : 'the';
+  if (building !== undefined) return `${who} used ${power} on ${whose} ${building}.`;
+  // On their own island it needs no place: that is where a Warden's powers belong.
+  return event.island === event.player
+    ? `${who} used ${power}.`
+    : `${who} used ${power} on ${whose} stronghold.`;
+}
+
 /** Said after a partner's raid sets out, while the player's own skyship is home to join it. */
 export const JOIN_FROM_CHART = 'You can join the raid from the sky chart.';
 

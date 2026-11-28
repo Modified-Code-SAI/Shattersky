@@ -13,6 +13,7 @@ import {
   squadName,
   squadReleasedLine,
   wardenName,
+  wardenUsedLine,
   type Cast,
 } from './news.ts';
 
@@ -157,6 +158,40 @@ describe('the log of a team match', () => {
     expect(squadName('Kindling', 0, TEAMS)).toBe('A Kindling squad');
     expect(squadName('Kindling', 3, TEAMS)).toBe('A Kindling squad');
     expect(squadName('Kindling', 1, DUEL)).toBe('A Kindling squad');
+  });
+
+  it('says who used a Warden power, and on whose stronghold', () => {
+    const used = (player: number, island: number) => ({ player, island });
+    // The player's own, at home and on the partner's island.
+    expect(wardenUsedLine(used(0, 0), 'Mend', 'Quarry', 0, TEAMS)).toBe(
+      'You used Mend on your Quarry.',
+    );
+    expect(wardenUsedLine(used(0, 0), 'Thunderclap', undefined, 0, TEAMS)).toBe(
+      'You used Thunderclap.',
+    );
+    expect(wardenUsedLine(used(0, 1), 'Ward', 'Starheart', 0, TEAMS)).toBe(
+      "You used Ward on your partner's Starheart.",
+    );
+    expect(wardenUsedLine(used(0, 1), 'Thunderclap', undefined, 0, TEAMS)).toBe(
+      "You used Thunderclap on your partner's stronghold.",
+    );
+    // The partner's, for the player and for themselves.
+    expect(wardenUsedLine(used(1, 0), 'Mend', 'Quarry', 0, TEAMS)).toBe(
+      'Your partner used Mend on your Quarry.',
+    );
+    expect(wardenUsedLine(used(1, 0), 'Thunderclap', undefined, 0, TEAMS)).toBe(
+      'Your partner used Thunderclap on your stronghold.',
+    );
+    expect(wardenUsedLine(used(1, 1), 'Ward', 'Bolt Turret', 0, TEAMS)).toBe(
+      'Your partner used Ward on their Bolt Turret.',
+    );
+    // A rival's, seen from the raid on its stronghold.
+    expect(wardenUsedLine(used(2, 2), 'Ward', 'Starheart', 0, TEAMS)).toBe(
+      'The defending Warden used Ward.',
+    );
+    expect(wardenUsedLine(used(1, 1), 'Ward', 'Starheart', 0, DUEL)).toBe(
+      'The defending Warden used Ward.',
+    );
   });
 
   it('says a shared raid’s loot is the team’s', () => {

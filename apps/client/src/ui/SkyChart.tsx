@@ -136,8 +136,12 @@ function partnerLine(partner: PartnerModel): string {
   return `At home. ${partner.squads} ${partner.squads === 1 ? 'squad' : 'squads'} ready.`;
 }
 
-/** A partner's card: who they are and what they are doing. There is nothing to raid here. */
-function Partner({ partner }: { partner: PartnerModel }) {
+/**
+ * A partner's card: who they are and what they are doing. There is nothing to
+ * raid here, and while they are raided there is a way to go and help.
+ */
+function Partner({ partner, actions }: { partner: PartnerModel; actions: UiActions }) {
+  const raided = partner.raidedBy.length > 0;
   return (
     <article
       class="rival partner"
@@ -153,12 +157,19 @@ function Partner({ partner }: { partner: PartnerModel }) {
           Tier {roman(partner.tier)}
         </span>
       </header>
-      <p
-        class={partner.raidedBy.length > 0 ? 'alarm' : 'dim'}
-        data-testid={`partner-doing-${partner.seat}`}
-      >
+      <p class={raided ? 'alarm' : 'dim'} data-testid={`partner-doing-${partner.seat}`}>
         {partnerLine(partner)}
       </p>
+      {raided ? (
+        <button
+          type="button"
+          onClick={() => actions.aidPartner(partner.seat)}
+          data-testid={`aid-${partner.seat}`}
+          title="Look at your partner's stronghold and use your own Warden powers there: Mend, Ward and Thunderclap."
+        >
+          Help defend it
+        </button>
+      ) : null}
     </article>
   );
 }
@@ -174,7 +185,7 @@ export function SkyChart({ chart, actions }: { chart: SkyChartModel; actions: Ui
     >
       <h3>Sky chart</h3>
       {chart.partners.map((partner) => (
-        <Partner key={partner.seat} partner={partner} />
+        <Partner key={partner.seat} partner={partner} actions={actions} />
       ))}
       {chart.rivals.map((rival) => (
         <Rival key={rival.seat} rival={rival} small={small} actions={actions} />

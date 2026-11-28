@@ -1,7 +1,8 @@
 /**
  * What the interface shows while the player's own stronghold is raided: how
  * the raid is going, the three Warden powers as cards, and the Paragon that
- * stands guard at home with its own powers.
+ * stands guard at home with its own powers. And what it shows on a partner's
+ * stronghold that is raided, where the same three powers help.
  *
  * Like the rest of the model this is plain data and arithmetic. Whether a
  * card is lit is never worked out here: the simulation is asked, with `check`.
@@ -89,6 +90,8 @@ export function wardenDoes(def: WardenPowerDef): string {
 
 /** Said on a card for buildings when the Warden has none left standing. */
 export const NOTHING_STANDS = 'None of your buildings is standing.';
+/** The same, of a partner's stronghold. */
+export const NOTHING_STANDS_THERE = "None of your partner's buildings is standing.";
 
 function defenseHint(
   phase: DefenseModel['phase'],
@@ -137,27 +140,29 @@ function defendingParagon(
 }
 
 /**
- * The defense of a seat's own stronghold. Null while it is at peace, when the
- * build drawer is shown instead.
+ * A seat's three Warden powers as cards, for use on a stronghold: the seat's
+ * own, or a partner's. They cost the seat's own Aether and wake on its own
+ * time wherever they are used.
  */
-export function defenseOf(
+export function wardenCards(
   world: WorldView,
   data: DataIndex,
   player: PlayerView,
-  extras: DefenseExtras,
-): DefenseModel | null {
-  const raid = raidOn(world, player.id);
-  if (raid === undefined || raid.phase === 'ended') return null;
-
-  const powers = data.data.wardenPowers.map((def, place): WardenCardModel => {
-    const probe = wardenProbe(world, def, player.id);
+  stronghold: number,
+  extras: Pick<DefenseExtras, 'power' | 'bindings' | 'check'>,
+): WardenCardModel[] {
+  const partner = stronghold !== player.id;
+  return data.data.wardenPowers.map((def, place): WardenCardModel => {
+    const probe = wardenProbe(world, def, stronghold);
     const reason = probe === null ? null : extras.check(probe);
     const blocked =
       probe === null
-        ? NOTHING_STANDS
+        ? partner
+          ? NOTHING_STANDS_THERE
+          : NOTHING_STANDS
         : reason === null
           ? null
-          : wardenRefusal(world, data, player, def, reason);
+          : wardenRefusal(world, data, player, def, reason, partner);
     const key = keysOf(extras.bindings, `wardenPower${place + 1}`)[0];
     return {
       id: def.id,
@@ -171,7 +176,22 @@ export function defenseOf(
       selected: extras.power === def.id,
     };
   });
+}
 
+/**
+ * The defense of a seat's own stronghold. Null while it is at peace, when the
+ * build drawer is shown instead.
+ */
+export function defenseOf(
+  world: WorldView,
+  data: DataIndex,
+  player: PlayerView,
+  extras: DefenseExtras,
+): DefenseModel | null {
+  const raid = raidOn(world, player.id);
+  if (raid === undefined || raid.phase === 'ended') return null;
+
+  const powers = wardenCards(world, data, player, player.id, extras);
   const armed = data.data.wardenPowers.find((def) => def.id === extras.power);
   const paragon = defendingParagon(world, data, player, extras);
   return {
@@ -222,5 +242,74 @@ export function homeCallOf(
     destroyed: raid.destroyed,
     destructible: raid.destructible,
     key: key === undefined ? '' : keyLabel(key),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// A partner's stronghold
+// ---------------------------------------------------------------------------
+
+/**
+ * What the interface shows while the player looks at a partner's stronghold
+ * that is raided: how the raid is going there, and the player's own Warden
+ * powers to help with.
+ */
+export interface AidModel {
+  /** The partner whose stronghold is on screen. */
+  readonly seat: number;
+  readonly phase: 'scout' | 'assault';
+  /** Seconds left in that phase. */
+  readonly secondsLeft: number;
+  readonly destroyed: number;
+  readonly destructible: number;
+  /** The seats that raid it. */
+  readonly raiders: readonly number[];
+  readonly powers: readonly WardenCardModel[];
+  /** One line telling the Warden what to do next. */
+  readonly hint: string;
+  /** The key that takes the player back to their own stronghold. Empty when it has none. */
+  readonly homeKey: string;
+}
+
+function aidHint(phase: AidModel['phase'], armed: WardenPowerDef | undefined): string {
+  if (armed !== undefined) {
+    return armed.targeting === 'structure'
+      ? `Click one of your partner's buildings to use ${armed.name} on it. Right click puts it away.`
+      : `Click where ${armed.name} should strike. Right click puts it away.`;
+  }
+  return phase === 'scout'
+    ? "A rival is scouting your partner's stronghold. Your Warden powers are for the assault that follows."
+    : "Your partner's stronghold is under raid. Pick one of your Warden powers, then click where to use it.";
+}
+
+/**
+ * The raid on a partner's stronghold as the seat that helps sees it. Null
+ * when that stronghold is at peace, or is not a partner's at all.
+ */
+export function aidOf(
+  world: WorldView,
+  data: DataIndex,
+  player: PlayerView,
+  seat: number,
+  extras: Pick<DefenseExtras, 'power' | 'bindings' | 'check'>,
+): AidModel | null {
+  const partner = world.players[seat];
+  if (partner === undefined || partner.id === player.id || partner.team !== player.team) {
+    return null;
+  }
+  const raid = raidOn(world, seat);
+  if (raid === undefined || raid.phase === 'ended') return null;
+  const armed = data.data.wardenPowers.find((def) => def.id === extras.power);
+  const homeKey = keysOf(extras.bindings, 'swapView')[0];
+  return {
+    seat,
+    phase: raid.phase,
+    secondsLeft: secondsUntil(world, raid.phaseEndsTick),
+    destroyed: raid.destroyed,
+    destructible: raid.destructible,
+    raiders: raid.attackers,
+    powers: wardenCards(world, data, player, seat, extras),
+    hint: aidHint(raid.phase, armed),
+    homeKey: homeKey === undefined ? '' : keyLabel(homeKey),
   };
 }

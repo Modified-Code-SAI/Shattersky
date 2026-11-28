@@ -613,6 +613,44 @@ button.quiet:hover:not(:disabled) {
   color: #f1b9b4;
 }
 
+/*
+ * A partner's stronghold: the raid's panel says whose island this is, and has
+ * the way home where a raid of the player's own has Retreat.
+ */
+.raid.aid .what {
+  display: flex;
+  gap: 0.45rem;
+  justify-content: center;
+  align-items: center;
+  margin: 0 0 0.1rem;
+  color: var(--good);
+}
+
+.raid.aid .home {
+  display: inline-flex;
+  gap: 0.45rem;
+  align-items: center;
+  margin-top: 0.45rem;
+  padding: 0.2rem 0.9rem;
+  font-size: 0.9rem;
+}
+
+.raid.aid .home .key {
+  padding: 0 0.4rem;
+  border: 1px solid var(--edge);
+  border-bottom-width: 2px;
+  border-radius: 0.35rem;
+  background: var(--surface-sunken);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.35rem;
+  color: var(--ink-dim);
+}
+
+.deck.aid .powers {
+  gap: 0.45rem;
+}
+
 /* A replay has no top bar over it, and says first whose raid it is. */
 .raid.replay {
   top: var(--gap);
@@ -1465,7 +1503,7 @@ button.quiet:hover:not(:disabled) {
   font-variant-numeric: tabular-nums;
 }
 
-/* A partner's card: the same shape with a friendly edge, and nothing to press. */
+/* A partner's card: the same shape with a friendly edge. Its one button is the way to help. */
 .plan .rival.partner {
   border-color: rgb(143 204 136 / 38%);
 }
