@@ -32,7 +32,6 @@ import {
 } from './context.ts';
 import * as fx from './fx.ts';
 import { distanceSqToRect, frontOf, rectOf } from './geometry.ts';
-import { gridOf, pushOut } from './nav.ts';
 import type { SimPlayer, SimStructure, SimUnit } from './state.ts';
 
 /** Room left between two units as they come out, beyond their own widths. */
@@ -196,7 +195,6 @@ function sally(ctx: Ctx, host: SimPlayer, hall: SimStructure, def: StructureDef)
     y: fx.add(front.y, fx.mul(fx.sin(front.angle), out)),
   };
 
-  const grid = gridOf(ctx, host.id);
   const ids: number[] = [];
   let ring = 0;
   let slot = 0;
@@ -214,7 +212,8 @@ function sally(ctx: Ctx, host: SimPlayer, hall: SimStructure, def: StructureDef)
       ring += 1;
       slot = 0;
     }
-    // Inside the rim, and out of anything that is built in front of the door.
+    // Inside the rim. A unit on foot that comes out into something built in
+    // front of the door is moved clear of it by the physics, this same tick.
     const edge = fx.sub(island.rimRadius, one.radius);
     const fromCentreX = fx.sub(x, island.centre.x);
     const fromCentreY = fx.sub(y, island.centre.y);
@@ -223,9 +222,6 @@ function sally(ctx: Ctx, host: SimPlayer, hall: SimStructure, def: StructureDef)
       x = fx.add(island.centre.x, fx.scale(fromCentreX, edge, fromCentre));
       y = fx.add(island.centre.y, fx.scale(fromCentreY, edge, fromCentre));
     }
-    const pos = { x, y };
-    if (grid !== undefined) pushOut(grid, 'defender', pos, one.radius);
-
     const unit = newUnit(state, {
       kind: 'defender',
       type: one.type,
@@ -233,8 +229,8 @@ function sally(ctx: Ctx, host: SimPlayer, hall: SimStructure, def: StructureDef)
       owner: one.owner,
       island: host.id,
       squad: null,
-      x: pos.x,
-      y: pos.y,
+      x,
+      y,
       facing: front.angle,
       hp: one.hp,
     });

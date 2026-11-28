@@ -271,6 +271,63 @@ describe('when raiders come', () => {
     expect(defenders(sim)).toHaveLength(FILLS * KINDLING.squadSize);
   });
 
+  it('they stand inside the rim, however many come out', () => {
+    // A big hall at the eastern edge of the building ground, facing the rim.
+    // Its squads fly, so nothing but the hall's own care keeps them over land.
+    const data = dataWith({
+      structures: { garrisonHall: { levels: [{ ...HALL.levels[0]!, garrisonCapacity: 75 }] } },
+      units: { kindling: { layer: 'air' } },
+    });
+    const sim = createSim(
+      duel(
+        { squads: [{ unitType: 'kindling', count: 1 }] },
+        {
+          tier: 3,
+          layout: [...HOME, hall(0, 35, 20)],
+          garrison: [{ unitType: 'kindling', count: 15 }],
+        },
+      ),
+      data,
+    );
+    held(sim, 'cragback', 36_500, 25_000);
+    sim.step([]);
+    const out = defenders(sim);
+    expect(out).toHaveLength(15 * KINDLING.squadSize);
+    const island = sim.world.islands[1]!;
+    const rim = island.rimRadius / 65536;
+    let atTheEdge = 0;
+    for (const unit of out) {
+      const dx = (unit.pos.x - island.centre.x) / 65536;
+      const dy = (unit.pos.y - island.centre.y) / 65536;
+      const fromCentre = Math.hypot(dx, dy);
+      // They jostle one another for room, which moves them a hair.
+      expect(fromCentre).toBeLessThan(rim);
+      if (fromCentre > rim - 0.5) atTheEdge += 1;
+    }
+    // Some of them would have stood past it.
+    expect(atTheEdge).toBeGreaterThan(0);
+  });
+
+  it('they stand clear of whatever is built in front of the door', () => {
+    // A Quarry on the tiles (30, 20) to (32, 22), right where the squad gathers.
+    const sim = garrisoned(1, 0, [at('quarry', 30, 20)]);
+    held(sim, 'cragback', 27_500, 24_500);
+    const [sallied] = ofType(sim.step([]), 'garrisonSallied');
+    expect(sallied!.at.x).toBeGreaterThan(fixedFromMilli(30_000));
+    expect(sallied!.at.x).toBeLessThan(fixedFromMilli(33_000));
+    const out = defenders(sim);
+    expect(out).toHaveLength(KINDLING.squadSize);
+    const radius = fixedFromMilli(KINDLING.radiusMilli);
+    for (const unit of out) {
+      const inside =
+        unit.pos.x > fixedFromMilli(30_000) - radius &&
+        unit.pos.x < fixedFromMilli(33_000) + radius &&
+        unit.pos.y > fixedFromMilli(20_000) - radius &&
+        unit.pos.y < fixedFromMilli(23_000) + radius;
+      expect(inside).toBe(false);
+    }
+  });
+
   it("the stronghold's own Paragon standing by does not call them out", () => {
     const sim = createSim(
       duel(
@@ -423,6 +480,29 @@ describe('when the raid is over', () => {
     held(raided, 'cragback', HALL_X1 + 2_000, HALL_Y);
     expect(ofType(runTicks(raided, 10), 'garrisonSallied')).toEqual([]);
     expect(state.players[1]!.garrison).toMatchObject([{ count: 1 }]);
+
+    // Nor out of a new hall that is still being built.
+    const unfinished = garrisoned(1);
+    stateOf(unfinished).structures[1]!.state = 'building';
+    held(unfinished, 'cragback', HALL_X1 + 2_000, HALL_Y);
+    expect(ofType(runTicks(unfinished, 10), 'garrisonSallied')).toEqual([]);
+    expect(unfinished.world.players[1]!.garrison).toMatchObject([{ count: 1 }]);
+  });
+
+  it('the squads of a hall in ruins stay in until the next assault, then come out at once', () => {
+    const sim = garrisoned(1);
+    const state = stateOf(sim);
+    held(sim, 'cragback', 8_000, 21_500);
+    state.structures[1]!.state = 'destroyed';
+    expect(ofType(sim.step([]), 'garrisonSallied')).toHaveLength(1);
+    sim.step([from(0, { type: 'retreat' })]);
+    expect(state.players[1]!.garrison).toMatchObject([{ count: 1, out: 0 }]);
+
+    // The raid is over and the hall still lies in ruins. They wait.
+    state.structures[1]!.state = 'destroyed';
+    expect(ofType(runTicks(sim, 20), 'garrisonSallied')).toEqual([]);
+    expect(defenders(sim)).toEqual([]);
+    expect(state.players[1]!.garrison).toMatchObject([{ count: 1, out: 0 }]);
   });
 });
 
