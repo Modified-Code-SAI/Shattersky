@@ -24,7 +24,7 @@ export const ISLAND_COLOURS = {
   /** The thin, pale grass of the landing ring. */
   grassRing: 0x858a44,
   /** Worn earth where feet have passed. */
-  earth: 0x9c7f58,
+  earth: 0xab8862,
   sand: 0xb39c75,
   stone: 0xbba385,
   /** Stone in a bed that runs cooler and greyer. */

@@ -178,16 +178,16 @@ export class ShapeBuilder {
     geometry.setAttribute('surface', new BufferAttribute(new Float32Array(this.#surfaces), 1));
     geometry.setAttribute('paint', new BufferAttribute(new Float32Array(this.#paints), 3));
     if (this.#bones.length > 0) {
-      // Up to two bones may pull on a point. These shapes are rigid: one bone each.
+      // Up to two bones may pull on a point: their numbers, then how hard each pulls.
+      // They share one attribute, because a graphics card takes only eight a mesh.
+      // These shapes are rigid: one bone each.
       const count = this.#bones.length;
-      const bones = new Float32Array(count * 2);
-      const weights = new Float32Array(count * 2);
+      const skin = new Float32Array(count * 4);
       for (let i = 0; i < count; i++) {
-        bones[i * 2] = Math.max(0, this.#bones[i] ?? 0);
-        weights[i * 2] = 1;
+        skin[i * 4] = Math.max(0, this.#bones[i] ?? 0);
+        skin[i * 4 + 2] = 1;
       }
-      geometry.setAttribute('bones', new BufferAttribute(bones, 2));
-      geometry.setAttribute('weights', new BufferAttribute(weights, 2));
+      geometry.setAttribute('skin', new BufferAttribute(skin, 4));
     }
     geometry.computeBoundingSphere();
     geometry.computeBoundingBox();

@@ -26,6 +26,8 @@ import {
   cos,
   dot,
   float,
+  floor,
+  fract,
   int,
   ivec2,
   mix,
@@ -107,6 +109,8 @@ interface Actor {
   flash: number;
   /** How tall it is drawn, as a share of its height. Crushed troops are flattened. */
   squash: number;
+  /** How large it is drawn. 1 as a rule, larger for a Paragon in its giant form. */
+  scale: number;
   /** Set once it has left the fight. */
   death: UnitDeathCause | null;
   deadFor: number;
@@ -124,6 +128,8 @@ class Kind {
   readonly windup: number;
   readonly cooldown: number;
   readonly speed: number;
+  /** How many times larger a Paragon of this kind is in its giant form. */
+  readonly formScale: number;
   readonly mesh: Mesh;
   readonly clips: {
     readonly idle: Clip;
@@ -145,7 +151,7 @@ class Kind {
   constructor(
     name: string,
     rig: Rig,
-    stats: { radius: number; windup: number; cooldown: number; speed: number },
+    stats: { radius: number; windup: number; cooldown: number; speed: number; formScale: number },
     atmosphere: Atmosphere,
   ) {
     this.rig = rig;
@@ -153,6 +159,7 @@ class Kind {
     this.windup = stats.windup;
     this.cooldown = stats.cooldown;
     this.speed = stats.speed;
+    this.formScale = stats.formScale;
     const clip = (wanted: string): Clip => {
       const found = rig.clips.get(wanted) ?? rig.clips.get('idle');
       if (found === undefined) throw new Error(`The ${name} troop has no ${wanted} movement.`);
@@ -186,8 +193,16 @@ class Kind {
     if (this.count >= this.#capacity) this.#resize(this.#capacity * 2);
     const i = this.count++;
     this.#place.setXYZW(i, actor.x, actor.y, actor.z, actor.yaw);
-    this.#anim.setXYZW(i, rowA, rowB, blend, actor.flash);
-    this.#look.setXYZW(i, colour.r, colour.g, colour.b, actor.squash);
+    // The blend rides in the fraction of the second row's number, so that
+    // everything a soldier needs fits in three attributes.
+    this.#anim.setXYZW(
+      i,
+      rowA,
+      rowB + Math.min(0.998, Math.max(0, blend)),
+      actor.flash,
+      actor.scale,
+    );
+    this.#look.setXYZW(i, colour.r, colour.g, colour.b, actor.scale * actor.squash);
   }
 
   end(): void {
@@ -217,16 +232,20 @@ class Kind {
       geometry.setAttribute(name, part);
     }
     geometry.setIndex(shape.getIndex());
-    const make = (old: InstancedBufferAttribute | undefined): InstancedBufferAttribute => {
-      const values = new Float32Array(capacity * 4);
+    const make = (
+      old: InstancedBufferAttribute | undefined,
+      width: number,
+    ): InstancedBufferAttribute => {
+      const values = new Float32Array(capacity * width);
       if (old !== undefined) values.set(old.array);
-      const made = new InstancedBufferAttribute(values, 4);
+      const made = new InstancedBufferAttribute(values, width);
       made.setUsage(DynamicDrawUsage);
       return made;
     };
-    this.#place = make(this.#capacity > 0 ? this.#place : undefined);
-    this.#anim = make(this.#capacity > 0 ? this.#anim : undefined);
-    this.#look = make(this.#capacity > 0 ? this.#look : undefined);
+    const grown = this.#capacity > 0;
+    this.#place = make(grown ? this.#place : undefined, 4);
+    this.#anim = make(grown ? this.#anim : undefined, 4);
+    this.#look = make(grown ? this.#look : undefined, 4);
     geometry.setAttribute('troopPlace', this.#place);
     geometry.setAttribute('troopAnim', this.#anim);
     geometry.setAttribute('troopLook', this.#look);
@@ -244,21 +263,29 @@ function troopMaterial(rig: Rig, atmosphere: Atmosphere): MeshStandardNodeMateri
   const place: Vec4Node = attribute('troopPlace', 'vec4');
   const anim: Vec4Node = attribute('troopAnim', 'vec4');
   const look: Vec4Node = attribute('troopLook', 'vec4');
-  const bones = attribute('bones', 'vec2');
-  const weights = attribute('weights', 'vec2');
+  const skin: Vec4Node = attribute('skin', 'vec4');
   const tint: Vec3Node = attribute('color', 'vec3');
   const paint: Vec3Node = attribute('paint', 'vec3');
+
+  // The two poses the soldier stands between. The second row's number carries
+  // the blend in its fraction.
+  const rowA: FloatNode = anim.x;
+  const rowB: FloatNode = floor(anim.y);
+  const blend: FloatNode = fract(anim.y);
+  // How large the soldier is drawn: across, and upward.
+  const across: FloatNode = anim.w;
+  const upward: FloatNode = look.w;
 
   // One row of a bone's matrix in one pose: three numbers of turn and one of shift.
   const read = (bone: FloatNode, row: FloatNode, line: number): Vec4Node =>
     textureLoad(rig.poses, ivec2(int(bone.add(0.5)).mul(3).add(line), int(row.add(0.5))));
-  // The same row, part-way between the two poses the soldier stands between.
+  // The same row, part-way between the two poses.
   const between = (bone: FloatNode, line: number): Vec4Node =>
-    mix(read(bone, anim.x, line), read(bone, anim.y, line), anim.z);
+    mix(read(bone, rowA, line), read(bone, rowB, line), blend);
   const line = (index: number): Vec4Node => {
-    const first = between(bones.x, index);
+    const first = between(skin.x, index);
     if (rig.influences === 1) return first;
-    return first.mul(weights.x).add(between(bones.y, index).mul(weights.y));
+    return first.mul(skin.z).add(between(skin.y, index).mul(skin.w));
   };
   const m0 = line(0);
   const m1 = line(1);
@@ -266,9 +293,9 @@ function troopMaterial(rig: Rig, atmosphere: Atmosphere): MeshStandardNodeMateri
 
   const rest: Vec3Node = positionGeometry;
   const posed = vec3(
-    dot(m0.xyz, rest).add(m0.w),
-    dot(m1.xyz, rest).add(m1.w).mul(look.w),
-    dot(m2.xyz, rest).add(m2.w),
+    dot(m0.xyz, rest).add(m0.w).mul(across),
+    dot(m1.xyz, rest).add(m1.w).mul(upward),
+    dot(m2.xyz, rest).add(m2.w).mul(across),
   );
   const facing: Vec3Node = normalGeometry;
   const turned = vec3(dot(m0.xyz, facing), dot(m1.xyz, facing), dot(m2.xyz, facing));
@@ -284,7 +311,7 @@ function troopMaterial(rig: Rig, atmosphere: Atmosphere): MeshStandardNodeMateri
 
   // The fragment stage needs these from each soldier, so they ride along.
   const team = varying(look.xyz);
-  const flash = varying(anim.w);
+  const flash = varying(anim.z);
   let colour: Vec3Node = mix(tint, team, paint.x);
   // Feet and hems are a little darker, as if dusty.
   colour = colour.mul(mix(float(0.8), float(1), positionGeometry.y.div(rig.height).saturate()));
@@ -397,10 +424,14 @@ export class Crowd {
         // Back in the fight: a Paragon revived.
         actor.death = null;
         actor.squash = 1;
+        actor.scale = 1;
         this.#play(actor, actor.kind.clips.idle, 1);
       }
       actor.seen = frame;
       actor.owner = unit.owner;
+      // A Paragon in its giant form swells up, and shrinks back when it ends.
+      const size = unit.formEndsTick > world.tick ? actor.kind.formScale : 1;
+      actor.scale += (size - actor.scale) * Math.min(1, seconds * 5);
       actor.toX = toFloat(unit.pos.x);
       actor.toZ = toFloat(unit.pos.y);
       actor.toH = toFloat(unit.height);
@@ -441,8 +472,8 @@ export class Crowd {
     let best: { id: number; distance: number } | null = null;
     for (const actor of this.#actors.values()) {
       if (actor.death !== null) continue;
-      const height = actor.kind.rig.height;
-      const radius = Math.max(height * 0.5, actor.kind.radius * 1.3);
+      const height = actor.kind.rig.height * actor.scale;
+      const radius = Math.max(height * 0.5, actor.kind.radius * actor.scale * 1.3);
       const vx = actor.x - ray.origin.x;
       const vy = actor.y + height * 0.5 - ray.origin.y;
       const vz = actor.z - ray.origin.z;
@@ -460,7 +491,7 @@ export class Crowd {
   centreOf(id: number, out: Vector3): Vector3 | null {
     const actor = this.#actors.get(id);
     if (actor === undefined) return null;
-    return out.set(actor.x, actor.y + actor.kind.rig.height * 0.55, actor.z);
+    return out.set(actor.x, actor.y + actor.kind.rig.height * actor.scale * 0.55, actor.z);
   }
 
   dispose(): void {
@@ -500,6 +531,7 @@ export class Crowd {
       fade: 1,
       flash: 0,
       squash: 1,
+      scale: 1,
       death: null,
       deadFor: 0,
       vx: 0,
@@ -527,12 +559,22 @@ export class Crowd {
         windup: (def.attack?.windupMs ?? 500) / 1000,
         cooldown: (def.attack?.cooldownMs ?? 1000) / 1000,
         speed: def.speedMilliPerSec / 1000,
+        formScale: this.#formScale(type),
       },
       this.#atmosphere,
     );
     this.#kinds.set(type, kind);
     this.group.add(kind.mesh);
     return kind;
+  }
+
+  /** How large a Paragon's giant form is, from the power that grants it. 1 if it has none. */
+  #formScale(type: string): number {
+    for (const power of this.#data.paragon(type)?.powers ?? []) {
+      const size = power.params?.sizePermille;
+      if (size !== undefined) return size / 1000;
+    }
+    return 1;
   }
 
   /** Starts a movement, melting into it from whatever pose the soldier is in. */

@@ -45,7 +45,18 @@ export const SHOT_LOOKS: Readonly<Record<string, ShotLook>> = {
   bolt: { colour: 0xffd9a0, bright: 2.6, length: 1.0, width: 0.1, halo: 0.2 },
   // The Watchspire's ball of Aether.
   spireShot: { colour: 0xb8a6ff, bright: 4.5, length: 0.55, width: 0.2, halo: 0.6 },
+  // Orrin Vale's thrown boulder: a lump of pale rock, not a light.
+  boulderHurl: { colour: 0xa8977e, bright: 0.9, length: 0.9, width: 0.8, halo: 0 },
+  // The Starstrike Invocation: a falling star.
+  starstrike: { colour: 0xfff0c0, bright: 7, length: 2.2, width: 0.45, halo: 2.4 },
 };
+/** The colour of each lasting area on the ground, by the ability that made it. */
+const ZONE_COLOURS: Readonly<Record<string, number>> = {
+  mendingLight: 0xb6f08a,
+  mend: 0xb6f08a,
+  ward: 0x9fd0ff,
+};
+
 const DEFAULT_SHOT: ShotLook = { colour: 0xfff0c8, bright: 3, length: 0.6, width: 0.1, halo: 0.25 };
 
 /** How high a comet starts, and how far to the side, in tiles. */
@@ -130,6 +141,7 @@ export class Flight {
     const now = world.tick - 1 + blend;
     this.#shots(world, now);
     this.#landings(world, now, time);
+    this.#zones(world, now, time);
   }
 
   dispose(): void {
@@ -184,6 +196,36 @@ export class Flight {
     if (count > 0) {
       this.#bolts.instanceMatrix.needsUpdate = true;
       this.#tint.needsUpdate = true;
+    }
+  }
+
+  /** Lasting areas on the ground: a ring of light at the edge and a faint glow within. */
+  #zones(world: WorldView, now: number, time: number): void {
+    const particles = this.#particles;
+    for (const zone of world.zones) {
+      if (zone.island !== this.#island) continue;
+      const x = toFloat(zone.at.x);
+      const z = toFloat(zone.at.y);
+      const radius = toFloat(zone.radius);
+      const colour = ZONE_COLOURS[zone.ability] ?? TEAM_COLOURS[zone.owner % 4] ?? 0xffffff;
+      // It swells open as it starts and sinks away as it ends.
+      const opened = Math.min(1, Math.max(0, (now - zone.startTick) / 6));
+      const closing = Math.min(1, Math.max(0, (zone.endTick - now) / 10));
+      const show = opened * closing;
+      const breath = 1 + Math.sin(time * 2.4 + zone.id) * 0.03;
+      // The ring's bright edge sits at nine tenths of its drawn size.
+      particles.show(
+        x,
+        0.07,
+        z,
+        (radius / 0.9) * opened * breath,
+        colour,
+        1.6,
+        0.8 * show,
+        true,
+        true,
+      );
+      particles.show(x, 0.06, z, radius * 1.15, colour, 0.8, 0.22 * show, true, false);
     }
   }
 
