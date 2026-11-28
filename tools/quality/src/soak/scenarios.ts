@@ -192,6 +192,8 @@ function dataWithLevels(): GameData {
         levels.push({
           hp: raised(first.hp, level),
           damage: raised(first.damage, level),
+          // A unit that heals does more of that, and no other has the number.
+          ...(first.heal === undefined ? {} : { heal: raised(first.heal, level) }),
           cost: first.cost,
           ...step(level),
         });
@@ -248,7 +250,7 @@ const WALL_UNITS = GAME_DATA.units.filter((unit) =>
 const AIR_UNITS = GAME_DATA.units.filter((unit) => unit.layer === 'air' && unit.slot === 'army');
 /** The siege units, which take a siege slot each and none of the army's capacity. */
 const SIEGE_UNITS = GAME_DATA.units.filter((unit) => unit.slot === 'siege');
-/** A tier that may have all of them, with room for three squads of each wall unit. */
+/** A tier that may have all of them, with room for two squads of each wall unit at least. */
 const WALL_UNITS_TIER = Math.max(
   5,
   ...WALL_UNITS.map((unit) => unit.unlockTier),
@@ -325,8 +327,9 @@ const RING = { west: 12, east: 29, north: 11, south: 28 };
 /**
  * A stronghold with a ring of walls all round it, and an army with two or
  * three squads of every unit that has its own way with walls, and one or two
- * of every unit that flies. Whatever lands outside the ring has to get past
- * it: most units break it, and these do not.
+ * of every unit that flies, as far as the army's capacity goes. Whatever
+ * lands outside the ring has to get past it: most units break it, and these
+ * do not.
  * The ring runs along the short wall the Proving ground's stronghold has
  * already, and leaves those pieces as they are.
  *
@@ -355,8 +358,26 @@ function withWallsAndSiege(seat: PlayerSetup, dice: Dice, aboard: boolean): Play
     add(RING.east, ty);
   }
   const tier = Math.max(seat.tier, WALL_UNITS_TIER);
-  const wallUnits = WALL_UNITS.map((unit) => ({ unitType: unit.id, count: 2 + dice.below(2) }));
-  const airUnits = AIR_UNITS.map((unit) => ({ unitType: unit.id, count: 1 + dice.below(2) }));
+  // Two squads of every wall unit and one of every flyer always go along.
+  // The dice add one more of each for as long as the tier has room for it.
+  const capacityOf = (id: string): number =>
+    GAME_DATA.units.find((unit) => unit.id === id)?.capacity ?? 0;
+  let room = GAME_DATA.ascension.find((entry) => entry.tier === tier)?.armyCapacity ?? 0;
+  for (const stock of seat.squads) room -= stock.count * capacityOf(stock.unitType);
+  for (const unit of WALL_UNITS) room -= 2 * unit.capacity;
+  for (const unit of AIR_UNITS) room -= unit.capacity;
+  if (room < 0) {
+    throw new Error(
+      'The army of the match with two raids is over its capacity. Update the soak scenarios.',
+    );
+  }
+  const oneMore = (unit: UnitDef): number => {
+    if (dice.below(2) === 0 || unit.capacity > room) return 0;
+    room -= unit.capacity;
+    return 1;
+  };
+  const wallUnits = WALL_UNITS.map((unit) => ({ unitType: unit.id, count: 2 + oneMore(unit) }));
+  const airUnits = AIR_UNITS.map((unit) => ({ unitType: unit.id, count: 1 + oneMore(unit) }));
   const siege = siegeUnits(dice, tier, aboard);
   return {
     ...seat,

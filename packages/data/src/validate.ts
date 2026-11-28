@@ -63,8 +63,22 @@ export function validateGameData(data: GameData): DataIssue[] {
     }
     checkBody(path, unit, report);
     checkLevels(`${path}.levels`, unit.levels, report);
+    // A unit either attacks or mends, and a healer is what looks for the wounded.
+    const mends = unit.traits.some((trait) => trait.kind === 'mendsAllies');
+    if (mends && unit.attack !== undefined) {
+      report(`${path}.attack`, 'must be absent for a unit that mends its allies');
+    }
+    if (mends !== (unit.seeks === 'woundedAllies')) {
+      report(`${path}.seeks`, 'must be woundedAllies for a unit that mends, and for no other');
+    }
     unit.levels.forEach((level, l) => {
       if (level.hp < 1) report(`${path}.levels[${l}].hp`, 'must be at least 1');
+      if (mends && !(level.heal !== undefined && level.heal >= 1)) {
+        report(`${path}.levels[${l}].heal`, 'must be at least 1 for a unit that mends its allies');
+      }
+      if (!mends && level.heal !== undefined) {
+        report(`${path}.levels[${l}].heal`, 'is only for a unit that mends its allies');
+      }
       if (unit.attack === undefined && level.damage !== 0) {
         report(`${path}.levels[${l}].damage`, 'must be 0 for a unit with no attack');
       }
@@ -187,6 +201,10 @@ export function validateGameData(data: GameData): DataIssue[] {
     checkTraits(`${path}.traits`, paragon.traits, report);
     if (paragon.traits.some((trait) => trait.kind === 'carriesSquad')) {
       report(`${path}.traits`, 'a Paragon cannot carry a squad');
+    }
+    // A Paragon always has an attack, and a unit that mends has none.
+    if (paragon.traits.some((trait) => trait.kind === 'mendsAllies')) {
+      report(`${path}.traits`, 'a Paragon cannot mend its allies');
     }
     checkLevels(`${path}.levels`, paragon.levels, report);
     paragon.levels.forEach((level, l) => {
@@ -371,6 +389,16 @@ function checkTraits(path: string, traits: readonly UnitTrait[], report: Report)
     }
     if (trait.kind === 'carriesSquad' && !(trait.capacity >= 1)) {
       report(`${at}.capacity`, 'must be at least 1');
+    }
+    if (trait.kind === 'mendsAllies') {
+      if (!(trait.rangeMilli >= 1)) report(`${at}.rangeMilli`, 'must be at least 1');
+      if (!(trait.radiusMilli >= 1)) report(`${at}.radiusMilli`, 'must be at least 1');
+      if (!(trait.cooldownMs >= DATA_TICK_MS)) {
+        report(`${at}.cooldownMs`, `must be at least one tick (${DATA_TICK_MS} ms)`);
+      }
+      if (!(trait.windupMs <= trait.cooldownMs)) {
+        report(`${at}.windupMs`, 'must not be longer than cooldownMs');
+      }
     }
   });
   // One way over a wall is enough, and two would have to be told apart.
