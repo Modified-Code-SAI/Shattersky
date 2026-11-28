@@ -151,12 +151,14 @@ describe('Boulder Hurl', () => {
     expect(sim.check(from(0, power(0, 22_500, 10_500)))).toBeNull();
     sim.step([from(0, power(0, 22_500, 10_500))]);
     expect(sim.check(from(0, power(0, 22_500, 10_500)))).toBe('onCooldown');
-    // A check answers for the tick the world is on, so it turns one tick after
-    // the command itself would be let through.
-    runTicks(sim, ticksFromMs(BOULDER.cooldownMs) - 1);
+    // A check answers for the coming tick, the one the command would run on,
+    // so it turns on the tick before the command itself is let through.
+    runTicks(sim, ticksFromMs(BOULDER.cooldownMs) - 2);
     expect(sim.check(from(0, power(0, 22_500, 10_500)))).toBe('onCooldown');
     runTicks(sim, 1);
     expect(sim.check(from(0, power(0, 22_500, 10_500)))).toBeNull();
+    const again = sim.step([from(0, power(0, 22_500, 10_500))]);
+    expect(ofType(again, 'paragonPowerUsed')).toHaveLength(1);
   });
 
   it('is lost, with its recharge, when he is stunned in the middle of it', () => {

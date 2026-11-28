@@ -190,7 +190,16 @@ class Sim implements Simulation {
 
   check(command: PlayerCommand): RejectReason | null {
     if (!isEnvelope(command)) return 'malformed';
-    return checkCommand(this.#ctx, command);
+    // A command that is sent now runs on the coming tick, and `step` counts
+    // that tick before it looks at the command. So the question is asked as of
+    // the coming tick: a wait that ends on it is over.
+    const state = this.#ctx.state;
+    state.tick += 1;
+    try {
+      return checkCommand(this.#ctx, command);
+    } finally {
+      state.tick -= 1;
+    }
   }
 
   checksum(): number {
