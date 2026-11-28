@@ -249,6 +249,50 @@ function withAreaDefenses(seat: PlayerSetup): PlayerSetup {
   };
 }
 
+// ---------------------------------------------------------------------------
+// The defenses whose weapon is a chain: lightning that leaps, a beam that splits
+// ---------------------------------------------------------------------------
+
+function chainDefense(fork: boolean): StructureDef {
+  const def = GAME_DATA.structures.find((structure) => {
+    const delivery = structure.weapon?.delivery;
+    return delivery?.kind === 'chain' && (delivery.fork === true) === fork;
+  });
+  if (def === undefined) {
+    const sort = fork ? 'that splits' : 'that leaps on';
+    throw new Error(
+      `The game data has no defense with a chain ${sort}. Update the soak scenarios.`,
+    );
+  }
+  return def;
+}
+
+/** The Ambush Coil: it lies hidden until a raider comes close, and its lightning leaps. */
+const COIL = chainDefense(false);
+/** The Prism Tower: its beam splits at the raider it strikes. */
+const PRISM = chainDefense(true);
+/** The lowest tier that may have one of each. */
+const CHAIN_TIER = Math.max(tierFor(COIL, 1), tierFor(PRISM, 1));
+
+/**
+ * Two more free spots in the Proving ground's stronghold, each two tiles
+ * square. The coil lies north-west of the Starheart, between the Stone Vault
+ * and the northern horn, where raiders pass on their way to either. The
+ * tower stands south of the Starheart, between the southern horn and the
+ * scatterer.
+ */
+const COIL_TILE = { tx: 18, ty: 17 };
+const PRISM_TILE = { tx: 21, ty: 25 };
+
+/** A stronghold with an Ambush Coil and a Prism Tower added to it. */
+function withChainDefenses(seat: PlayerSetup): PlayerSetup {
+  return {
+    ...seat,
+    tier: Math.max(seat.tier, CHAIN_TIER),
+    layout: [...seat.layout, at(COIL, COIL_TILE), at(PRISM, PRISM_TILE)],
+  };
+}
+
 /** A Paragon for a Warden of a match on the clock, if the game has one. */
 const PARAGON = GAME_DATA.paragons[0]?.id ?? null;
 
@@ -712,7 +756,9 @@ export const SCENARIOS: readonly Scenario[] = [
     // come out to meet the raiders, and with the defenses whose weapon strikes
     // an area of its own: two Gale Horns, which blow raiders back from the
     // defenses they face, a Shard Scatterer, and a Repulsor Pylon, whose wave
-    // throws raiders on foot outward. Played with the game's own numbers.
+    // throws raiders on foot outward. And with the two whose weapon is a
+    // chain: an Ambush Coil, which lies hidden until a raider comes close, and
+    // a Prism Tower. Played with the game's own numbers.
     name: 'garrison',
     ticks: 900,
     setup: (seed, dice) => {
@@ -722,7 +768,9 @@ export const SCENARIOS: readonly Scenario[] = [
       if (raider === undefined || defender === undefined) {
         throw new Error('The showcase setup has changed shape. Update the soak scenarios.');
       }
-      const stronghold = withAreaDefenses(withHallAndSpire(defender, dice, HALL_ROOM));
+      const stronghold = withChainDefenses(
+        withAreaDefenses(withHallAndSpire(defender, dice, HALL_ROOM)),
+      );
       return { ...showcase, players: [raider, stronghold] };
     },
   },

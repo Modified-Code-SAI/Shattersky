@@ -142,6 +142,21 @@ export function validateGameData(data: GameData): DataIssue[] {
       if (structure.topples) report(`${path}.topples`, 'must be false for a trap');
     }
     if (structure.trap !== undefined) checkTrap(`${path}.trap`, structure.trap, report);
+    // What hides is a trap, or a defense that lies in wait and has a weapon to wake to.
+    const { ambush } = structure;
+    if (structure.category !== 'trap' && structure.hiddenFromRaiders && ambush === undefined) {
+      report(`${path}.ambush`, 'is required for a hidden structure that is no trap');
+    }
+    if (ambush !== undefined) {
+      if (structure.category === 'trap') report(`${path}.ambush`, 'must be absent for a trap');
+      if (!structure.hiddenFromRaiders) {
+        report(`${path}.hiddenFromRaiders`, 'must be true for a structure that lies in wait');
+      }
+      if (structure.weapon === undefined) {
+        report(`${path}.ambush`, 'is only for a structure with a weapon');
+      }
+      if (ambush.wakeRangeMilli < 1) report(`${path}.ambush.wakeRangeMilli`, 'must be at least 1');
+    }
     if (structure.category === 'core') {
       cores += 1;
       if (structure.maxCount.some((count) => count !== 1)) {
@@ -341,6 +356,8 @@ function checkBody(
 /**
  * A unit or a Paragon turns to what it attacks. Its cone cannot be fixed to
  * its facing, and it has no shockwave that goes off round it without a target.
+ * Nor has it lightning that leaps between raiders: what it attacks may be a
+ * structure.
  */
 function checkTurns(path: string, attack: AttackDef, report: Report): void {
   if (attack.delivery.kind === 'cone' && attack.delivery.fixed !== undefined) {
@@ -348,6 +365,9 @@ function checkTurns(path: string, attack: AttackDef, report: Report): void {
   }
   if (attack.delivery.kind === 'pulse') {
     report(`${path}.delivery`, "cannot be a pulse: only a structure's weapon has one");
+  }
+  if (attack.delivery.kind === 'chain') {
+    report(`${path}.delivery`, "cannot be a chain: only a structure's weapon has one");
   }
 }
 
@@ -384,6 +404,16 @@ function checkAttack(path: string, attack: AttackDef, report: Report): void {
     }
     if (attack.minRangeMilli !== undefined) {
       report(`${path}.minRangeMilli`, 'must be absent for an attack that is a pulse');
+    }
+  }
+  if (attack.delivery.kind === 'chain') {
+    if (!(attack.delivery.jumps >= 1)) report(`${path}.delivery.jumps`, 'must be at least 1');
+    if (!(attack.delivery.jumpRangeMilli >= 1)) {
+      report(`${path}.delivery.jumpRangeMilli`, 'must be at least 1');
+    }
+    // A chain picks out who it strikes, one after another. A blast has no place in it.
+    if (attack.splashRadiusMilli !== undefined) {
+      report(`${path}.splashRadiusMilli`, 'must be absent for an attack that is a chain');
     }
   }
   attack.bonusAgainst?.forEach((bonus, i) => {

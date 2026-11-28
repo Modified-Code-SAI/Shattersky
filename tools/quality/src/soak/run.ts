@@ -61,6 +61,7 @@ table('Units lost, by cause:', report.losses);
 table('Traps sprung, by trap:', report.sprung);
 table('Squads landed, by unit:', report.landed);
 table('Cones struck, by what they look like:', report.cones);
+table('Chains struck, by what they look like:', report.chains);
 table('Events:', report.events);
 console.log('');
 

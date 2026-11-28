@@ -1,7 +1,7 @@
 /**
  * Shots: letting them fly, moving them, and landing them.
  *
- * There are four ways an attack that is not a blow reaches its target, and the
+ * There are five ways an attack that is not a blow reaches its target, and the
  * game data picks one in `delivery`:
  *
  * - A straight shot follows what it was fired at and always arrives, unless
@@ -11,6 +11,8 @@
  * - An instant bolt or beam lands on the tick it is fired.
  * - A cone fans out towards the target and strikes everything in its way on
  *   the tick it is let go. It is no shot, and never joins the list of them.
+ * - A chain is lightning that strikes the unit it was aimed at and leaps on to
+ *   those near it, all on the tick it is let go. It is no shot either.
  */
 import type { AttackDef, StructureDef, TargetLayers } from '@shattersky/data';
 import {
@@ -20,7 +22,7 @@ import {
   type Fixed,
   type PlayerId,
 } from '@shattersky/protocol';
-import { bodyOf, type Body } from './bodies.ts';
+import { bodyOf, radiusOf, type Body } from './bodies.ts';
 import {
   standing,
   strikeArea,
@@ -29,7 +31,7 @@ import {
   strikeUnit,
   type Blow,
 } from './combat.ts';
-import { findById, inTheFight, newEntityId, type Ctx } from './context.ts';
+import { defendsIsland, findById, inTheFight, newEntityId, type Ctx } from './context.ts';
 import * as fx from './fx.ts';
 import { closestPointOnRect, coneFrom, rectCentre, rectOf } from './geometry.ts';
 import type { SimBonus, SimProjectile, SimStructure, SimUnit } from './state.ts';
@@ -217,6 +219,81 @@ export function breathe(ctx: Ctx, breath: Breath, direction: Angle): void {
   strikeCone(ctx, breath.island, cone, attack.hits, blow, breath.fromDefender, direction);
 }
 
+/**
+ * Lightning that leaps: it strikes the unit it was aimed at, and from each one
+ * it strikes it leaps on to the nearest unit of that side it has not struck
+ * yet, as long as one is near enough and the weapon has leaps left. A beam
+ * that forks leaps from the first unit every time. Equal distances go to the
+ * lower id. Who it strikes is settled first, and then each takes the blow, in
+ * the order it reached them. Nothing happens for an attack that is no chain,
+ * or for one aimed at a structure.
+ */
+function leap(ctx: Ctx, shot: Shot): void {
+  const { state, events } = ctx;
+  const { attack, aim } = shot;
+  if (attack.delivery.kind !== 'chain' || aim.kind !== 'unit') return;
+  const range = fixedFromMilli(attack.delivery.jumpRangeMilli);
+  const fork = attack.delivery.fork === true;
+  /** Each one struck, and the place in this list of the one the lightning came from. */
+  const struck: { unit: SimUnit; body: Body; came: number }[] = [
+    { unit: aim.unit, body: aim.body, came: -1 },
+  ];
+  for (let leaps = 0; leaps < attack.delivery.jumps; leaps++) {
+    const came = fork ? 0 : struck.length - 1;
+    const last = struck[came]?.unit ?? aim.unit;
+    let next: { unit: SimUnit; body: Body; came: number } | undefined;
+    let nextDistance = 0;
+    for (const unit of ctx.unitsOn[shot.island] ?? []) {
+      if (!inTheFight(unit) || defendsIsland(state, unit) === shot.fromDefender) continue;
+      if (struck.some((link) => link.unit === unit)) continue;
+      const body = bodyOf(ctx, unit);
+      if (body === undefined) continue;
+      if (attack.hits !== 'both' && attack.hits !== body.layer) continue;
+      // As a blast counts it: along the ground, from the middle to the unit's edge.
+      const reach = range + radiusOf(body);
+      const distance = fx.lengthSq(fx.sub(unit.pos.x, last.pos.x), fx.sub(unit.pos.y, last.pos.y));
+      if (distance > reach * reach) continue;
+      if (next === undefined || distance < nextDistance) {
+        next = { unit, body, came };
+        nextDistance = distance;
+      }
+    }
+    if (next === undefined) break;
+    struck.push(next);
+  }
+
+  const tip = { x: shot.from.x, y: shot.from.y, z: shot.from.z };
+  const points = struck.map(({ unit, body }) => aimPoint({ kind: 'unit', unit, body }));
+  events.push({
+    tick: state.tick,
+    type: 'chainStruck',
+    visual: attack.delivery.visual,
+    island: shot.island,
+    source: shot.source,
+    links: struck.map(({ unit, came }, i) => ({
+      unit: unit.id,
+      from: { ...(points[came] ?? tip) },
+      at: { ...(points[i] ?? tip) },
+    })),
+  });
+  const blow: Blow = {
+    damage: shot.damage,
+    bonus: attack.bonusAgainst ?? [],
+    knockback: attack.knockback ?? 0,
+    source: shot.source === 0 ? null : shot.source,
+  };
+  // Each is pushed the way the lightning came at it.
+  let heading = shot.facing ?? 0;
+  struck.forEach(({ unit, came }, i) => {
+    const from = points[came] ?? tip;
+    const at = points[i] ?? tip;
+    const dx = fx.sub(at.x, from.x);
+    const dy = fx.sub(at.y, from.y);
+    if (dx !== 0 || dy !== 0) heading = fx.atan2(dy, dx);
+    strikeUnit(ctx, unit, blow, heading);
+  });
+}
+
 /** Carries out an attack that is not a blow at arm's length. */
 export function fire(ctx: Ctx, shot: Shot): void {
   const { attack, aim } = shot;
@@ -224,6 +301,10 @@ export function fire(ctx: Ctx, shot: Shot): void {
   if (attack.delivery.kind === 'melee' || attack.delivery.kind === 'pulse') return;
   if (attack.delivery.kind === 'cone') {
     fan(ctx, shot);
+    return;
+  }
+  if (attack.delivery.kind === 'chain') {
+    leap(ctx, shot);
     return;
   }
   const arc = attack.delivery.kind === 'projectile' && attack.delivery.arc;

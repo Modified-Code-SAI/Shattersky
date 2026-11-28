@@ -9,12 +9,24 @@
  * structure faces waits for a raider to come into the cone, and then strikes
  * whoever is in it. A pulse waits for a raider to come within its reach, and
  * then strikes everyone round the structure.
+ *
+ * A defense that lies in wait does none of this while it is hidden. It wakes
+ * when a raider comes close, takes a moment to rise, and is a defense like
+ * any other from then until the raid is over.
  */
-import type { AttackDef, StructureDef } from '@shattersky/data';
+import type { AmbushDef, AttackDef, StructureDef } from '@shattersky/data';
 import { fixedFromMilli, ticksFromMs, type Angle, type Fixed } from '@shattersky/protocol';
 import { bodyOf, radiusOf } from './bodies.ts';
 import { strikeArea, strikeUnit } from './combat.ts';
-import { defendsIsland, findById, inTheFight, levelOf, works, type Ctx } from './context.ts';
+import {
+  defendsIsland,
+  findById,
+  inTheFight,
+  levelOf,
+  touchRoutes,
+  works,
+  type Ctx,
+} from './context.ts';
 import * as fx from './fx.ts';
 import {
   angleOfFacing,
@@ -197,11 +209,64 @@ function shoot(
   });
 }
 
+/**
+ * True when a defense that lies in wait has cause to show itself: a raider
+ * its weapon can harm has come close, or there are raiders on its island and
+ * nothing else that counts toward destruction stands in sight for them.
+ */
+function disturbed(
+  ctx: Ctx,
+  structure: SimStructure,
+  weapon: AttackDef,
+  ambush: AmbushDef,
+  rect: Rect,
+): boolean {
+  const { state, index } = ctx;
+  const range = fixedFromMilli(ambush.wakeRangeMilli);
+  let raiders = false;
+  for (const unit of ctx.unitsOn[structure.island] ?? []) {
+    if (!inTheFight(unit) || defendsIsland(state, unit)) continue;
+    raiders = true;
+    const body = bodyOf(ctx, unit);
+    if (body === undefined) continue;
+    if (weapon.hits !== 'both' && weapon.hits !== body.layer) continue;
+    // From its side to the raider's edge, as its weapon's range is counted.
+    const reach = range + radiusOf(body);
+    if (distanceSqToRect(rect, unit.pos) <= reach * reach) return true;
+  }
+  if (!raiders) return false;
+  for (const other of state.structures) {
+    if (other.island !== structure.island || other.state === 'destroyed' || other.hidden) continue;
+    if (index.structure(other.type)?.countsForDestruction === true) return false;
+  }
+  return true;
+}
+
+/** A defense that lay in wait shows itself, and starts to rise. */
+function wake(ctx: Ctx, structure: SimStructure, ambush: AmbushDef): void {
+  const { state } = ctx;
+  structure.hidden = false;
+  const risen = state.tick + ticksFromMs(ambush.riseMs);
+  if (structure.attackReadyTick < risen) structure.attackReadyTick = risen;
+  // It takes up room from now on.
+  touchRoutes(state.islands[structure.island]);
+  ctx.events.push({
+    tick: state.tick,
+    type: 'structureWoke',
+    structure: structure.id,
+    structureType: structure.type,
+    island: structure.island,
+    readyTick: structure.attackReadyTick,
+  });
+}
+
 /** Runs every defense for one tick, in rising id order. */
 export function advanceDefenses(ctx: Ctx): void {
   const { state, index } = ctx;
   for (const structure of state.structures) {
-    if (!works(structure)) continue;
+    // One that lies in wait is woken whatever a Wisp is doing to it.
+    const waits = structure.hidden && structure.state !== 'destroyed';
+    if (!works(structure) && !waits) continue;
     const def = index.structure(structure.type);
     const weapon = def?.weapon;
     if (def === undefined || weapon === undefined) continue;
@@ -212,6 +277,11 @@ export function advanceDefenses(ctx: Ctx): void {
       continue;
     }
     const rect = rectOf(def, structure.tile, structure.facing);
+    if (structure.hidden && def.ambush !== undefined) {
+      if (!disturbed(ctx, structure, weapon, def.ambush, rect)) continue;
+      wake(ctx, structure, def.ambush);
+    }
+    if (!works(structure)) continue;
     const sweep = sweepOf(structure, weapon, rect);
 
     if (structure.strikeTick !== null) {

@@ -242,8 +242,8 @@ Three things to know when reading it:
   the new ones. `apps/client/src/render/entities/crowd.ts` shows the pattern.
 - **A destroyed structure stays** in the list as rubble with the state `destroyed`.
   **A unit that dies leaves** the list on the same tick, and a `unitDied` event says
-  where and how. A structure with `hidden: true` is a trap that raiders must not be
-  shown.
+  where and how. A structure with `hidden: true` is a trap, or a defense that lies
+  in wait, that raiders must not be shown.
 - **A structure's `state` says whether it works.** Only an `active` structure does
   its job. One that is `building` or `upgrading` stands, is solid and can be
   attacked, but does not fire, produce or train, and `stateEndsTick` is the tick
@@ -291,6 +291,14 @@ Three things to know when reading it:
   it takes its Warden to re-arm it: the Starheart does not rebuild a trap. Re-armed,
   it is `active` and hidden again. A trap is never a `target` and has no hit points
   to lose.
+- **A defense that lies in wait**, the Ambush Coil, has `hidden: true` until it
+  wakes. While it is hidden it takes up no room: troops of both sides walk over
+  it. Raiders cannot pick it as a goal, an order at it is refused as
+  `unknownTarget`, and nothing harms it. When it wakes, `hidden` turns false and
+  a `structureWoke` event says so. From then on it is a structure like any
+  other: it stands in the way, it can be attacked and it fights. It stays so
+  until the raid on its island is over, and then `hidden` is true again. One
+  that fell lies in sight as rubble, and is hidden again when it is rebuilt.
 - **Wisps.** `wisps` is how many a Warden has and `wispsBusy` how many are at work:
   one for each structure being built or upgraded.
 - **`storage`** is what the stronghold can hold. A store in ruins or still being
@@ -367,7 +375,7 @@ simulation refuses to start on data that fails it.
 
 **What is in it today**: Kindling, Glintshot, Cragback, Tuskram, the Thunder
 Manta, Vaulter, the Mendwing, Phasewalker, the Skywhale, the Siege Tortoise, the Starheart, walls, a
-gate, the Bolt Turret, the Watchspire, the Gale Horn, the Shard Scatterer, the Repulsor Pylon, the Quarry, the Aether Well, the Stone Vault,
+gate, the Bolt Turret, the Watchspire, the Gale Horn, the Shard Scatterer, the Repulsor Pylon, the Ambush Coil, the Prism Tower, the Quarry, the Aether Well, the Stone Vault,
 the Aether Cistern, the Shard Reliquary, the War Hall, the Muster Field, the Sky
 Dock, the Paragon Sanctum, the Wisp Lodge, the Invocation Forge, the Garrison
 Hall, the Research Spire, the Snapmine, the Launch Plate, Orrin Vale, two
@@ -376,7 +384,7 @@ from the design. The hit points and damage of units and structures are set by th
 balance runs: see [balance.md](balance.md). Every other number is still a
 placeholder for the balance thread, and so is every number of the Forge, the
 Garrison Hall, the Research Spire, the Muster Field, the Sky Dock, the Paragon
-Sanctum, the Wisp Lodge, the two traps, the Gale Horn, the Shard Scatterer, the Repulsor Pylon, the Tuskram, the Thunder Manta, the
+Sanctum, the Wisp Lodge, the two traps, the Gale Horn, the Shard Scatterer, the Repulsor Pylon, the Ambush Coil, the Prism Tower, the Tuskram, the Thunder Manta, the
 Vaulter, the Mendwing, the Phasewalker, the Skywhale and the Siege Tortoise.
 
 **A unit's special rule is a trait.** `knockbackResist` and `immuneToLaunch` are
@@ -443,6 +451,30 @@ that is not square, from the nearer pair of its sides). It harms the layers the
 attack `hits`, like a blast. A pulse is for a structure's weapon only: the data
 check refuses it on a unit or a Paragon, and refuses a `splashRadiusMilli` or a
 `minRangeMilli` beside it. The Repulsor Pylon has one.
+
+**A structure's `weapon` can be a chain**: the delivery `chain`, with `jumps`,
+`jumpRangeMilli` and a `visual`. It is lightning that leaps. The weapon aims as
+any other does, at the nearest raider in its range. At the end of the wind-up
+it strikes that raider, and from there it leaps to the nearest raider it has
+not struck yet whose body is within `jumpRangeMilli` of the middle of the one
+before, and so on, `jumps` times at most. Of two as near, it takes the lower
+id. Every raider it strikes takes the level's whole `damage`, and it leaps
+only to raiders on the layers the attack `hits`. A chain is for a structure's
+weapon only: the data check refuses it on a unit or a Paragon, wants at least
+one jump and a jump range of at least 1, and refuses a `splashRadiusMilli`
+beside it. The Ambush Coil has one. With `fork: true` it is a beam that splits:
+every leap starts from the raider the weapon aimed at, so it strikes that one
+and the `jumps` raiders nearest to it within `jumpRangeMilli`, and goes no
+farther. The Prism Tower has that.
+
+**A defense can lie in wait**: `ambush` on the structure, with `wakeRangeMilli`
+and `riseMs`. Such a structure is `hiddenFromRaiders`, as a trap is, and has a
+weapon. It wakes when a raider its weapon can harm comes within
+`wakeRangeMilli`, counted from its side to the raider's edge as a weapon's
+range is, and its weapon can begin an attack `riseMs` later. The data check
+wants `ambush` on every hidden structure that is no trap, and refuses it on a
+trap, on a structure that is not hidden and on one with no weapon. The Ambush
+Coil is the only one today.
 
 **A gate** is the structure type `gate`: a wall piece with `passableByOwner: true`.
 Its owner's units and a partner's walk through it, and to raiders it is a wall.
@@ -555,7 +587,7 @@ looking anything up, because the thing it is about may already be gone.
 | Raids            | `raidStarted`, `raidAssaultStarted`, `sigilEarned`, `lootTaken`, `raidEnded`, `shieldRaised`                  | Yes             |
 | Squads and units | `squadLaunched`, `squadLanded`, `unitAttacked`, `unitDied`, `projectileFired`, `projectileLanded`             | Yes             |
 |                  | `unitDamaged`, `unitKnockedBack`, `unitCrossedWall`, `garrisonSallied`, `squadReleased`, `unitMended`         | Yes             |
-|                  | `coneStruck`, `pulseStruck`, `structureWindup`                                                                | Yes             |
+|                  | `coneStruck`, `pulseStruck`, `structureWindup`, `chainStruck`, `structureWoke`                                | Yes             |
 | Powers           | `invocationCast`, `paragonPowerUsed`, `wardenPowerUsed`, `paragonRevived`                                     | Yes             |
 
 The moments that most need a good effect and sound are `squadLanded` (the comet
@@ -660,6 +692,27 @@ when the structure falls before then, or when a weapon that aims has lost its
 target by then. A weapon whose `windupMs` is 0 gives no `structureWindup`.
 Every defense in the game today has a wind-up, so every attack of a defense
 begins with one.
+
+A weapon that is a chain gives `chainStruck` on the tick its lightning or its
+beam strikes. The event has the `visual` from the data, the `island`, the
+`source` (the structure) and `links`: everyone it struck, in the order it
+reached them. The first link is the raider the weapon was aimed at, and there
+is always that one. Each link is one stroke to draw: it has the `unit`, the
+point `at`, which is the middle of that unit's body, a flyer's up where it
+flies, and the point `from` where the stroke starts. For the first link `from`
+is where the structure's shots leave from. For every other it is the `at` of
+the raider it leapt from: the link before for lightning that leaps on, and the
+first link for a beam that forks. It is over on that tick: nothing is in
+`projectiles`, and there is no `projectileFired` or `projectileLanded` for it.
+Whom it struck follows as `unitDamaged`, one for each link in the same order.
+When the raider it aimed at is gone by the end of the wind-up there is no
+lightning and no event, as for any weapon that aims.
+
+A defense that lay in wait gives `structureWoke` on the tick it shows itself.
+It has the `structure` and its `structureType`, the `island`, and `readyTick`,
+the tick on which it has risen: its weapon can begin an attack from then on.
+On the same tick `hidden` turns false on the structure. There is no event when
+it hides again as the raid ends: `raidEnded` is that moment.
 
 A `unitDied` event gives the cause: `slain`, `fell` (off the rim), `crushed` (under a
 falling tower) or `retreated` (alive when the raid ended: a raider flying home, or
@@ -794,6 +847,28 @@ research and the garrison.
   does not set the pylon off. It harms no building, no trap and nothing of its
   own side, and does not work in ruins or while it is being built. Its `target`
   in the state is the nearest raider in its reach, or `null`.
+- **A defense that lies in wait, and lightning that leaps.** The Ambush Coil
+  is sunk in the ground and hidden from raiders. It takes up no room there:
+  troops walk over it. It cannot be picked as a goal, ordered at or harmed. It
+  wakes when a raider on the ground or in the air comes within 3 tiles of its
+  side, its own side never wakes it, and it also wakes when there are raiders
+  on its island and nothing else that counts toward destruction stands in
+  sight, so that a raid can always find it. Waking takes it half a second: it
+  can be seen and attacked at once, whoever stands on it is moved aside, and
+  its weapon can begin an attack when it has risen. Then it aims at the nearest
+  raider within 5 tiles of its side, and 0.2 seconds later its lightning
+  strikes that raider and leaps on, up to three times, each time to the nearest
+  raider not yet struck within 2.5 tiles of the last. Each takes the full
+  damage (40). It strikes again every 1.8 seconds. It leaves its own side and
+  buildings alone. It stays awake until the raid is over, whether raiders are
+  near or not, and then hides again. One that a Wisp is building or upgrading
+  wakes all the same, and does not strike until the work is done.
+- **A beam that splits.** The Prism Tower aims at the nearest raider within 3.5
+  tiles of its side, on the ground or in the air. A tenth of a second later its
+  beam strikes that raider and splits there, to the four raiders nearest that
+  one within 2 tiles of it. Each takes the damage (9), and it strikes again
+  every half second. Its reach is short: a Glintshot and a Flarecaster shoot it
+  from outside. It falls over when it is destroyed, as the Watchspire does.
 - **Units that mend.** A Mendwing has no weapon. It flies to the nearest wounded
   ally on the ground, and of two as near to the one with the lower id. Within
   3 tiles of it, it mends: 0.6 seconds later the ally it tends and every wounded
@@ -1197,6 +1272,42 @@ These were left for the thread that owns them to settle. Each is marked in the c
   wave. It is also the warning a raider gets. The wave strikes whoever is in
   reach when the ring lands, not the raider that set it off. The visual is
   `repulsorWave`. Every number of it is a placeholder for the balance thread.
+- **The Ambush Coil.** The design says "hidden until raiders come close, then
+  chain lightning", against careless pathing, weak against cheap scouts sent
+  first, and that a scout sees everything "except traps, Ambush Coils and the
+  contents of the Garrison Hall". Read as follows.
+  - **Hidden means out of the game until it wakes.** It takes up no room, so
+    that no detour in a squad's path and no bump against thin air gives it
+    away. Nothing harms it, as nothing harms a waiting trap. The scout that
+    wakes it is "the cheap scout sent first".
+  - **It counts toward destruction**, hidden or not, like any defense. So that
+    it cannot be tucked away to keep a raid from its third Sigil, it shows
+    itself when raiders are on the island and nothing else that counts is left
+    standing in sight. With two coils the second waits until the first has
+    fallen. This rule is mine, not the design's.
+  - **Once awake it stays awake for the raid**, as the renderer thread asked:
+    its coil rises once and stays up. It hides again as the raid ends, so the
+    next raider finds it hidden. A layout cannot change during a raid, so a
+    raider who has seen it knows where it is for the rest of that raid only.
+  - **Chain lightning** is read as: the whole damage to each raider it
+    reaches, with no weakening from leap to leap, and no raider struck twice by
+    one bolt. The leaps and their range are in the data, so the balance thread
+    can add a weakening later as a new number.
+  - Its wake range (3 tiles) is shorter than its weapon's range (5), so
+    whoever wakes it is well inside its reach. The half second it takes to
+    rise is the time its model's coil takes to come up. The visual is
+    `coilLightning`. Every number of it is a placeholder for the balance
+    thread.
+- **The Prism Tower's beam.** The design says "a short-range beam that splits
+  across a group", against swarms near storage, weak against long-range units.
+  Read as: it is the coil's kind of weapon with `fork`. The beam strikes one
+  raider and splits there to four more close by, so five in a huddle are all
+  struck and five spread out are not. "Beam" is read as many light strikes,
+  two a second, each its own `chainStruck`, so the renderer can hold one beam
+  on from strike to strike. Its range (3.5 tiles) is below the Glintshot's
+  (4.5) and the Flarecaster's (4), which is what makes them its answer. The
+  visual is `prismBeam`. Every number of it is a placeholder for the balance
+  thread.
 - **Whom a Mendwing tends.** The design says "flying healer" and that it seeks
   wounded allies. Read as: the nearest wounded ally, not the weakest, so that it
   does not cross the island for one unit while the squad under it bleeds. It
