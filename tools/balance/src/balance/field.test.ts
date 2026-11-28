@@ -2,6 +2,7 @@ import { GAME_DATA, indexGameData } from '@shattersky/data';
 import { describe, expect, it } from 'vitest';
 import { PATTERN_IDS } from '../layouts/patterns.ts';
 import {
+  PARAGON_SIDES,
   armiesFor,
   buildField,
   coreArmiesFor,
@@ -130,6 +131,27 @@ describe('the field', () => {
     expect(plain.every((job) => !job.powers)).toBe(true);
     expect(plain).toHaveLength(buildField(GAME_DATA, options).length);
   });
+
+  it('shares the raids out evenly by whose Paragon is in them', () => {
+    const options = { tiers: [1, 2], seeds: 8, difficulty: 'novice' } as const;
+    const jobs = buildField(GAME_DATA, options);
+    // Every raid on one variation of a stronghold is played the same way, so
+    // that two armies are always compared in the same fight.
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const sides = new Set(jobs.filter((job) => job.seed === seed).map((job) => job.paragons));
+      expect([...sides]).toEqual([PARAGON_SIDES[(seed - 1) % 4]]);
+    }
+    for (const sides of PARAGON_SIDES) {
+      expect(jobs.filter((job) => job.paragons === sides)).toHaveLength(jobs.length / 4);
+    }
+    // One way only, when it is asked for.
+    const home = buildField(GAME_DATA, { ...options, paragons: 'home' });
+    expect(home.every((job) => job.paragons === 'home')).toBe(true);
+    expect(home).toHaveLength(jobs.length);
+    // And with troops only there is no Paragon to place.
+    const plain = buildField(GAME_DATA, { ...options, powers: false, paragons: 'both' });
+    expect(plain.every((job) => job.paragons === 'neither')).toBe(true);
+  });
 });
 
 describe('the powers of the field', () => {
@@ -150,6 +172,20 @@ describe('the powers of the field', () => {
     };
     expect(invocationSlots(roomy, 2)).toBe(6);
     expect(invocationSlots(roomy, 1)).toBe(0);
+  });
+
+  it('leaves a Paragon out on the side that does not have it in the raid', () => {
+    const both = powerKitFor(GAME_DATA, 2, 7, 'both');
+    expect(powerKitFor(GAME_DATA, 2, 7)).toEqual(both);
+    expect(powerKitFor(GAME_DATA, 2, 7, 'raider')).toEqual({ ...both, guard: null });
+    expect(powerKitFor(GAME_DATA, 2, 7, 'home')).toEqual({ ...both, raider: null });
+    // The Invocations do not go away with the Paragon.
+    expect(powerKitFor(GAME_DATA, 2, 7, 'neither')).toEqual({
+      ...both,
+      raider: null,
+      guard: null,
+    });
+    expect(both.invocations.length).toBeGreaterThan(0);
   });
 
   it('gives each side a Paragon, and the raider the Invocations of its tier', () => {

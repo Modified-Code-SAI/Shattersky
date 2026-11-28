@@ -63,6 +63,19 @@ import { LAYER_FINE, LAYER_SHADOW, LAYER_SOLID } from '../layers.ts';
 import { TEAM_COLOURS } from '../materials/surface.ts';
 import type { Atmosphere } from '../sky/atmosphere.ts';
 import {
+  groundOf,
+  hallAt,
+  routeHome,
+  wayAlong,
+  wayIn,
+  wayToDoor,
+  type Ground,
+  type Hall,
+  type Plot,
+  type Spot,
+  type WayToDoor,
+} from './homecoming.ts';
+import {
   DEFAULT_TROOP_LOOK,
   POSE_RATE,
   TROOP_LOOKS,
@@ -92,7 +105,25 @@ const SINK_SECONDS = 0.7;
  */
 const CLEAR_OF_ITSELF = 0.6;
 
+/**
+ * A garrison troop going home when a raid ends: how long the longest walk
+ * should take, how slow and how fast it may go as a share of its usual speed,
+ * and how long before one that is still out is let go.
+ */
+const HOME_SECONDS = 3.2;
+const HOME_SLOWEST = 1.1;
+const HOME_FASTEST = 3.5;
+const HOME_GIVE_UP = 6;
+
 const TEAM_RGB = TEAM_COLOURS.map((hex) => new Color(hex));
+
+/** Turns a soldier part of the way toward a heading. `share` of 1 or more turns it all the way. */
+function turnToward(actor: Actor, wanted: number, share: number): void {
+  let turn = (wanted - actor.yaw) % (Math.PI * 2);
+  if (turn > Math.PI) turn -= Math.PI * 2;
+  if (turn < -Math.PI) turn += Math.PI * 2;
+  actor.yaw += turn * Math.min(1, share);
+}
 
 interface Actor {
   readonly id: number;
@@ -128,6 +159,19 @@ interface Actor {
   /** Set once it has left the fight. */
   death: UnitDeathCause | null;
   deadFor: number;
+  /** Whether it is a garrison troop, which protects the island it stands on. */
+  defender: boolean;
+  /** The Garrison Hall it is walking back into, once the raid is over. */
+  home: Hall | null;
+  /** The spots it walks through to get there, and how many it has passed. */
+  route: readonly Spot[];
+  leg: number;
+  /** How fast it goes home, in tiles a second. */
+  pace: number;
+  /** How high it was when it set off for home, how far it had to go, and how far it still has. */
+  homeFromY: number;
+  homeWay: number;
+  homeLeft: number;
   vx: number;
   vy: number;
   vz: number;
@@ -439,6 +483,19 @@ export class Crowd {
   readonly #actors = new Map<number, Actor>();
   /** Units that have just come down in a comet, and should rise from a crouch. */
   readonly #landed = new Set<number>();
+  /** The world as last seen, for looking up the way home when a raid ends. */
+  #world: WorldView | null = null;
+  /**
+   * The island's Garrison Halls, its ground and the way to each hall's door.
+   * They are worked out when first asked for, and again after any step of the
+   * simulation.
+   */
+  #halls: Hall[] = [];
+  #ground: Ground | null = null;
+  readonly #ways = new Map<number, WayToDoor | null>();
+  #lookedUpAt = -1;
+  /** Which hall each garrison troop came out of, by the unit's id. */
+  readonly #cameFrom = new Map<number, number>();
   #frame = 0;
   #occlusion = false;
 
@@ -470,6 +527,7 @@ export class Crowd {
 
   /** Remembers where every unit stands. Call just before each simulation step. */
   capture(world: WorldView): void {
+    this.#world = world;
     for (const unit of world.units) {
       const actor = this.#actors.get(unit.id);
       if (actor?.death !== null) continue;
@@ -483,6 +541,10 @@ export class Crowd {
     switch (event.type) {
       case 'squadLanded':
         if (event.island === this.#island) for (const id of event.units) this.#landed.add(id);
+        break;
+      case 'garrisonSallied':
+        if (event.island !== this.#island) break;
+        for (const id of event.units) this.#cameFrom.set(id, event.structure);
         break;
       case 'unitAttacked': {
         const actor = this.#actors.get(event.unit);
@@ -512,7 +574,8 @@ export class Crowd {
         actor.vy = Math.min(0, (actor.toH - actor.fromH) * TICKS_PER_SECOND);
         if (event.cause === 'slain' || event.cause === 'crushed') {
           this.#play(actor, actor.kind.clips.die, event.cause === 'crushed' ? 3 : 1);
-        } else {
+        } else if (event.cause !== 'retreated' || !this.#setOffHome(actor)) {
+          // Every troop leaves through the air, but a garrison troop that walks home.
           this.#play(actor, actor.kind.clips.airborne, 1);
         }
         break;
@@ -529,6 +592,7 @@ export class Crowd {
    */
   sync(world: WorldView, blend: number, seconds: number): void {
     const frame = ++this.#frame;
+    this.#world = world;
     for (const unit of world.units) {
       if (unit.island !== this.#island) continue;
       let actor = this.#actors.get(unit.id);
@@ -540,6 +604,7 @@ export class Crowd {
       } else if (actor.death !== null) {
         // Back in the fight: a Paragon revived.
         actor.death = null;
+        actor.home = null;
         actor.squash = 1;
         actor.scale = 1;
         this.#play(actor, actor.kind.clips.idle, 1);
@@ -557,11 +622,7 @@ export class Crowd {
       actor.y = actor.fromH + (actor.toH - actor.fromH) * blend;
 
       // Models face north. A simulation angle of zero is east and turns toward north.
-      const wanted = Math.PI / 2 - angleToRadians(unit.facing);
-      let turn = (wanted - actor.yaw) % (Math.PI * 2);
-      if (turn > Math.PI) turn -= Math.PI * 2;
-      if (turn < -Math.PI) turn += Math.PI * 2;
-      actor.yaw += turn * Math.min(1, seconds * 14);
+      turnToward(actor, Math.PI / 2 - angleToRadians(unit.facing), seconds * 14);
 
       this.#follow(actor, unit.state);
     }
@@ -572,6 +633,7 @@ export class Crowd {
       if (actor.seen !== frame) {
         if (actor.death === null || !this.#afterDeath(actor, seconds)) {
           this.#actors.delete(actor.id);
+          this.#cameFrom.delete(actor.id);
           continue;
         }
       }
@@ -611,11 +673,25 @@ export class Crowd {
     return out.set(actor.x, actor.y + actor.kind.rig.height * actor.scale * 0.55, actor.z);
   }
 
+  /**
+   * Whether a soldier still in the fight would walk home when the raid ends:
+   * a garrison troop with a hall to go back into. Every other troop flies.
+   */
+  walksHome(id: number): boolean {
+    const actor = this.#actors.get(id);
+    return actor?.death === null && this.#hallOf(actor) !== null;
+  }
+
   dispose(): void {
     this.group.removeFromParent();
     for (const kind of this.#kinds.values()) kind.dispose();
     this.#kinds.clear();
     this.#actors.clear();
+    this.#cameFrom.clear();
+    this.#world = null;
+    this.#halls = [];
+    this.#ground = null;
+    this.#ways.clear();
   }
 
   #create(unit: UnitView): Actor | null {
@@ -651,6 +727,14 @@ export class Crowd {
       scale: 1,
       death: null,
       deadFor: 0,
+      defender: unit.kind === 'defender',
+      home: null,
+      route: [],
+      leg: 0,
+      pace: 0,
+      homeFromY: 0,
+      homeWay: 0,
+      homeLeft: 0,
       vx: 0,
       vy: 0,
       vz: 0,
@@ -688,6 +772,152 @@ export class Crowd {
     kind.mesh.layers.set(this.#occlusion ? LAYER_SOLID : LAYER_FINE);
     this.group.add(kind.mesh, kind.shadow);
     return kind;
+  }
+
+  /**
+   * Looks up where the island's Garrison Halls stand, if the simulation has
+   * moved on since the last look. A fallen hall counts: its troops still go
+   * back to it.
+   */
+  #lookUp(): WorldView | null {
+    const world = this.#world;
+    if (world === null || world.tick === this.#lookedUpAt) return world;
+    this.#lookedUpAt = world.tick;
+    this.#halls = [];
+    this.#ground = null;
+    this.#ways.clear();
+    for (const structure of world.structures) {
+      if (structure.island !== this.#island) continue;
+      const def = this.#data.structure(structure.type);
+      if (def?.role !== 'holdsGarrison') continue;
+      this.#halls.push(hallAt(structure.id, structure.tile, structure.facing, def.footprint));
+    }
+    return world;
+  }
+
+  /** The hall a garrison troop goes back into: the one it came out of, or else the nearest. */
+  #hallOf(actor: Actor): Hall | null {
+    if (!actor.defender) return null;
+    this.#lookUp();
+    const cameFrom = this.#cameFrom.get(actor.id);
+    let best: Hall | null = null;
+    let nearest = Infinity;
+    for (const hall of this.#halls) {
+      if (hall.id === cameFrom) return hall;
+      const apart = Math.hypot(hall.x - actor.x, hall.z - actor.z);
+      if (apart < nearest) {
+        nearest = apart;
+        best = hall;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * The way to a hall's door round everything that stands on the island.
+   * Null when the door is built in. One look serves every troop of the hall.
+   */
+  #wayTo(hall: Hall): WayToDoor | null {
+    const world = this.#lookUp();
+    if (world === null) return null;
+    const known = this.#ways.get(hall.id);
+    if (known !== undefined) return known;
+    if (this.#ground === null) {
+      const island = world.islands.find((one) => one.id === this.#island);
+      if (island === undefined) return null;
+      // What the simulation makes the island's own side walk round: every
+      // standing structure but a trap, and but a gate, which lets them through.
+      const plots: Plot[] = [];
+      for (const structure of world.structures) {
+        if (structure.island !== this.#island || structure.state === 'destroyed') continue;
+        const def = this.#data.structure(structure.type);
+        if (def === undefined || def.category === 'trap' || def.passableByOwner === true) continue;
+        const turned = structure.facing === 1 || structure.facing === 3;
+        plots.push({
+          x: structure.tile.tx,
+          z: structure.tile.ty,
+          width: turned ? def.footprint.h : def.footprint.w,
+          depth: turned ? def.footprint.w : def.footprint.h,
+        });
+      }
+      this.#ground = groundOf(
+        island.sizeTiles,
+        toFloat(island.centre.x),
+        toFloat(island.centre.y),
+        toFloat(island.rimRadius),
+        plots,
+      );
+    }
+    const way = wayToDoor(this.#ground, hall);
+    this.#ways.set(hall.id, way);
+    return way;
+  }
+
+  /**
+   * Starts a garrison troop on its walk home. Returns false for any other
+   * troop, and for one with no hall to go to.
+   */
+  #setOffHome(actor: Actor): boolean {
+    const hall = this.#hallOf(actor);
+    if (hall === null) return false;
+    actor.home = hall;
+    // Each troop has its own share of the doorway and its own idea of a good
+    // pace, from its id, so that a squad does not go in as one.
+    const whim = (actor.id * 0.618034) % 1;
+    actor.route = routeHome(hall, actor.x, actor.z, this.#wayTo(hall), whim * 2 - 1);
+    actor.leg = 0;
+    actor.homeFromY = actor.y;
+    actor.homeWay = wayAlong(actor.route, actor.x, actor.z);
+    actor.homeLeft = actor.homeWay;
+    // Near troops stroll in and are home first. Far ones run, so that all
+    // are home in good time.
+    const speed = actor.kind.speed;
+    const allowed = Math.min(HOME_SECONDS, 1.2 + actor.homeWay * 0.2) * (0.9 + whim * 0.2);
+    actor.pace = Math.min(
+      speed * HOME_FASTEST,
+      Math.max(speed * HOME_SLOWEST, actor.homeWay / allowed),
+    );
+    const natural = actor.kind.rig.height * 1.67;
+    this.#play(actor, actor.kind.clips.walk, Math.min(2.4, Math.max(0.6, actor.pace / natural)));
+    return true;
+  }
+
+  /**
+   * Walks a garrison troop home: round its hall to the doorstep and in. It
+   * grows smaller as it goes in, so that nothing shows through the roof.
+   * Returns false once it is inside.
+   */
+  #goHome(actor: Actor, hall: Hall, seconds: number): boolean {
+    let stride = actor.pace * seconds;
+    while (stride > 0) {
+      const next = actor.route[actor.leg];
+      if (next === undefined) break;
+      const dx = next.x - actor.x;
+      const dz = next.z - actor.z;
+      const apart = Math.hypot(dx, dz);
+      if (apart > 1e-6) turnToward(actor, Math.atan2(dx, dz), seconds * 10);
+      if (apart > stride) {
+        actor.x += (dx / apart) * stride;
+        actor.z += (dz / apart) * stride;
+        actor.homeLeft -= stride;
+        break;
+      }
+      actor.x = next.x;
+      actor.z = next.z;
+      actor.homeLeft -= apart;
+      stride -= apart;
+      actor.leg += 1;
+    }
+    // One that was in the air comes down evenly along the way.
+    const share = Math.min(1, Math.max(0, actor.homeLeft / Math.max(0.01, actor.homeWay)));
+    actor.y = actor.homeFromY * share;
+    // The last spot is inside the hall. Only on the way to it does a troop go through the door.
+    const entering = actor.leg >= actor.route.length - 1;
+    const inside = entering ? wayIn(hall, actor.x, actor.z) : 0;
+    // One that is still out after a long while is let go where it stands.
+    const late = Math.min(1, Math.max(0, (HOME_GIVE_UP - actor.deadFor) / 0.3));
+    actor.scale = Math.max(0.01, (1 - inside * 0.55) * late);
+    return actor.leg < actor.route.length && actor.deadFor < HOME_GIVE_UP;
   }
 
   /** How large a Paragon's giant form is, from the power that grants it. 1 if it has none. */
@@ -791,6 +1021,7 @@ export class Crowd {
         actor.z += actor.vz * seconds;
         return actor.y > -70 && t < 4;
       case 'retreated':
+        if (actor.home !== null) return this.#goHome(actor, actor.home, seconds);
         // Flown home: it shoots up and is gone.
         actor.y += (6 + t * 60) * seconds;
         actor.squash = Math.max(0.05, 1 - t * 2);

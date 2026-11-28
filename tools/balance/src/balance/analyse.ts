@@ -25,6 +25,7 @@
  * of nothing but tanks, counts for about a tenth of what an army that players
  * would bring again and again does.
  */
+import { PARAGON_SIDES, type ParagonSides } from './field.ts';
 import type { RaidRecord } from './run.ts';
 
 /** The design's limit: nothing may win more often than this. */
@@ -342,6 +343,17 @@ export interface BalanceReport {
   readonly units: readonly WinRate[];
   readonly defenses: readonly WinRate[];
   readonly patterns: readonly WinRate[];
+  /**
+   * The same readings taken apart by whose Paragon was in the raid, for the
+   * raids that had powers in play. Empty when none did. The rule is judged on
+   * the whole field: these show what each unit is the answer to.
+   */
+  readonly byParagons: readonly {
+    readonly paragons: ParagonSides;
+    /** How raids on full strongholds went, by tier. */
+    readonly byTier: readonly { readonly tier: number; readonly summary: RaidSummary }[];
+    readonly units: readonly WinRate[];
+  }[];
   /** Structure damage done for each point of army capacity brought, by unit type. */
   readonly damagePerCapacity: Readonly<Record<string, number>>;
   /** Damage done to raiders for each Skystone the defense cost, by defense type. */
@@ -446,6 +458,23 @@ export function analyse(
       .map((id) => [id, uses[id]! / withPowers.length]),
   );
 
+  const byParagons: BalanceReport['byParagons'][number][] = [];
+  for (const paragons of PARAGON_SIDES) {
+    const played = withPowers.filter((record) => record.paragons === paragons);
+    if (played.length === 0) continue;
+    const playedFull = played.filter((record) => record.mix === 'full');
+    byParagons.push({
+      paragons,
+      byTier: tiers
+        .map((tier) => ({
+          tier,
+          summary: summarise(playedFull.filter((record) => record.tier === tier)),
+        }))
+        .filter((entry) => entry.summary.raids > 0),
+      units: unitWinRates(played),
+    });
+  }
+
   const units = unitWinRates(records);
   const defenses = defenseWinRates(records);
   const patterns = patternWinRates(records);
@@ -458,6 +487,7 @@ export function analyse(
     units,
     defenses,
     patterns,
+    byParagons,
     damagePerCapacity: per(damage, capacity),
     damagePerSkystone: per(hurt, spent),
     powersPerRaid,

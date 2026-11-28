@@ -15,6 +15,7 @@ pnpm balance                  play the field and print who wins too often
 pnpm balance --seeds 12       more variations of each stronghold, for a steadier answer
 pnpm balance --bot master     the strongest raider (several minutes)
 pnpm balance --troops-only    no Paragons, Invocations or Warden powers
+pnpm balance --paragons home  every raid with a Paragon at the stronghold only
 pnpm balance --set units.glintshot.levels.0.hp=40
                               try a number without editing the data
 pnpm balance --gate           exit with an error when the 55% rule is surely broken
@@ -150,13 +151,20 @@ at the same tier, and each is played by a bot of the same level.
   three Bolt Turrets against two Watchspires, are built into otherwise identical
   strongholds and raided by the same armies. These raids give the defense win rates.
 
-- **Powers.** Both sides play everything their tier has. The raider lands a
-  Paragon and carries as many Invocations as its Invocation Forge holds, shared
-  out evenly among those its tier unlocks: at tier II, one Starstrike and one
-  Mending Light. The defender has a Paragon at home and 300
-  Aether, which pays for each Warden power once. With more than one Paragon in the
-  data, the variation picks who meets whom. `--troops-only` leaves all of it out,
-  to see what the squads and the buildings do on their own.
+- **Powers.** Both sides play what their tier has. The raider carries as many
+  Invocations as its Invocation Forge holds, shared out evenly among those its tier
+  unlocks: at tier II, one Starstrike and one Mending Light. The defender has 300
+  Aether, which pays for each Warden power once. `--troops-only` leaves all of it
+  out, and the Paragons with it, to see what the squads and the buildings do on
+  their own.
+- **Paragons.** A Warden has one Paragon, and sending it on a raid leaves the
+  stronghold without it. So a raid can have a Paragon on both sides, with the
+  raider only, at the stronghold only, or on neither side, and a run plays an even
+  share of all four. Each variation of a stronghold is raided one way by every
+  army, the next variation the next way, so two armies are always compared in the
+  same fight. `--paragons both`, `raider`, `home` or `neither` plays every raid
+  one way. With more than one Paragon in the data, the variation also picks who
+  meets whom.
 
 The field is built from the game data alone. A new unit, defense, Paragon or
 Invocation joins it the moment it is added to the data.
@@ -201,6 +209,12 @@ wide. Use `--seeds 12` or more before believing a close call.
     defense did for what it cost.
 - **Powers.** How many times a raid sees each power used. A power that is hardly
   ever used is one whose rule or whose numbers never make it worth using.
+- **Paragons.** How raids go, and each unit's win rate, by who had a Paragon in
+  the raid. The gap between the rows is what a Paragon is worth: to a raider who
+  brings it, and to a Warden who keeps it at home. The 55% rule is judged on the
+  whole field, because a player meets all four. A unit that is strong in one row
+  and weak in another is the answer to something, which is what the design asks
+  of every unit. A unit that is strong in every row is simply too strong.
 - **Findings.** The same verdicts as sentences.
 
 `--gate` makes the command fail when something is `TOO STRONG`, or when a bot sent
@@ -250,50 +264,76 @@ buildings that are new in this version have 450 (Aether Well), 600 (Aether Ciste
 and 500 (Shard Reliquary).
 
 These numbers were tuned with squads against buildings alone, before the bots
-could use powers, and against a veteran bot that only knew how to storm the
-Starheart. Both readings below are of `--seeds 12`: 1,944 raids, veteran bots,
-tiers I and II, with the veteran as it plays now. They were taken on content
-version 5. Version 6 has since added the Invocation Forge, which the patterns now
-build at tier II, and two traps, which no pattern lays yet. The next tuning
-measures with both.
+could use powers. Nothing has been tuned since: Orrin Vale, the Invocations and
+the Warden powers still have their first-guess numbers, and so do the buildings
+that came after version 5 (the Invocation Forge and the Research Spire, which the
+patterns build at tier II, the Garrison Hall of tier III, and the two traps, which
+no pattern lays yet).
+
+Both readings below are of `--seeds 12` on content version 7: 1,944 raids, veteran
+bots, tiers I and II.
 
 ### The whole game: Paragons, Invocations and Warden powers
 
-This is what a match is, so this is the reading that counts. The powers and the
-Paragon still have their first-guess numbers, and it shows.
+This is what a match is, so this is the reading that counts.
 
-- **An equal raid is a fair fight.** The veteran averages 1.56 Sigils at tier I
-  and 1.43 at tier II, against a target of 1.5. It takes all three in one raid in
-  ten, and none in one in ten. About 70% of a stronghold falls, in 80 seconds of
-  the 120.
-- **The Glintshot is a little too strong and the Kindling a little too weak.**
-  Glintshot 58%, Kindling 43%, Cragback 48%, with margins of 4. At tier I alone,
-  where there is no Cragback to hide behind, it is 66% to 34%. A watching defender
-  is hard on troops that fight in a huddle at arm's length: the Paragon at home,
-  its Ground Slam and the Thunderclap all land on Kindlings, and Glintshots shoot
-  from outside all three.
-- **The defenses are even.** Bolt Turret 49%, Watchspire 51% for their Skystone.
-- **Packed strongholds still hold too well.** `keep` wins 76% of its comparisons
-  and `corner` 67%, against 20% for `outposts`. A veteran earns one Sigil from a
-  `keep` and two from `outposts`.
-- **Every power gets used.** In a raid at tier II the two Paragons throw about
-  seven boulders and slam the ground two or three times between them, the raider
-  casts both its Invocations in nearly every raid, and the defender uses each
-  Warden power about once, which is all its 300 Aether pays for.
+- **Over the whole field an equal raid is a fair fight.** The veteran averages 1.52
+  Sigils at tier I and 1.53 at tier II, against a target of 1.5. But that average
+  hides four very different fights:
 
-So `pnpm balance --gate` fails today, on the patterns.
+  | Who has a Paragon in the raid | Sigils, tier I | Sigils, tier II |
+  | ----------------------------- | -------------- | --------------- |
+  | Both sides                    | 1.76           | 1.33            |
+  | The raider only               | 2.90           | 2.80            |
+  | The stronghold only           | 0.46           | 0.77            |
+  | Neither side                  | 0.94           | 1.24            |
+
+- **A Paragon decides too much.** Orrin Vale on a raid adds about 1.7 Sigils. With
+  the stronghold's own Paragon away, nine such raids in ten at tier I and eight in
+  ten at tier II end in total ruin, whatever the army and whatever the layout, and
+  more than half the raider's troops come home. At home he takes away about half a
+  Sigil. The design calls sending a Paragon raiding "the central risk decision of
+  every match". With these numbers it is not a decision: the raid gains more than
+  three times what the stronghold loses.
+- **Why.** Sigils follow the size of the army steeply: a tier II army with 14%
+  more capacity earns half a Sigil more. Orrin Vale has as many hit points as most
+  tier I armies, so the defenses spend the first half minute on him. Tried with
+  `--paragons raider` on content version 6, with Boulder Hurl at 70 damage: 1,000
+  hit points and 50 damage still give 2.3 and 2.4 Sigils, 800 and 40 give 2.0 and
+  2.2, 600 and 30 give 1.8 and 2.0. His toughness counts for far more than his
+  damage, and Boulder Hurl's damage for hardly anything.
+- **At home it is not his hit points**, because he is hardly ever hurt: raiders
+  turn on him only when he has hit them and they lived. It is the boulder on a
+  huddle of Kindlings, often held still by a Thunderclap first, his knockback, and
+  the raiders he draws off the buildings. At tier I even a Paragon that does no
+  damage at all costs the raider a fifth of a Sigil.
+- **The three units are within the rule.** Kindling 54%, Glintshot 47%, Cragback
+  49%, with margins of 4 to 6. Each has its fight: Glintshots win 58% when a
+  Paragon is at home and 38% when neither side has one, and Kindlings the other
+  way round. That is what the design asks of units, and it gives a scouting raider
+  something to decide.
+- **The defenses are close.** Bolt Turret 45%, Watchspire 55%, with margins of 6.
+- **Packed strongholds still hold too well.** `keep` wins 69% of its comparisons,
+  `corner` 61% and `sprawl` 58%, against 30% for `outposts` and 34% for `twin`.
+- **A defender's powers are worth the Aether.** With no Paragon on either side a
+  tier I raid earns 0.94 Sigils against 1.53 with nobody watching: the defender's
+  300 Aether of Warden powers has no answer at tier I, where a raider has no
+  Invocations yet. At tier II the raider's two Invocations cancel it (1.24 against
+  1.25).
+- **Every power gets used.** A raid sees about three boulders and one Ground Slam,
+  both Invocations in most raids at tier II, and each Warden power about once.
+
+So `pnpm balance --gate` fails today, on `keep`.
 
 ### Squads against buildings (`--troops-only`)
 
 For comparison, the same raids with no powers on either side:
 
-- 1.53 Sigils at tier I and 1.38 at tier II.
-- Kindling 58%, Glintshot 43%, Cragback 48%, with margins of 4: the other way
-  round. With nobody watching, a huddle of Kindlings is the quickest way through
-  a building. So it is the defender's powers that tip the units, and they are
-  the first thing to tune.
-- Bolt Turret 51%, Watchspire 49%.
-- `keep` 87%, `corner` 82%, `outposts` 9%. Blasts do pull the packed patterns
+- 1.53 Sigils at tier I and 1.25 at tier II.
+- Kindling 57%, Glintshot 46%, Cragback 46%, with margins of 3. With nobody
+  watching, a huddle of Kindlings is the quickest way through a building.
+- Bolt Turret 50%, Watchspire 50%.
+- `keep` 80%, `corner` 80%, `outposts` 8%. Blasts do pull the packed patterns
   down, but not far enough yet.
 
 ### What the bot's skill does to the patterns
@@ -305,10 +345,11 @@ outskirts instead, it earned 1.2. So a pattern is judged with a bot that knows t
 well-known plans, and a finding about patterns is checked with `--bot master`
 before a number is changed for it.
 
-Part of the lead is real all the same. A master earns 1.4 Sigils from a `keep` or
-a `corner` at tier II, and 2.2 from `outposts`.
+Part of the lead is real all the same. On content version 5 a master earned 1.4
+Sigils from a `keep` or a `corner` at tier II, and 2.2 from `outposts`.
 
-Next for the balance thread: give the Paragon and the powers their first tuned
-numbers, starting with what the defender's powers do to Kindlings, and tune the
-units again with everything in play. Then the packed patterns are judged again:
-what is left of their lead after that is for the blasts to answer.
+Next for the balance thread: bring Orrin Vale down to what a Paragon should be
+worth (that is a design choice, and it has been put to Austin), then give the
+powers, the traps and the newer buildings their first tuned numbers and add the
+Cometcaster, the splash defense of tier II. The packed patterns are judged again
+after that: what is left of their lead is for the blasts to answer.

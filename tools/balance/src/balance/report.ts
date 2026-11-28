@@ -3,6 +3,15 @@
  * into a pull request.
  */
 import { WIN_RATE_LIMIT, type BalanceReport, type RaidSummary, type WinRate } from './analyse.ts';
+import type { ParagonSides } from './field.ts';
+
+/** Whose Paragon is in a raid, in words. */
+export const PARAGON_SIDES_NAMES: Readonly<Record<ParagonSides, string>> = {
+  both: 'both sides',
+  raider: 'the raider only',
+  home: 'the stronghold only',
+  neither: 'neither side',
+};
 
 function percent(share: number): string {
   return Number.isNaN(share) ? '  -' : `${Math.round(share * 100)}%`.padStart(4);
@@ -143,6 +152,41 @@ export function writeReport(report: BalanceReport, title: string): string {
       ...table(
         ['Power', 'Uses a raid'],
         powers.map(([id, uses]) => [id, uses.toFixed(2)]),
+      ),
+    );
+  }
+
+  // One row alone would only repeat HOW RAIDS GO and UNITS.
+  if (report.byParagons.length > 1) {
+    lines.push('', 'PARAGONS');
+    lines.push('A Paragon that is away raiding is not at home. How raids go by who has one in it.');
+    lines.push(
+      ...table(
+        ['Paragon with', 'Tier', ...SUMMARY_HEAD],
+        report.byParagons.flatMap((entry) =>
+          entry.byTier.map((at) => [
+            PARAGON_SIDES_NAMES[entry.paragons],
+            String(at.tier),
+            ...summaryCells(at.summary),
+          ]),
+        ),
+      ),
+    );
+    lines.push('');
+    lines.push('Unit win rates in each. The limit is for the whole field: these show what');
+    lines.push('each unit is the answer to.');
+    lines.push(
+      ...table(
+        ['Unit', ...report.byParagons.map((entry) => PARAGON_SIDES_NAMES[entry.paragons])],
+        report.units.map((unit) => [
+          unit.id,
+          ...report.byParagons.map((entry) => {
+            const rate = entry.units.find((other) => other.id === unit.id);
+            return rate === undefined || Number.isNaN(rate.rate)
+              ? '  -'
+              : `${percent(rate.rate)} +/- ${Math.round(rate.margin * 100)}`;
+          }),
+        ]),
       ),
     );
   }
