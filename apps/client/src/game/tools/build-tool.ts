@@ -58,8 +58,9 @@ import {
 } from './tool.ts';
 import {
   AT_PEACE,
-  canBeWarded,
   raidOn,
+  wardable,
+  wardenAim,
   wardenCommand,
   wardenProbe,
   wardenRefusal,
@@ -167,9 +168,6 @@ interface Grab {
 
 /** The longest wall one drag may paint. */
 const MAX_PAINT = 160;
-
-/** How near a building a click still counts as on it when a power is aimed, in tiles. */
-const POWER_REACH = 0.6;
 
 function nextFacing(facing: Facing): Facing {
   return ((facing + 1) % 4) as Facing;
@@ -696,20 +694,16 @@ export class BuildTool implements Tool {
 
   /** The building of the player's own that a power would be used on from a spot. */
   #wardable(point: GroundPoint): StructureView | null {
-    const { session, data, island } = this.#host;
-    const structure = structureAt(session.sim.world, data, island.id, point, {
-      viewer: session.localPlayer,
-      standingOnly: true,
-      reach: POWER_REACH,
-    });
-    return structure?.owner === session.localPlayer && canBeWarded(structure) ? structure : null;
+    const { session, data } = this.#host;
+    const local = session.localPlayer;
+    return wardable(session.sim.world, data, local, local, point);
   }
 
   /** What a power is aimed at from a spot. Null when a power for buildings has none under it. */
   #aim(def: WardenPowerDef, point: GroundPoint): WardenTarget | null {
-    if (def.targeting !== 'structure') return { at: toVec2(point) };
-    const structure = this.#wardable(point);
-    return structure === null ? null : { structure: structure.id };
+    const { session, data } = this.#host;
+    const local = session.localPlayer;
+    return wardenAim(session.sim.world, data, def, local, local, point);
   }
 
   /** The marks while a power is aimed: the building it would fall on, or the circle it would fill. */

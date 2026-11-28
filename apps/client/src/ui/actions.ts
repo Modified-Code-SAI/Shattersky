@@ -36,6 +36,11 @@ export interface UiActions {
   startRaid(target: number): void;
   /** In a match: turns the view back to the player's own stronghold. */
   goHome(): void;
+  /**
+   * In a team match: turns the view to a partner's stronghold while it is
+   * raided, to help defend it with the player's own Warden powers.
+   */
+  aidPartner(seat: number): void;
 
   // After the match
   /** Plays the best raid of the finished match again, from its start. */
@@ -51,7 +56,10 @@ export interface UiActions {
   pickPiece(type: string): void;
   /** Opens a tab of the build drawer. */
   openDrawerTab(tab: DrawerTab): void;
-  /** While the stronghold is raided: takes a Warden power in hand, or puts it back. */
+  /**
+   * While the stronghold on screen is raided, the player's own or a
+   * partner's: takes a Warden power in hand, or puts it back.
+   */
   armWardenPower(power: string): void;
   rotateSelected(): void;
   /** Takes the selected building off the island. */

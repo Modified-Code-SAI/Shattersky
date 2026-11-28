@@ -4,7 +4,7 @@
  * Renown is counted by team.
  */
 import { expect } from '@playwright/test';
-import { holdClock, skipTicks, test, watchForErrors } from './helpers.ts';
+import { MIDDLE, clickOnGround, holdClock, skipTicks, test, watchForErrors } from './helpers.ts';
 
 /** Seconds of the match, in ticks. */
 const seconds = (count: number): number => count * 20;
@@ -88,6 +88,72 @@ test('plays a team match: joins the partner’s raid, and ends on a scoreboard b
   await expect(over).toBeHidden();
   await expect(page.getByTestId('phase')).toHaveText('Founding');
   await expect(page.getByTestId('partner-1')).toBeVisible();
+
+  expect(errors).toEqual([]);
+});
+
+test('helps the partner defend with the player’s own Warden powers, and comes home', async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  await page.goto('./');
+  await holdClock(page);
+  await page.getByTestId('menu-team').click();
+  await expect(page.getByTestId('phase')).toHaveText('Founding');
+  const log = page.getByTestId('log');
+  const help = page.getByTestId('aid-1');
+
+  // At peace the partner's card has nothing to press.
+  await expect(help).toHaveCount(0);
+
+  // The second rival comes for the partner eleven seconds into open war.
+  await skipTicks(page, seconds(72));
+  await expect(log).toContainText(
+    "Warden 4's skyship set out for your partner's stronghold. You can help defend it from the sky chart.",
+  );
+  await expect(page.getByTestId('partner-doing-1')).toHaveText('Under raid by Warden 4.');
+  await help.click();
+
+  // The partner's island, with how the raid goes there and the player's own three powers.
+  const aid = page.getByTestId('aid');
+  await expect(aid).toContainText("Your partner's stronghold");
+  await expect(page.getByTestId('aid-clock')).toContainText('Scouted');
+  await expect(page.getByTestId('aid-raiders')).toHaveText('By Warden 4');
+  await expect(page.getByTestId('hint')).toContainText("scouting your partner's stronghold");
+  await expect(page.getByTestId('sky-chart')).toBeHidden();
+  for (const power of ['mend', 'ward', 'thunderclap']) {
+    await expect(page.getByTestId(`warden-${power}`)).toBeVisible();
+  }
+  // The player's own stronghold is raided too, and the call home is still there.
+  await expect(page.getByTestId('home-call')).toBeVisible();
+
+  // The assault: Ward on the partner's Starheart, paid from the player's own Aether.
+  await skipTicks(page, seconds(15));
+  await expect(page.getByTestId('aid-clock')).toContainText('Under raid');
+  await expect(page.getByTestId('resource-aether')).toContainText('500');
+  await page.keyboard.press('KeyY');
+  await expect(page.getByTestId('warden-ward')).toHaveClass(/selected/);
+  await expect(page.getByTestId('hint')).toHaveText(
+    "Click one of your partner's buildings to use Ward on it. Right click puts it away.",
+  );
+  await clickOnGround(page, MIDDLE, MIDDLE);
+  await skipTicks(page, 2);
+  await expect(log).toContainText("You used Ward on your partner's Starheart.");
+  await expect(page.getByTestId('resource-aether')).toContainText('400');
+  await expect(page.getByTestId('warden-ward')).toBeDisabled();
+
+  // The way back is one click, or the key that swaps views.
+  await page.getByTestId('aid-home').click();
+  await expect(aid).toBeHidden();
+  await expect(page.getByTestId('defend')).toBeVisible();
+
+  // Back with the partner until the raid there ends: then the view comes home by itself.
+  await page.getByTestId('aid-1').click();
+  await expect(aid).toBeVisible();
+  await skipTicks(page, seconds(200));
+  await expect(aid).toBeHidden();
+  await expect(log).toContainText("Warden 4's raid on your partner is over");
+  await expect(page.getByTestId('sky-chart')).toBeVisible();
 
   expect(errors).toEqual([]);
 });

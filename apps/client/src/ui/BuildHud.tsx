@@ -425,7 +425,8 @@ function DrawerTabs({
   );
 }
 
-function WardenCard({ power, actions }: { power: WardenCardModel; actions: UiActions }) {
+/** One Warden power as a card that takes it in hand. Used at home and on a partner's stronghold. */
+export function WardenCard({ power, actions }: { power: WardenCardModel; actions: UiActions }) {
   const cost = power.price.length > 0 ? ` Costs ${priceInWords(power.price)}.` : '';
   return (
     <button

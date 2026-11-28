@@ -133,8 +133,30 @@ and 3. It has the scenario kind `skirmish` too, and the simulation's mode `teams
   shared raid, and `standing-renown-0` for a team's Renown on the scoreboard.
   `e2e/team.spec.ts` plays one match through.
 
-Still to come for teams: looking at a partner's stronghold while it is raided, and
-helping to defend it.
+**Helping a partner to defend.** While a rival raids a partner, from the scouting on,
+the partner's card has the button "Help defend it" (`aid-1`), and the log offers it
+when the raid sets out. It opens a screen of its own, `aid` in `Screen`: the partner's
+stronghold, with the player's own three Warden powers. The simulation takes a Warden
+power on the player's own stronghold or a partner's, pays for it from the player's own
+Aether and rests it on the player's own time.
+
+- `AidTool` (`src/game/tools/aid-tool.ts`) is the tool on that screen. It only aims a
+  power, as the build tool does at home, and the two share the aim (`wardenAim` and
+  `wardable` in `src/game/tools/warden.ts`). Nothing can be built, moved or picked
+  there.
+- `aidOf` in `src/ui/defense.ts` works the screen out: how the raid there is going, who
+  flies it, and the same three cards as at home (`wardenCards`). It is null unless the
+  island on screen is a partner's and is raided. `src/ui/AidHud.tsx` draws it.
+- The way home is the button `aid-home` or the `swapView` key. The view also goes home
+  by itself when the raid there ends, and the call home still shows if the player's own
+  stronghold is raided meanwhile.
+- The log says whose stronghold a power was used on (`wardenUsedLine` in
+  `src/game/news.ts`), and that a squad landed on the partner's stronghold.
+- The test ids: `aid-1` on the partner's card, and `aid`, `aid-clock`, `aid-raiders`
+  and `aid-home` on the screen. The second test in `e2e/team.spec.ts` uses Ward on the
+  partner's Starheart and comes home both ways.
+
+Still to come for teams: sending squads to a partner's Garrison Hall and siege unit.
 
 ### The blueprint in a match
 
@@ -318,7 +340,7 @@ Paragon with its own powers.
   three power cards, built by the same `paragonPowerCards` (`src/ui/powers.ts`) as the
   raid deck's. No card is lit while the Paragon is not on the island.
 
-Not built yet: using a power on a partner's island.
+Using a power on a partner's island is told under "The team match".
 
 ## The pictures on the cards
 

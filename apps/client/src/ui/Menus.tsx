@@ -467,7 +467,10 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
           that says what they are doing. While your partner is raiding a rival, the button on that
           rival's card reads Join: your skyship lands on the same stronghold, the loot is split
           evenly and each Sigil counts for both of you. A raid you share ends for both of you
-          together, so Retreat is dim while you are in one.
+          together, so Retreat is dim while you are in one. While a rival raids your partner, your
+          partner's card has a button, Help defend it. It shows you their stronghold, where your own
+          three Warden powers work as they do at home, for your own Aether.{' '}
+          {keysText(bindings, 'swapView')} takes you home again, and so does the end of the raid.
         </p>
         <p>
           Traps stay hidden until a raider steps on them. One that has gone off waits for you to

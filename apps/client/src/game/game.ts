@@ -19,7 +19,7 @@ import {
 import { DEMO_REFERENCE, runDemoReference } from '@shattersky/sim';
 import { Vector3 } from 'three/webgpu';
 import type { UiActions } from '../ui/actions.ts';
-import { homeCallOf } from '../ui/defense.ts';
+import { aidOf, homeCallOf } from '../ui/defense.ts';
 import { carryRoomOf, hasEconomy, resourcesInWords, worksOf } from '../ui/economy.ts';
 import { matchOverOf } from '../ui/match-over.ts';
 import { bestRaidOf, nextReplaySpeed, replayOf, type ReplaySpeed } from '../ui/replay.ts';
@@ -50,6 +50,7 @@ import { Pointer, type PointerSpot } from './input/pointer.ts';
 import { OverlayShapes } from './overlay-shapes.ts';
 import { NO_OVERLAY } from './overlay.ts';
 import {
+  AID_FROM_CHART,
   JOIN_FROM_CHART,
   castOf,
   homeRaidEndedLine,
@@ -63,6 +64,7 @@ import {
   squadName,
   squadReleasedLine,
   wardenName,
+  wardenUsedLine,
 } from './news.ts';
 import {
   EMPTY_LAYOUT,
@@ -83,10 +85,11 @@ import {
   type Settings,
 } from './settings.ts';
 import type { GroundPoint, Stage } from './stage.ts';
+import { AidTool } from './tools/aid-tool.ts';
 import { BuildTool, type DrawerTab } from './tools/build-tool.ts';
 import { RaidTool } from './tools/raid-tool.ts';
 import { rejectionText, type PointerInfo, type Tool, type ToolHost } from './tools/tool.ts';
-import { raidOn } from './tools/warden.ts';
+import { partnersOf, raidOn } from './tools/warden.ts';
 import { WorkLabels, type WorkLabel } from './work-labels.ts';
 
 export interface GameOptions {
@@ -217,6 +220,8 @@ export class Game implements UiActions {
   #island: IslandView;
   #raidTool: RaidTool | null = null;
   #buildTool: BuildTool | null = null;
+  /** The controls on a partner's stronghold: the player's Warden powers and nothing else. */
+  #aidTool: AidTool | null = null;
   /** The drawer tab to open the build screen at. It is kept while the player is away on a raid. */
   #drawerTab: DrawerTab = 'defense';
   #seed: number;
@@ -437,6 +442,8 @@ export class Game implements UiActions {
       this.#turnTo = null;
       this.#goTo(island, screen);
     }
+    // There is nothing to do on a partner's stronghold once it is at peace again.
+    if (this.#screen === 'aid' && raidOn(world, this.#island.id) === undefined) this.goHome();
 
     const raid = this.#raid();
     if (raid?.phase === 'ended') {
@@ -470,7 +477,7 @@ export class Game implements UiActions {
   }
 
   get #tool(): Tool | null {
-    return this.#raidTool ?? this.#buildTool;
+    return this.#raidTool ?? this.#buildTool ?? this.#aidTool;
   }
 
   /**
@@ -712,7 +719,9 @@ export class Game implements UiActions {
     if (this.#buildTool !== null) this.#drawerTab = this.#buildTool.tab;
     this.#raidTool = null;
     this.#buildTool = null;
+    this.#aidTool = null;
     if (screen === 'build') this.#buildTool = new BuildTool(this.#host, this.#drawerTab);
+    else if (screen === 'aid') this.#aidTool = new AidTool(this.#host);
     // A replay is only watched: there is nothing to hold.
     else if (screen !== 'replay') this.#raidTool = new RaidTool(this.#host);
   }
@@ -741,7 +750,7 @@ export class Game implements UiActions {
   /** In a match: between the player's stronghold and the island their skyship is at. */
   #swapView(): void {
     if (this.#scenario.kind !== 'skirmish') return;
-    if (this.#screen === 'raid') {
+    if (this.#screen === 'raid' || this.#screen === 'aid') {
       this.goHome();
       return;
     }
@@ -863,7 +872,13 @@ export class Game implements UiActions {
           hero === undefined
             ? squadName(data.unit(event.unitType)?.name ?? event.unitType, event.owner, cast)
             : paragonName(hero.name, whose(event.owner));
-        this.#say(atHome ? `${name} landed on your stronghold.` : `${name} landed.`);
+        // On a partner's island the raiders are not the player's own: it is said where they land.
+        const where = atHome
+          ? ' on your stronghold'
+          : cast.partners.includes(event.island)
+            ? " on your partner's stronghold"
+            : '';
+        this.#say(`${name} landed${where}.`);
         mark(fixedToFloat(event.at.x), fixedToFloat(event.at.y));
         break;
       }
@@ -894,18 +909,12 @@ export class Game implements UiActions {
       case 'wardenPowerUsed': {
         const power = data.data.wardenPowers.find((entry) => entry.id === event.power);
         const name = power?.name ?? event.power;
-        if (event.player !== local) {
-          this.#say(`The defending Warden used ${name}.`);
-          break;
-        }
         const on =
           event.structure === null
             ? undefined
             : this.#session.sim.world.structures.find((entry) => entry.id === event.structure);
         const building = on === undefined ? undefined : data.structure(on.type)?.name;
-        this.#say(
-          building === undefined ? `You used ${name}.` : `You used ${name} on your ${building}.`,
-        );
+        this.#say(wardenUsedLine(event, name, building, local, cast));
         break;
       }
       case 'structureDestroyed': {
@@ -945,7 +954,10 @@ export class Game implements UiActions {
           // A partner's raid is one the player can fly along with, while their skyship is home.
           const partners = event.attackers.some((seat) => cast.partners.includes(seat));
           const canJoin = partners && this.#player()?.raid === null;
-          this.#say(raidStartedLine(event, local, cast) + (canJoin ? ` ${JOIN_FROM_CHART}` : ''));
+          // A raid on a partner is one the player can help to turn back.
+          const canAid = cast.partners.includes(event.defender);
+          const more = canJoin ? ` ${JOIN_FROM_CHART}` : canAid ? ` ${AID_FROM_CHART}` : '';
+          this.#say(raidStartedLine(event, local, cast) + more);
         }
         break;
       case 'raidAssaultStarted':
@@ -1206,6 +1218,14 @@ export class Game implements UiActions {
               check: (command) => this.#session.check(command),
             })
           : null,
+      aid:
+        this.#screen === 'aid' && player !== undefined && this.#aidTool !== null
+          ? aidOf(world, this.#data, player, this.#island.id, {
+              power: this.#aidTool.power,
+              bindings,
+              check: (command) => this.#session.check(command),
+            })
+          : null,
       replay:
         watching === null
           ? null
@@ -1373,6 +1393,17 @@ export class Game implements UiActions {
     }
   }
 
+  aidPartner(seat: number): void {
+    if (this.#scenario.kind !== 'skirmish' || this.#watching !== null) return;
+    const world = this.#session.sim.world;
+    if (!partnersOf(world, this.#session.localPlayer).includes(seat)) return;
+    if (raidOn(world, seat) === undefined) {
+      this.#say("Your partner's stronghold is at peace.");
+      return;
+    }
+    this.#goTo(seat, 'aid');
+  }
+
   // -------------------------------------------------------------------------
   // The replay of a raid, after the match
   // -------------------------------------------------------------------------
@@ -1461,7 +1492,8 @@ export class Game implements UiActions {
   }
 
   armWardenPower(power: string): void {
-    this.#buildTool?.armPower(power);
+    if (this.#aidTool !== null) this.#aidTool.armPower(power);
+    else this.#buildTool?.armPower(power);
   }
 
   rotateSelected(): void {

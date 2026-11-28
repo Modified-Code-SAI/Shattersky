@@ -35,7 +35,7 @@ import {
 } from '../game/tools/build-tool.ts';
 import { paragonStatus, type Armed, type ParagonStatus } from '../game/tools/raid-tool.ts';
 import { rejectionText } from '../game/tools/tool.ts';
-import { defenseOf, type DefenseModel, type HomeCallModel } from './defense.ts';
+import { defenseOf, type AidModel, type DefenseModel, type HomeCallModel } from './defense.ts';
 import {
   buildArmy,
   carryRoomOf,
@@ -73,9 +73,10 @@ export { keyOf, secondsUntil, type PowerCardModel, type PriceModel };
 
 /**
  * What the player is looking at: the main menu, a raid they fly, a stronghold
- * they build on, or the replay of a raid after the match.
+ * they build on, a partner's stronghold they help to defend, or the replay of
+ * a raid after the match.
  */
-export type Screen = 'menu' | 'raid' | 'build' | 'replay';
+export type Screen = 'menu' | 'raid' | 'build' | 'aid' | 'replay';
 export type Panel = 'settings' | 'help' | 'pause';
 
 /** The three marks a raid can earn, as the design names them. */
@@ -719,6 +720,8 @@ export interface UiModel {
   readonly topBar: TopBarModel | null;
   readonly raid: RaidModel | null;
   readonly build: BuildModel | null;
+  /** A partner's stronghold under raid, while the player looks at it to help. */
+  readonly aid: AidModel | null;
   /** The replay of a raid, while one plays. */
   readonly replay: ReplayModel | null;
   readonly log: readonly string[];

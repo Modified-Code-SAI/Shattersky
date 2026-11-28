@@ -3,11 +3,19 @@ import type { Command, PlayerView, RejectReason, WorldView } from '@shattersky/p
 import { describe, expect, it } from 'vitest';
 import { toVec2 } from '../game/ground.ts';
 import { defaultBindings } from '../game/input/bindings.ts';
-import { EMPTY_LAYOUT, builderScenario, skirmishScenario } from '../game/scenarios.ts';
+import {
+  EMPTY_LAYOUT,
+  TEAM_PARTNER,
+  builderScenario,
+  skirmishScenario,
+  teamScenario,
+} from '../game/scenarios.ts';
 import { Session } from '../game/session.ts';
 import { wardenCommand } from '../game/tools/warden.ts';
 import {
   NOTHING_STANDS,
+  NOTHING_STANDS_THERE,
+  aidOf,
   defenseOf,
   homeCallOf,
   wardenDoes,
@@ -378,5 +386,115 @@ describe('the call home', () => {
     // Left alone, the rival's squad brings everything down in about ninety seconds.
     session.skip(3400);
     expect(homeCallOf(session.sim.world, player(), extras.bindings)).toBeNull();
+  });
+});
+
+describe('a partner’s stronghold under raid', () => {
+  /** Ticks of the team match: the second rival scouts the partner, then its assault is on. */
+  const PARTNER_SCOUTED = 1440;
+  const PARTNER_ASSAULTED = 1760;
+
+  function team(tick: number) {
+    const session = new Session(
+      { ...teamScenario(1), autoplay: false },
+      { beforeStep: () => undefined, onEvent: () => undefined },
+    );
+    session.skip(tick);
+    const player = (): PlayerView => {
+      const found = session.sim.world.players[session.localPlayer];
+      if (found === undefined) throw new Error('The match has no local player.');
+      return found;
+    };
+    const extras = {
+      power: null,
+      bindings: defaultBindings(),
+      check: (command: Command) => session.check(command),
+    };
+    return {
+      session,
+      player,
+      extras,
+      aid: (seat: number = TEAM_PARTNER, power: string | null = null) =>
+        aidOf(session.sim.world, data, player(), seat, { ...extras, power }),
+    };
+  }
+
+  it('is nothing while the partner is at peace, and for a stronghold that is not a partner’s', () => {
+    expect(team(100).aid()).toBeNull();
+    const match = team(PARTNER_SCOUTED);
+    expect(match.aid()).not.toBeNull();
+    // The player's own stronghold has its own drawer, and a rival's is never helped.
+    expect(match.aid(0)).toBeNull();
+    expect(match.aid(2)).toBeNull();
+    expect(match.aid(9)).toBeNull();
+  });
+
+  it('says how the raid there is going and who flies it, with the key home', () => {
+    const scouted = team(PARTNER_SCOUTED).aid();
+    expect(scouted).toMatchObject({
+      seat: TEAM_PARTNER,
+      phase: 'scout',
+      raiders: [3],
+      destroyed: 0,
+      homeKey: 'Tab',
+      hint: "A rival is scouting your partner's stronghold. Your Warden powers are for the assault that follows.",
+    });
+    expect(scouted?.secondsLeft).toBeGreaterThan(0);
+    const assaulted = team(PARTNER_ASSAULTED).aid();
+    expect(assaulted).toMatchObject({
+      phase: 'assault',
+      hint: "Your partner's stronghold is under raid. Pick one of your Warden powers, then click where to use it.",
+    });
+    expect(assaulted?.destructible).toBeGreaterThan(0);
+  });
+
+  it('offers the player’s own three powers, lit as the game would take them there', () => {
+    const match = team(PARTNER_ASSAULTED);
+    const aid = match.aid();
+    expect(aid?.powers.map((power) => [power.id, power.key, power.ready, power.blocked])).toEqual([
+      ['mend', 'T', true, null],
+      ['ward', 'Y', true, null],
+      ['thunderclap', 'U', true, null],
+    ]);
+    // The price is the player's own to pay.
+    expect(aid?.powers[1]?.price).toEqual([{ resource: 'aether', amount: 100, affordable: true }]);
+    expect(match.aid(TEAM_PARTNER, 'ward')).toMatchObject({
+      hint: "Click one of your partner's buildings to use Ward on it. Right click puts it away.",
+    });
+    expect(match.aid(TEAM_PARTNER, 'ward')?.powers.map((power) => power.selected)).toEqual([
+      false,
+      true,
+      false,
+    ]);
+  });
+
+  it('counts down a power the player has just used, wherever it was used', () => {
+    const match = team(PARTNER_ASSAULTED);
+    const def = data.data.wardenPowers.find((entry) => entry.id === 'thunderclap');
+    const island = match.session.sim.world.islands[TEAM_PARTNER];
+    if (def === undefined || island === undefined) throw new Error('No Thunderclap to use.');
+    match.session.send(wardenCommand(def, TEAM_PARTNER, { at: island.centre }));
+    match.session.skip(1);
+    const clap = match.aid()?.powers[2];
+    expect(clap?.ready).toBe(false);
+    expect(clap?.cooldown).toBeGreaterThan(0);
+    expect(clap?.blocked).toMatch(/^Thunderclap is ready again in \d+ seconds?\.$/);
+  });
+
+  it('has nothing to mend or ward once every building there has fallen', () => {
+    const match = team(PARTNER_ASSAULTED);
+    const world = match.session.sim.world;
+    const razed: WorldView = {
+      ...world,
+      structures: world.structures.map((entry) =>
+        entry.island === TEAM_PARTNER ? { ...entry, state: 'destroyed' as const } : entry,
+      ),
+    };
+    const aid = aidOf(razed, data, match.player(), TEAM_PARTNER, match.extras);
+    expect(aid?.powers.map((power) => power.blocked)).toEqual([
+      NOTHING_STANDS_THERE,
+      NOTHING_STANDS_THERE,
+      null,
+    ]);
   });
 });
