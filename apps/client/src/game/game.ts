@@ -326,6 +326,7 @@ export class Game implements UiActions {
       query: options.query,
       built: (import.meta.env.VITE_MATCH_SERVER as string | undefined) ?? MATCH_SERVER,
       store: options.store,
+      wardenName: () => options.account.chosenName,
       tabStore: options.tabStore ?? null,
       page: `${window.location.origin}${window.location.pathname}`,
       changed: () => {

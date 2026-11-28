@@ -3,8 +3,10 @@
  * Warden's name, the code being typed, the lobby, and the seat that is kept
  * so that a dropped line can come back to it.
  *
- * The name stays in the browser from one visit to the next. The seat stays
- * only as long as the tab does, which is as long as it is any use.
+ * The name is the Warden's own, from their account, once they have chosen one.
+ * Until then it is the one typed here, which stays in the browser from one visit
+ * to the next. The seat stays only as long as the tab does, which is as long as
+ * it is any use.
  */
 import type { LobbyView, NetErrorReason, ServerMessage } from '@shattersky/protocol';
 import { onlineOf, type OnlineModel } from '../ui/online.ts';
@@ -91,6 +93,11 @@ export interface OnlineOptions {
   readonly built: string | undefined;
   /** Where the name is kept. */
   readonly store: KeyValueStore | null;
+  /**
+   * The name the Warden chose for their account, or null while they have not
+   * chosen one. Left out, the name typed here is the only one.
+   */
+  readonly wardenName?: () => string | null;
   /** Where the seat is kept: the tab's own storage. */
   readonly tabStore: KeyValueStore | null;
   /** The page's own address with nothing after the path, for the link a friend opens. */
@@ -123,7 +130,10 @@ export class Online {
   /** What is known of the match server: whether it answers, and with the same game. */
   #watch: ServerWatch;
   #lobby: Lobby;
-  #name: string;
+  /** The name typed here on an earlier visit, or in this one. */
+  #kept: string;
+  /** True once a name was typed here in this visit: it then comes before the account's. */
+  #typed = false;
   #code: string;
   #saved: SavedSeat | null;
   /** How many tries to come back have failed in a row. Null while nobody is trying by itself. */
@@ -135,7 +145,7 @@ export class Online {
       options.later ?? ((callback, milliseconds) => void window.setTimeout(callback, milliseconds));
     this.#server = serverAddress(options.query, options.built);
     this.#watch = this.#createWatch();
-    this.#name = (read(options.store, NAME_KEY) ?? '').slice(0, MAX_TYPED_NAME);
+    this.#kept = (read(options.store, NAME_KEY) ?? '').slice(0, MAX_TYPED_NAME);
     this.#code = tidyCode(options.query.get('join') ?? '');
     this.#saved = readSeat(options.tabStore);
     this.#lobby = this.#createLobby();
@@ -168,6 +178,16 @@ export class Online {
     );
   }
 
+  /**
+   * The name the player goes by online. A player has one name: the window starts
+   * from the one their account holds, and follows it until another is typed here.
+   */
+  get #name(): string {
+    if (this.#typed) return this.#kept;
+    const warden = this.#options.wardenName?.() ?? null;
+    return warden === null ? this.#kept : warden.slice(0, MAX_TYPED_NAME);
+  }
+
   model(): OnlineModel {
     const server = this.#server;
     const page = this.#options.page;
@@ -191,8 +211,9 @@ export class Online {
   }
 
   setName(name: string): void {
-    this.#name = name.slice(0, MAX_TYPED_NAME);
-    write(this.#options.store, NAME_KEY, this.#name);
+    this.#kept = name.slice(0, MAX_TYPED_NAME);
+    this.#typed = true;
+    write(this.#options.store, NAME_KEY, this.#kept);
     this.#options.changed();
   }
 

@@ -18,8 +18,12 @@ The code is in `apps/client/src/account/`. The security rules are in
 - Signed in the last time, a player is signed in again the next time without being
   asked.
 
-Until the Firebase project exists there is nothing to sign in to. The window says so,
-and has no sign-in button. See "Switching it on" below.
+A build with no Firebase project named has nothing to sign in to. The window says so,
+and has no sign-in button. See "Which project" below.
+
+The name is the player's one name. "Play online" starts from it, and follows it until
+another name is typed in that window. Before a Warden has chosen a name, "Play online"
+keeps the one typed there, as it did before there were accounts.
 
 ## What is saved
 
@@ -113,19 +117,26 @@ decide.
 - The Admin SDK is not bound by the rules. That is how the server writes
   `standings/{uid}`.
 
-## Switching it on
+## Which project
 
-The game needs the Firebase project's web settings, which are public by design.
+The game signs in to the Firebase project named in `FIREBASE_SETTINGS`, in
+`apps/client/src/account/firebase-config.ts`. Those are the project's web settings,
+which are public by design: every browser that opens the game is sent them.
 
-1. Put them in `FIREBASE_SETTINGS` in `apps/client/src/account/firebase-config.ts`.
-   That is the only file that may hold them. The release check lets a Firebase web
-   key through in that file alone (`PUBLIC_KEY_FILES` in
-   `tools/quality/src/release/privacy.ts`).
-2. In the Firebase console: Authentication with the Google and Anonymous sign-in
-   methods, and `modified-code-sai.github.io` among the authorised domains. Cloud
-   Firestore in production mode.
-3. Publish `firestore.rules` to the project.
-4. In the Google Cloud console, restrict the web key to the game's addresses.
+- That file is the only one that may hold them. The release check lets a Firebase web
+  key through in that file alone (`PUBLIC_KEY_FILES` in
+  `tools/quality/src/release/privacy.ts`).
+- The project has Authentication with the Google and Anonymous sign-in methods,
+  `modified-code-sai.github.io` among its authorised domains, and Cloud Firestore in
+  production mode.
+- `firestore.rules` is published to the project by hand: Firestore Database, the Rules
+  tab, paste the file, Publish. Publish it again whenever the file changes. Until it
+  is published a signed-in player keeps playing, saved in the browser, and the window
+  says the account could not take the save.
+- In the Google Cloud console the web key should be restricted to the game's
+  addresses.
+- With `FIREBASE_SETTINGS` set to `null` the game has no online service, and keeps
+  everything in the browser.
 
 Nothing secret goes into the repository at any step.
 
