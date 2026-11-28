@@ -50,8 +50,19 @@ test('lets the player land a squad on the landing ring', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('falls back to WebGL 2 when asked to', async ({ page }) => {
+test('falls back to WebGL 2 when asked to', async ({ page, browserName }) => {
+  // Known, and put up with for now: Firefox on a Mac takes 60 to 90 seconds to
+  // start on WebGL 2, where every other browser takes a few. It plays the game
+  // on WebGPU there, so few players meet this. It still has to start, so the
+  // test waits longer for it instead of leaving it out. See "Known slow
+  // start" in docs/testing.md.
+  const slowToStart = browserName === 'firefox' && process.platform === 'darwin';
+  if (slowToStart) test.setTimeout(300_000);
+
   await page.goto('./?webgl');
-  await expect(page.getByTestId('backend')).toHaveText('WebGL 2');
+  await expect(page.getByTestId('backend')).toHaveText(
+    'WebGL 2',
+    slowToStart ? { timeout: 180_000 } : undefined,
+  );
   await expect(page.getByTestId('selfcheck')).toHaveText('passed');
 });

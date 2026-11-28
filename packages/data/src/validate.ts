@@ -67,6 +67,20 @@ export function validateGameData(data: GameData): DataIssue[] {
         report(`${path}.levels[${l}].damage`, 'must be 0 for a unit with no attack');
       }
       checkAmounts(`${path}.levels[${l}].cost`, level.cost, report);
+      // Every level but the first is reached by research.
+      const researched = level.researchCost !== undefined && level.researchMs !== undefined;
+      if (l === 0 && (level.researchCost !== undefined || level.researchMs !== undefined)) {
+        report(`${path}.levels[0].researchCost`, 'the first level needs no research');
+      }
+      if (l > 0 && !researched) {
+        report(
+          `${path}.levels[${l}].researchCost`,
+          'is required, with researchMs, on every level but the first',
+        );
+      }
+      if (level.researchCost !== undefined) {
+        checkAmounts(`${path}.levels[${l}].researchCost`, level.researchCost, report);
+      }
     });
     if (unit.attack !== undefined) checkAttack(`${path}.attack`, unit.attack, report);
     checkTraits(`${path}.traits`, unit.traits, report);
@@ -128,6 +142,12 @@ export function validateGameData(data: GameData): DataIssue[] {
           'must be at least 1 because the structure prepares Invocations',
         );
       }
+      if (structure.role === 'holdsGarrison' && !((level.garrisonCapacity ?? 0) >= 1)) {
+        report(
+          `${levelPath}.garrisonCapacity`,
+          'must be at least 1 because the structure holds a garrison',
+        );
+      }
       if (structure.produces !== undefined && level.producedPerMinute === undefined) {
         report(`${levelPath}.producedPerMinute`, 'is required because the structure produces');
       }
@@ -173,6 +193,19 @@ export function validateGameData(data: GameData): DataIssue[] {
     checkId(`${path}.id`, invocation.id);
     checkTier(`${path}.unlockTier`, invocation.unlockTier, report);
     checkAbility(path, invocation, report);
+    const upgrades = invocation.upgrades ?? [];
+    if (upgrades.length > MAX_TIER - 1) {
+      report(`${path}.upgrades`, `must hold no more than ${MAX_TIER - 1} levels`);
+    }
+    upgrades.forEach((upgrade, u) => {
+      const upgradePath = `${path}.upgrades[${u}]`;
+      for (const key of Object.keys(upgrade.params)) {
+        if (invocation.params[key] === undefined) {
+          report(`${upgradePath}.params.${key}`, "is not one of the Invocation's params");
+        }
+      }
+      checkAmounts(`${upgradePath}.researchCost`, upgrade.researchCost, report);
+    });
   });
 
   data.wardenPowers.forEach((power, i) => {
@@ -332,6 +365,7 @@ function checkRules(data: GameData, report: Report): void {
     report('rules.raid.survivorHealMs', 'must be at least one tick');
   }
   if (raid.engageMilli < 1) report('rules.raid.engageMilli', 'must be at least 1');
+  if (raid.sallyMilli < 1) report('rules.raid.sallyMilli', 'must be at least 1');
   if (sigils.breachPermille < 1 || sigils.breachPermille > 1000) {
     report('rules.sigils.breachPermille', 'must be between 1 and 1000');
   }

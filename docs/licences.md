@@ -54,3 +54,74 @@ come with them in `node_modules`. The ones that ship to players are:
 The interface ships no image or font files. Its icons are simple shapes of our own,
 drawn in code in `apps/client/src/ui/Icons.tsx`, and its text uses the fonts already
 on the player's machine.
+
+## Page and interface assets
+
+Icons, fonts and other small files that are not models or sound go here.
+
+| Asset         | Files                                                                                                    | Made with or taken from                                                                                          | Author                 | Licence                             | Link | Added            |
+| ------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------- | ----------------------------------- | ---- | ---------------- |
+| Page icon     | `apps/client/public/favicon.svg`                                                                         | Written by hand as SVG: a crystal on a dark square.                                                              | The foundations thread | Original work, owned by the project | None | 27 November 2026 |
+| Texture lists | `apps/client/public/textures/surfaces/surfaces.json`, `apps/client/public/textures/terrain/terrain.json` | Written by `tools/assets/surface_textures.py`: each texture's name, how often it repeats and its average colour. | The renderer thread    | Original work, owned by the project | None | 28 November 2026 |
+
+## Licences with conditions
+
+Some tools are free to use but set conditions on what they make. Each one is
+written up here: what its licence says, what we do about it, and what the owner
+decided. A row in the tables above that names one of these tools must record that
+decision in its Licence column, in words that start "Owner's decision".
+
+This is our reading of the licences, in plain words. It is not legal advice.
+
+### Tencent Hunyuan3D-2
+
+Used for character bodies, generated on the owner's PC from our own concept images.
+
+- **Licence:** Tencent Hunyuan 3D 2.0 Community License Agreement, read in full on
+  27 November 2026: https://github.com/Tencent-Hunyuan/Hunyuan3D-2/blob/main/LICENSE
+- **Where it applies.** The licence says it "does not apply in the European Union,
+  United Kingdom and South Korea". Section 5(c) says the tool and what it generates
+  must not be used, distributed or displayed outside its territory, which is the
+  rest of the world.
+- **Machine-made content must say so.** The Acceptable Use Policy, item 12, does not
+  allow generated content to be placed in public without clearly saying that it is
+  machine generated.
+- **Who owns the models.** Tencent claims no rights in what the tool generates
+  (section 6(d)). We are responsible for it.
+- **Not for training.** What it generates must not be used to improve another AI
+  model (section 5(b)).
+- **Size.** Anyone with more than 1 million monthly users needs a separate licence
+  from Tencent (section 4).
+- **Passing on the tool itself** needs a copy of the licence and a notice file
+  (section 3). We pass on only what it made, never the tool.
+- **No link with Tencent may be implied** (sections 3(e) and 6(b)).
+
+**Owner's decision, 27 November 2026:** the characters made with Hunyuan3D go into
+the public play link. He was told beforehand that the licence leaves out the
+European Union, the United Kingdom and South Korea.
+
+What follows from that:
+
+- **Open point, to settle before the 1.0 public launch.** The play link is on GitHub
+  Pages, which cannot turn visitors away by country. Anyone in the European Union,
+  the United Kingdom or South Korea who opens the link is shown the models, which
+  section 5(c) does not allow. The decision above accepts that for now. It is on the
+  1.0 list in [release.md](release.md).
+- **To do when the models land:** the game must say, where players can see it, that
+  the character models are machine generated and that Tencent has no part in the
+  game. Until the game has a credits screen, the README says it.
+- The models are never used to train or tune another AI model.
+
+## How the log is checked
+
+`pnpm release:check` reads the tables above on every pull request. It fails when:
+
+- a file under `apps/client/public/`, or an image, model, sound or font under
+  `apps/client/src/`, is not covered by a row;
+- a file is covered by a row marked "Not cleared for public release";
+- a row leaves out its files, its source or its licence;
+- a row names a tool from "Licences with conditions" without recording the owner's
+  decision.
+
+A row covers the paths written in its Files column inside backticks: a file, a
+folder with everything in it, or a pattern with `*`.

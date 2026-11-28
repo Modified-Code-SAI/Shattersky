@@ -105,13 +105,21 @@ export interface PrepareInvocationCommand {
   readonly invocation: InvocationTypeId;
 }
 
-/** Start researching the next level of a unit type or an Invocation. */
+/**
+ * Start researching the next level of a unit type or an Invocation at the
+ * Research Spire. It is paid for at once. One thing is researched at a time,
+ * and a level can go no higher than your Ascension tier.
+ */
 export interface StartResearchCommand {
   readonly type: 'startResearch';
   readonly subject: UnitTypeId | InvocationTypeId;
 }
 
-/** Send one ready squad to a Garrison Hall: your own, or your partner's. */
+/**
+ * Send one ready squad to a Garrison Hall: your own, or your partner's. It
+ * leaves your army for good and stands in the hall, where it takes the hall's
+ * capacity instead of yours. Not while that stronghold is under raid.
+ */
 export interface GarrisonSquadCommand {
   readonly type: 'garrisonSquad';
   readonly unitType: UnitTypeId;
@@ -326,14 +334,19 @@ export type RejectReason =
   | 'armyFull'
   /**
    * A building this needs is not standing and working: a War Hall to train a
-   * squad, an Invocation Forge to prepare an Invocation. The `commandRejected`
-   * event names the command, which says which building.
+   * squad, an Invocation Forge to prepare an Invocation, a Research Spire to
+   * research, a Garrison Hall to take in a squad. The `commandRejected` event
+   * names the command, which says which building.
    */
   | 'needsStructure'
   /** None of your traps has gone off, so there is nothing to re-arm. */
   | 'nothingToRearm'
   /** You carry as many Invocations as your Invocation Forge allows, counting those being prepared. */
   | 'invocationsFull'
+  /** The Garrison Hall has no room for that squad. */
+  | 'garrisonFull'
+  /** The Research Spire is busy: one thing is researched at a time. */
+  | 'alreadyResearching'
   /**
    * It cannot be done just now: a power or the skyship is recharging, or your
    * Paragon has fallen, is in the air, is stunned or is busy with another power.
@@ -374,6 +387,8 @@ export const REJECT_REASONS = [
   'needsStructure',
   'nothingToRearm',
   'invocationsFull',
+  'garrisonFull',
+  'alreadyResearching',
   'onCooldown',
   'limitReached',
   'locked',

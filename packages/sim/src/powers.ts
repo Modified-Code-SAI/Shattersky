@@ -29,6 +29,7 @@ import {
   inTheFight,
   newEntityId,
   raidOf,
+  researchLevel,
   seatDefends,
   touchRoutes,
   type Ctx,
@@ -38,6 +39,7 @@ import { distanceSqToCentre, footprintOf, rectCentre, rectOf } from './geometry.
 import { quarterOf } from './nav.ts';
 import { paragonUnit } from './paragons.ts';
 import { arcApex, flightTicksFor, launch } from './projectiles.ts';
+import { invocationAt } from './research.ts';
 import type { SimPlayer, SimUnit, SimZone } from './state.ts';
 
 /** The rules that are built, by the kind of power that may name them. */
@@ -247,10 +249,12 @@ export function checkInvocation(
 
 export function applyInvocation(ctx: Ctx, player: SimPlayer, command: CastInvocationCommand): void {
   const { state, index, events } = ctx;
-  const def = index.invocation(command.invocation);
+  const known = index.invocation(command.invocation);
   const raid = raidOf(state, player);
   const stock = player.invocations.find((entry) => entry.invocation === command.invocation);
-  if (def === undefined || raid === undefined || stock === undefined) return;
+  if (known === undefined || raid === undefined || stock === undefined) return;
+  // It is cast at the level its Warden has researched.
+  const def = invocationAt(known, researchLevel(player, known.id));
   stock.count -= 1;
   const at = { x: command.at.x, y: command.at.y };
   const radius = fixedFromMilli(def.radiusMilli ?? 0);

@@ -12,6 +12,7 @@ import { squadsComeHome } from './army.ts';
 import { activeRaidOn, defendsIsland, levelOf, seatDefends, type Ctx } from './context.ts';
 import { storageOf } from './create.ts';
 import { rebuildSoon, restoreAfterRaid, starfallTicks } from './economy.ts';
+import { garrisonGoesIn } from './garrison.ts';
 import { bringParagonHome, paragonLost, paragonUnit } from './paragons.ts';
 import type { SimPlayer, SimRaid, SimStructure, SimUnit } from './state.ts';
 
@@ -161,9 +162,19 @@ export function endRaid(ctx: Ctx, raid: SimRaid, reason: RaidEndReason): void {
   );
 
   const goingHome: SimUnit[] = [];
+  const goingIn: SimUnit[] = [];
   const staying: SimUnit[] = [];
   for (const unit of state.units) {
-    if (unit.island !== raid.island || defendsIsland(state, unit)) {
+    if (unit.island !== raid.island) {
+      staying.push(unit);
+      continue;
+    }
+    // The squads that came out of the Garrison Hall go back into it.
+    if (unit.kind === 'defender') {
+      if (unit.hp > 0) goingIn.push(unit);
+      continue;
+    }
+    if (defendsIsland(state, unit)) {
       staying.push(unit);
       continue;
     }
@@ -189,6 +200,7 @@ export function endRaid(ctx: Ctx, raid: SimRaid, reason: RaidEndReason): void {
   }
   state.units = staying;
   for (const unit of goingHome) bringParagonHome(state, index, unit);
+  garrisonGoesIn(ctx, raid.island, goingIn);
   for (const structure of state.structures) {
     if (structure.island !== raid.island) continue;
     structure.target = null;
