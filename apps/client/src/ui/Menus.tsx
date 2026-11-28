@@ -13,6 +13,7 @@ import type { UiActions } from './actions.ts';
 import { amount } from './format.ts';
 import { SeatEmblem } from './Icons.tsx';
 import type { AwardKind, MatchOverModel } from './match-over.ts';
+import { bestRaidInWords } from './replay.ts';
 
 /** A window that sits over the game and takes the keyboard. */
 export function Modal({
@@ -186,6 +187,11 @@ export function MatchOver({ model, actions }: { model: MatchOverModel; actions: 
           ))}
         </ul>
       )}
+      {model.bestRaid === null ? null : (
+        <p class="dim best" data-testid="best-raid">
+          The best raid: {bestRaidInWords(model.bestRaid)}
+        </p>
+      )}
       <div class="row">
         <button
           type="button"
@@ -195,6 +201,16 @@ export function MatchOver({ model, actions }: { model: MatchOverModel; actions: 
         >
           Play again
         </button>
+        {model.bestRaid === null ? null : (
+          <button
+            type="button"
+            onClick={() => actions.watchBestRaid()}
+            data-testid="watch-best"
+            title="Plays that raid again from its start. You move the camera."
+          >
+            Watch the best raid
+          </button>
+        )}
         <button type="button" onClick={() => actions.toMenu()} data-testid="match-menu">
           Main menu
         </button>
@@ -206,12 +222,15 @@ export function MatchOver({ model, actions }: { model: MatchOverModel; actions: 
 export function PauseMenu({
   building,
   match,
+  replay,
   actions,
 }: {
   /** True on the build screen. */
   building: boolean;
   /** True in a match, which is started again as a whole. */
   match: boolean;
+  /** True while the replay of a raid plays. */
+  replay: boolean;
   actions: UiActions;
 }) {
   return (
@@ -223,9 +242,13 @@ export function PauseMenu({
           onClick={() => actions.closePanel()}
           data-testid="resume"
         >
-          Back to the game
+          {replay ? 'Back to the replay' : 'Back to the game'}
         </button>
-        {match ? (
+        {replay ? (
+          <button type="button" onClick={() => actions.leaveReplay()} data-testid="pause-leave">
+            Back to the scoreboard
+          </button>
+        ) : match ? (
           <button type="button" onClick={() => actions.restart()} data-testid="pause-restart">
             Start the match again
           </button>
@@ -333,7 +356,8 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
           can land. A stronghold that has just been raided is behind its Aegis shield for a while.
           Every Sigil a raid earns is one Renown. Survivors fly home and are ready again after a
           rest. {keysText(bindings, 'swapView')} swaps between your stronghold and your raid.
-          Whoever holds the most Renown when the clock runs out wins.
+          Whoever holds the most Renown when the clock runs out wins. The scoreboard at the end
+          offers the best raid of the match to watch again.
         </p>
         <p>
           Traps stay hidden until a raider steps on them. One that has gone off waits for you to

@@ -62,11 +62,16 @@ import {
   type ServiceModels,
 } from './services.ts';
 import type { MatchOverModel } from './match-over.ts';
+import type { ReplayModel } from './replay.ts';
 import { skyChartOf, type SkyChartModel } from './sky-chart.ts';
 
 export { secondsUntil, type PriceModel };
 
-export type Screen = 'menu' | 'raid' | 'build';
+/**
+ * What the player is looking at: the main menu, a raid they fly, a stronghold
+ * they build on, or the replay of a raid after the match.
+ */
+export type Screen = 'menu' | 'raid' | 'build' | 'replay';
 export type Panel = 'settings' | 'help' | 'pause';
 
 /** The three marks a raid can earn, as the design names them. */
@@ -690,6 +695,8 @@ export interface UiModel {
   readonly topBar: TopBarModel | null;
   readonly raid: RaidModel | null;
   readonly build: BuildModel | null;
+  /** The replay of a raid, while one plays. */
+  readonly replay: ReplayModel | null;
   readonly log: readonly string[];
   readonly readout: ReadoutModel;
   readonly settings: SettingsModel;

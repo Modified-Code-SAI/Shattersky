@@ -22,6 +22,7 @@ import type { UiActions } from '../ui/actions.ts';
 import { homeCallOf } from '../ui/defense.ts';
 import { hasEconomy, resourcesInWords, worksOf } from '../ui/economy.ts';
 import { matchOverOf } from '../ui/match-over.ts';
+import { bestRaidOf, nextReplaySpeed, replayOf, type ReplaySpeed } from '../ui/replay.ts';
 import { isSprung } from '../ui/services.ts';
 import { roman } from '../ui/format.ts';
 import {
@@ -122,6 +123,27 @@ const ALERT_DISTANCE = 30;
 /** How far above a structure's roof its label floats, in tiles. */
 const LABEL_LIFT = 0.8;
 
+/** How much of the scout a replay shows before its assault begins: three seconds, in ticks. */
+const WATCH_LEAD_IN_TICKS = 3 * TICK_RATE;
+/** How long a replay runs on after its raid is over, so that what was falling lands. In ticks. */
+const WATCH_AFTERMATH_TICKS = 4 * TICK_RATE;
+/** The keys that still do something while a replay plays: they move the view or open the menu. */
+const WATCH_ACTIONS: readonly string[] = ['cancel', 'toggleReadout', 'resetCamera', 'jumpToAlert'];
+
+/** A replay that is playing, and the finished match it is a replay of. */
+interface Watching {
+  /** The match as it ended, set aside to come back to. */
+  readonly match: Session;
+  /** The raid being watched, by its id. */
+  readonly raid: number;
+  /** The watcher has stopped the replay. */
+  paused: boolean;
+  /** How many times faster than the match it plays. */
+  speed: ReplaySpeed;
+  /** The tick on which the raid was seen to be over. Null while it is fought. */
+  endedTick: number | null;
+}
+
 /**
  * What to do with a building that has a panel of its own, said when the first
  * one is built. A role with nothing to click has no line.
@@ -185,6 +207,10 @@ export class Game implements UiActions {
   #turnTo: { island: number; screen: Screen } | null = null;
   /** Where the camera was over each island of the match, to come back to. */
   #views = new Map<number, CameraView>();
+  /** The replay that is playing. Null the rest of the time. */
+  #watching: Watching | null = null;
+  /** True while a match is run forward unseen: nothing of it is drawn or said. */
+  #quiet = false;
 
   /** True once a test has asked for a clock that only it moves. See `TestHooks.holdClock`. */
   #clockHeld = false;
@@ -370,14 +396,20 @@ export class Game implements UiActions {
     const seconds = Math.min(MAX_FRAME_MS, passed) / 1000;
 
     // A solo match waits while a panel is open. The raid behind the menu plays on.
-    this.#session.paused = this.#panel !== null && this.#screen !== 'menu';
+    this.#session.paused =
+      (this.#panel !== null && this.#screen !== 'menu') || this.#watchStopped();
     const blend = this.#clockHeld
       ? this.#session.settle()
-      : this.#session.advance(Math.min(MAX_CATCH_UP_MS, passed));
+      : this.#session.advance(Math.min(MAX_CATCH_UP_MS, passed) * (this.#watching?.speed ?? 1));
     const world = this.#session.sim.world;
     if (world.tick !== this.#lastTick) {
       this.#lastTick = world.tick;
       this.#dirty = true;
+    }
+    const watching = this.#watching;
+    if (watching !== null && watching.endedTick === null) {
+      const watched = world.raids.find((entry) => entry.id === watching.raid);
+      if (watched?.phase === 'ended') watching.endedTick = world.tick;
     }
     // Something in those ticks asked for another island, such as a raid setting out.
     if (this.#turnTo !== null) {
@@ -572,8 +604,11 @@ export class Game implements UiActions {
         rivals: scenario.rivals,
       },
       {
-        beforeStep: (sim) => this.#stage.capture(sim.world),
+        beforeStep: (sim) => {
+          if (!this.#quiet) this.#stage.capture(sim.world);
+        },
         onEvent: (event) => {
+          if (this.#quiet) return;
           this.#stage.onEvent(event);
           this.#describe(event);
         },
@@ -600,6 +635,7 @@ export class Game implements UiActions {
 
   /** Starts a match and shows it. */
   #start(scenario: Scenario, screen: Screen, autoplay: boolean): void {
+    this.#watching = null;
     this.#scenario = scenario;
     this.#session = this.#createSession(scenario, autoplay);
     this.#island = this.#islandOf(scenario);
@@ -631,8 +667,13 @@ export class Game implements UiActions {
     );
     if (screen === 'menu' || !wasMenu) this.#rig.snap();
 
-    if (this.#scenario.kind === 'skirmish') {
-      this.#say('Founding is a truce. Build a Quarry and a War Hall, then train an army.');
+    if (this.#watching !== null) {
+      // A replay tells its own story as it plays.
+    } else if (this.#scenario.kind === 'skirmish') {
+      // Coming back from a replay to a match that is over, there is nothing to say.
+      if (this.#session.sim.world.match.phase === 'founding') {
+        this.#say('Founding is a truce. Build a Quarry and a War Hall, then train an army.');
+      }
     } else if (this.#scenario.kind !== 'builder') {
       this.#say('The assault begins.');
     }
@@ -647,7 +688,8 @@ export class Game implements UiActions {
     this.#raidTool = null;
     this.#buildTool = null;
     if (screen === 'build') this.#buildTool = new BuildTool(this.#host, this.#drawerTab);
-    else this.#raidTool = new RaidTool(this.#host);
+    // A replay is only watched: there is nothing to hold.
+    else if (screen !== 'replay') this.#raidTool = new RaidTool(this.#host);
   }
 
   /**
@@ -710,6 +752,7 @@ export class Game implements UiActions {
   /** True in a match while the player's own stronghold is scouted or under assault. */
   #homeRaided(): boolean {
     return (
+      this.#watching === null &&
       this.#scenario.kind === 'skirmish' &&
       raidOn(this.#session.sim.world, this.#session.localPlayer) !== undefined
     );
@@ -738,6 +781,9 @@ export class Game implements UiActions {
       if (onView) this.#alert = { x, z };
       else if (atHome) this.#homeAlert = { x, z };
     };
+    const watching = this.#watching !== null;
+    // A replay tells what happens on the island it shows, and nothing else of the match.
+    if (watching && !onView) return;
     switch (event.type) {
       case 'squadLanded': {
         // A Paragon comes down as a comet of its own, under its own name.
@@ -804,7 +850,7 @@ export class Game implements UiActions {
         );
         break;
       case 'raidStarted':
-        if (this.#scenario.kind !== 'skirmish') break;
+        if (this.#scenario.kind !== 'skirmish' || watching) break;
         if (event.attackers.includes(local)) {
           this.#say('Your skyship is over the rival. Scouting before the assault.');
           this.#turnTo = { island: event.island, screen: 'raid' };
@@ -816,7 +862,9 @@ export class Game implements UiActions {
         break;
       case 'raidAssaultStarted':
         if (this.#scenario.kind !== 'skirmish') break;
-        if (atHome) {
+        if (watching) {
+          this.#say('The assault begins.');
+        } else if (atHome) {
           this.#say('Your stronghold is under raid. Defend it with your Warden powers.');
         } else if (this.#player()?.raid === event.raid) this.#say('The assault begins.');
         break;
@@ -926,6 +974,8 @@ export class Game implements UiActions {
 
   /** Sends a command if the simulation would take it. Says why when it would not. */
   #send(command: Command): boolean {
+    // A replay takes no new command: it would no longer be the match that was played.
+    if (this.#watching !== null) return false;
     const reason = this.#session.check(command);
     if (reason !== null) {
       this.#say(rejectionText(reason));
@@ -943,6 +993,7 @@ export class Game implements UiActions {
     // First whatever the held keys asked for before this press. Without this
     // a pan let go just before Home would be added on after it.
     this.#steer(at);
+    if (this.#watching !== null && !WATCH_ACTIONS.includes(action)) return;
     switch (action) {
       case 'cancel':
         if (this.#tool?.cancel() !== true) this.openPanel('pause');
@@ -1017,11 +1068,13 @@ export class Game implements UiActions {
     }
 
     const buildTool = this.#buildTool;
+    const watching = this.#watching;
 
     return {
       screen: this.#screen,
       panel: this.#panel,
-      topBar: inMatch ? buildTopBar(world, player, this.#scenario.kind) : null,
+      // A replay shows a raid, not the watcher's own stores and clock at the time.
+      topBar: inMatch && watching === null ? buildTopBar(world, player, this.#scenario.kind) : null,
       raid:
         this.#screen === 'raid' && player !== undefined && raid !== null
           ? buildRaidModel(world, this.#data, player, raid, {
@@ -1046,6 +1099,10 @@ export class Game implements UiActions {
               check: (command) => this.#session.check(command),
             })
           : null,
+      replay:
+        watching === null
+          ? null
+          : replayOf(world, watching.raid, this.#session.localPlayer, watching),
       log: this.#log,
       readout: {
         visible: this.#settings.showReadout,
@@ -1059,7 +1116,10 @@ export class Game implements UiActions {
       settings: { values: this.#settings, capture: this.#capture, notice: this.#notice },
       hasBlueprint: this.#blueprint !== null,
       match: this.#scenario.kind === 'skirmish' && inMatch,
-      matchOver: this.#scenario.kind === 'skirmish' && inMatch ? matchOverOf(world, player) : null,
+      matchOver:
+        this.#scenario.kind === 'skirmish' && inMatch && watching === null
+          ? matchOverOf(world, player)
+          : null,
       homeCall:
         inMatch && this.#calledHome() ? homeCallOf(world, player, this.#settings.bindings) : null,
     };
@@ -1173,7 +1233,7 @@ export class Game implements UiActions {
   }
 
   goHome(): void {
-    if (this.#scenario.kind !== 'skirmish') return;
+    if (this.#scenario.kind !== 'skirmish' || this.#watching !== null) return;
     const spot = this.#homeAlert;
     this.#homeAlert = null;
     this.#goTo(this.#session.localPlayer, 'build');
@@ -1186,6 +1246,85 @@ export class Game implements UiActions {
         distance: Math.min(this.#rig.goal.distance, ALERT_DISTANCE),
       });
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // The replay of a raid, after the match
+  // -------------------------------------------------------------------------
+
+  /** True while a replay stands still: stopped by the watcher, or played to its end. */
+  #watchStopped(): boolean {
+    const watching = this.#watching;
+    if (watching === null) return false;
+    if (watching.paused) return true;
+    return (
+      watching.endedTick !== null &&
+      this.#session.sim.world.tick - watching.endedTick >= WATCH_AFTERMATH_TICKS
+    );
+  }
+
+  /**
+   * Plays the best raid of the finished match again. The match is run from
+   * its start with every command it was given, unseen, up to a few seconds
+   * before the assault, and shown from there on the island that was raided.
+   */
+  watchBestRaid(): void {
+    const match = this.#watching?.match ?? this.#session;
+    const ended = match.sim.world;
+    if (ended.match.phase !== 'ended') return;
+    const best = bestRaidOf(ended);
+    if (best === null) return;
+
+    this.#quiet = true;
+    const replay = this.#createSession(
+      { ...this.#scenario, script: [], rivals: match.record },
+      false,
+    );
+    for (;;) {
+      const world = replay.sim.world;
+      const raid = world.raids.find((entry) => entry.id === best.id);
+      const early =
+        raid === undefined ||
+        (raid.phase === 'scout' && (raid.phaseEndsTick ?? 0) - world.tick > WATCH_LEAD_IN_TICKS);
+      if (!early || world.tick >= ended.tick) break;
+      replay.skip(1);
+    }
+    this.#quiet = false;
+
+    const island = replay.sim.world.islands[best.island];
+    if (island === undefined) return;
+    // Watched again, it plays at the speed it was last given.
+    const speed = this.#watching?.speed ?? 1;
+    this.#watching = { match, raid: best.id, paused: false, speed, endedTick: null };
+    this.#session = replay;
+    this.#island = island;
+    this.#rig.setLimits(this.#limitsOf(island));
+    this.#enter('replay');
+  }
+
+  toggleReplay(): void {
+    const watching = this.#watching;
+    if (watching === null) return;
+    watching.paused = !watching.paused;
+    this.#dirty = true;
+  }
+
+  speedUpReplay(): void {
+    const watching = this.#watching;
+    if (watching === null) return;
+    watching.speed = nextReplaySpeed(watching.speed);
+    this.#dirty = true;
+  }
+
+  /** Back to the match as it ended, and so to its scoreboard. */
+  leaveReplay(): void {
+    const watching = this.#watching;
+    if (watching === null) return;
+    this.#watching = null;
+    this.#session = watching.match;
+    this.#island = this.#islandOf(this.#scenario);
+    this.#rig.setLimits(this.#limitsOf(this.#island));
+    this.#enter('build');
   }
 
   pickPiece(type: string): void {

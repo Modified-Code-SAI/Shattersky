@@ -11,6 +11,7 @@ import { HomeCall } from './HomeCall.tsx';
 import { HelpPanel, MainMenu, MatchOver, PauseMenu } from './Menus.tsx';
 import type { ReadoutModel, UiModel } from './model.ts';
 import { RaidHud } from './RaidHud.tsx';
+import { ReplayHud } from './ReplayHud.tsx';
 import { SettingsPanel } from './Settings.tsx';
 import { TopBar } from './TopBar.tsx';
 
@@ -69,6 +70,7 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
       {model.topBar === null ? null : <TopBar model={model.topBar} actions={actions} />}
       {model.raid === null ? null : <RaidHud model={model.raid} actions={actions} />}
       {model.build === null ? null : <BuildHud model={model.build} actions={actions} />}
+      {model.replay === null ? null : <ReplayHud model={model.replay} actions={actions} />}
       {model.homeCall === null ? null : <HomeCall call={model.homeCall} actions={actions} />}
       <div class="corner">
         {inMatch ? <Log lines={model.log} /> : null}
@@ -82,7 +84,12 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
         <MatchOver model={model.matchOver} actions={actions} />
       ) : null}
       {model.panel === 'pause' ? (
-        <PauseMenu building={model.screen === 'build'} match={model.match} actions={actions} />
+        <PauseMenu
+          building={model.screen === 'build'}
+          match={model.match}
+          replay={model.screen === 'replay'}
+          actions={actions}
+        />
       ) : null}
       {model.panel === 'settings' ? (
         <SettingsPanel model={model.settings} actions={actions} />

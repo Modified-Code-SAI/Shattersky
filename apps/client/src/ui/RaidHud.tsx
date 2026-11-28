@@ -20,14 +20,16 @@ const SIGIL_MEANINGS: Record<Sigil, string> = {
   ruin: 'Ruin: everything destroyed',
 };
 
-const END_TITLES: Record<RaidEndReason, string> = {
+/** How a raid ended, as the title of its result. */
+export const END_TITLES: Record<RaidEndReason, string> = {
   ruin: 'Ruin!',
   timeUp: 'Time is up',
   noRaiders: 'The raid is spent',
   retreat: 'Retreat',
 };
 
-function Sigils({ earned }: { earned: readonly Sigil[] }) {
+/** The three Sigils of a raid, each lit once it is earned. */
+export function Sigils({ earned }: { earned: readonly Sigil[] }) {
   return (
     <span class="sigils" aria-label={`Sigils earned: ${earned.length} of 3`}>
       {SIGILS.map((sigil) => (
@@ -39,7 +41,8 @@ function Sigils({ earned }: { earned: readonly Sigil[] }) {
   );
 }
 
-function Loot({ loot }: { loot: RaidModel['loot'] }) {
+/** What a raid has taken so far. Nothing is drawn while that is nothing. */
+export function Loot({ loot }: { loot: RaidModel['loot'] }) {
   if (loot.skystone + loot.aether + loot.starshards === 0) return null;
   return (
     <span class="loot" aria-label="Loot taken" data-testid="loot">

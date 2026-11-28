@@ -34,6 +34,16 @@ export interface UiActions {
   /** In a match: turns the view back to the player's own stronghold. */
   goHome(): void;
 
+  // After the match
+  /** Plays the best raid of the finished match again, from its start. */
+  watchBestRaid(): void;
+  /** Stops the replay, or lets it run on. */
+  toggleReplay(): void;
+  /** Plays the replay faster, and after the fastest at the match's own speed again. */
+  speedUpReplay(): void;
+  /** Leaves the replay for the scoreboard it was started from. */
+  leaveReplay(): void;
+
   // Building
   pickPiece(type: string): void;
   /** Opens a tab of the build drawer. */

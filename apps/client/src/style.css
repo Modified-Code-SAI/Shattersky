@@ -606,6 +606,41 @@ button.quiet:hover:not(:disabled) {
   color: #f1b9b4;
 }
 
+/* A replay has no top bar over it, and says first whose raid it is. */
+.raid.replay {
+  top: var(--gap);
+}
+
+.replay .what {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: center;
+  align-items: center;
+  margin: 0 0 0.1rem;
+  color: var(--ink-dim);
+}
+
+.replay .tag {
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--edge-strong);
+  border-radius: 0.3rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.replay .row {
+  justify-content: center;
+  margin-top: 0.45rem;
+}
+
+.replay .row button {
+  padding: 0.15rem 0.9rem;
+  font-size: 0.85rem;
+}
+
 .result {
   left: 50%;
   top: 50%;
@@ -1490,6 +1525,12 @@ button.quiet:hover:not(:disabled) {
 }
 
 /* Under it, who did the most of each thing. */
+/* The line that says which raid the replay button plays. */
+.modal .best {
+  margin: 0.8rem 0 0;
+  font-size: 0.9rem;
+}
+
 .awards {
   margin: 0.8rem 0 0;
   padding: 0;

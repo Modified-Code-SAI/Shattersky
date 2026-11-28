@@ -56,6 +56,7 @@ export class Session {
   readonly #script: readonly TimedCommand[];
   readonly #rivals: readonly TimedCommand[];
   readonly #listener: SessionListener;
+  readonly #record: TimedCommand[] = [];
   #queue: PlayerCommand[] = [];
   // The player's own commands count from here, clear of any script's numbers.
   #seq = 1000;
@@ -68,6 +69,15 @@ export class Session {
     this.#script = options.script;
     this.#rivals = options.rivals ?? [];
     this.#listener = listener;
+  }
+
+  /**
+   * Every command the simulation has been given, from every seat, with the
+   * tick it went in on. With the setup that is the whole match: played again
+   * from the start as `rivals`, it comes out the same. That is what a replay is.
+   */
+  get record(): readonly TimedCommand[] {
+    return this.#record;
   }
 
   /** Queues a command from the local player for the next tick. Returns its number. */
@@ -126,6 +136,7 @@ export class Session {
     const tick = this.sim.world.tick + 1;
     if (this.autoplay) commands.push(...commandsForTick(this.#script, tick));
     if (this.#rivals.length > 0) commands.push(...commandsForTick(this.#rivals, tick));
+    for (const command of commands) this.#record.push({ tick, command });
     this.#listener.beforeStep(this.sim);
     for (const event of this.sim.step(commands)) this.#listener.onEvent(event);
   }
