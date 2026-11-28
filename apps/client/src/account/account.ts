@@ -33,6 +33,7 @@ import {
   SAVE_VERSION,
   versionOf,
   type WardenSave,
+  DEFAULT_NAME,
 } from './save.ts';
 
 const STORAGE_KEY = 'shattersky.account.v1';
@@ -165,6 +166,12 @@ export class Account {
 
   get name(): string {
     return this.#save.name;
+  }
+
+  /** The name the Warden chose, or null while they still go by the one everybody starts with. */
+  get chosenName(): string | null {
+    const save = this.#save;
+    return save.nameAt > 0 || save.name !== DEFAULT_NAME ? save.name : null;
   }
 
   model(): AccountModel {
