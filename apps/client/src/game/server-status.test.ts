@@ -30,6 +30,15 @@ describe('the answer of a match server', () => {
     });
   });
 
+  it('plays a page a few versions behind, when the server says it also plays that one', () => {
+    const behind = { ...VERSIONS, contentVersion: 19 };
+    const body = { ...VERSIONS, contentVersion: 21, alsoPlays: [20, 19], matches: 1, players: 2 };
+    expect(readStatus(body, behind)).toEqual({ state: 'up', matches: 1, players: 2 });
+    expect(readStatus(body, { ...VERSIONS, contentVersion: 18 })).toEqual({ state: 'updating' });
+    // A list that is not a list is no list.
+    expect(readStatus({ ...body, alsoPlays: '19' }, behind)).toEqual({ state: 'updating' });
+  });
+
   it('counts anything else as silence, and a bad count as none', () => {
     expect(readStatus('<html>', VERSIONS)).toEqual({ state: 'silent' });
     expect(readStatus({ matches: 1 }, VERSIONS)).toEqual({ state: 'silent' });

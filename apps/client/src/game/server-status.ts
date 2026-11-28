@@ -15,7 +15,7 @@ export type ServerStatus =
   | { readonly state: 'asking' }
   /** It answered, with the same game as this page has. */
   | { readonly state: 'up'; readonly matches: number; readonly players: number }
-  /** It answered with another version of the game: one of the two is being updated. */
+  /** It answered, and plays no version of the game this page has: one of the two is being updated. */
   | { readonly state: 'updating' }
   /** It did not answer. */
   | { readonly state: 'silent' };
@@ -42,17 +42,21 @@ function count(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
 }
 
-/** Reads the server's answer. Anything that is not its answer counts as silence. */
+/**
+ * Reads the server's answer. Anything that is not its answer counts as silence.
+ * The server also plays a few older versions of the game (`alsoPlays`), so a
+ * page a build behind it still plays.
+ */
 export function readStatus(body: unknown, versions: Versions): ServerStatus {
   if (typeof body !== 'object' || body === null) return { state: 'silent' };
   const answer = body as Record<string, unknown>;
   if (typeof answer.protocolVersion !== 'number' || typeof answer.contentVersion !== 'number') {
     return { state: 'silent' };
   }
-  if (
-    answer.protocolVersion !== versions.protocolVersion ||
-    answer.contentVersion !== versions.contentVersion
-  ) {
+  const older = Array.isArray(answer.alsoPlays) ? (answer.alsoPlays as unknown[]) : [];
+  const plays =
+    answer.contentVersion === versions.contentVersion || older.includes(versions.contentVersion);
+  if (answer.protocolVersion !== versions.protocolVersion || !plays) {
     return { state: 'updating' };
   }
   return { state: 'up', matches: count(answer.matches), players: count(answer.players) };
