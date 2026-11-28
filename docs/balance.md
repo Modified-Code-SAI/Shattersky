@@ -205,20 +205,22 @@ and 500 (Shard Reliquary).
 A run on these numbers (`pnpm balance --seeds 12`: 1,944 raids, veteran bot, tiers
 I and II) says:
 
-- **An equal raid is a fair fight.** The veteran bot averages 1.44 Sigils at tier
-  I and 1.23 at tier II, and takes all three in about one raid in forty. Raids
+- **An equal raid is a fair fight.** The veteran bot averages 1.47 Sigils at tier
+  I and 1.27 at tier II, and takes all three in about one raid in forty. Raids
   last about 80 seconds of the 120. That is a little under the target of 1.5 on
   purpose: the bots do not use a Paragon or Invocations yet, and those will add
   to every attack.
-- **The units are even.** Cragback 48%, Glintshot 52%, Kindling 49%, each within
+- **The units are even.** Cragback 48%, Glintshot 50%, Kindling 51%, each within
   its margin of 50%. Their best armies are mixed ones: five squads of Glintshots
   behind three Cragbacks does best at tier II, and seven Cragbacks alone does
   worst.
-- **At tier I alone the Glintshot leads the Kindling**, 58% to 42%, give or take 8. There is no tank at tier I, so Kindlings have nobody to walk behind. A
-  Paragon is that tank, so this is measured again when the bots land one.
-- **The defenses are even.** Bolt Turret 48%, Watchspire 52% for their Skystone.
-- **Packed strongholds still hold far too well.** `corner` wins 88% of its
-  comparisons and `keep` 79%, against 10% for `outposts`. A veteran earns half a
+- **At tier I alone the Glintshot leads the Kindling**, 58% to 42% with a margin
+  of 8 either way. There is no tank at tier I, so Kindlings have nobody to walk
+  behind. A Paragon is that tank, so this is measured again when the bots land
+  one.
+- **The defenses are even.** Bolt Turret 49%, Watchspire 51% for their Skystone.
+- **Packed strongholds still hold far too well.** `corner` wins 87% of its
+  comparisons and `keep` 80%, against 10% for `outposts`. A veteran earns half a
   Sigil from a `keep` and two from `outposts`. No change to these numbers mends
   that. Packing is meant to be punished by blasts (Starstrike, Boulder Hurl, the
   Cometcaster), and no bot throws one yet. So `pnpm balance --gate` fails today,
