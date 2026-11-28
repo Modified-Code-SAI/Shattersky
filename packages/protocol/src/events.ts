@@ -386,7 +386,10 @@ export interface SquadReleasedEvent extends EventBase {
   readonly units: readonly EntityId[];
 }
 
-/** A unit began an attack: the start of its swing or shot. */
+/**
+ * A unit began an attack: the start of its swing or shot. A unit that heals
+ * gives it too when it starts to mend, and then `target` is the ally it tends.
+ */
 export interface UnitAttackedEvent extends EventBase {
   readonly type: 'unitAttacked';
   readonly unit: EntityId;
@@ -394,6 +397,24 @@ export interface UnitAttackedEvent extends EventBase {
   readonly island: IslandId;
   readonly at: Vec2;
   readonly target: EntityId;
+}
+
+/**
+ * A unit that heals gave hit points back to its allies: the moment its mend
+ * takes effect, a wind-up after its `unitAttacked`. There is none when nobody
+ * near was wounded any more.
+ */
+export interface UnitMendedEvent extends EventBase {
+  readonly type: 'unitMended';
+  /** The unit that heals. */
+  readonly unit: EntityId;
+  readonly unitType: UnitTypeId;
+  readonly island: IslandId;
+  /** The ally it tends, and where that ally is: the middle of the mend. */
+  readonly target: EntityId;
+  readonly at: Vec2;
+  /** Every unit that got hit points back, in rising id order. */
+  readonly units: readonly EntityId[];
 }
 
 /** A unit took damage: the hit. `hp` is what it has left. */
@@ -571,6 +592,7 @@ export type SimEvent =
   | UnitDamagedEvent
   | UnitKnockedBackEvent
   | UnitCrossedWallEvent
+  | UnitMendedEvent
   | UnitDiedEvent
   | ProjectileFiredEvent
   | ProjectileLandedEvent
@@ -618,6 +640,7 @@ export const EVENT_TYPES = [
   'garrisonSallied',
   'squadReleased',
   'unitAttacked',
+  'unitMended',
   'unitDamaged',
   'unitKnockedBack',
   'unitCrossedWall',

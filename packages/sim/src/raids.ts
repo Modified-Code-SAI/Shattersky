@@ -9,6 +9,7 @@ import {
   type Sigil,
 } from '@shattersky/protocol';
 import { squadsComeHome } from './army.ts';
+import { bodyOf, canFight } from './bodies.ts';
 import {
   activeRaidOn,
   defendsIsland,
@@ -300,13 +301,17 @@ export function settleRaids(ctx: Ctx): void {
 }
 
 /**
- * True while the attackers have anything on the island, on its way, or ready
- * to land. A Paragon that is alive at home counts as ready to land.
+ * True while the attackers have anything that can fight on the island, or
+ * anything on its way, or a squad that can fight ready to land. A Paragon that
+ * is alive at home counts as ready to land. A unit that only heals keeps no
+ * raid going: when the last one that fights is gone, there is nobody left for
+ * it to tend.
  */
 function hasRaiders(ctx: Ctx, raid: SimRaid): boolean {
-  const { state } = ctx;
+  const { state, index } = ctx;
   for (const unit of state.units) {
-    if (unit.island === raid.island && unit.hp > 0 && !defendsIsland(state, unit)) return true;
+    if (unit.island !== raid.island || unit.hp <= 0 || defendsIsland(state, unit)) continue;
+    if (canFight(bodyOf(ctx, unit))) return true;
   }
   for (const landing of state.landings) {
     if (landing.island === raid.island) return true;
@@ -314,7 +319,9 @@ function hasRaiders(ctx: Ctx, raid: SimRaid): boolean {
   for (const seat of raid.attackers) {
     const player = state.players[seat];
     if (player === undefined) continue;
-    if (player.squads.some((stock) => stock.count > 0)) return true;
+    if (player.squads.some((stock) => stock.count > 0 && canFight(index.unit(stock.unitType)))) {
+      return true;
+    }
     // A Paragon standing at home can still be sent.
     if (paragonUnit(state, player)?.island === seat) return true;
   }

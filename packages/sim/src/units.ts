@@ -23,6 +23,8 @@ import {
   bodyOf,
   chargeOf,
   crushesWalls,
+  healOf,
+  mendingOf,
   moverOf,
   newUnit,
   radiusOf,
@@ -31,6 +33,7 @@ import {
   stepOf,
   wallCrossingOf,
   type Body,
+  type Mending,
   type WallCrossing,
 } from './bodies.ts';
 import { damageStructure, standing, strikeArea, strikeStructure, strikeUnit } from './combat.ts';
@@ -282,6 +285,11 @@ function strike(ctx: Ctx, unit: SimUnit, body: Body): void {
   const id = unit.strikeTarget;
   unit.strikeTick = null;
   unit.strikeTarget = null;
+  const mending = mendingOf(body);
+  if (mending !== undefined) {
+    if (id !== null) mendAround(ctx, unit, body, mending, id);
+    return;
+  }
   if (weapon === undefined || id === null) return;
   const foe = findById(state.units, id);
   if (foe !== undefined) {
@@ -680,6 +688,133 @@ function guardTurn(ctx: Ctx, turn: Turn): void {
   fight(ctx, turn, foe);
 }
 
+// ---------------------------------------------------------------------------
+// Mending
+// ---------------------------------------------------------------------------
+
+/**
+ * The nearest unit of a healer's own side that stands on the ground, wounded
+ * or whole as asked. Equal distances go to the lower id.
+ */
+function nearestAlly(ctx: Ctx, unit: SimUnit, wounded: boolean): SimUnit | undefined {
+  const { state } = ctx;
+  const side = defendsIsland(state, unit);
+  let best: SimUnit | undefined;
+  let bestDistance = 0;
+  for (const other of ctx.unitsOn[unit.island] ?? []) {
+    if (other === unit || !inTheFight(other) || defendsIsland(state, other) !== side) continue;
+    if (wounded !== other.hp < other.maxHp) continue;
+    if (bodyOf(ctx, other)?.layer !== 'ground') continue;
+    const distance = distanceSq(unit, other);
+    if (best !== undefined && distance >= bestDistance) continue;
+    best = other;
+    bestDistance = distance;
+  }
+  return best;
+}
+
+/**
+ * The turn of a unit that heals, on whichever side it is. It keeps by the
+ * nearest wounded ally on the ground and mends it whenever it can. While
+ * nobody is wounded it keeps by the nearest ally on the ground, to be there
+ * when somebody is. It attacks nothing, so the only order it takes is to go
+ * to a spot.
+ */
+function mendTurn(ctx: Ctx, turn: Turn, mending: Mending): void {
+  const { state, events } = ctx;
+  const { unit, body, grid, mover } = turn;
+  if (headForSpot(ctx, turn)) return;
+  unit.order = null;
+  unit.goal = null;
+  unit.foe = null;
+  const ally = nearestAlly(ctx, unit, true) ?? nearestAlly(ctx, unit, false);
+  const allyBody = ally === undefined ? undefined : bodyOf(ctx, ally);
+  if (ally === undefined || allyBody === undefined) {
+    standDown(unit);
+    return;
+  }
+  const reach = radiusOf(body) + mending.range + radiusOf(allyBody) + NEAR;
+  if (distanceSq(unit, ally) > reach * reach) {
+    unit.target = ally.id;
+    const goal: Goal = {
+      kind: 'spot',
+      key: `p${tileAt(grid, ally.pos.x, ally.pos.y)}`,
+      x: ally.pos.x,
+      y: ally.pos.y,
+    };
+    advance(ctx, unit, body, grid, mover, goal, ally.pos);
+    return;
+  }
+  if (ally.hp >= ally.maxHp) {
+    // Beside one that needs nothing: it waits.
+    unit.state = 'idle';
+    unit.target = null;
+    return;
+  }
+
+  // Like an attack: it starts now, and takes effect after the wind-up.
+  unit.target = ally.id;
+  unit.state = 'attacking';
+  if (state.tick < unit.attackReadyTick) return;
+  const dx = fx.sub(ally.pos.x, unit.pos.x);
+  const dy = fx.sub(ally.pos.y, unit.pos.y);
+  if (dx !== 0 || dy !== 0) unit.facing = fx.atan2(dy, dx);
+  unit.attackReadyTick = state.tick + mending.cooldownTicks;
+  unit.strikeTarget = ally.id;
+  events.push({
+    tick: state.tick,
+    type: 'unitAttacked',
+    unit: unit.id,
+    unitType: unit.type,
+    island: unit.island,
+    at: { x: unit.pos.x, y: unit.pos.y },
+    target: ally.id,
+  });
+  if (mending.windupTicks === 0) strike(ctx, unit, body);
+  else unit.strikeTick = state.tick + mending.windupTicks;
+}
+
+/**
+ * The moment a mend takes effect: every wounded ally on the ground near the
+ * one the healer tends gets hit points back, up to full strength. Nothing
+ * happens if that ally is gone, or got clear of the healer during the wind-up.
+ */
+function mendAround(ctx: Ctx, unit: SimUnit, body: Body, mending: Mending, id: number): void {
+  const { state, events } = ctx;
+  const tended = findById(state.units, id);
+  if (tended === undefined || !inTheFight(tended) || tended.island !== unit.island) return;
+  const tendedBody = bodyOf(ctx, tended);
+  if (tendedBody === undefined) return;
+  const reach = radiusOf(body) + mending.range + radiusOf(tendedBody) + BLOW_SLACK;
+  if (distanceSq(unit, tended) > reach * reach) return;
+  const amount = healOf(body, unit.level);
+  if (amount <= 0) return;
+
+  const side = defendsIsland(state, unit);
+  const healed: number[] = [];
+  for (const ally of ctx.unitsOn[unit.island] ?? []) {
+    if (!inTheFight(ally) || ally.hp >= ally.maxHp) continue;
+    if (defendsIsland(state, ally) !== side) continue;
+    const allyBody = bodyOf(ctx, ally);
+    if (allyBody?.layer !== 'ground') continue;
+    const within = mending.radius + radiusOf(allyBody);
+    if (distanceSq(tended, ally) > within * within) continue;
+    ally.hp = Math.min(ally.maxHp, ally.hp + amount);
+    healed.push(ally.id);
+  }
+  if (healed.length === 0) return;
+  events.push({
+    tick: state.tick,
+    type: 'unitMended',
+    unit: unit.id,
+    unitType: unit.type,
+    island: unit.island,
+    target: tended.id,
+    at: { x: tended.pos.x, y: tended.pos.y },
+    units: healed,
+  });
+}
+
 /** Every wall that a unit which walks through walls has walked into comes down. */
 function crushWalls(ctx: Ctx, unit: SimUnit, body: Body): void {
   const { state, index } = ctx;
@@ -736,7 +871,9 @@ function updateUnit(ctx: Ctx, unit: SimUnit): void {
   const turn: Turn = { unit, body, grid, mover: moverOf(ctx, unit, body) };
   const fromX = unit.pos.x;
   const fromY = unit.pos.y;
-  if (defending) guardTurn(ctx, turn);
+  const mending = mendingOf(body);
+  if (mending !== undefined) mendTurn(ctx, turn, mending);
+  else if (defending) guardTurn(ctx, turn);
   else raiderTurn(ctx, turn);
 
   // A unit whose blows grow with its charge counts the ground it covered.

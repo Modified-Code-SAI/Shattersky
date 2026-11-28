@@ -7,6 +7,7 @@ import {
   ANGLE_TURN,
   TICK_RATE,
   fixedFromMilli,
+  ticksFromMs,
   type Angle,
   type EntityId,
   type Fixed,
@@ -72,6 +73,43 @@ export function damageOf(body: Body, level: number): number {
 
 export function radiusOf(body: Body): Fixed {
   return fixedFromMilli(body.radiusMilli);
+}
+
+/** How a unit heals its allies, for a unit that does. */
+export interface Mending {
+  /** How near it has to be to the ally it tends, edge to edge. */
+  readonly range: Fixed;
+  /** How far from that ally the others it heals may stand. */
+  readonly radius: Fixed;
+  readonly cooldownTicks: number;
+  readonly windupTicks: number;
+}
+
+export function mendingOf(body: Body): Mending | undefined {
+  for (const trait of body.traits) {
+    if (trait.kind !== 'mendsAllies') continue;
+    return {
+      range: fixedFromMilli(trait.rangeMilli),
+      radius: fixedFromMilli(trait.radiusMilli),
+      cooldownTicks: ticksFromMs(trait.cooldownMs),
+      windupTicks: ticksFromMs(trait.windupMs),
+    };
+  }
+  return undefined;
+}
+
+/** The hit points a unit that mends gives each ally it reaches, at its level. */
+export function healOf(body: Body, level: number): number {
+  const numbers = body.levels[level - 1];
+  return numbers !== undefined && 'heal' in numbers ? (numbers.heal ?? 0) : 0;
+}
+
+/**
+ * True for a unit that can harm the other side. One that cannot, such as a
+ * healer, does not keep a raid going on its own.
+ */
+export function canFight(body: Body | undefined): boolean {
+  return body?.attack !== undefined;
 }
 
 /**

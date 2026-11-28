@@ -515,6 +515,143 @@ describe('units that fly', () => {
   });
 });
 
+describe('units that mend', () => {
+  const paths = (data: GameData): string[] => validateGameData(data).map((issue) => issue.path);
+  const mends = (change: object = {}): UnitTrait => ({
+    kind: 'mendsAllies',
+    rangeMilli: 3000,
+    radiusMilli: 1500,
+    cooldownMs: 1500,
+    windupMs: 600,
+    ...change,
+  });
+  /** A copy of the real data in which the first unit is a healer, with one thing changed. */
+  const healer = (change: (unit: UnitDef) => UnitDef = (unit) => unit): GameData =>
+    withUnit((unit) => {
+      const { attack: _attack, ...rest } = unit;
+      return change({
+        ...rest,
+        seeks: 'woundedAllies',
+        traits: [mends()],
+        levels: unit.levels.map((level) => ({ ...level, damage: 0, heal: 30 })),
+      });
+    });
+
+  it('ships the Mendwing as the design has it', () => {
+    const mendwing = indexGameData(GAME_DATA).unit('mendwing');
+    expect(mendwing).toMatchObject({
+      unlockTier: 4,
+      squadSize: 1,
+      capacity: 10,
+      slot: 'army',
+      layer: 'air',
+      seeks: 'woundedAllies',
+    });
+    // It heals and cannot fight.
+    expect(mendwing?.attack).toBeUndefined();
+    expect(mendwing?.traits.map((trait) => trait.kind)).toEqual(['mendsAllies']);
+    for (const level of mendwing!.levels) {
+      expect(level.heal).toBeGreaterThan(0);
+      expect(level.damage).toBe(0);
+    }
+    // It flies over every wall piece, and under the Thunder Manta.
+    for (const structure of GAME_DATA.structures) {
+      if (structure.category !== 'wall') continue;
+      expect(mendwing!.flyHeightMilli, structure.id).toBeGreaterThan(structure.heightMilli);
+    }
+    const manta = indexGameData(GAME_DATA).unit('thunderManta');
+    expect(mendwing!.flyHeightMilli).toBeLessThan(manta!.flyHeightMilli!);
+  });
+
+  it('is the only unit that looks for the wounded, or heals', () => {
+    for (const unit of GAME_DATA.units) {
+      const mender = unit.traits.some((trait) => trait.kind === 'mendsAllies');
+      expect(unit.seeks === 'woundedAllies', unit.id).toBe(mender);
+      expect(unit.attack === undefined, unit.id).toBe(mender);
+      for (const level of unit.levels) expect(level.heal !== undefined, unit.id).toBe(mender);
+    }
+  });
+
+  it('takes a unit with no weapon that looks for the wounded and heals at every level', () => {
+    expect(validateGameData(healer())).toEqual([]);
+  });
+
+  it('refuses a weapon on a unit that mends', () => {
+    const [first] = GAME_DATA.units;
+    const armed = healer((unit) => ({ ...unit, attack: first!.attack! }));
+    expect(validateGameData(armed)).toEqual([
+      { path: 'units[0].attack', message: 'must be absent for a unit that mends its allies' },
+    ]);
+  });
+
+  it('wants a healer to look for the wounded, and nobody else to', () => {
+    const message = 'must be woundedAllies for a unit that mends, and for no other';
+    expect(validateGameData(healer((unit) => ({ ...unit, seeks: 'nearest' })))).toEqual([
+      { path: 'units[0].seeks', message },
+    ]);
+    expect(validateGameData(withUnit((unit) => ({ ...unit, seeks: 'woundedAllies' })))).toEqual([
+      { path: 'units[0].seeks', message },
+    ]);
+  });
+
+  it('wants a heal on every level of a healer', () => {
+    const heals = (heal: number | undefined): GameData =>
+      healer((unit) => ({
+        ...unit,
+        levels: unit.levels.map((level, l) => {
+          const { heal: _heal, ...rest } = level;
+          return l === 0 && heal !== undefined ? { ...rest, heal } : l === 0 ? rest : level;
+        }),
+      }));
+    expect(validateGameData(heals(1))).toEqual([]);
+    expect(validateGameData(heals(undefined))).toEqual([
+      {
+        path: 'units[0].levels[0].heal',
+        message: 'must be at least 1 for a unit that mends its allies',
+      },
+    ]);
+    expect(paths(heals(0))).toEqual(['units[0].levels[0].heal']);
+    expect(paths(heals(12.5))).toEqual(['units[0].levels[0].heal']);
+  });
+
+  it('wants no heal on a level of a unit that fights', () => {
+    const fighter = withUnit((unit) => ({
+      ...unit,
+      levels: unit.levels.map((level, l) => (l === 0 ? { ...level, heal: 30 } : level)),
+    }));
+    expect(validateGameData(fighter)).toEqual([
+      { path: 'units[0].levels[0].heal', message: 'is only for a unit that mends its allies' },
+    ]);
+  });
+
+  it('wants a reach, a spread and a rhythm of whole ticks', () => {
+    const withMend = (change: object): GameData =>
+      healer((unit) => ({ ...unit, traits: [mends(change)] }));
+    const at = 'units[0].traits[0]';
+    expect(
+      paths(withMend({ rangeMilli: 1, radiusMilli: 1, cooldownMs: 50, windupMs: 50 })),
+    ).toEqual([]);
+    expect(paths(withMend({ windupMs: 0 }))).toEqual([]);
+    expect(paths(withMend({ rangeMilli: 0 }))).toEqual([`${at}.rangeMilli`]);
+    expect(paths(withMend({ radiusMilli: 0 }))).toEqual([`${at}.radiusMilli`]);
+    expect(paths(withMend({ cooldownMs: 0, windupMs: 0 }))).toEqual([`${at}.cooldownMs`]);
+    expect(paths(withMend({ cooldownMs: 1520 }))).toEqual([`${at}.cooldownMs`]);
+    expect(paths(withMend({ cooldownMs: 500, windupMs: 550 }))).toEqual([`${at}.windupMs`]);
+    // A trait with its numbers left out.
+    expect(
+      paths(healer((unit) => ({ ...unit, traits: [{ kind: 'mendsAllies' } as UnitTrait] }))),
+    ).toEqual([`${at}.rangeMilli`, `${at}.radiusMilli`, `${at}.cooldownMs`, `${at}.windupMs`]);
+  });
+
+  it('lets no Paragon mend', () => {
+    const [first, ...rest] = GAME_DATA.paragons;
+    const paragons = [{ ...first!, traits: [...first!.traits, mends()] }, ...rest];
+    expect(validateGameData({ ...GAME_DATA, paragons })).toEqual([
+      { path: 'paragons[0].traits', message: 'a Paragon cannot mend its allies' },
+    ]);
+  });
+});
+
 describe('the Garrison Hall and research', () => {
   const paths = (data: GameData): string[] => validateGameData(data).map((issue) => issue.path);
 
