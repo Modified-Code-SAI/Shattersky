@@ -50,13 +50,20 @@ const seconds = Number(process.hrtime.bigint() - started) / 1e9;
 
 console.log(`Live match soak: ${matches} matches from seed ${firstSeed}, on ${machine}`);
 console.log(`  ${report.ticks} ticks on the server, in ${seconds.toFixed(1)} s`);
-console.log(`  ${report.sent} commands sent, ${report.ran} put into a tick`);
+console.log(`  ${report.sent} commands sent by players, ${report.ran} put into a tick`);
 console.log(
   `  ${report.built} structures built, ${report.trained} squads trained, ${report.raids} raids`,
 );
 console.log(`  ${report.drops} connections lost, ${report.comebacks} seats taken back`);
 console.log(`  ${report.waits} moments with nobody connected`);
 console.log(`  ${report.lies} wrong checksums found out`);
+console.log(
+  `  ${report.bots} seats played by a bot from the start, ${report.leavers} players who left`,
+);
+console.log(`  ${report.standIns} times a bot stood in for a player who stayed away`);
+console.log(
+  `  ${report.botCommands} commands from the bots, ${report.standInCommands} from the stand-ins`,
+);
 table('Matches, by mode:', report.modes);
 table('Refused by the server, by reason:', report.refused);
 table('Connections the server ended, by reason:', report.closed);
