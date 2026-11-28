@@ -1,0 +1,187 @@
+/**
+ * Everything that happens to the picture after the scene is drawn.
+ *
+ * In order: soft darkening where surfaces meet (ambient occlusion), smoothing
+ * of edges over time, the glow around bright things (bloom), squeezing the
+ * sun's huge brightness range onto a screen (tone mapping), the colour grade
+ * that gives the game its style, and a last edge smoothing on cheaper presets.
+ * The preset decides which of these run.
+ */
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
+import { smaa } from 'three/addons/tsl/display/SMAANode.js';
+import { traa } from 'three/addons/tsl/display/TRAANode.js';
+import {
+  builtinAOContext,
+  float,
+  length,
+  luminance,
+  max,
+  mix,
+  mrt,
+  normalView,
+  output,
+  pass,
+  pow,
+  saturation,
+  screenUV,
+  smoothstep,
+  toneMapping,
+  uniform,
+  vec3,
+  vec4,
+  velocity,
+  vibrance,
+  workingToColorSpace,
+} from 'three/tsl';
+import {
+  ACESFilmicToneMapping,
+  Color,
+  RenderPipeline,
+  SRGBColorSpace,
+  type Camera,
+  type Node,
+  type Scene,
+  type WebGPURenderer,
+} from 'three/webgpu';
+import type { Grade } from '../look.ts';
+import type { QualitySettings } from '../quality.ts';
+
+export class PostPipeline {
+  /** Overall brightness of the picture. */
+  readonly exposure = uniform(1);
+
+  readonly #renderer: WebGPURenderer;
+  readonly #scene: Scene;
+  readonly #camera: Camera;
+  readonly #contrast = uniform(1);
+  readonly #saturation = uniform(1);
+  readonly #vibrance = uniform(0);
+  readonly #shadowTint = uniform(new Color(0, 0, 0));
+  readonly #highlightTint = uniform(new Color(1, 1, 1));
+  readonly #vignette = uniform(0.2);
+  readonly #bloomStrength = uniform(0.4);
+  readonly #bloomRadius = uniform(0.6);
+  readonly #occlusion = uniform(0.85);
+  #pipeline: RenderPipeline;
+
+  constructor(
+    renderer: WebGPURenderer,
+    scene: Scene,
+    camera: Camera,
+    quality: QualitySettings,
+    grade: Grade,
+  ) {
+    this.#renderer = renderer;
+    this.#scene = scene;
+    this.#camera = camera;
+    this.setGrade(grade);
+    this.#pipeline = this.#build(quality);
+  }
+
+  setGrade(grade: Grade): void {
+    this.#contrast.value = grade.contrast;
+    this.#saturation.value = grade.saturation;
+    this.#vibrance.value = grade.vibrance;
+    this.#shadowTint.value.setHex(grade.shadowTint);
+    this.#highlightTint.value.setHex(grade.highlightTint);
+    this.#vignette.value = grade.vignette;
+    this.#bloomStrength.value = grade.bloomStrength;
+    this.#bloomRadius.value = grade.bloomRadius;
+    this.#occlusion.value = grade.occlusion;
+  }
+
+  /** Rebuilds the chain for a different preset. */
+  setQuality(quality: QualitySettings): void {
+    this.#pipeline.dispose();
+    this.#pipeline = this.#build(quality);
+  }
+
+  /** Draws the scene through the whole chain to the screen. */
+  render(): void {
+    this.#pipeline.render();
+  }
+
+  dispose(): void {
+    this.#pipeline.dispose();
+  }
+
+  #build(quality: QualitySettings): RenderPipeline {
+    const scene = this.#scene;
+    const camera = this.#camera;
+    const temporal = quality.antiAliasing === 'temporal';
+
+    const scenePass = pass(scene, camera);
+    scenePass.setResolutionScale(quality.renderScale);
+    if (temporal) scenePass.setMRT(mrt({ output, velocity }));
+
+    if (quality.ambientOcclusion) {
+      // A first, cheap drawing of the scene records how far away and which way
+      // every surface faces. From that, creases and corners are found and only
+      // the light from the sky is dimmed there. Direct sunlight stays clean.
+      const prePass = pass(scene, camera);
+      prePass.setResolutionScale(quality.renderScale);
+      prePass.transparent = false;
+      prePass.setMRT(mrt({ output: normalView }));
+      const occlusion = ao(prePass.getTextureNode('depth'), prePass.getTextureNode(), camera);
+      occlusion.resolutionScale = quality.ambientOcclusionScale;
+      occlusion.radius.value = 0.9;
+      occlusion.thickness.value = 1.2;
+      occlusion.useTemporalFiltering = temporal;
+      const amount = mix(float(1), occlusion.getTextureNode().sample(screenUV).r, this.#occlusion);
+      scenePass.contextNode = builtinAOContext(amount);
+    }
+
+    let colour: Node<'vec4'> = scenePass.getTextureNode('output');
+    if (temporal) {
+      colour = traa(
+        colour,
+        scenePass.getTextureNode('depth'),
+        scenePass.getTextureNode('velocity'),
+        camera,
+      );
+    }
+
+    if (quality.bloom) {
+      // Only what is brighter than white glows: the sun, Aether, glints on water.
+      const glow = bloom(colour, 1, 0.6, 1.0);
+      glow.strength = this.#bloomStrength;
+      glow.radius = this.#bloomRadius;
+      glow.smoothWidth.value = 0.6;
+      colour = colour.add(glow);
+    }
+
+    // From here on the picture is in screen brightness, 0 to 1.
+    const mapped = toneMapping(ACESFilmicToneMapping, this.exposure, colour);
+    const graded = this.#grade(mapped.rgb);
+    let final: Node = workingToColorSpace(vec4(graded, 1), SRGBColorSpace);
+
+    if (quality.antiAliasing === 'fxaa') final = fxaa(final);
+    else if (quality.antiAliasing === 'smaa') final = smaa(final);
+
+    const pipeline = new RenderPipeline(this.#renderer);
+    // Tone mapping and the screen's colour space are applied above, by hand.
+    pipeline.outputColorTransform = false;
+    pipeline.outputNode = final;
+    return pipeline;
+  }
+
+  /** The colour grade: contrast, colour strength, tinted darks and lights, darker corners. */
+  #grade(colour: Node<'vec3'>): Node<'vec3'> {
+    const grey = 0.18;
+    // Contrast pivots on mid-grey, so darks deepen and lights lift together.
+    let graded: Node<'vec3'> = pow(max(colour, 0).div(grey), vec3(this.#contrast)).mul(grey);
+    graded = saturation(graded, this.#saturation);
+    graded = vibrance(graded, this.#vibrance);
+    const light = luminance(graded).clamp(0, 1);
+    const dark = light.oneMinus();
+    graded = graded.add(this.#shadowTint.rgb.mul(dark.mul(dark)));
+    graded = graded.mul(mix(vec3(1), this.#highlightTint.rgb, light));
+    const fromCentre = length(screenUV.sub(0.5).mul(2));
+    const corner = smoothstep(0.55, 1.5, fromCentre).mul(this.#vignette);
+    graded = graded.mul(corner.oneMinus());
+    // Keeps the grade from pushing colours outside what a screen can show.
+    return graded.clamp(0, 1);
+  }
+}

@@ -18,10 +18,16 @@ The rules:
 
 ## Assets
 
-Nothing has been added yet.
+CC0 means the author has given the work to the public domain: it may be used in
+a released game, changed, and shipped without credit. We credit the authors here
+anyway.
 
-| Asset | Files | Made with or taken from | Author | Licence | Link | Added |
-| ----- | ----- | ----------------------- | ------ | ------- | ---- | ----- |
+| Asset                 | Files                                              | Made with or taken from                                                           | Author                          | Licence | Link                                 | Added      |
+| --------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------- | ------- | ------------------------------------ | ---------- |
+| Ground texture: grass | `apps/client/public/textures/terrain/grass_*.webp` | ambientCG "Grass 004", resized and repacked by `tools/assets/terrain_textures.py` | Lennart Demes (ambientCG)       | CC0 1.0 | https://ambientcg.com/a/Grass004     | 2026-11-28 |
+| Ground texture: soil  | `apps/client/public/textures/terrain/soil_*.webp`  | Poly Haven "Dirt", resized and repacked by the same script                        | Charlotte Baglioni              | CC0 1.0 | https://polyhaven.com/a/dirt         | 2026-11-28 |
+| Ground texture: sand  | `apps/client/public/textures/terrain/sand_*.webp`  | Poly Haven "Sand 01", resized and repacked by the same script                     | Rob Tuytel                      | CC0 1.0 | https://polyhaven.com/a/sand_01      | 2026-11-28 |
+| Ground texture: rock  | `apps/client/public/textures/terrain/rock_*.webp`  | Poly Haven "Rock Face 03", resized and repacked by the same script                | Dario Barresi and Rico Cilliers | CC0 1.0 | https://polyhaven.com/a/rock_face_03 | 2026-11-28 |
 
 ## Code we depend on
 

@@ -1,0 +1,148 @@
+/**
+ * The look lab: a page for judging the renderer on its own, away from the
+ * game's menus and controls. It shows the reference island with the demo raid
+ * running on it, and lets you change the time of day, the quality preset and
+ * the camera.
+ *
+ * Open it at `lab.html`. Everything can also be set from the address:
+ * `?quality=high&time=0.6&view=corner&webgl&raid=0&still`.
+ */
+import { GAME_DATA, indexGameData } from '@shattersky/data';
+import { TICK_MS } from '@shattersky/protocol';
+import { commandsForTick, createDemoScript, createDemoSetup, createSim } from '@shattersky/sim';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createStage, isQualityName, type Stage } from '../index.ts';
+
+/** The island shown: the defender's, the one the demo raid lands on. */
+const SHOWN_ISLAND = 1;
+
+interface View {
+  readonly from: readonly [number, number, number];
+  readonly at: readonly [number, number, number];
+}
+
+/** Camera places, as offsets from the middle of the island. */
+const VIEWS: Record<string, View> = {
+  wide: { from: [40, 30, 52], at: [0, -2, 0] },
+  corner: { from: [13, 6.5, 30], at: [3, 1.2, 14] },
+  ground: { from: [9, 1.5, 24.5], at: [2, 1.6, 12] },
+  under: { from: [44, -20, 40], at: [0, -8, 0] },
+  top: { from: [0.01, 78, 0.02], at: [0, 0, 0] },
+};
+
+function must<T extends Element>(selector: string): T {
+  const found = document.querySelector<T>(selector);
+  if (found === null) throw new Error(`The lab page is missing ${selector}.`);
+  return found;
+}
+
+async function main(): Promise<void> {
+  const query = new URLSearchParams(window.location.search);
+  const data = indexGameData(GAME_DATA);
+  const askedQuality = query.get('quality');
+  const quality = isQualityName(askedQuality) ? askedQuality : 'auto';
+
+  const stage: Stage = await createStage({
+    canvas: must<HTMLCanvasElement>('#scene'),
+    data,
+    forceWebGL: query.has('webgl'),
+    quality,
+  });
+
+  const seed = Number(query.get('seed') ?? 1) || 1;
+  const sim = createSim(createDemoSetup(seed));
+  const script = createDemoScript();
+  const island = sim.world.islands[SHOWN_ISLAND];
+  if (island === undefined) throw new Error('The demo has no island to show.');
+  stage.showIsland(island);
+  const raid = query.get('raid') !== '0';
+
+  const centreX = island.centre.x / 65536;
+  const centreZ = island.centre.y / 65536;
+  const controls = new OrbitControls(stage.camera, stage.canvas);
+  controls.enableDamping = true;
+  controls.minDistance = 3;
+  controls.maxDistance = 400;
+  const setView = (name: string): void => {
+    const view = VIEWS[name] ?? VIEWS.wide;
+    if (view === undefined) return;
+    stage.camera.position.set(centreX + view.from[0], view.from[1], centreZ + view.from[2]);
+    controls.target.set(centreX + view.at[0], view.at[1], centreZ + view.at[2]);
+    controls.update();
+  };
+
+  const time = must<HTMLInputElement>('#time');
+  const qualityBox = must<HTMLSelectElement>('#quality');
+  const viewBox = must<HTMLSelectElement>('#view');
+  const grid = must<HTMLInputElement>('#grid');
+  const ring = must<HTMLInputElement>('#ring');
+  const readout = must<HTMLElement>('#readout');
+
+  stage.dayTime = Number(query.get('time') ?? 0.3);
+  time.value = String(stage.dayTime);
+  time.addEventListener('input', () => {
+    stage.dayTime = Number(time.value);
+  });
+  qualityBox.value = quality;
+  qualityBox.addEventListener('change', () => {
+    const value = qualityBox.value;
+    stage.setQuality(isQualityName(value) ? value : 'auto');
+  });
+  viewBox.value = query.get('view') ?? 'wide';
+  viewBox.addEventListener('change', () => setView(viewBox.value));
+  setView(viewBox.value);
+  grid.checked = query.has('grid');
+  ring.checked = query.has('ring');
+  if (query.has('bare')) must<HTMLElement>('#panel').style.display = 'none';
+
+  let last: number | null = null;
+  let owed = 0;
+  let frames = 0;
+  let shownAt = 0;
+  const still = query.has('still');
+
+  const frame = (now: number): void => {
+    const elapsed = last === null ? 0 : Math.min(250, now - last);
+    last = now;
+
+    if (raid) {
+      owed = Math.min(owed + elapsed, TICK_MS * 5);
+      while (owed >= TICK_MS) {
+        owed -= TICK_MS;
+        stage.capture(sim.world);
+        for (const event of sim.step(commandsForTick(script, sim.world.tick + 1))) {
+          stage.onEvent(event);
+        }
+      }
+    }
+
+    stage.setGrid(grid.checked ? 1 : 0);
+    stage.setRingGlow(ring.checked ? 1 : 0);
+    controls.update();
+    stage.frame(sim.world, raid ? owed / TICK_MS : 1, still ? 0 : elapsed / 1000);
+
+    frames += 1;
+    if (now - shownAt > 500) {
+      shownAt = now;
+      const stats = stage.stats;
+      readout.textContent = [
+        `${stage.backend}, ${stats.quality}${stats.auto ? ' (automatic)' : ''}`,
+        `${(1000 / stats.frameMs).toFixed(0)} frames a second (${stats.frameMs.toFixed(1)} ms)`,
+        `${stats.drawCalls} draw calls, ${(stats.triangles / 1000).toFixed(0)}k triangles`,
+        `tick ${sim.world.tick}, ${sim.world.units.length} units`,
+      ].join('\n');
+      // For automated checks.
+      (window as unknown as Record<string, unknown>).__stageStats = { ...stats, frames };
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+main().catch((error: unknown) => {
+  console.error(error);
+  const box = document.createElement('div');
+  box.className = 'fatal';
+  box.textContent = 'The look lab could not start its 3D view.';
+  document.body.append(box);
+});
