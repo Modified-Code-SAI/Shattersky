@@ -22,11 +22,17 @@ the controls and the interface are the real ones.
 - Drag from the landing spot to a building, and the squad goes for that building
   first.
 - Hold Shift and drag to land every squad of that kind in a line.
+- Your Paragon, Orrin Vale, lands the same way, once in a raid. Right click the ground
+  to send him there, or a building to attack it. His three powers are on F, G and R.
+  A power that needs a target waits for a click, and the ring around him shows how
+  far it reaches.
+- Two Invocations are ready on Z and X: pick one, then click where it should fall.
 - Right click or Esc puts the card down.
 
 **Build a stronghold.** Pick a piece from the drawer and click the grid to place it.
-Walls are painted: press and drag. Click a building to select it, drag it to move it.
-Save the layout as a blueprint, then raid it yourself.
+Walls are painted: press and drag. Click a building to select it, drag it to move it,
+and press Delete or the Remove button to take it off the island. Save the layout as
+a blueprint, then raid it yourself.
 
 **The camera.** W A S D or the arrow keys slide the view, and so does resting the
 pointer on an edge of the window. Q and E turn it. The wheel zooms toward the
