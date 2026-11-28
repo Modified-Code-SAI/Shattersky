@@ -220,8 +220,9 @@ const SKIRMISH_START: readonly StructureSetup[] = [
  * The skirmish: a quick duel played for Renown, with the whole economy in it.
  * Seat 0 starts with a Starheart, a Muster Field, a Sky Dock, a Paragon
  * Sanctum and the means to build, and seat 1 with the Proving ground's
- * stronghold and the same three buildings. Nobody is raiding: the Founding
- * truce comes first.
+ * stronghold and the same three buildings. Each Warden has Orrin Vale, who
+ * stands guard at home until he is sent on a raid. Nobody is raiding: the
+ * Founding truce comes first.
  */
 export function createSkirmishSetup(seed: number): MatchSetup {
   return {
@@ -235,9 +236,9 @@ export function createSkirmishSetup(seed: number): MatchSetup {
         resources: { skystone: 900, aether: 500, starshards: 0 },
         layout: [at('starheart', 20, 20), ...SKIRMISH_START],
         squads: [],
-        paragon: null,
+        paragon: 'orrinVale',
       },
-      { ...DEFENDER, layout: [...DEFENDER_LAYOUT, ...SKIRMISH_START] },
+      { ...DEFENDER, layout: [...DEFENDER_LAYOUT, ...SKIRMISH_START], paragon: 'orrinVale' },
     ],
     openingRaids: [],
   };
@@ -245,8 +246,8 @@ export function createSkirmishSetup(seed: number): MatchSetup {
 
 /**
  * The ids the skirmish script aims at. Seat 0's structures are 1 to 4 with
- * the Starheart first, seat 1's are 5 to 19 in the order of its layout, and
- * what seat 0 builds comes after them.
+ * the Starheart first, and seat 1's are 5 to 19 in the order of its layout.
+ * The two Paragons are 20 and 21, and what seat 0 builds comes after them.
  */
 const SKIRMISH = { home: 1, boltTurret: 6, watchspire: 7 } as const;
 
@@ -254,9 +255,11 @@ const SKIRMISH = { home: 1, boltTurret: 6, watchspire: 7 } as const;
  * The skirmish, played by script from both seats. Seat 0 builds a Quarry, a
  * War Hall, a Stone Vault and a Bolt Turret, ascends to tier II, trains an
  * army and raids seat 1 as soon as the truce is over. It lands the whole army
- * on the south side, the Cragback first and everyone at the Bolt Turret, so
- * that the raid is won and some of the army comes home. Seat 1 trains one
- * squad and raids back.
+ * on the south side, the Cragback first, Orrin Vale behind it and everyone at
+ * the Bolt Turret, so that the raid is won and some of the army comes home.
+ * Seat 1 trains one squad and raids back with it and its own Orrin Vale.
+ * They are still on seat 0's island when seat 0's Orrin Vale comes home from
+ * his raid, and they fall to him.
  */
 export function createSkirmishScript(): readonly TimedCommand[] {
   const place = (structureType: string, tx: number, ty: number): Command => ({
@@ -297,10 +300,12 @@ export function createSkirmishScript(): readonly TimedCommand[] {
     // The scout takes 300 ticks.
     [1505, 0, land('cragback', 16_000, 41_000, SKIRMISH.boltTurret)],
     [1520, 0, land('kindling', 18_000, 41_500, SKIRMISH.boltTurret)],
+    [1530, 0, { type: 'landParagon', at: spot(17_000, 41_500) }],
     [1560, 0, land('glintshot', 14_000, 41_000, SKIRMISH.boltTurret)],
     [1600, 0, land('kindling', 20_000, 41_500, SKIRMISH.boltTurret)],
     [1640, 0, land('kindling', 12_000, 40_000, SKIRMISH.watchspire)],
     [1650, 1, land('kindling', 22_000, 41_500, null)],
+    [1680, 1, { type: 'landParagon', at: spot(20_500, 41_500) }],
   ];
   return moves.map(([tick, player, command], i) => ({
     tick,

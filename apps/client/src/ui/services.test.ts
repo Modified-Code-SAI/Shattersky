@@ -140,7 +140,19 @@ describe('traps that have gone off', () => {
           : def,
       ),
     };
-    const match = play(skirmishScenario(1), deadly);
+    // A rival with no Paragon, whose raid is its squad alone. A Paragon would fight on after it.
+    const base = skirmishScenario(1);
+    const squadOnly: Scenario = {
+      ...base,
+      rivals: base.rivals.filter((entry) => entry.command.command.type !== 'landParagon'),
+      setup: {
+        ...base.setup,
+        players: base.setup.players.map((seat, i) =>
+          i === SKIRMISH_RIVAL ? { ...seat, paragon: null } : seat,
+        ),
+      },
+    };
+    const match = play(squadOnly, deadly);
     // On the way from where the rival lands to the Starheart.
     match.place('snapmine', 21, 30);
     // The rival lands on tick 1650 and walks into it.

@@ -587,8 +587,9 @@ see every power at work. `PlayerSetup.paragon` gives a seat its Paragon, and
 
 `createSkirmishSetup` and `createSkirmishScript` give a quick duel played for
 Renown with the whole economy in it: seat 0 builds, ascends to tier II, trains an
-army and raids as the truce ends, and seat 1 raids back. Run it for 4200 ticks to
-see both raids end and both strongholds rebuilt.
+army and raids as the truce ends, and seat 1 raids back. Each Warden has Orrin
+Vale and lands him in its raid. Run it for 4200 ticks to see both raids end, both
+strongholds rebuilt and seat 1's fallen Paragon back at its Sanctum.
 
 `matchStandings(sim.world)` gives the teams in order, the leader first: by Renown,
 then by the destruction they have dealt, then by the loot they have taken. Use it
