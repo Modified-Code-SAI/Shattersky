@@ -413,13 +413,14 @@ describe('Warden powers', () => {
         endTick: 1 + span,
       },
     ]);
+    const mended = (turret.maxHp * MEND.params.repairPermille!) / 1000;
     runTicks(sim, span / 2);
-    expect(turret.hp).toBe(200);
+    expect(turret.hp).toBe(100 + mended / 2);
     runTicks(sim, span / 2);
-    expect(turret.hp).toBe(300);
+    expect(turret.hp).toBe(100 + mended);
     expect(sim.world.zones).toHaveLength(0);
     runTicks(sim, 10);
-    expect(turret.hp).toBe(300);
+    expect(turret.hp).toBe(100 + mended);
     expect(sim.check(from(1, warden('mend', 1)))).toBe('onCooldown');
     // The other powers have clocks of their own.
     expect(sim.check(from(1, warden('ward', 1)))).toBeNull();

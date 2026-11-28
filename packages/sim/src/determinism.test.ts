@@ -82,7 +82,7 @@ describe('determinism', () => {
     // accident. Find out which before updating the number in demo.ts.
     expect(checksums[TICKS - 1]).toBe(DEMO_REFERENCE.checksum);
     expect(runDemoReference()).toBe(DEMO_REFERENCE.checksum);
-    expect(checksums[99]).toMatchInlineSnapshot(`801956359`);
+    expect(checksums[99]).toMatchInlineSnapshot(`4180429696`);
     // The raid in this run is over well before the end, so the number covers
     // landing, walking, fighting, Sigils and the end of a raid.
     expect(sim.world.raids[0]).toMatchObject({ phase: 'ended', endReason: 'ruin' });
@@ -145,7 +145,7 @@ describe('determinism', () => {
     // The shipped defenses throw nobody yet, so this raid gives both of them
     // a blast that does. It puts thrown units, falls from the rim and the
     // trigonometry behind them under the same check on the build server.
-    const blast = { splashRadiusMilli: 1200, knockback: 600_000 };
+    const blast = { splashRadiusMilli: 1200, knockback: 900_000 };
     const data = dataWith({
       structures: Object.fromEntries(
         GAME_DATA.structures
@@ -161,7 +161,7 @@ describe('determinism', () => {
       }
     }
     expect([...seen]).toEqual(expect.arrayContaining(['unitKnockedBack', 'slain', 'fell']));
-    expect(sim.checksum()).toMatchInlineSnapshot(`1175851824`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`2119377212`);
   });
 
   it('is not changed by taking a snapshot or a checksum', () => {
@@ -248,7 +248,7 @@ describe('the showcase raid', () => {
     expect(sim.world.units).toHaveLength(2);
     expect(raider).toMatchObject({ kind: 'paragon', owner: 0, island: 0 });
     expect(defender).toMatchObject({ kind: 'paragon', owner: 1, island: 1 });
-    expect(sim.checksum()).toMatchInlineSnapshot(`4051095034`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`200480543`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {
@@ -311,7 +311,7 @@ describe('the skirmish', () => {
   const script = createSkirmishScript();
   const seed = DEMO_REFERENCE.seed;
   // Long enough for both raids to end and for everything they broke to be rebuilt.
-  const LENGTH = 4200;
+  const LENGTH = 4800;
 
   it('builds, ascends, trains and raids, with no command refused, to a pinned checksum', () => {
     const sim = createSim(createSkirmishSetup(seed));
@@ -342,7 +342,7 @@ describe('the skirmish', () => {
     // Both strongholds are whole again.
     expect(sim.world.raids.map((raid) => raid.phase)).toEqual(['ended', 'ended']);
     expect(sim.world.structures.every((structure) => structure.state === 'active')).toBe(true);
-    expect(sim.checksum()).toMatchInlineSnapshot(`2944787999`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`696624511`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {

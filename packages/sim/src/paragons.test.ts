@@ -79,7 +79,8 @@ describe('a Paragon at home', () => {
     // Every one of the five fell to him: nothing else on the island fights.
     const deaths = ofType(events, 'unitDied');
     expect(deaths.map((event) => event.cause)).toEqual(Array(5).fill('slain'));
-    expect(ofType(events, 'unitDamaged').every((event) => event.source === orrin.id)).toBe(true);
+    const wounds = ofType(events, 'unitDamaged').filter((event) => event.unit !== orrin.id);
+    expect(wounds.every((event) => event.source === orrin.id)).toBe(true);
     expect(ofType(events, 'raidEnded')[0]).toMatchObject({ reason: 'noRaiders', sigils: [] });
     // He is still there afterwards.
     expect(paragonOf(sim, 1)).toMatchObject({ id: orrin.id, state: 'idle' });

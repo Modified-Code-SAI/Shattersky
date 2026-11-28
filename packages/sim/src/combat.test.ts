@@ -11,6 +11,7 @@ import { at, dataWith, from, land, ofType, raidSetup, ring, runRaid, runTicks } 
 
 const BOLT_TURRET = GAME_DATA.structures.find((def) => def.id === 'boltTurret')!;
 const BOLT = BOLT_TURRET.weapon!;
+const KINDLING = GAME_DATA.units.find((def) => def.id === 'kindling')!;
 
 /** The Bolt Turret with another weapon, damage or strength. */
 function turret(
@@ -105,11 +106,14 @@ describe('walls and gates', () => {
 
 describe('choosing a target', () => {
   it('sends a Cragback past a nearer building to a defense', () => {
+    // A turret too weak to stop it, so that it lives to choose a second time.
+    const data = dataWith({ structures: { boltTurret: turret({}, { damage: 1 }) } });
     const sim = createSim(
       raidSetup(
         [at('quarry', 20, 8), at('boltTurret', 20, 30)],
         [{ unitType: 'cragback', count: 1 }],
       ),
+      data,
     );
     const events = runRaid(sim, [from(0, land('cragback', 21_500, 3_000))]);
     expect(ofType(events, 'unitAttacked')[0]).toMatchObject({ target: 2 });
@@ -166,15 +170,16 @@ describe('defenses', () => {
     const sim = createSim(raidSetup([at('boltTurret', 20, 20)]), data);
     const events = runRaid(sim, [from(0, land('kindling', 21_500, 3_000))]);
     const order = ofType(events, 'unitDamaged').map((event) => event.unit);
-    // Four bolts each, and never back to a unit it had left.
+    // As many bolts each as a Kindling can take, and never back to a unit it had left.
+    const bolts = Math.ceil(KINDLING.levels[0]!.hp / BOLT_TURRET.levels[0]!.damage!);
     const seen: number[] = [];
     for (const unit of order) {
       if (seen.at(-1) === unit) continue;
       expect(seen).not.toContain(unit);
       seen.push(unit);
     }
-    expect(seen).toHaveLength(5);
-    expect(order).toHaveLength(20);
+    expect(seen).toHaveLength(KINDLING.squadSize);
+    expect(order).toHaveLength(KINDLING.squadSize * bolts);
   });
 
   it('cannot hit a flying unit with a weapon made for the ground', () => {

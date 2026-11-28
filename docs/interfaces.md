@@ -278,20 +278,26 @@ a fraction, a duration that does not fall on a tick, a repeated id, a defense wi
 no damage, a missing Starheart. A test runs it on the shipped content, and the
 simulation refuses to start on data that fails it.
 
-**What is in it today** is the milestone 1 set: Kindling, Glintshot, Cragback, the
-Starheart, walls, a gate, five buildings, Orrin Vale, two Invocations and the three
-Warden powers, and from milestone 2 the Invocation Forge, the Snapmine and the
-Launch Plate. Names, roles, squad sizes, capacities, footprints and the match rules
-come from the design. Every other number is a placeholder for the balance thread.
+**What is in it today**: Kindling, Glintshot, Cragback, the Starheart, walls, a
+gate, the Bolt Turret, the Watchspire, the Quarry, the Aether Well, the Stone Vault,
+the Aether Cistern, the Shard Reliquary, the War Hall, the Invocation Forge, the
+Snapmine, the Launch Plate, Orrin Vale, two Invocations and the three Warden
+powers. Names, roles, squad sizes, capacities, footprints and the match rules come
+from the design. The hit points and damage of units and structures are set by the
+balance runs: see [balance.md](balance.md). Every other number is still a
+placeholder for the balance thread, and so is every number of the Forge and the
+two traps.
 
 **A gate** is the structure type `gate`: a wall piece with `passableByOwner: true`.
 Its owner's units and a partner's walk through it, and to raiders it is a wall.
 
 **Sizes follow the art.** A tile is about one doorway tall. Heights and body radii
 in tiles: Kindling 0.52 and 0.25, Glintshot 0.85 and 0.25, Cragback 1.18 and 0.40,
-Orrin Vale 1.35 and 0.50. A wall's `heightMilli` is 1500 (the top of its
-battlements) and a gate's is 1750. Nobody sees over a wall, so the Glintshot's shot
-is an arc.
+Orrin Vale 1.35 and 0.50. Nobody sees over a wall, so the Glintshot's shot is an
+arc. Every structure's `heightMilli` is measured from its model: Starheart 4.8,
+Watchspire 6.9, Shard Reliquary 4.2, Quarry 3.5 (the tip of its derrick), Aether
+Well 3.5, War Hall 3.5, Aether Cistern 3.45, Stone Vault 3.35, Bolt Turret 2.9,
+gate 2.05, and wall 1.55 (the top of its battlements; its posts reach 2.0).
 
 **`rules.raid.engageMilli`** is how near an enemy unit must come before a unit
 that guards the island goes for it, and how far a raider follows a unit that
