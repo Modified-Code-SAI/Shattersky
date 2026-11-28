@@ -6,12 +6,12 @@ import { UNITS } from './units.ts';
 
 /**
  * The game's content. Today it holds the milestone 1 set: three units, the
- * Starheart, walls, five buildings, one Paragon, two Invocations and the three
+ * Starheart, walls, a gate, five buildings, one Paragon, two Invocations and the three
  * Warden powers. The balance thread grows it to the full 1.0 list.
  */
 export const GAME_DATA: GameData = {
   formatVersion: DATA_FORMAT_VERSION,
-  contentVersion: 1,
+  contentVersion: 2,
   rules: RULES,
   ascension: ASCENSION,
   units: UNITS,

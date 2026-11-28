@@ -135,7 +135,7 @@ the latest tick.
 | `structures`  | Type, owner, tile, facing, level, hit points, state, whether raiders may see it                           |
 | `units`       | Kind, type, owner, island, squad, position, height, facing, hit points, state, target                     |
 | `landings`    | Squads on their way down as comets, with launch and landing ticks                                         |
-| `projectiles` | Shots in flight: from, to, launch and landing ticks, arc height                                           |
+| `projectiles` | Shots in flight: from, to, launch and landing ticks, arc height, and what it is aimed at                  |
 | `zones`       | Lasting area effects such as a Mending Light                                                              |
 | `raids`       | Every raid of the match: attackers, defender, phase, Sigils, destruction, loot, how it ended              |
 
@@ -149,6 +149,15 @@ Three things to know when reading it:
   **A unit that dies leaves** the list on the same tick, and a `unitDied` event says
   where and how. A structure with `hidden: true` is a trap that raiders must not be
   shown.
+- **A thrown unit** has the state `airborne` and a `height` above zero until it
+  lands. One that comes down past the rim has the state `falling`: it keeps moving
+  outward, its `height` goes below zero, and after one second it leaves the list
+  with a `unitDied` event whose cause is `fell`. Nothing can aim at it meanwhile.
+- **A shot** is drawn from its own numbers. It is at `from` on `launchTick` and at
+  `to` on `landTick`, and with an `apex` above zero it rises that far above the
+  straight line at the midpoint, as a thrown thing does. A shot with a unit as its
+  `target` follows that unit, so its `to` moves each tick. A shot with `target`
+  `null` is aimed at the ground and hits what is there when it lands.
 
 ## Interface 2: the game data format
 
@@ -159,7 +168,7 @@ shows it, and the balance tools tune it. The content itself is in
 
 | List                          | One entry describes                                                                                           |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `rules`                       | The numbers of a match: phase lengths, island size, raid timings, Sigils, loot, shields, Renown               |
+| `rules`                       | The numbers of a match: phase lengths, island size, raid timings, Sigils, loot, shields, Renown, physics      |
 | `ascension`                   | What each of the five tiers grants: army capacity, structure limit, Wisps                                     |
 | `units`                       | Squad size, capacity, speed, size, mass, what it seeks, its attack, its traits, and numbers per level         |
 | `structures`                  | Category, footprint, height, limits per tier, its weapon or what it produces or stores, and numbers per level |
@@ -185,9 +194,22 @@ no damage, a missing Starheart. A test runs it on the shipped content, and the
 simulation refuses to start on data that fails it.
 
 **What is in it today** is the milestone 1 set: Kindling, Glintshot, Cragback, the
-Starheart, walls, five buildings, Orrin Vale, two Invocations and the three Warden
-powers. Names, roles, squad sizes, capacities, footprints and the match rules come
-from the design. Every other number is a placeholder for the balance thread.
+Starheart, walls, a gate, five buildings, Orrin Vale, two Invocations and the three
+Warden powers. Names, roles, squad sizes, capacities, footprints and the match rules
+come from the design. Every other number is a placeholder for the balance thread.
+
+**A gate** is the structure type `gate`: a wall piece with `passableByOwner: true`.
+Its owner's units and a partner's walk through it, and to raiders it is a wall.
+
+**Sizes follow the art.** A tile is about one doorway tall. Heights and body radii
+in tiles: Kindling 0.52 and 0.25, Glintshot 0.85 and 0.25, Cragback 1.18 and 0.40,
+Orrin Vale 1.35 and 0.50. A wall's `heightMilli` is 1500 (the top of its
+battlements) and a gate's is 1750. Nobody sees over a wall, so the Glintshot's shot
+is an arc.
+
+**`rules.physics`** holds the numbers for thrown units and falling towers: gravity,
+how steeply a knockback lifts, the slowest throw worth making, how long a fall from
+the rim takes, how long a tower takes to come down and how hard it lands.
 
 Bump `contentVersion` in `packages/data/src/content/index.ts` whenever a value
 changes, so two machines can tell whether they agree.
@@ -208,16 +230,21 @@ looking anything up, because the thing it is about may already be gone.
 | The match        | `matchPhaseChanged`, `renownChanged`                                                              | Yes             |
 | The stronghold   | `structurePlaced`, `structureMoved`, `structureDamaged`, `structureDestroyed`                     | Yes             |
 |                  | `structureCompleted`, `ascended`, `structureRebuilt`, `trapSprung`                                | Not yet         |
-| Raids            | `raidStarted`, `raidAssaultStarted`, `sigilEarned`, `raidEnded`, `shieldRaised`                   | Yes             |
-|                  | `lootTaken`                                                                                       | Not yet         |
+| Raids            | `raidStarted`, `raidAssaultStarted`, `sigilEarned`, `lootTaken`, `raidEnded`, `shieldRaised`      | Yes             |
 | Squads and units | `squadLaunched`, `squadLanded`, `unitAttacked`, `unitDied`, `projectileFired`, `projectileLanded` | Yes             |
-|                  | `unitDamaged`, `unitKnockedBack`                                                                  | Not yet         |
+|                  | `unitDamaged`, `unitKnockedBack`                                                                  | Yes             |
 | Powers           | `invocationCast`, `paragonPowerUsed`, `wardenPowerUsed`, `paragonRevived`                         | Not yet         |
 
 The moments that most need a good effect and sound are `squadLanded` (the comet
 hits), `unitAttacked` and `structureDamaged` (the swing and the hit),
+`unitKnockedBack` (a unit sent flying, with its direction and speed),
 `structureDestroyed` (the collapse, with the way a tall structure topples) and
 `sigilEarned`.
+
+A `unitDied` event gives the cause: `slain`, `fell` (off the rim), `crushed` (under a
+falling tower) or `retreated` (alive when the raid ended). An instant bolt or beam
+gives `projectileFired` and `projectileLanded` on the same tick and never appears in
+`projectiles`.
 
 ## Running the simulation
 
@@ -239,20 +266,66 @@ that, not on the insides of `packages/sim`.
 1's small stronghold. The placeholder client, `pnpm raid` and the determinism test
 all use it.
 
-## What the skeleton does and does not do
+## What the simulation does today
 
-It runs the smallest real raid: a raid starts, squads land as comets after one
-second, units pick a target by their `seeks` rule or the player's first target,
-walk to it, attack it and destroy it. Structures fall, Sigils and Renown are
-awarded, and the raid ends by Ruin, by time, by retreat or when no raiders are
-left. The match clock runs Founding, Open war and Starfall. Building and moving
-structures are checked against the grid, the build area and the limits.
+It runs a whole raid, from the first comet to the last Sigil.
 
-It does not yet have: pathfinding (units walk in straight lines and through each
-other), defenses that shoot, unit damage and death, knockback and falling off the
-rim, Paragons, Invocations, Warden powers, traps, the economy (costs, Wisps, build
-times, training, loot), rebuilding, survivors returning home, or team raids beyond
-joining one. The simulation thread builds these behind the same three interfaces.
+- **Finding the way.** A standing structure is solid on every tile of its footprint.
+  There is one routing rule for every unit: take the route that costs the least
+  time, where a structure in the way can be crossed at the cost of the time it
+  takes to break it. So a squad walks around a short wall, breaks through a long
+  one at the nearest or the weakest piece, and uses a gap if there is one. Any
+  unit fits through a gap one tile wide. A flying unit goes straight over.
+- **Choosing a target.** A raider goes for the structure the player pointed at
+  first, then stays on its goal until it falls, then picks the nearest structure
+  its type `seeks`. Pointing at a spot that a structure stands on means that
+  structure. A unit's `target` is what it is dealing with right now, which is a
+  wall when one stands in its way.
+- **Fighting.** An attack starts, lands its blow or lets its shot fly after
+  `windupMs`, and can start again after `cooldownMs`. Melee blows need the unit
+  within reach of the structure's edge. Ranged units shoot over walls.
+- **Defenses.** A defense aims at the nearest raider its weapon can reach, by layer
+  and by range from edge to edge, and stays on it until it falls or gets away.
+- **Shots.** A straight shot follows its target and always arrives. An arcing shot
+  flies a true arc to a spot on the ground and can miss a unit that moved. An
+  instant one lands at once. A shot with a splash radius hurts everything of the
+  other side around the impact.
+- **Knockback.** A blow with `knockback` throws a unit at that push divided by its
+  mass, in thousandths of a tile a second, less whatever its `knockbackResist`
+  trait takes off. It flies an arc, can do nothing until it lands, and is stopped
+  dead by a structure taller than it is flying. Past the rim it falls out of the
+  raid. Nobody walks or is jostled off the edge: only a throw does that.
+- **Making room.** Units are discs with a mass. They push each other apart, the
+  light ones giving way to the heavy ones, and a unit busy attacking stands firm.
+- **Toppling.** A structure with `topples` falls away from the blow that destroyed
+  it. When it lands, 0.8 seconds later, it crushes ground units of either side and
+  walls along its length.
+- **Loot.** A share of what the target holds is put on offer when the raid starts.
+  Each store that falls gives up its part of that, and it is banked at once, split
+  between partners and limited by the raiders' own storage.
+- **The raid and the match.** Sigils and Renown are awarded, and the raid ends by
+  Ruin, by time, by retreat or when no raiders are left. The match clock runs
+  Founding, Open war and Starfall. Building and moving structures are checked
+  against the grid, the build area and the limits.
+
+It does not yet have: Paragons, Invocations, Warden powers, defending squads,
+stuns, traps, the economy (costs, Wisps, build times, training), rebuilding,
+survivors returning home, or team raids beyond joining one. Those commands still
+answer `notImplemented`. The simulation thread builds them behind the same three
+interfaces.
+
+## Running a raid without the game
+
+```
+pnpm raid              the Proving ground raid with seed 1, told as text
+pnpm raid 42 --map     also draws the island as text every five seconds
+pnpm raid 42 --json    the whole report as JSON
+```
+
+`@shattersky/balance` exports the same thing for tools and bots: `runRaid` takes a
+`MatchSetup`, a script of timed commands and, if you like, your own game data, and
+returns a `RaidReport` with the Sigils, destruction, loot, losses by cause, every
+structure that fell and the final checksum. `drawIsland` gives the text map.
 
 ## Changing an interface
 
@@ -296,3 +369,12 @@ These were left for the thread that owns them to settle. Each is marked in the c
 - **Survivors.** Units that are alive when a raid ends leave with a `unitDied`
   event whose cause is `retreated`. Returning them to the army after the 30-second
   heal comes with the economy.
+- **How high a flying unit flies.** The game data has no flying units yet and no
+  field for their height. A flying unit moves and is aimed at correctly, but its
+  `height` stays at zero. The field arrives with the first flying unit.
+- **Crowds.** Units push each other apart but do not plan around each other, so a
+  heavy unit is slowed when it shoulders through a squad at a corner. The balance
+  thread should watch for places where that looks wrong.
+- **Route maps are kept, not stored.** `packages/sim/src/nav.ts` keeps its route
+  maps outside the state and rebuilds them when an island's `navRevision` changes.
+  Anything new that changes what blocks the way must call `touchRoutes`.

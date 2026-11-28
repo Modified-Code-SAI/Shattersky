@@ -1,14 +1,16 @@
 /**
  * Building the state a match starts from.
  */
-import type { DataIndex } from '@shattersky/data';
+import { RESOURCES, type DataIndex, type StructureDef } from '@shattersky/data';
 import {
   MAX_PLAYERS,
   fixedFromMilli,
   ticksFromMs,
+  type Facing,
   type MatchSetup,
   type PlayerId,
   type RaidPhase,
+  type TilePos,
 } from '@shattersky/protocol';
 import { findById, fullAmounts, newEntityId } from './context.ts';
 import { footprintOf, inBuildArea, tilesOverlap } from './geometry.ts';
@@ -68,11 +70,19 @@ export function openRaid(
   phase: Exclude<RaidPhase, 'ended'>,
 ): SimRaid {
   const rules = index.data.rules.raid;
+  const loot = index.data.rules.loot;
   let destructible = 0;
+  const storeCapacity = { skystone: 0, aether: 0, starshards: 0 };
   for (const structure of state.structures) {
     if (structure.island !== defender || structure.state === 'destroyed') continue;
-    if (index.structure(structure.type)?.countsForDestruction === true) destructible += 1;
+    const def = index.structure(structure.type);
+    if (def?.countsForDestruction === true) destructible += 1;
+    const storage = def?.levels[structure.level - 1]?.storage;
+    if (storage === undefined) continue;
+    for (const resource of RESOURCES) storeCapacity[resource] += storage[resource] ?? 0;
   }
+  // The loot on offer is a share of what the target holds as the raid begins.
+  const held = state.players[defender]?.resources ?? { skystone: 0, aether: 0, starshards: 0 };
   const raid: SimRaid = {
     id: state.nextRaidId,
     attackers: [attacker],
@@ -85,6 +95,13 @@ export function openRaid(
     destructible,
     loot: { skystone: 0, aether: 0, starshards: 0 },
     endReason: null,
+    lootOnOffer: {
+      skystone: Math.trunc((held.skystone * loot.skystonePermille) / 1000),
+      aether: Math.trunc((held.aether * loot.aetherPermille) / 1000),
+      starshards: Math.trunc((held.starshards * loot.starshardsPermille) / 1000),
+    },
+    storeCapacity,
+    storeFallen: { skystone: 0, aether: 0, starshards: 0 },
   };
   state.nextRaidId += 1;
   state.raids.push(raid);
@@ -93,6 +110,35 @@ export function openRaid(
   if (attackingPlayer !== undefined) attackingPlayer.raid = raid.id;
   if (defendingPlayer !== undefined) defendingPlayer.raidedBy = raid.id;
   return raid;
+}
+
+/** A new structure, standing and at full strength. */
+export function newStructure(
+  state: SimState,
+  def: StructureDef,
+  owner: PlayerId,
+  tile: TilePos,
+  facing: Facing,
+  level: number,
+): SimStructure {
+  const hp = def.levels[level - 1]?.hp ?? 1;
+  return {
+    id: newEntityId(state),
+    type: def.id,
+    owner,
+    island: owner,
+    tile: { tx: tile.tx, ty: tile.ty },
+    facing,
+    level,
+    hp,
+    maxHp: hp,
+    state: 'active',
+    stateEndsTick: null,
+    hidden: def.hiddenFromRaiders,
+    target: null,
+    attackReadyTick: 0,
+    strikeTick: null,
+  };
 }
 
 /** Builds the state of a match at tick 0. Throws when the setup makes no sense. */
@@ -123,6 +169,7 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
     projectiles: [],
     zones: [],
     raids: [],
+    topples: [],
     rng: seedRng(setup.seed),
     nextEntityId: 1,
     nextRaidId: 1,
@@ -147,6 +194,7 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       },
       buildRadius: fixedFromMilli(rules.island.buildRadiusMilli),
       rimRadius: fixedFromMilli(rules.island.rimRadiusMilli),
+      navRevision: 0,
     };
     state.islands.push(island);
 
@@ -167,22 +215,7 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       if (!tilesFree(state, index, seat, entry.tile, size, null)) {
         fail(`seat ${seat} has ${where}, on top of another structure`);
       }
-      const structure: SimStructure = {
-        id: newEntityId(state),
-        type: def.id,
-        owner: seat,
-        island: seat,
-        tile: { tx: entry.tile.tx, ty: entry.tile.ty },
-        facing: entry.facing,
-        level: entry.level,
-        hp: level.hp,
-        maxHp: level.hp,
-        state: 'active',
-        stateEndsTick: null,
-        hidden: def.hiddenFromRaiders,
-        target: null,
-      };
-      state.structures.push(structure);
+      state.structures.push(newStructure(state, def, seat, entry.tile, entry.facing, entry.level));
     }
 
     let armyUsed = 0;
