@@ -68,6 +68,7 @@ import { keyOf, paragonPowerCards, wouldTake, type PowerCardModel } from './powe
 import type { ReplayModel } from './replay.ts';
 import { signOf, type RoleSign } from './signs.ts';
 import { skyChartOf, type SkyChartModel } from './sky-chart.ts';
+import { reachNote, weaponLine } from './weapons.ts';
 
 export { keyOf, secondsUntil, type PowerCardModel, type PriceModel };
 
@@ -418,6 +419,8 @@ export interface DrawerCardModel extends DrawerCard, PlaceCostModel {
   readonly tab: DrawerTab;
   /** The key that picks it. Empty for a card under a tab that is not open. */
   readonly key: string;
+  /** What its weapon does when first built, in a few words. Null for a piece with no weapon. */
+  readonly weapon: string | null;
 }
 
 /** One tab of the build drawer. */
@@ -442,6 +445,8 @@ export interface SelectionModel extends ServiceModels {
   readonly level: number;
   readonly hp: number;
   readonly maxHp: number;
+  /** What its weapon does at its level, in a few words. Null for a piece with no weapon. */
+  readonly weapon: string | null;
   /** True for a piece that turning changes: not square, or it aims, or its front matters. */
   readonly canRotate: boolean;
   /**
@@ -565,9 +570,11 @@ function buildHint(
       return 'Press and drag across the grid to paint a wall. Right click puts it away.';
     const turn = keyOf(extras.bindings, 'rotatePiece');
     const front = def === undefined ? null : frontMeaningOf(def);
+    const reach = def === undefined ? null : reachNote(def);
     return (
       `Click the grid to place it${turn === '' ? '' : `, ${turn} to turn it`}. ` +
-      `${front === null ? '' : `${FRONT_HINTS[front]} `}Right click puts it away.`
+      `${front === null ? '' : `${FRONT_HINTS[front]} `}` +
+      `${reach === null ? '' : `${reach} `}Right click puts it away.`
     );
   }
   if (extras.selected !== null) {
@@ -637,6 +644,7 @@ export function buildBuildModel(
       selected: card.type === extras.piece,
       tab,
       key: place >= 1 && place <= 9 ? keyOf(extras.bindings, `slot${place}`) : '',
+      weapon: def === undefined ? null : weaponLine(def, 1),
     };
   });
   const inHand = cards.find((card) => card.selected);
@@ -663,6 +671,7 @@ export function buildBuildModel(
       level: structure.level,
       hp: structure.hp,
       maxHp: structure.maxHp,
+      weapon: weaponLine(def, structure.level),
       canRotate: facingMatters(def),
       front: frontMeaningOf(def),
       turnKey: keyOf(extras.bindings, 'rotatePiece'),

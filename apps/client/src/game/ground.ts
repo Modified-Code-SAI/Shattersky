@@ -127,6 +127,40 @@ export function fixedReachOf(def: StructureDef, tile: TilePos, facing: Facing): 
   };
 }
 
+/** The ground a weapon that turns to its target can reach, around its structure. */
+export interface Reach {
+  /** The middle of the structure, and its size as it stands, in tiles. */
+  readonly x: number;
+  readonly z: number;
+  readonly w: number;
+  readonly h: number;
+  /** How far from the structure's edge the weapon reaches, in tiles. */
+  readonly range: number;
+  /** Its blind spot: nothing closer to its edge than this is hit. Zero for most. */
+  readonly blind: number;
+}
+
+/**
+ * Where a defense's weapon reaches: everything within its range of the edge
+ * of the structure, as the simulation counts it, so the shape is the
+ * footprint grown by the range, with round corners. Null for a piece with no
+ * weapon, and for a weapon that never turns, which has `fixedReachOf`.
+ */
+export function reachOf(def: StructureDef, tile: TilePos, facing: Facing): Reach | null {
+  const weapon = def.weapon;
+  if (weapon === undefined || fixedReachOf(def, tile, facing) !== null) return null;
+  const size = footprintOf(def, facing);
+  const centre = footprintCentre(tile, size);
+  return {
+    x: centre.x,
+    z: centre.z,
+    w: size.w,
+    h: size.h,
+    range: weapon.rangeMilli / 1000,
+    blind: (weapon.minRangeMilli ?? 0) / 1000,
+  };
+}
+
 /**
  * The tiles from one tile to another, each sharing an edge with the next, so
  * a wall painted along them has no gaps at the corners.
