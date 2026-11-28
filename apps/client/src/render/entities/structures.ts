@@ -23,6 +23,7 @@ import {
 } from 'three/webgpu';
 import type { ModelLibrary } from '../assets/models.ts';
 import { toFloat } from '../coords.ts';
+import type { Particles } from '../fx/particles.ts';
 import type { SurfaceLibrary } from '../materials/surface.ts';
 import type { Footprint } from '../terrain/grass.ts';
 import {
@@ -33,11 +34,16 @@ import {
   type StructureModel,
   type WallPieces,
 } from './stand-ins.ts';
+import { WHOLE, workShown } from './work.ts';
 
 /** How long a building takes to come down, in seconds. */
 const COLLAPSE_SECONDS = 0.9;
 /** How long the pale flash of a hit lasts. */
 const FLASH_SECONDS = 0.22;
+/** How long a building takes to rise again from its rubble. */
+const RISE_SECONDS = 0.9;
+/** The light of a Builder Wisp and of the line it weaves. */
+const WISP_LIGHT = 0xa8ecff;
 
 interface Building {
   readonly id: number;
@@ -62,6 +68,12 @@ interface Building {
   aim: number;
   /** How many parts show its store filling. */
   readonly steps: number;
+  /** How high its model stands, moving parts included. */
+  readonly top: number;
+  /** 0 as it starts to rise again from its rubble, 1 once it stands. */
+  rise: number;
+  /** Counts up to the next spark of the Wisp at work on it. */
+  spark: number;
 }
 
 interface WallTile {
@@ -171,6 +183,7 @@ export class StructureLayer {
   readonly #data: DataIndex;
   readonly #library: SurfaceLibrary;
   readonly #island: number;
+  readonly #particles: Particles | null;
   readonly #loaded: ModelLibrary;
   readonly #models = new Map<string, StructureModel>();
   /** The shapes this layer made itself. Loaded models belong to the library and outlive it. */
@@ -186,11 +199,18 @@ export class StructureLayer {
   /** Which seat is watching. Hidden structures show only to their owner. */
   viewer = 0;
 
-  constructor(data: DataIndex, library: SurfaceLibrary, models: ModelLibrary, island: number) {
+  constructor(
+    data: DataIndex,
+    library: SurfaceLibrary,
+    models: ModelLibrary,
+    island: number,
+    particles: Particles | null = null,
+  ) {
     this.#data = data;
     this.#library = library;
     this.#loaded = models;
     this.#island = island;
+    this.#particles = particles;
     this.group.name = 'structures';
     if (models.wall === null) {
       const pieces = buildWallPieces();
@@ -283,10 +303,11 @@ export class StructureLayer {
       }
       if (structure.state === 'destroyed') building.fallen = true;
       else if (building.fallen) {
-        // Rebuilt.
+        // Rebuilt: it rises again from its rubble.
         building.fallen = false;
         building.collapse = 0;
         building.topple = null;
+        building.rise = 0;
       }
       this.#updateBuilding(building, structure, world, seconds, time);
     }
@@ -415,6 +436,8 @@ export class StructureLayer {
       made.castShadow = true;
       made.receiveShadow = true;
       made.userData.flash = 0;
+      made.userData.built = WHOLE;
+      made.userData.weave = -1;
       return made;
     };
     const body = mesh(model.body);
@@ -430,6 +453,10 @@ export class StructureLayer {
     rubble.visible = false;
     root.add(body, rubble);
     this.group.add(root);
+    let top = model.body.boundingBox?.max.y ?? def.heightMilli / 1000;
+    for (const part of model.parts) {
+      top = Math.max(top, part.pivot[1] + (part.geometry.boundingBox?.max.y ?? 0));
+    }
 
     const height = def.heightMilli / 1000;
     const box = new Box3(
@@ -450,6 +477,9 @@ export class StructureLayer {
       topple: null,
       aim: 0,
       steps: shown,
+      top,
+      rise: 1,
+      spark: 0,
     };
   }
 
@@ -497,13 +527,28 @@ export class StructureLayer {
     body.rotation.set(0, 0, 0);
     building.box.max.y = building.def.heightMilli / 1000;
 
-    // A building under construction rises out of the ground.
-    let built = 1;
-    if (structure.state === 'building' && structure.stateEndsTick !== null) {
-      const left = Math.max(0, structure.stateEndsTick - world.tick);
-      built = Math.max(0.12, 1 - left / Math.max(1, left + 40));
+    // A building going up is drawn only as high as it has been built, with a
+    // line of light where the Wisp is weaving it. One being upgraded stands
+    // whole, and the line sweeps up it again and again.
+    const reach = building.top + 0.3;
+    let built = WHOLE;
+    let weave = -1;
+    if (building.rise < 1) {
+      building.rise = Math.min(1, building.rise + seconds / RISE_SECONDS);
+      const t = building.rise;
+      built = 0.1 + t * t * (3 - 2 * t) * reach;
+      weave = built;
     }
-    body.scale.set(1, built, 1);
+    const work = workShown(structure, building.def, world.tick, reach, time);
+    if (work !== null) {
+      built = Math.min(built, work.built);
+      weave = work.weave;
+      this.#wisp(building, weave, seconds, time);
+    }
+    for (const mesh of [body, ...building.parts.map((each) => each.mesh)]) {
+      mesh.userData.built = built;
+      mesh.userData.weave = weave;
+    }
 
     const full = building.steps > 0 ? storeFill(building.def, structure, world) : 0;
     for (const { mesh, part, step } of building.parts) {
@@ -529,6 +574,49 @@ export class StructureLayer {
         mesh.rotation.y = building.aim;
       }
     }
+  }
+
+  /** The Builder Wisp at work on a building: a light circling it at the height it has reached. */
+  #wisp(building: Building, height: number, seconds: number, time: number): void {
+    const particles = this.#particles;
+    if (particles === null || seconds <= 0) return;
+    const out =
+      Math.max(building.box.max.x - building.box.min.x, building.box.max.z - building.box.min.z) *
+      0.62;
+    const turn = time * 2.6 + building.id * 1.9;
+    const x = building.root.position.x + Math.cos(turn) * out;
+    const z = building.root.position.z + Math.sin(turn) * out;
+    const y = Math.max(0.35, height + 0.12 + Math.sin(time * 5.1 + building.id) * 0.08);
+    building.spark += seconds;
+    // The Wisp itself: a new dot of light each moment, so it leaves a short tail.
+    particles.light({
+      x,
+      y,
+      z,
+      size: 0.2,
+      grow: 0.04,
+      life: 0.32,
+      colour: WISP_LIGHT,
+      bright: 2.6,
+    });
+    if (building.spark < 0.09) return;
+    building.spark = 0;
+    // And the sparks it sheds onto the work.
+    const random = particles.random;
+    particles.light({
+      x: x + (random() - 0.5) * 0.2,
+      y,
+      z: z + (random() - 0.5) * 0.2,
+      vx: (building.root.position.x - x) * (0.5 + random() * 0.5),
+      vy: 0.3 + random() * 0.6,
+      vz: (building.root.position.z - z) * (0.5 + random() * 0.5),
+      size: 0.07 + random() * 0.05,
+      grow: 0.02,
+      life: 0.5 + random() * 0.4,
+      colour: WISP_LIGHT,
+      bright: 1.8,
+      drag: 1.5,
+    });
   }
 
   /** Lays out every wall piece again. Only runs when a wall is added, removed or knocked down. */

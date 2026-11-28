@@ -270,7 +270,13 @@ export class Stage {
     this.#library.teamColour.value.setHex(
       TEAM_COLOURS[island.owner % TEAM_COLOURS.length] ?? 0xffffff,
     );
-    this.#structures = new StructureLayer(this.#data, this.#library, this.#models, island.id);
+    this.#structures = new StructureLayer(
+      this.#data,
+      this.#library,
+      this.#models,
+      island.id,
+      this.#particles,
+    );
     this.#structures.viewer = this.#viewer;
     this.scene.add(this.#structures.group);
     this.#crowd = new Crowd(this.#data, this.#atmosphere, this.#models, island.id);

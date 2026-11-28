@@ -31,6 +31,7 @@ import {
   positionWorld,
   pow,
   smoothstep,
+  step,
   texture,
   uniform,
   uniformArray,
@@ -165,14 +166,37 @@ export class SurfaceLibrary {
       : (userData('flash', 'float') as unknown as FloatNode);
     colour = mix(colour, vec3(1.0, 0.94, 0.82), flash.mul(0.5));
 
+    // The line of light a Builder Wisp weaves round a building, at the height in
+    // its `userData.weave`. Below zero there is no line. The surface under the
+    // line is darkened, so that the light keeps its blue and does not burn white.
+    let line: FloatNode | null = null;
+    if (!inWorld) {
+      const weave = userData('weave', 'float') as unknown as FloatNode;
+      line = smoothstep(weave.sub(0.3), weave, positionWorld.y).mul(
+        step(positionWorld.y, weave.add(0.02)),
+      );
+      colour = colour.mul(line.mul(0.7).oneMinus());
+    }
+
     material.colorNode = colour;
     material.roughnessNode = mix(pick(ROUGHNESS), float(0.45), metal);
     material.metalnessNode = metal;
-    material.emissiveNode = tint
+    let light: Vec3Node = tint
       .mul(glow)
       .mul(this.#atmosphere.glow)
       .mul(1.25)
       .add(vec3(1.0, 0.8, 0.5).mul(flash.mul(0.35)));
+    if (!inWorld) {
+      // A building going up is drawn only as high as it has been built so far:
+      // each one keeps that height in its own `userData.built` (see `entities/work.ts`).
+      // Its shadow is cut the same.
+      const built = userData('built', 'float') as unknown as FloatNode;
+      const standing = positionWorld.y.lessThanEqual(built);
+      material.maskNode = standing;
+      material.maskShadowNode = standing;
+    }
+    if (line !== null) light = light.add(vec3(0.14, 0.62, 1.0).mul(line).mul(1.15));
+    material.emissiveNode = light;
     return material;
   }
 }
