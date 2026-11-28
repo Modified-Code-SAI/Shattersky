@@ -1414,7 +1414,9 @@ def build_cometcaster():
         a.add(ch, "base", "head", T(sx * 0.40, 0.0, zt + 0.12), smooth=30)
         a.add(torus(0.13, 0.03, n=12, m=5, color=P["bronze"]), "metal", "head", T(sx * 0.48, 0.0, zt + 0.52) @ R('Y', 90), smooth=60)
     tilt = 58   # degrees above the horizon
-    Mb = T(0, 0, zt + 0.52) @ R('X', -(90 - tilt))   # barrel axis is local +Z, leaning toward the front (-Y)
+    # The barrel's axis is local +Z. R('X', -angle) tips it toward the back, so the half turn about Z brings it
+    # to the front (-Y) with every offset along it unchanged.
+    Mb = R('Z', 180) @ T(0, 0, zt + 0.52) @ R('X', -(90 - tilt))
     barrel = lathe([(0.24, -0.34), (0.33, -0.26), (0.34, 0.10), (0.29, 0.62), (0.34, 0.70), (0.36, 0.78), (0.30, 0.80)], sides=16,
                    cap_top=False, cap_bottom=True, color=P["bronze"])
     grad_z(barrel, P["bronze_lo"], P["bronze_hi"])
@@ -1424,7 +1426,7 @@ def build_cometcaster():
     comet = rock(0.25, seed=420, squash=(1, 1, 1), rough=0.20, sub=2)
     grad_z(comet, P["aether_dk"], P["aether_core"])
     a.add(comet, "glow", "head", Mb @ T(0, 0, 0.80), smooth=None)
-    a.add(_timber(beam((0, 0.44, zt + 0.14), (0, 0.30, zt + 0.58), 0.08, 0.08, 0.015)), "base", "head", smooth=30)
+    a.add(_timber(beam((0, -0.44, zt + 0.14), (0, -0.30, zt + 0.58), 0.08, 0.08, 0.015)), "base", "head", smooth=30)
     _dress(a)
     return a.finish()
 
@@ -1458,7 +1460,8 @@ def build_stormpiercer():
         ch = _timber(box(0.09, 0.44, 0.52, bevel=0.03, seg=1, taper=1.0, taper_y=0.6))
         a.add(ch, "base", "head", T(sx * 0.22, 0.0, zt + 0.10), smooth=30)
     tilt = 66
-    Ms = T(0, 0, zt + 0.46) @ R('X', -(90 - tilt))   # the stock runs along local +Z, leaning toward the front
+    # The stock runs along local +Z; the half turn about Z leans it toward the front (-Y), as for the Cometcaster.
+    Ms = R('Z', 180) @ T(0, 0, zt + 0.46) @ R('X', -(90 - tilt))
     stock = _timber(beam((0, 0, -0.50), (0, 0, 1.20), 0.14, 0.12, 0.03))
     a.add(stock, "base", "head", Ms, smooth=30)
     for sx in (-1, 1):   # swept limbs, in the plane across the stock
