@@ -250,11 +250,13 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
           the next tier, which brings a bigger army, more buildings and new troops.
         </p>
         <p>
-          Build a War Hall, then train squads from the Army list. When the Founding truce ends, Raid
-          the rival sends your skyship: it scouts first, then your squads can land. Every Sigil a
-          raid earns is one Renown. Survivors fly home and are ready again after a rest.{' '}
-          {keysText(bindings, 'swapView')} swaps between your stronghold and your raid. Whoever
-          holds the most Renown when the clock runs out wins.
+          Build a War Hall, then train squads from the Army list. The sky chart under it shows your
+          rival: its Renown, the squads it has ready, and the loot a raid would carry home. When the
+          Founding truce ends, its Raid button sends your skyship: it scouts first, then your squads
+          can land. A stronghold that has just been raided is behind its Aegis shield for a while.
+          Every Sigil a raid earns is one Renown. Survivors fly home and are ready again after a
+          rest. {keysText(bindings, 'swapView')} swaps between your stronghold and your raid.
+          Whoever holds the most Renown when the clock runs out wins.
         </p>
         <p>
           Traps stay hidden until a raider steps on them. One that has gone off waits for you to

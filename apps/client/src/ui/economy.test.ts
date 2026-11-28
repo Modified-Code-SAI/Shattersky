@@ -49,7 +49,6 @@ function play(scenario: Scenario) {
     blueprintNext: null,
     bindings: defaultBindings(),
     sandbox: scenario.kind === 'builder',
-    rival: scenario.kind === 'skirmish' ? SKIRMISH_RIVAL : null,
     check,
   };
   return {
@@ -414,11 +413,6 @@ describe('the skyship', () => {
 
     match.send({ type: 'removeStructure', structure: match.own('skyDock').id });
     expect(launch()).toMatchObject({ ready: false, blocked: NO_SKY_DOCK });
-  });
-
-  it('is left out where there is nobody to raid', () => {
-    expect(builder().model().launch).toBeNull();
-    expect(skirmish().model().launch?.target).toBe(SKIRMISH_RIVAL);
   });
 });
 

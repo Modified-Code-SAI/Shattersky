@@ -1,7 +1,7 @@
 /**
  * The build drawer and the stronghold panel: every piece by category, what is
  * selected on the island, and beside it either the builder's blueprint buttons
- * or, in a match, the Wisps at work, the army and the skyship. While the
+ * or, in a match, the Wisps at work, the army and the sky chart. While the
  * stronghold is raided the drawer holds the Warden's powers instead of pieces.
  */
 import type { StructureCategory } from '@shattersky/data';
@@ -9,7 +9,7 @@ import type { FrontMeaning } from '../game/tools/build-tool.ts';
 import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
 import type { DefenseModel, WardenCardModel } from './defense.ts';
-import type { ArmyModel, LaunchModel, WorkModel } from './economy.ts';
+import type { ArmyModel, WorkModel } from './economy.ts';
 import { clock, roman } from './format.ts';
 import type {
   BuildModel,
@@ -21,6 +21,7 @@ import type {
 import { Price, priceInWords, secondsInWords } from './Price.tsx';
 import type { MakingModel } from './services.ts';
 import { Forge, Garrison, Rearm, Research } from './Services.tsx';
+import { SkyChart } from './SkyChart.tsx';
 
 const CATEGORY_NAMES: Record<StructureCategory, string> = {
   core: 'Starheart',
@@ -276,22 +277,6 @@ function Army({ army, actions }: { army: ArmyModel; actions: UiActions }) {
   );
 }
 
-/** The skyship: sends a raid at the rival, or leads to the raid that is under way. */
-function Launch({ launch, actions }: { launch: LaunchModel; actions: UiActions }) {
-  return (
-    <button
-      type="button"
-      class="primary"
-      disabled={!launch.raiding && !launch.ready}
-      onClick={() => actions.startRaid()}
-      data-testid="launch"
-    >
-      {launch.raiding ? 'Go to your raid' : 'Raid the rival'}
-      {launch.blocked === null ? null : <small data-testid="launch-why">{launch.blocked}</small>}
-    </button>
-  );
-}
-
 /** The drawer's tabs: one kind of piece at a time, so the drawer stays one row. */
 function DrawerTabs({
   tabs,
@@ -481,10 +466,8 @@ export function BuildHud({ model, actions }: { model: BuildModel; actions: UiAct
               Clear the island
             </button>
           </div>
-        ) : model.launch === null ? null : (
-          <div class="stack">
-            <Launch launch={model.launch} actions={actions} />
-          </div>
+        ) : model.chart === null ? null : (
+          <SkyChart chart={model.chart} actions={actions} />
         )}
       </aside>
     </>

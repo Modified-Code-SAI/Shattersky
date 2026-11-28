@@ -133,7 +133,7 @@ test('prepares an Invocation at the Forge and casts it on the next raid', async 
   // When the truce ends it goes along on the raid.
   await skipTicks(page, seconds(8));
   await expect(page.getByTestId('phase')).toHaveText('Open war');
-  await page.getByTestId('launch').click();
+  await page.getByTestId('scout-1').click();
   await expect(page.getByTestId('clock')).toHaveText(/^Scout \d:\d\d$/);
   const card = page.getByTestId('invocation-starstrike');
   await expect(card).toContainText('×1');

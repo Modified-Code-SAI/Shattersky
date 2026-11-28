@@ -293,7 +293,6 @@ describe('the build drawer', () => {
     blueprintNext: null,
     bindings,
     sandbox: true,
-    rival: null,
     check: () => null,
   };
 

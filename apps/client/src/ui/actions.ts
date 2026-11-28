@@ -26,8 +26,11 @@ export interface UiActions {
   retreat(): void;
   /** Starts the same kind of raid again. */
   restart(): void;
-  /** In a match: sends the skyship at the rival, or goes to the raid when it is already out. */
-  startRaid(): void;
+  /**
+   * In a match: sends the skyship at a rival, by seat, or goes to the raid
+   * when it is already out.
+   */
+  startRaid(target: number): void;
   /** In a match: turns the view back to the player's own stronghold. */
   goHome(): void;
 

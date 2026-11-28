@@ -49,7 +49,6 @@ function play(scenario: Scenario, content: GameData = GAME_DATA) {
     blueprintNext: null,
     bindings: defaultBindings(),
     sandbox: scenario.kind === 'builder',
-    rival: scenario.kind === 'skirmish' ? SKIRMISH_RIVAL : null,
     check,
   };
   return {

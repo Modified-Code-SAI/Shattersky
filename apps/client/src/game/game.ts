@@ -50,7 +50,6 @@ import { OverlayShapes } from './overlay-shapes.ts';
 import { NO_OVERLAY } from './overlay.ts';
 import {
   EMPTY_LAYOUT,
-  SKIRMISH_RIVAL,
   builderScenario,
   ownRaidScenario,
   provingGroundScenario,
@@ -1047,7 +1046,6 @@ export class Game implements UiActions {
                 next === null ? null : (this.#data.structure(next.type)?.name ?? next.type),
               bindings,
               sandbox: this.#scenario.kind === 'builder',
-              rival: this.#scenario.kind === 'skirmish' ? SKIRMISH_RIVAL : null,
               check: (command) => this.#session.check(command),
             })
           : null,
@@ -1170,11 +1168,11 @@ export class Game implements UiActions {
     this.playProvingGround();
   }
 
-  startRaid(): void {
+  startRaid(target: number): void {
     if (this.#scenario.kind !== 'skirmish') return;
     // With the skyship already out, the button leads to the raid.
     if (this.#player()?.raid !== null) this.#swapView();
-    else this.#send({ type: 'startRaid', target: SKIRMISH_RIVAL });
+    else this.#send({ type: 'startRaid', target });
   }
 
   goHome(): void {

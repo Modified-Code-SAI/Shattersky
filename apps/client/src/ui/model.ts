@@ -37,7 +37,6 @@ import { paragonStatus, type Armed, type ParagonStatus } from '../game/tools/rai
 import { defenseOf, type DefenseModel, type HomeCallModel } from './defense.ts';
 import {
   buildArmy,
-  buildLaunch,
   hasEconomy,
   placeCostOf,
   priceOf,
@@ -46,7 +45,6 @@ import {
   worksOf,
   type ArmyModel,
   type Check,
-  type LaunchModel,
   type MatchOverModel,
   type PlaceCostModel,
   type PriceModel,
@@ -63,6 +61,7 @@ import {
   type RearmModel,
   type ServiceModels,
 } from './services.ts';
+import { skyChartOf, type SkyChartModel } from './sky-chart.ts';
 
 export { secondsUntil, type PriceModel };
 
@@ -454,8 +453,8 @@ export interface BuildModel {
   readonly rearm: RearmModel | null;
   /** Training and the squads at home. Null in the builder, which has no army. */
   readonly army: ArmyModel | null;
-  /** The skyship. Null when there is nobody to raid. */
-  readonly launch: LaunchModel | null;
+  /** The sky chart: every rival, and whether the skyship can go there. Null when there is nobody to raid. */
+  readonly chart: SkyChartModel | null;
   /**
    * The raid on the player's own stronghold and their Warden powers. While it
    * is not null nothing can be built, and its cards take the drawer's place.
@@ -477,8 +476,6 @@ export interface BuildExtras {
   readonly bindings: Bindings;
   /** True in the builder. See `BuildModel.sandbox`. */
   readonly sandbox: boolean;
-  /** The seat of the rival the skyship can go to. Null when there is nobody to raid. */
-  readonly rival: number | null;
   /**
    * Asks the simulation whether it would take a command from the player right
    * now. Null means yes.
@@ -611,7 +608,8 @@ export function buildBuildModel(
     making: extras.sandbox ? [] : makingOf(data, player),
     rearm: extras.sandbox ? null : rearmOf(world, data, player, extras.check),
     army: extras.sandbox ? null : buildArmy(world, data, player, extras.check),
-    launch: extras.rival === null ? null : buildLaunch(world, player, extras.rival, extras.check),
+    // The builder is one island alone: there is no sky around it to chart.
+    chart: extras.sandbox ? null : skyChartOf(world, data, player, extras.check),
     defense,
   };
 }

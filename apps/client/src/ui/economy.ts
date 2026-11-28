@@ -416,13 +416,16 @@ export function buildArmy(
 export interface LaunchModel {
   /** The seat of the rival the skyship would go to. */
   readonly target: number;
-  /** True while the skyship is out. The button then leads to the raid instead. */
+  /** True while the skyship is over this rival. The button then leads to the raid instead. */
   readonly raiding: boolean;
   /** True when a raid can start right now. */
   readonly ready: boolean;
-  /** Why not, as a sentence. Null when it is ready, or already out. */
+  /** Why not, as a sentence. Null when it is ready, or already there. */
   readonly blocked: string | null;
 }
+
+/** Said of every other rival while the skyship is over one of them. */
+export const SKYSHIP_OUT = 'Your skyship is out. It raids one stronghold at a time.';
 
 export function buildLaunch(
   world: WorldView,
@@ -430,7 +433,13 @@ export function buildLaunch(
   target: number,
   check: Check,
 ): LaunchModel {
-  if (player.raid !== null) return { target, raiding: true, ready: false, blocked: null };
+  const out =
+    player.raid === null ? undefined : world.raids.find((raid) => raid.id === player.raid);
+  if (out !== undefined) {
+    return out.defender === target
+      ? { target, raiding: true, ready: false, blocked: null }
+      : { target, raiding: false, ready: false, blocked: SKYSHIP_OUT };
+  }
   const reason = check({ type: 'startRaid', target });
   let blocked: string | null = null;
   if (reason === 'truce') {

@@ -1,0 +1,249 @@
+import { GAME_DATA, indexGameData } from '@shattersky/data';
+import type { Command, PlayerView } from '@shattersky/protocol';
+import { describe, expect, it } from 'vitest';
+import { defaultBindings } from '../game/input/bindings.ts';
+import {
+  EMPTY_LAYOUT,
+  builderScenario,
+  skirmishScenario,
+  type Scenario,
+} from '../game/scenarios.ts';
+import { Session } from '../game/session.ts';
+import { SKYSHIP_OUT } from './economy.ts';
+import { buildBuildModel } from './model.ts';
+import { lootOnOffer, skyChartOf } from './sky-chart.ts';
+
+const data = indexGameData(GAME_DATA);
+
+/** A match with nobody watching, and a few ways to ask about its sky chart. */
+function play(scenario: Scenario) {
+  const session = new Session(
+    { ...scenario, autoplay: false },
+    { beforeStep: () => undefined, onEvent: () => undefined },
+  );
+  const check = (command: Command) => session.check(command);
+  const player = (): PlayerView => {
+    const found = session.sim.world.players[session.localPlayer];
+    if (found === undefined) throw new Error('The match has no local player.');
+    return found;
+  };
+  return {
+    session,
+    player,
+    check,
+    chart: () => skyChartOf(session.sim.world, data, player(), check),
+    /** Sends a command and runs the tick that takes it. */
+    send(command: Command): void {
+      session.send(command);
+      session.skip(1);
+    },
+    /** Builds a War Hall, waits out the truce and trains one Kindling squad. */
+    raiseAnArmy(): void {
+      this.send({
+        type: 'placeStructure',
+        structureType: 'warHall',
+        tile: { tx: 20, ty: 13 },
+        facing: 0,
+      });
+      session.skip(1200);
+      this.send({ type: 'trainSquad', unitType: 'kindling' });
+      session.skip(100);
+    },
+  };
+}
+
+/**
+ * The skirmish with more seats: the rival's stronghold again for each seat
+ * after the second. `teams` gives every seat its team.
+ */
+function crowded(teams: readonly number[]): Scenario {
+  const duel = skirmishScenario(1);
+  const [first, second] = duel.setup.players;
+  if (first === undefined || second === undefined) throw new Error('The skirmish has two seats.');
+  return {
+    ...duel,
+    setup: {
+      ...duel.setup,
+      mode: 'freeForAll',
+      players: teams.map((team, seat) => ({ ...(seat === 0 ? first : second), team })),
+    },
+    // Nobody moves but the player, so each test decides what happens.
+    rivals: [],
+  };
+}
+
+describe('the loot on offer', () => {
+  it('is the share of the holdings that the game data gives, rounded down', () => {
+    expect(lootOnOffer(data, { skystone: 1000, aether: 505, starshards: 19 })).toEqual({
+      skystone: 200,
+      aether: 101,
+      starshards: 1,
+    });
+    expect(lootOnOffer(data, { skystone: 4, aether: 0, starshards: 9 })).toEqual({
+      skystone: 0,
+      aether: 0,
+      starshards: 0,
+    });
+  });
+
+  it('follows the data when a share changes', () => {
+    const generous = indexGameData({
+      ...GAME_DATA,
+      rules: {
+        ...GAME_DATA.rules,
+        loot: { skystonePermille: 500, aetherPermille: 250, starshardsPermille: 1000 },
+      },
+    });
+    expect(lootOnOffer(generous, { skystone: 1000, aether: 505, starshards: 19 })).toEqual({
+      skystone: 500,
+      aether: 126,
+      starshards: 19,
+    });
+  });
+});
+
+describe('the sky chart', () => {
+  it('shows the one rival of a skirmish, with what a raid there would take', () => {
+    const match = play(skirmishScenario(1));
+    const rival = match.session.sim.world.players[1];
+    if (rival === undefined) throw new Error('The skirmish has no rival.');
+    expect(match.chart()).toEqual({
+      rivals: [
+        {
+          seat: 1,
+          renown: 0,
+          tier: rival.tier,
+          shield: 0,
+          loot: lootOnOffer(data, rival.resources),
+          squads: 0,
+          away: false,
+          raidingYou: false,
+          launch: {
+            target: 1,
+            raiding: false,
+            ready: false,
+            blocked: 'Founding is a truce. Raids open in 1:00.',
+          },
+        },
+      ],
+    });
+    // The rival of the skirmish has something worth taking.
+    expect(match.chart()?.rivals[0]?.loot.skystone).toBeGreaterThan(0);
+  });
+
+  it('is left out where there is nobody to raid', () => {
+    const builder = play(builderScenario(1, 1, EMPTY_LAYOUT));
+    expect(builder.chart()).toBeNull();
+
+    const extras = {
+      piece: null,
+      tab: 'defense' as const,
+      power: null,
+      selected: null,
+      canRemove: false,
+      blueprint: null,
+      blueprintNext: null,
+      bindings: defaultBindings(),
+    };
+    const model = buildBuildModel(builder.session.sim.world, data, builder.player(), {
+      ...extras,
+      sandbox: true,
+      check: builder.check,
+    });
+    expect(model.chart).toBeNull();
+
+    const match = play(skirmishScenario(1));
+    const inMatch = buildBuildModel(match.session.sim.world, data, match.player(), {
+      ...extras,
+      sandbox: false,
+      check: match.check,
+    });
+    expect(inMatch.chart?.rivals.map((rival) => rival.seat)).toEqual([1]);
+  });
+
+  it('says when a rival is out raiding, and when the raid is on you', () => {
+    const match = play(skirmishScenario(1));
+    // The rival of the skirmish trains a squad during the truce.
+    match.session.skip(1250);
+    expect(match.chart()?.rivals[0]).toMatchObject({ squads: 1, away: false, raidingYou: false });
+    // Its skyship comes five seconds into open war. The squad is aboard until it lands.
+    match.session.skip(70);
+    expect(match.chart()?.rivals[0]).toMatchObject({ squads: 1, away: true, raidingYou: true });
+    match.session.skip(400);
+    expect(match.chart()?.rivals[0]).toMatchObject({ squads: 0, away: true, raidingYou: true });
+  });
+
+  it('leads to the raid while the skyship is over a rival', () => {
+    const match = play(skirmishScenario(1));
+    match.raiseAnArmy();
+    expect(match.chart()?.rivals[0]?.launch).toMatchObject({ ready: true, blocked: null });
+    match.send({ type: 'startRaid', target: 1 });
+    expect(match.chart()?.rivals[0]?.launch).toEqual({
+      target: 1,
+      raiding: true,
+      ready: false,
+      blocked: null,
+    });
+  });
+
+  it('shows the Aegis shield a raid leaves behind, and counts it down', () => {
+    const match = play(skirmishScenario(1));
+    match.raiseAnArmy();
+    match.send({ type: 'startRaid', target: 1 });
+    match.send({ type: 'retreat' });
+    const shielded = match.chart()?.rivals[0];
+    // A raid that earned nothing still leaves the shortest shield: twenty seconds.
+    expect(shielded?.shield).toBe(20);
+    // The skyship has to rest first, and that is what the button says.
+    expect(shielded?.launch.blocked).toMatch(/^Your skyship is ready again in /);
+    match.session.skip(200);
+    expect(match.chart()?.rivals[0]?.shield).toBe(10);
+    match.session.skip(200);
+    expect(match.chart()?.rivals[0]?.shield).toBe(0);
+  });
+
+  it('names the shield when it is all that keeps the skyship home', () => {
+    const match = play(skirmishScenario(1));
+    const world = match.session.sim.world;
+    const shielded = {
+      ...world,
+      players: world.players.map((seat) =>
+        seat.id === 1 ? { ...seat, shieldEndsTick: world.tick + 900 } : seat,
+      ),
+    };
+    const chart = skyChartOf(shielded, data, match.player(), () => 'targetShielded');
+    expect(chart?.rivals[0]).toMatchObject({
+      shield: 45,
+      launch: {
+        ready: false,
+        blocked: 'That stronghold is behind its Aegis shield for 0:45.',
+      },
+    });
+  });
+});
+
+describe('the sky chart of a match with more Wardens', () => {
+  it('lists every rival in seat order', () => {
+    const match = play(crowded([0, 1, 2, 3]));
+    expect(match.chart()?.rivals.map((rival) => rival.seat)).toEqual([1, 2, 3]);
+  });
+
+  it('leaves a partner out', () => {
+    const match = play(crowded([0, 1, 0, 1]));
+    expect(match.chart()?.rivals.map((rival) => rival.seat)).toEqual([1, 3]);
+  });
+
+  it('lets the skyship go to any of them, and to one at a time', () => {
+    const match = play(crowded([0, 1, 2, 3]));
+    match.raiseAnArmy();
+    expect(match.chart()?.rivals.map((rival) => rival.launch.ready)).toEqual([true, true, true]);
+
+    match.send({ type: 'startRaid', target: 2 });
+    expect(match.chart()?.rivals.map((rival) => rival.launch)).toEqual([
+      { target: 1, raiding: false, ready: false, blocked: SKYSHIP_OUT },
+      { target: 2, raiding: true, ready: false, blocked: null },
+      { target: 3, raiding: false, ready: false, blocked: SKYSHIP_OUT },
+    ]);
+    expect(match.session.sim.world.raids.map((raid) => raid.defender)).toEqual([2]);
+  });
+});

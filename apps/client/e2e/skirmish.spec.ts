@@ -112,13 +112,18 @@ test('trains a squad, raids the rival when the truce ends, and flies home', asyn
   const errors = watchForErrors(page);
   const log = page.getByTestId('log');
   const train = page.getByTestId('train-kindling');
-  const launch = page.getByTestId('launch');
+  const launch = page.getByTestId('scout-1');
 
   // No War Hall, no army. And Founding is a truce.
   await expect(train).toBeDisabled();
   await expect(page.getByTestId('army-why')).toContainText('War Hall');
   await expect(launch).toBeDisabled();
-  await expect(page.getByTestId('launch-why')).toContainText('Founding is a truce');
+  await expect(page.getByTestId('scout-why-1')).toContainText('Founding is a truce');
+  // The sky chart shows the rival, and what a raid there would carry home.
+  const rival = page.getByTestId('rival-1');
+  await expect(rival).toContainText('Warden 2');
+  await expect(rival).toContainText('Loot');
+  await expect(page.getByTestId('rival-shield-1')).toBeHidden();
 
   await openTab(page, 'army');
   await page.getByTestId('piece-warHall').click();
@@ -169,9 +174,11 @@ test('trains a squad, raids the rival when the truce ends, and flies home', asyn
   await page.getByTestId('go-home').click();
   await expect(result).toBeHidden();
   await expect(page.getByTestId('structure-count')).toHaveText('5 of 18 buildings');
-  // The skyship needs a rest before it flies again.
+  // The skyship needs a rest before it flies again, and the raid has left the
+  // rival behind its Aegis shield.
   await expect(launch).toBeDisabled();
-  await expect(page.getByTestId('launch-why')).not.toBeEmpty();
+  await expect(page.getByTestId('scout-why-1')).toContainText('Your skyship is ready again in');
+  await expect(page.getByTestId('rival-shield-1')).toHaveText(/^Aegis shield · 0:\d\d$/);
 
   // The rival raids the stronghold meanwhile, and the defense has the drawer's
   // place until that is over. Then the drawer is back at the walls, as it was left.
