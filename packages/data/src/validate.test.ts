@@ -254,7 +254,8 @@ describe('traps and the Invocation Forge', () => {
     const [quiet, mine] = withStructure('snapmine', {
       levels: snapmine.levels.map(({ damage: _, ...level }) => level),
     });
-    expect(paths(quiet)).toEqual([`${mine}.levels[0].damage`]);
+    // Every level is checked, and the mine has one for each tier.
+    expect(paths(quiet)).toEqual(snapmine.levels.map((_, l) => `${mine}.levels[${l}].damage`));
 
     const forge = GAME_DATA.structures.find((def) => def.id === 'invocationForge')!;
     const [empty, at] = withStructure('invocationForge', {
@@ -302,11 +303,14 @@ describe('the Muster Field, the Sky Dock, the Paragon Sanctum and the Wisp Lodge
   });
 
   it('wants a recharge time of whole ticks on every level of a Sky Dock', () => {
-    const at = `structures[${dockAt}].levels[0].skyshipRechargeMs`;
+    // One complaint for every level the dock has.
+    const at = GAME_DATA.structures[dockAt]!.levels.map(
+      (_, l) => `structures[${dockAt}].levels[${l}].skyshipRechargeMs`,
+    );
     const none = withDock(({ skyshipRechargeMs: _, ...level }) => level);
-    expect(paths(none)).toEqual([at]);
-    expect(paths(withDock((level) => ({ ...level, skyshipRechargeMs: 0 })))).toEqual([at]);
-    expect(paths(withDock((level) => ({ ...level, skyshipRechargeMs: 1020 })))).toEqual([at]);
+    expect(paths(none)).toEqual(at);
+    expect(paths(withDock((level) => ({ ...level, skyshipRechargeMs: 0 })))).toEqual(at);
+    expect(paths(withDock((level) => ({ ...level, skyshipRechargeMs: 1020 })))).toEqual(at);
     expect(paths(withDock((level) => ({ ...level, skyshipRechargeMs: 50 })))).toEqual([]);
   });
 });
@@ -950,9 +954,11 @@ describe('the Garrison Hall and research', () => {
         ? { ...def, levels: def.levels.map(({ garrisonCapacity: _, ...level }) => level) }
         : def,
     );
-    expect(paths({ ...GAME_DATA, structures })).toEqual([
-      `structures[${at}].levels[0].garrisonCapacity`,
-    ]);
+    expect(paths({ ...GAME_DATA, structures })).toEqual(
+      GAME_DATA.structures[at]!.levels.map(
+        (_, l) => `structures[${at}].levels[${l}].garrisonCapacity`,
+      ),
+    );
   });
 
   it('keeps an Invocation to four upgrades, each of numbers it already has', () => {

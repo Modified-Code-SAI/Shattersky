@@ -313,7 +313,7 @@ describe('the determinism soak', () => {
 
     // A trap costs Skystone to re-arm in a match on the clock, and these
     // Wardens have little. Measured: 9 times some traps were re-armed and
-    // the rest were not. The weakest twenty-four: 7.
+    // the rest were not. The weakest twenty-four: 8.
     expect(armedInPart).toBeGreaterThan(0);
   });
 

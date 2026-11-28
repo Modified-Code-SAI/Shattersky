@@ -138,8 +138,8 @@ whose Garrison Hall has squads inside; two teams of two that research, send squa
 to their own hall and their partner's, and raid with what they have researched; and
 two raids on strongholds with Snapmines and Launch Plates, one of them by Colossi
 with Thunder Mantas flying over them, on a stronghold that also has a Stormpiercer and
-Skyburst Mines. The game data has no second level of anything yet, so the research
-match brings game data of its own with levels to research.
+Skyburst Mines. The Invocations have no second level yet, so the research match brings
+game data of its own with levels of them to research.
 
 It makes up commands of every type in the protocol. A new command type fails the type
 check until the soak has a way to make one, in `tools/quality/src/soak/commands.ts`.
