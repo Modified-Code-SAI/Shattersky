@@ -64,6 +64,8 @@ export const SHOT_LOOKS: Readonly<Record<string, ShotLook>> = {
   flareShot: { colour: 0xff8a45, bright: 4, length: 0.5, width: 0.24, halo: 0.9, burst: 1.2 },
   // The Stormpiercer's bolt at a flyer: one long, heavy lance of storm light.
   stormBolt: { colour: 0xd4e6ff, bright: 5.5, length: 1.7, width: 0.15, halo: 0.5 },
+  // The Star Orrery's shot: a small star lobbed high, bursting where it comes down.
+  starRain: { colour: 0xfff2c8, bright: 5, length: 1.2, width: 0.3, halo: 1.3, burst: 1.4 },
 };
 /** The colour of each lasting area on the ground, by the ability that made it. */
 const DEFAULT_SHOT: ShotLook = { colour: 0xfff0c8, bright: 3, length: 0.6, width: 0.1, halo: 0.25 };
