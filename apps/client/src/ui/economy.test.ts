@@ -1,5 +1,10 @@
 import { GAME_DATA, indexGameData } from '@shattersky/data';
-import type { Command, PlayerView, StructureView } from '@shattersky/protocol';
+import {
+  fixedFromMilli,
+  type Command,
+  type PlayerView,
+  type StructureView,
+} from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
 import { defaultBindings } from '../game/input/bindings.ts';
 import {
@@ -15,14 +20,16 @@ import {
   NO_MUSTER_FIELD,
   NO_SKY_DOCK,
   NO_WAR_HALL,
+  aboardInWords,
   buildArmy,
   buildLaunch,
   hasEconomy,
   resourcesInWords,
+  siegeOf,
   upgradeOf,
   worksOf,
 } from './economy.ts';
-import { buildBuildModel, buildTopBar, type BuildExtras } from './model.ts';
+import { buildBuildModel, buildRaidModel, buildTopBar, type BuildExtras } from './model.ts';
 
 const data = indexGameData(GAME_DATA);
 
@@ -383,6 +390,187 @@ describe('the army at home', () => {
   it('is left out of the builder, which has no army', () => {
     expect(builder().model().army).toBeNull();
     expect(skirmish().model().army).not.toBeNull();
+  });
+});
+
+describe('the siege unit and its squad', () => {
+  const COMES_OUT = 'It comes out to fight where the Siege Tortoise falls.';
+
+  /**
+   * The skirmish from Ascension tier V, with all the Skystone and Aether a
+   * Warden could want, a War Hall that works and nobody raiding.
+   */
+  function atTierFive() {
+    const base = skirmishScenario(1);
+    const [first, ...rest] = base.setup.players;
+    if (first === undefined) throw new Error('The skirmish has no player.');
+    const match = play({
+      ...base,
+      rivals: [],
+      setup: {
+        ...base.setup,
+        players: [
+          { ...first, tier: 5, resources: { skystone: 5000, aether: 5000, starshards: 0 } },
+          ...rest,
+        ],
+      },
+    });
+    match.place('warHall', 20, 13);
+    match.session.skip(241);
+    return match;
+  }
+
+  /** Trains squads one after another and waits until the last stands ready. */
+  function train(match: ReturnType<typeof atTierFive>, ...unitTypes: string[]): void {
+    let ms = 0;
+    for (const unitType of unitTypes) {
+      match.send({ type: 'trainSquad', unitType });
+      ms += data.unit(unitType)?.trainMs ?? 0;
+    }
+    match.session.skip(ms / 50 + 1);
+  }
+
+  it('takes the siege slot and none of the army capacity', () => {
+    const match = atTierFive();
+    const army = () => buildArmy(match.world, data, match.player(), match.check);
+    const card = (unitType: string) => army().cards.find((entry) => entry.unitType === unitType);
+    expect(card('kindling')).toMatchObject({ slot: 'army', capacity: 5, carries: 0 });
+    expect(card('siegeTortoise')).toMatchObject({
+      slot: 'siege',
+      capacity: 0,
+      carries: 10,
+      ready: true,
+      lockedUntilTier: null,
+    });
+    // Nothing is said of a siege unit's squad before there is a siege unit.
+    expect(army().siege).toBeNull();
+
+    match.send({ type: 'trainSquad', unitType: 'siegeTortoise' });
+    expect(army().used).toBe(0);
+    expect(army().queue.map((entry) => entry.name)).toEqual(['Siege Tortoise']);
+    // One at a time, and the one in training counts.
+    expect(card('siegeTortoise')).toMatchObject({
+      ready: false,
+      blocked: rejectionText('siegeSlotTaken'),
+    });
+    expect(army().siege).toBeNull();
+
+    match.session.skip(401);
+    expect(card('siegeTortoise')).toMatchObject({ count: 1, ready: false });
+    expect(army().siege).toEqual({
+      name: 'Siege Tortoise',
+      aboard: [],
+      cards: [],
+      note: `Train a squad to send aboard. ${COMES_OUT}`,
+    });
+  });
+
+  it('offers the ready squads that fit, and takes one aboard for good', () => {
+    const match = atTierFive();
+    train(match, 'siegeTortoise', 'kindling', 'kindling', 'cragback');
+    const army = () => buildArmy(match.world, data, match.player(), match.check);
+    const before = army();
+    // Only what stands ready is offered: no Glintshot was trained.
+    expect(before.siege).toEqual({
+      name: 'Siege Tortoise',
+      aboard: [],
+      cards: [
+        { unitType: 'kindling', name: 'Kindling', ready: 2, canSend: true, blocked: null },
+        { unitType: 'cragback', name: 'Cragback', ready: 1, canSend: true, blocked: null },
+      ],
+      note: null,
+    });
+
+    match.send({ type: 'loadSquad', unitType: 'kindling', host: match.session.localPlayer });
+    const after = army();
+    // The squad left the army, and its room is free again.
+    expect(before.used - after.used).toBe(5);
+    expect(after.cards.find((entry) => entry.unitType === 'kindling')?.count).toBe(1);
+    // One squad to a siege unit: with it aboard, no other is offered.
+    expect(after.siege).toEqual({
+      name: 'Siege Tortoise',
+      aboard: [{ unitType: 'kindling', name: 'Kindling', count: 1 }],
+      cards: [],
+      note: COMES_OUT,
+    });
+    expect(match.check({ type: 'loadSquad', unitType: 'cragback', host: 0 })).toBe('siegeFull');
+  });
+
+  it('shows on the raid deck which squad the siege unit takes along', () => {
+    const match = atTierFive();
+    train(match, 'siegeTortoise', 'kindling', 'kindling');
+    match.send({ type: 'loadSquad', unitType: 'kindling', host: 0 });
+    // Out of the truce, and off to the rival.
+    match.session.skip(1200);
+    match.send({ type: 'startRaid', target: SKIRMISH_RIVAL });
+    const deck = () => {
+      const raid = match.world.raids[0];
+      if (raid === undefined) throw new Error('The raid did not start.');
+      return buildRaidModel(match.world, data, match.player(), raid, {
+        kind: 'skirmish',
+        armed: null,
+        autoplay: false,
+        bindings: defaultBindings(),
+        check: match.check,
+      }).squads;
+    };
+    const card = (unitType: string) => deck().find((squad) => squad.unitType === unitType);
+    expect(card('siegeTortoise')).toMatchObject({ count: 1, carrying: 'Kindling' });
+    // The squads that walk carry nobody.
+    expect(card('kindling')).toMatchObject({ count: 1, carrying: null });
+
+    // Once it has landed there is no siege unit left on the deck to carry anyone.
+    match.session.skip(301);
+    match.send({
+      type: 'landSquad',
+      unitType: 'siegeTortoise',
+      at: { x: fixedFromMilli(22000), y: fixedFromMilli(41500) },
+      firstTarget: null,
+    });
+    expect(card('siegeTortoise')).toMatchObject({ count: 0, carrying: null });
+    expect(match.player().carried).toMatchObject([{ owner: 0, unitType: 'kindling', count: 0 }]);
+  });
+
+  it('keeps a squad whose siege unit is gone for the next one', () => {
+    const match = atTierFive();
+    const alone: PlayerView = {
+      ...match.player(),
+      carried: [{ owner: 0, unitType: 'kindling', count: 1 }],
+    };
+    expect(siegeOf(data, alone, match.check)).toEqual({
+      name: 'Siege Tortoise',
+      aboard: [{ unitType: 'kindling', name: 'Kindling', count: 1 }],
+      cards: [],
+      note: 'It waits for your next Siege Tortoise.',
+    });
+    // While the squad is away on a raid it is counted as zero, and nothing is shown.
+    const away: PlayerView = {
+      ...match.player(),
+      carried: [{ owner: 0, unitType: 'kindling', count: 0 }],
+    };
+    expect(siegeOf(data, away, match.check)).toBeNull();
+  });
+
+  it('says once what stops every squad alike', () => {
+    const match = atTierFive();
+    train(match, 'siegeTortoise', 'kindling', 'cragback');
+    // As the game answers while the Warden is away on a raid.
+    const siege = siegeOf(data, match.player(), () => 'noSiegeUnit');
+    expect(siege?.cards.map((card) => card.canSend)).toEqual([false, false]);
+    expect(siege?.note).toBe(rejectionText('noSiegeUnit'));
+  });
+
+  it('says in words what is aboard', () => {
+    expect(aboardInWords([])).toBe('nothing aboard');
+    expect(aboardInWords([{ unitType: 'kindling', name: 'Kindling', count: 1 }])).toBe(
+      '1 Kindling squad aboard',
+    );
+    expect(
+      aboardInWords([
+        { unitType: 'kindling', name: 'Kindling', count: 1 },
+        { unitType: 'glintshot', name: 'Glintshot', count: 2 },
+      ]),
+    ).toBe('1 Kindling squad and 2 Glintshot squads aboard');
   });
 });
 
