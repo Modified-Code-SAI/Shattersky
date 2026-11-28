@@ -34,7 +34,7 @@ export interface PrivacyFinding {
  * Add a file here in the pull request that adds the key, and say in that pull
  * request that the key is restricted to the game's addresses.
  */
-export const PUBLIC_KEY_FILES: readonly string[] = [];
+export const PUBLIC_KEY_FILES: readonly string[] = ['apps/client/src/account/firebase-config.ts'];
 
 interface Rule {
   readonly what: string;

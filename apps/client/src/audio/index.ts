@@ -89,6 +89,17 @@ export function moodOf(scene: Pick<Scene, 'world' | 'localPlayer' | 'island' | '
   return 'calm';
 }
 
+/**
+ * The Paragon fighting on the island on screen, whoever's it is: the first by
+ * id. Null when there is none. The music plays its theme in the fight.
+ */
+export function heroOf(scene: Pick<Scene, 'world' | 'island'>): string | null {
+  for (const unit of scene.world.units) {
+    if (unit.kind === 'paragon' && unit.island === scene.island) return unit.type;
+  }
+  return null;
+}
+
 /** How much wind each kind of moment has. A battle is loud enough without it. */
 const WIND: Readonly<Record<Mood, number>> = {
   menu: 0.55,
@@ -248,10 +259,11 @@ export class GameAudio implements GameSounds {
       const mood = moodOf(scene);
       const silent = this.#settings.muted || this.#settings.musicVolume <= 0;
       this.#music.setMood(silent ? null : mood);
+      this.#music.setHero(heroOf(scene));
       this.#music.frame();
       this.#ambience.frame(airOf(mood, scene.camera.position.y));
       this.#voice.frame();
-      // One thing is built a frame, so that no frame is held up: the instruments first.
+      // One thing is built at a time, so that no frame is held up: the instruments first.
       if (!this.#music.building) this.#engine.warm();
     } catch {
       // As above.
@@ -263,6 +275,7 @@ export class GameAudio implements GameSounds {
       ...this.#engine.report(),
       notes: this.#music.notes,
       mood: this.#music.mood,
+      hero: this.#music.hero,
       wind: this.#ambience.running,
       voices: this.#voice.ready,
       spoken: this.#voice.said,

@@ -49,6 +49,7 @@ come with them in `node_modules`. The ones that ship to players are:
 | three.js | Drawing the 3D world | MIT        |
 | Preact   | The interface        | MIT        |
 | Rapier   | Tumbling the rubble  | Apache-2.0 |
+| Firebase | Accounts and sign-in | Apache-2.0 |
 
 One step of the picture's finish follows a published method and is written out in
 our own code: the firming of edges in `apps/client/src/render/post/sharpen.ts` is

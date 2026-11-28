@@ -1,0 +1,157 @@
+/**
+ * The Warden's own window: their name, whether they are signed in, where
+ * their stronghold is kept, and their record.
+ */
+import type { AccountModel } from '../account/account.ts';
+import { RECORD_KEYS, type WardenRecord } from '../account/record.ts';
+import { NAME_MAX } from '../account/save.ts';
+import type { UiActions } from './actions.ts';
+import { amount } from './format.ts';
+import { Modal } from './Menus.tsx';
+
+const RECORD_LABELS: Record<keyof WardenRecord, string> = {
+  matches: 'Matches played',
+  won: 'Matches won',
+  raids: 'Raids flown',
+  sigils: 'Sigils earned',
+  destroyed: 'Buildings brought down',
+  cleanDefenses: 'Raids turned away',
+};
+
+/** Where the save is kept, as a sentence. */
+function keepingInWords(model: AccountModel): string {
+  if (!model.online) {
+    return 'Your name, your stronghold and your record are saved in this browser. Signing in, to have them on every computer you play on, arrives with online play.';
+  }
+  if (model.keeping === 'account') {
+    return 'Your name, your stronghold and your record are saved to your account. Sign in on any computer and they are there.';
+  }
+  if (model.keeping === 'saving') return 'Saving to your account.';
+  if (model.keeping === 'waiting') {
+    return 'Saved in this browser. Your account could not be reached, so it does not have your latest changes yet.';
+  }
+  return 'Your name, your stronghold and your record are saved in this browser only. Sign in to have them on every computer you play on.';
+}
+
+/**
+ * Takes what is in the name field as the Warden's name, and shows the name the
+ * game then holds: the typed one tidied up, or the old one when it was refused.
+ * The game is asked for that name, because the one this window was last drawn
+ * with can be a name behind. Taking the same name twice changes nothing, so
+ * Enter and leaving the field can both call this.
+ */
+function takeName(field: HTMLInputElement, actions: UiActions): void {
+  field.value = actions.renameWarden(field.value);
+}
+
+export function AccountPanel({ model, actions }: { model: AccountModel; actions: UiActions }) {
+  const signedIn = model.signedIn;
+  return (
+    <Modal title="Your Warden" testid="account">
+      <div class="account">
+        <label class="field name">
+          <span>Name</span>
+          <input
+            // The window is drawn again many times a second, so the field keeps what is
+            // typed in it by itself, and is the same field from one drawing to the next:
+            // a field that was swapped for a new one would lose what was being typed.
+            // A name from the game (signing in can bring one) is put in only while the
+            // player is not typing.
+            ref={(field) => {
+              if (field === null || document.activeElement === field) return;
+              if (field.value !== model.name) field.value = model.name;
+            }}
+            type="text"
+            defaultValue={model.name}
+            maxLength={NAME_MAX}
+            autocomplete="off"
+            spellcheck={false}
+            // The name is taken when Enter is pressed, which also leaves the field,
+            // and when the field is left any other way.
+            onBlur={(event) => takeName(event.currentTarget, actions)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter') return;
+              takeName(event.currentTarget, actions);
+              event.currentTarget.blur();
+            }}
+            data-testid="account-name"
+          />
+        </label>
+
+        {signedIn ? (
+          <p data-testid="account-who">
+            Signed in{model.signedInAs === null ? '' : ` as ${model.signedInAs}`}.
+          </p>
+        ) : null}
+        <p class="dim" data-testid="account-keeping" data-keeping={model.keeping}>
+          {keepingInWords(model)}
+        </p>
+        <p class="notice" role="status" data-testid="account-notice">
+          {model.notice}
+        </p>
+
+        {model.hasSetAside ? (
+          <button
+            type="button"
+            onClick={() => actions.bringBackBlueprint()}
+            data-testid="account-bring-back"
+          >
+            Bring back the stronghold this browser held
+          </button>
+        ) : null}
+
+        <h3>Your record</h3>
+        <dl class="record" data-testid="account-record">
+          {RECORD_KEYS.map((key) => (
+            <div key={key}>
+              <dt>{RECORD_LABELS[key]}</dt>
+              <dd data-testid={`record-${key}`}>{amount(model.record[key])}</dd>
+            </div>
+          ))}
+        </dl>
+        <p class="dim small">Matches you play to the end are counted here.</p>
+
+        <div class="row">
+          {model.online && model.keeping === 'waiting' ? (
+            <button
+              type="button"
+              onClick={() => actions.retryAccount()}
+              data-testid="account-retry"
+            >
+              Try again
+            </button>
+          ) : null}
+          {model.online && !signedIn ? (
+            <button
+              type="button"
+              class="primary"
+              disabled={model.busy}
+              onClick={() => actions.signIn()}
+              data-testid="account-sign-in"
+            >
+              {model.busy ? 'Signing in' : 'Sign in with Google'}
+            </button>
+          ) : null}
+          {signedIn ? (
+            <button
+              type="button"
+              disabled={model.busy}
+              onClick={() => actions.signOut()}
+              data-testid="account-sign-out"
+            >
+              Sign out
+            </button>
+          ) : null}
+          <button
+            type="button"
+            class={model.online && !signedIn ? undefined : 'primary'}
+            onClick={() => actions.closePanel()}
+            data-testid="close-panel"
+          >
+            Done
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

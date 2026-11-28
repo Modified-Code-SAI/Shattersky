@@ -1,0 +1,55 @@
+# Tests the database's security rules, and the game's own Firebase code, on the
+# Firebase emulator. It runs only for changes that touch them, so every other
+# pull request is spared the wait.
+name: Database rules
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - firestore.rules
+      - firebase.json
+      - apps/client/src/account/**
+      - apps/client/package.json
+      - pnpm-lock.yaml
+      - .github/workflows/rules.yml
+  pull_request:
+    paths:
+      - firestore.rules
+      - firebase.json
+      - apps/client/src/account/**
+      - apps/client/package.json
+      - pnpm-lock.yaml
+      - .github/workflows/rules.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rules-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  rules:
+    name: Rules on the emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      # Reads the pnpm version from "packageManager" in package.json.
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # The emulator is a Java program. The build server has Java already.
+      # Its project id starts with "demo-", so it can never reach a real project.
+      - name: Rules and sign-in code on the Firebase emulator
+        run: pnpm rules

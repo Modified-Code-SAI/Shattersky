@@ -1,0 +1,87 @@
+rules_version = '2';
+
+// Who may read and write what in Shattersky's database.
+//
+// Every browser that opens the game can talk to the database directly, so
+// these rules are the only thing that stands between one player and another
+// player's data. The match server uses the Admin SDK, which these rules do
+// not bind.
+//
+// They are tested by `pnpm rules`. What they protect is explained in
+// docs/accounts.md.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedInAs(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // A moment a part of the save was changed, in milliseconds since 1970.
+    function isMoment(value) {
+      return value is int && value >= 0;
+    }
+
+    // One number of a Warden's record.
+    function isCount(value) {
+      return value is int && value >= 0 && value <= 1000000000;
+    }
+
+    function isRecord(record) {
+      return record is map
+        && record.keys().hasOnly(['matches', 'won', 'raids', 'sigils', 'destroyed', 'cleanDefenses'])
+        && isCount(record.matches)
+        && isCount(record.won)
+        && isCount(record.raids)
+        && isCount(record.sigils)
+        && isCount(record.destroyed)
+        && isCount(record.cleanDefenses);
+    }
+
+    // A stronghold layout. Its pieces are not looked at one by one here: the
+    // game checks every piece when it reads a blueprint, and the match server
+    // checks it again before a match uses it.
+    function isBlueprint(blueprint) {
+      return blueprint is map
+        && blueprint.keys().hasOnly(['tier', 'layout'])
+        && blueprint.tier is int
+        && blueprint.tier >= 1
+        && blueprint.tier <= 5
+        && blueprint.layout is list
+        && blueprint.layout.size() <= 400;
+    }
+
+    function isSave(save) {
+      return save.keys().hasOnly(
+          ['v', 'name', 'nameAt', 'blueprint', 'blueprintAt', 'record', 'recordAt', 'updatedAt'])
+        && save.v == 1
+        && save.name is string
+        && save.name.size() >= 1
+        && save.name.size() <= 64
+        && isMoment(save.nameAt)
+        && (save.blueprint == null || isBlueprint(save.blueprint))
+        && isMoment(save.blueprintAt)
+        && isRecord(save.record)
+        && isMoment(save.recordAt)
+        // The server's own clock, so that nobody can back-date a save.
+        && save.updatedAt == request.time;
+    }
+
+    // A Warden's own save: their name, their blueprint and their record of
+    // matches played alone. Only that Warden reads it or writes it, one
+    // document at a time. Nobody can list the Wardens.
+    match /wardens/{uid} {
+      allow get: if signedInAs(uid);
+      allow create, update: if signedInAs(uid) && isSave(request.resource.data);
+      allow delete: if signedInAs(uid);
+    }
+
+    // What a Warden earned in live matches: results, ratings, leagues and
+    // unlocks. A Warden may read their own. No browser may write it: only the
+    // match server does, so that progress cannot be faked.
+    match /standings/{uid} {
+      allow get: if signedInAs(uid);
+      allow write: if false;
+    }
+
+    // Anything not named above is closed.
+  }
+}

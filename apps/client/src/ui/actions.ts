@@ -111,8 +111,22 @@ export interface UiActions {
   /** Raids the stronghold as it stands in the builder. */
   raidThis(): void;
 
-  /** Puts the guide of a first match away. Settings brings it back. */
+  /** Puts the guide away. Settings brings it back. */
   hideGuide(): void;
+
+  // The account
+  /** Opens the sign-in window. */
+  signIn(): void;
+  signOut(): void;
+  /**
+   * Takes a name the player typed. Returns the name the Warden has afterwards:
+   * the typed one tidied up, or the name as it was when the typed one is refused.
+   */
+  renameWarden(name: string): string;
+  /** Swaps the saved blueprint with the one that was put aside at sign-in. */
+  bringBackBlueprint(): void;
+  /** Tries again to reach the account, after it could not be reached. */
+  retryAccount(): void;
 
   // Settings
   changeSetting<K extends keyof Settings>(key: K, value: Settings[K]): void;

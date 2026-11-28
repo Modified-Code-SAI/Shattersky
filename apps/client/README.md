@@ -28,6 +28,7 @@ and turns the player's hands into commands.
 | `src/game/work-labels.ts`    | The labels over buildings at work, and over traps that have gone off    |
 | `src/game/blueprint.ts`      | Saved stronghold layouts                                                |
 | `src/game/settings.ts`       | The player's settings, kept in the browser                              |
+| `src/account/`               | The Warden's account, kept in the browser and in the cloud              |
 | `src/ui/`                    | The interface, in Preact. It draws a model and calls actions            |
 | `src/ui/economy.ts`          | What the interface shows of the economy: prices, work, army, skyship    |
 | `src/ui/sky-chart.ts`        | The sky chart: every rival, and what a raid there would find            |
@@ -607,6 +608,7 @@ and how loud the player wants it (`setLevels`).
 | `lines.ts`       | Every line the game speaks, and who speaks it                                 |
 | `speech.ts`      | Who says what, and when. Start here to give a Paragon its lines               |
 | `voice.ts`       | Speaks the lines one at a time, and hands the game their words to show        |
+| `builder.ts`     | Builds sounds on a thread of their own (`builder.worker.ts`), off the page    |
 
 What to know before changing anything:
 
@@ -630,6 +632,13 @@ What to know before changing anything:
 - **The music follows play** (`moodOf` in `index.ts`): the menu, calm at home, tense
   while a scout is over an island the player cares about, the assault, and Starfall.
   A new mood starts the theme from the top within half a second.
+- **Each Paragon has a theme** (`PARAGON_THEMES` in `score.ts`), over the same chords as
+  the main one. While a Paragon fights on the island on screen (`heroOf` in `index.ts`),
+  the horns play its theme in the assault and in Starfall, from the next phrase. A
+  Paragon with no theme yet fights to the main one.
+- **No frame waits for a sound to be made.** Every sound and instrument note is built by
+  a worker, a thread of its own (`builder.ts`), one at a time after the first click.
+  Where a browser has no worker, or it fails, they are built on the page as before.
 - **The air follows play too** (`airOf` in `index.ts`). The wind is fullest high over a
   calm island and falls back under a battle. Birds sing only while the island is at
   peace. Both are effects, so the Sound effects setting turns them down.
