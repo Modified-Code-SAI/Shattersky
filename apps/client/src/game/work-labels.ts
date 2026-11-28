@@ -1,6 +1,7 @@
 /**
  * The small labels that float over structures being built, upgraded or
- * rebuilt: a bar that fills, and the time left.
+ * rebuilt: a bar that fills, and the time left. A trap that has gone off has
+ * one too, with words in place of the bar and the clock.
  *
  * They follow the camera every frame. The interface's model is only made
  * afresh once a tick, which would leave them trailing behind a moving view, so
@@ -9,11 +10,16 @@
 import { clock } from '../ui/format.ts';
 import type { WorkModel } from '../ui/economy.ts';
 
-/** One piece of work, and where it is in the window. */
-export interface WorkLabel extends WorkModel {
+/** One piece of work, or one trap that has gone off, and where it is in the window. */
+export interface WorkLabel extends Omit<WorkModel, 'kind'> {
+  /** `sprung` is a trap that has gone off and waits to be re-armed. */
+  readonly kind: WorkModel['kind'] | 'sprung';
   readonly x: number;
   readonly y: number;
 }
+
+/** What a label says in place of a clock. */
+const SPRUNG_WORDS = 'Gone off';
 
 interface Parts {
   readonly root: HTMLElement;
@@ -35,10 +41,12 @@ export class WorkLabels {
     for (const work of works) {
       seen.add(work.structure);
       const parts = this.#labels.get(work.structure) ?? this.#make(work);
+      const sprung = work.kind === 'sprung';
       parts.root.dataset.kind = work.kind;
+      parts.root.dataset.testid = `${sprung ? 'sprung' : 'work'}-${work.structureType}`;
       parts.root.style.transform = `translate(${work.x.toFixed(1)}px, ${work.y.toFixed(1)}px)`;
       parts.fill.style.width = `${(work.progress * 100).toFixed(1)}%`;
-      const time = clock(work.secondsLeft);
+      const time = sprung ? SPRUNG_WORDS : clock(work.secondsLeft);
       if (parts.time.textContent !== time) parts.time.textContent = time;
     }
     for (const [structure, parts] of this.#labels) {
@@ -51,7 +59,6 @@ export class WorkLabels {
   #make(work: WorkLabel): Parts {
     const root = document.createElement('div');
     root.className = 'work-label';
-    root.dataset.testid = `work-${work.structureType}`;
     const bar = document.createElement('span');
     bar.className = 'bar';
     const fill = document.createElement('span');

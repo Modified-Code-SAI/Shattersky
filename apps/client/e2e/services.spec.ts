@@ -1,0 +1,183 @@
+/*
+ * The buildings that do a job for their Warden, and the traps, in a skirmish:
+ * re-arming a trap the rival set off, preparing an Invocation at the
+ * Invocation Forge and casting it on a raid, a Launch Plate that shows which
+ * way it throws, and the Research Spire.
+ *
+ * Time is passed with `skipTicks`, twenty ticks to a second. The Garrison
+ * Hall needs Ascension tier III, which a skirmish's first Skystone does not
+ * reach, so its panel is tested against the simulation in
+ * `src/ui/services.test.ts` and not here.
+ */
+import { expect, type Page } from '@playwright/test';
+import { MIDDLE, clickOnGround, skipTicks, test, watchForErrors } from './helpers.ts';
+
+/** Seconds of the match, in ticks. */
+const seconds = (count: number): number => count * 20;
+
+/** Raises the Starheart to tier II, which takes thirty seconds of the match. */
+async function ascend(page: Page): Promise<void> {
+  await clickOnGround(page, MIDDLE - 0.5, MIDDLE - 0.5);
+  await page.getByTestId('upgrade').click();
+  await skipTicks(page, seconds(30) + 2);
+  await expect(page.getByTestId('log')).toContainText('You reached Ascension tier II.');
+  // Let go of the Starheart.
+  await clickOnGround(page, MIDDLE + 10.5, MIDDLE - 9.5);
+  await expect(page.getByTestId('selection')).toBeHidden();
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('./');
+  await page.getByTestId('menu-skirmish').click();
+  await expect(page.getByTestId('piece-wall')).toBeVisible();
+  await expect(page.getByTestId('phase')).toHaveText('Founding');
+});
+
+test('re-arms a trap that the rival set off, for a little Skystone', async ({ page }) => {
+  const errors = watchForErrors(page);
+  const log = page.getByTestId('log');
+  const skystone = page.getByTestId('resource-skystone');
+
+  // A Snapmine on the way from where the rival lands to the Starheart.
+  await page.getByTestId('piece-snapmine').click();
+  await clickOnGround(page, MIDDLE - 0.5, MIDDLE + 8.5);
+  await expect(page.getByTestId('piece-snapmine')).toContainText('1/2');
+  // One is enough. The other goes back in the drawer.
+  await clickOnGround(page, MIDDLE - 0.5, MIDDLE + 8.5, 'right');
+  await expect(skystone).toContainText('860');
+  await expect(page.getByTestId('rearm')).toBeHidden();
+
+  // The rival lands 82 seconds in and walks into it. With its squad gone, the raid is over.
+  await skipTicks(page, seconds(88));
+  await expect(log).toContainText('Your Snapmine went off.');
+  await expect(log).toContainText('The raid on your stronghold is over.');
+  await expect(page.getByTestId('sprung-count')).toHaveText('1 trap has gone off.');
+  await expect(page.getByTestId('sprung-snapmine')).toHaveText('Gone off');
+
+  // Clicked, the trap says the same.
+  await clickOnGround(page, MIDDLE - 0.5, MIDDLE + 8.5);
+  await expect(page.getByTestId('selection')).toContainText('Snapmine');
+  await expect(page.getByTestId('selection-sprung')).toBeVisible();
+
+  const rearm = page.getByTestId('rearm-traps');
+  await expect(rearm).toContainText('Re-arm it');
+  await expect(rearm).toContainText('15');
+  await rearm.click();
+  await expect(log).toContainText('1 trap re-armed for 15 Skystone.');
+  await expect(skystone).toContainText('845');
+  await expect(page.getByTestId('rearm')).toBeHidden();
+  await expect(page.getByTestId('sprung-snapmine')).toBeHidden();
+  await expect(page.getByTestId('selection-sprung')).toBeHidden();
+
+  expect(errors).toEqual([]);
+});
+
+test('prepares an Invocation at the Forge and casts it on the next raid', async ({ page }) => {
+  const errors = watchForErrors(page);
+  const log = page.getByTestId('log');
+  const forgeCard = page.getByTestId('piece-invocationForge');
+  await expect(forgeCard).toBeDisabled();
+
+  // A War Hall for a squad to raid with, while the Starheart ascends.
+  await page.getByTestId('piece-warHall').click();
+  await clickOnGround(page, MIDDLE - 7.5, MIDDLE - 3.5);
+  await ascend(page);
+
+  await expect(forgeCard).toBeEnabled();
+  await forgeCard.click();
+  await clickOnGround(page, MIDDLE + 4.5, MIDDLE + 5.5);
+  await expect(forgeCard).toContainText('1/1');
+  await page.getByTestId('train-kindling').click();
+  await skipTicks(page, seconds(15) + 2);
+  await expect(log).toContainText(
+    'The Invocation Forge is finished. Click it to prepare Invocations.',
+  );
+
+  // Its panel comes with the building.
+  await clickOnGround(page, MIDDLE + 4.5, MIDDLE + 5.5);
+  await expect(page.getByTestId('selection')).toContainText('Invocation Forge');
+  const room = page.getByTestId('forge-room');
+  await expect(room).toHaveText('0 of 2');
+  const starstrike = page.getByTestId('prepare-starstrike');
+  await expect(starstrike).toContainText('120');
+  await expect(starstrike).toContainText('10s');
+  await expect(page.getByTestId('prepared-starstrike')).toHaveText('×0');
+
+  // Paid for at once, and ten seconds in the making.
+  await expect(page.getByTestId('resource-aether')).toContainText('160');
+  await starstrike.click();
+  await expect(page.getByTestId('resource-aether')).toContainText('40');
+  await expect(room).toHaveText('1 of 2');
+  await expect(page.getByTestId('preparing')).toContainText('Preparing Starstrike');
+  await expect(page.getByTestId('making-preparing')).toContainText('Preparing Starstrike');
+  // What is left does not pay for another.
+  await expect(page.getByTestId('prepare-mendingLight')).toBeDisabled();
+  await skipTicks(page, seconds(10) + 2);
+  await expect(log).toContainText('Starstrike is prepared.');
+  await expect(page.getByTestId('prepared-starstrike')).toHaveText('×1');
+  await expect(page.getByTestId('preparing')).toBeHidden();
+  await expect(page.getByTestId('works')).toBeHidden();
+
+  // When the truce ends it goes along on the raid.
+  await skipTicks(page, seconds(8));
+  await expect(page.getByTestId('phase')).toHaveText('Open war');
+  await page.getByTestId('launch').click();
+  await expect(page.getByTestId('clock')).toHaveText(/^Scout \d:\d\d$/);
+  const card = page.getByTestId('invocation-starstrike');
+  await expect(card).toContainText('×1');
+  await skipTicks(page, seconds(15) + 2);
+  await expect(page.getByTestId('clock')).toHaveText(/^Assault \d:\d\d$/);
+  await card.click();
+  await clickOnGround(page, MIDDLE, MIDDLE);
+  await expect(log).toContainText('Starstrike was cast.');
+  await expect(card).toContainText('×0');
+
+  expect(errors).toEqual([]);
+});
+
+test('shows which way a Launch Plate throws, and what the Research Spire could raise', async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  const hint = page.getByTestId('hint');
+  await ascend(page);
+
+  // In hand, the hint says what the arrow on the ground is for.
+  const plate = page.getByTestId('piece-launchPlate');
+  await plate.click();
+  await expect(hint).toContainText('It throws raiders the way the arrow points.');
+  await page.keyboard.press('KeyR');
+  await clickOnGround(page, MIDDLE + 0.5, MIDDLE + 10.5);
+  await expect(plate).toContainText('1/2');
+  await clickOnGround(page, MIDDLE + 0.5, MIDDLE + 10.5, 'right');
+
+  // Standing, it can still be turned, with the button or the key.
+  await clickOnGround(page, MIDDLE + 0.5, MIDDLE + 10.5);
+  await expect(page.getByTestId('selection')).toContainText('Launch Plate');
+  await expect(page.getByTestId('selection-front')).toContainText('Turn it to aim');
+  await expect(hint).toContainText('R to turn it');
+  await page.keyboard.press('KeyR');
+  await page.getByTestId('rotate').click();
+  await expect(page.getByTestId('selection')).toContainText('Launch Plate');
+
+  // The Research Spire lists the troops and the Invocations of the tier.
+  const spire = page.getByTestId('piece-researchSpire');
+  await spire.click();
+  await clickOnGround(page, MIDDLE - 4.5, MIDDLE + 5.5);
+  await expect(spire).toContainText('1/1');
+  await skipTicks(page, seconds(15) + 2);
+  await expect(page.getByTestId('log')).toContainText(
+    'The Research Spire is finished. Click it to research.',
+  );
+  await clickOnGround(page, MIDDLE - 4.5, MIDDLE + 5.5);
+  await expect(page.getByTestId('selection')).toContainText('Research Spire');
+  await expect(page.getByTestId('research')).toBeVisible();
+  for (const subject of ['kindling', 'glintshot', 'cragback', 'starstrike', 'mendingLight']) {
+    await expect(page.getByTestId(`level-${subject}`)).toHaveText('Lv 1');
+  }
+  // The game has no second levels yet, and the panel says so.
+  await expect(page.getByTestId('research-kindling')).toBeDisabled();
+  await expect(page.getByTestId('research-note')).toContainText('highest level');
+
+  expect(errors).toEqual([]);
+});

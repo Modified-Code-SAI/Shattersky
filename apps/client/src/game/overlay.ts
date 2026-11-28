@@ -49,6 +49,20 @@ export interface GhostMark {
   readonly valid: boolean;
 }
 
+/**
+ * An arrow on the ground at the front of a structure whose front matters: the
+ * way a Launch Plate throws, or the side a Garrison Hall's door is on.
+ */
+export interface FrontMark {
+  /** The middle of the side the structure faces, in tiles. */
+  readonly x: number;
+  readonly z: number;
+  /** The way out from that side. */
+  readonly facing: Facing;
+  /** A piece in hand that fits, one that does not, or a structure that stands. */
+  readonly tone: 'good' | 'bad' | 'selected';
+}
+
 /** A circle on the ground: the reach of a power or of a defense. */
 export interface RingMark {
   readonly x: number;
@@ -62,6 +76,7 @@ export interface OverlayState {
   readonly arrow: ArrowMark | null;
   readonly highlights: readonly HighlightMark[];
   readonly ghosts: readonly GhostMark[];
+  readonly fronts: readonly FrontMark[];
   readonly rings: readonly RingMark[];
   /** True while building, when the tile grid should stand out. */
   readonly showGrid: boolean;
@@ -72,6 +87,7 @@ export const NO_OVERLAY: OverlayState = {
   arrow: null,
   highlights: [],
   ghosts: [],
+  fronts: [],
   rings: [],
   showGrid: false,
 };

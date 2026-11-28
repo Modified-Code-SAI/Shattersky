@@ -18,8 +18,22 @@ import type {
   WorldView,
 } from '@shattersky/protocol';
 import { nextPiece, type Blueprint } from '../blueprint.ts';
-import { anchorTile, footprintOf, sameTile, structureAt, tileAt, tileLine } from '../ground.ts';
-import { NO_OVERLAY, type GhostMark, type HighlightMark, type OverlayState } from '../overlay.ts';
+import {
+  anchorTile,
+  footprintOf,
+  frontOf,
+  sameTile,
+  structureAt,
+  tileAt,
+  tileLine,
+} from '../ground.ts';
+import {
+  NO_OVERLAY,
+  type FrontMark,
+  type GhostMark,
+  type HighlightMark,
+  type OverlayState,
+} from '../overlay.ts';
 import type { GroundPoint } from '../stage.ts';
 import {
   localPlayerOf,
@@ -52,6 +66,26 @@ export const DRAWER_CATEGORIES: readonly StructureCategory[] = [
   'resource',
   'army',
 ];
+
+/**
+ * What the front of a piece means to the player, for a piece whose front
+ * matters: a trap that throws raiders the way it faces, or a hall whose
+ * garrison comes out of its door. Null for every other piece.
+ */
+export type FrontMeaning = 'throws' | 'door';
+
+export function frontMeaningOf(def: StructureDef): FrontMeaning | null {
+  if (def.trap?.effect.kind === 'launch') return 'throws';
+  if (def.role === 'holdsGarrison') return 'door';
+  return null;
+}
+
+/** True for a piece that turning changes: one that is not square, that aims, or whose front matters. */
+export function facingMatters(def: StructureDef): boolean {
+  return (
+    def.footprint.w !== def.footprint.h || def.weapon !== undefined || frontMeaningOf(def) !== null
+  );
+}
 
 /** A structure being carried to a new spot. */
 interface Grab {
@@ -143,8 +177,9 @@ export class BuildTool implements Tool {
     return found ?? null;
   }
 
+  /** True while a piece is in hand or a structure is picked out: the turn key then turns it. */
   get placing(): boolean {
-    return this.#piece !== null || this.#grab?.lifted === true;
+    return this.#piece !== null || this.#grab?.lifted === true || this.#selected !== null;
   }
 
   /** Takes a piece from the drawer, or puts it back if it is already in hand. */
@@ -337,6 +372,7 @@ export class BuildTool implements Tool {
     if (action === 'rotatePiece') {
       if (this.#grab?.lifted === true) this.#grab.facing = nextFacing(this.#grab.facing);
       else if (this.#piece !== null) this.#facing = nextFacing(this.#facing);
+      else if (this.#selected !== null) this.rotateSelected();
       else return false;
       this.#host.changed();
       return true;
@@ -363,7 +399,13 @@ export class BuildTool implements Tool {
   overlay(): OverlayState {
     const ghosts: GhostMark[] = [];
     const highlights: HighlightMark[] = [];
+    const fronts: FrontMark[] = [];
     const { session, data } = this.#host;
+    /** An arrow at the front of a piece whose front matters, wherever the piece is shown. */
+    const front = (def: StructureDef, tile: TilePos, facing: Facing, tone: FrontMark['tone']) => {
+      if (frontMeaningOf(def) !== null)
+        fronts.push({ ...frontOf(def, tile, facing), facing, tone });
+    };
 
     if (this.#paint !== null && this.#piece !== null) {
       ghosts.push(...this.#paintMarks(this.#piece, this.#paint));
@@ -373,6 +415,7 @@ export class BuildTool implements Tool {
         const tile = anchorTile(def, this.#facing, this.#hover);
         const valid = session.check(this.#placeCommand(def.id, tile, this.#facing)) === null;
         ghosts.push(this.#ghost(def, tile, this.#facing, valid));
+        front(def, tile, this.#facing, valid ? 'good' : 'bad');
       }
     }
 
@@ -383,9 +426,17 @@ export class BuildTool implements Tool {
       if (def !== undefined) {
         const valid = session.check(this.#moveCommand(grab)) === null;
         ghosts.push(this.#ghost(def, grab.tile, grab.facing, valid));
+        front(def, grab.tile, grab.facing, valid ? 'good' : 'bad');
       }
     }
-    if (selected !== null) highlights.push(this.#highlight(selected, 'selected'));
+    if (selected !== null) {
+      highlights.push(this.#highlight(selected, 'selected'));
+      const def = data.structure(selected.type);
+      // While it is carried, the arrow goes with it. Otherwise it shows how it stands.
+      if (def !== undefined && grab?.lifted !== true) {
+        front(def, selected.tile, selected.facing, 'selected');
+      }
+    }
 
     if (this.#piece === null && grab === null && this.#hover !== null) {
       const under = this.#ownStructureAt(this.#hover);
@@ -394,7 +445,7 @@ export class BuildTool implements Tool {
       }
     }
 
-    return { ...NO_OVERLAY, ghosts, highlights, showGrid: true };
+    return { ...NO_OVERLAY, ghosts, highlights, fronts, showGrid: true };
   }
 
   // -------------------------------------------------------------------------

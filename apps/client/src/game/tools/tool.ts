@@ -56,7 +56,7 @@ export interface Tool {
   leave(): void;
   /** A key action, such as `slot3`. Returns true when the tool used it. */
   act(action: string): boolean;
-  /** True while a piece is in hand, when piece keys such as "turn" listen. */
+  /** True while a piece is in hand or picked out, when piece keys such as "turn" listen. */
   readonly placing: boolean;
   /** The marks to draw on the world this frame. */
   overlay(): OverlayState;
