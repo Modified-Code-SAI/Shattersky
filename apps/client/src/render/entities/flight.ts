@@ -64,6 +64,8 @@ export const SHOT_LOOKS: Readonly<Record<string, ShotLook>> = {
   flareShot: { colour: 0xff8a45, bright: 4, length: 0.5, width: 0.24, halo: 0.9, burst: 1.2 },
   // The Stormpiercer's bolt at a flyer: one long, heavy lance of storm light.
   stormBolt: { colour: 0xd4e6ff, bright: 5.5, length: 1.7, width: 0.15, halo: 0.5 },
+  // The Star Orrery's shot: a small star lobbed high, bursting where it comes down.
+  starRain: { colour: 0xfff2c8, bright: 5, length: 1.2, width: 0.3, halo: 1.3, burst: 1.4 },
 };
 /** The colour of each lasting area on the ground, by the ability that made it. */
 const DEFAULT_SHOT: ShotLook = { colour: 0xfff0c8, bright: 3, length: 0.6, width: 0.1, halo: 0.25 };
@@ -161,6 +163,22 @@ export class Flight {
     this.#shots(world, now);
     this.#landings(world, now, time);
     this.#zones(world, now, time);
+  }
+
+  /**
+   * Draws one shot too small to see in the next picture, when none is in the
+   * air, so that the graphics card has its program ready before the first
+   * real shot. The next `sync` puts it away again.
+   */
+  prime(): void {
+    if (this.#bolts.count > 0) return;
+    _matrix.makeScale(1e-6, 1e-6, 1e-6).setPosition(0, -1000, 0);
+    this.#bolts.setMatrixAt(0, _matrix);
+    this.#tint.setXYZ(0, 0, 0, 0);
+    this.#bolts.count = 1;
+    this.#bolts.visible = true;
+    this.#bolts.instanceMatrix.needsUpdate = true;
+    this.#tint.needsUpdate = true;
   }
 
   dispose(): void {

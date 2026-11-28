@@ -45,7 +45,10 @@ export function weaponLine(def: StructureDef, level: number): string | null {
       ? `, to all within ${plain(weapon.splashRadiusMilli)} tiles`
       : weapon.delivery.kind === 'cone'
         ? ', to all in its cone'
-        : '';
+        : weapon.delivery.kind === 'chain'
+          ? // Lightning that leaps from raider to raider, or a beam that splits from the first.
+            `, and ${weapon.delivery.fork === true ? 'splits' : 'leaps'} to ${weapon.delivery.jumps} more`
+          : '';
   const effect =
     damage > 0
       ? `${damage} damage ${every}${also}`

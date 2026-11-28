@@ -89,7 +89,11 @@ export function TopBar({ model, actions }: { model: TopBarModel; actions: UiActi
         <span class="tier" title={`Ascension tier ${roman(model.tier)}`}>
           Tier {roman(model.tier)}
         </span>
-        <span class="phase" data-testid="phase">
+        <span
+          class="phase"
+          title={model.phaseMeans === '' ? undefined : model.phaseMeans}
+          data-testid="phase"
+        >
           {model.phase}
         </span>
         {model.secondsLeft === null ? null : (

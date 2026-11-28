@@ -65,6 +65,7 @@ import {
 } from './services.ts';
 import { homeParagonOf, type HomeParagonModel } from './home-paragon.ts';
 import type { MatchOverModel } from './match-over.ts';
+import type { GuideModel } from './guide.ts';
 import type { SeatNames } from './names.ts';
 import type { OnlineModel } from './online.ts';
 import { keyOf, paragonPowerCards, wouldTake, type PowerCardModel } from './powers.ts';
@@ -124,6 +125,8 @@ export interface TopBarModel {
   readonly wisps: { readonly free: number; readonly total: number } | null;
   /** The name of the match phase, or of the solo mode when there is no clock. */
   readonly phase: string;
+  /** What the phase means, in a sentence, for a pointer resting on it. Empty with no clock. */
+  readonly phaseMeans: string;
   /** Seconds left in the phase. Null when the phase has no clock. */
   readonly secondsLeft: number | null;
   readonly players: readonly RenownModel[];
@@ -134,6 +137,15 @@ const PHASE_NAMES: Record<MatchPhase, string> = {
   openWar: 'Open war',
   starfall: 'Starfall',
   ended: 'Match over',
+};
+
+/** What each phase means for the player, in plain words. */
+export const PHASE_MEANINGS: Record<MatchPhase, string> = {
+  founding: 'A truce: nobody can raid yet. Build, and train troops. The clock says when it ends.',
+  openWar:
+    'Raids are open. Raid when your army is ready, and defend when a rival comes. Raids earn Renown.',
+  starfall: 'The last part of the match: every Renown earned counts double.',
+  ended: 'The match is over. Whoever holds the most Renown wins.',
 };
 
 const SOLO_NAMES: Record<ScenarioKind, string> = {
@@ -155,6 +167,7 @@ export function buildTopBar(world: WorldView, player: PlayerView, kind: Scenario
       ? { free: Math.max(0, player.wisps - player.wispsBusy), total: player.wisps }
       : null,
     phase: clocked ? PHASE_NAMES[world.match.phase] : SOLO_NAMES[kind],
+    phaseMeans: clocked ? PHASE_MEANINGS[world.match.phase] : '',
     secondsLeft: clocked ? secondsUntil(world, world.match.phaseEndsTick) : null,
     players: renownRow(world, player),
   };
@@ -631,7 +644,7 @@ export function buildBuildModel(
   // The number keys count along the open tab, as the cards on screen do.
   let placeInTab = 0;
   const cards = buildDrawer(world, data, player).map((card) => {
-    const tab = tabOf(card.category);
+    const tab = tabOf(card);
     if (tab === extras.tab) placeInTab += 1;
     const place = tab === extras.tab ? placeInTab : 0;
     const def = data.structure(card.type);
@@ -742,6 +755,18 @@ export interface SettingsModel {
   readonly notice: string | null;
 }
 
+/**
+ * The graphics card, when it has gone: `lost` while the picture stands still
+ * and comes back by itself, `gone` when only reloading the page brings it back.
+ */
+export type Graphics = 'lost' | 'gone' | null;
+
+/** What the player is told while the picture is not there. */
+export const GRAPHICS_WORDS = {
+  lost: 'The picture stopped for a moment. It comes back by itself in a few seconds.',
+  gone: 'The picture could not come back. Reload the page to go on.',
+} as const;
+
 export interface UiModel {
   readonly screen: Screen;
   readonly panel: Panel | null;
@@ -755,6 +780,8 @@ export interface UiModel {
   readonly log: readonly string[];
   /** The words of the voice line being spoken. Null when nobody speaks, or with subtitles off. */
   readonly caption: string | null;
+  /** What became of the graphics card while the picture is not there. Null while all is well. */
+  readonly graphics: Graphics;
   readonly readout: ReadoutModel;
   readonly settings: SettingsModel;
   /** True when a blueprint is saved, for the main menu. */
@@ -763,6 +790,11 @@ export interface UiModel {
   readonly account: AccountModel;
   /** True in a match played for Renown, such as a skirmish. */
   readonly match: boolean;
+  /**
+   * True in a match the match server runs, with other people in it: it goes
+   * on whatever window is open here, and it cannot be started again.
+   */
+  readonly live: boolean;
   /** How the match ended. Null while it is being played, and in a mode with no end. */
   readonly matchOver: MatchOverModel | null;
   /**
@@ -774,4 +806,6 @@ export interface UiModel {
   readonly online: OnlineModel;
   /** The Wardens' names by seat, in a match with other people. Null against the computer. */
   readonly names: SeatNames;
+  /** The guide. Null while it is switched off, and outside a match. */
+  readonly guide: GuideModel | null;
 }

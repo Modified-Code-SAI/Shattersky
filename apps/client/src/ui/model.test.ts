@@ -410,6 +410,7 @@ describe('the build drawer', () => {
     const defenses = buildBuildModel(world, data, player, NOTHING);
     expect(defenses.tabs.map((tab) => tab.name)).toEqual([
       'Defenses',
+      'Later defenses',
       'Walls and traps',
       'Economy',
       'Army',

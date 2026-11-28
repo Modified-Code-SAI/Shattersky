@@ -1,7 +1,7 @@
 import type { LobbyView, SeatView } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
 import type { LobbyState } from '../game/lobby.ts';
-import { lobbyTitle, onlineOf, waitingLine, type OnlineExtras } from './online.ts';
+import { lobbyTitle, onlineOf, serverLine, waitingLine, type OnlineExtras } from './online.ts';
 
 function seat(at: number, name: string | null, more: Partial<SeatView> = {}): SeatView {
   return {
@@ -25,6 +25,7 @@ const EXTRAS: OnlineExtras = {
   code: '',
   linkFor: (code) => `https://example.test/?join=${code}`,
   saved: null,
+  server: { state: 'unknown' },
 };
 
 function seated(view: LobbyView, at: number, error: string | null = null): LobbyState {
@@ -44,6 +45,7 @@ describe('the "Play online" window', () => {
       error: null,
       lobby: null,
       comeBack: null,
+      server: null,
     });
     expect(onlineOf(idle, { ...EXTRAS, code: 'SKYAB' }).canJoin).toBe(true);
     expect(onlineOf({ stage: 'connecting' }, EXTRAS).busy).toBe(true);
@@ -129,12 +131,47 @@ describe('the "Play online" window', () => {
     const full = lobby([seat(0, 'Ash'), seat(1, 'Brindle')]);
     expect(waitingLine(full, 0)).toBe('Everyone is here. Start the match when you are ready.');
     expect(waitingLine(lobby([seat(0, 'Ash'), seat(1, null)]), 0)).toBe(
-      'Give the code to the Warden you want to play. One seat is open.',
+      'Give the code to the Warden you want to play. One seat is open: start now and the match server plays it.',
     );
     const four = lobby([seat(0, 'Ash'), seat(1, null), seat(2, null), seat(3, null)]);
     expect(waitingLine(four, 0)).toBe(
-      'Give the code to the Wardens you want to play. 3 seats are open.',
+      'Give the code to the Wardens you want to play. 3 seats are open: start now and the match server plays them.',
     );
     expect(lobbyTitle(full)).toBe('Duel');
+  });
+});
+
+describe('how the match server is, in a sentence', () => {
+  it('says nothing before anybody has asked', () => {
+    expect(serverLine({ state: 'unknown' })).toBeNull();
+  });
+
+  it('says who is playing when the server answers', () => {
+    expect(serverLine({ state: 'up', matches: 0, players: 0 })?.text).toBe(
+      'The match server is awake. Nobody is playing right now.',
+    );
+    expect(serverLine({ state: 'up', matches: 1, players: 1 })?.text).toBe(
+      'The match server is awake. 1 Warden is playing, in 1 match.',
+    );
+    expect(serverLine({ state: 'up', matches: 2, players: 5 })?.text).toBe(
+      'The match server is awake. 5 Wardens are playing, in 2 matches.',
+    );
+  });
+
+  it('warns only when no match can be made: while the game is being updated', () => {
+    expect(serverLine({ state: 'updating' })).toEqual({
+      text: 'A new version of the game is being published. Reload the page in a few minutes and try again.',
+      bad: true,
+    });
+    expect(serverLine({ state: 'asking' })?.bad).toBe(false);
+    expect(serverLine({ state: 'silent' })?.bad).toBe(false);
+  });
+
+  it('is said at the door, and not in a lobby', () => {
+    const extras: OnlineExtras = { ...EXTRAS, server: { state: 'up', matches: 0, players: 0 } };
+    expect(onlineOf({ stage: 'idle', error: null, reason: null }, extras).server).not.toBeNull();
+    const view = lobby([seat(0, 'Ash'), seat(1, null)]);
+    expect(onlineOf(seated(view, 0), extras).server).toBeNull();
+    expect(onlineOf({ stage: 'connecting' }, extras).server).toBeNull();
   });
 });

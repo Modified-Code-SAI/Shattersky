@@ -147,3 +147,27 @@ describe('the strokes alight', () => {
     expect(arcs.count).toBe(0);
   });
 });
+
+describe('readying the strokes before the first one', () => {
+  it('draws one bar too small to see for a single picture, and then none', () => {
+    const arcs = new Arcs();
+    const bars = arcs.group.children[0] as unknown as { visible: boolean; count: number };
+    arcs.prime();
+    expect(bars.visible).toBe(true);
+    expect(bars.count).toBe(1);
+    // It is no stroke: nothing is alight, and the next frame puts it away.
+    expect(arcs.count).toBe(0);
+    arcs.update(0.016);
+    expect(bars.visible).toBe(false);
+  });
+
+  it('leaves the strokes alight alone', () => {
+    const arcs = new Arcs();
+    arcs.strike(0, 2, 0, 3, 1, 0, COIL);
+    arcs.update(0.016);
+    const before = arcs.count;
+    arcs.prime();
+    expect(arcs.count).toBe(before);
+    expect((arcs.group.children[0] as unknown as { count: number }).count).toBe(before);
+  });
+});

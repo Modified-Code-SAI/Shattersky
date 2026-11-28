@@ -5,6 +5,7 @@ import { portraitIds, portraitOf } from './portraits.ts';
 interface ModelList {
   readonly units?: Readonly<Record<string, unknown>>;
   readonly paragons?: Readonly<Record<string, unknown>>;
+  readonly structures?: Readonly<Record<string, unknown>>;
 }
 
 /** The art pipeline's list of models, read from where the game serves it. */
@@ -29,6 +30,20 @@ describe('the pictures on the cards', () => {
     }
     // The troops a new player meets first all have theirs.
     for (const id of ['kindling', 'glintshot', 'cragback', 'orrinVale']) {
+      expect(portraitOf(id), id).not.toBeNull();
+    }
+  });
+
+  it('has a picture of every building, defense, trap and wall in the game that has a model', () => {
+    // When this fails, run `pnpm portraits` and add the new file in src/ui/buildings/.
+    const modelled = new Set(Object.keys(MODELS.structures ?? {}));
+    expect(modelled.size).toBeGreaterThan(0);
+    for (const entry of GAME_DATA.structures) {
+      if (!modelled.has(entry.id)) continue;
+      expect(portraitOf(entry.id), `the picture of ${entry.name}`).not.toBeNull();
+    }
+    // The first buildings a new player is told to build all have theirs.
+    for (const id of ['quarry', 'aetherWell', 'warHall', 'stoneVault', 'boltTurret', 'wall']) {
       expect(portraitOf(id), id).not.toBeNull();
     }
   });
