@@ -468,6 +468,161 @@ function withWallsAndSiege(seat: PlayerSetup, dice: Dice, aboard: boolean): Play
 }
 
 // ---------------------------------------------------------------------------
+// Traps, and the units no Launch Plate throws
+// ---------------------------------------------------------------------------
+
+/**
+ * The trap of one kind that troops on foot set off. The raiders of the match
+ * with traps walk, so a trap that only goes off under a flyer would lie there
+ * for the whole match. The order of the game data must not decide which trap
+ * this is.
+ */
+function trapThat(kind: 'blast' | 'launch'): StructureDef {
+  const def = GAME_DATA.structures.find(
+    (structure) => structure.trap?.effect.kind === kind && structure.trap.hits !== 'air',
+  );
+  if (def === undefined) {
+    const does = kind === 'blast' ? 'blasts' : 'throws what stands on it';
+    throw new Error(
+      `The game data has no trap for troops on foot that ${does}. Update the soak scenarios.`,
+    );
+  }
+  return def;
+}
+
+/** The Snapmine: it blasts whoever is near when it goes off. */
+const MINE = trapThat('blast');
+/** The Launch Plate: it throws whoever stands on it the way it faces. */
+const PLATE = trapThat('launch');
+
+/**
+ * Where the mines go in the Proving ground's stronghold with the three
+ * buildings of a match start added and the Quarry taken away: on the tiles
+ * most squads cross. That is beside the buildings raiders reach first, and
+ * at a corner of the Starheart, where every raid ends up.
+ *
+ * These tiles and the plates' below were chosen by counting, over 72 raids,
+ * how many raiders walked over each tile. If the stronghold or the way units
+ * find their path changes much, count again: `docs/testing.md` says how.
+ */
+const MINES: readonly StructureSetup[] = [
+  at(MINE, { tx: 8, ty: 23 }),
+  at(MINE, { tx: 22, ty: 12 }),
+  at(MINE, { tx: 26, ty: 9 }),
+  at(MINE, { tx: 28, ty: 19 }),
+  at(MINE, { tx: 24, ty: 24 }),
+  at(MINE, { tx: 16, ty: 28 }),
+];
+
+/**
+ * Plates at the edge of the build area, on the ways squads take in from where
+ * they land. Each faces out, and is near enough to the rim to throw a light
+ * unit past it: that unit falls and is out of the raid.
+ */
+const PLATES_BY_THE_RIM: readonly StructureSetup[] = [
+  { ...at(PLATE, { tx: 6, ty: 23 }), facing: 2 },
+  { ...at(PLATE, { tx: 35, ty: 13 }), facing: 0 },
+  { ...at(PLATE, { tx: 24, ty: 6 }), facing: 3 },
+  { ...at(PLATE, { tx: 17, ty: 36 }), facing: 1 },
+];
+
+/**
+ * Plates in the gaps between buildings, where raiders walk from one building
+ * to the next. A Colossus crosses these tiles more than any others.
+ */
+const PLATES_IN_THE_GAPS: readonly StructureSetup[] = [
+  { ...at(PLATE, { tx: 24, ty: 15 }), facing: 3 },
+  { ...at(PLATE, { tx: 19, ty: 24 }), facing: 1 },
+  { ...at(PLATE, { tx: 15, ty: 27 }), facing: 1 },
+  { ...at(PLATE, { tx: 12, ty: 20 }), facing: 2 },
+];
+
+/** The structures that produce Skystone. */
+const QUARRIES = new Set(
+  GAME_DATA.structures.filter((def) => def.produces === 'skystone').map((def) => def.id),
+);
+
+/** The lowest tier whose Warden may have that many of a structure. */
+function tierWith(def: StructureDef, count: number): number {
+  const tier = 1 + def.maxCount.findIndex((most) => most >= count);
+  if (tier === 0) {
+    throw new Error(`No tier may have ${count} of ${def.id}. Update the soak scenarios.`);
+  }
+  return tier;
+}
+
+/**
+ * A stronghold with these plates and the mines, at the lowest tier that may
+ * have that many, and with no Quarry and little Skystone. In a match on the
+ * clock a trap costs Skystone to re-arm, so this Warden re-arms some of them
+ * and not the rest. The plates are built first, because traps are re-armed
+ * in the order they were built and a plate costs more than a mine: a Warden
+ * who cannot pay for a plate passes it over and re-arms a mine after it.
+ */
+function withTraps(seat: PlayerSetup, dice: Dice, plates: readonly StructureSetup[]): PlayerSetup {
+  return {
+    ...seat,
+    tier: Math.max(seat.tier, tierWith(MINE, MINES.length), tierWith(PLATE, plates.length)),
+    layout: [...seat.layout.filter((piece) => !QUARRIES.has(piece.type)), ...plates, ...MINES],
+    resources: { ...seat.resources, skystone: 10 * dice.below(8) },
+  };
+}
+
+/** The units a Launch Plate does not throw. The Colossus is the first. */
+const UNTHROWN = GAME_DATA.units.filter(
+  (unit) => unit.slot === 'army' && unit.traits.some((trait) => trait.kind === 'immuneToLaunch'),
+);
+
+/**
+ * An army with the units a Launch Plate does not throw: two squads of each
+ * at least, or one where `beside`. The dice add one more of each for as long
+ * as the tier has room.
+ *
+ * With `beside` the squads the seat had come too, and give up as many as it
+ * takes to fit. A plate throws those. Without, the army is these units
+ * alone: beside faster squads a plate has always gone off by the time one of
+ * them reaches it, and alone they are the first to step on it.
+ */
+function withUnthrown(seat: PlayerSetup, dice: Dice, beside: boolean): PlayerSetup {
+  if (UNTHROWN.length === 0) {
+    throw new Error(
+      'The game data has no unit that a Launch Plate does not throw. Update the soak scenarios.',
+    );
+  }
+  const tier = Math.max(seat.tier, ...UNTHROWN.map((unit) => unit.unlockTier));
+  const capacity = GAME_DATA.ascension.find((entry) => entry.tier === tier)?.armyCapacity ?? 0;
+  const sure = beside ? 1 : 2;
+  let always = 0;
+  for (const unit of UNTHROWN) always += sure * unit.capacity;
+  // Nothing of this depends on the dice: units that have outgrown the tier
+  // between them stop every setup, and not only a few of them.
+  if (always > capacity) {
+    throw new Error(
+      'An army of the match with traps is over its capacity. Update the soak scenarios.',
+    );
+  }
+  const own = beside ? fitted(seat.squads, capacity - always) : [];
+  let room = capacity - always - armyCapacityOf(own);
+  const unthrown = UNTHROWN.map((unit) => {
+    const more = dice.below(2) === 1 && unit.capacity <= room ? 1 : 0;
+    room -= more * unit.capacity;
+    return { unitType: unit.id, count: sure + more };
+  });
+  return { ...seat, tier, squads: [...own, ...unthrown] };
+}
+
+/**
+ * The game data with a short assault: 40 seconds, where the game's is two
+ * minutes. Every raid of the match is then over with time to spare, and a
+ * trap is re-armed only once the raid on its Warden is over. Everything else
+ * is the game's own numbers.
+ */
+const DATA_WITH_SHORT_RAIDS: GameData = {
+  ...GAME_DATA,
+  rules: { ...GAME_DATA.rules, raid: { ...GAME_DATA.rules.raid, assaultMs: 40_000 } },
+};
+
+// ---------------------------------------------------------------------------
 // The matches
 // ---------------------------------------------------------------------------
 
@@ -585,10 +740,55 @@ export const SCENARIOS: readonly Scenario[] = [
       };
     },
   },
+  {
+    // Two raids at once on two strongholds that have Snapmines and Launch
+    // Plates, in a match on the clock. The first raider has the showcase
+    // army with a Colossus beside it, and the plates there are by the rim:
+    // they throw the light squads off the island. The second has Colossi
+    // alone, which no plate throws, and the plates there are where a
+    // Colossus walks. Each raided Warden has little Skystone and a trap
+    // costs some to re-arm, so once the raid is over some traps are armed
+    // again and some are not. The match makes raids short, so that each one
+    // is over in time for that.
+    name: 'traps',
+    ticks: 1200,
+    data: DATA_WITH_SHORT_RAIDS,
+    lean: { rearmTraps: 60 },
+    setup: (seed, dice) => {
+      const showcase = createShowcaseSetup(seed);
+      const raider = showcase.players[0];
+      const defender = showcase.players[1];
+      if (raider === undefined || defender === undefined) {
+        throw new Error('The showcase setup has changed shape. Update the soak scenarios.');
+      }
+      const seats: readonly PlayerSetup[] = [
+        withUnthrown(raider, dice, true),
+        withTraps(defender, dice, PLATES_BY_THE_RIM),
+        // No Paragon here: it would reach a plate before a Colossus does.
+        { ...withUnthrown(raider, dice, false), paragon: null },
+        withTraps(defender, dice, PLATES_IN_THE_GAPS),
+      ];
+      return {
+        ...showcase,
+        mode: 'freeForAll',
+        length: 'quick',
+        players: seats.map((seat, team) => ({ ...withMatchStart(seat), team })),
+        openingRaids: [
+          { attacker: 0, defender: 1 },
+          { attacker: 2, defender: 3 },
+        ],
+      };
+    },
+  },
 ];
 
-/** The scenarios in the order the seeds take them, by their place in the list above. */
-const ROTA: readonly number[] = [0, 1, 4, 2, 0, 3, 5];
+/**
+ * The scenarios in the order the seeds take them, by their place in the list
+ * above. To add a match, give it a place another match has two of, or every
+ * seed plays a different match from then on and every count in the soak's
+ * test has to be measured again.
+ */
+const ROTA: readonly number[] = [0, 1, 4, 2, 6, 3, 5];
 
 /**
  * Which scenario a raid plays. It goes by the seed alone, so a failed raid can

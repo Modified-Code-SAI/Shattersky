@@ -28,7 +28,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Raids per machine in the soak. About five minutes each.
+  # Raids per machine in the soak. Six to ten minutes each, by the machine.
   SOAK_RAIDS: 2000
 
 jobs:
