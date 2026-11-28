@@ -5,14 +5,15 @@
  * falls or gets away, then picks the next. Its weapon runs the same cycle as a
  * unit's attack: a wind-up, the shot, and the rest of the cooldown.
  *
- * One kind of weapon does not aim: a cone that is fixed to the way its
- * structure faces. It waits for a raider to come into the cone, and then
- * strikes whoever is in it.
+ * Two kinds of weapon do not aim. A cone that is fixed to the way its
+ * structure faces waits for a raider to come into the cone, and then strikes
+ * whoever is in it. A pulse waits for a raider to come within its reach, and
+ * then strikes everyone round the structure.
  */
 import type { AttackDef, StructureDef } from '@shattersky/data';
 import { fixedFromMilli, ticksFromMs, type Angle, type Fixed } from '@shattersky/protocol';
 import { bodyOf, radiusOf } from './bodies.ts';
-import { strikeUnit } from './combat.ts';
+import { strikeArea, strikeUnit } from './combat.ts';
 import { defendsIsland, findById, inTheFight, levelOf, works, type Ctx } from './context.ts';
 import * as fx from './fx.ts';
 import {
@@ -29,48 +30,69 @@ import {
 import { breathe, coneLength, fire } from './projectiles.ts';
 import type { SimStructure, SimUnit } from './state.ts';
 
-/** The cone of a weapon that does not turn. */
-interface FixedCone {
-  readonly cone: Cone;
-  readonly direction: Angle;
-  /** From the structure's middle to the side of it the cone leaves by. */
-  readonly edge: Fixed;
-}
+/** The ground a weapon that does not aim strikes: always the same, wherever the raiders are. */
+type Sweep =
+  | {
+      readonly kind: 'cone';
+      readonly cone: Cone;
+      readonly direction: Angle;
+      /** From the structure's middle to the side of it the cone leaves by. */
+      readonly edge: Fixed;
+    }
+  | {
+      readonly kind: 'pulse';
+      readonly centre: { readonly x: Fixed; readonly y: Fixed };
+      /** From the structure's middle to the end of the wave. */
+      readonly radius: Fixed;
+    };
 
 /**
- * The cone of a weapon that is fixed to the way its structure faces: from the
- * structure's middle, with its range counted from the side it faces.
- * Undefined for every other weapon.
+ * The ground a weapon that does not aim strikes. For a cone that is fixed to
+ * the way its structure faces: from the structure's middle, with its range
+ * counted from the side it faces. For a pulse: a circle round the structure's
+ * middle, with its range counted from the nearer pair of its sides. Undefined
+ * for every other weapon.
  */
-function fixedConeOf(
-  structure: SimStructure,
-  weapon: AttackDef,
-  rect: Rect,
-): FixedCone | undefined {
-  if (weapon.delivery.kind !== 'cone' || weapon.delivery.fixed !== true) return undefined;
+function sweepOf(structure: SimStructure, weapon: AttackDef, rect: Rect): Sweep | undefined {
+  const { delivery } = weapon;
+  const wide = fx.sub(rect.x1, rect.x0);
+  const deep = fx.sub(rect.y1, rect.y0);
+  if (delivery.kind === 'pulse') {
+    const edge = fx.scale(wide < deep ? wide : deep, 1, 2);
+    const radius = fx.add(edge, fixedFromMilli(weapon.rangeMilli));
+    return { kind: 'pulse', centre: rectCentre(rect), radius };
+  }
+  if (delivery.kind !== 'cone' || delivery.fixed !== true) return undefined;
   const direction = angleOfFacing(structure.facing);
-  const across = structure.facing % 2 === 0 ? fx.sub(rect.x1, rect.x0) : fx.sub(rect.y1, rect.y0);
-  const edge = fx.scale(across, 1, 2);
-  const width = fixedFromMilli(weapon.delivery.widthMilli);
+  const edge = fx.scale(structure.facing % 2 === 0 ? wide : deep, 1, 2);
+  const width = fixedFromMilli(delivery.widthMilli);
   const cone = coneFrom(rectCentre(rect), direction, coneLength(weapon, edge), width);
-  return { cone, direction, edge };
+  return { kind: 'cone', cone, direction, edge };
 }
 
 /**
  * True when a weapon can reach a unit: the right layer, and neither too far
- * nor too near. For a weapon that does not turn: the right layer, and in its cone.
+ * nor too near. For a weapon that does not aim: the right layer, and with its
+ * body on the ground the weapon strikes.
  */
 function inRange(
   ctx: Ctx,
   weapon: AttackDef,
   rect: Rect,
   unit: SimUnit,
-  fixed: FixedCone | undefined,
+  sweep: Sweep | undefined,
 ): boolean {
   const body = bodyOf(ctx, unit);
   if (body === undefined) return false;
   if (weapon.hits !== 'both' && weapon.hits !== body.layer) return false;
-  if (fixed !== undefined) return coneReachesPoint(fixed.cone, unit.pos, radiusOf(body));
+  if (sweep?.kind === 'cone') return coneReachesPoint(sweep.cone, unit.pos, radiusOf(body));
+  if (sweep?.kind === 'pulse') {
+    // As a blast counts it: from the middle to the unit's edge.
+    const reach = sweep.radius + radiusOf(body);
+    const dx = fx.sub(unit.pos.x, sweep.centre.x);
+    const dy = fx.sub(unit.pos.y, sweep.centre.y);
+    return fx.lengthSq(dx, dy) <= reach * reach;
+  }
   // Range runs from the structure's edge to the unit's edge.
   const distanceSq = distanceSqToRect(rect, unit.pos);
   const far = fixedFromMilli(weapon.rangeMilli) + radiusOf(body);
@@ -86,13 +108,13 @@ function acquire(
   structure: SimStructure,
   weapon: AttackDef,
   rect: Rect,
-  fixed: FixedCone | undefined,
+  sweep: Sweep | undefined,
 ): SimUnit | undefined {
   let best: SimUnit | undefined;
   let bestDistance = 0;
   for (const unit of ctx.unitsOn[structure.island] ?? []) {
     if (!inTheFight(unit) || defendsIsland(ctx.state, unit)) continue;
-    if (!inRange(ctx, weapon, rect, unit, fixed)) continue;
+    if (!inRange(ctx, weapon, rect, unit, sweep)) continue;
     const distance = distanceSqToRect(rect, unit.pos);
     if (best === undefined || distance < bestDistance) {
       best = unit;
@@ -109,7 +131,7 @@ function shoot(
   def: StructureDef,
   weapon: AttackDef,
   rect: Rect,
-  fixed: FixedCone | undefined,
+  sweep: Sweep | undefined,
 ): void {
   const damage = levelOf(def, structure.level)?.damage ?? 0;
   const centre = rectCentre(rect);
@@ -124,9 +146,30 @@ function shoot(
     fromDefender: true,
     from,
   };
-  // A weapon that does not turn goes off whoever is still there, or nobody.
-  if (fixed !== undefined) {
-    breathe(ctx, { ...shot, edge: fixed.edge }, fixed.direction);
+  // A weapon that does not aim goes off whoever is still there, or nobody.
+  if (sweep?.kind === 'cone') {
+    breathe(ctx, { ...shot, edge: sweep.edge }, sweep.direction);
+    return;
+  }
+  if (sweep?.kind === 'pulse' && weapon.delivery.kind === 'pulse') {
+    ctx.events.push({
+      tick: ctx.state.tick,
+      type: 'pulseStruck',
+      visual: weapon.delivery.visual,
+      island: structure.island,
+      source: structure.id,
+      at: { x: centre.x, y: centre.y },
+      radius: sweep.radius,
+    });
+    const blow = {
+      damage,
+      bonus: [],
+      knockback: weapon.knockback ?? 0,
+      source: structure.id,
+    };
+    // A raider right on its middle, which only a flyer can be, goes the way it faces.
+    const facing = angleOfFacing(structure.facing);
+    strikeArea(ctx, structure.island, centre, sweep.radius, weapon.hits, blow, true, facing);
     return;
   }
 
@@ -169,25 +212,37 @@ export function advanceDefenses(ctx: Ctx): void {
       continue;
     }
     const rect = rectOf(def, structure.tile, structure.facing);
-    const fixed = fixedConeOf(structure, weapon, rect);
+    const sweep = sweepOf(structure, weapon, rect);
 
     if (structure.strikeTick !== null) {
       if (state.tick < structure.strikeTick) continue;
       structure.strikeTick = null;
-      shoot(ctx, structure, def, weapon, rect, fixed);
+      shoot(ctx, structure, def, weapon, rect, sweep);
     }
 
     // Stay on the same raider for as long as it is in reach.
     let target = structure.target === null ? undefined : findById(state.units, structure.target);
-    if (target === undefined || !inTheFight(target) || !inRange(ctx, weapon, rect, target, fixed)) {
-      target = acquire(ctx, structure, weapon, rect, fixed);
+    if (target === undefined || !inTheFight(target) || !inRange(ctx, weapon, rect, target, sweep)) {
+      target = acquire(ctx, structure, weapon, rect, sweep);
     }
     structure.target = target?.id ?? null;
     if (target === undefined || state.tick < structure.attackReadyTick) continue;
 
     structure.attackReadyTick = state.tick + ticksFromMs(weapon.cooldownMs);
     const windup = ticksFromMs(weapon.windupMs);
-    if (windup === 0) shoot(ctx, structure, def, weapon, rect, fixed);
-    else structure.strikeTick = state.tick + windup;
+    if (windup === 0) {
+      shoot(ctx, structure, def, weapon, rect, sweep);
+      continue;
+    }
+    structure.strikeTick = state.tick + windup;
+    ctx.events.push({
+      tick: state.tick,
+      type: 'structureWindup',
+      structure: structure.id,
+      structureType: structure.type,
+      island: structure.island,
+      target: target.id,
+      strikeTick: structure.strikeTick,
+    });
   }
 }

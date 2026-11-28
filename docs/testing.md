@@ -6,20 +6,20 @@ these checks serve are listed in "Testing and quality gates" in
 
 ## The checks at a glance
 
-| Check            | Command                          | What it proves                                                                 | When it runs                         |
-| ---------------- | -------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------ |
-| Unit tests       | `pnpm test`                      | The rules, the data, the pinned checksum, and a short soak                     | Every pull request                   |
-| Headless raid    | `pnpm raid`                      | A raid runs from start to end with no graphics                                 | Every pull request                   |
-| Determinism soak | `pnpm soak`                      | Random and hostile commands cannot break or desync the simulation              | Every pull request, longer nightly   |
-| Release checks   | `pnpm release:check`             | Every asset is in the licence log, no secrets, the build is inside its size    | Every pull request                   |
-| Browser tests    | `pnpm test:e2e`                  | The built game loads, plays, and works from the folder GitHub Pages gives it   | Every pull request                   |
-| Published game   | (part of CI on `main`)           | The play link serves the build just merged, and it works there                 | After every merge to `main`          |
-| Engine check     | `pnpm engines`                   | Chrome, Firefox and Safari's engines play every raid exactly as Node does      | Nightly                              |
-| Other browsers   | `E2E_BROWSERS=all pnpm test:e2e` | The game itself runs in Firefox and in Safari's engine, on Linux and on macOS  | Nightly                              |
-| WebGPU           | `E2E_GPU=1 pnpm test:e2e`        | The WebGPU renderer runs on a real graphics card                               | Nightly, on a macOS build server     |
-| Performance      | `pnpm perf`                      | Draw calls, triangles and frame time against the design's budgets              | Nightly, and on the owner's PC       |
-| Visual review    | `pnpm visual`                    | The game still looks like the approved reference pictures                      | On the owner's PC, at each look gate |
-| Release          | (the Release workflow)           | Everything above, then a frozen copy of the game. See [release.md](release.md) | Each milestone                       |
+| Check            | Command                          | What it proves                                                                                        | When it runs                         |
+| ---------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| Unit tests       | `pnpm test`                      | The rules, the data, the pinned checksum, and a short soak                                            | Every pull request                   |
+| Headless raid    | `pnpm raid`                      | A raid runs from start to end with no graphics                                                        | Every pull request                   |
+| Determinism soak | `pnpm soak`                      | Random and hostile commands cannot break or desync the simulation                                     | Every pull request, longer nightly   |
+| Release checks   | `pnpm release:check`             | Every asset is in the licence log, no secrets in the files or the build, the build is inside its size | Every pull request                   |
+| Browser tests    | `pnpm test:e2e`                  | The built game loads, plays, and works from the folder GitHub Pages gives it                          | Every pull request                   |
+| Published game   | (part of CI on `main`)           | The play link serves the build just merged, and it works there                                        | After every merge to `main`          |
+| Engine check     | `pnpm engines`                   | Chrome, Firefox and Safari's engines play every raid exactly as Node does                             | Nightly                              |
+| Other browsers   | `E2E_BROWSERS=all pnpm test:e2e` | The game itself runs in Firefox and in Safari's engine, on Linux and on macOS                         | Nightly                              |
+| WebGPU           | `E2E_GPU=1 pnpm test:e2e`        | The WebGPU renderer runs on a real graphics card                                                      | Nightly, on a macOS build server     |
+| Performance      | `pnpm perf`                      | Draw calls, triangles and frame time against the design's budgets                                     | Nightly, and on the owner's PC       |
+| Visual review    | `pnpm visual`                    | The game still looks like the approved reference pictures                                             | On the owner's PC, at each look gate |
+| Release          | (the Release workflow)           | Everything above, then a frozen copy of the game. See [release.md](release.md)                        | Each milestone                       |
 
 `pnpm check` runs the type check, the lint, the format check and the unit tests.
 Run it before you push. Run `pnpm build` before any command that opens a browser:
@@ -58,6 +58,60 @@ It also helps to show the build stamp somewhere in the interface, so a player ca
 say which build they saw. The page carries it as
 `<meta name="shattersky-build" content="version+commit">`.
 
+## Secrets and personal details
+
+The repository is public, and so is every file of the built game. `pnpm release:check`
+reads both on every pull request, and fails when it finds:
+
+- an email address, or a path inside someone's user folder;
+- a private key, a service account key, or a file that is where keys are kept, going by
+  its name: `.env`, `*.pem`, `*.key`, `serviceAccount*.json`,
+  `*-firebase-adminsdk-*.json`, `client_secret*.json`, `credentials.json`;
+- a key or token of GitHub, Google (an API key, a sign-in client secret, a sign-in
+  token), npm, Hugging Face, Anthropic, OpenAI or AWS;
+- a chat webhook;
+- an address with a password written into it, as a database address can have.
+
+In the built game it looks for the secrets only. A build can pack in a secret that no
+file of the repository holds: a value the build server was given, or a file that git
+ignores. The rules are in `tools/quality/src/release/privacy.ts`. The scan catches the
+common shapes and cannot know every private word, so it is a net and not a promise.
+
+**Where a secret goes instead.**
+
+- On your own machine, in a `.env` file. Git ignores `.env` and `.env.*`. Commit a
+  `.env.example` that names every value and holds none.
+- On the build server, in the repository's secrets on GitHub, read in a workflow as
+  `${{ secrets.NAME }}`. Only the owner can add one, so give him click-by-click steps.
+- On the live server, in the service's own settings on Google Cloud. Never in the
+  server's code, and never in the image it runs from.
+- Never in the client. Everything under `apps/client` is sent to every player, and so
+  is any value whose name begins with `VITE_`, because the client may read those.
+
+**The one key that is not a secret** is the web key of the Firebase project, the
+`apiKey` of the Firebase settings. Every browser that opens the game is sent it. What
+guards the data is the project's security rules and the key's own restrictions, not the
+key. It has the shape of Google keys that are secrets, so the check lets it through
+only in the files named in `PUBLIC_KEY_FILES` in `privacy.ts`, and in the built game
+only the keys found in those files. Add the file to that list in the pull request that
+adds the key. In the Google Cloud console the key must be restricted to the game's
+addresses and to the Firebase services the game uses.
+
+**When the check finds a secret that was already pushed,** deleting it is not enough.
+The history keeps every pushed version and anyone can read it, so the key counts as
+known from the moment of the push.
+
+1. Tell the coordinator at once: which service, and which pull request.
+2. The owner of the key, usually the owner of the game, replaces it with a new one at
+   the service. The old one must stop working.
+3. Then take it out of the files and push. Do not rewrite the history to hide it: that
+   hides nothing that was already read, and breaks every other thread's branch.
+
+**When the check is wrong.** In a guide or a test, write a stand-in for the secret
+(`<password>`, `${NAME}`, `password`), or put the example together from pieces, as
+`privacy.test.ts` does. If a rule is wrong, change it in `privacy.ts` with a test, in
+the same pull request, and say so in its description.
+
 ## The determinism soak
 
 Multiplayer, replays and balance testing all rest on one promise: the same setup
@@ -77,13 +131,14 @@ that:
 - `check` agrees with what `step` then does, and changes nothing;
 - the state stays plain whole-number data, with every list in id order.
 
-It plays six kinds of match, listed in `tools/quality/src/soak/scenarios.ts`: the
+It plays seven kinds of match, listed in `tools/quality/src/soak/scenarios.ts`: the
 Proving ground raid; the same raid with Paragons, Invocations and Warden powers; two
 raids at once on four islands; a quick match on the clock; a raid on a stronghold
-whose Garrison Hall has squads inside; and two teams of two that research, send squads
-to their own hall and their partner's, and raid with what they have researched. The
-game data has no second level of anything yet, so that last match brings game data of
-its own with levels to research.
+whose Garrison Hall has squads inside; two teams of two that research, send squads
+to their own hall and their partner's, and raid with what they have researched; and
+two raids on strongholds with Snapmines and Launch Plates, one of them by Colossi
+alone. The game data has no second level of anything yet, so the research match
+brings game data of its own with levels to research.
 
 It makes up commands of every type in the protocol. A new command type fails the type
 check until the soak has a way to make one, in `tools/quality/src/soak/commands.ts`.
@@ -99,7 +154,7 @@ units, and 422 when it had thirteen. A new command that names a unit leans the s
 way.
 
 A command the soak can make is not yet a rule the soak reaches. A rule that needs a
-building, a level or a kind of match that none of the six has is refused every time
+building, a level or a kind of match that none of the seven has is refused every time
 and never runs. When you add such a rule, add what it needs to a match in
 `scenarios.ts`, or add a match, and name one of its events in `soak.test.ts`. A test
 there fails if its raids stop producing the events it names. `pnpm soak` prints how
@@ -120,6 +175,12 @@ test plays today are one such run and can be a lucky one. If the weakest sum is 
 limit, the next new unit is likely to break the test: play more raids in it, or lean
 the match towards the command the count hangs on, with `lean` in `scenarios.ts`.
 
+The numbers in a test's comments say what was measured when that test was last
+changed. They move a little with every unit and every structure that is added, even
+in a match the change does not touch, because the dice then pick from a longer list.
+Do not edit the comments for that. Measure again, and write the new numbers down,
+when you change the match or its test, or when a count has come near its limit.
+
 A new match on the clock gives its Wardens the three buildings every Warden starts
 with, through `withMatchStart` in `scenarios.ts`. Without the Muster Field nobody
 there has room for an army, and without the Sky Dock nobody raids. Leave a seat
@@ -131,6 +192,30 @@ roll that overflows, and the nightly run, with thousands of raids, will find it.
 
 Give an army something that fights. A raid ends when the raiders have nothing left
 that can fight, so an army of healers alone ends its raid at once and reaches nothing.
+
+Give a new match a place in `ROTA` that another match has two of. `ROTA` says which
+match each seed plays. Make it longer and every seed plays a different match from
+then on, so every count in `soak.test.ts` has to be measured again. The match with
+traps took the second of the Proving ground's two places, and no other match's raids
+changed.
+
+A building that was never placed is a rule that never ran. Traps were in the game for
+most of a day before any match of the soak had one: the unit tests covered them, and nothing
+in the soak failed, because nothing in it could. When a pull request adds a kind of
+structure, look for its event in what `pnpm soak` prints. If the count is nothing, no
+match has it.
+
+Put a thing that works only where raiders step on the tiles they cross. A trap one
+tile from a building is stepped on less often than it looks, and a slow unit reaches
+it after a faster one has set it off. The traps in `scenarios.ts` stand where a count
+of raiders over each tile, across 72 raids, was highest. To count again, hand
+`runSoak` an engine that wraps `step` and reads `sim.world.units` after it, as the
+test "springs and re-arms the traps of the match that has them" does.
+
+That test also shows what to do for a rule that has no event of its own. Nothing says
+that a Launch Plate left a Colossus where it stood, or that a Warden could pay for
+only some of their traps. The test looks at the world on the tick a related event
+comes, and counts what it finds there.
 
 ```
 pnpm soak                          300 raids from seed 1

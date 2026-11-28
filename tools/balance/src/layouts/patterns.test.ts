@@ -35,6 +35,34 @@ describe('stronghold patterns', () => {
     }
   });
 
+  it('builds a crowded stronghold with tighter gaps before it leaves a building out', () => {
+    // A game with one more of every defense than this one allows at tier V:
+    // more than a pattern that spreads its buildings out has room for.
+    const data = {
+      ...GAME_DATA,
+      structures: GAME_DATA.structures.map((def) =>
+        def.category === 'defense'
+          ? { ...def, maxCount: def.maxCount.map((most, i) => (i === 4 ? most + 1 : most)) }
+          : def,
+      ),
+    };
+    const kit = kitFor(data, 5);
+    const wanted = kit.defenses.length + kit.guards.length + kit.others.length;
+    expect(kit.defenses.length).toBeGreaterThan(kitFor(GAME_DATA, 5).defenses.length);
+    const index = indexGameData(data);
+    for (const pattern of PATTERN_IDS) {
+      for (let seed = 1; seed <= 12; seed++) {
+        const layout = buildStronghold({ pattern, tier: 5, seed, data });
+        expect(checkLayout(layout, 5, data), `${pattern}, seed ${seed}`).toEqual([]);
+        const built = layout.filter((entry) => {
+          const category = index.structure(entry.type)?.category;
+          return category !== 'wall' && category !== 'core' && category !== 'trap';
+        });
+        expect(built, `${pattern}, seed ${seed}`).toHaveLength(wanted);
+      }
+    }
+  });
+
   it('builds no defense against flyers at a tier where nothing flies', () => {
     const stormpiercer = GAME_DATA.structures.find((def) => def.id === 'stormpiercer')!;
     // It can be built a tier before the first flyer comes.

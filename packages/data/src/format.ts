@@ -149,6 +149,21 @@ export type AttackDelivery =
       readonly fixed?: boolean;
       /** Names the look and sound of the breath, for the renderer and audio. */
       readonly visual: string;
+    }
+  /**
+   * A shockwave that goes out all round a structure. For a structure's weapon
+   * only. It follows no target: the weapon goes off whenever a raider it can
+   * harm is in the wave's reach, and at the end of the wind-up it strikes
+   * everyone it reaches at once, each thrown straight away from the
+   * structure's middle. The attack's range is counted from the structure's
+   * side, so the wave is a circle round its middle that is half its base
+   * wider than the range. Like a blast, it harms the layers the attack `hits`
+   * and no others.
+   */
+  | {
+      readonly kind: 'pulse';
+      /** Names the look and sound of the wave, for the renderer and audio. */
+      readonly visual: string;
     };
 
 /** The attack of a unit, a Paragon or a defense. Damage is per level. */
