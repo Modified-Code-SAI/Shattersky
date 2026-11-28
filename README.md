@@ -79,3 +79,12 @@ Add `?webgl` to the address to force the WebGL 2 fallback. `?seed=7` skips the m
 and plays the Proving ground raid with that seed by itself, and `?auto=0` skips the
 menu and hands you the raid. F3 shows the technical readout: renderer, tick and
 checksum.
+
+## Credits and notices
+
+The bodies of the four character models (Kindling, Glintshot, Cragback and Orrin Vale)
+are machine generated. They were made with Tencent Hunyuan3D-2 from our own concept
+images, then painted, rigged and animated by our own scripts. Tencent has no part in
+this game and does not endorse it. Everything else in the game is made by our own
+scripts or comes from public domain (CC0) sources. The full list is in
+[docs/licences.md](docs/licences.md).
