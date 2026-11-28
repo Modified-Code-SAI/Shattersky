@@ -51,8 +51,16 @@ jobs:
       - name: Headless raid
         run: pnpm raid
 
+      # A hundred raids fed random and hostile commands. The long run is nightly.
+      - name: Determinism soak
+        run: pnpm soak --raids 100
+
       - name: Build the client
         run: pnpm build
+
+      # The licence log, personal details and secrets, and the size budgets.
+      - name: Release checks
+        run: pnpm release:check --built
 
       - name: Install the test browser
         run: pnpm --filter @shattersky/client exec playwright install --with-deps chromium
@@ -87,6 +95,8 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     # One publish at a time, and never cut one off half way.
     concurrency:
       group: pages
@@ -98,3 +108,46 @@ jobs:
 
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  # Opens the play link the way a player would, and makes sure it serves the
+  # build that was just published and that the build works there.
+  verify:
+    name: Check the published game
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Install the test browser
+        run: pnpm --filter @shattersky/client exec playwright install --with-deps chromium
+
+      - name: Wait for the play link to serve this build
+        run: pnpm --filter @shattersky/quality release:wait "$SHATTERSKY_URL" "$GITHUB_SHA"
+        env:
+          SHATTERSKY_URL: ${{ needs.publish.outputs.page_url }}
+
+      - name: Browser tests against the play link
+        run: pnpm test:e2e
+        env:
+          SHATTERSKY_URL: ${{ needs.publish.outputs.page_url }}
+          EXPECT_COMMIT: ${{ github.sha }}
+
+      - name: Keep the browser test report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-published
+          path: apps/client/playwright-report
+          retention-days: 7
+          if-no-files-found: ignore

@@ -16,3 +16,7 @@ blob-report/
 .env.*
 !.env.example
 *.local
+
+# Reports and reference pictures from the quality checks (tools/quality)
+tools/quality/reports/
+tools/quality/visual-reference/

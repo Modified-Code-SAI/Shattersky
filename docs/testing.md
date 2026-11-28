@@ -1,0 +1,242 @@
+# Testing
+
+How Shattersky is tested, what each check proves, and how to run it. The gates
+these checks serve are listed in "Testing and quality gates" in
+[the technical plan](design/technical-plan.md).
+
+## The checks at a glance
+
+| Check            | Command                          | What it proves                                                                 | When it runs                         |
+| ---------------- | -------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------ |
+| Unit tests       | `pnpm test`                      | The rules, the data, the pinned checksum, and a short soak                     | Every pull request                   |
+| Headless raid    | `pnpm raid`                      | A raid runs from start to end with no graphics                                 | Every pull request                   |
+| Determinism soak | `pnpm soak`                      | Random and hostile commands cannot break or desync the simulation              | Every pull request, longer nightly   |
+| Release checks   | `pnpm release:check`             | Every asset is in the licence log, no secrets, the build is inside its size    | Every pull request                   |
+| Browser tests    | `pnpm test:e2e`                  | The built game loads, plays, and works from the folder GitHub Pages gives it   | Every pull request                   |
+| Published game   | (part of CI on `main`)           | The play link serves the build just merged, and it works there                 | After every merge to `main`          |
+| Engine check     | `pnpm engines`                   | Chrome, Firefox and Safari's engines play every raid exactly as Node does      | Nightly                              |
+| Other browsers   | `E2E_BROWSERS=all pnpm test:e2e` | The game itself runs in Firefox and in Safari's engine, on Linux and on macOS  | Nightly                              |
+| WebGPU           | `E2E_GPU=1 pnpm test:e2e`        | The WebGPU renderer runs on a real graphics card                               | Nightly, on a macOS build server     |
+| Performance      | `pnpm perf`                      | Draw calls, triangles and frame time against the design's budgets              | Nightly, and on the owner's PC       |
+| Visual review    | `pnpm visual`                    | The game still looks like the approved reference pictures                      | On the owner's PC, at each look gate |
+| Release          | (the Release workflow)           | Everything above, then a frozen copy of the game. See [release.md](release.md) | Each milestone                       |
+
+`pnpm check` runs the type check, the lint, the format check and the unit tests.
+Run it before you push. Run `pnpm build` before any command that opens a browser:
+they test the built game, the same files that go to GitHub Pages.
+
+The tools live in `tools/quality`. The browser tests that run on every pull request
+live with the client, in `apps/client/e2e`.
+
+## What the checks need from the game
+
+The browser checks stay out of the game's code. They rely on a few things the page
+must keep, however the renderer and the interface are rebuilt. **If you change one
+of these, change the checks in the same pull request.**
+
+| The page must keep                                                                                                                                                                     | Used by             |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `?seed=N` in the address chooses the raid                                                                                                                                              | Every browser check |
+| `?webgl` forces the WebGL 2 fallback                                                                                                                                                   | Browser tests       |
+| An element with `data-testid="backend"` reading `WebGPU` or `WebGL 2` once the 3D view has started                                                                                     | Smoke, performance  |
+| An element with `data-testid="selfcheck"` reading `passed` once the reference raid has matched its checksum                                                                            | Smoke               |
+| An element with `data-testid="tick"` showing the simulation's tick                                                                                                                     | Smoke               |
+| A `<canvas id="scene">` that fills the window                                                                                                                                          | Smoke               |
+| A frame loop driven by the browser's frame timer (`requestAnimationFrame`, which is what `renderer.setAnimationLoop` uses)                                                             | Performance, visual |
+| The picture quality saved as `quality` (`ultra`, `high`, `medium` or `low`) under `shattersky.settings.v1` in the browser's storage is the one the game draws at, from the first frame | Performance, visual |
+| What is drawn depends only on the seed and on the time the frame loop is given. No `Math.random`, `Date.now` or `performance.now` in what the renderer shows.                          | Visual              |
+| Every address the page loads from is relative (`./models/...`), never from the top of the site (`/models/...`)                                                                         | Smoke               |
+
+The two rows before the last are what make the visual check possible. Left on
+`auto`, the game follows the machine's speed and changes its quality as it goes, so
+the checks always name a preset. Effects may be as lively as you like, as long as
+their randomness comes from a seeded generator and their motion from the frame
+loop's clock. The simulation's own rules about this are
+stricter, and are in "Determinism" in [CLAUDE.md](../CLAUDE.md).
+
+It also helps to show the build stamp somewhere in the interface, so a player can
+say which build they saw. The page carries it as
+`<meta name="shattersky-build" content="version+commit">`.
+
+## The determinism soak
+
+Multiplayer, replays and balance testing all rest on one promise: the same setup
+and the same commands give exactly the same state on every machine. The pinned
+checksum in `packages/sim/src/determinism.test.ts` checks one raid. The soak checks
+thousands.
+
+Each raid is fed commands made up by the soak's own seeded dice. Most are
+sensible. About a quarter are damaged on purpose: a fraction where a whole number
+belongs, a missing field, a name like `constructor`. For every raid the soak checks
+that:
+
+- nothing a player sends makes the simulation throw;
+- the same commands replayed from the start give the same checksums all the way
+  through;
+- a simulation restored from a snapshot carries on exactly as the original;
+- `check` agrees with what `step` then does, and changes nothing;
+- the state stays plain whole-number data, with every list in id order.
+
+It plays four kinds of match: the Proving ground raid, the same raid with Paragons,
+Invocations and Warden powers, two raids at once on four islands, and a quick match
+on the clock. It makes up commands of every type in the
+protocol, so new rules are covered as soon as they exist. A new command type fails
+the type check until the soak has a way to make one, in
+`tools/quality/src/soak/commands.ts`. Add it in the pull request that adds the
+command.
+
+```
+pnpm soak                          300 raids from seed 1
+pnpm soak --raids 5000             a long run
+pnpm soak --seed 4242 --raids 1    play one raid again, to look into a failure
+```
+
+The run ends in a **digest**, one number that sums up every checksum of every raid.
+The same options must print the same digest anywhere. The nightly workflow runs the
+soak on Linux (Intel and Arm), Windows and macOS, and on a newer Node, and fails
+unless all five digests are equal. `pnpm engines` does the same inside Chrome,
+Firefox and Safari's engine, with the simulation built exactly as the game builds
+it.
+
+**When the soak fails**, it prints the seed, the tick and what went wrong. Play that
+one raid again with the command it gives. A failure here is a real bug in the
+simulation or in the data: fix the cause. Do not change the soak to make it pass.
+
+The digest is not pinned anywhere, so changing the rules does not mean updating a
+number. Only `DEMO_REFERENCE.checksum` is pinned.
+
+## Browser tests
+
+`apps/client/e2e` holds the tests that run on every pull request, in Chrome, drawing
+in software so they work on a build server with no graphics card.
+
+- `placeholder.spec.ts` plays the game as it is today. It belongs to whoever is
+  changing the client, and changes with it.
+- `smoke.spec.ts` holds what must be true of any build: every file loads, nothing
+  logs an error, the build stamp is there, the first download is under its budget
+  of 60 MB, the 3D view follows the window, and the game works when served from a
+  folder, as it is on GitHub Pages.
+
+A browser on a machine with no graphics card has to be told to draw in software.
+Chrome gets its SwiftShader flags. Firefox gets a setting, and is opened in a window
+(`E2E_FIREFOX_WINDOW=1`): out of sight it cannot draw 3D at all on Linux, and on
+macOS it leaves the graphics card unused. Linux build servers have no screen, so
+there the tests run under `xvfb-run`, which gives Firefox a pretend one. The
+Playwright configuration and the nightly workflow take care of all of this. The
+first smoke test writes what each browser draws with into the run's log.
+
+When a browser test fails, the log shows what the page itself said: its errors and
+warnings with the second each came, whether the game started in the end, and the
+words that were on the page. That comes from the tests' own `test` in
+`apps/client/e2e/helpers.ts`, so a new test file should take `test` from there and
+not straight from Playwright.
+
+To run the same tests against a published copy, give its address, ending in a
+slash:
+
+```
+SHATTERSKY_URL=https://modified-code-sai.github.io/Shattersky/ pnpm test:e2e
+```
+
+After every merge to `main`, CI publishes the game and then does exactly that, with
+the commit it expects the play link to serve. If that job fails, the play link is
+broken or stale, and that comes before anything else.
+
+## Performance
+
+`pnpm perf` plays a scripted scene in the real game and measures every frame. It
+counts by wrapping the browser's own drawing functions, so it needs nothing from
+the renderer's code and counts every pass, shadows and screen effects included.
+
+| Measure               | Budget                       | Judged where                 |
+| --------------------- | ---------------------------- | ---------------------------- |
+| Draw calls in a frame | Under 500                    | Everywhere                   |
+| Triangles in a frame  | Under 1.5 million (estimate) | Everywhere                   |
+| Frame time            | 16.6 ms, at most 1% dropped  | Only on a real graphics card |
+| Memory of the page    | Reported, no budget yet      |                              |
+
+The game is told to draw at the High preset, which is the one the design's budgets
+are for. `SHATTERSKY_QUALITY=ultra` (or `medium`, or `low`) measures another.
+
+On a machine with no graphics card the frame time is reported and not judged. Such
+a machine can take a second over one High frame, so the check waits until it has
+at least 20 frames to go on.
+
+The design's budget is for a four-raid finale on reference hardware. Add that scene
+to `SCENES` in `tools/quality/browser/perf.spec.ts` when the game can play one.
+
+## Visual review
+
+`pnpm visual` takes still pictures of the 3D view at fixed moments of a scripted
+scene and compares them with reference pictures. It takes over the page's clock and
+steps it by hand, so the same frames are drawn on every run. `pnpm visual:approve`
+makes the current look the new reference. Do that only when the owner has approved
+the look.
+
+The pictures are taken at the High preset on a real graphics card, and at Low on a
+machine that draws in software, where the run only proves that the check works.
+`SHATTERSKY_QUALITY` chooses another preset. A reference and the run compared with
+it must be taken at the same one.
+
+The pictures only mean something on the machine whose graphics card took the
+reference, so the real run is on the owner's PC. Reference pictures are large and
+belong to that one machine, so they are not committed. They are kept beside the
+checks there, or wherever `SHATTERSKY_VISUAL_DIR` points. The pictures from the
+latest run are always left in `tools/quality/reports/visual/`.
+
+### Running the checks on the owner's PC
+
+This needs the PC switched on, a checkout of this repository on it, Node 22 or
+newer with pnpm, and Chrome. Only one job may use the graphics card at a time, so
+do not run these while the art pipeline is generating.
+
+```
+pnpm install
+```
+
+Then, against the play link, so nothing has to be built on the PC. In PowerShell:
+
+```
+$env:SHATTERSKY_GPU = "1"
+$env:SHATTERSKY_URL = "https://modified-code-sai.github.io/Shattersky/"
+pnpm perf
+pnpm visual
+```
+
+`SHATTERSKY_GPU=1` opens the installed Chrome in a window at 1920 by 1080 on the
+PC's own graphics card, and the frame time budget is then judged. Post the
+pictures from `tools/quality/reports/visual/` to the owner with the result.
+
+## The nightly run
+
+`.github/workflows/nightly.yml` runs every night, and on any pull request that
+changes `tools/quality` or the workflow itself. Other pull requests do not wait for
+it. When a scheduled run fails it opens an issue called "Nightly checks failed", or
+adds to the one already open. Start it by hand from the Actions tab at any time.
+
+The game is played in Firefox and in Safari's engine with one browser to a machine
+(`pnpm test:e2e --project=firefox`). Drawing the real game with no graphics card
+takes about a second a frame, and three browsers on one machine ran out of time.
+Chrome is not played again at night: every pull request plays it on Linux, and the
+WebGPU job plays it on macOS.
+
+What each browser draws with decides what a night proves. A Linux build server has
+no graphics card, so every browser there draws with WebGL 2 in software. A macOS
+build server has one. There Chrome and Firefox draw with WebGPU, and Safari's
+engine draws with WebGL 2, because the game does not trust WebGPU in Safari's
+engine yet (`trustsWebGpu` in `apps/client/src/render/gpu.ts`). The first nights
+showed why: in Safari's engine on WebGPU the game failed to start now and
+then, when the browser handed back a graphics buffer shorter than it was asked
+for.
+
+### Known slow start
+
+Firefox on a Mac takes 60 to 90 seconds to start the game when it is made to use
+WebGL 2 (`?webgl`), against a few seconds on WebGPU. It works, and Firefox uses
+WebGPU there unless it is told otherwise, so only a Mac whose Firefox has no WebGPU
+meets it. The renderer thread has put it off until the start-up work (preparing the
+shaders in steps behind the loading screen). Until then
+"falls back to WebGL 2 when asked to" waits three minutes in Firefox on macOS
+instead of thirty seconds, and nowhere else. When the start is quick again, take
+that allowance out of `placeholder.spec.ts`. It is also on the list in
+[release.md](release.md).
