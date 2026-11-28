@@ -4,21 +4,24 @@
  *
  * There is nothing to hold here. The watcher moves the camera and that is all.
  */
+import { useContext } from 'preact/hooks';
 import type { UiActions } from './actions.ts';
 import { clock } from './format.ts';
 import { SIGIL_NAMES } from './model.ts';
+import { Names } from './names.ts';
 import { END_TITLES, Loot, Sigils } from './RaidHud.tsx';
 import { raidInWords, type ReplayModel } from './replay.ts';
 
 export function ReplayHud({ model, actions }: { model: ReplayModel; actions: UiActions }) {
   const ended = model.phase === 'ended';
   const phase = model.phase === 'scout' ? 'Scout' : 'Assault';
+  const names = useContext(Names);
   return (
     <>
       <section class="panel raid replay" aria-label="Replay of a raid" data-testid="replay">
         <p class="what" data-testid="replay-what">
           <span class="tag">Replay</span>
-          {raidInWords(model)}
+          {raidInWords(model, names)}
         </p>
         <div class="clock" data-testid="replay-clock">
           {ended ? 'Raid over' : `${phase} ${clock(model.secondsLeft)}`}
