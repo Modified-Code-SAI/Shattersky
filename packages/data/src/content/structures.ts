@@ -1,7 +1,7 @@
 import type { StructureDef } from '../format.ts';
 
 /**
- * The structures in the game so far: the Starheart, walls, the gate, two
+ * The structures in the game so far: the Starheart, walls, the gate, three
  * defenses, the collectors and stores of all three resources, the War Hall,
  * the Muster Field, the Sky Dock, the Paragon Sanctum, the Wisp Lodge, the
  * Invocation Forge, the Garrison Hall, the Research Spire and two traps.
@@ -20,7 +20,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     category: 'core',
     unlockTier: 1,
     footprint: { w: 4, h: 4 },
-    heightMilli: 4800,
+    heightMilli: 4820,
     topples: false,
     countsForDestruction: true,
     hiddenFromRaiders: false,
@@ -116,7 +116,7 @@ export const STRUCTURES: readonly StructureDef[] = [
       windupMs: 100,
       delivery: { kind: 'projectile', speedMilliPerSec: 18_000, arc: false, visual: 'bolt' },
     },
-    levels: [{ hp: 700, cost: { skystone: 120 }, buildMs: 10_000, damage: 18 }],
+    levels: [{ hp: 580, cost: { skystone: 120 }, buildMs: 10_000, damage: 18 }],
   },
   {
     id: 'watchspire',
@@ -124,7 +124,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     category: 'defense',
     unlockTier: 1,
     footprint: { w: 2, h: 2 },
-    heightMilli: 6900,
+    heightMilli: 6890,
     topples: true,
     countsForDestruction: true,
     hiddenFromRaiders: false,
@@ -136,7 +136,35 @@ export const STRUCTURES: readonly StructureDef[] = [
       windupMs: 200,
       delivery: { kind: 'projectile', speedMilliPerSec: 22_000, arc: false, visual: 'spireShot' },
     },
-    levels: [{ hp: 800, cost: { skystone: 180 }, buildMs: 15_000, damage: 54 }],
+    levels: [{ hp: 660, cost: { skystone: 180 }, buildMs: 15_000, damage: 54 }],
+  },
+  {
+    // Lobs slow boulders that burst on the ground and throw troops about. It
+    // cannot aim at anything close by, and a squad on the move is gone from
+    // where the boulder comes down.
+    id: 'cometcaster',
+    name: 'Cometcaster',
+    category: 'defense',
+    unlockTier: 2,
+    footprint: { w: 3, h: 3 },
+    // Measured from its model.
+    heightMilli: 2210,
+    topples: false,
+    countsForDestruction: true,
+    hiddenFromRaiders: false,
+    maxCount: [0, 1, 2, 2, 3],
+    weapon: {
+      hits: 'ground',
+      rangeMilli: 8000,
+      minRangeMilli: 3000,
+      cooldownMs: 3500,
+      windupMs: 500,
+      delivery: { kind: 'projectile', speedMilliPerSec: 9000, arc: true, visual: 'cometShot' },
+      splashRadiusMilli: 1500,
+      // Sends a Kindling (mass 40) back at 4 tiles a second.
+      knockback: 160_000,
+    },
+    levels: [{ hp: 740, cost: { skystone: 240 }, buildMs: 20_000, damage: 35 }],
   },
   {
     id: 'quarry',
@@ -144,13 +172,13 @@ export const STRUCTURES: readonly StructureDef[] = [
     category: 'resource',
     unlockTier: 1,
     footprint: { w: 3, h: 3 },
-    heightMilli: 3500,
+    heightMilli: 3530,
     topples: false,
     countsForDestruction: true,
     hiddenFromRaiders: false,
     maxCount: [2, 3, 4, 5, 6],
     produces: 'skystone',
-    levels: [{ hp: 450, cost: { skystone: 80 }, buildMs: 8000, producedPerMinute: 240 }],
+    levels: [{ hp: 360, cost: { skystone: 80 }, buildMs: 8000, producedPerMinute: 240 }],
   },
   {
     id: 'aetherWell',
@@ -158,14 +186,14 @@ export const STRUCTURES: readonly StructureDef[] = [
     category: 'resource',
     unlockTier: 1,
     footprint: { w: 3, h: 3 },
-    // No model yet. The art thread sets this when there is one.
-    heightMilli: 3500,
+    // Measured from its model.
+    heightMilli: 3480,
     topples: false,
     countsForDestruction: true,
     hiddenFromRaiders: false,
     maxCount: [2, 3, 4, 5, 6],
     produces: 'aether',
-    levels: [{ hp: 450, cost: { skystone: 80 }, buildMs: 8000, producedPerMinute: 200 }],
+    levels: [{ hp: 360, cost: { skystone: 80 }, buildMs: 8000, producedPerMinute: 200 }],
   },
   {
     id: 'stoneVault',
@@ -173,13 +201,13 @@ export const STRUCTURES: readonly StructureDef[] = [
     category: 'resource',
     unlockTier: 1,
     footprint: { w: 3, h: 3 },
-    heightMilli: 3350,
+    heightMilli: 3240,
     topples: false,
     countsForDestruction: true,
     hiddenFromRaiders: false,
     maxCount: [1, 2, 2, 3, 4],
     stores: ['skystone'],
-    levels: [{ hp: 600, cost: { skystone: 100 }, buildMs: 10_000, storage: { skystone: 1500 } }],
+    levels: [{ hp: 480, cost: { skystone: 100 }, buildMs: 10_000, storage: { skystone: 1500 } }],
   },
   {
     id: 'aetherCistern',
@@ -187,14 +215,14 @@ export const STRUCTURES: readonly StructureDef[] = [
     category: 'resource',
     unlockTier: 1,
     footprint: { w: 3, h: 3 },
-    // No model yet. The art thread sets this when there is one.
+    // Measured from its model.
     heightMilli: 3450,
     topples: false,
     countsForDestruction: true,
     hiddenFromRaiders: false,
     maxCount: [1, 2, 2, 3, 4],
     stores: ['aether'],
-    levels: [{ hp: 600, cost: { skystone: 100 }, buildMs: 10_000, storage: { aether: 1500 } }],
+    levels: [{ hp: 480, cost: { skystone: 100 }, buildMs: 10_000, storage: { aether: 1500 } }],
   },
   {
     // The prize target: one to a stronghold, and it holds what rivals most want.
@@ -203,14 +231,14 @@ export const STRUCTURES: readonly StructureDef[] = [
     category: 'resource',
     unlockTier: 2,
     footprint: { w: 2, h: 2 },
-    // No model yet. The art thread sets this when there is one.
+    // Measured from its model.
     heightMilli: 4200,
     topples: false,
     countsForDestruction: true,
     hiddenFromRaiders: false,
     maxCount: [0, 1, 1, 1, 1],
     stores: ['starshards'],
-    levels: [{ hp: 500, cost: { skystone: 200 }, buildMs: 15_000, storage: { starshards: 100 } }],
+    levels: [{ hp: 400, cost: { skystone: 200 }, buildMs: 15_000, storage: { starshards: 100 } }],
   },
   {
     id: 'warHall',
@@ -218,13 +246,13 @@ export const STRUCTURES: readonly StructureDef[] = [
     category: 'army',
     unlockTier: 1,
     footprint: { w: 3, h: 3 },
-    heightMilli: 3500,
+    heightMilli: 3320,
     topples: false,
     countsForDestruction: true,
     hiddenFromRaiders: false,
     maxCount: [1, 1, 1, 1, 1],
     role: 'trainsSquads',
-    levels: [{ hp: 700, cost: { skystone: 150 }, buildMs: 12_000 }],
+    levels: [{ hp: 560, cost: { skystone: 150 }, buildMs: 12_000 }],
   },
   {
     // Where the army stands. While one stands, its Warden's army has the
@@ -243,7 +271,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     hiddenFromRaiders: false,
     maxCount: [1, 1, 1, 1, 1],
     role: 'mustersArmy',
-    levels: [{ hp: 600, cost: { skystone: 100 }, buildMs: 8000 }],
+    levels: [{ hp: 480, cost: { skystone: 100 }, buildMs: 8000 }],
   },
   {
     // Where the skyship moors. A raid is launched from one that stands and
@@ -261,7 +289,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     hiddenFromRaiders: false,
     maxCount: [1, 1, 1, 1, 1],
     role: 'launchesRaids',
-    levels: [{ hp: 700, cost: { skystone: 120 }, buildMs: 10_000, skyshipRechargeMs: 60_000 }],
+    levels: [{ hp: 560, cost: { skystone: 120 }, buildMs: 10_000, skyshipRechargeMs: 60_000 }],
   },
   {
     // The Paragon's home. It stands at the door, and comes back to life there
@@ -279,7 +307,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     hiddenFromRaiders: false,
     maxCount: [1, 1, 1, 1, 1],
     role: 'homesParagon',
-    levels: [{ hp: 700, cost: { skystone: 100 }, buildMs: 10_000 }],
+    levels: [{ hp: 560, cost: { skystone: 100 }, buildMs: 10_000 }],
   },
   {
     // Home of the builder Wisps. No rule looks at it: a Warden's Wisps come
@@ -296,7 +324,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     countsForDestruction: true,
     hiddenFromRaiders: false,
     maxCount: [1, 1, 1, 1, 1],
-    levels: [{ hp: 400, cost: { skystone: 60 }, buildMs: 6000 }],
+    levels: [{ hp: 320, cost: { skystone: 60 }, buildMs: 6000 }],
   },
   {
     // Prepares Invocations. Its level says how many its Warden may carry, from
@@ -315,11 +343,11 @@ export const STRUCTURES: readonly StructureDef[] = [
     maxCount: [0, 1, 1, 1, 1],
     role: 'preparesInvocations',
     levels: [
-      { hp: 800, cost: { skystone: 200, aether: 100 }, buildMs: 15_000, invocationSlots: 2 },
-      { hp: 800, cost: { skystone: 200, aether: 100 }, buildMs: 15_000, invocationSlots: 2 },
-      { hp: 1000, cost: { skystone: 350, aether: 200 }, buildMs: 20_000, invocationSlots: 3 },
-      { hp: 1200, cost: { skystone: 500, aether: 350 }, buildMs: 25_000, invocationSlots: 4 },
-      { hp: 1400, cost: { skystone: 700, aether: 500 }, buildMs: 30_000, invocationSlots: 5 },
+      { hp: 640, cost: { skystone: 200, aether: 100 }, buildMs: 15_000, invocationSlots: 2 },
+      { hp: 640, cost: { skystone: 200, aether: 100 }, buildMs: 15_000, invocationSlots: 2 },
+      { hp: 800, cost: { skystone: 350, aether: 200 }, buildMs: 20_000, invocationSlots: 3 },
+      { hp: 960, cost: { skystone: 500, aether: 350 }, buildMs: 25_000, invocationSlots: 4 },
+      { hp: 1120, cost: { skystone: 700, aether: 500 }, buildMs: 30_000, invocationSlots: 5 },
     ],
   },
   {
@@ -340,7 +368,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     maxCount: [0, 0, 1, 1, 1],
     role: 'holdsGarrison',
     levels: [
-      { hp: 900, cost: { skystone: 300, aether: 150 }, buildMs: 20_000, garrisonCapacity: 10 },
+      { hp: 720, cost: { skystone: 300, aether: 150 }, buildMs: 20_000, garrisonCapacity: 10 },
     ],
   },
   {
@@ -361,7 +389,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     hiddenFromRaiders: false,
     maxCount: [0, 1, 1, 1, 1],
     role: 'researches',
-    levels: [{ hp: 700, cost: { skystone: 250, aether: 150 }, buildMs: 15_000 }],
+    levels: [{ hp: 560, cost: { skystone: 250, aether: 150 }, buildMs: 15_000 }],
   },
   {
     // A small blast against ground troops. Raiders cannot see it until one of
@@ -385,7 +413,7 @@ export const STRUCTURES: readonly StructureDef[] = [
       effect: { kind: 'blast', knockback: 100_000 },
       rearmCost: { skystone: 15 },
     },
-    levels: [{ hp: 1, cost: { skystone: 40 }, buildMs: 0, damage: 120 }],
+    levels: [{ hp: 1, cost: { skystone: 40 }, buildMs: 0, damage: 60 }],
   },
   {
     // Flings light troops the way it faces. Near the rim it throws them off

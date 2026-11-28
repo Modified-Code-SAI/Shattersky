@@ -132,7 +132,16 @@ describe('traps that have gone off', () => {
   });
 
   it('offers to re-arm a trap the rival set off, for what it costs', () => {
-    const match = play(skirmishScenario(1));
+    // A Snapmine that fells everyone who sets it off, so the raid is over at once.
+    const deadly: GameData = {
+      ...GAME_DATA,
+      structures: GAME_DATA.structures.map((def) =>
+        def.id === 'snapmine'
+          ? { ...def, levels: def.levels.map((level) => ({ ...level, damage: 5000 })) }
+          : def,
+      ),
+    };
+    const match = play(skirmishScenario(1), deadly);
     // On the way from where the rival lands to the Starheart.
     match.place('snapmine', 21, 30);
     // The rival lands on tick 1650 and walks into it.

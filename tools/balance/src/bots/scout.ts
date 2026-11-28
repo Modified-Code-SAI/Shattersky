@@ -11,7 +11,13 @@
  * commands. Only sums, products and square roots are used, which give the
  * same answer on every machine, so a bot plays a raid the same way everywhere.
  */
-import type { DataIndex, StructureDef, TargetPreference, UnitDef } from '@shattersky/data';
+import type {
+  AttackDef,
+  DataIndex,
+  StructureDef,
+  TargetPreference,
+  UnitDef,
+} from '@shattersky/data';
 import {
   ANGLE_TURN,
   FIXED_ONE,
@@ -45,7 +51,10 @@ export interface SeenStructure {
   /** Its middle. */
   readonly cx: number;
   readonly cy: number;
-  /** Damage a second from its weapon. Zero when it has none. */
+  /**
+   * Damage a second from its weapon, to a squad: a shot that bursts is counted
+   * as hitting several of them. Zero when it has no weapon.
+   */
   readonly dps: number;
   /** How far its weapon reaches from its edge, in tiles. Zero when it has none. */
   readonly range: number;
@@ -81,6 +90,14 @@ export function toVec(point: Point): Vec2 {
 }
 
 /** Looks over an island as a raider would. */
+/**
+ * How many of a squad one shot is taken to hit. Troops of a squad stand about
+ * half a tile apart, so a burst a tile and a half wide catches four or so.
+ */
+function squadHits(weapon: AttackDef): number {
+  return 1 + (2 * (weapon.splashRadiusMilli ?? 0)) / 1000;
+}
+
 export function scout(world: WorldView, islandId: number, index: DataIndex): Scouted {
   const island = world.islands[islandId];
   if (island === undefined) throw new Error(`There is no island ${islandId}`);
@@ -108,7 +125,7 @@ export function scout(world: WorldView, islandId: number, index: DataIndex): Sco
       y1: structure.tile.ty + h,
       cx: structure.tile.tx + w / 2,
       cy: structure.tile.ty + h / 2,
-      dps: weapon === undefined ? 0 : (damage * 1000) / weapon.cooldownMs,
+      dps: weapon === undefined ? 0 : (damage * squadHits(weapon) * 1000) / weapon.cooldownMs,
       range: weapon === undefined ? 0 : weapon.rangeMilli / 1000,
       minRange: weapon === undefined ? 0 : (weapon.minRangeMilli ?? 0) / 1000,
     });

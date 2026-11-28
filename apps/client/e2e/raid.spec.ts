@@ -135,7 +135,7 @@ test('lands the Paragon and uses his powers', async ({ page }) => {
   await expect(paragon).toHaveClass(/selected/);
   await clickOnGround(page, MIDDLE, MIDDLE + 19.5);
   await expect(log).toContainText('Orrin Vale landed.');
-  await expect(paragon).toContainText(/\d+ of 1400/);
+  await expect(paragon).toContainText(/\d+ of \d+/);
   await expect(paragon).toBeDisabled();
 
   // A power that is aimed: pick it, then click where it should strike.

@@ -183,12 +183,23 @@ describe('the raiding bot', () => {
     const sim = createSim(setupWith(2, true), GAME_DATA);
     const index = indexGameData(GAME_DATA);
     const seen = scout(sim.world, 1, index);
-    expect(seen.structures.length).toBe(sim.world.structures.length);
+    // The stronghold's traps are there, and the raider sees none of them.
+    const hidden = sim.world.structures.filter((structure) => structure.hidden);
+    expect(hidden.map((structure) => structure.type).sort()).toEqual([
+      'launchPlate',
+      'launchPlate',
+      'snapmine',
+      'snapmine',
+      'snapmine',
+    ]);
+    expect(seen.structures.length).toBe(sim.world.structures.length - hidden.length);
+    expect(seen.structures.some((structure) => structure.def.category === 'trap')).toBe(false);
     expect(seen.core?.type).toBe('starheart');
     expect(seen.defenses.map((defense) => defense.type).sort()).toEqual([
       'boltTurret',
       'boltTurret',
       'boltTurret',
+      'cometcaster',
       'watchspire',
       'watchspire',
     ]);
@@ -202,7 +213,7 @@ describe('the raiding bot', () => {
     };
     const partly = scout(veiled, 1, index);
     expect(partly.structures.some((structure) => structure.id === turret.id)).toBe(false);
-    expect(partly.defenses).toHaveLength(4);
+    expect(partly.defenses).toHaveLength(5);
   });
 
   it('imagines a Starheart as strong as the one it scouted', () => {
@@ -216,7 +227,9 @@ describe('the raiding bot', () => {
       expect(real.level, `tier ${tier}`).toBe(tier);
       expect(imagined.level, `tier ${tier}`).toBe(real.level);
       expect(imagined.maxHp, `tier ${tier}`).toBe(real.maxHp);
-      expect(copy.world.structures.length, `tier ${tier}`).toBe(sim.world.structures.length);
+      // Everything but the traps, which it cannot see.
+      const visible = sim.world.structures.filter((structure) => !structure.hidden);
+      expect(copy.world.structures.length, `tier ${tier}`).toBe(visible.length);
     }
   });
 

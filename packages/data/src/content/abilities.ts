@@ -77,7 +77,7 @@ export const PARAGONS: readonly ParagonDef[] = [
         params: { damagePermille: 2000, sizePermille: 3000 },
       },
     ],
-    levels: [{ hp: 1400, damage: 70 }],
+    levels: [{ hp: 800, damage: 50 }],
   },
 ];
 
@@ -97,7 +97,7 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     prepareMs: 10_000,
     radiusMilli: 2500,
     behaviour: 'starstrike',
-    params: { damage: 300, fallMs: 1000, knockback: 400_000 },
+    params: { damage: 350, fallMs: 1000, knockback: 400_000 },
   },
   {
     // A zone that heals your troops.

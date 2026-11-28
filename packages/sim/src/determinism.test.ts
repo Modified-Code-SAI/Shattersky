@@ -82,7 +82,7 @@ describe('determinism', () => {
     // accident. Find out which before updating the number in demo.ts.
     expect(checksums[TICKS - 1]).toBe(DEMO_REFERENCE.checksum);
     expect(runDemoReference()).toBe(DEMO_REFERENCE.checksum);
-    expect(checksums[99]).toMatchInlineSnapshot(`1045235992`);
+    expect(checksums[99]).toMatchInlineSnapshot(`3738179191`);
     // The raid in this run is over well before the end, so the number covers
     // landing, walking, fighting, Sigils and the end of a raid.
     expect(sim.world.raids[0]).toMatchObject({ phase: 'ended', endReason: 'ruin' });
@@ -161,7 +161,7 @@ describe('determinism', () => {
       }
     }
     expect([...seen]).toEqual(expect.arrayContaining(['unitKnockedBack', 'slain', 'fell']));
-    expect(sim.checksum()).toMatchInlineSnapshot(`3580470110`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`2753873584`);
   });
 
   it('is not changed by taking a snapshot or a checksum', () => {
@@ -242,13 +242,13 @@ describe('the showcase raid', () => {
       'ward',
     ]);
     expect([...seen]).toEqual(expect.arrayContaining(['unitKnockedBack', 'raidEnded']));
-    // The raider's Paragon came down as a comet and is home again, and the
-    // defender's is on the mend after the fight.
-    const [raider, defender] = sim.world.units;
-    expect(sim.world.units).toHaveLength(2);
-    expect(raider).toMatchObject({ kind: 'paragon', owner: 0, island: 0 });
-    expect(defender).toMatchObject({ kind: 'paragon', owner: 1, island: 1 });
-    expect(sim.checksum()).toMatchInlineSnapshot(`881903359`);
+    // The raider's Paragon came down as a comet and is home again. The
+    // defender's went out to meet him, fell, and has yet to revive.
+    expect(sim.world.units).toMatchObject([{ kind: 'paragon', owner: 0, island: 0 }]);
+    const fallen = sim.world.players[1]!.paragon!;
+    expect(fallen.unit).toBeNull();
+    expect(fallen.revivesTick).toBeGreaterThan(TICKS);
+    expect(sim.checksum()).toMatchInlineSnapshot(`3656259871`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {
@@ -342,7 +342,7 @@ describe('the skirmish', () => {
     // Both strongholds are whole again.
     expect(sim.world.raids.map((raid) => raid.phase)).toEqual(['ended', 'ended']);
     expect(sim.world.structures.every((structure) => structure.state === 'active')).toBe(true);
-    expect(sim.checksum()).toMatchInlineSnapshot(`4040935859`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`379789290`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {
@@ -526,7 +526,7 @@ describe('the trapped raid', () => {
     expect(traps).toHaveLength(2);
     for (const trap of traps) expect(trap).toMatchObject({ state: 'active', hidden: true });
     expect(sim.world.structures[RAIDERS_STARHEART - 1]!.state).toBe('active');
-    expect(sim.checksum()).toMatchInlineSnapshot(`1307251274`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`2901387900`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {
@@ -702,7 +702,7 @@ describe('the garrisoned stronghold', () => {
       { owner: 1, unitType: 'glintshot', count: 1 },
     ]);
     expect(sim.world.units.filter((unit) => unit.kind === 'defender')).toEqual([]);
-    expect(sim.checksum()).toMatchInlineSnapshot(`218815636`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`211657370`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {

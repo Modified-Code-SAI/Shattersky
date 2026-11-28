@@ -62,8 +62,10 @@ describe('playing the field', () => {
     // Only what was brought can have done damage: the army's unit types and the Paragon.
     const brought = [...Object.keys(job.army.shares), setupFor(job).players[0]!.paragon];
     for (const type of Object.keys(entry.damageByUnit)) expect(brought).toContain(type);
-    // And only defenses shoot back.
+    // And only defenses and traps hurt a raider.
+    const traps = GAME_DATA.structures.filter((def) => def.category === 'trap');
     for (const type of Object.keys(entry.damageByDefense)) {
+      if (traps.some((def) => def.id === type)) continue;
       expect(entry.defenses).toHaveProperty(type);
     }
     const dealt = Object.values(entry.damageByUnit).reduce((sum, amount) => sum + amount, 0);
@@ -122,10 +124,11 @@ describe('playing the field', () => {
   });
 
   it('counts the troops a raider lost apart from what the stronghold lost', () => {
-    // Raiders strong enough to bring the Paragon at home down.
+    // Raiders tough enough to reach the Paragon at home, and a Paragon they can bring down.
     const data = withChanges(GAME_DATA, [
       'paragons.orrinVale.levels.0.hp=60',
       'paragons.orrinVale.levels.0.damage=1',
+      'units.kindling.levels.0.hp=2000',
     ]);
     const job = buildField(data, {
       tiers: [1],

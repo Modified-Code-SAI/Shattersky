@@ -219,7 +219,7 @@ describe('the Paragon and the powers in the raid deck', () => {
     const paragon = model().paragon;
     expect(paragon?.state).toBe('fighting');
     expect(paragon?.hp).toBeGreaterThan(0);
-    expect(paragon?.maxHp).toBe(1400);
+    expect(paragon?.maxHp).toBe(data.paragon('orrinVale')?.levels[0]?.hp);
     expect(paragon?.powers.map((power) => power.ready)).toEqual([true, true, true]);
   });
 

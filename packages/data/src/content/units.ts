@@ -37,7 +37,7 @@ export const UNITS: readonly UnitDef[] = [
     },
     traits: [],
     trainMs: 5000,
-    levels: [{ hp: 80, damage: 13, cost: { aether: 40 } }],
+    levels: [{ hp: 80, damage: 15, cost: { aether: 40 } }],
   },
   {
     id: 'glintshot',
@@ -63,7 +63,7 @@ export const UNITS: readonly UnitDef[] = [
     },
     traits: [],
     trainMs: 6000,
-    levels: [{ hp: 30, damage: 9, cost: { aether: 50 } }],
+    levels: [{ hp: 36, damage: 11, cost: { aether: 50 } }],
   },
   {
     id: 'cragback',
@@ -88,7 +88,7 @@ export const UNITS: readonly UnitDef[] = [
     },
     traits: [{ kind: 'knockbackResist', permille: 700 }],
     trainMs: 8000,
-    levels: [{ hp: 750, damage: 42, cost: { aether: 90 } }],
+    levels: [{ hp: 750, damage: 45, cost: { aether: 90 } }],
   },
   {
     id: 'tuskram',
