@@ -24,12 +24,16 @@ test('walks a match step by step, can be hidden, and comes back from Settings', 
   await expect(step).toHaveText('Build a Quarry');
   await expect(page.getByTestId('guide-count')).toHaveText('0 of 8 done');
   await expect(page.getByTestId('guide-how')).toContainText('drawer');
+  // The card the guide asks for glows in the drawer, until it is in hand.
+  await expect(page.getByTestId('piece-quarry')).toHaveClass(/guided/);
 
   // Placing the Quarry is the step: nothing on the guide is clicked.
   await page.getByTestId('piece-quarry').click();
+  await expect(page.getByTestId('piece-quarry')).not.toHaveClass(/guided/);
   await clickOnGround(page, MIDDLE + 4.5, MIDDLE + 3.5);
   await expect(step).toHaveText('Build an Aether Well');
   await expect(page.getByTestId('guide-count')).toHaveText('1 of 8 done');
+  await expect(page.getByTestId('piece-aetherWell')).toHaveClass(/guided/);
 
   // A step taken out of turn is ticked all the same, and the guide stays where it was.
   await page.getByTestId('tab-army').click();

@@ -48,6 +48,8 @@ interface Step {
   /** How, in a sentence or two. */
   how(seen: Seen): string;
   done(seen: Seen): boolean;
+  /** The piece the step asks the player to pick in the drawer. */
+  readonly piece?: string;
 }
 
 /** What the guide says now. */
@@ -58,6 +60,12 @@ export interface GuideTip {
   readonly how: string;
   /** True when it cannot wait: a raid on the player's stronghold or a partner's. */
   readonly urgent: boolean;
+  /**
+   * The piece the tip asks the player to pick in the drawer, by its id. The
+   * drawer marks its card, and its tab when that is closed, so that the
+   * player sees where to click. Left out when the tip asks for no piece.
+   */
+  readonly piece?: string;
 }
 
 /** True when the seat has a building of a kind, finished or still going up. */
@@ -104,6 +112,7 @@ const STEPS: readonly Step[] = [
     how: () =>
       'Skystone pays for buildings. Pick the Quarry in the drawer at the bottom, then click a free spot on your island.',
     done: (seen) => has(seen, (type) => type === 'quarry'),
+    piece: 'quarry',
   },
   {
     id: 'aetherWell',
@@ -111,6 +120,7 @@ const STEPS: readonly Step[] = [
     how: () =>
       'Aether pays for troops. The Aether Well sits beside the Quarry in the drawer. Place it the same way.',
     done: (seen) => has(seen, (type) => type === 'aetherWell'),
+    piece: 'aetherWell',
   },
   {
     id: 'warHall',
@@ -118,6 +128,7 @@ const STEPS: readonly Step[] = [
     how: () =>
       'Troops are trained at a War Hall. Open the Army tab of the drawer, pick the War Hall and place it.',
     done: (seen) => has(seen, (type) => seen.data.structure(type)?.role === 'trainsSquads'),
+    piece: 'warHall',
   },
   {
     id: 'train',
@@ -133,6 +144,7 @@ const STEPS: readonly Step[] = [
     how: () =>
       'Rivals will come for your stores. Open the Defenses tab, pick a Bolt Turret and place it near your Starheart, the crystal in the middle.',
     done: (seen) => has(seen, (type) => seen.data.structure(type)?.category === 'defense'),
+    piece: 'boltTurret',
   },
   {
     id: 'raid',
@@ -359,6 +371,7 @@ function buildTip(seen: Seen): GuideTip | null {
         title: `Build a ${card.name}`,
         how: `A Builder Wisp is free. ${what} Pick it in the ${tabName(card)} tab of the drawer, then click a free spot.`,
         urgent: false,
+        piece: card.type,
       };
     }
   }
@@ -484,6 +497,7 @@ export function guideOf(
   let next: GuideTip | null = raid;
   if (next === null && step !== undefined) {
     next = { id: step.id, title: step.title, how: step.how(seen), urgent: false };
+    if (step.piece !== undefined) next = { ...next, piece: step.piece };
   }
   return {
     steps,

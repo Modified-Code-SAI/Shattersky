@@ -6,7 +6,7 @@
  * and the Paragon that guards the island with its own powers.
  */
 import type { StructureCategory } from '@shattersky/data';
-import type { FrontMeaning } from '../game/tools/build-tool.ts';
+import type { DrawerTab, FrontMeaning } from '../game/tools/build-tool.ts';
 import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
 import type { DefenseModel, DefenseParagonModel, WardenCardModel } from './defense.ts';
@@ -73,7 +73,16 @@ const FRONT_NOTES: Record<FrontMeaning, string> = {
   blows: 'It blows raiders back the way the arrow points, and never turns. Turn it to aim.',
 };
 
-function PieceCard({ card, actions }: { card: DrawerCardModel; actions: UiActions }) {
+function PieceCard({
+  card,
+  guided,
+  actions,
+}: {
+  card: DrawerCardModel;
+  /** True when the guide asks for this piece: the card is marked, until it is in hand. */
+  guided: boolean;
+  actions: UiActions;
+}) {
   const locked = card.lockedUntilTier !== null;
   const note = locked
     ? `Unlocks at tier ${roman(card.lockedUntilTier)}`
@@ -92,7 +101,7 @@ function PieceCard({ card, actions }: { card: DrawerCardModel; actions: UiAction
   return (
     <button
       type="button"
-      class={card.selected ? 'card piece selected' : 'card piece'}
+      class={card.selected ? 'card piece selected' : guided ? 'card piece guided' : 'card piece'}
       disabled={!card.available && !card.selected}
       onClick={() => actions.pickPiece(card.type)}
       data-testid={`piece-${card.type}`}
@@ -440,10 +449,13 @@ function BuildNext({ next, actions }: { next: BuildNextModel; actions: UiActions
 function DrawerTabs({
   tabs,
   keys,
+  guided,
   actions,
 }: {
   tabs: readonly DrawerTabModel[];
   keys: DrawerTabKeys;
+  /** The tab that holds the card the guide asks for. Null when there is none. */
+  guided: DrawerTab | null;
   actions: UiActions;
 }) {
   return (
@@ -458,7 +470,7 @@ function DrawerTabs({
           type="button"
           role="tab"
           key={tab.id}
-          class={tab.open ? 'tab selected' : 'tab'}
+          class={tab.open ? 'tab selected' : tab.id === guided ? 'tab guided' : 'tab'}
           aria-selected={tab.open}
           onClick={() => actions.openDrawerTab(tab.id)}
           data-testid={`tab-${tab.id}`}
@@ -569,7 +581,16 @@ function Defend({ defense, actions }: { defense: DefenseModel; actions: UiAction
   );
 }
 
-export function BuildHud({ model, actions }: { model: BuildModel; actions: UiActions }) {
+export function BuildHud({
+  model,
+  guided,
+  actions,
+}: {
+  model: BuildModel;
+  /** The piece the guide asks for, by its id. Null when it asks for none, or is put away. */
+  guided: string | null;
+  actions: UiActions;
+}) {
   const selection = model.selection;
   const defense = model.defense;
   const openTab = model.tabs.find((tab) => tab.open);
@@ -596,12 +617,25 @@ export function BuildHud({ model, actions }: { model: BuildModel; actions: UiAct
                   }
                 >
                   {group.map((card) => (
-                    <PieceCard key={card.type} card={card} actions={actions} />
+                    <PieceCard
+                      key={card.type}
+                      card={card}
+                      guided={card.type === guided && card.available}
+                      actions={actions}
+                    />
                   ))}
                 </div>
               ))}
             </div>
-            <DrawerTabs tabs={model.tabs} keys={model.tabKeys} actions={actions} />
+            <DrawerTabs
+              tabs={model.tabs}
+              keys={model.tabKeys}
+              guided={
+                model.cards.find((card) => card.type === guided && card.available && !card.selected)
+                  ?.tab ?? null
+              }
+              actions={actions}
+            />
           </>
         ) : (
           <Defend defense={defense} actions={actions} />
