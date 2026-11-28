@@ -174,7 +174,7 @@ Three things to know when reading it:
 - **It is live.** The simulation updates these same objects each tick. Read what
   you need after each step and keep no references between steps.
 - **To move things smoothly**, copy the positions before a step and blend toward
-  the new ones. `apps/client/src/render/entities.ts` shows the pattern.
+  the new ones. `apps/client/src/render/entities/crowd.ts` shows the pattern.
 - **A destroyed structure stays** in the list as rubble with the state `destroyed`.
   **A unit that dies leaves** the list on the same tick, and a `unitDied` event says
   where and how. A structure with `hidden: true` is a trap that raiders must not be

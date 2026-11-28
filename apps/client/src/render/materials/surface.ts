@@ -1,0 +1,174 @@
+/**
+ * The one material that every building, wall and prop is drawn with.
+ *
+ * A model says, for each of its faces, which kind of surface it is (stone,
+ * timber, roof tiles and so on) and what colour it should be. That colour is
+ * the picture: it is painted, not photographed. The material only adds a
+ * faint, blurred grain from a scan of that kind of surface, wrapped around
+ * the shape from three sides so no model needs a hand-made texture layout,
+ * and a soft wash of lighter and darker as a brush would leave.
+ *
+ * Because every building shares this one material, a whole building is one
+ * drawing command, and the graphics card never has to switch between them.
+ *
+ * What a model's geometry must carry:
+ *   `color`    the colour of each point, in linear light
+ *   `surface`  which scanned surface it uses: its place in SURFACE_NAMES
+ *   `paint`    three amounts from 0 to 1: how much it takes the player's
+ *              colour, how much it glows, and how metallic it is
+ */
+import {
+  attribute,
+  float,
+  int,
+  luminance,
+  mix,
+  normalGeometry,
+  normalWorldGeometry,
+  normalize,
+  positionGeometry,
+  positionWorld,
+  pow,
+  smoothstep,
+  texture,
+  uniform,
+  uniformArray,
+  userData,
+  vec3,
+} from 'three/tsl';
+import { Color, MeshStandardNodeMaterial, Vector3, type Node, type Texture } from 'three/webgpu';
+import type { MaterialLayers } from '../assets/textures.ts';
+import type { Atmosphere } from '../sky/atmosphere.ts';
+import { GRAIN_BLUR, GRAIN_STRETCH, grainOf, wash } from './paint.ts';
+
+type Vec2Node = Node<'vec2'>;
+type Vec3Node = Node<'vec3'>;
+type Vec4Node = Node<'vec4'>;
+type FloatNode = Node<'float'>;
+
+/** The scanned surfaces, in the order of `textures/surfaces/surfaces.json`. */
+export const SURFACE_NAMES = ['stone', 'masonry', 'timber', 'roof', 'plaster', 'metal'] as const;
+export type SurfaceName = (typeof SURFACE_NAMES)[number];
+
+/** The four players' colours, by seat. */
+export const TEAM_COLOURS = [0xe2483f, 0x2f6fe4, 0xf5b81f, 0x9a52d9] as const;
+
+/**
+ * How much of each scan's grain shows, in the order of SURFACE_NAMES. Laid
+ * stones and roof tiles keep a little more of their pattern than plain plaster.
+ */
+const GRAIN = [0.24, 0.32, 0.3, 0.36, 0.16, 0.26] as const;
+/** How rough each surface is: 1 is chalk, 0 a mirror. Nothing sparkles. */
+const ROUGHNESS = [0.93, 0.92, 0.88, 0.84, 0.93, 0.55] as const;
+
+export interface SurfaceMaterialOptions {
+  /**
+   * `object` fixes the grain to the model, for things that move, turn or fall
+   * over. `world` fixes it to the ground, for pieces placed in rows such as
+   * walls, so that neighbours do not all show the same stones.
+   */
+  readonly space: 'object' | 'world';
+}
+
+export class SurfaceLibrary {
+  /** The colour of the player who owns what is being drawn. */
+  readonly teamColour = uniform(new Color(TEAM_COLOURS[0]));
+
+  readonly #layers: MaterialLayers;
+  readonly #atmosphere: Atmosphere;
+  readonly #noise: Texture;
+  readonly #materials = new Map<string, MeshStandardNodeMaterial>();
+
+  constructor(layers: MaterialLayers, atmosphere: Atmosphere, noise: Texture) {
+    this.#layers = layers;
+    this.#atmosphere = atmosphere;
+    this.#noise = noise;
+    for (const name of SURFACE_NAMES) {
+      if (!layers.names.includes(name)) throw new Error(`The ${name} texture is missing.`);
+    }
+  }
+
+  /** The shared material for one way of drawing. Made once and reused. */
+  material(options: SurfaceMaterialOptions): MeshStandardNodeMaterial {
+    const key = options.space;
+    let material = this.#materials.get(key);
+    if (material === undefined) {
+      material = this.#create(options);
+      this.#materials.set(key, material);
+    }
+    return material;
+  }
+
+  dispose(): void {
+    for (const material of this.#materials.values()) material.dispose();
+    this.#materials.clear();
+  }
+
+  #create(options: SurfaceMaterialOptions): MeshStandardNodeMaterial {
+    const layers = this.#layers;
+    const material = new MeshStandardNodeMaterial();
+    const inWorld = options.space === 'world';
+
+    const tint: Vec3Node = attribute('color', 'vec3');
+    const layer = int(attribute('surface', 'float').add(0.5));
+    const paint: Vec3Node = attribute('paint', 'vec3');
+    const team = paint.x;
+    const glow = paint.y;
+    const metal = paint.z;
+
+    // The typings do not know what kind of value a list of uniforms holds.
+    const pick = (values: readonly number[]): FloatNode =>
+      uniformArray([...values], 'float').element(layer) as unknown as FloatNode;
+    const average = uniformArray(
+      layers.averages.map((c) => new Vector3(c[0], c[1], c[2])),
+      'vec3',
+    ).element(layer) as unknown as Vec3Node;
+
+    const place: Vec3Node = inWorld ? positionWorld : positionGeometry;
+    const where: Vec3Node = place.div(pick(layers.repeats).mul(GRAIN_STRETCH));
+    const facing: Vec3Node = normalize(inWorld ? normalWorldGeometry : normalGeometry);
+    // How much each of the three projections counts: mostly the one the face looks along.
+    const share = pow(facing.abs(), vec3(4));
+    const shares = share.div(share.x.add(share.y).add(share.z));
+    const sample = (uv: Vec2Node): Vec4Node =>
+      texture(layers.colour, uv).depth(layer).bias(float(GRAIN_BLUR));
+    const scanned = sample(where.zy)
+      .mul(shares.x)
+      .add(sample(where.xz).mul(shares.y))
+      .add(sample(where.xy).mul(shares.z));
+
+    // Only the scan's light and dark is kept, faintly. The colour is the model's own.
+    const grain = grainOf(scanned.rgb, average, pick(GRAIN));
+    // Broad soft strokes of lighter and darker, different on every wall.
+    const strokes: Vec4Node = texture(
+      this.#noise,
+      place.xz.mul(0.23).add(place.y.mul(0.17)).add(facing.xz.mul(0.31)),
+    );
+    let colour: Vec3Node = wash(tint, strokes.r, strokes.b).mul(grain);
+    colour = mix(colour, this.teamColour.rgb.mul(luminance(grain)), team);
+    // Dirt gathers where a building meets the ground, and height bleaches a little.
+    if (!inWorld) {
+      colour = colour
+        .mul(mix(float(0.76), float(1), smoothstep(0, 0.6, positionGeometry.y)))
+        .mul(mix(float(1), float(1.07), smoothstep(1.5, 5, positionGeometry.y)));
+    }
+
+    // A struck building flashes pale for an instant. Single buildings keep
+    // the amount in their own `userData.flash`. Pieces drawn many at a time,
+    // such as walls, carry one amount each in a `flash` attribute.
+    const flash = inWorld
+      ? (attribute('flash', 'float') as FloatNode)
+      : (userData('flash', 'float') as unknown as FloatNode);
+    colour = mix(colour, vec3(1.0, 0.94, 0.82), flash.mul(0.5));
+
+    material.colorNode = colour;
+    material.roughnessNode = mix(pick(ROUGHNESS), float(0.45), metal);
+    material.metalnessNode = metal;
+    material.emissiveNode = tint
+      .mul(glow)
+      .mul(this.#atmosphere.glow)
+      .mul(1.25)
+      .add(vec3(1.0, 0.8, 0.5).mul(flash.mul(0.35)));
+    return material;
+  }
+}
