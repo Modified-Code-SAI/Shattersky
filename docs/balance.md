@@ -416,7 +416,8 @@ that came after the reference corner) and adds what answers a flyer: the
 Stormpiercer and the Skyburst Mine, with first tuned numbers for the three flyers.
 Content version 19 gave every unit and structure its levels 2 to 5 by one rule,
 content version 20 brought the Ambush Coil and the Prism Tower with first guesses,
-and content version 21 has the Gale Horn's first tuned numbers: see the sections on
+content version 21 has the Gale Horn's first tuned numbers, and content version 23
+the first tuned numbers of the Ambush Coil and the Prism Tower: see the sections on
 them below.
 
 |                     | Hit points   | Damage                                                              |
@@ -701,6 +702,46 @@ What they show:
   the other tiers are tuned to. The Colossus and the Flarecaster read 58% there with
   ten points of doubt either way, which wants a longer run before a number moves.
 
+### The Ambush Coil and the Prism Tower
+
+Both came into the data at tier III with first guesses, and the bots' strongholds
+build every defense the tier allows, so they stood in every raid from tier III up as
+soon as they arrived. They were read as the three before them were: the same
+strongholds and armies, with one or both silenced (their damage at nothing).
+
+| Tier III reading                                  | Every army | The better half |
+| ------------------------------------------------- | ---------- | --------------- |
+| Before the two came                               | 1.49       | 1.67            |
+| Both silenced                                     | 1.35       | 1.56            |
+| The Ambush Coil silenced, the Prism Tower working | 1.28       | 1.49            |
+| The Prism Tower silenced, the Ambush Coil working | 1.11       | 1.32            |
+| Both at their first guesses                       | 1.06       | 1.28            |
+| Both with the tuned numbers below                 | 1.22       | 1.44            |
+
+At tier IV, where a stronghold has two coils and one tower, the better half read
+1.59 before the two came and reads 1.39 with the tuned numbers. At tier V, with two
+of each, it read 1.62 and reads 1.27.
+
+What they show:
+
+- **The Ambush Coil was the strong one.** By itself it cost a raid a quarter of a
+  Sigil, most of all to armies of Tuskrams and Cragbacks, which walk up close in a
+  bunch. The Prism Tower cost less than a tenth.
+- **So the coil strikes half as hard and is quicker to bring down**: 20 a stroke
+  where it was 40, and 380 hit points where it was 600. It still leaps to three more
+  raiders, so a squad that walks in bunched up still pays for it. **The Prism Tower
+  is a little lighter**: 7 a stroke where it was 9, and 480 hit points where it was 620.
+- **Some of what they cost is that they are there.** Silenced, the two still cost a
+  tenth of a Sigil: two more buildings that count toward destruction, one of them
+  hidden. A step gentler again (14 and 320 for the coil, 6 and 420 for the tower)
+  reads 1.42 at tier IV, no better than the noise, so the numbers stop here. The
+  level of tiers III and IV is now a little under the target, as tiers I and II
+  are, and is lifted for all of them together when the stronghold patterns are
+  tuned.
+- **Tier V is the next to read.** With two coils and two towers it falls furthest,
+  and the Colossus, the Flarecaster and the Skywhale hold up best there. Whether
+  that wants fewer of the two at tier V or gentler numbers is not read yet.
+
 ### A whole match between bots
 
 Since the Warden bot, a number can also be read from whole matches:
@@ -751,10 +792,9 @@ Since the Warden bot, a number can also be read from whole matches:
   the same level goes much as the readings here say, which are all at level 1.
   What does not grow yet: the Paragon, the Invocations, the Warden powers and
   what a knockback throws. No reading has been made above level 1.
-- **The later defenses and the economy.** The Ambush Coil, the Prism Tower and the
-  Invocations after the first two hold first guesses. So does the economy: what
-  things cost and how fast resources come in. Its pace is Austin's choice: see the
-  match readings above.
+- **The later Invocations and the economy.** The Invocations after the first two
+  hold first guesses. So does the economy: what things cost and how fast resources
+  come in. Its pace is Austin's choice: see the match readings above.
 - **The newer buildings** (Muster Field, Sky Dock, Paragon Sanctum, Wisp Lodge,
   Invocation Forge, Research Spire, Garrison Hall) have hit points in line with
   the others and nothing more. A Garrison Hall stands empty in the bots'

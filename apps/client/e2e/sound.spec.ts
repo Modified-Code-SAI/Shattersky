@@ -8,6 +8,11 @@ interface SoundReport {
   notes: number;
   mood: string | null;
   wind: boolean;
+  built: number;
+  background: boolean;
+  hero: string | null;
+  voices: number;
+  spoken: number;
 }
 
 function sound(page: Page): Promise<SoundReport> {
@@ -46,8 +51,25 @@ test('is silent until the first click, then plays the click and the music', asyn
     // The menu's music.
     await expect.poll(async () => (await sound(page)).notes).toBeGreaterThan(4);
     expect((await sound(page)).mood).toBe('menu');
+    // The sounds are built on a thread of their own, so that no frame waits for them.
+    await expect.poll(async () => (await sound(page)).background).toBe(true);
+    await expect
+      .poll(async () => (await sound(page)).built, { timeout: 30_000 })
+      .toBeGreaterThan(80);
     // And the wind over the island.
     await expect.poll(async () => (await sound(page)).wind).toBe(true);
+    // The voice lines are fetched and made ready: all 29 of them.
+    await expect.poll(async () => (await sound(page)).voices, { timeout: 30_000 }).toBe(29);
+    // A line that is spoken has its words on screen while it lasts, and no longer.
+    await page.evaluate("window.shattersky.say('assault')");
+    await expect(page.getByTestId('caption')).toHaveText('The assault begins.');
+    await expect.poll(async () => (await sound(page)).spoken).toBe(1);
+    await expect(page.getByTestId('caption')).toBeHidden({ timeout: 15_000 });
+    // With the words turned off, the line is spoken and nothing is shown.
+    await page.getByTestId('setting-subtitles').uncheck();
+    await page.evaluate("window.shattersky.say('openWar')");
+    await expect.poll(async () => (await sound(page)).spoken).toBe(2);
+    await expect(page.getByTestId('caption')).toBeHidden();
   }
   expect(errors).toEqual([]);
 });

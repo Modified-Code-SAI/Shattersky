@@ -12,17 +12,26 @@
 # --- Build: bundle the server and what it shares with the game into one file.
 FROM node:22-slim AS build
 WORKDIR /repo
+# git reads main's history, for the older builds of the game the server keeps.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends git ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
 # The version comes from "packageManager" in package.json.
 RUN npm install --global corepack@latest && corepack enable
 COPY . .
 RUN pnpm install --frozen-lockfile --filter "@shattersky/server..."
 RUN pnpm --filter @shattersky/server bundle
+# The play link is published some time after this server is rebuilt, so for a
+# while a player's page is a build behind. The server keeps the match engines
+# of the last few content versions for those pages: dist/engines/v<version>.mjs.
+# See apps/server/src/older-builds.ts.
+RUN pnpm --filter @shattersky/server older-builds
 
-# --- Run: Node and that one file. No source and no packages.
+# --- Run: Node, that one file, and the older engines. No source and no packages.
 FROM node:22-slim
 ENV NODE_ENV=production
 WORKDIR /app
-COPY --from=build /repo/apps/server/dist/server.mjs ./server.mjs
+COPY --from=build /repo/apps/server/dist/ ./
 # Not root: the server needs no rights on the machine.
 USER node
 # Cloud Run tells the server which port to use through PORT. This is its default.

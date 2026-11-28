@@ -20,10 +20,13 @@ import {
 } from '@shattersky/protocol';
 import { DEMO_REFERENCE, runDemoReference } from '@shattersky/sim';
 import { Vector3 } from 'three/webgpu';
+import type { Account } from '../account/account.ts';
 import type { UiActions } from '../ui/actions.ts';
 import { aidOf, homeCallOf } from '../ui/defense.ts';
 import { carryRoomOf, hasEconomy, resourcesInWords, worksOf } from '../ui/economy.ts';
+import { guideOf } from '../ui/guide.ts';
 import { matchOverOf } from '../ui/match-over.ts';
+import { distinctNames, seatName } from '../ui/names.ts';
 import { bestRaidOf, nextReplaySpeed, replayOf, type ReplaySpeed } from '../ui/replay.ts';
 import { isSprung } from '../ui/services.ts';
 import { roman } from '../ui/format.ts';
@@ -32,17 +35,12 @@ import {
   buildBuildModel,
   buildRaidModel,
   buildTopBar,
+  type Graphics,
   type Panel,
   type Screen,
   type UiModel,
 } from '../ui/model.ts';
-import {
-  isBuildable,
-  layoutOf,
-  loadBlueprint,
-  saveBlueprint,
-  type Blueprint,
-} from './blueprint.ts';
+import { isBuildable, layoutOf, saveBlueprint, type Blueprint } from './blueprint.ts';
 import { CameraRig, overviewOf, type CameraLimits, type CameraView } from './camera-rig.ts';
 import { footprintCentre, footprintOf, shapeOf } from './ground.ts';
 import { actionDef, isBindable, keyLabel, rebind, unbind } from './input/bindings.ts';
@@ -94,7 +92,7 @@ import {
   type KeyValueStore,
   type Settings,
 } from './settings.ts';
-import type { GroundPoint, Stage } from './stage.ts';
+import type { DeviceState, GroundPoint, Stage } from './stage.ts';
 import { AidTool } from './tools/aid-tool.ts';
 import { BuildTool, type DrawerTab } from './tools/build-tool.ts';
 import { RaidTool } from './tools/raid-tool.ts';
@@ -109,6 +107,8 @@ export interface GameOptions {
   readonly query: URLSearchParams;
   /** Where settings and blueprints are kept. Null when the browser refuses storage. */
   readonly store: KeyValueStore | null;
+  /** The Warden's account: it holds the saved blueprint, and keeps it in the cloud once signed in. */
+  readonly account: Account;
   /**
    * Where the seat in a live match is kept, to come back to after the line
    * drops: storage that lasts as long as the tab. Null or left out to do without.
@@ -219,6 +219,8 @@ export interface TestHooks {
    * between two steps.
    */
   holdClock(): void;
+  /** Acts as if the graphics card did this, so that a test can see what the player is told. */
+  device(state: DeviceState): void;
 }
 
 export class Game implements UiActions {
@@ -240,6 +242,7 @@ export class Game implements UiActions {
   #wardens: LobbyView | null = null;
 
   #settings: Settings;
+  readonly #account: Account;
   #blueprint: Blueprint | null;
   #screen: Screen = 'menu';
   #panel: Panel | null = null;
@@ -267,6 +270,10 @@ export class Game implements UiActions {
   /** True once a test has asked for a clock that only it moves. See `TestHooks.holdClock`. */
   #clockHeld = false;
   #log: string[] = [];
+  /** The words of the voice line being spoken. */
+  #caption: string | null = null;
+  /** What became of the graphics card, while the picture is not there. */
+  #graphics: Graphics = null;
   #alert: GroundPoint | null = null;
   /** Where the raiders last did something at the stronghold while the player looked elsewhere. */
   #homeAlert: GroundPoint | null = null;
@@ -288,11 +295,25 @@ export class Game implements UiActions {
 
   constructor(options: GameOptions) {
     this.#stage = options.stage;
+    // The stage brings the picture back by itself when the graphics card is
+    // lost. Meanwhile the player is told why it stands still, or to reload.
+    this.#stage.onDevice = (state) => this.#onDevice(state);
     this.#data = options.data;
     this.#store = options.store;
     this.#present = options.present;
     this.#settings = loadSettings(options.store);
-    this.#blueprint = loadBlueprint(options.store, options.data);
+    this.#account = options.account;
+    this.#blueprint = options.account.blueprint;
+    options.account.listen({
+      onChange: () => {
+        this.#dirty = true;
+      },
+      // Signing in can bring the blueprint saved on another computer.
+      onBlueprint: (blueprint) => {
+        this.#blueprint = blueprint;
+        this.#dirty = true;
+      },
+    });
     this.#stage.setQuality(this.#settings.quality);
     this.#sounds = options.sounds ?? null;
     this.#sounds?.setLevels(this.#settings);
@@ -305,6 +326,7 @@ export class Game implements UiActions {
       query: options.query,
       built: (import.meta.env.VITE_MATCH_SERVER as string | undefined) ?? MATCH_SERVER,
       store: options.store,
+      wardenName: () => options.account.chosenName,
       tabStore: options.tabStore ?? null,
       page: `${window.location.origin}${window.location.pathname}`,
       changed: () => {
@@ -356,7 +378,10 @@ export class Game implements UiActions {
     });
     this.#enter(direct ? 'raid' : 'menu');
     // An address that asks to join a match, or a seat still held in one, opens the window for it.
-    if (!direct && (this.#online.asked || this.#online.hasSeat)) this.#panel = 'online';
+    if (!direct && (this.#online.asked || this.#online.hasSeat)) {
+      this.#panel = 'online';
+      this.#online.wake();
+    }
 
     this.#keyboard = new Keyboard({
       bindings: () => this.#settings.bindings,
@@ -444,7 +469,13 @@ export class Game implements UiActions {
       holdClock: () => {
         this.#clockHeld = true;
       },
+      device: (state) => this.#onDevice(state),
     };
+  }
+
+  #onDevice(state: DeviceState): void {
+    this.#graphics = state === 'restored' ? null : state;
+    this.#dirty = true;
   }
 
   /** Where a point of the world is in the window. Null when it is behind the camera. */
@@ -748,7 +779,7 @@ export class Game implements UiActions {
     for (const seat of lobby.seats) {
       const was = before.seats.find((entry) => entry.seat === seat.seat);
       if (seat.seat === local || was?.kind !== 'human') continue;
-      const name = seat.name ?? was.name ?? `Warden ${seat.seat + 1}`;
+      const name = this.#names()?.[seat.seat] ?? was.name ?? seatName(seat.seat, null);
       // A seat the server plays where a person sat: that person left for good.
       if (seat.kind === 'bot') {
         this.#say(`${name} has left the match. The match server plays that seat from here.`);
@@ -767,10 +798,11 @@ export class Game implements UiActions {
   #names(): readonly (string | null)[] | undefined {
     const wardens = this.#wardens;
     if (wardens === null) return undefined;
-    const names: (string | null)[] = [];
+    const names: (string | null)[] = wardens.seats.map(() => null);
     // A seat the server plays keeps the name of a Warden who left it, and has none otherwise.
     for (const seat of wardens.seats) names[seat.seat] = seat.name;
-    return names;
+    // Two Wardens who gave the same name are told apart by their seats.
+    return distinctNames(names);
   }
 
   #islandOf(scenario: Scenario): IslandView {
@@ -845,7 +877,8 @@ export class Game implements UiActions {
       // A replay tells its own story as it plays.
     } else if (this.#scenario.kind === 'skirmish') {
       // Coming back from a replay to a match that is over, there is nothing to say.
-      if (this.#session.sim.world.match.phase === 'founding') {
+      // The guide of a first match says the same, a step at a time.
+      if (this.#session.sim.world.match.phase === 'founding' && !this.#settings.guide) {
         this.#say('Founding is a truce. Build a Quarry and a War Hall, then train an army.');
       }
     } else if (this.#scenario.kind !== 'builder') {
@@ -1134,7 +1167,15 @@ export class Game implements UiActions {
         if (event.phase === 'openWar') this.#say('Open war. Raids are open.');
         else if (event.phase === 'starfall')
           this.#say('Starfall. Every gain of Renown is doubled.');
-        else if (event.phase === 'ended') this.#say('The match is over.');
+        else if (event.phase === 'ended') {
+          this.#say('The match is over.');
+          // A match played to the end goes on the Warden's record. A replay of it does not.
+          const player = this.#player();
+          if (!watching && this.#scenario.kind === 'skirmish' && player !== undefined) {
+            const result = matchOverOf(world, player);
+            if (result !== null) this.#account.matchEnded(result);
+          }
+        }
         break;
       case 'structureCompleted': {
         if (!atHome) break;
@@ -1385,6 +1426,8 @@ export class Game implements UiActions {
           ? null
           : replayOf(world, watching.raid, this.#session.localPlayer, watching),
       log: this.#log,
+      caption: this.#settings.subtitles ? this.#caption : null,
+      graphics: this.#graphics,
       readout: {
         visible: this.#settings.showReadout,
         backend: this.#stage.backend,
@@ -1396,7 +1439,9 @@ export class Game implements UiActions {
       },
       settings: { values: this.#settings, capture: this.#capture, notice: this.#notice },
       hasBlueprint: this.#blueprint !== null,
+      account: this.#account.model(),
       match: this.#scenario.kind === 'skirmish' && inMatch,
+      live: this.#scenario.live === true && inMatch,
       matchOver:
         this.#scenario.kind === 'skirmish' && inMatch && watching === null
           ? matchOverOf(world, player)
@@ -1404,7 +1449,27 @@ export class Game implements UiActions {
       homeCall:
         inMatch && this.#calledHome() ? homeCallOf(world, player, this.#settings.bindings) : null,
       online: this.#online.model(),
+      names: this.#names() ?? null,
+      guide:
+        this.#guided() && player !== undefined
+          ? guideOf(world, this.#data, player, {
+              check: (command) => this.#session.check(command),
+              view: this.#screen === 'raid' ? 'raid' : this.#screen === 'aid' ? 'aid' : 'home',
+              names: this.#names() ?? null,
+            })
+          : null,
     };
+  }
+
+  /** True while the guide has something to say: in a match, not over, not a replay. */
+  #guided(): boolean {
+    return (
+      this.#settings.guide &&
+      this.#scenario.kind === 'skirmish' &&
+      this.#screen !== 'menu' &&
+      this.#watching === null &&
+      this.#session.sim.world.match.phase !== 'ended'
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -1541,6 +1606,9 @@ export class Game implements UiActions {
   }
 
   openPanel(panel: Panel): void {
+    // The window asks the match server how it is, which also wakes it.
+    if (panel === 'online') this.#online.wake();
+    if (panel === 'account') this.#account.clearNotice();
     this.#panel = panel;
     this.#capture = null;
     this.#notice = null;
@@ -1585,9 +1653,10 @@ export class Game implements UiActions {
   }
 
   restart(): void {
-    // A live match is made in the lobby, not here: the way to another one is the menu.
+    // A live match is made in the lobby, not here: the way to another one is the window it came from.
     if (this.#scenario.live === true) {
       this.toMenu();
+      this.openPanel('online');
       return;
     }
     if (this.#scenario.kind === 'skirmish') {
@@ -1786,6 +1855,7 @@ export class Game implements UiActions {
         ? 'Blueprint saved.'
         : 'Blueprint kept for now. This browser would not save it.',
     );
+    this.#account.blueprintSaved(blueprint);
   }
 
   buildNext(): void {
@@ -1819,7 +1889,41 @@ export class Game implements UiActions {
     // What is raided is also what the builder comes back to.
     this.#blueprint = blueprint;
     saveBlueprint(this.#store, blueprint);
+    this.#account.blueprintSaved(blueprint);
     this.raidBlueprint();
+  }
+
+  hideGuide(): void {
+    this.changeSetting('guide', false);
+    this.#say('The guide is put away. Settings brings it back.');
+  }
+
+  signIn(): void {
+    void this.#account.signInWithGoogle();
+  }
+
+  signOut(): void {
+    void this.#account.signOut();
+  }
+
+  renameWarden(name: string): string {
+    this.#account.rename(name);
+    return this.#account.name;
+  }
+
+  bringBackBlueprint(): void {
+    this.#account.bringBackSetAside();
+  }
+
+  retryAccount(): void {
+    this.#account.retry();
+  }
+
+  /** Shows the words of a voice line while it is spoken. Null takes them away. */
+  showCaption(text: string | null): void {
+    if (text === this.#caption) return;
+    this.#caption = text;
+    this.#dirty = true;
   }
 
   changeSetting<K extends keyof Settings>(key: K, value: Settings[K]): void {

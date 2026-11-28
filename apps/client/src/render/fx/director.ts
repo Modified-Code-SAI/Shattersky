@@ -11,6 +11,7 @@ import { Vector3 } from 'three/webgpu';
 import { toFloat } from '../coords.ts';
 import { SHOT_LOOKS } from '../entities/flight.ts';
 import { TEAM_COLOURS } from '../materials/surface.ts';
+import { ARC_LOOKS, DEFAULT_ARC, arcBright, arcColour, type ArcLook, type Arcs } from './arcs.ts';
 import type { Debris } from './debris.ts';
 import { DEFAULT_FAN, FAN_LOOKS } from './fans.ts';
 import type { Particles } from './particles.ts';
@@ -62,6 +63,18 @@ const FLARE_HEIGHT = 7;
 /** The cold blue-white of a wave that throws and does not burn. */
 const PULSE_COLOURS: Readonly<Record<string, number>> = { repulsorWave: 0xa8d4ff };
 const DEFAULT_PULSE = 0xd8e6ff;
+/** The storm blue a hidden defense shows as it breaks out of the ground. */
+const WAKING = 0xbcd6ff;
+/** Everyone a chain struck, in the order it reached them. */
+type ChainLinks = Extract<SimEvent, { type: 'chainStruck' }>['links'];
+/**
+ * Defenses that gather light before they fire, so that a raider sees a heavy
+ * shot coming: the colour, and how high up the structure it gathers, as a
+ * share of its height. The Star Orrery's is the middle of its turning rings.
+ */
+const GATHER_LOOKS: Readonly<Record<string, { colour: number; at: number }>> = {
+  starOrrery: { colour: 0xfff0c8, at: 0.73 },
+};
 /** The simulation runs this many steps a second. */
 const TICKS_PER_SECOND = 20;
 const _at = new Vector3();
@@ -79,10 +92,13 @@ export class EffectDirector {
   readonly #jolt: Jolt;
   /** What the powers' shows are made with. */
   readonly #tools: ShowTools;
+  /** What lightning and beams are drawn with. Without it they are only the glow where they land. */
+  readonly #arcs: Arcs | null;
 
   /**
    * `powers` is what each power's show needs to know, from `powerFacts`.
-   * `jolt` shudders the camera. Without it nothing shakes.
+   * `jolt` shudders the camera. Without it nothing shakes. `arcs` draws the
+   * strokes of lightning and of beams.
    */
   constructor(
     particles: Particles,
@@ -91,7 +107,9 @@ export class EffectDirector {
     island: number,
     powers: ReadonlyMap<string, PowerFacts> = new Map(),
     jolt: Jolt = () => undefined,
+    arcs: Arcs | null = null,
   ) {
+    this.#arcs = arcs;
     this.#particles = particles;
     this.#debris = debris;
     this.#lookup = lookup;
@@ -239,10 +257,16 @@ export class EffectDirector {
         // toward it from the edge of its reach, for as long as its ring takes
         // to come down. A raider sees how far the wave will go.
         const reach = this.#lookup.pulseReach?.(event.structureType) ?? null;
-        if (reach === null) break;
+        const gather = GATHER_LOOKS[event.structureType];
+        if (reach === null && gather === undefined) break;
         const size = this.#lookup.structure(event.structure, _at);
         if (size === null) break;
         const seconds = Math.max(0.1, (event.strikeTick - event.tick) / TICKS_PER_SECOND);
+        if (reach === null) {
+          if (gather !== undefined)
+            this.#gather(_at.x, size.height * gather.at, _at.z, seconds, gather.colour);
+          break;
+        }
         closingRing(
           this.#particles,
           _at.x,
@@ -366,6 +390,29 @@ export class EffectDirector {
         );
         break;
       }
+      case 'chainStruck': {
+        const look = ARC_LOOKS[event.visual] ?? DEFAULT_ARC;
+        const links = event.links;
+        this.#chain(links, look, busy);
+        // Lightning flickers: it strikes again a moment later, along a new path.
+        if (look.again > 0) {
+          this.#later.push({ wait: look.again, show: () => this.#chain(links, look, true) });
+        }
+        break;
+      }
+      case 'structureWoke': {
+        // A defense that lay in wait breaks out of the ground: earth is thrown
+        // up round its foot, and a ring of its light warns whoever woke it.
+        const size = this.#lookup.structure(event.structure, _at);
+        if (size === null) break;
+        const { x, z } = _at;
+        const across = Math.max(size.width, size.depth);
+        dustCrown(this.#particles, x, z, across * 0.35, across * 1.3 + 0.8, 12, DUST);
+        this.#ring(x, z, across + 1.4, WAKING, 0.5);
+        flash(this.#particles, x, 0.4, z, across * 1.2, WAKING, 3, 0.3);
+        this.#jolt(x, z, 0.18);
+        break;
+      }
       case 'projectileLanded': {
         const x = toFloat(event.at.x);
         const y = Math.max(0.05, toFloat(event.at.z));
@@ -401,7 +448,8 @@ export class EffectDirector {
       }
       case 'invocationCast': {
         const at = { x: toFloat(event.at.x), z: toFloat(event.at.y) };
-        this.#power(event.invocation, event.player, at, at, { ...NO_CASTER, busy });
+        const heading = event.direction === null ? null : angleToRadians(event.direction);
+        this.#power(event.invocation, event.player, at, at, { ...NO_CASTER, busy, heading });
         break;
       }
       case 'wardenPowerUsed': {
@@ -435,7 +483,13 @@ export class EffectDirector {
     player: number,
     from: { x: number; z: number },
     aim: { x: number; z: number },
-    caster: { size: number; height: number; holds: () => boolean; busy: boolean },
+    caster: {
+      size: number;
+      height: number;
+      holds: () => boolean;
+      busy: boolean;
+      heading?: number | null;
+    },
   ): void {
     const facts = this.#powers.get(id);
     const colour = team(player);
@@ -453,6 +507,7 @@ export class EffectDirector {
           size: caster.size,
           height: caster.height,
           holds: caster.holds,
+          heading: caster.heading ?? null,
         },
         caster.busy,
       );
@@ -542,6 +597,109 @@ export class EffectDirector {
     }
     this.#sparks(x, Math.min(1.2, height * 0.4), z, 10 + Math.round(size * 3), 0xffd6a0, 4.5, 0.12);
     this.#ring(x, z, size * 1.3 + 0.8, 0xffe6c0, 0.45);
+  }
+
+  /**
+   * One stroke of light for every link of a chain, a glow where each lands
+   * and one where the first leaves its structure. `quiet` leaves the sparks out.
+   */
+  #chain(links: ChainLinks, look: ArcLook, quiet: boolean): void {
+    const particles = this.#particles;
+    links.forEach((link, index) => {
+      const colour = arcColour(look, index);
+      const fromX = toFloat(link.from.x);
+      const fromY = toFloat(link.from.z);
+      const fromZ = toFloat(link.from.y);
+      const x = toFloat(link.at.x);
+      const y = toFloat(link.at.z);
+      const z = toFloat(link.at.y);
+      this.#arcs?.strike(fromX, fromY, fromZ, x, y, z, look, colour, arcBright(look, index));
+      // Where it lands: a white-hot point in a glow of its colour.
+      particles.light({
+        x,
+        y,
+        z,
+        size: look.glow,
+        grow: look.glow * 0.45,
+        life: look.life * 1.6,
+        colour,
+        bright: 1.5,
+        alpha: 0.5,
+      });
+      particles.light({
+        x,
+        y,
+        z,
+        size: look.glow * 0.22,
+        life: look.life,
+        colour: 0xffffff,
+        bright: 4,
+      });
+      if (index === 0) {
+        particles.light({
+          x: fromX,
+          y: fromY,
+          z: fromZ,
+          size: look.glow * 0.7,
+          grow: look.glow * 0.3,
+          life: look.life * 1.4,
+          colour: look.colour,
+          bright: 2,
+          alpha: 0.6,
+        });
+      }
+      if (!quiet) this.#sparks(x, y, z, 3, colour, 2.6, 0.08);
+    });
+  }
+
+  /**
+   * Light drawn in to a point over a wind-up: motes that close on it from all
+   * round, a glow that swells there, and a flash as the shot leaves.
+   */
+  #gather(x: number, y: number, z: number, seconds: number, colour: number): void {
+    const particles = this.#particles;
+    const random = particles.random;
+    for (let wait = 0; wait < seconds - 0.05; wait += 0.12) {
+      this.#later.push({
+        wait,
+        show: () => {
+          const share = wait / seconds;
+          // The glow at the heart grows as the moment nears.
+          particles.light({
+            x,
+            y,
+            z,
+            size: 0.3 + share * 0.9,
+            life: 0.18,
+            colour,
+            bright: 2 + share * 2,
+          });
+          for (let i = 0; i < 3; i++) {
+            const angle = random() * Math.PI * 2;
+            const rise = (random() - 0.5) * 1.2;
+            const out = 1.4 + random() * 0.6;
+            const life = 0.35;
+            particles.light({
+              x: x + Math.cos(angle) * out,
+              y: y + rise,
+              z: z + Math.sin(angle) * out,
+              vx: (-Math.cos(angle) * out) / life,
+              vy: -rise / life,
+              vz: (-Math.sin(angle) * out) / life,
+              size: 0.14,
+              grow: 0.04,
+              life,
+              colour,
+              bright: 2.6,
+            });
+          }
+        },
+      });
+    }
+    this.#later.push({
+      wait: seconds,
+      show: () => flash(particles, x, y, z, 1.4, colour, 4, 0.25),
+    });
   }
 
   /** Bright flecks thrown outward, pulled down by their weight. */

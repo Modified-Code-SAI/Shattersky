@@ -1,0 +1,56 @@
+{
+  "voices": {
+    "announcer": {
+      "name": "The announcer",
+      "blend": { "bf_emma": 0.5, "af_bella": 0.5 },
+      "lang": "en-gb",
+      "speed": 0.95,
+      "pitch": 1,
+      "tempo": 1,
+      "filters": "highpass=f=90,acompressor=threshold=-20dB:ratio=3:attack=5:release=120,aecho=0.8:0.5:55|105:0.10|0.06"
+    },
+    "orrinVale": {
+      "name": "Orrin Vale",
+      "blend": { "am_michael": 0.5, "am_onyx": 0.5 },
+      "lang": "en-gb",
+      "speed": 0.9,
+      "pitch": 0.9,
+      "tempo": 1.05,
+      "filters": "highpass=f=60,bass=g=4:f=140,acompressor=threshold=-20dB:ratio=3:attack=5:release=150,aecho=0.8:0.6:70|130:0.18|0.10"
+    }
+  },
+  "lines": {
+    "scouted": {
+      "voice": "announcer",
+      "text": "Raiders sighted. They are scouting your stronghold."
+    },
+    "underRaid": { "voice": "announcer", "text": "Your stronghold is under raid." },
+    "defended": { "voice": "announcer", "text": "The raiders are gone. Your stronghold stands." },
+    "raidOver": { "voice": "announcer", "text": "The raid is over." },
+    "raidAway": { "voice": "announcer", "text": "Your skyship is away." },
+    "assault": { "voice": "announcer", "text": "The assault begins." },
+    "sigilBreach": { "voice": "announcer", "text": "Breach. A Sigil is yours." },
+    "sigilHeartfall": { "voice": "announcer", "text": "Heartfall. The Starheart is broken." },
+    "sigilRuin": { "voice": "announcer", "text": "Ruin. Nothing is left standing." },
+    "heartLost": { "voice": "announcer", "text": "Your Starheart has fallen." },
+    "victory": { "voice": "announcer", "text": "Victory. The raid is won." },
+    "raidFailed": { "voice": "announcer", "text": "The raid has failed." },
+    "openWar": { "voice": "announcer", "text": "Open war. Raids are open." },
+    "starfall": { "voice": "announcer", "text": "Starfall. Every gain of Renown is doubled." },
+    "matchOver": { "voice": "announcer", "text": "The match is over." },
+    "ascended": { "voice": "announcer", "text": "You have ascended." },
+    "shield": { "voice": "announcer", "text": "Your shield is raised." },
+    "research": { "voice": "announcer", "text": "Your research is done." },
+    "paragonBack": { "voice": "announcer", "text": "Your Paragon is back at your stronghold." },
+    "orrinLands1": { "voice": "orrinVale", "text": "The mountain has come to you." },
+    "orrinLands2": { "voice": "orrinVale", "text": "Stone does not knock." },
+    "orrinHurl1": { "voice": "orrinVale", "text": "Mind your walls." },
+    "orrinHurl2": { "voice": "orrinVale", "text": "Catch this, little ones." },
+    "orrinSlam1": { "voice": "orrinVale", "text": "Feel the ground break." },
+    "orrinSlam2": { "voice": "orrinVale", "text": "Down you go, all of you." },
+    "orrinTitan1": { "voice": "orrinVale", "text": "Now see how tall a mountain stands." },
+    "orrinTitan2": { "voice": "orrinVale", "text": "No wall will hold me." },
+    "orrinFalls": { "voice": "orrinVale", "text": "Even mountains fall." },
+    "orrinRises": { "voice": "orrinVale", "text": "Stone remembers. I rise again." }
+  }
+}

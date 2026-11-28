@@ -119,3 +119,13 @@ export async function createGpu(
     return start(fresh, true);
   }
 }
+
+/**
+ * Starts the graphics again on a canvas that has drawn before, after the
+ * graphics card stopped answering. The canvas keeps the kind of graphics it
+ * began with, because a canvas can only ever be used for one of the two. It
+ * throws when the card is not back yet.
+ */
+export function restartGpu(canvas: HTMLCanvasElement, backend: BackendName): Promise<Gpu> {
+  return start(canvas, backend === 'WebGL 2');
+}

@@ -76,6 +76,8 @@ export interface DrawerCard {
   readonly type: string;
   readonly name: string;
   readonly category: StructureCategory;
+  /** The Ascension tier that unlocks it, 1 to 5. */
+  readonly tier: number;
   readonly footprint: { readonly w: number; readonly h: number };
   /** How many the player has, and may have at this tier. */
   readonly owned: number;
@@ -99,26 +101,49 @@ export const DRAWER_CATEGORIES: readonly StructureCategory[] = [
  * A tab of the build drawer. The drawer shows one tab at a time, so it stays
  * one row of cards however many pieces the game has.
  */
-export type DrawerTab = 'defense' | 'walls' | 'economy' | 'army';
+export type DrawerTab = 'defense' | 'laterDefense' | 'walls' | 'economy' | 'army';
 
 export interface DrawerTabDef {
   readonly id: DrawerTab;
   readonly name: string;
   /** The categories of piece under this tab, in the order the drawer shows them. */
   readonly categories: readonly StructureCategory[];
+  /**
+   * The Ascension tiers whose pieces are under this tab: the first and the
+   * last. Left out for a tab that holds its categories at every tier.
+   */
+  readonly tiers?: readonly [first: number, last: number];
 }
 
-/** The drawer's tabs, in the order they are shown. Every drawer category is under one. */
+/**
+ * The drawer's tabs, in the order they are shown. Every piece of the drawer
+ * is under exactly one.
+ *
+ * The defenses are too many for one row and for the nine number keys, so they
+ * have two tabs: the ones a Warden meets in the first three tiers, and the
+ * ones that come later. A new defense goes under its tier's tab by itself.
+ */
 export const DRAWER_TABS: readonly DrawerTabDef[] = [
-  { id: 'defense', name: 'Defenses', categories: ['defense'] },
+  { id: 'defense', name: 'Defenses', categories: ['defense'], tiers: [1, 3] },
+  { id: 'laterDefense', name: 'Later defenses', categories: ['defense'], tiers: [4, 5] },
   { id: 'walls', name: 'Walls and traps', categories: ['wall', 'trap'] },
   { id: 'economy', name: 'Economy', categories: ['resource'] },
   { id: 'army', name: 'Army', categories: ['army'] },
 ];
 
-/** The tab a category of piece is under. */
-export function tabOf(category: StructureCategory): DrawerTab {
-  const tab = DRAWER_TABS.find((entry) => entry.categories.includes(category));
+/** What decides the tab of a piece: its category, and the tier that unlocks it. */
+export interface TabbedPiece {
+  readonly category: StructureCategory;
+  readonly tier: number;
+}
+
+/** The tab a piece is under. */
+export function tabOf(piece: TabbedPiece): DrawerTab {
+  const tab = DRAWER_TABS.find(
+    (entry) =>
+      entry.categories.includes(piece.category) &&
+      (entry.tiers === undefined || (piece.tier >= entry.tiers[0] && piece.tier <= entry.tiers[1])),
+  );
   return tab?.id ?? 'defense';
 }
 
@@ -131,11 +156,11 @@ export function neighbourTab(tab: DrawerTab, steps: number): DrawerTab {
 }
 
 /** The cards under one tab, in the drawer's order. The number keys pick from these. */
-export function cardsOfTab<Card extends { readonly category: StructureCategory }>(
+export function cardsOfTab<Card extends TabbedPiece>(
   cards: readonly Card[],
   tab: DrawerTab,
 ): Card[] {
-  return cards.filter((card) => tabOf(card.category) === tab);
+  return cards.filter((card) => tabOf(card) === tab);
 }
 
 /**
@@ -212,6 +237,7 @@ export function buildDrawer(world: WorldView, data: DataIndex, player: PlayerVie
         type: def.id,
         name: def.name,
         category,
+        tier: def.unlockTier,
         footprint: def.footprint,
         owned: have,
         limit,

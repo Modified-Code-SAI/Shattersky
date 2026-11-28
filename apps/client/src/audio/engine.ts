@@ -10,9 +10,11 @@
  * How the sound flows:
  *
  *   effects ─┐
- *   music ───┼─► master ─► limiter ─► speakers
+ *   music ───┤
+ *   voice ───┼─► master ─► limiter ─► speakers
  *   echo ────┘   (a little of the effects and the music goes round the echo)
  */
+import { SampleBuilder } from './builder.ts';
 import { dice } from './dsp.ts';
 import { buildSound, rateFor, SOUNDS, type SoundName, warmOrder } from './sounds.ts';
 
@@ -21,6 +23,7 @@ export interface Levels {
   readonly master: number;
   readonly music: number;
   readonly effects: number;
+  readonly voice: number;
   readonly muted: boolean;
 }
 
@@ -43,17 +46,30 @@ export interface SoundReport {
   readonly played: number;
   /** Sounds left out: too many at once, too soon after the same one, or no audio yet. */
   readonly dropped: number;
+  /** Sound effects built and ready, out of every one there is. */
+  readonly built: number;
+  /** True when sounds are built on a thread of their own, away from the page. */
+  readonly background: boolean;
   /** Music notes started since the page opened. */
   readonly notes: number;
   readonly mood: string | null;
+  /** The Paragon whose theme the music is playing, if any. */
+  readonly hero: string | null;
   /** True once the wind over the island is blowing. */
   readonly wind: boolean;
+  /** Voice lines fetched and ready to be spoken. */
+  readonly voices: number;
+  /** Voice lines spoken since the page opened. */
+  readonly spoken: number;
 }
 
 /** The most sounds at once. Past this, the quiet ones are left out. */
 const MAX_VOICES = 28;
 /** How much of the effects goes round the echo. */
 const EFFECTS_ECHO = 0.1;
+/** While a voice speaks, the music and the effects step back to this share of themselves. */
+const MUSIC_UNDER_VOICE = 0.5;
+const EFFECTS_UNDER_VOICE = 0.8;
 
 type ContextMaker = () => AudioContext | null;
 
@@ -93,8 +109,10 @@ export class SoundEngine {
   #master: GainNode | null = null;
   #effects: GainNode | null = null;
   #music: GainNode | null = null;
+  #voice: GainNode | null = null;
   #echo: AudioNode | null = null;
-  #levels: Levels = { master: 0.8, music: 0.6, effects: 0.8, muted: false };
+  #levels: Levels = { master: 0.8, music: 0.6, effects: 0.8, voice: 0.9, muted: false };
+  #ducked = false;
   #voices = 0;
   #played = 0;
   #dropped = 0;
@@ -103,9 +121,18 @@ export class SoundEngine {
   #askedAt = Number.NEGATIVE_INFINITY;
   #hidden = false;
   #toWarm: SoundName[] = warmOrder().reverse();
+  /** True while a sound is being built in the background. */
+  #warming = false;
+  readonly #builder: SampleBuilder;
 
-  constructor(make: ContextMaker = browserContext) {
+  constructor(make: ContextMaker = browserContext, builder: SampleBuilder = new SampleBuilder()) {
     this.#make = make;
+    this.#builder = builder;
+  }
+
+  /** Builds sounds and notes away from the page, where it can. */
+  get builder(): SampleBuilder {
+    return this.#builder;
   }
 
   /** The browser's audio, once a click has started it. Null before, and where there is none. */
@@ -121,6 +148,11 @@ export class SoundEngine {
   /** Where the music plays into. Null until the audio has started. */
   get musicBus(): GainNode | null {
     return this.#music;
+  }
+
+  /** Where the voices speak into. Null until the audio has started. */
+  get voiceBus(): GainNode | null {
+    return this.#voice;
   }
 
   /** Where anything that wants an echo sends a share of itself. */
@@ -168,6 +200,13 @@ export class SoundEngine {
   setLevels(levels: Levels): void {
     this.#levels = levels;
     this.#applyLevels();
+  }
+
+  /** Makes room for a voice: the music and the effects step back while `on`, and come back after. */
+  duck(on: boolean): void {
+    if (this.#ducked === on) return;
+    this.#ducked = on;
+    this.#applyLevels(0.12);
   }
 
   /** Plays a sound effect. Safe to call at any time, as often as the game likes. */
@@ -223,27 +262,44 @@ export class SoundEngine {
 
   /**
    * Builds one sound that has not been needed yet, so that its first play is
-   * not late. The game calls this once a frame. It does nothing before the
-   * audio has started, and nothing once every sound is built.
+   * not late. The game calls this once a frame. The sound is built in the
+   * background where it can be, one at a time, and here where it cannot. It
+   * does nothing before the audio has started, and nothing once every sound
+   * is built.
    */
   warm(): void {
     const context = this.#context;
-    if (context === null) return;
-    const name = this.#toWarm.pop();
+    if (context === null || this.#warming) return;
+    let name = this.#toWarm.pop();
+    // A sound that was played before its turn is built already.
+    while (name !== undefined && this.#buffers.has(name)) name = this.#toWarm.pop();
     if (name === undefined) return;
-    try {
-      this.#bufferOf(name, context);
-    } catch {
-      // It will be tried again when it is played.
-    }
+    const rate = rateFor(name, context.sampleRate);
+    this.#warming = true;
+    this.#builder.build({ kind: 'sound', name, rate }, (samples) => {
+      this.#warming = false;
+      if (this.#buffers.has(name)) return;
+      try {
+        this.#buffers.set(name, this.#bufferFrom(context, samples ?? buildSound(name, rate), rate));
+      } catch {
+        // It will be tried again when it is played.
+      }
+    });
   }
 
-  report(): Pick<SoundReport, 'state' | 'played' | 'dropped'> {
+  /** True once every sound is built. */
+  get warmed(): boolean {
+    return this.#toWarm.length === 0 && !this.#warming;
+  }
+
+  report(): Pick<SoundReport, 'state' | 'played' | 'dropped' | 'built' | 'background'> {
     const state = this.#context?.state;
     return {
       state: state === 'running' ? 'running' : state === 'suspended' ? 'suspended' : 'off',
       played: this.#played,
       dropped: this.#dropped,
+      built: this.#buffers.size,
+      background: this.#builder.background,
     };
   }
 
@@ -263,10 +319,14 @@ export class SoundEngine {
     if (made !== undefined) return made;
     // A long mellow sound is built at half the detail. The browser stretches it back as it plays.
     const rate = rateFor(name, context.sampleRate);
-    const samples = buildSound(name, rate);
+    const buffer = this.#bufferFrom(context, buildSound(name, rate), rate);
+    this.#buffers.set(name, buffer);
+    return buffer;
+  }
+
+  #bufferFrom(context: AudioContext, samples: Float32Array, rate: number): AudioBuffer {
     const buffer = context.createBuffer(1, samples.length, rate);
     buffer.getChannelData(0).set(samples);
-    this.#buffers.set(name, buffer);
     return buffer;
   }
 
@@ -289,8 +349,10 @@ export class SoundEngine {
 
     const effects = context.createGain();
     const music = context.createGain();
+    const voice = context.createGain();
     effects.connect(master);
     music.connect(master);
+    voice.connect(master);
 
     const echo = context.createConvolver();
     echo.buffer = echoOf(context);
@@ -309,22 +371,25 @@ export class SoundEngine {
     this.#master = master;
     this.#effects = effects;
     this.#music = music;
+    this.#voice = voice;
     this.#echo = echoIn;
     this.#applyLevels();
   }
 
-  #applyLevels(): void {
+  #applyLevels(glide = 0.03): void {
     const context = this.#context;
     if (context === null) return;
     const levels = this.#levels;
     const now = context.currentTime;
     // A short glide, so that dragging a slider does not click.
     const set = (node: GainNode | null, value: number): void => {
-      node?.gain.setTargetAtTime(value, now, 0.03);
+      // A level that is not a number is left as it was: the browser would throw on it.
+      if (Number.isFinite(value)) node?.gain.setTargetAtTime(value, now, glide);
     };
     // The ear hears loudness in steps, not in a line: half a slider should sound half as loud.
     set(this.#master, levels.muted ? 0 : levels.master ** 2);
-    set(this.#effects, levels.effects ** 2);
-    set(this.#music, levels.music ** 2);
+    set(this.#effects, levels.effects ** 2 * (this.#ducked ? EFFECTS_UNDER_VOICE : 1));
+    set(this.#music, levels.music ** 2 * (this.#ducked ? MUSIC_UNDER_VOICE : 1));
+    set(this.#voice, levels.voice ** 2);
   }
 }

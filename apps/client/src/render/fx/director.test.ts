@@ -1,6 +1,7 @@
 import { GAME_DATA } from '@shattersky/data';
 import { fixedFromFloat, type SimEvent } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
+import { ARC_LOOKS, type ArcLook, type Arcs } from './arcs.ts';
 import type { Debris } from './debris.ts';
 import { EffectDirector, type EffectLookup } from './director.ts';
 import { FAN_LOOKS } from './fans.ts';
@@ -36,6 +37,20 @@ function director(
   };
   const jolts: { x: number; z: number; amount: number }[] = [];
   const tick = (seconds: number): void => effects.update(seconds);
+  // Strokes of light are written down too: where each ran, and in what colour.
+  const strokes: { from: number[]; to: number[]; look: ArcLook; colour: number }[] = [];
+  const arcs = {
+    strike: (
+      fromX: number,
+      fromY: number,
+      fromZ: number,
+      toX: number,
+      toY: number,
+      toZ: number,
+      look: ArcLook,
+      colour: number,
+    ) => strokes.push({ from: [fromX, fromY, fromZ], to: [toX, toY, toZ], look, colour }),
+  } as unknown as Arcs;
   const effects = new EffectDirector(
     particles,
     debris,
@@ -43,8 +58,9 @@ function director(
     1,
     powerFacts(GAME_DATA),
     (x, z, amount) => jolts.push({ x, z, amount }),
+    arcs,
   );
-  return { effects, lights, dust, jolts, tick };
+  return { effects, lights, dust, jolts, tick, strokes };
 }
 
 function crossing(way: 'leap' | 'blink', island = 1): SimEvent {
@@ -601,5 +617,186 @@ describe('a defense whose weapon is a wave', () => {
       expect(outX * (puff.vx ?? 0) + outZ * (puff.vz ?? 0)).toBeGreaterThan(0);
     }
     expect(jolts).toHaveLength(1);
+  });
+});
+
+describe('lightning that leaps and a beam that splits', () => {
+  const point = (x: number, z: number, height: number) => ({
+    x: fixedFromFloat(x),
+    y: fixedFromFloat(z),
+    z: fixedFromFloat(height),
+  });
+  const muzzle = point(10, 20, 1.5);
+  const raiders = [point(13, 20, 0.5), point(14, 22, 0.5), point(12, 23, 2.5)];
+
+  /** The Ambush Coil's stroke: each leap starts where the one before landed. */
+  function lightning(island = 1): SimEvent {
+    return {
+      tick: 200,
+      type: 'chainStruck',
+      visual: 'coilLightning',
+      island,
+      source: 5,
+      links: raiders.map((at, i) => ({ unit: 30 + i, from: raiders[i - 1] ?? muzzle, at })),
+    };
+  }
+
+  /** The Prism Tower's stroke: every leap after the first starts at the first raider. */
+  function beam(): SimEvent {
+    return {
+      tick: 200,
+      type: 'chainStruck',
+      visual: 'prismBeam',
+      island: 1,
+      source: 6,
+      links: raiders.map((at, i) => ({ unit: 30 + i, from: i === 0 ? muzzle : raiders[0]!, at })),
+    };
+  }
+
+  it('draws one stroke for every raider struck, from where each leap began to where it landed', () => {
+    const { effects, strokes } = director();
+    effects.onEvent(lightning());
+    expect(strokes).toHaveLength(3);
+    // From the coil, with its height, to the first raider.
+    expect(strokes[0]?.from).toEqual([10, 1.5, 20]);
+    expect(strokes[0]?.to).toEqual([13, 0.5, 20]);
+    // Then on from raider to raider, up to the flyer.
+    expect(strokes[1]?.from).toEqual([13, 0.5, 20]);
+    expect(strokes[2]?.from).toEqual([14, 0.5, 22]);
+    expect(strokes[2]?.to).toEqual([12, 2.5, 23]);
+    for (const stroke of strokes) expect(stroke.look).toBe(ARC_LOOKS.coilLightning);
+  });
+
+  it('lights a glow where every stroke lands', () => {
+    const { effects, lights } = director();
+    effects.onEvent(lightning());
+    for (const raider of [
+      [13, 0.5, 20],
+      [14, 0.5, 22],
+      [12, 2.5, 23],
+    ]) {
+      expect(lights.some((l) => l.x === raider[0] && l.y === raider[1] && l.z === raider[2])).toBe(
+        true,
+      );
+    }
+    // And one where it leaves the coil.
+    expect(lights.some((l) => l.x === 10 && l.y === 1.5 && l.z === 20)).toBe(true);
+  });
+
+  it('strikes a second time a moment later, as lightning does', () => {
+    const { effects, strokes, tick } = director();
+    effects.onEvent(lightning());
+    tick(0.03);
+    expect(strokes).toHaveLength(3);
+    tick(0.06);
+    expect(strokes).toHaveLength(6);
+    // And not a third time.
+    tick(1);
+    expect(strokes).toHaveLength(6);
+  });
+
+  it('splits a beam into its colours at the first raider, and strikes once', () => {
+    const { effects, strokes, tick } = director();
+    effects.onEvent(beam());
+    tick(1);
+    expect(strokes).toHaveLength(3);
+    const look = ARC_LOOKS.prismBeam;
+    expect(strokes[0]?.colour).toBe(look?.colour);
+    // Both forks leave from the first raider, each in a colour of its own.
+    expect(strokes[1]?.from).toEqual([13, 0.5, 20]);
+    expect(strokes[2]?.from).toEqual([13, 0.5, 20]);
+    expect(strokes[1]?.colour).not.toBe(look?.colour);
+    expect(strokes[2]?.colour).not.toBe(strokes[1]?.colour);
+  });
+
+  it('still draws a chain whose look nobody has named', () => {
+    const { effects, strokes } = director();
+    const event = lightning();
+    effects.onEvent({ ...event, visual: 'somethingNew' } as SimEvent);
+    expect(strokes).toHaveLength(3);
+  });
+
+  it('leaves out a chain on another island', () => {
+    const { effects, strokes, lights } = director();
+    effects.onEvent(lightning(2));
+    expect(strokes).toHaveLength(0);
+    expect(lights).toHaveLength(0);
+  });
+});
+
+describe('a defense that lay in wait', () => {
+  const coil: EffectLookup['structure'] = (_id, out) => {
+    out.set(10, 1.2, 20);
+    return { width: 2, depth: 2, height: 2.34, wall: false };
+  };
+  const woke: SimEvent = {
+    tick: 300,
+    type: 'structureWoke',
+    structure: 5,
+    structureType: 'ambushCoil',
+    island: 1,
+    readyTick: 310,
+  };
+
+  it('throws up earth round its foot and a ring of light as it breaks out', () => {
+    const { effects, lights, dust, jolts } = director(coil);
+    effects.onEvent(woke);
+    expect(dust.length).toBeGreaterThan(0);
+    // The earth is thrown outward from the coil.
+    for (const puff of dust) {
+      expect((puff.x - 10) * (puff.vx ?? 0) + (puff.z - 20) * (puff.vz ?? 0)).toBeGreaterThan(0);
+    }
+    expect(lights.some((l) => l.ring === true && l.x === 10 && l.z === 20)).toBe(true);
+    expect(jolts).toHaveLength(1);
+  });
+
+  it('shows nothing for one that is not drawn', () => {
+    const { effects, lights, dust } = director();
+    effects.onEvent(woke);
+    expect(lights).toHaveLength(0);
+    expect(dust).toHaveLength(0);
+  });
+});
+
+describe('a defense that gathers light before it fires', () => {
+  const orrery: EffectLookup['structure'] = (_id, out) => {
+    out.set(10, 0, 20);
+    return { width: 3, depth: 3, height: 5, wall: false };
+  };
+  const windup = (structureType: string): SimEvent => ({
+    tick: 400,
+    type: 'structureWindup',
+    structure: 5,
+    structureType,
+    island: 1,
+    target: 30,
+    strikeTick: 420,
+  });
+
+  it('draws light in to the Star Orrery’s rings over its wind-up, and flashes as it fires', () => {
+    const { effects, lights, tick } = director(orrery);
+    effects.onEvent(windup('starOrrery'));
+    tick(0.5);
+    const early = lights.length;
+    expect(early).toBeGreaterThan(0);
+    // Every mote heads in toward the point among the rings.
+    for (const light of lights) {
+      const toX = 10 - light.x;
+      const toZ = 20 - light.z;
+      expect(toX * (light.vx ?? 0) + toZ * (light.vz ?? 0)).toBeGreaterThanOrEqual(0);
+    }
+    tick(0.6);
+    expect(lights.length).toBeGreaterThan(early);
+    // The flash is at the height of its rings.
+    expect(
+      lights.some((light) => Math.abs(light.y - 3.65) < 0.01 && (light.bright ?? 0) >= 4),
+    ).toBe(true);
+  });
+
+  it('shows nothing for a defense whose wind-up is too short to be seen', () => {
+    const { effects, lights, tick } = director(orrery);
+    effects.onEvent(windup('boltTurret'));
+    tick(1);
+    expect(lights).toHaveLength(0);
   });
 });

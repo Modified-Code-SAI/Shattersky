@@ -27,19 +27,20 @@ import {
   loadMaterialLayers,
   type MaterialLayers,
 } from './assets/textures.ts';
-import { loadModels, type ModelLibrary, type ModelSummary } from './assets/models.ts';
+import { loadModels, sameDetail, type ModelLibrary, type ModelSummary } from './assets/models.ts';
 import { toFloat } from './coords.ts';
 import { Crowd } from './entities/crowd.ts';
 import { Flight } from './entities/flight.ts';
 import { Skyship } from './entities/skyship.ts';
 import { StructureLayer } from './entities/structures.ts';
 import { Aegis } from './fx/aegis.ts';
+import { Arcs } from './fx/arcs.ts';
 import { EffectDirector } from './fx/director.ts';
 import { mendReaches, powerFacts, pulseReaches, type PowerFacts } from './fx/powers.ts';
 import { feltFrom, Shake, type Turn } from './fx/shake.ts';
 import { Debris } from './fx/debris.ts';
 import { Particles } from './fx/particles.ts';
-import { createGpu, type BackendName } from './gpu.ts';
+import { createGpu, restartGpu, type BackendName } from './gpu.ts';
 import { LAYER_FINE } from './layers.ts';
 import { clothColour, SurfaceLibrary, TEAM_COLOURS } from './materials/surface.ts';
 import { SunRig } from './light/sun.ts';
@@ -142,12 +143,27 @@ function asksForLessMotion(): boolean {
   );
 }
 
+/**
+ * What became of the graphics card: `lost` when it stops answering and the
+ * picture stands still, `restored` when the picture is back, and `gone` when
+ * it could not be brought back and only loading the page again will help.
+ */
+export type DeviceState = 'lost' | 'restored' | 'gone';
+
+/**
+ * How long to wait before each try at starting the graphics again, in
+ * thousandths of a second. A card that was reset by its driver is usually
+ * back within a second or two.
+ */
+const RECOVERY_WAITS = [0, 400, 1000, 2000, 4000, 8000] as const;
+
 /** One island's ground: what does not change while a match is played on it. */
 interface Ground {
   readonly shape: IslandShape;
   readonly island: Island;
   readonly grass: Grass;
-  readonly woods: Woods;
+  /** Planted again when models for another preset are put in. */
+  woods: Woods;
   readonly brook: Brook;
   /** The far view laid out round this island. Null when the preset draws none. */
   backdrop: Backdrop | null;
@@ -209,7 +225,7 @@ export class Stage {
    */
   dayTime = 0.3;
 
-  readonly #renderer: WebGPURenderer;
+  #renderer: WebGPURenderer;
   readonly #data: DataIndex;
   /** What each power's show needs to know, read once from the game data. */
   readonly #powers: ReadonlyMap<string, PowerFacts>;
@@ -227,7 +243,13 @@ export class Stage {
   readonly #post: PostPipeline;
   readonly #textures: IslandTextures;
   readonly #surfaces: MaterialLayers;
-  readonly #models: ModelLibrary;
+  #models: ModelLibrary;
+  /** The preset the models drawn were loaded for. */
+  #modelsFor: QualityName;
+  /** Models for a preset chosen since, loaded and waiting for the next island to be shown. */
+  #nextModels: { readonly quality: QualityName; readonly library: ModelLibrary } | null = null;
+  /** The preset whose models are being fetched, if any. */
+  #fetchingFor: QualityName | null = null;
   readonly #governor = new QualityGovernor();
   readonly #raycaster = new Raycaster();
   readonly #ground = new Plane(new Vector3(0, 1, 0), 0);
@@ -261,6 +283,8 @@ export class Stage {
   #shaken = false;
   readonly #library: SurfaceLibrary;
   readonly #particles: Particles;
+  /** Lightning and beams: the strokes of light of the defenses that chain. */
+  readonly #arcs = new Arcs();
   readonly #debris: Debris;
   /** The dome of light over a stronghold that cannot be raided. */
   readonly #aegis: Aegis;
@@ -276,6 +300,20 @@ export class Stage {
   #bakedAt = -1;
   #bakedDayTime = -1;
   #disposed = false;
+  /**
+   * False until the effects that are hidden most of the time have been drawn
+   * once, unseen, so that the first lightning, shot or shield of a match does
+   * not wait for the graphics card to get its programs ready.
+   */
+  #primed = false;
+  /** True from the moment the graphics card stops answering until the picture is back. */
+  #lost = false;
+  /**
+   * Told when the graphics card stops answering, and what became of it. The
+   * stage starts the graphics again by itself: a page only needs this to say
+   * so while the picture stands still, or to ask for a reload when it is `gone`.
+   */
+  onDevice: ((state: DeviceState) => void) | null = null;
   /** The shape of the island whose ground is built, so the same one is not built twice. */
   #shapeKey = '';
 
@@ -304,6 +342,7 @@ export class Stage {
     this.#textures = textures;
     this.#surfaces = surfaces;
     this.#models = models;
+    this.#modelsFor = quality;
     this.#library = new SurfaceLibrary(surfaces, this.#atmosphere, textures.noise);
     this.stats = { frameMs: 16.7, workMs: 0, drawCalls: 0, triangles: 0, quality, auto };
     this.#shake.strength = options.shake ?? (asksForLessMotion() ? 0 : 1);
@@ -317,6 +356,7 @@ export class Stage {
     this.#sun = new SunRig(this.scene, this.#quality);
     this.#particles = new Particles(this.#atmosphere, textures.noise);
     this.scene.add(this.#particles.group);
+    this.scene.add(this.#arcs.group);
     this.#debris = new Debris(this.#library, this.#quality.maxDebris);
     this.scene.add(this.#debris.group);
     this.#aegis = new Aegis(textures.noise);
@@ -347,16 +387,33 @@ export class Stage {
     this.#observer = new ResizeObserver(() => this.resize());
     this.#observer.observe(renderer.domElement);
     this.resize();
+    this.#watchDevice(renderer);
   }
 
-  /** The canvas being drawn on. It can differ from the one given, if WebGPU would not start on that one. */
   /** Which of the art pipeline's models are being drawn. Anything not named here is a stand-in. */
   get models(): ModelSummary {
     return this.#models.summary();
   }
 
+  /**
+   * The preset whose models are drawn. After a change of preset it catches
+   * up when the next island is shown: see `#followModels`.
+   */
+  get modelQuality(): QualityName {
+    return this.#modelsFor;
+  }
+
+  /** The canvas being drawn on. It can differ from the one given, if WebGPU would not start on that one. */
   get canvas(): HTMLCanvasElement {
     return this.#renderer.domElement;
+  }
+
+  /**
+   * True while the graphics card is not answering. Nothing is drawn then, and
+   * the match goes on unseen. The stage is bringing the picture back.
+   */
+  get lost(): boolean {
+    return this.#lost;
   }
 
   /**
@@ -364,10 +421,14 @@ export class Stage {
    * drawn so far is dropped, so it is safe to call again for a new match.
    */
   showIsland(island: IslandView): void {
+    // The shots of this island are drawn with a new layer: it is readied unseen too.
+    this.#primed = false;
     this.#structures?.dispose();
     this.#crowd?.dispose();
     this.#flight?.dispose();
     this.#particles.clear();
+    this.#arcs.clear();
+    if (this.#nextModels !== null) this.#swapModels(this.#nextModels);
 
     const shape = shapeOf(island);
     const shapeKey = keyOf(shape);
@@ -446,6 +507,7 @@ export class Stage {
         const eye = this.camera.position;
         this.#shake.jolt(amount * feltFrom(Math.hypot(eye.x - x, eye.y, eye.z - z)));
       },
+      this.#arcs,
     );
 
     // The shadow must hold the whole island and its tallest building.
@@ -491,6 +553,9 @@ export class Stage {
 
   /** Reacts to something that happened in the simulation. */
   onEvent(event: SimEvent): void {
+    // With no picture there is nobody to show it to. What stands where is
+    // read from the world again when the picture is back.
+    if (this.#lost) return;
     // The effects go first: they ask where things are, before those things react.
     this.#director?.onEvent(event);
     this.#structures?.onEvent(event);
@@ -512,7 +577,7 @@ export class Stage {
    * frame.
    */
   frame(world: WorldView, blend: number, seconds: number): void {
-    if (this.#disposed) return;
+    if (this.#disposed || this.#lost) return;
     const startedAt = performance.now();
     if (this.#lastFrameAt !== null) {
       const between = startedAt - this.#lastFrameAt;
@@ -526,6 +591,12 @@ export class Stage {
     this.#time += seconds;
 
     this.prepare(world, seconds, blend);
+    if (!this.#primed) {
+      this.#primed = true;
+      this.#arcs.prime();
+      this.#flight?.prime();
+      this.#aegis.prime();
+    }
 
     const info = this.#renderer.info;
     info.reset();
@@ -572,6 +643,7 @@ export class Stage {
     this.#director?.update(seconds);
     this.#shaken = this.#shake.update(seconds, this.#turn);
     this.#particles.update(seconds, this.camera);
+    this.#arcs.update(seconds);
     if (this.#grass !== null) {
       this.#grass.setOccupied(this.#structures?.footprints ?? []);
       this.#grass.update(this.camera);
@@ -676,11 +748,14 @@ export class Stage {
     this.#crowd?.dispose();
     this.#flight?.dispose();
     this.#particles.dispose();
+    this.#arcs.dispose();
     this.#debris.dispose();
     this.#aegis.dispose();
     this.#skyship.dispose();
     this.#library.dispose();
     this.#models.dispose();
+    this.#nextModels?.library.dispose();
+    this.#nextModels = null;
     this.#post.dispose();
     this.#sky.dispose();
     this.#cloudSea.dispose();
@@ -700,6 +775,77 @@ export class Stage {
     );
     this.camera.updateMatrixWorld();
     this.#raycaster.setFromCamera(this.#pointer, this.camera);
+  }
+
+  /**
+   * Listens for the graphics card going away under a renderer. It happens
+   * when a driver resets, when a laptop changes cards, or when the browser's
+   * graphics process falls over. three.js then stops drawing for good, so the
+   * stage starts the graphics again with a new renderer.
+   */
+  #watchDevice(renderer: WebGPURenderer): void {
+    const report = renderer.onDeviceLost.bind(renderer);
+    renderer.onDeviceLost = (info) => {
+      // three.js writes it to the console and stops drawing with this renderer.
+      report(info);
+      if (renderer !== this.#renderer || this.#disposed || this.#lost) return;
+      this.#lost = true;
+      this.onDevice?.('lost');
+      void this.#recover(renderer, 0);
+    };
+  }
+
+  /**
+   * Starts the graphics again on the same canvas and moves the stage over to
+   * them. Everything in the scene is kept: the new renderer sends it to the
+   * card afresh as it is drawn. Only what held on to the old renderer is
+   * built again: the post-processing chain and the sky's photograph.
+   */
+  async #recover(old: WebGPURenderer, attempt: number): Promise<void> {
+    await new Promise((done) => window.setTimeout(done, RECOVERY_WAITS[attempt] ?? 0));
+    if (this.#disposed) return;
+    try {
+      if (attempt === 0) {
+        // The old renderer lets go of everything first, so that nothing it
+        // does while going can reach the new one. Its card is gone, so some
+        // of it may fail: that is expected.
+        await old.dispose().catch(() => undefined);
+      }
+      const canvas = old.domElement;
+      if (this.backend === 'WebGL 2' && canvas.getContext('webgl2')?.isContextLost() !== false) {
+        throw new Error('The browser has not given the graphics back yet.');
+      }
+      const gpu = await restartGpu(canvas, this.backend);
+      if (this.#disposed) {
+        void gpu.renderer.dispose();
+        return;
+      }
+      // A card that went away again while it was starting is tried once more.
+      if ((gpu.renderer as { _isDeviceLost?: boolean })._isDeviceLost === true) {
+        void gpu.renderer.dispose().catch(() => undefined);
+        throw new Error('The graphics card went away again as it started.');
+      }
+      this.#renderer = gpu.renderer;
+      this.#watchDevice(gpu.renderer);
+      this.#sky.rebind(gpu.renderer);
+      this.#post.rebind(gpu.renderer);
+      // The sky's light on the world is photographed again on the next frame.
+      this.#bakedAt = -1;
+      // A new card has none of the old one's programs: they are readied again.
+      this.#primed = false;
+      this.resize();
+      // The wait was not a slow frame: the quality governor must not count it.
+      this.#lastFrameAt = null;
+      this.#lost = false;
+      this.onDevice?.('restored');
+    } catch (error) {
+      if (attempt + 1 < RECOVERY_WAITS.length) {
+        void this.#recover(old, attempt + 1);
+        return;
+      }
+      console.error('The graphics could not be started again.', error);
+      this.onDevice?.('gone');
+    }
   }
 
   /** Builds the islands in the distance afresh, as finely as the preset asks, or leaves them out. */
@@ -733,14 +879,7 @@ export class Stage {
     const scatter = scatterShoulders(shape);
     return {
       shape,
-      woods: new Woods(
-        shape,
-        scatter,
-        this.#textures.noise,
-        this.#billow,
-        this.#atmosphere,
-        this.#models,
-      ),
+      woods: this.#plantWoods(shape, scatter),
       brook: new Brook(shape, this.#textures.noise, this.#atmosphere),
       island: new Island(
         shape,
@@ -762,6 +901,63 @@ export class Stage {
   }
 
   /** Takes the ground on screen out of the picture. It is kept for when its island is shown again. */
+  #plantWoods(shape: IslandShape, scatter = scatterShoulders(shape)): Woods {
+    return new Woods(
+      shape,
+      scatter,
+      this.#textures.noise,
+      this.#billow,
+      this.#atmosphere,
+      this.#models,
+    );
+  }
+
+  /**
+   * Fetches the models a newly chosen preset calls for, in the background.
+   * They are put in when the next island is shown, never in the middle of a
+   * fight: every troop and building would be built again, and their moves
+   * and ruins would start over.
+   */
+  #followModels(name: QualityName): void {
+    const waiting = this.#nextModels;
+    if (waiting !== null && !sameDetail(waiting.quality, name)) {
+      waiting.library.dispose();
+      this.#nextModels = null;
+    }
+    // Back to the models already drawn, or on to ones already here or on their way.
+    if (sameDetail(name, this.#modelsFor)) {
+      this.#fetchingFor = null;
+      return;
+    }
+    if (this.#nextModels !== null) return;
+    if (this.#fetchingFor !== null && sameDetail(this.#fetchingFor, name)) return;
+    this.#fetchingFor = name;
+    void loadModels({ quality: name }).then((library) => {
+      if (this.#disposed || this.#fetchingFor !== name) {
+        library.dispose();
+        return;
+      }
+      this.#fetchingFor = null;
+      this.#nextModels = { quality: name, library };
+    });
+  }
+
+  /** Puts in models fetched for another preset. Called only as an island is shown. */
+  #swapModels(next: { readonly quality: QualityName; readonly library: ModelLibrary }): void {
+    const old = this.#models;
+    this.#models = next.library;
+    this.#modelsFor = next.quality;
+    this.#nextModels = null;
+    // The woods are drawn from the models too, so each kept ground plants its trees again.
+    for (const ground of this.#grounds.values()) {
+      const shown = ground.woods.group.parent;
+      ground.woods.dispose();
+      ground.woods = this.#plantWoods(ground.shape);
+      shown?.add(ground.woods.group);
+    }
+    old.dispose();
+  }
+
   #putAwayGround(): void {
     const ground = this.#terrain;
     if (ground === null) return;
@@ -778,6 +974,7 @@ export class Stage {
     if (settings === this.#quality) return;
     this.#quality = settings;
     this.stats.quality = name;
+    this.#followModels(name);
     this.#sun.setQuality(this.#quality);
     this.#post.setQuality(this.#quality);
     this.#grass?.setQuality(this.#textures.noiseField, this.#quality);
@@ -822,7 +1019,8 @@ export async function createStage(options: StageOptions): Promise<Stage> {
   const [layers, surfaces, models] = await Promise.all([
     loadMaterialLayers('terrain', TEXTURE_SIZE, anisotropy),
     loadMaterialLayers('surfaces', TEXTURE_SIZE, anisotropy),
-    // The models are loaded once, at the detail the starting quality calls for.
+    // The models are loaded at the detail the starting quality calls for, and
+    // follow the preset when it changes (see `#followModels`).
     loadModels({ quality }),
   ]);
   const noise = createNoiseTexture();

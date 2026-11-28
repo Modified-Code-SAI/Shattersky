@@ -1,9 +1,10 @@
 /**
  * Draws the pictures of the troops and the Paragon for the squad cards, and
  * saves them in `src/ui/portraits/`, one file to each id in the game data.
+ * The buildings' pictures, for the cards in the build drawer, go in
+ * `src/ui/buildings/`.
  *
- * Run `pnpm portraits` after the art pipeline adds or changes a troop's
- * model. It serves the portrait studio (portraits.html), opens it in a
+ * Run `pnpm portraits` after the art pipeline adds or changes a model. It serves the portrait studio (portraits.html), opens it in a
  * browser out of sight, asks it for every model in the model list and writes
  * what comes back. The browser draws in software, so the pictures come out
  * the same on a machine with no graphics card.
@@ -16,6 +17,7 @@ import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 
 const OUT = fileURLToPath(new URL('../src/ui/portraits/', import.meta.url));
+const BUILDINGS_OUT = fileURLToPath(new URL('../src/ui/buildings/', import.meta.url));
 const WEBP = 'data:image/webp;base64,';
 
 async function main(): Promise<void> {
@@ -38,16 +40,18 @@ async function main(): Promise<void> {
     // The studio page puts its tools on `window.portraitStudio`: see src/portraits/studio.ts.
     await page.waitForFunction('window.portraitStudio !== undefined', null, { timeout: 120_000 });
     const ids = await page.evaluate<readonly string[]>('window.portraitStudio.ids');
+    const buildings = await page.evaluate<readonly string[]>('window.portraitStudio.buildings');
     const unknown = asked.filter((id) => !ids.includes(id));
     if (unknown.length > 0) throw new Error(`The model list has no ${unknown.join(', ')}.`);
     await mkdir(OUT, { recursive: true });
+    await mkdir(BUILDINGS_OUT, { recursive: true });
     for (const id of asked.length > 0 ? asked : ids) {
       const drawn = await page.evaluate<string>(
         `window.portraitStudio.draw(${JSON.stringify(id)})`,
       );
       if (!drawn.startsWith(WEBP)) throw new Error(`The browser drew no WebP picture of ${id}.`);
       const bytes = Buffer.from(drawn.slice(WEBP.length), 'base64');
-      await writeFile(`${OUT}${id}.webp`, bytes);
+      await writeFile(`${buildings.includes(id) ? BUILDINGS_OUT : OUT}${id}.webp`, bytes);
       console.log(`${id}.webp  ${(bytes.length / 1024).toFixed(1)} KB`);
     }
   } finally {

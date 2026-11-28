@@ -7,7 +7,7 @@
  * head with a trail of fading sparks behind it, and a ring on the ground that
  * tightens around the spot where it will land.
  */
-import type { WorldView } from '@shattersky/protocol';
+import { angleToRadians, type WorldView } from '@shattersky/protocol';
 import { attribute } from 'three/tsl';
 import {
   BufferAttribute,
@@ -24,6 +24,7 @@ import {
 } from 'three/webgpu';
 import { toFloat } from '../coords.ts';
 import type { Particles } from '../fx/particles.ts';
+import { ZONE_LOOKS, startWeather, weatherDue } from '../fx/zone-looks.ts';
 import { LAYER_FINE } from '../layers.ts';
 import { TEAM_COLOURS } from '../materials/surface.ts';
 import { cometFrom } from './skyship-shape.ts';
@@ -63,14 +64,10 @@ export const SHOT_LOOKS: Readonly<Record<string, ShotLook>> = {
   flareShot: { colour: 0xff8a45, bright: 4, length: 0.5, width: 0.24, halo: 0.9, burst: 1.2 },
   // The Stormpiercer's bolt at a flyer: one long, heavy lance of storm light.
   stormBolt: { colour: 0xd4e6ff, bright: 5.5, length: 1.7, width: 0.15, halo: 0.5 },
+  // The Star Orrery's shot: a small star lobbed high, bursting where it comes down.
+  starRain: { colour: 0xfff2c8, bright: 5, length: 1.2, width: 0.3, halo: 1.3, burst: 1.4 },
 };
 /** The colour of each lasting area on the ground, by the ability that made it. */
-const ZONE_COLOURS: Readonly<Record<string, number>> = {
-  mendingLight: 0xb6f08a,
-  mend: 0xb6f08a,
-  ward: 0x9fd0ff,
-};
-
 const DEFAULT_SHOT: ShotLook = { colour: 0xfff0c8, bright: 3, length: 0.6, width: 0.1, halo: 0.25 };
 
 /** How high a comet starts, and how far to the side, in tiles. */
@@ -123,6 +120,10 @@ export class Flight {
   /** Where each comet's head was last frame, so its trail can be laid between. */
   readonly #comets = new Map<number, { x: number; y: number; z: number; seen: number }>();
   #frame = 0;
+  /** The stage's time at the last frame, to know how long a zone's weather has had. */
+  #lastTime: number | null = null;
+  /** What is left over of each zone's weather from earlier frames, by the zone's id. */
+  readonly #weather = new Map<number, { share: number; seen: number }>();
   /**
    * Where the raider's skyship lets its squads go, when one waits over the
    * island. Comets then leave from there. With no ship they fall out of the sky.
@@ -162,6 +163,22 @@ export class Flight {
     this.#shots(world, now);
     this.#landings(world, now, time);
     this.#zones(world, now, time);
+  }
+
+  /**
+   * Draws one shot too small to see in the next picture, when none is in the
+   * air, so that the graphics card has its program ready before the first
+   * real shot. The next `sync` puts it away again.
+   */
+  prime(): void {
+    if (this.#bolts.count > 0) return;
+    _matrix.makeScale(1e-6, 1e-6, 1e-6).setPosition(0, -1000, 0);
+    this.#bolts.setMatrixAt(0, _matrix);
+    this.#tint.setXYZ(0, 0, 0, 0);
+    this.#bolts.count = 1;
+    this.#bolts.visible = true;
+    this.#bolts.instanceMatrix.needsUpdate = true;
+    this.#tint.needsUpdate = true;
   }
 
   dispose(): void {
@@ -222,12 +239,17 @@ export class Flight {
   /** Lasting areas on the ground: a ring of light at the edge and a faint glow within. */
   #zones(world: WorldView, now: number, time: number): void {
     const particles = this.#particles;
+    // A long wait, such as a tab in the background, does not pour out a zone's weather at once.
+    const seconds = this.#lastTime === null ? 0 : Math.min(0.1, Math.max(0, time - this.#lastTime));
+    this.#lastTime = time;
+    const frame = this.#frame;
     for (const zone of world.zones) {
       if (zone.island !== this.#island) continue;
       const x = toFloat(zone.at.x);
       const z = toFloat(zone.at.y);
       const radius = toFloat(zone.radius);
-      const colour = ZONE_COLOURS[zone.ability] ?? TEAM_COLOURS[zone.owner % 4] ?? 0xffffff;
+      const look = ZONE_LOOKS[zone.ability];
+      const colour = look?.colour ?? TEAM_COLOURS[zone.owner % 4] ?? 0xffffff;
       // It swells open as it starts and sinks away as it ends.
       const opened = Math.min(1, Math.max(0, (now - zone.startTick) / 6));
       const closing = Math.min(1, Math.max(0, (zone.endTick - now) / 10));
@@ -246,7 +268,16 @@ export class Flight {
         true,
       );
       particles.show(x, 0.06, z, radius * 1.15, colour, 0.8, 0.3 * show, true, false);
+      if (look === undefined || look.weather === 'none') continue;
+      const kept = this.#weather.get(zone.id) ?? { share: 0, seen: frame };
+      const due = weatherDue(look.weather, radius, seconds, show, kept.share);
+      kept.share = due.share;
+      kept.seen = frame;
+      this.#weather.set(zone.id, kept);
+      const heading = zone.direction === null ? 0 : angleToRadians(zone.direction);
+      startWeather(particles, look, x, z, radius, heading, due.count);
     }
+    for (const [id, kept] of this.#weather) if (kept.seen !== frame) this.#weather.delete(id);
   }
 
   #landings(world: WorldView, now: number, time: number): void {

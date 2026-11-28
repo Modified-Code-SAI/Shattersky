@@ -27,7 +27,14 @@ const QUALITY_LABELS: Record<QualityName, string> = {
 const PLACES = Array.from({ length: KEYS_PER_ACTION }, (_, place) => place);
 
 type SliderKey =
-  'panSpeed' | 'rotateSpeed' | 'zoomSpeed' | 'uiScale' | 'volume' | 'musicVolume' | 'effectsVolume';
+  | 'panSpeed'
+  | 'rotateSpeed'
+  | 'zoomSpeed'
+  | 'uiScale'
+  | 'volume'
+  | 'musicVolume'
+  | 'effectsVolume'
+  | 'voiceVolume';
 
 function Slider({
   name,
@@ -66,7 +73,7 @@ function Toggle({
   values,
   actions,
 }: {
-  name: 'edgePan' | 'showReadout' | 'muted';
+  name: 'edgePan' | 'showReadout' | 'muted' | 'subtitles' | 'guide';
   label: string;
   values: Settings;
   actions: UiActions;
@@ -171,7 +178,20 @@ export function SettingsPanel({ model, actions }: { model: SettingsModel; action
           values={values}
           actions={actions}
         />
+        <Slider
+          name="voiceVolume"
+          label="Voices"
+          range={VOLUME_RANGE}
+          values={values}
+          actions={actions}
+        />
         <Toggle name="muted" label="Mute all sound" values={values} actions={actions} />
+        <Toggle
+          name="subtitles"
+          label="Show the words of voice lines"
+          values={values}
+          actions={actions}
+        />
 
         <h3>Camera</h3>
         <Slider
@@ -228,6 +248,12 @@ export function SettingsPanel({ model, actions }: { model: SettingsModel; action
           </select>
           <output />
         </label>
+        <Toggle
+          name="guide"
+          label="Show the guide in every match: what to do next, step by step"
+          values={values}
+          actions={actions}
+        />
         <Toggle
           name="showReadout"
           label="Show the technical readout: renderer, tick and checksum"

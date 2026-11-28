@@ -116,6 +116,15 @@ function Lobby({ lobby, actions }: { lobby: OnlineLobbyModel; actions: UiActions
 function Door({ model, actions }: { model: OnlineModel; actions: UiActions }) {
   return (
     <>
+      {model.server === null ? null : (
+        <p
+          class={model.server.bad ? 'bad small' : 'dim small'}
+          aria-live="polite"
+          data-testid="online-server"
+        >
+          {model.server.text}
+        </p>
+      )}
       <label class="name">
         Your name
         <input
