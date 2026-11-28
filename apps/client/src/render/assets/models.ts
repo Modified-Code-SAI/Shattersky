@@ -168,8 +168,9 @@ export interface Detail {
  * middle level of what there are hundreds of. Low is for a machine with no
  * graphics card, and draws the lightest of everything.
  *
- * The models are loaded once, for the preset the game starts on, and stay
- * when the preset later moves.
+ * The models are loaded for the preset the game starts on. When the preset
+ * later moves, the stage fetches the new preset's models in the background
+ * and puts them in as the next island is shown.
  */
 export const DETAIL: Readonly<Record<QualityName, Detail>> = {
   ultra: { structures: 0, walls: 0, units: 0, paragons: 0, scenery: 0 },
@@ -177,6 +178,19 @@ export const DETAIL: Readonly<Record<QualityName, Detail>> = {
   medium: { structures: 1, walls: 2, units: 2, paragons: 1, scenery: 1 },
   low: { structures: 2, walls: 2, units: 2, paragons: 2, scenery: 2 },
 };
+
+/** Whether two presets draw every model at the same level of detail, so need no new models. */
+export function sameDetail(a: QualityName, b: QualityName): boolean {
+  const one = DETAIL[a];
+  const other = DETAIL[b];
+  return (
+    one.structures === other.structures &&
+    one.walls === other.walls &&
+    one.units === other.units &&
+    one.paragons === other.paragons &&
+    one.scenery === other.scenery
+  );
+}
 
 /** The scenery the renderer plants. The list holds more, such as whole islands, that it does not use. */
 const SCENERY = /^(tree|bush|rock|mound)_\d+$/;

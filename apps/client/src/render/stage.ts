@@ -27,7 +27,7 @@ import {
   loadMaterialLayers,
   type MaterialLayers,
 } from './assets/textures.ts';
-import { loadModels, type ModelLibrary, type ModelSummary } from './assets/models.ts';
+import { loadModels, sameDetail, type ModelLibrary, type ModelSummary } from './assets/models.ts';
 import { toFloat } from './coords.ts';
 import { Crowd } from './entities/crowd.ts';
 import { Flight } from './entities/flight.ts';
@@ -162,7 +162,8 @@ interface Ground {
   readonly shape: IslandShape;
   readonly island: Island;
   readonly grass: Grass;
-  readonly woods: Woods;
+  /** Planted again when models for another preset are put in. */
+  woods: Woods;
   readonly brook: Brook;
   /** The far view laid out round this island. Null when the preset draws none. */
   backdrop: Backdrop | null;
@@ -242,7 +243,13 @@ export class Stage {
   readonly #post: PostPipeline;
   readonly #textures: IslandTextures;
   readonly #surfaces: MaterialLayers;
-  readonly #models: ModelLibrary;
+  #models: ModelLibrary;
+  /** The preset the models drawn were loaded for. */
+  #modelsFor: QualityName;
+  /** Models for a preset chosen since, loaded and waiting for the next island to be shown. */
+  #nextModels: { readonly quality: QualityName; readonly library: ModelLibrary } | null = null;
+  /** The preset whose models are being fetched, if any. */
+  #fetchingFor: QualityName | null = null;
   readonly #governor = new QualityGovernor();
   readonly #raycaster = new Raycaster();
   readonly #ground = new Plane(new Vector3(0, 1, 0), 0);
@@ -335,6 +342,7 @@ export class Stage {
     this.#textures = textures;
     this.#surfaces = surfaces;
     this.#models = models;
+    this.#modelsFor = quality;
     this.#library = new SurfaceLibrary(surfaces, this.#atmosphere, textures.noise);
     this.stats = { frameMs: 16.7, workMs: 0, drawCalls: 0, triangles: 0, quality, auto };
     this.#shake.strength = options.shake ?? (asksForLessMotion() ? 0 : 1);
@@ -387,6 +395,14 @@ export class Stage {
     return this.#models.summary();
   }
 
+  /**
+   * The preset whose models are drawn. After a change of preset it catches
+   * up when the next island is shown: see `#followModels`.
+   */
+  get modelQuality(): QualityName {
+    return this.#modelsFor;
+  }
+
   /** The canvas being drawn on. It can differ from the one given, if WebGPU would not start on that one. */
   get canvas(): HTMLCanvasElement {
     return this.#renderer.domElement;
@@ -412,6 +428,7 @@ export class Stage {
     this.#flight?.dispose();
     this.#particles.clear();
     this.#arcs.clear();
+    if (this.#nextModels !== null) this.#swapModels(this.#nextModels);
 
     const shape = shapeOf(island);
     const shapeKey = keyOf(shape);
@@ -737,6 +754,8 @@ export class Stage {
     this.#skyship.dispose();
     this.#library.dispose();
     this.#models.dispose();
+    this.#nextModels?.library.dispose();
+    this.#nextModels = null;
     this.#post.dispose();
     this.#sky.dispose();
     this.#cloudSea.dispose();
@@ -860,14 +879,7 @@ export class Stage {
     const scatter = scatterShoulders(shape);
     return {
       shape,
-      woods: new Woods(
-        shape,
-        scatter,
-        this.#textures.noise,
-        this.#billow,
-        this.#atmosphere,
-        this.#models,
-      ),
+      woods: this.#plantWoods(shape, scatter),
       brook: new Brook(shape, this.#textures.noise, this.#atmosphere),
       island: new Island(
         shape,
@@ -889,6 +901,63 @@ export class Stage {
   }
 
   /** Takes the ground on screen out of the picture. It is kept for when its island is shown again. */
+  #plantWoods(shape: IslandShape, scatter = scatterShoulders(shape)): Woods {
+    return new Woods(
+      shape,
+      scatter,
+      this.#textures.noise,
+      this.#billow,
+      this.#atmosphere,
+      this.#models,
+    );
+  }
+
+  /**
+   * Fetches the models a newly chosen preset calls for, in the background.
+   * They are put in when the next island is shown, never in the middle of a
+   * fight: every troop and building would be built again, and their moves
+   * and ruins would start over.
+   */
+  #followModels(name: QualityName): void {
+    const waiting = this.#nextModels;
+    if (waiting !== null && !sameDetail(waiting.quality, name)) {
+      waiting.library.dispose();
+      this.#nextModels = null;
+    }
+    // Back to the models already drawn, or on to ones already here or on their way.
+    if (sameDetail(name, this.#modelsFor)) {
+      this.#fetchingFor = null;
+      return;
+    }
+    if (this.#nextModels !== null) return;
+    if (this.#fetchingFor !== null && sameDetail(this.#fetchingFor, name)) return;
+    this.#fetchingFor = name;
+    void loadModels({ quality: name }).then((library) => {
+      if (this.#disposed || this.#fetchingFor !== name) {
+        library.dispose();
+        return;
+      }
+      this.#fetchingFor = null;
+      this.#nextModels = { quality: name, library };
+    });
+  }
+
+  /** Puts in models fetched for another preset. Called only as an island is shown. */
+  #swapModels(next: { readonly quality: QualityName; readonly library: ModelLibrary }): void {
+    const old = this.#models;
+    this.#models = next.library;
+    this.#modelsFor = next.quality;
+    this.#nextModels = null;
+    // The woods are drawn from the models too, so each kept ground plants its trees again.
+    for (const ground of this.#grounds.values()) {
+      const shown = ground.woods.group.parent;
+      ground.woods.dispose();
+      ground.woods = this.#plantWoods(ground.shape);
+      shown?.add(ground.woods.group);
+    }
+    old.dispose();
+  }
+
   #putAwayGround(): void {
     const ground = this.#terrain;
     if (ground === null) return;
@@ -905,6 +974,7 @@ export class Stage {
     if (settings === this.#quality) return;
     this.#quality = settings;
     this.stats.quality = name;
+    this.#followModels(name);
     this.#sun.setQuality(this.#quality);
     this.#post.setQuality(this.#quality);
     this.#grass?.setQuality(this.#textures.noiseField, this.#quality);
@@ -949,7 +1019,8 @@ export async function createStage(options: StageOptions): Promise<Stage> {
   const [layers, surfaces, models] = await Promise.all([
     loadMaterialLayers('terrain', TEXTURE_SIZE, anisotropy),
     loadMaterialLayers('surfaces', TEXTURE_SIZE, anisotropy),
-    // The models are loaded once, at the detail the starting quality calls for.
+    // The models are loaded at the detail the starting quality calls for, and
+    // follow the preset when it changes (see `#followModels`).
     loadModels({ quality }),
   ]);
   const noise = createNoiseTexture();
