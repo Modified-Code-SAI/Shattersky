@@ -6,18 +6,52 @@
  * dice. So a bot that plans this way knows nothing a careful player could not
  * work out: it does not see hidden traps, and the real raid will not unfold
  * exactly as the imagined one did.
+ *
+ * Both sides of the imagined raid use their powers. The raider's Paragon and
+ * Invocations are played by the same tactics the real raid uses, and the
+ * defender is taken to be a watchful one: it mends, wards and stuns, and its
+ * Paragon fights if it was seen at home.
  */
-import type { GameData } from '@shattersky/data';
-import type { MatchSetup, ResourcesView, SquadStockView } from '@shattersky/protocol';
-import type { TimedCommand } from '@shattersky/sim';
+import { indexGameData, type GameData } from '@shattersky/data';
+import type {
+  InvocationStockView,
+  MatchSetup,
+  PlayerCommand,
+  ResourcesView,
+  SquadStockView,
+} from '@shattersky/protocol';
+import { seedRng, type TimedCommand } from '@shattersky/sim';
 import { runRaid, type RaidReport } from '../raid.ts';
-import type { RaidPlan } from './plan.ts';
+import type { PlannedParagon, RaidPlan } from './plan.ts';
 import { toVec, type Scouted } from './scout.ts';
+import { createDefenseTactics, createRaidTactics } from './tactics.ts';
 
 const NOTHING: ResourcesView = { skystone: 0, aether: 0, starshards: 0 };
 
 /** The highest tier, so that any army a raider could have fits. */
 const ANY_TIER = 5;
+
+/** The Aether an imagined defender has for its Warden powers: plenty. */
+const WATCHFUL: ResourcesView = { skystone: 0, aether: 2000, starshards: 0 };
+
+/** What a raider brings besides its squads. */
+export interface RaidKit {
+  /** The raider's Ascension tier, which decides the powers it may use. */
+  readonly tier: number;
+  /** The Paragon that comes on the raid. Null when there is none, or it stays at home. */
+  readonly paragon: string | null;
+  readonly invocations: readonly InvocationStockView[];
+  /** What the raider holds, for powers that cost something. */
+  readonly resources: ResourcesView;
+}
+
+/** Squads only: no Paragon, no Invocations. */
+export const SQUADS_ONLY: RaidKit = {
+  tier: ANY_TIER,
+  paragon: null,
+  invocations: [],
+  resources: NOTHING,
+};
 
 /**
  * The tier of the Warden being raided, as a raider can tell it. A Starheart's
@@ -37,7 +71,7 @@ export function imaginedSetup(
   scouted: Scouted,
   army: readonly SquadStockView[],
   seed: number,
-  loot: ResourcesView = NOTHING,
+  kit: RaidKit = SQUADS_ONLY,
 ): MatchSetup {
   return {
     seed,
@@ -46,16 +80,19 @@ export function imaginedSetup(
     players: [
       {
         team: 0,
-        tier: ANY_TIER,
-        resources: NOTHING,
+        tier: kit.tier,
+        resources: kit.resources,
         layout: [],
         squads: army.filter((stock) => stock.count > 0).map((stock) => ({ ...stock })),
-        paragon: null,
+        paragon: kit.paragon,
+        invocations: kit.invocations
+          .filter((stock) => stock.count > 0)
+          .map((stock) => ({ ...stock })),
       },
       {
         team: 1,
         tier: tierOf(scouted),
-        resources: loot,
+        resources: WATCHFUL,
         layout: scouted.structures.map((structure) => ({
           type: structure.type,
           tile: { tx: structure.x0, ty: structure.y0 },
@@ -63,7 +100,7 @@ export function imaginedSetup(
           level: structure.level,
         })),
         squads: [],
-        paragon: null,
+        paragon: scouted.guard,
       },
     ],
     openingRaids: [{ attacker: 0, defender: 1 }],
@@ -93,18 +130,51 @@ export function imaginedScript(scouted: Scouted, plan: RaidPlan): TimedCommand[]
   });
 }
 
+/** Everything an imagined raid is played from. */
+export interface Imagined {
+  readonly scouted: Scouted;
+  readonly army: readonly SquadStockView[];
+  readonly kit: RaidKit;
+  readonly plan: RaidPlan;
+  /** Null keeps the Paragon at home. */
+  readonly paragon: PlannedParagon | null;
+  /** False imagines a defender who is not watching: no Warden powers, no Paragon powers. */
+  readonly watched: boolean;
+  readonly data: GameData;
+  readonly seed: number;
+}
+
 /** Plays a plan out in the bot's head and reports how it went. */
-export function imagine(
-  scouted: Scouted,
-  army: readonly SquadStockView[],
-  plan: RaidPlan,
-  data: GameData,
-  seed: number,
-): RaidReport {
+export function imagine(imagined: Imagined): RaidReport {
+  const { scouted, army, kit, plan, data, seed } = imagined;
+  const paragon = kit.paragon === null ? null : imagined.paragon;
+  const index = indexGameData(data);
+  const raider = createRaidTactics({ seat: 0, index, skilled: true, rng: seedRng(seed) });
+  const defender = imagined.watched
+    ? createDefenseTactics({ seat: 1, index, skilled: true })
+    : undefined;
+  let opened: number | null = null;
+  // Numbered after the squads' own commands.
+  let seq = plan.length;
   return runRaid({
-    setup: imaginedSetup(scouted, army, seed),
+    setup: imaginedSetup(scouted, army, seed, kit),
     script: imaginedScript(scouted, plan),
     data,
+    drive: (sim) => {
+      const world = sim.world;
+      if (world.raids[0]?.phase !== 'assault') return [];
+      opened ??= world.tick;
+      const commands: PlayerCommand[] = [];
+      for (const command of raider.act(world, 1, world.tick - opened, paragon)) {
+        seq += 1;
+        commands.push({ player: 0, seq, command });
+      }
+      for (const command of defender?.act(world) ?? []) {
+        seq += 1;
+        commands.push({ player: 1, seq, command });
+      }
+      return commands;
+    },
   });
 }
 

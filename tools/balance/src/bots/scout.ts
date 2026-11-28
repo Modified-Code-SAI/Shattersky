@@ -64,6 +64,8 @@ export interface Scouted {
   readonly defenses: readonly SeenStructure[];
   /** The Starheart, while it stands. */
   readonly core: SeenStructure | undefined;
+  /** The Paragon that guards the island, when its Warden's Paragon is at home. */
+  readonly guard: string | null;
 }
 
 export function toTiles(value: Fixed): number {
@@ -119,6 +121,14 @@ export function scout(world: WorldView, islandId: number, index: DataIndex): Sco
     structures,
     defenses: structures.filter((structure) => structure.dps > 0),
     core: structures.find((structure) => structure.def.category === 'core'),
+    guard:
+      world.units.find(
+        (unit) =>
+          unit.kind === 'paragon' &&
+          unit.island === islandId &&
+          unit.owner === island.owner &&
+          unit.hp > 0,
+      )?.type ?? null,
   };
 }
 

@@ -4,7 +4,9 @@
  * It plays the way a player does. It looks at the stronghold it is raiding,
  * decides where each squad lands and what it goes for first, and sends the
  * same `landSquad` commands a player's clicks would. After that the troops
- * fight on their own, as they do for everyone.
+ * fight on their own, as they do for everyone. If its Paragon is at home it
+ * lands that too, steers it and uses its powers, and it casts the
+ * Invocations it carries: see `tactics.ts`.
  *
  * - A **novice** picks a side at random and trickles its squads in one at a
  *   time, in no order, with no targets.
@@ -24,27 +26,33 @@ import {
   indexGameData,
   type DataIndex,
   type GameData,
+  type ParagonDef,
   type UnitDef,
 } from '@shattersky/data';
 import {
   ANGLE_TURN,
   TICK_RATE,
   type Command,
+  type PlayerView,
   type SquadStockView,
   type WorldView,
 } from '@shattersky/protocol';
 import { nextInt, nextU32, seedRng, type RngState } from '@shattersky/sim';
-import { imagine, worthOf } from './imagine.ts';
+import { imagine, worthOf, type RaidKit } from './imagine.ts';
 import {
   approachCost,
   compass,
+  draftParagon,
   draftPlan,
   musterOrder,
   partOf,
+  sackCost,
   type PlanChoices,
+  type PlannedParagon,
   type RaidPlan,
 } from './plan.ts';
 import { distanceTo, landingRadius, onRing, scout, toVec, type Scouted } from './scout.ts';
+import { createRaidTactics, type RaidTactics } from './tactics.ts';
 
 export const DIFFICULTIES = ['novice', 'veteran', 'master'] as const;
 
@@ -83,6 +91,11 @@ export interface RaidBotOptions {
    * best plan so far is used.
    */
   readonly trialsPerAct?: number;
+  /**
+   * False plans for a defender who is not watching: one who uses no Warden
+   * powers and does not steer a Paragon. The default plans for one who does.
+   */
+  readonly expectDefender?: boolean;
 }
 
 /** How many directions a bot considers landing from. */
@@ -128,9 +141,11 @@ function tankLead(
   army: readonly SquadStockView[],
   index: DataIndex,
   angle: number,
+  paragon: ParagonDef | undefined,
 ): number {
   const squads = musterOrder(army, index);
-  const tank = squads.find((unit) => partOf(unit) === 'tank');
+  // A Paragon that leads is waited for as a tank is, when there is no tank.
+  const tank = squads.find((unit) => partOf(unit) === 'tank') ?? paragon;
   const rest = squads.find((unit) => partOf(unit) !== 'tank');
   if (tank === undefined || rest === undefined) return 0;
   const from = onRing(scouted, angle, landingRadius(scouted));
@@ -153,6 +168,8 @@ function noviceChoices(rng: RngState): PlanChoices {
     raiders: 0,
     inOrder: false,
     spacing: 0.4,
+    paragon: 'follow',
+    paragonFocus: 'none',
   };
 }
 
@@ -161,18 +178,43 @@ function veteranChoices(
   scouted: Scouted,
   army: readonly SquadStockView[],
   index: DataIndex,
+  paragon: ParagonDef | undefined,
 ): PlanChoices {
   const unit = mainUnit(army, index);
   const mainAngle = unit === undefined ? 0 : (rankedApproaches(scouted, unit)[0] ?? 0);
   const squads = musterOrder(army, index).length;
   return {
     mainAngle,
-    tankLeadTicks: tankLead(scouted, army, index, mainAngle),
+    tankLeadTicks: tankLead(scouted, army, index, mainAngle, paragon),
     cadenceTicks: 8,
     focus: 'defenses',
     raiders: squads >= 4 ? 1 : 0,
     inOrder: true,
     spacing: 1.5,
+    // The Paragon goes in first and takes the defenses' first shots.
+    paragon: 'lead',
+    paragonFocus: 'defenses',
+  };
+}
+
+/**
+ * What a seat brings to a raid besides its squads. Its Paragon comes only if
+ * it is at home and on its feet as the raid is planned.
+ */
+function kitOf(world: WorldView, player: PlayerView, index: DataIndex): RaidKit {
+  const unit =
+    player.paragon?.unit == null
+      ? undefined
+      : world.units.find((entry) => entry.id === player.paragon?.unit);
+  const paragon = unit?.island === player.id && unit.hp > 0 ? index.paragon(unit.type) : undefined;
+  return {
+    tier: player.tier,
+    paragon: paragon?.id ?? null,
+    invocations: player.invocations.filter(
+      (stock) =>
+        stock.count > 0 && (index.invocation(stock.invocation)?.unlockTier ?? 9) <= player.tier,
+    ),
+    resources: player.resources,
   };
 }
 
@@ -180,7 +222,32 @@ function veteranChoices(
 interface Best {
   choices: PlanChoices;
   plan: RaidPlan;
+  /** The Paragon's landing. Null when no Paragon comes on the raid. */
+  paragon: PlannedParagon | null;
   worth: number;
+}
+
+/** What a bot plans a raid from. */
+interface Brief {
+  readonly scouted: Scouted;
+  readonly army: readonly SquadStockView[];
+  readonly kit: RaidKit;
+  readonly index: DataIndex;
+  /** The Paragon that comes on the raid, if one does. */
+  readonly paragon: ParagonDef | undefined;
+  /** Whether the defender is taken to be watching. */
+  readonly watched: boolean;
+}
+
+/** The squads' landings and the Paragon's, for one set of choices. */
+function draft(brief: Brief, choices: PlanChoices, rng: RngState): Omit<Best, 'worth'> {
+  const { scouted, army, index, paragon } = brief;
+  const leads = paragon !== undefined && choices.paragon === 'lead';
+  return {
+    choices,
+    plan: draftPlan(scouted, army, index, choices, rng, leads),
+    paragon: paragon === undefined ? null : draftParagon(scouted, choices),
+  };
 }
 
 /**
@@ -188,17 +255,17 @@ interface Best {
  * was given and changes one choice after another, keeping each change that
  * goes better. The changes that matter most come first, so a bot that thinks
  * for a short while has still tried the well-known plans: storming the
- * defenses, leaving the troops to pick their own targets, and coming from
- * another side. `best` always holds the best plan found so far.
+ * defenses, taking the outskirts, leaving the troops to pick their own
+ * targets, and coming from another side. `best` always holds the best plan
+ * found so far.
  */
 function* thinkAhead(
-  scouted: Scouted,
-  army: readonly SquadStockView[],
-  index: DataIndex,
+  brief: Brief,
   rng: RngState,
   trials: number,
   best: Best,
 ): Generator<void, void, void> {
+  const { scouted, army, kit, index, paragon } = brief;
   // Every plan is tried against the same dice, so the plans are what differ.
   const seed = nextU32(rng);
   const tried = new Set<string>();
@@ -208,12 +275,24 @@ function* thinkAhead(
     const key = JSON.stringify(choices);
     if (tried.has(key)) return false;
     tried.add(key);
-    const plan = draftPlan(scouted, army, index, choices, rng);
-    const worth = worthOf(imagine(scouted, army, plan, index.data, seed));
+    const drafted = draft(brief, choices, rng);
+    const worth = worthOf(
+      imagine({
+        scouted,
+        army,
+        kit,
+        plan: drafted.plan,
+        paragon: drafted.paragon,
+        watched: brief.watched,
+        data: index.data,
+        seed,
+      }),
+    );
     left -= 1;
     if (worth > best.worth) {
       best.choices = choices;
-      best.plan = plan;
+      best.plan = drafted.plan;
+      best.paragon = drafted.paragon;
       best.worth = worth;
     }
     return true;
@@ -227,30 +306,63 @@ function* thinkAhead(
       const angle = sides[n];
       return angle === undefined
         ? undefined
-        : { ...from, mainAngle: angle, tankLeadTicks: tankLead(scouted, army, index, angle) };
+        : {
+            ...from,
+            mainAngle: angle,
+            tankLeadTicks: tankLead(scouted, army, index, angle, paragon),
+          };
     };
   const change =
     (changes: Partial<PlanChoices>) =>
     (from: PlanChoices): PlanChoices => ({ ...from, ...changes });
+  /**
+   * Taking the outskirts: from the side where half the buildings are cheapest
+   * to reach, with the troops left to pick their own targets. It is the plan
+   * for a stronghold whose Starheart is too well kept to storm.
+   */
+  const sack = (from: PlanChoices): PlanChoices | undefined => {
+    if (unit === undefined) return undefined;
+    const angle = compass(DIRECTIONS)
+      .map((entry) => ({ angle: entry, cost: sackCost(scouted, entry, unit) }))
+      .sort((a, b) => a.cost - b.cost || a.angle - b.angle)[0]!.angle;
+    return {
+      ...from,
+      mainAngle: angle,
+      tankLeadTicks: tankLead(scouted, army, index, angle, paragon),
+      focus: 'none',
+    };
+  };
 
+  // In the order that a count of what helped most often came out in, over a
+  // few hundred raids: the outskirts first, then other sides, then who goes
+  // round the back, then the finer points.
   const changes: ((from: PlanChoices) => PlanChoices | undefined)[] = [
     (from) => from,
-    change({ focus: 'none' }),
+    sack,
     side(1),
-    change({ focus: 'core' }),
-    (from) => ({ ...from, raiders: from.raiders === 0 ? 1 : 0 }),
     side(2),
+    (from) => ({ ...from, raiders: from.raiders === 0 ? 1 : 0 }),
+    change({ focus: 'none' }),
     change({ raiders: 2 }),
     side(3),
-    change({ focus: 'defenses' }),
-    change({ tankLeadTicks: 0 }),
-    change({ cadenceTicks: 2 }),
-    change({ spacing: 3 }),
-    change({ focus: 'none' }),
-    change({ spacing: 0.6 }),
-    change({ cadenceTicks: 20 }),
-    (from) => ({ ...from, tankLeadTicks: from.tankLeadTicks + 2 * TICK_RATE }),
     change({ focus: 'core' }),
+    change({ spacing: 3 }),
+    // With a Paragon: left to itself, or behind the tanks instead of ahead.
+    ...(paragon === undefined
+      ? []
+      : [
+          change({ paragonFocus: 'none' }),
+          (from: PlanChoices): PlanChoices => ({
+            ...from,
+            paragon: from.paragon === 'lead' ? 'follow' : 'lead',
+          }),
+        ]),
+    change({ focus: 'defenses' }),
+    change({ spacing: 0.6 }),
+    change({ cadenceTicks: 2 }),
+    change({ cadenceTicks: 20 }),
+    change({ tankLeadTicks: 0 }),
+    (from) => ({ ...from, tankLeadTicks: from.tankLeadTicks + 2 * TICK_RATE }),
     ...sides.slice(4).map((_, i) => side(4 + i)),
   ];
   for (const next of changes) {
@@ -275,17 +387,33 @@ export function createRaidBot(options: RaidBotOptions): Bot {
   let thinking: Generator<void, void, void> | null = null;
   let openedTick: number | null = null;
   let landed = 0;
+  let tactics: RaidTactics | null = null;
 
-  const startPlanning = (
-    world: WorldView,
-    island: number,
-    army: readonly SquadStockView[],
-  ): void => {
+  const startPlanning = (world: WorldView, island: number, player: PlayerView): void => {
     const scouted = scout(world, island, index);
+    const army = player.squads;
+    const kit = kitOf(world, player, index);
+    const paragon = kit.paragon === null ? undefined : index.paragon(kit.paragon);
+    const brief: Brief = {
+      scouted,
+      army,
+      kit,
+      index,
+      paragon,
+      watched: options.expectDefender ?? true,
+    };
     const choices =
-      options.difficulty === 'novice' ? noviceChoices(rng) : veteranChoices(scouted, army, index);
-    best = { choices, plan: draftPlan(scouted, army, index, choices, rng), worth: -Infinity };
-    thinking = trials > 0 ? thinkAhead(scouted, army, index, rng, trials, best) : null;
+      options.difficulty === 'novice'
+        ? noviceChoices(rng)
+        : veteranChoices(scouted, army, index, paragon);
+    best = { ...draft(brief, choices, rng), worth: -Infinity };
+    thinking = trials > 0 ? thinkAhead(brief, rng, trials, best) : null;
+    tactics = createRaidTactics({
+      seat: options.seat,
+      index,
+      skilled: options.difficulty !== 'novice',
+      rng,
+    });
   };
 
   const think = (steps: number): void => {
@@ -310,7 +438,7 @@ export function createRaidBot(options: RaidBotOptions): Bot {
         raidId = raid.id;
         openedTick = null;
         landed = 0;
-        startPlanning(world, raid.island, player.squads);
+        startPlanning(world, raid.island, player);
       }
       if (raid.phase === 'scout') {
         think(trialsPerAct);
@@ -350,6 +478,9 @@ export function createRaidBot(options: RaidBotOptions): Bot {
           at: toVec(landing.at),
           firstTarget: target === undefined ? null : { kind: 'structure', structure: target.id },
         });
+      }
+      if (tactics !== null) {
+        commands.push(...tactics.act(world, raid.island, world.tick - openedTick, best.paragon));
       }
       return commands;
     },

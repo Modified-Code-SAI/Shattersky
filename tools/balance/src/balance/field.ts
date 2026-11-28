@@ -7,7 +7,7 @@
  * is added to the data.
  */
 import { indexGameData, type DataIndex, type GameData, type UnitDef } from '@shattersky/data';
-import type { SquadStockView } from '@shattersky/protocol';
+import type { InvocationStockView, SquadStockView } from '@shattersky/protocol';
 import type { Difficulty } from '../bots/raid-bot.ts';
 import { PATTERN_IDS, type PatternId } from '../layouts/patterns.ts';
 
@@ -41,6 +41,12 @@ export interface Job {
   /** Picks the variation of the stronghold, the bot's choices and the raid's dice. */
   readonly seed: number;
   readonly difficulty: Difficulty;
+  /**
+   * True plays the whole game: the raider lands a Paragon and carries
+   * Invocations, and the defender has a Paragon at home and uses the Warden
+   * powers. False plays squads against buildings and nothing else.
+   */
+  readonly powers: boolean;
 }
 
 export interface FieldOptions {
@@ -52,6 +58,64 @@ export interface FieldOptions {
   /** The first seed. Change it to play a different set of raids. */
   readonly firstSeed?: number;
   readonly patterns?: readonly PatternId[];
+  /**
+   * False leaves out Paragons, Invocations and Warden powers, to see what the
+   * squads and the buildings do on their own. Defaults to true.
+   */
+  readonly powers?: boolean;
+}
+
+/** What a Warden brings to a raid besides squads, on either side of it. */
+export interface PowerKit {
+  /** The raider's Paragon. */
+  readonly raider: string | null;
+  /** The Paragon that guards the stronghold. */
+  readonly guard: string | null;
+  /** The Invocations the raider carries. */
+  readonly invocations: readonly InvocationStockView[];
+}
+
+/**
+ * How many Invocations a Warden of a tier carries: what its Invocation Forge
+ * holds, with the Forge raised as far as the tier allows. None before the
+ * tier that unlocks a Forge.
+ */
+export function invocationSlots(data: GameData, tier: number): number {
+  let most = 0;
+  for (const def of data.structures) {
+    if (def.unlockTier > tier || (def.maxCount[tier - 1] ?? 0) < 1) continue;
+    // A structure's level goes no higher than its Warden's tier.
+    const level = def.levels[Math.min(tier, def.levels.length) - 1];
+    most = Math.max(most, level?.invocationSlots ?? 0);
+  }
+  return most;
+}
+
+/**
+ * The powers in play in one raid of the field. Each side has a Paragon, and
+ * the seed picks which, so every Paragon in the data meets every other. The
+ * raider's Invocation slots are shared out evenly among the Invocations its
+ * tier has unlocked.
+ */
+export function powerKitFor(data: GameData, tier: number, seed: number): PowerKit {
+  const paragons = data.paragons;
+  const pick = (n: number): string | null =>
+    paragons.length === 0 ? null : paragons[n % paragons.length]!.id;
+  const unlocked = data.invocations.filter((def) => def.unlockTier <= tier);
+  const invocations: InvocationStockView[] = [];
+  if (unlocked.length > 0) {
+    const slots = invocationSlots(data, tier);
+    unlocked.forEach((def, i) => {
+      // The first ones in the list take what is left over.
+      const count = Math.floor(slots / unlocked.length) + (i < slots % unlocked.length ? 1 : 0);
+      if (count > 0) invocations.push({ invocation: def.id, count });
+    });
+  }
+  return {
+    raider: pick(seed),
+    guard: pick(Math.trunc(seed / Math.max(1, paragons.length))),
+    invocations,
+  };
 }
 
 function unitsAt(data: GameData, tier: number): UnitDef[] {
@@ -221,6 +285,8 @@ export function buildField(data: GameData, options: FieldOptions): Job[] {
   const jobs: Job[] = [];
   const patterns = options.patterns ?? PATTERN_IDS;
   const firstSeed = options.firstSeed ?? 1;
+  const powers = options.powers ?? true;
+  const { difficulty } = options;
   for (const tier of options.tiers) {
     const full = fullMix(data, tier);
     const armies = armiesFor(data, tier);
@@ -235,11 +301,11 @@ export function buildField(data: GameData, options: FieldOptions): Job[] {
       for (let s = 0; s < options.seeds; s++) {
         const seed = firstSeed + s;
         for (const army of armies) {
-          jobs.push({ tier, pattern, mix: full, army, seed, difficulty: options.difficulty });
+          jobs.push({ tier, pattern, mix: full, army, seed, difficulty, powers });
         }
         for (const mix of duelMixes) {
           for (const army of duelArmies) {
-            jobs.push({ tier, pattern, mix, army, seed, difficulty: options.difficulty });
+            jobs.push({ tier, pattern, mix, army, seed, difficulty, powers });
           }
         }
       }

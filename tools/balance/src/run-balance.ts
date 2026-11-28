@@ -4,7 +4,10 @@
  *   pnpm balance                    tiers I and II, 4 variations of each stronghold
  *   pnpm balance --seeds 12         more variations, for a steadier answer
  *   pnpm balance --tiers 2          one tier only
+ *   pnpm balance --patterns keep,corner
+ *                                   only some of the stronghold patterns
  *   pnpm balance --bot master       a stronger raider (much slower)
+ *   pnpm balance --troops-only      no Paragons, Invocations or Warden powers
  *   pnpm balance --set units.glintshot.levels.0.hp=40
  *                                   try a number without editing the data
  *   pnpm balance --json             the whole report as JSON and nothing else
@@ -22,6 +25,7 @@ import { writeReport } from './balance/report.ts';
 import { playJob, type RaidRecord } from './balance/run.ts';
 import { withChanges } from './balance/what-if.ts';
 import { DIFFICULTIES, type Difficulty } from './bots/raid-bot.ts';
+import { PATTERN_IDS, type PatternId } from './layouts/patterns.ts';
 
 const args = process.argv.slice(2);
 
@@ -53,6 +57,10 @@ const tiers = (valuesOf('--tiers').at(-1) ?? '1,2').split(',').map(Number);
 if (tiers.some((tier) => !Number.isSafeInteger(tier) || tier < 1 || tier > 5)) {
   fail('--tiers takes Ascension tiers from 1 to 5, for example --tiers 1,2.');
 }
+const patterns = (valuesOf('--patterns').at(-1)?.split(',') ?? [...PATTERN_IDS]) as PatternId[];
+if (patterns.some((pattern) => !PATTERN_IDS.includes(pattern))) {
+  fail(`--patterns takes any of: ${PATTERN_IDS.join(', ')}.`);
+}
 const seeds = wholeNumber('--seeds', 4, 1);
 const firstSeed = wholeNumber('--first-seed', 1, 0);
 const threads = wholeNumber('--threads', Math.max(1, availableParallelism() - 1), 1);
@@ -60,6 +68,7 @@ const difficulty = (valuesOf('--bot').at(-1) ?? 'veteran') as Difficulty;
 if (!DIFFICULTIES.includes(difficulty)) fail(`--bot takes one of: ${DIFFICULTIES.join(', ')}.`);
 const asJson = args.includes('--json');
 const gate = args.includes('--gate');
+const powers = !args.includes('--troops-only');
 
 let data: GameData;
 try {
@@ -111,7 +120,7 @@ async function play(jobs: readonly Job[]): Promise<RaidRecord[]> {
   return records;
 }
 
-const jobs = buildField(data, { tiers, seeds, firstSeed, difficulty });
+const jobs = buildField(data, { tiers, seeds, firstSeed, difficulty, powers, patterns });
 const records = await play(jobs);
 const costs: Record<string, number> = {};
 for (const def of data.structures) costs[def.id] = def.levels[0]?.cost.skystone ?? 0;
@@ -124,6 +133,10 @@ if (asJson) {
   const title =
     `Balance run: ${records.length} raids, ${difficulty} bot, tiers ${tiers.join(' and ')}, ` +
     `${seeds} variations of each stronghold, content version ${data.contentVersion}` +
+    (patterns.length === PATTERN_IDS.length
+      ? ''
+      : `\nOnly these patterns: ${patterns.join(', ')}`) +
+    (powers ? '' : '\nTroops only: no Paragons, no Invocations and no Warden powers') +
     (changed.length === 0 ? '' : `\nWith these numbers changed: ${changed.join(', ')}`);
   console.log(writeReport(report, title));
 }

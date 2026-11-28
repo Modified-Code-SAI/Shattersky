@@ -38,6 +38,15 @@ export interface PlannedLanding {
 /** A whole raid, squad by squad, in the order they land. */
 export type RaidPlan = readonly PlannedLanding[];
 
+/** The Paragon's part in a plan. What it does once it is down is a matter of tactics. */
+export interface PlannedParagon {
+  /** Ticks after the assault opens. */
+  readonly afterTicks: number;
+  readonly at: Point;
+  /** `defenses` keeps it pointed at the nearest defense. `none` leaves it to itself. */
+  readonly focus: 'defenses' | 'none';
+}
+
 /** What the main force is pointed at as it lands. */
 export type Focus = 'none' | 'defenses' | 'core';
 
@@ -56,6 +65,13 @@ export interface PlanChoices {
   readonly inOrder: boolean;
   /** How far apart along the ring the squads of the main force land, in tiles. */
   readonly spacing: number;
+  /**
+   * When the Paragon comes down: `lead` ahead of everyone, to take the first
+   * fire, or `follow` with the troops that come in behind the tanks.
+   */
+  readonly paragon: 'lead' | 'follow';
+  /** What the Paragon is pointed at. */
+  readonly paragonFocus: 'defenses' | 'none';
 }
 
 /** The part a unit type plays in a landing, read from its data. */
@@ -106,6 +122,38 @@ export function approachCost(scouted: Scouted, angle: Angle, unit: UnitDef): num
   const squadHp = (unit.levels[0]?.hp ?? 1) * unit.squadSize;
   const hurt = (dangerAlong(scouted, from, to, unit) / squadHp) * 10;
   return walk + breaking + hurt;
+}
+
+/**
+ * How costly it looks to take half the stronghold from one side: for the
+ * nearer half of the buildings that count, the walk to each, the walls in the
+ * way and the fire taken while knocking it down, as rough seconds. A side
+ * that is cheap by this measure is one to win a Breach from, whether or not
+ * the Starheart can be reached from it.
+ */
+export function sackCost(scouted: Scouted, angle: Angle, unit: UnitDef): number {
+  const from = onRing(scouted, angle, landingRadius(scouted));
+  const speed = unit.speedMilliPerSec / 1000;
+  const squadDps =
+    ((unit.levels[0]?.damage ?? 0) * unit.squadSize * 1000) / (unit.attack?.cooldownMs ?? 1000);
+  const squadHp = (unit.levels[0]?.hp ?? 1) * unit.squadSize;
+  const costs: number[] = [];
+  for (const structure of scouted.structures) {
+    if (!structure.def.countsForDestruction) continue;
+    const to = { x: structure.cx, y: structure.cy };
+    const walk = distanceTo(structure, from) / speed;
+    const breaking = wallsAlong(scouted, from, to) / Math.max(1, squadDps);
+    // The fire taken for as long as it takes one squad to bring it down.
+    const knock = structure.hp / Math.max(1, squadDps);
+    const hurt = ((dangerAt(scouted, to, unit) * knock) / squadHp) * 10;
+    costs.push(walk + breaking + hurt);
+  }
+  if (costs.length === 0) return 0;
+  costs.sort((a, b) => a - b);
+  const half = Math.ceil(costs.length / 2);
+  let total = 0;
+  for (let i = 0; i < half; i++) total += costs[i]!;
+  return total / half;
 }
 
 /** The side that looks cheapest to attack from, out of `count` directions. */
@@ -160,13 +208,18 @@ function looseBuildings(
     );
 }
 
-/** Drafts a plan from a set of choices. `rng` is only used when `inOrder` is false. */
+/**
+ * Drafts a plan from a set of choices. `rng` is only used when `inOrder` is
+ * false. `paragonLeads` says that a Paragon lands ahead of the army, so the
+ * troops hold back for it as they would for a tank.
+ */
 export function draftPlan(
   scouted: Scouted,
   army: readonly SquadStockView[],
   index: DataIndex,
   choices: PlanChoices,
   rng: RngState,
+  paragonLeads = false,
 ): RaidPlan {
   const squads = musterOrder(army, index);
   if (!choices.inOrder) {
@@ -244,7 +297,7 @@ export function draftPlan(
       afterTicks = tanks * choices.cadenceTicks;
       tanks += 1;
     } else {
-      const lead = tanks > 0 ? choices.tankLeadTicks : 0;
+      const lead = tanks > 0 || paragonLeads ? choices.tankLeadTicks : 0;
       afterTicks = lead + followers * choices.cadenceTicks;
       followers += 1;
     }
@@ -252,4 +305,19 @@ export function draftPlan(
   });
 
   return plan.sort((a, b) => a.afterTicks - b.afterTicks);
+}
+
+/**
+ * The Paragon's landing for a set of choices. It comes down on the main
+ * side, one step along the ring from the first squad, so that the two do not
+ * land on top of each other.
+ */
+export function draftParagon(scouted: Scouted, choices: PlanChoices): PlannedParagon {
+  const radius = landingRadius(scouted);
+  const step = Math.trunc((1.5 / radius) * (ANGLE_TURN / 6.283185307179586));
+  return {
+    afterTicks: choices.paragon === 'follow' ? choices.tankLeadTicks : 0,
+    at: onRing(scouted, choices.mainAngle - step, radius),
+    focus: choices.paragonFocus,
+  };
 }
