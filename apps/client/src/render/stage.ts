@@ -50,8 +50,15 @@ import { CloudSea } from './sky/cloud-sea.ts';
 import { Sky } from './sky/sky.ts';
 import { NoiseField } from './terrain/cover.ts';
 import { Grass } from './terrain/grass.ts';
-import { ISLAND_DEPTH, ISLAND_DETAIL, type IslandShape } from './terrain/island-shape.ts';
+import {
+  ISLAND_DEPTH,
+  ISLAND_DETAIL,
+  SHOULDER_REACH,
+  type IslandShape,
+} from './terrain/island-shape.ts';
 import { Island, type IslandTextures } from './terrain/island.ts';
+import { scatterShoulders } from './terrain/woods-shape.ts';
+import { Woods } from './terrain/woods.ts';
 
 export interface StageOptions {
   readonly canvas: HTMLCanvasElement;
@@ -128,6 +135,7 @@ export class Stage {
   #quality: QualitySettings;
   #island: Island | null = null;
   #grass: Grass | null = null;
+  #woods: Woods | null = null;
   #structures: StructureLayer | null = null;
   #crowd: Crowd | null = null;
   #flight: Flight | null = null;
@@ -230,8 +238,13 @@ export class Stage {
       this.#island?.dispose();
       this.#grass?.group.removeFromParent();
       this.#grass?.dispose();
+      this.#woods?.dispose();
+      const scatter = scatterShoulders(shape);
+      this.#woods = new Woods(shape, scatter, this.#textures.noise, this.#atmosphere);
+      this.scene.add(this.#woods.group);
       this.#island = new Island(
         shape,
+        scatter,
         this.#textures,
         this.#quality.name === 'low' ? ISLAND_DETAIL.reduced : ISLAND_DETAIL.full,
       );
@@ -267,7 +280,7 @@ export class Stage {
     );
 
     // The shadow must hold the whole island and its tallest building.
-    const reach = Math.hypot(rimRadius + 2, ISLAND_DEPTH * 0.5 + 6);
+    const reach = Math.hypot(rimRadius + SHOULDER_REACH + 1, ISLAND_DEPTH * 0.5 + 6);
     this.#sun.cover(new Vector3(centreX, -ISLAND_DEPTH * 0.5 + 6, centreZ), reach);
     this.#cloudSea.setShadow(new Vector3(centreX, -6, centreZ), rimRadius);
   }
@@ -402,6 +415,7 @@ export class Stage {
     this.#observer.disconnect();
     this.#island?.dispose();
     this.#grass?.dispose();
+    this.#woods?.dispose();
     this.#structures?.dispose();
     this.#crowd?.dispose();
     this.#flight?.dispose();
