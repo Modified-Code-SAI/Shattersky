@@ -43,7 +43,7 @@ import {
   vec3,
 } from 'three/tsl';
 import {
-  Color,
+  type Color,
   DoubleSide,
   DynamicDrawUsage,
   Group,
@@ -60,7 +60,7 @@ import {
 import type { ModelLibrary } from '../assets/models.ts';
 import { toFloat } from '../coords.ts';
 import { LAYER_FINE, LAYER_SHADOW, LAYER_SOLID } from '../layers.ts';
-import { TEAM_COLOURS } from '../materials/surface.ts';
+import { clothColour, TEAM_COLOURS } from '../materials/surface.ts';
 import type { Atmosphere } from '../sky/atmosphere.ts';
 import {
   groundOf,
@@ -115,7 +115,7 @@ const HOME_SLOWEST = 1.1;
 const HOME_FASTEST = 3.5;
 const HOME_GIVE_UP = 6;
 
-const TEAM_RGB = TEAM_COLOURS.map((hex) => new Color(hex));
+const TEAM_RGB = TEAM_COLOURS.map((hex) => clothColour(hex));
 
 /** Turns a soldier part of the way toward a heading. `share` of 1 or more turns it all the way. */
 function turnToward(actor: Actor, wanted: number, share: number): void {

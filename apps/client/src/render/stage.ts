@@ -36,7 +36,7 @@ import { Debris } from './fx/debris.ts';
 import { Particles } from './fx/particles.ts';
 import { createGpu, type BackendName } from './gpu.ts';
 import { LAYER_FINE } from './layers.ts';
-import { SurfaceLibrary, TEAM_COLOURS } from './materials/surface.ts';
+import { clothColour, SurfaceLibrary, TEAM_COLOURS } from './materials/surface.ts';
 import { SunRig } from './light/sun.ts';
 import { HIGHMEADOW, LightState, sampleLight, type Look } from './look.ts';
 import { PostPipeline } from './post/pipeline.ts';
@@ -301,8 +301,9 @@ export class Stage {
       );
       this.scene.add(this.#grass.group);
     }
-    this.#library.teamColour.value.setHex(
+    clothColour(
       TEAM_COLOURS[island.owner % TEAM_COLOURS.length] ?? 0xffffff,
+      this.#library.teamColour.value,
     );
     this.#structures = new StructureLayer(
       this.#data,
