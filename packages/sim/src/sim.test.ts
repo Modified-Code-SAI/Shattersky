@@ -355,8 +355,55 @@ describe('building', () => {
     expect(heart).toMatchObject({ tile: { tx: 15, ty: 15 }, facing: 2 });
   });
 
+  it('removes a structure, which frees its ground and takes its storage with it', () => {
+    const sim = createSim({
+      ...raidSetup([at('starheart', 20, 20), at('stoneVault', 26, 20), at('wall', 30, 20)]),
+      openingRaids: [],
+    });
+    const vault = sim.world.structures[1]!;
+    const defender = sim.world.players[1]!;
+    expect(defender.storage.skystone).toBe(2000);
+    const place = from(1, {
+      type: 'placeStructure',
+      structureType: 'boltTurret',
+      tile: { tx: 26, ty: 20 },
+      facing: 0,
+    });
+    expect(sim.check(place)).toBe('tileOccupied');
+    const events = sim.step([from(1, { type: 'removeStructure', structure: vault.id })]);
+    expect(ofType(events, 'commandRejected')).toHaveLength(0);
+    expect(ofType(events, 'structureRemoved')).toEqual([
+      {
+        tick: 1,
+        type: 'structureRemoved',
+        structure: vault.id,
+        structureType: 'stoneVault',
+        owner: 1,
+        island: 1,
+        tile: { tx: 26, ty: 20 },
+      },
+    ]);
+    expect(sim.world.structures.map((structure) => structure.type)).toEqual(['starheart', 'wall']);
+    expect(defender.storage.skystone).toBe(500);
+    expect(sim.check(place)).toBeNull();
+  });
+
+  it('refuses to remove the Starheart, a rival structure, or one that is not there', () => {
+    const sim = peace();
+    const heart = sim.world.structures[0]!;
+    const remove = (structure: number): Command => ({ type: 'removeStructure', structure });
+    expect(sim.check(from(1, remove(heart.id)))).toBe('locked');
+    expect(sim.check(from(0, remove(heart.id)))).toBe('notYours');
+    expect(sim.check(from(1, remove(999)))).toBe('unknownTarget');
+    expect(sim.check(from(1, remove(1.5)))).toBe('malformed');
+    expect(sim.check(from(1, { type: 'removeStructure' } as unknown as Command))).toBe('malformed');
+    // A refused command changes nothing.
+    sim.step([from(1, remove(heart.id))]);
+    expect(sim.world.structures).toHaveLength(1);
+  });
+
   it('locks the layout while the stronghold is raided', () => {
-    const sim = createSim(raidSetup([at('starheart', 20, 20)]));
+    const sim = createSim(raidSetup([at('starheart', 20, 20), at('wall', 10, 20)]));
     const place: Command = {
       type: 'placeStructure',
       structureType: 'wall',
@@ -365,6 +412,8 @@ describe('building', () => {
     };
     expect(sim.check(from(1, place))).toBe('underRaid');
     expect(sim.check(from(0, place))).toBeNull();
+    const wall = sim.world.structures[1]!;
+    expect(sim.check(from(1, { type: 'removeStructure', structure: wall.id }))).toBe('underRaid');
   });
 });
 

@@ -43,6 +43,15 @@ export interface MoveStructureCommand {
   readonly facing: Facing;
 }
 
+/**
+ * Take one of your structures off your island for good. The Starheart cannot
+ * be removed.
+ */
+export interface RemoveStructureCommand {
+  readonly type: 'removeStructure';
+  readonly structure: EntityId;
+}
+
 /** Raise a structure one level. On the Starheart this is Ascension. */
 export interface UpgradeStructureCommand {
   readonly type: 'upgradeStructure';
@@ -123,13 +132,17 @@ export interface LandSquadCommand {
   readonly firstTarget: SquadTarget | null;
 }
 
-/** Land your Paragon in the landing ring of the island you are raiding. */
+/**
+ * Land your Paragon in the landing ring of the island you are raiding. It
+ * leaves your own stronghold at once and comes down as a comet, like a squad.
+ * When the raid ends it is home again.
+ */
 export interface LandParagonCommand {
   readonly type: 'landParagon';
   readonly at: Vec2;
 }
 
-/** Cast one prepared Invocation on the island you are raiding. */
+/** Cast one prepared Invocation anywhere on the island you are raiding. */
 export interface CastInvocationCommand {
   readonly type: 'castInvocation';
   readonly invocation: InvocationTypeId;
@@ -138,7 +151,12 @@ export interface CastInvocationCommand {
   readonly direction: Angle | null;
 }
 
-/** An order for your Paragon: walk somewhere, or attack something. */
+/**
+ * An order for your Paragon: walk somewhere, or attack something. The target
+ * of an attack is an enemy unit, or on a raid one of the structures there.
+ * With no order a Paragon fights on its own: at home it goes for raiders that
+ * come near, and on a raid for the nearest structure.
+ */
 export type ParagonOrder =
   | { readonly kind: 'move'; readonly to: Vec2 }
   | { readonly kind: 'attack'; readonly target: EntityId };
@@ -154,7 +172,10 @@ export interface UseParagonPowerCommand {
   readonly type: 'useParagonPower';
   /** 0 is the first power, 1 the second, 2 the ultimate. */
   readonly slot: 0 | 1 | 2;
-  /** The spot aimed at. Null for powers that need no aim. */
+  /**
+   * The spot aimed at. Null for powers that need no aim. A spot beyond the
+   * power's range is brought back to the edge of it.
+   */
   readonly at: Vec2 | null;
   /** The thing aimed at. Null for powers that need no target. */
   readonly target: EntityId | null;
@@ -189,6 +210,7 @@ export interface UseWardenPowerCommand {
 export type Command =
   | PlaceStructureCommand
   | MoveStructureCommand
+  | RemoveStructureCommand
   | UpgradeStructureCommand
   | SetStructureModeCommand
   | RearmTrapsCommand
@@ -212,6 +234,7 @@ export type CommandType = Command['type'];
 export const COMMAND_TYPES = [
   'placeStructure',
   'moveStructure',
+  'removeStructure',
   'upgradeStructure',
   'setStructureMode',
   'rearmTraps',
@@ -271,10 +294,16 @@ export type RejectReason =
   | 'outsideBuildArea'
   | 'tileOccupied'
   | 'noSquadReady'
+  /** You have none of that Invocation prepared. */
+  | 'noInvocationReady'
   | 'notEnoughResources'
+  /**
+   * It cannot be done just now: a power or the skyship is recharging, or your
+   * Paragon has fallen, is in the air, is stunned or is busy with another power.
+   */
   | 'onCooldown'
   | 'limitReached'
-  /** Your Ascension tier does not unlock it yet. */
+  /** Your Ascension tier does not unlock it yet, or it is the Starheart, which stays. */
   | 'locked';
 
 /** Every reason, in a fixed order. */
@@ -296,6 +325,7 @@ export const REJECT_REASONS = [
   'outsideBuildArea',
   'tileOccupied',
   'noSquadReady',
+  'noInvocationReady',
   'notEnoughResources',
   'onCooldown',
   'limitReached',

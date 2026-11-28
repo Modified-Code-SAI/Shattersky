@@ -412,7 +412,14 @@ export interface MatchRules {
     /** Time a squad takes to fall as a comet. */
     readonly cometFallMs: number;
     readonly skyshipRechargeMs: number;
+    /** Time survivors take to heal at home. A Paragon at home heals at the same rate. */
     readonly survivorHealMs: number;
+    /**
+     * How near an enemy unit has to be for a Paragon or a defending squad to
+     * go for it of its own accord, and how far a raider follows one that
+     * attacked it before it goes back to what it was doing.
+     */
+    readonly engageMilli: number;
   };
   readonly sigils: {
     /** Share of structures destroyed that earns the Breach Sigil. */

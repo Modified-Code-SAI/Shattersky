@@ -93,6 +93,8 @@ export interface Mover {
   readonly reach: Fixed;
   /** Half the room it needs to walk past a structure: its radius, or `MAX_BODY` if that is less. */
   readonly width: Fixed;
+  /** True when walls fall as it walks into them, so that a wall costs it no time. */
+  readonly crushesWalls: boolean;
 }
 
 /** Where a route leads: within reach of a structure, or to a spot. */
@@ -243,6 +245,7 @@ function entryMs(grid: NavGrid, mover: Mover, tile: number): number {
   // The island's own side does not break its own walls.
   if (mover.side === 'defender' || mover.attack === undefined || mover.damage <= 0) return -1;
   const category = STRUCTURE_CATEGORIES[grid.category[tile]!];
+  if (mover.crushesWalls && category === 'wall') return 1;
   const bonus = mover.attack.bonusAgainst?.find((entry) => entry.category === category);
   const perBlow = mover.damage * mover.squadSize * (bonus?.permille ?? 1000);
   if (perBlow <= 0) return -1;

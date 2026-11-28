@@ -11,9 +11,11 @@ import {
 import {
   fixedFromMilli,
   type Command,
+  type InvocationStockView,
   type LandSquadCommand,
   type MatchSetup,
   type PlayerCommand,
+  type PlayerSetup,
   type ResourcesView,
   type SimEvent,
   type SimEventOf,
@@ -21,8 +23,11 @@ import {
   type Simulation,
   type SquadStockView,
   type StructureSetup,
+  type UnitView,
+  type Vec2,
 } from '@shattersky/protocol';
-import type { Ctx } from './context.ts';
+import { newUnit } from './bodies.ts';
+import { newCache, type Ctx } from './context.ts';
 import { createState } from './create.ts';
 import type { SimState, SimUnit } from './state.ts';
 
@@ -70,6 +75,53 @@ export function raidSetup(
     ],
     openingRaids: [{ attacker: 0, defender: 1 }],
   };
+}
+
+/** What a test may say about one seat of a `duel`. Everything left out is empty. */
+export interface SeatOptions {
+  readonly tier?: number;
+  readonly resources?: ResourcesView;
+  readonly layout?: readonly StructureSetup[];
+  readonly squads?: readonly SquadStockView[];
+  readonly paragon?: string | null;
+  readonly invocations?: readonly InvocationStockView[];
+}
+
+function seat(team: number, options: SeatOptions): PlayerSetup {
+  return {
+    team,
+    tier: options.tier ?? 1,
+    resources: options.resources ?? NOTHING,
+    layout: options.layout ?? [],
+    squads: options.squads ?? [],
+    paragon: options.paragon ?? null,
+    invocations: options.invocations ?? [],
+  };
+}
+
+/**
+ * Seat 0 raids seat 1 from the first tick, with whatever each seat is given.
+ * Seat 1's structures get the ids 1, 2, 3 and so on, since seat 0 has none
+ * unless it is given a layout of its own.
+ */
+export function duel(raider: SeatOptions, defender: SeatOptions): MatchSetup {
+  return {
+    seed: 1,
+    mode: 'provingGround',
+    length: 'standard',
+    players: [seat(0, raider), seat(1, defender)],
+    openingRaids: [{ attacker: 0, defender: 1 }],
+  };
+}
+
+/** A point, given in thousandths of a tile. */
+export function spot(x: number, y: number): Vec2 {
+  return { x: fixedFromMilli(x), y: fixedFromMilli(y) };
+}
+
+/** A seat's Paragon, while it stands on an island. */
+export function paragonOf(sim: Simulation, owner: number): UnitView | undefined {
+  return sim.world.units.find((unit) => unit.kind === 'paragon' && unit.owner === owner);
 }
 
 let seq = 0;
@@ -148,7 +200,7 @@ export function ctxFor(setup: MatchSetup, data: GameData = GAME_DATA): Ctx {
     state: createState(setup, index),
     index,
     events: [],
-    cache: { grids: [], movers: new Map(), keepRoutes: true },
+    cache: newCache(),
     unitsOn: [],
     unitsLeft: false,
   };
@@ -156,35 +208,27 @@ export function ctxFor(setup: MatchSetup, data: GameData = GAME_DATA): Ctx {
 
 /** A raider of seat 0 standing on seat 1's island, for a test that needs one in the state. */
 export function raiderAt(ctx: Ctx, type: string, x: number, y: number): SimUnit {
-  const hp = ctx.index.unit(type)?.levels[0]?.hp ?? 1;
-  const unit: SimUnit = {
-    id: ctx.state.nextEntityId,
+  const unit = newUnit(ctx.state, {
     kind: 'raider',
     type,
     level: 1,
     owner: 0,
     island: 1,
     squad: 0,
-    pos: { x: fixedFromMilli(x), y: fixedFromMilli(y) },
-    height: fixedFromMilli(0),
+    x: fixedFromMilli(x),
+    y: fixedFromMilli(y),
     facing: 0,
-    hp,
-    maxHp: hp,
-    state: 'idle',
-    target: null,
-    order: null,
-    goal: null,
-    attackReadyTick: 0,
-    strikeTick: null,
-    strikeTarget: null,
-    vel: { x: fixedFromMilli(0), y: fixedFromMilli(0) },
-    climb: fixedFromMilli(0),
-    stunnedUntilTick: 0,
-    goneTick: null,
-  };
-  ctx.state.nextEntityId += 1;
+    hp: ctx.index.unit(type)?.levels[0]?.hp ?? 1,
+  });
+  unit.attackReadyTick = 0;
   ctx.state.units.push(unit);
   return unit;
+}
+
+/** The same, put straight into a running simulation. */
+export function raiderIn(sim: Simulation, type: string, x: number, y: number): SimUnit {
+  const state = stateOf(sim);
+  return raiderAt({ state, index: indexGameData(GAME_DATA) } as Ctx, type, x, y);
 }
 
 /** Sorts the units by island, as the simulation does at the start of each tick's fighting. */

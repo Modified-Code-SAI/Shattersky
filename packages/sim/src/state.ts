@@ -41,7 +41,6 @@ export type Mutable<T> = T extends number | string | boolean | null
 
 export type SimMatch = Mutable<MatchView>;
 export type SimPlayer = Mutable<PlayerView>;
-export type SimZone = Mutable<ZoneView>;
 export type SimResources = Mutable<ResourcesView>;
 
 export interface SimIsland extends Mutable<IslandView> {
@@ -59,16 +58,40 @@ export interface SimStructure extends Mutable<StructureView> {
   attackReadyTick: number;
   /** The tick on which the attack it has started lets fly. Null between attacks. */
   strikeTick: number | null;
+  /** Nothing harms it before this tick: a Ward is on it. Zero when there is none. */
+  wardedUntilTick: number;
+}
+
+/**
+ * What a unit has been told to do first. A squad gets its order as it lands.
+ * A Paragon gets one whenever its Warden gives one, and only a Paragon can be
+ * told to attack a unit.
+ */
+export type SimOrder = Mutable<SquadTarget> | { kind: 'unit'; unit: EntityId };
+
+/** A Paragon's power that has been started and has yet to take effect. */
+export interface SimCast {
+  /** Which of its three powers: 0, 1 or 2. */
+  slot: number;
+  /** Where it is aimed. Null for a power with no aim. */
+  at: { x: Fixed; y: Fixed } | null;
+  /** The tick on which it takes effect. */
+  tick: number;
 }
 
 export interface SimUnit extends Mutable<UnitView> {
-  /** The player's order from landing: a structure to hit first or a spot to reach. */
-  order: Mutable<SquadTarget> | null;
+  /** The player's order: a structure or a unit to attack first, or a spot to reach. */
+  order: SimOrder | null;
   /**
    * The structure it has set out to destroy. `target` is what it is dealing
    * with right now, which may be a wall that stands in the way.
    */
   goal: EntityId | null;
+  /**
+   * The enemy unit it is fighting: one that attacked it, or for a unit that
+   * guards the island, a raider that came near. Null when there is none.
+   */
+  foe: EntityId | null;
   /** The first tick on which it may start its next attack. */
   attackReadyTick: number;
   /** The tick on which the attack it has started lands. Null between attacks. */
@@ -83,10 +106,26 @@ export interface SimUnit extends Mutable<UnitView> {
   stunnedUntilTick: number;
   /** The tick on which a unit that went over the rim is gone. Null otherwise. */
   goneTick: number | null;
+  /** The power a Paragon is in the middle of using. Null otherwise. */
+  cast: SimCast | null;
 }
 
 export interface SimLanding extends Mutable<LandingView> {
   firstTarget: Mutable<SquadTarget> | null;
+  /**
+   * The Paragon inside the comet, kept whole so that it lands as the same unit
+   * that left home. Null for a squad.
+   */
+  passenger: SimUnit | null;
+}
+
+export interface SimZone extends Mutable<ZoneView> {
+  /** The rule that runs the zone, from the ability's `behaviour` in the game data. */
+  behaviour: string;
+  /** The structure it works on, for a Mend or a Ward. Null for a zone on the ground. */
+  structure: EntityId | null;
+  /** Its strength: hit points healed each second, or hit points repaired in all. */
+  amount: number;
 }
 
 /** A damage multiplier against one structure category, copied from the attack that fired. */

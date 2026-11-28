@@ -7,9 +7,13 @@
  */
 import {
   fixedFromMilli,
+  type Command,
   type MatchSetup,
+  type ParagonOrder,
   type PlayerCommand,
+  type PlayerSetup,
   type StructureSetup,
+  type Vec2,
 } from '@shattersky/protocol';
 import { createSim } from './sim.ts';
 
@@ -33,35 +37,62 @@ const DEFENDER_LAYOUT: readonly StructureSetup[] = [
   at('wall', 22, 28),
 ];
 
+/** The raider: seven squads on the skyship, and a Starheart at home. */
+const RAIDER: PlayerSetup = {
+  team: 0,
+  tier: 2,
+  resources: { skystone: 0, aether: 0, starshards: 0 },
+  layout: [at('starheart', 20, 20)],
+  squads: [
+    { unitType: 'kindling', count: 3 },
+    { unitType: 'glintshot', count: 2 },
+    { unitType: 'cragback', count: 2 },
+  ],
+  paragon: null,
+};
+
+const DEFENDER: PlayerSetup = {
+  team: 1,
+  tier: 1,
+  resources: { skystone: 400, aether: 300, starshards: 10 },
+  layout: DEFENDER_LAYOUT,
+  squads: [],
+  paragon: null,
+};
+
 /** The Proving ground match. The same seed always gives the same raid. */
 export function createDemoSetup(seed: number): MatchSetup {
   return {
     seed,
     mode: 'provingGround',
     length: 'standard',
+    players: [RAIDER, DEFENDER],
+    openingRaids: [{ attacker: 0, defender: 1 }],
+  };
+}
+
+/**
+ * The showcase match: the Proving ground with everything it leaves out. Each
+ * side brings Orrin Vale. The raider has two Invocations ready and the
+ * Starshards for Titanform, and the defender has the Aether for all three
+ * Warden powers.
+ */
+export function createShowcaseSetup(seed: number): MatchSetup {
+  return {
+    ...createDemoSetup(seed),
     players: [
       {
-        team: 0,
-        tier: 2,
-        resources: { skystone: 0, aether: 0, starshards: 0 },
-        layout: [at('starheart', 20, 20)],
-        squads: [
-          { unitType: 'kindling', count: 3 },
-          { unitType: 'glintshot', count: 2 },
-          { unitType: 'cragback', count: 2 },
+        ...RAIDER,
+        tier: 3,
+        resources: { skystone: 0, aether: 0, starshards: 10 },
+        paragon: 'orrinVale',
+        invocations: [
+          { invocation: 'starstrike', count: 1 },
+          { invocation: 'mendingLight', count: 1 },
         ],
-        paragon: null,
       },
-      {
-        team: 1,
-        tier: 1,
-        resources: { skystone: 400, aether: 300, starshards: 10 },
-        layout: DEFENDER_LAYOUT,
-        squads: [],
-        paragon: null,
-      },
+      { ...DEFENDER, tier: 2, paragon: 'orrinVale' },
     ],
-    openingRaids: [{ attacker: 0, defender: 1 }],
   };
 }
 
@@ -101,6 +132,77 @@ export function createDemoScript(): readonly TimedCommand[] {
   }));
 }
 
+/** A point, given in thousandths of a tile. */
+function spot(x: number, y: number): Vec2 {
+  return { x: fixedFromMilli(x), y: fixedFromMilli(y) };
+}
+
+/**
+ * The ids the showcase script aims at. Seat 0's Starheart is 1, the
+ * defender's structures follow in the order of its layout, and then come the
+ * two Paragons.
+ */
+const SHOWCASE = {
+  starheart: 2,
+  boltTurret: 3,
+  watchspire: 4,
+  raiderParagon: 14,
+  defenderParagon: 15,
+} as const;
+
+/**
+ * The showcase raid, played by script from both seats. The raider lands the
+ * same seven squads, sends Orrin Vale down after the first, and uses his
+ * three powers and both Invocations. The defender answers with Ward, Mend and
+ * Thunderclap, and sends its own Orrin Vale at the raider's.
+ */
+export function createShowcaseScript(): readonly TimedCommand[] {
+  const power = (slot: 0 | 1 | 2, at: Vec2 | null = null): Command => ({
+    type: 'useParagonPower',
+    slot,
+    at,
+    target: null,
+  });
+  const cast = (invocation: string, at: Vec2): Command => ({
+    type: 'castInvocation',
+    invocation,
+    at,
+    direction: null,
+  });
+  const order = (to: ParagonOrder): Command => ({ type: 'orderParagon', order: to });
+  const warden = (id: string, at: Vec2 | null, structure: number | null): Command => ({
+    type: 'useWardenPower',
+    power: id,
+    island: 1,
+    at,
+    structure,
+  });
+  const moves: readonly (readonly [number, number, Command])[] = [
+    // tick, seat, command
+    [30, 0, { type: 'landParagon', at: spot(20_500, 41_000) }],
+    [100, 0, power(0, spot(20_500, 28_500))],
+    [150, 0, cast('starstrike', spot(24_000, 18_500))],
+    [170, 0, order({ kind: 'attack', target: SHOWCASE.boltTurret })],
+    [205, 1, warden('ward', null, SHOWCASE.boltTurret)],
+    [230, 1, warden('thunderclap', spot(18_000, 27_000), null)],
+    [270, 1, warden('mend', null, SHOWCASE.boltTurret)],
+    [280, 0, cast('mendingLight', spot(18_000, 27_000))],
+    [300, 1, order({ kind: 'attack', target: SHOWCASE.raiderParagon })],
+    [330, 0, power(2)],
+    [360, 0, order({ kind: 'move', to: spot(22_000, 30_000) })],
+    [380, 0, power(1)],
+    [400, 1, power(1)],
+    [420, 0, order({ kind: 'attack', target: SHOWCASE.starheart })],
+    [440, 1, power(0, spot(23_800, 24_300))],
+  ];
+  const squads = createDemoScript();
+  const orders = moves.map(([tick, player, command], i) => ({
+    tick,
+    command: { player, seq: squads.length + i + 1, command },
+  }));
+  return [...squads, ...orders].sort((a, b) => a.tick - b.tick);
+}
+
 /** The commands of a script that run on one tick. */
 export function commandsForTick(script: readonly TimedCommand[], tick: number): PlayerCommand[] {
   const commands: PlayerCommand[] = [];
@@ -121,7 +223,7 @@ export function commandsForTick(script: readonly TimedCommand[], tick: number): 
 export const DEMO_REFERENCE = {
   seed: 20261128,
   ticks: 800,
-  checksum: 2864753408,
+  checksum: 3776303107,
 } as const;
 
 /** Runs the reference raid and returns its final checksum. */

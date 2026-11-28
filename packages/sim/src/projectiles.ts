@@ -17,7 +17,7 @@ import { standing, strikeArea, strikeStructure, strikeUnit, type Blow } from './
 import { findById, inTheFight, newEntityId, type Ctx } from './context.ts';
 import * as fx from './fx.ts';
 import { rectCentre, rectOf } from './geometry.ts';
-import type { SimProjectile, SimStructure, SimUnit } from './state.ts';
+import type { SimBonus, SimProjectile, SimStructure, SimUnit } from './state.ts';
 
 /** What a shot is aimed at. */
 export type Aim =
@@ -50,50 +50,62 @@ function aimPoint(aim: Aim): { x: Fixed; y: Fixed; z: Fixed } {
   return { x: centre.x, y: centre.y, z: fx.scale(fixedFromMilli(def.heightMilli), 1, 2) };
 }
 
-/** Carries out an attack that is not a blow at arm's length. */
-export function fire(ctx: Ctx, shot: Shot): void {
-  const { state, events, index } = ctx;
-  const { attack, aim } = shot;
-  if (attack.delivery.kind === 'melee') return;
-  const arc = attack.delivery.kind === 'projectile' && attack.delivery.arc;
-  const to = aimPoint(aim);
-  // An arcing shot at a unit comes down on the ground under it.
-  if (arc && aim.kind === 'unit') to.z = fx.ZERO;
-  const dx = fx.sub(to.x, shot.from.x);
-  const dy = fx.sub(to.y, shot.from.y);
+/**
+ * A shot spelt out in full, for one that no weapon in the game data describes:
+ * a boulder a Paragon throws, a shard an Invocation calls down.
+ */
+export interface Launch {
+  readonly visual: string;
+  readonly owner: PlayerId;
+  readonly island: number;
+  /** The unit or structure that fires. 0 when neither does. */
+  readonly source: number;
+  readonly fromDefender: boolean;
+  readonly from: { readonly x: Fixed; readonly y: Fixed; readonly z: Fixed };
+  readonly to: { readonly x: Fixed; readonly y: Fixed; readonly z: Fixed };
+  /** How long it flies. Zero lands it on the tick it is fired. */
+  readonly flightTicks: number;
+  readonly apex: Fixed;
+  /** The unit or structure it follows or flies at. Null for a spot on the ground. */
+  readonly target: number | null;
+  readonly damage: number;
+  readonly bonus: readonly SimBonus[];
+  readonly splash: Fixed;
+  readonly knockback: number;
+}
 
-  let flightTicks = 0;
-  if (attack.delivery.kind === 'projectile') {
-    const perTick = fx.scale(fixedFromMilli(attack.delivery.speedMilliPerSec), 1, TICK_RATE);
-    flightTicks = Math.max(1, Math.ceil(fx.length(dx, dy) / Math.max(1, perTick)));
-  }
-  // The height of a true arc under gravity: g times the flight time squared, over 8.
-  const gravity = fixedFromMilli(index.data.rules.physics.gravityMilliPerSec2);
-  const apex = arc
-    ? fx.scale(gravity, flightTicks * flightTicks, 8 * TICK_RATE * TICK_RATE)
-    : fx.ZERO;
+/** How many ticks a shot at this speed takes to cover a distance. Never less than one. */
+export function flightTicksFor(distance: Fixed, speedMilliPerSec: number): number {
+  const perTick = fx.scale(fixedFromMilli(speedMilliPerSec), 1, TICK_RATE);
+  return Math.max(1, Math.ceil(distance / Math.max(1, perTick)));
+}
 
+/** The height of a true arc under gravity: g times the flight time squared, over 8. */
+export function arcApex(ctx: Ctx, flightTicks: number): Fixed {
+  const gravity = fixedFromMilli(ctx.index.data.rules.physics.gravityMilliPerSec2);
+  return fx.scale(gravity, flightTicks * flightTicks, 8 * TICK_RATE * TICK_RATE);
+}
+
+/** Lets a shot fly. */
+export function launch(ctx: Ctx, shot: Launch): void {
+  const { state, events } = ctx;
   const projectile: SimProjectile = {
     id: newEntityId(state),
-    visual: attack.delivery.visual,
+    visual: shot.visual,
     owner: shot.owner,
     island: shot.island,
     from: { x: shot.from.x, y: shot.from.y, z: shot.from.z },
-    to,
+    to: { x: shot.to.x, y: shot.to.y, z: shot.to.z },
     launchTick: state.tick,
-    landTick: state.tick + flightTicks,
-    apex,
-    // Only a shot that follows a unit, or flies at a structure, has a target.
-    target: aim.kind === 'structure' ? aim.structure.id : arc ? null : aim.unit.id,
+    landTick: state.tick + shot.flightTicks,
+    apex: shot.apex,
+    target: shot.target,
     source: shot.source,
     fromDefender: shot.fromDefender,
     damage: shot.damage,
-    bonus: (attack.bonusAgainst ?? []).map((bonus) => ({
-      category: bonus.category,
-      permille: bonus.permille,
-    })),
-    splash: fixedFromMilli(attack.splashRadiusMilli ?? 0),
-    knockback: attack.knockback ?? 0,
+    bonus: shot.bonus.map((bonus) => ({ category: bonus.category, permille: bonus.permille })),
+    splash: shot.splash,
+    knockback: shot.knockback,
   };
   events.push({
     tick: state.tick,
@@ -107,8 +119,41 @@ export function fire(ctx: Ctx, shot: Shot): void {
     landTick: projectile.landTick,
   });
   // An instant bolt is fired and lands in the same breath. It never joins the list.
-  if (flightTicks === 0) land(ctx, projectile);
+  if (shot.flightTicks === 0) land(ctx, projectile);
   else state.projectiles.push(projectile);
+}
+
+/** Carries out an attack that is not a blow at arm's length. */
+export function fire(ctx: Ctx, shot: Shot): void {
+  const { attack, aim } = shot;
+  if (attack.delivery.kind === 'melee') return;
+  const arc = attack.delivery.kind === 'projectile' && attack.delivery.arc;
+  const to = aimPoint(aim);
+  // An arcing shot at a unit comes down on the ground under it.
+  if (arc && aim.kind === 'unit') to.z = fx.ZERO;
+  const dx = fx.sub(to.x, shot.from.x);
+  const dy = fx.sub(to.y, shot.from.y);
+  const flightTicks =
+    attack.delivery.kind === 'projectile'
+      ? flightTicksFor(fx.length(dx, dy), attack.delivery.speedMilliPerSec)
+      : 0;
+  launch(ctx, {
+    visual: attack.delivery.visual,
+    owner: shot.owner,
+    island: shot.island,
+    source: shot.source,
+    fromDefender: shot.fromDefender,
+    from: shot.from,
+    to,
+    flightTicks,
+    apex: arc ? arcApex(ctx, flightTicks) : fx.ZERO,
+    // Only a shot that follows a unit, or flies at a structure, has a target.
+    target: aim.kind === 'structure' ? aim.structure.id : arc ? null : aim.unit.id,
+    damage: shot.damage,
+    bonus: attack.bonusAgainst ?? [],
+    splash: fixedFromMilli(attack.splashRadiusMilli ?? 0),
+    knockback: attack.knockback ?? 0,
+  });
 }
 
 /** The moment a shot arrives. */
@@ -126,7 +171,7 @@ function land(ctx: Ctx, shot: SimProjectile): void {
     damage: shot.damage,
     bonus: shot.bonus,
     knockback: shot.knockback,
-    source: shot.source,
+    source: shot.source === 0 ? null : shot.source,
   };
   const heading = fx.atan2(fx.sub(shot.to.y, shot.from.y), fx.sub(shot.to.x, shot.from.x));
 

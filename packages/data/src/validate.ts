@@ -292,6 +292,10 @@ function checkRules(data: GameData, report: Report): void {
   if (raid.cometFallMs < DATA_TICK_MS)
     report('rules.raid.cometFallMs', 'must be at least one tick');
   if (raid.assaultMs < DATA_TICK_MS) report('rules.raid.assaultMs', 'must be at least one tick');
+  if (raid.survivorHealMs < DATA_TICK_MS) {
+    report('rules.raid.survivorHealMs', 'must be at least one tick');
+  }
+  if (raid.engageMilli < 1) report('rules.raid.engageMilli', 'must be at least 1');
   if (sigils.breachPermille < 1 || sigils.breachPermille > 1000) {
     report('rules.sigils.breachPermille', 'must be between 1 and 1000');
   }
