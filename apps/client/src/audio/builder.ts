@@ -40,6 +40,13 @@ export interface WorkerLike {
 
 type Done = (samples: Float32Array | null) => void;
 
+/**
+ * How many things each caller asks of the worker at once. Its answers reach
+ * the page only between frames, so with one at a time they would come one a
+ * frame, which on a slow machine is slow. With a few, a few come each time.
+ */
+export const BUILDS_AT_ONCE = 6;
+
 function browserWorker(): WorkerLike | null {
   if (typeof Worker === 'undefined') return null;
   return new Worker(new URL('./builder.worker.ts', import.meta.url), {
