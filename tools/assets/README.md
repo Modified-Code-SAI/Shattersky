@@ -53,26 +53,29 @@ Each model comes at three levels of detail: `name.glb`, `name_lod1.glb` and
 
 The set so far is the reference corner for milestone 1 (one Highmeadow island, the
 Starheart, five structures, four wall pieces, three units and one Paragon) and the ten
-economy and army buildings that followed, all in style B.
+economy and army buildings that followed, all in style B. After them came the traps,
+three more defenses, four more troops and six creatures (the Colossus, the Tuskram, the
+Siege Tortoise, the Thunder Manta, the Mendwing and the Skywhale).
 The look and the rules behind it are in [docs/art/README.md](../../docs/art/README.md).
 
-| File                                                                             | What it does                                                                                                                                |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `blender/sky_kit.py`                                                             | The palette, mesh helpers, the baked vertex painting (colour grade, occlusion, weathering), the preview materials and the GLB export        |
-| `blender/sky_parts.py`                                                           | Shared building parts: keel roofs, stone courses, doors, windows, banners                                                                   |
-| `blender/sky_buildings.py`, `blender/build.py`                                   | The structures and walls, and the script that builds and exports them                                                                       |
-| `blender/sky_island.py`, `blender/export_terrain.py`                             | The island, trees, bushes, mounds, rocks, clouds, waterfall, and their export                                                               |
-| `gen_style_targets.ps1`                                                          | The five painted style options Austin chose from                                                                                            |
-| `gen_concepts.ps1`, `gen_characters.ps1`                                         | Character concept images, then 3D bodies, on the art PC's graphics card                                                                     |
-| `blender/unit_texture.py`                                                        | Flattens a generated texture to painted colour and splits off the team-colour faces                                                         |
-| `blender/unit_rig.py`, `rigs/*.joints.json`, `blender/sky_units.py`              | Skeleton, skin weights (two bones a vertex) and the scripted weapons and attachments                                                        |
-| `blender/unit_animate.py`                                                        | The animation clips. It also paints the body texture into the vertex colours and drops the image                                            |
-| `make_web.sh`                                                                    | Three levels of detail and Meshopt compression for every model                                                                              |
-| `make_manifest.py`                                                               | Writes `apps/client/public/models/manifest.json` from the files in that folder                                                              |
-| `model_stats.py`                                                                 | Counts triangles, draw calls and bytes, for the models and for one reference corner                                                         |
-| `blender/compose_corner.py`, `blender/unit_preview.py`, `blender/silhouettes.py` | Preview renders: the corner, a unit's clips, the silhouette row                                                                             |
-| `contact_sheet.py`, `sample_colors.py`, `blender/measure_roles.py`               | Checking a pass against the style B painting: tile the two pictures, sample colours in both, and measure the painted colour of each surface |
-| `style_sheet.py`                                                                 | Draws a palette and silhouette sheet                                                                                                        |
+| File                                                                                                | What it does                                                                                                                                |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `blender/sky_kit.py`                                                                                | The palette, mesh helpers, the baked vertex painting (colour grade, occlusion, weathering), the preview materials and the GLB export        |
+| `blender/sky_parts.py`                                                                              | Shared building parts: keel roofs, stone courses, doors, windows, banners                                                                   |
+| `blender/sky_buildings.py`, `blender/build.py`                                                      | The structures and walls, and the script that builds and exports them                                                                       |
+| `blender/sky_island.py`, `blender/export_terrain.py`                                                | The island, trees, bushes, mounds, rocks, clouds, waterfall, and their export                                                               |
+| `gen_style_targets.ps1`                                                                             | The five painted style options Austin chose from                                                                                            |
+| `gen_concepts.ps1`, `gen_characters.ps1`                                                            | Character concept images, then 3D bodies, on the art PC's graphics card                                                                     |
+| `blender/unit_texture.py`                                                                           | Flattens a generated texture to painted colour and splits off the team-colour faces                                                         |
+| `blender/unit_rig.py`, `rigs/*.joints.json`, `blender/sky_units.py`                                 | Skeleton, skin weights (two bones a vertex) and the scripted weapons and attachments                                                        |
+| `blender/unit_animate.py`                                                                           | The animation clips. It also paints the body texture into the vertex colours and drops the image                                            |
+| `blender/top_view.py`, `blender/yaw_check.py`, `blender/leg_centres.py`, `blender/surface_probe.py` | Measuring a creature before it is rigged: a view from above, how far it is turned, where its legs are, and the surface its gear sits on     |
+| `make_web.sh`                                                                                       | Three levels of detail and Meshopt compression for every model                                                                              |
+| `make_manifest.py`                                                                                  | Writes `apps/client/public/models/manifest.json` from the files in that folder                                                              |
+| `model_stats.py`                                                                                    | Counts triangles, draw calls and bytes, for the models and for one reference corner                                                         |
+| `blender/compose_corner.py`, `blender/unit_preview.py`, `blender/silhouettes.py`                    | Preview renders: the corner, a unit's clips, the silhouette row                                                                             |
+| `contact_sheet.py`, `sample_colors.py`, `blender/measure_roles.py`                                  | Checking a pass against the style B painting: tile the two pictures, sample colours in both, and measure the painted colour of each surface |
+| `style_sheet.py`                                                                                    | Draws a palette and silhouette sheet                                                                                                        |
 
 ## Rebuilding
 
@@ -95,6 +98,24 @@ for each unit are in `UNITS` in `blender/sky_units.py`. Export the units for the
 with `unit_animate.py --scale 0.5`: they are modelled at twice their game size.
 `make_web.sh` needs `gltf-transform` (`npm i -g @gltf-transform/cli`). Set
 `SKY_ONLY="name name"` to pack only those models when adding or replacing a few.
+
+Creatures take a few more steps than troops, because a generated creature seldom faces
+straight ahead and has no standard skeleton:
+
+1. Clean it to its longest side (`clean_asset.py --max-dim`), not to a height.
+2. Measure how far it is turned with `yaw_check.py`, then turn, lean, resize and centre
+   it in `unit_texture.py` (`--rot-z`, `--rot-x`, `--scale`, `--recenter`). The values
+   used are in `UNITS`.
+3. Read its joints from the gridded front and side views, the view from above
+   (`top_view.py`) and the leg positions (`leg_centres.py`). Keep the troops' bone
+   names so the clips can drive it: `pelvis` at the rear of a four-legged body or in the
+   middle of a flyer, front legs or wings as `upperarm`, `forearm`, `hand`, hind legs
+   as `thigh`, `shin`, `foot`, and `tail_01` onward.
+4. Measure where its gear sits with `surface_probe.py` before building the gear in
+   `sky_units.py`.
+
+A flyer rests on the ground in its file with the origin under the middle of its body,
+and its flying cycle is the clip named `walk`.
 
 Nothing is edited by hand, so every model can be rebuilt from these scripts. Generated
 bodies will differ slightly each time they are generated again; the ones in the

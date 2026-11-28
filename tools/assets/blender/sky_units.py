@@ -25,6 +25,15 @@ UNITS = {
     "flarecaster": dict(height=1.90, tris=7000, team_hue="0.955,0.075", sat_min=0.50, val_min=0.30, min_island=40, tex=512),
     "vaulter": dict(height=2.00, tris=7000, team_hue="0.95,0.03", sat_min=0.66, val_min=0.40, min_island=16, tex=512),
     "phasewalker": dict(height=1.90, tris=7000, team_hue="0.92,0.03", sat_min=0.50, val_min=0.22, min_island=40, tex=512),
+    # the creature batch. Bodies that are not upright are cleaned to their longest side (max_dim) instead of a
+    # height. They are generated from a three-quarter view, so some need turning to face -Y (rot_z), the Mendwing
+    # is leaned forward (rot_x), and two are resized to the simulation's sizes (scale). All get --recenter.
+    "colossus": dict(height=4.80, tris=12000, team_hue="0.95,0.03", sat_min=0.60, val_min=0.30, min_island=60, tex=1024),
+    "tuskram": dict(max_dim=2.60, scale=0.87, tris=8000, team_hue="0.95,0.03", sat_min=0.60, val_min=0.30, min_island=40, tex=1024),
+    "siegetortoise": dict(max_dim=4.00, rot_z=-74, tris=10000, team_hue="0.92,0.06", sat_min=0.42, val_min=0.14, min_island=30, tex=1024),
+    "thundermanta": dict(max_dim=3.20, tris=6000, team_hue="0.86,0.04", sat_min=0.45, val_min=0.28, min_island=40, tex=1024),
+    "mendwing": dict(max_dim=2.40, rot_x=20, scale=0.78, tris=6000, team_hue="0.93,0.06", sat_min=0.30, val_min=0.28, min_island=24, tex=1024),
+    "skywhale": dict(max_dim=6.00, rot_z=90, tris=10000, team_hue="0.95,0.04", sat_min=0.55, val_min=0.28, min_island=40, tex=1024),
 }
 
 
@@ -228,5 +237,142 @@ def phasewalker_parts(J):
     return parts
 
 
+def _team_panel(sx, sy, sz):
+    """A hanging cloth as a thin slab, so it shows from both sides. Grey values: the game tints it."""
+    bm = box(sx, sy, sz, bevel=0.008, seg=1)
+    grad_z(bm, P["team_value_lo"], P["team_value"])
+    return bm
+
+
+def siegetortoise_parts(J):
+    """The howdah: a railed timber deck on struts over the top of the shell, big enough to carry a squad, hung with
+    team cloths. The front posts carry Aether lamps. Everything rides on the one body bone, so it never bends."""
+    parts = []
+    B = "pelvis"
+    cx, cy = 0.0, 0.40             # the middle of the deck, over the highest point of the shell
+    zd = 2.68                      # underside of the deck: the shell peaks at 2.64
+    hw, hl = 0.75, 0.95            # half the deck's width and length
+    deck = box(2 * hw, 2 * hl, 0.10, bevel=0.025, seg=1)
+    grad_z(deck, P["timber_lo"], P["timber"])
+    transform(deck, T(cx, cy, zd))
+    parts.append((deck, "base", B, 35))
+    # A padded saddle carries the deck: an oval cushion that widens downward and is sunk into the top of the shell,
+    # so only its sloping rim shows. Its rim follows the shell where the shell is about 2.1 to 2.3 high; the shell
+    # falls away faster in front, so the cushion sits a little behind the deck's middle.
+    z0 = 2.15
+    pad = lathe([(1.0, 0.0), (0.86, zd - z0)], sides=20)
+    grad_z(pad, mul(P["cloth_lo"], 0.78), P["cloth_lo"])
+    transform(pad, T(cx, cy + 0.10, z0) @ S(0.98, 1.08, 1.0))
+    parts.append((pad, "base", B, 50))
+    zt = zd + 0.10                 # top of the deck
+    post_h = 0.50
+    wall_h = 0.34
+    corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    for sx, sy in corners:
+        px, py = cx + sx * (hw - 0.06), cy + sy * (hl - 0.06)
+        post = box(0.11, 0.11, post_h, bevel=0.02, seg=1)
+        grad_z(post, P["timber_lo"], P["timber_hi"])
+        transform(post, T(px, py, zt))
+        parts.append((post, "base", B, 35))
+        if sy < 0:                 # the front posts carry Aether lamps
+            ring = torus(0.07, 0.016, n=10, m=4, color=P["bronze"])
+            transform(ring, T(px, py, zt + post_h + 0.01))
+            parts.append((ring, "metal", B, 60))
+            lamp = icosphere(0.085, 2)
+            grad_z(lamp, P["aether_dk"], P["aether_core"])
+            transform(lamp, T(px, py, zt + post_h + 0.075))
+            parts.append((lamp, "glow", B, 60))
+        else:
+            cap = lathe([(0.075, 0.0), (0.085, 0.03), (0.04, 0.09), (0.0, 0.12)], sides=8, color=P["bronze"])
+            transform(cap, T(px, py, zt + post_h))
+            parts.append((cap, "metal", B, 45))
+    zr = zt + wall_h + 0.03        # the rail lies along the top of the plank walls
+    for i in range(4):
+        (ax, ay), (bx, by) = corners[i], corners[(i + 1) % 4]
+        a = Vector((cx + ax * (hw - 0.06), cy + ay * (hl - 0.06), zr))
+        b = Vector((cx + bx * (hw - 0.06), cy + by * (hl - 0.06), zr))
+        parts.append((_timber(beam(a, b, 0.08, 0.07, 0.015)), "base", B, 40))
+    for sx in (-1, 1):             # plank walls between the posts
+        wall = box(0.05, 2 * hl - 0.22, wall_h, bevel=0.01, seg=1)
+        grad_z(wall, P["timber_lo"], P["timber"])
+        transform(wall, T(cx + sx * (hw - 0.06), cy, zt))
+        parts.append((wall, "base", B, 35))
+    for sy in (-1, 1):
+        wall = box(2 * hw - 0.22, 0.05, wall_h, bevel=0.01, seg=1)
+        grad_z(wall, P["timber_lo"], P["timber"])
+        transform(wall, T(cx, cy + sy * (hl - 0.06), zt))
+        parts.append((wall, "base", B, 35))
+    # team cloths hang over the wall on each long side and at the back, down across the saddle
+    drop = 0.72
+    for sx in (-1, 1):
+        side = _team_panel(0.03, 0.90, drop)
+        transform(side, T(cx + sx * (hw + 0.005), cy, zr + 0.02 - drop))
+        parts.append((side, "team", B, 35))
+    back = _team_panel(0.80, 0.03, drop)
+    transform(back, T(cx, cy + hl + 0.005, zr + 0.02 - drop))
+    parts.append((back, "team", B, 35))
+    return parts
+
+
+def thundermanta_parts(J):
+    """Three storm eggs slung under the belly in a bronze ring: what it drops on the walls below."""
+    parts = []
+    for i, (x, y, z) in enumerate(((0.0, -0.10, 0.42), (0.14, 0.10, 0.44), (-0.14, 0.10, 0.44))):
+        egg = icosphere(1.0, 2)
+        for v in egg.verts:
+            v.co = Vector((v.co.x * 0.105, v.co.y * 0.105, v.co.z * 0.135))
+        grad_z(egg, P["aether_dk"], P["aether_core"])
+        transform(egg, T(x, y, z) @ R('X', 12 * (i - 1)))
+        parts.append((egg, "glow", "pelvis", 60))
+    ring = torus(0.25, 0.022, n=14, m=5, color=P["bronze"])
+    transform(ring, T(0.0, 0.03, 0.53))
+    parts.append((ring, "metal", "pelvis", 60))
+    return parts
+
+
+def mendwing_parts(J):
+    """A healing lamp: a ball of Aether in a bronze ring, hanging under the body."""
+    parts = []
+    c = Vector((0.0, 0.20, 0.125))
+    hook = beam((c.x, c.y, 0.30), (c.x, c.y, c.z + 0.09), 0.02, 0.02, 0.004, color=P["bronze_lo"])
+    parts.append((hook, "metal", "tail_02", 40))
+    ring = torus(0.105, 0.015, n=12, m=4, color=P["bronze_hi"])
+    transform(ring, T(c.x, c.y, c.z) @ R('Y', 90))
+    parts.append((ring, "metal", "tail_02", 60))
+    orb = icosphere(0.082, 2)
+    grad_z(orb, P["aether"], P["aether_core"])
+    transform(orb, T(c.x, c.y, c.z))
+    parts.append((orb, "glow", "tail_02", 60))
+    return parts
+
+
+def skywhale_parts(J):
+    """A broad saddle cloth in the team colour over the back, bound in bronze, with an Aether lamp at each front
+    corner. The profile is the whale's back, measured across the body a little above the skin."""
+    parts = []
+    cy, half = 0.10, 0.80
+    prof = [(-1.30, 2.45), (-1.27, 2.62), (-1.20, 2.76), (-1.00, 3.21), (-0.80, 3.56), (-0.60, 3.80), (-0.40, 3.94),
+            (-0.20, 3.97), (0.00, 4.00), (0.20, 4.00), (0.40, 3.97), (0.60, 3.89), (0.80, 3.77), (1.00, 3.52),
+            (1.22, 3.20), (1.36, 2.95), (1.40, 2.62), (1.42, 2.45)]
+    path = [Vector((x, cy, z)) for x, z in prof]
+    cloth = sweep(path, sec_rect(0.03, 2 * half), up=(0, 1, 0))
+    grad_z(cloth, P["team_value_lo"], P["team_value"], z0=2.4, z1=4.0)
+    parts.append((cloth, "team", "pelvis", 60))
+    for sy in (-1, 1):             # bronze binding along the front and back edges
+        edge = sweep([q + Vector((0, sy * half, 0)) for q in path], sec_rect(0.05, 0.07, 0.01), up=(0, 1, 0), color=P["bronze"])
+        parts.append((edge, "metal", "pelvis", 60))
+    for sx in (-1, 1):
+        lamp = icosphere(0.10, 2)
+        grad_z(lamp, P["aether_dk"], P["aether_core"])
+        transform(lamp, T(sx * 0.50, cy - half, 4.02))
+        parts.append((lamp, "glow", "pelvis", 60))
+        ring = torus(0.085, 0.018, n=10, m=4, color=P["bronze_hi"])
+        transform(ring, T(sx * 0.50, cy - half, 3.96))
+        parts.append((ring, "metal", "pelvis", 60))
+    return parts
+
+
 ATTACH = {"kindling": kindling_parts, "glintshot": glintshot_parts, "cragback": cragback_parts, "orrin": orrin_parts,
-          "magpie": magpie_parts, "flarecaster": flarecaster_parts, "vaulter": vaulter_parts, "phasewalker": phasewalker_parts}
+          "magpie": magpie_parts, "flarecaster": flarecaster_parts, "vaulter": vaulter_parts, "phasewalker": phasewalker_parts,
+          "siegetortoise": siegetortoise_parts, "thundermanta": thundermanta_parts, "mendwing": mendwing_parts,
+          "skywhale": skywhale_parts}

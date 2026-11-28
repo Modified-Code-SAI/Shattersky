@@ -30,6 +30,13 @@ $picks = [ordered]@{
     flarecaster = 'flarecaster_v5_s22.png'
     vaulter     = 'vaulter_v5_s22.png'
     phasewalker = 'phasewalker_v5_s44.png'
+    # Round v6: the giant and the creatures. The tortoise picture is the top half of a two-up image.
+    colossus      = 'colossus_v6_s22.png'
+    tuskram       = 'tuskram_v6_s11.png'
+    siegetortoise = 'siegetortoise_v6_s66top.png'
+    thundermanta  = 'thundermanta_v6_s22.png'
+    mendwing      = 'mendwing_v6_s44.png'
+    skywhale      = 'skywhale_v6_s22.png'
 }
 & (Join-Path $tools 'gpu-stop.ps1')
 $names = if ($Only.Count) { $Only } else { @($picks.Keys) }

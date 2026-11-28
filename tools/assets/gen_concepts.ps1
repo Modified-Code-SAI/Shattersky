@@ -45,6 +45,15 @@ $sets = @{
         vaulter     = '3D game character render of a lean athletic acrobat runner, short tousled hair with a red headband, sleeveless padded linen vest, wrapped forearms, baggy trousers gathered at the knee, leather shin guards, light sandals, coiled rope at the belt, confident smile, stylised realism, detailed cloth and leather materials'
         phasewalker = '3D game character render of a tall slender masked mystic, smooth pale oval mask with two narrow eye slits, deep hood, layered grey-violet robes with teal rune bands at the cuffs and hem, red silk scarf, long sleeves, soft cloth shoes, stylised realism, detailed cloth materials'
     }
+    # Round v6: the creatures and the giant. The four-legged ones and the flyers use the creature framing below.
+    v6 = [ordered]@{
+        tuskram       = '3D game creature render of a stocky armoured ram-boar war beast, two huge curled horns joined into a battering plate on its forehead, two short tusks, shaggy brown wool, thick short legs with hooves, leather harness with a red saddle blanket, stylised realism, detailed wool horn and leather materials'
+        siegetortoise = '3D game creature render of a giant ancient tortoise, long wrinkled neck and beaked tortoise head, big domed mossy shell, a small timber howdah platform with railings strapped on top of the shell, red banners hanging from the howdah, thick scaly tortoise legs, stylised realism, detailed shell moss and timber materials'
+        thundermanta  = '3D game creature render of a huge flying manta ray sky creature, broad triangular wings spread flat, long thin tail, storm-grey back and pale belly, teal markings along the wing edges, small leather harness with red straps, stylised realism, detailed smooth hide materials'
+        mendwing      = '3D game creature render of a gentle giant moth-like healer spirit creature, large soft feathery pale wings spread wide, fluffy cream body, long feathery antennae, red ribbon collar, stylised realism, detailed soft fur and feather materials'
+        skywhale      = '3D game creature render of an enormous flying sky whale, barnacled slate-blue hide, long pleated pale throat, broad flippers spread like wings, wide tail flukes, bronze harness with red banners along its flanks, stylised realism, detailed hide and bronze materials'
+        colossus      = '3D game character render of a towering armoured stone golem giant, massive boulder shoulders, body of fitted stone blocks bound with bronze bands, small head with two round teal eyes, huge fists, short thick legs, red cloth tabard at the waist, stylised realism, detailed stone and bronze materials'
+    }
     v3 = [ordered]@{
         glintshot = '3D render of one single solo tall skinny lookout scout toy figurine with a long neck, wearing a snug leather aviator cap and one giant round brass lens goggle over the eyes, friendly smirk, long teal coat with tails and a high collar, red neckerchief, very long thin arms and legs, oversized cuffed boots'
         orrin     = '3D render of a giant kindly mountain man hero toy figurine, extremely broad shoulders and huge barrel chest, thick arms with bare oversized hands, long chestnut beard in two big braids with brass rings, bushy eyebrows, warm smile, shaggy fur mantle over the shoulders, sleeveless brown leather tunic, wide belt with a coiled climbing rope, red sash, short sturdy legs, heavy fur boots'
@@ -54,13 +63,17 @@ $sets = @{
 if (-not $sets.ContainsKey($Tag)) { throw "Unknown tag '$Tag'" }
 $chars = $sets[$Tag]
 
+# Creatures are shown whole from a three-quarter side, not in the two-legged front pose.
+$creatures = @('tuskram', 'siegetortoise', 'thundermanta', 'mendwing', 'skywhale')
+$creatureFrame = 'three-quarter side view, the whole creature visible from nose to tail, level, centered, isolated on a plain white background, soft even studio lighting, no ground shadow, toy figurine'
 $names = if ($Only.Count) { $Only } else { @($chars.Keys) }
 foreach ($n in $names) {
     if (-not $chars.Contains($n)) { throw "Unknown character '$n'" }
     foreach ($s in $Seeds) {
         $out = Join-Path $OutDir ("{0}_{1}_s{2}.png" -f $n, $Tag, $s)
         if (Test-Path -LiteralPath $out) { Write-Host "skip $out"; continue }
-        & $gen -Prompt ("{0}, {1}" -f $chars[$n], $frame) -Negative $neg -Out $out -Seed $s -Raw -KeepRunning
+        $f = if ($creatures -contains $n) { $creatureFrame } else { $frame }
+        & $gen -Prompt ("{0}, {1}" -f $chars[$n], $f) -Negative $neg -Out $out -Seed $s -Raw -KeepRunning
     }
 }
 & (Join-Path $env:SKY_PIPELINE_TOOLS 'gpu-stop.ps1')

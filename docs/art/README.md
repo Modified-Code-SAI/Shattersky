@@ -77,6 +77,11 @@ Everything is sized against the characters. One tile is one metre in the files.
 - A normal person is about 0.85 of a tile tall, and a doorway about one tile.
 - Kindling 0.5, Magpie 0.6, Glintshot 0.85, Flarecaster 0.95, Phasewalker 0.95, Vaulter
   1.0, Cragback 1.2 and Orrin Vale 1.35 tiles tall. Staffs and poles reach higher.
+- The creatures, measured from their files: the Mendwing is 0.9 tall and 0.67 across its
+  wings. The Thunder Manta is 1.6 across and 1.1 long. The Tuskram is 0.9 at the
+  shoulder, 1.1 to its horn tips and 1.13 long. The Siege Tortoise is 2.05 long, 1.2
+  wide, 1.3 to the top of its shell and 1.7 with its howdah. The Colossus is 2.4 tall
+  and 1.8 across its shoulders. The Skywhale is 3.0 long, 1.75 across and 2.05 high.
 - Walls are about 1.3 tiles to the walkway and 1.5 to the top of the battlements.
   A gate is about 1.75.
 
@@ -162,6 +167,38 @@ on a staff, the Vaulter a lean athlete with a pole taller than itself, and the
 Phasewalker a masked mystic with a pair of phase blades. On the Flarecaster the team
 colour takes the hat, robe and cape; on the others it is the cape, the bands or the sash.
 
+### Creatures
+
+![The six creatures outside the walls, with a Glintshot for scale](creatures.jpg)
+
+From left to right: the Skywhale, the Siege Tortoise, the Colossus (with a Glintshot at
+its feet for scale), the Mendwing, two Tuskrams and the Thunder Manta.
+
+- **Colossus.** An armoured giant, taller than the walls. Its tabard and belt carry the
+  team colour. It uses the troops' clips and attacks with both fists from overhead.
+- **Tuskram.** A woolly ram-ox with heavy curled horns. Its blanket trim and head cloth
+  carry the team colour. It attacks by dropping its head and driving forward.
+- **Siege Tortoise.** Its whole shell is the team colour. It carries a howdah built by
+  script: a timber deck with plank walls on a padded saddle, team cloths over the
+  sides and Aether lamps on the front posts. The shell is one bone, so it never bends.
+  It does not topple when it dies: its legs splay and the shell settles.
+- **Thunder Manta.** Raised crescent wings with membranes hanging from them, team
+  coloured underneath. Three glowing storm eggs hang under its belly in a bronze ring.
+- **Mendwing.** A white moth that hovers upright and leans forward. Its wing bands
+  carry the team colour and it carries a healing lamp. Its wings close behind its back.
+- **Skywhale.** A deep, blunt sky fish in a bronze harness, with a broad team saddle
+  cloth over its back and two Aether lamps.
+
+The three flyers rest on the ground in their files, with the origin under the middle
+of the body, so the game decides how high they fly. Their flying cycle is the clip
+named `walk` and their hover is `idle`, so the game treats every unit alike. None of
+the creatures has a special clip yet (charge, heal, breath).
+
+A creature's joints cannot be read from a front and a side view alone. The helpers
+`top_view.py`, `yaw_check.py`, `leg_centres.py` and `surface_probe.py` in
+`tools/assets/blender/` draw it from above, measure how far it is turned from straight
+ahead, find its legs and measure the surface where gear has to sit.
+
 The character bodies are machine generated (Tencent Hunyuan3D-2, from our own concept
 images). See [the licence log](../licences.md).
 
@@ -177,7 +214,7 @@ clear cloth area each.
 
 Measured with `tools/assets/model_stats.py` on the files in the repository:
 
-- All 157 model files together are 10.5 MB, with no textures. The budget for the first
+- All 175 model files together are 12.9 MB, with no textures. The budget for the first
   download is 60 MB.
 - The reference corner (six structures, the wall ring, the island with 43 trees and
   its bushes, mounds and rocks, and a raiding party of 41) is about 643,000 triangles
@@ -191,10 +228,16 @@ Measured with `tools/assets/model_stats.py` on the files in the repository:
   11,000 and Orrin Vale 15,500 at full detail. At the lightest level a troop is 1,450
   to 1,750 triangles, a wall arm 118 and a wall post 188. Structures save about a fifth
   and about 40% at their two lighter levels.
+- A creature is 6,200 to 12,000 triangles at full detail and 1,560 to 2,340 at the
+  lightest level.
 
 ## Known limits
 
-- The look is waiting for Austin's approval.
+- Austin answered "Good" when he was shown the style B corner on 28 November 2026. He
+  has not yet seen the six creatures in the game.
+- The creatures were generated from one three-quarter view each. The Siege Tortoise was
+  generated in mid step, so its legs are not symmetric. The Thunder Manta's wings and
+  the Mendwing's wings are stiff sheets. The Skywhale's shape is plain.
 - The painting is denser than a playable base: bigger trees, taller houses, more
   clutter. The base keeps its lawn clear so that troops and buildings read cleanly.
 - Character bodies are generated from one front view each, so backs are the model's
