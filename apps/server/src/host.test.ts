@@ -451,6 +451,68 @@ describe('seats the server plays', () => {
     expect(anna.sim!.checksum()).toBe(t.host.room(anna.lobby!.code)!.checksum());
   });
 
+  it('puts a bot in the seat of a Warden who leaves a match under way, under their name', () => {
+    const made: [number, boolean][] = [];
+    const { anna, ben, room, run } = duel({
+      createBot: (seat, _seed, standsIn) => {
+        made.push([seat, standsIn]);
+        return { act: (world) => (world.tick === 30 ? [QUARRY] : []) };
+      },
+    });
+    // Both seats had people in them, so the match began with no bot.
+    expect(made).toEqual([]);
+    run(10);
+    ben.say({ type: 'leave' });
+    expect(made).toEqual([[1, false]]);
+    expect(anna.lobby!.seats[1]).toMatchObject({ kind: 'bot', name: 'Ben', connected: true });
+    run(30);
+    expect(anna.ran).toEqual([{ player: 1, seq: 1, command: QUARRY }]);
+    expect(anna.sim!.checksum()).toBe(room.checksum());
+  });
+
+  it('lets a stand-in play for a Warden whose line is down, until they are back', () => {
+    const made: [number, boolean][] = [];
+    const { anna, ben, code, room, run, host, clock } = duel({
+      createBot: (seat, _seed, standsIn) => {
+        made.push([seat, standsIn]);
+        return { act: (world) => (world.tick % 100 === 0 ? [QUARRY] : []) };
+      },
+    });
+    run(10);
+    ben.disconnect();
+    // Not at once: a line that comes straight back needs nobody to stand in.
+    const patience = GAME_DATA.rules.disconnect.botTakeoverMs / TICK_MS;
+    run(patience - 1);
+    expect(made).toEqual([]);
+    run(1);
+    expect(made).toEqual([[1, true]]);
+    // To the others the Warden is still a person whose line is down.
+    expect(anna.lobby!.seats[1]).toMatchObject({ kind: 'human', name: 'Ben', connected: false });
+
+    run(100);
+    expect(anna.ran).toEqual([{ player: 1, seq: 1, command: QUARRY }]);
+
+    // Ben is back, and plays his own seat again.
+    const back = ScriptedPlayer.at(host, clock);
+    back.comeBack(code, ben.token!);
+    expect(anna.lobby!.seats[1]).toMatchObject({ kind: 'human', connected: true });
+    run(150);
+    expect(anna.ran).toHaveLength(1);
+    back.command(WAR_HALL);
+    run(2);
+    expect(anna.ran[1]).toEqual({ player: 1, seq: 1, command: WAR_HALL });
+    expect(back.sim!.checksum()).toBe(room.checksum());
+    expect(anna.sim!.checksum()).toBe(room.checksum());
+
+    // A second drop brings a new stand-in.
+    back.disconnect();
+    run(patience);
+    expect(made).toEqual([
+      [1, true],
+      [1, true],
+    ]);
+  });
+
   it('goes on without a bot that breaks', () => {
     const t = table({
       createBot: () => ({

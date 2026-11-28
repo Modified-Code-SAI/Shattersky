@@ -25,10 +25,12 @@ export interface PartState {
   dropped: number;
   /** True from the moment the building fires until its part reaches the bottom. */
   falling: boolean;
+  /** How long the fall it is in takes from top to bottom, in seconds. */
+  fallSeconds: number;
 }
 
 export function restingParts(): PartState {
-  return { woken: 0, dropped: 0, falling: false };
+  return { woken: 0, dropped: 0, falling: false, fallSeconds: DROP_SECONDS };
 }
 
 /** Moves the parts on by the time since the last frame. `hidden` is the building's own. */
@@ -36,7 +38,7 @@ export function stepParts(state: PartState, hidden: boolean, seconds: number): v
   const step = seconds / WAKE_SECONDS;
   state.woken = hidden ? Math.max(0, state.woken - step) : Math.min(1, state.woken + step);
   if (state.falling) {
-    state.dropped += seconds / DROP_SECONDS;
+    state.dropped += seconds / state.fallSeconds;
     if (state.dropped >= 1) {
       state.dropped = 1;
       state.falling = false;
@@ -48,7 +50,21 @@ export function stepParts(state: PartState, hidden: boolean, seconds: number): v
 
 /** The building fired: its `drop` part falls from wherever it is. */
 export function fireParts(state: PartState): void {
+  // A part already on its way down for a wind-up keeps its own time.
+  if (!state.falling) state.fallSeconds = DROP_SECONDS;
   state.falling = true;
+}
+
+/**
+ * The building began an attack that lands in `seconds`: its `drop` part
+ * falls from wherever it is, timed to reach the bottom as the attack lands.
+ * The Repulsor Pylon's ring comes down like this, and its wave goes out as
+ * the ring arrives.
+ */
+export function windParts(state: PartState, seconds: number): void {
+  state.falling = true;
+  // What is left of the way down, in the time that is left.
+  state.fallSeconds = Math.max(0.02, seconds) / Math.max(0.05, 1 - state.dropped);
 }
 
 function ease(t: number): number {

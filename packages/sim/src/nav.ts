@@ -145,9 +145,12 @@ export function quarterOf(structure: { hp: number; maxHp: number }): number {
   return Math.max(1, Math.min(4, Math.ceil((structure.hp * 4) / structure.maxHp)));
 }
 
-/** True when a structure takes up room on the ground. Rubble and traps do not. */
+/**
+ * True when a structure takes up room on the ground. Rubble and traps do not,
+ * and neither does a defense that lies in wait, for as long as it is hidden.
+ */
 function blocks(ctx: Ctx, structure: SimStructure): boolean {
-  if (structure.state === 'destroyed') return false;
+  if (structure.state === 'destroyed' || structure.hidden) return false;
   return ctx.index.structure(structure.type)?.category !== 'trap';
 }
 

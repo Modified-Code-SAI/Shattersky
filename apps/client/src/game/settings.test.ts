@@ -35,6 +35,15 @@ describe('settings', () => {
     expect(settings.uiScale).toBe(1);
     expect(settings.quality).toBe('auto');
     expect(settings.showReadout).toBe(false);
+    // A first visit meets rivals that think, at the gentlest level.
+    expect(settings.rivals).toBe('novice');
+  });
+
+  it('keep the level of the rivals, and take no level that is not one', () => {
+    expect(sanitiseSettings({ rivals: 'master' }).rivals).toBe('master');
+    expect(sanitiseSettings({ rivals: 'practice' }).rivals).toBe('practice');
+    expect(sanitiseSettings({ rivals: 'godlike' }).rivals).toBe('novice');
+    expect(sanitiseSettings({ rivals: 3 }).rivals).toBe('novice');
   });
 
   it('come back as they were saved', () => {

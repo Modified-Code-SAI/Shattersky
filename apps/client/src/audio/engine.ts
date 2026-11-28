@@ -1,0 +1,323 @@
+/**
+ * The sound engine: the one place that talks to the browser's audio.
+ *
+ * A browser plays no sound until the player has clicked or pressed a key. So
+ * the engine starts silent and does nothing at all until `unlock` is called
+ * from such a click. Before that, and in a browser with no audio, every call
+ * here is safe and quiet: nothing throws, nothing is logged, and the game
+ * starts and plays the same.
+ *
+ * How the sound flows:
+ *
+ *   effects ─┐
+ *   music ───┼─► master ─► limiter ─► speakers
+ *   echo ────┘   (a little of the effects and the music goes round the echo)
+ */
+import { dice } from './dsp.ts';
+import { buildSound, rateFor, SOUNDS, type SoundName, warmOrder } from './sounds.ts';
+
+export interface Levels {
+  /** Everything, from 0 to 1. */
+  readonly master: number;
+  readonly music: number;
+  readonly effects: number;
+  readonly muted: boolean;
+}
+
+export interface PlayOptions {
+  /** Louder or softer than the sound's own level. 1 leaves it alone. */
+  readonly gain?: number;
+  /** Where it is between the speakers: -1 is left, 1 is right. */
+  readonly pan?: number;
+  /** Higher or lower. 1 leaves it alone. */
+  readonly rate?: number;
+  /** Seconds from now. */
+  readonly delay?: number;
+}
+
+/** What the engine has been doing, for tests and the technical readout. */
+export interface SoundReport {
+  /** `off` before the first click, or where there is no audio at all. */
+  readonly state: 'off' | 'running' | 'suspended';
+  /** Sounds started since the page opened. */
+  readonly played: number;
+  /** Sounds left out: too many at once, too soon after the same one, or no audio yet. */
+  readonly dropped: number;
+  /** Music notes started since the page opened. */
+  readonly notes: number;
+  readonly mood: string | null;
+}
+
+/** The most sounds at once. Past this, the quiet ones are left out. */
+const MAX_VOICES = 28;
+/** How much of the effects goes round the echo. */
+const EFFECTS_ECHO = 0.1;
+
+type ContextMaker = () => AudioContext | null;
+
+function browserContext(): AudioContext | null {
+  const make =
+    (globalThis as { AudioContext?: typeof AudioContext }).AudioContext ??
+    (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  return make === undefined ? null : new make({ latencyHint: 'interactive' });
+}
+
+/** The echo of a wide open sky: a few seconds of fading hiss, different in each ear. */
+function echoOf(context: AudioContext): AudioBuffer {
+  const seconds = 2.4;
+  const length = Math.round(context.sampleRate * seconds);
+  const buffer = context.createBuffer(2, length, context.sampleRate);
+  for (let channel = 0; channel < 2; channel += 1) {
+    const roll = dice(900 + channel);
+    const data = buffer.getChannelData(channel);
+    let smooth = 0;
+    for (let i = 0; i < length; i += 1) {
+      const t = i / length;
+      // The echo grows duller as it fades, as a real one does.
+      const keep = 0.25 + 0.6 * t;
+      smooth = smooth * keep + (roll() * 2 - 1) * (1 - keep);
+      data[i] = smooth * Math.exp(-5.5 * t) * Math.min(1, i / 400);
+    }
+  }
+  return buffer;
+}
+
+export class SoundEngine {
+  readonly #make: ContextMaker;
+  readonly #roll = dice(7);
+  readonly #buffers = new Map<SoundName, AudioBuffer>();
+  readonly #last = new Map<SoundName, number>();
+  #context: AudioContext | null = null;
+  #master: GainNode | null = null;
+  #effects: GainNode | null = null;
+  #music: GainNode | null = null;
+  #echo: AudioNode | null = null;
+  #levels: Levels = { master: 0.8, music: 0.6, effects: 0.8, muted: false };
+  #voices = 0;
+  #played = 0;
+  #dropped = 0;
+  #broken = false;
+  /** When the audio was last asked to start, by the machine's clock in milliseconds. */
+  #askedAt = Number.NEGATIVE_INFINITY;
+  #hidden = false;
+  #toWarm: SoundName[] = warmOrder().reverse();
+
+  constructor(make: ContextMaker = browserContext) {
+    this.#make = make;
+  }
+
+  /** The browser's audio, once a click has started it. Null before, and where there is none. */
+  get context(): AudioContext | null {
+    return this.#context;
+  }
+
+  /** Where the music plays into. Null until the audio has started. */
+  get musicBus(): GainNode | null {
+    return this.#music;
+  }
+
+  /** Where anything that wants an echo sends a share of itself. */
+  get echo(): AudioNode | null {
+    return this.#echo;
+  }
+
+  get running(): boolean {
+    return this.#context?.state === 'running';
+  }
+
+  /**
+   * Starts the audio. Call it from a click or a key press, as often as you
+   * like: the browser allows it then and at no other time.
+   */
+  unlock(): void {
+    if (this.#broken) return;
+    try {
+      if (this.#context === null) this.#build();
+      const context = this.#context;
+      if (context !== null && context.state === 'suspended' && !this.#hidden) {
+        this.#askedAt = Date.now();
+        void context.resume().catch(() => undefined);
+      }
+    } catch {
+      // No audio on this machine, or the browser refused. The game plays on in silence.
+      this.#broken = true;
+      this.#context = null;
+    }
+  }
+
+  /** Stops the sound while the page is hidden, and starts it again after. */
+  setHidden(hidden: boolean): void {
+    this.#hidden = hidden;
+    const context = this.#context;
+    if (context === null) return;
+    try {
+      if (hidden && context.state === 'running') void context.suspend().catch(() => undefined);
+      if (!hidden && context.state === 'suspended') void context.resume().catch(() => undefined);
+    } catch {
+      // Nothing to do: the browser will sort itself out.
+    }
+  }
+
+  setLevels(levels: Levels): void {
+    this.#levels = levels;
+    this.#applyLevels();
+  }
+
+  /** Plays a sound effect. Safe to call at any time, as often as the game likes. */
+  play(name: SoundName, options: PlayOptions = {}): void {
+    const context = this.#context;
+    const effects = this.#effects;
+    if (context === null || effects === null || !this.#ready(context)) {
+      this.#dropped += 1;
+      return;
+    }
+    const def = SOUNDS[name];
+    const now = context.currentTime;
+    const start = now + Math.max(0, options.delay ?? 0);
+    const last = this.#last.get(name);
+    if (last !== undefined && start - last < def.gap) {
+      this.#dropped += 1;
+      return;
+    }
+    const gain = def.level * (options.gain ?? 1);
+    if (gain <= 0.001 || (this.#voices >= MAX_VOICES && def.level < 0.5)) {
+      this.#dropped += 1;
+      return;
+    }
+    try {
+      const source = context.createBufferSource();
+      source.buffer = this.#bufferOf(name, context);
+      const wander = def.vary === 0 ? 1 : 1 + (this.#roll() * 2 - 1) * def.vary;
+      source.playbackRate.value = (options.rate ?? 1) * wander;
+      const volume = context.createGain();
+      volume.gain.value = gain;
+      source.connect(volume);
+      let out: AudioNode = volume;
+      const pan = options.pan ?? 0;
+      if (pan !== 0 && typeof context.createStereoPanner === 'function') {
+        const panner = context.createStereoPanner();
+        panner.pan.value = Math.max(-1, Math.min(1, pan));
+        volume.connect(panner);
+        out = panner;
+      }
+      out.connect(effects);
+      this.#voices += 1;
+      source.onended = () => {
+        this.#voices -= 1;
+        out.disconnect();
+      };
+      source.start(start);
+      this.#last.set(name, start);
+      this.#played += 1;
+    } catch {
+      this.#dropped += 1;
+    }
+  }
+
+  /**
+   * Builds one sound that has not been needed yet, so that its first play is
+   * not late. The game calls this once a frame. It does nothing before the
+   * audio has started, and nothing once every sound is built.
+   */
+  warm(): void {
+    const context = this.#context;
+    if (context === null) return;
+    const name = this.#toWarm.pop();
+    if (name === undefined) return;
+    try {
+      this.#bufferOf(name, context);
+    } catch {
+      // It will be tried again when it is played.
+    }
+  }
+
+  report(): Pick<SoundReport, 'state' | 'played' | 'dropped'> {
+    const state = this.#context?.state;
+    return {
+      state: state === 'running' ? 'running' : state === 'suspended' ? 'suspended' : 'off',
+      played: this.#played,
+      dropped: this.#dropped,
+    };
+  }
+
+  /**
+   * True if a sound started now will be heard now. The click that starts the
+   * audio wants its own sound, and the browser takes a moment to get going:
+   * for that moment a sound may be handed over early. Never for longer, or a
+   * browser that stays silent would play everything at once when it wakes.
+   */
+  #ready(context: AudioContext): boolean {
+    if (context.state === 'running') return true;
+    return context.state === 'suspended' && !this.#hidden && Date.now() - this.#askedAt < 400;
+  }
+
+  #bufferOf(name: SoundName, context: AudioContext): AudioBuffer {
+    const made = this.#buffers.get(name);
+    if (made !== undefined) return made;
+    // A long mellow sound is built at half the detail. The browser stretches it back as it plays.
+    const rate = rateFor(name, context.sampleRate);
+    const samples = buildSound(name, rate);
+    const buffer = context.createBuffer(1, samples.length, rate);
+    buffer.getChannelData(0).set(samples);
+    this.#buffers.set(name, buffer);
+    return buffer;
+  }
+
+  #build(): void {
+    const context = this.#make();
+    if (context === null) {
+      this.#broken = true;
+      return;
+    }
+    const master = context.createGain();
+    // Many sounds at once must not crackle: the limiter holds the loudest moments down.
+    const limiter = context.createDynamicsCompressor();
+    limiter.threshold.value = -10;
+    limiter.knee.value = 8;
+    limiter.ratio.value = 8;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.2;
+    master.connect(limiter);
+    limiter.connect(context.destination);
+
+    const effects = context.createGain();
+    const music = context.createGain();
+    effects.connect(master);
+    music.connect(master);
+
+    const echo = context.createConvolver();
+    echo.buffer = echoOf(context);
+    const echoIn = context.createGain();
+    const echoOut = context.createGain();
+    echoOut.gain.value = 0.9;
+    echoIn.connect(echo);
+    echo.connect(echoOut);
+    echoOut.connect(master);
+    const effectsSend = context.createGain();
+    effectsSend.gain.value = EFFECTS_ECHO;
+    effects.connect(effectsSend);
+    effectsSend.connect(echoIn);
+
+    this.#context = context;
+    this.#master = master;
+    this.#effects = effects;
+    this.#music = music;
+    this.#echo = echoIn;
+    this.#applyLevels();
+  }
+
+  #applyLevels(): void {
+    const context = this.#context;
+    if (context === null) return;
+    const levels = this.#levels;
+    const now = context.currentTime;
+    // A short glide, so that dragging a slider does not click.
+    const set = (node: GainNode | null, value: number): void => {
+      node?.gain.setTargetAtTime(value, now, 0.03);
+    };
+    // The ear hears loudness in steps, not in a line: half a slider should sound half as loud.
+    set(this.#master, levels.muted ? 0 : levels.master ** 2);
+    set(this.#effects, levels.effects ** 2);
+    set(this.#music, levels.music ** 2);
+  }
+}

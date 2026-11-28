@@ -1784,7 +1784,32 @@ button.quiet:hover:not(:disabled) {
   transform: translateY(-50%);
   width: 25rem;
   max-width: calc(100vw - 2 * var(--gap));
+  /* A short window scrolls the menu, so that no button is out of reach. */
+  max-height: calc(100vh - 2 * var(--gap));
+  overflow-y: auto;
+  scrollbar-width: thin;
   padding: 1.6rem 1.7rem 1.2rem;
+}
+
+/* In a short window the title gives its room to the buttons. */
+@media (height <= 50rem) {
+  .menu {
+    padding-top: 1rem;
+    padding-bottom: 0.8rem;
+  }
+
+  .menu h1 {
+    font-size: 2.1rem;
+  }
+
+  .menu .tagline {
+    display: none;
+  }
+
+  .menu .stack button {
+    padding-top: 0.4rem;
+    padding-bottom: 0.4rem;
+  }
 }
 
 .menu h1 {
@@ -1912,6 +1937,137 @@ button.quiet:hover:not(:disabled) {
 
 .awards .star {
   color: var(--accent-bright);
+}
+
+/* On the main menu: how well the computer's Wardens play. */
+.menu .rivals {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.1rem 0.2rem;
+}
+
+.menu .rivals > div {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.menu .rivals > div > span {
+  margin-right: auto;
+}
+
+.menu .rivals button {
+  padding: 0.2rem 0.55rem;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.menu .rivals button.on {
+  background: var(--accent);
+  border-color: var(--accent-bright);
+  color: var(--ink-on-accent);
+}
+
+.menu .rivals p {
+  margin: 0;
+}
+
+/* The "Play online" window: a name, a code, and the seats of the lobby. */
+.online {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-height: 0;
+  /* Room for the line around a field that has the keyboard, which scrolling would cut. */
+  margin: -0.3rem;
+  padding: 0.3rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.online p,
+.online h3 {
+  margin: 0;
+}
+
+.online h3 {
+  margin-top: 0.35rem;
+}
+
+.online input[type='text'] {
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  background: var(--surface-sunken);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-small);
+  user-select: text;
+}
+
+.online .name,
+.online .link {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.online .join {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.online .join input {
+  flex: 1;
+  font-family: var(--font-mono);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+}
+
+.online .code strong {
+  margin-left: 0.4rem;
+  font-family: var(--font-mono);
+  font-size: 1.5rem;
+  letter-spacing: 0.3em;
+  color: var(--accent-bright);
+  user-select: text;
+}
+
+.online .seats {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.online .seat {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.4rem;
+  padding: 0.2rem 0.6rem;
+  background: var(--surface-sunken);
+  border: 1px solid transparent;
+  border-radius: var(--radius-small);
+}
+
+.online .seat.you {
+  border-color: var(--edge-strong);
+}
+
+.online .seat.open .who {
+  color: var(--ink-dim);
+}
+
+.online .seat .who {
+  font-weight: 600;
+}
+
+.online .seat button {
+  margin-left: auto;
+  padding: 0.2rem 0.5rem;
+}
+
+.online .bad {
+  color: var(--bad);
 }
 
 /* The scoreboard needs more room than a window with a few buttons. */

@@ -563,6 +563,49 @@ export interface PulseStruckEvent extends EventBase {
   readonly radius: Fixed;
 }
 
+/**
+ * Lightning struck a raider and leapt on to others near it, or a beam struck
+ * one and split to others: a weapon whose `delivery` is a chain. It is over on
+ * this tick. What it did follows as `unitDamaged`, one for each raider it
+ * struck.
+ */
+export interface ChainStruckEvent extends EventBase {
+  readonly type: 'chainStruck';
+  /** The name from the weapon's `delivery`, for its look and sound. */
+  readonly visual: string;
+  readonly island: IslandId;
+  /** The structure it came from. */
+  readonly source: EntityId;
+  /**
+   * Everyone it struck, in the order it reached them: the raider the weapon
+   * was aimed at first, then each one it leapt to. Never empty. Each link is
+   * one stroke to draw, from `from` to `at`. `at` is the middle of that
+   * raider's body as it was struck. `from` is where the stroke starts: for the
+   * first link the place the structure's shots leave from, and for every
+   * other the `at` of the raider it leapt from, which is the link before, or
+   * the first link for a beam that forks.
+   */
+  readonly links: readonly {
+    readonly unit: EntityId;
+    readonly from: Vec3;
+    readonly at: Vec3;
+  }[];
+}
+
+/**
+ * A defense that lay in wait showed itself: an Ambush Coil starts to rise.
+ * Raiders can see it, aim at it and harm it from this tick, and it takes up
+ * room on the ground. Its `hidden` is false until the raid is over.
+ */
+export interface StructureWokeEvent extends EventBase {
+  readonly type: 'structureWoke';
+  readonly structure: EntityId;
+  readonly structureType: StructureTypeId;
+  readonly island: IslandId;
+  /** The tick on which it has risen: its weapon can begin an attack from then on. */
+  readonly readyTick: number;
+}
+
 // ---------------------------------------------------------------------------
 // Powers
 // ---------------------------------------------------------------------------
@@ -662,6 +705,8 @@ export type SimEvent =
   | ConeStruckEvent
   | StructureWindupEvent
   | PulseStruckEvent
+  | ChainStruckEvent
+  | StructureWokeEvent
   | InvocationCastEvent
   | ParagonPowerUsedEvent
   | WardenPowerUsedEvent
@@ -716,6 +761,8 @@ export const EVENT_TYPES = [
   'coneStruck',
   'structureWindup',
   'pulseStruck',
+  'chainStruck',
+  'structureWoke',
   'invocationCast',
   'paragonPowerUsed',
   'wardenPowerUsed',

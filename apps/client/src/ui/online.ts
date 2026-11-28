@@ -1,0 +1,132 @@
+/**
+ * What the "Play online" window shows: the Warden's name, the code being
+ * typed, and the lobby of a match with its seats.
+ */
+import { MATCH_CODE_LENGTH, type LobbyView, type SeatKind } from '@shattersky/protocol';
+import type { LobbyState } from '../game/lobby.ts';
+
+/** One seat of the lobby. */
+export interface OnlineSeatModel {
+  readonly seat: number;
+  /** The side in a team match, 1 or 2. Null where every Warden plays for themselves. */
+  readonly side: number | null;
+  readonly kind: SeatKind;
+  /** The Warden's name, or what an empty seat is waiting for. */
+  readonly name: string;
+  readonly you: boolean;
+  /** True for the Warden who made the match and starts it. */
+  readonly host: boolean;
+  /** True for a person whose line to the server is down. */
+  readonly away: boolean;
+  /** True for an empty seat the player can move to. */
+  readonly canTake: boolean;
+}
+
+export interface OnlineLobbyModel {
+  readonly code: string;
+  /** The kind of match, such as "Duel". */
+  readonly title: string;
+  readonly seats: readonly OnlineSeatModel[];
+  /** True when the player made the match, and so starts it. */
+  readonly host: boolean;
+  /** What the lobby is waiting for, in a sentence. */
+  readonly waiting: string;
+  /** An address that brings a friend straight to this match. Null where the page has none. */
+  readonly link: string | null;
+}
+
+export interface OnlineModel {
+  /** False when the game knows no match server to call. */
+  readonly available: boolean;
+  /** True while the lobby is the stand-in inside the page, with no server and no other people. */
+  readonly standIn: boolean;
+  readonly name: string;
+  /** The code as typed so far. */
+  readonly code: string;
+  /** True when the code is whole. */
+  readonly canJoin: boolean;
+  /** True while the server has been asked and has not answered. */
+  readonly busy: boolean;
+  /** Why the last try failed, or what the server last refused. */
+  readonly error: string | null;
+  /** The lobby the player is seated in. Null before one. */
+  readonly lobby: OnlineLobbyModel | null;
+  /** The code of a match the player holds a seat in and can go back to. Null with none. */
+  readonly comeBack: string | null;
+}
+
+/** The kind of match a lobby is for, in words. */
+export function lobbyTitle(lobby: LobbyView): string {
+  if (lobby.mode === 'teams') return 'Team match, two against two';
+  if (lobby.mode === 'freeForAll') return `Free-for-all, ${lobby.seats.length} Wardens`;
+  return 'Duel';
+}
+
+function seatName(kind: SeatKind, name: string | null): string {
+  if (kind === 'open') return 'Open seat';
+  if (name !== null && name !== '') return name;
+  return kind === 'bot' ? 'A Warden of the server' : 'Warden';
+}
+
+/** What the lobby is waiting for, as the player in `seat` is told. */
+export function waitingLine(lobby: LobbyView, seat: number): string {
+  const open = lobby.seats.filter((entry) => entry.kind === 'open').length;
+  if (lobby.host === seat) {
+    if (open === 0) return 'Everyone is here. Start the match when you are ready.';
+    return open === 1
+      ? 'Give the code to the Warden you want to play. One seat is open.'
+      : `Give the code to the Wardens you want to play. ${open} seats are open.`;
+  }
+  const host = lobby.seats.find((entry) => entry.seat === lobby.host);
+  const name = host === undefined ? 'the host' : seatName(host.kind, host.name);
+  return `Waiting for ${name} to start the match.`;
+}
+
+export interface OnlineExtras {
+  readonly available: boolean;
+  readonly standIn: boolean;
+  readonly name: string;
+  readonly code: string;
+  /** What a friend opens to join, given the code. Null where the page has no address to give. */
+  readonly linkFor: ((code: string) => string) | null;
+  /** The code of a match the player holds a seat in. */
+  readonly saved: string | null;
+}
+
+/** The window's model, from where the lobby stands. */
+export function onlineOf(state: LobbyState, extras: OnlineExtras): OnlineModel {
+  let lobby: OnlineLobbyModel | null = null;
+  if (state.stage === 'lobby') {
+    const view = state.lobby;
+    const teams = view.mode === 'teams';
+    lobby = {
+      code: view.code,
+      title: lobbyTitle(view),
+      host: view.host === state.seat,
+      waiting: waitingLine(view, state.seat),
+      link: extras.linkFor === null ? null : extras.linkFor(view.code),
+      seats: view.seats.map((entry) => ({
+        seat: entry.seat,
+        side: teams ? entry.team + 1 : null,
+        kind: entry.kind,
+        name: seatName(entry.kind, entry.name),
+        you: entry.seat === state.seat,
+        host: entry.seat === view.host,
+        away: entry.kind === 'human' && !entry.connected,
+        canTake: entry.kind === 'open',
+      })),
+    };
+  }
+  return {
+    available: extras.available,
+    standIn: extras.standIn,
+    name: extras.name,
+    code: extras.code,
+    canJoin: extras.code.length === MATCH_CODE_LENGTH,
+    busy: state.stage === 'connecting',
+    error: state.stage === 'idle' || state.stage === 'lobby' ? state.error : null,
+    lobby,
+    // In the lobby the seat on offer is the one the player sits in.
+    comeBack: state.stage === 'idle' ? extras.saved : null,
+  };
+}

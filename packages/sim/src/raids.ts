@@ -16,6 +16,7 @@ import {
   levelOf,
   seatDefends,
   structureWithRole,
+  touchRoutes,
   type Ctx,
 } from './context.ts';
 import { countHoldings } from './create.ts';
@@ -225,11 +226,19 @@ export function endRaid(ctx: Ctx, raid: SimRaid, reason: RaidEndReason): void {
   state.units = staying;
   for (const unit of goingHome) bringParagonHome(state, index, unit);
   garrisonGoesIn(ctx, raid.island, goingIn);
+  let hid = false;
   for (const structure of state.structures) {
     if (structure.island !== raid.island) continue;
     structure.target = null;
     structure.strikeTick = null;
+    // A defense that lay in wait and was woken goes back into hiding.
+    if (structure.state === 'destroyed' || structure.hidden) continue;
+    if (index.structure(structure.type)?.ambush === undefined) continue;
+    structure.hidden = true;
+    hid = true;
   }
+  // What hides takes up no room.
+  if (hid) touchRoutes(state.islands[raid.island]);
 
   for (const seat of raid.attackers) {
     const attacker = state.players[seat];
