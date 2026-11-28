@@ -59,11 +59,16 @@ test('re-arms the traps that the rival set off, for a little Skystone', async ({
   await expect(skystone).toContainText('820');
   await expect(page.getByTestId('rearm')).toBeHidden();
 
-  // The rival lands 82 seconds in and walks into them. With its squad gone, the raid is over.
+  // The rival lands 82 seconds in and its squad walks into them.
   await skipTicks(page, seconds(88));
   await expect(log).toContainText('Your Snapmine went off.');
-  await expect(log).toContainText('The raid on your stronghold is over.');
   await expect(page.getByTestId('sprung-count')).toHaveText('2 traps have gone off.');
+  // Its Paragon fights on alone. He takes the Starheart, and some Skystone
+  // with it, before the player's own Paragon fells him and the raid is over.
+  await expect(log).not.toContainText('The raid on your stronghold is over.');
+  await skipTicks(page, seconds(112));
+  await expect(log).toContainText('The raid on your stronghold is over.');
+  await expect(skystone).toContainText('656');
   await expect(page.getByTestId('sprung-snapmine')).toHaveText(['Gone off', 'Gone off']);
 
   // Clicked, a trap says the same.
@@ -76,7 +81,7 @@ test('re-arms the traps that the rival set off, for a little Skystone', async ({
   await expect(rearm).toContainText('30');
   await rearm.click();
   await expect(log).toContainText('2 traps re-armed for 30 Skystone.');
-  await expect(skystone).toContainText('790');
+  await expect(skystone).toContainText('626');
   await expect(page.getByTestId('rearm')).toBeHidden();
   await expect(page.getByTestId('sprung-snapmine')).toHaveCount(0);
   await expect(page.getByTestId('selection-sprung')).toBeHidden();

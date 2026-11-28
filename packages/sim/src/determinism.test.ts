@@ -306,8 +306,10 @@ describe('the showcase raid', () => {
 describe('the skirmish', () => {
   // The two raids above are fought in the Proving ground, where nothing costs
   // anything. This is a quick duel for Renown: seat 0 builds, ascends, trains
-  // an army and raids, and seat 1 raids back. So the same promises are checked
-  // for collectors, Wisps, the training queue, survivors and rebuilding.
+  // an army and raids, and seat 1 raids back, each with its Paragon. So the
+  // same promises are checked for collectors, Wisps, the training queue,
+  // survivors, rebuilding, a Paragon that comes home to a raid on its own
+  // stronghold, and one that falls and comes back at its Sanctum.
   const script = createSkirmishScript();
   const seed = DEMO_REFERENCE.seed;
   // Long enough for both raids to end and for everything they broke to be rebuilt.
@@ -316,8 +318,16 @@ describe('the skirmish', () => {
   it('builds, ascends, trains and raids, with no command refused, to a pinned checksum', () => {
     const sim = createSim(createSkirmishSetup(seed));
     const seen = new Set<string>();
+    const paragonStrikes: SimEvent[] = [];
+    const paragonFalls: SimEvent[] = [];
     for (let tick = 1; tick <= LENGTH; tick++) {
-      for (const event of sim.step(commandsForTick(script, tick))) seen.add(event.type);
+      for (const event of sim.step(commandsForTick(script, tick))) {
+        seen.add(event.type);
+        if (event.type === 'unitAttacked' && event.unitType === 'orrinVale') {
+          paragonStrikes.push(event);
+        }
+        if (event.type === 'unitDied' && event.unitType === 'orrinVale') paragonFalls.push(event);
+      }
     }
     expect(seen.has('commandRejected')).toBe(false);
     expect([...seen]).toEqual(
@@ -333,16 +343,36 @@ describe('the skirmish', () => {
         'squadsReturned',
         'shieldRaised',
         'structureRebuilt',
+        'paragonRevived',
       ]),
     );
     const [builder, rival] = sim.world.players;
     expect(builder).toMatchObject({ tier: 2, wispsBusy: 0, raid: null, training: [], healing: [] });
     expect(builder!.renown).toBeGreaterThan(rival!.renown);
     expect(matchStandings(sim.world).map((standing) => standing.team)).toEqual([0, 1]);
+    // Seat 0's Paragon came home from its raid alive, to seat 1's raid on its
+    // own island, and seat 1's Paragon fell there to him. It is back at its
+    // Sanctum by now.
+    expect(paragonFalls).toMatchObject([{ owner: 1, island: 0, cause: 'slain' }]);
+    const home = builder!.paragon!.unit;
+    const fallen = paragonFalls[0];
+    expect(home).not.toBeNull();
+    expect(
+      paragonStrikes.some(
+        (strike) =>
+          strike.type === 'unitAttacked' &&
+          fallen?.type === 'unitDied' &&
+          strike.unit === home &&
+          strike.island === 0 &&
+          strike.target === fallen.unit,
+      ),
+    ).toBe(true);
+    expect(rival!.paragon).toMatchObject({ revivesTick: null });
+    expect(rival!.paragon!.unit).not.toBeNull();
     // Both strongholds are whole again.
     expect(sim.world.raids.map((raid) => raid.phase)).toEqual(['ended', 'ended']);
     expect(sim.world.structures.every((structure) => structure.state === 'active')).toBe(true);
-    expect(sim.checksum()).toMatchInlineSnapshot(`988216403`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`3132802396`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {

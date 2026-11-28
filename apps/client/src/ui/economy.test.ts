@@ -83,6 +83,23 @@ function play(scenario: Scenario) {
 }
 
 const skirmish = () => play(skirmishScenario(1));
+
+/**
+ * The skirmish for Wardens who have no Paragon. With a Paragon at home the
+ * skyship has someone to carry from the start, so this is the match that
+ * shows what a Warden is told who has nothing to raid with.
+ */
+function skirmishWithoutParagons() {
+  const base = skirmishScenario(1);
+  return play({
+    ...base,
+    rivals: base.rivals.filter((entry) => entry.command.command.type !== 'landParagon'),
+    setup: {
+      ...base.setup,
+      players: base.setup.players.map((seat) => ({ ...seat, paragon: null })),
+    },
+  });
+}
 const builder = () => play(builderScenario(1, 1, EMPTY_LAYOUT));
 
 describe('where the economy runs', () => {
@@ -371,7 +388,7 @@ describe('the army at home', () => {
 
 describe('the skyship', () => {
   it('waits for the truce, then for a squad, then goes', () => {
-    const match = skirmish();
+    const match = skirmishWithoutParagons();
     const launch = () => buildLaunch(match.world, match.player(), SKIRMISH_RIVAL, match.check);
     expect(launch()).toEqual({
       target: SKIRMISH_RIVAL,
@@ -401,8 +418,18 @@ describe('the skyship', () => {
     });
   });
 
-  it('says that a raid needs a Sky Dock while none stands', () => {
+  it('goes with the Paragon alone when no squad is trained', () => {
     const match = skirmish();
+    match.session.skip(1200);
+    expect(match.player().squads.some((stock) => stock.count > 0)).toBe(false);
+    expect(buildLaunch(match.world, match.player(), SKIRMISH_RIVAL, match.check)).toMatchObject({
+      ready: true,
+      blocked: null,
+    });
+  });
+
+  it('says that a raid needs a Sky Dock while none stands', () => {
+    const match = skirmishWithoutParagons();
     match.session.skip(1200);
     expect(match.world.match.phase).toBe('openWar');
     const launch = () => buildLaunch(match.world, match.player(), SKIRMISH_RIVAL, match.check);
