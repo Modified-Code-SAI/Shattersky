@@ -88,6 +88,16 @@ export interface FieldOptions {
    * worth. Defaults to true.
    */
   readonly traps?: boolean;
+  /**
+   * False leaves out the defense duels, which are four raids in ten of a run.
+   * For when only the units and the patterns are being judged. Defaults to true.
+   */
+  readonly duels?: boolean;
+  /**
+   * Units to leave out of every army, by id. For judging the others while
+   * one unit is not tuned yet and would be in every winning army.
+   */
+  readonly without?: readonly string[];
 }
 
 /** What a Warden brings to a raid besides squads, on either side of it. */
@@ -198,9 +208,11 @@ function muster(units: readonly UnitDef[], shares: readonly number[], capacity: 
  *
  * With up to three unit types that is every mix in quarter steps: all of
  * one, three quarters and a quarter, half and half, and so on. With more it
- * is every army of one type, every half-and-half pair, and one even mix of
- * everything. Each army fills the tier's capacity as nearly as it can, and a
- * mix that cannot fill nine tenths of it is left out.
+ * is every army of one type, every pair in quarter steps, and one even mix of
+ * everything. The three-to-one pairs are there for the units that are brought
+ * a few at a time, such as a wall breaker. Each army fills the tier's
+ * capacity as nearly as it can, and a mix that cannot fill nine tenths of it
+ * is left out.
  */
 export function armiesFor(data: GameData, tier: number): Army[] {
   const index = indexGameData(data);
@@ -221,7 +233,9 @@ export function armiesFor(data: GameData, tier: number): Army[] {
     units.forEach((_, i) => mixes.push(units.map((_unit, j) => (i === j ? 1000 : 0))));
     for (let i = 0; i < units.length; i++) {
       for (let j = i + 1; j < units.length; j++) {
-        mixes.push(units.map((_unit, k) => (k === i || k === j ? 500 : 0)));
+        for (const share of [750, 500, 250]) {
+          mixes.push(units.map((_unit, k) => (k === i ? share : k === j ? 1000 - share : 0)));
+        }
       }
     }
     mixes.push(units.map(() => Math.floor(1000 / units.length)));
@@ -233,9 +247,18 @@ export function armiesFor(data: GameData, tier: number): Army[] {
     // One that leaves more than a tenth of it empty is an army nobody would
     // bring, and comparing it with a full one would say nothing about its units.
     if (army.capacity * 10 < capacity * 9) continue;
+    if (!fights(army, index)) continue;
     if (army.squads.length > 0 && !armies.some((other) => other.id === army.id)) armies.push(army);
   }
   return armies;
+}
+
+/**
+ * True when an army holds a squad that can attack. A raid is over the moment
+ * nobody is left who can, so an army of healers alone is no army.
+ */
+function fights(army: Army, index: DataIndex): boolean {
+  return army.squads.some((stock) => index.unit(stock.unitType)?.attack !== undefined);
 }
 
 /** The armies of one unit type, and the even mix: the ones the defense duels are fought with. */
@@ -260,7 +283,10 @@ export function coreArmiesFor(data: GameData, tier: number): Army[] {
     );
   }
   return armies.filter(
-    (army, i) => army.squads.length > 0 && armies.findIndex((a) => a.id === army.id) === i,
+    (army, i) =>
+      army.squads.length > 0 &&
+      fights(army, index) &&
+      armies.findIndex((a) => a.id === army.id) === i,
   );
 }
 
@@ -321,16 +347,22 @@ export function buildField(data: GameData, options: FieldOptions): Job[] {
   const powers = options.powers ?? true;
   const traps = options.traps ?? true;
   const { difficulty } = options;
+  // Only the armies change. The strongholds are laid out for the whole game.
+  const without = options.without ?? [];
+  const fielded =
+    without.length === 0
+      ? data
+      : { ...data, units: data.units.filter((unit) => !without.includes(unit.id)) };
   for (const tier of options.tiers) {
     const full = fullMix(data, tier);
-    const armies = armiesFor(data, tier);
+    const armies = armiesFor(fielded, tier);
     const duelMixes: DefenseMix[] = [];
-    for (const duel of defenseDuelsFor(data, tier)) {
+    for (const duel of options.duels === false ? [] : defenseDuelsFor(data, tier)) {
       for (const mix of duel) {
         if (!duelMixes.some((other) => other.id === mix.id)) duelMixes.push(mix);
       }
     }
-    const duelArmies = coreArmiesFor(data, tier);
+    const duelArmies = coreArmiesFor(fielded, tier);
     for (const pattern of patterns) {
       for (let s = 0; s < options.seeds; s++) {
         const seed = firstSeed + s;

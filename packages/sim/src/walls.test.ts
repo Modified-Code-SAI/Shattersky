@@ -122,6 +122,9 @@ function guardIn(sim: Simulation, x: number, y: number): SimUnit {
   return guard;
 }
 
+/** The Tuskram's plain blow, before any run-up and before its bonus against walls. */
+const BLOW = TUSKRAM.levels[0]!.damage;
+
 /** What a blow of the Tuskram does to a wall: its damage, and its bonus against walls. */
 function onWall(damage: number): number {
   const bonus = TUSKRAM.attack?.bonusAgainst?.find((entry) => entry.category === 'wall');
@@ -160,19 +163,19 @@ describe("the Tuskram's charge", () => {
     const ctx = ctxFor(raidSetup([]));
     const ram = raiderAt(ctx, 'tuskram', 20_000, 20_000);
     const body = bodyOf(ctx, ram)!;
-    const base = TUSKRAM.levels[0]!.damage;
-    expect(base).toBe(60);
+    // The tiles run, and the thousandths of the blow that the run adds.
     const cases = [
-      [0, 60],
-      [0.5, 67],
-      [1, 75],
-      [2, 90],
-      [4, 120],
-      [8, 180],
-      [30, 180],
+      [0, 0],
+      [0.5, 125],
+      [1, 250],
+      [2, 500],
+      [4, 1000],
+      [8, 2000],
+      [30, 2000],
     ] as const;
-    for (const [run, damage] of cases) {
+    for (const [run, added] of cases) {
       ram.run = tiles(run);
+      const damage = BLOW + Math.trunc((BLOW * added) / 1000);
       expect(blowDamage(ram, body), `after ${run} tiles`).toBe(damage);
       // The blow spends the run.
       expect(ram.run).toBe(0);
@@ -194,8 +197,8 @@ describe("the Tuskram's charge", () => {
     // 0.6 of a tile from the wall, which is within its reach.
     const ram = raiderIn(sim, 'tuskram', 21_500, 31_600);
     const events = runTicks(sim, 70);
-    expect(blows(events, 2).slice(0, 3)).toEqual([onWall(60), onWall(60), onWall(60)]);
-    expect(onWall(60)).toBe(240);
+    expect(blows(events, 2).slice(0, 3)).toEqual([onWall(BLOW), onWall(BLOW), onWall(BLOW)]);
+    expect(onWall(BLOW)).toBeGreaterThan(BLOW);
     expect(ram.pos).toEqual(spot(21_500, 31_600));
   });
 
@@ -204,8 +207,8 @@ describe("the Tuskram's charge", () => {
     raiderIn(sim, 'tuskram', 21_500, 42_000);
     const events = runTicks(sim, 160);
     // The second blow has no run behind it: it stood at the wall.
-    expect(blows(events, 2).slice(0, 3)).toEqual([onWall(180), onWall(60), onWall(60)]);
-    expect(onWall(180)).toBe(720);
+    expect(blows(events, 2).slice(0, 3)).toEqual([onWall(3 * BLOW), onWall(BLOW), onWall(BLOW)]);
+    expect(onWall(3 * BLOW)).toBe(3 * onWall(BLOW));
   });
 
   it('hits twice as hard after a run of four tiles', () => {
@@ -214,8 +217,8 @@ describe("the Tuskram's charge", () => {
     raiderIn(sim, 'tuskram', 21_500, 35_750);
     const first = blows(runTicks(sim, 80), 2)[0]!;
     // Four tiles, give or take the last step.
-    expect(first).toBeGreaterThanOrEqual(onWall(120));
-    expect(first).toBeLessThanOrEqual(onWall(124));
+    expect(first).toBeGreaterThanOrEqual(onWall(2 * BLOW));
+    expect(first).toBeLessThanOrEqual(onWall(2 * BLOW + Math.ceil(BLOW / 15)));
   });
 
   it('counts the ground it runs, and no more than its blow can use', () => {
@@ -497,7 +500,9 @@ describe("the Vaulter's leap", () => {
     const sim = createSim(raidSetup([at('wispLodge', 18, 17), ...CORNERED]));
     const vaulter = raiderIn(sim, 'vaulter', 19_500, 16_500);
     vaulter.order = { kind: 'point', at: spot(20_500, 18_500) };
-    const events = runTicks(sim, 200);
+    // Long enough to walk up and break one wall with the blows it has.
+    const blowsToBreak = Math.ceil(WALL.levels[0]!.hp / VAULTER.levels[0]!.damage);
+    const events = runTicks(sim, 100 + blowsToBreak * ticksFromMs(VAULTER.attack!.cooldownMs));
     // It broke the first wall, at (20, 16), which has the id 2.
     const fallen = ofType(events, 'structureDestroyed')[0]!;
     expect(fallen).toMatchObject({ structure: 2, structureType: 'wall' });

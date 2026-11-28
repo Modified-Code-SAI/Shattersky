@@ -17,6 +17,9 @@ pnpm balance --bot master     the strongest raider (several minutes)
 pnpm balance --troops-only    no Paragons, Invocations or Warden powers
 pnpm balance --paragons home  every raid with a Paragon at the stronghold only
 pnpm balance --no-traps       strongholds without their Snapmines and Launch Plates
+pnpm balance --no-duels       leave out the defense duels: quicker, for judging units
+pnpm balance --without thunderManta
+                              leave a unit out of every army, to judge the others
 pnpm balance --set units.glintshot.levels.0.hp=40
                               try a number without editing the data
 pnpm balance --gate           exit with an error when the 55% rule is surely broken
@@ -53,6 +56,22 @@ do for everyone.
 see, with dice of its own. So a bot knows nothing a careful player could not work
 out. It does not see hidden traps, and the real raid does not unfold exactly as the
 imagined one did.
+
+**The part each unit plays.** The bot reads it from the unit's data, so a new unit
+needs no new code:
+
+| Part    | Which units                                                                                         | How the bot lands them                                                                                                |
+| ------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Tank    | 100 hit points or more for each point of capacity: the Cragback, the Colossus                       | First, each at a defense of its own, to take the fire.                                                                |
+| Breaker | Seeks walls: the Tuskram                                                                            | First of those behind the tanks, and left to itself. It outruns the others and has the wall open when they arrive.    |
+| Melee   | Everything else that fights up close: the Kindling, the Vaulter, the Phasewalker, the Thunder Manta | Behind the tanks, in a tight group.                                                                                   |
+| Ranged  | A reach of two tiles or more: the Glintshot, the Flarecaster                                        | After the melee squads.                                                                                               |
+| Looter  | Seeks resources: the Magpie                                                                         | Away from the fight, beside the collectors and stores that no defense covers, once the tanks have the defenses' eyes. |
+
+A Vaulter seeks defenses as a Cragback does, but it is too slight to stand in front
+of anyone, so it is not a tank. A unit that flies, leaps, blinks or walks through
+walls does not count walls as being in its way when the bot picks a side, and the
+fire it expects is only that of the defenses that can reach its layer.
 
 When it weighs how dangerous a defense is, a shot that bursts counts as hitting
 several troops of a squad: one more for every half tile of its burst. So a
@@ -162,10 +181,12 @@ at the same tier, and each is played by a bot of the same level.
 
 - **Armies.** With up to three unit types the spread is every mix in quarter steps:
   all of one unit, three quarters and a quarter, half and half, and so on. With
-  more unit types it is every army of one type, every half-and-half pair, and one
-  even mix. Each army fills the tier's capacity as nearly as it can. Squads come in
-  whole numbers, so some mixes cannot fill it. A mix that leaves more than a tenth
-  of the capacity empty is left out: nobody would bring it.
+  more unit types it is every army of one type, every pair of types in quarter
+  steps (three to one, even, one to three), and one even mix of everything. Each
+  army fills the tier's capacity as nearly as it can. Squads come in whole numbers,
+  so some mixes cannot fill it. A mix that leaves more than a tenth of the capacity
+  empty is left out: nobody would bring it. So is an army with no squad that can
+  attack, such as healers alone: its raid is over the moment it lands.
 - **Full strongholds.** Every army raids every pattern with everything the tier
   allows built. These raids give the unit and pattern win rates.
 - **Defense duels.** Two sets of one defense each that cost the same Skystone, say
@@ -203,6 +224,17 @@ rates of one kind always average 50%.
 - **A unit** is compared through its armies: armies with more of the unit against
   armies with less, on the same stronghold. A comparison counts by how much more of
   the unit one army holds.
+- **A unit, a few at a time.** Some units are not meant to be half an army. A wall
+  breaker opens the way for the others, and an army of nothing else has nobody to
+  open it for. So each unit has a second rate. Among the armies that are mostly one
+  unit, say three quarters Kindlings, the one that fills the rest with Tuskrams is
+  compared with the ones that fill it with Glintshots, with Cragbacks, or with more
+  Kindlings. That is the unit judged as the smaller part of an army, and like every
+  rate it averages 50%.
+- **A looter** makes for the stores and not for the fight, and nobody brings one to
+  win Sigils. The units that fight are compared among the armies that hold no
+  looter. A looter is compared with everything, and judged by a third rate as well:
+  how often the army with more of it takes more of the loot.
 - **A defense** is compared in its duels.
 - **A pattern** is compared with the other patterns under the same army.
 
@@ -221,14 +253,23 @@ wide. Use `--seeds 12` or more before believing a close call.
 ## Reading the report
 
 - **How raids go.** Average Sigils, how often raids earn none, one, two or three,
-  destruction, length and losses, for each tier. This is the feel of the game. The
-  target at equal tier is about 1.5 Sigils for the veteran bot: a novice should
-  usually fall short of a win and a master should usually get one.
+  destruction, loot, length and losses, for each tier. This is the feel of the
+  game. There are two rows: every army of the field, and the better half of them
+  by standing. Players bring the armies that work, so the better half is nearer to
+  what a match feels like, and the more unit types a tier has, the more of its
+  field is armies nobody would bring. The target at equal tier is about 1.5 Sigils
+  for the veteran bot with an army from the better half: a novice should usually
+  fall short of a win and a master should usually get one. "Loot" is the share of
+  the Skystone on offer that the raid took.
 - **Armies.** The same for each army, with its standing.
 - **Units, defenses, layout patterns.** The win rate, its margin and a verdict.
   - `TOO STRONG`: over 55% by more than the margin. The design does not allow it.
   - `over the limit, not surely`: over 55%, but chance could explain it.
   - `weak`: under 45%. Not against the rule, but nobody would choose it.
+  - `ok, a few at a time`: under 45% by "more against less", and 45% or more as
+    the smaller part of an army (the column "A few"). A specialist doing its job.
+  - `looter`: a unit that seeks resources, wins few raids and takes more of the
+    loot than the others in more than 55% of its comparisons.
   - "Damage per capacity point" and "damage per Skystone" show what a unit or a
     defense did for what it cost.
 - **Powers.** How many times a raid sees each power used. A power that is hardly
@@ -272,119 +313,192 @@ simulation thread owns the format and adds new entries with placeholder numbers.
 
 ## Where the numbers stand
 
-Content version 10 holds the second tuned set. It is the first that was tuned with
-the whole game in the raids: Paragons, Invocations, Warden powers, traps, and the
-four buildings every stronghold now has.
+Content version 14 holds the third tuned set. It keeps the second set (content
+version 10: the whole game in the raids, Orrin Vale as "a strong edge", the
+Cometcaster, traps in every stronghold) and adds two things: walls that are worth
+breaking, and first tuned numbers for the six units that came after the reference
+corner.
 
-The Tuskram, the Vaulter and the Phasewalker came in at the same time, with first
-guesses for numbers. They are not in the readings below, and they are the next to
-be tuned.
+|                   | Hit points | Damage                                             |
+| ----------------- | ---------- | -------------------------------------------------- |
+| Kindling          | 80         | 15                                                 |
+| Glintshot         | 36         | 11                                                 |
+| Cragback          | 750        | 45                                                 |
+| Tuskram           | 320 to 400 | 60 to 40, and six times that to a wall (was four)  |
+| Magpie (new)      | 60         | 12, and twice that to collectors and stores        |
+| Vaulter           | 380 to 320 | 55 to 38                                           |
+| Flarecaster (new) | 160        | 34 to every building and defender within 1.2 tiles |
+| Phasewalker       | 420 to 340 | 70 to 50                                           |
+| Colossus (new)    | 2700       | 180                                                |
+| Orrin Vale        | 800        | 50                                                 |
+| Wall              | 300 to 600 |                                                    |
+| Gate              | 360 to 720 |                                                    |
+| Bolt Turret       | 580        | 18                                                 |
+| Watchspire        | 660        | 54                                                 |
+| Cometcaster       | 740        | 35 to everyone within 1.5 tiles                    |
+| Starheart, tier I | 2700       |                                                    |
+| Snapmine          |            | 60                                                 |
+| Starstrike        |            | 350                                                |
 
-|                      | Hit points   | Damage                          |
-| -------------------- | ------------ | ------------------------------- |
-| Kindling             | 80           | 13 to 15                        |
-| Glintshot            | 30 to 36     | 9 to 11                         |
-| Cragback             | 750          | 42 to 45                        |
-| Orrin Vale           | 1400 to 800  | 70 to 50                        |
-| Bolt Turret          | 700 to 580   | 18                              |
-| Watchspire           | 800 to 660   | 54                              |
-| Cometcaster (new)    | 740          | 35 to everyone within 1.5 tiles |
-| Starheart, tier I    | 2700         |                                 |
-| Every other building | a fifth less |                                 |
-| Snapmine             |              | 120 to 60                       |
-| Starstrike           |              | 300 to 350                      |
+The Thunder Manta, the Mendwing and the Siege Tortoise hold the simulation thread's
+first guesses. With them the Manta is far too strong, for a reason that its numbers
+alone will not mend (see "Tiers III to V" below). No bot fields a Siege Tortoise
+yet.
 
-What changed, and why:
+**Movement speeds are settled.** The art times each unit's running clip to its
+speed, so a changed speed makes feet slide. Units are tuned with hit points,
+damage, capacity and cost. In tiles a second: Kindling 3.0, Glintshot 2.2, Cragback
+1.4, Tuskram 3.4, Magpie 4.5, Vaulter 2.6, Flarecaster 2.0, Phasewalker 2.8,
+Colossus 1.1, Siege Tortoise 1.4.
 
-- **Orrin Vale is "a strong edge".** Austin decided that a Paragon on a raid should
-  be worth about one Sigil. At 1,400 hit points he was worth 1.7: he had as many hit
-  points as a whole tier I army, and the defenses spent the first half minute on
-  him. At 800 and 50 he is worth about one (see below). His powers kept their
-  numbers.
-- **The Cometcaster** is the splash defense of tier II. It lobs a boulder every
-  3.5 seconds at ground troops between 3 and 8 tiles away, and the boulder lands
-  where its target stood. So it punishes a packed squad that stands still to fight,
-  and misses one that is walking. Its first numbers (range 10, damage 40, every 3
-  seconds) took nearly half a Sigil off every tier II raid and won 55 to 58% of its
-  comparisons. A second one comes at tier III.
-- **Traps are in the strongholds**, so they are in the numbers. They cost a
-  raider 0.1 Sigils at tier I and 0.15 at tier II. A tier II stronghold has three
-  Snapmines and two Launch Plates. In a raid on it about one mine goes off, and a
-  plate in every second raid. The mines fell about one Glintshot and the plates
-  throw one troop, most often a Kindling, off the rim, of 26 that landed. A
-  Snapmine at 120 could fell a whole squad of Glintshots or Kindlings at a touch,
-  which let a thing nobody can see decide a raid. At 60 it fells Glintshots and
-  leaves Kindlings standing, so it takes two to stop a squad of those.
-- **The general level.** With traps, the Cometcaster and a Paragon that no longer
-  soaks up a stronghold's fire, a raid earned 1.1 Sigils at tier I and 0.8 at tier
-  II. Buildings a fifth weaker and troops that hit a little harder bring both to
-  1.35. One number at a time moves the level very little: 15% more hit points for
-  every troop is 0.1 Sigils, 20% more damage is 0.15, and a Starheart with a tenth
-  less is nothing.
-- **Heights.** Six buildings whose height was a guess now have the height of their
-  model, so a tall building that topples falls as far as it looks.
+What changed in this set, and why:
 
-Both readings below are of `--seeds 12` with these numbers and the three units
-they were tuned with (Kindling, Glintshot, Cragback): 2,520 raids, veteran bots,
-tiers I and II.
+- **Walls are twice as strong.** At 300 hit points a squad of Kindlings was through
+  a wall in three seconds. A wall bought its owner nothing, and nobody needed a wall
+  breaker: an army with a few Tuskrams did worse than the same army without. The
+  design has a whole family of answers to walls (the Tuskram, the Vaulter, the
+  Phasewalker, Orrin Vale's boulder, Lightstep, Tremor), and they only matter if
+  walls do. At 600 the same squad needs six seconds under fire. The level of the
+  game hardly moved: over the same armies a tier II raid earned 1.15 Sigils before
+  and 1.12 after, and a tier I raid 1.34 and 1.35.
+- **The Tuskram opens walls and does little else.** Its blow does 240 to a wall,
+  and 720 at the end of a run of eight tiles, so one charged blow breaks a wall and
+  three plain ones do the same. To a building it does 40. At its first numbers (60,
+  and four times that to walls) an army of nothing but Tuskrams razed every wall in
+  a quarter of a minute and then flattened the stronghold in three raids in ten.
+- **The Vaulter and the Phasewalker are slighter than they look they should be.**
+  One body that no wall slows, and that no burst catches five at a time, is worth
+  far more than its hit points and damage say. At the simulation thread's first
+  guesses the Vaulter won 70% of its comparisons and the Phasewalker 69%. Ten
+  Vaulters leap every wall and fell the defenses one after another, because
+  defenses are all they go for. The traps meant to stop that (the Great Charge) are
+  not in the game yet, so for now the numbers do it.
+- **The Magpie** is the looter: four to a squad, the fastest thing on the ground,
+  twice its damage to collectors and stores. A boulder from a Cometcaster lands
+  where it was a second ago. Any defense that reaches it makes short work of it.
+- **The Flarecaster** is the splash caster of tier III: one body that lobs a flare
+  four tiles, onto every building and every defender within 1.2 tiles of where it
+  lands. It is worth the most where buildings stand packed, and behind a tank.
+- **The Colossus** is the heavy of tier V: one body that takes 25 points of
+  capacity and cannot be knocked back or launched. A burst hits it once where it
+  hits five Cragbacks five times, so it has fewer hit points than the Cragbacks that
+  would fill its room. At 4,200 hit points and 280 damage it won 73% of its
+  comparisons and was in every winning army. At 3,000 and 210 it won 59%. At
+  2,700 and 180 it wins 54%.
 
-### The whole game: Paragons, Invocations, Warden powers and traps
+### Tiers I and II
 
-This is what a match is, so this is the reading that counts.
+The reading that counts: the whole game, 12 variations of each stronghold at tier I
+and 8 at tier II, veteran bots, 3,168 raids.
 
-- **An equal raid earns a little under the target.** The veteran averages 1.34
-  Sigils at tier I and 1.37 at tier II, against a target of 1.5. A quarter of raids
-  earn nothing, and one in ten at tier I and one in six at tier II ends in total
-  ruin. The four fights behind the average:
+- **An equal raid earns less than the target, most of all at tier II.** The target
+  is about 1.5 Sigils for the veteran with an army from the better half.
 
-  | Who has a Paragon in the raid | Sigils, tier I | Sigils, tier II |
-  | ----------------------------- | -------------- | --------------- |
-  | Both sides                    | 1.46           | 1.22            |
-  | The raider only               | 2.21           | 2.44            |
-  | The stronghold only           | 0.64           | 0.60            |
-  | Neither side                  | 1.06           | 1.21            |
+  |                         | Tier I | Tier II |
+  | ----------------------- | ------ | ------- |
+  | Every army              | 1.35   | 1.12    |
+  | The better half         | 1.34   | 1.26    |
+  | The best army           | 1.39   | 1.65    |
+  | Raids that earn nothing | 22%    | 34%     |
 
-- **What a Paragon is worth.** On a raid, 1.2 Sigils against a stronghold whose
-  own Paragon is away, and 0.6 to 0.8 against one whose Paragon is at home: about
-  one. At home he takes 0.4 to 0.6 off the raider. That is the "central risk
-  decision" the design asks for. Sending him is worth more than keeping him, but a
-  Warden raided by a Paragon while their own is away is ruined outright in four
-  raids in ten at tier I and six in ten at tier II.
-- **The three units are within the rule.** Cragback 55%, Glintshot 49%, Kindling
-  47%, with margins of 4 to 6. Each has its fight: Glintshots win 57% when only the
-  stronghold has a Paragon and 38% when only the raider has one, and Kindlings the
-  other way round.
-- **The three defenses are within the rule.** Bolt Turret 49%, Cometcaster 50%,
-  Watchspire 53%, with margins of 3 to 6.
+  Tier II reads lower than in the last set (1.37) mostly because the field is
+  wider: it now holds 36 armies, and many of them are armies nobody would bring,
+  such as eleven Tuskrams. The twelve armies of the three first units earn 1.29.
+  The rest of the gap is in the patterns: a `keep` or `bastions` stronghold gives up
+  0.8 to 0.9 Sigils and `outposts` 1.7.
+
+- **What a Paragon is worth** has not moved. Sigils by who has a Paragon in the raid:
+
+  | Who has a Paragon in the raid | Tier I | Tier II |
+  | ----------------------------- | ------ | ------- |
+  | Both sides                    | 1.43   | 1.07    |
+  | The raider only               | 2.24   | 2.17    |
+  | The stronghold only           | 0.64   | 0.38    |
+  | Neither side                  | 1.10   | 0.88    |
+
+  On a raid he is worth 1.1 to 1.3 Sigils against a stronghold whose own Paragon is
+  away, and 0.7 to 0.8 against one whose Paragon is at home: about one. At home he
+  takes about 0.5 off a raider who comes without one, and 0.8 to 1.1 off one who
+  brings his own.
+
+- **The units.** No unit is over the limit.
+
+  | Unit      | Tier I     | Tier II    | A few at a time, tier II | Verdict                                 |
+  | --------- | ---------- | ---------- | ------------------------ | --------------------------------------- |
+  | Kindling  | 54% +/- 12 | 53% +/- 7  | 57%                      | ok                                      |
+  | Glintshot | 46% +/- 12 | 52% +/- 13 | 58%                      | ok                                      |
+  | Cragback  |            | 53% +/- 6  | 55%                      | ok                                      |
+  | Tuskram   |            | 42% +/- 14 | 45% +/- 12               | ok, a few at a time                     |
+  | Magpie    |            | 42% +/- 8  | 31%                      | weak as a fighter, as it is meant to be |
+
+  The Tuskram is the unit this set was made for. Eleven of them alone stand at 38%.
+  Three to five of them with Kindlings stand at 60 to 61%, fifth and sixth of the 36
+  armies. Before the walls were doubled no army was better for having one.
+
+- **The three defenses are within the rule.** Bolt Turret, Cometcaster and
+  Watchspire each win 50% of their duels, with margins of 3 to 5.
 - **Mixed armies win.** At tier II the best armies are five or six squads of
-  Glintshots behind two or three Cragbacks (67 to 69% standing). The worst are seven
-  Cragbacks alone (28%) and Glintshots with no Cragback in front of them (32 to
-  37%).
-- **Packed strongholds still hold too well.** `keep` wins 70% of its comparisons,
-  `bastions` 58% and `corner` 57%, against 25% for `outposts` and 36% for `twin`.
-  A `keep` at tier I gives up 0.83 Sigils and `outposts` 1.75.
-- **Every power gets used.** A raid sees about three boulders and one Ground Slam,
-  both Invocations in most raids at tier II, and each Warden power about once.
+  Glintshots behind two or three Cragbacks (69 to 76% standing, 1.63 to 1.65
+  Sigils). The worst are Magpies beside anything slow (28%), seven Cragbacks alone
+  and eleven Tuskrams alone (38%).
+- **The patterns are still apart.** At tier I `keep` wins 73% of its comparisons
+  and `corner` 71%, against 21% for `outposts`. At tier II `keep` and `bastions`
+  win 65%, against 27% for `outposts` and 32% for `twin`.
+- **Every power gets used.** A tier II raid sees about three boulders and one
+  Ground Slam, each Invocation about once, and each Warden power about once.
 
-So `pnpm balance --gate` fails today, on `keep`.
+So `pnpm balance --gate` fails today, on the patterns.
 
-### The same raids without traps, and without powers
+### Tiers III to V: a first look
 
-For comparison, two more readings of the same strongholds.
+These tiers are not finished. Their strongholds have only the three defenses of
+tiers I and II, more of them, all at level 1, and none of the seven later defenses.
+The patterns were never judged there either, and two of them are badly off: from
+tier III up a `keep` falls in seven raids of ten and `bastions` in hardly any. What
+these runs are good for is setting the new units against each other in the same
+strongholds.
 
-With `--no-traps`: 1.44 Sigils at tier I and 1.53 at tier II. The units and the
-defenses stand where they stand with traps, to within a point, and the patterns to
-within five. So traps make every raid a little harder and favour nobody.
+**The Thunder Manta breaks these tiers as it stands.** With its first numbers it
+wins 82% of its comparisons at tier III and 78% at tier V, and an army with seven
+or more of them takes three Sigils in nearly every raid. Only a Watchspire can shoot at
+the air, a tier III stronghold has three of them, and the Manta's eggs burst on
+everything within 1.2 tiles. No change to its hit points mends that: it needs
+something that shoots back. So the next pull request brings the Stormpiercer, the
+anti-air defense of tier II, and tunes the two together.
 
-With `--troops-only`, which leaves out every power on both sides:
+Until then the other units are read with the Manta left out of every army
+(`--without thunderManta`), four variations of each stronghold. The readings were
+made just before the Mendwing came into the data, so no army in them holds one:
 
-- 1.61 Sigils at tier I and 0.89 at tier II. At tier II a raider's Paragon and two
-  Invocations count for more than a defender's Paragon and Warden powers. At tier
-  I, where a raider has no Invocations, it is the other way round.
-- Cragback 50%, Glintshot 48%, Kindling 52%, with margins of 4.
-- Bolt Turret 48%, Cometcaster 52%, Watchspire 52%.
-- `keep` 84%, `corner` 69%, `outposts` 9%. Blasts and Paragons do pull the packed
-  patterns down, but not far enough yet.
+|                         | Tier III   | Tier IV    | Tier V     |
+| ----------------------- | ---------- | ---------- | ---------- |
+| Sigils, every army      | 1.42       | 1.65       | 1.86       |
+| Sigils, the better half | 1.60       | 1.85       | 2.10       |
+| Kindling                | 55% +/- 12 | 53% +/- 18 | 50% +/- 9  |
+| Glintshot               | 51% +/- 12 | 49% +/- 12 | 50% +/- 11 |
+| Cragback                | 59% +/- 3  | 54% +/- 3  | 48% +/- 5  |
+| Tuskram                 | 38% +/- 21 | 49% +/- 15 | 54% +/- 13 |
+| Magpie                  | 41% +/- 9  | 37% +/- 8  | 33% +/- 1  |
+| Vaulter                 | 49% +/- 7  | 47% +/- 6  | 53% +/- 9  |
+| Flarecaster             | 46% +/- 6  | 43% +/- 8  | 43% +/- 12 |
+| Phasewalker             |            | 53% +/- 5  | 49% +/- 7  |
+| Colossus                |            |            | 54% +/- 7  |
+
+Tier III was played on all six patterns, tier IV on `keep`, `bastions`, `outposts`
+and `twin`, and tier V on the first three of those, to keep each run short.
+
+- **The three that were far too strong are inside the rule**: the Vaulter at 47 to
+  53%, the Phasewalker at 49 to 53% and the Colossus at 54%.
+- **The Tuskram and the Flarecaster are brought a few at a time.** In armies that
+  are mostly one unit, the Tuskram wins 49 to 53% of its comparisons as the rest
+  and the Flarecaster 47 to 49%. The best armies of tier V include ten
+  Flarecasters behind two Colossi, and nine Kindlings with fifteen Tuskrams.
+- **The Cragback is over the limit at tier III** (59%), and only there. A tier III
+  stronghold has more of the same three defenses and nothing new that is made to
+  hurt a tank. It is left alone until the later defenses are in.
+- **A raid earns more with every tier**, because the armies grow and the defenses
+  only multiply. The later defenses and levels 2 to 5 are what will bring that
+  back to the target.
 
 ### What the bot's skill does to the patterns
 
@@ -397,18 +511,29 @@ before a number is changed for it.
 
 ### What is not tuned yet
 
-- **Tier II has no answer to the Cometcaster yet.** The design gives it two: fast
-  troops and anything that gets close. The Magpie is the first, and it is the next
-  unit in. Until then a tier II raid is a little harder than it should be.
-- **The Stormpiercer** waits for the first flyer: an anti-air defense cannot be
-  judged with nothing in the air.
-- **Levels 2 to 5** of everything, research costs and times, and the economy
-  (what things cost and how fast resources come in) still hold first guesses.
+- **The Thunder Manta, the Mendwing and the Stormpiercer.** The Manta is as said
+  above. The Mendwing, the flying healer of tier IV, came into the data as this set
+  was finished and has not been read properly yet. Like the Manta it can only be
+  shot at by a Watchspire, and the bots land it with the melee squads for want of
+  a better plan. All three are next.
+- **The Magpie has no job yet.** Every pattern but one leaves its stores outside
+  the walls, so every army takes two thirds of the loot and a Magpie takes hardly
+  more: it takes more loot than the army beside it in 53% of comparisons at tier
+  II. Its worth is loot for little Aether and little time, and that can only be
+  judged with stores that are guarded and an economy that prices an army. Until
+  then it reads as weak, which as a fighter it is meant to be.
+- **The stronghold patterns, and with them the level of tier II.** At tiers I and
+  II `keep` and `bastions` hold too well and `outposts` and `twin` too badly. From
+  tier III up `keep` falls and `bastions` holds. This comes after the Manta, with
+  stores inside the walls in some patterns and with a master bot.
+- **The Siege Tortoise.** No bot fields one yet.
+- **Levels 2 to 5** of everything, the seven later defenses, research costs and
+  times, and the economy (what things cost and how fast resources come in) still
+  hold first guesses or are missing.
 - **The newer buildings** (Muster Field, Sky Dock, Paragon Sanctum, Wisp Lodge,
   Invocation Forge, Research Spire, Garrison Hall) have hit points in line with
   the others and nothing more. A Garrison Hall stands empty in the bots'
   strongholds: no bot garrisons troops yet.
 
-Next for the balance thread: the Magpie, the Flarecaster and the Colossus as data
-entries, numbers for the Tuskram, the Vaulter and the Phasewalker when the
-simulation has them, then the packed patterns again with a master bot.
+Next for the balance thread: the Stormpiercer with the Thunder Manta and the
+Mendwing, then the stronghold patterns, then the campaign strongholds.
