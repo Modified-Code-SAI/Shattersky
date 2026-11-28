@@ -19,6 +19,15 @@
 import type { DataIndex, StructureDef } from '@shattersky/data';
 import type { PlayerView, RaidView, WorldView } from '@shattersky/protocol';
 import { DRAWER_TABS, buildDrawer, tabOf } from '../game/tools/build-tool.ts';
+import {
+  counterAdvice,
+  flies,
+  islandLook,
+  mixAdvice,
+  readyTroops,
+  unlockedTroops,
+  type Advice,
+} from './advice.ts';
 import { buildLaunch, placeCostOf, secondsUntil, upgradeOf, type Check } from './economy.ts';
 import { clock, roman } from './format.ts';
 import { seatName, type SeatNames } from './names.ts';
@@ -66,6 +75,25 @@ export interface GuideTip {
    * player sees where to click. Left out when the tip asks for no piece.
    */
   readonly piece?: string;
+  /**
+   * A hint on a choice that wins raids, in a sentence or two: which troops
+   * suit a rival's island, what the stronghold lacks, a store about to
+   * overflow. Left out when nothing stands out.
+   */
+  readonly hint?: string;
+  /**
+   * The troop the hint names, by its id. The Army list and the raid deck mark
+   * its card. Left out when the hint names none.
+   */
+  readonly unit?: string;
+}
+
+/** A tip with a hint added, when there is one. */
+function withAdvice(tip: GuideTip, advice: Advice | null): GuideTip {
+  if (advice === null) return tip;
+  return advice.unit === undefined
+    ? { ...tip, hint: advice.text }
+    : { ...tip, hint: advice.text, unit: advice.unit };
 }
 
 /** True when the seat has a building of a kind, finished or still going up. */
@@ -233,21 +261,34 @@ function raidTip(seen: Seen, raid: RaidView): GuideTip {
       urgent: false,
     };
   }
+  // What the player sees of the island below, against the squads aboard.
+  const advice = counterAdvice(
+    islandLook(seen.world, seen.data, raid.defender),
+    readyTroops(seen.data, seen.player),
+    'land',
+    target,
+  );
   if (raid.phase === 'scout') {
-    return {
-      id: 'scout',
-      title: 'Scout their stronghold',
-      how: 'Look it over while the clock runs: the stores hold the loot, and the defenses shoot back. When the assault begins, your troops can land.',
-      urgent: false,
-    };
+    return withAdvice(
+      {
+        id: 'scout',
+        title: 'Scout their stronghold',
+        how: 'Look it over while the clock runs: the stores hold the loot, and the defenses shoot back. When the assault begins, your troops can land.',
+        urgent: false,
+      },
+      advice,
+    );
   }
   if (readySquads(seen.player) > 0) {
-    return {
-      id: 'landSquads',
-      title: 'Land your troops',
-      how: 'Pick a squad at the bottom, then click the sandy ring near the buildings you want. Each building brought down earns Renown, and stores give loot.',
-      urgent: false,
-    };
+    return withAdvice(
+      {
+        id: 'landSquads',
+        title: 'Land your troops',
+        how: 'Pick a squad at the bottom, then click the sandy ring near the buildings you want. Each building brought down earns Renown, and stores give loot.',
+        urgent: false,
+      },
+      advice,
+    );
   }
   return {
     id: 'watch',
@@ -351,6 +392,131 @@ function trainable(seen: Seen): boolean {
   );
 }
 
+/** The first card in the drawer of a kind the game would let the player place and pay for now. */
+function placeable(seen: Seen, fits: (def: StructureDef) => boolean) {
+  for (const card of buildDrawer(seen.world, seen.data, seen.player)) {
+    if (!card.available) continue;
+    const def = seen.data.structure(card.type);
+    if (def === undefined || !fits(def)) continue;
+    if (placeCostOf(seen.world, seen.player, def, seen.check).blocked !== null) continue;
+    return card;
+  }
+  return null;
+}
+
+/** A defense whose weapon can hit flyers. */
+function shootsFlyers(def: StructureDef | undefined): boolean {
+  return def?.category === 'defense' && def.weapon !== undefined && def.weapon.hits !== 'ground';
+}
+
+/** The lowest tier at which a troop that flies and fights can be trained. */
+function flyerTier(data: DataIndex): number {
+  let lowest = Number.POSITIVE_INFINITY;
+  for (const unit of data.data.units) if (flies(unit)) lowest = Math.min(lowest, unit.unlockTier);
+  return lowest;
+}
+
+/**
+ * A defense that shoots flyers, once a rival has the tier to send them and
+ * none of the player's defenses can hit them.
+ */
+function antiAirTip(seen: Seen): GuideTip | null {
+  const tier = flyerTier(seen.data);
+  const coming = seen.world.players.some(
+    (other) => other.team !== seen.player.team && other.tier >= tier,
+  );
+  if (!coming || has(seen, (type) => shootsFlyers(seen.data.structure(type)))) return null;
+  const card = placeable(seen, shootsFlyers);
+  if (card === null) return null;
+  return {
+    id: 'antiAir',
+    title: `Build a ${card.name}`,
+    how: `Rivals of tier ${roman(tier)} can send flyers, and none of your defenses can shoot them. Pick the ${card.name} in the ${tabName(card)} tab, then place it near your stores.`,
+    urgent: false,
+    piece: card.type,
+  };
+}
+
+/** Walls, while the player has none. */
+function wallsTip(seen: Seen): GuideTip | null {
+  if (has(seen, (type) => seen.data.structure(type)?.category === 'wall')) return null;
+  const card = placeable(seen, (def) => def.category === 'wall' && def.passableByOwner !== true);
+  if (card === null) return null;
+  return {
+    id: 'walls',
+    title: 'Put up walls',
+    how: `Walls hold raiders back while your defenses shoot them. Pick the ${card.name} in the ${tabName(card)} tab, then press and drag to draw a ring around your Starheart.`,
+    urgent: false,
+    piece: card.type,
+  };
+}
+
+/** A first trap, once two defenses stand. */
+function trapTip(seen: Seen): GuideTip | null {
+  if (has(seen, (type) => seen.data.structure(type)?.category === 'trap')) return null;
+  const defenses = seen.world.structures.filter(
+    (structure) =>
+      structure.owner === seen.player.id &&
+      seen.data.structure(structure.type)?.category === 'defense',
+  ).length;
+  if (defenses < 2) return null;
+  const card = placeable(seen, (def) => def.category === 'trap');
+  if (card === null) return null;
+  return {
+    id: 'trap',
+    title: `Hide a ${card.name}`,
+    how: `Raiders cannot see a ${card.name} until they step on it. Pick it in the ${tabName(card)} tab, then place it where raiders will walk, beside your stores or defenses.`,
+    urgent: false,
+    piece: card.type,
+  };
+}
+
+/** A store at nine tenths full or more: a hint to spend before what comes in is lost. */
+function fullAdvice(seen: Seen, resource: 'skystone' | 'aether'): Advice | null {
+  const held = seen.player.resources[resource];
+  const room = seen.player.storage[resource];
+  if (room <= 0 || held * 10 < room * 9) return null;
+  return {
+    text:
+      resource === 'skystone'
+        ? 'Your Skystone is nearly full. Spend it now: once a store is full, what your Quarries make is lost.'
+        : 'Your Aether is nearly full. Spend it on troops now: once a store is full, what your Aether Wells make is lost.',
+  };
+}
+
+/**
+ * The rival whose island the player has seen, for a hint on what to train:
+ * the one a raid would pay best if the player has raided it before, or else
+ * the last one they raided. Null before their first raid.
+ */
+function seenRival(seen: Seen, best: number | null): number | null {
+  const rivals = raidsOf(seen).filter(
+    (raid) => seen.world.players[raid.defender]?.team !== seen.player.team,
+  );
+  if (best !== null && rivals.some((raid) => raid.defender === best)) return best;
+  return rivals[rivals.length - 1]?.defender ?? null;
+}
+
+/**
+ * The hint on what to train: the troops that suit a rival's island the player
+ * has seen, else a mix over one kind, else spending Aether that is about to
+ * overflow.
+ */
+function trainAdvice(seen: Seen, best: number | null): Advice | null {
+  const troops = unlockedTroops(seen.data, seen.player);
+  const rival = seenRival(seen, best);
+  const counter =
+    rival === null
+      ? null
+      : counterAdvice(
+          islandLook(seen.world, seen.data, rival),
+          troops,
+          'train',
+          seatName(rival, seen.names),
+        );
+  return counter ?? mixAdvice(seen.data, seen.player, troops) ?? fullAdvice(seen, 'aether');
+}
+
 /** The first building the guide would suggest, when a Wisp is free and it can be paid for. */
 function buildTip(seen: Seen): GuideTip | null {
   const cards = buildDrawer(seen.world, seen.data, seen.player).filter((card) => card.available);
@@ -420,24 +586,32 @@ function nextTip(seen: Seen): GuideTip {
     };
   }
   if (trainable(seen) && player.training.length < 2) {
-    return {
-      id: 'trainMore',
-      title: 'Train more troops',
-      how: 'Click a troop in the Army list on the right. Each click trains one squad. A bigger army brings down more on a raid.',
-      urgent: false,
-    };
+    return withAdvice(
+      {
+        id: 'trainMore',
+        title: 'Train more troops',
+        how: 'Click a troop in the Army list on the right. Each click trains one squad. A bigger army brings down more on a raid.',
+        urgent: false,
+      },
+      trainAdvice(seen, target),
+    );
   }
   if (player.wisps > player.wispsBusy) {
-    const build = buildTip(seen) ?? upgradeTip(seen);
-    if (build !== null) return build;
+    // What the stronghold lacks comes before more of what it has.
+    const build =
+      antiAirTip(seen) ?? wallsTip(seen) ?? trapTip(seen) ?? buildTip(seen) ?? upgradeTip(seen);
+    if (build !== null) return withAdvice(build, fullAdvice(seen, 'skystone'));
   }
   if (target !== null) {
-    return {
-      id: 'attackSmall',
-      title: 'You can raid now',
-      how: `Click Raid on ${seatName(target, seen.names)}'s card in the sky chart, or train a few more troops first.${starfall}`,
-      urgent: false,
-    };
+    return withAdvice(
+      {
+        id: 'attackSmall',
+        title: 'You can raid now',
+        how: `Click Raid on ${seatName(target, seen.names)}'s card in the sky chart, or train a few more troops first.${starfall}`,
+        urgent: false,
+      },
+      trainAdvice(seen, target),
+    );
   }
   if (world.match.phase === 'founding') {
     return {
@@ -455,12 +629,15 @@ function nextTip(seen: Seen): GuideTip {
       urgent: false,
     };
   }
-  return {
-    id: 'busy',
-    title: 'Your stronghold is busy',
-    how: 'Your Wisps are building and your troops are training. Raid when your army is ready, and watch the sky chart for rivals.',
-    urgent: false,
-  };
+  return withAdvice(
+    {
+      id: 'busy',
+      title: 'Your stronghold is busy',
+      how: 'Your Wisps are building and your troops are training. Raid when your army is ready, and watch the sky chart for rivals.',
+      urgent: false,
+    },
+    fullAdvice(seen, 'skystone') ?? fullAdvice(seen, 'aether'),
+  );
 }
 
 // ---------------------------------------------------------------------------

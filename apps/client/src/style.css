@@ -572,6 +572,16 @@ button.quiet:hover:not(:disabled) {
   box-shadow: 0 0 0 2px rgb(255 255 255 / 12%);
 }
 
+.guide .advice {
+  margin-top: 0.35rem;
+  color: var(--ink-dim);
+}
+
+.guide .advice strong {
+  color: var(--accent-bright);
+  font-weight: 600;
+}
+
 .guide button.quiet {
   padding: 0.1rem 0.5rem;
   font-size: 0.82rem;
@@ -1177,11 +1187,13 @@ button.quiet:hover:not(:disabled) {
 }
 
 /*
- * The card the guide asks for, and its tab while that is closed: a soft gold
- * glow that breathes, so the eye finds where to click. It stops once the
- * piece is in hand.
+ * The card the guide asks for, and its tab while that is closed, and the troop
+ * its tip names, at home and on the raid deck: a soft gold glow that breathes,
+ * so the eye finds where to click. It stops once the card is picked.
  */
-.card.piece.guided {
+.card.piece.guided,
+.card.squad.guided,
+.train-card.guided {
   border-color: var(--accent-bright);
   animation: guide-glow 1.4s ease-in-out infinite alternate;
 }
