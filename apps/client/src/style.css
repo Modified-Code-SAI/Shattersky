@@ -1025,7 +1025,8 @@ button.quiet:hover:not(:disabled) {
 /* Two to a row, so a long list of troops still leaves room for the rest. */
 .plan .train {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* Two equal halves, whatever the names in them would like to take. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.3rem;
 }
 
@@ -1034,7 +1035,7 @@ button.quiet:hover:not(:disabled) {
   display: grid;
   grid-template-columns: 1fr auto;
   grid-template-areas:
-    'name count'
+    'name name'
     'role count';
   column-gap: 0.3rem;
   align-items: center;
@@ -1044,7 +1045,10 @@ button.quiet:hover:not(:disabled) {
 
 .train-card .name {
   grid-area: name;
+  overflow: hidden;
   font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .train-card .role {
@@ -1055,7 +1059,7 @@ button.quiet:hover:not(:disabled) {
 
 .train-card .count {
   grid-area: count;
-  font-size: 1.05rem;
+  font-size: 0.95rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--accent-bright);
