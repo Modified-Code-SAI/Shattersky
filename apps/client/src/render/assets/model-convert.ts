@@ -307,6 +307,10 @@ export interface ClipEntry {
   readonly durationMs: number;
   /** For an attack or a power: the moment of the blow. */
   readonly hitMs?: number;
+  /** For a leap: the moment the feet touch down. */
+  readonly landMs?: number;
+  /** For a walk or a run: the ground one cycle covers, in tiles. */
+  readonly strideTiles?: number;
 }
 
 /** The list's names for movements that the renderer knows by another name. */
@@ -425,7 +429,8 @@ export function convertRig(
       frames,
       seconds,
       loop: entry.loop,
-      hit: (entry.hitMs ?? 0) / 1000,
+      hit: (entry.hitMs ?? entry.landMs ?? 0) / 1000,
+      ...(entry.strideTiles === undefined ? {} : { stride: entry.strideTiles }),
     });
   }
   if (!clips.has('idle')) {

@@ -403,6 +403,7 @@ export class Stage {
       this.#debris.setObstacles(structures.standing);
     }
     this.#debris.update(seconds);
+    this.#director?.update(seconds);
     this.#particles.update(seconds, this.camera);
     if (this.#grass !== null) {
       this.#grass.setOccupied(this.#structures?.footprints ?? []);

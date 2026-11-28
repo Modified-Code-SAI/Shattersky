@@ -75,3 +75,65 @@ describe('the reference corner’s company', () => {
     expect(added(319).every((unit) => unit.state === 'idle')).toBe(true);
   });
 });
+
+describe('the whole parade', () => {
+  function parade() {
+    const world = createSim(createDemoSetup(1)).world;
+    const island = world.islands[1];
+    if (island === undefined) throw new Error('The demo has no second island.');
+    const show = createParadeShow(world, island.id, BEARING, {});
+    if (show === null) throw new Error('The show did not find the island.');
+    const one = (type: string, tick: number) => {
+      const unit = show.view(world, tick).units.find((each) => each.type === type);
+      if (unit === undefined) throw new Error(`No ${type} in the parade.`);
+      return unit;
+    };
+    const crossings = (tick: number) =>
+      show.events(tick).flatMap((event) => (event.type === 'unitCrossedWall' ? [event] : []));
+    return { one, crossings };
+  }
+
+  it('sends the Vaulter out in a leap, as the simulation would tell it', () => {
+    const { one, crossings } = parade();
+    const leap = crossings(60).find((event) => event.way === 'leap');
+    expect(leap?.unitType).toBe('vaulter');
+    expect(leap?.landTick).toBe(79);
+    expect(crossings(61)).toEqual([]);
+
+    // In the air from the event's step, highest half way, and down on the step it names.
+    expect(one('vaulter', 60).state).toBe('airborne');
+    const heights = Array.from({ length: 20 }, (_, i) => toFloat(one('vaulter', 60 + i).height));
+    expect(heights[0]).toBe(0);
+    expect(Math.max(...heights)).toBeGreaterThan(2.4);
+    expect(Math.max(...heights)).toBeLessThanOrEqual(2.5);
+    expect(heights[19]).toBe(0);
+    const landed = one('vaulter', 79);
+    expect(landed.state).not.toBe('airborne');
+    expect(landed.pos).toEqual(leap?.to);
+  });
+
+  it('has the Phasewalker across at once, and unable to strike for a moment', () => {
+    const { one, crossings } = parade();
+    const blink = crossings(60).find((event) => event.way === 'blink');
+    expect(blink?.unitType).toBe('phasewalker');
+    expect(blink?.landTick).toBe(60);
+    expect(one('phasewalker', 59).pos).toEqual(blink?.from);
+    expect(one('phasewalker', 60).pos).toEqual(blink?.to);
+    expect(one('phasewalker', 60).state).toBe('idle');
+    expect(one('phasewalker', 68).state).toBe('attacking');
+  });
+
+  it('runs the Tuskram out at its full tilt', () => {
+    const { one } = parade();
+    const a = one('tuskram', 62);
+    const b = one('tuskram', 63);
+    expect(a.state).toBe('moving');
+    const step = Math.hypot(
+      toFloat(b.pos.x) - toFloat(a.pos.x),
+      toFloat(b.pos.y) - toFloat(a.pos.y),
+    );
+    // Tiles a second, at twenty steps a second.
+    expect(step * 20).toBeGreaterThan(3);
+    expect(step * 20).toBeLessThan(3.8);
+  });
+});

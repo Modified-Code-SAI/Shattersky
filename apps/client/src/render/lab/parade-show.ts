@@ -5,7 +5,9 @@
  *
  * Each one stands, walks a few steps out, strikes a few times and walks
  * back, over and over, so that its standing, walking and striking can all be
- * looked at. Flyers do the same in the air.
+ * looked at. Flyers do the same in the air. The Vaulter goes out in a leap,
+ * the Phasewalker in a blink and the Tuskram at a gallop, each as the
+ * simulation would tell it.
  *
  * The reference corner (`?corner`) uses the same show for a smaller company:
  * the three first troops in their squads and the Paragon, drawn up before
@@ -21,6 +23,7 @@ import {
   fixedFromFloat,
   type SimEvent,
   type UnitView,
+  type Vec2,
   type WorldView,
 } from '@shattersky/protocol';
 import { toFloat } from '../coords.ts';
@@ -43,6 +46,8 @@ interface Marcher {
   /** How tall it is, in tiles. */
   readonly height: number;
   readonly flies?: true;
+  /** How it goes out, if not at a walk: over a wall's height in a leap, at once in a blink, or at a gallop. */
+  readonly goes?: 'leap' | 'blink' | 'gallop';
 }
 
 /** Everyone in the parade, smallest first. The sizes are the art thread's own measurements. */
@@ -52,9 +57,9 @@ const MARCHERS: readonly Marcher[] = [
   { type: 'glintshot', half: 0.3, height: 0.85 },
   { type: 'mendwing', half: 0.4, height: 0.89, flies: true },
   { type: 'flarecaster', half: 0.3, height: 0.95 },
-  { type: 'phasewalker', half: 0.3, height: 0.95 },
-  { type: 'vaulter', half: 0.3, height: 1 },
-  { type: 'tuskram', half: 0.45, height: 0.9 },
+  { type: 'phasewalker', half: 0.3, height: 0.95, goes: 'blink' },
+  { type: 'vaulter', half: 0.3, height: 1, goes: 'leap' },
+  { type: 'tuskram', half: 0.45, height: 0.9, goes: 'gallop' },
   { type: 'cragback', half: 0.45, height: 1.18 },
   { type: 'thunderManta', half: 0.8, height: 0.84, flies: true },
   { type: 'orrinVale', paragon: true, half: 0.6, height: 1.6 },
@@ -79,6 +84,14 @@ const PAST_BUILDINGS = 1.2;
 /** How high a flyer flies, in tiles: the height the game will give it. */
 const FLYING = 3;
 const STEPS_A_SECOND = 20;
+/** A leap as the simulation makes it: this many steps in the air, this high at the top. */
+const LEAP_STEPS = 19;
+const LEAP_HEIGHT = 2.5;
+/** How far a leap or a blink carries, in tiles, and how long a blink leaves its troop unable to strike. */
+const CROSSING = 3;
+const BLINK_STEPS = 8;
+/** The Tuskram's full tilt, in tiles a second. */
+const GALLOP = 3.4;
 /** Ids far above any the simulation hands out, and clear of the garrison show's. */
 const FIRST_ID = 9_500_000;
 
@@ -250,14 +263,22 @@ export function createParadeShow(
 
   const posts = places.map((place) => {
     const { marcher } = place;
+    const goes = marcher.goes ?? 'walk';
     // It walks at the pace its legs are made for, and no further than the meadow goes.
-    const pace = Math.min(3, marcher.height * 1.67);
-    const far = Math.min(room, 1 + marcher.height);
+    const pace = goes === 'gallop' ? GALLOP : Math.min(3, marcher.height * 1.67);
+    const far = Math.min(room, goes === 'walk' ? 1 + marcher.height : CROSSING);
     const strike = times[marcher.type] ?? { hitMs: 600, durationMs: 1200 };
+    const walkSteps = Math.max(4, Math.round((far / pace) * STEPS_A_SECOND));
+    // A leap is in the air as long as the simulation keeps it there. A blink is there at once.
+    const outSteps = goes === 'leap' ? LEAP_STEPS : goes === 'blink' ? 0 : walkSteps;
     return {
       ...place,
+      goes,
       far,
-      walkSteps: Math.max(4, Math.round((far / pace) * STEPS_A_SECOND)),
+      walkSteps,
+      outSteps,
+      /** The step of the round on which its first blow begins. */
+      strikesFrom: WALKS_OUT + outSteps + (goes === 'blink' ? BLINK_STEPS : 0),
       strikeSteps: Math.max(10, Math.round(((strike.durationMs + 600) / 1000) * STEPS_A_SECOND)),
     };
   });
@@ -269,9 +290,15 @@ export function createParadeShow(
     let share = 0;
     let state: UnitView['state'] = 'idle';
     let inward = false;
+    let lift = 0;
     if (moment >= WALKS_OUT && moment < WALKS_BACK) {
-      share = Math.min(1, (moment - WALKS_OUT) / post.walkSteps);
-      state = share < 1 ? 'moving' : 'attacking';
+      share = post.outSteps === 0 ? 1 : Math.min(1, (moment - WALKS_OUT) / post.outSteps);
+      if (share >= 1) state = moment < post.strikesFrom ? 'idle' : 'attacking';
+      else if (post.goes === 'leap') {
+        state = 'airborne';
+        // Up and down again as anything thrown goes.
+        lift = LEAP_HEIGHT * 4 * share * (1 - share);
+      } else state = 'moving';
     } else if (moment >= WALKS_BACK) {
       share = Math.max(0, 1 - (moment - WALKS_BACK) / post.walkSteps);
       state = share > 0 ? 'moving' : 'idle';
@@ -291,7 +318,7 @@ export function createParadeShow(
         x: fixedFromFloat(post.x + Math.cos(post.angle) * walked),
         y: fixedFromFloat(post.z + Math.sin(post.angle) * walked),
       },
-      height: fixedFromFloat(post.marcher.flies === true ? FLYING : 0),
+      height: fixedFromFloat(post.marcher.flies === true ? FLYING : lift),
       facing: angleFromRadians(Math.atan2(Math.sin(facing), Math.cos(facing))),
       hp: 100,
       maxHp: 100,
@@ -311,12 +338,30 @@ export function createParadeShow(
       const moment = tick % ROUND;
       const events: SimEvent[] = [];
       posts.forEach((post, index) => {
-        const began = WALKS_OUT + post.walkSteps;
+        const unit = unitAt(tick, index);
+        if (unit === null) return;
+        if (moment === WALKS_OUT && (post.goes === 'leap' || post.goes === 'blink')) {
+          // As the simulation tells it when a troop goes over or through a wall.
+          const reach = (far: number): Vec2 => ({
+            x: fixedFromFloat(post.x + Math.cos(post.angle) * far),
+            y: fixedFromFloat(post.z + Math.sin(post.angle) * far),
+          });
+          events.push({
+            tick,
+            type: 'unitCrossedWall',
+            unit: unit.id,
+            unitType: unit.type,
+            island: islandId,
+            way: post.goes,
+            from: reach(0),
+            to: reach(post.far),
+            landTick: tick + post.outSteps,
+          });
+        }
+        const began = post.strikesFrom;
         // The last blow is finished before it turns for home.
         if (moment < began || moment + post.strikeSteps > WALKS_BACK) return;
         if ((moment - began) % post.strikeSteps !== 0) return;
-        const unit = unitAt(tick, index);
-        if (unit === null) return;
         events.push({
           tick,
           type: 'unitAttacked',

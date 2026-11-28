@@ -31,6 +31,10 @@ export interface EffectLookup {
 const BUSY = 700;
 const DUST = 0xb9a98a;
 const STONE_DUST = 0xc9bfae;
+/** The pale violet of a Phasewalker's step through a wall. */
+const BLINK = 0xc4b5ff;
+/** The simulation runs this many steps a second. */
+const TICKS_PER_SECOND = 20;
 const _at = new Vector3();
 
 export class EffectDirector {
@@ -38,12 +42,26 @@ export class EffectDirector {
   readonly #debris: Debris;
   readonly #lookup: EffectLookup;
   readonly #island: number;
+  /** Effects that wait for their moment, such as the dust of a leap's landing. */
+  readonly #later: { wait: number; show: () => void }[] = [];
 
   constructor(particles: Particles, debris: Debris, lookup: EffectLookup, island: number) {
     this.#particles = particles;
     this.#debris = debris;
     this.#lookup = lookup;
     this.#island = island;
+  }
+
+  /** Shows what was waiting for its moment. Call once a frame with the seconds since the last. */
+  update(seconds: number): void {
+    for (let i = this.#later.length - 1; i >= 0; i--) {
+      const waiting = this.#later[i];
+      if (waiting === undefined) continue;
+      waiting.wait -= seconds;
+      if (waiting.wait > 0) continue;
+      this.#later.splice(i, 1);
+      waiting.show();
+    }
   }
 
   onEvent(event: SimEvent): void {
@@ -96,6 +114,24 @@ export class EffectDirector {
           topple: event.toppleDirection === null ? null : angleToRadians(event.toppleDirection),
           wall: size.wall,
         });
+        break;
+      }
+      case 'unitCrossedWall': {
+        const fromX = toFloat(event.from.x);
+        const fromZ = toFloat(event.from.y);
+        const toX = toFloat(event.to.x);
+        const toZ = toFloat(event.to.y);
+        if (event.way === 'blink') {
+          this.#vanish(fromX, fromZ);
+          this.#appear(toX, toZ, busy);
+        } else if (!busy) {
+          // Dust where the pole is planted, and again where the feet come down.
+          this.#puffs(fromX, 0.1, fromZ, 3, 0.45, DUST, 0.5);
+          this.#later.push({
+            wait: (event.landTick - event.tick) / TICKS_PER_SECOND,
+            show: () => this.#puffs(toX, 0.1, toZ, 4, 0.55, DUST, 0.55),
+          });
+        }
         break;
       }
       case 'structureCompleted':
@@ -302,6 +338,43 @@ export class EffectDirector {
       });
     }
     this.#ring(x, z, size * 0.9 + 0.5, colour, 0.5);
+  }
+
+  /** Where a blink sets off: the light it leaves closes in on itself, and motes drift up. */
+  #vanish(x: number, z: number): void {
+    const particles = this.#particles;
+    const random = particles.random;
+    particles.light({ x, y: 0.55, z, size: 1.3, grow: 0.1, life: 0.24, colour: BLINK, bright: 3 });
+    for (let i = 0; i < 6; i++) {
+      const angle = random() * Math.PI * 2;
+      particles.light({
+        x: x + Math.cos(angle) * 0.25,
+        y: 0.15 + random() * 0.8,
+        z: z + Math.sin(angle) * 0.25,
+        vy: 1.4 + random() * 1.6,
+        size: 0.1 + random() * 0.06,
+        grow: 0.02,
+        life: 0.35 + random() * 0.3,
+        colour: BLINK,
+        bright: 3,
+      });
+    }
+  }
+
+  /** Where a blink comes out: a burst of the same light, and a ring over the ground. */
+  #appear(x: number, z: number, busy: boolean): void {
+    this.#particles.light({
+      x,
+      y: 0.55,
+      z,
+      size: 0.25,
+      grow: 1.5,
+      life: 0.22,
+      colour: BLINK,
+      bright: 3.5,
+    });
+    this.#ring(x, z, 1.1, BLINK, 0.3);
+    if (!busy) this.#sparks(x, 0.5, z, 6, BLINK, 2.2, 0.09);
   }
 
   /** A unit flying home: a streak of light going up. */
