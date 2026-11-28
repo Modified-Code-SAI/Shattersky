@@ -4,12 +4,15 @@ import { describe, expect, it } from 'vitest';
 import type { Debris } from './debris.ts';
 import { EffectDirector, type EffectLookup } from './director.ts';
 import type { Particles, Spawn } from './particles.ts';
-import { powerFacts } from './powers.ts';
+import { mendReaches, powerFacts } from './powers.ts';
+
+const MENDS = mendReaches(GAME_DATA);
 
 /** A director whose particles are only written down, so a test can read where they were put. */
 function director(
   structure: EffectLookup['structure'] = () => null,
   debris: Debris = {} as Debris,
+  unit: EffectLookup['unit'] = () => null,
 ) {
   const lights: Spawn[] = [];
   const dust: Spawn[] = [];
@@ -21,9 +24,10 @@ function director(
   } as unknown as Particles;
   const lookup: EffectLookup = {
     structure,
-    unit: () => null,
+    unit,
     walksHome: () => false,
     steady: () => true,
+    mendReach: (type) => MENDS.get(type) ?? null,
   };
   const jolts: { x: number; z: number; amount: number }[] = [];
   const effects = new EffectDirector(
@@ -283,5 +287,63 @@ describe('a shot that bursts where it lands', () => {
     expect(lights.some((light) => light.ring === true)).toBe(false);
     expect(dust).toEqual([]);
     expect(jolts).toEqual([]);
+  });
+});
+
+describe('a Mendwing’s mend', () => {
+  const mended = (units: number[], island = 1): SimEvent => ({
+    tick: 600,
+    type: 'unitMended',
+    unit: 40,
+    unitType: 'mendwing',
+    island,
+    target: 7,
+    at: { x: fixedFromFloat(13), y: fixedFromFloat(20) },
+    units,
+  });
+  /** The Mendwing flies over the spot, the troops 7 and 8 stand by it, and 9 is not drawn. */
+  const stands: EffectLookup['unit'] = (id, out) => {
+    if (id === 40) return out.set(13, 3, 20);
+    if (id === 7) return out.set(13, 0.5, 20);
+    if (id === 8) return out.set(14, 0.5, 20.5);
+    return null;
+  };
+
+  it('knows from the game data how far the mend reaches', () => {
+    expect(MENDS.get('mendwing')).toBe(1.5);
+    expect(MENDS.has('kindling')).toBe(false);
+  });
+
+  it('lays a ring on the ground as wide as the mend, where the tended ally stands', () => {
+    const { effects, lights } = director(undefined, undefined, stands);
+    effects.onEvent(mended([7, 8]));
+    const rings = lights.filter((light) => light.ring === true);
+    expect(rings).toHaveLength(1);
+    expect(rings[0]?.x).toBeCloseTo(13, 5);
+    expect(rings[0]?.z).toBeCloseTo(20, 5);
+    // A ring's line is at nine tenths of its size.
+    expect((rings[0]?.grow ?? 0) * 0.9).toBeCloseTo(1.5, 5);
+  });
+
+  it('glows at the Mendwing and raises motes from each ally it put right', () => {
+    const { effects, lights, jolts } = director(undefined, undefined, stands);
+    effects.onEvent(mended([7, 8, 9]));
+    const loose = lights.filter((light) => light.ring !== true);
+    // The glow is up where the Mendwing flies.
+    expect(loose.some((light) => light.y === 3 && near(light, 13))).toBe(true);
+    // Motes rise by 7 and by 8. Nothing is shown for 9, which is not drawn.
+    const rising = loose.filter((light) => (light.vy ?? 0) > 0);
+    expect(rising.some((mote) => Math.hypot(mote.x - 13, mote.z - 20) < 0.4)).toBe(true);
+    expect(rising.some((mote) => Math.hypot(mote.x - 14, mote.z - 20.5) < 0.4)).toBe(true);
+    expect(rising.every((mote) => Math.hypot(mote.x - 13.5, mote.z - 20.25) < 1.2)).toBe(true);
+    // A mend is gentle: the camera is left alone.
+    expect(jolts).toEqual([]);
+  });
+
+  it('shows nothing for a mend on another island', () => {
+    const { effects, lights, dust } = director(undefined, undefined, stands);
+    effects.onEvent(mended([7, 8], 2));
+    expect(lights).toEqual([]);
+    expect(dust).toEqual([]);
   });
 });

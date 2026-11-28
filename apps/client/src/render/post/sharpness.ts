@@ -17,6 +17,10 @@
  * picture 800 pixels high `crisp` has a fifth more and `sharp`, with the brush
  * put down, half as much again. On a larger screen those two sit nearer the
  * painting, because the firming of edges works at the size of one pixel.
+ *
+ * Austin flipped between the four on his own screen and chose `sharp`: it
+ * looked best to him from a distance. So the game is drawn with the brush put
+ * down, and the painted look rests on the colours, the light and the shapes.
  */
 
 export const SHARPNESS_NAMES = ['soft', 'clear', 'crisp', 'sharp'] as const;
@@ -43,13 +47,21 @@ export const SHARPNESS: Readonly<Record<SharpnessName, Sharpness>> = {
   sharp: { name: 'sharp', reach: 0, near: 1, amount: 0, edges: 0.85 },
 };
 
-/** The level the game is drawn at unless it is told otherwise. */
-export const STANDARD_SHARPNESS: SharpnessName = 'clear';
+/** The level the game is drawn at unless it is told otherwise. Austin's choice. */
+export const STANDARD_SHARPNESS: SharpnessName = 'sharp';
 
 /** Nearer the camera than this, in tiles, the brush is at its finest. */
 export const NEAR_TILES = 8;
 /** Further than this it has its whole reach. */
 export const FAR_TILES = 30;
+
+/**
+ * Whether a level paints at all. One that does not is drawn without the
+ * brush's pass, which is work saved on every picture.
+ */
+export function holdsBrush(level: Sharpness): boolean {
+  return level.reach > 0 && level.amount > 0;
+}
 
 export function isSharpnessName(value: unknown): value is SharpnessName {
   return typeof value === 'string' && (SHARPNESS_NAMES as readonly string[]).includes(value);
