@@ -4,14 +4,18 @@ import {
   clickOnGround,
   commandsTaken,
   dragOnGround,
+  openTab,
   test,
+  type DrawerTab,
   watchForErrors,
 } from './helpers.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('./');
   await page.getByTestId('menu-build').click();
-  await expect(page.getByTestId('piece-wall')).toBeVisible();
+  // The builder opens its drawer at the defenses.
+  await expect(page.getByTestId('tab-defense')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('piece-boltTurret')).toBeVisible();
   await expect(page.getByTestId('structure-count')).toHaveText('1 of 18 buildings');
 });
 
@@ -34,6 +38,7 @@ test('places a building, paints a wall, and raids the result', async ({ page }) 
   await expect(turret).not.toHaveClass(/selected/);
 
   // A wall, painted with one drag around a corner.
+  await openTab(page, 'walls');
   const wall = page.getByTestId('piece-wall');
   await wall.click();
   await dragOnGround(page, [
@@ -59,13 +64,15 @@ test('places a building, paints a wall, and raids the result', async ({ page }) 
   await page.reload();
   await expect(page.getByTestId('menu-raid-own')).toBeEnabled();
   await page.getByTestId('menu-build').click();
-  await expect(page.getByTestId('piece-wall')).toContainText('16/40');
   await expect(page.getByTestId('piece-boltTurret')).toContainText('1/2');
+  await openTab(page, 'walls');
+  await expect(page.getByTestId('piece-wall')).toContainText('16/40');
 
   expect(errors).toEqual([]);
 });
 
 test('selects a building, turns it and drags it somewhere else', async ({ page }) => {
+  await openTab(page, 'army');
   await page.getByTestId('piece-warHall').click();
   await clickOnGround(page, MIDDLE - 8.5, MIDDLE + 2.5);
   await expect(page.getByTestId('piece-warHall')).toContainText('1/1');
@@ -100,6 +107,7 @@ test('removes a building with the button and with the key, but never the Starhea
   const selection = page.getByTestId('selection');
   const remove = page.getByTestId('remove');
 
+  await openTab(page, 'army');
   await hall.click();
   await clickOnGround(page, MIDDLE - 8.5, MIDDLE + 2.5);
   await expect(hall).toContainText('1/1');
@@ -116,6 +124,7 @@ test('removes a building with the button and with the key, but never the Starhea
   await expect(page.getByTestId('log')).toContainText('The War Hall was removed.');
 
   // The ground is free again, and the Delete key does the same.
+  await openTab(page, 'defense');
   const turret = page.getByTestId('piece-boltTurret');
   await turret.click();
   await clickOnGround(page, MIDDLE - 8.5, MIDDLE + 2.5);
@@ -144,6 +153,7 @@ test('builds with the limits of the tier that is picked', async ({ page }) => {
   await expect(page.getByTestId('tier-3')).toHaveAttribute('aria-pressed', 'true');
   await expect(turret).toContainText('0/4');
 
+  await openTab(page, 'walls');
   await page.getByTestId('piece-wall').click();
   await dragOnGround(page, [
     [MIDDLE - 6.5, MIDDLE + 6.5],
@@ -155,4 +165,43 @@ test('builds with the limits of the tier that is picked', async ({ page }) => {
   await page.getByTestId('build-clear').click();
   await expect(page.getByTestId('piece-wall')).toContainText('0/100');
   await expect(page.getByTestId('log')).toContainText('The island is clear.');
+});
+
+test('keeps the drawer to one tab of pieces, opened by a click or a key', async ({ page }) => {
+  /** Exactly one tab is open, and it is this one. */
+  const expectOpen = async (tab: DrawerTab): Promise<void> => {
+    await expect(page.getByTestId(`tab-${tab}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tab', { selected: true })).toHaveCount(1);
+  };
+  await expectOpen('defense');
+  await expect(page.getByTestId('piece-wall')).toBeHidden();
+
+  // A click opens a tab. Its cards take the number keys from 1.
+  await openTab(page, 'walls');
+  await expectOpen('walls');
+  await expect(page.getByTestId('piece-boltTurret')).toBeHidden();
+  const wall = page.getByTestId('piece-wall');
+  await expect(wall.locator('.key')).toHaveText('1');
+  await page.keyboard.press('Digit1');
+  await expect(wall).toHaveClass(/selected/);
+
+  // The keys step through the tabs. The wall stays in hand, and its tab says so.
+  await page.keyboard.press('BracketRight');
+  await expectOpen('economy');
+  await expect(page.getByTestId('piece-quarry').locator('.key')).toHaveText('1');
+  await expect(page.getByTestId('tab-walls').locator('.in-hand')).toBeVisible();
+  await expect(page.getByTestId('hint')).toContainText('paint a wall');
+  await page.keyboard.press('BracketRight');
+  await expectOpen('army');
+  await page.keyboard.press('BracketRight');
+  await expectOpen('defense');
+  await page.keyboard.press('BracketLeft');
+  await expectOpen('army');
+  await page.keyboard.press('Digit1');
+  await expect(page.getByTestId('piece-warHall')).toHaveClass(/selected/);
+
+  // Another tier starts the island again, and the drawer stays where it was.
+  await page.getByTestId('tier-3').click();
+  await expect(page.getByTestId('tier-3')).toHaveAttribute('aria-pressed', 'true');
+  await expectOpen('army');
 });

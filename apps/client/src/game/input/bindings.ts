@@ -74,6 +74,8 @@ export const ACTIONS = [
     scope: 'placing',
   }),
   action('removePiece', 'Remove the selected building', 'Building', ['Delete', 'Backspace']),
+  action('prevDrawerTab', 'Open the drawer tab to the left', 'Building', ['BracketLeft']),
+  action('nextDrawerTab', 'Open the drawer tab to the right', 'Building', ['BracketRight']),
   action('paragonPower1', 'First power', 'Paragon', ['KeyF']),
   action('paragonPower2', 'Second power', 'Paragon', ['KeyG']),
   action('paragonPower3', 'Ultimate', 'Paragon', ['KeyR']),

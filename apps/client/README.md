@@ -85,8 +85,25 @@ command would be taken, and otherwise says why.
   in hand, and also a building that is selected.
 
 The stronghold panel has the right edge of the screen to itself and the build drawer
-keeps clear of it (`--plan-width` in `src/style.css`), so a long panel and a drawer
-that has grown a row never cover each other.
+keeps clear of it (`--plan-width` in `src/style.css`), so a long panel and the drawer
+never cover each other.
+
+### The drawer's tabs
+
+The drawer shows one tab of pieces at a time: Defenses, Walls and traps, Economy, Army.
+`DRAWER_TABS` in `src/game/tools/build-tool.ts` says which categories of the game data
+are under which tab. A new category must be put under a tab there, and a test fails
+until it is.
+
+- The number keys count along the open tab, so every piece has a key. `[` and `]`
+  step through the tabs (`prevDrawerTab` and `nextDrawerTab` in the bindings).
+- The game keeps the open tab while the player is away on a raid. A skirmish opens at
+  Economy, because a Quarry is the first thing to build, and the builder at Defenses.
+- The drawer has one width for every tab and its tabs run along its bottom edge, so
+  a tab never moves under the pointer. A tab too long for one row is broken into rows
+  of about the same length (`text-wrap: balance` on `.drawer .group`).
+- A browser test that picks a piece opens its tab first, with `openTab` from
+  `e2e/helpers.ts`.
 
 ## Changing the look of the interface
 
