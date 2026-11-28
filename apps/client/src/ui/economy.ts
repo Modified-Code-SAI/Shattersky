@@ -6,7 +6,7 @@
  * button is lit is never worked out here: the simulation is asked, with
  * `check`, and its answer is turned into a sentence.
  */
-import type { DataIndex, ResourceAmounts, StructureDef } from '@shattersky/data';
+import type { DataIndex, ResourceAmounts, StructureDef, UnitDef } from '@shattersky/data';
 import {
   TICK_RATE,
   ticksFromMs,
@@ -306,6 +306,10 @@ export interface TrainCardModel {
   /** How many units one squad holds, and how much army capacity it takes. */
   readonly squadSize: number;
   readonly capacity: number;
+  /** A siege unit takes the siege slot, and none of the army's capacity. */
+  readonly slot: 'army' | 'siege';
+  /** The army capacity of the squad it can take along. Zero for a unit that carries none. */
+  readonly carries: number;
   readonly price: readonly PriceModel[];
   readonly seconds: number;
   /** Squads of this kind standing ready to land. */
@@ -341,6 +345,8 @@ export interface ArmyModel {
   readonly queue: readonly QueuedSquadModel[];
   /** Survivors of the last raids, healing until they are ready again. */
   readonly healing: readonly HealingSquadsModel[];
+  /** The siege unit's squad. Null while no siege unit stands ready and nothing waits for one. */
+  readonly siege: SiegeModel | null;
 }
 
 /** Why no squad can be trained while no War Hall stands and works. */
@@ -369,6 +375,8 @@ export function buildArmy(
       role: def.role,
       squadSize: def.squadSize,
       capacity: def.capacity,
+      slot: def.slot,
+      carries: carryRoomOf(def),
       price: paid ? priceOf(def.levels[0]?.cost ?? {}, player.resources) : [],
       seconds: paid ? secondsOfMs(def.trainMs) : 0,
       count: player.squads.find((stock) => stock.unitType === def.id)?.count ?? 0,
@@ -405,7 +413,132 @@ export function buildArmy(
     secondsLeft: secondsUntil(world, entry.readyTick),
   }));
 
-  return { used: player.armyUsed, capacity: player.armyCapacity, cards, queue, healing };
+  return {
+    used: player.armyUsed,
+    capacity: player.armyCapacity,
+    cards,
+    queue,
+    healing,
+    siege: siegeOf(data, player, check),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The siege unit and the squad it takes along
+// ---------------------------------------------------------------------------
+
+/** One kind of squad that could ride in the siege unit. */
+export interface AboardCardModel {
+  readonly unitType: string;
+  readonly name: string;
+  /** Squads of this kind in the army, ready to go aboard. */
+  readonly ready: number;
+  /** True when the game would take one aboard right now. */
+  readonly canSend: boolean;
+  /** Why not, as a sentence. Null when it can be sent. */
+  readonly blocked: string | null;
+}
+
+/** Squads of one kind that ride in the siege unit. */
+export interface AboardModel {
+  readonly unitType: string;
+  readonly name: string;
+  readonly count: number;
+}
+
+export interface SiegeModel {
+  /** The siege unit that carries, by its name. */
+  readonly name: string;
+  /** The squads aboard, in the order each kind was first sent. */
+  readonly aboard: readonly AboardModel[];
+  /**
+   * The kinds of squad that stand ready and are small enough to ride. Empty
+   * once every siege unit has its squad, and while none stands ready at home.
+   */
+  readonly cards: readonly AboardCardModel[];
+  /** What is said under the cards: what to do next, or what stops every card alike. */
+  readonly note: string | null;
+}
+
+/** The army capacity of the squad a unit type can carry. Zero for one that carries none. */
+export function carryRoomOf(def: UnitDef | undefined): number {
+  for (const trait of def?.traits ?? []) {
+    if (trait.kind === 'carriesSquad') return trait.capacity;
+  }
+  return 0;
+}
+
+/** The squads aboard in words: "1 Kindling squad aboard", or "nothing aboard". */
+export function aboardInWords(aboard: readonly AboardModel[]): string {
+  if (aboard.length === 0) return 'nothing aboard';
+  const parts = aboard.map(
+    (entry) => `${entry.count} ${entry.name} ${entry.count === 1 ? 'squad' : 'squads'}`,
+  );
+  const last = parts.pop() ?? '';
+  return `${parts.length === 0 ? last : `${parts.join(', ')} and ${last}`} aboard`;
+}
+
+/**
+ * The player's own siege unit and its squad: who is aboard, and who could go.
+ * Only ever built from the player's own seat: a rival must not be shown what
+ * rides in a siege unit.
+ */
+export function siegeOf(data: DataIndex, player: PlayerView, check: Check): SiegeModel | null {
+  // The siege units that carry and stand ready at home, and the room of the largest.
+  let carriers = 0;
+  let room = 0;
+  let name: string | null = null;
+  for (const stock of player.squads) {
+    const def = data.unit(stock.unitType);
+    const carries = carryRoomOf(def);
+    if (def === undefined || carries === 0 || stock.count === 0) continue;
+    carriers += stock.count;
+    room = Math.max(room, carries);
+    name ??= def.name;
+  }
+  const aboard: AboardModel[] = [];
+  let squads = 0;
+  for (const stock of player.carried) {
+    if (stock.count === 0) continue;
+    squads += stock.count;
+    const def = data.unit(stock.unitType);
+    aboard.push({
+      unitType: stock.unitType,
+      name: def?.name ?? stock.unitType,
+      count: stock.count,
+    });
+  }
+  if (carriers === 0 && squads === 0) return null;
+  // A squad whose siege unit did not come home waits for the next one.
+  name ??= data.data.units.find((def) => carryRoomOf(def) > 0)?.name ?? 'siege unit';
+  if (carriers === 0) {
+    const waits = squads === 1 ? 'It waits' : 'They wait';
+    return { name, aboard, cards: [], note: `${waits} for your next ${name}.` };
+  }
+  const comesOut = `It comes out to fight where the ${name} falls.`;
+  if (squads >= carriers) return { name, aboard, cards: [], note: comesOut };
+
+  const cards: AboardCardModel[] = [];
+  for (const def of data.data.units) {
+    // A siege unit never rides in another, and a squad must fit.
+    if (def.slot === 'siege' || def.capacity > room) continue;
+    const ready = player.squads.find((stock) => stock.unitType === def.id)?.count ?? 0;
+    if (ready === 0) continue;
+    const reason = check({ type: 'loadSquad', unitType: def.id, host: player.id });
+    cards.push({
+      unitType: def.id,
+      name: def.name,
+      ready,
+      canSend: reason === null,
+      blocked: reason === null ? null : rejectionText(reason),
+    });
+  }
+  if (cards.length === 0) {
+    return { name, aboard, cards, note: `Train a squad to send aboard. ${comesOut}` };
+  }
+  const first = cards[0]?.blocked ?? null;
+  const shared = first !== null && cards.every((card) => card.blocked === first) ? first : null;
+  return { name, aboard, cards, note: shared };
 }
 
 // ---------------------------------------------------------------------------

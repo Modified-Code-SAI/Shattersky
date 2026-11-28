@@ -5,7 +5,7 @@
  * named by their seat, and a raid between two of them is news as well: it
  * moves the standings, and a stronghold under raid cannot be raided.
  */
-import type { RaidEndedEvent, RaidStartedEvent } from '@shattersky/protocol';
+import type { RaidEndedEvent, RaidStartedEvent, SquadLoadedEvent } from '@shattersky/protocol';
 
 /** Another Warden as the log names them, in a match with so many seats. */
 export function wardenName(seat: number, seats: number): string {
@@ -59,4 +59,28 @@ export function otherRaidEndedLine(event: RaidEndedEvent, seats: number): string
   const count = event.sigils.length;
   const earned = count === 0 ? 'no Sigils' : count === 1 ? '1 Sigil' : `${count} Sigils`;
   return `${capital(raidersName(event.attackers, seats))}'s raid on Warden ${event.defender + 1} is over: ${earned}.`;
+}
+
+/**
+ * A squad went aboard a siege unit: the player's own squad, or one a partner
+ * sent aboard the player's. `squad` and `carrier` are the two units' names.
+ */
+export function squadLoadedLine(
+  event: SquadLoadedEvent,
+  local: number,
+  squad: string,
+  carrier: string,
+): string {
+  if (event.player === local && event.host === local) {
+    return `A ${squad} squad went aboard your ${carrier}. It rides along on your next raid.`;
+  }
+  if (event.player === local) {
+    return `Your ${squad} squad went aboard Warden ${event.host + 1}'s ${carrier}.`;
+  }
+  return `Warden ${event.player + 1} sent a ${squad} squad aboard your ${carrier}.`;
+}
+
+/** A siege unit died on a raid, and the squad it carried came out where it stood. */
+export function squadReleasedLine(carrier: string, squad: string): string {
+  return `The ${carrier} has fallen, and its ${squad} squad came out to fight.`;
 }

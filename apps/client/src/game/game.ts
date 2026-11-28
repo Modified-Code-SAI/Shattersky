@@ -20,7 +20,7 @@ import { DEMO_REFERENCE, runDemoReference } from '@shattersky/sim';
 import { Vector3 } from 'three/webgpu';
 import type { UiActions } from '../ui/actions.ts';
 import { homeCallOf } from '../ui/defense.ts';
-import { hasEconomy, resourcesInWords, worksOf } from '../ui/economy.ts';
+import { carryRoomOf, hasEconomy, resourcesInWords, worksOf } from '../ui/economy.ts';
 import { matchOverOf } from '../ui/match-over.ts';
 import { bestRaidOf, nextReplaySpeed, replayOf, type ReplaySpeed } from '../ui/replay.ts';
 import { isSprung } from '../ui/services.ts';
@@ -49,7 +49,14 @@ import { Keyboard } from './input/keyboard.ts';
 import { Pointer, type PointerSpot } from './input/pointer.ts';
 import { OverlayShapes } from './overlay-shapes.ts';
 import { NO_OVERLAY } from './overlay.ts';
-import { homeRaidEndedLine, otherRaidEndedLine, raidStartedLine, sigilLostLine } from './news.ts';
+import {
+  homeRaidEndedLine,
+  otherRaidEndedLine,
+  raidStartedLine,
+  sigilLostLine,
+  squadLoadedLine,
+  squadReleasedLine,
+} from './news.ts';
 import {
   EMPTY_LAYOUT,
   builderScenario,
@@ -959,6 +966,25 @@ export class Game implements UiActions {
           this.#say(`A ${name} squad went into the Garrison Hall.`);
         }
         break;
+      case 'squadLoaded': {
+        // What rides in a rival's siege unit is not the player's to know.
+        if (event.player !== local && event.host !== local) break;
+        const host = world.players[event.host];
+        const carrier = host?.squads
+          .filter((stock) => stock.count > 0)
+          .map((stock) => data.unit(stock.unitType))
+          .find((def) => carryRoomOf(def) > 0);
+        const squad = data.unit(event.unitType)?.name ?? event.unitType;
+        this.#say(squadLoadedLine(event, local, squad, carrier?.name ?? 'siege unit'));
+        break;
+      }
+      case 'squadReleased': {
+        const carrier = data.unit(event.carrierType)?.name ?? event.carrierType;
+        const squad = data.unit(event.unitType)?.name ?? event.unitType;
+        this.#say(squadReleasedLine(carrier, squad));
+        mark(fixedToFloat(event.at.x), fixedToFloat(event.at.y));
+        break;
+      }
       case 'garrisonSallied':
         if (atHome) this.#say('Your garrison came out to fight.');
         else if (onView) this.#say('The garrison came out of its hall to fight.');
@@ -1395,6 +1421,11 @@ export class Game implements UiActions {
   garrisonSquad(unitType: string): void {
     // Into the player's own hall. A partner's hall waits for matches with teams.
     this.#send({ type: 'garrisonSquad', unitType, host: this.#session.localPlayer });
+  }
+
+  loadSquad(unitType: string): void {
+    // Aboard the player's own siege unit. A partner's waits for matches with teams.
+    this.#send({ type: 'loadSquad', unitType, host: this.#session.localPlayer });
   }
 
   saveBlueprint(): void {

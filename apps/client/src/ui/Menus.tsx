@@ -384,7 +384,10 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
           way its arrow points: {keysText(bindings, 'rotatePiece')} turns it. From tier II, click
           your Invocation Forge to prepare Invocations for your next raid, and your Research Spire
           to raise your troops and Invocations a level. From tier III, click your Garrison Hall to
-          send ready squads inside: they stay to defend, and come out when raiders come close.
+          send ready squads inside: they stay to defend, and come out when raiders come close. From
+          tier V you can train a Siege Tortoise. It takes no room in your army, and you can have one
+          at a time. Once it stands ready, send one squad aboard from the stronghold panel: that
+          squad rides along on the raid, and comes out to fight where the Siege Tortoise falls.
         </p>
         <p>
           When the rival raids you, nothing can be built until the raid is over, and the drawer

@@ -1429,6 +1429,11 @@ button.quiet:hover:not(:disabled) {
   gap: 0.3rem;
 }
 
+/* A siege unit has a row to itself: its name and its price are both long. */
+.plan .train .whole-row {
+  grid-column: 1 / -1;
+}
+
 /* In a building's own panel the cards go one to a row: its names are longer. */
 .plan .train.wide {
   grid-template-columns: minmax(0, 1fr);
