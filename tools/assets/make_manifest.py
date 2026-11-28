@@ -26,7 +26,9 @@ STRUCTURES = {"starheart": "starheart", "warHall": "war_hall", "stoneVault": "st
               "prismTower": "prism_tower"}
 WALL_PIECES = {"post": "wall_post", "arm": "wall_arm", "straight": "wall_straight", "gate": "wall_gate"}
 UNITS = {"kindling": "kindling", "glintshot": "glintshot", "cragback": "cragback",
-         "magpie": "magpie", "flarecaster": "flarecaster", "vaulter": "vaulter", "phasewalker": "phasewalker"}
+         "magpie": "magpie", "flarecaster": "flarecaster", "vaulter": "vaulter", "phasewalker": "phasewalker",
+         "colossus": "colossus", "tuskram": "tuskram", "siegeTortoise": "siegetortoise",
+         "thunderManta": "thundermanta", "mendwing": "mendwing", "skywhale": "skywhale"}
 PARAGONS = {"orrinVale": "orrin"}
 # data id of the part -> (node name, how the game moves it)
 PARTS = {
@@ -58,6 +60,8 @@ LOOPS = {"idle", "walk", "stunned", "airborne", "falling"}
 HIT = {
     ("kindling", "attack"): 0.52, ("glintshot", "attack"): 0.50, ("cragback", "attack"): 0.56, ("orrin", "attack"): 0.50,
     ("magpie", "attack"): 0.46, ("flarecaster", "attack"): 0.58, ("vaulter", "attack"): 0.50, ("phasewalker", "attack"): 0.46,
+    ("colossus", "attack"): 0.56, ("tuskram", "attack"): 0.50, ("siegetortoise", "attack"): 0.50,
+    ("thundermanta", "attack"): 0.52, ("mendwing", "attack"): 0.52, ("skywhale", "attack"): 0.52,
     ("orrin", "boulder_hurl"): 0.76, ("orrin", "ground_slam"): 0.54, ("orrin", "titanform"): 0.56,
 }
 

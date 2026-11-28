@@ -14,6 +14,7 @@ What it does
 import argparse
 import colorsys
 import os
+import math
 import sys
 
 import bmesh
@@ -71,6 +72,10 @@ def main():
     ap.add_argument("--no-team", action="store_true")
     ap.add_argument("--min-island", type=int, default=24)
     ap.add_argument("--dump", default="")
+    ap.add_argument("--rot-z", type=float, default=0.0, help="turn the body about the vertical by this many degrees, so it faces -Y")
+    ap.add_argument("--rot-x", type=float, default=0.0, help="pitch the body about the side-to-side axis first (positive leans an upright body forward)")
+    ap.add_argument("--scale", type=float, default=1.0, help="resize the body about the origin")
+    ap.add_argument("--recenter", action="store_true", help="put the origin under the middle of the body, on the ground")
     args = ap.parse_args(argv)
     hue_lo, hue_hi = (float(v) for v in args.team_hue.split(","))
 
@@ -88,6 +93,20 @@ def main():
     bmw = bmesh.new()
     bmw.from_mesh(ob.data)
     bmesh.ops.remove_doubles(bmw, verts=bmw.verts, dist=1e-5)
+    # Creatures are generated from a three-quarter view, so they arrive facing any way: turn them to face -Y.
+    from mathutils import Matrix
+    if args.rot_x:
+        bmesh.ops.transform(bmw, matrix=Matrix.Rotation(math.radians(args.rot_x), 4, 'X'), verts=bmw.verts)
+    if args.rot_z:
+        bmesh.ops.transform(bmw, matrix=Matrix.Rotation(math.radians(args.rot_z), 4, 'Z'), verts=bmw.verts)
+    if args.scale != 1.0:
+        bmesh.ops.transform(bmw, matrix=Matrix.Scale(args.scale, 4), verts=bmw.verts)
+    if args.recenter:
+        xs = [v.co.x for v in bmw.verts]
+        ys = [v.co.y for v in bmw.verts]
+        zs = [v.co.z for v in bmw.verts]
+        from mathutils import Vector as _V
+        bmesh.ops.translate(bmw, verts=bmw.verts, vec=_V((-(min(xs) + max(xs)) / 2, -(min(ys) + max(ys)) / 2, -min(zs))))
     bmw.to_mesh(ob.data)
     bmw.free()
     for name in ("custom_normal", "sharp_face", "sharp_edge"):

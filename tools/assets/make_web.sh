@@ -47,7 +47,7 @@ for kind in buildings terrain; do
   done
 done
 
-for n in kindling glintshot cragback orrin magpie flarecaster vaulter phasewalker; do
+for n in kindling glintshot cragback orrin magpie flarecaster vaulter phasewalker colossus tuskram siegetortoise thundermanta mendwing skywhale; do
   f="${SKY_UNIT_DIR:-$ART/work/anim}/$n.glb"
   [ -f "$f" ] || continue
   wanted "$n" || continue
@@ -57,7 +57,7 @@ for n in kindling glintshot cragback orrin magpie flarecaster vaulter phasewalke
   gltf-transform webp "$TMP/u.glb" "$TMP/uw.glb" --quality 88 >/dev/null 2>&1 || cp "$TMP/u.glb" "$TMP/uw.glb"
   # troops come by the hundred: the lightest level aims at about 1,800 triangles whatever the full model has
   r1=0.5; r2=0.22
-  case "$n" in cragback) r1=0.42; r2=0.105 ;; orrin) r1=0.45; r2=0.16 ;; esac
+  case "$n" in cragback) r1=0.42; r2=0.105 ;; orrin) r1=0.45; r2=0.16 ;; colossus) r1=0.42; r2=0.13 ;; siegetortoise|skywhale) r1=0.42; r2=0.16 ;; thundermanta|mendwing) r1=0.5; r2=0.28 ;; esac
   lod "$TMP/uw.glb" "$OUT/units/$n.glb" 1 0
   lod "$TMP/uw.glb" "$OUT/units/${n}_lod1.glb" $r1 0.006
   lod "$TMP/uw.glb" "$OUT/units/${n}_lod2.glb" $r2 0.04

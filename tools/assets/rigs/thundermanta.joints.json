@@ -1,0 +1,83 @@
+{
+  "comment": "Thunder Manta, 3.2 m across at authoring size, resting on the tips of its wing membranes. Blender space: Z up, faces -Y, left side +X. Read from the gridded views on 2026-11-28.",
+  "bones": [
+    {
+      "name": "root",
+      "parent": null,
+      "head": [0, 0, 0],
+      "tail": [0, 0.2, 0],
+      "deform": false
+    },
+    {
+      "name": "pelvis",
+      "parent": "root",
+      "head": [0, 0.25, 0.95],
+      "tail": [0, -0.05, 0.95]
+    },
+    {
+      "name": "spine_01",
+      "parent": "pelvis",
+      "head": [0, -0.05, 0.95],
+      "tail": [0, -0.35, 0.93]
+    },
+    {
+      "name": "neck",
+      "parent": "spine_01",
+      "head": [0, -0.35, 0.93],
+      "tail": [0, -0.6, 0.9]
+    },
+    {
+      "name": "head",
+      "parent": "neck",
+      "head": [0, -0.6, 0.9],
+      "tail": [0, -1.02, 0.74]
+    },
+    {
+      "name": "tail_01",
+      "parent": "pelvis",
+      "head": [0, 0.42, 1.28],
+      "tail": [0, 0.75, 1.5]
+    },
+    {
+      "name": "tail_02",
+      "parent": "tail_01",
+      "head": [0, 0.75, 1.5],
+      "tail": [0, 1.07, 1.66]
+    },
+    {
+      "name": "upperarm.L",
+      "parent": "pelvis",
+      "head": [0.25, 0.42, 1.45],
+      "tail": [0.85, 0.5, 1.62],
+      "mirror": true
+    },
+    {
+      "name": "forearm.L",
+      "parent": "upperarm.L",
+      "head": [0.85, 0.5, 1.62],
+      "tail": [1.35, 0.3, 1.45],
+      "mirror": true
+    },
+    {
+      "name": "hand.L",
+      "parent": "forearm.L",
+      "head": [1.35, 0.3, 1.45],
+      "tail": [1.57, 0.02, 0.92],
+      "mirror": true
+    },
+    {
+      "name": "thigh.L",
+      "parent": "upperarm.L",
+      "head": [0.72, 0.55, 1.25],
+      "tail": [0.88, 0.62, 0.62],
+      "mirror": true
+    },
+    {
+      "name": "shin.L",
+      "parent": "thigh.L",
+      "head": [0.88, 0.62, 0.62],
+      "tail": [0.97, 0.69, 0.02],
+      "mirror": true
+    }
+  ]
+}

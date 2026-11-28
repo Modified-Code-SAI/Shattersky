@@ -313,14 +313,24 @@ def load_units(folder, team):
                       (-0.9, -1.4, -52, "attack", 0.30)],
         "cragback": [(-0.5, 2.5, -58, "idle", 0.3)],
         "orrin": [(0.7, 0.4, -50, "idle", 0.25)],
+        # the creature batch stands on the meadow outside the south-west corner of the walls (the "raid" shot);
+        # a sixth number lifts a flyer off the ground
+        "colossus": [(-8.2, -11.9, -30, "idle", 0.2)],
+        "tuskram": [(-7.0, -14.3, -62, "walk", 0.2), (-5.3, -14.4, -40, "idle", 0.5)],
+        "siegetortoise": [(-10.6, -10.0, -28, "walk", 0.3)],
+        "thundermanta": [(-5.0, -15.4, -55, "walk", 0.15, 2.4)],
+        "mendwing": [(-8.9, -14.5, -50, "walk", 0.4, 1.7)],
+        "skywhale": [(-13.2, -9.4, -38, "walk", 0.5, 3.0)],
     }
+    spots["glintshot"].append((-8.3, -13.5, -45, "idle", 0.4))
+    spots["kindling"].append((-9.4, -13.6, -45, "idle", 0.3))
     placed = []
     for name, pts in spots.items():
         path = os.path.join(folder, name + ".glb")
         if not os.path.isfile(path):
             print("no unit", path)
             continue
-        for (x, y, yaw, clip, t) in pts:
+        for (x, y, yaw, clip, t, *lift) in pts:
             before = set(bpy.data.objects)
             acts_before = set(bpy.data.actions)
             bpy.ops.import_scene.gltf(filepath=path)
@@ -337,7 +347,7 @@ def load_units(folder, team):
             bpy.context.scene.collection.objects.link(holder)
             for r_ in roots:
                 r_.parent = holder
-            holder.location = (x, y, 0)
+            holder.location = (x, y, lift[0] if lift else 0)
             holder.rotation_euler = (0, 0, math.radians(yaw))
             holder.scale = (UNIT_SCALE, UNIT_SCALE, UNIT_SCALE)
             for o in new:
@@ -440,6 +450,7 @@ SHOTS = {
     # name: (camera location, look-at, lens)
     "hero": ((-24.0, -20.0, 9.2), (3.0, 0.2, 2.2), 40.0),
     "play": ((-20.0, -17.5, 12.5), (3.5, 0.0, 1.6), 42.0),
+    "raid": ((-19.5, -22.5, 8.2), (-8.8, -11.6, 1.9), 35.0),
     "top": ((-4.0, -24.0, 30.0), (6.0, 0.0, 0.0), 40.0),
     "wide": ((-58.0, -52.0, 9.0), (2.0, 0.0, -5.0), 34.0),
     "close": ((-11.5, -7.2, 3.9), (-1.3, 0.5, 1.30), 36.0),
