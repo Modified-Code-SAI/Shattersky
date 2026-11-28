@@ -22,7 +22,8 @@ STRUCTURES = {"starheart": "starheart", "warHall": "war_hall", "stoneVault": "st
               "musterField": "muster_field", "skyDock": "sky_dock", "researchSpire": "research_spire",
               "wispLodge": "wisp_lodge", "snapmine": "snapmine", "launchPlate": "launch_plate",
               "skyburstMine": "skyburst_mine", "greatCharge": "great_charge", "whirlwindSnare": "whirlwind_snare",
-              "phantomCage": "phantom_cage"}
+              "phantomCage": "phantom_cage", "cometcaster": "cometcaster", "stormpiercer": "stormpiercer",
+              "prismTower": "prism_tower"}
 WALL_PIECES = {"post": "wall_post", "arm": "wall_arm", "straight": "wall_straight", "gate": "wall_gate"}
 UNITS = {"kindling": "kindling", "glintshot": "glintshot", "cragback": "cragback"}
 PARAGONS = {"orrinVale": "orrin"}
@@ -30,6 +31,9 @@ PARAGONS = {"orrinVale": "orrin"}
 PARTS = {
     "boltTurret": {"head": ("bolt_turret.head", "yaw")},
     "watchspire": {"head": ("watchspire.head", "yaw")},
+    "cometcaster": {"head": ("cometcaster.head", "yaw")},
+    "stormpiercer": {"head": ("stormpiercer.head", "yaw")},
+    "prismTower": {"head": ("prism_tower.head", "yaw")},
     "starheart": {"crystal": ("starheart.crystal", "bob"), "rings": ("starheart.rings", "spin")},
     "quarry": {"float": ("quarry.float", "bob")},
     "stoneVault": {"fill1": ("stone_vault.fill_1", "show"), "fill2": ("stone_vault.fill_2", "show"),
