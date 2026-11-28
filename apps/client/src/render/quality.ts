@@ -44,6 +44,11 @@ export interface QualitySettings {
   readonly maxParticles: number;
   /** The most pieces of rubble simulated at once. */
   readonly maxDebris: number;
+  /**
+   * How finely the neighbouring islands and islets in the distance are cut.
+   * `none` leaves them out. See sky/backdrop-shape.ts.
+   */
+  readonly farView: 'full' | 'reduced' | 'none';
   /** Texture sharpness at grazing angles. */
   readonly anisotropy: number;
   /** Whether water shows the scene bent through it and reflected on it. */
@@ -73,6 +78,7 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
     cloudDepthSteps: 2,
     maxParticles: 24_000,
     maxDebris: 600,
+    farView: 'full',
     anisotropy: 16,
     waterRefraction: true,
     brush: 0.0038,
@@ -94,6 +100,7 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
     cloudDepthSteps: 1,
     maxParticles: 16_000,
     maxDebris: 400,
+    farView: 'full',
     anisotropy: 8,
     waterRefraction: true,
     brush: 0.0038,
@@ -115,6 +122,7 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
     cloudDepthSteps: 1,
     maxParticles: 8_000,
     maxDebris: 200,
+    farView: 'reduced',
     anisotropy: 4,
     waterRefraction: false,
     brush: 0.0034,
@@ -136,6 +144,7 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
     cloudDepthSteps: 0,
     maxParticles: 3_000,
     maxDebris: 80,
+    farView: 'reduced',
     anisotropy: 2,
     waterRefraction: false,
     brush: 0,
@@ -145,7 +154,8 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
 /**
  * What a machine with no graphics card draws when it is left to choose for
  * itself: the Low preset with still less. The picture is worked out at half
- * size, nothing casts a shadow and edges are left unsmoothed.
+ * size, nothing casts a shadow, edges are left unsmoothed and the islands in
+ * the distance are left out.
  *
  * Drawing on the processor is some twenty times slower than on the weakest
  * graphics card, and nobody plays the game that way. The build server does:
@@ -158,6 +168,7 @@ export const SOFTWARE_QUALITY: QualitySettings = {
   renderScale: 0.5,
   shadowCascades: 0,
   antiAliasing: 'none',
+  farView: 'none',
 };
 
 export function isQualityName(value: unknown): value is QualityName {

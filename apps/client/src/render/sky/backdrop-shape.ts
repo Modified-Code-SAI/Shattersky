@@ -190,9 +190,9 @@ function paintGround(ground: BufferGeometry, shape: IslandShape): void {
     );
     const coast = smoothstep(shape.rimRadius - 0.1, shape.rimRadius + 0.55, fromCentre);
     meadow(_rgb, broad * 0.6 + patch * 0.4, ring);
-    const tufts = smoothstep(0.3, 0.62, patch * 0.82 + speckle * 0.18);
-    blend(_ring, SAND, _rgb, tufts * 0.9);
-    const bare = smoothstep(0.7, 0.86, broad * 0.5 + speckle * 0.5);
+    const tufts = smoothstep(0.16, 0.46, patch * 0.82 + speckle * 0.18);
+    blend(_ring, SAND, _rgb, tufts * 0.94);
+    const bare = smoothstep(0.76, 0.9, broad * 0.5 + speckle * 0.5);
     blend(_rgb, _rgb, EARTH, bare * 0.7);
     blend(_rgb, _rgb, _ring, ring);
     blend(_rgb, _rgb, STONE, coast * 0.85);

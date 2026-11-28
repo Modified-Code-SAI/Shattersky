@@ -38,7 +38,14 @@ import {
   userData,
   vec3,
 } from 'three/tsl';
-import { Color, MeshStandardNodeMaterial, Vector3, type Node, type Texture } from 'three/webgpu';
+import {
+  Color,
+  MeshStandardNodeMaterial,
+  SRGBColorSpace,
+  Vector3,
+  type Node,
+  type Texture,
+} from 'three/webgpu';
 import type { MaterialLayers } from '../assets/textures.ts';
 import type { Atmosphere } from '../sky/atmosphere.ts';
 import { GRAIN_BLUR, GRAIN_STRETCH, grainOf, wash } from './paint.ts';
@@ -54,6 +61,27 @@ export type SurfaceName = (typeof SURFACE_NAMES)[number];
 
 /** The four players' colours, by seat. */
 export const TEAM_COLOURS = [0xe2483f, 0x2f6fe4, 0xf5b81f, 0x9a52d9] as const;
+
+/**
+ * How much pale chalk is mixed into a team colour before cloth is painted in
+ * it, and how pale the chalk is. The finish that every picture gets deepens
+ * strong colours, so cloth painted in the pure colour comes out harsh on
+ * screen: cobalt `#2f6fe4` showed as `#0843da` in the sun. With the chalk in,
+ * it shows as `#2676cf`, and the other three land as near to theirs.
+ */
+const CLOTH_CHALK = 0.28;
+const CHALK = 0.78;
+
+/** A team colour as cloth is painted in it: banners, shields, cloaks and sashes. */
+export function clothColour(hex: number, out = new Color()): Color {
+  const chalked = (channel: number): number => channel + (CHALK - channel) * CLOTH_CHALK;
+  return out.setRGB(
+    chalked(((hex >> 16) & 255) / 255),
+    chalked(((hex >> 8) & 255) / 255),
+    chalked((hex & 255) / 255),
+    SRGBColorSpace,
+  );
+}
 
 /**
  * How much of each scan's grain shows, in the order of SURFACE_NAMES. Laid
@@ -74,7 +102,7 @@ export interface SurfaceMaterialOptions {
 
 export class SurfaceLibrary {
   /** The colour of the player who owns what is being drawn. */
-  readonly teamColour = uniform(new Color(TEAM_COLOURS[0]));
+  readonly teamColour = uniform(clothColour(TEAM_COLOURS[0]));
 
   readonly #layers: MaterialLayers;
   readonly #atmosphere: Atmosphere;

@@ -27,6 +27,13 @@ describe('what a preset stands for on a machine', () => {
     expect(settings.name).toBe('low');
     expect(settings.renderScale).toBeLessThan(QUALITY.low.renderScale);
     expect(settings.shadowCascades).toBe(0);
+    expect(settings.farView).toBe('none');
+  });
+
+  it('shows the islands in the distance on every preset in the table', () => {
+    for (const name of ['ultra', 'high', 'medium', 'low'] as const) {
+      expect(QUALITY[name].farView).not.toBe('none');
+    }
   });
 
   it('is never changed for a preset that was asked for by name', () => {

@@ -5,7 +5,7 @@
  * the camera.
  *
  * Open it at `lab.html`. Everything can also be set from the address:
- * `?quality=high&time=0.6&view=corner&webgl&raid=0&still&skip=200&works&garrison`.
+ * `?quality=high&time=0.6&view=corner&webgl&raid=0&still&skip=200&works&garrison&parade&defenses&viewer=1`.
  * `?webgpu` tries WebGPU in a browser where the game would otherwise use WebGL 2.
  */
 import { GAME_DATA, indexGameData } from '@shattersky/data';
@@ -13,7 +13,9 @@ import { TICK_MS, type WorldView } from '@shattersky/protocol';
 import { commandsForTick, createDemoScript, createDemoSetup, createSim } from '@shattersky/sim';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createStage, isQualityName, type Stage } from '../index.ts';
+import { createDefenseShow, defenseData } from './defense-show.ts';
 import { createGarrisonShow } from './garrison-show.ts';
+import { createParadeShow, paradeData, type AttackTimes } from './parade-show.ts';
 
 /** The island shown: the defender's, the one the demo raid lands on. */
 const SHOWN_ISLAND = 1;
@@ -32,6 +34,28 @@ const VIEWS: Record<string, View> = {
   top: { from: [0.01, 78, 0.02], at: [0, 0, 0] },
 };
 
+/**
+ * How long each troop's attack is and when its blow lands, read from the model
+ * list. Nothing, if the list cannot be read: the parade then guesses.
+ */
+async function attackTimes(): Promise<AttackTimes> {
+  const times: Record<string, { hitMs: number; durationMs: number }> = {};
+  try {
+    const list: unknown = await (await fetch('models/manifest.json')).json();
+    const units = (list as { units?: Record<string, unknown> }).units ?? {};
+    for (const [type, entry] of Object.entries(units)) {
+      const attack = (entry as { clips?: { attack?: { hitMs?: unknown; durationMs?: unknown } } })
+        .clips?.attack;
+      if (typeof attack?.hitMs === 'number' && typeof attack.durationMs === 'number') {
+        times[type] = { hitMs: attack.hitMs, durationMs: attack.durationMs };
+      }
+    }
+  } catch {
+    // The parade does without.
+  }
+  return times;
+}
+
 function must<T extends Element>(selector: string): T {
   const found = document.querySelector<T>(selector);
   if (found === null) throw new Error(`The lab page is missing ${selector}.`);
@@ -40,7 +64,16 @@ function must<T extends Element>(selector: string): T {
 
 async function main(): Promise<void> {
   const query = new URLSearchParams(window.location.search);
-  const data = indexGameData(GAME_DATA);
+  // `?parade` stands one of every modelled troop side by side. See parade-show.ts.
+  // `?parade=250` says where on the rim, in degrees round from east.
+  const parading = query.has('parade');
+  const times = parading ? await attackTimes() : {};
+  // `?defenses` stands the seven later defenses on the meadow. See defense-show.ts.
+  // `?defenses=200` says where on the rim, in degrees round from east.
+  const defending = query.has('defenses');
+  let gameData = parading ? paradeData(GAME_DATA, times) : GAME_DATA;
+  if (defending) gameData = defenseData(gameData);
+  const data = indexGameData(gameData);
   const askedQuality = query.get('quality');
   const quality = isQualityName(askedQuality) ? askedQuality : 'auto';
 
@@ -67,8 +100,21 @@ async function main(): Promise<void> {
   // `?garrison` shows a garrison coming out of its hall and walking home again,
   // over and over. See garrison-show.ts.
   const garrison = query.has('garrison') ? createGarrisonShow(data, sim.world, island.id) : null;
+  const bearing = ((Number(query.get('parade')) || 68) * Math.PI) / 180;
+  const parade = parading ? createParadeShow(sim.world, island.id, bearing, times) : null;
+  const stood = ((Number(query.get('defenses')) || 135) * Math.PI) / 180;
+  const defenses = defending ? createDefenseShow(sim.world, island.id, stood) : null;
+  // `?viewer=1` looks through that player's eyes: a rival is not shown what lies hidden.
+  if (query.has('viewer')) stage.setViewer(Number(query.get('viewer')) || 0);
+  // With the raid off, the shows still need the steps to go by.
+  const running = raid || parade !== null || defenses !== null;
+  let idleSteps = 0;
   const shown = (): WorldView => {
-    const world = garrison === null ? sim.world : garrison.view(sim.world);
+    const tick = sim.world.tick + idleSteps;
+    let world: WorldView = idleSteps === 0 ? sim.world : { ...sim.world, tick };
+    if (garrison !== null) world = garrison.view(world);
+    if (parade !== null) world = parade.view(world, tick);
+    if (defenses !== null) world = defenses.view(world, tick);
     if (!works) return world;
     const began = Math.floor(world.tick / WORK_TICKS) * WORK_TICKS;
     let found = 0;
@@ -144,10 +190,17 @@ async function main(): Promise<void> {
   /** Moves the raid on by one step, and tells the stage what happened in it. */
   const step = (): void => {
     stage.capture(shown());
-    for (const event of sim.step(commandsForTick(script, sim.world.tick + 1))) {
-      stage.onEvent(event);
+    if (raid) {
+      for (const event of sim.step(commandsForTick(script, sim.world.tick + 1))) {
+        stage.onEvent(event);
+      }
+    } else {
+      idleSteps += 1;
     }
-    for (const event of garrison?.events(sim.world.tick) ?? []) stage.onEvent(event);
+    const tick = sim.world.tick + idleSteps;
+    for (const event of garrison?.events(tick) ?? []) stage.onEvent(event);
+    for (const event of parade?.events(tick) ?? []) stage.onEvent(event);
+    for (const event of defenses?.events(tick) ?? []) stage.onEvent(event);
   };
   for (let i = 0; i < skip; i++) {
     step();
@@ -165,7 +218,7 @@ async function main(): Promise<void> {
     const elapsed = last === null ? 0 : Math.min(250, now - last);
     last = now;
 
-    if (raid) {
+    if (running) {
       owed = Math.min(owed + elapsed, TICK_MS * 5);
       while (owed >= TICK_MS) {
         owed -= TICK_MS;
@@ -176,7 +229,7 @@ async function main(): Promise<void> {
     stage.setGrid(grid.checked ? 1 : 0);
     stage.setRingGlow(ring.checked ? 1 : 0);
     controls.update();
-    stage.frame(shown(), raid ? owed / TICK_MS : 1, still ? 0 : elapsed / 1000);
+    stage.frame(shown(), running ? owed / TICK_MS : 1, still ? 0 : elapsed / 1000);
 
     frames += 1;
     if (now - shownAt > 500) {
