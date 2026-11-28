@@ -149,9 +149,9 @@ export class Island {
     const coast = smoothstep(shape.rimRadius - 0.1, shape.rimRadius + 0.55, fromCentre);
     // Worn patches of bare earth in the meadow, small and soft-edged.
     const bareSoil = smoothstep(0.7, 0.86, broad.r.mul(0.5).add(patch.b.mul(0.5)));
-    const stony = smoothstep(0.58, 0.78, patch.a.mul(0.6).add(speckle.g.mul(0.4)));
+    const stony = smoothstep(0.56, 0.8, patch.a.mul(0.85).add(speckle.g.mul(0.15)));
     // Wider than the patches where blades are planted, so the blades stand on green.
-    const tufts = smoothstep(0.34, 0.56, patch.r.mul(0.5).add(speckle.b.mul(0.5)));
+    const tufts = smoothstep(0.3, 0.62, patch.r.mul(0.82).add(speckle.b.mul(0.18)));
     const meadow = ring.oneMinus();
 
     const green = meadowAt(at, ring);

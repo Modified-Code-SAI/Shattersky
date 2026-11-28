@@ -75,7 +75,7 @@ export function groundCoverAt(
   const ring = smoothstep(shape.buildRadius - 0.45, shape.buildRadius + 0.75, fromCentre + wander);
   const coast = smoothstep(shape.rimRadius - 0.1, shape.rimRadius + 0.55, fromCentre);
   const bareSoil = smoothstep(0.7, 0.86, broadR * 0.5 + patchB * 0.5);
-  const tufts = smoothstep(0.56, 0.7, patchR * 0.5 + speckleB * 0.5);
+  const tufts = smoothstep(0.54, 0.7, patchR * 0.82 + speckleB * 0.18);
   const meadow = 1 - ring;
   const grass = (meadow * (1 - bareSoil * 0.7) + ring * tufts * 0.6) * (1 - coast);
   return { grass, ring, lush: broadG * 0.6 + patchR * 0.4 };
