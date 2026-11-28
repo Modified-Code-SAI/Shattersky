@@ -32,6 +32,10 @@ LAYOUT = [
     ("bolt_turret", -4.0, -6.0, 3),
     ("bolt_turret", 4.0, -7.0, 0),
     ("watchspire", 10.0, 6.0, 0),
+    # tier II economy buildings
+    ("aether_well", 4.5, 6.5, 0),
+    ("aether_cistern", 9.5, 0.5, 3),
+    ("shard_reliquary", -5.0, 6.0, 0),
 ]
 WALL_RECT = (-7, -10, 13, 9)       # x0, y0, x1, y1 in tiles (wall tiles sit on the border cells)
 GATES = [(-7, 0), (-7, 1), (3, -10), (4, -10)]
