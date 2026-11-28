@@ -6,6 +6,8 @@
  * - The builder: one seat, one island, and all the time in the world.
  * - A raid on your own blueprint: the same raiders, with your layout as the
  *   target.
+ * - The skirmish: a quick duel for Renown against one rival, with the whole
+ *   economy in it. You start with a bare Starheart and the means to build.
  */
 import type {
   InvocationStockView,
@@ -14,9 +16,15 @@ import type {
   SquadStockView,
   StructureSetup,
 } from '@shattersky/protocol';
-import { createShowcaseScript, createShowcaseSetup, type TimedCommand } from '@shattersky/sim';
+import {
+  createShowcaseScript,
+  createShowcaseSetup,
+  createSkirmishScript,
+  createSkirmishSetup,
+  type TimedCommand,
+} from '@shattersky/sim';
 
-export type ScenarioKind = 'provingGround' | 'ownRaid' | 'builder';
+export type ScenarioKind = 'provingGround' | 'ownRaid' | 'builder' | 'skirmish';
 
 export interface Scenario {
   readonly kind: ScenarioKind;
@@ -27,6 +35,11 @@ export interface Scenario {
   readonly viewIsland: number;
   /** Commands that play by themselves until the player takes over. Empty for none. */
   readonly script: readonly TimedCommand[];
+  /**
+   * What the other seats do, whatever the player does. Until the bots can play
+   * a whole match, a rival's moves are written down ahead of time.
+   */
+  readonly rivals: readonly TimedCommand[];
 }
 
 /** The army a Proving ground raider brings. */
@@ -60,6 +73,7 @@ export function provingGroundScenario(seed: number): Scenario {
     localPlayer: 0,
     viewIsland: 1,
     script: createShowcaseScript(),
+    rivals: [],
   };
 }
 
@@ -95,6 +109,7 @@ export function ownRaidScenario(
     localPlayer: 0,
     viewIsland: 1,
     script: [],
+    rivals: [],
   };
 }
 
@@ -116,5 +131,26 @@ export function builderScenario(
     localPlayer: 0,
     viewIsland: 0,
     script: [],
+    rivals: [],
+  };
+}
+
+/** The seat the player has in a skirmish, and the seat of the rival. */
+export const SKIRMISH_PLAYER = 0;
+export const SKIRMISH_RIVAL = 1;
+
+/**
+ * A quick duel with the economy in it. The player builds, trains and raids
+ * from a bare Starheart. The rival has the Proving ground's stronghold, trains
+ * one squad and raids once, soon after the truce ends.
+ */
+export function skirmishScenario(seed: number): Scenario {
+  return {
+    kind: 'skirmish',
+    setup: createSkirmishSetup(seed),
+    localPlayer: SKIRMISH_PLAYER,
+    viewIsland: SKIRMISH_PLAYER,
+    script: [],
+    rivals: createSkirmishScript().filter((entry) => entry.command.player === SKIRMISH_RIVAL),
   };
 }

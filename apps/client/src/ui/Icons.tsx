@@ -70,6 +70,16 @@ export function ArmyIcon() {
   );
 }
 
+/** A small flame with a spark beside it: a builder Wisp. */
+export function WispIcon() {
+  return (
+    <Icon>
+      <path d="M7.5 1.2c2.8 2.6 4.3 4.8 4.3 7.2a4.3 4.3 0 0 1-8.6 0c0-1.5.7-2.8 1.9-4 .2 1 .7 1.8 1.4 2.2-.3-1.9 0-3.7 1-5.4z" />
+      <path d="M13.3 1.6l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5z" />
+    </Icon>
+  );
+}
+
 /** One of the three marks a raid can earn. */
 export function SigilIcon({ earned }: { earned: boolean }) {
   return (

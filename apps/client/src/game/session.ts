@@ -31,6 +31,8 @@ export interface SessionOptions {
   /** Commands that play by themselves while `autoplay` is on. */
   readonly script: readonly TimedCommand[];
   readonly autoplay: boolean;
+  /** Commands from the other seats, which play whatever the local player does. */
+  readonly rivals?: readonly TimedCommand[];
 }
 
 /**
@@ -49,6 +51,7 @@ export class Session {
   paused = false;
 
   readonly #script: readonly TimedCommand[];
+  readonly #rivals: readonly TimedCommand[];
   readonly #listener: SessionListener;
   #queue: PlayerCommand[] = [];
   // The player's own commands count from here, clear of any script's numbers.
@@ -60,6 +63,7 @@ export class Session {
     this.localPlayer = options.localPlayer;
     this.autoplay = options.autoplay;
     this.#script = options.script;
+    this.#rivals = options.rivals ?? [];
     this.#listener = listener;
   }
 
@@ -94,10 +98,20 @@ export class Session {
     return this.#owed / TICK_MS;
   }
 
+  /**
+   * Runs so many ticks at once, with no waiting. For tests and scripts, which
+   * have no patience for a truce.
+   */
+  skip(ticks: number): void {
+    for (let i = 0; i < ticks; i++) this.#step();
+  }
+
   #step(): void {
     const commands = this.#queue;
     this.#queue = [];
-    if (this.autoplay) commands.push(...commandsForTick(this.#script, this.sim.world.tick + 1));
+    const tick = this.sim.world.tick + 1;
+    if (this.autoplay) commands.push(...commandsForTick(this.#script, tick));
+    if (this.#rivals.length > 0) commands.push(...commandsForTick(this.#rivals, tick));
     this.#listener.beforeStep(this.sim);
     for (const event of this.sim.step(commands)) this.#listener.onEvent(event);
   }

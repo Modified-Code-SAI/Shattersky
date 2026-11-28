@@ -197,6 +197,18 @@ export class BuildTool implements Tool {
     return sent;
   }
 
+  /**
+   * Raises the selected structure one level. On the Starheart this is
+   * Ascension. Returns true when it was sent.
+   */
+  upgradeSelected(): boolean {
+    const structure = this.selected;
+    if (structure === null) return false;
+    const sent = this.#send({ type: 'upgradeStructure', structure: structure.id });
+    this.#host.changed();
+    return sent;
+  }
+
   /** Places the next piece of a blueprint that is not standing yet. */
   buildNext(blueprint: Blueprint): boolean {
     const { session, data, island } = this.#host;

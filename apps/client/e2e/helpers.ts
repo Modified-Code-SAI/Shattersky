@@ -94,6 +94,21 @@ export async function commandsTaken(page: Page): Promise<void> {
   await expect.poll(async () => Number(await tick.textContent())).toBeGreaterThan(sent);
 }
 
+/**
+ * Runs the match on by so many ticks at once, twenty to a second. A test has
+ * no patience for a truce or a build time, and waiting for them by the clock
+ * would tie it to the speed of the machine.
+ */
+export async function skipTicks(page: Page, ticks: number): Promise<void> {
+  const tick = page.getByTestId('tick');
+  const before = Number(await tick.textContent());
+  await page.evaluate(`window.shattersky.skip(${ticks})`);
+  // The page shows the new moment with its next frame.
+  await expect
+    .poll(async () => Number(await tick.textContent()))
+    .toBeGreaterThanOrEqual(before + ticks);
+}
+
 /** The middle of every island, in tiles. */
 export const MIDDLE = 22;
 

@@ -12,6 +12,7 @@ import {
   SeatEmblem,
   SkystoneIcon,
   StarshardIcon,
+  WispIcon,
 } from './Icons.tsx';
 import type { ResourceModel, TopBarModel } from './model.ts';
 
@@ -61,6 +62,17 @@ export function TopBar({ model, actions }: { model: TopBarModel; actions: UiActi
           <span class="value">{model.army.used}</span>
           <span class="capacity">/ {model.army.capacity}</span>
         </div>
+        {model.wisps === null ? null : (
+          <div
+            class="resource wisps"
+            title={`Wisps: ${model.wisps.free} of ${model.wisps.total} free to build`}
+            data-testid="wisps"
+          >
+            <WispIcon />
+            <span class="value">{model.wisps.free}</span>
+            <span class="capacity">/ {model.wisps.total}</span>
+          </div>
+        )}
       </div>
 
       <div class="match" aria-label="The match">

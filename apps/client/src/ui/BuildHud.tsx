@@ -1,11 +1,14 @@
 /**
- * The build drawer: every piece by category, what is selected on the island,
- * and the blueprint buttons.
+ * The build drawer and the stronghold panel: every piece by category, what is
+ * selected on the island, and beside it either the builder's blueprint buttons
+ * or, in a match, the Wisps at work, the army and the skyship.
  */
 import type { StructureCategory } from '@shattersky/data';
 import type { UiActions } from './actions.ts';
-import { roman } from './format.ts';
-import type { BuildModel, DrawerCardModel } from './model.ts';
+import type { ArmyModel, LaunchModel, WorkModel } from './economy.ts';
+import { clock, roman } from './format.ts';
+import type { BuildModel, DrawerCardModel, SelectionModel } from './model.ts';
+import { Price, priceInWords, secondsInWords } from './Price.tsx';
 
 const CATEGORY_NAMES: Record<StructureCategory, string> = {
   core: 'Starheart',
@@ -29,11 +32,36 @@ function byCategory(cards: readonly DrawerCardModel[]): DrawerCardModel[][] {
   return groups;
 }
 
+const WORK_NAMES: Record<WorkModel['kind'], string> = {
+  building: 'Building',
+  upgrading: 'Upgrading',
+  ascending: 'Ascending',
+  rebuilding: 'Rebuilding',
+};
+
+/** A thin bar that fills from left to right. `share` runs from 0 to 1. */
+function Bar({ share }: { share: number }) {
+  return (
+    <span class="bar" aria-hidden="true">
+      <span style={{ width: `${Math.round(share * 100)}%` }} />
+    </span>
+  );
+}
+
 function PieceCard({ card, actions }: { card: DrawerCardModel; actions: UiActions }) {
-  const note =
-    card.lockedUntilTier !== null
-      ? `Unlocks at tier ${roman(card.lockedUntilTier)}`
-      : `${card.footprint.w} by ${card.footprint.h} tiles`;
+  const locked = card.lockedUntilTier !== null;
+  const note = locked
+    ? `Unlocks at tier ${roman(card.lockedUntilTier)}`
+    : `${card.footprint.w} by ${card.footprint.h} tiles`;
+  // In a match the card says what a piece costs. In the builder it says how big it is.
+  const priced = !locked && (card.price.length > 0 || card.buildSeconds > 0);
+  const cost = [
+    card.price.length > 0 ? `Costs ${priceInWords(card.price)}.` : '',
+    card.buildSeconds > 0 ? `A Wisp builds it in ${secondsInWords(card.buildSeconds)}.` : '',
+    card.blocked ?? '',
+  ]
+    .filter((part) => part !== '')
+    .join(' ');
   return (
     <button
       type="button"
@@ -41,14 +69,187 @@ function PieceCard({ card, actions }: { card: DrawerCardModel; actions: UiAction
       disabled={!card.available && !card.selected}
       onClick={() => actions.pickPiece(card.type)}
       data-testid={`piece-${card.type}`}
-      title={`${card.name}: ${note}. You have ${card.owned} of ${card.limit}.`}
+      title={`${card.name}: ${note}. You have ${card.owned} of ${card.limit}.${cost === '' ? '' : ` ${cost}`}`}
     >
       {card.key === '' ? null : <span class="key">{card.key}</span>}
       <span class="name">{card.name}</span>
-      <span class="role">{note}</span>
+      {priced ? (
+        <Price price={card.price} seconds={card.buildSeconds} class="role" />
+      ) : (
+        <span class="role">{note}</span>
+      )}
       <span class="count">
         {card.owned}/{card.limit}
       </span>
+    </button>
+  );
+}
+
+/** What is selected on the island, and what can be done with it. */
+function Selection({ selection, actions }: { selection: SelectionModel; actions: UiActions }) {
+  const { work, upgrade } = selection;
+  return (
+    <div class="selection" data-testid="selection">
+      <h3>{selection.name}</h3>
+      <p class="dim">
+        Level {selection.level} · {selection.hp} of {selection.maxHp} hit points
+      </p>
+      {work === null ? null : (
+        <p class="work" data-testid="selection-work">
+          <span>
+            {WORK_NAMES[work.kind]} · {clock(work.secondsLeft)}
+          </span>
+          <Bar share={work.progress} />
+        </p>
+      )}
+      <div class="row">
+        <button
+          type="button"
+          onClick={() => actions.rotateSelected()}
+          data-testid="rotate"
+          title={`Turn the ${selection.name} a quarter where it stands`}
+        >
+          Turn
+        </button>
+        <button
+          type="button"
+          disabled={!selection.canRemove}
+          onClick={() => actions.removeSelected()}
+          data-testid="remove"
+          title={
+            selection.canRemove
+              ? `Take the ${selection.name} off the island${selection.removeKey === '' ? '' : ` (${selection.removeKey})`}`
+              : `The ${selection.name} can be moved, but never removed`
+          }
+        >
+          Remove
+        </button>
+      </div>
+      {upgrade === null ? null : (
+        <>
+          <button
+            type="button"
+            class="upgrade"
+            disabled={!upgrade.ready}
+            onClick={() => actions.upgradeSelected()}
+            data-testid="upgrade"
+            title={upgrade.blocked ?? upgrade.label}
+          >
+            {upgrade.label}
+            <Price price={upgrade.price} seconds={upgrade.seconds} />
+          </button>
+          {upgrade.gains.length === 0 ? null : (
+            <p class="dim note">Brings {upgrade.gains.join(', ')}.</p>
+          )}
+          {upgrade.blocked === null ? null : (
+            <p class="why" data-testid="upgrade-why">
+              {upgrade.blocked}
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Everything a Wisp or the Starheart is busy with, soonest done first. */
+function Works({ works }: { works: readonly WorkModel[] }) {
+  if (works.length === 0) return null;
+  return (
+    <ul class="works" data-testid="works" aria-label="Work under way">
+      {works.map((work) => (
+        <li key={work.structure}>
+          <span>
+            {WORK_NAMES[work.kind]} the {work.name}
+          </span>
+          <span class="time">{clock(work.secondsLeft)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Training at the War Hall, and the squads at home. */
+function Army({ army, actions }: { army: ArmyModel; actions: UiActions }) {
+  const first = army.queue[0];
+  // What stops every squad alike, such as no War Hall, is said once under the cards.
+  const open = army.cards.filter((card) => card.lockedUntilTier === null);
+  const shared =
+    open.length > 0 && open.every((card) => card.blocked === open[0]?.blocked)
+      ? (open[0]?.blocked ?? null)
+      : null;
+  return (
+    <section class="army" aria-label="Your army" data-testid="army">
+      <h3>
+        Army
+        <span class="dim" data-testid="army-room">
+          {army.used} of {army.capacity}
+        </span>
+      </h3>
+      <div class="train">
+        {army.cards.map((card) => (
+          <button
+            type="button"
+            key={card.unitType}
+            class="train-card"
+            disabled={!card.ready}
+            onClick={() => actions.trainSquad(card.unitType)}
+            data-testid={`train-${card.unitType}`}
+            title={
+              `Train a ${card.name} squad: ${card.role}. ${card.squadSize} to a squad, ` +
+              `${card.capacity} army capacity.` +
+              (card.price.length > 0 ? ` Costs ${priceInWords(card.price)}.` : '') +
+              (card.blocked === null ? '' : ` ${card.blocked}`)
+            }
+          >
+            <span class="name">{card.name}</span>
+            {card.lockedUntilTier !== null ? (
+              <span class="role">Tier {roman(card.lockedUntilTier)}</span>
+            ) : (
+              <Price price={card.price} seconds={card.seconds} class="role" />
+            )}
+            <span class="count" data-testid={`ready-${card.unitType}`}>
+              ×{card.count}
+            </span>
+          </button>
+        ))}
+      </div>
+      {shared === null ? null : (
+        <p class="why" data-testid="army-why">
+          {shared}
+        </p>
+      )}
+      {first === undefined ? null : (
+        <p class="work" data-testid="training">
+          <span>
+            Training {first.name} · {clock(first.secondsLeft)}
+            {army.queue.length > 1 ? `, and ${army.queue.length - 1} more` : ''}
+          </span>
+          <Bar share={first.progress} />
+        </p>
+      )}
+      {army.healing.map((entry) => (
+        <p class="dim note" key={`${entry.unitType}-${entry.secondsLeft}`} data-testid="healing">
+          {entry.count} {entry.name} {entry.count === 1 ? 'squad' : 'squads'} healing ·{' '}
+          {clock(entry.secondsLeft)}
+        </p>
+      ))}
+    </section>
+  );
+}
+
+/** The skyship: sends a raid at the rival, or leads to the raid that is under way. */
+function Launch({ launch, actions }: { launch: LaunchModel; actions: UiActions }) {
+  return (
+    <button
+      type="button"
+      class="primary"
+      disabled={!launch.raiding && !launch.ready}
+      onClick={() => actions.startRaid()}
+      data-testid="launch"
+    >
+      {launch.raiding ? 'Go to your raid' : 'Raid the rival'}
+      {launch.blocked === null ? null : <small data-testid="launch-why">{launch.blocked}</small>}
     </button>
   );
 }
@@ -79,87 +280,69 @@ export function BuildHud({ model, actions }: { model: BuildModel; actions: UiAct
 
       <aside class="panel plan" aria-label="Your stronghold">
         <h2>Stronghold</h2>
-        <div class="tiers" role="group" aria-label="Ascension tier">
-          {TIERS.map((tier) => (
-            <button
-              type="button"
-              key={tier}
-              class={tier === model.tier ? 'tier selected' : 'tier'}
-              aria-pressed={tier === model.tier}
-              onClick={() => actions.setTier(tier)}
-              data-testid={`tier-${tier}`}
-              title={`Build with the limits of Ascension tier ${roman(tier)}`}
-            >
-              {roman(tier)}
-            </button>
-          ))}
-        </div>
+        {model.sandbox ? (
+          <div class="tiers" role="group" aria-label="Ascension tier">
+            {TIERS.map((tier) => (
+              <button
+                type="button"
+                key={tier}
+                class={tier === model.tier ? 'tier selected' : 'tier'}
+                aria-pressed={tier === model.tier}
+                onClick={() => actions.setTier(tier)}
+                data-testid={`tier-${tier}`}
+                title={`Build with the limits of Ascension tier ${roman(tier)}`}
+              >
+                {roman(tier)}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <p class="dim" data-testid="structure-count">
           {model.structures.count} of {model.structures.limit} buildings
         </p>
+        {/* The middle scrolls when it is long, so the buttons under it never leave the screen. */}
+        <div class="plan-body">
+          {model.sandbox ? null : <Works works={model.works} />}
+          {selection === null ? null : <Selection selection={selection} actions={actions} />}
+          {model.army === null ? null : <Army army={model.army} actions={actions} />}
+        </div>
 
-        {selection === null ? null : (
-          <div class="selection" data-testid="selection">
-            <h3>{selection.name}</h3>
-            <p class="dim">
-              Level {selection.level} · {selection.hp} of {selection.maxHp} hit points
-            </p>
-            <div class="row">
-              <button
-                type="button"
-                onClick={() => actions.rotateSelected()}
-                data-testid="rotate"
-                title={`Turn the ${selection.name} a quarter where it stands`}
-              >
-                Turn
-              </button>
-              <button
-                type="button"
-                disabled={!selection.canRemove}
-                onClick={() => actions.removeSelected()}
-                data-testid="remove"
-                title={
-                  selection.canRemove
-                    ? `Take the ${selection.name} off the island${selection.removeKey === '' ? '' : ` (${selection.removeKey})`}`
-                    : `The ${selection.name} can be moved, but never removed`
-                }
-              >
-                Remove
-              </button>
-            </div>
+        {model.sandbox ? (
+          <div class="stack">
+            <button
+              type="button"
+              disabled={model.buildNext === null}
+              onClick={() => actions.buildNext()}
+              data-testid="build-next"
+              title="Place the next piece of your saved blueprint"
+            >
+              {model.buildNext === null ? 'Build next' : `Build next: ${model.buildNext}`}
+            </button>
+            <button type="button" onClick={() => actions.saveBlueprint()} data-testid="build-save">
+              Save as blueprint
+            </button>
+            <button
+              type="button"
+              class="primary"
+              onClick={() => actions.raidThis()}
+              data-testid="build-raid"
+            >
+              Raid this stronghold
+            </button>
+            <button
+              type="button"
+              class="quiet"
+              onClick={() => actions.startOver()}
+              data-testid="build-clear"
+            >
+              Clear the island
+            </button>
+          </div>
+        ) : model.launch === null ? null : (
+          <div class="stack">
+            <Launch launch={model.launch} actions={actions} />
           </div>
         )}
-
-        <div class="stack">
-          <button
-            type="button"
-            disabled={model.buildNext === null}
-            onClick={() => actions.buildNext()}
-            data-testid="build-next"
-            title="Place the next piece of your saved blueprint"
-          >
-            {model.buildNext === null ? 'Build next' : `Build next: ${model.buildNext}`}
-          </button>
-          <button type="button" onClick={() => actions.saveBlueprint()} data-testid="build-save">
-            Save as blueprint
-          </button>
-          <button
-            type="button"
-            class="primary"
-            onClick={() => actions.raidThis()}
-            data-testid="build-raid"
-          >
-            Raid this stronghold
-          </button>
-          <button
-            type="button"
-            class="quiet"
-            onClick={() => actions.startOver()}
-            data-testid="build-clear"
-          >
-            Clear the island
-          </button>
-        </div>
       </aside>
     </>
   );

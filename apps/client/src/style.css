@@ -117,6 +117,64 @@ body {
   user-select: none;
 }
 
+/* Labels that float over the island, under every panel. The game moves them each frame. */
+#labels {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.work-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  width: 4.4rem;
+  /* The spot it is given is the middle of its lower edge. */
+  margin: -2.4rem 0 0 -2.2rem;
+  padding: 0.2rem 0.4rem 0.25rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  color: var(--ink);
+  will-change: transform;
+}
+
+.work-label .bar {
+  display: block;
+  width: 100%;
+  height: 0.3rem;
+  border-radius: 999px;
+  background: var(--surface-sunken);
+  overflow: hidden;
+}
+
+.work-label .bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent-bright);
+}
+
+/* How long a rebuild takes in all is not known, so it shows its clock alone. */
+.work-label[data-kind='rebuilding'] .bar {
+  display: none;
+}
+
+.work-label[data-kind='rebuilding'] {
+  width: auto;
+  margin-left: -1.3rem;
+  color: var(--ink-dim);
+}
+
 .fatal {
   position: fixed;
   inset: 0;
@@ -296,6 +354,10 @@ button.quiet:hover:not(:disabled) {
 
 .resource.army .icon {
   color: var(--ink-dim);
+}
+
+.resource.wisps .icon {
+  color: var(--accent-bright);
 }
 
 .resource .value {
@@ -669,18 +731,25 @@ button.quiet:hover:not(:disabled) {
   min-width: 6rem;
 }
 
-/* What a power costs. It turns red when the player cannot pay. */
-.card .price {
+/* What something costs, and the seconds it takes. A part turns red when the player cannot pay it. */
+.price {
   display: inline-flex;
-  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem 0.5rem;
+  font-variant-numeric: tabular-nums;
 }
 
-.card .price .icon {
+.price .icon {
   font-size: 0.95rem;
 }
 
-.card .price .short {
+.price .short {
   color: var(--bad);
+}
+
+.price .seconds {
+  color: var(--ink-dim);
 }
 
 .card.power .count {
@@ -804,7 +873,7 @@ button.quiet:hover:not(:disabled) {
 .plan {
   top: var(--under-bar);
   right: var(--gap);
-  width: 15.5rem;
+  width: 16.5rem;
 }
 
 .plan .tiers {
@@ -846,6 +915,152 @@ button.quiet:hover:not(:disabled) {
   margin-top: 0.7rem;
 }
 
+/*
+ * In a match the panel holds a good deal. It stops short of the drawer, and
+ * its middle scrolls while the title above and the buttons below stay put.
+ */
+.plan {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - var(--under-bar) - 11rem);
+}
+
+.plan > * {
+  flex: none;
+}
+
+.plan .plan-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  /* Room for the scroll bar beside the cards, not over them. */
+  margin-right: -0.5rem;
+  padding-right: 0.5rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.plan .works {
+  margin: 0.4rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.88rem;
+}
+
+.plan .works li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.12rem 0;
+}
+
+.plan .works .time,
+.plan .work {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Something under way: what it is, how long is left, and a bar. */
+.plan .work {
+  margin: 0.4rem 0 0;
+  font-size: 0.88rem;
+  color: var(--accent-bright);
+}
+
+.plan .work .bar {
+  display: block;
+  height: 0.3rem;
+  margin-top: 0.25rem;
+  border-radius: 999px;
+  background: var(--surface-sunken);
+  overflow: hidden;
+}
+
+.plan .work .bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent-bright);
+}
+
+/* Why a button is dim, in a sentence. */
+.plan .why {
+  margin: 0.35rem 0 0;
+  font-size: 0.84rem;
+  color: var(--bad);
+}
+
+.plan .note {
+  margin: 0.35rem 0 0;
+  font-size: 0.84rem;
+}
+
+.plan .selection .upgrade {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.2rem 0.6rem;
+  width: 100%;
+  margin-top: 0.5rem;
+  padding: 0.45rem 0.7rem;
+  text-align: left;
+}
+
+.plan .army {
+  margin: 0.7rem 0 0;
+}
+
+.plan .army h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0 0 0.35rem;
+}
+
+.plan .army h3 .dim {
+  font-family: var(--font);
+  font-size: 0.85rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Two to a row, so a long list of troops still leaves room for the rest. */
+.plan .train {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.3rem;
+}
+
+/* One kind of squad: its name, what one more costs, and how many stand ready. */
+.train-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    'name count'
+    'role count';
+  column-gap: 0.3rem;
+  align-items: center;
+  padding: 0.3rem 0.5rem;
+  text-align: left;
+}
+
+.train-card .name {
+  grid-area: name;
+  font-weight: 700;
+}
+
+.train-card .role {
+  grid-area: role;
+  font-size: 0.82rem;
+  color: var(--ink-dim);
+}
+
+.train-card .count {
+  grid-area: count;
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-bright);
+}
+
 /* ---------------------------------------------------------------------------
    Menus and windows
    ------------------------------------------------------------------------ */
@@ -874,6 +1089,42 @@ button.quiet:hover:not(:disabled) {
 .menu .row {
   justify-content: flex-start;
   margin-bottom: 0.9rem;
+}
+
+/* Who came where when a match ends. */
+.standings {
+  margin: 0.8rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.standings li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--radius-small);
+}
+
+.standings li.local {
+  background: var(--surface-sunken);
+}
+
+.standings .place {
+  width: 1.2rem;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  color: var(--accent-bright);
+}
+
+.standings .who {
+  flex: 1;
+  font-weight: 700;
+}
+
+.standings .renown {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-dim);
 }
 
 /* Dims the game behind a window and keeps clicks off it. */
