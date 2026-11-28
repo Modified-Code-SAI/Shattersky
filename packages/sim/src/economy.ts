@@ -283,6 +283,8 @@ function rebuild(ctx: Ctx, structure: SimStructure): void {
   // A Wisp that was at work on it carries on.
   structure.state = structure.work ?? 'active';
   structure.stateEndsTick = structure.workEndsTick;
+  // A defense that lies in wait is built back into its hiding place.
+  if (index.structure(structure.type)?.ambush !== undefined) structure.hidden = true;
   touchRoutes(state.islands[structure.island]);
   const owner = state.players[structure.owner];
   if (owner !== undefined) countHoldings(state, index, owner);

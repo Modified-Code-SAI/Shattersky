@@ -91,6 +91,11 @@ export interface SoakReport {
    * Scatterer's burst, which are one kind of event.
    */
   readonly cones: Readonly<Record<string, number>>;
+  /**
+   * How many attacks that are a chain struck, by the name of what they look
+   * like. Tells an Ambush Coil's lightning from a Prism Tower's beam.
+   */
+  readonly chains: Readonly<Record<string, number>>;
   readonly failureCount: number;
   /** The first few failures, each with the seed that brings it back. */
   readonly failures: readonly SoakFailure[];
@@ -180,6 +185,7 @@ interface Tally {
   landed: Map<string, number>;
   shots: Map<string, number>;
   cones: Map<string, number>;
+  chains: Map<string, number>;
 }
 
 function count(map: Map<string, number>, key: string): void {
@@ -254,6 +260,8 @@ function playRaid(
         count(tally.shots, event.visual);
       } else if (event.type === 'coneStruck') {
         count(tally.cones, event.visual);
+      } else if (event.type === 'chainStruck') {
+        count(tally.chains, event.visual);
       }
     }
     tally.accepted += commands.length - refusedNow;
@@ -318,6 +326,7 @@ export function runSoak(options: SoakOptions, engine: SoakEngine = REAL_ENGINE):
     landed: new Map(),
     shots: new Map(),
     cones: new Map(),
+    chains: new Map(),
   };
   const failures: SoakFailure[] = [];
   let failureCount = 0;
@@ -356,6 +365,7 @@ export function runSoak(options: SoakOptions, engine: SoakEngine = REAL_ENGINE):
     landed: sorted(tally.landed),
     shots: sorted(tally.shots),
     cones: sorted(tally.cones),
+    chains: sorted(tally.chains),
     failureCount,
     failures,
   };

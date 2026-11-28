@@ -890,6 +890,152 @@ describe('weapons that are a pulse', () => {
   });
 });
 
+describe('weapons that are a chain, and defenses that lie in wait', () => {
+  const paths = (data: GameData): string[] => validateGameData(data).map((issue) => issue.path);
+  const CHAIN = { kind: 'chain', jumps: 2, jumpRangeMilli: 2000, visual: 'testLightning' };
+
+  const COIL = GAME_DATA.structures.findIndex((def) => def.id === 'ambushCoil');
+  const TURRET = GAME_DATA.structures.findIndex((def) => def.id === 'boltTurret');
+  const TRAP = GAME_DATA.structures.findIndex((def) => def.category === 'trap');
+  const QUARRY = GAME_DATA.structures.findIndex((def) => def.id === 'quarry');
+  /** A copy of the real data with one structure changed. */
+  const changed = (i: number, change: (def: StructureDef) => StructureDef): GameData => ({
+    ...GAME_DATA,
+    structures: GAME_DATA.structures.map((def, at) => (at === i ? change(def) : def)),
+  });
+  /** The same, with something about the Ambush Coil's lightning changed. */
+  const leaping = (delivery: object = {}, weapon: object = {}): GameData =>
+    changed(COIL, (def) => ({
+      ...def,
+      weapon: { ...def.weapon!, delivery: { ...CHAIN, ...delivery }, ...weapon } as AttackDef,
+    }));
+  const coil = (field: string): string => `structures[${COIL}].${field}`;
+
+  it("takes a chain as a structure's weapon", () => {
+    expect(validateGameData(leaping())).toEqual([]);
+  });
+
+  it('wants a chain to leap at least once, some way, and to name its visual', () => {
+    expect(validateGameData(leaping({ jumps: 0 }))).toEqual([
+      { path: coil('weapon.delivery.jumps'), message: 'must be at least 1' },
+    ]);
+    expect(validateGameData(leaping({ jumpRangeMilli: 0 }))).toEqual([
+      { path: coil('weapon.delivery.jumpRangeMilli'), message: 'must be at least 1' },
+    ]);
+    expect(paths(leaping({ visual: '' }))).toEqual([coil('weapon.delivery.visual')]);
+  });
+
+  it('lets no chain have a blast as well', () => {
+    expect(validateGameData(leaping({}, { splashRadiusMilli: 1500 }))).toEqual([
+      {
+        path: coil('weapon.splashRadiusMilli'),
+        message: 'must be absent for an attack that is a chain',
+      },
+    ]);
+  });
+
+  it('lets no unit and no Paragon have a chain', () => {
+    const unit = withUnit((def) => ({
+      ...def,
+      attack: {
+        hits: 'ground',
+        rangeMilli: 2000,
+        cooldownMs: 2000,
+        windupMs: 500,
+        delivery: CHAIN,
+      } as AttackDef,
+    }));
+    expect(validateGameData(unit)).toEqual([
+      {
+        path: 'units[0].attack.delivery',
+        message: "cannot be a chain: only a structure's weapon has one",
+      },
+    ]);
+    const [first, ...rest] = GAME_DATA.paragons;
+    const { splashRadiusMilli: _splash, ...attack } = first!.attack;
+    const paragons = [{ ...first!, attack: { ...attack, delivery: CHAIN } as AttackDef }, ...rest];
+    expect(paths({ ...GAME_DATA, paragons })).toEqual(['paragons[0].attack.delivery']);
+  });
+
+  it('wants a hidden structure that is no trap to say how it lies in wait', () => {
+    const { ambush: _ambush, ...bare } = GAME_DATA.structures[COIL]!;
+    expect(validateGameData(changed(COIL, () => bare))).toEqual([
+      { path: coil('ambush'), message: 'is required for a hidden structure that is no trap' },
+    ]);
+    // A trap hides without it, as it always has.
+    expect(GAME_DATA.structures[TRAP]).toMatchObject({ hiddenFromRaiders: true });
+    expect(GAME_DATA.structures[TRAP]).not.toHaveProperty('ambush');
+  });
+
+  it('lets only a hidden structure with a weapon lie in wait, and no trap', () => {
+    const ambush = { wakeRangeMilli: 2000, riseMs: 500 };
+    expect(validateGameData(changed(TURRET, (def) => ({ ...def, ambush })))).toEqual([
+      {
+        path: `structures[${TURRET}].hiddenFromRaiders`,
+        message: 'must be true for a structure that lies in wait',
+      },
+    ]);
+    expect(
+      validateGameData(changed(QUARRY, (def) => ({ ...def, hiddenFromRaiders: true, ambush }))),
+    ).toEqual([
+      { path: `structures[${QUARRY}].ambush`, message: 'is only for a structure with a weapon' },
+    ]);
+    expect(validateGameData(changed(TRAP, (def) => ({ ...def, ambush })))).toEqual([
+      { path: `structures[${TRAP}].ambush`, message: 'must be absent for a trap' },
+      { path: `structures[${TRAP}].ambush`, message: 'is only for a structure with a weapon' },
+    ]);
+  });
+
+  it('wants a wake range, and a rise that falls on a tick', () => {
+    const waking = (ambush: object): GameData =>
+      changed(COIL, (def) => ({ ...def, ambush: { ...def.ambush!, ...ambush } }));
+    expect(validateGameData(waking({ wakeRangeMilli: 0 }))).toEqual([
+      { path: coil('ambush.wakeRangeMilli'), message: 'must be at least 1' },
+    ]);
+    expect(paths(waking({ riseMs: 120 }))).toEqual([coil('ambush.riseMs')]);
+    // It may rise in no time at all.
+    expect(validateGameData(waking({ riseMs: 0 }))).toEqual([]);
+  });
+
+  it('ships the Ambush Coil as the design has it', () => {
+    const def = indexGameData(GAME_DATA).structure('ambushCoil');
+    expect(def).toMatchObject({
+      category: 'defense',
+      unlockTier: 3,
+      footprint: { w: 2, h: 2 },
+      // Hidden until raiders come close.
+      hiddenFromRaiders: true,
+      countsForDestruction: true,
+    });
+    // Chain lightning, for the ground and the air.
+    expect(def?.weapon).toMatchObject({ hits: 'both', delivery: { kind: 'chain' } });
+    for (const level of def!.levels) expect(level.damage).toBeGreaterThan(0);
+    // It wakes inside the reach of its lightning, so whoever wakes it is in it.
+    expect(def!.ambush!.wakeRangeMilli).toBeGreaterThan(0);
+    expect(def!.ambush!.wakeRangeMilli).toBeLessThan(def!.weapon!.rangeMilli);
+  });
+
+  it('ships the Prism Tower as the design has it', () => {
+    const index = indexGameData(GAME_DATA);
+    const def = index.structure('prismTower');
+    expect(def).toMatchObject({
+      category: 'defense',
+      unlockTier: 3,
+      footprint: { w: 2, h: 2 },
+      topples: true,
+      hiddenFromRaiders: false,
+    });
+    // A beam that splits across a group, for the ground and the air.
+    expect(def?.weapon).toMatchObject({ hits: 'both', delivery: { kind: 'chain', fork: true } });
+    for (const level of def!.levels) expect(level.damage).toBeGreaterThan(0);
+    // Short range: the troops that shoot from far off outreach it.
+    for (const id of ['glintshot', 'flarecaster']) {
+      expect(index.unit(id)!.attack!.rangeMilli, id).toBeGreaterThan(def!.weapon!.rangeMilli);
+    }
+    expect(def!.weapon!.rangeMilli).toBeLessThan(index.structure('boltTurret')!.weapon!.rangeMilli);
+  });
+});
+
 describe('the Garrison Hall and research', () => {
   const paths = (data: GameData): string[] => validateGameData(data).map((issue) => issue.path);
 

@@ -164,6 +164,28 @@ export type AttackDelivery =
       readonly kind: 'pulse';
       /** Names the look and sound of the wave, for the renderer and audio. */
       readonly visual: string;
+    }
+  /**
+   * Lightning that leaps from one raider to the next, or a beam that splits.
+   * For a structure's weapon only. At the end of the wind-up it strikes the
+   * raider the weapon is aimed at. From there it leaps to the nearest raider
+   * it has not struck yet whose body is within `jumpRangeMilli` of the middle
+   * of the one before, and so on, `jumps` times at most. Every raider it
+   * strikes takes the whole of the attack's damage. It leaps only to raiders
+   * on the layers the attack `hits`.
+   *
+   * With `fork` it splits instead: every leap starts from the raider the
+   * weapon was aimed at, so it reaches the `jumps` raiders nearest to that
+   * one, within `jumpRangeMilli` of it, and goes no farther.
+   */
+  | {
+      readonly kind: 'chain';
+      /** How many times it leaps on from the raider it was aimed at. */
+      readonly jumps: number;
+      readonly jumpRangeMilli: number;
+      readonly fork?: boolean;
+      /** Names the look and sound of the lightning, for the renderer and audio. */
+      readonly visual: string;
     };
 
 /** The attack of a unit, a Paragon or a defense. Damage is per level. */
@@ -405,6 +427,23 @@ export interface TrapDef {
   readonly rearmCost: ResourceAmounts;
 }
 
+/**
+ * The rules of a defense that lies in wait: hidden until raiders come close.
+ *
+ * While it is hidden it takes up no room, so troops walk over it, and it can
+ * be neither aimed at nor harmed. It wakes when a raider its weapon can harm
+ * comes within `wakeRangeMilli`, and it also wakes when nothing else that
+ * counts toward destruction is left standing in sight on its island, so that
+ * a raid can always find it. Once awake it is a defense like any other until
+ * the raid is over, and then it hides again.
+ */
+export interface AmbushDef {
+  /** Measured from its side to the raider's edge, as a weapon's range is. */
+  readonly wakeRangeMilli: number;
+  /** The time it takes to rise: from waking until its weapon can begin an attack. */
+  readonly riseMs: number;
+}
+
 /** The numbers of a structure that change with its level. */
 export interface StructureLevel {
   readonly hp: number;
@@ -453,7 +492,10 @@ export interface StructureDef {
   readonly topples: boolean;
   /** Whether it counts toward the destruction percentage. False for walls and traps. */
   readonly countsForDestruction: boolean;
-  /** Raiders cannot see it until it acts. True for traps. */
+  /**
+   * Raiders cannot see it until it acts. True for traps, and for a defense
+   * that lies in wait, which has `ambush` rules.
+   */
   readonly hiddenFromRaiders: boolean;
   /**
    * True for a gate: the owner's own units and a partner's walk through it,
@@ -466,6 +508,11 @@ export interface StructureDef {
   readonly weapon?: AttackDef;
   /** Present on traps, and only on them. */
   readonly trap?: TrapDef;
+  /**
+   * Present on a defense that lies in wait, and only on one: a structure that
+   * is no trap, has a weapon and is `hiddenFromRaiders`.
+   */
+  readonly ambush?: AmbushDef;
   /** Present on buildings that a rule of their own depends on, such as the War Hall. */
   readonly role?: StructureRole;
   /**
