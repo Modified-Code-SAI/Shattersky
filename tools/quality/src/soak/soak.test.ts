@@ -126,7 +126,7 @@ describe('the determinism soak', () => {
     // strongholds that lack the two buildings no squad is trained in either
     // match, and 3 raids start in the quick match and none in the research
     // match: only what the commands happen to build for themselves. With the
-    // buildings 18 and 33 squads are trained, and 13 and 7 raids start.
+    // buildings 15 and 36 squads are trained, and 13 and 7 raids start.
     const least = {
       quickMatch: { trained: 8, raids: 5 },
       research: { trained: 8, raids: 2 },
