@@ -35,7 +35,7 @@ import { Skyship } from './entities/skyship.ts';
 import { StructureLayer } from './entities/structures.ts';
 import { Aegis } from './fx/aegis.ts';
 import { EffectDirector } from './fx/director.ts';
-import { mendReaches, powerFacts, type PowerFacts } from './fx/powers.ts';
+import { mendReaches, powerFacts, pulseReaches, type PowerFacts } from './fx/powers.ts';
 import { feltFrom, Shake, type Turn } from './fx/shake.ts';
 import { Debris } from './fx/debris.ts';
 import { Particles } from './fx/particles.ts';
@@ -171,6 +171,8 @@ export class Stage {
   readonly #powers: ReadonlyMap<string, PowerFacts>;
   /** How far each mending unit's mend reaches, by the unit's type. */
   readonly #mends: ReadonlyMap<string, number>;
+  /** How far each pulsing structure's wave reaches, by the structure's type. */
+  readonly #pulses: ReadonlyMap<string, number>;
   readonly #look: Look;
   readonly #atmosphere = new Atmosphere();
   readonly #light = new LightState();
@@ -244,6 +246,7 @@ export class Stage {
     this.#data = options.data;
     this.#powers = powerFacts(options.data.data);
     this.#mends = mendReaches(options.data.data);
+    this.#pulses = pulseReaches(options.data.data);
     this.#look = options.look ?? HIGHMEADOW;
     this.#hints = hints;
     this.software = hints.software;
@@ -398,6 +401,7 @@ export class Stage {
         steady: (id) => crowd.steady(id),
         mendReach: (type) => this.#mends.get(type) ?? null,
         ship: (out) => this.#skyship.centre(out),
+        pulseReach: (type) => this.#pulses.get(type) ?? null,
       },
       island.id,
       this.#powers,
