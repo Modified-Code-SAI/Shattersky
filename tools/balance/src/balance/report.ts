@@ -37,6 +37,7 @@ const SUMMARY_HEAD = [
   'two',
   'three',
   'Destroyed',
+  'Loot',
   'Length',
   'Troops lost',
 ];
@@ -50,6 +51,7 @@ function summaryCells(summary: RaidSummary): string[] {
     percent(summary.sigilShares[2]),
     percent(summary.sigilShares[3]),
     percent(summary.meanDestruction),
+    percent(summary.meanLoot),
     `${Math.round(summary.meanSeconds)} s`,
     percent(summary.lostShare),
   ];
@@ -86,10 +88,14 @@ export function writeReport(report: BalanceReport, title: string): string {
 
   lines.push('HOW RAIDS GO');
   lines.push('Full strongholds, attacker and defender at the same Ascension tier.');
+  lines.push('The better half: the armies that stand above the others, as players would bring.');
   lines.push(
     ...table(
-      ['Tier', ...SUMMARY_HEAD],
-      report.byTier.map((entry) => [String(entry.tier), ...summaryCells(entry.summary)]),
+      ['Tier', 'Armies', ...SUMMARY_HEAD],
+      report.byTier.flatMap((entry) => [
+        [String(entry.tier), 'every army', ...summaryCells(entry.summary)],
+        [String(entry.tier), 'the better half', ...summaryCells(entry.betterHalf)],
+      ]),
     ),
   );
 
@@ -110,11 +116,47 @@ export function writeReport(report: BalanceReport, title: string): string {
   lines.push('', 'UNITS');
   lines.push('Win rate: armies with more of the unit against armies with less, same stronghold.');
   lines.push(
+    'A few: in armies that are mostly one unit, the rest made of this unit or of another.',
+  );
+  lines.push('More loot: how often the army with more of the unit takes more of the loot.');
+  const margined = (rate: WinRate | undefined): [string, string] =>
+    rate === undefined || Number.isNaN(rate.rate)
+      ? ['', '']
+      : [percent(rate.rate), `+/- ${Math.round(rate.margin * 100)}`];
+  lines.push(
     ...table(
-      ['Unit', 'Wins', '', 'Damage per capacity point', 'Verdict'],
-      rateRows(report.units, report.damagePerCapacity),
+      ['Unit', 'Wins', '', 'A few', '', 'More loot', '', 'Damage per capacity point', 'Verdict'],
+      report.units.map((rate) => {
+        const [id, wins, margin, damage, verdict] = rateRows([rate], report.damagePerCapacity)[0]!;
+        const few = report.unitFew.find((other) => other.id === rate.id);
+        const loot = report.unitLoot.find((other) => other.id === rate.id);
+        const losesInNumbers = rate.rate < 1 - WIN_RATE_LIMIT;
+        // A looter that wins few raids and takes more loot is doing its job.
+        const looter =
+          report.looters.includes(rate.id) &&
+          loot !== undefined &&
+          loot.rate > WIN_RATE_LIMIT &&
+          rate.rate <= WIN_RATE_LIMIT;
+        // So is a unit that loses as half an army and helps as a few squads of one.
+        const helper = losesInNumbers && few !== undefined && few.rate >= 1 - WIN_RATE_LIMIT;
+        return [
+          id!,
+          wins!,
+          margin!,
+          ...margined(few),
+          ...margined(loot),
+          damage!,
+          looter ? 'looter' : helper ? 'ok, a few at a time' : verdict!,
+        ];
+      }),
     ),
   );
+  if (report.looters.length > 0) {
+    lines.push(
+      `Looters (${report.looters.join(', ')}) make for the stores, so they are judged apart:`,
+      'the other units are compared among the armies that hold no looter.',
+    );
+  }
 
   lines.push('', 'DEFENSES');
   lines.push('Win rate: a stronghold with one defense against the same Skystone of another.');

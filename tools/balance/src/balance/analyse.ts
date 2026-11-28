@@ -24,6 +24,19 @@
  * the armies in it. An army that loses to nearly everything, such as one made
  * of nothing but tanks, counts for about a tenth of what an army that players
  * would bring again and again does.
+ *
+ * Some units are brought a few at a time: a wall breaker opens the way for
+ * the others, and an army of nothing else has nobody to open it for. "More
+ * against less" calls such a unit weak. So each unit has a second rate, as
+ * the smaller part of an army: among the armies that are mostly one unit, the
+ * ones that fill the rest with it against the ones that fill the rest with
+ * something else. A unit that loses the first and holds its own in the second
+ * is doing its job in small numbers.
+ *
+ * A looter is a unit that makes for the stores and not for the fight. Nobody
+ * brings one to win Sigils, so it is judged apart. The units that fight are
+ * compared among the armies that hold no looter. A looter is compared with
+ * everything, twice: by how its raids go, and by how much loot they take.
  */
 import { PARAGON_SIDES, type ParagonSides } from './field.ts';
 import type { RaidRecord } from './run.ts';
@@ -68,6 +81,11 @@ interface Group {
 /** How well a raid went for the raider, as one number. */
 export function raiderScore(record: RaidRecord): number {
   return record.sigils * 10_000 + record.destructionPermille;
+}
+
+/** How much a raid took, as one number. The same loot with more destroyed is ahead. */
+function lootScore(record: RaidRecord): number {
+  return record.lootPermille * 10_000 + record.destructionPermille;
 }
 
 /**
@@ -201,28 +219,104 @@ function weightOf(standings: ReadonlyMap<string, number>, record: RaidRecord): n
   return 0.1 + (standings.get(standingKey(record.tier, record.army)) ?? 0.5);
 }
 
-/**
- * Unit win rates: within the same stronghold, armies with more of a unit
- * against armies with less of it.
- */
-export function unitWinRates(records: readonly RaidRecord[]): WinRate[] {
+/** The raids on full strongholds, grouped so that each group met the same stronghold. */
+function armyGroups(
+  records: readonly RaidRecord[],
+  score: (record: RaidRecord) => number,
+): Group[] {
   const standings = armyStandings(records);
   const full = records.filter((record) => record.mix === 'full');
   const groups = groupBy(full, (r) => `${r.tier}|${r.pattern}|${r.seed}`);
-  return headToHead(
-    [...groups.values()].map((group) => ({
-      seed: group[0]!.seed,
-      entries: group.map((record) => ({
-        // Shares are thousandths of the army. As a fraction, a comparison
-        // between an army of one unit and an army of another counts as one.
-        features: Object.fromEntries(
-          Object.entries(record.shares).map(([id, share]) => [id, share / 1000]),
-        ),
-        score: raiderScore(record),
-        weight: weightOf(standings, record),
-      })),
+  return [...groups.values()].map((group) => ({
+    seed: group[0]!.seed,
+    entries: group.map((record) => ({
+      // Shares are thousandths of the army. As a fraction, a comparison
+      // between an army of one unit and an army of another counts as one.
+      features: Object.fromEntries(
+        Object.entries(record.shares).map(([id, share]) => [id, share / 1000]),
+      ),
+      score: score(record),
+      weight: weightOf(standings, record),
     })),
+  }));
+}
+
+/**
+ * Unit win rates: within the same stronghold, armies with more of a unit
+ * against armies with less of it. `looters` names the units that make for
+ * the stores: the others are compared among the armies that hold none of
+ * them, and a looter is compared with every army.
+ */
+export function unitWinRates(
+  records: readonly RaidRecord[],
+  looters: readonly string[] = [],
+): WinRate[] {
+  if (looters.length === 0) return headToHead(armyGroups(records, raiderScore));
+  const loots = (record: RaidRecord): boolean => looters.some((id) => (record.shares[id] ?? 0) > 0);
+  const fighters = headToHead(
+    armyGroups(
+      records.filter((record) => !loots(record)),
+      raiderScore,
+    ),
   );
+  const everyone = headToHead(armyGroups(records, raiderScore));
+  return [...fighters, ...everyone.filter((rate) => looters.includes(rate.id))].sort((a, b) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+  );
+}
+
+/** The largest share of an army, in thousandths, that still counts as "a few" of a unit. */
+export const A_FEW_PERMILLE = 400;
+
+/**
+ * An army that is mostly one unit, by what the rest of it is: `most` is the
+ * unit it is mostly made of, and `few` the one unit that fills the rest. An
+ * army of one unit only is the same army filled up with more of itself.
+ * Undefined for any other army.
+ */
+function mostAndFew(record: RaidRecord): { most: string; few: string } | undefined {
+  const held = Object.entries(record.shares).filter(([, share]) => share > 0);
+  if (held.length === 1) return { most: held[0]![0], few: held[0]![0] };
+  if (held.length !== 2) return undefined;
+  const [small, big] = held[0]![1] <= held[1]![1] ? [held[0]!, held[1]!] : [held[1]!, held[0]!];
+  if (small[1] > A_FEW_PERMILLE) return undefined;
+  return { most: big[0], few: small[0] };
+}
+
+/**
+ * "A few" rates: among the armies that are mostly one unit and that met the
+ * same stronghold, those that fill the rest with a unit against those that
+ * fill it with something else. It is the unit judged as the smaller part of
+ * an army. Like the other rates it averages 50%.
+ */
+export function unitFewRates(records: readonly RaidRecord[]): WinRate[] {
+  const standings = armyStandings(records);
+  const groups = new Map<string, { seed: number; entries: Entry[] }>();
+  for (const record of records) {
+    if (record.mix !== 'full') continue;
+    const made = mostAndFew(record);
+    if (made === undefined) continue;
+    const key = `${record.tier}|${record.pattern}|${record.seed}|${made.most}`;
+    let group = groups.get(key);
+    if (group === undefined) {
+      group = { seed: record.seed, entries: [] };
+      groups.set(key, group);
+    }
+    group.entries.push({
+      features: { [made.few]: 1 },
+      score: raiderScore(record),
+      weight: weightOf(standings, record),
+    });
+  }
+  return headToHead(groups.values());
+}
+
+/**
+ * Unit loot rates: within the same stronghold, how often an army with more
+ * of a unit takes more loot than an army with less of it.
+ */
+export function unitLootRates(records: readonly RaidRecord[]): WinRate[] {
+  return headToHead(armyGroups(records, lootScore));
 }
 
 /**
@@ -271,6 +365,8 @@ export interface RaidSummary {
   /** The share of raids that earned 0, 1, 2 and 3 Sigils. */
   readonly sigilShares: readonly [number, number, number, number];
   readonly meanDestruction: number;
+  /** The share of the loot on offer that was taken. */
+  readonly meanLoot: number;
   readonly meanSeconds: number;
   /** The share of landed units that did not come home. */
   readonly lostShare: number;
@@ -281,6 +377,7 @@ export function summarise(records: readonly RaidRecord[]): RaidSummary {
   const shares: [number, number, number, number] = [0, 0, 0, 0];
   let sigils = 0;
   let destruction = 0;
+  let loot = 0;
   let seconds = 0;
   let landed = 0;
   let lost = 0;
@@ -288,6 +385,7 @@ export function summarise(records: readonly RaidRecord[]): RaidSummary {
     sigils += record.sigils;
     shares[Math.max(0, Math.min(3, record.sigils))]! += 1;
     destruction += record.destructionPermille / 1000;
+    loot += record.lootPermille / 1000;
     seconds += record.seconds;
     landed += record.unitsLanded;
     lost += record.unitsLost;
@@ -298,6 +396,7 @@ export function summarise(records: readonly RaidRecord[]): RaidSummary {
     meanSigils: sigils / per,
     sigilShares: [shares[0] / per, shares[1] / per, shares[2] / per, shares[3] / per],
     meanDestruction: destruction / per,
+    meanLoot: loot / per,
     meanSeconds: seconds / per,
     lostShare: landed === 0 ? 0 : lost / landed,
   };
@@ -312,7 +411,9 @@ export interface Finding {
   /**
    * `strong` is over the limit, which the design does not allow. `weak` is as
    * far under 50% as the limit is over it: not against the rule, but a thing
-   * nobody would choose.
+   * nobody would choose. A looter that wins few raids is `weak` only when it
+   * takes no more loot than other units do, and no unit is `weak` when it
+   * holds its own as the smaller part of an army.
    */
   readonly verdict: 'strong' | 'weak';
   /** False when chance alone could have put it on the wrong side of the line. */
@@ -324,8 +425,16 @@ export interface BalanceReport {
   readonly raids: number;
   /** Commands refused across the run. Must be zero. */
   readonly rejected: number;
-  /** How raids on full strongholds went, by tier. */
-  readonly byTier: readonly { readonly tier: number; readonly summary: RaidSummary }[];
+  /**
+   * How raids on full strongholds went, by tier: for every army, and for the
+   * better half of them by standing. Players bring the armies that work, so
+   * the better half is nearer to what a game feels like.
+   */
+  readonly byTier: readonly {
+    readonly tier: number;
+    readonly summary: RaidSummary;
+    readonly betterHalf: RaidSummary;
+  }[];
   /** How each army did against full strongholds, by tier. */
   readonly byArmy: readonly {
     readonly tier: number;
@@ -341,6 +450,12 @@ export interface BalanceReport {
     readonly summary: RaidSummary;
   }[];
   readonly units: readonly WinRate[];
+  /** How each unit does as the smaller part of an army that is mostly something else. */
+  readonly unitFew: readonly WinRate[];
+  /** How often an army with more of each unit takes more loot. */
+  readonly unitLoot: readonly WinRate[];
+  /** The units that make for the stores. They are judged apart: see the top of this file. */
+  readonly looters: readonly string[];
   readonly defenses: readonly WinRate[];
   readonly patterns: readonly WinRate[];
   /**
@@ -393,19 +508,34 @@ export function breaksTheRule(report: BalanceReport): boolean {
   );
 }
 
-/** Reads a balance run. `costs` gives the Skystone cost of one of each defense. */
+/**
+ * Reads a balance run. `costs` gives the Skystone cost of one of each
+ * defense, and `looters` names the units that make for the stores.
+ */
 export function analyse(
   records: readonly RaidRecord[],
   costs: Readonly<Record<string, number>> = {},
+  looters: readonly string[] = [],
 ): BalanceReport {
   const full = records.filter((record) => record.mix === 'full');
   const tiers = [...new Set(full.map((record) => record.tier))].sort((a, b) => a - b);
   const standings = armyStandings(records);
 
-  const byTier = tiers.map((tier) => ({
-    tier,
-    summary: summarise(full.filter((record) => record.tier === tier)),
-  }));
+  const byTier = tiers.map((tier) => {
+    const atTier = full.filter((record) => record.tier === tier);
+    const standing = (record: RaidRecord): number =>
+      standings.get(standingKey(tier, record.army)) ?? 0.5;
+    const ranked = [...new Set(atTier.map((record) => record.army))]
+      .map((army) => standings.get(standingKey(tier, army)) ?? 0.5)
+      .sort((a, b) => b - a);
+    // The standing of the last army in the better half. With five armies that is the third.
+    const bar = ranked[Math.ceil(ranked.length / 2) - 1] ?? 0;
+    return {
+      tier,
+      summary: summarise(atTier),
+      betterHalf: summarise(atTier.filter((record) => standing(record) >= bar)),
+    };
+  });
   const byArmy: BalanceReport['byArmy'][number][] = [];
   const byPattern: BalanceReport['byPattern'][number][] = [];
   for (const tier of tiers) {
@@ -471,11 +601,19 @@ export function analyse(
           summary: summarise(playedFull.filter((record) => record.tier === tier)),
         }))
         .filter((entry) => entry.summary.raids > 0),
-      units: unitWinRates(played),
+      units: unitWinRates(played, looters),
     });
   }
 
-  const units = unitWinRates(records);
+  const units = unitWinRates(records, looters);
+  const unitFew = unitFewRates(records);
+  const unitLoot = unitLootRates(records);
+  // A unit that helps when a few are brought is doing its job, however an army full of it does.
+  const helpsInSmallNumbers = (id: string): boolean =>
+    (unitFew.find((rate) => rate.id === id)?.rate ?? 0) >= 1 - WIN_RATE_LIMIT;
+  // A looter that takes more loot than the rest is doing its job, however its raids go.
+  const takesLoot = (id: string): boolean =>
+    looters.includes(id) && (unitLoot.find((rate) => rate.id === id)?.rate ?? 0) > WIN_RATE_LIMIT;
   const defenses = defenseWinRates(records);
   const patterns = patternWinRates(records);
   return {
@@ -485,6 +623,9 @@ export function analyse(
     byArmy,
     byPattern,
     units,
+    unitFew,
+    unitLoot,
+    looters: looters.filter((id) => units.some((rate) => rate.id === id)),
     defenses,
     patterns,
     byParagons,
@@ -492,7 +633,13 @@ export function analyse(
     damagePerSkystone: per(hurt, spent),
     powersPerRaid,
     findings: [
-      ...findingsIn('unit', units),
+      ...findingsIn('unit', units).filter(
+        (finding) =>
+          !(
+            finding.verdict === 'weak' &&
+            (takesLoot(finding.id) || helpsInSmallNumbers(finding.id))
+          ),
+      ),
       ...findingsIn('defense', defenses),
       ...findingsIn('pattern', patterns),
     ],

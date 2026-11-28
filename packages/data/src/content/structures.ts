@@ -80,7 +80,9 @@ export const STRUCTURES: readonly StructureDef[] = [
     countsForDestruction: false,
     hiddenFromRaiders: false,
     maxCount: [40, 70, 100, 130, 160],
-    levels: [{ hp: 300, cost: { skystone: 10 }, buildMs: 0 }],
+    // A squad of Kindlings needs six seconds to break one. A Tuskram at the
+    // end of a long run needs one blow.
+    levels: [{ hp: 600, cost: { skystone: 10 }, buildMs: 0 }],
   },
   {
     // A wall piece your own units walk through. To raiders it is a wall.
@@ -96,7 +98,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     hiddenFromRaiders: false,
     passableByOwner: true,
     maxCount: [4, 6, 8, 10, 12],
-    levels: [{ hp: 360, cost: { skystone: 20 }, buildMs: 0 }],
+    levels: [{ hp: 720, cost: { skystone: 20 }, buildMs: 0 }],
   },
   {
     id: 'boltTurret',

@@ -6,14 +6,22 @@ import {
   type SquadStockView,
   type WorldView,
 } from '@shattersky/protocol';
-import { createSim } from '@shattersky/sim';
+import { createSim, seedRng } from '@shattersky/sim';
 import { describe, expect, it } from 'vitest';
 import { assertLegalLayout, type Layout } from '../layouts/layout.ts';
 import { buildStronghold } from '../layouts/patterns.ts';
 import { runRaid, type RaidReport } from '../raid.ts';
 import { driveBots } from './drive.ts';
 import { imaginedSetup } from './imagine.ts';
-import { approachCost, sackCost } from './plan.ts';
+import {
+  approachCost,
+  draftPlan,
+  musterOrder,
+  partOf,
+  passesWalls,
+  sackCost,
+  type PlanChoices,
+} from './plan.ts';
 import { DIFFICULTIES, createRaidBot, type Difficulty } from './raid-bot.ts';
 import { scout } from './scout.ts';
 
@@ -262,5 +270,114 @@ describe('the raiding bot', () => {
     expect(approachCost(seen, west, kindling)).toBeLessThan(approachCost(seen, east, kindling));
     // Half the buildings stand in the east with nothing guarding them.
     expect(sackCost(seen, east, kindling)).toBeLessThan(sackCost(seen, west, kindling));
+  });
+
+  it('reads the part each unit plays from its data', () => {
+    const parts = Object.fromEntries(GAME_DATA.units.map((unit) => [unit.id, partOf(unit)]));
+    expect(parts).toMatchObject({
+      kindling: 'melee',
+      glintshot: 'ranged',
+      cragback: 'tank',
+      tuskram: 'breaker',
+      // It seeks defenses, but it is too slight to stand in front of anyone.
+      vaulter: 'melee',
+      phasewalker: 'melee',
+      magpie: 'looter',
+      flarecaster: 'ranged',
+      colossus: 'tank',
+      // It has to hover over its target, and it is no shield for anyone.
+      thunderManta: 'melee',
+    });
+    // No wall is in the way of a unit that flies, leaps, blinks or wades through.
+    const passing = GAME_DATA.units.filter(passesWalls).map((unit) => unit.id);
+    expect(passing).toEqual(
+      expect.arrayContaining(['phasewalker', 'siegeTortoise', 'thunderManta', 'vaulter']),
+    );
+    for (const id of ['kindling', 'glintshot', 'cragback', 'tuskram', 'colossus']) {
+      expect(passing, id).not.toContain(id);
+    }
+    const index = indexGameData(GAME_DATA);
+    const army = ['magpie', 'glintshot', 'kindling', 'tuskram', 'colossus'].map((unitType) => ({
+      unitType,
+      count: 1,
+    }));
+    expect(musterOrder(army, index).map((unit) => unit.id)).toEqual([
+      'colossus',
+      'tuskram',
+      'kindling',
+      'glintshot',
+      'magpie',
+    ]);
+  });
+
+  it('lands looters beside the unguarded stores, and leaves a wall breaker to itself', () => {
+    // The Starheart and its turrets in the west, the collectors and stores far out east.
+    const layout: Layout = [
+      { type: 'starheart', tile: { tx: 10, ty: 20 }, facing: 0, level: 2 },
+      { type: 'boltTurret', tile: { tx: 11, ty: 17 }, facing: 0, level: 1 },
+      { type: 'boltTurret', tile: { tx: 11, ty: 25 }, facing: 0, level: 1 },
+      { type: 'watchspire', tile: { tx: 15, ty: 21 }, facing: 0, level: 1 },
+      { type: 'quarry', tile: { tx: 29, ty: 16 }, facing: 0, level: 1 },
+      { type: 'stoneVault', tile: { tx: 30, ty: 20 }, facing: 0, level: 1 },
+      { type: 'aetherCistern', tile: { tx: 26, ty: 28 }, facing: 0, level: 1 },
+      { type: 'warHall', tile: { tx: 16, ty: 14 }, facing: 0, level: 1 },
+    ];
+    assertLegalLayout(layout, 2);
+    const setup = setupWith(1, true);
+    const sim = createSim(
+      { ...setup, players: [setup.players[0]!, { ...setup.players[1]!, layout }] },
+      GAME_DATA,
+    );
+    const index = indexGameData(GAME_DATA);
+    const seen = scout(sim.world, 1, index);
+    const army: SquadStockView[] = [
+      { unitType: 'cragback', count: 1 },
+      { unitType: 'tuskram', count: 1 },
+      { unitType: 'kindling', count: 2 },
+      { unitType: 'magpie', count: 4 },
+    ];
+    const choices: PlanChoices = {
+      mainAngle: ANGLE_TURN / 2,
+      tankLeadTicks: 40,
+      cadenceTicks: 8,
+      focus: 'defenses',
+      raiders: 0,
+      inOrder: true,
+      spacing: 1.5,
+      paragon: 'lead',
+      paragonFocus: 'defenses',
+    };
+    const plan = draftPlan(seen, army, index, choices, seedRng(1));
+    expect(plan).toHaveLength(8);
+    const resources = new Set(
+      seen.structures
+        .filter((structure) => structure.def.category === 'resource')
+        .map((structure) => structure.id),
+    );
+    expect(resources.size).toBe(3);
+    const magpies = plan.filter((landing) => landing.unitType === 'magpie');
+    // One squad for each of the three, and the fourth back at the first.
+    expect(new Set(magpies.map((landing) => landing.firstTarget))).toEqual(resources);
+    for (const landing of magpies) {
+      // In the east, where the stores are, and not before the tank has drawn the fire.
+      expect(landing.at.x).toBeGreaterThan(seen.centre.x);
+      expect(landing.afterTicks).toBeGreaterThanOrEqual(40);
+    }
+    const tuskram = plan.find((landing) => landing.unitType === 'tuskram')!;
+    expect(tuskram.firstTarget).toBeNull();
+    expect(tuskram.at.x).toBeLessThan(seen.centre.x);
+    expect(plan[0]!.unitType).toBe('cragback');
+
+    // A beginner drops them wherever the rest of the army lands.
+    const careless = draftPlan(
+      seen,
+      army,
+      index,
+      { ...choices, inOrder: false, focus: 'none' },
+      seedRng(1),
+    );
+    for (const landing of careless.filter((entry) => entry.unitType === 'magpie')) {
+      expect(landing.at.x).toBeLessThan(seen.centre.x);
+    }
   });
 });
