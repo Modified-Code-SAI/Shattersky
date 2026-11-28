@@ -3,8 +3,9 @@
  * before the gate, over and over. `?powers` turns it on.
  *
  * Orrin Vale throws his boulder, slams the ground and takes his Titanform. A
- * Starstrike falls and a Mending Light is laid. The island's Warden mends one
- * building, wards another and calls a Thunderclap.
+ * Starstrike falls, a Mending Light, a Battle Hymn and a Stasis are laid, and a
+ * Tremor shakes the meadow. The island's Warden mends one building, wards
+ * another and calls a Thunderclap.
  *
  * None of it is in the simulation, and nothing is hurt. The show says what
  * the simulation would say (the same events, the same shots and areas in the
@@ -36,13 +37,16 @@ export const POWER_ROUND = 360;
 /** The step of the round on which each power is used. */
 export const POWER_MOMENTS = {
   boulderHurl: 10,
+  battleHymn: 40,
   starstrike: 70,
   groundSlam: 110,
+  stasis: 130,
   thunderclap: 150,
   mendingLight: 180,
   mend: 200,
   ward: 230,
   titanform: 260,
+  tremor: 300,
 } as const;
 
 const TICKS_PER_SECOND = 20;
@@ -54,6 +58,8 @@ const STAR_ID = FIRST_ID + 2;
 const LIGHT_ID = FIRST_ID + 3;
 const MEND_ID = FIRST_ID + 4;
 const WARD_ID = FIRST_ID + 5;
+const HYMN_ID = FIRST_ID + 6;
+const STASIS_ID = FIRST_ID + 7;
 /** How high a Starstrike's shard starts its fall, as in the simulation. */
 const SHARD_HEIGHT = 20;
 /** How high a thrown boulder climbs above the straight line to where it lands. */
@@ -69,6 +75,9 @@ const SPOTS = {
   star: [-7, 11.5],
   thunder: [-4, 15.5],
   light: [3.5, 14.5],
+  hymn: [7.5, 13],
+  stasis: [-8, 15.5],
+  tremor: [0, 17],
 } as const;
 
 const ticks = (ms: number | undefined): number => Math.round((ms ?? 0) / 50);
@@ -104,6 +113,9 @@ export function createPowerShow(world: WorldView, islandId: number, data: DataIn
   const titan = powerOf('titanform');
   const star = invocationOf('starstrike');
   const light = invocationOf('mendingLight');
+  const hymn = invocationOf('battleHymn');
+  const stasis = invocationOf('stasis');
+  const tremor = invocationOf('tremor');
   const mend = wardenOf('mend');
   const ward = wardenOf('ward');
   const clap = wardenOf('thunderclap');
@@ -234,6 +246,19 @@ export function createPowerShow(world: WorldView, islandId: number, data: DataIn
         const from = POWER_MOMENTS.mendingLight;
         zone(LIGHT_ID, light, raider, spot(SPOTS.light), radius, from, lightEnds);
       }
+      // The other Invocations that last are laid on the meadow the same way.
+      const laid = (
+        id: number,
+        invocation: AbilityDef | undefined,
+        at: readonly [number, number],
+        from: number,
+      ): void => {
+        if (invocation === undefined) return;
+        const radius = (invocation.radiusMilli ?? 3000) / 1000;
+        zone(id, invocation, raider, spot(at), radius, from, from + ticks(invocation.durationMs));
+      };
+      laid(HYMN_ID, hymn, SPOTS.hymn, POWER_MOMENTS.battleHymn);
+      laid(STASIS_ID, stasis, SPOTS.stasis, POWER_MOMENTS.stasis);
       // A power used on a building is an area that sits on its middle and covers it.
       const over = (structure: (typeof buildings)[number]): { at: Vec2; radius: number } => {
         const def = data.structure(structure.type);
@@ -332,6 +357,9 @@ export function createPowerShow(world: WorldView, islandId: number, data: DataIn
       if (moment === POWER_MOMENTS.groundSlam) used(slam, null);
       if (moment === POWER_MOMENTS.thunderclap) warden(clap, spot(SPOTS.thunder), null);
       if (moment === POWER_MOMENTS.mendingLight) cast(light, spot(SPOTS.light));
+      if (moment === POWER_MOMENTS.battleHymn) cast(hymn, spot(SPOTS.hymn));
+      if (moment === POWER_MOMENTS.stasis) cast(stasis, spot(SPOTS.stasis));
+      if (moment === POWER_MOMENTS.tremor) cast(tremor, spot(SPOTS.tremor));
       if (moment === POWER_MOMENTS.mend && mended !== undefined) warden(mend, null, mended.id);
       if (moment === POWER_MOMENTS.ward && warded !== undefined) warden(ward, null, warded.id);
       if (moment === POWER_MOMENTS.titanform) used(titan, null);

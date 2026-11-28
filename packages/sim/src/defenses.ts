@@ -39,6 +39,7 @@ import {
   type Cone,
   type Rect,
 } from './geometry.ts';
+import { stilled } from './powers.ts';
 import { breathe, coneLength, fire } from './projectiles.ts';
 import type { SimStructure, SimUnit } from './state.ts';
 
@@ -277,6 +278,12 @@ export function advanceDefenses(ctx: Ctx): void {
       continue;
     }
     const rect = rectOf(def, structure.tile, structure.facing);
+    // A Stasis holds it still: it does not look, wake, wind up or strike.
+    if (state.zones.length > 0 && stilled(ctx, structure.island, rect)) {
+      structure.target = null;
+      structure.strikeTick = null;
+      continue;
+    }
     if (structure.hidden && def.ambush !== undefined) {
       if (!disturbed(ctx, structure, weapon, def.ambush, rect)) continue;
       wake(ctx, structure, def.ambush);

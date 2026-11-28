@@ -20,9 +20,9 @@ import {
   type UseParagonPowerCommand,
   type UseWardenPowerCommand,
 } from '@shattersky/protocol';
-import { bodyOf, radiusOf } from './bodies.ts';
+import { bodyOf, radiusOf, type Body } from './bodies.ts';
 import { canPay, isPoint, isWhole, pay } from './checks.ts';
-import { standing, strikeArea } from './combat.ts';
+import { damageStructure, standing, strikeArea } from './combat.ts';
 import {
   defendsIsland,
   findById,
@@ -35,7 +35,14 @@ import {
   type Ctx,
 } from './context.ts';
 import * as fx from './fx.ts';
-import { distanceSqToCentre, footprintOf, rectCentre, rectOf } from './geometry.ts';
+import {
+  distanceSqToCentre,
+  distanceSqToRect,
+  footprintOf,
+  rectCentre,
+  rectOf,
+  type Rect,
+} from './geometry.ts';
 import { quarterOf } from './nav.ts';
 import { paragonUnit } from './paragons.ts';
 import { arcApex, flightTicksFor, launch } from './projectiles.ts';
@@ -44,7 +51,15 @@ import type { SimPlayer, SimUnit, SimZone } from './state.ts';
 
 /** The rules that are built, by the kind of power that may name them. */
 const PARAGON_RULES: readonly string[] = ['boulderHurl', 'groundSlam', 'titanform'];
-const INVOCATION_RULES: readonly string[] = ['starstrike', 'mendingLight'];
+const INVOCATION_RULES: readonly string[] = [
+  'starstrike',
+  'mendingLight',
+  'battleHymn',
+  'stasis',
+  'tremor',
+];
+/** The Invocations that lie on the ground as a zone for as long as they last. */
+const ZONE_RULES: readonly string[] = ['mendingLight', 'battleHymn', 'stasis'];
 const WARDEN_RULES: readonly string[] = ['mend', 'ward', 'thunderclap'];
 
 /** How high above the ground a Starstrike's shard starts its fall. */
@@ -294,7 +309,9 @@ export function applyInvocation(ctx: Ctx, player: SimPlayer, command: CastInvoca
       hits: 'both',
       knockback: param(def, 'knockback'),
     });
-  } else if (def.behaviour === 'mendingLight') {
+  } else if (def.behaviour === 'tremor') {
+    quake(ctx, raid.island, at, radius, def);
+  } else if (ZONE_RULES.includes(def.behaviour)) {
     state.zones.push({
       id: newEntityId(state),
       ability: def.id,
@@ -307,8 +324,47 @@ export function applyInvocation(ctx: Ctx, player: SimPlayer, command: CastInvoca
       endTick: state.tick + ticksFromMs(def.durationMs ?? 0),
       behaviour: def.behaviour,
       structure: null,
+      // A Mending Light keeps its strength from the moment it is cast. The
+      // others read their numbers from the game data while they last.
       amount: param(def, 'healPerSecond'),
     });
+  }
+}
+
+/**
+ * Tremor: the ground shakes. Every structure the circle reaches loses a share
+ * of its full strength at once, and a piece of wall a larger share. What lies
+ * hidden is not harmed, and a Ward holds.
+ */
+function quake(
+  ctx: Ctx,
+  islandId: number,
+  at: { readonly x: Fixed; readonly y: Fixed },
+  radius: Fixed,
+  def: AbilityDef,
+): void {
+  const { state, index } = ctx;
+  for (const structure of state.structures) {
+    if (structure.island !== islandId || structure.hidden) continue;
+    const structureDef = index.structure(structure.type);
+    if (structureDef === undefined) continue;
+    const rect = rectOf(structureDef, structure.tile, structure.facing);
+    if (distanceSqToRect(rect, at) > radius * radius) continue;
+    const share = param(
+      def,
+      structureDef.category === 'wall' ? 'wallSharePermille' : 'sharePermille',
+    );
+    const centre = rectCentre(rect);
+    // It falls away from the middle of the quake.
+    const away = fx.atan2(fx.sub(centre.y, at.y), fx.sub(centre.x, at.x));
+    damageStructure(
+      ctx,
+      structure,
+      structureDef,
+      Math.trunc((structure.maxHp * share) / 1000),
+      null,
+      away,
+    );
   }
 }
 
@@ -432,6 +488,49 @@ function thunderclap(
 // ---------------------------------------------------------------------------
 // Zones
 // ---------------------------------------------------------------------------
+
+/**
+ * How much the Battle Hymns a unit stands in raise one of its numbers, in
+ * thousandths: 1000 for a unit in none. `what` is the number: the hymn's
+ * `damagePermille` or its `speedPermille`. A hymn sings for the side that cast
+ * it, on the ground and in the air, for as long as its zone lies there. Two
+ * hymns do not add up: the stronger one counts. Each is read at the level its
+ * Warden has researched.
+ */
+export function hymnOf(
+  ctx: Ctx,
+  unit: SimUnit,
+  body: Body,
+  what: 'damagePermille' | 'speedPermille',
+): number {
+  const { state, index } = ctx;
+  let most = 1000;
+  for (const zone of state.zones) {
+    if (zone.behaviour !== 'battleHymn' || zone.island !== unit.island) continue;
+    if (defendsIsland(state, unit) !== seatDefends(state, zone.owner, zone.island)) continue;
+    const reach = zone.radius + radiusOf(body);
+    const dx = fx.sub(unit.pos.x, zone.at.x);
+    const dy = fx.sub(unit.pos.y, zone.at.y);
+    if (fx.lengthSq(dx, dy) > reach * reach) continue;
+    const known = index.invocation(zone.ability);
+    if (known === undefined) continue;
+    const def = invocationAt(known, researchLevel(state.players[zone.owner], known.id));
+    most = Math.max(most, param(def, what));
+  }
+  return most;
+}
+
+/**
+ * True for a structure a Stasis holds still: one whose footprint reaches into
+ * the zone, for as long as the zone lies there.
+ */
+export function stilled(ctx: Ctx, islandId: number, rect: Rect): boolean {
+  for (const zone of ctx.state.zones) {
+    if (zone.behaviour !== 'stasis' || zone.island !== islandId) continue;
+    if (distanceSqToRect(rect, zone.at) <= zone.radius * zone.radius) return true;
+  }
+  return false;
+}
 
 /** A Mending Light heals the troops of the side that cast it, a little each tick. */
 function heal(ctx: Ctx, zone: SimZone, tickOfZone: number): void {

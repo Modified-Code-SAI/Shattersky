@@ -82,8 +82,8 @@ export const PARAGONS: readonly ParagonDef[] = [
 ];
 
 /**
- * The two Invocations of Ascension II, as the first examples of the format.
- * Numbers are placeholders for the balance thread.
+ * The Invocations: the two of Ascension II, and the ones the later tiers
+ * unlock. Numbers are placeholders for the balance thread.
  */
 export const INVOCATIONS: readonly InvocationDef[] = [
   {
@@ -112,6 +112,47 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     durationMs: 8000,
     behaviour: 'mendingLight',
     params: { healPerSecond: 40 },
+  },
+  {
+    // A zone that raises the damage and the speed of your troops.
+    id: 'battleHymn',
+    name: 'Battle Hymn',
+    unlockTier: 3,
+    targeting: 'point',
+    cooldownMs: 0,
+    cost: { aether: 140 },
+    prepareMs: 12_000,
+    radiusMilli: 3500,
+    durationMs: 8000,
+    behaviour: 'battleHymn',
+    params: { damagePermille: 1300, speedPermille: 1300 },
+  },
+  {
+    // Freezes the defenses in a zone for 4 seconds.
+    id: 'stasis',
+    name: 'Stasis',
+    unlockTier: 4,
+    targeting: 'point',
+    cooldownMs: 0,
+    cost: { aether: 180 },
+    prepareMs: 15_000,
+    radiusMilli: 3000,
+    durationMs: 4000,
+    behaviour: 'stasis',
+    params: {},
+  },
+  {
+    // The ground shakes: structures lose a share of their strength, and walls crack.
+    id: 'tremor',
+    name: 'Tremor',
+    unlockTier: 4,
+    targeting: 'point',
+    cooldownMs: 0,
+    cost: { aether: 180 },
+    prepareMs: 15_000,
+    radiusMilli: 3500,
+    behaviour: 'tremor',
+    params: { sharePermille: 250, wallSharePermille: 600 },
   },
 ];
 
