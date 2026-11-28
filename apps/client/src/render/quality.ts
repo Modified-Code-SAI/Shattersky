@@ -153,19 +153,22 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
 
 /**
  * What a machine with no graphics card draws when it is left to choose for
- * itself: the Low preset with still less. The picture is worked out at half
- * size, nothing casts a shadow, edges are left unsmoothed and the islands in
+ * itself: the Low preset with still less. The canvas holds a quarter of the
+ * page's pixels and is stretched to fit, the scene is worked out smaller
+ * again, nothing casts a shadow, edges are left unsmoothed and the islands in
  * the distance are left out.
  *
  * Drawing on the processor is some twenty times slower than on the weakest
- * graphics card, and nobody plays the game that way. The build server does:
- * it has no graphics card, and its browser tests play whole raids. This keeps
- * them quick. A preset that was asked for by name is always drawn exactly as
- * the table above says, on any machine.
+ * graphics card, and its cost goes by the number of pixels, hardly at all by
+ * the number of triangles. Nobody plays the game that way. The build server
+ * does: it has no graphics card, and its browser tests play whole raids. This
+ * keeps them quick. A preset that was asked for by name is always drawn
+ * exactly as the table above says, on any machine.
  */
 export const SOFTWARE_QUALITY: QualitySettings = {
   ...QUALITY.low,
-  renderScale: 0.5,
+  maxPixelRatio: 0.5,
+  renderScale: 0.6,
   shadowCascades: 0,
   antiAliasing: 'none',
   farView: 'none',

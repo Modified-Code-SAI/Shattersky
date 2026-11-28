@@ -200,7 +200,18 @@ async function main(): Promise<void> {
     const options = must<HTMLButtonElement>('#options');
     panel.hidden = true;
     options.hidden = false;
-    must<HTMLElement>('#hint').hidden = false;
+    const hint = must<HTMLElement>('#hint');
+    hint.hidden = false;
+    // The corner is there to be judged. A browser whose graphics card is
+    // turned off draws a rough, slow picture, so the page says when that is
+    // what is on show and how to get the real one.
+    if (stage.software) {
+      hint.textContent =
+        'This browser is drawing without its graphics card, so this is a rough, slow ' +
+        'picture and not the real one. In Chrome or Edge, open Settings, search for ' +
+        '“graphics acceleration”, turn it on and relaunch.';
+      hint.classList.add('warning');
+    }
     options.addEventListener('click', () => {
       panel.hidden = !panel.hidden;
       options.style.left = panel.hidden ? '' : '290px';
