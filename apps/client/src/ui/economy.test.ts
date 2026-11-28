@@ -29,6 +29,8 @@ import {
   buildArmy,
   buildLaunch,
   hasEconomy,
+  inReach,
+  laterTiers,
   resourcesInWords,
   siegeOf,
   upgradeOf,
@@ -392,6 +394,38 @@ describe('the army at home', () => {
     match.session.skip(161);
     expect(match.player().armyCapacity).toBe(20);
     expect(kindling()).toMatchObject({ ready: true, blocked: null });
+  });
+
+  it('sorts the troops of later tiers by the tier that unlocks them', () => {
+    const match = skirmish();
+    const army = buildArmy(match.world, data, match.player(), match.check);
+    // At tier I a Warden trains the first two. Every other troop waits for its tier.
+    expect(army.cards.filter(inReach).map((card) => card.unitType)).toEqual([
+      'kindling',
+      'glintshot',
+    ]);
+    const later = laterTiers(army.cards);
+    expect(later.map((row) => row.tier)).toEqual([2, 3, 4, 5]);
+    expect(later[0]?.cards.map((card) => card.unitType)).toContain('cragback');
+    expect(later[3]?.cards.map((card) => card.unitType)).toContain('siegeTortoise');
+    // Every troop is in one place or the other, and in one only.
+    const small = later.flatMap((row) => row.cards);
+    expect(small.length + army.cards.filter(inReach).length).toBe(army.cards.length);
+    expect(small.every((card) => !inReach(card))).toBe(true);
+  });
+
+  it('keeps a troop with squads ready as a whole card, whatever its tier', () => {
+    const match = skirmish();
+    const army = buildArmy(match.world, data, match.player(), match.check);
+    const cards = army.cards.map((card) =>
+      card.unitType === 'cragback' ? { ...card, count: 1 } : card,
+    );
+    expect(cards.filter(inReach).map((card) => card.unitType)).toContain('cragback');
+    expect(
+      laterTiers(cards)
+        .flatMap((row) => row.cards)
+        .map((card) => card.unitType),
+    ).not.toContain('cragback');
   });
 
   it('is left out of the builder, which has no army', () => {

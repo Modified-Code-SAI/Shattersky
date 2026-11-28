@@ -86,15 +86,25 @@ test('builds for Skystone with a Wisp, and shows the work until it is done', asy
 
 test('shows every troop in the army list with its picture and its sign', async ({ page }) => {
   const army = page.getByTestId('army');
-  // One to a row, so no name is cut short beside its picture.
-  await expect(page.getByTestId('train-thunderManta')).toContainText('Thunder Manta');
-  await expect(page.getByTestId('train-siegeTortoise')).toContainText('Siege Tortoise');
-  const cards = army.locator('.train-card');
-  const count = await cards.count();
+  // A whole card, one to a row, for each troop of this tier: no name is cut short.
+  await expect(page.getByTestId('train-kindling')).toContainText('Kindling');
+  await expect(page.getByTestId('train-glintshot')).toContainText('Glintshot');
+  await expect(page.getByTestId('train-glintshot')).toHaveClass(/train-card/);
+  // The troops of later tiers are small, a row to a tier, with the rest under the pointer.
+  const manta = page.getByTestId('later-tier-3').getByTestId('train-thunderManta');
+  await expect(manta).toHaveAttribute('aria-label', 'Thunder Manta. Unlocks at tier III.');
+  await expect(manta).toHaveAttribute('title', /^Thunder Manta: .*Unlocks at tier III\.$/);
+  await expect(manta).toHaveClass(/later-troop/);
+  // More troops wait than can be trained: the count is the game data's to change.
+  expect(await page.getByTestId('later-troops').locator('.later-troop').count()).toBeGreaterThan(
+    await army.locator('.train-card').count(),
+  );
+  const pictures = army.locator('.portrait');
+  const count = await pictures.count();
   expect(count).toBeGreaterThanOrEqual(8);
   for (let i = 0; i < count; i++) {
     // A file that did not load has no size of its own: the pictures are saved 192 pixels wide.
-    await expect(cards.nth(i).locator('img')).toHaveJSProperty('naturalWidth', 192);
+    await expect(pictures.nth(i).locator('img')).toHaveJSProperty('naturalWidth', 192);
   }
   await expect(page.getByTestId('sign-tuskram')).toHaveAttribute('title', 'Breaks walls');
   await expect(page.getByTestId('sign-thunderManta')).toHaveAttribute('title', 'Flies over walls');
@@ -118,8 +128,15 @@ test('raises the Starheart to the next Ascension tier', async ({ page }) => {
   await expect(page.getByTestId('resource-skystone')).toContainText('600');
   await expectWisps(page, 1, 2);
 
+  // Until then the Cragback is small, in the row of its tier.
+  await expect(page.getByTestId('later-tier-2').getByTestId('train-cragback')).toBeDisabled();
+
   await skipTicks(page, seconds(30) + 2);
   await expect(page.getByTestId('log')).toContainText('You reached Ascension tier II.');
+  // The new tier's troops move up among the whole cards, and their row goes.
+  await expect(page.getByTestId('train-cragback')).toContainText('Cragback');
+  await expect(page.getByTestId('later-tier-2')).toHaveCount(0);
+  await expect(page.getByTestId('later-tier-3')).toBeAttached();
   await expect(page.getByTestId('structure-count')).toHaveText('4 of 28 buildings');
   await expectWisps(page, 3, 3);
   await expect(upgrade).toContainText('Ascend to tier III');
@@ -136,9 +153,10 @@ test('trains a squad, raids the rival when the truce ends, and flies home', asyn
   await expect(page.getByTestId('army-why')).toContainText('War Hall');
   // The Siege Tortoise waits for tier V. It takes the siege slot, and its panel
   // comes with the first one that stands ready.
-  const tortoise = page.getByTestId('train-siegeTortoise');
+  const lastTier = page.getByTestId('later-tier-5');
+  await expect(lastTier).toContainText('Tier V');
+  const tortoise = lastTier.getByTestId('train-siegeTortoise');
   await expect(tortoise).toBeDisabled();
-  await expect(tortoise).toContainText('Tier V');
   await expect(tortoise).toHaveAttribute('title', /the siege slot and no army capacity/);
   await expect(page.getByTestId('siege')).toBeHidden();
   await expect(launch).toBeDisabled();
