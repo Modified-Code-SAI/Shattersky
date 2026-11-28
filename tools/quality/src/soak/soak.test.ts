@@ -155,21 +155,21 @@ describe('the determinism soak', () => {
 
       // The two Gale Horns, whose wind is fixed to the way they face, and the
       // Shard Scatterer, whose burst turns to its target. Measured: the horns
-      // blow 82 times and the scatterer bursts 73 times. The weakest twelve in
-      // a row among the first 36 raids of the match: 56 and 54. A stronghold
+      // blow 82 times and the scatterer bursts 78 times. The weakest twelve in
+      // a row among the first 36 raids of the match: 55 and 58. A stronghold
       // without them has neither in any of the 36.
       expect(cones.galeWind).toBeGreaterThan(3);
       expect(cones.shardBurst).toBeGreaterThan(3);
 
-      // The Repulsor Pylon, whose shockwave goes out all round it. Measured: 20
-      // waves, and 17 in the weakest twelve. Nothing else in the game has its
+      // The Repulsor Pylon, whose shockwave goes out all round it. Measured: 25
+      // waves, and 21 in the weakest twelve. Nothing else in the game has its
       // look, so a stronghold without the pylon has none.
       expect(pulses.repulsorWave).toBeGreaterThan(3);
 
       // The Ambush Coil, which lies hidden until a raider comes close. Measured:
       // it wakes 11 times, and 8 times in the weakest twelve. Its lightning
-      // strikes 69 times, and 44 times in the weakest twelve. The Prism Tower's
-      // beam strikes 152 times, and 127 in the weakest twelve. Nothing else in
+      // strikes 73 times, and 56 times in the weakest twelve. The Prism Tower's
+      // beam strikes 160 times, and 149 in the weakest twelve. Nothing else in
       // the game wakes or has a chain, so a stronghold without the two has none.
       expect(woke).toBeGreaterThan(3);
       expect(chains.coilLightning).toBeGreaterThan(3);
@@ -178,8 +178,8 @@ describe('the determinism soak', () => {
       // The Invocations of the later tiers. The match's raider carries two of
       // each and casts often. A Tremor does its harm on the tick it is cast. A
       // Battle Hymn and a Stasis lie on the island and change what the troops
-      // and the defenses there do, with no event of their own. Measured: 20
-      // hymns, 12 Stasis and 22 Tremors. The weakest twelve: 17, 12 and 15. In
+      // and the defenses there do, with no event of their own. Measured: 21
+      // hymns, 12 Stasis and 22 Tremors. The weakest twelve: 18, 12 and 15. In
       // the other matches a Warden has to prepare one at a forge first.
       expect(casts.battleHymn).toBeGreaterThan(3);
       expect(casts.stasis).toBeGreaterThan(3);
