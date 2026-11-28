@@ -111,6 +111,12 @@ in software so they work on a build server with no graphics card.
   of 60 MB, the 3D view follows the window, and the game works when served from a
   folder, as it is on GitHub Pages.
 
+A browser on a machine with no graphics card has to be told to draw in software.
+Chrome gets its SwiftShader flags. Firefox gets a setting, and on Linux it also
+needs a pretend screen to open a window on (`xvfb-run`, with
+`E2E_FIREFOX_WINDOW=1`). The Playwright configuration and the nightly workflow take
+care of both.
+
 To run the same tests against a published copy, give its address, ending in a
 slash:
 

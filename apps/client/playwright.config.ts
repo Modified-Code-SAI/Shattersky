@@ -26,6 +26,15 @@ const everyBrowser = process.env.E2E_BROWSERS === 'all';
  */
 const realGpu = process.env.E2E_GPU === '1';
 
+/**
+ * Set E2E_FIREFOX_WINDOW=1 to open Firefox in a window instead of out of
+ * sight. On Linux with no graphics card that is the only way Firefox will
+ * draw 3D: out of sight it finds no way to draw at all ("Exhausted GL driver
+ * options"). Run the tests under `xvfb-run`, which gives it a pretend screen.
+ * The nightly check does this on Linux.
+ */
+const firefoxInWindow = process.env.E2E_FIREFOX_WINDOW === '1';
+
 const viewport = { width: 1280, height: 800 };
 
 export default defineConfig({
@@ -65,6 +74,7 @@ export default defineConfig({
             use: {
               ...devices['Desktop Firefox'],
               viewport,
+              headless: !firefoxInWindow,
               launchOptions: {
                 // On a machine with no graphics card Firefox refuses WebGL 2
                 // ("AllowWebgl2:false restricts context creation on this

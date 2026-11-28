@@ -119,8 +119,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: 'Linux', os: ubuntu-latest }
-          - { name: 'macOS', os: macos-latest }
+          # With no graphics card, Firefox on Linux draws 3D only in a window,
+          # so it gets a pretend screen to open one on.
+          - {
+              name: 'Linux',
+              os: ubuntu-latest,
+              screen: 'xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24"',
+              window: '1',
+            }
+          - { name: 'macOS', os: macos-latest, screen: '', window: '' }
     steps:
       - uses: actions/checkout@v7
 
@@ -148,9 +155,10 @@ jobs:
 
       # The game itself in all three browsers.
       - name: Browser tests in every browser
-        run: pnpm test:e2e
+        run: ${{ matrix.screen }} pnpm test:e2e
         env:
           E2E_BROWSERS: all
+          E2E_FIREFOX_WINDOW: ${{ matrix.window }}
 
       - name: Keep the browser test report
         if: failure()
