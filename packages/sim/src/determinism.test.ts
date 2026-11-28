@@ -342,7 +342,7 @@ describe('the skirmish', () => {
     // Both strongholds are whole again.
     expect(sim.world.raids.map((raid) => raid.phase)).toEqual(['ended', 'ended']);
     expect(sim.world.structures.every((structure) => structure.state === 'active')).toBe(true);
-    expect(sim.checksum()).toMatchInlineSnapshot(`2047592627`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`4040935859`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {
@@ -526,7 +526,7 @@ describe('the trapped raid', () => {
     expect(traps).toHaveLength(2);
     for (const trap of traps) expect(trap).toMatchObject({ state: 'active', hidden: true });
     expect(sim.world.structures[RAIDERS_STARHEART - 1]!.state).toBe('active');
-    expect(sim.checksum()).toMatchInlineSnapshot(`3409166220`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`1307251274`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {
@@ -702,7 +702,7 @@ describe('the garrisoned stronghold', () => {
       { owner: 1, unitType: 'glintshot', count: 1 },
     ]);
     expect(sim.world.units.filter((unit) => unit.kind === 'defender')).toEqual([]);
-    expect(sim.checksum()).toMatchInlineSnapshot(`3275846342`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`218815636`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {

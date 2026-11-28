@@ -433,11 +433,17 @@ describe('building', () => {
 });
 
 describe('the match clock and raids', () => {
+  /** The Proving ground's two Wardens in a quick duel, each with a Sky Dock to raid from. */
   function match(): Simulation {
+    const setup = createDemoSetup(1);
     return createSim({
-      ...createDemoSetup(1),
+      ...setup,
       mode: 'duel',
       length: 'quick',
+      players: setup.players.map((player) => ({
+        ...player,
+        layout: [...player.layout, at('skyDock', 28, 20)],
+      })),
       openingRaids: [],
     });
   }

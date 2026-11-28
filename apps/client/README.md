@@ -45,8 +45,10 @@ Three rules keep the parts apart:
 ## The skirmish
 
 "Play a skirmish" on the menu is a whole match with the economy, played alone: a duel
-on the simulation's quick clock (`createSkirmishSetup`). The player has seat 0 and a
-bare Starheart. Seat 1 is the rival, whose moves come from the simulation's own script
+on the simulation's quick clock (`createSkirmishSetup`). The player has seat 0 and
+starts with a Starheart and the three buildings every Warden has from the start: a
+Muster Field, which gives the army its room, a Sky Dock, which raids are launched
+from, and a Paragon Sanctum, where a Paragon lives. Seat 1 is the rival, whose moves come from the simulation's own script
 (`createSkirmishScript`): it trains a squad and raids once. A rival that thinks for
 itself takes its place when the bots can play a whole match.
 

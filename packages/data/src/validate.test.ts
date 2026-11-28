@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_DATA } from './content/index.ts';
-import type { GameData, InvocationDef, StructureDef, UnitDef } from './format.ts';
+import type { GameData, InvocationDef, StructureDef, StructureLevel, UnitDef } from './format.ts';
 import { indexGameData } from './lookup.ts';
 import { assertValidGameData, validateGameData } from './validate.ts';
 
@@ -253,6 +253,53 @@ describe('traps and the Invocation Forge', () => {
       levels: forge.levels.map((level, i) => (i === 2 ? { ...level, invocationSlots: 0 } : level)),
     });
     expect(paths(empty)).toEqual([`${at}.levels[2].invocationSlots`]);
+  });
+});
+
+describe('the Muster Field, the Sky Dock, the Paragon Sanctum and the Wisp Lodge', () => {
+  const paths = (data: GameData): string[] => validateGameData(data).map((issue) => issue.path);
+  const dockAt = GAME_DATA.structures.findIndex((def) => def.id === 'skyDock');
+  /** A copy of the real data with every level of the Sky Dock changed. */
+  const withDock = (change: (level: StructureLevel) => StructureLevel): GameData => ({
+    ...GAME_DATA,
+    structures: GAME_DATA.structures.map((def) =>
+      def.id === 'skyDock' ? { ...def, levels: def.levels.map(change) } : def,
+    ),
+  });
+
+  it('ships all four from tier I, one of each, at the sizes their models have', () => {
+    const index = indexGameData(GAME_DATA);
+    const sizes = [
+      ['musterField', 'mustersArmy', 4, 2380],
+      ['skyDock', 'launchesRaids', 4, 3580],
+      ['paragonSanctum', 'homesParagon', 3, 3220],
+      ['wispLodge', undefined, 2, 2250],
+    ] as const;
+    for (const [id, role, side, heightMilli] of sizes) {
+      const def = index.structure(id);
+      expect(def, id).toMatchObject({
+        category: 'army',
+        unlockTier: 1,
+        footprint: { w: side, h: side },
+        heightMilli,
+        maxCount: [1, 1, 1, 1, 1],
+        countsForDestruction: true,
+      });
+      expect(def?.role, id).toBe(role);
+    }
+    // The first dock rests its skyship as long as the match rules have until now.
+    expect(index.structure('skyDock')?.levels[0]?.skyshipRechargeMs).toBe(
+      GAME_DATA.rules.raid.skyshipRechargeMs,
+    );
+  });
+
+  it('wants a recharge time of whole ticks on every level of a Sky Dock', () => {
+    const at = `structures[${dockAt}].levels[0].skyshipRechargeMs`;
+    const none = withDock(({ skyshipRechargeMs: _, ...level }) => level);
+    expect(paths(none)).toEqual([at]);
+    expect(paths(withDock((level) => ({ ...level, skyshipRechargeMs: 0 })))).toEqual([at]);
+    expect(paths(withDock((level) => ({ ...level, skyshipRechargeMs: 1020 })))).toEqual([at]);
+    expect(paths(withDock((level) => ({ ...level, skyshipRechargeMs: 50 })))).toEqual([]);
   });
 });
 

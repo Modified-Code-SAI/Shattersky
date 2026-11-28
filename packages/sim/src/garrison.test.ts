@@ -511,7 +511,12 @@ describe('a partner in the hall', () => {
     const seats = [
       { tier: 3, layout: [...HOME, hall()] },
       { tier: 3, layout: HOME, squads: [{ unitType: 'kindling', count: 1 }] },
-      { tier: 3, layout: HOME, squads: [{ unitType: 'kindling', count: 1 }] },
+      // The raider flies from a Sky Dock.
+      {
+        tier: 3,
+        layout: [...HOME, at('skyDock', 26, 20)],
+        squads: [{ unitType: 'kindling', count: 1 }],
+      },
       { tier: 3, layout: HOME },
     ];
     const setup = matchOf(...seats);

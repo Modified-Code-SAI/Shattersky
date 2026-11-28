@@ -148,6 +148,12 @@ export function validateGameData(data: GameData): DataIssue[] {
           'must be at least 1 because the structure holds a garrison',
         );
       }
+      if (structure.role === 'launchesRaids' && !((level.skyshipRechargeMs ?? 0) >= DATA_TICK_MS)) {
+        report(
+          `${levelPath}.skyshipRechargeMs`,
+          'must be at least one tick because the structure launches raids',
+        );
+      }
       if (structure.produces !== undefined && level.producedPerMinute === undefined) {
         report(`${levelPath}.producedPerMinute`, 'is required because the structure produces');
       }

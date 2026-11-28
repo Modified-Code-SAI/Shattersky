@@ -7,7 +7,8 @@
  * - A raid on your own blueprint: the same raiders, with your layout as the
  *   target.
  * - The skirmish: a quick duel for Renown against one rival, with the whole
- *   economy in it. You start with a bare Starheart and the means to build.
+ *   economy in it. You start with a Starheart, a Muster Field, a Sky Dock,
+ *   a Paragon Sanctum and the means to build.
  */
 import type {
   InvocationStockView,
@@ -141,8 +142,9 @@ export const SKIRMISH_RIVAL = 1;
 
 /**
  * A quick duel with the economy in it. The player builds, trains and raids
- * from a bare Starheart. The rival has the Proving ground's stronghold, trains
- * one squad and raids once, soon after the truce ends.
+ * from a Starheart, a Muster Field, a Sky Dock and a Paragon Sanctum. The
+ * rival has the Proving ground's stronghold with the same three buildings
+ * added, trains one squad and raids once, soon after the truce ends.
  */
 export function skirmishScenario(seed: number): Scenario {
   return {

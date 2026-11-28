@@ -254,7 +254,22 @@ export type StructureRole =
    * The Research Spire: a unit type or an Invocation is researched while one
    * stands and works.
    */
-  | 'researches';
+  | 'researches'
+  /**
+   * The Sky Dock: a raid is launched while one stands and works, and its level
+   * says how long the skyship takes to recharge after a raid.
+   */
+  | 'launchesRaids'
+  /**
+   * The Muster Field: a Warden's army has the capacity of their tier while
+   * one stands, and none without it.
+   */
+  | 'mustersArmy'
+  /**
+   * The Paragon Sanctum: the Paragon stands at its door, and comes back to
+   * life there while it stands and works.
+   */
+  | 'homesParagon';
 
 /** Every structure role, in a fixed order. */
 export const STRUCTURE_ROLES: readonly StructureRole[] = [
@@ -262,6 +277,9 @@ export const STRUCTURE_ROLES: readonly StructureRole[] = [
   'preparesInvocations',
   'holdsGarrison',
   'researches',
+  'launchesRaids',
+  'mustersArmy',
+  'homesParagon',
 ];
 
 /**
@@ -322,6 +340,11 @@ export interface StructureLevel {
    * structure's role is `holdsGarrison`.
    */
   readonly garrisonCapacity?: number;
+  /**
+   * How long its Warden's skyship recharges after a raid. Required when the
+   * structure's role is `launchesRaids`.
+   */
+  readonly skyshipRechargeMs?: number;
   /** Amount produced each minute. Required when the structure produces. */
   readonly producedPerMinute?: number;
   /** How much it stores. Required when the structure stores anything. */

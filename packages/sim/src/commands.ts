@@ -32,13 +32,15 @@ import { isFacing, isPoint, isSquadTarget, isTile, isWhole } from './checks.ts';
 import {
   activeRaidOn,
   findById,
+  hasEconomy,
+  hasWorking,
   isTrap,
   newEntityId,
   raidOf,
   touchRoutes,
   type Ctx,
 } from './context.ts';
-import { newStructure, openRaid, storageOf, tilesFree } from './create.ts';
+import { countHoldings, newStructure, openRaid, tilesFree } from './create.ts';
 import {
   applyUpgrade,
   checkBuildCost,
@@ -126,7 +128,7 @@ function applyPlace(ctx: Ctx, player: SimPlayer, command: PlaceStructureCommand)
   touchRoutes(state.islands[player.id]);
   // In a match it is paid for here, and a Wisp starts on it.
   startBuilding(ctx, player, structure, def);
-  player.storage = storageOf(state, index, player.id);
+  countHoldings(state, index, player);
   events.push({
     tick: state.tick,
     type: 'structurePlaced',
@@ -192,7 +194,7 @@ function applyRemove(ctx: Ctx, player: SimPlayer, command: RemoveStructureComman
   // Whatever was at work on it has nothing left to work on.
   state.zones = state.zones.filter((zone) => zone.structure !== structure.id);
   touchRoutes(state.islands[structure.island]);
-  player.storage = storageOf(state, index, player.id);
+  countHoldings(state, index, player);
   // A Wisp that was at work on it is free again. Nothing is paid back.
   countWisps(state, player);
   events.push({
@@ -218,6 +220,10 @@ function checkStartRaid(ctx: Ctx, player: SimPlayer, command: StartRaidCommand) 
   if (target === undefined) return 'unknownPlayer';
   if (target.id === player.id || target.team === player.team) return 'unknownTarget';
   if (player.raid !== null) return 'alreadyRaiding';
+  // In a match the skyship flies from a Sky Dock that stands and works.
+  if (hasEconomy(state) && !hasWorking(state, index, player.id, 'launchesRaids')) {
+    return 'needsStructure';
+  }
   if (state.tick < player.skyshipReadyTick) return 'onCooldown';
   if (target.shieldEndsTick !== null) return 'targetShielded';
   const raid = activeRaidOn(state, target.id);

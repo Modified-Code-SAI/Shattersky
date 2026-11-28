@@ -8,6 +8,7 @@ import type {
   ResourceAmounts,
   StructureDef,
   StructureLevel,
+  StructureRole,
   UnitDef,
   UnitLevel,
 } from '@shattersky/data';
@@ -142,6 +143,37 @@ export function works(structure: SimStructure): boolean {
  */
 export function holds(structure: SimStructure): boolean {
   return structure.state === 'active' || structure.state === 'upgrading';
+}
+
+/**
+ * A Warden's structure with a role, whatever its state: built or not, standing
+ * or in ruins. The one with the lowest id when they have more than one.
+ */
+export function structureWithRole(
+  state: SimState,
+  index: DataIndex,
+  owner: number,
+  role: StructureRole,
+): SimStructure | undefined {
+  for (const structure of state.structures) {
+    if (structure.owner !== owner) continue;
+    if (index.structure(structure.type)?.role === role) return structure;
+  }
+  return undefined;
+}
+
+/** True while a Warden has a structure with a role that stands and does its job. */
+export function hasWorking(
+  state: SimState,
+  index: DataIndex,
+  owner: number,
+  role: StructureRole,
+): boolean {
+  for (const structure of state.structures) {
+    if (structure.owner !== owner || !works(structure)) continue;
+    if (index.structure(structure.type)?.role === role) return true;
+  }
+  return false;
 }
 
 /**

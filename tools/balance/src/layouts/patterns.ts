@@ -250,9 +250,11 @@ export function buildStronghold(order: StrongholdOrder): Layout {
   const rng = seedRng(order.seed >>> 0);
   const plot = createPlot(data, order.tier);
   const kit = kitFor(data, order.tier, order.defenses);
+  // The widest buildings go first, while there is still a gap their size.
+  const side = (type: string): number => plot.index.structure(type)?.footprint.w ?? 0;
   const shuffled: Kit = {
     defenses: shuffle([...kit.defenses], rng),
-    others: shuffle([...kit.others], rng),
+    others: shuffle([...kit.others], rng).sort((a, b) => side(b) - side(a)),
   };
   PATTERNS[order.pattern](plot, shuffled, rng);
 

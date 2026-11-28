@@ -11,7 +11,7 @@ import { RESOURCES, type ResourceAmounts, type StructureDef } from '@shattersky/
 import { ticksFromMs, type RejectReason, type UpgradeStructureCommand } from '@shattersky/protocol';
 import { canPay, isWhole, pay } from './checks.ts';
 import { findById, hasEconomy, isTrap, levelOf, touchRoutes, works, type Ctx } from './context.ts';
-import { storageOf } from './create.ts';
+import { countHoldings } from './create.ts';
 import type { SimPlayer, SimState, SimStructure } from './state.ts';
 
 /** A collector's rate is per minute, so its output is counted in this many parts of a unit. */
@@ -72,7 +72,7 @@ function startWork(
   const owner = state.players[structure.owner];
   if (owner === undefined) return;
   countWisps(state, owner);
-  owner.storage = storageOf(state, ctx.index, owner.id);
+  countHoldings(state, ctx.index, owner);
 }
 
 /**
@@ -199,14 +199,14 @@ function finishWork(ctx: Ctx, structure: SimStructure): void {
 
     const tier = def.category === 'core' ? index.tier(owner.tier + 1) : undefined;
     if (tier !== undefined) {
+      // The army's room goes up with the tier, when the holdings are counted below.
       owner.tier = tier.tier;
-      owner.armyCapacity = tier.armyCapacity;
       owner.wisps = tier.wisps;
       ascended = true;
     }
   }
   countWisps(state, owner);
-  owner.storage = storageOf(state, index, owner.id);
+  countHoldings(state, index, owner);
   events.push({
     tick: state.tick,
     type: 'structureCompleted',
@@ -285,7 +285,7 @@ function rebuild(ctx: Ctx, structure: SimStructure): void {
   structure.stateEndsTick = structure.workEndsTick;
   touchRoutes(state.islands[structure.island]);
   const owner = state.players[structure.owner];
-  if (owner !== undefined) owner.storage = storageOf(state, index, owner.id);
+  if (owner !== undefined) countHoldings(state, index, owner);
   events.push({
     tick: state.tick,
     type: 'structureRebuilt',

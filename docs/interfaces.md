@@ -143,15 +143,31 @@ unit), `limitReached` (no higher level exists, or tier V is reached), `armyFull`
 the same answer without running the command, so a card can be greyed out with the
 right reason before the player clicks.
 
+**Three buildings a match leans on.** In a match played for Renown, and only
+there, a Warden's army has room only while they have a Muster Field: without one
+`armyCapacity` is 0 and `trainSquad` answers `armyFull`. `startRaid` needs a Sky
+Dock that stands and works, also to join a partner's raid, and answers
+`needsStructure` without one. During Founding it still answers `truce` first. A
+fallen Paragon comes back to life only while its Warden's Paragon Sanctum stands
+and works. In the Proving ground and the campaign none of them is needed.
+
+**Every Warden starts a match with these three already built** (Austin's decision
+of 28 November 2026), where their blueprint puts them. Nobody has to build them
+first, and nobody can be left with no army or no raids by forgetting one. The
+simulation does not add them: whoever writes a match setup puts a Muster Field, a
+Sky Dock and a Paragon Sanctum into every Warden's `layout`, as
+`createSkirmishSetup` does. They can still fall in a raid and be rebuilt, and a
+player may remove one, like any other building.
+
 **Preparing an Invocation** works like training. In a match `prepareInvocation` is
 paid for at once, at the Invocation's `cost`, and joins the Forge's queue. It is
 refused with `locked` (the tier is too low), `needsStructure` (no Invocation Forge
 stands and works), `invocationsFull` (the Warden already carries as many as the
 Forge's level allows, counting the queue) or `notEnoughResources`. `needsStructure`
 is one reason for every building a command may need, and the `command` of the
-`commandRejected` event says which: a War Hall for `trainSquad`, an Invocation
-Forge for `prepareInvocation`, a Research Spire for `startResearch`, a Garrison
-Hall for `garrisonSquad`.
+`commandRejected` event says which: a War Hall for `trainSquad`, a Sky Dock for
+`startRaid`, an Invocation Forge for `prepareInvocation`, a Research Spire for
+`startResearch`, a Garrison Hall for `garrisonSquad`.
 
 **Research** raises a unit type or an Invocation one level. `startResearch` names
 it in `subject`. In a match it is paid for at once and takes a while, and a Warden
@@ -168,7 +184,7 @@ hall it goes to: the sender's own or a partner's. It is refused with `unknownTyp
 `unknownPlayer`, `notYours` (the host is a rival), `noSquadReady`, `needsStructure`
 (the host has no hall that stands), `underRaid` (the host's stronghold is being
 scouted or raided) or `garrisonFull`. A siege unit answers `notImplemented` until
-the Sky Dock is built.
+siege units have their rules.
 
 **Re-arming traps** is one command for all of them. `rearmTraps` re-arms every
 sprung trap the Warden can pay for, in the order of their ids, at once and with no
@@ -221,7 +237,12 @@ Three things to know when reading it:
   the War Hall, first in line first, and only the first one's `ticksLeft` runs
   down. `healing` are survivors of a raid, with the tick they stand ready again.
   `armyUsed` counts all of them and the squads away on a raid, against
-  `armyCapacity`.
+  `armyCapacity`. In a match `armyCapacity` is what the Warden's tier gives while
+  they have a Muster Field that is built, also while it is being upgraded, and 0
+  while they have none or it lies in ruins. It can therefore be below `armyUsed`:
+  the squads a Warden has are kept, and no new one can be trained.
+- **The skyship.** `skyshipReadyTick` is the tick from which the skyship can fly
+  again. After a raid it rests as long as the level of its Warden's Sky Dock says.
 - **Invocations.** `invocations` are the ones ready to cast. `preparing` is the
   queue at the Invocation Forge, first in line first, and only the first one's
   `ticksLeft` runs down. A Warden carries both, up to the `invocationSlots` of the
@@ -259,7 +280,9 @@ Three things to know when reading it:
   `revivesTick`. It lands as the same unit, and is home again as the same unit the
   moment the raid ends. A Paragon that falls in battle leaves the list with a
   `unitDied` event, `revivesTick` says when it returns, and it returns as a new
-  unit with a new id.
+  unit with a new id. In a match `revivesTick` moves on by one each tick that its
+  Warden has no Paragon Sanctum standing and at work, so a countdown made from it
+  stands still for as long.
 - **A Paragon using a power** has the state `attacking` from the
   `paragonPowerUsed` event until the power takes effect. In its Titan form,
   `formEndsTick` is above the current tick: draw it larger by the power's
@@ -310,13 +333,15 @@ simulation refuses to start on data that fails it.
 
 **What is in it today**: Kindling, Glintshot, Cragback, the Starheart, walls, a
 gate, the Bolt Turret, the Watchspire, the Quarry, the Aether Well, the Stone Vault,
-the Aether Cistern, the Shard Reliquary, the War Hall, the Invocation Forge, the
-Garrison Hall, the Research Spire, the Snapmine, the Launch Plate, Orrin Vale, two
+the Aether Cistern, the Shard Reliquary, the War Hall, the Muster Field, the Sky
+Dock, the Paragon Sanctum, the Wisp Lodge, the Invocation Forge, the Garrison
+Hall, the Research Spire, the Snapmine, the Launch Plate, Orrin Vale, two
 Invocations and the three Warden powers. Names, roles, squad sizes, capacities, footprints and the match rules come
 from the design. The hit points and damage of units and structures are set by the
 balance runs: see [balance.md](balance.md). Every other number is still a
 placeholder for the balance thread, and so is every number of the Forge, the
-Garrison Hall, the Research Spire and the two traps.
+Garrison Hall, the Research Spire, the Muster Field, the Sky Dock, the Paragon
+Sanctum, the Wisp Lodge and the two traps.
 
 **A gate** is the structure type `gate`: a wall piece with `passableByOwner: true`.
 Its owner's units and a partner's walk through it, and to raiders it is a wall.
@@ -327,7 +352,9 @@ Orrin Vale 1.35 and 0.50. Nobody sees over a wall, so the Glintshot's shot is an
 arc. Every structure's `heightMilli` is measured from its model: Starheart 4.8,
 Watchspire 6.9, Shard Reliquary 4.2, Quarry 3.5 (the tip of its derrick), Aether
 Well 3.5, War Hall 3.5, Aether Cistern 3.45, Stone Vault 3.35, Bolt Turret 2.9,
-gate 2.05, and wall 1.55 (the top of its battlements; its posts reach 2.0).
+gate 2.05, and wall 1.55 (the top of its battlements; its posts reach 2.0). The
+Sky Dock is 3.58, the Paragon Sanctum 3.22, the Muster Field 2.38 and the Wisp
+Lodge 2.25.
 
 **`rules.raid.engageMilli`** is how near an enemy unit must come before a unit
 that guards the island goes for it, and how far a raider follows a unit that
@@ -368,8 +395,12 @@ Forge, and each of its levels says in `invocationSlots` how many Invocations its
 Warden may carry. `holdsGarrison` is the Garrison Hall, and each of its levels says
 in `garrisonCapacity` how much army capacity of defending squads it holds.
 `researches` is the Research Spire, which has no numbers of its own beyond a
-building's. A collector is any structure with `produces`, and its
-`producedPerMinute` goes straight into its Warden's stores.
+building's. `mustersArmy` is the Muster Field, which gives its Warden the army
+capacity of their tier and has no numbers of its own either. `launchesRaids` is
+the Sky Dock, and each of its levels says in `skyshipRechargeMs` how long the
+skyship rests after a raid. `homesParagon` is the Paragon Sanctum. The Wisp Lodge
+has no role: no rule looks at it. A collector is any structure with `produces`,
+and its `producedPerMinute` goes straight into its Warden's stores.
 
 **A trap** is a structure of the category `trap` with a `trap` entry: which layer
 of raiders sets it off and is reached by it (`hits`), how close a raider's middle
@@ -389,6 +420,9 @@ costs and how long it takes. Casting one costs nothing more.
 for every Sigil), `rules.rebuild` (the Starheart is back after `minMs` and the last
 structure after `maxMs`), `rules.starfall.timersPermille` (the share of the usual
 rebuild time and skyship recharge during Starfall) and `rules.renown`.
+`rules.raid.skyshipRechargeMs` is the skyship's rest for a Warden with no Sky Dock,
+which only the Proving ground and the campaign allow. A Warden with a dock goes by
+the `skyshipRechargeMs` of its level.
 
 **`rules.physics`** holds the numbers for thrown units and falling towers: gravity,
 how steeply a knockback lifts, the slowest throw worth making, how long a fall from
@@ -541,13 +575,17 @@ research and the garrison.
   checked against the grid, the build area and the limits. A match played for
   Renown also has an economy, described further down. The Proving ground and
   the campaign have none: there, everything is free and done at once.
-- **Paragons.** Each Warden's Paragon stands just south of its Starheart from the
-  first tick. At home it guards: it goes for the nearest raider that comes within
+- **Paragons.** Each Warden's Paragon stands at the door of its Paragon Sanctum
+  from the first tick, or just south of its Starheart when the Warden has no
+  Sanctum. At home it guards: it goes for the nearest raider that comes within
   `engageMilli` and stays on it. Its owner can steer it at any time. Sent on a
   raid it comes down as a comet and, left to itself, fights like a raider that
   seeks the nearest structure. When the raid ends it is home at once with the hit
   points it has left, and with no raid on its island it heals. A Paragon that
-  falls is back at home, at full strength, after `reviveMs`. A raid does not end
+  falls is back at home, at full strength, after `reviveMs`. In a match that wait
+  counts only while its Warden's Sanctum stands and works: it stands still while
+  the Sanctum lies in ruins or is being built or upgraded, and a Warden with no
+  Sanctum does not get a fallen Paragon back. A raid does not end
   for want of raiders while the attacker's Paragon is alive at home and could
   still be sent.
 - **Units fight units.** A unit struck by an enemy unit turns on it, and stays on
@@ -642,14 +680,22 @@ research and the garrison.
   is alive goes back in: every full squad's worth of one Warden's units of one
   type is a squad again, whole and healed, and the few left over wait inside and
   join the survivors of the next raid.
+- **The Muster Field and the Sky Dock.** In a match a Warden has room for an
+  army, as much as their tier gives, while they have a Muster Field that is built.
+  It still counts while it is being upgraded. While it lies in ruins, and for a
+  Warden with none, the room is 0: the squads they have stay, the squad in
+  training is finished, and nothing new can be trained. A raid is launched, and a
+  partner's raid joined, only from a Sky Dock that stands and works. A raid under
+  way goes on when the dock falls. After a raid the skyship rests for as long as
+  the dock's level says, whatever state the dock is in by then. The Wisp Lodge is
+  a building like any other and no rule looks at it.
 - **Renown and Starfall.** A raid that earns two Sigils against the team that led
   in Renown when the raid began, and was ahead of the raiders, earns the leader
   bonus. During Starfall every gain of Renown is doubled, there are no shields,
   and rebuilding and the skyship's recharge take half as long.
 
-It does not yet have: siege units and the Sky Dock, the Muster Field, the Wisp
-Lodge, the Paragon Sanctum, a structure's modes, the other four traps, or team
-raids beyond joining one. The simulation thread builds them behind the same three
+It does not yet have: siege units, a structure's modes, the other four traps, or
+team raids beyond joining one. The simulation thread builds them behind the same three
 interfaces.
 
 ## Running a raid without the game
@@ -783,11 +829,40 @@ These were left for the thread that owns them to settle. Each is marked in the c
 - **How high a flying unit flies.** The game data has no flying units yet and no
   field for their height. A flying unit moves and is aimed at correctly, but its
   `height` stays at zero. The field arrives with the first flying unit.
-- **Where a Paragon lives.** Until the Paragon Sanctum is in the game data, a
-  Paragon's home is the spot just south of its Starheart, and that is where it
-  revives. When something is built on that spot, it stands on the nearest free
-  ground instead, which may be outside its own walls. At home it stays where it was last sent or where its last fight left
-  it: nothing walks it back to its post.
+- **Where a Paragon lives.** A Paragon's home is the doorstep of its Warden's
+  Paragon Sanctum: half a tile out from the middle of the side the Sanctum faces,
+  facing the same way. That is where it starts, comes home to and revives, also
+  while the Sanctum lies in ruins. A Warden with no Sanctum has it just south of
+  the Starheart. When something is built on that spot, it stands on the nearest
+  free ground instead, which may be outside its own walls. At home it stays where
+  it was last sent or where its last fight left it: nothing walks it back to its
+  post, and a Sanctum built or moved later does not fetch it.
+- **No Sanctum, no return.** The design says the Sanctum "revives a fallen Paragon
+  in 45 seconds". So in a match the 45 seconds count only while a Sanctum stands
+  and works, and a Warden who never builds one has a Paragon with one life.
+  Destroying a Sanctum in a raid therefore keeps a fallen Paragon away for longer.
+  Every Warden still has their Paragon from the first tick, Sanctum or not.
+- **The Muster Field gives the tier's army capacity, all or nothing.** The design
+  says it "sets army capacity", and the Ascension table gives the capacity of each
+  tier. So the field's level does not change the number: a field of any level
+  gives the whole capacity of its Warden's tier, and Ascension raises it at once.
+  Upgrading a field only makes it sturdier. If its level should set the capacity
+  instead, that is one field in the data format and one line in the simulation.
+- **Losing the Muster Field loses no squads.** While it lies in ruins the army has
+  no room, so nothing new is trained, but nobody is sent away.
+- **A Sky Dock that is being upgraded launches nothing**, like every building at
+  which a Wisp is at work. The recharge after a raid goes by the dock's level even
+  when the dock has fallen meanwhile.
+- **The Wisp Lodge has no rule.** The design says it houses the Wisps, and that a
+  Warden starts with two and gains more by Ascension. So Wisps come with the tier
+  and the Lodge is a building to defend and nothing more, until Austin wants it to
+  matter.
+- **What a Warden starts a match with** was not in the design. Austin decided it
+  on 28 November 2026: a Muster Field, a Sky Dock and a Paragon Sanctum, already
+  built. See "Three buildings a match leans on" above. Until blueprints exist,
+  the skirmish puts them on fixed tiles: (14, 20), (28, 20) and (25, 13).
+- **The War Hall's level does not yet set which units can be trained.** The design
+  says it does. Today a unit is unlocked by its Warden's tier alone.
 - **A Paragon heals at home** at the rate of raid survivors (`survivorHealMs` from
   nothing to full), whenever no raid is on its island. The design gives no number
   for this, so it is a reading for Austin and the balance thread to confirm.

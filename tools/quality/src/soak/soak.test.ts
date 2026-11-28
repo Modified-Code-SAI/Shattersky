@@ -9,6 +9,7 @@ import type { PlayerCommand, Simulation } from '@shattersky/protocol';
 import { createSim, restoreSim } from '@shattersky/sim';
 import { describe, expect, it } from 'vitest';
 import { createDice, fold } from './dice.ts';
+import { scenarioFor } from './scenarios.ts';
 import { runSoak, type SoakEngine } from './soak.ts';
 
 describe('the soak dice', () => {
@@ -37,6 +38,15 @@ describe('the soak dice', () => {
  */
 const PLAYS_RAIDS = { timeout: 60_000 };
 
+/** The first seeds whose raid is the match of this name. */
+function seedsThatPlay(name: string, count: number): number[] {
+  const seeds: number[] = [];
+  for (let seed = 1; seeds.length < count && seed <= 1000; seed++) {
+    if (scenarioFor(seed).name === name) seeds.push(seed);
+  }
+  return seeds;
+}
+
 describe('the determinism soak', () => {
   it('finds every promise kept over a short run', PLAYS_RAIDS, () => {
     const report = runSoak({ firstSeed: 1, raids: 15 });
@@ -58,6 +68,30 @@ describe('the determinism soak', () => {
     expect(report.events.researchCompleted).toBeGreaterThan(5);
     expect(report.refused.garrisonFull).toBeGreaterThan(0);
     expect(report.refused.alreadyResearching).toBeGreaterThan(0);
+
+    // The Paragon Sanctum, which the two matches on the clock have: a Paragon
+    // that fell comes back there. The other matches are over before one could.
+    expect(report.events.paragonRevived).toBeGreaterThan(0);
+  });
+
+  it('trains squads and starts raids in the matches on the clock', PLAYS_RAIDS, () => {
+    // There nobody has room for an army without a Muster Field, or raids
+    // without a Sky Dock. In the other matches both are free, so the run above
+    // cannot tell. These two are counted on their own, two raids of each.
+    for (const name of ['quickMatch', 'research']) {
+      let trained = 0;
+      let raids = 0;
+      for (const seed of seedsThatPlay(name, 2)) {
+        const report = runSoak({ firstSeed: seed, raids: 1 });
+        expect(report.failures).toEqual([]);
+        trained += report.events.squadTrained ?? 0;
+        raids += report.events.raidStarted ?? 0;
+      }
+      // With a stronghold that lacks the two buildings it is 3 squads at most
+      // and no raid: only what the commands happen to build for themselves.
+      expect(trained, `squads trained in ${name}`).toBeGreaterThan(5);
+      expect(raids, `raids started in ${name}`).toBeGreaterThan(1);
+    }
   });
 
   it('gives the same digest when the same run is made twice', PLAYS_RAIDS, () => {

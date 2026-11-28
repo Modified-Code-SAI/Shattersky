@@ -192,7 +192,7 @@ describe('starting research', () => {
 describe('what a level changes', () => {
   it('a new squad costs what its level costs', () => {
     const levelled = [{ subject: 'kindling', level: 2 }];
-    const layout = [...HOME, at('warHall', 26, 20)];
+    const layout = [...HOME, at('warHall', 26, 20), at('musterField', 14, 20)];
     const sim = createSim(
       matchOf({ tier: 2, resources: RICH, layout, research: levelled }, { layout: HOME }),
       DATA,

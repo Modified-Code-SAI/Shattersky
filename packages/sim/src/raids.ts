@@ -9,8 +9,15 @@ import {
   type Sigil,
 } from '@shattersky/protocol';
 import { squadsComeHome } from './army.ts';
-import { activeRaidOn, defendsIsland, levelOf, seatDefends, type Ctx } from './context.ts';
-import { storageOf } from './create.ts';
+import {
+  activeRaidOn,
+  defendsIsland,
+  levelOf,
+  seatDefends,
+  structureWithRole,
+  type Ctx,
+} from './context.ts';
+import { countHoldings } from './create.ts';
 import { rebuildSoon, restoreAfterRaid, starfallTicks } from './economy.ts';
 import { garrisonGoesIn } from './garrison.ts';
 import { bringParagonHome, paragonLost, paragonUnit } from './paragons.ts';
@@ -36,15 +43,30 @@ function giveRenown(ctx: Ctx, player: SimPlayer, amount: number, reason: RenownR
 }
 
 /**
+ * How long a Warden's skyship recharges after a raid, in ticks: as long as
+ * the level of their Sky Dock says, or as long as the match rules say for a
+ * Warden with no dock. Starfall shortens it.
+ */
+function rechargeTicks(ctx: Ctx, player: SimPlayer): number {
+  const { state, index } = ctx;
+  const dock = structureWithRole(state, index, player.id, 'launchesRaids');
+  const def = dock === undefined ? undefined : index.structure(dock.type);
+  const level = dock === undefined || def === undefined ? undefined : levelOf(def, dock.level);
+  const ms = level?.skyshipRechargeMs ?? index.data.rules.raid.skyshipRechargeMs;
+  return starfallTicks(ctx, ticksFromMs(ms));
+}
+
+/**
  * What a raid gains when a structure falls: destruction, Sigils and loot.
  * Called once for every structure that is destroyed.
  */
 export function structureFell(ctx: Ctx, structure: SimStructure, def: StructureDef): void {
   const { state, index } = ctx;
   const owner = state.players[structure.owner];
-  // What it stored is gone until the Starheart rebuilds it.
-  if (owner !== undefined && def.stores !== undefined) {
-    owner.storage = storageOf(state, index, owner.id);
+  // What it stored is gone until the Starheart rebuilds it, and so is the
+  // army's room when it was the Muster Field.
+  if (owner !== undefined && (def.stores !== undefined || def.role === 'mustersArmy')) {
+    countHoldings(state, index, owner);
   }
 
   const raid = activeRaidOn(state, structure.island);
@@ -211,8 +233,7 @@ export function endRaid(ctx: Ctx, raid: SimRaid, reason: RaidEndReason): void {
     const attacker = state.players[seat];
     if (attacker === undefined) continue;
     attacker.raid = null;
-    attacker.skyshipReadyTick =
-      state.tick + starfallTicks(ctx, ticksFromMs(rules.raid.skyshipRechargeMs));
+    attacker.skyshipReadyTick = state.tick + rechargeTicks(ctx, attacker);
   }
   // What stands is whole again, and the Starheart starts on what fell.
   restoreAfterRaid(ctx, raid.island);
