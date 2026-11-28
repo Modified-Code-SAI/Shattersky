@@ -74,12 +74,13 @@ A bot also takes a seat that a person held:
 
 ## Running it
 
-| Command                                   | What it does                                   |
-| ----------------------------------------- | ---------------------------------------------- |
-| `pnpm server`                             | Runs the server at `ws://localhost:8080/match` |
-| `pnpm exec vitest run apps/server`        | Its tests, on real sockets too                 |
-| `pnpm --filter @shattersky/server bundle` | Builds the one file the container runs         |
-| `pnpm server:check`                       | Plays a short match on the live server         |
+| Command                                         | What it does                                   |
+| ----------------------------------------------- | ---------------------------------------------- |
+| `pnpm server`                                   | Runs the server at `ws://localhost:8080/match` |
+| `pnpm exec vitest run apps/server`              | Its tests, on real sockets too                 |
+| `pnpm --filter @shattersky/server bundle`       | Builds the one file the container runs         |
+| `pnpm --filter @shattersky/server older-builds` | Builds the engines of older versions, below    |
+| `pnpm server:check`                             | Plays a short match on the live server         |
 
 Open http://localhost:8080/ to see that it is up. To play against it, run the
 game with `pnpm dev` and open
@@ -87,11 +88,13 @@ game with `pnpm dev` and open
 
 Two settings come from the environment. Neither is a secret:
 
-| Name              | What it is                                                            |
-| ----------------- | --------------------------------------------------------------------- |
-| `PORT`            | The port to listen on. Google Cloud Run sets it. 8080 otherwise       |
-| `ALLOWED_ORIGINS` | The sites whose pages may connect, separated by commas. Left out, it  |
-|                   | is the game's address on GitHub Pages. A page on localhost always may |
+| Name               | What it is                                                            |
+| ------------------ | --------------------------------------------------------------------- |
+| `PORT`             | The port to listen on. Google Cloud Run sets it. 8080 otherwise       |
+| `ALLOWED_ORIGINS`  | The sites whose pages may connect, separated by commas. Left out, it  |
+|                    | is the game's address on GitHub Pages. A page on localhost always may |
+| `OLDER_BUILDS_DIR` | The folder of older engines. Left out, it is `engines` beside the     |
+|                    | server's file. A folder that is not there holds none                  |
 
 ## On Google Cloud Run
 
@@ -108,6 +111,29 @@ The service needs these settings:
   hour Cloud Run ends it, and the game comes back with `hello` and a snapshot.
 - **Maximum concurrent requests 1000.** Each player is one request.
 - **Minimum instances 0.** With nobody playing, nothing runs and nothing is paid.
+
+## Pages a build behind
+
+A page and the server must play the same game data, or their simulations part
+ways, so a page that names another `contentVersion` is turned away with
+`wrongVersion`. But Google rebuilds the server a few minutes after a change to
+`main`, and the game on the play link is published later, after all of main's
+checks. For that while, often 15 to 35 minutes, the play link is a build behind.
+
+So the server keeps the match engines of the last five content versions too.
+When the container is built, `older-builds.ts` reads main's history, finds the
+last commit of each older version, and bundles that commit's own `MatchHost`
+(with its bots, if it had them) into `dist/engines/v<version>.mjs`. When a page
+connects, its first message names its version, and the server hands it to the
+engine of that version, loading the file the first time it is needed. Matches of
+every version run on the same clock. `GET /` lists the older versions under
+`alsoPlays`.
+
+A version whose engine cannot be built or does not start is left out, and the
+build says so. A version from before the match server has none. Nothing here
+changes the game or a page: an older page simply finds a server that plays its
+game. The engines are built from the names `MatchHost` (`host.ts`) and
+`wardenBots` (`bots.ts`), so keep those two names.
 
 ## Checking the live server
 

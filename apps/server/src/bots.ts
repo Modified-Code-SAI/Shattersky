@@ -14,6 +14,7 @@ export const DEFAULT_DIFFICULTY: Difficulty = 'veteran';
 /**
  * Makes bots of one difficulty. Each seat gets a seed of its own, worked out
  * from the match's seed, so that no two bots of a match build and play alike.
+ * The engines of older versions call it by this name (see older-builds.ts).
  */
 export function wardenBots(difficulty: Difficulty = DEFAULT_DIFFICULTY): BotMaker {
   return (seat, seed, standsIn) =>

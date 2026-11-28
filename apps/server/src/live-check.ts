@@ -49,6 +49,8 @@ export interface ServerStatus {
   name: string;
   protocolVersion: number;
   contentVersion: number;
+  /** The older builds the server still plays. Not there on a server from before it kept any. */
+  alsoPlays?: number[];
   matches: number;
   players: number;
 }
@@ -245,14 +247,13 @@ export async function checkLiveServer(options: LiveCheckOptions): Promise<LiveRe
         problem = answer;
       } else {
         report.status = answer;
-        if (
-          answer.protocolVersion === PROTOCOL_VERSION &&
-          answer.contentVersion === data.contentVersion
-        ) {
+        // The server's own build, or an older one it still keeps, will do.
+        const plays = [answer.contentVersion, ...(answer.alsoPlays ?? [])];
+        if (answer.protocolVersion === PROTOCOL_VERSION && plays.includes(data.contentVersion)) {
           break;
         }
         problem =
-          `The server runs content version ${answer.contentVersion} and protocol ` +
+          `The server plays content version ${plays.join(', ')} and protocol ` +
           `${answer.protocolVersion}. This code is content version ${data.contentVersion} and ` +
           `protocol ${PROTOCOL_VERSION}, so the game would be turned away.`;
       }
@@ -260,9 +261,11 @@ export async function checkLiveServer(options: LiveCheckOptions): Promise<LiveRe
       say(`${problem} Asking again in ${ASK_AGAIN_MS / 1000} seconds.`);
       await sleep(ASK_AGAIN_MS);
     }
+    const older = report.status?.alsoPlays ?? [];
     say(
-      `The server is up: content version ${report.status?.contentVersion}, ` +
-        `${report.status?.matches} matches and ${report.status?.players} players on it.`,
+      `The server is up: content version ${report.status?.contentVersion}` +
+        (older.length > 0 ? `, and it still plays ${older.join(', ')}` : '') +
+        `. ${report.status?.matches} matches and ${report.status?.players} players are on it.`,
     );
 
     // 2. Two players find each other by a code.
