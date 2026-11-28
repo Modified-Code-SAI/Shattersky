@@ -389,6 +389,25 @@ export interface UnitKnockedBackEvent extends EventBase {
   readonly speed: Fixed;
 }
 
+/**
+ * A unit went past walls without breaking them. A `leap` is an arc through the
+ * air: the unit is `airborne` from this tick and comes down on `landTick`. A
+ * `blink` is over at once: the unit is at `to` already, and `landTick` is this
+ * tick.
+ */
+export interface UnitCrossedWallEvent extends EventBase {
+  readonly type: 'unitCrossedWall';
+  readonly unit: EntityId;
+  readonly unitType: UnitTypeId | ParagonTypeId;
+  readonly island: IslandId;
+  readonly way: 'leap' | 'blink';
+  /** Where it set off. */
+  readonly from: Vec2;
+  /** Where it comes down, on open ground beyond the walls. */
+  readonly to: Vec2;
+  readonly landTick: number;
+}
+
 /** How a unit left the fight. */
 export type UnitDeathCause = 'slain' | 'fell' | 'crushed' | 'retreated';
 
@@ -519,6 +538,7 @@ export type SimEvent =
   | UnitAttackedEvent
   | UnitDamagedEvent
   | UnitKnockedBackEvent
+  | UnitCrossedWallEvent
   | UnitDiedEvent
   | ProjectileFiredEvent
   | ProjectileLandedEvent
@@ -566,6 +586,7 @@ export const EVENT_TYPES = [
   'unitAttacked',
   'unitDamaged',
   'unitKnockedBack',
+  'unitCrossedWall',
   'unitDied',
   'projectileFired',
   'projectileLanded',

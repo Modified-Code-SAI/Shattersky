@@ -141,6 +141,12 @@ export interface SimUnit extends Mutable<UnitView> {
   foe: EntityId | null;
   /** The first tick on which it may start its next attack. */
   attackReadyTick: number;
+  /**
+   * How far it has run on its own feet since its last blow, for a unit whose
+   * blows grow with its charge. A stun or a throw ends the run. Zero for
+   * every other unit.
+   */
+  run: Fixed;
   /** The tick on which the attack it has started lands. Null between attacks. */
   strikeTick: number | null;
   /** What the attack it has started will hit. Null between attacks. */

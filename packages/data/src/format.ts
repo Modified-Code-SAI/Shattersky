@@ -175,12 +175,32 @@ export type UnitTrait =
   | { readonly kind: 'knockbackResist'; readonly permille: number }
   /** Launch Plates do not throw it. */
   | { readonly kind: 'immuneToLaunch' }
-  /** Jumps over walls instead of going around or through. */
-  | { readonly kind: 'leapsWalls' }
-  /** Passes through walls without breaking them. */
-  | { readonly kind: 'blinksThroughWalls' }
+  /**
+   * Jumps over walls and gates instead of going around or through. A leap
+   * takes `leapMs` however far it goes, and the unit can do nothing in the
+   * air. The time also sets how high it rises, since the game's gravity pulls
+   * on it like on anything thrown: 1000 ms is 2.5 tiles at the top, above a
+   * wall and a gate, and 600 ms is 0.9 tiles, lower than a wall is tall.
+   */
+  | { readonly kind: 'leapsWalls'; readonly leapMs: number }
+  /**
+   * Passes through walls and gates without breaking them. It is on the far
+   * side at once, and cannot attack for `blinkMs` after that.
+   */
+  | { readonly kind: 'blinksThroughWalls'; readonly blinkMs: number }
   /** Breaks every wall it walks into. */
-  | { readonly kind: 'walksThroughWalls' };
+  | { readonly kind: 'walksThroughWalls' }
+  /**
+   * Its blows grow with its run-up. Each tile it has run since its last blow
+   * adds `perTilePermille` to the damage of the next, up to `maxPermille`
+   * more: 250 and 2000 make a blow after four tiles twice as hard, and one
+   * after eight tiles or more three times as hard.
+   */
+  | {
+      readonly kind: 'chargesBlows';
+      readonly perTilePermille: number;
+      readonly maxPermille: number;
+    };
 
 /** The numbers of a unit that change with its level. */
 export interface UnitLevel {
