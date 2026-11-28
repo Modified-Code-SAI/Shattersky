@@ -1245,6 +1245,58 @@ const SOUND_LIST = {
     vary: 0.06,
   },
 
+  /** Lightning leaps from one raider to the next. */
+  chainArc: {
+    make: (r) =>
+      mix(r, 0.5, [
+        // The crack, and the sizzle of each leap after it.
+        noise(r, 0.06, 170).highpass(1800).decay(0.0005, 0.012).gain(1.1),
+        scatter(
+          r,
+          0.4,
+          7,
+          171,
+          (roll, index) =>
+            noise(r, 0.05, 172 + index)
+              .bandpass(1500 + roll() * 2500, 900 + roll() * 900, 2.5)
+              .decay(0.0005, 0.006 + roll() * 0.012)
+              .gain(0.5 + roll() * 0.5),
+          0.3,
+        ),
+        tone(r, 0.3, 240, 120, 'saw').tremolo(57, 0.9).decay(0.002, 0.07).gain(0.35),
+      ]).lowpass(7500),
+    level: 0.55,
+    gap: 0.1,
+    vary: 0.08,
+  },
+  /** A split beam strikes several raiders at once. */
+  chainBeam: {
+    make: (r) =>
+      mix(r, 0.45, [
+        tone(r, 0.4, 1320, 990).tremolo(31, 0.5).swell(0.01, 0.3).gain(0.4),
+        tone(r, 0.4, 663, 496, 'triangle').swell(0.01, 0.3).gain(0.4),
+        noise(r, 0.4, 175).bandpass(3000, 1800, 3).swell(0.005, 0.32).gain(0.35),
+        click(r, 2200, 176).gain(0.5),
+      ]),
+    level: 0.22,
+    gap: 0.1,
+    vary: 0.06,
+  },
+  /** A defense that lay in wait rises out of the ground. */
+  woke: {
+    make: (r) =>
+      mix(r, 0.9, [
+        // Stone grinding as it comes up, and a ring as it locks.
+        noise(r, 0.6, 177).bandpass(340, 620, 1.4).tremolo(23, 0.6).swell(0.12, 0.15).gain(1.2),
+        cracks(r, 0.5, 6, 178).gain(0.4),
+        [thump(r, 170, 80, 0.05).gain(0.5), 0.55],
+        [bell(r, n(69), 0.14, 1.4).gain(0.35), 0.56],
+      ]),
+    level: 0.5,
+    gap: 0.2,
+    vary: 0.05,
+  },
+
   // -------------------------------------------------------------------------
   // Coming and going
   // -------------------------------------------------------------------------

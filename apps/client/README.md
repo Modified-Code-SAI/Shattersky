@@ -556,9 +556,9 @@ a picture reads at the size of a button, and cloth is in the first seat's colour
 
 ## Sound and music
 
-Everything the player hears is in `src/audio/`. The game ships no sound files: every
-sound effect and every note is made in the browser, from recipes and a score that are
-our own. The game reaches the sound through one small door, `GameSounds` in
+Everything the player hears is in `src/audio/`. Every sound effect and every note is
+made in the browser, from recipes and a score that are our own. The only sound files
+the game ships are its voice lines, in `public/audio/voice/`. The game reaches the sound through one small door, `GameSounds` in
 `src/audio/index.ts`: it says what happened (`onEvent`), what is on screen (`frame`)
 and how loud the player wants it (`setLevels`).
 
@@ -573,6 +573,9 @@ and how loud the player wants it (`setLevels`).
 | `instruments.ts` | The instruments the music is played on, each built as a few notes             |
 | `music.ts`       | Plays the score in time and follows the mood                                  |
 | `ambience.ts`    | The wind over the island, and the birds that sing while it is at peace        |
+| `lines.ts`       | Every line the game speaks, and who speaks it                                 |
+| `speech.ts`      | Who says what, and when. Start here to give a Paragon its lines               |
+| `voice.ts`       | Speaks the lines one at a time, and hands the game their words to show        |
 
 What to know before changing anything:
 
@@ -599,11 +602,26 @@ What to know before changing anything:
 - **The air follows play too** (`airOf` in `index.ts`). The wind is fullest high over a
   calm island and falls back under a battle. Birds sing only while the island is at
   peace. Both are effects, so the Sound effects setting turns them down.
-- **Settings.** Volume, Music, Sound effects and Mute are in the Settings window and are
-  saved with the other settings (`volume`, `musicVolume`, `effectsVolume`, `muted`).
-  The M key turns the sound off and back on, and like every key it can be changed.
+- **The voices.** The announcer tells a player the news of their own match, and a Paragon
+  speaks for itself on the island on screen (`linesFor` in `speech.ts`). One voice speaks
+  at a time. News that comes while a line is said waits its turn, and is left out if it
+  has waited four seconds. While a line is spoken the music steps back and the words are
+  on screen (`caption` in the interface's model), unless the player has turned them off.
+  A Paragon with no lines says nothing, so a new one can merge first.
+- **To change or add a line:** change `lines.ts` and `tools/assets/voice/lines.json`
+  together, run `tools/assets/voice/make_voices.py` and commit the files it writes.
+  `lines.test.ts` fails if the words, the script and the files disagree. The owner can
+  also replace any line's file with his own recording of the same name.
+- **Settings.** Volume, Music, Sound effects, Voices, Mute and the words of voice lines
+  are in the Settings window and are saved with the other settings (`volume`,
+  `musicVolume`, `effectsVolume`, `voiceVolume`, `muted`, `subtitles`). The M key turns
+  the sound off and back on, and like every key it can be changed.
 - `window.shattersky.sound()` tells a test whether the audio has started and how many
-  sounds and notes it has played.
+  sounds, notes and lines it has played. `window.shattersky.say('assault')` speaks one
+  line by its name.
+
+A voice line that is not ready, or whose file is missing, is simply not said: nothing
+throws and nothing is logged.
 
 Nobody can check a sound by reading its recipe. When you change one, listen to it in
 the game, and say in the pull request that you could not if you could not.

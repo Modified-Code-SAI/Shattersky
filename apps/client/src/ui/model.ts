@@ -752,6 +752,8 @@ export interface UiModel {
   /** The replay of a raid, while one plays. */
   readonly replay: ReplayModel | null;
   readonly log: readonly string[];
+  /** The words of the voice line being spoken. Null when nobody speaks, or with subtitles off. */
+  readonly caption: string | null;
   readonly readout: ReadoutModel;
   readonly settings: SettingsModel;
   /** True when a blueprint is saved, for the main menu. */

@@ -19,10 +19,13 @@ export interface Settings {
   quality: QualityName;
   /** Show the technical readout: renderer, tick, checksum. */
   showReadout: boolean;
-  /** How loud everything is, the music, and the sound effects. 0 is silent, 1 is full. */
+  /** How loud everything is, the music, the sound effects and the voices. 0 is silent, 1 is full. */
   volume: number;
   musicVolume: number;
   effectsVolume: number;
+  voiceVolume: number;
+  /** Show the words of every voice line while it is spoken. */
+  subtitles: boolean;
   /** Silences everything, and keeps the volumes as they were. */
   muted: boolean;
   /** How well the computer's Wardens play in a match on this machine. */
@@ -63,6 +66,8 @@ export function defaultSettings(): Settings {
     volume: 0.8,
     musicVolume: 0.6,
     effectsVolume: 0.8,
+    voiceVolume: 0.9,
+    subtitles: true,
     muted: false,
     rivals: 'novice',
   };
@@ -91,6 +96,8 @@ export function sanitiseSettings(saved: unknown): Settings {
   settings.volume = numberIn(record.volume, VOLUME_RANGE, settings.volume);
   settings.musicVolume = numberIn(record.musicVolume, VOLUME_RANGE, settings.musicVolume);
   settings.effectsVolume = numberIn(record.effectsVolume, VOLUME_RANGE, settings.effectsVolume);
+  settings.voiceVolume = numberIn(record.voiceVolume, VOLUME_RANGE, settings.voiceVolume);
+  if (typeof record.subtitles === 'boolean') settings.subtitles = record.subtitles;
   if (typeof record.muted === 'boolean') settings.muted = record.muted;
   const rivals = RIVAL_LEVELS.find((level) => level === record.rivals);
   if (rivals !== undefined) settings.rivals = rivals;
