@@ -88,6 +88,11 @@ export interface FieldOptions {
    * worth. Defaults to true.
    */
   readonly traps?: boolean;
+  /**
+   * False leaves out the defense duels, which are four raids in ten of a run.
+   * For when only the units and the patterns are being judged. Defaults to true.
+   */
+  readonly duels?: boolean;
 }
 
 /** What a Warden brings to a raid besides squads, on either side of it. */
@@ -198,9 +203,11 @@ function muster(units: readonly UnitDef[], shares: readonly number[], capacity: 
  *
  * With up to three unit types that is every mix in quarter steps: all of
  * one, three quarters and a quarter, half and half, and so on. With more it
- * is every army of one type, every half-and-half pair, and one even mix of
- * everything. Each army fills the tier's capacity as nearly as it can, and a
- * mix that cannot fill nine tenths of it is left out.
+ * is every army of one type, every pair in quarter steps, and one even mix of
+ * everything. The three-to-one pairs are there for the units that are brought
+ * a few at a time, such as a wall breaker. Each army fills the tier's
+ * capacity as nearly as it can, and a mix that cannot fill nine tenths of it
+ * is left out.
  */
 export function armiesFor(data: GameData, tier: number): Army[] {
   const index = indexGameData(data);
@@ -221,7 +228,9 @@ export function armiesFor(data: GameData, tier: number): Army[] {
     units.forEach((_, i) => mixes.push(units.map((_unit, j) => (i === j ? 1000 : 0))));
     for (let i = 0; i < units.length; i++) {
       for (let j = i + 1; j < units.length; j++) {
-        mixes.push(units.map((_unit, k) => (k === i || k === j ? 500 : 0)));
+        for (const share of [750, 500, 250]) {
+          mixes.push(units.map((_unit, k) => (k === i ? share : k === j ? 1000 - share : 0)));
+        }
       }
     }
     mixes.push(units.map(() => Math.floor(1000 / units.length)));
@@ -325,7 +334,7 @@ export function buildField(data: GameData, options: FieldOptions): Job[] {
     const full = fullMix(data, tier);
     const armies = armiesFor(data, tier);
     const duelMixes: DefenseMix[] = [];
-    for (const duel of defenseDuelsFor(data, tier)) {
+    for (const duel of options.duels === false ? [] : defenseDuelsFor(data, tier)) {
       for (const mix of duel) {
         if (!duelMixes.some((other) => other.id === mix.id)) duelMixes.push(mix);
       }

@@ -20,6 +20,7 @@ import {
   landingRadius,
   onRing,
   wallsAlong,
+  wanted,
   type Point,
   type Scouted,
   type SeenStructure,
@@ -74,18 +75,50 @@ export interface PlanChoices {
   readonly paragonFocus: 'defenses' | 'none';
 }
 
-/** The part a unit type plays in a landing, read from its data. */
-export type Part = 'tank' | 'melee' | 'ranged';
+/**
+ * The part a unit type plays in a landing, read from its data. A tank goes
+ * in first and takes the fire. A breaker opens the walls for those behind
+ * it. Melee and ranged squads are the main force. A looter keeps away from
+ * the fight and goes for the stores.
+ */
+export type Part = 'tank' | 'breaker' | 'melee' | 'ranged' | 'looter';
+
+/**
+ * The hit points a squad needs for every point of capacity it takes to be
+ * worth putting between the defenses and everyone else. A Cragback has 150
+ * and a Colossus 108. A Thunder Manta has 84, a squad of Kindlings 80 and a
+ * Vaulter 64.
+ */
+const TANK_HP_PER_CAPACITY = 100;
 
 export function partOf(unit: UnitDef): Part {
-  if (unit.seeks === 'defenses') return 'tank';
+  if (unit.seeks === 'resources') return 'looter';
+  if (unit.seeks === 'walls') return 'breaker';
   if ((unit.attack?.rangeMilli ?? 0) >= 2000) return 'ranged';
-  return 'melee';
+  const squadHp = (unit.levels[0]?.hp ?? 0) * unit.squadSize;
+  return squadHp >= TANK_HP_PER_CAPACITY * Math.max(1, unit.capacity) ? 'tank' : 'melee';
 }
 
-/** The squads of an army one by one, tanks first, then melee, then ranged. */
+/** True for the two parts that make up the main force. */
+function fights(unit: UnitDef): boolean {
+  const part = partOf(unit);
+  return part === 'melee' || part === 'ranged';
+}
+
+/** True for a unit that a wall does not stop: it flies over, leaps it, or blinks or walks through. */
+export function passesWalls(unit: UnitDef): boolean {
+  if (unit.layer === 'air') return true;
+  return unit.traits.some(
+    (trait) =>
+      trait.kind === 'leapsWalls' ||
+      trait.kind === 'blinksThroughWalls' ||
+      trait.kind === 'walksThroughWalls',
+  );
+}
+
+/** The squads of an army one by one: tanks, breakers, melee, ranged, then looters. */
 export function musterOrder(army: readonly SquadStockView[], index: DataIndex): UnitDef[] {
-  const order: Part[] = ['tank', 'melee', 'ranged'];
+  const order: Part[] = ['tank', 'breaker', 'melee', 'ranged', 'looter'];
   const squads: UnitDef[] = [];
   for (const part of order) {
     for (const stock of army) {
@@ -117,7 +150,7 @@ export function approachCost(scouted: Scouted, angle: Angle, unit: UnitDef): num
   const walk = distanceTo(goal, from) / speed;
   const squadDps =
     ((unit.levels[0]?.damage ?? 0) * unit.squadSize * 1000) / (unit.attack?.cooldownMs ?? 1000);
-  const breaking = wallsAlong(scouted, from, to) / Math.max(1, squadDps);
+  const breaking = passesWalls(unit) ? 0 : wallsAlong(scouted, from, to) / Math.max(1, squadDps);
   // Fire taken is weighed against the squad's own hit points.
   const squadHp = (unit.levels[0]?.hp ?? 1) * unit.squadSize;
   const hurt = (dangerAlong(scouted, from, to, unit) / squadHp) * 10;
@@ -142,7 +175,7 @@ export function sackCost(scouted: Scouted, angle: Angle, unit: UnitDef): number 
     if (!structure.def.countsForDestruction) continue;
     const to = { x: structure.cx, y: structure.cy };
     const walk = distanceTo(structure, from) / speed;
-    const breaking = wallsAlong(scouted, from, to) / Math.max(1, squadDps);
+    const breaking = passesWalls(unit) ? 0 : wallsAlong(scouted, from, to) / Math.max(1, squadDps);
     // The fire taken for as long as it takes one squad to bring it down.
     const knock = structure.hp / Math.max(1, squadDps);
     const hurt = ((dangerAt(scouted, to, unit) * knock) / squadHp) * 10;
@@ -177,35 +210,60 @@ function defensesNear(scouted: Scouted, from: Point): SeenStructure[] {
   );
 }
 
+/** A structure with the spot on the ring nearest to it, and the fire a squad takes attacking it from there. */
+interface Approached {
+  readonly structure: SeenStructure;
+  readonly at: Point;
+  readonly danger: number;
+}
+
+function approached(scouted: Scouted, structure: SeenStructure, unit: UnitDef): Approached {
+  const radius = landingRadius(scouted);
+  const at = onRing(scouted, angleOf(scouted, { x: structure.cx, y: structure.cy }), radius);
+  // Judged at the edge a squad would stand at to attack it.
+  const stand = {
+    x: structure.cx + ((at.x - structure.cx) * 2) / Math.max(1, distanceTo(structure, at) + 2),
+    y: structure.cy + ((at.y - structure.cy) * 2) / Math.max(1, distanceTo(structure, at) + 2),
+  };
+  return { structure, at, danger: dangerAt(scouted, stand, unit) };
+}
+
 /**
  * Buildings that count for destruction and that no defense covers, each with
  * the spot on the ring nearest to it. The furthest from the main landing
  * come first, since those are the ones the main force is slowest to reach.
  */
-function looseBuildings(
-  scouted: Scouted,
-  unit: UnitDef,
-  mainAngle: Angle,
-): { structure: SeenStructure; at: Point }[] {
+function looseBuildings(scouted: Scouted, unit: UnitDef, mainAngle: Angle): Approached[] {
   const radius = landingRadius(scouted);
   const main = onRing(scouted, mainAngle, radius);
   return scouted.structures
     .filter((structure) => structure.def.countsForDestruction && structure.dps === 0)
-    .map((structure) => {
-      const at = onRing(scouted, angleOf(scouted, { x: structure.cx, y: structure.cy }), radius);
-      // Judged at the edge a squad would stand at to attack it.
-      const stand = {
-        x: structure.cx + ((at.x - structure.cx) * 2) / Math.max(1, distanceTo(structure, at) + 2),
-        y: structure.cy + ((at.y - structure.cy) * 2) / Math.max(1, distanceTo(structure, at) + 2),
-      };
-      return { structure, at, danger: dangerAt(scouted, stand, unit) };
-    })
+    .map((structure) => approached(scouted, structure, unit))
     .filter((entry) => entry.danger === 0)
     .sort(
       (a, b) =>
         distanceTo(b.structure, main) - distanceTo(a.structure, main) ||
         a.structure.id - b.structure.id,
     );
+}
+
+/**
+ * Where looters should come down: beside the collectors and stores that no
+ * defense covers, the nearest to the edge first. When every one of them is
+ * covered, beside the one that is covered least.
+ */
+function lootSpots(scouted: Scouted, unit: UnitDef): Approached[] {
+  const spots = scouted.structures
+    .filter((structure) => wanted(unit.seeks, structure.def))
+    .map((structure) => approached(scouted, structure, unit))
+    .sort(
+      (a, b) =>
+        a.danger - b.danger ||
+        distanceTo(a.structure, a.at) - distanceTo(b.structure, b.at) ||
+        a.structure.id - b.structure.id,
+    );
+  const safe = spots.filter((spot) => spot.danger === 0);
+  return safe.length > 0 ? safe : spots.slice(0, 1);
 }
 
 /**
@@ -234,8 +292,8 @@ export function draftPlan(
   const plan: PlannedLanding[] = [];
 
   // Squads sent round the back come off the end of the melee and ranged
-  // squads, so the tanks always stay with the main force.
-  const spare = squads.filter((unit) => partOf(unit) !== 'tank');
+  // squads, so the tanks and the wall breakers always stay with the main force.
+  const spare = squads.filter(fights);
   const sample = spare[0];
   const loose = sample === undefined ? [] : looseBuildings(scouted, sample, choices.mainAngle);
   const sent = Math.min(choices.raiders, loose.length, Math.max(0, spare.length - 1));
@@ -244,7 +302,7 @@ export function draftPlan(
     // The last of the melee squads first, then whatever is left.
     let pick = -1;
     for (let s = squads.length - 1; s >= 0; s--) {
-      if (away.has(s) || partOf(squads[s]!) === 'tank') continue;
+      if (away.has(s) || !fights(squads[s]!)) continue;
       if (pick < 0) pick = s;
       if (partOf(squads[s]!) === 'melee') {
         pick = s;
@@ -266,12 +324,29 @@ export function draftPlan(
   const threats = defensesNear(scouted, main);
   // One step along the ring, as an angle.
   const step = Math.trunc((choices.spacing / radius) * (ANGLE_TURN / 6.283185307179586));
+  // Looters keep out of the fight: a player who plans lands them by the
+  // stores, once the main force has the defenses' attention.
+  const looter = squads.find((unit) => partOf(unit) === 'looter');
+  const stores = choices.inOrder && looter !== undefined ? lootSpots(scouted, looter) : [];
   let tanks = 0;
   let followers = 0;
+  let looters = 0;
   let slot = 0;
   squads.forEach((unit, s) => {
     if (away.has(s)) return;
     const part = partOf(unit);
+    if (part === 'looter' && stores.length > 0) {
+      const spot = stores[looters % stores.length]!;
+      const lead = tanks > 0 || paragonLeads ? choices.tankLeadTicks : 0;
+      plan.push({
+        afterTicks: lead + looters * choices.cadenceTicks,
+        unitType: unit.id,
+        at: spot.at,
+        firstTarget: spot.structure.id,
+      });
+      looters += 1;
+      return;
+    }
     // Alternating left and right of the main spot: 0, +1, -1, +2, -2 and so on.
     const side = slot === 0 ? 0 : slot % 2 === 1 ? (slot + 1) / 2 : -slot / 2;
     slot += 1;
@@ -282,6 +357,9 @@ export function draftPlan(
       if (part === 'tank') {
         // Each tank takes a defense of its own, the nearest first.
         firstTarget = threats.length === 0 ? null : threats[tanks % threats.length]!.id;
+      } else if (part === 'breaker' || part === 'looter') {
+        // Left to itself it goes for what it is good at.
+        firstTarget = null;
       } else if (choices.focus === 'core') {
         firstTarget = scouted.core?.id ?? null;
       } else {

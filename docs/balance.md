@@ -17,6 +17,7 @@ pnpm balance --bot master     the strongest raider (several minutes)
 pnpm balance --troops-only    no Paragons, Invocations or Warden powers
 pnpm balance --paragons home  every raid with a Paragon at the stronghold only
 pnpm balance --no-traps       strongholds without their Snapmines and Launch Plates
+pnpm balance --no-duels       leave out the defense duels: quicker, for judging units
 pnpm balance --set units.glintshot.levels.0.hp=40
                               try a number without editing the data
 pnpm balance --gate           exit with an error when the 55% rule is surely broken
@@ -53,6 +54,22 @@ do for everyone.
 see, with dice of its own. So a bot knows nothing a careful player could not work
 out. It does not see hidden traps, and the real raid does not unfold exactly as the
 imagined one did.
+
+**The part each unit plays.** The bot reads it from the unit's data, so a new unit
+needs no new code:
+
+| Part    | Which units                                                                                         | How the bot lands them                                                                                                |
+| ------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Tank    | 100 hit points or more for each point of capacity: the Cragback, the Colossus                       | First, each at a defense of its own, to take the fire.                                                                |
+| Breaker | Seeks walls: the Tuskram                                                                            | First of those behind the tanks, and left to itself. It outruns the others and has the wall open when they arrive.    |
+| Melee   | Everything else that fights up close: the Kindling, the Vaulter, the Phasewalker, the Thunder Manta | Behind the tanks, in a tight group.                                                                                   |
+| Ranged  | A reach of two tiles or more: the Glintshot, the Flarecaster                                        | After the melee squads.                                                                                               |
+| Looter  | Seeks resources: the Magpie                                                                         | Away from the fight, beside the collectors and stores that no defense covers, once the tanks have the defenses' eyes. |
+
+A Vaulter seeks defenses as a Cragback does, but it is too slight to stand in front
+of anyone, so it is not a tank. A unit that flies, leaps, blinks or walks through
+walls does not count walls as being in its way when the bot picks a side, and the
+fire it expects is only that of the defenses that can reach its layer.
 
 When it weighs how dangerous a defense is, a shot that bursts counts as hitting
 several troops of a squad: one more for every half tile of its burst. So a
@@ -162,10 +179,11 @@ at the same tier, and each is played by a bot of the same level.
 
 - **Armies.** With up to three unit types the spread is every mix in quarter steps:
   all of one unit, three quarters and a quarter, half and half, and so on. With
-  more unit types it is every army of one type, every half-and-half pair, and one
-  even mix. Each army fills the tier's capacity as nearly as it can. Squads come in
-  whole numbers, so some mixes cannot fill it. A mix that leaves more than a tenth
-  of the capacity empty is left out: nobody would bring it.
+  more unit types it is every army of one type, every pair of types in quarter
+  steps (three to one, even, one to three), and one even mix of everything. Each
+  army fills the tier's capacity as nearly as it can. Squads come in whole numbers,
+  so some mixes cannot fill it. A mix that leaves more than a tenth of the capacity
+  empty is left out: nobody would bring it.
 - **Full strongholds.** Every army raids every pattern with everything the tier
   allows built. These raids give the unit and pattern win rates.
 - **Defense duels.** Two sets of one defense each that cost the same Skystone, say
@@ -203,6 +221,17 @@ rates of one kind always average 50%.
 - **A unit** is compared through its armies: armies with more of the unit against
   armies with less, on the same stronghold. A comparison counts by how much more of
   the unit one army holds.
+- **A unit, a few at a time.** Some units are not meant to be half an army. A wall
+  breaker opens the way for the others, and an army of nothing else has nobody to
+  open it for. So each unit has a second rate. Among the armies that are mostly one
+  unit, say three quarters Kindlings, the one that fills the rest with Tuskrams is
+  compared with the ones that fill it with Glintshots, with Cragbacks, or with more
+  Kindlings. That is the unit judged as the smaller part of an army, and like every
+  rate it averages 50%.
+- **A looter** makes for the stores and not for the fight, and nobody brings one to
+  win Sigils. The units that fight are compared among the armies that hold no
+  looter. A looter is compared with everything, and judged by a third rate as well:
+  how often the army with more of it takes more of the loot.
 - **A defense** is compared in its duels.
 - **A pattern** is compared with the other patterns under the same army.
 
@@ -221,14 +250,23 @@ wide. Use `--seeds 12` or more before believing a close call.
 ## Reading the report
 
 - **How raids go.** Average Sigils, how often raids earn none, one, two or three,
-  destruction, length and losses, for each tier. This is the feel of the game. The
-  target at equal tier is about 1.5 Sigils for the veteran bot: a novice should
-  usually fall short of a win and a master should usually get one.
+  destruction, loot, length and losses, for each tier. This is the feel of the
+  game. There are two rows: every army of the field, and the better half of them
+  by standing. Players bring the armies that work, so the better half is nearer to
+  what a match feels like, and the more unit types a tier has, the more of its
+  field is armies nobody would bring. The target at equal tier is about 1.5 Sigils
+  for the veteran bot with an army from the better half: a novice should usually
+  fall short of a win and a master should usually get one. "Loot" is the share of
+  the Skystone on offer that the raid took.
 - **Armies.** The same for each army, with its standing.
 - **Units, defenses, layout patterns.** The win rate, its margin and a verdict.
   - `TOO STRONG`: over 55% by more than the margin. The design does not allow it.
   - `over the limit, not surely`: over 55%, but chance could explain it.
   - `weak`: under 45%. Not against the rule, but nobody would choose it.
+  - `ok, a few at a time`: under 45% by "more against less", and 45% or more as
+    the smaller part of an army (the column "A few"). A specialist doing its job.
+  - `looter`: a unit that seeks resources, wins few raids and takes more of the
+    loot than the others in more than 55% of its comparisons.
   - "Damage per capacity point" and "damage per Skystone" show what a unit or a
     defense did for what it cost.
 - **Powers.** How many times a raid sees each power used. A power that is hardly

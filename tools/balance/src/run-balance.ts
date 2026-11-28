@@ -12,6 +12,8 @@
  *                                   (or both, raider, neither). The default is an
  *                                   even share of all four
  *   pnpm balance --no-traps         strongholds without their Snapmines and Launch Plates
+ *   pnpm balance --no-duels         leave out the defense duels: quicker, and enough
+ *                                   to judge units and patterns
  *   pnpm balance --set units.glintshot.levels.0.hp=40
  *                                   try a number without editing the data
  *   pnpm balance --json             the whole report as JSON and nothing else
@@ -74,6 +76,7 @@ const asJson = args.includes('--json');
 const gate = args.includes('--gate');
 const powers = !args.includes('--troops-only');
 const traps = !args.includes('--no-traps');
+const duels = !args.includes('--no-duels');
 const paragons = valuesOf('--paragons').at(-1) as ParagonSides | undefined;
 if (paragons !== undefined && !PARAGON_SIDES.includes(paragons)) {
   fail(`--paragons takes one of: ${PARAGON_SIDES.join(', ')}.`);
@@ -139,11 +142,13 @@ const jobs = buildField(data, {
   patterns,
   paragons,
   traps,
+  duels,
 });
 const records = await play(jobs);
 const costs: Record<string, number> = {};
 for (const def of data.structures) costs[def.id] = def.levels[0]?.cost.skystone ?? 0;
-const report = analyse(records, costs);
+const looters = data.units.filter((unit) => unit.seeks === 'resources').map((unit) => unit.id);
+const report = analyse(records, costs, looters);
 
 if (asJson) {
   console.log(JSON.stringify(report, null, 2));
@@ -157,6 +162,7 @@ if (asJson) {
       : `\nOnly these patterns: ${patterns.join(', ')}`) +
     (powers ? '' : '\nTroops only: no Paragons, no Invocations and no Warden powers') +
     (traps ? '' : '\nNo traps in any stronghold') +
+    (duels ? '' : '\nNo defense duels: the defenses are not judged') +
     (paragons === undefined
       ? ''
       : `\nEvery raid with a Paragon on ${PARAGON_SIDES_NAMES[paragons]}`) +

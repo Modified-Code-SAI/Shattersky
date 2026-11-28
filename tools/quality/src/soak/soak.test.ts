@@ -72,13 +72,9 @@ describe('the determinism soak', () => {
     // The Paragon Sanctum, which the two matches on the clock have: a Paragon
     // that fell comes back there. The other matches are over before one could.
     expect(report.events.paragonRevived).toBeGreaterThan(0);
-
-    // The walls round every Starheart of the match with two raids, and the
-    // Vaulters and Phasewalkers its armies have: they leap and blink past them.
-    expect(report.events.unitCrossedWall).toBeGreaterThan(3);
   });
 
-  it('reaches the siege units and the flyers of the match with two raids', PLAYS_RAIDS, () => {
+  it('reaches the walls, siege units and flyers of the match with two raids', PLAYS_RAIDS, () => {
     // Counted over a few raids of that match alone, so that it does not hang
     // on how many of them a short run happens to hold.
     const events: Record<string, number> = {};
@@ -94,6 +90,11 @@ describe('the determinism soak', () => {
       add(refused, report.refused);
       add(landed, report.landed);
     }
+
+    // The walls round every Starheart, and the Vaulters and Phasewalkers some
+    // of the armies have: they leap and blink past them. Two of the five
+    // raids field neither, and the others count 8 crossings between them.
+    expect(events.unitCrossedWall).toBeGreaterThan(3);
 
     // The Siege Tortoises: the Wardens at home send squads aboard, and a
     // raider's squad comes out where its Tortoise falls.

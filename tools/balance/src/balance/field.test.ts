@@ -18,9 +18,6 @@ describe('the armies of the field', () => {
   it('fills each army as near to the tier capacity as its squads allow', () => {
     for (const tier of [1, 2, 3, 4, 5]) {
       const capacity = index.tier(tier)!.armyCapacity;
-      const smallest = Math.min(
-        ...GAME_DATA.units.filter((unit) => unit.unlockTier <= tier).map((unit) => unit.capacity),
-      );
       for (const army of armiesFor(GAME_DATA, tier)) {
         const used = army.squads.reduce(
           (sum, stock) => sum + stock.count * index.unit(stock.unitType)!.capacity,
@@ -28,8 +25,11 @@ describe('the armies of the field', () => {
         );
         expect(used, army.id).toBe(army.capacity);
         expect(used, army.id).toBeLessThanOrEqual(capacity);
-        // Not room for one more squad of the smallest kind it could have had.
-        expect(capacity - used, army.id).toBeLessThan(Math.max(5, smallest));
+        // Not room for one more squad of the smallest kind it holds.
+        const smallest = Math.min(
+          ...army.squads.map((stock) => index.unit(stock.unitType)!.capacity),
+        );
+        expect(capacity - used, army.id).toBeLessThan(smallest);
         const shares = Object.values(army.shares).reduce((sum, share) => sum + share, 0);
         expect(Math.abs(shares - 1000), army.id).toBeLessThanOrEqual(2);
       }
@@ -69,6 +69,17 @@ describe('the armies of the field', () => {
     const mixed = tierTwo.filter((army) => army.squads.length === kinds);
     expect(mixed.length).toBeGreaterThan(0);
     expect(tierTwo.filter((army) => army.squads.length === 1)).toHaveLength(kinds);
+    // With more than three kinds, two at a time: three to one, even, and one to three.
+    const pair = (a: string, b: string): number[] =>
+      tierTwo
+        .filter((army) => army.squads.length === 2 && army.shares[a] && army.shares[b])
+        .map((army) => army.shares[a]!)
+        .sort((x, y) => x - y);
+    expect(kinds).toBeGreaterThan(3);
+    const shares = pair('kindling', 'cragback');
+    expect(shares).toHaveLength(3);
+    expect(shares[0]).toBeLessThan(400);
+    expect(shares[2]).toBeGreaterThan(600);
     // The duels are fought with the armies of one unit and one even mix.
     const core = coreArmiesFor(GAME_DATA, 2);
     expect(core.filter((army) => army.squads.length === 1)).toHaveLength(kinds);
@@ -116,6 +127,15 @@ describe('the field', () => {
     expect(jobs).toHaveLength(PATTERN_IDS.length * 2 * (armies + duelMixes * core));
     expect(new Set(jobs.map((job) => job.seed))).toEqual(new Set([1, 2]));
     expect(jobs.every((job) => job.tier === 2 && job.difficulty === 'veteran')).toBe(true);
+    // Without the duels, only the full strongholds are left.
+    const quick = buildField(GAME_DATA, {
+      tiers: [2],
+      seeds: 2,
+      difficulty: 'veteran',
+      duels: false,
+    });
+    expect(quick).toHaveLength(PATTERN_IDS.length * 2 * armies);
+    expect(quick.every((job) => job.mix.id === 'full')).toBe(true);
   });
 
   it('is the same list every time, and takes its options', () => {

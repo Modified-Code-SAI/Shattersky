@@ -101,10 +101,20 @@ export interface RaidBotOptions {
 /** How many directions a bot considers landing from. */
 const DIRECTIONS = 16;
 
-/** The squad type that makes up the bulk of the attack: the first that is not a tank. */
+/** True for the squads that walk in behind the tanks: everything but a tank and a looter. */
+function follows(unit: UnitDef): boolean {
+  const part = partOf(unit);
+  return part !== 'tank' && part !== 'looter';
+}
+
+/**
+ * The squad type that makes up the bulk of the attack: the first melee or
+ * ranged squad, or failing that whatever the army has.
+ */
 function mainUnit(army: readonly SquadStockView[], index: DataIndex): UnitDef | undefined {
   const squads = musterOrder(army, index);
-  return squads.find((unit) => partOf(unit) !== 'tank') ?? squads[0];
+  const main = squads.find((unit) => partOf(unit) === 'melee' || partOf(unit) === 'ranged');
+  return main ?? squads.find(follows) ?? squads[0];
 }
 
 /** Directions from the cheapest-looking to the dearest. */
@@ -146,7 +156,7 @@ function tankLead(
   const squads = musterOrder(army, index);
   // A Paragon that leads is waited for as a tank is, when there is no tank.
   const tank = squads.find((unit) => partOf(unit) === 'tank') ?? paragon;
-  const rest = squads.find((unit) => partOf(unit) !== 'tank');
+  const rest = squads.find(follows);
   if (tank === undefined || rest === undefined) return 0;
   const from = onRing(scouted, angle, landingRadius(scouted));
   let walk = Infinity;

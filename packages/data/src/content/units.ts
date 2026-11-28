@@ -3,12 +3,13 @@ import type { UnitDef } from '../format.ts';
 /**
  * The units in the game so far: the three of the reference corner, the three
  * that deal with walls in a way of their own, the Thunder Manta, which flies
- * over them, and the Siege Tortoise. Roles, squad sizes and capacity come
- * from the Game design tab. Hit points and damage are set by the balance
- * runs: see docs/balance.md. Attack timings are tied to the animation clips.
- * Costs and training times wait for the economy and are still first guesses.
- * So is every number of the Tuskram, the Vaulter, the Phasewalker, the
- * Thunder Manta and the Siege Tortoise, which no balance run has played yet.
+ * over them, the Magpie, the Flarecaster and the Colossus, and the Siege
+ * Tortoise. Roles, squad sizes and capacity come from the Game design tab.
+ * Hit points and damage are set by the balance runs: see docs/balance.md.
+ * Attack timings are tied to the animation clips. Costs and training times
+ * wait for the economy and are still first guesses. So is every number of
+ * the Thunder Manta and the Siege Tortoise, which the balance runs have not
+ * tuned yet.
  *
  * Sizes follow the art: a tile is about one doorway tall, and a Kindling
  * stands 0.52 of a tile high, a Glintshot 0.85 and a Cragback 1.18. Nobody
@@ -111,12 +112,14 @@ export const UNITS: readonly UnitDef[] = [
       cooldownMs: 1000,
       windupMs: 500,
       delivery: { kind: 'melee' },
-      bonusAgainst: [{ category: 'wall', permille: 4000 }],
+      // Six times its damage to a wall: 240, against 40 to a building. It is
+      // brought to open the way, not to pull the stronghold down.
+      bonusAgainst: [{ category: 'wall', permille: 6000 }],
     },
     // A run of four tiles doubles its blow, and one of eight or more trebles it.
     traits: [{ kind: 'chargesBlows', perTilePermille: 250, maxPermille: 2000 }],
     trainMs: 6000,
-    levels: [{ hp: 320, damage: 60, cost: { aether: 60 } }],
+    levels: [{ hp: 400, damage: 40, cost: { aether: 60 } }],
   },
   {
     // The first unit that flies. Walls, traps on the ground and everything
@@ -172,9 +175,12 @@ export const UNITS: readonly UnitDef[] = [
       windupMs: 450,
       delivery: { kind: 'melee' },
     },
+    // Slight for its capacity, on purpose. Ten of them leap every wall and
+    // fell the defenses one after another, and nothing in the game stops
+    // that yet: the Great Charge that is meant to is still to come.
     traits: [{ kind: 'leapsWalls', leapMs: 1000 }],
     trainMs: 8000,
-    levels: [{ hp: 380, damage: 55, cost: { aether: 110 } }],
+    levels: [{ hp: 320, damage: 38, cost: { aether: 110 } }],
   },
   {
     id: 'phasewalker',
@@ -197,9 +203,103 @@ export const UNITS: readonly UnitDef[] = [
       windupMs: 400,
       delivery: { kind: 'melee' },
     },
+    // One body that no wall slows and no burst catches five at a time is
+    // worth far more than its numbers look: at 420 and 70 it won seven
+    // comparisons in ten.
     traits: [{ kind: 'blinksThroughWalls', blinkMs: 400 }],
     trainMs: 9000,
-    levels: [{ hp: 420, damage: 70, cost: { aether: 140 } }],
+    levels: [{ hp: 340, damage: 50, cost: { aether: 140 } }],
+  },
+  {
+    // The looter. It runs past everything to the collectors and the stores,
+    // tears them down twice as fast as anything else, and is gone from where
+    // a Cometcaster's boulder comes down. Any defense that can reach it makes
+    // short work of it.
+    id: 'magpie',
+    name: 'Magpie',
+    role: 'Looter',
+    unlockTier: 2,
+    squadSize: 4,
+    capacity: 4,
+    slot: 'army',
+    layer: 'ground',
+    seeks: 'resources',
+    speedMilliPerSec: 4500,
+    radiusMilli: 250,
+    heightMilli: 600,
+    mass: 35,
+    attack: {
+      hits: 'ground',
+      rangeMilli: 250,
+      cooldownMs: 650,
+      windupMs: 300,
+      delivery: { kind: 'melee' },
+      bonusAgainst: [{ category: 'resource', permille: 2000 }],
+    },
+    traits: [],
+    trainMs: 5500,
+    levels: [{ hp: 60, damage: 12, cost: { aether: 45 } }],
+  },
+  {
+    // One caster whose shot bursts: it hurts every building and wall around
+    // the one it aimed at, and shoves light defenders back. It is slow to
+    // shoot and easy to bring down. Not tuned yet: tier III is not.
+    id: 'flarecaster',
+    name: 'Flarecaster',
+    role: 'Splash caster',
+    unlockTier: 3,
+    squadSize: 1,
+    capacity: 4,
+    slot: 'army',
+    layer: 'ground',
+    seeks: 'nearest',
+    speedMilliPerSec: 2000,
+    radiusMilli: 300,
+    heightMilli: 950,
+    mass: 80,
+    attack: {
+      hits: 'ground',
+      rangeMilli: 4000,
+      cooldownMs: 1250,
+      windupMs: 700,
+      // Lobbed over walls, as a Glintshot's bolt is.
+      delivery: { kind: 'projectile', speedMilliPerSec: 7000, arc: true, visual: 'flareShot' },
+      splashRadiusMilli: 1200,
+      knockback: 50_000,
+    },
+    traits: [],
+    trainMs: 9000,
+    levels: [{ hp: 160, damage: 34, cost: { aether: 80 } }],
+  },
+  {
+    // A walking fortress that takes a quarter of a tier V army's room. Nothing
+    // pushes it and no Launch Plate throws it. One body takes a burst once
+    // where five Cragbacks take it five times, so it has fewer hit points
+    // than the Cragbacks that would fill its room: at 4200 and 280 it won 73%
+    // of its comparisons. A first tuning only, since tier V is not finished.
+    id: 'colossus',
+    name: 'Colossus',
+    role: 'Heavy armour',
+    unlockTier: 5,
+    squadSize: 1,
+    capacity: 25,
+    slot: 'army',
+    layer: 'ground',
+    seeks: 'nearest',
+    speedMilliPerSec: 1100,
+    radiusMilli: 800,
+    heightMilli: 2400,
+    mass: 4000,
+    attack: {
+      hits: 'ground',
+      rangeMilli: 500,
+      cooldownMs: 1850,
+      windupMs: 1050,
+      delivery: { kind: 'melee' },
+    },
+    traits: [{ kind: 'knockbackResist', permille: 1000 }, { kind: 'immuneToLaunch' }],
+    trainMs: 20_000,
+    levels: [{ hp: 2700, damage: 180, cost: { aether: 450 } }],
   },
   {
     id: 'siegeTortoise',

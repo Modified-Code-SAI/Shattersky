@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { checkLayout, countByType } from './layout.ts';
 import { PATTERN_IDS, buildStronghold } from './patterns.ts';
 import { createPlot } from './plot.ts';
-import { layTraps, throwDistance } from './traps.ts';
+import { layTraps, throwDistances, throwOf } from './traps.ts';
 
 const index = indexGameData(GAME_DATA);
 const TIERS = [1, 2, 3, 4, 5];
@@ -83,17 +83,30 @@ describe('laying traps', () => {
     }
   });
 
-  it('works out how far a Launch Plate throws the lightest troops', () => {
-    // A Kindling, mass 40, leaves at 12.5 tiles a second and is in the air for 0.625 seconds.
-    expect(throwDistance(GAME_DATA, 500_000)).toBeCloseTo(7.8125);
-    // Too weak a push moves nobody.
-    expect(throwDistance(GAME_DATA, 10_000)).toBe(0);
+  it('works out how far a Launch Plate throws each kind of troop', () => {
+    const kindling = index.unit('kindling')!;
+    const light = { ...kindling, mass: 40, traits: [] };
+    // Mass 40 leaves at 12.5 tiles a second and is in the air for 0.625 seconds.
+    expect(throwOf(GAME_DATA, 500_000, light)).toBeCloseTo(7.8125);
+    // Too weak a push moves nobody, and neither does any push on a flyer or
+    // on a unit that cannot be launched.
+    expect(throwOf(GAME_DATA, 10_000, light)).toBe(0);
+    expect(throwOf(GAME_DATA, 500_000, { ...light, layer: 'air' })).toBe(0);
+    expect(throwOf(GAME_DATA, 500_000, { ...light, traits: [{ kind: 'immuneToLaunch' }] })).toBe(0);
+    // Every troop it can move, the farthest first.
+    const reaches = throwDistances(GAME_DATA, 500_000);
+    expect(reaches.length).toBeGreaterThan(0);
+    expect(reaches).toEqual([...reaches].sort((a, b) => b - a));
+    expect(reaches).toContain(throwOf(GAME_DATA, 500_000, kindling));
+    expect(throwDistances(GAME_DATA, 10_000)).toEqual([]);
   });
 
-  it('faces every Launch Plate so that its throw carries light troops over the rim', () => {
+  it('faces every Launch Plate so that its throw carries Kindlings over the rim', () => {
     const plate = index.structure('launchPlate')!;
     const effect = plate.trap!.effect;
-    const reach = effect.kind === 'launch' ? throwDistance(GAME_DATA, effect.push) : 0;
+    const reach =
+      effect.kind === 'launch' ? throwOf(GAME_DATA, effect.push, index.unit('kindling')!) : 0;
+    expect(reach).toBeGreaterThan(0);
     let plates = 0;
     for (const pattern of PATTERN_IDS) {
       for (let seed = 1; seed <= 6; seed++) {
