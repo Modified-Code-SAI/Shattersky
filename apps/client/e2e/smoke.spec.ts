@@ -51,9 +51,36 @@ function watch(page: Page): Watch {
   return { problems, requests };
 }
 
+/** What each page has said so far, kept so that a failure can show it. */
+const said = new WeakMap<Page, string[]>();
+
+test.beforeEach(({ page }) => {
+  const lines: string[] = [];
+  said.set(page, lines);
+  page.on('pageerror', (error) => lines.push(`page error: ${error.message}`));
+  page.on('console', (message) => {
+    const type = message.type();
+    if (type === 'error' || type === 'warning') lines.push(`${type}: ${message.text()}`);
+  });
+});
+
 /** Waits until the 3D view has started and the simulation has checked itself. */
 async function ready(page: Page): Promise<void> {
-  await expect(page.getByTestId('backend')).toHaveText(/^(WebGPU|WebGL 2)$/);
+  try {
+    await expect(page.getByTestId('backend')).toHaveText(/^(WebGPU|WebGL 2)$/);
+  } catch (error) {
+    // "Not found" says nothing about why. The browser's own words do.
+    const webgl2 = await page
+      .evaluate<boolean>("document.createElement('canvas').getContext('webgl2') !== null")
+      .catch(() => null);
+    const lines = said.get(page) ?? [];
+    throw new Error(
+      `The 3D view did not start. Asked for a WebGL 2 view of its own, this browser ` +
+        `${webgl2 === true ? 'made one' : webgl2 === false ? 'could not make one' : 'did not answer'}. ` +
+        `The page said:\n${lines.length > 0 ? lines.join('\n') : '(nothing)'}`,
+      { cause: error },
+    );
+  }
   await expect(page.getByTestId('selfcheck')).toHaveText('passed');
 }
 
