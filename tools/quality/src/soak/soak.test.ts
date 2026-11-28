@@ -153,21 +153,21 @@ describe('the determinism soak', () => {
 
       // The two Gale Horns, whose wind is fixed to the way they face, and the
       // Shard Scatterer, whose burst turns to its target. Measured: the horns
-      // blow 57 times and the scatterer bursts 79 times. The weakest twelve in
-      // a row among the first 36 raids of the match: 42 and 55. A stronghold
+      // blow 82 times and the scatterer bursts 74 times. The weakest twelve in
+      // a row among the first 36 raids of the match: 54 and 55. A stronghold
       // without them has neither in any of the 36.
       expect(cones.galeWind).toBeGreaterThan(3);
       expect(cones.shardBurst).toBeGreaterThan(3);
 
-      // The Repulsor Pylon, whose shockwave goes out all round it. Measured: 23
-      // waves, and 17 in the weakest twelve. Nothing else in the game gives the
+      // The Repulsor Pylon, whose shockwave goes out all round it. Measured: 20
+      // waves, and 18 in the weakest twelve. Nothing else in the game gives the
       // event, so a stronghold without the pylon has none.
       expect(waves).toBeGreaterThan(3);
 
       // The Ambush Coil, which lies hidden until a raider comes close. Measured:
       // it wakes 11 times, and 8 times in the weakest twelve. Its lightning
-      // strikes 71 times, and 50 times in the weakest twelve. The Prism Tower's
-      // beam strikes 168 times, and 127 in the weakest twelve. Nothing else in
+      // strikes 69 times, and 45 times in the weakest twelve. The Prism Tower's
+      // beam strikes 153 times, and 125 in the weakest twelve. Nothing else in
       // the game wakes or has a chain, so a stronghold without the two has none.
       expect(woke).toBeGreaterThan(3);
       expect(chains.coilLightning).toBeGreaterThan(3);
