@@ -17,10 +17,10 @@ type FloatNode = Node<'float'>;
 /** Ordinary sRGB hex values, as a colour picker shows them. */
 export const ISLAND_COLOURS = {
   /** Sunny, drier grass. */
-  grassDry: 0x76862f,
-  grassMid: 0x56742b,
+  grassDry: 0x767f2d,
+  grassMid: 0x56652a,
   /** Rich grass in the damper hollows. */
-  grassDeep: 0x3b5a27,
+  grassDeep: 0x354a25,
   /** The thin, pale grass of the landing ring. */
   grassRing: 0x858a44,
   /** Worn earth where feet have passed. */
@@ -32,8 +32,8 @@ export const ISLAND_COLOURS = {
   /** The dirt that gathers in the creases between boulders. */
   crease: 0x6f6654,
   /** Leaves in the sun, and deep inside a tree. Darker and more olive than the meadow. */
-  leafSun: 0x66752b,
-  leafDeep: 0x2e391a,
+  leafSun: 0x6a7624,
+  leafDeep: 0x364216,
   bark: 0x4d3c2c,
 } as const;
 

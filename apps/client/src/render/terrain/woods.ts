@@ -7,7 +7,18 @@
  * soft painted leaves, lit like everything else, with the graphics card doing
  * the swaying.
  */
-import { attribute, float, positionGeometry, sin, texture, vec3 } from 'three/tsl';
+import {
+  attribute,
+  float,
+  max,
+  mix,
+  positionGeometry,
+  sin,
+  smoothstep,
+  texture,
+  triplanarTexture,
+  vec3,
+} from 'three/tsl';
 import {
   Group,
   Mesh,
@@ -36,11 +47,12 @@ export class Woods {
     shape: IslandShape,
     scatter: Scatter,
     noise: Texture,
+    billow: Texture,
     atmosphere: Atmosphere,
     models: ModelLibrary,
   ) {
     this.group.name = 'woods';
-    this.#material = foliageMaterial(noise, atmosphere);
+    this.#material = foliageMaterial(noise, billow, atmosphere);
     const kind = (name: string): BufferGeometry[] =>
       models
         .terrainNames(name)
@@ -61,7 +73,29 @@ export class Woods {
   }
 }
 
-function foliageMaterial(noise: Texture, atmosphere: Atmosphere): MeshStandardNodeMaterial {
+/**
+ * How much lighter and darker the dabs of leaf are than the crown they lie on.
+ * The painting's crowns are a mass of small soft leaves, and without them a
+ * crown reads as a smooth balloon. Kept gentle: the look is soft, never grainy.
+ */
+const LEAF_DABS = 0.3;
+/**
+ * The models' leaves, seen under this sky, come out a little darker and bluer
+ * than the painting's. This brings them back to its warm yellow green.
+ */
+const LEAF_WARMTH = vec3(1.15, 1.1, 0.75);
+/**
+ * The puffy texture is repeated every 1 / LEAF_SCALE tiles. Its small puffs
+ * are then leaves about a sixth of a tile across, and its middling ones
+ * clumps about a third of a tile across: big enough for the brush to keep.
+ */
+const LEAF_SCALE = 0.3;
+
+function foliageMaterial(
+  noise: Texture,
+  billow: Texture,
+  atmosphere: Atmosphere,
+): MeshStandardNodeMaterial {
   const material = new MeshStandardNodeMaterial();
   const tint: Vec3Node = attribute('color', 'vec3');
   const sway: FloatNode = attribute('sway', 'float');
@@ -81,7 +115,27 @@ function foliageMaterial(noise: Texture, atmosphere: Atmosphere): MeshStandardNo
   // Dabs of lighter and darker over the leaves, as a brush leaves them.
   const dab: Vec4Node = texture(noise, at.xz.mul(0.23).add(at.y.mul(0.17)));
   const fleck: Vec4Node = texture(noise, at.xz.mul(0.71).add(at.y.mul(0.43)));
-  material.colorNode = wash(tint, dab.r, fleck.g);
+  const washed = wash(tint, dab.r, fleck.g);
+
+  // Leaves: soft rounded dabs, lighter in their middles, small ones gathered
+  // into clumps. The puffy cloud texture has just that shape. It is laid on
+  // from three sides, so the top and the flanks of a crown get round leaves
+  // and none are smeared into streaks. From far away the texture blends to one
+  // even colour by itself, so nothing glitters.
+  const facing: Vec3Node = attribute('normal', 'vec3');
+  const puffs = triplanarTexture(texture(billow), null, null, float(LEAF_SCALE), at, facing);
+  const dabs = smoothstep(0.35, 0.8, puffs.b)
+    .mul(0.6)
+    .add(smoothstep(0.3, 0.8, puffs.g).mul(0.4));
+  // The gaps between leaves go darker than the leaves go light, as the
+  // inside of a crown does, and the crown as a whole keeps its tone.
+  const leafLight = mix(float(1 - LEAF_DABS * 1.2), float(1 + LEAF_DABS * 0.8), dabs);
+  // A lighter leaf is a little yellower and a darker one a little bluer.
+  const leafHue = mix(vec3(0.95, 1.0, 1.05), vec3(1.06, 1.02, 0.9), dabs).mul(LEAF_WARMTH);
+  // A leaf's green is at least as strong as its red, and bark's is about half
+  // of it: bark stays plain.
+  const leafy = smoothstep(0.75, 0.95, tint.g.div(max(tint.r, 0.001)));
+  material.colorNode = washed.mul(mix(vec3(1), leafHue.mul(leafLight), leafy));
   material.roughnessNode = float(0.92);
   material.metalnessNode = float(0);
   return material;

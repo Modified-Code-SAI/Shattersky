@@ -76,3 +76,34 @@ describe('a troop going past a wall', () => {
     expect(dust).toEqual([]);
   });
 });
+
+describe('a squad climbing out of a fallen Siege Tortoise', () => {
+  const released = (island: number): SimEvent => ({
+    tick: 200,
+    type: 'squadReleased',
+    carrier: 9,
+    carrierType: 'siegeTortoise',
+    squad: 12,
+    unitType: 'kindling',
+    owner: 2,
+    island,
+    at: { x: fixedFromFloat(15), y: fixedFromFloat(18) },
+    units: [13, 14, 15],
+  });
+
+  it('raises dust and a ring of light where the Tortoise fell', () => {
+    const { effects, lights, dust } = director();
+    effects.onEvent(released(1));
+    expect(lights.length).toBeGreaterThan(0);
+    expect(lights.every((light) => near(light, 15))).toBe(true);
+    expect(dust.length).toBeGreaterThan(0);
+    expect(dust.every((puff) => near(puff, 15))).toBe(true);
+  });
+
+  it('shows nothing for one on another island', () => {
+    const { effects, lights, dust } = director();
+    effects.onEvent(released(2));
+    expect(lights).toEqual([]);
+    expect(dust).toEqual([]);
+  });
+});

@@ -134,6 +134,16 @@ export class EffectDirector {
         }
         break;
       }
+      case 'squadReleased': {
+        // The Siege Tortoise has fallen and the squad inside climbs out: dust
+        // from the wreck, and a ring in the colour of the seat that sent them,
+        // so a player reads at once whose troops these are.
+        const x = toFloat(event.at.x);
+        const z = toFloat(event.at.y);
+        this.#ring(x, z, 1.7, team(event.owner), 0.45);
+        if (!busy) this.#puffs(x, 0.3, z, 6, 0.8, DUST, 0.6);
+        break;
+      }
       case 'structureCompleted':
       case 'structureRebuilt': {
         const size = this.#lookup.structure(event.structure, _at);
