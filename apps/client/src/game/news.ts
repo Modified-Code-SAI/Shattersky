@@ -22,6 +22,15 @@ function capital(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/**
+ * A Paragon by name, and whose it is when it is not the player's own: every
+ * Warden may have the same hero. `whose` is the other Warden as the log names
+ * them, such as "the rival", and null for the player's own Paragon.
+ */
+export function paragonName(name: string, whose: string | null): string {
+  return whose === null ? name : `${capital(whose)}'s ${name}`;
+}
+
 /** A skyship has set out: the player's own, one that comes for them, or one between two others. */
 export function raidStartedLine(event: RaidStartedEvent, local: number, seats: number): string {
   if (event.attackers.includes(local)) {

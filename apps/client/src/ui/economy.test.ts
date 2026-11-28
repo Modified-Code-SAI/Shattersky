@@ -20,6 +20,7 @@ import {
   NO_MUSTER_FIELD,
   NO_SKY_DOCK,
   NO_WAR_HALL,
+  NOBODY_TO_RAID,
   aboardInWords,
   buildArmy,
   buildLaunch,
@@ -614,6 +615,24 @@ describe('the skyship', () => {
       ready: true,
       blocked: null,
     });
+  });
+
+  it('goes with the Paragon alone, but not while the Paragon is fallen', () => {
+    const match = skirmish();
+    match.session.skip(1200);
+    const launch = (player: PlayerView) =>
+      buildLaunch(match.world, player, SKIRMISH_RIVAL, match.check);
+    // No squad was trained, and the Paragon is enough.
+    expect(launch(match.player())).toMatchObject({ ready: true, blocked: null });
+
+    const own = match.player().paragon;
+    if (own === null) throw new Error('The player has no Paragon.');
+    // The game would let the skyship go out empty. The button does not.
+    const fallen: PlayerView = {
+      ...match.player(),
+      paragon: { ...own, unit: null, revivesTick: match.world.tick + 600 },
+    };
+    expect(launch(fallen)).toMatchObject({ ready: false, blocked: NOBODY_TO_RAID });
   });
 
   it('says that a raid needs a Sky Dock while none stands', () => {
