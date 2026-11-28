@@ -60,7 +60,20 @@ export default defineConfig({
     },
     ...(everyBrowser
       ? [
-          { name: 'firefox', use: { ...devices['Desktop Firefox'], viewport } },
+          {
+            name: 'firefox',
+            use: {
+              ...devices['Desktop Firefox'],
+              viewport,
+              launchOptions: {
+                // On a machine with no graphics card Firefox refuses WebGL 2
+                // ("AllowWebgl2:false restricts context creation on this
+                // system"). This tells it to draw in software instead, as the
+                // flags above do for Chrome.
+                firefoxUserPrefs: { 'webgl.force-enabled': true },
+              },
+            },
+          },
           { name: 'webkit', use: { ...devices['Desktop Safari'], viewport } },
         ]
       : []),
