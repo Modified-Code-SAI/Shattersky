@@ -183,13 +183,27 @@ export interface StructureRebuiltEvent extends EventBase {
   readonly island: IslandId;
 }
 
-/** A hidden trap went off. */
+/**
+ * A hidden trap went off, at the middle of its tile. A raider set it off a
+ * moment earlier, and from that moment the trap could be seen.
+ */
 export interface TrapSprungEvent extends EventBase {
   readonly type: 'trapSprung';
   readonly structure: EntityId;
   readonly structureType: StructureTypeId;
   readonly island: IslandId;
   readonly at: Vec2;
+}
+
+/** A Warden re-armed traps that had gone off. They are hidden again. */
+export interface TrapsRearmedEvent extends EventBase {
+  readonly type: 'trapsRearmed';
+  readonly player: PlayerId;
+  readonly island: IslandId;
+  /** The traps that were re-armed, in rising id order. */
+  readonly structures: readonly EntityId[];
+  /** What it cost in all. */
+  readonly cost: ResourcesView;
 }
 
 // ---------------------------------------------------------------------------
@@ -256,6 +270,13 @@ export interface SquadTrainedEvent extends EventBase {
   readonly type: 'squadTrained';
   readonly player: PlayerId;
   readonly unitType: UnitTypeId;
+}
+
+/** An Invocation finished at the Invocation Forge and is ready to cast. */
+export interface InvocationPreparedEvent extends EventBase {
+  readonly type: 'invocationPrepared';
+  readonly player: PlayerId;
+  readonly invocation: InvocationTypeId;
 }
 
 /**
@@ -445,6 +466,7 @@ export type SimEvent =
   | StructureDestroyedEvent
   | StructureRebuiltEvent
   | TrapSprungEvent
+  | TrapsRearmedEvent
   | RaidStartedEvent
   | RaidAssaultStartedEvent
   | SigilEarnedEvent
@@ -452,6 +474,7 @@ export type SimEvent =
   | RaidEndedEvent
   | ShieldRaisedEvent
   | SquadTrainedEvent
+  | InvocationPreparedEvent
   | SquadsReturnedEvent
   | SquadLaunchedEvent
   | SquadLandedEvent
@@ -487,6 +510,7 @@ export const EVENT_TYPES = [
   'structureDestroyed',
   'structureRebuilt',
   'trapSprung',
+  'trapsRearmed',
   'raidStarted',
   'raidAssaultStarted',
   'sigilEarned',
@@ -494,6 +518,7 @@ export const EVENT_TYPES = [
   'raidEnded',
   'shieldRaised',
   'squadTrained',
+  'invocationPrepared',
   'squadsReturned',
   'squadLaunched',
   'squadLanded',

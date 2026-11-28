@@ -2,7 +2,8 @@
  * Commands: checking each one, then carrying it out.
  *
  * Building (`placeStructure`, `moveStructure`, `removeStructure`,
- * `upgradeStructure`), the army (`trainSquad`), raiding (`startRaid`,
+ * `upgradeStructure`, `rearmTraps`), the army (`trainSquad`,
+ * `prepareInvocation`), raiding (`startRaid`,
  * `landSquad`, `landParagon`, `castInvocation`, `retreat`), the Paragon
  * (`orderParagon`, `useParagonPower`) and defending (`useWardenPower`) are
  * carried out. Every other command is refused with `notImplemented` until its
@@ -28,7 +29,15 @@ import {
 } from '@shattersky/protocol';
 import { applyTrain, checkTrain } from './army.ts';
 import { isFacing, isPoint, isSquadTarget, isTile, isWhole } from './checks.ts';
-import { activeRaidOn, findById, newEntityId, raidOf, touchRoutes, type Ctx } from './context.ts';
+import {
+  activeRaidOn,
+  findById,
+  isTrap,
+  newEntityId,
+  raidOf,
+  touchRoutes,
+  type Ctx,
+} from './context.ts';
 import { newStructure, openRaid, storageOf, tilesFree } from './create.ts';
 import {
   applyUpgrade,
@@ -37,6 +46,7 @@ import {
   countWisps,
   startBuilding,
 } from './economy.ts';
+import { applyPrepare, checkPrepare } from './forge.ts';
 import { distanceSqToCentre, footprintOf, inBuildArea, inLandingRing } from './geometry.ts';
 import {
   applyLandParagon,
@@ -54,6 +64,7 @@ import {
 } from './powers.ts';
 import { endRaid } from './raids.ts';
 import type { SimIsland, SimPlayer } from './state.ts';
+import { applyRearm, checkRearm } from './traps.ts';
 
 // ---------------------------------------------------------------------------
 // Building
@@ -198,7 +209,7 @@ function applyRemove(ctx: Ctx, player: SimPlayer, command: RemoveStructureComman
 // ---------------------------------------------------------------------------
 
 function checkStartRaid(ctx: Ctx, player: SimPlayer, command: StartRaidCommand) {
-  const { state } = ctx;
+  const { state, index } = ctx;
   if (!isWhole(command.target)) return 'malformed';
   if (state.match.phase === 'founding') return 'truce';
   const target = state.players[command.target];
@@ -215,8 +226,10 @@ function checkStartRaid(ctx: Ctx, player: SimPlayer, command: StartRaidCommand) 
   }
   // A stronghold is left alone until the Starheart has put it back together.
   // Otherwise a raid on the few structures already rebuilt would be an easy Ruin.
+  // A trap that has gone off is not part of that: it waits for its Warden.
   for (const structure of state.structures) {
-    if (structure.island === target.id && structure.state === 'destroyed') return 'targetInRuins';
+    if (structure.island !== target.id || structure.state !== 'destroyed') continue;
+    if (!isTrap(index, structure)) return 'targetInRuins';
   }
   return null;
 }
@@ -260,8 +273,10 @@ function checkLandSquad(ctx: Ctx, player: SimPlayer, command: LandSquadCommand) 
   if (first.kind === 'structure') {
     const structure = findById(state.structures, first.structure);
     if (structure?.island !== raid.island) return 'unknownTarget';
-    // A hidden trap is refused the same way as one that is not there.
+    // A trap is refused the same way as a structure that is not there, hidden
+    // or not: nothing can be aimed at one.
     if (structure.state === 'destroyed' || structure.hidden) return 'unknownTarget';
+    if (isTrap(index, structure)) return 'unknownTarget';
   } else if (distanceSqToCentre(island, first.at) > island.rimRadius * island.rimRadius) {
     return 'unknownTarget';
   }
@@ -336,8 +351,12 @@ export function checkCommand(ctx: Ctx, playerCommand: PlayerCommand): RejectReas
       return checkRemove(ctx, player, command);
     case 'upgradeStructure':
       return checkUpgrade(ctx, player, command);
+    case 'rearmTraps':
+      return checkRearm(ctx, player);
     case 'trainSquad':
       return checkTrain(ctx, player, command);
+    case 'prepareInvocation':
+      return checkPrepare(ctx, player, command);
     case 'startRaid':
       return checkStartRaid(ctx, player, command);
     case 'landSquad':
@@ -377,8 +396,14 @@ export function applyCommand(ctx: Ctx, playerCommand: PlayerCommand): void {
     case 'upgradeStructure':
       applyUpgrade(ctx, player, command);
       break;
+    case 'rearmTraps':
+      applyRearm(ctx, player);
+      break;
     case 'trainSquad':
       applyTrain(ctx, player, command);
+      break;
+    case 'prepareInvocation':
+      applyPrepare(ctx, player, command);
       break;
     case 'startRaid':
       applyStartRaid(ctx, player, command);
