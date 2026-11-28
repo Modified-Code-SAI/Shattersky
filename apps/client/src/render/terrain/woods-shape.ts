@@ -13,7 +13,14 @@
  */
 import { BufferAttribute, BufferGeometry, Color } from 'three/webgpu';
 import { noise3, seededRandom, smoothstep } from '../noise.ts';
-import { edgeRadius, landHeight, type IslandShape } from './island-shape.ts';
+import {
+  brookCourse,
+  brookHalfWidth,
+  brookSide,
+  edgeRadius,
+  landHeight,
+  type IslandShape,
+} from './island-shape.ts';
 import { ISLAND_COLOURS } from './palette.ts';
 
 export interface Boulder {
@@ -93,11 +100,26 @@ export function scatterShoulders(shape: IslandShape): Scatter {
     z: shape.centreZ + Math.sin(angle) * (shape.rimRadius + beyond),
   });
   const widthAt = (angle: number): number => edgeRadius(shape, angle) - shape.rimRadius;
+  // Nothing stands in the brook. `reach` is how near the water's edge a thing may come.
+  const course = brookCourse(shape);
+  const wet = (x: number, z: number, reach: number): boolean => {
+    if (course === null) return false;
+    const dx = x - shape.centreX;
+    const dz = z - shape.centreZ;
+    const beyond = Math.hypot(dx, dz) - shape.rimRadius;
+    if (beyond < course.from - reach) return false;
+    const side = Math.abs(brookSide(shape, Math.atan2(dz, dx), beyond));
+    return side < brookHalfWidth(course, Math.max(beyond, course.from + 0.3)) + reach;
+  };
   const stone = (x: number, y: number, z: number, size: number): void => {
     // Boulders may lean on each other, as fallen rock does.
     if (!clear(stones, x, z, size, 0.62)) return;
+    const turn = random() * Math.PI * 2;
+    const moss = random();
+    // A boulder may sit at the water's edge, but not in the water.
+    if (wet(x, z, size * 0.7)) return;
     stones.push({ x, z, reach: size });
-    boulders.push({ x, y, z, size, turn: random() * Math.PI * 2, moss: random() });
+    boulders.push({ x, y, z, size, turn, moss });
   };
 
   // Boulders at the foot of the step and along narrow coast, so the rim is
@@ -141,8 +163,11 @@ export function scatterShoulders(shape: IslandShape): Scatter {
     const grove = noise3(x * 0.3, 2.9, z * 0.3, shape.seed + 97) * 0.5 + 0.5;
     if (random() > smoothstep(0.28, 0.55, grove)) continue;
     if (!clear(trunks, x, z, 0.95, 1) || !clear(stones, x, z, 0.3, 1)) continue;
+    const height = 2.3 + random() * 1.3;
+    // A tree may lean over the brook, with its trunk on the bank.
+    if (wet(x, z, 0.5)) continue;
     trunks.push({ x, z, reach: 0.95 });
-    trees.push({ x, y: landHeight(shape, x, z) - 0.05, z, height: 2.3 + random() * 1.3 });
+    trees.push({ x, y: landHeight(shape, x, z) - 0.05, z, height });
   }
 
   // Bushes fill in between, thickest in clumps.
@@ -155,6 +180,7 @@ export function scatterShoulders(shape: IslandShape): Scatter {
     const clump = noise3(x * 0.45, 0.7, z * 0.45, shape.seed + 91) * 0.5 + 0.5;
     if (random() > smoothstep(0.3, 0.62, clump)) continue;
     if (!clear(shrubs, x, z, size, 0.7) || !clear(trunks, x, z, size - 0.75, 1)) continue;
+    if (wet(x, z, size * 0.8)) continue;
     shrubs.push({ x, z, reach: size });
     bushes.push({ x, y: landHeight(shape, x, z), z, size });
   }
@@ -171,6 +197,7 @@ export function scatterShoulders(shape: IslandShape): Scatter {
     const drift = noise3(x * 0.38, 5.1, z * 0.38, shape.seed + 101) * 0.5 + 0.5;
     if (random() > smoothstep(0.35, 0.6, drift)) continue;
     if (!clear(humps, x, z, size, 0.8) || !clear(stones, x, z, size, 0.9)) continue;
+    if (wet(x, z, size)) continue;
     humps.push({ x, z, reach: size });
     mounds.push({ x, y: landHeight(shape, x, z), z, size });
   }

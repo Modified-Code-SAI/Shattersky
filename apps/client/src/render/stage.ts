@@ -51,6 +51,7 @@ import {
 import { Atmosphere } from './sky/atmosphere.ts';
 import { CloudSea } from './sky/cloud-sea.ts';
 import { Sky } from './sky/sky.ts';
+import { Brook } from './terrain/brook.ts';
 import { NoiseField } from './terrain/cover.ts';
 import { Grass } from './terrain/grass.ts';
 import {
@@ -146,6 +147,7 @@ export class Stage {
   #island: Island | null = null;
   #grass: Grass | null = null;
   #woods: Woods | null = null;
+  #brook: Brook | null = null;
   #structures: StructureLayer | null = null;
   #crowd: Crowd | null = null;
   #flight: Flight | null = null;
@@ -261,6 +263,9 @@ export class Stage {
       const scatter = scatterShoulders(shape);
       this.#woods = new Woods(shape, scatter, this.#textures.noise, this.#atmosphere, this.#models);
       this.scene.add(this.#woods.group);
+      this.#brook?.dispose();
+      this.#brook = new Brook(shape, this.#textures.noise, this.#atmosphere);
+      this.scene.add(this.#brook.group);
       this.#island = new Island(
         shape,
         scatter,
@@ -371,6 +376,7 @@ export class Stage {
     this.#structures?.sync(world, seconds, this.#time);
     this.#crowd?.sync(world, blend, seconds);
     this.#flight?.sync(world, blend, this.#time);
+    this.#brook?.update(seconds, this.#particles);
     this.#particles.update(seconds, this.camera);
     if (this.#grass !== null) {
       this.#grass.setOccupied(this.#structures?.footprints ?? []);
@@ -443,6 +449,7 @@ export class Stage {
     this.#island?.dispose();
     this.#grass?.dispose();
     this.#woods?.dispose();
+    this.#brook?.dispose();
     this.#structures?.dispose();
     this.#crowd?.dispose();
     this.#flight?.dispose();
