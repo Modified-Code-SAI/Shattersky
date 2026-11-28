@@ -8,7 +8,7 @@ import { driveBots } from '../bots/drive.ts';
 import { createRaidBot, type Bot } from '../bots/raid-bot.ts';
 import { buildStronghold } from '../layouts/patterns.ts';
 import { runRaid } from '../raid.ts';
-import { powerKitFor, type Job } from './field.ts';
+import { powerKitFor, type Job, type ParagonSides } from './field.ts';
 
 /** What a balance run keeps of one raid. */
 export interface RaidRecord {
@@ -25,8 +25,10 @@ export interface RaidRecord {
   readonly shares: Readonly<Record<string, number>>;
   readonly seed: number;
   readonly difficulty: string;
-  /** Whether Paragons, Invocations and Warden powers were in play. */
+  /** Whether Invocations and Warden powers were in play, and Paragons as `paragons` says. */
   readonly powers: boolean;
+  /** Whose Paragon was in the raid. */
+  readonly paragons: ParagonSides;
   /** How many times each power was used, by its id, on either side. */
   readonly powersUsed: Readonly<Record<string, number>>;
   readonly sigils: number;
@@ -62,7 +64,7 @@ export function setupFor(job: Job, data: GameData = GAME_DATA): MatchSetup {
     defenses: job.mix.counts,
     data,
   });
-  const kit = job.powers ? powerKitFor(data, job.tier, job.seed) : null;
+  const kit = job.powers ? powerKitFor(data, job.tier, job.seed, job.paragons) : null;
   return {
     // Kept apart from the seed that shapes the stronghold and the bot's own.
     seed: (job.seed * 7919 + job.tier * 104_729) >>> 0,
@@ -164,6 +166,7 @@ export function playJob(job: Job, data: GameData = GAME_DATA): RaidRecord {
     seed: job.seed,
     difficulty: job.difficulty,
     powers: job.powers,
+    paragons: job.paragons,
     powersUsed,
     sigils: report.sigils.length,
     destructionPermille: report.destructionPermille,

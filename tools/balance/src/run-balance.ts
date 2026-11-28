@@ -8,6 +8,9 @@
  *                                   only some of the stronghold patterns
  *   pnpm balance --bot master       a stronger raider (much slower)
  *   pnpm balance --troops-only      no Paragons, Invocations or Warden powers
+ *   pnpm balance --paragons home    every raid with the stronghold's Paragon only
+ *                                   (or both, raider, neither). The default is an
+ *                                   even share of all four
  *   pnpm balance --set units.glintshot.levels.0.hp=40
  *                                   try a number without editing the data
  *   pnpm balance --json             the whole report as JSON and nothing else
@@ -20,8 +23,8 @@ import { availableParallelism } from 'node:os';
 import { Worker } from 'node:worker_threads';
 import { GAME_DATA, type GameData } from '@shattersky/data';
 import { analyse, breaksTheRule } from './balance/analyse.ts';
-import { buildField, type Job } from './balance/field.ts';
-import { writeReport } from './balance/report.ts';
+import { buildField, PARAGON_SIDES, type Job, type ParagonSides } from './balance/field.ts';
+import { PARAGON_SIDES_NAMES, writeReport } from './balance/report.ts';
 import { playJob, type RaidRecord } from './balance/run.ts';
 import { withChanges } from './balance/what-if.ts';
 import { DIFFICULTIES, type Difficulty } from './bots/raid-bot.ts';
@@ -69,6 +72,11 @@ if (!DIFFICULTIES.includes(difficulty)) fail(`--bot takes one of: ${DIFFICULTIES
 const asJson = args.includes('--json');
 const gate = args.includes('--gate');
 const powers = !args.includes('--troops-only');
+const paragons = valuesOf('--paragons').at(-1) as ParagonSides | undefined;
+if (paragons !== undefined && !PARAGON_SIDES.includes(paragons)) {
+  fail(`--paragons takes one of: ${PARAGON_SIDES.join(', ')}.`);
+}
+if (paragons !== undefined && !powers) fail('--troops-only leaves no Paragon to place.');
 
 let data: GameData;
 try {
@@ -120,7 +128,15 @@ async function play(jobs: readonly Job[]): Promise<RaidRecord[]> {
   return records;
 }
 
-const jobs = buildField(data, { tiers, seeds, firstSeed, difficulty, powers, patterns });
+const jobs = buildField(data, {
+  tiers,
+  seeds,
+  firstSeed,
+  difficulty,
+  powers,
+  patterns,
+  paragons,
+});
 const records = await play(jobs);
 const costs: Record<string, number> = {};
 for (const def of data.structures) costs[def.id] = def.levels[0]?.cost.skystone ?? 0;
@@ -137,6 +153,9 @@ if (asJson) {
       ? ''
       : `\nOnly these patterns: ${patterns.join(', ')}`) +
     (powers ? '' : '\nTroops only: no Paragons, no Invocations and no Warden powers') +
+    (paragons === undefined
+      ? ''
+      : `\nEvery raid with a Paragon on ${PARAGON_SIDES_NAMES[paragons]}`) +
     (changed.length === 0 ? '' : `\nWith these numbers changed: ${changed.join(', ')}`);
   console.log(writeReport(report, title));
 }
