@@ -1619,8 +1619,9 @@ export class Game implements UiActions {
     void this.#account.signOut();
   }
 
-  renameWarden(name: string): void {
+  renameWarden(name: string): string {
     this.#account.rename(name);
+    return this.#account.name;
   }
 
   bringBackBlueprint(): void {

@@ -4,7 +4,7 @@
  */
 import type { AccountModel } from '../account/account.ts';
 import { RECORD_KEYS, type WardenRecord } from '../account/record.ts';
-import { cleanName, NAME_MAX } from '../account/save.ts';
+import { NAME_MAX } from '../account/save.ts';
 import type { UiActions } from './actions.ts';
 import { amount } from './format.ts';
 import { Modal } from './Menus.tsx';
@@ -33,6 +33,17 @@ function keepingInWords(model: AccountModel): string {
   return 'Your name, your stronghold and your record are saved in this browser only. Sign in to have them on every computer you play on.';
 }
 
+/**
+ * Takes what is in the name field as the Warden's name, and shows the name the
+ * game then holds: the typed one tidied up, or the old one when it was refused.
+ * The game is asked for that name, because the one this window was last drawn
+ * with can be a name behind. Taking the same name twice changes nothing, so
+ * Enter and leaving the field can both call this.
+ */
+function takeName(field: HTMLInputElement, actions: UiActions): void {
+  field.value = actions.renameWarden(field.value);
+}
+
 export function AccountPanel({ model, actions }: { model: AccountModel; actions: UiActions }) {
   const signedIn = model.signedIn;
   return (
@@ -42,21 +53,26 @@ export function AccountPanel({ model, actions }: { model: AccountModel; actions:
           <span>Name</span>
           <input
             // The window is drawn again many times a second, so the field keeps what is
-            // typed in it by itself. A new name from the game makes a new field.
-            key={model.name}
+            // typed in it by itself, and is the same field from one drawing to the next:
+            // a field that was swapped for a new one would lose what was being typed.
+            // A name from the game (signing in can bring one) is put in only while the
+            // player is not typing.
+            ref={(field) => {
+              if (field === null || document.activeElement === field) return;
+              if (field.value !== model.name) field.value = model.name;
+            }}
             type="text"
             defaultValue={model.name}
             maxLength={NAME_MAX}
             autocomplete="off"
             spellcheck={false}
-            // The name is taken when the field is left, and Enter leaves it.
-            onBlur={(event) => {
-              actions.renameWarden(event.currentTarget.value);
-              // A name that was refused goes back to the one the game holds.
-              event.currentTarget.value = cleanName(event.currentTarget.value) ?? model.name;
-            }}
+            // The name is taken when Enter is pressed, which also leaves the field,
+            // and when the field is left any other way.
+            onBlur={(event) => takeName(event.currentTarget, actions)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') event.currentTarget.blur();
+              if (event.key !== 'Enter') return;
+              takeName(event.currentTarget, actions);
+              event.currentTarget.blur();
             }}
             data-testid="account-name"
           />

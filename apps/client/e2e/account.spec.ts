@@ -62,7 +62,10 @@ test('keeps the Warden in the browser while nobody is signed in', async ({ page 
   await name.press('Enter');
   await expect(name).toHaveValue('Wren of the West');
   // A name with nothing in it is refused, and the old one stays.
+  // It is typed straight after the first one, into the same field: a field that was
+  // swapped for a new one when the name changed would lose it.
   await name.fill('   ');
+  await expect(name).toHaveValue('   ');
   await name.press('Enter');
   await expect(page.getByTestId('account-notice')).toContainText('at least one letter');
   await expect(name).toHaveValue('Wren of the West');
