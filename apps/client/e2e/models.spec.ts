@@ -74,6 +74,22 @@ test('opens the reference corner on its company, with the controls behind a butt
   await expect(panel).toBeVisible();
   await expect(page.locator('#view')).toHaveValue('reference');
 
+  // The sharpness buttons show the level the picture is drawn at, and they and
+  // the keys 1 to 4 change it on the spot.
+  const sharpness = page.getByRole('group', { name: 'Sharpness' });
+  const drawnAt = (): Promise<unknown> => page.evaluate('window.__stage.sharpness');
+  const pressed = sharpness.getByRole('button', { pressed: true });
+  await expect(pressed).toHaveCount(1);
+  expect(await pressed.getAttribute('data-sharpness')).toBe(await drawnAt());
+  await sharpness.getByRole('button', { name: 'Before' }).click();
+  expect(await drawnAt()).toBe('soft');
+  await expect(pressed).toHaveText('1 Before');
+  await page.keyboard.press('3');
+  expect(await drawnAt()).toBe('crisp');
+  await expect(pressed).toHaveText('3 Crisp');
+  // And the line under them says how the picture is being drawn.
+  await expect(page.getByTestId('facts')).toContainText(/quality · \d+ × \d+ pixels/);
+
   // The three first troops in their squads, and the Paragon.
   // How many of each troop the stage is drawing, by the names it gives its troop meshes.
   const company = await page.evaluate(`(() => {

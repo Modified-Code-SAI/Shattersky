@@ -12,26 +12,33 @@ export interface Gpu {
   readonly renderer: WebGPURenderer;
   readonly backend: BackendName;
   readonly hints: MachineHints;
+  /** What is doing the drawing, as the browser names it. Empty when it tells nothing. */
+  readonly card: string;
 }
 
 /** Names that graphics drivers give themselves when the processor is doing the drawing. */
 const SOFTWARE = /swiftshader|llvmpipe|software|basic render|warp/i;
 
-function isSoftware(renderer: WebGPURenderer, webgpu: boolean): boolean {
+/** What the browser says is doing the drawing, and whether it says it is a stand-in for a graphics card. */
+function cardOf(renderer: WebGPURenderer, webgpu: boolean): { name: string; fallback: boolean } {
   try {
     if (webgpu) {
       const device = (renderer.backend as { device?: GPUDevice | null }).device;
       const info = device?.adapterInfo;
-      if (info === undefined) return false;
+      if (info === undefined) return { name: '', fallback: false };
       const fallback = (info as { isFallbackAdapter?: boolean }).isFallbackAdapter === true;
-      return fallback || SOFTWARE.test(`${info.vendor} ${info.architecture} ${info.description}`);
+      // Browsers often give only the maker and the family, and leave the rest empty.
+      const name = [info.description, info.vendor, info.architecture]
+        .filter((part) => part !== '')
+        .join(' ');
+      return { name, fallback };
     }
     const gl = renderer.getContext() as WebGL2RenderingContext;
     const extension = gl.getExtension('WEBGL_debug_renderer_info');
-    if (extension === null) return false;
-    return SOFTWARE.test(String(gl.getParameter(extension.UNMASKED_RENDERER_WEBGL)));
+    if (extension === null) return { name: '', fallback: false };
+    return { name: String(gl.getParameter(extension.UNMASKED_RENDERER_WEBGL)), fallback: false };
   } catch {
-    return false;
+    return { name: '', fallback: false };
   }
 }
 
@@ -54,7 +61,14 @@ export function trustsWebGpu(userAgent: string): boolean {
 async function start(canvas: HTMLCanvasElement, forceWebGL: boolean): Promise<Gpu> {
   // Edges are smoothed later, after the whole picture is drawn, which does a
   // better job than the built-in smoothing and costs less.
-  const renderer = new WebGPURenderer({ canvas, antialias: false, forceWebGL });
+  // On a laptop with two graphics cards, the browser is asked for the strong
+  // one. It is free to say no, and some do while running on the battery.
+  const renderer = new WebGPURenderer({
+    canvas,
+    antialias: false,
+    forceWebGL,
+    powerPreference: 'high-performance',
+  });
   // Throws when the browser cannot provide the graphics it was asked for.
   await renderer.init();
 
@@ -67,10 +81,12 @@ async function start(canvas: HTMLCanvasElement, forceWebGL: boolean): Promise<Gp
   renderer.info.autoReset = false;
 
   const webgpu = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
+  const card = cardOf(renderer, webgpu);
   return {
     renderer,
     backend: webgpu ? 'WebGPU' : 'WebGL 2',
-    hints: { webgpu, software: isSoftware(renderer, webgpu) },
+    hints: { webgpu, software: card.fallback || SOFTWARE.test(card.name) },
+    card: card.name,
   };
 }
 

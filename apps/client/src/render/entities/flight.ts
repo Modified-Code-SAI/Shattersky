@@ -35,6 +35,11 @@ interface ShotLook {
   readonly width: number;
   /** The size of the soft glow around it. 0 for none. */
   readonly halo: number;
+  /**
+   * How far it bursts where it comes down, in tiles: a flash and a ring out
+   * to there. Left out for a shot that only sparks.
+   */
+  readonly burst?: number;
 }
 
 /** How each kind of shot looks, by the `visual` name in the game data. */
@@ -51,6 +56,10 @@ export const SHOT_LOOKS: Readonly<Record<string, ShotLook>> = {
   cometShot: { colour: 0xffa45c, bright: 2.4, length: 1.0, width: 0.62, halo: 1.1 },
   // The Starstrike Invocation: a falling star.
   starstrike: { colour: 0xfff0c0, bright: 7, length: 2.2, width: 0.45, halo: 2.4 },
+  // The Thunder Manta's blast egg, dropped straight down: a fat drop of storm light.
+  blastEgg: { colour: 0xbfd0ff, bright: 3, length: 0.55, width: 0.36, halo: 0.6, burst: 1.2 },
+  // The Flarecaster's lobbed flare: a small hot ball of fire with a wide glow.
+  flareShot: { colour: 0xff8a45, bright: 4, length: 0.5, width: 0.24, halo: 0.9, burst: 1.2 },
 };
 /** The colour of each lasting area on the ground, by the ability that made it. */
 const ZONE_COLOURS: Readonly<Record<string, number>> = {

@@ -251,3 +251,37 @@ describe('the camera’s shudder', () => {
     expect(jolts).toEqual([]);
   });
 });
+
+describe('a shot that bursts where it lands', () => {
+  const landed = (visual: string, height = 0): SimEvent => ({
+    tick: 500,
+    type: 'projectileLanded',
+    projectile: 51,
+    visual,
+    island: 1,
+    at: { x: fixedFromFloat(13), y: fixedFromFloat(20), z: fixedFromFloat(height) },
+  });
+
+  it('shows a ring out to the edge of what a blast egg or a flare hits', () => {
+    for (const visual of ['blastEgg', 'flareShot']) {
+      const { effects, lights, dust, jolts } = director();
+      effects.onEvent(landed(visual));
+      const rings = lights.filter((light) => light.ring === true);
+      expect(rings).toHaveLength(1);
+      // Both burst on everything within 1.2 tiles, and a ring's line is at nine tenths of its size.
+      expect((rings[0]?.grow ?? 0) * 0.9).toBeCloseTo(1.2, 5);
+      expect(dust.length).toBeGreaterThan(0);
+      expect(jolts).toHaveLength(1);
+    }
+  });
+
+  it('leaves the ground alone when it bursts on a flyer, high in the air', () => {
+    const { effects, lights, dust, jolts } = director();
+    effects.onEvent(landed('flareShot', 3));
+    expect(lights.length).toBeGreaterThan(0);
+    expect(lights.every((light) => light.y >= 3)).toBe(true);
+    expect(lights.some((light) => light.ring === true)).toBe(false);
+    expect(dust).toEqual([]);
+    expect(jolts).toEqual([]);
+  });
+});
