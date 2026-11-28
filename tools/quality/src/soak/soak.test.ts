@@ -50,6 +50,14 @@ describe('the determinism soak', () => {
     expect(report.events.squadLanded).toBeGreaterThan(10);
     expect(report.events.structureDestroyed).toBeGreaterThan(5);
     expect(report.events.raidEnded).toBeGreaterThan(3);
+
+    // The Garrison Hall and the Research Spire, which two of the matches have:
+    // squads come out to fight, more are sent in, and research is finished.
+    expect(report.events.garrisonSallied).toBeGreaterThan(1);
+    expect(report.events.squadGarrisoned).toBeGreaterThan(1);
+    expect(report.events.researchCompleted).toBeGreaterThan(5);
+    expect(report.refused.garrisonFull).toBeGreaterThan(0);
+    expect(report.refused.alreadyResearching).toBeGreaterThan(0);
   });
 
   it('gives the same digest when the same run is made twice', PLAYS_RAIDS, () => {
@@ -77,8 +85,8 @@ function engineWith(change: (sim: Simulation, made: number) => Partial<Simulatio
     };
   };
   return {
-    create: (setup) => wrap(createSim(setup)),
-    restore: (snapshot) => wrap(restoreSim(snapshot)),
+    create: (setup, data) => wrap(createSim(setup, data)),
+    restore: (snapshot, data) => wrap(restoreSim(snapshot, data)),
   };
 }
 
