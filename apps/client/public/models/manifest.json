@@ -1,6 +1,6 @@
 {
   "version": 5,
-  "note": "Written by tools/assets/make_manifest.py. One tile is one metre, the origin is the centre of the footprint on the ground and the front faces +Z. No model has a texture: colour is in COLOR_0, with the style B grade baked in. Material names say what the surface is: sky_stone, sky_timber, sky_roof, sky_foliage, sky_base, sky_team (grey, multiply by the player colour), sky_glow, sky_metal, sky_crystal, sky_water, sky_cloud, sky_unit, sky_unit_team (grey, multiply by the player colour). Units are at game size and skinned to at most two bones a vertex. Every clip starts at time 0. A walk or a charge gives strideTiles, the ground one cycle covers, so the clip can be paced by the unit's speed; a leap gives landMs, the moment the feet touch. A structure's height and size (width along X, depth along Z) are measured from the model, in tiles. A part's pivot is its joint in the model's space; the optimiser moves the part's node to the part's middle, so turn the part about the pivot, not about the node. A show part with fromLevel is a look the building gains at that level; a show part without it is a store heap. A rise part is in its risen place in the file: draw it travel tiles lower while the structure hides. A drop part is in its raised place: move it down by travel to fire. A spin part may carry an axis (left out means up) and a speed in radians a second. A structure's points are places the game aims from, in the model's space.",
+  "note": "Written by tools/assets/make_manifest.py. One tile is one metre, the origin is the centre of the footprint on the ground and the front faces +Z. No model has a texture: colour is in COLOR_0, with the style B grade baked in. Material names say what the surface is: sky_stone, sky_timber, sky_roof, sky_foliage, sky_base, sky_team (grey, multiply by the player colour), sky_glow, sky_metal, sky_crystal, sky_water, sky_cloud, sky_unit, sky_unit_team (grey, multiply by the player colour). Units are at game size and skinned to at most two bones a vertex. Every clip starts at time 0. A walk, a run or a charge gives strideTiles, the ground one cycle covers, so the clip can be paced by the unit's speed; a leap gives landMs, the moment the feet touch. A structure's height and size (width along X, depth along Z) are measured from the model, in tiles. A part's pivot is its joint in the model's space; the optimiser moves the part's node to the part's middle, so turn the part about the pivot, not about the node. A show part with fromLevel is a look the building gains at that level; a show part without it is a store heap. A rise part is in its risen place in the file: draw it travel tiles lower while the structure hides. A drop part is in its raised place: move it down by travel to fire. A spin part may carry an axis (left out means up) and a speed in radians a second. A structure's points are places the game aims from, in the model's space.",
   "structures": {
     "starheart": {
       "lods": [
@@ -1253,6 +1253,12 @@
           "clip": "falling",
           "loop": true,
           "durationMs": 667
+        },
+        "run": {
+          "clip": "run",
+          "loop": true,
+          "durationMs": 250,
+          "strideTiles": 0.75
         }
       }
     },
@@ -1304,6 +1310,12 @@
           "clip": "falling",
           "loop": true,
           "durationMs": 667
+        },
+        "run": {
+          "clip": "run",
+          "loop": true,
+          "durationMs": 417,
+          "strideTiles": 0.92
         }
       }
     },
@@ -1355,6 +1367,12 @@
           "clip": "falling",
           "loop": true,
           "durationMs": 667
+        },
+        "run": {
+          "clip": "run",
+          "loop": true,
+          "durationMs": 583,
+          "strideTiles": 0.81
         }
       }
     },
@@ -1406,6 +1424,12 @@
           "clip": "falling",
           "loop": true,
           "durationMs": 667
+        },
+        "run": {
+          "clip": "run",
+          "loop": true,
+          "durationMs": 333,
+          "strideTiles": 1.5
         }
       }
     },
@@ -1457,6 +1481,12 @@
           "clip": "falling",
           "loop": true,
           "durationMs": 667
+        },
+        "run": {
+          "clip": "run",
+          "loop": true,
+          "durationMs": 417,
+          "strideTiles": 0.83
         }
       }
     },
@@ -1514,6 +1544,12 @@
           "loop": false,
           "durationMs": 1208,
           "landMs": 955
+        },
+        "run": {
+          "clip": "run",
+          "loop": true,
+          "durationMs": 417,
+          "strideTiles": 1.08
         }
       }
     },
@@ -1570,6 +1606,12 @@
           "clip": "blink",
           "loop": false,
           "durationMs": 417
+        },
+        "run": {
+          "clip": "run",
+          "loop": true,
+          "durationMs": 417,
+          "strideTiles": 1.16
         }
       }
     },
@@ -1621,6 +1663,12 @@
           "clip": "falling",
           "loop": true,
           "durationMs": 667
+        },
+        "run": {
+          "clip": "run",
+          "loop": true,
+          "durationMs": 1250,
+          "strideTiles": 1.38
         }
       }
     },
@@ -1677,7 +1725,7 @@
           "clip": "charge",
           "loop": true,
           "durationMs": 500,
-          "strideTiles": 1.68
+          "strideTiles": 1.7
         }
       }
     },
@@ -1729,6 +1777,12 @@
           "clip": "falling",
           "loop": true,
           "durationMs": 667
+        },
+        "run": {
+          "clip": "run",
+          "loop": true,
+          "durationMs": 583,
+          "strideTiles": 0.82
         }
       }
     },
@@ -1933,6 +1987,12 @@
           "loop": true,
           "durationMs": 667
         },
+        "run": {
+          "clip": "run",
+          "loop": true,
+          "durationMs": 500,
+          "strideTiles": 1.2
+        },
         "boulderHurl": {
           "clip": "boulder_hurl",
           "loop": false,
@@ -2091,5 +2151,5 @@
     }
   },
   "files": 196,
-  "bytes": 15299604
+  "bytes": 15693132
 }
