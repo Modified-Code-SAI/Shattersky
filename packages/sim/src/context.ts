@@ -2,7 +2,7 @@
  * What every rule of the simulation works with: the state, the game data, and
  * the list of events of the tick being run.
  */
-import type { DataIndex, ResourceAmounts } from '@shattersky/data';
+import type { DataIndex, ParagonDef, ResourceAmounts } from '@shattersky/data';
 import type { ResourcesView, SimEvent } from '@shattersky/protocol';
 import type { Mover, NavGrid } from './nav.ts';
 import type { SimIsland, SimPlayer, SimRaid, SimState, SimUnit } from './state.ts';
@@ -21,16 +21,24 @@ export interface Ctx {
   readonly cache: {
     readonly grids: (NavGrid | undefined)[];
     readonly movers: Map<string, Mover>;
+    /** A Paragon's changed form, such as Titanform, as a body of its own. By Paragon type. */
+    readonly forms: Map<string, ParagonDef>;
     /** False makes every route be worked out afresh. Only tests switch it off. */
     keepRoutes: boolean;
   };
   /**
    * The units on each island, by island and in rising id order. Rebuilt at the
-   * start of each tick's fighting, so it is only good within one tick.
+   * start of each tick's fighting, so it is only good within one tick, and it
+   * is not there yet while the tick's commands are carried out.
    */
   unitsOn: SimUnit[][];
   /** True when a unit has died this tick and still has to leave the list. */
   unitsLeft: boolean;
+}
+
+/** An empty set of worked-out answers. */
+export function newCache(keepRoutes = true): Ctx['cache'] {
+  return { grids: [], movers: new Map(), forms: new Map(), keepRoutes };
 }
 
 /**
@@ -49,6 +57,13 @@ export function findById<T extends { id: number }>(list: readonly T[], id: numbe
     else high = middle - 1;
   }
   return undefined;
+}
+
+/** Puts an entity into a list kept in rising id order, at its place. */
+export function insertById<T extends { id: number }>(list: T[], item: T): void {
+  let at = list.length;
+  while (at > 0 && (list[at - 1]?.id ?? 0) > item.id) at -= 1;
+  list.splice(at, 0, item);
 }
 
 /** Hands out the next entity id. */
@@ -97,6 +112,12 @@ export function defendsIsland(state: SimState, unit: SimUnit): boolean {
   const host = state.players[unit.island];
   const owner = state.players[unit.owner];
   return host !== undefined && host.team === owner?.team;
+}
+
+/** True when a seat is on the side that defends an island: its owner, or the owner's partner. */
+export function seatDefends(state: SimState, seat: number, island: number): boolean {
+  const host = state.players[island];
+  return host !== undefined && host.team === state.players[seat]?.team;
 }
 
 /** True while a unit can be aimed at and hurt: alive, and not on its way over the rim. */

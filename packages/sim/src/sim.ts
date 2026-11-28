@@ -22,11 +22,13 @@ import {
 } from '@shattersky/protocol';
 import { advanceTopples } from './combat.ts';
 import { applyCommand, checkCommand } from './commands.ts';
-import type { Ctx } from './context.ts';
+import { newCache, type Ctx } from './context.ts';
 import { createState } from './create.ts';
 import { advanceDefenses } from './defenses.ts';
 import { hashState } from './hash.ts';
+import { advanceParagons } from './paragons.ts';
 import { advancePhysics } from './physics.ts';
+import { advanceZones } from './powers.ts';
 import { advanceProjectiles, aimProjectiles } from './projectiles.ts';
 import { endRaid, settleRaids } from './raids.ts';
 import type { SimState, SimUnit } from './state.ts';
@@ -112,7 +114,7 @@ class Sim implements Simulation {
       state,
       index: indexGameData(data),
       events: [],
-      cache: { grids: [], movers: new Map(), keepRoutes: options.keepRoutes ?? true },
+      cache: newCache(options.keepRoutes ?? true),
       unitsOn: [],
       unitsLeft: false,
     };
@@ -156,11 +158,13 @@ class Sim implements Simulation {
 
     if (state.match.phase !== 'ended') {
       advanceMatch(ctx);
+      advanceParagons(ctx);
       advanceLandings(ctx);
       gatherUnits(ctx);
       // Harm first, so that what happens next sees who is still standing.
       advanceProjectiles(ctx);
       advanceTopples(ctx);
+      advanceZones(ctx);
       advanceDefenses(ctx);
       advanceUnits(ctx);
       advancePhysics(ctx);

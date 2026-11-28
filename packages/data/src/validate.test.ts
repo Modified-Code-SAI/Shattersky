@@ -130,6 +130,14 @@ describe('validateGameData', () => {
     );
   });
 
+  it('rejects a raid in which guards never engage and Paragons never heal', () => {
+    const raid = { ...GAME_DATA.rules.raid, engageMilli: 0, survivorHealMs: 0 };
+    const issues = validateGameData({ ...GAME_DATA, rules: { ...GAME_DATA.rules, raid } });
+    expect(issues.map((issue) => issue.path)).toEqual(
+      expect.arrayContaining(['rules.raid.engageMilli', 'rules.raid.survivorHealMs']),
+    );
+  });
+
   it('lists every problem when asked to assert', () => {
     const broken = withUnit((unit) => ({ ...unit, mass: 0.5, squadSize: 0 }));
     expect(() => {
