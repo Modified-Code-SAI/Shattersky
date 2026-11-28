@@ -471,11 +471,21 @@ function withWallsAndSiege(seat: PlayerSetup, dice: Dice, aboard: boolean): Play
 // Traps, and the units no Launch Plate throws
 // ---------------------------------------------------------------------------
 
+/**
+ * The trap of one kind that troops on foot set off. The raiders of the match
+ * with traps walk, so a trap that only goes off under a flyer would lie there
+ * for the whole match. The order of the game data must not decide which trap
+ * this is.
+ */
 function trapThat(kind: 'blast' | 'launch'): StructureDef {
-  const def = GAME_DATA.structures.find((structure) => structure.trap?.effect.kind === kind);
+  const def = GAME_DATA.structures.find(
+    (structure) => structure.trap?.effect.kind === kind && structure.trap.hits !== 'air',
+  );
   if (def === undefined) {
     const does = kind === 'blast' ? 'blasts' : 'throws what stands on it';
-    throw new Error(`The game data has no trap that ${does}. Update the soak scenarios.`);
+    throw new Error(
+      `The game data has no trap for troops on foot that ${does}. Update the soak scenarios.`,
+    );
   }
   return def;
 }

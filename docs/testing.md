@@ -121,6 +121,12 @@ test plays today are one such run and can be a lucky one. If the weakest sum is 
 limit, the next new unit is likely to break the test: play more raids in it, or lean
 the match towards the command the count hangs on, with `lean` in `scenarios.ts`.
 
+The numbers in a test's comments say what was measured when that test was last
+changed. They move a little with every unit and every structure that is added, even
+in a match the change does not touch, because the dice then pick from a longer list.
+Do not edit the comments for that. Measure again, and write the new numbers down,
+when you change the match or its test, or when a count has come near its limit.
+
 A new match on the clock gives its Wardens the three buildings every Warden starts
 with, through `withMatchStart` in `scenarios.ts`. Without the Muster Field nobody
 there has room for an army, and without the Sky Dock nobody raids. Leave a seat
