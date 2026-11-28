@@ -89,6 +89,15 @@ It makes up commands of every type in the protocol. A new command type fails the
 check until the soak has a way to make one, in `tools/quality/src/soak/commands.ts`.
 Add it in the pull request that adds the command.
 
+The commands lean to what a Warden can do. One that sends a squad somewhere (to land,
+into a hall, aboard a siege unit) mostly names a unit the Warden has a squad of ready,
+through `squadToSend` in `commands.ts`. One that trains a squad mostly names a unit
+their tier has unlocked, through `unitToTrain`. Picked from every unit in the game,
+such a command is refused more often with each unit that is added, and the raids thin
+out as the game grows: 633 squads landed in a hundred raids when the game had eight
+units, and 422 when it had thirteen. A new command that names a unit leans the same
+way.
+
 A command the soak can make is not yet a rule the soak reaches. A rule that needs a
 building, a level or a kind of match that none of the six has is refused every time
 and never runs. When you add such a rule, add what it needs to a match in
@@ -104,6 +113,13 @@ clock" does with `seedsThatPlay`, can play enough of them to stand well clear of
 limit. When a count falls to its limit, play more raids before you lower the limit: a
 limit is only worth having while it is above what a broken rule would still produce.
 
+To see how far a count stands from its limit, play 36 raids of the match, one at a
+time, and add up every run of as many in a row as the test plays. The weakest of those
+sums is about what another roll of the dice could leave the test with. The raids a
+test plays today are one such run and can be a lucky one. If the weakest sum is at the
+limit, the next new unit is likely to break the test: play more raids in it, or lean
+the match towards the command the count hangs on, with `lean` in `scenarios.ts`.
+
 A new match on the clock gives its Wardens the three buildings every Warden starts
 with, through `withMatchStart` in `scenarios.ts`. Without the Muster Field nobody
 there has room for an army, and without the Sky Dock nobody raids. Leave a seat
@@ -112,6 +128,9 @@ without them only on purpose, as the quick match does, to keep those refusals re
 An army a match makes up has to fit its tier's capacity on every roll of the dice, or
 the setup is refused. Work out the largest it can be. A short run can miss the one
 roll that overflows, and the nightly run, with thousands of raids, will find it.
+
+Give an army something that fights. A raid ends when the raiders have nothing left
+that can fight, so an army of healers alone ends its raid at once and reaches nothing.
 
 ```
 pnpm soak                          300 raids from seed 1

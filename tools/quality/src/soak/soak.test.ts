@@ -67,11 +67,6 @@ describe('the determinism soak', () => {
     expect(report.events.squadGarrisoned).toBeGreaterThan(1);
     expect(report.events.researchCompleted).toBeGreaterThan(5);
     expect(report.refused.garrisonFull).toBeGreaterThan(0);
-    expect(report.refused.alreadyResearching).toBeGreaterThan(0);
-
-    // The Paragon Sanctum, which the two matches on the clock have: a Paragon
-    // that fell comes back there. The other matches are over before one could.
-    expect(report.events.paragonRevived).toBeGreaterThan(0);
   });
 
   it('reaches the walls, siege units and flyers of the match with two raids', PLAYS_RAIDS, () => {
@@ -96,13 +91,13 @@ describe('the determinism soak', () => {
     }
 
     // The walls round every Starheart, and the Vaulters and Phasewalkers the
-    // armies have: they leap and blink past them. Measured: 12, and 12.
+    // armies have: they leap and blink past them. Measured: 32, and 26.
     expect(events.unitCrossedWall).toBeGreaterThan(3);
 
     // The Siege Tortoises: the Wardens at home send squads aboard, and a
-    // raider's squad comes out where its Tortoise falls. Measured: 14 squads
-    // sent aboard and 6 let out, and 26 and 44 commands refused. The weakest
-    // twelve: 14 and 2, and 14 and 37.
+    // raider's squad comes out where its Tortoise falls. Measured: 12 squads
+    // sent aboard and 5 let out, and 24 and 42 commands refused. The weakest
+    // twelve: 12 and 5, and 13 and 41.
     expect(events.squadLoaded).toBeGreaterThan(0);
     expect(events.squadReleased).toBeGreaterThan(0);
     expect(refused.siegeFull).toBeGreaterThan(0);
@@ -110,14 +105,14 @@ describe('the determinism soak', () => {
 
     // The flyers every army of the match has. Thunder Mantas fly over the
     // walls, and Mendwings heal the squads that have to break them. Measured:
-    // 11 and 7 landed, and 43 mends. The weakest twelve: 9, 7 and 12.
+    // 15 and 13 landed, and 76 mends. The weakest twelve: 14, 13 and 67.
     expect(landed.thunderManta).toBeGreaterThan(3);
     expect(landed.mendwing).toBeGreaterThan(3);
     expect(events.unitMended).toBeGreaterThan(3);
 
     // The Skywhale, whose breath is a cone: it takes the place of squads in
-    // these armies, because it is as large as four of them. Measured: 8
-    // landed and 69 breaths. The weakest twelve: 8 and 37.
+    // these armies, because it is as large as four of them. Measured: 14
+    // landed and 99 breaths. The weakest twelve: 8 and 51.
     expect(landed.skywhale).toBeGreaterThan(3);
     expect(events.coneStruck).toBeGreaterThan(3);
   });
@@ -129,10 +124,11 @@ describe('the determinism soak', () => {
     // each: one raid alone varies more than the difference it has to show.
     //
     // Each bound lies between two sums measured over those six raids. With
-    // strongholds that lack the two buildings no squad is trained in either
-    // match, and 2 raids start in the quick match and none in the research
-    // match: only what the commands happen to build for themselves. With the
-    // buildings 23 and 35 squads are trained, and 11 and 5 raids start.
+    // strongholds that lack the two buildings no squad is trained in the quick
+    // match and 3 in the research match, and 3 raids start in the quick match
+    // and none in the research match: only what the commands happen to build
+    // for themselves. With the buildings 27 and 45 squads are trained, and 14
+    // and 7 raids start.
     const least = {
       quickMatch: { trained: 8, raids: 5 },
       research: { trained: 8, raids: 2 },
@@ -149,6 +145,32 @@ describe('the determinism soak', () => {
       expect(trained, `squads trained in ${name}`).toBeGreaterThan(bound.trained);
       expect(raids, `raids started in ${name}`).toBeGreaterThan(bound.raids);
     }
+  });
+
+  it('reaches a busy Spire and a returning Paragon in the research match', PLAYS_RAIDS, () => {
+    // Counted over twelve raids of that match alone. The short run above
+    // holds two of them, and that is too few: a Paragon comes back in only
+    // half the raids of this match, so two of them have none one time in
+    // four. Neither count can be above nothing without its building.
+    let busy = 0;
+    let back = 0;
+    for (const seed of seedsThatPlay('research', 12)) {
+      const report = runSoak({ firstSeed: seed, raids: 1 });
+      expect(report.failures).toEqual([]);
+      busy += report.refused.alreadyResearching ?? 0;
+      back += report.events.paragonRevived ?? 0;
+    }
+
+    // The Research Spire: a Warden who starts research while it is busy is
+    // refused. Measured: 24, and 16 over the weakest twelve in a row among
+    // the first 36 raids of the match.
+    expect(busy).toBeGreaterThan(0);
+
+    // The Paragon Sanctum: a Paragon that fell comes back there. Measured: 5,
+    // and 3 over the weakest twelve. Only this match reaches it. The quick
+    // match has a Sanctum too, and in 36 raids of it no Paragon came back:
+    // few fall there, and it is over before one that did could return.
+    expect(back).toBeGreaterThan(0);
   });
 
   it('gives the same digest when the same run is made twice', PLAYS_RAIDS, () => {
