@@ -205,7 +205,7 @@ export function scatterShoulders(shape: IslandShape): Scatter {
 }
 
 /** Collects points and triangles from many shapes into one mesh. */
-class Gather {
+export class Gather {
   readonly positions: number[] = [];
   readonly normals: number[] = [];
   readonly colours: number[] = [];
@@ -231,7 +231,7 @@ class Gather {
   }
 }
 
-interface Lump {
+export interface Lump {
   readonly x: number;
   readonly y: number;
   readonly z: number;
@@ -257,7 +257,7 @@ interface Lump {
 const _paint: [number, number, number, number] = [0, 0, 0, 0];
 
 /** Adds a soft, uneven ball: the one shape behind boulders, bushes and leaves. */
-function addLump(into: Gather, lump: Lump): void {
+export function addLump(into: Gather, lump: Lump): void {
   const first = into.count;
   const { around, rows } = lump;
   const cos = Math.cos(lump.turn);
@@ -394,7 +394,7 @@ export function buildBoulderGeometry(scatter: Scatter, seed: number): BufferGeom
 }
 
 /** A palette colour as three plain numbers, in the form shaders work with. */
-function swatch(hex: number): readonly [number, number, number] {
+export function swatch(hex: number): readonly [number, number, number] {
   const colour = new Color(hex);
   return [colour.r, colour.g, colour.b];
 }
@@ -403,7 +403,18 @@ const LEAF_SUN = swatch(ISLAND_COLOURS.leafSun);
 const LEAF_DEEP = swatch(ISLAND_COLOURS.leafDeep);
 const BARK = swatch(ISLAND_COLOURS.bark);
 
-function leaves(
+/** How finely a lump is cut: points around it, and rows from bottom to top. */
+export interface LumpMesh {
+  readonly around: number;
+  readonly rows: number;
+}
+
+/** A pad of leaves on a tree seen close, and one on a bush. */
+const FINE: LumpMesh = { around: 13, rows: 8 };
+const PLAIN: LumpMesh = { around: 9, rows: 6 };
+
+/** One pad of leaves: lit on top, in its own shade beneath. */
+export function leaves(
   gather: Gather,
   random: () => number,
   seed: number,
@@ -412,7 +423,7 @@ function leaves(
   flat: number,
   warmth: number,
   sway: number,
-  fine: boolean,
+  mesh: LumpMesh,
 ): void {
   // Each pad leans a little toward yellow or toward deep green.
   const lean = warmth + (random() - 0.5) * 0.3;
@@ -428,8 +439,8 @@ function leaves(
     flatUnder: 0.8,
     puff: 0.55,
     seed,
-    around: fine ? 13 : 9,
-    rows: fine ? 8 : 6,
+    around: mesh.around,
+    rows: mesh.rows,
     paint: (up, out) => {
       // Light gathers on top of a pad and its underside sits in its own shade.
       const lit = smoothstep(0.25, 0.85, up);
@@ -445,7 +456,7 @@ function leaves(
 }
 
 /** A bark tube from one point to another, thinner at the far end. */
-function limb(
+export function limb(
   gather: Gather,
   from: readonly [number, number, number],
   to: readonly [number, number, number],
@@ -630,7 +641,7 @@ export function buildFoliageGeometry(
         0.58,
         warmth,
         0.25,
-        false,
+        PLAIN,
       );
     }
   });
@@ -659,7 +670,7 @@ export function buildFoliageGeometry(
       0.36,
       warmth,
       1,
-      true,
+      FINE,
     );
     const pads = 3 + Math.floor(random() * 2.6);
     const first = random() * Math.PI * 2;
@@ -680,7 +691,7 @@ export function buildFoliageGeometry(
         0.4,
         warmth,
         0.9,
-        true,
+        FINE,
       );
     }
     // One or two limbs reach out lower down, each with a pad of its own.
@@ -709,7 +720,7 @@ export function buildFoliageGeometry(
         0.42,
         warmth,
         0.8,
-        true,
+        FINE,
       );
     }
   });

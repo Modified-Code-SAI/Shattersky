@@ -50,6 +50,8 @@ import {
   type QualitySettings,
 } from './quality.ts';
 import { Atmosphere } from './sky/atmosphere.ts';
+import { FAR_DETAIL } from './sky/backdrop-shape.ts';
+import { Backdrop } from './sky/backdrop.ts';
 import { CloudSea } from './sky/cloud-sea.ts';
 import { Sky } from './sky/sky.ts';
 import { Brook } from './terrain/brook.ts';
@@ -149,6 +151,7 @@ export class Stage {
   #grass: Grass | null = null;
   #woods: Woods | null = null;
   #brook: Brook | null = null;
+  #backdrop: Backdrop | null = null;
   #structures: StructureLayer | null = null;
   #crowd: Crowd | null = null;
   #flight: Flight | null = null;
@@ -272,6 +275,16 @@ export class Stage {
       this.#brook?.dispose();
       this.#brook = new Brook(shape, this.#textures.noise, this.#atmosphere);
       this.scene.add(this.#brook.group);
+      this.#backdrop?.dispose();
+      // The two lighter presets cut the far view more coarsely.
+      const light = this.#quality.name === 'low' || this.#quality.name === 'medium';
+      this.#backdrop = new Backdrop(
+        shape,
+        light ? FAR_DETAIL.reduced : FAR_DETAIL.full,
+        this.#textures.noise,
+        this.#atmosphere,
+      );
+      this.scene.add(this.#backdrop.group);
       this.#island = new Island(
         shape,
         scatter,
@@ -467,6 +480,7 @@ export class Stage {
     this.#grass?.dispose();
     this.#woods?.dispose();
     this.#brook?.dispose();
+    this.#backdrop?.dispose();
     this.#structures?.dispose();
     this.#crowd?.dispose();
     this.#flight?.dispose();
