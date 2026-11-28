@@ -236,6 +236,11 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
           drag. Click a structure to select it, drag it to move it, and use Remove to take it off
           the island. Save the layout as a blueprint, then raid it yourself to find its weak side.
         </p>
+        <p>
+          The drawer shows one kind of piece at a time. Click a tab along its bottom edge to see
+          another kind, or step through them with {keysText(bindings, 'prevDrawerTab')} and{' '}
+          {keysText(bindings, 'nextDrawerTab')}. The number keys pick from the tab that is open.
+        </p>
         <h3>The skirmish</h3>
         <p>
           A skirmish is a short match against one rival, played for Renown. Everything costs

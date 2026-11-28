@@ -161,6 +161,16 @@ export async function skipTicks(page: Page, ticks: number): Promise<void> {
 /** The middle of every island, in tiles. */
 export const MIDDLE = 22;
 
+/** The tabs of the build drawer. The drawer shows the pieces of one tab at a time. */
+export type DrawerTab = 'defense' | 'walls' | 'economy' | 'army';
+
+/** Opens a tab of the build drawer, as a click on it does. */
+export async function openTab(page: Page, tab: DrawerTab): Promise<void> {
+  const button = page.getByTestId(`tab-${tab}`);
+  await button.click();
+  await expect(button).toHaveAttribute('aria-selected', 'true');
+}
+
 /** Presses the mouse at one spot on the ground, moves through the others, and lets go. */
 export async function dragOnGround(
   page: Page,

@@ -25,9 +25,12 @@ import type { Settings } from '../game/settings.ts';
 import {
   buildDrawer,
   countedStructures,
+  DRAWER_TABS,
   facingMatters,
   frontMeaningOf,
+  tabOf,
   type DrawerCard,
+  type DrawerTab,
   type FrontMeaning,
 } from '../game/tools/build-tool.ts';
 import { paragonStatus, type Armed, type ParagonStatus } from '../game/tools/raid-tool.ts';
@@ -370,7 +373,26 @@ export function buildRaidModel(
 
 export interface DrawerCardModel extends DrawerCard, PlaceCostModel {
   readonly selected: boolean;
+  /** The tab of the drawer it is under. */
+  readonly tab: DrawerTab;
+  /** The key that picks it. Empty for a card under a tab that is not open. */
   readonly key: string;
+}
+
+/** One tab of the build drawer. */
+export interface DrawerTabModel {
+  readonly id: DrawerTab;
+  readonly name: string;
+  /** True for the tab whose cards are on screen. */
+  readonly open: boolean;
+  /** True when the piece in hand is under this tab. */
+  readonly holdsPiece: boolean;
+}
+
+/** The keys that step through the drawer's tabs. Empty when a key is not set. */
+export interface DrawerTabKeys {
+  readonly previous: string;
+  readonly next: string;
 }
 
 export interface SelectionModel extends ServiceModels {
@@ -404,6 +426,10 @@ export interface SelectionModel extends ServiceModels {
 
 export interface BuildModel {
   readonly tier: number;
+  /** The drawer's tabs, in order. One is open. */
+  readonly tabs: readonly DrawerTabModel[];
+  readonly tabKeys: DrawerTabKeys;
+  /** Every card of the drawer. The screen shows the ones under the open tab. */
   readonly cards: readonly DrawerCardModel[];
   /** Buildings that count toward the tier's structure limit. */
   readonly structures: { readonly count: number; readonly limit: number };
@@ -433,6 +459,8 @@ export interface BuildModel {
 
 export interface BuildExtras {
   readonly piece: string | null;
+  /** The drawer tab that is open. */
+  readonly tab: DrawerTab;
   readonly selected: number | null;
   /** True when the selected structure may be taken off the island. */
   readonly canRemove: boolean;
@@ -494,7 +522,12 @@ export function buildBuildModel(
   player: PlayerView,
   extras: BuildExtras,
 ): BuildModel {
-  const cards = buildDrawer(world, data, player).map((card, i) => {
+  // The number keys count along the open tab, as the cards on screen do.
+  let placeInTab = 0;
+  const cards = buildDrawer(world, data, player).map((card) => {
+    const tab = tabOf(card.category);
+    if (tab === extras.tab) placeInTab += 1;
+    const place = tab === extras.tab ? placeInTab : 0;
     const def = data.structure(card.type);
     const cost: PlaceCostModel =
       def === undefined
@@ -506,9 +539,17 @@ export function buildBuildModel(
       // Lit exactly when one more could be placed somewhere right now.
       available: card.available && cost.blocked === null,
       selected: card.type === extras.piece,
-      key: i < 9 ? keyOf(extras.bindings, `slot${i + 1}`) : '',
+      tab,
+      key: place >= 1 && place <= 9 ? keyOf(extras.bindings, `slot${place}`) : '',
     };
   });
+  const inHand = cards.find((card) => card.selected);
+  const tabs = DRAWER_TABS.map((tab) => ({
+    id: tab.id,
+    name: tab.name,
+    open: tab.id === extras.tab,
+    holdsPiece: inHand?.tab === tab.id,
+  }));
   const works = worksOf(world, data, player.id);
 
   let selection: SelectionModel | null = null;
@@ -540,6 +581,11 @@ export function buildBuildModel(
 
   return {
     tier: player.tier,
+    tabs,
+    tabKeys: {
+      previous: keyOf(extras.bindings, 'prevDrawerTab'),
+      next: keyOf(extras.bindings, 'nextDrawerTab'),
+    },
     cards,
     structures: {
       count: countedStructures(world, data, player.id),

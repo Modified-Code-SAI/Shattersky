@@ -10,7 +10,7 @@
  * `src/ui/services.test.ts` and not here.
  */
 import { expect, type Page } from '@playwright/test';
-import { MIDDLE, clickOnGround, skipTicks, test, watchForErrors } from './helpers.ts';
+import { MIDDLE, clickOnGround, openTab, skipTicks, test, watchForErrors } from './helpers.ts';
 
 /** Seconds of the match, in ticks. */
 const seconds = (count: number): number => count * 20;
@@ -29,7 +29,7 @@ async function ascend(page: Page): Promise<void> {
 test.beforeEach(async ({ page }) => {
   await page.goto('./');
   await page.getByTestId('menu-skirmish').click();
-  await expect(page.getByTestId('piece-wall')).toBeVisible();
+  await expect(page.getByTestId('piece-quarry')).toBeVisible();
   await expect(page.getByTestId('phase')).toHaveText('Founding');
 });
 
@@ -39,6 +39,7 @@ test('re-arms a trap that the rival set off, for a little Skystone', async ({ pa
   const skystone = page.getByTestId('resource-skystone');
 
   // A Snapmine on the way from where the rival lands to the Starheart.
+  await openTab(page, 'walls');
   await page.getByTestId('piece-snapmine').click();
   await clickOnGround(page, MIDDLE - 0.5, MIDDLE + 8.5);
   await expect(page.getByTestId('piece-snapmine')).toContainText('1/2');
@@ -76,6 +77,7 @@ test('prepares an Invocation at the Forge and casts it on the next raid', async 
   const errors = watchForErrors(page);
   const log = page.getByTestId('log');
   const forgeCard = page.getByTestId('piece-invocationForge');
+  await openTab(page, 'army');
   await expect(forgeCard).toBeDisabled();
 
   // A War Hall for a squad to raid with, while the Starheart ascends.
@@ -143,6 +145,7 @@ test('shows which way a Launch Plate throws, and what the Research Spire could r
   await ascend(page);
 
   // In hand, the hint says what the arrow on the ground is for.
+  await openTab(page, 'walls');
   const plate = page.getByTestId('piece-launchPlate');
   await plate.click();
   await expect(hint).toContainText('It throws raiders the way the arrow points.');
@@ -161,6 +164,7 @@ test('shows which way a Launch Plate throws, and what the Research Spire could r
   await expect(page.getByTestId('selection')).toContainText('Launch Plate');
 
   // The Research Spire lists the troops and the Invocations of the tier.
+  await openTab(page, 'army');
   const spire = page.getByTestId('piece-researchSpire');
   await spire.click();
   await clickOnGround(page, MIDDLE - 4.5, MIDDLE + 5.5);

@@ -35,6 +35,15 @@ import {
   type StructureModel,
   type WallPieces,
 } from './stand-ins.ts';
+import {
+  dropDepth,
+  fireParts,
+  restingParts,
+  riseDepth,
+  spinAngle,
+  stepParts,
+  type PartState,
+} from './part-motion.ts';
 import { toppleAxis } from './topple.ts';
 import { WHOLE, workShown } from './work.ts';
 
@@ -70,6 +79,8 @@ interface Building {
   topple: number | null;
   /** Where the moving part is turned to, and where it wants to be. */
   aim: number;
+  /** Where its rising and dropping parts are in their movements. */
+  readonly moving: PartState;
   /** How many parts show its store filling. */
   readonly steps: number;
   /** How high its model stands, moving parts included. */
@@ -245,6 +256,12 @@ export class StructureLayer {
         if (building !== undefined) building.flash = 1;
         const wall = this.#walls.get(event.structure);
         if (wall !== undefined) wall.flash = 1;
+        break;
+      }
+      case 'projectileFired': {
+        // A part that drops when its building fires, such as the Repulsor Pylon's ring.
+        const building = this.#buildings.get(event.source);
+        if (building !== undefined) fireParts(building.moving);
         break;
       }
       case 'structureDestroyed': {
@@ -525,6 +542,7 @@ export class StructureLayer {
       fallen: false,
       topple: null,
       aim: 0,
+      moving: restingParts(),
       steps: shown,
       top,
       rise: 1,
@@ -607,12 +625,19 @@ export class StructureLayer {
     }
 
     const full = building.steps > 0 ? storeFill(building.def, structure, world) : 0;
+    stepParts(building.moving, structure.hidden, seconds);
     for (const { mesh, part, step } of building.parts) {
       if (part.motion === 'bob') {
         mesh.position.y = part.pivot[1] + Math.sin(time * 1.3 + building.id) * 0.09;
         mesh.rotation.y = time * 0.45 + building.id;
       } else if (part.motion === 'spin') {
-        mesh.rotation.y = time * 1.6;
+        const angle = spinAngle(time, part.speed);
+        if (part.axis === undefined) mesh.rotation.y = angle;
+        else mesh.quaternion.setFromAxisAngle(_position.fromArray(part.axis), angle);
+      } else if (part.motion === 'rise') {
+        mesh.position.y = part.pivot[1] - riseDepth(part.travel ?? 0, building.moving.woken);
+      } else if (part.motion === 'drop') {
+        mesh.position.y = part.pivot[1] - dropDepth(part.travel ?? 0, building.moving.dropped);
       } else if (part.motion === 'show' && step === 0) {
         // Dressing a building earns with its level, such as bronze trim from level 3.
         mesh.visible = structure.level >= (part.fromLevel ?? 0);
