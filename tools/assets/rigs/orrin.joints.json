@@ -1,0 +1,101 @@
+{
+  "comment": "Orrin Vale, 2.70 m. Blender space: Z up, faces -Y, left side +X. Read from orrin_ortho.png (303 px per metre). Arms are not symmetric in the sculpt: the right fist rests on the hip, the left arm hangs. tail_* is the fur pelt hanging from the back of his belt.",
+  "bones": [
+    { "name": "root", "parent": null, "head": [0, 0, 0], "tail": [0, 0.3, 0], "deform": false },
+    { "name": "pelvis", "parent": "root", "head": [0, -0.1, 0.85], "tail": [0, -0.1, 1.1] },
+    { "name": "spine_01", "parent": "pelvis", "head": [0, -0.1, 1.1], "tail": [0, -0.1, 1.35] },
+    { "name": "spine_02", "parent": "spine_01", "head": [0, -0.1, 1.35], "tail": [0, -0.11, 1.6] },
+    { "name": "spine_03", "parent": "spine_02", "head": [0, -0.11, 1.6], "tail": [0, -0.15, 1.95] },
+    { "name": "neck", "parent": "spine_03", "head": [0, -0.15, 1.95], "tail": [0, -0.42, 2.22] },
+    { "name": "head", "parent": "neck", "head": [0, -0.42, 2.22], "tail": [0, -0.55, 2.62] },
+    {
+      "name": "clavicle.L",
+      "parent": "spine_03",
+      "head": [0.15, -0.1, 1.9],
+      "tail": [0.7, -0.08, 1.87]
+    },
+    {
+      "name": "upperarm.L",
+      "parent": "clavicle.L",
+      "head": [0.7, -0.08, 1.87],
+      "tail": [0.88, -0.05, 1.44]
+    },
+    {
+      "name": "forearm.L",
+      "parent": "upperarm.L",
+      "head": [0.88, -0.05, 1.44],
+      "tail": [0.83, -0.07, 0.98]
+    },
+    {
+      "name": "hand.L",
+      "parent": "forearm.L",
+      "head": [0.83, -0.07, 0.98],
+      "tail": [0.87, -0.07, 0.72]
+    },
+    {
+      "name": "clavicle.R",
+      "parent": "spine_03",
+      "head": [-0.15, -0.1, 1.9],
+      "tail": [-0.7, -0.08, 1.87]
+    },
+    {
+      "name": "upperarm.R",
+      "parent": "clavicle.R",
+      "head": [-0.7, -0.08, 1.87],
+      "tail": [-0.875, -0.03, 1.44]
+    },
+    {
+      "name": "forearm.R",
+      "parent": "upperarm.R",
+      "head": [-0.875, -0.03, 1.44],
+      "tail": [-0.7, -0.22, 1.13]
+    },
+    {
+      "name": "hand.R",
+      "parent": "forearm.R",
+      "head": [-0.7, -0.22, 1.13],
+      "tail": [-0.62, -0.33, 1.02]
+    },
+    {
+      "name": "thigh.L",
+      "parent": "pelvis",
+      "head": [0.3, -0.12, 0.88],
+      "tail": [0.4, -0.14, 0.55],
+      "mirror": true
+    },
+    {
+      "name": "shin.L",
+      "parent": "thigh.L",
+      "head": [0.4, -0.14, 0.55],
+      "tail": [0.5, -0.1, 0.26],
+      "mirror": true
+    },
+    {
+      "name": "foot.L",
+      "parent": "shin.L",
+      "head": [0.5, -0.1, 0.26],
+      "tail": [0.51, -0.36, 0.07],
+      "mirror": true
+    },
+    {
+      "name": "toe.L",
+      "parent": "foot.L",
+      "head": [0.51, -0.36, 0.07],
+      "tail": [0.51, -0.48, 0.06],
+      "mirror": true
+    },
+    {
+      "name": "tail_01",
+      "parent": "pelvis",
+      "head": [0.45, 0.18, 1.33],
+      "tail": [0.72, 0.52, 1.32]
+    },
+    {
+      "name": "tail_02",
+      "parent": "tail_01",
+      "head": [0.72, 0.52, 1.32],
+      "tail": [0.9, 0.7, 0.98]
+    },
+    { "name": "tail_03", "parent": "tail_02", "head": [0.9, 0.7, 0.98], "tail": [0.92, 0.62, 0.66] }
+  ]
+}

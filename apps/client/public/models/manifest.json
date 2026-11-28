@@ -1,0 +1,414 @@
+{
+  "version": 1,
+  "note": "Written by tools/assets/make_manifest.py. One tile is one metre, the origin is the centre of the footprint on the ground and the front faces +Z. Material names carry the shading role: sky_base, sky_team, sky_glow, sky_metal, sky_crystal, sky_water, sky_cloud, sky_unit, sky_unit_team.",
+  "structures": {
+    "starheart": {
+      "lods": [
+        "structures/starheart.glb",
+        "structures/starheart_lod1.glb",
+        "structures/starheart_lod2.glb"
+      ],
+      "footprint": [
+        4,
+        4
+      ],
+      "parts": {
+        "crystal": {
+          "node": "starheart.crystal",
+          "motion": "bob"
+        },
+        "rings": {
+          "node": "starheart.rings",
+          "motion": "spin"
+        }
+      }
+    },
+    "warHall": {
+      "lods": [
+        "structures/war_hall.glb",
+        "structures/war_hall_lod1.glb",
+        "structures/war_hall_lod2.glb"
+      ],
+      "footprint": [
+        3,
+        3
+      ]
+    },
+    "stoneVault": {
+      "lods": [
+        "structures/stone_vault.glb",
+        "structures/stone_vault_lod1.glb",
+        "structures/stone_vault_lod2.glb"
+      ],
+      "footprint": [
+        3,
+        3
+      ],
+      "parts": {
+        "fill1": {
+          "node": "stone_vault.fill_1",
+          "motion": "show"
+        },
+        "fill2": {
+          "node": "stone_vault.fill_2",
+          "motion": "show"
+        },
+        "fill3": {
+          "node": "stone_vault.fill_3",
+          "motion": "show"
+        }
+      }
+    },
+    "quarry": {
+      "lods": [
+        "structures/quarry.glb",
+        "structures/quarry_lod1.glb",
+        "structures/quarry_lod2.glb"
+      ],
+      "footprint": [
+        3,
+        3
+      ],
+      "parts": {
+        "float": {
+          "node": "quarry.float",
+          "motion": "bob"
+        }
+      }
+    },
+    "watchspire": {
+      "lods": [
+        "structures/watchspire.glb",
+        "structures/watchspire_lod1.glb",
+        "structures/watchspire_lod2.glb"
+      ],
+      "footprint": [
+        2,
+        2
+      ],
+      "parts": {
+        "head": {
+          "node": "watchspire.head",
+          "motion": "yaw"
+        }
+      }
+    },
+    "boltTurret": {
+      "lods": [
+        "structures/bolt_turret.glb",
+        "structures/bolt_turret_lod1.glb",
+        "structures/bolt_turret_lod2.glb"
+      ],
+      "footprint": [
+        2,
+        2
+      ],
+      "parts": {
+        "head": {
+          "node": "bolt_turret.head",
+          "motion": "yaw"
+        }
+      }
+    },
+    "wall": {
+      "footprint": [
+        1,
+        1
+      ],
+      "pieces": {
+        "post": {
+          "lods": [
+            "structures/wall_post.glb",
+            "structures/wall_post_lod1.glb",
+            "structures/wall_post_lod2.glb"
+          ]
+        },
+        "arm": {
+          "lods": [
+            "structures/wall_arm.glb"
+          ]
+        },
+        "straight": {
+          "lods": [
+            "structures/wall_straight.glb",
+            "structures/wall_straight_lod1.glb",
+            "structures/wall_straight_lod2.glb"
+          ]
+        },
+        "gate": {
+          "lods": [
+            "structures/wall_gate.glb",
+            "structures/wall_gate_lod1.glb",
+            "structures/wall_gate_lod2.glb"
+          ]
+        }
+      },
+      "note": "post: tile centre. arm: one per neighbouring wall tile, built pointing +X. straight: a tile with exactly two opposite neighbours, built along X. gate: wall along X, units pass along Z."
+    }
+  },
+  "units": {
+    "kindling": {
+      "lods": [
+        "units/kindling.glb",
+        "units/kindling_lod1.glb",
+        "units/kindling_lod2.glb"
+      ],
+      "clips": {
+        "idle": {
+          "clip": "idle",
+          "loop": true,
+          "durationMs": 2042
+        },
+        "move": {
+          "clip": "move",
+          "loop": true,
+          "durationMs": 542
+        },
+        "attack": {
+          "clip": "attack",
+          "loop": false,
+          "durationMs": 833,
+          "hitMs": 433
+        },
+        "death": {
+          "clip": "death",
+          "loop": false,
+          "durationMs": 917
+        }
+      }
+    },
+    "glintshot": {
+      "lods": [
+        "units/glintshot.glb",
+        "units/glintshot_lod1.glb",
+        "units/glintshot_lod2.glb"
+      ],
+      "clips": {
+        "idle": {
+          "clip": "idle",
+          "loop": true,
+          "durationMs": 2042
+        },
+        "move": {
+          "clip": "move",
+          "loop": true,
+          "durationMs": 875
+        },
+        "attack": {
+          "clip": "attack",
+          "loop": false,
+          "durationMs": 1083,
+          "hitMs": 542
+        },
+        "death": {
+          "clip": "death",
+          "loop": false,
+          "durationMs": 917
+        }
+      }
+    },
+    "cragback": {
+      "lods": [
+        "units/cragback.glb",
+        "units/cragback_lod1.glb",
+        "units/cragback_lod2.glb"
+      ],
+      "clips": {
+        "idle": {
+          "clip": "idle",
+          "loop": true,
+          "durationMs": 2042
+        },
+        "move": {
+          "clip": "move",
+          "loop": true,
+          "durationMs": 1292
+        },
+        "attack": {
+          "clip": "attack",
+          "loop": false,
+          "durationMs": 1417,
+          "hitMs": 793
+        },
+        "death": {
+          "clip": "death",
+          "loop": false,
+          "durationMs": 917
+        }
+      }
+    }
+  },
+  "paragons": {
+    "orrinVale": {
+      "lods": [
+        "units/orrin.glb",
+        "units/orrin_lod1.glb",
+        "units/orrin_lod2.glb"
+      ],
+      "clips": {
+        "idle": {
+          "clip": "idle",
+          "loop": true,
+          "durationMs": 2042
+        },
+        "move": {
+          "clip": "move",
+          "loop": true,
+          "durationMs": 1125
+        },
+        "attack": {
+          "clip": "attack",
+          "loop": false,
+          "durationMs": 1167,
+          "hitMs": 583
+        },
+        "death": {
+          "clip": "death",
+          "loop": false,
+          "durationMs": 917
+        },
+        "boulderHurl": {
+          "clip": "boulder_hurl",
+          "loop": false,
+          "durationMs": 1667,
+          "hitMs": 1267
+        },
+        "groundSlam": {
+          "clip": "ground_slam",
+          "loop": false,
+          "durationMs": 1417,
+          "hitMs": 765
+        },
+        "titanform": {
+          "clip": "titanform",
+          "loop": false,
+          "durationMs": 1833,
+          "hitMs": 1027
+        }
+      }
+    }
+  },
+  "terrain": {
+    "bush_0": {
+      "lods": [
+        "terrain/bush_0.glb"
+      ]
+    },
+    "bush_1": {
+      "lods": [
+        "terrain/bush_1.glb"
+      ]
+    },
+    "cloud_0": {
+      "lods": [
+        "terrain/cloud_0.glb",
+        "terrain/cloud_0_lod1.glb",
+        "terrain/cloud_0_lod2.glb"
+      ]
+    },
+    "cloud_1": {
+      "lods": [
+        "terrain/cloud_1.glb",
+        "terrain/cloud_1_lod1.glb",
+        "terrain/cloud_1_lod2.glb"
+      ]
+    },
+    "cloud_2": {
+      "lods": [
+        "terrain/cloud_2.glb",
+        "terrain/cloud_2_lod1.glb",
+        "terrain/cloud_2_lod2.glb"
+      ]
+    },
+    "flower": {
+      "lods": [
+        "terrain/flower.glb"
+      ]
+    },
+    "grass_tuft": {
+      "lods": [
+        "terrain/grass_tuft.glb"
+      ]
+    },
+    "island_highmeadow": {
+      "lods": [
+        "terrain/island_highmeadow.glb",
+        "terrain/island_highmeadow_lod1.glb",
+        "terrain/island_highmeadow_lod2.glb"
+      ]
+    },
+    "islet_0": {
+      "lods": [
+        "terrain/islet_0.glb",
+        "terrain/islet_0_lod1.glb",
+        "terrain/islet_0_lod2.glb"
+      ]
+    },
+    "islet_1": {
+      "lods": [
+        "terrain/islet_1.glb",
+        "terrain/islet_1_lod1.glb",
+        "terrain/islet_1_lod2.glb"
+      ]
+    },
+    "islet_2": {
+      "lods": [
+        "terrain/islet_2.glb",
+        "terrain/islet_2_lod1.glb",
+        "terrain/islet_2_lod2.glb"
+      ]
+    },
+    "rock_0": {
+      "lods": [
+        "terrain/rock_0.glb"
+      ]
+    },
+    "rock_1": {
+      "lods": [
+        "terrain/rock_1.glb"
+      ]
+    },
+    "rock_2": {
+      "lods": [
+        "terrain/rock_2.glb"
+      ]
+    },
+    "tree_blossom_0": {
+      "lods": [
+        "terrain/tree_blossom_0.glb",
+        "terrain/tree_blossom_0_lod1.glb",
+        "terrain/tree_blossom_0_lod2.glb"
+      ]
+    },
+    "tree_round_0": {
+      "lods": [
+        "terrain/tree_round_0.glb",
+        "terrain/tree_round_0_lod1.glb",
+        "terrain/tree_round_0_lod2.glb"
+      ]
+    },
+    "tree_round_1": {
+      "lods": [
+        "terrain/tree_round_1.glb",
+        "terrain/tree_round_1_lod1.glb",
+        "terrain/tree_round_1_lod2.glb"
+      ]
+    },
+    "tree_round_2": {
+      "lods": [
+        "terrain/tree_round_2.glb",
+        "terrain/tree_round_2_lod1.glb",
+        "terrain/tree_round_2_lod2.glb"
+      ]
+    },
+    "waterfall_east": {
+      "lods": [
+        "terrain/waterfall_east.glb",
+        "terrain/waterfall_east_lod1.glb",
+        "terrain/waterfall_east_lod2.glb"
+      ]
+    }
+  },
+  "files": 83,
+  "bytes": 6802912
+}

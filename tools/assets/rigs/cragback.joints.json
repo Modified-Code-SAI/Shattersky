@@ -1,0 +1,78 @@
+{
+  "comment": "Cragback, 2.35 m. Blender space: Z up, faces -Y, left side +X. Read from cragback_ortho.png (348 px per metre). Hunched: the head sits forward of the chest.",
+  "bones": [
+    { "name": "root", "parent": null, "head": [0, 0, 0], "tail": [0, 0.3, 0], "deform": false },
+    { "name": "pelvis", "parent": "root", "head": [0, -0.11, 0.62], "tail": [0, -0.12, 0.78] },
+    { "name": "spine_01", "parent": "pelvis", "head": [0, -0.12, 0.78], "tail": [0, -0.13, 0.93] },
+    {
+      "name": "spine_02",
+      "parent": "spine_01",
+      "head": [0, -0.13, 0.93],
+      "tail": [0, -0.15, 1.08]
+    },
+    {
+      "name": "spine_03",
+      "parent": "spine_02",
+      "head": [0, -0.15, 1.08],
+      "tail": [0, -0.18, 1.25]
+    },
+    { "name": "neck", "parent": "spine_03", "head": [0, -0.18, 1.25], "tail": [0, -0.26, 1.4] },
+    { "name": "head", "parent": "neck", "head": [0, -0.26, 1.4], "tail": [0, -0.34, 1.95] },
+    {
+      "name": "clavicle.L",
+      "parent": "spine_03",
+      "head": [0.12, -0.17, 1.22],
+      "tail": [0.52, -0.17, 1.22],
+      "mirror": true
+    },
+    {
+      "name": "upperarm.L",
+      "parent": "clavicle.L",
+      "head": [0.52, -0.17, 1.22],
+      "tail": [0.67, -0.2, 0.86],
+      "mirror": true
+    },
+    {
+      "name": "forearm.L",
+      "parent": "upperarm.L",
+      "head": [0.67, -0.2, 0.86],
+      "tail": [0.58, -0.28, 0.64],
+      "mirror": true
+    },
+    {
+      "name": "hand.L",
+      "parent": "forearm.L",
+      "head": [0.58, -0.28, 0.64],
+      "tail": [0.52, -0.36, 0.44],
+      "mirror": true
+    },
+    {
+      "name": "thigh.L",
+      "parent": "pelvis",
+      "head": [0.22, -0.1, 0.62],
+      "tail": [0.3, -0.14, 0.4],
+      "mirror": true
+    },
+    {
+      "name": "shin.L",
+      "parent": "thigh.L",
+      "head": [0.3, -0.14, 0.4],
+      "tail": [0.33, -0.06, 0.19],
+      "mirror": true
+    },
+    {
+      "name": "foot.L",
+      "parent": "shin.L",
+      "head": [0.33, -0.06, 0.19],
+      "tail": [0.33, -0.34, 0.06],
+      "mirror": true
+    },
+    {
+      "name": "toe.L",
+      "parent": "foot.L",
+      "head": [0.33, -0.34, 0.06],
+      "tail": [0.33, -0.47, 0.05],
+      "mirror": true
+    }
+  ]
+}
