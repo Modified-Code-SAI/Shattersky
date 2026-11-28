@@ -46,6 +46,8 @@ export interface Tree {
   readonly y: number;
   readonly z: number;
   readonly height: number;
+  /** How far its crown may reach from its trunk before it would hang over the play ground. */
+  readonly room: number;
 }
 
 export interface Scatter {
@@ -65,6 +67,8 @@ export interface SceneryModels {
 
 /** The nearest a tree's trunk stands to the rim, in tiles. */
 export const TREE_CLEARANCE = 2.6;
+/** How many places are tried for a tree. About one in six takes. */
+const TREE_TRIES = 420;
 
 interface Spot {
   readonly x: number;
@@ -152,22 +156,24 @@ export function scatterShoulders(shape: IslandShape): Scatter {
     stone(x, landHeight(shape, x, z) + size * 0.2, z, size);
   }
 
-  // Trees, where a shoulder is wide enough to hold one.
-  for (let i = 0; i < 170; i++) {
+  // Trees, where a shoulder is wide enough to hold one. They stand thick, as
+  // in the painting: a wood round the stronghold, not a tree here and there.
+  for (let i = 0; i < TREE_TRIES; i++) {
     const angle = random() * Math.PI * 2;
     const width = widthAt(angle);
     if (width < 3.8) continue;
     // Far enough out that no crown hangs over the play ground.
-    const { x, z } = at(angle, TREE_CLEARANCE + (width - 3.6) * random());
+    const beyond = TREE_CLEARANCE + (width - 3.6) * random();
+    const { x, z } = at(angle, beyond);
     // Trees stand in groves, with open ground between them.
     const grove = noise3(x * 0.3, 2.9, z * 0.3, shape.seed + 97) * 0.5 + 0.5;
-    if (random() > smoothstep(0.28, 0.55, grove)) continue;
+    if (random() > smoothstep(0.2, 0.46, grove)) continue;
     if (!clear(trunks, x, z, 0.95, 1) || !clear(stones, x, z, 0.3, 1)) continue;
     const height = 2.3 + random() * 1.3;
     // A tree may lean over the brook, with its trunk on the bank.
     if (wet(x, z, 0.5)) continue;
     trunks.push({ x, z, reach: 0.95 });
-    trees.push({ x, y: landHeight(shape, x, z) - 0.05, z, height });
+    trees.push({ x, y: landHeight(shape, x, z) - 0.05, z, height, room: beyond - 0.3 });
   }
 
   // Bushes fill in between, thickest in clumps.
@@ -546,6 +552,12 @@ function plant(
   }
 }
 
+/** How tall a model stands. */
+function topOf(model: BufferGeometry): number {
+  if (model.boundingBox === null) model.computeBoundingBox();
+  return Math.max(0.01, model.boundingBox?.max.y ?? 1);
+}
+
 const _reaches = new WeakMap<BufferGeometry, number>();
 
 /** How far a model's farthest point is from its middle, seen from above. */
@@ -562,8 +574,10 @@ function reachOf(model: BufferGeometry): number {
   return reach;
 }
 
-/** The widest a planted tree's crown may reach from its trunk, so none hangs over the play ground. */
-const CROWN_REACH = TREE_CLEARANCE - 0.3;
+/** The largest a planted tree is drawn, as a share of its model's own size. */
+const LARGEST_TREE = 1.7;
+/** How much larger a tree grows for every tile it stands farther out than the nearest may. */
+const GROWS_OUTWARD = 0.24;
 
 const NO_MODELS: SceneryModels = { trees: [], bushes: [], mounds: [] };
 
@@ -616,8 +630,16 @@ export function buildFoliageGeometry(
   for (const tree of models.trees.length > 0 ? scatter.trees : []) {
     const model = chosen(models.trees);
     if (model === undefined) break;
-    // Taller spots get larger trees, but never a crown that reaches the play ground.
-    const size = Math.min(0.95 + (tree.height - 2.3) * 0.38, CROWN_REACH / reachOf(model));
+    // Taller spots get larger trees, and the largest stand farthest out, where
+    // a wide crown hangs over nothing but the shoulder. No crown reaches the
+    // play ground, and none stands so tall that it hides much of it.
+    const farther = tree.room - (TREE_CLEARANCE - 0.3);
+    const size = Math.min(
+      0.95 + (tree.height - 2.3) * 0.38 + farther * GROWS_OUTWARD,
+      LARGEST_TREE,
+      tree.room / reachOf(model),
+      (tree.room + 2.2) / topOf(model),
+    );
     plant(gather, model, tree, pick() * Math.PI * 2, size, 1, 0.9 + pick() * 0.2);
   }
 
