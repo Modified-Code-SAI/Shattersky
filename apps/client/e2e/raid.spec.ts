@@ -45,6 +45,31 @@ test('lands a line of squads with Shift and a drag', async ({ page }) => {
   await expect(kindling).not.toHaveClass(/selected/);
 });
 
+/** The side of a troop's picture as it is saved, in pixels. See `pnpm portraits`. */
+const PORTRAIT_SIDE = 192;
+
+test('shows each troop on its card, with the sign of what it does', async ({ page }) => {
+  const meanings = [
+    ['kindling', 'Many small fighters, hand to hand'],
+    ['glintshot', 'Shoots from a distance'],
+    ['cragback', 'Takes the blows for the others'],
+  ] as const;
+  for (const [unit, meaning] of meanings) {
+    const card = page.getByTestId(`squad-${unit}`);
+    const picture = card.locator('img');
+    await expect(picture).toBeVisible();
+    // A file that did not load has no size of its own.
+    await expect(picture).toHaveJSProperty('naturalWidth', PORTRAIT_SIDE);
+    await expect(page.getByTestId(`sign-${unit}`)).toHaveAttribute('title', meaning);
+    await expect(card).toHaveAttribute('title', new RegExp(meaning));
+  }
+  // The key that picks a card sits on its picture, and the Paragon has a picture too.
+  await expect(page.getByTestId('squad-kindling').locator('.key')).toHaveText('1');
+  const hero = page.getByTestId('paragon').locator('img');
+  await expect(hero).toBeVisible();
+  await expect(hero).toHaveJSProperty('naturalWidth', PORTRAIT_SIDE);
+});
+
 test('picks cards with the number keys and puts them down with a right click', async ({ page }) => {
   const glintshot = page.getByTestId('squad-glintshot');
   await page.keyboard.press('Digit2');

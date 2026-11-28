@@ -84,6 +84,23 @@ test('builds for Skystone with a Wisp, and shows the work until it is done', asy
   expect(errors).toEqual([]);
 });
 
+test('shows every troop in the army list with its picture and its sign', async ({ page }) => {
+  const army = page.getByTestId('army');
+  // One to a row, so no name is cut short beside its picture.
+  await expect(page.getByTestId('train-thunderManta')).toContainText('Thunder Manta');
+  await expect(page.getByTestId('train-siegeTortoise')).toContainText('Siege Tortoise');
+  const cards = army.locator('.train-card');
+  const count = await cards.count();
+  expect(count).toBeGreaterThanOrEqual(8);
+  for (let i = 0; i < count; i++) {
+    // A file that did not load has no size of its own: the pictures are saved 192 pixels wide.
+    await expect(cards.nth(i).locator('img')).toHaveJSProperty('naturalWidth', 192);
+  }
+  await expect(page.getByTestId('sign-tuskram')).toHaveAttribute('title', 'Breaks walls');
+  await expect(page.getByTestId('sign-thunderManta')).toHaveAttribute('title', 'Flies over walls');
+  await expect(page.getByTestId('train-vaulter')).toHaveAttribute('title', /Jumps over walls/);
+});
+
 test('raises the Starheart to the next Ascension tier', async ({ page }) => {
   await expect(page.getByTestId('structure-count')).toHaveText('4 of 18 buildings');
   await clickOnGround(page, MIDDLE - 0.5, MIDDLE - 0.5);

@@ -59,18 +59,19 @@ depend on `apps/` or on three.js, the browser or Node.
 
 Use Node 22 and pnpm 10. Run everything from the repository root.
 
-| Command         | What it does                                                                         |
-| --------------- | ------------------------------------------------------------------------------------ |
-| `pnpm install`  | Installs everything                                                                  |
-| `pnpm dev`      | Runs the client at http://localhost:5173 and reloads as you edit                     |
-| `pnpm check`    | Type check, lint, format check and unit tests. Run it before you push                |
-| `pnpm test`     | Unit tests only. `pnpm exec vitest run packages/sim` runs one package                |
-| `pnpm build`    | Builds the client into `apps/client/dist`                                            |
-| `pnpm test:e2e` | Browser tests against the built client. Run `pnpm build` first                       |
-| `pnpm balance`  | Plays hundreds of raids between bots and prints who wins too often                   |
-| `pnpm raid`     | Runs a raid with no graphics and prints what happened. `pnpm raid 42` picks the seed |
-| `pnpm soak`     | Plays hundreds of raids with random and hostile commands, to prove determinism       |
-| `pnpm format`   | Formats every file                                                                   |
+| Command          | What it does                                                                             |
+| ---------------- | ---------------------------------------------------------------------------------------- |
+| `pnpm install`   | Installs everything                                                                      |
+| `pnpm dev`       | Runs the client at http://localhost:5173 and reloads as you edit                         |
+| `pnpm check`     | Type check, lint, format check and unit tests. Run it before you push                    |
+| `pnpm test`      | Unit tests only. `pnpm exec vitest run packages/sim` runs one package                    |
+| `pnpm build`     | Builds the client into `apps/client/dist`                                                |
+| `pnpm test:e2e`  | Browser tests against the built client. Run `pnpm build` first                           |
+| `pnpm balance`   | Plays hundreds of raids between bots and prints who wins too often                       |
+| `pnpm raid`      | Runs a raid with no graphics and prints what happened. `pnpm raid 42` picks the seed     |
+| `pnpm soak`      | Plays hundreds of raids with random and hostile commands, to prove determinism           |
+| `pnpm format`    | Formats every file                                                                       |
+| `pnpm portraits` | Draws the troops' pictures for their cards again, from the models. Commit what it writes |
 
 ## Determinism
 

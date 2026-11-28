@@ -9,7 +9,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "portraits": "node scripts/portraits.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.12.0",

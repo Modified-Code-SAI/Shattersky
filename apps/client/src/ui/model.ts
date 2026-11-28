@@ -66,6 +66,7 @@ import { homeParagonOf, type HomeParagonModel } from './home-paragon.ts';
 import type { MatchOverModel } from './match-over.ts';
 import { keyOf, paragonPowerCards, wouldTake, type PowerCardModel } from './powers.ts';
 import type { ReplayModel } from './replay.ts';
+import { signOf, type RoleSign } from './signs.ts';
 import { skyChartOf, type SkyChartModel } from './sky-chart.ts';
 
 export { keyOf, secondsUntil, type PowerCardModel, type PriceModel };
@@ -158,6 +159,8 @@ export interface SquadCardModel {
   readonly unitType: string;
   readonly name: string;
   readonly role: string;
+  /** What the troop does, as the small sign on its picture. */
+  readonly sign: RoleSign;
   /** Squads of this kind still waiting to land. */
   readonly count: number;
   /** How many units one squad holds. */
@@ -173,6 +176,8 @@ export interface SquadCardModel {
 }
 
 export interface ParagonCardModel {
+  /** The Paragon's id in the game data, which names its picture. */
+  readonly type: string;
   readonly name: string;
   readonly title: string;
   /** Waiting to be sent down, on its way, fighting on the island, or fallen and reviving. */
@@ -272,6 +277,7 @@ export function buildRaidModel(
       unitType: stock.unitType,
       name: def?.name ?? stock.unitType,
       role: def?.role ?? '',
+      sign: signOf(def),
       count: stock.count,
       squadSize: def?.squadSize ?? 1,
       carrying:
@@ -291,6 +297,7 @@ export function buildRaidModel(
     const unit = own.unit === null ? undefined : world.units.find((entry) => entry.id === own.unit);
     const fighting = status === 'fighting' && unit !== undefined;
     paragon = {
+      type: def.id,
       name: def.name,
       title: def.title,
       state: status,

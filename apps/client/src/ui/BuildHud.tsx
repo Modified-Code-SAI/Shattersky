@@ -21,10 +21,12 @@ import type {
   DrawerTabModel,
   SelectionModel,
 } from './model.ts';
+import { Portrait } from './Portrait.tsx';
 import { Price, priceInWords, secondsInWords } from './Price.tsx';
 import { PowerCard } from './RaidHud.tsx';
 import type { MakingModel } from './services.ts';
 import { Forge, Garrison, Rearm, Research } from './Services.tsx';
+import { SIGN_MEANINGS } from './signs.ts';
 import { SkyChart } from './SkyChart.tsx';
 
 const CATEGORY_NAMES: Record<StructureCategory, string> = {
@@ -237,17 +239,19 @@ function Army({
           {army.used} of {army.capacity}
         </span>
       </h3>
-      <div class="train">
+      {/* One to a row: a picture and a whole name tell the troops apart at a glance. */}
+      <div class="train wide">
         {army.cards.map((card) => (
           <button
             type="button"
             key={card.unitType}
-            class={card.slot === 'siege' ? 'train-card whole-row' : 'train-card'}
+            class="train-card pictured"
             disabled={!card.ready}
             onClick={() => actions.trainSquad(card.unitType)}
             data-testid={`train-${card.unitType}`}
             title={
-              `Train a ${card.name} squad: ${card.role}. ${card.squadSize} to a squad, ` +
+              `Train a ${card.name} squad: ${card.role}. ${SIGN_MEANINGS[card.sign]}. ` +
+              `${card.squadSize} to a squad, ` +
               (card.slot === 'siege'
                 ? 'the siege slot and no army capacity.'
                 : `${card.capacity} army capacity.`) +
@@ -258,6 +262,7 @@ function Army({
               (card.blocked === null ? '' : ` ${card.blocked}`)
             }
           >
+            <Portrait id={card.unitType} sign={card.sign} />
             <span class="name">{card.name}</span>
             {card.lockedUntilTier !== null ? (
               <span class="role">Tier {roman(card.lockedUntilTier)}</span>
@@ -318,12 +323,12 @@ function Siege({ siege, actions }: { siege: SiegeModel; actions: UiActions }) {
         </span>
       </h4>
       {siege.cards.length === 0 ? null : (
-        <div class="train">
+        <div class="train wide">
           {siege.cards.map((card) => (
             <button
               type="button"
               key={card.unitType}
-              class="train-card"
+              class="train-card pictured"
               disabled={!card.canSend}
               onClick={() => actions.loadSquad(card.unitType)}
               data-testid={`load-${card.unitType}`}
@@ -334,6 +339,7 @@ function Siege({ siege, actions }: { siege: SiegeModel; actions: UiActions }) {
                 (card.blocked === null ? '' : ` ${card.blocked}`)
               }
             >
+              <Portrait id={card.unitType} />
               <span class="name">{card.name}</span>
               <span class="role">{card.ready} ready</span>
               <span class="count">Send</span>
@@ -458,6 +464,7 @@ function Defender({ paragon, actions }: { paragon: DefenseParagonModel; actions:
             : `${paragon.name}. ${paragon.line}`
         }
       >
+        <Portrait id={paragon.type} />
         <span class="name">{paragon.name}</span>
         <span class="role">{home ? `${paragon.hp} of ${paragon.maxHp}` : paragon.line}</span>
         {home ? (

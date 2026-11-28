@@ -19,6 +19,7 @@ import {
 } from '@shattersky/protocol';
 import { rejectionText } from '../game/tools/tool.ts';
 import { clock, roman } from './format.ts';
+import { signOf, type RoleSign } from './signs.ts';
 
 /** Asks the simulation whether it would take a command right now. Null means yes. */
 export type Check = (command: Command) => RejectReason | null;
@@ -303,6 +304,8 @@ export interface TrainCardModel {
   readonly unitType: string;
   readonly name: string;
   readonly role: string;
+  /** What the troop does, as the small sign on its picture. */
+  readonly sign: RoleSign;
   /** How many units one squad holds, and how much army capacity it takes. */
   readonly squadSize: number;
   readonly capacity: number;
@@ -373,6 +376,7 @@ export function buildArmy(
       unitType: def.id,
       name: def.name,
       role: def.role,
+      sign: signOf(def),
       squadSize: def.squadSize,
       capacity: def.capacity,
       slot: def.slot,

@@ -6,6 +6,7 @@
 import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
 import { clock, roman } from './format.ts';
+import { Portrait } from './Portrait.tsx';
 import { Price, priceInWords, secondsInWords } from './Price.tsx';
 import {
   sprungInWords,
@@ -164,7 +165,7 @@ export function Garrison({ garrison, actions }: { garrison: GarrisonModel; actio
           <button
             type="button"
             key={card.unitType}
-            class="train-card"
+            class="train-card pictured"
             disabled={!card.canSend}
             onClick={() => actions.garrisonSquad(card.unitType)}
             data-testid={`garrison-${card.unitType}`}
@@ -174,6 +175,7 @@ export function Garrison({ garrison, actions }: { garrison: GarrisonModel; actio
               (card.blocked === null ? '' : ` ${card.blocked}`)
             }
           >
+            <Portrait id={card.unitType} />
             <span class="name">{card.name}</span>
             <span class="role">{card.ready} ready to send</span>
             <span class="count" data-testid={`inside-${card.unitType}`}>

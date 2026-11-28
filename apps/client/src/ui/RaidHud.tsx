@@ -12,7 +12,9 @@ import {
   type PowerCardModel,
   type RaidModel,
 } from './model.ts';
+import { Portrait } from './Portrait.tsx';
 import { Price, priceInWords } from './Price.tsx';
+import { SIGN_MEANINGS } from './signs.ts';
 
 const SIGIL_MEANINGS: Record<Sigil, string> = {
   breach: 'Breach: half the structures destroyed',
@@ -123,7 +125,7 @@ function ParagonCard({ paragon, actions }: { paragon: ParagonCardModel; actions:
         onClick={() => actions.armParagon()}
         data-testid="paragon"
       >
-        {paragon.key === '' ? null : <span class="key">{paragon.key}</span>}
+        <Portrait id={paragon.type} keyLabel={paragon.key} />
         <span class="name">{paragon.name}</span>
         <span class="role">{status}</span>
         {paragon.state === 'fighting' ? (
@@ -243,13 +245,14 @@ export function RaidHud({ model, actions }: { model: RaidModel; actions: UiActio
                   onClick={() => actions.armSquad(squad.unitType)}
                   data-testid={`squad-${squad.unitType}`}
                   title={
-                    `${squad.name}: ${squad.role}. ${squad.squadSize} to a squad.` +
+                    `${squad.name}: ${squad.role}. ${SIGN_MEANINGS[squad.sign]}. ` +
+                    `${squad.squadSize} to a squad.` +
                     (squad.carrying === null
                       ? ''
                       : ` A ${squad.carrying} squad rides in it, and comes out to fight where it falls.`)
                   }
                 >
-                  {squad.key === '' ? null : <span class="key">{squad.key}</span>}
+                  <Portrait id={squad.unitType} sign={squad.sign} keyLabel={squad.key} />
                   <span class="name">{squad.name}</span>
                   <span class="role" data-testid={`role-${squad.unitType}`}>
                     {squad.carrying === null ? squad.role : `With ${squad.carrying}`}

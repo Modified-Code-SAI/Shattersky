@@ -51,6 +51,7 @@ describe('the Paragon in the stronghold panel', () => {
     const match = alone();
     const hp = data.paragon('orrinVale')?.levels[0]?.hp;
     expect(match.paragon()).toEqual({
+      type: 'orrinVale',
       name: 'Orrin Vale',
       state: 'home',
       hp,
@@ -78,6 +79,7 @@ describe('the Paragon in the stronghold panel', () => {
       at: { x: fixedFromMilli(22000), y: fixedFromMilli(41500) },
     });
     expect(match.paragon()).toEqual({
+      type: 'orrinVale',
       name: 'Orrin Vale',
       state: 'away',
       hp: 0,
@@ -124,6 +126,7 @@ describe('the Paragon in the stronghold panel', () => {
       paragon: { ...own, unit: null, revivesTick: match.world.tick + 900 },
     };
     expect(homeParagonOf(match.world, data, fallen)).toEqual({
+      type: 'orrinVale',
       name: 'Orrin Vale',
       state: 'fallen',
       hp: 0,
