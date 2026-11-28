@@ -10,7 +10,22 @@
  *
  * Times are in milliseconds on the browser's own clock: the one a key event's
  * `timeStamp` and an animation frame's time both use.
+ *
+ * A reading must never be cut down to the time between two frames. A browser
+ * that is behind hands a frame a time that is already old: keys that went
+ * down and came up after that time have been heard by then, and two such
+ * frames can be stamped one screen refresh apart with a whole hold between
+ * them. What counts is how long the key was down, by the key's own times.
  */
+
+/**
+ * The most one key counts for in one reading. It is far longer than a game
+ * can go between two frames and still be played, so it never touches a real
+ * hold. It is only there for a key left down while the computer slept, which
+ * would otherwise count for hours.
+ */
+export const LONGEST_HOLD_MS = 10_000;
+
 export class HeldKeys {
   /** The keys that are down, with the time each went down or was last counted up to. */
   readonly #since = new Map<string, number>();
@@ -42,11 +57,11 @@ export class HeldKeys {
 
   /**
    * Takes a reading: how long each key was held since the last one, up to
-   * `now`. No key counts for more than `limit`, so a long stall is not played
-   * back in one jump. While `counting` is false, as when a menu is open, held
-   * time is thrown away instead of being saved up for later.
+   * `now`. A key that has come up counts for its whole hold, whenever that
+   * was. While `counting` is false, as when a menu is open, held time is
+   * thrown away instead of being saved up for later.
    */
-  read(now: number, limit: number, counting: boolean): void {
+  read(now: number, counting: boolean): void {
     for (const [code, since] of this.#since) {
       // A press stamped after `now` belongs to the next reading.
       if (now <= since) continue;
@@ -54,13 +69,10 @@ export class HeldKeys {
       this.#since.set(code, now);
     }
     const read = new Map<string, number>();
-    if (!counting) {
-      this.#owed.clear();
-    } else if (limit > 0) {
-      for (const [code, held] of this.#owed) read.set(code, Math.min(held, limit));
-      this.#owed.clear();
+    if (counting) {
+      for (const [code, held] of this.#owed) read.set(code, Math.min(held, LONGEST_HOLD_MS));
     }
-    // With no time to count it in, what is owed waits for the next reading.
+    this.#owed.clear();
     this.#read = read;
   }
 

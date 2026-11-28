@@ -1,21 +1,33 @@
 import { test as base, expect, type Page } from '@playwright/test';
 
 /**
- * The tests' own `test`. Set SHATTERSKY_FRAME_MS to a number and every page
- * draws one frame in that many milliseconds, the way the build server does when
- * it is busy, while the mouse and keys arrive as fast as ever.
- * `SHATTERSKY_FRAME_MS=400 pnpm test:e2e` shows up a test, or a control, that
- * only works at a high frame rate.
+ * The tests' own `test`. It can make every page behave the way the build
+ * server does when it is busy, while the mouse and keys arrive as fast as ever.
+ *
+ * Set SHATTERSKY_FRAME_MS to a number and every page draws one frame in that
+ * many milliseconds. `SHATTERSKY_FRAME_MS=400 pnpm test:e2e` shows up a test,
+ * or a control, that only works at a high frame rate.
+ *
+ * Set SHATTERSKY_FRAME_LATE_MS to a number and every frame is told a time that
+ * many milliseconds old, as a browser that has fallen behind does. Key presses
+ * still carry their true times, so a key can go down and come up, as the
+ * frames tell it, between two of them drawn one after the other.
+ * `SHATTERSKY_FRAME_LATE_MS=3000 pnpm test:e2e` shows up a control that trusts
+ * the time between two frames.
  */
 export const test = base.extend<{ slowFrames: undefined }>({
   slowFrames: [
     async ({ page }, use) => {
       const gap = Number(process.env.SHATTERSKY_FRAME_MS ?? '0');
-      if (gap > 0) {
+      const late = Number(process.env.SHATTERSKY_FRAME_LATE_MS ?? '0');
+      if (gap > 0 || late > 0) {
         await page.addInitScript(`{
           const frame = window.requestAnimationFrame.bind(window);
+          const gap = ${gap > 0 ? gap : 0};
+          const late = ${late > 0 ? late : 0};
+          const ask = (callback) => frame((time) => callback(time - late));
           window.requestAnimationFrame = (callback) =>
-            window.setTimeout(() => frame(callback), ${gap});
+            gap > 0 ? window.setTimeout(() => ask(callback), gap) : ask(callback);
         }`);
       }
       await use(undefined);

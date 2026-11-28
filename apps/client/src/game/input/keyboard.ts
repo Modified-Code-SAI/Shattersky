@@ -37,12 +37,11 @@ export class Keyboard {
   }
 
   /**
-   * Takes a reading of the held keys, up to the time `now`. No key counts for
-   * more than `limit`. Both are in milliseconds. Take one before asking what
-   * is held.
+   * Takes a reading of the held keys, up to the time `now` in milliseconds.
+   * Take one before asking what is held.
    */
-  read(now: number, limit: number): void {
-    this.#held.read(now, limit, this.#options.enabled());
+  read(now: number): void {
+    this.#held.read(now, this.#options.enabled());
   }
 
   /**
