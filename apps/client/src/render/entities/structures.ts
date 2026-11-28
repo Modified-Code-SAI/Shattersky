@@ -40,6 +40,8 @@ import { WHOLE, workShown } from './work.ts';
 const COLLAPSE_SECONDS = 0.9;
 /** How long the pale flash of a hit lasts. */
 const FLASH_SECONDS = 0.22;
+/** How far a trap that has gone off is left tilted, in radians. */
+const SPENT_TILT = 0.14;
 /** How long a building takes to rise again from its rubble. */
 const RISE_SECONDS = 0.9;
 /** The light of a Builder Wisp and of the line it weaves. */
@@ -291,17 +293,20 @@ export class StructureLayer {
         continue;
       }
 
+      // A trap that has gone off is `destroyed` as well, but nothing knocked it
+      // down: it lies there spent until its Warden re-arms it.
+      const ruined = structure.state === 'destroyed' && def.category !== 'trap';
       let building = this.#buildings.get(structure.id);
       if (building === undefined) {
         building = this.#createBuilding(structure, def, width, depth);
         this.#buildings.set(structure.id, building);
         // Something already in ruins when first seen is simply shown as rubble.
-        if (structure.state === 'destroyed') {
+        if (ruined) {
           building.fallen = true;
           building.collapse = 1;
         }
       }
-      if (structure.state === 'destroyed') building.fallen = true;
+      if (ruined) building.fallen = true;
       else if (building.fallen) {
         // Rebuilt: it rises again from its rubble.
         building.fallen = false;
@@ -527,6 +532,14 @@ export class StructureLayer {
     building.rubble.visible = false;
     body.position.y = 0;
     body.rotation.set(0, 0, 0);
+    if (structure.state === 'destroyed') {
+      // A trap that has gone off: knocked askew by its own going off.
+      body.rotation.set(
+        SPENT_TILT * (0.7 + 0.3 * Math.sin(building.id * 2.3)),
+        0,
+        SPENT_TILT * 0.6 * Math.cos(building.id * 1.9),
+      );
+    }
     building.box.max.y = building.def.heightMilli / 1000;
 
     // A building going up is drawn only as high as it has been built, with a

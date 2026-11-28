@@ -48,7 +48,7 @@ export function trustsWebGpu(userAgent: string): boolean {
   // Chrome and Edge also call themselves Safari, so they are ruled out first.
   if (/Chrome\/|Chromium\//.test(userAgent)) return true;
   // Every browser on an iPhone or iPad is Safari's engine, whatever it is called.
-  return !/AppleWebKit\//.test(userAgent);
+  return !userAgent.includes('AppleWebKit/');
 }
 
 async function start(canvas: HTMLCanvasElement, forceWebGL: boolean): Promise<Gpu> {
