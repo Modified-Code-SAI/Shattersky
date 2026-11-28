@@ -11,6 +11,7 @@ import { Bar } from './Bar.tsx';
 import type { DefenseModel, WardenCardModel } from './defense.ts';
 import { aboardInWords, type ArmyModel, type SiegeModel, type WorkModel } from './economy.ts';
 import { clock, roman } from './format.ts';
+import type { HomeParagonModel } from './home-paragon.ts';
 import type {
   BuildModel,
   BuildNextModel,
@@ -210,7 +211,15 @@ function Works({ works, making }: { works: readonly WorkModel[]; making: readonl
 }
 
 /** Training at the War Hall, and the squads at home. */
-function Army({ army, actions }: { army: ArmyModel; actions: UiActions }) {
+function Army({
+  army,
+  paragon,
+  actions,
+}: {
+  army: ArmyModel;
+  paragon: HomeParagonModel | null;
+  actions: UiActions;
+}) {
   const first = army.queue[0];
   // What stops every squad alike, such as no War Hall, is said once under the cards.
   const open = army.cards.filter((card) => card.lockedUntilTier === null);
@@ -262,6 +271,18 @@ function Army({ army, actions }: { army: ArmyModel; actions: UiActions }) {
       {shared === null ? null : (
         <p class="why" data-testid="army-why">
           {shared}
+        </p>
+      )}
+      {paragon === null ? null : (
+        <p
+          class="work"
+          data-testid="home-paragon"
+          title={`${paragon.name}, your Paragon. Your skyship can take your Paragon on a raid, alone or with your squads.`}
+        >
+          <span>
+            <strong>{paragon.name}</strong> · {paragon.line}
+          </span>
+          {paragon.hp < paragon.maxHp ? <Bar share={paragon.hp / paragon.maxHp} /> : null}
         </p>
       )}
       {first === undefined ? null : (
@@ -513,7 +534,9 @@ export function BuildHud({ model, actions }: { model: BuildModel; actions: UiAct
           {model.sandbox ? null : <Works works={model.works} making={model.making} />}
           {model.rearm === null ? null : <Rearm rearm={model.rearm} actions={actions} />}
           {selection === null ? null : <Selection selection={selection} actions={actions} />}
-          {model.army === null ? null : <Army army={model.army} actions={actions} />}
+          {model.army === null ? null : (
+            <Army army={model.army} paragon={model.paragon} actions={actions} />
+          )}
         </div>
 
         {model.sandbox ? (

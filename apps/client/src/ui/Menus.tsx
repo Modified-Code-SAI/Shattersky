@@ -367,11 +367,13 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
           Build a War Hall, then train squads from the Army list. The sky chart under it shows your
           rival: its Renown, the squads it has ready, and the loot a raid would carry home. When the
           Founding truce ends, its Raid button sends your skyship: it scouts first, then your squads
-          can land. A stronghold that has just been raided is behind its Aegis shield for a while.
-          Every Sigil a raid earns is one Renown. Survivors fly home and are ready again after a
-          rest. {keysText(bindings, 'swapView')} swaps between your stronghold and your raid.
-          Whoever holds the most Renown when the clock runs out wins. The scoreboard at the end
-          offers the best raid of the match to watch again.
+          can land. Your Paragon lives at your Paragon Sanctum and guards your stronghold. The
+          skyship takes your Paragon along, with your squads or alone, and a Paragon that falls is
+          back at the Sanctum after a while. A stronghold that has just been raided is behind its
+          Aegis shield for a while. Every Sigil a raid earns is one Renown. Survivors fly home and
+          are ready again after a rest. {keysText(bindings, 'swapView')} swaps between your
+          stronghold and your raid. Whoever holds the most Renown when the clock runs out wins. The
+          scoreboard at the end offers the best raid of the match to watch again.
         </p>
         <p>
           A free-for-all is the same match among four Wardens, each for themselves. The sky chart
