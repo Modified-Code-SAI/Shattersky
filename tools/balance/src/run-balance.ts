@@ -1,0 +1,130 @@
+/**
+ * Runs the balance field and prints who wins too often.
+ *
+ *   pnpm balance                    tiers I and II, 4 variations of each stronghold
+ *   pnpm balance --seeds 12         more variations, for a steadier answer
+ *   pnpm balance --tiers 2          one tier only
+ *   pnpm balance --bot master       a stronger raider (much slower)
+ *   pnpm balance --set units.glintshot.levels.0.hp=40
+ *                                   try a number without editing the data
+ *   pnpm balance --json             the whole report as JSON and nothing else
+ *   pnpm balance --gate             exit with an error when anything breaks the 55% limit
+ *   pnpm balance --threads 1        play the raids one after another
+ *
+ * The same options always print the same report, on any machine.
+ */
+import { availableParallelism } from 'node:os';
+import { Worker } from 'node:worker_threads';
+import { GAME_DATA, type GameData } from '@shattersky/data';
+import { analyse, breaksTheRule } from './balance/analyse.ts';
+import { buildField, type Job } from './balance/field.ts';
+import { writeReport } from './balance/report.ts';
+import { playJob, type RaidRecord } from './balance/run.ts';
+import { withChanges } from './balance/what-if.ts';
+import { DIFFICULTIES, type Difficulty } from './bots/raid-bot.ts';
+
+const args = process.argv.slice(2);
+
+function fail(message: string): never {
+  console.error(message);
+  process.exit(1);
+}
+
+/** The values that follow an option. `--set a=1 --set b=2` gives both. */
+function valuesOf(name: string): string[] {
+  const values: string[] = [];
+  args.forEach((arg, i) => {
+    if (arg === name && args[i + 1] !== undefined) values.push(args[i + 1]!);
+  });
+  return values;
+}
+
+function wholeNumber(name: string, fallback: number, least: number): number {
+  const text = valuesOf(name).at(-1);
+  if (text === undefined) return fallback;
+  const value = Number(text);
+  if (!Number.isSafeInteger(value) || value < least) {
+    fail(`${name} takes a whole number of at least ${least}.`);
+  }
+  return value;
+}
+
+const tiers = (valuesOf('--tiers').at(-1) ?? '1,2').split(',').map(Number);
+if (tiers.some((tier) => !Number.isSafeInteger(tier) || tier < 1 || tier > 5)) {
+  fail('--tiers takes Ascension tiers from 1 to 5, for example --tiers 1,2.');
+}
+const seeds = wholeNumber('--seeds', 4, 1);
+const firstSeed = wholeNumber('--first-seed', 1, 0);
+const threads = wholeNumber('--threads', Math.max(1, availableParallelism() - 1), 1);
+const difficulty = (valuesOf('--bot').at(-1) ?? 'veteran') as Difficulty;
+if (!DIFFICULTIES.includes(difficulty)) fail(`--bot takes one of: ${DIFFICULTIES.join(', ')}.`);
+const asJson = args.includes('--json');
+const gate = args.includes('--gate');
+
+let data: GameData;
+try {
+  data = withChanges(GAME_DATA, valuesOf('--set'));
+} catch (error) {
+  fail(error instanceof Error ? error.message : String(error));
+}
+
+/** Plays the field on several processors. The records come back in the field's own order. */
+async function play(jobs: readonly Job[]): Promise<RaidRecord[]> {
+  const records = new Array<RaidRecord>(jobs.length);
+  const showProgress = !asJson && process.stderr.isTTY;
+  let done = 0;
+  const tell = (): void => {
+    done += 1;
+    if (showProgress && (done % 10 === 0 || done === jobs.length)) {
+      process.stderr.write(`\r  ${done} of ${jobs.length} raids`);
+      if (done === jobs.length) process.stderr.write('\n');
+    }
+  };
+  if (threads === 1 || jobs.length < threads * 4) {
+    jobs.forEach((job, at) => {
+      records[at] = playJob(job, data);
+      tell();
+    });
+    return records;
+  }
+  await Promise.all(
+    Array.from({ length: threads }, (_, worker) => {
+      const share = jobs
+        .map((job, at) => ({ at, job }))
+        .filter((entry) => entry.at % threads === worker);
+      return new Promise<void>((resolve, reject) => {
+        const helper = new Worker(new URL('./balance/worker.ts', import.meta.url), {
+          workerData: { jobs: share, data },
+        });
+        helper.on('message', (message: { at: number; record: RaidRecord }) => {
+          records[message.at] = message.record;
+          tell();
+        });
+        helper.on('error', reject);
+        helper.on('exit', (code) => {
+          if (code === 0) resolve();
+          else reject(new Error(`A helper stopped with code ${code}`));
+        });
+      });
+    }),
+  );
+  return records;
+}
+
+const jobs = buildField(data, { tiers, seeds, firstSeed, difficulty });
+const records = await play(jobs);
+const costs: Record<string, number> = {};
+for (const def of data.structures) costs[def.id] = def.levels[0]?.cost.skystone ?? 0;
+const report = analyse(records, costs);
+
+if (asJson) {
+  console.log(JSON.stringify(report, null, 2));
+} else {
+  const changed = valuesOf('--set');
+  const title =
+    `Balance run: ${records.length} raids, ${difficulty} bot, tiers ${tiers.join(' and ')}, ` +
+    `${seeds} variations of each stronghold, content version ${data.contentVersion}` +
+    (changed.length === 0 ? '' : `\nWith these numbers changed: ${changed.join(', ')}`);
+  console.log(writeReport(report, title));
+}
+if (gate && breaksTheRule(report)) process.exit(1);

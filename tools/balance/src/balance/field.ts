@@ -1,0 +1,244 @@
+/**
+ * The field: every raid a balance run plays.
+ *
+ * A balance run sets many armies against many strongholds and looks at who
+ * comes out ahead. The field is the list of those match-ups. It is built from
+ * the game data alone, so a new unit or defense joins the field the moment it
+ * is added to the data.
+ */
+import { indexGameData, type DataIndex, type GameData, type UnitDef } from '@shattersky/data';
+import type { SquadStockView } from '@shattersky/protocol';
+import type { Difficulty } from '../bots/raid-bot.ts';
+import { PATTERN_IDS, type PatternId } from '../layouts/patterns.ts';
+
+/** An army: the squads one Warden brings to a raid. */
+export interface Army {
+  /** For example `2 kindling + 2 glintshot`. */
+  readonly id: string;
+  readonly squads: readonly SquadStockView[];
+  /** Army capacity used. */
+  readonly capacity: number;
+  /** The share of that capacity each unit type takes, in thousandths. */
+  readonly shares: Readonly<Record<string, number>>;
+}
+
+/** Which defenses a stronghold is built with. */
+export interface DefenseMix {
+  /** `full` for everything the tier allows, or for example `3 boltTurret`. */
+  readonly id: string;
+  /** How many of each defense. Undefined means all the tier allows. */
+  readonly counts: Readonly<Record<string, number>> | undefined;
+  /** What the defenses cost to build, in Skystone. */
+  readonly cost: number;
+}
+
+/** One raid of the field. */
+export interface Job {
+  readonly tier: number;
+  readonly pattern: PatternId;
+  readonly mix: DefenseMix;
+  readonly army: Army;
+  /** Picks the variation of the stronghold, the bot's choices and the raid's dice. */
+  readonly seed: number;
+  readonly difficulty: Difficulty;
+}
+
+export interface FieldOptions {
+  /** The Ascension tiers to play at. Attacker and defender are always of the same tier. */
+  readonly tiers: readonly number[];
+  /** How many variations of each stronghold to raid. */
+  readonly seeds: number;
+  readonly difficulty: Difficulty;
+  /** The first seed. Change it to play a different set of raids. */
+  readonly firstSeed?: number;
+  readonly patterns?: readonly PatternId[];
+}
+
+function unitsAt(data: GameData, tier: number): UnitDef[] {
+  return data.units.filter((unit) => unit.unlockTier <= tier && unit.slot === 'army');
+}
+
+/** Fills an army up to a capacity from shares of it, in thousandths, by unit type. */
+function muster(units: readonly UnitDef[], shares: readonly number[], capacity: number): Army {
+  const counts = units.map((unit, i) =>
+    Math.floor((capacity * (shares[i] ?? 0)) / (1000 * unit.capacity)),
+  );
+  let used = counts.reduce((sum, count, i) => sum + count * units[i]!.capacity, 0);
+  // What is left over goes to whichever unit is furthest below its share and still fits.
+  for (;;) {
+    let pick = -1;
+    let pickShort = -Infinity;
+    units.forEach((unit, i) => {
+      if ((shares[i] ?? 0) === 0 || used + unit.capacity > capacity) return;
+      const short = (capacity * (shares[i] ?? 0)) / 1000 - counts[i]! * unit.capacity;
+      if (short > pickShort) {
+        pick = i;
+        pickShort = short;
+      }
+    });
+    if (pick < 0) break;
+    counts[pick]! += 1;
+    used += units[pick]!.capacity;
+  }
+  const squads: SquadStockView[] = [];
+  const realShares: Record<string, number> = {};
+  units.forEach((unit, i) => {
+    const count = counts[i] ?? 0;
+    if (count === 0) return;
+    squads.push({ unitType: unit.id, count });
+    realShares[unit.id] = Math.round((count * unit.capacity * 1000) / Math.max(1, used));
+  });
+  return {
+    id: squads.map((stock) => `${stock.count} ${stock.unitType}`).join(' + '),
+    squads,
+    capacity: used,
+    shares: realShares,
+  };
+}
+
+/**
+ * The armies a Warden of a tier could bring, as a spread of mixes.
+ *
+ * With up to three unit types that is every mix in quarter steps: all of
+ * one, three quarters and a quarter, half and half, and so on. With more it
+ * is every army of one type, every half-and-half pair, and one even mix of
+ * everything. Each army fills the tier's capacity as nearly as it can.
+ */
+export function armiesFor(data: GameData, tier: number): Army[] {
+  const index = indexGameData(data);
+  const capacity = index.tier(tier)?.armyCapacity ?? 0;
+  const units = unitsAt(data, tier);
+  const mixes: number[][] = [];
+  if (units.length <= 3) {
+    const walk = (at: number, left: number, shares: number[]): void => {
+      if (at === units.length - 1) {
+        mixes.push([...shares, left]);
+        return;
+      }
+      for (let share = 0; share <= left; share += 250)
+        walk(at + 1, left - share, [...shares, share]);
+    };
+    if (units.length > 0) walk(0, 1000, []);
+  } else {
+    units.forEach((_, i) => mixes.push(units.map((_unit, j) => (i === j ? 1000 : 0))));
+    for (let i = 0; i < units.length; i++) {
+      for (let j = i + 1; j < units.length; j++) {
+        mixes.push(units.map((_unit, k) => (k === i || k === j ? 500 : 0)));
+      }
+    }
+    mixes.push(units.map(() => Math.floor(1000 / units.length)));
+  }
+  const armies: Army[] = [];
+  for (const shares of mixes) {
+    const army = muster(units, shares, capacity);
+    if (army.squads.length > 0 && !armies.some((other) => other.id === army.id)) armies.push(army);
+  }
+  return armies;
+}
+
+/** The armies of one unit type, and the even mix: the ones the defense duels are fought with. */
+export function coreArmiesFor(data: GameData, tier: number): Army[] {
+  const units = unitsAt(data, tier);
+  const index = indexGameData(data);
+  const capacity = index.tier(tier)?.armyCapacity ?? 0;
+  const armies = units.map((_, i) =>
+    muster(
+      units,
+      units.map((_unit, j) => (i === j ? 1000 : 0)),
+      capacity,
+    ),
+  );
+  if (units.length > 1) {
+    armies.push(
+      muster(
+        units,
+        units.map(() => Math.floor(1000 / units.length)),
+        capacity,
+      ),
+    );
+  }
+  return armies.filter(
+    (army, i) => army.squads.length > 0 && armies.findIndex((a) => a.id === army.id) === i,
+  );
+}
+
+function costOf(index: DataIndex, type: string): number {
+  return index.structure(type)?.levels[0]?.cost.skystone ?? 0;
+}
+
+/**
+ * Pairs of defense sets that cost the same and each hold one type of
+ * defense: three Bolt Turrets against two Watchspires, say. Raiding a
+ * stronghold built with one and then the other shows which defense is the
+ * better buy. A pair is only made where the tier allows both sets.
+ */
+export function defenseDuelsFor(data: GameData, tier: number): [DefenseMix, DefenseMix][] {
+  const index = indexGameData(data);
+  const defenses = data.structures.filter(
+    (def) => def.category === 'defense' && def.unlockTier <= tier && costOf(index, def.id) > 0,
+  );
+  const duels: [DefenseMix, DefenseMix][] = [];
+  for (let i = 0; i < defenses.length; i++) {
+    for (let j = i + 1; j < defenses.length; j++) {
+      const a = defenses[i]!;
+      const b = defenses[j]!;
+      // The dearest budget both can spend exactly.
+      let best: [number, number] | null = null;
+      for (let na = 1; na <= (a.maxCount[tier - 1] ?? 0); na++) {
+        for (let nb = 1; nb <= (b.maxCount[tier - 1] ?? 0); nb++) {
+          if (na * costOf(index, a.id) === nb * costOf(index, b.id)) best = [na, nb];
+        }
+      }
+      if (best === null) continue;
+      const cost = best[0] * costOf(index, a.id);
+      duels.push([
+        { id: `${best[0]} ${a.id}`, counts: { [a.id]: best[0] }, cost },
+        { id: `${best[1]} ${b.id}`, counts: { [b.id]: best[1] }, cost },
+      ]);
+    }
+  }
+  return duels;
+}
+
+/** Everything the tier allows. */
+export function fullMix(data: GameData, tier: number): DefenseMix {
+  const index = indexGameData(data);
+  let cost = 0;
+  for (const def of data.structures) {
+    if (def.category !== 'defense' || def.unlockTier > tier) continue;
+    cost += (def.maxCount[tier - 1] ?? 0) * costOf(index, def.id);
+  }
+  return { id: 'full', counts: undefined, cost };
+}
+
+/** Lists every raid of a balance run, in a fixed order. */
+export function buildField(data: GameData, options: FieldOptions): Job[] {
+  const jobs: Job[] = [];
+  const patterns = options.patterns ?? PATTERN_IDS;
+  const firstSeed = options.firstSeed ?? 1;
+  for (const tier of options.tiers) {
+    const full = fullMix(data, tier);
+    const armies = armiesFor(data, tier);
+    const duelMixes: DefenseMix[] = [];
+    for (const duel of defenseDuelsFor(data, tier)) {
+      for (const mix of duel) {
+        if (!duelMixes.some((other) => other.id === mix.id)) duelMixes.push(mix);
+      }
+    }
+    const duelArmies = coreArmiesFor(data, tier);
+    for (const pattern of patterns) {
+      for (let s = 0; s < options.seeds; s++) {
+        const seed = firstSeed + s;
+        for (const army of armies) {
+          jobs.push({ tier, pattern, mix: full, army, seed, difficulty: options.difficulty });
+        }
+        for (const mix of duelMixes) {
+          for (const army of duelArmies) {
+            jobs.push({ tier, pattern, mix, army, seed, difficulty: options.difficulty });
+          }
+        }
+      }
+    }
+  }
+  return jobs;
+}

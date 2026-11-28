@@ -48,7 +48,7 @@ The genre's mechanics are the only thing we share with other games.
 | `apps/client`       | Renderer, interface, audio and input.                            |
 | `apps/server`       | Lobby, match rooms, accounts and database. Built at milestone 3. |
 | `tools/assets`      | Blender scripts and the export pipeline.                         |
-| `tools/balance`     | The headless raid runner and the bots.                           |
+| `tools/balance`     | The headless raid runner, the bots and the balance runs.         |
 | `docs/`             | The design, the interfaces and the licence log.                  |
 
 `packages/sim` depends on `data` and `protocol` only. Nothing in `packages/` may
@@ -66,6 +66,7 @@ Use Node 22 and pnpm 10. Run everything from the repository root.
 | `pnpm test`     | Unit tests only. `pnpm exec vitest run packages/sim` runs one package                |
 | `pnpm build`    | Builds the client into `apps/client/dist`                                            |
 | `pnpm test:e2e` | Browser tests against the built client. Run `pnpm build` first                       |
+| `pnpm balance`  | Plays hundreds of raids between bots and prints who wins too often                   |
 | `pnpm raid`     | Runs a raid with no graphics and prints what happened. `pnpm raid 42` picks the seed |
 | `pnpm format`   | Formats every file                                                                   |
 

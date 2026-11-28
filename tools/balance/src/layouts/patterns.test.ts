@@ -1,0 +1,98 @@
+import { GAME_DATA, indexGameData } from '@shattersky/data';
+import { describe, expect, it } from 'vitest';
+import { checkLayout, countByType } from './layout.ts';
+import { PATTERN_IDS, PATTERN_NOTES, buildStronghold, kitFor } from './patterns.ts';
+
+const TIERS = [1, 2, 3, 4, 5];
+
+describe('stronghold patterns', () => {
+  it('builds a legal stronghold from every pattern, at every tier', () => {
+    for (const pattern of PATTERN_IDS) {
+      for (const tier of TIERS) {
+        for (let seed = 1; seed <= 6; seed++) {
+          const layout = buildStronghold({ pattern, tier, seed });
+          expect(checkLayout(layout, tier), `${pattern}, tier ${tier}, seed ${seed}`).toEqual([]);
+        }
+      }
+    }
+  });
+
+  it('finds room for every building the tier allows', () => {
+    for (const pattern of PATTERN_IDS) {
+      for (const tier of TIERS) {
+        const counts = countByType(buildStronghold({ pattern, tier, seed: 3 }));
+        for (const def of GAME_DATA.structures) {
+          if (def.category === 'wall' || def.category === 'trap') continue;
+          const wanted = def.unlockTier > tier ? 0 : (def.maxCount[tier - 1] ?? 0);
+          expect(counts[def.id] ?? 0, `${def.id} in ${pattern} at tier ${tier}`).toBe(wanted);
+        }
+      }
+    }
+  });
+
+  it('puts up walls with a gate in them', () => {
+    for (const pattern of PATTERN_IDS) {
+      const counts = countByType(buildStronghold({ pattern, tier: 2, seed: 1 }));
+      expect(counts.wall ?? 0, pattern).toBeGreaterThan(10);
+      expect(counts.gate ?? 0, pattern).toBeGreaterThan(0);
+    }
+  });
+
+  it('builds the same stronghold from the same seed, and another from another', () => {
+    for (const pattern of PATTERN_IDS) {
+      const one = buildStronghold({ pattern, tier: 2, seed: 11 });
+      expect(buildStronghold({ pattern, tier: 2, seed: 11 })).toEqual(one);
+      const others = [12, 13, 14, 15].map((seed) => buildStronghold({ pattern, tier: 2, seed }));
+      expect(others.some((other) => JSON.stringify(other) !== JSON.stringify(one))).toBe(true);
+    }
+  });
+
+  it('builds with only the defenses it is told to', () => {
+    const layout = buildStronghold({
+      pattern: 'bastions',
+      tier: 2,
+      seed: 4,
+      defenses: { boltTurret: 3 },
+    });
+    const counts = countByType(layout);
+    expect(counts.boltTurret).toBe(3);
+    expect(counts.watchspire).toBeUndefined();
+    // Everything that is not a defense is still there.
+    expect(counts.quarry).toBe(3);
+    expect(checkLayout(layout, 2)).toEqual([]);
+  });
+
+  it('never asks for more of a defense than the tier allows', () => {
+    const kit = kitFor(GAME_DATA, 1, { boltTurret: 9, watchspire: 0 });
+    expect(kit.defenses).toEqual(['boltTurret', 'boltTurret']);
+  });
+
+  it('has a sentence about every pattern', () => {
+    for (const pattern of PATTERN_IDS) expect(PATTERN_NOTES[pattern].length).toBeGreaterThan(20);
+  });
+
+  it('lays the patterns out differently', () => {
+    const index = indexGameData(GAME_DATA);
+    // How far the defenses stand from the Starheart, on average.
+    const reach = (pattern: (typeof PATTERN_IDS)[number]): number => {
+      let total = 0;
+      let count = 0;
+      for (let seed = 1; seed <= 4; seed++) {
+        const layout = buildStronghold({ pattern, tier: 2, seed });
+        const core = layout.find((entry) => entry.type === 'starheart')!;
+        for (const entry of layout) {
+          if (index.structure(entry.type)?.category !== 'defense') continue;
+          // The Starheart is four tiles wide and a defense two.
+          total += Math.hypot(
+            entry.tile.tx + 1 - (core.tile.tx + 2),
+            entry.tile.ty + 1 - (core.tile.ty + 2),
+          );
+          count += 1;
+        }
+      }
+      return total / count;
+    };
+    expect(reach('keep')).toBeLessThan(reach('sprawl'));
+    expect(reach('sprawl')).toBeLessThan(reach('outposts'));
+  });
+});
