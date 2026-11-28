@@ -130,6 +130,20 @@ export type AttackDelivery =
       readonly arc: boolean;
       /** Names the look and sound of the shot, for the renderer and audio. */
       readonly visual: string;
+    }
+  /**
+   * A breath or a wave that fans out towards the target and strikes
+   * everything in its way at the end of the wind-up. The cone starts at the
+   * attacker, is as long as the attack's range measured from the attacker's
+   * edge, and is `widthMilli` wide at its far end. Like a blast, it harms the
+   * layers the attack `hits` and no others. For a unit or a Paragon only: a
+   * structure's weapon cannot be one yet.
+   */
+  | {
+      readonly kind: 'cone';
+      readonly widthMilli: number;
+      /** Names the look and sound of the breath, for the renderer and audio. */
+      readonly visual: string;
     };
 
 /** The attack of a unit, a Paragon or a defense. Damage is per level. */

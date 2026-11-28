@@ -287,6 +287,8 @@ describe('the raiding bot', () => {
       colossus: 'tank',
       // It has to hover over its target, and it is no shield for anyone.
       thunderManta: 'melee',
+      // Its breath reaches two tiles ahead of it.
+      skywhale: 'ranged',
     });
     // No wall is in the way of a unit that flies, leaps, blinks or wades through.
     const passing = GAME_DATA.units.filter(passesWalls).map((unit) => unit.id);

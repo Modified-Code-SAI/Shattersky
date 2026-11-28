@@ -261,7 +261,10 @@ function attack(
   unit.state = 'attacking';
   const weapon = body.attack;
   if (weapon === undefined || state.tick < unit.attackReadyTick) return;
-  unit.facing = fx.atan2(fx.sub(at.y, unit.pos.y), fx.sub(at.x, unit.pos.x));
+  const dx = fx.sub(at.x, unit.pos.x);
+  const dy = fx.sub(at.y, unit.pos.y);
+  // Right on the spot, which only a flyer can be, there is nowhere to turn to.
+  if (dx !== 0 || dy !== 0) unit.facing = fx.atan2(dy, dx);
   unit.attackReadyTick = state.tick + ticksFromMs(weapon.cooldownMs);
   unit.strikeTarget = target;
   events.push({
@@ -313,6 +316,8 @@ function strike(ctx: Ctx, unit: SimUnit, body: Body): void {
       fromDefender,
       from: muzzleOf(unit, body),
       aim: { kind: 'structure', structure: target, def },
+      edge: radiusOf(body),
+      facing: unit.facing,
     });
     return;
   }
@@ -363,6 +368,8 @@ function strikeFoe(ctx: Ctx, unit: SimUnit, body: Body, weapon: AttackDef, foe: 
       fromDefender,
       from: muzzleOf(unit, body),
       aim: { kind: 'unit', unit: foe, body: foeBody },
+      edge: radiusOf(body),
+      facing: unit.facing,
     });
     return;
   }

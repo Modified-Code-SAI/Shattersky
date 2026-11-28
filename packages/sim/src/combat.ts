@@ -22,7 +22,15 @@ import {
   type Ctx,
 } from './context.ts';
 import * as fx from './fx.ts';
-import { distanceSqToRect, footprintOf, rectCentre, rectOf } from './geometry.ts';
+import {
+  coneReachesPoint,
+  coneReachesRect,
+  distanceSqToRect,
+  footprintOf,
+  rectCentre,
+  rectOf,
+  type Cone,
+} from './geometry.ts';
 import { quarterOf } from './nav.ts';
 import { paragonLost } from './paragons.ts';
 import { structureFell } from './raids.ts';
@@ -293,6 +301,48 @@ export function strikeArea(
     const centre = rectCentre(rect);
     const dx = fx.sub(centre.x, at.x);
     const dy = fx.sub(centre.y, at.y);
+    strikeStructure(ctx, structure, def, blow, dx === 0 && dy === 0 ? facing : fx.atan2(dy, dx));
+  }
+}
+
+/**
+ * A cone strikes: a breath or a wave that fans out from a point. Everything of
+ * the other side that it reaches takes the blow, each thrown away from where
+ * the cone starts. Like a blast it harms the layers `reaches` names and no
+ * others, measured along the ground, and one made for the air alone leaves
+ * the structures be. `facing` is the way a unit right at its start is pushed.
+ */
+export function strikeCone(
+  ctx: Ctx,
+  islandId: number,
+  cone: Cone,
+  reaches: TargetLayers,
+  blow: Blow,
+  fromDefender: boolean,
+  facing: Angle,
+): void {
+  const { state, index } = ctx;
+  for (const unit of ctx.unitsOn[islandId] ?? []) {
+    if (!inTheFight(unit) || defendsIsland(state, unit) === fromDefender) continue;
+    const body = bodyOf(ctx, unit);
+    if (body === undefined) continue;
+    if (reaches !== 'both' && reaches !== body.layer) continue;
+    if (!coneReachesPoint(cone, unit.pos, radiusOf(body))) continue;
+    const dx = fx.sub(unit.pos.x, cone.x);
+    const dy = fx.sub(unit.pos.y, cone.y);
+    strikeUnit(ctx, unit, blow, dx === 0 && dy === 0 ? facing : fx.atan2(dy, dx));
+  }
+  if (fromDefender || reaches === 'air') return;
+  for (const structure of state.structures) {
+    if (structure.island !== islandId || structure.state === 'destroyed') continue;
+    if (structure.hidden) continue;
+    const def = index.structure(structure.type);
+    if (def === undefined) continue;
+    const rect = rectOf(def, structure.tile, structure.facing);
+    if (!coneReachesRect(cone, rect)) continue;
+    const centre = rectCentre(rect);
+    const dx = fx.sub(centre.x, cone.x);
+    const dy = fx.sub(centre.y, cone.y);
     strikeStructure(ctx, structure, def, blow, dx === 0 && dy === 0 ? facing : fx.atan2(dy, dx));
   }
 }

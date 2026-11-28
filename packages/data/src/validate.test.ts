@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_DATA } from './content/index.ts';
 import type {
+  AttackDef,
   GameData,
   InvocationDef,
   StructureDef,
@@ -648,6 +649,108 @@ describe('units that mend', () => {
     const paragons = [{ ...first!, traits: [...first!.traits, mends()] }, ...rest];
     expect(validateGameData({ ...GAME_DATA, paragons })).toEqual([
       { path: 'paragons[0].traits', message: 'a Paragon cannot mend its allies' },
+    ]);
+  });
+});
+
+describe('attacks that are a cone', () => {
+  const paths = (data: GameData): string[] => validateGameData(data).map((issue) => issue.path);
+  /** A copy of the real data in which the first unit's attack is a cone, with one thing changed. */
+  const breathing = (delivery: object = {}, attack: object = {}): GameData =>
+    withUnit((unit) => ({
+      ...unit,
+      attack: {
+        hits: 'ground',
+        rangeMilli: 2000,
+        cooldownMs: 2000,
+        windupMs: 500,
+        delivery: { kind: 'cone', widthMilli: 3000, visual: 'testBreath', ...delivery },
+        ...attack,
+      },
+    }));
+
+  it('ships the Skywhale as the design has it', () => {
+    const whale = indexGameData(GAME_DATA).unit('skywhale');
+    expect(whale).toMatchObject({
+      unlockTier: 4,
+      squadSize: 1,
+      capacity: 20,
+      slot: 'army',
+      layer: 'air',
+      seeks: 'nearest',
+    });
+    // Its breath is a cone over the ground. It cannot fight in the air.
+    expect(whale?.attack).toMatchObject({ hits: 'ground', delivery: { kind: 'cone' } });
+    // A heavy flyer: the heaviest thing in the air, with the most hit points of any flyer.
+    for (const unit of GAME_DATA.units) {
+      if (unit.layer !== 'air' || unit.id === 'skywhale') continue;
+      expect(unit.mass, unit.id).toBeLessThan(whale!.mass);
+      expect(unit.levels[0]!.hp, unit.id).toBeLessThan(whale!.levels[0]!.hp);
+    }
+    // It flies over every wall piece, and above the other flyers.
+    for (const structure of GAME_DATA.structures) {
+      if (structure.category !== 'wall') continue;
+      expect(whale!.flyHeightMilli, structure.id).toBeGreaterThan(structure.heightMilli);
+    }
+    for (const unit of GAME_DATA.units) {
+      if (unit.layer !== 'air' || unit.id === 'skywhale') continue;
+      expect(unit.flyHeightMilli, unit.id).toBeLessThan(whale!.flyHeightMilli!);
+    }
+  });
+
+  it('takes a cone with a width and a visual', () => {
+    expect(validateGameData(breathing())).toEqual([]);
+    expect(validateGameData(breathing({ widthMilli: 1 }))).toEqual([]);
+  });
+
+  it('wants a cone to have a width', () => {
+    const at = 'units[0].attack.delivery.widthMilli';
+    expect(validateGameData(breathing({ widthMilli: 0 }))).toEqual([
+      { path: at, message: 'must be at least 1' },
+    ]);
+    expect([...new Set(paths(breathing({ widthMilli: -3000 })))]).toEqual([at]);
+    expect(paths(breathing({ widthMilli: 1500.5 }))).toEqual([at]);
+    expect(paths(breathing({ widthMilli: undefined }))).toEqual([at]);
+  });
+
+  it('wants a cone to name its visual', () => {
+    expect(paths(breathing({ visual: '' }))).toEqual(['units[0].attack.delivery.visual']);
+  });
+
+  it('lets no cone have a blast as well', () => {
+    expect(validateGameData(breathing({}, { splashRadiusMilli: 1500 }))).toEqual([
+      {
+        path: 'units[0].attack.splashRadiusMilli',
+        message: 'must be absent for an attack that is a cone',
+      },
+    ]);
+  });
+
+  it("checks the cone of a Paragon as it does a unit's", () => {
+    const [first, ...rest] = GAME_DATA.paragons;
+    const paragon = (delivery: object): GameData => ({
+      ...GAME_DATA,
+      paragons: [{ ...first!, attack: { ...first!.attack, delivery } as AttackDef }, ...rest],
+    });
+    expect(paths(paragon({ kind: 'cone', widthMilli: 2500, visual: 'testBreath' }))).toEqual([]);
+    expect(paths(paragon({ kind: 'cone', widthMilli: 0, visual: 'testBreath' }))).toEqual([
+      'paragons[0].attack.delivery.widthMilli',
+    ]);
+  });
+
+  it('lets no structure have a cone for its weapon', () => {
+    const defense = GAME_DATA.structures.findIndex((def) => def.weapon !== undefined);
+    const structures = GAME_DATA.structures.map((def, i) => {
+      if (i !== defense) return def;
+      const { splashRadiusMilli: _splash, ...weapon } = def.weapon!;
+      const delivery = { kind: 'cone', widthMilli: 2500, visual: 'testBreath' } as const;
+      return { ...def, weapon: { ...weapon, delivery } };
+    });
+    expect(validateGameData({ ...GAME_DATA, structures })).toEqual([
+      {
+        path: `structures[${defense}].weapon.delivery`,
+        message: 'cannot be a cone: only a unit or a Paragon has one',
+      },
     ]);
   });
 });
