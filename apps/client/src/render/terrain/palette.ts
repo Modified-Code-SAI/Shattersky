@@ -31,6 +31,10 @@ export const ISLAND_COLOURS = {
   stoneCool: 0xb3a694,
   /** The dirt that gathers in the creases between boulders. */
   crease: 0x6f6654,
+  /** Leaves in the sun, and deep inside a tree. Darker and more olive than the meadow. */
+  leafSun: 0x66752b,
+  leafDeep: 0x2e391a,
+  bark: 0x4d3c2c,
 } as const;
 
 /**

@@ -53,6 +53,7 @@ import {
   type IslandShape,
 } from './island-shape.ts';
 import { ISLAND_COLOURS, groundNoise, meadowAt, meadowFacing, meadowPaint } from './palette.ts';
+import { buildBoulderGeometry, type Scatter } from './woods-shape.ts';
 
 type Vec2Node = Node<'vec2'>;
 type Vec3Node = Node<'vec3'>;
@@ -92,9 +93,11 @@ export class Island {
 
   readonly #ground: Mesh;
   readonly #rock: Mesh;
+  readonly #boulders: Mesh;
 
   constructor(
     shape: IslandShape,
+    scatter: Scatter,
     textures: IslandTextures,
     detail: IslandDetail = ISLAND_DETAIL.full,
   ) {
@@ -102,14 +105,22 @@ export class Island {
     this.#ground = new Mesh(buildTopGeometry(shape, detail), this.#groundMaterial(shape, textures));
     this.#ground.name = 'island ground';
     this.#ground.receiveShadow = true;
+    // The play ground throws its shadow onto the shoulders below it.
+    this.#ground.castShadow = true;
     this.#rock = new Mesh(buildRockGeometry(shape, detail), this.#rockMaterial(textures));
     this.#rock.name = 'island rock';
     this.#rock.receiveShadow = true;
     this.#rock.castShadow = true;
-    this.group.add(this.#ground, this.#rock);
+    // Loose boulders on the shoulders are the same stone as the cliffs.
+    this.#boulders = new Mesh(buildBoulderGeometry(scatter, shape.seed), this.#rock.material);
+    this.#boulders.name = 'island boulders';
+    this.#boulders.receiveShadow = true;
+    this.#boulders.castShadow = true;
+    this.group.add(this.#ground, this.#rock, this.#boulders);
   }
 
   dispose(): void {
+    this.#boulders.geometry.dispose();
     for (const mesh of [this.#ground, this.#rock]) {
       mesh.geometry.dispose();
       (mesh.material as MeshStandardNodeMaterial).dispose();
@@ -134,13 +145,13 @@ export class Island {
       shape.buildRadius + 0.75,
       fromCentre.add(wander),
     );
-    // The last half tile before the coast is bare stone, where nothing grows.
-    const coast = smoothstep(shape.rimRadius - 0.3, shape.rimRadius + 0.5, fromCentre);
+    // The lip of the play ground is bare stone, where nothing grows.
+    const coast = smoothstep(shape.rimRadius - 0.1, shape.rimRadius + 0.55, fromCentre);
     // Worn patches of bare earth in the meadow, small and soft-edged.
     const bareSoil = smoothstep(0.7, 0.86, broad.r.mul(0.5).add(patch.b.mul(0.5)));
-    const stony = smoothstep(0.58, 0.78, patch.a.mul(0.6).add(speckle.g.mul(0.4)));
+    const stony = smoothstep(0.56, 0.8, patch.a.mul(0.85).add(speckle.g.mul(0.15)));
     // Wider than the patches where blades are planted, so the blades stand on green.
-    const tufts = smoothstep(0.34, 0.56, patch.r.mul(0.5).add(speckle.b.mul(0.5)));
+    const tufts = smoothstep(0.3, 0.62, patch.r.mul(0.82).add(speckle.b.mul(0.18)));
     const meadow = ring.oneMinus();
 
     const green = meadowAt(at, ring);
@@ -155,11 +166,27 @@ export class Island {
     let colour: Vec3Node = mix(green, earth, bareSoil.mul(0.7));
     colour = mix(colour, ringColour, ring);
     colour = mix(colour, stone, coast.mul(0.85));
+
+    // Beyond the rim the land steps down to wooded shoulders: rich green
+    // where it lies level, bare stone where it is steep.
+    const lie: Vec3Node = normalize(normalWorldGeometry);
+    const level = smoothstep(0.6, 0.88, lie.y);
+    const low = smoothstep(0.2, 0.7, positionWorld.y.negate());
+    // In places the green climbs the step, so it is not one clean band of stone.
+    const creep = smoothstep(0.42, 0.66, patch.b.mul(0.6).add(speckle.g.mul(0.4)));
+    const wooded = low.mul(mix(level, float(1), creep.mul(0.85)));
+    const lush = broad.g.mul(0.35).add(patch.r.mul(0.3)).add(0.3);
+    const undergrowth = wash(meadowPaint(lush, float(0)), speckle.a, clump.r).mul(0.94);
+    colour = mix(colour, undergrowth, wooded);
+    // Dirt gathers at the foot of the step.
+    colour = colour.mul(mix(float(1), float(0.8), low.mul(level.oneMinus())));
+
     // How much of this spot is grass, for the soft lumps below.
     const grassy = meadow
       .mul(bareSoil.mul(0.7).oneMinus())
       .add(ring.mul(tufts).mul(0.6))
-      .mul(coast.oneMinus());
+      .mul(coast.oneMinus())
+      .add(wooded);
 
     // The faintest tooth of real grass, so the paint is not perfectly smooth up close.
     colour = colour.mul(grain(layers, 'grass', xz, 0.14));
@@ -173,7 +200,9 @@ export class Island {
     material.colorNode = colour;
     material.roughnessNode = float(0.93);
     material.metalnessNode = float(0);
-    material.normalNode = transformNormalByViewMatrix(meadowFacing(at, grassy), cameraViewMatrix);
+    // The ground faces the way its shape does, plus the meadow's soft lumps.
+    const facing = normalize(lie.add(meadowFacing(at, grassy)).sub(vec3(0, 1, 0)));
+    material.normalNode = transformNormalByViewMatrix(facing, cameraViewMatrix);
     // A soft light on the ring while the player chooses where to land.
     material.emissiveNode = vec3(1.0, 0.86, 0.5)
       .mul(ring.mul(this.ringGlow).mul(0.22))
@@ -208,6 +237,9 @@ export class Island {
       smoothstep(0.4, 0.62, drift.r),
     );
     colour = wash(colour, drift.a, dab.r).mul(stoneGrain);
+    // Rock that faces the sky takes the sun squarely. It is painted a shade
+    // deeper, so boulder tops come out warm beige and not chalk white.
+    colour = colour.mul(mix(float(1), float(0.74), smoothstep(0.25, 0.9, facing.y)));
     // Creases hold dirt and shadow.
     colour = mix(colour, paint(ISLAND_COLOURS.crease), crease.mul(0.7));
     // The underside sits in its own shade and cools toward the tip.

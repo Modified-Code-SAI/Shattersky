@@ -9,7 +9,7 @@ import type { AttackDef, StructureDef } from '@shattersky/data';
 import { fixedFromMilli, ticksFromMs } from '@shattersky/protocol';
 import { bodyOf, radiusOf } from './bodies.ts';
 import { strikeUnit } from './combat.ts';
-import { defendsIsland, findById, inTheFight, type Ctx } from './context.ts';
+import { defendsIsland, findById, inTheFight, levelOf, works, type Ctx } from './context.ts';
 import * as fx from './fx.ts';
 import { distanceSqToRect, rectCentre, rectOf, type Rect } from './geometry.ts';
 import { fire } from './projectiles.ts';
@@ -64,7 +64,7 @@ function shoot(
   // The raider fell or got away during the wind-up.
   if (target === undefined || body === undefined || !inTheFight(target)) return;
   if (!inRange(ctx, weapon, rect, target)) return;
-  const damage = def.levels[structure.level - 1]?.damage ?? 0;
+  const damage = levelOf(def, structure.level)?.damage ?? 0;
   const centre = rectCentre(rect);
 
   if (weapon.delivery.kind === 'melee') {
@@ -90,7 +90,7 @@ function shoot(
 export function advanceDefenses(ctx: Ctx): void {
   const { state, index } = ctx;
   for (const structure of state.structures) {
-    if (structure.state !== 'active') continue;
+    if (!works(structure)) continue;
     const def = index.structure(structure.type);
     const weapon = def?.weapon;
     if (def === undefined || weapon === undefined) continue;

@@ -114,6 +114,22 @@ export function duel(raider: SeatOptions, defender: SeatOptions): MatchSetup {
   };
 }
 
+/**
+ * A quick match played for Renown, with whatever each seat is given: a duel
+ * for two seats, a free-for-all for more. Everything costs what it costs and
+ * takes the time it takes. Nobody is raiding yet, and the truce of the
+ * Founding lasts 1200 ticks.
+ */
+export function matchOf(...seats: readonly SeatOptions[]): MatchSetup {
+  return {
+    seed: 1,
+    mode: seats.length === 2 ? 'duel' : 'freeForAll',
+    length: 'quick',
+    players: seats.map((options, team) => seat(team, options)),
+    openingRaids: [],
+  };
+}
+
 /** A point, given in thousandths of a tile. */
 export function spot(x: number, y: number): Vec2 {
   return { x: fixedFromMilli(x), y: fixedFromMilli(y) };

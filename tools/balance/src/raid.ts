@@ -103,6 +103,8 @@ function describe(event: SimEvent, paragons: ReadonlySet<string>): string | null
       return `loot taken: ${event.amount} ${event.resource}`;
     case 'sigilEarned':
       return `Sigil earned: ${event.sigil}`;
+    case 'squadsReturned':
+      return `seat ${event.player}: ${event.count} ${event.unitType} ${event.count === 1 ? 'squad flies' : 'squads fly'} home`;
     case 'raidEnded':
       return `raid ended (${event.reason}) with ${event.sigils.length} Sigils`;
     default:

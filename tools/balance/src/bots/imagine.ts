@@ -19,6 +19,19 @@ const NOTHING: ResourcesView = { skystone: 0, aether: 0, starshards: 0 };
 /** The highest tier, so that any army a raider could have fits. */
 const ANY_TIER = 5;
 
+/**
+ * The tier of the Warden being raided, as a raider can tell it. A Starheart's
+ * level is always its Warden's tier, so the copy must be given that tier or
+ * its Starheart would be stronger than the real one. Once the Starheart has
+ * fallen, the highest level still standing is the lowest tier it could be.
+ */
+function tierOf(scouted: Scouted): number {
+  if (scouted.core !== undefined) return scouted.core.level;
+  let tier = 1;
+  for (const structure of scouted.structures) tier = Math.max(tier, structure.level);
+  return tier;
+}
+
 /** A two-seat match in which seat 0 raids a copy of the scouted stronghold. */
 export function imaginedSetup(
   scouted: Scouted,
@@ -41,7 +54,7 @@ export function imaginedSetup(
       },
       {
         team: 1,
-        tier: ANY_TIER,
+        tier: tierOf(scouted),
         resources: loot,
         layout: scouted.structures.map((structure) => ({
           type: structure.type,
