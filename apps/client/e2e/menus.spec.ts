@@ -102,6 +102,9 @@ test('changes a key, keeps it after a reload, and puts it back', async ({ page }
 test('shows the technical readout when asked, and scales the interface', async ({ page }) => {
   await page.goto('./?auto=0');
   const backend = page.getByTestId('backend');
+  // The readout is on the page, out of sight, once the game has started. A key
+  // pressed before that would reach nothing.
+  await expect(backend).toBeAttached();
   await expect(backend).toBeHidden();
   await page.keyboard.press('F3');
   await expect(backend).toBeVisible();
