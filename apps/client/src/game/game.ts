@@ -6,7 +6,7 @@
  * moves the camera, draws the controls' marks, and, when something the
  * interface shows has changed, hands Preact a fresh `UiModel`.
  */
-import type { DataIndex } from '@shattersky/data';
+import type { DataIndex, StructureDef } from '@shattersky/data';
 import {
   TICK_RATE,
   fixedToFloat,
@@ -20,6 +20,7 @@ import { DEMO_REFERENCE, runDemoReference } from '@shattersky/sim';
 import { Vector3 } from 'three/webgpu';
 import type { UiActions } from '../ui/actions.ts';
 import { hasEconomy, matchOverOf, resourcesInWords, worksOf } from '../ui/economy.ts';
+import { isSprung } from '../ui/services.ts';
 import { roman } from '../ui/format.ts';
 import {
   SIGIL_NAMES,
@@ -39,7 +40,7 @@ import {
   type Blueprint,
 } from './blueprint.ts';
 import { CameraRig, overviewOf, type CameraLimits, type CameraView } from './camera-rig.ts';
-import { footprintOf, shapeOf } from './ground.ts';
+import { footprintCentre, footprintOf, shapeOf } from './ground.ts';
 import { actionDef, isBindable, keyLabel, rebind, unbind } from './input/bindings.ts';
 import { edgePan } from './input/edge-pan.ts';
 import { Keyboard } from './input/keyboard.ts';
@@ -119,6 +120,14 @@ const MENU_SPIN = 0.07;
 const ALERT_DISTANCE = 30;
 /** How far above a structure's roof its label floats, in tiles. */
 const LABEL_LIFT = 0.8;
+
+/** What to do with a building that has a panel of its own, said when the first one is built. */
+const FIRST_STEPS: Record<NonNullable<StructureDef['role']>, string> = {
+  trainsSquads: '',
+  preparesInvocations: 'Click it to prepare Invocations.',
+  researches: 'Click it to research.',
+  holdsGarrison: 'Click it to send squads inside.',
+};
 
 /** What the page offers scripts and browser tests: where things are on screen. */
 export interface TestHooks {
@@ -504,6 +513,27 @@ export class Game implements UiActions {
       );
       if (spot !== null) labels.push({ ...work, x: spot.x, y: spot.y });
     }
+    // At home, a trap that has gone off says so, so that it can be found again.
+    if (this.#screen !== 'build') return labels;
+    for (const structure of world.structures) {
+      if (structure.island !== this.#island.id) continue;
+      if (!isSprung(this.#data, this.#session.localPlayer, structure)) continue;
+      const def = this.#data.structure(structure.type);
+      if (def === undefined) continue;
+      const centre = footprintCentre(structure.tile, footprintOf(def, structure.facing));
+      const spot = this.#project(centre.x, def.heightMilli / 1000 + LABEL_LIFT, centre.z);
+      if (spot === null) continue;
+      labels.push({
+        structure: structure.id,
+        structureType: structure.type,
+        name: def.name,
+        kind: 'sprung',
+        secondsLeft: 0,
+        progress: 0,
+        x: spot.x,
+        y: spot.y,
+      });
+    }
     return labels;
   }
 
@@ -758,13 +788,55 @@ export class Game implements UiActions {
         const def = data.structure(event.structureType);
         // A Starheart's new level is a new tier, which has a line of its own.
         if (def === undefined || def.category === 'core') break;
+        // A building with a panel of its own says where to find it, the first time.
+        const next = event.level <= 1 && def.role !== undefined ? FIRST_STEPS[def.role] : '';
         this.#say(
           event.level <= 1
-            ? `The ${def.name} is finished.`
+            ? `The ${def.name} is finished.${next === '' ? '' : ` ${next}`}`
             : `The ${def.name} reached level ${event.level}.`,
         );
         break;
       }
+      case 'trapSprung': {
+        const name = data.structure(event.structureType)?.name ?? event.structureType;
+        if (atHome) this.#say(`Your ${name} went off.`);
+        else if (onView) this.#say(`A ${name} went off.`);
+        if (onView) this.#alert = { x: fixedToFloat(event.at.x), z: fixedToFloat(event.at.y) };
+        break;
+      }
+      case 'trapsRearmed':
+        if (event.player === local) {
+          const count = event.structures.length;
+          const cost = resourcesInWords(event.cost);
+          this.#say(
+            `${count} ${count === 1 ? 'trap' : 'traps'} re-armed${cost === '' ? '' : ` for ${cost}`}.`,
+          );
+        }
+        break;
+      case 'invocationPrepared':
+        if (event.player === local && this.#scenario.kind === 'skirmish') {
+          const name = data.invocation(event.invocation)?.name ?? event.invocation;
+          this.#say(`${name} is prepared. Cast it on your next raid.`);
+        }
+        break;
+      case 'researchCompleted':
+        if (event.player === local) {
+          const name =
+            (data.unit(event.subject) ?? data.invocation(event.subject))?.name ?? event.subject;
+          this.#say(`Research is done: ${name} is now level ${event.level}.`);
+        }
+        break;
+      case 'squadGarrisoned':
+        if (event.player === local) {
+          const name = data.unit(event.unitType)?.name ?? event.unitType;
+          this.#say(`A ${name} squad went into the Garrison Hall.`);
+        }
+        break;
+      case 'garrisonSallied':
+        if (atHome) this.#say('Your garrison came out to fight.');
+        else if (onView) this.#say('The garrison came out of its hall to fight.');
+        if (onView) this.#alert = { x: fixedToFloat(event.at.x), z: fixedToFloat(event.at.y) };
+        break;
       case 'ascended':
         if (event.player === local) this.#say(`You reached Ascension tier ${roman(event.tier)}.`);
         break;
@@ -1048,6 +1120,23 @@ export class Game implements UiActions {
 
   trainSquad(unitType: string): void {
     this.#send({ type: 'trainSquad', unitType });
+  }
+
+  rearmTraps(): void {
+    this.#send({ type: 'rearmTraps' });
+  }
+
+  prepareInvocation(invocation: string): void {
+    this.#send({ type: 'prepareInvocation', invocation });
+  }
+
+  startResearch(subject: string): void {
+    this.#send({ type: 'startResearch', subject });
+  }
+
+  garrisonSquad(unitType: string): void {
+    // Into the player's own hall. A partner's hall waits for matches with teams.
+    this.#send({ type: 'garrisonSquad', unitType, host: this.#session.localPlayer });
   }
 
   saveBlueprint(): void {

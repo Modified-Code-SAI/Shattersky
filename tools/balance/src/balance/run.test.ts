@@ -1,5 +1,9 @@
 import { GAME_DATA } from '@shattersky/data';
 import { describe, expect, it } from 'vitest';
+import { createDefenseBot } from '../bots/defense-bot.ts';
+import { driveBots } from '../bots/drive.ts';
+import { createRaidBot } from '../bots/raid-bot.ts';
+import { runRaid } from '../raid.ts';
 import { analyse } from './analyse.ts';
 import { buildField } from './field.ts';
 import { writeReport } from './report.ts';
@@ -93,6 +97,58 @@ describe('playing the field', () => {
     expect(used.some((id) => GAME_DATA.wardenPowers.some((power) => power.id === id))).toBe(true);
   });
 
+  it('plays a raid with a Paragon on one side only when the field says so', () => {
+    const field = (paragons: 'raider' | 'home') =>
+      buildField(GAME_DATA, {
+        tiers: [1],
+        seeds: 1,
+        difficulty: 'novice',
+        patterns: ['sprawl'],
+        paragons,
+      })[0]!;
+    const away = setupFor(field('raider'));
+    expect(away.players.map((player) => player.paragon)).toEqual(['orrinVale', null]);
+    const home = setupFor(field('home'));
+    expect(home.players.map((player) => player.paragon)).toEqual([null, 'orrinVale']);
+    // The Warden still has its powers when its Paragon is away.
+    expect(away.players[1]?.resources.aether).toBeGreaterThan(0);
+
+    const entry = playJob(field('home'));
+    expect(entry.paragons).toBe('home');
+    expect(entry.powers).toBe(true);
+    expect(entry.rejected).toBe(0);
+  });
+
+  it('counts the troops a raider lost apart from what the stronghold lost', () => {
+    // Raiders strong enough to bring the Paragon at home down.
+    const data = withChanges(GAME_DATA, [
+      'paragons.orrinVale.levels.0.hp=60',
+      'paragons.orrinVale.levels.0.damage=1',
+    ]);
+    const job = buildField(data, {
+      tiers: [1],
+      seeds: 1,
+      difficulty: 'veteran',
+      patterns: ['outposts'],
+      paragons: 'home',
+    }).find((entry) => entry.mix.id === 'full' && entry.army.id === '4 kindling')!;
+    const report = runRaid({
+      setup: setupFor(job, data),
+      script: [],
+      data,
+      drive: driveBots([
+        createRaidBot({ seat: 0, difficulty: 'veteran', seed: 5, data }),
+        createDefenseBot({ seat: 1, difficulty: 'veteran', data }),
+      ]),
+    });
+    expect(report.ended).toBe(true);
+    // The Paragon fell, and it is not one of the raider's troops.
+    expect(report.guardsLost.slain).toBe(1);
+    const lost = report.unitsLost;
+    expect(lost.slain + lost.fell + lost.crushed + lost.retreated).toBe(report.unitsLanded);
+    expect(playJob(job, data).unitsLost).toBeLessThanOrEqual(report.unitsLanded);
+  });
+
   it('leaves the powers out when the field says troops only', () => {
     const job = buildField(GAME_DATA, {
       tiers: [2],
@@ -106,6 +162,7 @@ describe('playing the field', () => {
     expect(setup.players[0]?.invocations ?? []).toEqual([]);
     const entry = playJob(job);
     expect(entry.powers).toBe(false);
+    expect(entry.paragons).toBe('neither');
     expect(entry.powersUsed).toEqual({});
     expect(entry.rejected).toBe(0);
   });

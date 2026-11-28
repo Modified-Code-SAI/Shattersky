@@ -30,31 +30,100 @@ import {
   type Ctx,
 } from './context.ts';
 import * as fx from './fx.ts';
-import { distanceSqToCentre, inLandingRing, rectCentre, rectOf } from './geometry.ts';
+import {
+  distanceSqToCentre,
+  distanceSqToRect,
+  inLandingRing,
+  rectCentre,
+  rectOf,
+} from './geometry.ts';
+import { MAX_BODY } from './nav.ts';
 import type { SimLanding, SimPlayer, SimState, SimUnit } from './state.ts';
 
 // ---------------------------------------------------------------------------
 // Home
 // ---------------------------------------------------------------------------
 
+/** How far apart the spots are that a Paragon looks at when its place at home is taken. */
+const HOME_STEP = fixedFromMilli(500);
+
+/**
+ * True when a body of this radius has room to stand at a spot on a Warden's
+ * own island: inside the rim, and clear of everything that takes up room on
+ * the ground. The Warden's own gates are open to it, and rubble and traps are
+ * no obstacle.
+ */
+function roomAt(
+  state: SimState,
+  index: DataIndex,
+  seat: number,
+  spot: { x: Fixed; y: Fixed },
+  radius: Fixed,
+): boolean {
+  const island = state.islands[seat];
+  if (island === undefined) return true;
+  const edge = fx.sub(island.rimRadius, radius);
+  if (distanceSqToCentre(island, spot) > edge * edge) return false;
+  for (const structure of state.structures) {
+    if (structure.island !== seat || structure.state === 'destroyed') continue;
+    const def = index.structure(structure.type);
+    if (def === undefined || def.category === 'trap' || def.passableByOwner === true) continue;
+    const rect = rectOf(def, structure.tile, structure.facing);
+    if (distanceSqToRect(rect, spot) < radius * radius) return false;
+  }
+  return true;
+}
+
 /**
  * Where a Paragon stands at home and comes back to life: just south of its
- * Starheart, or in the middle of an island that has none. When the Paragon
+ * Starheart, or in the middle of an island that has none. When something is
+ * built there, it stands on the nearest free ground instead. When the Paragon
  * Sanctum joins the game data, this moves to the Sanctum's door.
  */
 export function homeSpot(state: SimState, index: DataIndex, seat: number): { x: Fixed; y: Fixed } {
   const island = state.islands[seat];
   const paragon = state.players[seat]?.paragon;
   const radius = paragon == null ? 0 : (index.paragon(paragon.type)?.radiusMilli ?? 0);
+  let post = { x: island?.centre.x ?? fx.ZERO, y: island?.centre.y ?? fx.ZERO };
   for (const structure of state.structures) {
     if (structure.island !== seat || structure.type !== index.core.id) continue;
     const rect = rectOf(index.core, structure.tile, structure.facing);
-    return {
+    post = {
       x: rectCentre(rect).x,
       y: fx.sub(rect.y0, fx.add(fixedFromMilli(radius), fixedFromMilli(500))),
     };
+    break;
   }
-  return { x: island?.centre.x ?? fx.ZERO, y: island?.centre.y ?? fx.ZERO };
+  if (island === undefined) return post;
+
+  // The same body the physics gives it against structures.
+  const body = fx.min(fixedFromMilli(radius), MAX_BODY);
+  if (roomAt(state, index, seat, post, body)) return post;
+  // Look further and further out, a ring of spots at a time, and take the
+  // nearest spot with room. A ring further out can still hold a nearer spot
+  // than the corner of this one, so the search goes on until none can.
+  let best: { x: Fixed; y: Fixed } | null = null;
+  let bestSq = 0;
+  const rings = Math.ceil((island.sizeTiles * fixedFromMilli(1000)) / HOME_STEP);
+  for (let ring = 1; ring <= rings; ring++) {
+    const reach = ring * HOME_STEP;
+    if (best !== null && reach * reach > bestSq) break;
+    for (let j = -ring; j <= ring; j++) {
+      for (let i = -ring; i <= ring; i++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) !== ring) continue;
+        const spot = {
+          x: fx.add(post.x, (i * HOME_STEP) as Fixed),
+          y: fx.add(post.y, (j * HOME_STEP) as Fixed),
+        };
+        const distanceSq = fx.lengthSq(fx.sub(spot.x, post.x), fx.sub(spot.y, post.y));
+        if (best !== null && distanceSq >= bestSq) continue;
+        if (!roomAt(state, index, seat, spot, body)) continue;
+        best = spot;
+        bestSq = distanceSq;
+      }
+    }
+  }
+  return best ?? post;
 }
 
 /** A Warden's Paragon as a unit, alive and on an island. Undefined when it is neither. */

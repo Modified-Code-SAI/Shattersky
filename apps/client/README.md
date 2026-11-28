@@ -17,11 +17,12 @@ and turns the player's hands into commands.
 | `src/game/tools/`         | The raid controls and the build controls                                |
 | `src/game/overlay.ts`     | The marks the controls draw on the world: rings, arrows, ghosts         |
 | `src/game/scenarios.ts`   | The matches a player can start alone: Proving ground, builder, skirmish |
-| `src/game/work-labels.ts` | The bars that float over buildings a Wisp is at work on                 |
+| `src/game/work-labels.ts` | The labels over buildings at work, and over traps that have gone off    |
 | `src/game/blueprint.ts`   | Saved stronghold layouts                                                |
 | `src/game/settings.ts`    | The player's settings, kept in the browser                              |
 | `src/ui/`                 | The interface, in Preact. It draws a model and calls actions            |
 | `src/ui/economy.ts`       | What the interface shows of the economy: prices, work, army, skyship    |
+| `src/ui/services.ts`      | The Forge, the Research Spire, the Garrison Hall and re-arming traps    |
 | `src/style.css`           | The interface's look                                                    |
 | `src/render/`             | The renderer. It belongs to the renderer's own work                     |
 | `e2e/`                    | Browser tests                                                           |
@@ -55,6 +56,35 @@ to `session.check`: a card is dim because `placeStructure` would be refused, Asc
 dim because `upgradeStructure` would be, and the sentence under it is that refusal in
 words (`REJECTIONS` in `src/game/tools/tool.ts`). Nothing in the client keeps count of
 Skystone, Wisps or build times by itself.
+
+### Buildings with a panel of their own, and traps
+
+A building that does a job for its Warden shows its panel when it is clicked, under its
+own buttons: the Invocation Forge prepares Invocations, the Research Spire raises a unit
+type or an Invocation a level, and the Garrison Hall takes ready squads inside to
+defend. `src/ui/services.ts` works the panels out and `src/ui/Services.tsx` draws them.
+The same rule holds as for the economy: a card is lit when `session.check` says the
+command would be taken, and otherwise says why.
+
+- The Research Spire's cards are built from whatever levels the game data has. While
+  it has only level 1 of everything, every card says "Highest level" and the panel
+  says that more are on their way. Nothing in the client needs changing when levels
+  are added: `services.test.ts` proves it with game data that has some.
+- Only the player's own Garrison Hall is ever read. A scout cannot see inside a rival's
+  hall, so nothing in `src/ui/` or `src/game/` may read another seat's `garrison`, and
+  a test in `services.test.ts` checks that the raid screen does not.
+- A trap that has gone off is `destroyed` with no rebuild clock. The stronghold panel
+  counts them and offers "Re-arm" for what `rearmTraps` would cost, and each has a
+  "Gone off" label over it (`src/game/work-labels.ts`).
+- A piece whose front matters has an arrow at its front, in hand and when selected: a
+  Launch Plate throws the way it faces, and a Garrison Hall's squads come out of its
+  door. `frontMeaningOf` in `src/game/tools/build-tool.ts` says which pieces those are,
+  and `FrontMark` in `src/game/overlay.ts` is the arrow. The turn key turns the piece
+  in hand, and also a building that is selected.
+
+The stronghold panel has the right edge of the screen to itself and the build drawer
+keeps clear of it (`--plan-width` in `src/style.css`), so a long panel and a drawer
+that has grown a row never cover each other.
 
 ## Changing the look of the interface
 

@@ -85,6 +85,20 @@ export function footprintCentre(tile: TilePos, size: { w: number; h: number }): 
 }
 
 /**
+ * The middle of the side a structure faces: where a Garrison Hall's door is,
+ * and the side a Launch Plate throws towards. Facing 0 looks along x, and
+ * each step is a quarter turn towards z, as in the simulation.
+ */
+export function frontOf(def: StructureDef, tile: TilePos, facing: Facing): GroundPoint {
+  const size = footprintOf(def, facing);
+  const centre = footprintCentre(tile, size);
+  if (facing === 0) return { x: tile.tx + size.w, z: centre.z };
+  if (facing === 1) return { x: centre.x, z: tile.ty + size.h };
+  if (facing === 2) return { x: tile.tx, z: centre.z };
+  return { x: centre.x, z: tile.ty };
+}
+
+/**
  * The tiles from one tile to another, each sharing an edge with the next, so
  * a wall painted along them has no gaps at the corners.
  */

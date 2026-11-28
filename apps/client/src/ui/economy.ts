@@ -36,7 +36,7 @@ export interface PriceModel {
   readonly affordable: boolean;
 }
 
-const RESOURCES = ['skystone', 'aether', 'starshards'] as const;
+export const RESOURCES = ['skystone', 'aether', 'starshards'] as const;
 
 export const RESOURCE_NAMES: Record<keyof ResourcesView, string> = {
   skystone: 'Skystone',
@@ -72,16 +72,18 @@ export function secondsUntil(world: WorldView, tick: number | null): number {
   return tick === null ? 0 : Math.ceil(Math.max(0, tick - world.tick) / TICK_RATE);
 }
 
-function secondsOfTicks(ticks: number): number {
+/** Whole seconds that so many ticks take, rounded up. */
+export function secondsOfTicks(ticks: number): number {
   return Math.ceil(Math.max(0, ticks) / TICK_RATE);
 }
 
-function secondsOfMs(milliseconds: number): number {
+/** Whole seconds in so many milliseconds, rounded up. */
+export function secondsOfMs(milliseconds: number): number {
   return Math.ceil(milliseconds / 1000);
 }
 
 /** How far along something is, from 0 to 1, with `left` ticks to go out of `total`. */
-function progressOf(left: number, total: number): number {
+export function progressOf(left: number, total: number): number {
   if (total <= 0) return 1;
   return Math.min(1, Math.max(0, 1 - left / total));
 }

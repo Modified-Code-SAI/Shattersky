@@ -39,6 +39,14 @@ export interface UiActions {
   upgradeSelected(): void;
   /** Puts one squad into training at the War Hall. */
   trainSquad(unitType: string): void;
+  /** Re-arms every trap that has gone off and that the player can pay for. */
+  rearmTraps(): void;
+  /** Puts one Invocation into the Invocation Forge's queue. */
+  prepareInvocation(invocation: string): void;
+  /** Starts the Research Spire on the next level of a unit type or an Invocation. */
+  startResearch(subject: string): void;
+  /** Sends one ready squad into the player's own Garrison Hall, to defend. */
+  garrisonSquad(unitType: string): void;
   saveBlueprint(): void;
   buildNext(): void;
   /** Clears the island back to a lone Starheart. */

@@ -43,6 +43,7 @@ export {
 
 // Balance runs.
 export {
+  PARAGON_SIDES,
   armiesFor,
   buildField,
   defenseDuelsFor,
@@ -52,6 +53,7 @@ export {
   type DefenseMix,
   type FieldOptions,
   type Job,
+  type ParagonSides,
   type PowerKit,
 } from './balance/field.ts';
 export { playField, playJob, type RaidRecord } from './balance/run.ts';
@@ -64,5 +66,5 @@ export {
   type RaidSummary,
   type WinRate,
 } from './balance/analyse.ts';
-export { writeReport } from './balance/report.ts';
+export { PARAGON_SIDES_NAMES, writeReport } from './balance/report.ts';
 export { withChanges } from './balance/what-if.ts';

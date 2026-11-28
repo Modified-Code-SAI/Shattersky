@@ -6,7 +6,7 @@
  * to Preact. Everything in this file is plain data and arithmetic, so it is
  * tested without a browser.
  */
-import type { DataIndex, StructureCategory } from '@shattersky/data';
+import type { DataIndex, StructureCategory, StructureDef } from '@shattersky/data';
 import type {
   Command,
   MatchPhase,
@@ -22,7 +22,14 @@ import type { Blueprint } from '../game/blueprint.ts';
 import { keyLabel, keysOf, type Bindings } from '../game/input/bindings.ts';
 import type { ScenarioKind } from '../game/scenarios.ts';
 import type { Settings } from '../game/settings.ts';
-import { buildDrawer, countedStructures, type DrawerCard } from '../game/tools/build-tool.ts';
+import {
+  buildDrawer,
+  countedStructures,
+  facingMatters,
+  frontMeaningOf,
+  type DrawerCard,
+  type FrontMeaning,
+} from '../game/tools/build-tool.ts';
 import { paragonStatus, type Armed, type ParagonStatus } from '../game/tools/raid-tool.ts';
 import {
   buildArmy,
@@ -42,6 +49,16 @@ import {
   type UpgradeModel,
   type WorkModel,
 } from './economy.ts';
+import {
+  NO_SERVICE,
+  isSprung,
+  makingOf,
+  rearmOf,
+  serviceOf,
+  type MakingModel,
+  type RearmModel,
+  type ServiceModels,
+} from './services.ts';
 
 export { secondsUntil, type PriceModel };
 
@@ -356,14 +373,23 @@ export interface DrawerCardModel extends DrawerCard, PlaceCostModel {
   readonly key: string;
 }
 
-export interface SelectionModel {
+export interface SelectionModel extends ServiceModels {
   readonly name: string;
   readonly category: StructureCategory;
   readonly level: number;
   readonly hp: number;
   readonly maxHp: number;
-  /** True for a piece that is not square, or that aims: turning it changes something. */
+  /** True for a piece that turning changes: not square, or it aims, or its front matters. */
   readonly canRotate: boolean;
+  /**
+   * What its front means, for a piece that has an arrow drawn at its front: a
+   * trap that throws that way, or a hall with its door there. Null for the rest.
+   */
+  readonly front: FrontMeaning | null;
+  /** The key that turns it. Empty when it has none. */
+  readonly turnKey: string;
+  /** True for a trap that has gone off and waits to be re-armed. */
+  readonly sprung: boolean;
   /** False for the Starheart, which can be moved but never taken away. */
   readonly canRemove: boolean;
   /** The key that removes it. Empty when it has none. */
@@ -395,6 +421,10 @@ export interface BuildModel {
   readonly sandbox: boolean;
   /** Everything being built, upgraded or rebuilt on the island, soonest done first. */
   readonly works: readonly WorkModel[];
+  /** What the Invocation Forge and the Research Spire are busy with. */
+  readonly making: readonly MakingModel[];
+  /** The traps that have gone off, and what re-arming them costs. Null when none has. */
+  readonly rearm: RearmModel | null;
   /** Training and the squads at home. Null in the builder, which has no army. */
   readonly army: ArmyModel | null;
   /** The skyship. Null when there is nobody to raid. */
@@ -420,17 +450,40 @@ export interface BuildExtras {
   readonly check: Check;
 }
 
-function buildHint(data: DataIndex, extras: BuildExtras): string {
+/** What the arrow at a piece's front tells the player, while the piece is in hand. */
+const FRONT_HINTS: Record<FrontMeaning, string> = {
+  throws: 'It throws raiders the way the arrow points.',
+  door: 'The arrow marks its door, where the garrison comes out.',
+};
+
+/** One line telling the builder what to do next. `selected` is the data of the structure picked out. */
+function buildHint(
+  data: DataIndex,
+  extras: BuildExtras,
+  selected: StructureDef | undefined,
+): string {
   if (extras.piece !== null) {
     const def = data.structure(extras.piece);
     if (def?.category === 'wall')
       return 'Press and drag across the grid to paint a wall. Right click puts it away.';
     const turn = keyOf(extras.bindings, 'rotatePiece');
-    return `Click the grid to place it${turn === '' ? '' : `, ${turn} to turn it`}. Right click puts it away.`;
+    const front = def === undefined ? null : frontMeaningOf(def);
+    return (
+      `Click the grid to place it${turn === '' ? '' : `, ${turn} to turn it`}. ` +
+      `${front === null ? '' : `${FRONT_HINTS[front]} `}Right click puts it away.`
+    );
   }
   if (extras.selected !== null) {
     const remove = extras.canRemove ? keyOf(extras.bindings, 'removePiece') : '';
-    return `Drag it to move it${remove === '' ? '' : `, ${remove} to remove it`}. Click open ground to let go.`;
+    // The turn key is only worth a mention for a piece that turning changes.
+    const turn =
+      selected !== undefined && facingMatters(selected)
+        ? keyOf(extras.bindings, 'rotatePiece')
+        : '';
+    return (
+      `Drag it to move it${turn === '' ? '' : `, ${turn} to turn it`}` +
+      `${remove === '' ? '' : `, ${remove} to remove it`}. Click open ground to let go.`
+    );
   }
   return 'Pick a piece from the drawer, or click a structure to move it.';
 }
@@ -471,12 +524,17 @@ export function buildBuildModel(
       level: structure.level,
       hp: structure.hp,
       maxHp: structure.maxHp,
-      canRotate: def.footprint.w !== def.footprint.h || def.weapon !== undefined,
+      canRotate: facingMatters(def),
+      front: frontMeaningOf(def),
+      turnKey: keyOf(extras.bindings, 'rotatePiece'),
+      sprung: isSprung(data, player.id, structure),
       canRemove: extras.canRemove,
       removeKey: keyOf(extras.bindings, 'removePiece'),
       state: structure.state,
       work: works.find((work) => work.structure === structure.id) ?? null,
       upgrade: upgradeOf(world, data, player, structure, extras.check),
+      // The builder has no match around it: nothing is prepared, researched or defended there.
+      ...(extras.sandbox ? NO_SERVICE : serviceOf(world, data, player, structure, extras.check)),
     };
   }
 
@@ -490,9 +548,11 @@ export function buildBuildModel(
     selection,
     hasBlueprint: extras.blueprint !== null,
     buildNext: extras.blueprintNext,
-    hint: buildHint(data, extras),
+    hint: buildHint(data, extras, def),
     sandbox: extras.sandbox,
     works,
+    making: extras.sandbox ? [] : makingOf(data, player),
+    rearm: extras.sandbox ? null : rearmOf(world, data, player, extras.check),
     army: extras.sandbox ? null : buildArmy(world, data, player, extras.check),
     launch: extras.rival === null ? null : buildLaunch(world, player, extras.rival, extras.check),
   };

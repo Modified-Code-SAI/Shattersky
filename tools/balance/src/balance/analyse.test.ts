@@ -24,6 +24,7 @@ function record(changes: Partial<RaidRecord>): RaidRecord {
     seed: 1,
     difficulty: 'veteran',
     powers: false,
+    paragons: 'neither',
     powersUsed: {},
     sigils: 0,
     destructionPermille: 0,
@@ -254,6 +255,45 @@ describe('reading a run', () => {
     const plain = analyse([record({}), record(ALL_B)]);
     expect(plain.powersPerRaid).toEqual({});
     expect(writeReport(plain, 'No powers')).not.toContain('POWERS');
+  });
+
+  it('takes the readings apart by whose Paragon was in the raid', () => {
+    // With a Paragon at home the army of b does better, and with none the army of a.
+    const records: RaidRecord[] = [];
+    for (let seed = 1; seed <= 4; seed++) {
+      const home = { seed, powers: true, paragons: 'home' } as const;
+      const none = { seed: seed + 4, powers: true, paragons: 'neither' } as const;
+      records.push(
+        record({ ...ALL_A, ...home, sigils: 0 }),
+        record({ ...ALL_B, ...home, sigils: 1 }),
+        record({ ...ALL_A, ...none, sigils: 3 }),
+        record({ ...ALL_B, ...none, sigils: 2 }),
+      );
+    }
+    const report = analyse(records);
+    // In the order the situations are always listed in.
+    expect(report.byParagons.map((entry) => entry.paragons)).toEqual(['home', 'neither']);
+    const [home, none] = report.byParagons;
+    expect(home!.byTier).toHaveLength(1);
+    expect(home!.byTier[0]!.summary.meanSigils).toBe(0.5);
+    expect(none!.byTier[0]!.summary.meanSigils).toBe(2.5);
+    expect(home!.units.find((unit) => unit.id === 'b')!.rate).toBe(1);
+    expect(none!.units.find((unit) => unit.id === 'b')!.rate).toBe(0);
+    // Over the whole field the two are even, and that is what the rule judges.
+    expect(report.units.find((unit) => unit.id === 'b')!.rate).toBeCloseTo(0.5);
+    expect(report.findings).toEqual([]);
+
+    const text = writeReport(report, 'Paragons');
+    expect(text).toContain('PARAGONS');
+    expect(text).toContain('the stronghold only');
+    expect(text).toContain('neither side');
+    expect(text).not.toContain('the raider only');
+
+    // Raids all played one way have nothing to take apart, and troops-only raids no Paragon.
+    const oneWay = analyse(records.filter((entry) => entry.paragons === 'home'));
+    expect(oneWay.byParagons).toHaveLength(1);
+    expect(writeReport(oneWay, 'One way')).not.toContain('PARAGONS');
+    expect(analyse([record({}), record(ALL_B)]).byParagons).toEqual([]);
   });
 
   it('writes the report as text', () => {

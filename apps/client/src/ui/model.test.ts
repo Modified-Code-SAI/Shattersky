@@ -349,18 +349,61 @@ describe('the build drawer', () => {
       canRemove: true,
     });
     expect(model.selection).toMatchObject({ name: 'Bolt Turret', canRemove: true });
+    // A turret aims, so the turn key is worth a mention. The Starheart above is the same all round.
     expect(model.hint).toBe(
-      'Drag it to move it, Delete to remove it. Click open ground to let go.',
+      'Drag it to move it, R to turn it, Delete to remove it. Click open ground to let go.',
     );
+    expect(model.selection).toMatchObject({ canRotate: true, turnKey: 'R', front: null });
     // With no key bound, the hint leaves the key out.
     const unbound = buildBuildModel(world, data, player, {
       ...NOTHING,
       selected: turret.id,
       canRemove: true,
-      bindings: { ...bindings, removePiece: [] },
+      bindings: { ...bindings, removePiece: [], rotatePiece: [] },
     });
     expect(unbound.hint).toBe('Drag it to move it. Click open ground to let go.');
     expect(unbound.selection?.removeKey).toBe('');
+    expect(unbound.selection?.turnKey).toBe('');
+  });
+
+  it('says what the arrow means for a piece whose front matters', () => {
+    const layout = [
+      ...EMPTY_LAYOUT,
+      { type: 'launchPlate', tile: { tx: 22, ty: 30 }, facing: 1, level: 1 },
+      { type: 'garrisonHall', tile: { tx: 25, ty: 14 }, facing: 0, level: 1 },
+    ] as const;
+    const world = createSim(builderScenario(1, 3, layout).setup).world;
+    const player = world.players[0];
+    if (player === undefined) throw new Error('The builder has no player.');
+    const own = (type: string): number => {
+      const found = world.structures.find((structure) => structure.type === type);
+      if (found === undefined) throw new Error(`No ${type}.`);
+      return found.id;
+    };
+
+    // In hand: the hint says what the arrow on the ground is for.
+    const plate = buildBuildModel(world, data, player, { ...NOTHING, piece: 'launchPlate' });
+    expect(plate.hint).toBe(
+      'Click the grid to place it, R to turn it. It throws raiders the way the arrow points. ' +
+        'Right click puts it away.',
+    );
+    const hall = buildBuildModel(world, data, player, { ...NOTHING, piece: 'garrisonHall' });
+    expect(hall.hint).toContain('The arrow marks its door, where the garrison comes out.');
+
+    // Standing: a square piece that turning changes all the same.
+    const standing = buildBuildModel(world, data, player, {
+      ...NOTHING,
+      selected: own('launchPlate'),
+      canRemove: true,
+    });
+    expect(standing.selection).toMatchObject({ canRotate: true, front: 'throws', sprung: false });
+    expect(standing.hint).toContain('R to turn it');
+    expect(
+      buildBuildModel(world, data, player, { ...NOTHING, selected: own('garrisonHall') }).selection,
+    ).toMatchObject({ canRotate: true, front: 'door' });
+    expect(
+      buildBuildModel(world, data, player, { ...NOTHING, selected: own('starheart') }).selection,
+    ).toMatchObject({ canRotate: false, front: null });
   });
 
   it('forgets a selection that is no longer standing', () => {

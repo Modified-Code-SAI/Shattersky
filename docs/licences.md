@@ -44,10 +44,11 @@ Tools used to make them, which place no obligation on what they produce: Blender
 The game's code libraries are listed in each `package.json`, and their licences
 come with them in `node_modules`. The ones that ship to players are:
 
-| Library  | Used for             | Licence |
-| -------- | -------------------- | ------- |
-| three.js | Drawing the 3D world | MIT     |
-| Preact   | The interface        | MIT     |
+| Library  | Used for             | Licence    |
+| -------- | -------------------- | ---------- |
+| three.js | Drawing the 3D world | MIT        |
+| Preact   | The interface        | MIT        |
+| Rapier   | Tumbling the rubble  | Apache-2.0 |
 
 ## The interface
 

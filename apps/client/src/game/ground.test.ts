@@ -9,6 +9,7 @@ import {
   footprintCentre,
   footprintOf,
   fromVec2,
+  frontOf,
   landingLine,
   sameTile,
   shapeOf,
@@ -78,6 +79,17 @@ describe('footprints', () => {
 
   it('finds the middle of a footprint', () => {
     expect(footprintCentre({ tx: 9, ty: 9 }, { w: 3, h: 3 })).toEqual({ x: 10.5, z: 10.5 });
+  });
+
+  it('finds the middle of the side a structure faces, as the simulation does', () => {
+    // Facing 0 looks along x, and each step is a quarter turn towards z.
+    expect(frontOf(hall, { tx: 9, ty: 9 }, 0)).toEqual({ x: 12, z: 10.5 });
+    expect(frontOf(hall, { tx: 9, ty: 9 }, 1)).toEqual({ x: 10.5, z: 12 });
+    expect(frontOf(hall, { tx: 9, ty: 9 }, 2)).toEqual({ x: 9, z: 10.5 });
+    expect(frontOf(hall, { tx: 9, ty: 9 }, 3)).toEqual({ x: 10.5, z: 9 });
+    // A long piece turned sideways has its front on its long footprint's end.
+    const long = { ...hall, footprint: { w: 4, h: 2 } };
+    expect(frontOf(long, { tx: 9, ty: 9 }, 1)).toEqual({ x: 10, z: 13 });
   });
 });
 

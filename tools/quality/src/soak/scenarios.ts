@@ -1,0 +1,300 @@
+/**
+ * The matches the soak plays.
+ *
+ * Each raid plays one of them, chosen by its seed. Between them they have to
+ * reach every rule of the game: the soak proves nothing about a rule that none
+ * of its matches can get to. When the simulation gains a rule these leave out,
+ * such as a building with a job of its own, add it to a match here, or add a
+ * match that has it. The soak's own test names events that a short run must
+ * produce, so a rule that drops out of reach is noticed.
+ */
+import { GAME_DATA, type GameData, type StructureDef } from '@shattersky/data';
+import type {
+  MatchSetup,
+  PlayerSetup,
+  ResearchLevelView,
+  SquadStockView,
+  StructureSetup,
+} from '@shattersky/protocol';
+import { createDemoSetup, createShowcaseSetup } from '@shattersky/sim';
+import type { Weights } from './commands.ts';
+import type { Dice } from './dice.ts';
+
+export interface Scenario {
+  readonly name: string;
+  readonly ticks: number;
+  /**
+   * The game data the match is played with. Left out, it is the game's own.
+   * A match brings its own when it needs something the game does not have yet.
+   */
+  readonly data?: GameData;
+  /**
+   * Commands that come up more or less often in this match than in the others:
+   * the weight of each, in place of the usual one in `commands.ts`.
+   */
+  readonly lean?: Partial<Weights>;
+  setup(seed: number, dice: Dice): MatchSetup;
+}
+
+/**
+ * Four strongholds, each a copy of the Proving ground's, each with an army of
+ * its own. An army is never larger than the Proving ground's, so it always
+ * fits the capacity that setup was made for.
+ */
+function fourSeats(seed: number, dice: Dice): readonly PlayerSetup[] {
+  const demo = createDemoSetup(seed);
+  const attacker = demo.players[0];
+  const defender = demo.players[1];
+  if (attacker === undefined || defender === undefined) {
+    throw new Error('The Proving ground setup has changed shape. Update the soak scenarios.');
+  }
+  return [0, 1, 2, 3].map((team) => ({
+    ...defender,
+    team,
+    tier: attacker.tier,
+    squads: attacker.squads.map((stock) => ({
+      unitType: stock.unitType,
+      count: Math.max(0, stock.count - dice.below(3)),
+    })),
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// The Garrison Hall and the Research Spire
+// ---------------------------------------------------------------------------
+
+function structureThat(role: StructureDef['role']): StructureDef {
+  const def = GAME_DATA.structures.find((structure) => structure.role === role);
+  if (def === undefined) {
+    throw new Error(`The game data has no structure that ${role}. Update the soak scenarios.`);
+  }
+  return def;
+}
+
+const HALL = structureThat('holdsGarrison');
+const SPIRE = structureThat('researches');
+/** The lowest tier that may have both. */
+const HALL_TIER = Math.max(HALL.unlockTier, SPIRE.unlockTier);
+
+/**
+ * Two free spots in the Proving ground's stronghold, each three tiles square.
+ * If that layout changes and one of them is taken, the soak fails at once and
+ * says which.
+ */
+const HALL_TILE = { tx: 26, ty: 20 };
+const SPIRE_TILE = { tx: 14, ty: 21 };
+
+function at(def: StructureDef, tile: { tx: number; ty: number }): StructureSetup {
+  return { type: def.id, tile, facing: 0, level: 1 };
+}
+
+/** The army capacity a Garrison Hall holds. */
+const HALL_ROOM = HALL.levels[0]?.garrisonCapacity ?? 0;
+
+/**
+ * Squads to stand in a Garrison Hall when the match starts. They take no more
+ * than `room` of its capacity.
+ */
+function squadsInside(dice: Dice, tier: number, room: number): SquadStockView[] {
+  const inside: SquadStockView[] = [];
+  for (const unit of GAME_DATA.units) {
+    if (unit.slot !== 'army' || unit.capacity < 1 || unit.unlockTier > tier) continue;
+    const count = dice.below(Math.min(2, Math.trunc(room / unit.capacity)) + 1);
+    if (count === 0) continue;
+    inside.push({ unitType: unit.id, count });
+    room -= count * unit.capacity;
+  }
+  return inside;
+}
+
+/**
+ * A stronghold with a Garrison Hall and a Research Spire added to it, and
+ * squads already inside the hall that take no more than `room` of it.
+ */
+function withHallAndSpire(seat: PlayerSetup, dice: Dice, room: number): PlayerSetup {
+  const tier = Math.max(seat.tier, HALL_TIER);
+  return {
+    ...seat,
+    tier,
+    layout: [...seat.layout, at(HALL, HALL_TILE), at(SPIRE, SPIRE_TILE)],
+    garrison: squadsInside(dice, tier, room),
+  };
+}
+
+/** The seat the research match's opening raid is on. */
+const RAIDED = 2;
+
+/** How many levels the research match gives everything. */
+const LEVELS = 3;
+
+/** A number a quarter larger for each level above the first. Always whole. */
+function raised(value: number, level: number): number {
+  return value + Math.trunc(value / 4) * (level - 1);
+}
+
+/**
+ * The game data with levels to research, up to the third, for every unit and
+ * Invocation. Levels the game data already has are kept as they are. The ones
+ * made up here are a quarter stronger each, cheap, and quick to research, so
+ * that a short match gets through several.
+ */
+function dataWithLevels(): GameData {
+  const step = (level: number) => ({
+    researchCost: { aether: 40 * (level - 1) },
+    researchMs: 4000 * (level - 1),
+  });
+  return {
+    ...GAME_DATA,
+    units: GAME_DATA.units.map((unit) => {
+      const first = unit.levels[0];
+      if (first === undefined) return unit;
+      const levels = [...unit.levels];
+      for (let level = levels.length + 1; level <= LEVELS; level++) {
+        levels.push({
+          hp: raised(first.hp, level),
+          damage: raised(first.damage, level),
+          cost: first.cost,
+          ...step(level),
+        });
+      }
+      return { ...unit, levels };
+    }),
+    invocations: GAME_DATA.invocations.map((invocation) => {
+      const upgrades = [...(invocation.upgrades ?? [])];
+      for (let level = upgrades.length + 2; level <= LEVELS; level++) {
+        // Times stay as they are: they must fit the simulation's ticks.
+        const params: Record<string, number> = {};
+        for (const [name, value] of Object.entries(invocation.params)) {
+          if (!name.endsWith('Ms')) params[name] = raised(value, level);
+        }
+        upgrades.push({ params, ...step(level) });
+      }
+      return { ...invocation, upgrades };
+    }),
+  };
+}
+
+const DATA_WITH_LEVELS = dataWithLevels();
+
+/** What can be researched, and how far, in the research match. */
+const SUBJECTS: readonly { readonly id: string; readonly unlockTier: number }[] = [
+  ...DATA_WITH_LEVELS.units,
+  ...DATA_WITH_LEVELS.invocations,
+];
+
+/** Research a Warden already has when the match starts. Often none. */
+function researchDone(dice: Dice, tier: number): ResearchLevelView[] {
+  const done: ResearchLevelView[] = [];
+  for (const subject of SUBJECTS) {
+    if (subject.unlockTier > tier || !dice.chance(300)) continue;
+    done.push({ subject: subject.id, level: dice.between(2, Math.min(LEVELS, tier)) });
+  }
+  return done;
+}
+
+// ---------------------------------------------------------------------------
+// The matches
+// ---------------------------------------------------------------------------
+
+export const SCENARIOS: readonly Scenario[] = [
+  {
+    // The raid the game's placeholder scene shows.
+    name: 'provingGround',
+    ticks: 700,
+    setup: (seed) => createDemoSetup(seed),
+  },
+  {
+    // The same raid with everything it leaves out: a Paragon on each side,
+    // Invocations ready to cast, and the Aether for the Warden powers.
+    name: 'showcase',
+    ticks: 900,
+    setup: (seed) => createShowcaseSetup(seed),
+  },
+  {
+    // Two raids at once on two islands, with the defenders free to raid back.
+    name: 'twoRaids',
+    ticks: 900,
+    setup: (seed, dice) => ({
+      ...createDemoSetup(seed),
+      players: fourSeats(seed, dice),
+      openingRaids: [
+        { attacker: 0, defender: 1 },
+        { attacker: 2, defender: 3 },
+      ],
+    }),
+  },
+  {
+    // A quick match on the clock: the truce, then Open war, with raids the
+    // commands start themselves.
+    name: 'quickMatch',
+    ticks: 2400,
+    setup: (seed, dice) => ({
+      ...createDemoSetup(seed),
+      mode: 'freeForAll',
+      length: 'quick',
+      players: fourSeats(seed, dice),
+      openingRaids: [],
+    }),
+  },
+  {
+    // The showcase raid on a stronghold with a Garrison Hall, whose squads
+    // come out to meet the raiders. Played with the game's own numbers.
+    name: 'garrison',
+    ticks: 900,
+    setup: (seed, dice) => {
+      const showcase = createShowcaseSetup(seed);
+      const raider = showcase.players[0];
+      const defender = showcase.players[1];
+      if (raider === undefined || defender === undefined) {
+        throw new Error('The showcase setup has changed shape. Update the soak scenarios.');
+      }
+      return { ...showcase, players: [raider, withHallAndSpire(defender, dice, HALL_ROOM)] };
+    },
+  },
+  {
+    // Two teams of two on the clock, every stronghold with a Garrison Hall
+    // and a Research Spire, and one raid open from the start. Wardens
+    // research, send squads to their own hall and their partner's, and raid
+    // with what they have researched. The game data has no second level of
+    // anything yet, so this match brings its own.
+    name: 'research',
+    ticks: 2400,
+    data: DATA_WITH_LEVELS,
+    lean: { startResearch: 40, garrisonSquad: 48, startRaid: 36 },
+    setup: (seed, dice) => {
+      const players = fourSeats(seed, dice).map((seat, i): PlayerSetup => {
+        // Nothing goes into a hall under raid, so the raided one starts as
+        // full as the dice make it. The others start half empty at least, so
+        // that squads can be sent in.
+        const room = i === RAIDED ? HALL_ROOM : Math.trunc(HALL_ROOM / 2);
+        const stronghold = withHallAndSpire(seat, dice, room);
+        return {
+          ...stronghold,
+          team: i < 2 ? 0 : 1,
+          resources: { ...seat.resources, aether: 400 + 100 * dice.below(4) },
+          research: researchDone(dice, stronghold.tier),
+        };
+      });
+      return {
+        ...createDemoSetup(seed),
+        mode: 'teams',
+        length: 'quick',
+        players,
+        openingRaids: [{ attacker: 0, defender: RAIDED }],
+      };
+    },
+  },
+];
+
+/** The scenarios in the order the seeds take them, by their place in the list above. */
+const ROTA: readonly number[] = [0, 1, 4, 2, 0, 3, 5];
+
+/**
+ * Which scenario a raid plays. It goes by the seed alone, so a failed raid can
+ * be played again on its own from nothing but its seed.
+ */
+export function scenarioFor(seed: number): Scenario {
+  const scenario = SCENARIOS[ROTA[seed % ROTA.length] ?? 0];
+  if (scenario === undefined) throw new Error('The soak has no scenario for this raid.');
+  return scenario;
+}
