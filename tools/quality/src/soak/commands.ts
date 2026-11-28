@@ -21,6 +21,7 @@ import {
   type Facing,
   type IslandView,
   type PlayerCommand,
+  type PlayerView,
   type SquadTarget,
   type TilePos,
   type Vec2,
@@ -77,6 +78,22 @@ function pickType(dice: Dice, weights: Weights): CommandType {
 function nameFrom(dice: Dice, names: readonly string[]): string {
   if (names.length === 0 || dice.chance(60)) return dice.pick(BAD_NAMES);
   return dice.pick(names);
+}
+
+/**
+ * The unit of a squad a Warden sends somewhere: to land, into a hall or aboard
+ * a siege unit. Mostly one they have a squad of ready. Otherwise any unit in
+ * the game, which they may not have, or a name that is not a unit at all.
+ *
+ * It leans to what the Warden has so that the raids do not thin out as the
+ * game grows. Picked from every unit in the game, a command names a squad the
+ * Warden has less often with each unit that is added, and is refused the rest
+ * of the time.
+ */
+function squadToSend(dice: Dice, player: PlayerView | undefined): string {
+  const ready = (player?.squads ?? []).filter((stock) => stock.count > 0);
+  const known = ready.length > 0 && dice.chance(700);
+  return nameFrom(dice, known ? ready.map((stock) => stock.unitType) : UNIT_TYPES);
 }
 
 /** A spot on or near an island: on the landing ring, in the build area, or anywhere at all. */
@@ -160,28 +177,21 @@ function sensible(dice: Dice, world: WorldView, seat: number, weights: Weights):
       return { type, invocation: nameFrom(dice, INVOCATIONS) };
     case 'startResearch':
       return { type, subject: nameFrom(dice, [...UNIT_TYPES, ...INVOCATIONS]) };
-    case 'garrisonSquad': {
-      // Mostly a squad they have ready, sent to their own hall. Otherwise any
-      // unit, and any seat, at the table or not.
-      const ready = (player?.squads ?? []).filter((stock) => stock.count > 0);
-      const known = ready.length > 0 && dice.chance(700);
+    case 'garrisonSquad':
+      // Half the time to their own hall. Otherwise to any seat, at the table or not.
       return {
         type,
-        unitType: nameFrom(dice, known ? ready.map((stock) => stock.unitType) : UNIT_TYPES),
+        unitType: squadToSend(dice, player),
         host: dice.chance(500) ? seat : dice.between(-1, world.players.length),
       };
-    }
-    case 'loadSquad': {
-      // Mostly a squad they have ready, sent to their own siege unit. Otherwise
-      // any unit, the siege unit itself among them, and any seat.
-      const ready = (player?.squads ?? []).filter((stock) => stock.count > 0);
-      const known = ready.length > 0 && dice.chance(700);
+    case 'loadSquad':
+      // Half the time to their own siege unit. Otherwise to any seat. The unit
+      // may be the siege unit itself, which nothing carries.
       return {
         type,
-        unitType: nameFrom(dice, known ? ready.map((stock) => stock.unitType) : UNIT_TYPES),
+        unitType: squadToSend(dice, player),
         host: dice.chance(500) ? seat : dice.between(-1, world.players.length),
       };
-    }
     case 'startRaid':
       return { type, target: dice.between(-1, world.players.length) };
     case 'landSquad': {
@@ -197,7 +207,7 @@ function sensible(dice: Dice, world: WorldView, seat: number, weights: Weights):
       }
       return {
         type,
-        unitType: nameFrom(dice, UNIT_TYPES),
+        unitType: squadToSend(dice, player),
         at: pointOn(dice, away, dice.chance(850) ? 'ring' : 'any'),
         firstTarget,
       };
