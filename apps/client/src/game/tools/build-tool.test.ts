@@ -1,7 +1,7 @@
 import { GAME_DATA, STRUCTURE_CATEGORIES, indexGameData } from '@shattersky/data';
-import { TICK_MS, type StructureSetup } from '@shattersky/protocol';
+import { TICK_MS, type SimEvent, type StructureSetup } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
-import { EMPTY_LAYOUT, builderScenario } from '../scenarios.ts';
+import { EMPTY_LAYOUT, builderScenario, skirmishScenario } from '../scenarios.ts';
 import { Session } from '../session.ts';
 import type { GroundPoint } from '../stage.ts';
 import {
@@ -15,6 +15,7 @@ import {
   tabOf,
 } from './build-tool.ts';
 import type { PointerInfo, ToolHost } from './tool.ts';
+import { AT_PEACE } from './warden.ts';
 
 const data = indexGameData(GAME_DATA);
 
@@ -546,5 +547,174 @@ describe('building from a blueprint', () => {
     expect(count('wall')).toBe(1);
     expect(tool.buildNext(blueprint)).toBe(false);
     expect(said[said.length - 1]).toBe('Your blueprint is fully built.');
+  });
+});
+
+/** The player's own stronghold in a skirmish, which the rival scouts and then raids. */
+function stronghold() {
+  const scenario = skirmishScenario(1);
+  const events: SimEvent[] = [];
+  const session = new Session(
+    { ...scenario, autoplay: false },
+    { beforeStep: () => undefined, onEvent: (event) => events.push(event) },
+  );
+  const island = session.sim.world.islands[session.localPlayer];
+  if (island === undefined) throw new Error('The player has no island.');
+  const said: string[] = [];
+  const host: ToolHost = {
+    session,
+    data,
+    island,
+    say: (line) => said.push(line),
+    changed: () => undefined,
+  };
+  const tool = new BuildTool(host);
+  const own = (type: string) => {
+    const found = session.sim.world.structures.find(
+      (structure) => structure.owner === session.localPlayer && structure.type === type,
+    );
+    if (found === undefined) throw new Error(`The player has no ${type}.`);
+    return found;
+  };
+  return {
+    tool,
+    session,
+    said,
+    events,
+    own,
+    /** The middle of one of the player's buildings. */
+    middleOf: (type: string): GroundPoint => {
+      const structure = own(type);
+      const size = data.structure(type)?.footprint ?? { w: 1, h: 1 };
+      return { x: structure.tile.tx + size.w / 2, z: structure.tile.ty + size.h / 2 };
+    },
+    aether: () => session.sim.world.players[session.localPlayer]?.resources.aether ?? 0,
+    used: () => events.filter((event) => event.type === 'wardenPowerUsed'),
+    /** A press and a release on one spot, and the tick that takes what was sent. */
+    clickAt: (point: GroundPoint): void => {
+      const info = { ground: point, shift: false };
+      if (tool.wantsPress(info)) {
+        tool.press(info);
+        tool.release(info);
+      } else {
+        tool.click();
+      }
+      session.skip(1);
+    },
+  };
+}
+
+/** A tick at which the rival of the skirmish is scouting the player's stronghold. */
+const SCOUTED = 1320;
+/** Open ground on the player's island, away from every building it starts with. */
+const OPEN_GROUND: GroundPoint = { x: 21.5, z: 32.5 };
+
+describe('defending with the Warden powers', () => {
+  it('leaves the powers asleep while the stronghold is at peace', () => {
+    const { tool, said } = stronghold();
+    expect(tool.defending).toBe(false);
+    expect(tool.act('wardenPower1')).toBe(true);
+    expect(tool.power).toBeNull();
+    expect(said).toEqual([AT_PEACE]);
+    expect(tool.overlay().showGrid).toBe(true);
+  });
+
+  it('takes a power in hand with its key during a raid, and puts it back the same way', () => {
+    const { tool, session, said } = stronghold();
+    session.skip(SCOUTED);
+    expect(tool.defending).toBe(true);
+    expect(tool.act('wardenPower1')).toBe(true);
+    expect(tool.power).toBe('mend');
+    // Every press now belongs to the power, wherever it falls.
+    expect(tool.wantsPress(at(OPEN_GROUND.x, OPEN_GROUND.z))).toBe(true);
+    tool.act('wardenPower3');
+    expect(tool.power).toBe('thunderclap');
+    tool.act('wardenPower3');
+    expect(tool.power).toBeNull();
+    expect(said).toEqual([]);
+  });
+
+  it('uses Mend on the building that is clicked, for its price, and then makes it wait', () => {
+    const { tool, session, said, own, middleOf, aether, used, clickAt } = stronghold();
+    session.skip(SCOUTED);
+    const before = aether();
+    tool.armPower('mend');
+    clickAt(middleOf('starheart'));
+    expect(used()).toMatchObject([
+      { power: 'mend', island: session.localPlayer, structure: own('starheart').id, at: null },
+    ]);
+    expect(aether()).toBe(before - 80);
+    expect(tool.power).toBeNull();
+
+    expect(tool.armPower('mend')).toBe(false);
+    expect(tool.power).toBeNull();
+    expect(said).toEqual(['Mend is ready again in 30 seconds.']);
+  });
+
+  it('keeps the power in hand when the click falls on open ground', () => {
+    const { tool, session, said, used, clickAt } = stronghold();
+    session.skip(SCOUTED);
+    tool.armPower('ward');
+    clickAt(OPEN_GROUND);
+    expect(used()).toEqual([]);
+    expect(tool.power).toBe('ward');
+    expect(said).toEqual(['Click one of your buildings that still stands to use Ward on it.']);
+  });
+
+  it('marks the building a power would fall on, and only one of the player’s own', () => {
+    const { tool, session, own, middleOf } = stronghold();
+    session.skip(SCOUTED);
+    tool.armPower('ward');
+    tool.hover({ ground: middleOf('starheart'), shift: false });
+    expect(tool.overlay()).toMatchObject({
+      highlights: [{ structure: own('starheart').id, tone: 'target' }],
+      rings: [],
+      showGrid: false,
+    });
+    tool.hover(at(OPEN_GROUND.x, OPEN_GROUND.z));
+    expect(tool.overlay().highlights).toEqual([]);
+  });
+
+  it('aims Thunderclap at a spot, with a ring that says where it cannot strike', () => {
+    const { tool, session, said, used, clickAt } = stronghold();
+    session.skip(SCOUTED);
+    tool.armPower('thunderclap');
+    tool.hover(at(OPEN_GROUND.x, OPEN_GROUND.z));
+    expect(tool.overlay().rings).toEqual([
+      { x: OPEN_GROUND.x, z: OPEN_GROUND.z, radius: 2, tone: 'cast' },
+    ]);
+    tool.hover(at(400, 400));
+    expect(tool.overlay().rings).toMatchObject([{ tone: 'blocked' }]);
+
+    clickAt({ x: 400, z: 400 });
+    expect(used()).toEqual([]);
+    expect(tool.power).toBe('thunderclap');
+    expect(said).toEqual(['Thunderclap can only strike on your own island.']);
+
+    clickAt(OPEN_GROUND);
+    expect(used()).toMatchObject([{ power: 'thunderclap', structure: null }]);
+    expect(tool.power).toBeNull();
+  });
+
+  it('puts the power away before anything else when the player backs out', () => {
+    const { tool, session } = stronghold();
+    session.skip(SCOUTED);
+    tool.armPower('mend');
+    expect(tool.cancel()).toBe(true);
+    expect(tool.power).toBeNull();
+    expect(tool.cancel()).toBe(false);
+  });
+
+  it('builds nothing during a raid: the number keys sleep and the hand is emptied', () => {
+    const { tool, session } = stronghold();
+    tool.pick('wall');
+    expect(tool.piece).toBe('wall');
+    session.skip(SCOUTED);
+    // The game empties the hand when the raid begins.
+    tool.putAway();
+    expect(tool.piece).toBeNull();
+    expect(tool.act('slot1')).toBe(false);
+    expect(tool.piece).toBeNull();
+    expect(tool.overlay().showGrid).toBe(false);
   });
 });

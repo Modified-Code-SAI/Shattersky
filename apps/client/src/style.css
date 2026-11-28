@@ -954,6 +954,43 @@ button.quiet:hover:not(:disabled) {
   border-left: 1px solid var(--edge);
 }
 
+/*
+ * While the stronghold is raided the drawer holds the Warden's powers: a line
+ * on how the raid goes, and three cards wide enough to say what each does.
+ */
+.defend .status {
+  display: flex;
+  gap: 0.9rem;
+  justify-content: center;
+  align-items: baseline;
+  margin: 0 0 0.45rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.defend .status strong {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  color: #f1b9b4;
+}
+
+.defend .powers {
+  justify-content: center;
+}
+
+.card.power.warden {
+  width: 17rem;
+  max-width: 100%;
+}
+
+.card.power.warden .role {
+  line-height: 1.25;
+}
+
+.card.power.warden .count {
+  min-width: 2.6rem;
+  text-align: right;
+}
+
 .card.piece {
   min-width: 8.5rem;
 }

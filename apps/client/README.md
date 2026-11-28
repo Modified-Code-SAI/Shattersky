@@ -105,6 +105,30 @@ until it is.
 - A browser test that picks a piece opens its tab first, with `openTab` from
   `e2e/helpers.ts`.
 
+### Defending the stronghold
+
+While the player's own island is raided, from the rival's scouting to the raid's end,
+the simulation refuses every build command. The build screen then shows the defense in
+the drawer's place: how the raid is going, and the three Warden powers as cards (Mend,
+Ward and Thunderclap, on `wardenPower1` to `3` in the bindings).
+
+- `src/game/tools/warden.ts` is the plain part: which raid is on (`raidOn`), the
+  `useWardenPower` command, and the sentence for a refusal. `src/ui/defense.ts` works
+  the cards out, and `Defend` in `src/ui/BuildHud.tsx` draws them.
+- The build tool aims a power, because it already owns the pointer on this screen. A
+  power is taken in hand, then used where the button comes up: on one of the player's
+  buildings for Mend and Ward, on a spot for Thunderclap. A click that misses leaves the
+  power in hand. The overlay marks the building under the pointer, or draws the circle.
+- A card is lit when `session.check` would take the power at a spot that is surely
+  good (`wardenProbe`), so only the price and the cooldown can dim it. What a power
+  does is said with the numbers of the game data (`wardenDoes`).
+- The game empties the build tool's hand when a raid on the stronghold begins and when
+  it ends (`putAway`), and the number keys pick no piece while it lasts.
+- The simulation would take a Warden power at any time. The client offers them only
+  during a raid, as the design does.
+
+Not built yet: steering the Paragon at home, and using a power on a partner's island.
+
 ## Changing the look of the interface
 
 Every colour, corner, shadow and font is a named value in the first block of
@@ -129,9 +153,10 @@ Every colour, corner, shadow and font is a named value in the first block of
 - `window.shattersky` answers three questions (`TestHooks` in `src/game/game.ts`):
   `screenOf(x, z)` gives the window position of a spot on the ground in tiles,
   `cameraView()` gives where the camera is, and `screen()` names the screen.
-  It also takes one order: `skip(ticks)` runs the match on by so many ticks at once,
-  twenty to a second, so a test does not sit through a build time or the truce.
-  `e2e/helpers.ts` wraps them (`skipTicks` for the last).
+  It also takes two orders: `skip(ticks)` runs the match on by so many ticks at once,
+  twenty to a second, so a test does not sit through a build time or the truce, and
+  `holdClock()` leaves `skip` as the only way time passes (see below).
+  `e2e/helpers.ts` wraps them (`skipTicks` and `holdClock` for the last two).
 - Settings are saved under `shattersky.settings.v1` and the blueprint under
   `shattersky.blueprint.v1`, in the browser's local storage.
 - The controls must not depend on the frame rate. A drag ends where the button comes
@@ -154,6 +179,15 @@ Every colour, corner, shadow and font is a named value in the first block of
   checks this by handing the page its frames itself, one at a time with a time of its
   choosing, which is also the way to test anything else that depends on frame times
   without depending on the machine's speed.
+- A test that counts ticks holds the clock. `holdClock` from `e2e/helpers.ts`
+  (`window.shattersky.holdClock()`) stops the wall clock from moving the match: time
+  then passes only with `skipTicks`, and a command still gets the one tick that takes
+  it, so a click has its answer at once. Call it before the match starts. Without it
+  two clocks run side by side, and a busy build server adds seconds of its own between
+  two steps of the test: a test once expected a War Hall to be half built four seconds
+  after a Quarry was done, and failed whenever the server took longer than that over
+  the steps between. Under a held clock, anything that takes time has to be skipped
+  through, such as the second a squad takes to come down.
 - A command goes into the simulation with the next tick. A test that acts on the
   result of one waits for it first, with `commandsTaken` from `e2e/helpers.ts` or by
   waiting for something on the page to change.

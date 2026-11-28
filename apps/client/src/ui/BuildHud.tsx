@@ -1,12 +1,14 @@
 /**
  * The build drawer and the stronghold panel: every piece by category, what is
  * selected on the island, and beside it either the builder's blueprint buttons
- * or, in a match, the Wisps at work, the army and the skyship.
+ * or, in a match, the Wisps at work, the army and the skyship. While the
+ * stronghold is raided the drawer holds the Warden's powers instead of pieces.
  */
 import type { StructureCategory } from '@shattersky/data';
 import type { FrontMeaning } from '../game/tools/build-tool.ts';
 import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
+import type { DefenseModel, WardenCardModel } from './defense.ts';
 import type { ArmyModel, LaunchModel, WorkModel } from './economy.ts';
 import { clock, roman } from './format.ts';
 import type {
@@ -331,31 +333,91 @@ function DrawerTabs({
   );
 }
 
+function WardenCard({ power, actions }: { power: WardenCardModel; actions: UiActions }) {
+  const cost = power.price.length > 0 ? ` Costs ${priceInWords(power.price)}.` : '';
+  return (
+    <button
+      type="button"
+      class={`card power warden${power.selected ? ' selected' : ''}`}
+      disabled={!power.ready && !power.selected}
+      onClick={() => actions.armWardenPower(power.id)}
+      data-testid={`warden-${power.id}`}
+      title={`${power.name}. ${power.does}${cost}${power.blocked === null ? '' : ` ${power.blocked}`}`}
+    >
+      {power.key === '' ? null : <span class="key">{power.key}</span>}
+      <span class="name">{power.name}</span>
+      <span class="role">{power.does}</span>
+      <span class="count">
+        {power.cooldown > 0 ? `${power.cooldown}s` : <Price price={power.price} />}
+      </span>
+    </button>
+  );
+}
+
+/**
+ * What the drawer holds while the stronghold is raided: how the raid is going
+ * and the Warden's three powers. Building waits, so the pieces are put away.
+ */
+function Defend({ defense, actions }: { defense: DefenseModel; actions: UiActions }) {
+  const phase = defense.phase === 'scout' ? 'Scouting' : 'Under raid';
+  return (
+    <div class="defend" data-testid="defend">
+      <p class="status">
+        <strong data-testid="defend-clock">
+          {phase} · {clock(defense.secondsLeft)}
+        </strong>
+        <span class="dim" data-testid="defend-fallen">
+          {defense.destroyed} of {defense.destructible} buildings fallen
+        </span>
+      </p>
+      <div class="cards">
+        <div class="powers" role="group" aria-label="Warden powers">
+          {defense.powers.map((power) => (
+            <WardenCard key={power.id} power={power} actions={actions} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function BuildHud({ model, actions }: { model: BuildModel; actions: UiActions }) {
   const selection = model.selection;
+  const defense = model.defense;
   const openTab = model.tabs.find((tab) => tab.open);
   const groups = byCategory(model.cards.filter((card) => card.tab === openTab?.id));
   return (
     <>
-      <section class="panel deck drawer" aria-label="Build drawer">
+      <section
+        class="panel deck drawer"
+        aria-label={defense === null ? 'Build drawer' : 'Your defense'}
+      >
         <p class="hint" data-testid="hint">
           {model.hint}
         </p>
-        <div class="cards" role="tabpanel" aria-label={openTab?.name}>
-          {groups.map((group) => (
-            <div
-              class="group squads"
-              key={group[0]?.category}
-              role="group"
-              aria-label={group[0] === undefined ? undefined : CATEGORY_NAMES[group[0].category]}
-            >
-              {group.map((card) => (
-                <PieceCard key={card.type} card={card} actions={actions} />
+        {defense === null ? (
+          <>
+            <div class="cards" role="tabpanel" aria-label={openTab?.name}>
+              {groups.map((group) => (
+                <div
+                  class="group squads"
+                  key={group[0]?.category}
+                  role="group"
+                  aria-label={
+                    group[0] === undefined ? undefined : CATEGORY_NAMES[group[0].category]
+                  }
+                >
+                  {group.map((card) => (
+                    <PieceCard key={card.type} card={card} actions={actions} />
+                  ))}
+                </div>
               ))}
             </div>
-          ))}
-        </div>
-        <DrawerTabs tabs={model.tabs} keys={model.tabKeys} actions={actions} />
+            <DrawerTabs tabs={model.tabs} keys={model.tabKeys} actions={actions} />
+          </>
+        ) : (
+          <Defend defense={defense} actions={actions} />
+        )}
       </section>
 
       <aside class="panel plan" aria-label="Your stronghold">
