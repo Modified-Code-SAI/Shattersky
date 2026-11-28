@@ -55,7 +55,8 @@ version that already has a release.
 
 What the workflow checks before it packs anything: the type check, lint, format and
 unit tests; a 500-raid determinism soak; the release checks (licence log, personal
-details, size); the browser tests; and the draw-call and triangle budgets.
+details and secrets in the files and in the built game, size); the browser tests; and
+the draw-call and triangle budgets.
 
 ## What must be true for 1.0
 
