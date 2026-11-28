@@ -90,6 +90,61 @@ export function crushesWalls(body: Body): boolean {
   return body.traits.some((trait) => trait.kind === 'walksThroughWalls');
 }
 
+/** A way past a wall that leaves the wall standing, and how long it takes. */
+export interface WallCrossing {
+  readonly way: 'leap' | 'blink';
+  readonly ms: number;
+}
+
+/** How a unit gets past walls without breaking them, if it can. */
+export function wallCrossingOf(body: Body): WallCrossing | undefined {
+  for (const trait of body.traits) {
+    if (trait.kind === 'leapsWalls') return { way: 'leap', ms: trait.leapMs };
+    if (trait.kind === 'blinksThroughWalls') return { way: 'blink', ms: trait.blinkMs };
+  }
+  return undefined;
+}
+
+/** True for a unit that walls do not stop in the air. */
+export function leapsWalls(body: Body): boolean {
+  return body.traits.some((trait) => trait.kind === 'leapsWalls');
+}
+
+/** How a unit's blows grow with its run-up, for a unit whose blows do. */
+export interface Charge {
+  readonly perTilePermille: number;
+  readonly maxPermille: number;
+  /** The run beyond which a blow grows no more. */
+  readonly fullRun: Fixed;
+}
+
+export function chargeOf(body: Body): Charge | undefined {
+  for (const trait of body.traits) {
+    if (trait.kind !== 'chargesBlows' || trait.perTilePermille <= 0) continue;
+    const tiles = Math.ceil(trait.maxPermille / trait.perTilePermille);
+    return {
+      perTilePermille: trait.perTilePermille,
+      maxPermille: trait.maxPermille,
+      fullRun: fixedFromMilli(tiles * 1000),
+    };
+  }
+  return undefined;
+}
+
+/**
+ * The damage of the blow a unit is landing now. For a unit that charges, it
+ * grows with the run-up, and the run starts again from nothing.
+ */
+export function blowDamage(unit: SimUnit, body: Body): number {
+  const damage = damageOf(body, unit.level);
+  const charge = chargeOf(body);
+  if (charge === undefined) return damage;
+  const earned = Math.trunc((unit.run * charge.perTilePermille) / fixedFromMilli(1000));
+  const bonus = Math.min(charge.maxPermille, earned);
+  unit.run = fx.ZERO;
+  return damage + Math.trunc((damage * bonus) / 1000);
+}
+
 /** The way a unit finds routes. Units of one type and level on one side share it. */
 export function moverOf(ctx: Ctx, unit: SimUnit, body: Body): Mover {
   const side = defendsIsland(ctx.state, unit) ? 'defender' : 'raider';
@@ -108,6 +163,7 @@ export function moverOf(ctx: Ctx, unit: SimUnit, body: Body): Mover {
       reach: fixedFromMilli(body.radiusMilli + (attack?.rangeMilli ?? 0)),
       width: fx.min(radiusOf(body), MAX_BODY),
       crushesWalls: crushesWalls(body),
+      crossWallMs: wallCrossingOf(body)?.ms ?? 0,
     };
     ctx.cache.movers.set(key, mover);
   }
@@ -149,6 +205,7 @@ export function newUnit(state: SimState, spec: UnitSpec): SimUnit {
     goal: null,
     foe: null,
     attackReadyTick: state.tick,
+    run: fx.ZERO,
     strikeTick: null,
     strikeTarget: null,
     vel: { x: fx.ZERO, y: fx.ZERO },

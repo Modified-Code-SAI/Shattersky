@@ -19,14 +19,17 @@
 import type { AttackDef, StructureDef, TargetPreference } from '@shattersky/data';
 import { ANGLE_TURN, fixedFromMilli, ticksFromMs, type Fixed } from '@shattersky/protocol';
 import {
+  blowDamage,
   bodyOf,
+  chargeOf,
   crushesWalls,
-  damageOf,
   moverOf,
   newUnit,
   radiusOf,
   stepOf,
+  wallCrossingOf,
   type Body,
+  type WallCrossing,
 } from './bodies.ts';
 import { damageStructure, standing, strikeArea, strikeStructure, strikeUnit } from './combat.ts';
 import {
@@ -39,8 +42,19 @@ import {
 } from './context.ts';
 import * as fx from './fx.ts';
 import { closestPointOnRect, distanceSqToRect, rectCentre, rectOf, type Rect } from './geometry.ts';
-import { findRoute, gridOf, tileAt, type Goal, type Mover, type NavGrid } from './nav.ts';
+import {
+  clearLeap,
+  findCrossing,
+  findRoute,
+  gridOf,
+  tileAt,
+  type Crossing,
+  type Goal,
+  type Mover,
+  type NavGrid,
+} from './nav.ts';
 import { landParagon } from './paragons.ts';
+import { leap } from './physics.ts';
 import { finishCast } from './powers.ts';
 import { fire } from './projectiles.ts';
 import { nextRange } from './rng.ts';
@@ -52,6 +66,8 @@ const NEAR = 64 as Fixed;
 const SPOT_REACH = fixedFromMilli(500);
 /** How far past its reach a blow still lands on a unit that moved during the wind-up. */
 const BLOW_SLACK = fixedFromMilli(500);
+/** How near the middle of a tile a unit has to stand to leap or blink from it. */
+const TAKE_OFF = fixedFromMilli(300);
 
 // ---------------------------------------------------------------------------
 // Landing
@@ -295,7 +311,7 @@ function strike(ctx: Ctx, unit: SimUnit, body: Body): void {
   if (!standing(target)) return;
   const def = index.structure(target.type);
   if (def === undefined) return;
-  const damage = damageOf(body, unit.level);
+  const damage = blowDamage(unit, body);
   const fromDefender = defendsIsland(state, unit);
 
   if (weapon.delivery.kind !== 'melee') {
@@ -345,7 +361,7 @@ function strikeFoe(ctx: Ctx, unit: SimUnit, body: Body, weapon: AttackDef, foe: 
   const { state } = ctx;
   const foeBody = bodyOf(ctx, foe);
   if (foeBody === undefined || !inTheFight(foe) || foe.island !== unit.island) return;
-  const damage = damageOf(body, unit.level);
+  const damage = blowDamage(unit, body);
   const fromDefender = defendsIsland(state, unit);
 
   if (weapon.delivery.kind !== 'melee') {
@@ -386,6 +402,59 @@ function strikeFoe(ctx: Ctx, unit: SimUnit, body: Body, weapon: AttackDef, foe: 
 }
 
 /**
+ * Takes a unit past the walls in its way without breaking them. It walks to
+ * the middle of the last open tile first, so that it goes straight across.
+ * From there a leap carries it over in an arc, and a blink has it on the far
+ * side at once, where it cannot attack for a moment.
+ */
+function crossWalls(
+  ctx: Ctx,
+  unit: SimUnit,
+  body: Body,
+  grid: NavGrid,
+  side: Mover['side'],
+  how: WallCrossing,
+  crossing: Readonly<Crossing>,
+): void {
+  const { state, events } = ctx;
+  const from = { x: crossing.fromX, y: crossing.fromY };
+  const to = { x: crossing.toX, y: crossing.toY };
+  const start = { x: unit.pos.x, y: unit.pos.y };
+  const dx = fx.sub(from.x, start.x);
+  const dy = fx.sub(from.y, start.y);
+  // A leap from a little off the middle must not clip the corner of a building.
+  const ready =
+    fx.lengthSq(dx, dy) <= TAKE_OFF * TAKE_OFF &&
+    (how.way === 'blink' || clearLeap(grid, side, start.x, start.y, to.x, to.y));
+  if (!ready) {
+    walkToward(unit, from.x, from.y, stepOf(body));
+    return;
+  }
+  const ticks = ticksFromMs(how.ms);
+  unit.facing = fx.atan2(fx.sub(to.y, start.y), fx.sub(to.x, start.x));
+  if (how.way === 'leap') {
+    leap(ctx, unit, to, ticks);
+  } else {
+    unit.pos.x = to.x;
+    unit.pos.y = to.y;
+    unit.state = 'moving';
+    unit.attackReadyTick = Math.max(unit.attackReadyTick, state.tick + ticks);
+  }
+  events.push({
+    tick: state.tick,
+    type: 'unitCrossedWall',
+    unit: unit.id,
+    unitType: unit.type,
+    island: unit.island,
+    way: how.way,
+    from: start,
+    to,
+    // The first tick in the air is this one.
+    landTick: how.way === 'leap' ? state.tick + Math.max(1, ticks) - 1 : state.tick,
+  });
+}
+
+/**
  * One step on the way to a goal: a step along the route, or an attack on the
  * structure that stands in the way when the cheapest route runs through one.
  * `fallback` is where to head when the route map has no more to say.
@@ -417,6 +486,23 @@ function advance(
     const obstacle = findById(state.structures, route.obstacle);
     const def = obstacle === undefined ? undefined : index.structure(obstacle.type);
     if (standing(obstacle) && def !== undefined) {
+      // A unit that leaps or blinks leaves the wall standing and goes past it.
+      // There is no crossing when it is a building that stands in the way.
+      const how = wallCrossingOf(body);
+      const crossing =
+        how === undefined
+          ? undefined
+          : findCrossing(ctx, grid, mover, goal, unit.pos, how.way === 'leap');
+      if (how !== undefined && crossing !== undefined) {
+        unit.target = goal.kind === 'structure' ? goal.id : unit.target;
+        crossWalls(ctx, unit, body, grid, mover.side, how, crossing);
+        return;
+      }
+      // The island's own side never turns on its own walls.
+      if (mover.side === 'defender') {
+        walkToward(unit, fallback.x, fallback.y, step);
+        return;
+      }
       const rect = rectOf(def, obstacle.tile, obstacle.facing);
       // A wall falls of itself in front of a unit that walks through walls.
       const crushed = mover.crushesWalls && def.category === 'wall';
@@ -628,10 +714,15 @@ function crushWalls(ctx: Ctx, unit: SimUnit, body: Body): void {
 
 function updateUnit(ctx: Ctx, unit: SimUnit): void {
   const { state } = ctx;
-  // Gone this tick, or in the air: nothing to decide.
-  if (unit.hp <= 0 || unit.state === 'airborne' || unit.state === 'falling') return;
+  // Gone this tick, or in the air: nothing to decide. A throw ends a run-up.
+  if (unit.hp <= 0) return;
+  if (unit.state === 'airborne' || unit.state === 'falling') {
+    unit.run = fx.ZERO;
+    return;
+  }
   if (state.tick < unit.stunnedUntilTick) {
     unit.state = 'stunned';
+    unit.run = fx.ZERO;
     unit.strikeTick = null;
     unit.strikeTarget = null;
     unit.cast = null;
@@ -661,8 +752,17 @@ function updateUnit(ctx: Ctx, unit: SimUnit): void {
   // The island's own side leaves its own walls standing.
   if (!defending && crushesWalls(body)) crushWalls(ctx, unit, body);
   const turn: Turn = { unit, body, grid, mover: moverOf(ctx, unit, body) };
+  const fromX = unit.pos.x;
+  const fromY = unit.pos.y;
   if (defending) guardTurn(ctx, turn);
   else raiderTurn(ctx, turn);
+
+  // A unit whose blows grow with its charge counts the ground it covered.
+  const charge = chargeOf(body);
+  if (charge !== undefined) {
+    const covered = fx.length(fx.sub(unit.pos.x, fromX), fx.sub(unit.pos.y, fromY));
+    unit.run = fx.min(charge.fullRun, fx.add(unit.run, covered));
+  }
 }
 
 /** Gives every unit its turn, in rising id order. */

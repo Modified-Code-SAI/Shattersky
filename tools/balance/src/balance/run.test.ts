@@ -71,12 +71,14 @@ describe('playing the field', () => {
   });
 
   it('plays the whole game: both Paragons, the Invocations and the Warden powers', () => {
+    // The even mix of every kind of unit that tier II has unlocked.
+    const kinds = GAME_DATA.units.filter((unit) => unit.unlockTier <= 2).length;
     const job = buildField(GAME_DATA, {
       tiers: [2],
       seeds: 1,
       difficulty: 'veteran',
       patterns: ['bastions'],
-    }).find((entry) => entry.mix.id === 'full' && entry.army.squads.length === 3)!;
+    }).find((entry) => entry.mix.id === 'full' && entry.army.squads.length === kinds)!;
     expect(job.powers).toBe(true);
     const setup = setupFor(job);
     expect(setup.players[0]?.paragon).toBe('orrinVale');

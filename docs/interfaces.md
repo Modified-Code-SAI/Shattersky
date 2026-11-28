@@ -331,7 +331,8 @@ a fraction, a duration that does not fall on a tick, a repeated id, a defense wi
 no damage, a missing Starheart. A test runs it on the shipped content, and the
 simulation refuses to start on data that fails it.
 
-**What is in it today**: Kindling, Glintshot, Cragback, the Starheart, walls, a
+**What is in it today**: Kindling, Glintshot, Cragback, Tuskram, Vaulter,
+Phasewalker, the Starheart, walls, a
 gate, the Bolt Turret, the Watchspire, the Quarry, the Aether Well, the Stone Vault,
 the Aether Cistern, the Shard Reliquary, the War Hall, the Muster Field, the Sky
 Dock, the Paragon Sanctum, the Wisp Lodge, the Invocation Forge, the Garrison
@@ -341,7 +342,19 @@ from the design. The hit points and damage of units and structures are set by th
 balance runs: see [balance.md](balance.md). Every other number is still a
 placeholder for the balance thread, and so is every number of the Forge, the
 Garrison Hall, the Research Spire, the Muster Field, the Sky Dock, the Paragon
-Sanctum, the Wisp Lodge and the two traps.
+Sanctum, the Wisp Lodge, the two traps, the Tuskram, the Vaulter and the
+Phasewalker.
+
+**A unit's special rule is a trait.** `knockbackResist` and `immuneToLaunch` are
+about being thrown. Four are about walls: `chargesBlows` (each tile run since the
+last blow adds `perTilePermille` to the next, up to `maxPermille` more),
+`leapsWalls` (a leap takes `leapMs`), `blinksThroughWalls` (no attack for
+`blinkMs` after a blink) and `walksThroughWalls`. A unit has one way past a wall
+at most. A leap's time also sets its height, because the game's gravity pulls on
+a leaping unit as on a thrown one: the top of the arc is gravity times the time
+squared, over eight. At 20 tiles a second squared that is 2.5 tiles for 1000 ms,
+which clears a wall (1.55) and a gate (2.05), and 0.9 tiles for 600 ms, which
+does not.
 
 **A gate** is the structure type `gate`: a wall piece with `passableByOwner: true`.
 Its owner's units and a partner's walk through it, and to raiders it is a wall.
@@ -451,7 +464,7 @@ looking anything up, because the thing it is about may already be gone.
 | The army at home | `squadTrained`, `squadsReturned`, `invocationPrepared`, `researchCompleted`, `squadGarrisoned`    | Yes             |
 | Raids            | `raidStarted`, `raidAssaultStarted`, `sigilEarned`, `lootTaken`, `raidEnded`, `shieldRaised`      | Yes             |
 | Squads and units | `squadLaunched`, `squadLanded`, `unitAttacked`, `unitDied`, `projectileFired`, `projectileLanded` | Yes             |
-|                  | `unitDamaged`, `unitKnockedBack`, `garrisonSallied`                                               | Yes             |
+|                  | `unitDamaged`, `unitKnockedBack`, `unitCrossedWall`, `garrisonSallied`                            | Yes             |
 | Powers           | `invocationCast`, `paragonPowerUsed`, `wardenPowerUsed`, `paragonRevived`                         | Yes             |
 
 The moments that most need a good effect and sound are `squadLanded` (the comet
@@ -488,6 +501,15 @@ took it. `garrisonSallied` is the moment a hall's doors open: it names the hall,
 the island, the spot `at` which the squads gather in front of the door and the ids
 of the `units` that came out, which are in `units` from that tick on. Nothing is
 said when they go back in beyond each one's `unitDied`.
+
+`unitCrossedWall` is a Vaulter's leap or a Phasewalker's blink. It gives the
+`way` (`leap` or `blink`), the spot the unit set off `from`, the spot `to` on
+open ground beyond the walls, and `landTick`. A leap is an arc: the unit is
+`airborne` from the event's tick, its `height` rises and falls in `units` as for
+a thrown unit, and it is on the ground at `to` on `landTick`. There is no
+`unitKnockedBack` for it. A blink is over at once: the unit is at `to` on the
+event's own tick, which is also its `landTick`, so the two spots are where the
+effects go.
 
 A `unitDied` event gives the cause: `slain`, `fell` (off the rim), `crushed` (under a
 falling tower) or `retreated` (alive when the raid ended: a raider flying home, or
@@ -561,6 +583,22 @@ research and the garrison.
   trait takes off. It flies an arc, can do nothing until it lands, and is stopped
   dead by a structure taller than it is flying. Past the rim it falls out of the
   raid. Nobody walks or is jostled off the edge: only a throw does that.
+- **Units with their own way with walls.** A Tuskram's blow grows with its
+  run-up: each tile it has run since its last blow adds a quarter, up to three
+  times the blow after eight tiles. A blow spends the run, and so does a stun or
+  a throw. A Vaulter leaps and a Phasewalker blinks: for them a wall costs the
+  time of the leap or the blink instead of the time to break it, so they go
+  over where others would break through, and still walk round when that is
+  quicker. Either sets off near the middle of the last open tile before the
+  walls and comes down in the middle of the first open tile beyond them,
+  however many walls stand in a row between. A leap is an arc in a straight
+  line, so there must be nothing under it but walls and open ground. A blink
+  has the unit across at once, and it cannot attack for a moment after. Where
+  there is no open ground to come down on, such as a wall right against the
+  building it wants, the unit breaks the wall like anyone else. Gates count as
+  walls for raiders. Both sides do it: a Vaulter of the island's own side leaps
+  its own walls to get at a raider, and never attacks them. No wall stops a
+  thrown Vaulter either.
 - **Making room.** Units are discs with a mass. They push each other apart, the
   light ones giving way to the heavy ones, and a unit busy attacking stands firm.
 - **Toppling.** A structure with `topples` falls away from the blow that destroyed
@@ -694,9 +732,9 @@ research and the garrison.
   bonus. During Starfall every gain of Renown is doubled, there are no shields,
   and rebuilding and the skyship's recharge take half as long.
 
-It does not yet have: siege units, a structure's modes, the other four traps, or
-team raids beyond joining one. The simulation thread builds them behind the same three
-interfaces.
+It does not yet have: siege units, flying units' own height, a structure's modes,
+the other four traps, or team raids beyond joining one. The simulation thread
+builds them behind the same three interfaces.
 
 ## Running a raid without the game
 
@@ -861,6 +899,19 @@ These were left for the thread that owns them to settle. Each is marked in the c
   on 28 November 2026: a Muster Field, a Sky Dock and a Paragon Sanctum, already
   built. See "Three buildings a match leans on" above. Until blueprints exist,
   the skirmish puts them on fixed tiles: (14, 20), (28, 20) and (25, 13).
+- **A Tuskram's charge is the ground it ran since its last blow**, however it
+  turned on the way, and whatever it hits with it: the design says only that its
+  damage grows with the length of its charge. Being shoved by other units does
+  not count, only its own steps.
+- **A Tuskram goes for the nearest wall**, whether or not anything is behind it.
+  The design says it seeks walls. A smarter choice, such as the wall in the way
+  of the squads behind it, would be a new rule.
+- **A leap clears any run of walls in one go**, and takes the same time whether
+  it is one wall or three. The design says only "leaps walls". If thick walls
+  should stop a Vaulter, that is one number in the data and one line here.
+- **A unit in the air can be shot**, a leaping Vaulter like a thrown Kindling.
+- **Lightstep** (ground troops bound over walls in a zone) is not built yet. It
+  can use the Vaulter's leap as it is.
 - **The War Hall's level does not yet set which units can be trained.** The design
   says it does. Today a unit is unlocked by its Warden's tier alone.
 - **A Paragon heals at home** at the rate of raid survivors (`survivorHealMs` from

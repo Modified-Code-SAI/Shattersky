@@ -95,6 +95,11 @@ export interface Mover {
   readonly width: Fixed;
   /** True when walls fall as it walks into them, so that a wall costs it no time. */
   readonly crushesWalls: boolean;
+  /**
+   * The milliseconds a leap or a blink takes it to get past a wall that stays
+   * standing. 0 when it has no such way.
+   */
+  readonly crossWallMs: number;
 }
 
 /** Where a route leads: within reach of a structure, or to a spot. */
@@ -242,6 +247,18 @@ function openAt(grid: NavGrid, side: Side, tx: number, ty: number): boolean {
 function entryMs(grid: NavGrid, mover: Mover, tile: number): number {
   if (grid.inside[tile] !== 1) return -1;
   if (open(grid, mover.side, tile)) return 0;
+  // A leap or a blink takes it past a wall, on whichever side it fights.
+  if (crossable(grid, mover, tile)) return mover.crossWallMs;
+  return breakMs(grid, mover, tile);
+}
+
+/** True for a blocked tile that this mover gets past by a leap or a blink. */
+function crossable(grid: NavGrid, mover: Mover, tile: number): boolean {
+  return mover.crossWallMs > 0 && STRUCTURE_CATEGORIES[grid.category[tile]!] === 'wall';
+}
+
+/** The milliseconds a mover needs to break what stands on a blocked tile. -1 when it cannot. */
+function breakMs(grid: NavGrid, mover: Mover, tile: number): number {
   // The island's own side does not break its own walls.
   if (mover.side === 'defender' || mover.attack === undefined || mover.damage <= 0) return -1;
   const category = STRUCTURE_CATEGORIES[grid.category[tile]!];
@@ -251,6 +268,18 @@ function entryMs(grid: NavGrid, mover: Mover, tile: number): number {
   if (perBlow <= 0) return -1;
   const ms = Math.ceil((grid.toughness[tile]! * mover.attack.cooldownMs * 1000) / perBlow);
   return Math.max(1, Math.min(COST_CAP, ms));
+}
+
+/**
+ * What it costs a mover to end its route on a tile. Nothing as a rule. But
+ * nobody stands on a wall, so one that leaps or blinks would have to break
+ * the wall after all: that is its last resort, when there is no open ground
+ * to come down on within reach of the goal. -1 when the route cannot end here.
+ */
+function standMs(grid: NavGrid, mover: Mover, tile: number): number {
+  if (entryMs(grid, mover, tile) < 0) return -1;
+  if (open(grid, mover.side, tile) || !crossable(grid, mover, tile)) return 0;
+  return breakMs(grid, mover, tile);
 }
 
 // ---------------------------------------------------------------------------
@@ -333,16 +362,18 @@ function buildField(grid: NavGrid, mover: Mover, goal: Goal): Field {
         const tile = ty * size + tx;
         if (grid.blocker[tile] === goal.id) continue;
         if (tileToRectSq(tx, ty, goal.rect) > reach * reach) continue;
-        if (entryMs(grid, mover, tile) < 0) continue;
-        cost[tile] = 0;
-        count = heapPush(grid, count, 0, tile);
+        const stand = standMs(grid, mover, tile);
+        if (stand < 0) continue;
+        cost[tile] = stand;
+        count = heapPush(grid, count, stand, tile);
       }
     }
   } else {
     const tile = tileAt(grid, goal.x, goal.y);
-    if (entryMs(grid, mover, tile) >= 0) {
-      cost[tile] = 0;
-      count = heapPush(grid, count, 0, tile);
+    const stand = standMs(grid, mover, tile);
+    if (stand >= 0) {
+      cost[tile] = stand;
+      count = heapPush(grid, count, stand, tile);
     }
   }
 
@@ -412,6 +443,42 @@ export function clearLine(
   x1: Fixed,
   y1: Fixed,
 ): boolean {
+  return lineOver(grid, side, x0, y0, x1, y1, false);
+}
+
+/**
+ * True when a unit that leaps walls can fly the straight line between two
+ * points: there is nothing under it but open ground and walls. A taller
+ * structure would stop it in the air.
+ */
+export function clearLeap(
+  grid: NavGrid,
+  side: Side,
+  x0: Fixed,
+  y0: Fixed,
+  x1: Fixed,
+  y1: Fixed,
+): boolean {
+  return lineOver(grid, side, x0, y0, x1, y1, true);
+}
+
+/** True for a tile a line may pass over: open ground, and a wall when `walls` says so. */
+function passable(grid: NavGrid, side: Side, tx: number, ty: number, walls: boolean): boolean {
+  if (openAt(grid, side, tx, ty)) return true;
+  if (!walls || tx < 0 || ty < 0 || tx >= grid.size || ty >= grid.size) return false;
+  const tile = ty * grid.size + tx;
+  return grid.inside[tile] === 1 && STRUCTURE_CATEGORIES[grid.category[tile]!] === 'wall';
+}
+
+function lineOver(
+  grid: NavGrid,
+  side: Side,
+  x0: Fixed,
+  y0: Fixed,
+  x1: Fixed,
+  y1: Fixed,
+  walls: boolean,
+): boolean {
   let tx = Math.floor(x0 / ONE);
   let ty = Math.floor(y0 / ONE);
   const endX = Math.floor(x1 / ONE);
@@ -444,7 +511,12 @@ export function clearLine(
     }
     if (crossX && crossY) {
       // Straight through a corner: the tiles on both sides of it must be open.
-      if (!openAt(grid, side, tx + stepX, ty) || !openAt(grid, side, tx, ty + stepY)) return false;
+      if (
+        !passable(grid, side, tx + stepX, ty, walls) ||
+        !passable(grid, side, tx, ty + stepY, walls)
+      ) {
+        return false;
+      }
     }
     if (crossX) {
       tx += stepX;
@@ -454,7 +526,7 @@ export function clearLine(
       ty += stepY;
       toEdgeY += ONE;
     }
-    if (!openAt(grid, side, tx, ty)) return false;
+    if (!passable(grid, side, tx, ty, walls)) return false;
   }
   return tx === endX && ty === endY;
 }
@@ -541,6 +613,64 @@ export function findRoute(
     here = ahead;
   }
   return route;
+}
+
+/** Where a leap or a blink sets off, and where it comes down. */
+export interface Crossing {
+  fromX: Fixed;
+  fromY: Fixed;
+  toX: Fixed;
+  toY: Fixed;
+}
+
+/** The one `Crossing` object, filled in afresh by each call to `findCrossing`. */
+const crossing: Crossing = { fromX: fx.ZERO, fromY: fx.ZERO, toX: fx.ZERO, toY: fx.ZERO };
+
+/**
+ * For a mover that gets past walls without breaking them, when its route
+ * runs into one: the middle of the last open tile before the walls, and the
+ * middle of the first open tile beyond them. Undefined when something other
+ * than a wall is in the way, or when there is no open ground beyond. A leap
+ * (`flies`) goes in a straight line, so for one there must be nothing but
+ * walls and open ground under that line either. The answer is only good until
+ * the next call.
+ */
+export function findCrossing(
+  ctx: Ctx,
+  grid: NavGrid,
+  mover: Mover,
+  goal: Goal,
+  pos: { readonly x: Fixed; readonly y: Fixed },
+  flies: boolean,
+): Readonly<Crossing> | undefined {
+  const field = fieldFor(ctx, grid, mover, goal);
+  const size = grid.size;
+  let here = tileAt(grid, pos.x, pos.y);
+  if (!open(grid, mover.side, here)) return undefined;
+  // Along the route as far as the last open tile.
+  let over = field.next[here]!;
+  for (let i = 0; over >= 0 && open(grid, mover.side, over); i++) {
+    if (i >= LOOK_AHEAD) return undefined;
+    here = over;
+    over = field.next[here]!;
+  }
+  // Then over every wall in a row, to the first open tile beyond.
+  for (let guard = size; guard > 0 && over >= 0; guard--) {
+    if (open(grid, mover.side, over)) {
+      const fromX = here % size;
+      const toX = over % size;
+      crossing.fromX = (fromX * ONE + HALF) as Fixed;
+      crossing.fromY = (((here - fromX) / size) * ONE + HALF) as Fixed;
+      crossing.toX = (toX * ONE + HALF) as Fixed;
+      crossing.toY = (((over - toX) / size) * ONE + HALF) as Fixed;
+      const { fromX: x0, fromY: y0, toX: x1, toY: y1 } = crossing;
+      if (flies && !clearLeap(grid, mover.side, x0, y0, x1, y1)) return undefined;
+      return crossing;
+    }
+    if (STRUCTURE_CATEGORIES[grid.category[over]!] !== 'wall') return undefined;
+    over = field.next[over]!;
+  }
+  return undefined;
 }
 
 /** How long the map says it takes to get within reach of a goal from `pos`, in milliseconds. */

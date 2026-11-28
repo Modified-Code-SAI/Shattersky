@@ -231,6 +231,67 @@ function researchDone(dice: Dice, tier: number): ResearchLevelView[] {
 }
 
 // ---------------------------------------------------------------------------
+// Walls, and the units with their own way with them
+// ---------------------------------------------------------------------------
+
+/** The units whose rule is about walls: they leap them, blink through them or charge them. */
+const WALL_UNITS = GAME_DATA.units.filter((unit) =>
+  unit.traits.some(
+    (trait) =>
+      trait.kind === 'leapsWalls' ||
+      trait.kind === 'blinksThroughWalls' ||
+      trait.kind === 'chargesBlows',
+  ),
+);
+/** A tier that may have all of them, with room for three squads of each. */
+const WALL_UNITS_TIER = Math.max(5, ...WALL_UNITS.map((unit) => unit.unlockTier));
+
+/**
+ * The rows and columns of a ring of walls with the whole of the Proving
+ * ground's stronghold inside it, and open ground between the two. Its south
+ * side is the row that stronghold's own short wall stands on.
+ */
+const RING = { west: 12, east: 29, north: 11, south: 28 };
+
+/**
+ * A stronghold with a ring of walls all round it, and an army with two or
+ * three squads of every unit that has its own way with walls. Whatever lands
+ * outside the ring has to get past it: most units break it, and these do not.
+ * The ring runs along the short wall the Proving ground's stronghold has
+ * already, and leaves those pieces as they are.
+ */
+function withRingOfWalls(seat: PlayerSetup, dice: Dice): PlayerSetup {
+  const wall = GAME_DATA.structures.find(
+    (def) => def.category === 'wall' && def.passableByOwner !== true,
+  );
+  if (wall === undefined) {
+    throw new Error('The game data has no wall. Update the soak scenarios.');
+  }
+  const taken = new Set(seat.layout.map((piece) => `${piece.tile.tx},${piece.tile.ty}`));
+  const ring: StructureSetup[] = [];
+  const add = (tx: number, ty: number): void => {
+    if (!taken.has(`${tx},${ty}`)) ring.push(at(wall, { tx, ty }));
+  };
+  for (let tx = RING.west; tx <= RING.east; tx++) {
+    add(tx, RING.north);
+    add(tx, RING.south);
+  }
+  for (let ty = RING.north + 1; ty < RING.south; ty++) {
+    add(RING.west, ty);
+    add(RING.east, ty);
+  }
+  return {
+    ...seat,
+    tier: Math.max(seat.tier, WALL_UNITS_TIER),
+    layout: [...seat.layout, ...ring],
+    squads: [
+      ...seat.squads,
+      ...WALL_UNITS.map((unit) => ({ unitType: unit.id, count: 2 + dice.below(2) })),
+    ],
+  };
+}
+
+// ---------------------------------------------------------------------------
 // The matches
 // ---------------------------------------------------------------------------
 
@@ -250,11 +311,14 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     // Two raids at once on two islands, with the defenders free to raid back.
+    // Every stronghold has a ring of walls round it, and every army has
+    // Tuskrams to charge the walls, Vaulters to leap them and Phasewalkers to
+    // blink through them.
     name: 'twoRaids',
     ticks: 900,
     setup: (seed, dice) => ({
       ...createDemoSetup(seed),
-      players: fourSeats(seed, dice),
+      players: fourSeats(seed, dice).map((seat) => withRingOfWalls(seat, dice)),
       openingRaids: [
         { attacker: 0, defender: 1 },
         { attacker: 2, defender: 3 },

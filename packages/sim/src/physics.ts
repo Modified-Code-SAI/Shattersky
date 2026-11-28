@@ -11,7 +11,7 @@
  * browser only, and never touch the game.
  */
 import { TICK_RATE, fixedFromMilli, ticksFromMs, type Fixed } from '@shattersky/protocol';
-import { bodyOf, radiusOf } from './bodies.ts';
+import { bodyOf, leapsWalls, radiusOf } from './bodies.ts';
 import { removeUnit } from './combat.ts';
 import { defendsIsland, findById, type Ctx } from './context.ts';
 import * as fx from './fx.ts';
@@ -50,7 +50,11 @@ function fly(ctx: Ctx, unit: SimUnit, island: SimIsland): void {
     const blocker = x < size && y < size ? (grid.blocker[tileAt(grid, x, y)] ?? 0) : 0;
     const structure = blocker === 0 ? undefined : findById(state.structures, blocker);
     const def = structure === undefined ? undefined : index.structure(structure.type);
-    const open = def?.passableByOwner === true && defendsIsland(state, unit);
+    const body = def?.category === 'wall' ? bodyOf(ctx, unit) : undefined;
+    // Its own gate is open to it, and no wall stops a unit that leaps walls.
+    const open =
+      (def?.passableByOwner === true && defendsIsland(state, unit)) ||
+      (body !== undefined && leapsWalls(body));
     if (def !== undefined && !open && unit.height < fixedFromMilli(def.heightMilli)) {
       x = unit.pos.x;
       y = unit.pos.y;
@@ -76,6 +80,26 @@ function fly(ctx: Ctx, unit: SimUnit, island: SimIsland): void {
   unit.vel.x = fx.ZERO;
   unit.vel.y = fx.ZERO;
   unit.state = 'idle';
+}
+
+/**
+ * Sends a unit through the air to a spot, of its own accord: it sets off now
+ * and comes down there `ticks` later, in an arc as high as the time allows.
+ * Until then it is thrown like any other, and can do nothing. This is for the
+ * unit's own turn, when it is not in the middle of a blow or a power.
+ */
+export function leap(
+  ctx: Ctx,
+  unit: SimUnit,
+  to: { readonly x: Fixed; readonly y: Fixed },
+  ticks: number,
+): void {
+  const flight = Math.max(1, ticks);
+  unit.vel.x = fx.scale(fx.sub(to.x, unit.pos.x), 1, flight);
+  unit.vel.y = fx.scale(fx.sub(to.y, unit.pos.y), 1, flight);
+  // Rising at this rate, gravity brings it back to the ground on the last tick.
+  unit.climb = fx.scale(gravityPerTick(ctx), flight - 1, 2);
+  unit.state = 'airborne';
 }
 
 /** Units on the ground make room for each other. Light units give way to heavy ones. */

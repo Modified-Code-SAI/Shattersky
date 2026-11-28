@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_DATA } from './content/index.ts';
-import type { GameData, InvocationDef, StructureDef, StructureLevel, UnitDef } from './format.ts';
+import type {
+  GameData,
+  InvocationDef,
+  StructureDef,
+  StructureLevel,
+  UnitDef,
+  UnitTrait,
+} from './format.ts';
 import { indexGameData } from './lookup.ts';
 import { assertValidGameData, validateGameData } from './validate.ts';
 
@@ -300,6 +307,76 @@ describe('the Muster Field, the Sky Dock, the Paragon Sanctum and the Wisp Lodge
     expect(paths(withDock((level) => ({ ...level, skyshipRechargeMs: 0 })))).toEqual([at]);
     expect(paths(withDock((level) => ({ ...level, skyshipRechargeMs: 1020 })))).toEqual([at]);
     expect(paths(withDock((level) => ({ ...level, skyshipRechargeMs: 50 })))).toEqual([]);
+  });
+});
+
+describe('the units with their own way with walls', () => {
+  const paths = (data: GameData): string[] => validateGameData(data).map((issue) => issue.path);
+  /** A copy of the real data in which the first unit has these traits. */
+  const withTraits = (traits: readonly UnitTrait[]): GameData =>
+    withUnit((unit) => ({ ...unit, traits }));
+
+  it('ships the Tuskram, the Vaulter and the Phasewalker as the design has them', () => {
+    const index = indexGameData(GAME_DATA);
+    const units = [
+      ['tuskram', 2, 3, 'walls', 'chargesBlows'],
+      ['vaulter', 3, 5, 'defenses', 'leapsWalls'],
+      ['phasewalker', 4, 6, 'nearest', 'blinksThroughWalls'],
+    ] as const;
+    for (const [id, unlockTier, capacity, seeks, trait] of units) {
+      const def = index.unit(id);
+      expect(def, id).toMatchObject({ unlockTier, capacity, seeks, squadSize: 1, layer: 'ground' });
+      expect(
+        def?.traits.map((entry) => entry.kind),
+        id,
+      ).toEqual([trait]);
+    }
+  });
+
+  it('wants a leap and a blink to take one tick at least, in whole ticks', () => {
+    expect(paths(withTraits([{ kind: 'leapsWalls', leapMs: 50 }]))).toEqual([]);
+    expect(paths(withTraits([{ kind: 'leapsWalls', leapMs: 0 }]))).toEqual([
+      'units[0].traits[0].leapMs',
+    ]);
+    expect(paths(withTraits([{ kind: 'leapsWalls', leapMs: 620 }]))).toEqual([
+      'units[0].traits[0].leapMs',
+    ]);
+    expect(paths(withTraits([{ kind: 'blinksThroughWalls', blinkMs: 50 }]))).toEqual([]);
+    expect(paths(withTraits([{ kind: 'blinksThroughWalls', blinkMs: 0 }]))).toEqual([
+      'units[0].traits[0].blinkMs',
+    ]);
+    // A trait written the old way, with no time at all.
+    const bare = [{ kind: 'leapsWalls' }, { kind: 'knockbackResist', permille: 500 }];
+    expect(paths(withTraits(bare as UnitTrait[]))).toEqual(['units[0].traits[0].leapMs']);
+  });
+
+  it('wants a charge that adds something for each tile, up to something', () => {
+    const charge = (perTilePermille: number, maxPermille: number): UnitTrait[] => [
+      { kind: 'chargesBlows', perTilePermille, maxPermille },
+    ];
+    expect(paths(withTraits(charge(1, 1)))).toEqual([]);
+    expect(paths(withTraits(charge(0, 2000)))).toEqual(['units[0].traits[0].perTilePermille']);
+    expect(paths(withTraits(charge(250, 0)))).toEqual(['units[0].traits[0].maxPermille']);
+    expect(paths(withTraits(charge(250.5, 2000)))).toEqual(['units[0].traits[0].perTilePermille']);
+  });
+
+  it('refuses a unit with more than one way past a wall', () => {
+    const leap: UnitTrait = { kind: 'leapsWalls', leapMs: 600 };
+    const blink: UnitTrait = { kind: 'blinksThroughWalls', blinkMs: 400 };
+    const crush: UnitTrait = { kind: 'walksThroughWalls' };
+    const charge: UnitTrait = { kind: 'chargesBlows', perTilePermille: 250, maxPermille: 2000 };
+    for (const pair of [
+      [leap, blink],
+      [leap, crush],
+      [blink, crush],
+    ]) {
+      const issues = validateGameData(withTraits(pair));
+      expect(issues.map((issue) => issue.path)).toEqual(['units[0].traits']);
+      expect(issues[0]?.message).toMatch(/more than one way past a wall/);
+    }
+    // A charge goes with any of them.
+    expect(paths(withTraits([leap, charge]))).toEqual([]);
+    expect(paths(withTraits([charge, crush]))).toEqual([]);
   });
 });
 

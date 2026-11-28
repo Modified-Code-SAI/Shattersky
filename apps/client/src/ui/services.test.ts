@@ -334,6 +334,11 @@ const LEVELLED: GameData = {
   ),
 };
 
+/** The units a Warden of a tier may have, in the order the game data lists them. */
+function unitsUnlockedAt(tier: number): string[] {
+  return GAME_DATA.units.filter((unit) => unit.unlockTier <= tier).map((unit) => unit.id);
+}
+
 describe('the Research Spire', () => {
   it('lists what the tier has unlocked, and says so when the game has no higher level', () => {
     const match = play(rich(2));
@@ -342,9 +347,7 @@ describe('the Research Spire', () => {
     match.skip(seconds(15) + 1);
     const research = match.selection('researchSpire').research;
     expect(research?.cards.map((card) => card.subject)).toEqual([
-      'kindling',
-      'glintshot',
-      'cragback',
+      ...unitsUnlockedAt(2),
       'starstrike',
       'mendingLight',
     ]);
@@ -446,11 +449,7 @@ describe('the Garrison Hall', () => {
     const match = garrisoned();
     let garrison = match.selection('garrisonHall').garrison;
     expect(garrison).toMatchObject({ used: 0, capacity: 10 });
-    expect(garrison?.cards.map((card) => card.unitType)).toEqual([
-      'kindling',
-      'glintshot',
-      'cragback',
-    ]);
+    expect(garrison?.cards.map((card) => card.unitType)).toEqual(unitsUnlockedAt(3));
     expect(cardOf(garrison?.cards ?? [], 'unitType', 'kindling')).toEqual({
       unitType: 'kindling',
       name: 'Kindling',
