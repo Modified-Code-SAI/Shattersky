@@ -35,6 +35,7 @@ import {
   normalGeometry,
   normalize,
   positionGeometry,
+  positionWorld,
   sin,
   textureLoad,
   transformNormalByViewMatrix,
@@ -84,6 +85,12 @@ const FLASH_SECONDS = 0.16;
 /** How long the fallen lie before they sink away, and how long sinking takes. */
 const LIE_SECONDS = 1.6;
 const SINK_SECONDS = 0.7;
+
+/**
+ * How far toward the sun a troop looks for what shades it, as a share of its
+ * height. Far enough to be clear of the boxes that cast its own shadow.
+ */
+const CLEAR_OF_ITSELF = 0.6;
 
 const TEAM_RGB = TEAM_COLOURS.map((hex) => new Color(hex));
 
@@ -394,6 +401,14 @@ function troopMaterial(rig: Rig, atmosphere: Atmosphere): MeshStandardNodeMateri
   material.positionNode = pose.position;
   const outward = varying(pose.turn(normalGeometry));
   material.normalNode = transformNormalByViewMatrix(normalize(outward), cameraViewMatrix);
+
+  // A troop's shadow is cast by boxes that stand in for it (see
+  // shadow-shape.ts), and its own skin lies just inside them. Asked at the
+  // skin, it would find itself in its own shade and go dark. So it asks from a
+  // little nearer the sun, clear of its own boxes: a wall or a tree still
+  // shades it, and it never shades itself.
+  const clear = varying(anim.w).mul(rig.height * CLEAR_OF_ITSELF);
+  material.receivedShadowPositionNode = positionWorld.add(atmosphere.sunDirection.mul(clear));
 
   // The fragment stage needs these from each soldier, so they ride along.
   const team = varying(look.xyz);
