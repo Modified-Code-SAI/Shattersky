@@ -803,6 +803,89 @@ describe('attacks that are a cone', () => {
   });
 });
 
+describe('weapons that are a pulse', () => {
+  const paths = (data: GameData): string[] => validateGameData(data).map((issue) => issue.path);
+  const PULSE = { kind: 'pulse', visual: 'testWave' };
+
+  const DEFENSE = GAME_DATA.structures.findIndex((def) => def.weapon !== undefined);
+  /** A copy of the real data in which the first defense's weapon is a pulse, with one thing changed. */
+  const pulsing = (delivery: object = {}, weapon: object = {}): GameData => {
+    const structures = GAME_DATA.structures.map((def, i) => {
+      if (i !== DEFENSE) return def;
+      const { splashRadiusMilli: _splash, minRangeMilli: _near, ...rest } = def.weapon!;
+      return {
+        ...def,
+        weapon: { ...rest, delivery: { ...PULSE, ...delivery }, ...weapon } as AttackDef,
+      };
+    });
+    return { ...GAME_DATA, structures };
+  };
+  const at = (field: string): string => `structures[${DEFENSE}].weapon.${field}`;
+
+  it("takes a pulse as a structure's weapon", () => {
+    expect(validateGameData(pulsing())).toEqual([]);
+  });
+
+  it('wants a pulse to name its visual', () => {
+    expect(paths(pulsing({ visual: '' }))).toEqual([at('delivery.visual')]);
+  });
+
+  it('lets no pulse have a blast or a blind spot as well', () => {
+    expect(validateGameData(pulsing({}, { splashRadiusMilli: 1500 }))).toEqual([
+      { path: at('splashRadiusMilli'), message: 'must be absent for an attack that is a pulse' },
+    ]);
+    expect(validateGameData(pulsing({}, { minRangeMilli: 500 }))).toEqual([
+      { path: at('minRangeMilli'), message: 'must be absent for an attack that is a pulse' },
+    ]);
+  });
+
+  it('lets no unit and no Paragon have a pulse', () => {
+    const unit = withUnit((def) => ({
+      ...def,
+      attack: {
+        hits: 'ground',
+        rangeMilli: 2000,
+        cooldownMs: 2000,
+        windupMs: 500,
+        delivery: PULSE,
+      } as AttackDef,
+    }));
+    expect(validateGameData(unit)).toEqual([
+      {
+        path: 'units[0].attack.delivery',
+        message: "cannot be a pulse: only a structure's weapon has one",
+      },
+    ]);
+    const [first, ...rest] = GAME_DATA.paragons;
+    const { splashRadiusMilli: _splash, minRangeMilli: _near, ...attack } = first!.attack;
+    const paragons = [{ ...first!, attack: { ...attack, delivery: PULSE } as AttackDef }, ...rest];
+    expect(paths({ ...GAME_DATA, paragons })).toEqual(['paragons[0].attack.delivery']);
+  });
+
+  it('ships the Repulsor Pylon as the design has it', () => {
+    const index = indexGameData(GAME_DATA);
+    const pylon = index.structure('repulsorPylon');
+    expect(pylon).toMatchObject({ category: 'defense', unlockTier: 4, footprint: { w: 2, h: 2 } });
+    // A shockwave for the ground. A flyer passes over it.
+    expect(pylon?.weapon).toMatchObject({ hits: 'ground', delivery: { kind: 'pulse' } });
+    // It throws troops outward. What is light flies, and a Colossus stands.
+    const push = pylon!.weapon!.knockback!;
+    const least = GAME_DATA.rules.physics.knockbackMinMilliPerSec;
+    const thrown = (id: string): boolean => {
+      const unit = index.unit(id)!;
+      const resist = unit.traits.find((trait) => trait.kind === 'knockbackResist');
+      const kept = 1000 - (resist?.kind === 'knockbackResist' ? resist.permille : 0);
+      const speed = Math.trunc((push * kept) / (unit.mass * 1000));
+      return speed > 0 && speed >= least;
+    };
+    expect(['kindling', 'glintshot', 'vaulter', 'tuskram'].filter(thrown)).toHaveLength(4);
+    expect(['colossus', 'cragback', 'siegeTortoise'].filter(thrown)).toEqual([]);
+    // Every few seconds.
+    expect(pylon!.weapon!.cooldownMs).toBeGreaterThanOrEqual(2000);
+    expect(pylon!.weapon!.cooldownMs).toBeLessThanOrEqual(8000);
+  });
+});
+
 describe('the Garrison Hall and research', () => {
   const paths = (data: GameData): string[] => validateGameData(data).map((issue) => issue.path);
 

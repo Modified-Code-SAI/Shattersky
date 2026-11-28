@@ -286,36 +286,55 @@ export function kitFor(
   return kit;
 }
 
+/** The widest gap a pattern leaves between two buildings, in tiles. */
+const WIDEST_GAP = 2;
+
+/** A plot on which every gap asked for is `squeeze` tiles tighter. */
+function squeezed(plot: Plot, squeeze: number): Plot {
+  if (squeeze === 0) return plot;
+  return {
+    ...plot,
+    placeNear: (type, cx, cy, gap = 0) => plot.placeNear(type, cx, cy, Math.max(0, gap - squeeze)),
+  };
+}
+
 /**
  * Builds a stronghold: every building the tier allows, laid out in a pattern.
  * The result is always legal for the tier.
+ *
+ * A pattern that spreads its buildings out can leave no gap wide enough for
+ * the last of them, once a tier allows many. Then the stronghold is built
+ * again from the start with every gap a tile tighter, until all of it has a
+ * place. A stronghold that had room the first time is not changed by this.
  */
 export function buildStronghold(order: StrongholdOrder): Layout {
   const data = order.data ?? GAME_DATA;
-  const rng = seedRng(order.seed >>> 0);
-  const plot = createPlot(data, order.tier);
   const kit = kitFor(data, order.tier, order.defenses);
-  // The widest buildings go first, while there is still a gap their size.
-  const side = (type: string): number => plot.index.structure(type)?.footprint.w ?? 0;
-  const shuffled: Kit = {
-    defenses: shuffle([...kit.defenses], rng),
-    guards: kit.guards,
-    others: shuffle([...kit.others], rng).sort((a, b) => side(b) - side(a)),
-  };
-  PATTERNS[order.pattern](plot, shuffled, rng);
-  // Traps take their chances from a generator of their own, so that laying
-  // them moves no building.
-  if (order.traps !== false) layTraps(plot, seedRng((order.seed ^ TRAP_SEED) >>> 0));
+  const wanted = kit.defenses.length + kit.guards.length + kit.others.length;
+  for (let squeeze = 0; squeeze <= WIDEST_GAP; squeeze++) {
+    const rng = seedRng(order.seed >>> 0);
+    const plot = createPlot(data, order.tier);
+    // The widest buildings go first, while there is still a gap their size.
+    const side = (type: string): number => plot.index.structure(type)?.footprint.w ?? 0;
+    const shuffled: Kit = {
+      defenses: shuffle([...kit.defenses], rng),
+      guards: kit.guards,
+      others: shuffle([...kit.others], rng).sort((a, b) => side(b) - side(a)),
+    };
+    PATTERNS[order.pattern](squeezed(plot, squeeze), shuffled, rng);
+    const built = plot.entries.filter((entry) => {
+      const category = plot.index.structure(entry.type)?.category;
+      return category !== 'wall' && category !== 'core' && category !== 'trap';
+    }).length;
+    if (built !== wanted) continue;
+    // Traps take their chances from a generator of their own, so that laying
+    // them moves no building.
+    if (order.traps !== false) layTraps(plot, seedRng((order.seed ^ TRAP_SEED) >>> 0));
 
-  let layout = turnLayout(plot.layout(), nextInt(rng, 4), data);
-  if (nextInt(rng, 2) === 1) layout = mirrorLayout(layout, data);
-  assertLegalLayout(layout, order.tier, data, `The ${order.pattern} stronghold`);
-  const built = layout.filter((entry) => {
-    const category = plot.index.structure(entry.type)?.category;
-    return category !== 'wall' && category !== 'core' && category !== 'trap';
-  }).length;
-  if (built !== kit.defenses.length + kit.guards.length + kit.others.length) {
-    throw new Error(`The ${order.pattern} stronghold found no room for some of its buildings`);
+    let layout = turnLayout(plot.layout(), nextInt(rng, 4), data);
+    if (nextInt(rng, 2) === 1) layout = mirrorLayout(layout, data);
+    assertLegalLayout(layout, order.tier, data, `The ${order.pattern} stronghold`);
+    return layout;
   }
-  return layout;
+  throw new Error(`The ${order.pattern} stronghold found no room for some of its buildings`);
 }
