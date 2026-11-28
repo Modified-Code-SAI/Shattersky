@@ -1,11 +1,14 @@
 /**
- * A show for the look lab: the seven later defenses stood on the meadow
- * outside the walls, each doing what it does. `?defenses` turns it on.
+ * A show for the look lab: the later defenses stood on the meadow outside the
+ * walls, each doing what it does. `?defenses` turns it on.
  *
- * The Ambush Coil lies hidden, wakes and rises, over and over. The Repulsor
- * Pylon winds up and pulses every few seconds, as it does in a match: its
- * ring drops over the wind-up and its wave goes out as the ring lands. The
- * Star Orrery's rings turn, each about its own slant.
+ * The Ambush Coil lies hidden, wakes and rises, and then its lightning leaps
+ * from one raider to the next, over and over. The Prism Tower's beam strikes
+ * twice a second and splits where it lands. The Repulsor Pylon winds up and
+ * pulses every few seconds, as it does in a match: its ring drops over the
+ * wind-up and its wave goes out as the ring lands. The Star Orrery's rings
+ * turn, each about its own slant. No raiders stand there: the lightning and
+ * the beam strike where raiders would be.
  *
  * None of it is in the simulation. For any of these defenses that the game
  * data does not hold yet, the show brings a stand-in entry: enough for the
@@ -17,6 +20,7 @@ import {
   type Facing,
   type SimEvent,
   type StructureView,
+  type Vec3,
   type WorldView,
 } from '@shattersky/protocol';
 import { toFloat } from '../coords.ts';
@@ -44,11 +48,41 @@ const DEFENSES: readonly Shown[] = [
   { type: 'sunlance', size: 3, height: 6.11 },
   { type: 'shardScatterer', size: 2, height: 2.4 },
   { type: 'starOrrery', size: 3, height: 4.87 },
+  { type: 'prismTower', size: 2, height: 5.2 },
 ];
 
 /** One round of the show, in steps, and the moments within it. */
 const ROUND = 200;
 const COIL_WAKES = 80;
+/** The coil has risen half a second after it wakes, and then strikes every 1.8 seconds. */
+const COIL_RISES = 10;
+const COIL_STRIKES = [96, 132, 168] as const;
+/** The tower strikes twice a second for as long as raiders are near: here, in two spells. */
+const TOWER_SPELLS = [
+  [20, 70],
+  [110, 190],
+] as const;
+const TOWER_EVERY = 10;
+/**
+ * Where the raiders that are struck would stand, from the defense: tiles in
+ * toward the middle of the island, tiles along the row, and how high the
+ * middle of each is. One of each is a flyer.
+ */
+const COIL_STRUCK = [
+  [2.6, -0.7, 0.6],
+  [3.5, 0.9, 0.6],
+  [2.3, 2.3, 2.6],
+  [3.4, 3.7, 0.6],
+] as const;
+const TOWER_STRUCK = [
+  [3.0, 0, 0.6],
+  [2.0, -1.5, 0.6],
+  [4.2, -0.9, 0.6],
+  [2.3, 1.5, 2.4],
+  [4.0, 1.2, 0.6],
+] as const;
+/** A weapon's shots leave from this share of its structure's height. */
+const SHOT_HEIGHT = 0.8;
 const PYLON_FIRES = [40, 140] as const;
 /** The pylon's wind-up in steps, and how far its wave reaches from its middle: the game data's own. */
 const PYLON_WINDUP = 8;
@@ -107,12 +141,41 @@ export function createDefenseShow(
     return {
       shown,
       id: FIRST_ID + i,
+      angle,
       tx: Math.round(middleX - shown.size / 2),
       tz: Math.round(middleZ - shown.size / 2),
       // Its front looks out over the rim, as near as a quarter turn allows.
       facing: (((quarter % 4) + 4) % 4) as Facing,
     };
   });
+
+  type Stand = (typeof stands)[number];
+  /** The links of a chain from a defense to the raiders it would strike. `fork` splits it at the first. */
+  const chain = (
+    stand: Stand,
+    struck: readonly (readonly [number, number, number])[],
+    fork: boolean,
+  ): { unit: number; from: Vec3; at: Vec3 }[] => {
+    const middleX = stand.tx + stand.shown.size / 2;
+    const middleZ = stand.tz + stand.shown.size / 2;
+    const inX = -Math.cos(stand.angle);
+    const inZ = -Math.sin(stand.angle);
+    const points = struck.map(([inward, along, height]): Vec3 => ({
+      x: fixedFromFloat(middleX + inX * inward - inZ * along),
+      y: fixedFromFloat(middleZ + inZ * inward + inX * along),
+      z: fixedFromFloat(height),
+    }));
+    const muzzle: Vec3 = {
+      x: fixedFromFloat(middleX),
+      y: fixedFromFloat(middleZ),
+      z: fixedFromFloat(stand.shown.height * SHOT_HEIGHT),
+    };
+    return points.map((at, i) => ({
+      unit: stand.id + 100 + i,
+      from: i === 0 ? muzzle : ((fork ? points[0] : points[i - 1]) ?? muzzle),
+      at,
+    }));
+  };
 
   return {
     view(world: WorldView, tick: number): WorldView {
@@ -137,10 +200,49 @@ export function createDefenseShow(
 
     events(tick: number): SimEvent[] {
       const moment = tick % ROUND;
+      const events: SimEvent[] = [];
+      const coil = stands.find((stand) => stand.shown.type === 'ambushCoil');
+      if (coil !== undefined && moment === COIL_WAKES) {
+        events.push({
+          tick,
+          type: 'structureWoke',
+          structure: coil.id,
+          structureType: coil.shown.type,
+          island: islandId,
+          readyTick: tick + COIL_RISES,
+        });
+      }
+      if (coil !== undefined && COIL_STRIKES.some((strikes) => strikes === moment)) {
+        events.push({
+          tick,
+          type: 'chainStruck',
+          visual: 'coilLightning',
+          island: islandId,
+          source: coil.id,
+          links: chain(coil, COIL_STRUCK, false),
+        });
+      }
+      const tower = stands.find((stand) => stand.shown.type === 'prismTower');
+      if (
+        tower !== undefined &&
+        TOWER_SPELLS.some(
+          ([from, to]) => moment >= from && moment <= to && (moment - from) % TOWER_EVERY === 0,
+        )
+      ) {
+        events.push({
+          tick,
+          type: 'chainStruck',
+          visual: 'prismBeam',
+          island: islandId,
+          source: tower.id,
+          links: chain(tower, TOWER_STRUCK, true),
+        });
+      }
       const pylon = stands.find((stand) => stand.shown.type === 'repulsorPylon');
-      if (pylon === undefined) return [];
+      if (pylon === undefined) return events;
       if (PYLON_FIRES.some((fires) => fires === moment)) {
         return [
+          ...events,
           {
             tick,
             type: 'structureWindup',
@@ -155,6 +257,7 @@ export function createDefenseShow(
       }
       if (PYLON_FIRES.some((fires) => fires + PYLON_WINDUP === moment)) {
         return [
+          ...events,
           {
             tick,
             type: 'pulseStruck',
@@ -169,7 +272,7 @@ export function createDefenseShow(
           },
         ];
       }
-      return [];
+      return events;
     },
   };
 }
