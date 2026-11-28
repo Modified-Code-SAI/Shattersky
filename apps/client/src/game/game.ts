@@ -146,6 +146,13 @@ export interface TestHooks {
    * A test has no patience for a truce or a build time.
    */
   skip(ticks: number): void;
+  /**
+   * Holds the match clock from now on: time passes only with `skip`, and a
+   * command still gets the one tick that takes it. A test that counts ticks
+   * holds the clock, so that a slow machine cannot add seconds of its own
+   * between two steps.
+   */
+  holdClock(): void;
 }
 
 export class Game implements UiActions {
@@ -178,6 +185,8 @@ export class Game implements UiActions {
   /** Where the camera was over each island of the match, to come back to. */
   #views = new Map<number, CameraView>();
 
+  /** True once a test has asked for a clock that only it moves. See `TestHooks.holdClock`. */
+  #clockHeld = false;
   #log: string[] = [];
   #alert: GroundPoint | null = null;
   #capture: { action: string; place: number } | null = null;
@@ -330,6 +339,9 @@ export class Game implements UiActions {
         this.#session.skip(Math.max(0, Math.floor(ticks)));
         this.#dirty = true;
       },
+      holdClock: () => {
+        this.#clockHeld = true;
+      },
     };
   }
 
@@ -356,7 +368,9 @@ export class Game implements UiActions {
 
     // A solo match waits while a panel is open. The raid behind the menu plays on.
     this.#session.paused = this.#panel !== null && this.#screen !== 'menu';
-    const blend = this.#session.advance(Math.min(MAX_CATCH_UP_MS, passed));
+    const blend = this.#clockHeld
+      ? this.#session.settle()
+      : this.#session.advance(Math.min(MAX_CATCH_UP_MS, passed));
     const world = this.#session.sim.world;
     if (world.tick !== this.#lastTick) {
       this.#lastTick = world.tick;

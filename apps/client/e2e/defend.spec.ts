@@ -1,11 +1,21 @@
 import { expect } from '@playwright/test';
-import { MIDDLE, clickOnGround, screenOf, skipTicks, test, watchForErrors } from './helpers.ts';
+import {
+  MIDDLE,
+  clickOnGround,
+  holdClock,
+  screenOf,
+  skipTicks,
+  test,
+  watchForErrors,
+} from './helpers.ts';
 
 /** Ticks in so many seconds of the match. */
 const seconds = (count: number) => count * 20;
 
 test.beforeEach(async ({ page }) => {
   await page.goto('./');
+  // Time is counted in ticks here, so the wall clock is kept out of the match.
+  await holdClock(page);
   await page.getByTestId('menu-skirmish').click();
   await expect(page.getByTestId('piece-quarry')).toBeVisible();
   await expect(page.getByTestId('phase')).toHaveText('Founding');

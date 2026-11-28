@@ -153,9 +153,10 @@ Every colour, corner, shadow and font is a named value in the first block of
 - `window.shattersky` answers three questions (`TestHooks` in `src/game/game.ts`):
   `screenOf(x, z)` gives the window position of a spot on the ground in tiles,
   `cameraView()` gives where the camera is, and `screen()` names the screen.
-  It also takes one order: `skip(ticks)` runs the match on by so many ticks at once,
-  twenty to a second, so a test does not sit through a build time or the truce.
-  `e2e/helpers.ts` wraps them (`skipTicks` for the last).
+  It also takes two orders: `skip(ticks)` runs the match on by so many ticks at once,
+  twenty to a second, so a test does not sit through a build time or the truce, and
+  `holdClock()` leaves `skip` as the only way time passes (see below).
+  `e2e/helpers.ts` wraps them (`skipTicks` and `holdClock` for the last two).
 - Settings are saved under `shattersky.settings.v1` and the blueprint under
   `shattersky.blueprint.v1`, in the browser's local storage.
 - The controls must not depend on the frame rate. A drag ends where the button comes
@@ -178,6 +179,15 @@ Every colour, corner, shadow and font is a named value in the first block of
   checks this by handing the page its frames itself, one at a time with a time of its
   choosing, which is also the way to test anything else that depends on frame times
   without depending on the machine's speed.
+- A test that counts ticks holds the clock. `holdClock` from `e2e/helpers.ts`
+  (`window.shattersky.holdClock()`) stops the wall clock from moving the match: time
+  then passes only with `skipTicks`, and a command still gets the one tick that takes
+  it, so a click has its answer at once. Call it before the match starts. Without it
+  two clocks run side by side, and a busy build server adds seconds of its own between
+  two steps of the test: a test once expected a War Hall to be half built four seconds
+  after a Quarry was done, and failed whenever the server took longer than that over
+  the steps between. Under a held clock, anything that takes time has to be skipped
+  through, such as the second a squad takes to come down.
 - A command goes into the simulation with the next tick. A test that acts on the
   result of one waits for it first, with `commandsTaken` from `e2e/helpers.ts` or by
   waiting for something on the page to change.

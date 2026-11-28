@@ -158,6 +158,18 @@ export async function skipTicks(page: Page, ticks: number): Promise<void> {
     .toBeGreaterThanOrEqual(before + ticks);
 }
 
+/**
+ * Holds the match clock: from here on the match moves only with `skipTicks`,
+ * and by the one tick that takes a click's command. A test that counts ticks
+ * calls this before the match starts. Otherwise the wall clock runs beside its
+ * own count, and a busy build server adds seconds between two of its steps:
+ * enough to finish a building the test still expects to see being built.
+ */
+export async function holdClock(page: Page): Promise<void> {
+  await page.waitForFunction('window.shattersky !== undefined');
+  await page.evaluate('window.shattersky.holdClock()');
+}
+
 /** The middle of every island, in tiles. */
 export const MIDDLE = 22;
 
