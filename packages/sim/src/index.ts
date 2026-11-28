@@ -5,7 +5,7 @@
  * `step`, and read `world` and the returned events. Everything else here is
  * for tools and tests.
  */
-export { createSim, restoreSim } from './sim.ts';
+export { createSim, restoreSim, type SimOptions } from './sim.ts';
 export {
   DEMO_REFERENCE,
   commandsForTick,

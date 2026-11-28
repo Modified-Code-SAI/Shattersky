@@ -36,6 +36,16 @@ export const RULES: MatchRules = {
     starfallPermille: 2000,
   },
   paragon: { reviveMs: 45_000 },
+  // Placeholders for the balance thread. With this gravity a unit thrown at
+  // 8 tiles a second lands 3.2 tiles away, and one thrown at 12 lands 7.2 away.
+  physics: {
+    gravityMilliPerSec2: 20_000,
+    knockUpPermille: 500,
+    knockbackMinMilliPerSec: 500,
+    rimFallMs: 1_000,
+    toppleMs: 800,
+    toppleDamagePermille: 1000,
+  },
   disconnect: { botTakeoverMs: 20_000 },
 };
 

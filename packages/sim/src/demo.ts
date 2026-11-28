@@ -17,7 +17,7 @@ function at(type: string, tx: number, ty: number): StructureSetup {
   return { type, tile: { tx, ty }, facing: 0, level: 1 };
 }
 
-/** A small stronghold: the Starheart, five buildings and a short wall. */
+/** A small stronghold: the Starheart, five buildings and a short wall with a gate in it. */
 const DEFENDER_LAYOUT: readonly StructureSetup[] = [
   at('starheart', 20, 20),
   at('boltTurret', 16, 25),
@@ -28,7 +28,7 @@ const DEFENDER_LAYOUT: readonly StructureSetup[] = [
   at('wall', 17, 28),
   at('wall', 18, 28),
   at('wall', 19, 28),
-  at('wall', 20, 28),
+  at('gate', 20, 28),
   at('wall', 21, 28),
   at('wall', 22, 28),
 ];
@@ -120,8 +120,8 @@ export function commandsForTick(script: readonly TimedCommand[], tick: number): 
  */
 export const DEMO_REFERENCE = {
   seed: 20261128,
-  ticks: 600,
-  checksum: 894033936,
+  ticks: 800,
+  checksum: 2864753408,
 } as const;
 
 /** Runs the reference raid and returns its final checksum. */
