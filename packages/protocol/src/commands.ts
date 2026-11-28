@@ -74,7 +74,10 @@ export interface SetStructureModeCommand {
   readonly mode: string;
 }
 
-/** Re-arm every sprung trap you can afford. */
+/**
+ * Re-arm every sprung trap you can afford, in the order they were built. It is
+ * done at once and needs no Wisp. Not while your stronghold is under raid.
+ */
 export interface RearmTrapsCommand {
   readonly type: 'rearmTraps';
 }
@@ -92,7 +95,11 @@ export interface TrainSquadCommand {
   readonly unitType: UnitTypeId;
 }
 
-/** Prepare one Invocation at the Invocation Forge. */
+/**
+ * Prepare one Invocation at the Invocation Forge. It is paid for at once and
+ * joins the Forge's queue, where Invocations are prepared one after another.
+ * The Forge's level says how many you may carry, counting the ones in the queue.
+ */
 export interface PrepareInvocationCommand {
   readonly type: 'prepareInvocation';
   readonly invocation: InvocationTypeId;
@@ -317,8 +324,16 @@ export type RejectReason =
   | 'structureBusy'
   /** Your army has no room for another squad. */
   | 'armyFull'
-  /** A building this needs is not standing and working: a War Hall, to train a squad. */
+  /**
+   * A building this needs is not standing and working: a War Hall to train a
+   * squad, an Invocation Forge to prepare an Invocation. The `commandRejected`
+   * event names the command, which says which building.
+   */
   | 'needsStructure'
+  /** None of your traps has gone off, so there is nothing to re-arm. */
+  | 'nothingToRearm'
+  /** You carry as many Invocations as your Invocation Forge allows, counting those being prepared. */
+  | 'invocationsFull'
   /**
    * It cannot be done just now: a power or the skyship is recharging, or your
    * Paragon has fallen, is in the air, is stunned or is busy with another power.
@@ -357,6 +372,8 @@ export const REJECT_REASONS = [
   'structureBusy',
   'armyFull',
   'needsStructure',
+  'nothingToRearm',
+  'invocationsFull',
   'onCooldown',
   'limitReached',
   'locked',

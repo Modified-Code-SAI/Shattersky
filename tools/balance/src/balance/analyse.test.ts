@@ -23,6 +23,8 @@ function record(changes: Partial<RaidRecord>): RaidRecord {
     shares: { a: 1000 },
     seed: 1,
     difficulty: 'veteran',
+    powers: false,
+    powersUsed: {},
     sigils: 0,
     destructionPermille: 0,
     seconds: 60,
@@ -238,6 +240,20 @@ describe('reading a run', () => {
     );
     expect(report.damagePerCapacity).toEqual({ a: 50, b: 10 });
     expect(report.damagePerSkystone).toEqual({ turret: 2 });
+  });
+
+  it('counts how often each power is used in a raid that has powers', () => {
+    const report = analyse([
+      record({ powers: true, powersUsed: { mend: 2, boulderHurl: 3 } }),
+      record({ ...ALL_B, powers: true, powersUsed: { boulderHurl: 1 } }),
+      // A raid with troops only says nothing about powers.
+      record({ ...HALF, powers: false }),
+    ]);
+    expect(report.powersPerRaid).toEqual({ boulderHurl: 2, mend: 1 });
+    expect(writeReport(report, 'Powers')).toContain('POWERS');
+    const plain = analyse([record({}), record(ALL_B)]);
+    expect(plain.powersPerRaid).toEqual({});
+    expect(writeReport(plain, 'No powers')).not.toContain('POWERS');
   });
 
   it('writes the report as text', () => {

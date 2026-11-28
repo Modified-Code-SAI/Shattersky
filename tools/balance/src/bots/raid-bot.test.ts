@@ -1,11 +1,19 @@
 import { GAME_DATA, indexGameData } from '@shattersky/data';
-import type { MatchSetup, ResourcesView, SquadStockView, WorldView } from '@shattersky/protocol';
+import {
+  ANGLE_TURN,
+  type MatchSetup,
+  type ResourcesView,
+  type SquadStockView,
+  type WorldView,
+} from '@shattersky/protocol';
 import { createSim } from '@shattersky/sim';
 import { describe, expect, it } from 'vitest';
+import { assertLegalLayout, type Layout } from '../layouts/layout.ts';
 import { buildStronghold } from '../layouts/patterns.ts';
 import { runRaid, type RaidReport } from '../raid.ts';
 import { driveBots } from './drive.ts';
 import { imaginedSetup } from './imagine.ts';
+import { approachCost, sackCost } from './plan.ts';
 import { DIFFICULTIES, createRaidBot, type Difficulty } from './raid-bot.ts';
 import { scout } from './scout.ts';
 
@@ -210,5 +218,36 @@ describe('the raiding bot', () => {
       expect(imagined.maxHp, `tier ${tier}`).toBe(real.maxHp);
       expect(copy.world.structures.length, `tier ${tier}`).toBe(sim.world.structures.length);
     }
+  });
+
+  it('reads which side to storm from and which side to take the outskirts from', () => {
+    // The Starheart and its turrets against the west edge, the rest far out east.
+    const layout: Layout = [
+      { type: 'starheart', tile: { tx: 10, ty: 20 }, facing: 0, level: 2 },
+      { type: 'boltTurret', tile: { tx: 11, ty: 17 }, facing: 0, level: 1 },
+      { type: 'boltTurret', tile: { tx: 11, ty: 25 }, facing: 0, level: 1 },
+      { type: 'watchspire', tile: { tx: 15, ty: 21 }, facing: 0, level: 1 },
+      { type: 'quarry', tile: { tx: 29, ty: 16 }, facing: 0, level: 1 },
+      { type: 'quarry', tile: { tx: 29, ty: 24 }, facing: 0, level: 1 },
+      { type: 'stoneVault', tile: { tx: 30, ty: 20 }, facing: 0, level: 1 },
+      { type: 'aetherWell', tile: { tx: 26, ty: 12 }, facing: 0, level: 1 },
+      { type: 'aetherCistern', tile: { tx: 26, ty: 28 }, facing: 0, level: 1 },
+      { type: 'warHall', tile: { tx: 25, ty: 20 }, facing: 0, level: 1 },
+    ];
+    assertLegalLayout(layout, 2);
+    const setup = setupWith(1, true);
+    const sim = createSim(
+      { ...setup, players: [setup.players[0]!, { ...setup.players[1]!, layout }] },
+      GAME_DATA,
+    );
+    const index = indexGameData(GAME_DATA);
+    const seen = scout(sim.world, 1, index);
+    const kindling = index.unit('kindling')!;
+    const east = 0;
+    const west = ANGLE_TURN / 2;
+    // The Starheart is nearest from the west, so that is the side to storm it from.
+    expect(approachCost(seen, west, kindling)).toBeLessThan(approachCost(seen, east, kindling));
+    // Half the buildings stand in the east with nothing guarding them.
+    expect(sackCost(seen, east, kindling)).toBeLessThan(sackCost(seen, west, kindling));
   });
 });

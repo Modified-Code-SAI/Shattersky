@@ -1,0 +1,438 @@
+import { GAME_DATA, indexGameData } from '@shattersky/data';
+import type {
+  Command,
+  MatchSetup,
+  ResourcesView,
+  SimEvent,
+  SquadStockView,
+  Vec2,
+  WorldView,
+} from '@shattersky/protocol';
+import { createSim, seedRng } from '@shattersky/sim';
+import { describe, expect, it, vi } from 'vitest';
+import { buildStronghold, type PatternId } from '../layouts/patterns.ts';
+import { runRaid, type RaidReport } from '../raid.ts';
+import { createDefenseBot } from './defense-bot.ts';
+import { driveBots } from './drive.ts';
+import { imagine, type RaidKit } from './imagine.ts';
+import { draftParagon, draftPlan, type PlanChoices } from './plan.ts';
+import { createRaidBot, type Bot, type Difficulty } from './raid-bot.ts';
+import { distance, distanceTo, scout, toTiles, type Point, type Scouted } from './scout.ts';
+
+const INDEX = indexGameData(GAME_DATA);
+const ORRIN = INDEX.paragon('orrinVale')!;
+const STARSTRIKE = INDEX.invocation('starstrike')!;
+const MENDING_LIGHT = INDEX.invocation('mendingLight')!;
+const THUNDERCLAP = GAME_DATA.wardenPowers.find((power) => power.id === 'thunderclap')!;
+const BOULDER = ORRIN.powers[0]!;
+
+const NOTHING: ResourcesView = { skystone: 0, aether: 0, starshards: 0 };
+
+// These tests play whole raids, and a veteran plays four more in its head
+// before each. That is a second or two a test here and more on a slow build
+// server, so they are given longer than the usual five seconds.
+vi.setConfig({ testTimeout: 30_000 });
+
+const ARMY: SquadStockView[] = [
+  { unitType: 'cragback', count: 2 },
+  { unitType: 'kindling', count: 3 },
+  { unitType: 'glintshot', count: 2 },
+];
+
+interface Scene {
+  readonly seed: number;
+  readonly pattern?: PatternId;
+  /** The Aether the defender has for its Warden powers. */
+  readonly aether?: number;
+  /** False keeps the defender's Paragon out of the match. */
+  readonly guard?: boolean;
+}
+
+/** A tier II raid with everything in play: both Paragons, two Invocations, Aether to defend with. */
+function setupOf(scene: Scene): MatchSetup {
+  return {
+    seed: scene.seed,
+    mode: 'provingGround',
+    length: 'standard',
+    players: [
+      {
+        team: 0,
+        tier: 2,
+        resources: NOTHING,
+        layout: [],
+        squads: ARMY,
+        paragon: 'orrinVale',
+        invocations: [
+          { invocation: 'starstrike', count: 1 },
+          { invocation: 'mendingLight', count: 1 },
+        ],
+      },
+      {
+        team: 1,
+        tier: 2,
+        resources: { skystone: 0, aether: scene.aether ?? 300, starshards: 0 },
+        layout: buildStronghold({
+          pattern: scene.pattern ?? 'bastions',
+          tier: 2,
+          seed: scene.seed,
+        }),
+        squads: [],
+        paragon: scene.guard === false ? null : 'orrinVale',
+      },
+    ],
+    openingRaids: [{ attacker: 0, defender: 1 }],
+  };
+}
+
+/** One thing that happened, with the stronghold and the units as they stood just after. */
+interface Seen<E extends SimEvent = SimEvent> {
+  readonly event: E;
+  readonly scouted: Scouted;
+  readonly world: WorldView;
+}
+
+interface Watched {
+  readonly report: RaidReport;
+  readonly seen: readonly Seen[];
+  /** Every command each seat sent. */
+  readonly sent: readonly { readonly seat: number; readonly command: Command }[];
+}
+
+const played = new Map<string, Watched>();
+
+/**
+ * Plays a raid with a bot in each seat that is given a level, and keeps what
+ * happened. The same raid is only played once, however many tests ask for it.
+ */
+function watch(scene: Scene, raider: Difficulty | null, defender: Difficulty | null): Watched {
+  const key = JSON.stringify([scene, raider, defender]);
+  let watched = played.get(key);
+  if (watched === undefined) {
+    watched = play(scene, raider, defender);
+    played.set(key, watched);
+  }
+  return watched;
+}
+
+function play(scene: Scene, raider: Difficulty | null, defender: Difficulty | null): Watched {
+  const sent: { seat: number; command: Command }[] = [];
+  const listenTo = (bot: Bot): Bot => ({
+    seat: bot.seat,
+    act(world) {
+      const commands = bot.act(world);
+      for (const command of commands) sent.push({ seat: bot.seat, command });
+      return commands;
+    },
+  });
+  const bots: Bot[] = [];
+  if (raider !== null) {
+    bots.push(listenTo(createRaidBot({ seat: 0, difficulty: raider, seed: scene.seed + 100 })));
+  }
+  if (defender !== null) bots.push(listenTo(createDefenseBot({ seat: 1, difficulty: defender })));
+  const seen: Seen[] = [];
+  const kept = new Set([
+    'invocationCast',
+    'paragonPowerUsed',
+    'wardenPowerUsed',
+    'unitDamaged',
+    'squadLanded',
+  ]);
+  const report = runRaid({
+    setup: setupOf(scene),
+    script: [],
+    drive: driveBots(bots),
+    onTick: (sim, events) => {
+      const wanted = events.filter((event) => kept.has(event.type));
+      if (wanted.length === 0) return;
+      // The world is changed in place from tick to tick, so the units are copied.
+      const world = {
+        ...sim.world,
+        units: sim.world.units.map((unit) => ({ ...unit, pos: { ...unit.pos } })),
+      };
+      const scouted = scout(world, 1, INDEX);
+      for (const event of wanted) seen.push({ event, scouted, world });
+    },
+  });
+  return { report, seen, sent };
+}
+
+function of<T extends SimEvent['type']>(
+  watched: Watched,
+  type: T,
+): Seen<Extract<SimEvent, { type: T }>>[] {
+  return watched.seen.filter((entry) => entry.event.type === type) as Seen<
+    Extract<SimEvent, { type: T }>
+  >[];
+}
+
+function point(vec: Vec2): Point {
+  return { x: toTiles(vec.x), y: toTiles(vec.y) };
+}
+
+/** The raiders on the defender's island that are still in the fight. */
+function raidersIn(world: WorldView): Point[] {
+  return world.units
+    .filter((unit) => unit.island === 1 && unit.owner === 0 && unit.hp > 0)
+    .map((unit) => point(unit.pos));
+}
+
+const SEEDS = [1, 2, 3, 4];
+
+describe('a raider with a Paragon and Invocations', () => {
+  it('lands its Paragon and uses what it brought, and nothing is refused', () => {
+    for (const difficulty of ['novice', 'veteran'] as const) {
+      for (const seed of SEEDS.slice(0, 2)) {
+        const { report } = watch({ seed }, difficulty, 'veteran');
+        const where = `${difficulty}, seed ${seed}`;
+        expect(report.rejected, where).toEqual([]);
+        expect(report.ended, where).toBe(true);
+        expect(report.squadsLanded, where).toEqual({
+          cragback: 2,
+          kindling: 3,
+          glintshot: 2,
+          orrinVale: 1,
+        });
+        expect(report.eventCounts.paragonPowerUsed ?? 0, where).toBeGreaterThan(0);
+        // It cannot cast more than it carries.
+        expect(report.eventCounts.invocationCast ?? 0, where).toBeLessThanOrEqual(2);
+      }
+    }
+  });
+
+  it('plays the same raid the same way every time', () => {
+    const once = (): RaidReport => play({ seed: 3 }, 'veteran', 'veteran').report;
+    expect(once()).toEqual(once());
+  });
+
+  it('a veteran drops its Starstrike where it catches a defense or two buildings', () => {
+    let casts = 0;
+    for (const seed of SEEDS) {
+      const watched = watch({ seed }, 'veteran', 'veteran');
+      for (const { event, scouted } of of(watched, 'invocationCast')) {
+        if (event.invocation !== 'starstrike') continue;
+        casts += 1;
+        const caught = scouted.structures.filter(
+          (structure) =>
+            structure.def.category !== 'wall' &&
+            distanceTo(structure, point(event.at)) <= STARSTRIKE.radiusMilli! / 1000,
+        );
+        const defenses = caught.filter((structure) => structure.dps > 0);
+        expect(defenses.length >= 1 || caught.length >= 2, `seed ${seed}`).toBe(true);
+      }
+    }
+    expect(casts).toBeGreaterThan(0);
+  });
+
+  it('a veteran keeps its Mending Light for a group that is hurt', () => {
+    let casts = 0;
+    for (const seed of SEEDS) {
+      const watched = watch({ seed }, 'veteran', 'veteran');
+      for (const { event, world } of of(watched, 'invocationCast')) {
+        if (event.invocation !== 'mendingLight') continue;
+        casts += 1;
+        const inside = world.units.filter(
+          (unit) =>
+            unit.island === 1 &&
+            unit.owner === 0 &&
+            unit.hp > 0 &&
+            distance(point(unit.pos), point(event.at)) <= MENDING_LIGHT.radiusMilli! / 1000,
+        );
+        expect(inside.length, `seed ${seed}`).toBeGreaterThanOrEqual(3);
+        expect(
+          inside.some((unit) => unit.hp < unit.maxHp),
+          `seed ${seed}`,
+        ).toBe(true);
+      }
+    }
+    expect(casts).toBeGreaterThan(0);
+  });
+
+  it('a veteran points its Paragon at defenses, and a novice leaves it to itself', () => {
+    const veteran = watch({ seed: 2 }, 'veteran', null);
+    const orders = veteran.sent.filter((entry) => entry.command.type === 'orderParagon');
+    expect(orders.length).toBeGreaterThan(0);
+    const defenses = new Set(
+      createSim(setupOf({ seed: 2 }), GAME_DATA)
+        .world.structures.filter(
+          (structure) => INDEX.structure(structure.type)?.category === 'defense',
+        )
+        .map((structure) => structure.id),
+    );
+    for (const { command } of orders) {
+      if (command.type !== 'orderParagon') continue;
+      expect(command.order.kind).toBe('attack');
+      if (command.order.kind === 'attack') expect(defenses.has(command.order.target)).toBe(true);
+    }
+    const novice = watch({ seed: 2 }, 'novice', null);
+    expect(novice.sent.some((entry) => entry.command.type === 'orderParagon')).toBe(false);
+    expect(novice.sent.some((entry) => entry.command.type === 'landParagon')).toBe(true);
+  });
+
+  it('throws its boulder no further than it can reach', () => {
+    const watched = watch({ seed: 1 }, 'veteran', 'veteran');
+    const throws = of(watched, 'paragonPowerUsed').filter(
+      ({ event }) => event.power === 'boulderHurl',
+    );
+    expect(throws.length).toBeGreaterThan(0);
+    for (const { event } of throws) {
+      expect(event.at).not.toBeNull();
+      const far = distance(point(event.from), point(event.at!));
+      // A hair of slack for the rounding of a point to the simulation's grid.
+      expect(far).toBeLessThanOrEqual(BOULDER.rangeMilli! / 1000 + 0.01);
+    }
+  });
+});
+
+describe('a defender who is watching', () => {
+  it('mends, wards and stuns, and nothing is refused', () => {
+    const used: Record<string, number> = {};
+    for (const seed of SEEDS) {
+      const watched = watch({ seed, guard: false }, 'veteran', 'veteran');
+      expect(watched.report.rejected, `seed ${seed}`).toEqual([]);
+      for (const { event, scouted, world } of of(watched, 'wardenPowerUsed')) {
+        expect(event.player).toBe(1);
+        expect(event.island).toBe(1);
+        used[event.power] = (used[event.power] ?? 0) + 1;
+        if (event.power === 'thunderclap') {
+          // On raiders, and under the guns.
+          const spot = point(event.at!);
+          const caught = raidersIn(world).filter(
+            (raider) => distance(raider, spot) <= THUNDERCLAP.radiusMilli! / 1000 + 0.3,
+          );
+          expect(caught.length, `seed ${seed}`).toBeGreaterThan(0);
+          expect(
+            scouted.defenses.some((defense) => distanceTo(defense, spot) <= defense.range),
+            `seed ${seed}`,
+          ).toBe(true);
+        } else {
+          // On a defense or the Starheart, and one that is hurt.
+          const target = scouted.structures.find((structure) => structure.id === event.structure);
+          expect(target, `seed ${seed}`).toBeDefined();
+          expect(target!.dps > 0 || target!.def.category === 'core', `seed ${seed}`).toBe(true);
+          expect(target!.hp, `seed ${seed}`).toBeLessThan(
+            target!.def.levels[target!.level - 1]!.hp,
+          );
+        }
+      }
+    }
+    expect(used.mend ?? 0).toBeGreaterThan(0);
+    expect(used.ward ?? 0).toBeGreaterThan(0);
+    expect(used.thunderclap ?? 0).toBeGreaterThan(0);
+  });
+
+  it('never spends Aether it does not have', () => {
+    const mend = GAME_DATA.wardenPowers.find((power) => power.id === 'mend')!;
+    const poor = watch({ seed: 1, aether: mend.cost.aether!, guard: false }, 'veteran', 'veteran');
+    expect(poor.report.rejected).toEqual([]);
+    expect(poor.report.eventCounts.wardenPowerUsed ?? 0).toBeLessThanOrEqual(1);
+    const broke = watch({ seed: 1, aether: 0, guard: false }, 'veteran', 'veteran');
+    expect(broke.report.rejected).toEqual([]);
+    expect(broke.report.eventCounts.wardenPowerUsed ?? 0).toBe(0);
+  });
+
+  it('throws its own Paragon’s powers at the raiders', () => {
+    let throws = 0;
+    for (const seed of SEEDS.slice(0, 2)) {
+      const watched = watch({ seed }, 'veteran', 'veteran');
+      expect(watched.report.rejected, `seed ${seed}`).toEqual([]);
+      for (const { event, world } of of(watched, 'paragonPowerUsed')) {
+        if (event.player !== 1) continue;
+        throws += 1;
+        const centre = event.at === null ? point(event.from) : point(event.at);
+        const power = ORRIN.powers[event.slot]!;
+        const caught = raidersIn(world).filter(
+          (raider) => distance(raider, centre) <= power.radiusMilli! / 1000 + 0.5,
+        );
+        expect(caught.length, `seed ${seed}, ${event.power}`).toBeGreaterThan(0);
+      }
+    }
+    expect(throws).toBeGreaterThan(0);
+  });
+
+  it('a novice only mends', () => {
+    for (const seed of SEEDS.slice(0, 2)) {
+      const watched = watch({ seed }, 'veteran', 'novice');
+      expect(watched.report.rejected, `seed ${seed}`).toEqual([]);
+      for (const { event } of of(watched, 'wardenPowerUsed')) expect(event.power).toBe('mend');
+      expect(of(watched, 'paragonPowerUsed').some(({ event }) => event.player === 1)).toBe(false);
+    }
+  });
+
+  it('does nothing while nobody is raiding it', () => {
+    const peace = createSim({ ...setupOf({ seed: 1 }), openingRaids: [] }, GAME_DATA);
+    const bot = createDefenseBot({ seat: 1, difficulty: 'veteran' });
+    for (let i = 0; i < 40; i++) {
+      expect(bot.act(peace.world)).toEqual([]);
+      peace.step([]);
+    }
+    // Nor for a seat that is not in the match.
+    expect(createDefenseBot({ seat: 7, difficulty: 'veteran' }).act(peace.world)).toEqual([]);
+  });
+});
+
+describe('imagining a raid with powers', () => {
+  const CHOICES: PlanChoices = {
+    mainAngle: 0,
+    tankLeadTicks: 20,
+    cadenceTicks: 8,
+    focus: 'defenses',
+    raiders: 0,
+    inOrder: true,
+    spacing: 1.5,
+    paragon: 'lead',
+    paragonFocus: 'defenses',
+  };
+  const KIT: RaidKit = {
+    tier: 2,
+    paragon: 'orrinVale',
+    invocations: [
+      { invocation: 'starstrike', count: 1 },
+      { invocation: 'mendingLight', count: 1 },
+    ],
+    resources: NOTHING,
+  };
+
+  /** Imagines one plan on what a raider sees of a real stronghold. */
+  function imagined(watched: boolean, kit: RaidKit = KIT): RaidReport {
+    const real = createSim(setupOf({ seed: 2 }), GAME_DATA);
+    const scouted = scout(real.world, 1, INDEX);
+    return imagine({
+      scouted,
+      army: ARMY,
+      kit,
+      plan: draftPlan(scouted, ARMY, INDEX, CHOICES, seedRng(1), true),
+      paragon: draftParagon(scouted, CHOICES),
+      watched,
+      data: GAME_DATA,
+      seed: 7,
+    });
+  }
+
+  it('sees the Paragon that guards the stronghold', () => {
+    const real = createSim(setupOf({ seed: 2 }), GAME_DATA);
+    expect(scout(real.world, 1, INDEX).guard).toBe('orrinVale');
+    const empty = createSim(setupOf({ seed: 2, guard: false }), GAME_DATA);
+    expect(scout(empty.world, 1, INDEX).guard).toBeNull();
+  });
+
+  it('plays both sides’ powers, and nothing is refused', () => {
+    const report = imagined(true);
+    expect(report.rejected).toEqual([]);
+    expect(report.squadsLanded.orrinVale).toBe(1);
+    expect(report.eventCounts.paragonPowerUsed ?? 0).toBeGreaterThan(0);
+    expect(report.eventCounts.wardenPowerUsed ?? 0).toBeGreaterThan(0);
+    expect(imagined(true)).toEqual(report);
+  });
+
+  it('leaves the Warden powers out for a defender who is not watching', () => {
+    const report = imagined(false);
+    expect(report.rejected).toEqual([]);
+    expect(report.eventCounts.wardenPowerUsed ?? 0).toBe(0);
+  });
+
+  it('keeps the Paragon at home when the kit has none', () => {
+    const report = imagined(true, { ...KIT, paragon: null });
+    expect(report.rejected).toEqual([]);
+    expect(report.squadsLanded.orrinVale).toBeUndefined();
+  });
+});

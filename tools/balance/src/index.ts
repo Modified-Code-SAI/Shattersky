@@ -18,6 +18,7 @@ export {
   type Difficulty,
   type RaidBotOptions,
 } from './bots/raid-bot.ts';
+export { createDefenseBot, type DefenseBotOptions } from './bots/defense-bot.ts';
 export { driveBots } from './bots/drive.ts';
 
 // Strongholds: checking a layout, and building one from a pattern.
@@ -45,10 +46,13 @@ export {
   armiesFor,
   buildField,
   defenseDuelsFor,
+  invocationSlots,
+  powerKitFor,
   type Army,
   type DefenseMix,
   type FieldOptions,
   type Job,
+  type PowerKit,
 } from './balance/field.ts';
 export { playField, playJob, type RaidRecord } from './balance/run.ts';
 export {
