@@ -85,6 +85,9 @@ const MAX_FRAME_MS = 250;
 const MIN_DISTANCE = 8;
 const MAX_DISTANCE = 96;
 
+/** The held actions that slide the view over the island. */
+const PAN_ACTIONS = ['panLeft', 'panRight', 'panBack', 'panForward'] as const;
+
 /** Camera speeds at a setting of 1. */
 const PAN_PER_SECOND = 0.85;
 const TURN_PER_SECOND = 1.7;
@@ -138,8 +141,6 @@ export class Game implements UiActions {
 
   #dirty = true;
   #lastTime: number | null = null;
-  /** When the held keys were last read, on the browser's clock. */
-  #keysReadAt: number | null = null;
   #lastTick = -1;
   #endedAt: number | null = null;
   #frames = 0;
@@ -338,18 +339,15 @@ export class Game implements UiActions {
    * were last read, up to the time `now`. It runs every frame, and also just
    * before a key that acts at once, so that what was held before that press
    * takes effect before it. A key counts for as long as it was really held,
-   * not for the frames that happened to see it, so the camera goes as far on
-   * a slow machine as on a fast one.
+   * not for the frames that happened to see it or the time between them, so
+   * the camera goes as far on a slow machine as on a fast one.
    *
    * `edgeRight` and `edgeForward` are panning asked for by the pointer resting
    * on the screen's edge: seconds each way, in a frame that lasts `seconds`.
    */
   #steer(now: number, seconds = 0, edgeRight = 0, edgeForward = 0): void {
-    const since = this.#keysReadAt;
-    const limit = since === null ? 0 : Math.min(MAX_FRAME_MS, Math.max(0, now - since));
-    this.#keysReadAt = since === null ? now : Math.max(since, now);
     const keys = this.#keyboard;
-    keys.read(now, limit);
+    keys.read(now);
 
     const rig = this.#rig;
     const settings = this.#settings;
@@ -357,8 +355,13 @@ export class Game implements UiActions {
     const forward = keys.axis('panBack', 'panForward') + edgeForward;
     const length = Math.hypot(right, forward);
     if (length > 0) {
-      // Two keys at once, or a key and the edge, pan no faster than one alone.
-      const scale = Math.min(1, Math.max(limit / 1000, seconds) / length);
+      // Two keys at once, or a key and the edge, pan no faster than one alone:
+      // the view goes no further than the longest of them asked for.
+      const longest = Math.max(
+        edgeRight !== 0 || edgeForward !== 0 ? seconds : 0,
+        ...PAN_ACTIONS.map((action) => keys.held(action)),
+      );
+      const scale = Math.min(1, longest / length);
       rig.pan(right * scale, forward * scale, PAN_PER_SECOND * settings.panSpeed);
     }
     const turn = keys.axis('rotateLeft', 'rotateRight');
