@@ -1,0 +1,284 @@
+import { GAME_DATA, indexGameData } from '@shattersky/data';
+import { TICK_MS, type StructureSetup } from '@shattersky/protocol';
+import { describe, expect, it } from 'vitest';
+import { EMPTY_LAYOUT, builderScenario } from '../scenarios.ts';
+import { Session } from '../session.ts';
+import type { GroundPoint } from '../stage.ts';
+import { BuildTool, buildDrawer, countedStructures } from './build-tool.ts';
+import type { PointerInfo, ToolHost } from './tool.ts';
+
+const data = indexGameData(GAME_DATA);
+
+function at(x: number, z: number): PointerInfo {
+  return { ground: { x, z }, shift: false };
+}
+
+/** A builder island with the real simulation under it. */
+function workshop(layout: readonly StructureSetup[] = EMPTY_LAYOUT, tier = 1) {
+  const scenario = builderScenario(1, tier, layout);
+  const session = new Session(
+    { setup: scenario.setup, localPlayer: 0, script: [], autoplay: false },
+    { beforeStep: () => undefined, onEvent: () => undefined },
+  );
+  const island = session.sim.world.islands[0];
+  if (island === undefined) throw new Error('The builder has no island.');
+  const said: string[] = [];
+  const host: ToolHost = {
+    session,
+    data,
+    island,
+    say: (line) => said.push(line),
+    changed: () => undefined,
+  };
+  const tool = new BuildTool(host);
+  return {
+    tool,
+    session,
+    said,
+    /** Lets the simulation take the commands sent so far. */
+    tick: () => session.advance(TICK_MS),
+    /** A press and a release on one spot. */
+    clickAt: (point: GroundPoint): void => {
+      const info = { ground: point, shift: false };
+      if (tool.wantsPress(info)) {
+        tool.press(info);
+        tool.release(info);
+      } else {
+        tool.click();
+      }
+      session.advance(TICK_MS);
+    },
+    count: (type: string) =>
+      session.sim.world.structures.filter((structure) => structure.type === type).length,
+  };
+}
+
+describe('the build drawer', () => {
+  it('offers every piece but the Starheart, with how many are owned and allowed', () => {
+    const { session } = workshop();
+    const player = session.sim.world.players[0];
+    if (player === undefined) throw new Error('No player.');
+    const cards = buildDrawer(session.sim.world, data, player);
+    expect(cards.map((card) => card.type)).not.toContain('starheart');
+    const wall = cards.find((card) => card.type === 'wall');
+    expect(wall).toMatchObject({ owned: 0, available: true, lockedUntilTier: null });
+    expect(wall?.limit).toBeGreaterThan(0);
+  });
+
+  it('does not count walls toward the structure limit', () => {
+    const { tool, session, tick } = workshop();
+    tool.pick('wall');
+    tool.press(at(12.5, 12.5));
+    tool.drag(at(15.5, 12.5));
+    tool.release(at(15.5, 12.5));
+    tick();
+    expect(countedStructures(session.sim.world, data, 0)).toBe(1);
+  });
+});
+
+describe('placing a piece', () => {
+  it('places the piece in hand where the grid is clicked', () => {
+    const { tool, clickAt, count } = workshop();
+    tool.pick('boltTurret');
+    expect(tool.placing).toBe(true);
+    clickAt({ x: 12, z: 12 });
+    expect(count('boltTurret')).toBe(1);
+  });
+
+  it('shows a good ghost on open ground and a bad one on the Starheart', () => {
+    const { tool } = workshop();
+    tool.pick('boltTurret');
+    tool.hover(at(12, 12));
+    expect(tool.overlay().ghosts.map((ghost) => ghost.valid)).toEqual([true]);
+    tool.hover(at(21.5, 21.5));
+    expect(tool.overlay().ghosts.map((ghost) => ghost.valid)).toEqual([false]);
+  });
+
+  it('says why when a piece cannot go there, and places nothing', () => {
+    const { tool, clickAt, count, said } = workshop();
+    tool.pick('boltTurret');
+    clickAt({ x: 21.5, z: 21.5 });
+    expect(count('boltTurret')).toBe(0);
+    expect(said).toHaveLength(1);
+  });
+
+  it('puts the piece away once the tier allows no more of it', () => {
+    const { tool, session, clickAt } = workshop();
+    const player = session.sim.world.players[0];
+    if (player === undefined) throw new Error('No player.');
+    const limit =
+      buildDrawer(session.sim.world, data, player).find((card) => card.type === 'boltTurret')
+        ?.limit ?? 0;
+    tool.pick('boltTurret');
+    for (let i = 0; i < limit; i++) {
+      expect(tool.piece).toBe('boltTurret');
+      clickAt({ x: 12 + i * 4, z: 12 });
+    }
+    expect(tool.piece).toBeNull();
+  });
+
+  it('turns the piece in hand with the turn key', () => {
+    const { tool } = workshop();
+    tool.pick('boltTurret');
+    tool.hover(at(12, 12));
+    const before = tool.overlay().ghosts[0]?.facing;
+    expect(tool.act('rotatePiece')).toBe(true);
+    expect(tool.overlay().ghosts[0]?.facing).not.toBe(before);
+  });
+
+  it('picks pieces with the number keys', () => {
+    const { tool } = workshop();
+    expect(tool.act('slot1')).toBe(true);
+    expect(tool.piece).not.toBeNull();
+  });
+
+  it('puts the piece away on a right click', () => {
+    const { tool } = workshop();
+    tool.pick('wall');
+    tool.secondary();
+    expect(tool.piece).toBeNull();
+    expect(tool.cancel()).toBe(false);
+  });
+});
+
+describe('painting walls', () => {
+  it('lays a wall along a drag, corner to corner with no gaps', () => {
+    const { tool, tick, count, session } = workshop();
+    tool.pick('wall');
+    tool.press(at(10.5, 10.5));
+    tool.drag(at(14.5, 10.5));
+    tool.drag(at(14.5, 13.5));
+    expect(tool.overlay().ghosts).toHaveLength(8);
+    tool.release(at(14.5, 13.5));
+    tick();
+    expect(count('wall')).toBe(8);
+    const tiles = session.sim.world.structures
+      .filter((structure) => structure.type === 'wall')
+      .map((structure) => `${structure.tile.tx},${structure.tile.ty}`);
+    expect(tiles).toContain('14,10');
+    expect(tiles).toContain('14,13');
+    // The wall stays in hand for the next stroke.
+    expect(tool.piece).toBe('wall');
+  });
+
+  it('skips tiles that are taken and still lays the rest', () => {
+    const { tool, tick, count } = workshop();
+    tool.pick('wall');
+    // Straight across the Starheart in the middle.
+    tool.press(at(17.5, 21.5));
+    tool.drag(at(26.5, 21.5));
+    const marks = tool.overlay().ghosts;
+    expect(marks.some((mark) => !mark.valid)).toBe(true);
+    tool.release(at(26.5, 21.5));
+    tick();
+    expect(count('wall')).toBe(marks.filter((mark) => mark.valid).length);
+    expect(count('wall')).toBeGreaterThan(0);
+  });
+
+  it('drops the stroke but keeps the wall in hand when the press is cut short', () => {
+    const { tool, tick, count } = workshop();
+    tool.pick('wall');
+    tool.press(at(10.5, 10.5));
+    tool.drag(at(14.5, 10.5));
+    tool.abandon();
+    tick();
+    expect(count('wall')).toBe(0);
+    expect(tool.piece).toBe('wall');
+  });
+});
+
+describe('selecting and moving', () => {
+  it('selects a structure with a click and lets go on open ground', () => {
+    const { tool, clickAt } = workshop();
+    tool.pick('boltTurret');
+    clickAt({ x: 16.5, z: 18.5 });
+    tool.secondary();
+    expect(tool.piece).toBeNull();
+
+    expect(tool.wantsPress(at(17, 19))).toBe(true);
+    clickAt({ x: 17, z: 19 });
+    expect(tool.selected?.type).toBe('boltTurret');
+    expect(tool.overlay().highlights.map((mark) => mark.tone)).toContain('selected');
+
+    clickAt({ x: 8, z: 30 });
+    expect(tool.selected).toBeNull();
+  });
+
+  it('leaves the camera a press on open ground', () => {
+    const { tool } = workshop();
+    expect(tool.wantsPress(at(8, 30))).toBe(false);
+  });
+
+  it('moves a structure by dragging it', () => {
+    const { tool, session, tick } = workshop();
+    tool.pick('boltTurret');
+    tool.press(at(12, 12));
+    tool.release(at(12, 12));
+    tick();
+    tool.secondary();
+    const turret = session.sim.world.structures.find((entry) => entry.type === 'boltTurret');
+    expect(turret?.tile).toEqual({ tx: 11, ty: 11 });
+
+    tool.press(at(12, 12));
+    tool.drag(at(30, 14));
+    expect(tool.overlay().ghosts.map((ghost) => ghost.valid)).toEqual([true]);
+    tool.release(at(30, 14));
+    tick();
+    const moved = session.sim.world.structures.find((entry) => entry.type === 'boltTurret');
+    expect(moved?.tile).toEqual({ tx: 29, ty: 13 });
+    // It stays selected where it landed.
+    expect(tool.selected?.id).toBe(moved?.id);
+  });
+
+  it('does not move a structure that was pressed and never dragged', () => {
+    const { tool, session, tick } = workshop();
+    tool.pick('boltTurret');
+    tool.press(at(12, 12));
+    tool.release(at(12, 12));
+    tick();
+    tool.secondary();
+    tool.press(at(12.4, 12.4));
+    // The game reports the pointer every frame, moved or not.
+    tool.drag(at(12.4, 12.4));
+    expect(tool.overlay().ghosts).toHaveLength(0);
+    tool.release(at(12.4, 12.4));
+    tick();
+    const turret = session.sim.world.structures.find((entry) => entry.type === 'boltTurret');
+    expect(turret?.tile).toEqual({ tx: 11, ty: 11 });
+  });
+
+  it('turns the selected structure a quarter', () => {
+    const { tool, session, tick, clickAt } = workshop();
+    tool.pick('boltTurret');
+    clickAt({ x: 12, z: 12 });
+    tool.secondary();
+    clickAt({ x: 12, z: 12 });
+    const before = tool.selected?.facing;
+    tool.rotateSelected();
+    tick();
+    const after = session.sim.world.structures.find((entry) => entry.type === 'boltTurret');
+    expect(after?.facing).not.toBe(before);
+  });
+});
+
+describe('building from a blueprint', () => {
+  it('places the blueprint one piece at a time, then says it is done', () => {
+    const { tool, tick, count, said } = workshop();
+    const blueprint = {
+      tier: 1,
+      layout: [
+        { type: 'starheart', tile: { tx: 24, ty: 24 }, facing: 0, level: 1 },
+        { type: 'boltTurret', tile: { tx: 12, ty: 12 }, facing: 0, level: 1 },
+        { type: 'wall', tile: { tx: 15, ty: 15 }, facing: 0, level: 1 },
+      ] satisfies StructureSetup[],
+    };
+    for (let i = 0; i < 3; i++) {
+      expect(tool.buildNext(blueprint)).toBe(true);
+      tick();
+    }
+    expect(count('boltTurret')).toBe(1);
+    expect(count('wall')).toBe(1);
+    expect(tool.buildNext(blueprint)).toBe(false);
+    expect(said[said.length - 1]).toBe('Your blueprint is fully built.');
+  });
+});

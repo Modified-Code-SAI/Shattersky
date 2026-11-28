@@ -1,0 +1,68 @@
+# The game client
+
+Everything a player sees and touches: the 3D view, the camera, the controls and the
+interface. The simulation in `packages/sim` decides what happens. The client shows it
+and turns the player's hands into commands.
+
+## How it is put together
+
+| Folder or file           | What it is for                                                         |
+| ------------------------ | ---------------------------------------------------------------------- |
+| `src/main.tsx`           | Starts everything. Short on purpose                                    |
+| `src/game/game.ts`       | The centre: owns the match, the camera, the controls and the interface |
+| `src/game/session.ts`    | One match running in this browser, at 20 ticks a second                |
+| `src/game/stage.ts`      | Everything the client asks of the renderer, in one place               |
+| `src/game/camera-rig.ts` | Where the camera is and how it glides. Plain arithmetic                |
+| `src/game/input/`        | Keys that can be rebound, the pointer, panning at the screen edges     |
+| `src/game/tools/`        | The raid controls and the build controls                               |
+| `src/game/overlay.ts`    | The marks the controls draw on the world: rings, arrows, ghosts        |
+| `src/game/scenarios.ts`  | The matches a player can start alone: Proving ground, builder          |
+| `src/game/blueprint.ts`  | Saved stronghold layouts                                               |
+| `src/game/settings.ts`   | The player's settings, kept in the browser                             |
+| `src/ui/`                | The interface, in Preact. It draws a model and calls actions           |
+| `src/style.css`          | The interface's look                                                   |
+| `src/render/`            | The renderer. It belongs to the renderer's own work                    |
+| `e2e/`                   | Browser tests                                                          |
+
+Three rules keep the parts apart:
+
+1. **The interface never touches the simulation.** `game.ts` builds one plain
+   `UiModel` (`src/ui/model.ts`) and hands it to Preact. The interface calls
+   `UiActions` (`src/ui/actions.ts`) and nothing else.
+2. **The controls never see pixels.** A tool in `src/game/tools/` is told what the
+   pointer touches on the ground, in tiles. It asks the simulation whether a command
+   would be accepted (`session.check`) before it sends it, so what the player is shown
+   and what the game allows are always the same thing. This is also why the controls
+   are tested with the real simulation and no browser.
+3. **The client reaches the renderer only through the stage.** `createStage` in
+   `src/game/stage.ts` is the whole list of what the client needs: a camera to place,
+   the island to show, the state and events to draw, and the spot on the ground under
+   the pointer.
+
+## Changing the look of the interface
+
+Every colour, corner, shadow and font is a named value in the first block of
+`src/style.css`. Change those to reskin the interface. Sizes are in `rem`, and one
+`rem` follows the player's "Interface size" setting. The icons are drawn in code in
+`src/ui/Icons.tsx`.
+
+## The address bar
+
+| Address   | What it does                                                        |
+| --------- | ------------------------------------------------------------------- |
+| no extras | The main menu, over a raid that plays itself                        |
+| `?seed=7` | Skips the menu. The Proving ground raid with that seed plays itself |
+| `?auto=0` | Skips the menu and hands the player the raid                        |
+| `?webgl`  | Forces the WebGL 2 fallback                                         |
+
+## For tests and scripts
+
+- Buttons and readouts carry a `data-testid`. The technical readout (`backend`,
+  `tick`, `units`, `checksum`, `selfcheck`, `fps`) is always on the page, shown or
+  hidden. F3 shows it.
+- `window.shattersky` answers three questions (`TestHooks` in `src/game/game.ts`):
+  `screenOf(x, z)` gives the window position of a spot on the ground in tiles,
+  `cameraView()` gives where the camera is, and `screen()` names the screen.
+  `e2e/helpers.ts` wraps them.
+- Settings are saved under `shattersky.settings.v1` and the blueprint under
+  `shattersky.blueprint.v1`, in the browser's local storage.
