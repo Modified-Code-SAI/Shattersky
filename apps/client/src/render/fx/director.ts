@@ -60,9 +60,26 @@ const LOOT_COLOURS: Readonly<Record<string, number>> = {
 };
 /** A signal flare bursts this far above the skyship that fires it. */
 const FLARE_HEIGHT = 7;
-/** The cold blue-white of a wave that throws and does not burn. */
-const PULSE_COLOURS: Readonly<Record<string, number>> = { repulsorWave: 0xa8d4ff };
+/**
+ * The colour of each wave, by its visual: the cold blue-white of the
+ * Repulsor Pylon's, which throws and does not burn, and the warm star gold of
+ * the Starheart's own.
+ */
+const STARHEART_GOLD = 0xffe2a8;
+const PULSE_COLOURS: Readonly<Record<string, number>> = {
+  repulsorWave: 0xa8d4ff,
+  starheartPulse: STARHEART_GOLD,
+};
 const DEFAULT_PULSE = 0xd8e6ff;
+/**
+ * How a structure that sends a wave winds up, where it is not the Repulsor
+ * Pylon's blue: the colour its ring comes down in, and how far the wave
+ * reaches, for a structure whose game data has no pulse weapon to measure.
+ * The Starheart fires its wave from Ascension IV, out to five tiles.
+ */
+const WINDUP_LOOKS: Readonly<Record<string, { colour: number; reach: number | null }>> = {
+  starheart: { colour: STARHEART_GOLD, reach: 5 },
+};
 /** The storm blue a hidden defense shows as it breaks out of the ground. */
 const WAKING = 0xbcd6ff;
 /** Everyone a chain struck, in the order it reached them. */
@@ -74,6 +91,8 @@ type ChainLinks = Extract<SimEvent, { type: 'chainStruck' }>['links'];
  */
 const GATHER_LOOKS: Readonly<Record<string, { colour: number; at: number }>> = {
   starOrrery: { colour: 0xfff0c8, at: 0.73 },
+  // The Starheart's crystal, above its plinth.
+  starheart: { colour: STARHEART_GOLD, at: 0.6 },
 };
 /** The simulation runs this many steps a second. */
 const TICKS_PER_SECOND = 20;
@@ -253,28 +272,24 @@ export class EffectDirector {
         break;
       }
       case 'structureWindup': {
-        // Only a structure that pulses shows its wind-up: light gathers in
-        // toward it from the edge of its reach, for as long as its ring takes
-        // to come down. A raider sees how far the wave will go.
-        const reach = this.#lookup.pulseReach?.(event.structureType) ?? null;
+        // A structure that pulses shows its wind-up: light gathers in toward
+        // it from the edge of its reach, for as long as its ring takes to come
+        // down, so a raider sees how far the wave will go. One that gathers
+        // light before a heavy shot shows that gathering. The Starheart does both.
+        const windup = WINDUP_LOOKS[event.structureType];
+        const reach = this.#lookup.pulseReach?.(event.structureType) ?? windup?.reach ?? null;
         const gather = GATHER_LOOKS[event.structureType];
         if (reach === null && gather === undefined) break;
         const size = this.#lookup.structure(event.structure, _at);
         if (size === null) break;
         const seconds = Math.max(0.1, (event.strikeTick - event.tick) / TICKS_PER_SECOND);
-        if (reach === null) {
-          if (gather !== undefined)
-            this.#gather(_at.x, size.height * gather.at, _at.z, seconds, gather.colour);
-          break;
+        if (gather !== undefined) {
+          this.#gather(_at.x, size.height * gather.at, _at.z, seconds, gather.colour);
         }
-        closingRing(
-          this.#particles,
-          _at.x,
-          _at.z,
-          reach / 0.9,
-          PULSE_COLOURS.repulsorWave ?? 0,
-          seconds,
-        );
+        if (reach !== null) {
+          const colour = windup?.colour ?? PULSE_COLOURS.repulsorWave ?? DEFAULT_PULSE;
+          closingRing(this.#particles, _at.x, _at.z, reach / 0.9, colour, seconds);
+        }
         break;
       }
       case 'pulseStruck': {
@@ -288,6 +303,15 @@ export class EffectDirector {
         this.#ring(x, z, radius / 0.9, colour, 0.4);
         flash(this.#particles, x, 0.9, z, radius * 0.9, colour, 3.5, 0.22);
         if (!busy) dustCrown(this.#particles, x, z, 0.8, radius * 2.2, 14, DUST);
+        if (event.visual === 'starheartPulse') {
+          // The heart of the stronghold answers: a second, white ring on the
+          // heels of the first, and sparks of star gold rising from its crystal.
+          this.#later.push({
+            wait: 0.1,
+            show: () => this.#ring(x, z, (radius * 0.8) / 0.9, 0xffffff, 0.35),
+          });
+          if (!busy) motes(this.#particles, x, z, 1.2, 10, STARHEART_GOLD, 1.6);
+        }
         this.#jolt(x, z, 0.3);
         break;
       }

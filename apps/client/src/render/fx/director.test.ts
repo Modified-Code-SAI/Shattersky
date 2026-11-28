@@ -620,6 +620,65 @@ describe('a defense whose weapon is a wave', () => {
   });
 });
 
+describe('the Starheart’s own wave', () => {
+  /** A Starheart four tiles wide standing at (10, 20). */
+  const heart: EffectLookup['structure'] = (_, out) => {
+    out.set(10, 0, 20);
+    return { width: 4, depth: 4, height: 4, wall: false };
+  };
+  const GOLD = 0xffe2a8;
+
+  it('brings its ring down to the edge of its reach in star gold, and gathers light at its crystal', () => {
+    const { effects, lights, tick } = director(heart);
+    effects.onEvent({
+      tick: 200,
+      type: 'structureWindup',
+      structure: 3,
+      structureType: 'starheart',
+      island: 1,
+      target: 7,
+      strikeTick: 212,
+    });
+    tick(0.01);
+    const reach = PULSES.get('starheart') ?? 5;
+    const fallen = lights.find((light) => light.ring === true);
+    expect(fallen?.colour).toBe(GOLD);
+    expect(fallen?.size).toBeCloseTo(reach / 0.9, 6);
+    expect(fallen?.life).toBeCloseTo(0.6, 6);
+    // Motes close on the crystal, above the plinth.
+    const closing = lights.filter((light) => light.ring !== true && (light.vx ?? 0) !== 0);
+    expect(closing.length).toBeGreaterThan(0);
+    for (const light of closing) {
+      expect((10 - light.x) * (light.vx ?? 0) + (20 - light.z) * (light.vz ?? 0)).toBeGreaterThan(
+        0,
+      );
+    }
+    tick(0.7);
+    expect(lights.some((light) => Math.abs(light.y - 2.4) < 0.01 && (light.bright ?? 0) >= 4)).toBe(
+      true,
+    );
+  });
+
+  it('sends its wave out in gold, a white ring on its heels and sparks rising', () => {
+    const { effects, lights, tick, jolts } = director(heart);
+    effects.onEvent({
+      tick: 212,
+      type: 'pulseStruck',
+      visual: 'starheartPulse',
+      island: 1,
+      source: 3,
+      at: { x: fixedFromFloat(10), y: fixedFromFloat(20) },
+      radius: fixedFromFloat(5),
+    });
+    expect(lights.some((light) => light.ring === true && light.colour === GOLD)).toBe(true);
+    expect(lights.some((light) => (light.vy ?? 0) > 0 && light.colour === GOLD)).toBe(true);
+    expect(lights.some((light) => light.ring === true && light.colour === 0xffffff)).toBe(false);
+    tick(0.15);
+    expect(lights.some((light) => light.ring === true && light.colour === 0xffffff)).toBe(true);
+    expect(jolts).toHaveLength(1);
+  });
+});
+
 describe('lightning that leaps and a beam that splits', () => {
   const point = (x: number, z: number, height: number) => ({
     x: fixedFromFloat(x),
