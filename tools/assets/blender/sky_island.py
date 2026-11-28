@@ -384,8 +384,8 @@ def build_layer_tree(seed=0, h=3.5):
         t = 0.45 + 0.55 * i / (n - 1)
         base = path[min(7, int(t * 7))]
         ang = rnd.uniform(0, 2 * math.pi)
-        off = (1 - t) * h * 0.30 + rnd.uniform(0, 0.15) * h
-        rr = h * (0.30 - 0.10 * t) * rnd.uniform(0.9, 1.2)
+        off = (1 - t) * h * 0.36 + rnd.uniform(0, 0.15) * h
+        rr = h * (0.40 - 0.13 * t) * rnd.uniform(0.9, 1.2)   # broad, flat crowns, as in the painting
         cx, cy = base.x + math.cos(ang) * off, base.y + math.sin(ang) * off
         cz = h * (0.50 + 0.42 * t)
         if off > 0.25:

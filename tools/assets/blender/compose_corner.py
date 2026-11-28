@@ -342,6 +342,9 @@ def load_units(folder, team):
 LOOK_KIT = {"toon": "toon", "ink": "ink", "pbr": "pbr", "golden": "pbr", "dusk": "pbr", "b": "pbr"}
 
 
+LIGHT_B = (8.5, 0.55)
+
+
 def light_scene(look):
     """Sky, sun and lamps for one look. Returns the render settings that go with it."""
     sun_dir = (0.62, -0.30, -0.70)
@@ -355,8 +358,9 @@ def light_scene(look):
             god_rays(sun_dir, [(6.0, 15.0, 9.0), (17.0, 1.0, 7.0)])
         return dict(mist=(70.0, 420.0, (0.72, 0.88, 0.97)))
     if look == "b":        # style B, stylised realism: clear natural sunlight, real materials
-        K.setup_world(zenith="#0E5A9C", horizon="#3D9CC4", below="#6DB4CC", ambient=(0.74, 0.82, 0.96), ambient_strength=0.55)
-        K.add_sun(direction=sun_dir, strength=8.5, color=(1.0, 0.92, 0.78), angle_deg=4.0)
+        # LIGHT_B = (sun strength, sky fill strength); --light overrides it to try a stronger or softer sun
+        K.setup_world(zenith="#0E5A9C", horizon="#3D9CC4", below="#6DB4CC", ambient=(0.74, 0.82, 0.96), ambient_strength=LIGHT_B[1])
+        K.add_sun(direction=sun_dir, strength=LIGHT_B[0], color=(1.0, 0.92, 0.78), angle_deg=4.0)
         K.add_point(heart, teal, energy=2500.0, radius=1.4)
         return dict(mist=(90.0, 520.0, (0.34, 0.58, 0.95)), view="AgX", view_look="AgX - Punchy", raytrace=True,
                     bloom_strength=0.35, bloom_threshold=1.8, exposure=0.0, saturation=1.08, paint=4)
@@ -458,13 +462,16 @@ def main():
     ap.add_argument("--save", default="")
     ap.add_argument("--tag", default="")
     ap.add_argument("--unit-scale", type=float, default=1.0)
+    ap.add_argument("--light", default="", help="style B only: 'sun,fill' strengths, default 8.5,0.55")
     ap.add_argument("--probe", default="", help="debug: name what is under frame points 'x,y;x,y' (fractions from the top left) instead of rendering")
     ap.add_argument("--look", default="toon", choices=sorted(LOOK_KIT))
     args = ap.parse_args(argv)
     t_start = time.time()
     K.reset()
-    global UNIT_SCALE
+    global UNIT_SCALE, LIGHT_B
     UNIT_SCALE = args.unit_scale
+    if args.light:
+        LIGHT_B = tuple(float(v) for v in args.light.split(","))
     K.LOOK = LOOK_KIT[args.look]
     K.GLOW_BOOST = 2.4 if args.look == "dusk" else 1.0
     rich = args.look == "b"   # style B: finer roofs, leafier trees, boulders, taller grass
