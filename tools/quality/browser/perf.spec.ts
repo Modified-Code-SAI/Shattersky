@@ -15,8 +15,22 @@
  */
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { ON_REAL_GPU, graphicsOf, openGame, reportPath } from './game.ts';
+import { ON_REAL_GPU, graphicsOf, openGame, qualityOr, reportPath } from './game.ts';
 import type { FrameSample } from './probe.ts';
+
+/**
+ * The budgets are the design's for the High preset, so that is what the game
+ * is asked to draw. SHATTERSKY_QUALITY measures another preset instead.
+ */
+const QUALITY = qualityOr('high');
+
+/**
+ * The fewest frames a measurement may rest on. A machine that draws in
+ * software can take a second over one frame, so it is given longer.
+ */
+const FEWEST_FRAMES = 20;
+/** How much longer than the scene's own time a slow machine may take to draw them. */
+const SLOW_MACHINE_EXTRA_MS = 180_000;
 
 /** The limits, from the design's budget table. */
 const BUDGETS = {
@@ -74,8 +88,8 @@ test.describe.configure({ mode: 'serial' });
 
 for (const scene of SCENES) {
   test(`${scene.name} stays inside the budgets`, async ({ page }, testInfo) => {
-    test.setTimeout(scene.warmUpMs + scene.measureMs + 120_000);
-    await openGame(page, scene.path);
+    test.setTimeout(scene.warmUpMs + scene.measureMs + SLOW_MACHINE_EXTRA_MS + 120_000);
+    await openGame(page, scene.path, QUALITY);
     await expect(page.getByTestId('backend')).toHaveText(/^(WebGPU|WebGL 2)$/);
     const graphics = await graphicsOf(page);
 
@@ -94,15 +108,22 @@ for (const scene of SCENES) {
     await page.evaluate(() => window.__shatterskyProbe?.reset());
     await page.waitForTimeout(scene.measureMs);
     const frames: FrameSample[] = await page.evaluate(() => window.__shatterskyProbe?.take() ?? []);
+    // A slow machine is given more time, until there are enough frames to go on.
+    const giveUp = Date.now() + SLOW_MACHINE_EXTRA_MS;
+    while (frames.length < FEWEST_FRAMES && Date.now() < giveUp) {
+      await page.waitForTimeout(1000);
+      frames.push(...(await page.evaluate(() => window.__shatterskyProbe?.take() ?? [])));
+    }
     const heapAfter = await heapMb();
 
-    expect(frames.length, 'frames measured').toBeGreaterThan(10);
+    expect(frames.length, 'frames measured').toBeGreaterThanOrEqual(FEWEST_FRAMES);
     const gaps = frames.slice(1).map((frame, i) => frame.t - (frames[i]?.t ?? frame.t));
     const frameMs = spread(gaps);
     const dropped = gaps.filter((gap) => gap > BUDGETS.droppedFrameMs).length;
     const result = {
       scene: scene.name,
       about: scene.about,
+      quality: QUALITY,
       graphics,
       judgedFrameTime: !graphics.software,
       viewport: page.viewportSize(),
@@ -125,7 +146,7 @@ for (const scene of SCENES) {
     const lines = [
       `### Performance: ${scene.name}`,
       '',
-      `${scene.about}. Drawn with ${graphics.backend} on ${graphics.renderer}.`,
+      `${scene.about}. Drawn at the ${QUALITY} preset with ${graphics.backend} on ${graphics.renderer}.`,
       '',
       '| Measure | Result | Budget |',
       '| --- | --- | --- |',

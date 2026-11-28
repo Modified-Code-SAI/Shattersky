@@ -34,21 +34,24 @@ The browser checks stay out of the game's code. They rely on a few things the pa
 must keep, however the renderer and the interface are rebuilt. **If you change one
 of these, change the checks in the same pull request.**
 
-| The page must keep                                                                                                                                            | Used by             |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| `?seed=N` in the address chooses the raid                                                                                                                     | Every browser check |
-| `?webgl` forces the WebGL 2 fallback                                                                                                                          | Browser tests       |
-| An element with `data-testid="backend"` reading `WebGPU` or `WebGL 2` once the 3D view has started                                                            | Smoke, performance  |
-| An element with `data-testid="selfcheck"` reading `passed` once the reference raid has matched its checksum                                                   | Smoke               |
-| An element with `data-testid="tick"` showing the simulation's tick                                                                                            | Smoke               |
-| A `<canvas id="scene">` that fills the window                                                                                                                 | Smoke               |
-| A frame loop driven by the browser's frame timer (`requestAnimationFrame`, which is what `renderer.setAnimationLoop` uses)                                    | Performance, visual |
-| What is drawn depends only on the seed and on the time the frame loop is given. No `Math.random`, `Date.now` or `performance.now` in what the renderer shows. | Visual              |
-| Every address the page loads from is relative (`./models/...`), never from the top of the site (`/models/...`)                                                | Smoke               |
+| The page must keep                                                                                                                                                                     | Used by             |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `?seed=N` in the address chooses the raid                                                                                                                                              | Every browser check |
+| `?webgl` forces the WebGL 2 fallback                                                                                                                                                   | Browser tests       |
+| An element with `data-testid="backend"` reading `WebGPU` or `WebGL 2` once the 3D view has started                                                                                     | Smoke, performance  |
+| An element with `data-testid="selfcheck"` reading `passed` once the reference raid has matched its checksum                                                                            | Smoke               |
+| An element with `data-testid="tick"` showing the simulation's tick                                                                                                                     | Smoke               |
+| A `<canvas id="scene">` that fills the window                                                                                                                                          | Smoke               |
+| A frame loop driven by the browser's frame timer (`requestAnimationFrame`, which is what `renderer.setAnimationLoop` uses)                                                             | Performance, visual |
+| The picture quality saved as `quality` (`ultra`, `high`, `medium` or `low`) under `shattersky.settings.v1` in the browser's storage is the one the game draws at, from the first frame | Performance, visual |
+| What is drawn depends only on the seed and on the time the frame loop is given. No `Math.random`, `Date.now` or `performance.now` in what the renderer shows.                          | Visual              |
+| Every address the page loads from is relative (`./models/...`), never from the top of the site (`/models/...`)                                                                         | Smoke               |
 
-The last row but one is what makes the visual check possible. Effects may be as
-lively as you like, as long as their randomness comes from a seeded generator and
-their motion from the frame loop's clock. The simulation's own rules about this are
+The two rows before the last are what make the visual check possible. Left on
+`auto`, the game follows the machine's speed and changes its quality as it goes, so
+the checks always name a preset. Effects may be as lively as you like, as long as
+their randomness comes from a seeded generator and their motion from the frame
+loop's clock. The simulation's own rules about this are
 stricter, and are in "Determinism" in [CLAUDE.md](../CLAUDE.md).
 
 It also helps to show the build stamp somewhere in the interface, so a player can
@@ -144,10 +147,15 @@ the renderer's code and counts every pass, shadows and screen effects included.
 | Frame time            | 16.6 ms, at most 1% dropped  | Only on a real graphics card |
 | Memory of the page    | Reported, no budget yet      |                              |
 
-On a machine with no graphics card the frame time is reported and not judged.
-The design's budget is for the High preset in a four-raid finale on reference
-hardware. Add that scene to `SCENES` in `tools/quality/browser/perf.spec.ts` when
-the game can play one.
+The game is told to draw at the High preset, which is the one the design's budgets
+are for. `SHATTERSKY_QUALITY=ultra` (or `medium`, or `low`) measures another.
+
+On a machine with no graphics card the frame time is reported and not judged. Such
+a machine can take a second over one High frame, so the check waits until it has
+at least 20 frames to go on.
+
+The design's budget is for a four-raid finale on reference hardware. Add that scene
+to `SCENES` in `tools/quality/browser/perf.spec.ts` when the game can play one.
 
 ## Visual review
 
@@ -156,6 +164,11 @@ scene and compares them with reference pictures. It takes over the page's clock 
 steps it by hand, so the same frames are drawn on every run. `pnpm visual:approve`
 makes the current look the new reference. Do that only when the owner has approved
 the look.
+
+The pictures are taken at the High preset on a real graphics card, and at Low on a
+machine that draws in software, where the run only proves that the check works.
+`SHATTERSKY_QUALITY` chooses another preset. A reference and the run compared with
+it must be taken at the same one.
 
 The pictures only mean something on the machine whose graphics card took the
 reference, so the real run is on the owner's PC. Reference pictures are large and

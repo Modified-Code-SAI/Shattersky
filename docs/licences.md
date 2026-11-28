@@ -53,9 +53,10 @@ on the player's machine.
 
 Icons, fonts and other small files that are not models or sound go here.
 
-| Asset     | Files                            | Made with or taken from                             | Author                 | Licence                             | Link | Added            |
-| --------- | -------------------------------- | --------------------------------------------------- | ---------------------- | ----------------------------------- | ---- | ---------------- |
-| Page icon | `apps/client/public/favicon.svg` | Written by hand as SVG: a crystal on a dark square. | The foundations thread | Original work, owned by the project | None | 27 November 2026 |
+| Asset         | Files                                                                                                    | Made with or taken from                                                                                          | Author                 | Licence                             | Link | Added            |
+| ------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------- | ----------------------------------- | ---- | ---------------- |
+| Page icon     | `apps/client/public/favicon.svg`                                                                         | Written by hand as SVG: a crystal on a dark square.                                                              | The foundations thread | Original work, owned by the project | None | 27 November 2026 |
+| Texture lists | `apps/client/public/textures/surfaces/surfaces.json`, `apps/client/public/textures/terrain/terrain.json` | Written by `tools/assets/surface_textures.py`: each texture's name, how often it repeats and its average colour. | The renderer thread    | Original work, owned by the project | None | 28 November 2026 |
 
 ## Licences with conditions
 

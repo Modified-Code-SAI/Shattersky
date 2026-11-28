@@ -15,7 +15,16 @@
  * same frames on every run, whatever the speed of the machine.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { graphicsOf, openGame, reportPath } from './game.ts';
+import { ON_REAL_GPU, graphicsOf, openGame, qualityOr, reportPath } from './game.ts';
+
+/**
+ * The quality the pictures are taken at. On a real graphics card it is High,
+ * the preset the look is approved at. A machine that draws in software would
+ * take a second over each High frame, and it is only there to prove the check
+ * works, so it draws at Low. SHATTERSKY_QUALITY chooses another. The reference
+ * pictures and the run compared with them must be taken at the same one.
+ */
+const QUALITY = qualityOr(ON_REAL_GPU ? 'high' : 'low');
 
 interface Shot {
   readonly name: string;
@@ -40,7 +49,7 @@ test('the game looks like the approved reference', async ({ page }, testInfo) =>
   test.setTimeout(600_000);
   // The same date every run, in case anything on the page shows it.
   await page.clock.install({ time: new Date('2026-01-01T12:00:00Z') });
-  await openGame(page, SCENE);
+  await openGame(page, SCENE, QUALITY);
 
   // The interface changes far more often than the look of the world, and has
   // its own tests. The pictures are of the 3D view alone.
@@ -60,6 +69,6 @@ test('the game looks like the approved reference', async ({ page }, testInfo) =>
   const graphics = await graphicsOf(page);
   testInfo.annotations.push({
     type: 'drawn with',
-    description: `${graphics.backend} on ${graphics.renderer}`,
+    description: `the ${QUALITY} preset, ${graphics.backend} on ${graphics.renderer}`,
   });
 });
