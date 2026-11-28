@@ -19,6 +19,8 @@ export interface EffectLookup {
   structure(id: number, out: Vector3): { width: number; depth: number; height: number } | null;
   /** The middle of a unit. Null if it is not drawn. */
   unit(id: number, out: Vector3): Vector3 | null;
+  /** Whether a unit walks home when a raid ends: a garrison troop. The rest fly. */
+  walksHome(id: number): boolean;
 }
 
 /** Small effects are skipped once this many particles are alive. */
@@ -53,6 +55,8 @@ export class EffectDirector {
       }
       case 'unitDied': {
         if (event.cause === 'retreated') {
+          // A raider is plucked into the sky. A garrison troop walks back into its hall.
+          if (this.#lookup.walksHome(event.unit)) break;
           this.#streak(toFloat(event.at.x), toFloat(event.at.y), team(event.owner));
         } else if (event.cause !== 'fell' && !busy) {
           this.#puffs(toFloat(event.at.x), 0.15, toFloat(event.at.y), 3, 0.5, DUST, 0.5);
