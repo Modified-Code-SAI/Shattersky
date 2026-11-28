@@ -8,6 +8,10 @@
  * in shapes and leaves the outlines crisp. This is a light form of what is
  * known as a Kuwahara filter.
  *
+ * The brush is finer on whatever is close to the camera. A painter gives the
+ * things in front the small marks and leaves the distance loose, and someone
+ * who has zoomed in on a building has come to see its details.
+ *
  * It reads the picture seventeen times for each point, which any graphics
  * card from the last ten years does without effort. The cheapest preset
  * leaves it out.
@@ -17,6 +21,7 @@ import {
   float,
   luminance,
   mix,
+  smoothstep,
   textureSize,
   uv,
   vec2,
@@ -24,29 +29,44 @@ import {
   vec4,
 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
+import { FAR_TILES, NEAR_TILES } from './sharpness.ts';
 
 type Vec3Node = Node<'vec3'>;
 type FloatNode = Node<'float'>;
 
+/** How the brush is held. Each is a number the stage can change between two pictures. */
+export interface BrushHold {
+  /**
+   * How far the brush looks, as a share of the picture's height, so it paints
+   * the same on every screen. At 0 it changes nothing.
+   */
+  readonly reach: FloatNode;
+  /** The share of that reach left on what is right in front of the camera. */
+  readonly near: FloatNode;
+  /** Blends the painted picture over the plain one, from 0 (off) to 1. */
+  readonly amount: FloatNode;
+}
+
 /**
- * `reach` is how far the brush looks, as a share of the picture's height, so
- * it paints the same on every screen. `amount` blends the painted picture
- * over the plain one, from 0 (off) to 1.
+ * `distance` is how far from the camera the surface at each point is, in
+ * tiles. It is what makes the brush finer up close.
  */
-export function painterly(picture: Node, reach: number, amount: FloatNode): Node<'vec4'> {
+export function painterly(picture: Node, hold: BrushHold, distance: FloatNode): Node<'vec4'> {
   const image = convertToTexture(picture);
   const at = uv();
   // The typings do not say that a texture's size is a pair of whole numbers.
   const size = vec2(textureSize(image) as unknown as Node<'ivec2'>);
+  const far = smoothstep(NEAR_TILES, FAR_TILES, distance);
+  const reach = hold.reach.mul(mix(hold.near, float(1), far));
   const stride = vec2(size.y.mul(reach)).div(size);
   // Four looks into each square, spread evenly over it.
-  const near = 0.25;
-  const far = 0.75;
+  const inner = 0.25;
+  const outer = 0.75;
   const spots = [
-    [near, near],
-    [far, near],
-    [near, far],
-    [far, far],
+    [inner, inner],
+    [outer, inner],
+    [inner, outer],
+    [outer, outer],
   ] as const;
 
   let total: Vec3Node = vec3(0);
@@ -74,5 +94,5 @@ export function painterly(picture: Node, reach: number, amount: FloatNode): Node
     weights = weights.add(weight);
   }
   const plain: Vec3Node = image.sample(at).rgb;
-  return vec4(mix(plain, total.div(weights), amount), 1);
+  return vec4(mix(plain, total.div(weights), hold.amount), 1);
 }
