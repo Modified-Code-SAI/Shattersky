@@ -7,8 +7,9 @@
  * twice a second and splits where it lands. The Repulsor Pylon winds up and
  * pulses every few seconds, as it does in a match: its ring drops over the
  * wind-up and its wave goes out as the ring lands. The Star Orrery's rings
- * turn, each about its own slant. No raiders stand there: the lightning and
- * the beam strike where raiders would be.
+ * turn, each about its own slant. The island's own Starheart sends out the
+ * wave it has from Ascension IV, after its crystal gathers light. No raiders
+ * stand there: the lightning and the beam strike where raiders would be.
  *
  * None of it is in the simulation. For any of these defenses that the game
  * data does not hold yet, the show brings a stand-in entry: enough for the
@@ -87,6 +88,10 @@ const PYLON_FIRES = [40, 140] as const;
 /** The pylon's wind-up in steps, and how far its wave reaches from its middle: the game data's own. */
 const PYLON_WINDUP = 8;
 const PYLON_REACH = 3.5;
+/** When the Starheart winds up its wave, its wind-up in steps, and how far the wave reaches. */
+const HEART_FIRES = [70, 170] as const;
+const HEART_WINDUP = 12;
+const HEART_REACH = 5;
 /** The gap left between one defense and the next, in tiles. */
 const GAP = 1.6;
 /** How far out from the island's middle they stand, as a step past where building stops. */
@@ -121,6 +126,17 @@ export function createDefenseShow(
 ): DefenseShow | null {
   const island = world.islands.find((one) => one.id === islandId);
   if (island === undefined) return null;
+  // The island's own Starheart, four tiles wide: its middle, as the wave sets out from it.
+  const heart = world.structures.find(
+    (structure) => structure.island === islandId && structure.type === 'starheart',
+  );
+  const heartAt =
+    heart === undefined
+      ? null
+      : {
+          x: fixedFromFloat(heart.tile.tx + 2),
+          y: fixedFromFloat(heart.tile.ty + 2),
+        };
   const centreX = toFloat(island.centre.x);
   const centreZ = toFloat(island.centre.y);
   const out = toFloat(island.buildRadius) + PAST_BUILDINGS;
@@ -237,6 +253,30 @@ export function createDefenseShow(
           source: tower.id,
           links: chain(tower, TOWER_STRUCK, true),
         });
+      }
+      if (heart !== undefined && heartAt !== null) {
+        if (HEART_FIRES.some((fires) => fires === moment)) {
+          events.push({
+            tick,
+            type: 'structureWindup',
+            structure: heart.id,
+            structureType: heart.type,
+            island: islandId,
+            target: 0,
+            strikeTick: tick + HEART_WINDUP,
+          });
+        }
+        if (HEART_FIRES.some((fires) => fires + HEART_WINDUP === moment)) {
+          events.push({
+            tick,
+            type: 'pulseStruck',
+            visual: 'starheartPulse',
+            island: islandId,
+            source: heart.id,
+            at: heartAt,
+            radius: fixedFromFloat(HEART_REACH),
+          });
+        }
       }
       const pylon = stands.find((stand) => stand.shown.type === 'repulsorPylon');
       if (pylon === undefined) return events;
