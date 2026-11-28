@@ -19,6 +19,7 @@ import {
 import { DEMO_REFERENCE, runDemoReference } from '@shattersky/sim';
 import { Vector3 } from 'three/webgpu';
 import type { UiActions } from '../ui/actions.ts';
+import { homeCallOf } from '../ui/defense.ts';
 import { hasEconomy, matchOverOf, resourcesInWords, worksOf } from '../ui/economy.ts';
 import { isSprung } from '../ui/services.ts';
 import { roman } from '../ui/format.ts';
@@ -68,6 +69,7 @@ import type { GroundPoint, Stage } from './stage.ts';
 import { BuildTool, type DrawerTab } from './tools/build-tool.ts';
 import { RaidTool } from './tools/raid-tool.ts';
 import { rejectionText, type PointerInfo, type Tool, type ToolHost } from './tools/tool.ts';
+import { raidOn } from './tools/warden.ts';
 import { WorkLabels, type WorkLabel } from './work-labels.ts';
 
 export interface GameOptions {
@@ -189,6 +191,8 @@ export class Game implements UiActions {
   #clockHeld = false;
   #log: string[] = [];
   #alert: GroundPoint | null = null;
+  /** Where the raiders last did something at the stronghold while the player looked elsewhere. */
+  #homeAlert: GroundPoint | null = null;
   #capture: { action: string; place: number } | null = null;
   #notice: string | null = null;
   #selfCheck: boolean | null = null;
@@ -612,6 +616,7 @@ export class Game implements UiActions {
     this.#capture = null;
     this.#log = [];
     this.#alert = null;
+    this.#homeAlert = null;
     this.#endedAt = null;
     this.#lastTick = -1;
     this.#turnTo = null;
@@ -703,6 +708,19 @@ export class Game implements UiActions {
     return this.#session.sim.world.players[this.#session.localPlayer];
   }
 
+  /** True in a match while the player's own stronghold is scouted or under assault. */
+  #homeRaided(): boolean {
+    return (
+      this.#scenario.kind === 'skirmish' &&
+      raidOn(this.#session.sim.world, this.#session.localPlayer) !== undefined
+    );
+  }
+
+  /** True while the stronghold is raided and the player is looking at another island. */
+  #calledHome(): boolean {
+    return this.#homeRaided() && this.#island.id !== this.#session.localPlayer;
+  }
+
   #say(line: string): void {
     if (line === '') return;
     this.#log = [...this.#log, line].slice(-LOG_LINES);
@@ -716,20 +734,25 @@ export class Game implements UiActions {
     // In a match the player has a stronghold of their own, and news from it reads differently.
     const atHome =
       this.#scenario.kind === 'skirmish' && 'island' in event && event.island === local;
+    /** Remembers where something worth a look happened: on the island in view, or at home. */
+    const mark = (x: number, z: number): void => {
+      if (onView) this.#alert = { x, z };
+      else if (atHome) this.#homeAlert = { x, z };
+    };
     switch (event.type) {
       case 'squadLanded': {
         // A Paragon comes down as a comet of its own, under its own name.
         const hero = data.paragon(event.unitType);
         const name = hero?.name ?? `A ${data.unit(event.unitType)?.name ?? event.unitType} squad`;
         this.#say(atHome ? `${name} landed on your stronghold.` : `${name} landed.`);
-        if (onView) this.#alert = { x: fixedToFloat(event.at.x), z: fixedToFloat(event.at.y) };
+        mark(fixedToFloat(event.at.x), fixedToFloat(event.at.y));
         break;
       }
       case 'unitDied': {
         const hero = data.paragon(event.unitType);
         if (hero !== undefined && event.cause !== 'retreated') {
           this.#say(`${hero.name} has fallen.`);
-          if (onView) this.#alert = { x: fixedToFloat(event.at.x), z: fixedToFloat(event.at.y) };
+          mark(fixedToFloat(event.at.x), fixedToFloat(event.at.y));
         }
         break;
       }
@@ -762,12 +785,10 @@ export class Game implements UiActions {
       case 'structureDestroyed': {
         const def = data.structure(event.structureType);
         this.#say(`${atHome ? 'Your' : 'The'} ${def?.name ?? event.structureType} fell.`);
-        if (onView) {
-          this.#alert = {
-            x: event.tile.tx + (def?.footprint.w ?? 1) / 2,
-            z: event.tile.ty + (def?.footprint.h ?? 1) / 2,
-          };
-        }
+        mark(
+          event.tile.tx + (def?.footprint.w ?? 1) / 2,
+          event.tile.ty + (def?.footprint.h ?? 1) / 2,
+        );
         break;
       }
       case 'structureRemoved':
@@ -809,6 +830,7 @@ export class Game implements UiActions {
             } What fell will be rebuilt.`,
           );
           this.#buildTool?.putAway();
+          this.#homeAlert = null;
           break;
         }
         const mine = this.#scenario.kind === 'skirmish' && event.attackers.includes(local);
@@ -842,7 +864,7 @@ export class Game implements UiActions {
         const name = data.structure(event.structureType)?.name ?? event.structureType;
         if (atHome) this.#say(`Your ${name} went off.`);
         else if (onView) this.#say(`A ${name} went off.`);
-        if (onView) this.#alert = { x: fixedToFloat(event.at.x), z: fixedToFloat(event.at.y) };
+        mark(fixedToFloat(event.at.x), fixedToFloat(event.at.y));
         break;
       }
       case 'trapsRearmed':
@@ -876,7 +898,7 @@ export class Game implements UiActions {
       case 'garrisonSallied':
         if (atHome) this.#say('Your garrison came out to fight.');
         else if (onView) this.#say('The garrison came out of its hall to fight.');
-        if (onView) this.#alert = { x: fixedToFloat(event.at.x), z: fixedToFloat(event.at.y) };
+        mark(fixedToFloat(event.at.x), fixedToFloat(event.at.y));
         break;
       case 'ascended':
         if (event.player === local) this.#say(`You reached Ascension tier ${roman(event.tier)}.`);
@@ -936,7 +958,10 @@ export class Game implements UiActions {
         this.#swapView();
         break;
       case 'jumpToAlert':
-        if (this.#alert !== null) {
+        // Away while the stronghold is raided, the key is the way home.
+        if (this.#calledHome()) {
+          this.goHome();
+        } else if (this.#alert !== null) {
           this.#rig.flyTo({
             focusX: this.#alert.x,
             focusZ: this.#alert.z,
@@ -1040,6 +1065,8 @@ export class Game implements UiActions {
       hasBlueprint: this.#blueprint !== null,
       match: this.#scenario.kind === 'skirmish' && inMatch,
       matchOver: this.#scenario.kind === 'skirmish' && inMatch ? matchOverOf(world, player) : null,
+      homeCall:
+        inMatch && this.#calledHome() ? homeCallOf(world, player, this.#settings.bindings) : null,
     };
   }
 
@@ -1152,7 +1179,18 @@ export class Game implements UiActions {
 
   goHome(): void {
     if (this.#scenario.kind !== 'skirmish') return;
+    const spot = this.#homeAlert;
+    this.#homeAlert = null;
     this.#goTo(this.#session.localPlayer, 'build');
+    // Called home by a raid, the view goes to where the raiders last did something.
+    if (spot !== null && this.#homeRaided()) {
+      this.#alert = spot;
+      this.#rig.flyTo({
+        focusX: spot.x,
+        focusZ: spot.z,
+        distance: Math.min(this.#rig.goal.distance, ALERT_DISTANCE),
+      });
+    }
   }
 
   pickPiece(type: string): void {

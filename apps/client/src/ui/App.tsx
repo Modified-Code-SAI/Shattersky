@@ -7,6 +7,7 @@
 import type { UiActions } from './actions.ts';
 import { BuildHud } from './BuildHud.tsx';
 import { hex } from './format.ts';
+import { HomeCall } from './HomeCall.tsx';
 import { HelpPanel, MainMenu, MatchOver, PauseMenu } from './Menus.tsx';
 import type { ReadoutModel, UiModel } from './model.ts';
 import { RaidHud } from './RaidHud.tsx';
@@ -68,6 +69,7 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
       {model.topBar === null ? null : <TopBar model={model.topBar} actions={actions} />}
       {model.raid === null ? null : <RaidHud model={model.raid} actions={actions} />}
       {model.build === null ? null : <BuildHud model={model.build} actions={actions} />}
+      {model.homeCall === null ? null : <HomeCall call={model.homeCall} actions={actions} />}
       <div class="corner">
         {inMatch ? <Log lines={model.log} /> : null}
         <Readout model={model.readout} />

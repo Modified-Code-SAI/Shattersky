@@ -451,6 +451,7 @@ SHOTS = {
     "hero": ((-24.0, -20.0, 9.2), (3.0, 0.2, 2.2), 40.0),
     "play": ((-20.0, -17.5, 12.5), (3.5, 0.0, 1.6), 42.0),
     "raid": ((-19.5, -22.5, 8.2), (-8.8, -11.6, 1.9), 35.0),
+    "defs": ((-20.5, -20.5, 9.5), (-11.0, -11.0, 1.9), 30.0),
     "top": ((-4.0, -24.0, 30.0), (6.0, 0.0, 0.0), 40.0),
     "wide": ((-58.0, -52.0, 9.0), (2.0, 0.0, -5.0), 34.0),
     "close": ((-11.5, -7.2, 3.9), (-1.3, 0.5, 1.30), 36.0),
@@ -488,6 +489,7 @@ def main():
     ap.add_argument("--light", default="", help="style B only: 'sun,fill' strengths, default 8.5,0.55")
     ap.add_argument("--probe", default="", help="debug: name what is under frame points 'x,y;x,y' (fractions from the top left) instead of rendering")
     ap.add_argument("--look", default="toon", choices=sorted(LOOK_KIT))
+    ap.add_argument("--extra", default="", help="more structures to stand outside the walls: 'name,x,y,rot[,hidden];...'")
     args = ap.parse_args(argv)
     t_start = time.time()
     K.reset()
@@ -517,6 +519,18 @@ def main():
         ob.location = (x, y, 0)
         ob.rotation_euler = (0, 0, rot * math.pi / 2)
         K.set_team(ob, args.team)
+    for item in [e for e in args.extra.split(";") if e.strip()]:
+        f = [v.strip() for v in item.split(",")]
+        ob = lib.get(f[0])
+        ob.location = (float(f[1]), float(f[2]), 0)
+        ob.rotation_euler = (0, 0, float(f[3]) * math.pi / 2)
+        K.set_team(ob, args.team)
+        # An Ambush Coil as it looks while it hides: the coil is down. List a risen one before a hidden one: the
+        # first of a kind is the built model itself and later ones are copies of it as it then stands.
+        if len(f) > 4 and f[4] == "hidden":
+            for ch in ob.children:
+                if ch.name.split(".")[1:2] == ["coil"]:
+                    ch.location.z -= B.COIL_TRAVEL
     place_walls(lib, args.team)
     landing_stones()
     # style B: the meadow is a soft painted carpet, so only a light sprinkle of blades and flowers

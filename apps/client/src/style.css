@@ -955,6 +955,71 @@ button.quiet:hover:not(:disabled) {
 }
 
 /*
+ * The call home sits at the right edge, where the stronghold panel is when the
+ * player is at home. It is a button from edge to edge, and it glows slowly so
+ * that it is seen from the corner of the eye during a raid.
+ */
+.call {
+  top: var(--under-bar);
+  right: var(--gap);
+  display: grid;
+  gap: 0.2rem;
+  width: var(--plan-width);
+  padding: 0.7rem 0.95rem;
+  border-color: rgb(226 118 111 / 65%);
+  border-radius: var(--radius);
+  text-align: left;
+  animation: call-glow 1.6s ease-in-out infinite alternate;
+}
+
+.call strong {
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  line-height: 1.2;
+  color: #f1b9b4;
+}
+
+.call .dim {
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.call .go {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+  margin-top: 0.25rem;
+  font-weight: 700;
+}
+
+.call .key {
+  padding: 0 0.4rem;
+  border: 1px solid var(--edge);
+  border-bottom-width: 2px;
+  border-radius: 0.35rem;
+  background: var(--surface-sunken);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 400;
+  line-height: 1.45rem;
+  color: var(--ink-dim);
+}
+
+@keyframes call-glow {
+  from {
+    box-shadow:
+      var(--shadow),
+      0 0 0 0 rgb(226 118 111 / 0%);
+  }
+
+  to {
+    box-shadow:
+      var(--shadow),
+      0 0 1.1rem 0.15rem rgb(226 118 111 / 45%);
+  }
+}
+
+/*
  * While the stronghold is raided the drawer holds the Warden's powers: a line
  * on how the raid goes, and three cards wide enough to say what each does.
  */

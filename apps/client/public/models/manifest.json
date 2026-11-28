@@ -1,6 +1,6 @@
 {
-  "version": 4,
-  "note": "Written by tools/assets/make_manifest.py. One tile is one metre, the origin is the centre of the footprint on the ground and the front faces +Z. No model has a texture: colour is in COLOR_0, with the style B grade baked in. Material names say what the surface is: sky_stone, sky_timber, sky_roof, sky_foliage, sky_base, sky_team (grey, multiply by the player colour), sky_glow, sky_metal, sky_crystal, sky_water, sky_cloud, sky_unit, sky_unit_team (grey, multiply by the player colour). Units are at game size and skinned to at most two bones a vertex. A structure's height and size (width along X, depth along Z) are measured from the model, in tiles. A part's pivot is its joint in the model's space; the optimiser moves the part's node to the part's middle, so turn the part about the pivot, not about the node. A show part with fromLevel is a look the building gains at that level; a show part without it is a store heap.",
+  "version": 5,
+  "note": "Written by tools/assets/make_manifest.py. One tile is one metre, the origin is the centre of the footprint on the ground and the front faces +Z. No model has a texture: colour is in COLOR_0, with the style B grade baked in. Material names say what the surface is: sky_stone, sky_timber, sky_roof, sky_foliage, sky_base, sky_team (grey, multiply by the player colour), sky_glow, sky_metal, sky_crystal, sky_water, sky_cloud, sky_unit, sky_unit_team (grey, multiply by the player colour). Units are at game size and skinned to at most two bones a vertex. A structure's height and size (width along X, depth along Z) are measured from the model, in tiles. A part's pivot is its joint in the model's space; the optimiser moves the part's node to the part's middle, so turn the part about the pivot, not about the node. A show part with fromLevel is a look the building gains at that level; a show part without it is a store heap. A rise part is in its risen place in the file: draw it travel tiles lower while the structure hides. A drop part is in its raised place: move it down by travel to fire. A spin part may carry an axis (left out means up) and a speed in radians a second. A structure's points are places the game aims from, in the model's space.",
   "structures": {
     "starheart": {
       "lods": [
@@ -848,6 +848,319 @@
         },
         "level5": {
           "node": "prism_tower.level_5",
+          "motion": "show",
+          "fromLevel": 5
+        }
+      }
+    },
+    "ambushCoil": {
+      "lods": [
+        "structures/ambush_coil.glb",
+        "structures/ambush_coil_lod1.glb",
+        "structures/ambush_coil_lod2.glb"
+      ],
+      "footprint": [
+        2,
+        2
+      ],
+      "height": 2.34,
+      "size": [
+        1.85,
+        1.85
+      ],
+      "points": {
+        "tip": [
+          0,
+          2.342,
+          0
+        ]
+      },
+      "parts": {
+        "coil": {
+          "node": "ambush_coil.coil",
+          "motion": "rise",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "travel": 2.2
+        }
+      }
+    },
+    "galeHorn": {
+      "lods": [
+        "structures/gale_horn.glb",
+        "structures/gale_horn_lod1.glb",
+        "structures/gale_horn_lod2.glb"
+      ],
+      "footprint": [
+        2,
+        2
+      ],
+      "height": 2.51,
+      "size": [
+        1.96,
+        2.0
+      ],
+      "points": {
+        "mouth": [
+          0,
+          2.05,
+          0.64
+        ]
+      },
+      "parts": {
+        "level3": {
+          "node": "gale_horn.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "gale_horn.level_5",
+          "motion": "show",
+          "fromLevel": 5
+        }
+      }
+    },
+    "aetherRepeater": {
+      "lods": [
+        "structures/aether_repeater.glb",
+        "structures/aether_repeater_lod1.glb",
+        "structures/aether_repeater_lod2.glb"
+      ],
+      "footprint": [
+        3,
+        3
+      ],
+      "height": 3.06,
+      "size": [
+        2.96,
+        2.96
+      ],
+      "points": {
+        "muzzle": [
+          0,
+          2.403,
+          1.386
+        ]
+      },
+      "parts": {
+        "head": {
+          "node": "aether_repeater.head",
+          "motion": "yaw",
+          "pivot": [
+            0,
+            1.64,
+            0
+          ]
+        },
+        "level3": {
+          "node": "aether_repeater.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "aether_repeater.level_5",
+          "motion": "show",
+          "fromLevel": 5
+        }
+      }
+    },
+    "repulsorPylon": {
+      "lods": [
+        "structures/repulsor_pylon.glb",
+        "structures/repulsor_pylon_lod1.glb",
+        "structures/repulsor_pylon_lod2.glb"
+      ],
+      "footprint": [
+        2,
+        2
+      ],
+      "height": 3.46,
+      "size": [
+        1.96,
+        1.96
+      ],
+      "parts": {
+        "ring": {
+          "node": "repulsor_pylon.ring",
+          "motion": "drop",
+          "pivot": [
+            0,
+            2.45,
+            0
+          ],
+          "travel": 1.6
+        },
+        "level3": {
+          "node": "repulsor_pylon.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "repulsor_pylon.level_5",
+          "motion": "show",
+          "fromLevel": 5
+        }
+      }
+    },
+    "sunlance": {
+      "lods": [
+        "structures/sunlance.glb",
+        "structures/sunlance_lod1.glb",
+        "structures/sunlance_lod2.glb"
+      ],
+      "footprint": [
+        3,
+        3
+      ],
+      "height": 6.11,
+      "size": [
+        2.96,
+        2.96
+      ],
+      "points": {
+        "lens": [
+          0,
+          5.3,
+          0.19
+        ]
+      },
+      "parts": {
+        "head": {
+          "node": "sunlance.head",
+          "motion": "yaw",
+          "pivot": [
+            0,
+            4.5,
+            0
+          ]
+        },
+        "level3": {
+          "node": "sunlance.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "sunlance.level_5",
+          "motion": "show",
+          "fromLevel": 5
+        }
+      }
+    },
+    "shardScatterer": {
+      "lods": [
+        "structures/shard_scatterer.glb",
+        "structures/shard_scatterer_lod1.glb",
+        "structures/shard_scatterer_lod2.glb"
+      ],
+      "footprint": [
+        2,
+        2
+      ],
+      "height": 2.4,
+      "size": [
+        1.96,
+        1.96
+      ],
+      "points": {
+        "muzzle": [
+          0,
+          1.885,
+          0.631
+        ]
+      },
+      "parts": {
+        "head": {
+          "node": "shard_scatterer.head",
+          "motion": "yaw",
+          "pivot": [
+            0,
+            1.06,
+            0
+          ]
+        },
+        "level3": {
+          "node": "shard_scatterer.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "shard_scatterer.level_5",
+          "motion": "show",
+          "fromLevel": 5
+        }
+      }
+    },
+    "starOrrery": {
+      "lods": [
+        "structures/star_orrery.glb",
+        "structures/star_orrery_lod1.glb",
+        "structures/star_orrery_lod2.glb"
+      ],
+      "footprint": [
+        3,
+        3
+      ],
+      "height": 4.87,
+      "size": [
+        2.96,
+        2.96
+      ],
+      "parts": {
+        "ring1": {
+          "node": "star_orrery.ring_1",
+          "motion": "spin",
+          "pivot": [
+            0,
+            3.55,
+            0
+          ],
+          "axis": [
+            0,
+            0.1736,
+            0.9848
+          ],
+          "speed": 0.5
+        },
+        "ring2": {
+          "node": "star_orrery.ring_2",
+          "motion": "spin",
+          "pivot": [
+            0,
+            3.55,
+            0
+          ],
+          "axis": [
+            -0.766,
+            0.6428,
+            0
+          ],
+          "speed": -0.8
+        },
+        "ring3": {
+          "node": "star_orrery.ring_3",
+          "motion": "spin",
+          "pivot": [
+            0,
+            3.55,
+            0
+          ],
+          "axis": [
+            0.2962,
+            0.9397,
+            0.171
+          ],
+          "speed": 1.3
+        },
+        "level3": {
+          "node": "star_orrery.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "star_orrery.level_5",
           "motion": "show",
           "fromLevel": 5
         }
@@ -1749,6 +2062,6 @@
       ]
     }
   },
-  "files": 175,
-  "bytes": 13484420
+  "files": 196,
+  "bytes": 15192368
 }
