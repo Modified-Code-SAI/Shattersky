@@ -1,3 +1,4 @@
+import { BoxGeometry, BufferAttribute, type BufferGeometry } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { edgeRadius, landHeight, shoulderDrop, type IslandShape } from './island-shape.ts';
 import {
@@ -9,6 +10,15 @@ import {
 
 function island(id: number): IslandShape {
   return { centreX: 22, centreZ: 22, buildRadius: 17, rimRadius: 22, seed: 1009 + id * 7919 };
+}
+
+/** A stand-in for a model from the art pipeline: a box on the ground, with a colour at every point. */
+function boxModel(wide: number, tall: number): BufferGeometry {
+  const box = new BoxGeometry(wide, tall, wide);
+  box.translate(0, tall / 2, 0);
+  const count = box.getAttribute('position').count;
+  box.setAttribute('color', new BufferAttribute(new Float32Array(count * 3).fill(0.5), 3));
+  return box;
 }
 
 function beyondRim(shape: IslandShape, spot: { x: number; z: number }): number {
@@ -80,5 +90,48 @@ describe('what stands on the shoulders', () => {
       expect(foliage.getAttribute('sway').count).toBe(foliage.getAttribute('position').count);
       expect(boulders.getAttribute('color').count).toBe(boulders.getAttribute('position').count);
     }
+  });
+
+  it('plants the art pipeline’s models where it has them, clear of the play ground', () => {
+    // A tree far wider than any real one, to prove a crown is never let over the rim.
+    const models = {
+      trees: [boxModel(9, 3.4), boxModel(2.6, 3)],
+      bushes: [boxModel(1.3, 0.7)],
+      mounds: [boxModel(0.8, 0.25)],
+    };
+    for (const id of [0, 1, 2, 3]) {
+      const shape = island(id);
+      const scatter = scatterShoulders(shape);
+      const planted = buildFoliageGeometry(scatter, shape.seed, models);
+      const position = planted.getAttribute('position');
+      // One box for every tree, bush and mound, and no stand-in beside them.
+      const boxes = scatter.trees.length + scatter.bushes.length + scatter.mounds.length;
+      expect(position.count).toBe(boxes * 24);
+      expect(planted.getAttribute('sway').count).toBe(position.count);
+      let nearest = Infinity;
+      for (let i = 0; i < position.count; i++) {
+        nearest = Math.min(nearest, beyondRim(shape, { x: position.getX(i), z: position.getZ(i) }));
+      }
+      expect(nearest).toBeGreaterThan(0.25);
+      // The same island always grows the same wood.
+      const again = buildFoliageGeometry(scatterShoulders(shape), shape.seed, models);
+      expect([...again.getAttribute('position').array]).toEqual([...position.array]);
+    }
+  });
+
+  it('keeps its stand-ins for any kind of scenery that has no model', () => {
+    const shape = island(1);
+    const scatter = scatterShoulders(shape);
+    const standIns = buildFoliageGeometry(scatter, shape.seed);
+    const withBushes = buildFoliageGeometry(scatter, shape.seed, {
+      trees: [],
+      bushes: [boxModel(1.3, 0.7)],
+      mounds: [],
+    });
+    // The trees are still built here, so there is far more to it than the bushes' boxes.
+    expect(withBushes.getAttribute('position').count).toBeGreaterThan(scatter.bushes.length * 24);
+    expect(withBushes.getAttribute('position').count).not.toBe(
+      standIns.getAttribute('position').count,
+    );
   });
 });

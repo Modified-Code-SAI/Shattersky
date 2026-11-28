@@ -29,11 +29,13 @@ import {
   floor,
   fract,
   int,
+  max,
   ivec2,
   mix,
   normalGeometry,
   normalize,
   positionGeometry,
+  positionWorld,
   sin,
   textureLoad,
   transformNormalByViewMatrix,
@@ -42,17 +44,22 @@ import {
 } from 'three/tsl';
 import {
   Color,
+  DoubleSide,
   DynamicDrawUsage,
   Group,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   Mesh,
+  MeshBasicNodeMaterial,
   MeshStandardNodeMaterial,
+  type BufferGeometry,
   type Node,
   type Ray,
   type Vector3,
 } from 'three/webgpu';
+import type { ModelLibrary } from '../assets/models.ts';
 import { toFloat } from '../coords.ts';
+import { LAYER_FINE, LAYER_SHADOW, LAYER_SOLID } from '../layers.ts';
 import { TEAM_COLOURS } from '../materials/surface.ts';
 import type { Atmosphere } from '../sky/atmosphere.ts';
 import {
@@ -63,6 +70,7 @@ import {
   type Clip,
   type Rig,
 } from './rig.ts';
+import { shadowBoxes } from './shadow-shape.ts';
 
 type FloatNode = Node<'float'>;
 type Vec3Node = Node<'vec3'>;
@@ -77,6 +85,12 @@ const FLASH_SECONDS = 0.16;
 /** How long the fallen lie before they sink away, and how long sinking takes. */
 const LIE_SECONDS = 1.6;
 const SINK_SECONDS = 0.7;
+
+/**
+ * How far toward the sun a troop looks for what shades it, as a share of its
+ * height. Far enough to be clear of the boxes that cast its own shadow.
+ */
+const CLEAR_OF_ITSELF = 0.6;
 
 const TEAM_RGB = TEAM_COLOURS.map((hex) => new Color(hex));
 
@@ -131,30 +145,44 @@ class Kind {
   /** How many times larger a Paragon of this kind is in its giant form. */
   readonly formScale: number;
   readonly mesh: Mesh;
+  /**
+   * A few boxes for each soldier, which cast its shadow in its place. They
+   * are never seen. See shadow-shape.ts.
+   */
+  readonly shadow: Mesh;
   readonly clips: {
     readonly idle: Clip;
     readonly walk: Clip;
     readonly attack: Clip;
     readonly stunned: Clip;
     readonly airborne: Clip;
+    /** Past the rim and on the way down. Stand-ins flail the same way as when thrown. */
+    readonly falling: Clip;
     readonly die: Clip;
     readonly land: Clip;
   };
   count = 0;
 
   readonly #material: MeshStandardNodeMaterial;
+  readonly #shadowMaterial: MeshBasicNodeMaterial;
+  readonly #shadowShape: BufferGeometry;
   #capacity = 0;
   #place!: InstancedBufferAttribute;
   #anim!: InstancedBufferAttribute;
   #look!: InstancedBufferAttribute;
 
+  /** Whether the skeleton was made here, or belongs to the model library. */
+  readonly #ownsRig: boolean;
+
   constructor(
     name: string,
     rig: Rig,
+    ownsRig: boolean,
     stats: { radius: number; windup: number; cooldown: number; speed: number; formScale: number },
     atmosphere: Atmosphere,
   ) {
     this.rig = rig;
+    this.#ownsRig = ownsRig;
     this.radius = stats.radius;
     this.windup = stats.windup;
     this.cooldown = stats.cooldown;
@@ -171,6 +199,7 @@ class Kind {
       attack: clip('attack'),
       stunned: clip('stunned'),
       airborne: clip('airborne'),
+      falling: rig.clips.get('falling') ?? clip('airborne'),
       die: clip('die'),
       land: clip('land'),
     };
@@ -179,9 +208,18 @@ class Kind {
     this.mesh.name = `troops:${name}`;
     // Troops can be anywhere, so the usual "is it on screen" test is skipped.
     this.mesh.frustumCulled = false;
-    this.mesh.castShadow = true;
+    this.mesh.castShadow = false;
     this.mesh.receiveShadow = true;
     this.mesh.visible = false;
+    this.#shadowShape = shadowBoxes(rig.geometry);
+    this.#shadowMaterial = troopShadowMaterial(rig);
+    this.shadow = new Mesh(new InstancedBufferGeometry(), this.#shadowMaterial);
+    this.shadow.name = `troop shadows:${name}`;
+    this.shadow.frustumCulled = false;
+    this.shadow.castShadow = true;
+    // Only the sun's shadow looks at this layer.
+    this.shadow.layers.set(LAYER_SHADOW);
+    this.shadow.visible = false;
     this.#resize(64);
   }
 
@@ -208,7 +246,9 @@ class Kind {
   end(): void {
     const geometry = this.mesh.geometry as InstancedBufferGeometry;
     geometry.instanceCount = this.count;
+    (this.shadow.geometry as InstancedBufferGeometry).instanceCount = this.count;
     this.mesh.visible = this.count > 0;
+    this.shadow.visible = this.count > 0;
     if (this.count === 0) return;
     this.#place.needsUpdate = true;
     this.#anim.needsUpdate = true;
@@ -219,6 +259,11 @@ class Kind {
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
     this.#material.dispose();
+    this.shadow.removeFromParent();
+    this.shadow.geometry.dispose();
+    this.#shadowShape.dispose();
+    this.#shadowMaterial.dispose();
+    if (!this.#ownsRig) return;
     this.rig.geometry.dispose();
     this.rig.poses.dispose();
   }
@@ -246,26 +291,46 @@ class Kind {
     this.#place = make(grown ? this.#place : undefined, 4);
     this.#anim = make(grown ? this.#anim : undefined, 4);
     this.#look = make(grown ? this.#look : undefined, 4);
-    geometry.setAttribute('troopPlace', this.#place);
-    geometry.setAttribute('troopAnim', this.#anim);
-    geometry.setAttribute('troopLook', this.#look);
-    geometry.instanceCount = this.count;
+    // The boxes that cast the shadows read the very same numbers for each soldier.
+    const boxes = new InstancedBufferGeometry();
+    boxes.setAttribute('position', this.#shadowShape.getAttribute('position'));
+    boxes.setAttribute('skin', this.#shadowShape.getAttribute('skin'));
+    boxes.setIndex(this.#shadowShape.getIndex());
+    for (const each of [geometry, boxes]) {
+      each.setAttribute('troopPlace', this.#place);
+      each.setAttribute('troopAnim', this.#anim);
+      each.setAttribute('troopLook', this.#look);
+      each.instanceCount = this.count;
+    }
     const old = this.mesh.geometry;
     this.mesh.geometry = geometry;
     old.dispose();
+    const oldBoxes = this.shadow.geometry;
+    this.shadow.geometry = boxes;
+    oldBoxes.dispose();
     this.#capacity = capacity;
   }
 }
 
-/** The material that bends each soldier into its pose on the graphics card. */
-function troopMaterial(rig: Rig, atmosphere: Atmosphere): MeshStandardNodeMaterial {
-  const material = new MeshStandardNodeMaterial();
+/** A soldier's own numbers, and the two things the graphics card works out from them. */
+interface TroopPose {
+  readonly anim: Vec4Node;
+  readonly look: Vec4Node;
+  /** Where a point of the soldier ends up in the world, bent into its pose. */
+  readonly position: Vec3Node;
+  /** Turns a direction on the soldier's rest shape the way its pose and facing turn it. */
+  readonly turn: (direction: Vec3Node) => Vec3Node;
+}
+
+/**
+ * Bends each soldier into its pose on the graphics card. The troop itself and
+ * the boxes that cast its shadow both use this, so they move as one.
+ */
+function troopPose(rig: Rig): TroopPose {
   const place: Vec4Node = attribute('troopPlace', 'vec4');
   const anim: Vec4Node = attribute('troopAnim', 'vec4');
   const look: Vec4Node = attribute('troopLook', 'vec4');
   const skin: Vec4Node = attribute('skin', 'vec4');
-  const tint: Vec3Node = attribute('color', 'vec3');
-  const paint: Vec3Node = attribute('paint', 'vec3');
 
   // The two poses the soldier stands between. The second row's number carries
   // the blend in its fraction.
@@ -297,24 +362,60 @@ function troopMaterial(rig: Rig, atmosphere: Atmosphere): MeshStandardNodeMateri
     dot(m1.xyz, rest).add(m1.w).mul(upward),
     dot(m2.xyz, rest).add(m2.w).mul(across),
   );
-  const facing: Vec3Node = normalGeometry;
-  const turned = vec3(dot(m0.xyz, facing), dot(m1.xyz, facing), dot(m2.xyz, facing));
 
   // Then the whole soldier is turned to face its way and put in its place.
   const c = cos(place.w);
   const s = sin(place.w);
   const spin = (v: Vec3Node): Vec3Node =>
     vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s)));
-  material.positionNode = spin(posed).add(place.xyz);
-  const outward = varying(spin(turned));
+  return {
+    anim,
+    look,
+    position: spin(posed).add(place.xyz),
+    turn: (direction) =>
+      spin(vec3(dot(m0.xyz, direction), dot(m1.xyz, direction), dot(m2.xyz, direction))),
+  };
+}
+
+/**
+ * The material of the boxes that cast a troop's shadow. They are drawn into
+ * the sun's shadow only, so all that matters is where their points are.
+ */
+function troopShadowMaterial(rig: Rig): MeshBasicNodeMaterial {
+  const material = new MeshBasicNodeMaterial();
+  material.positionNode = troopPose(rig).position;
+  // Whichever way a box's side faces, it stops the light.
+  material.side = DoubleSide;
+  return material;
+}
+
+/** The material of the troops themselves. */
+function troopMaterial(rig: Rig, atmosphere: Atmosphere): MeshStandardNodeMaterial {
+  const material = new MeshStandardNodeMaterial();
+  const pose = troopPose(rig);
+  const anim = pose.anim;
+  const look = pose.look;
+  const tint: Vec3Node = attribute('color', 'vec3');
+  const paint: Vec3Node = attribute('paint', 'vec3');
+
+  material.positionNode = pose.position;
+  const outward = varying(pose.turn(normalGeometry));
   material.normalNode = transformNormalByViewMatrix(normalize(outward), cameraViewMatrix);
+
+  // A troop's shadow is cast by boxes that stand in for it (see
+  // shadow-shape.ts), and its own skin lies just inside them. Asked at the
+  // skin, it would find itself in its own shade and go dark. So it asks from a
+  // little nearer the sun, clear of its own boxes: a wall or a tree still
+  // shades it, and it never shades itself.
+  const clear = varying(anim.w).mul(rig.height * CLEAR_OF_ITSELF);
+  material.receivedShadowPositionNode = positionWorld.add(atmosphere.sunDirection.mul(clear));
 
   // The fragment stage needs these from each soldier, so they ride along.
   const team = varying(look.xyz);
   const flash = varying(anim.z);
-  let colour: Vec3Node = mix(tint, team, paint.x);
-  // Feet and hems are a little darker, as if dusty.
-  colour = colour.mul(mix(float(0.8), float(1), positionGeometry.y.div(rig.height).saturate()));
+  // Cloth in the owner's colour is modelled in grey: its light and dark shade the colour.
+  const shade = max(tint.r, max(tint.g, tint.b));
+  let colour: Vec3Node = mix(tint, team.mul(shade), paint.x);
   colour = mix(colour, vec3(1.0, 0.95, 0.85), flash.mul(0.55));
   material.colorNode = colour;
   material.roughnessNode = mix(float(0.82), float(0.45), paint.z);
@@ -332,18 +433,34 @@ export class Crowd {
 
   readonly #data: DataIndex;
   readonly #atmosphere: Atmosphere;
+  readonly #models: ModelLibrary;
   readonly #island: number;
   readonly #kinds = new Map<string, Kind>();
   readonly #actors = new Map<number, Actor>();
   /** Units that have just come down in a comet, and should rise from a crouch. */
   readonly #landed = new Set<number>();
   #frame = 0;
+  #occlusion = false;
 
-  constructor(data: DataIndex, atmosphere: Atmosphere, island: number) {
+  constructor(data: DataIndex, atmosphere: Atmosphere, models: ModelLibrary, island: number) {
     this.#data = data;
     this.#atmosphere = atmosphere;
+    this.#models = models;
     this.#island = island;
     this.group.name = 'troops';
+  }
+
+  /**
+   * Whether troops take part in the first cheap pass that finds creases and
+   * corners (see layers.ts). It gives them a little soft shading where arm
+   * meets body, and costs drawing every troop one more time. Only the Ultra
+   * preset asks for it.
+   */
+  set occlusion(on: boolean) {
+    this.#occlusion = on;
+    for (const kind of this.#kinds.values()) {
+      kind.mesh.layers.set(on ? LAYER_SOLID : LAYER_FINE);
+    }
   }
 
   /** How many troops are being drawn, the fallen included. */
@@ -546,13 +663,17 @@ export class Crowd {
     if (kind !== undefined) return kind;
     const def = this.#data.unit(type) ?? this.#data.paragon(type);
     if (def === undefined) return null;
-    const rig = buildStandInRig({
-      ...(TROOP_LOOKS[type] ?? DEFAULT_TROOP_LOOK),
-      height: def.heightMilli / 1000,
-    });
+    const loaded = this.#models.rig(type);
+    const rig =
+      loaded ??
+      buildStandInRig({
+        ...(TROOP_LOOKS[type] ?? DEFAULT_TROOP_LOOK),
+        height: def.heightMilli / 1000,
+      });
     kind = new Kind(
       type,
       rig,
+      loaded === null,
       {
         radius: def.radiusMilli / 1000,
         // A unit with no attack, such as a healer, never plays the attack clip.
@@ -564,7 +685,8 @@ export class Crowd {
       this.#atmosphere,
     );
     this.#kinds.set(type, kind);
-    this.group.add(kind.mesh);
+    kind.mesh.layers.set(this.#occlusion ? LAYER_SOLID : LAYER_FINE);
+    this.group.add(kind.mesh, kind.shadow);
     return kind;
   }
 
@@ -599,9 +721,14 @@ export class Crowd {
     const busy = !actor.clip.loop && actor.at < actor.clip.seconds;
     if (state === 'stunned') {
       this.#play(actor, clips.stunned, 1);
-    } else if (state === 'airborne' || state === 'falling') {
+    } else if (state === 'airborne') {
       this.#play(actor, clips.airborne, 1);
-    } else if ((was === 'airborne' || was === 'falling') && actor.clip === clips.airborne) {
+    } else if (state === 'falling') {
+      this.#play(actor, clips.falling, 1);
+    } else if (
+      (was === 'airborne' || was === 'falling') &&
+      (actor.clip === clips.airborne || actor.clip === clips.falling)
+    ) {
       // Back on its feet: it lands in a crouch first.
       this.#play(actor, clips.land, 1.4);
     } else if (state === 'moving') {
