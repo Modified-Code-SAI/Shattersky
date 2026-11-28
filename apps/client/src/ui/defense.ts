@@ -1,6 +1,7 @@
 /**
  * What the interface shows while the player's own stronghold is raided: how
- * the raid is going, and the three Warden powers as cards.
+ * the raid is going, the three Warden powers as cards, and the Paragon that
+ * stands guard at home with its own powers.
  *
  * Like the rest of the model this is plain data and arithmetic. Whether a
  * card is lit is never worked out here: the simulation is asked, with `check`.
@@ -10,6 +11,8 @@ import type { PlayerView, WorldView } from '@shattersky/protocol';
 import { type Bindings, keyLabel, keysOf } from '../game/input/bindings.ts';
 import { raidOn, wardenProbe, wardenRefusal, wardenWait } from '../game/tools/warden.ts';
 import { priceOf, secondsUntil, type Check, type PriceModel } from './economy.ts';
+import { homeParagonOf, type HomeParagonModel } from './home-paragon.ts';
+import { paragonPowerCards, type PowerCardModel } from './powers.ts';
 
 /** One Warden power, as a card. */
 export interface WardenCardModel {
@@ -31,6 +34,12 @@ export interface WardenCardModel {
   readonly selected: boolean;
 }
 
+/** The player's Paragon during a raid on its home, with its powers as cards. */
+export interface DefenseParagonModel extends HomeParagonModel {
+  /** Its three powers. None is lit unless it is alive and at home. */
+  readonly powers: readonly PowerCardModel[];
+}
+
 /** The raid on the player's own stronghold, and what they can do about it. */
 export interface DefenseModel {
   /** The rival is looking the stronghold over, or its squads may land. */
@@ -40,13 +49,17 @@ export interface DefenseModel {
   readonly destroyed: number;
   readonly destructible: number;
   readonly powers: readonly WardenCardModel[];
+  /** The player's Paragon. Null for a Warden who has none. */
+  readonly paragon: DefenseParagonModel | null;
   /** One line telling the Warden what to do next. */
   readonly hint: string;
 }
 
 export interface DefenseExtras {
-  /** The power in hand. Null when there is none. */
+  /** The Warden power in hand. Null when there is none. */
   readonly power: string | null;
+  /** The place of the Paragon's power in hand: 0, 1 or 2. Null when there is none. */
+  readonly heroPower: number | null;
   readonly bindings: Bindings;
   readonly check: Check;
 }
@@ -77,15 +90,50 @@ export function wardenDoes(def: WardenPowerDef): string {
 /** Said on a card for buildings when the Warden has none left standing. */
 export const NOTHING_STANDS = 'None of your buildings is standing.';
 
-function defenseHint(phase: DefenseModel['phase'], armed: WardenPowerDef | undefined): string {
+function defenseHint(
+  phase: DefenseModel['phase'],
+  armed: WardenPowerDef | undefined,
+  paragon: DefenseParagonModel | null,
+): string {
   if (armed !== undefined) {
     return armed.targeting === 'structure'
       ? `Click one of your buildings to use ${armed.name} on it. Right click puts it away.`
       : `Click where ${armed.name} should strike. Right click puts it away.`;
   }
-  return phase === 'scout'
-    ? 'A rival is scouting your stronghold. Your Warden powers are for the assault that follows.'
+  const inHand = paragon?.powers.find((power) => power.selected);
+  if (inHand !== undefined) {
+    return `Click where ${inHand.name} should strike. Right click puts it away.`;
+  }
+  if (phase === 'scout') {
+    return 'A rival is scouting your stronghold. Your Warden powers are for the assault that follows.';
+  }
+  // The Paragon is only steered while it stands on this island.
+  return paragon?.state === 'home'
+    ? `Your stronghold is under raid. Pick a power, then click where to use it. Right click sends ${paragon.name} at a raider.`
     : 'Your stronghold is under raid. Pick a Warden power, then click where to use it.';
+}
+
+/** The player's Paragon as the defense drawer shows it. Null for a Warden who has none. */
+function defendingParagon(
+  world: WorldView,
+  data: DataIndex,
+  player: PlayerView,
+  extras: DefenseExtras,
+): DefenseParagonModel | null {
+  const home = homeParagonOf(world, data, player);
+  const def = player.paragon === null ? undefined : data.paragon(player.paragon.type);
+  if (home === null || def === undefined) return null;
+  const id = player.paragon?.unit ?? null;
+  const unit =
+    home.state !== 'home' || id === null ? undefined : world.units.find((entry) => entry.id === id);
+  return {
+    ...home,
+    powers: paragonPowerCards(world, def, player, unit, {
+      inHand: extras.heroPower,
+      bindings: extras.bindings,
+      check: extras.check,
+    }),
+  };
 }
 
 /**
@@ -125,13 +173,15 @@ export function defenseOf(
   });
 
   const armed = data.data.wardenPowers.find((def) => def.id === extras.power);
+  const paragon = defendingParagon(world, data, player, extras);
   return {
     phase: raid.phase,
     secondsLeft: secondsUntil(world, raid.phaseEndsTick),
     destroyed: raid.destroyed,
     destructible: raid.destructible,
     powers,
-    hint: defenseHint(raid.phase, armed),
+    paragon,
+    hint: defenseHint(raid.phase, armed, paragon),
   };
 }
 

@@ -52,12 +52,36 @@ const FRONT_SHAFT = 0.8;
 const FRONT_HEAD = 0.65;
 
 const FLAT_RING = new RingGeometry(0.84, 1, 64);
-const THIN_RING = new RingGeometry(0.97, 1, 96);
 const FLAT_SQUARE = new PlaneGeometry(1, 1);
 const TRIANGLE = new CircleGeometry(1, 3);
 const BOX = new BoxGeometry(1, 1, 1);
 const BOX_EDGES = new EdgesGeometry(BOX);
 const SQUARE_EDGES = new EdgesGeometry(FLAT_SQUARE);
+
+/** A ring's line as a share of its radius, for a ring big enough that this is the wider. */
+const RING_LINE_SHARE = 0.03;
+/** The least width of a ring's line, in tiles. A small ring must still be seen from far up. */
+const RING_LINE = 0.12;
+
+const ringShapes = new Map<number, RingGeometry>();
+
+/**
+ * A ring of radius 1 to be scaled to `radius` tiles. Its line keeps its share
+ * of a wide ring, as a power's reach is drawn, but never gets thinner than
+ * `RING_LINE` on the ground: the ring of a small power is only a tile or two
+ * across, and a line of three hundredths of that cannot be seen.
+ */
+function thinRing(radius: number): RingGeometry {
+  const share = Math.min(0.5, Math.max(RING_LINE_SHARE, RING_LINE / Math.max(radius, 0.01)));
+  // Kept by the thousandth, so that a few shapes serve every radius.
+  const key = Math.round(share * 1000);
+  let shape = ringShapes.get(key);
+  if (shape === undefined) {
+    shape = new RingGeometry(1 - key / 1000, 1, 96);
+    ringShapes.set(key, shape);
+  }
+  return shape;
+}
 
 function glow(opacity: number): MeshBasicMaterial {
   return new MeshBasicMaterial({
@@ -150,7 +174,7 @@ export class OverlayShapes implements OverlayView {
     scene.add(this.#root);
 
     this.#landings = new Pool(this.#root, () => flat(new Mesh(FLAT_RING, glow(0.9))));
-    this.#rings = new Pool(this.#root, () => flat(new Mesh(THIN_RING, glow(0.85))));
+    this.#rings = new Pool(this.#root, () => flat(new Mesh(thinRing(1), glow(0.85))));
 
     this.#ghosts = new Pool(this.#root, () => {
       const group = new Group();
@@ -222,6 +246,7 @@ export class OverlayShapes implements OverlayView {
     this.#rings.begin();
     for (const mark of state.rings) {
       const ring = this.#rings.next();
+      ring.geometry = thinRing(mark.radius);
       ring.position.set(mark.x, 0.06, mark.z);
       ring.scale.setScalar(mark.radius);
       ring.material.color.copy(RINGS[mark.tone]);

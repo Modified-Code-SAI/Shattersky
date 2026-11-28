@@ -50,6 +50,7 @@ function play(scenario: Scenario) {
     piece: null,
     tab: 'defense',
     power: null,
+    heroPower: null,
     selected: null,
     canRemove: false,
     blueprint: null,
