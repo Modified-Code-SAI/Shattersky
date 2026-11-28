@@ -1092,6 +1092,29 @@ button.quiet:hover:not(:disabled) {
   text-align: right;
 }
 
+/* In a row of its own under the Warden's powers, the Paragon needs no line to part it from them. */
+.defend .paragon {
+  padding-left: 0;
+  border-left: 0;
+}
+
+/* The Paragon's own card in the defense drawer shows how it fares. It is not a button. */
+.card.hero.still {
+  grid-template-areas:
+    'name'
+    'role'
+    'bar';
+  grid-template-columns: 1fr;
+  background: var(--surface-sunken);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-small);
+}
+
+.card.hero.still.away {
+  max-width: 14rem;
+  opacity: 0.7;
+}
+
 .card.piece {
   min-width: 8.5rem;
 }

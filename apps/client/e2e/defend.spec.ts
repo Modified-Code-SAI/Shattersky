@@ -66,7 +66,7 @@ test('defends the stronghold with the Warden powers while the rival raids it', a
   await skipTicks(page, seconds(16));
   await expect(log).toContainText('Your stronghold is under raid.');
   await expect(page.getByTestId('defend-clock')).toContainText('Under raid');
-  await expect(hint).toContainText('Pick a Warden power, then click where to use it.');
+  await expect(hint).toContainText('Pick a power, then click where to use it.');
 
   // Thunderclap, by a click on its card. A right click puts it away again.
   await clap.click();
@@ -89,6 +89,56 @@ test('defends the stronghold with the Warden powers while the rival raids it', a
   await expect(defend).toBeHidden();
   await expect(page.getByTestId('tab-economy')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('piece-quarry')).toBeVisible();
+
+  expect(errors).toEqual([]);
+});
+
+test('steers the Paragon at home while the rival raids the stronghold', async ({ page }) => {
+  const errors = watchForErrors(page);
+  const log = page.getByTestId('log');
+  const hint = page.getByTestId('hint');
+  const card = page.getByTestId('defender-card');
+  const hurl = page.getByTestId('defender-power-1');
+
+  // At peace there is no raider to steer the Paragon at, and no card for it in the drawer.
+  await expect(page.getByTestId('defender')).toBeHidden();
+
+  // The rival scouts. The Paragon stands guard, with its powers beside the Warden's.
+  await skipTicks(page, seconds(66));
+  await expect(card).toContainText('Orrin Vale');
+  await expect(card).toContainText('800 of 800');
+  await expect(hurl).toContainText('Boulder Hurl');
+  await expect(hurl).toBeEnabled();
+  // The later powers wait for a higher Ascension tier, as on a raid.
+  await expect(page.getByTestId('defender-power-2')).toBeDisabled();
+  await expect(page.getByTestId('defender-power-2')).toContainText('Tier II');
+
+  // Boulder Hurl by its key. A right click puts it away unspent.
+  await page.keyboard.press('KeyF');
+  await expect(hurl).toHaveClass(/selected/);
+  await expect(hint).toContainText('Click where Boulder Hurl should strike.');
+  await clickOnGround(page, MIDDLE, MIDDLE + 10, 'right');
+  await expect(hurl).not.toHaveClass(/selected/);
+  await expect(log).not.toContainText('Boulder Hurl');
+
+  // The assault: the hint now tells of the right click that sends the Paragon at a raider.
+  await skipTicks(page, seconds(16));
+  await expect(page.getByTestId('defend-clock')).toContainText('Under raid');
+  await expect(hint).toContainText('Right click sends Orrin Vale at a raider.');
+  await clickOnGround(page, MIDDLE, MIDDLE + 10, 'right');
+
+  // By a click on its card this time, and thrown at a spot within reach.
+  await hurl.click();
+  await expect(hurl).toHaveClass(/selected/);
+  await clickOnGround(page, MIDDLE + 4, MIDDLE - 2);
+  await expect(log).toContainText('Orrin Vale used Boulder Hurl.');
+  // It is put away once used, and its card counts the seconds until it is ready again.
+  await expect(hurl).not.toHaveClass(/selected/);
+  await expect(hurl).toBeDisabled();
+  await expect(hurl).toContainText(/\d+s/);
+  // A Warden power is still there to use beside it.
+  await page.keyboard.press('KeyU');
+  await expect(page.getByTestId('warden-thunderclap')).toHaveClass(/selected/);
 
   expect(errors).toEqual([]);
 });

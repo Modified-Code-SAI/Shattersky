@@ -19,7 +19,7 @@ import type {
   WorldView,
 } from '@shattersky/protocol';
 import { nextStep, type Blueprint } from '../game/blueprint.ts';
-import { keyLabel, keysOf, type Bindings } from '../game/input/bindings.ts';
+import type { Bindings } from '../game/input/bindings.ts';
 import type { ScenarioKind } from '../game/scenarios.ts';
 import type { Settings } from '../game/settings.ts';
 import {
@@ -64,10 +64,11 @@ import {
 } from './services.ts';
 import { homeParagonOf, type HomeParagonModel } from './home-paragon.ts';
 import type { MatchOverModel } from './match-over.ts';
+import { keyOf, paragonPowerCards, wouldTake, type PowerCardModel } from './powers.ts';
 import type { ReplayModel } from './replay.ts';
 import { skyChartOf, type SkyChartModel } from './sky-chart.ts';
 
-export { secondsUntil, type PriceModel };
+export { keyOf, secondsUntil, type PowerCardModel, type PriceModel };
 
 /**
  * What the player is looking at: the main menu, a raid they fly, a stronghold
@@ -171,23 +172,6 @@ export interface SquadCardModel {
   readonly key: string;
 }
 
-export interface PowerCardModel {
-  readonly id: string;
-  readonly name: string;
-  readonly key: string;
-  readonly selected: boolean;
-  /** True when the game would take it right now. */
-  readonly ready: boolean;
-  /** Seconds until it is ready again. Zero when it is, or when it is locked. */
-  readonly cooldown: number;
-  /** How many are prepared, for an Invocation. Null for a Paragon power. */
-  readonly count: number | null;
-  /** What each use costs. Empty when it is free. */
-  readonly price: readonly PriceModel[];
-  /** The tier that unlocks it, while the player's tier is lower. Null once it is unlocked. */
-  readonly lockedUntilTier: number | null;
-}
-
 export interface ParagonCardModel {
   readonly name: string;
   readonly title: string;
@@ -235,24 +219,6 @@ export interface RaidExtras {
    * now. Null means yes. A card is lit exactly when the game would act on it.
    */
   check(command: Command): RejectReason | null;
-}
-
-/** Refusals that only mean the card still has to be aimed. Any other reason greys the card. */
-const NEEDS_AIM: readonly RejectReason[] = [
-  'malformed',
-  'unknownTarget',
-  'outsideLandingRing',
-  'outsideBuildArea',
-];
-
-function wouldTake(reason: RejectReason | null): boolean {
-  return reason === null || NEEDS_AIM.includes(reason);
-}
-
-/** The first key of an action, as shown on a card. Empty when it has none. */
-export function keyOf(bindings: Bindings, action: string): string {
-  const key = keysOf(bindings, action)[0];
-  return key === undefined ? '' : keyLabel(key);
 }
 
 function raidHint(
@@ -333,27 +299,10 @@ export function buildRaidModel(
       maxHp: fighting ? unit.maxHp : 0,
       revivesIn: secondsUntil(world, own.revivesTick),
       key: keyOf(bindings, `slot${player.squads.length + 1}`),
-      powers: def.powers.map((power) => {
-        const cooldown = secondsUntil(world, own.powerReadyTicks[power.slot] ?? 0);
-        const unlocked = power.unlockTier <= player.tier;
-        // Asked as if aimed at the Paragon's own feet, which is always in range.
-        const refusal = extras.check({
-          type: 'useParagonPower',
-          slot: power.slot,
-          at: fighting ? unit.pos : null,
-          target: null,
-        });
-        return {
-          id: power.id,
-          name: power.name,
-          key: keyOf(bindings, `paragonPower${power.slot + 1}`),
-          selected: armed?.kind === 'power' && armed.slot === power.slot,
-          ready: fighting && wouldTake(refusal),
-          cooldown: unlocked ? cooldown : 0,
-          count: null,
-          price: priceOf(power.cost, player.resources),
-          lockedUntilTier: unlocked ? null : power.unlockTier,
-        };
+      powers: paragonPowerCards(world, def, player, fighting ? unit : undefined, {
+        inHand: armed?.kind === 'power' ? armed.slot : null,
+        bindings,
+        check: (command) => extras.check(command),
       }),
     };
   }
@@ -521,6 +470,8 @@ export interface BuildExtras {
   readonly piece: string | null;
   /** The Warden power in hand, waiting to be aimed. Null when there is none. */
   readonly power: string | null;
+  /** The place of the Paragon's power in hand: 0, 1 or 2. Null when there is none. */
+  readonly heroPower: number | null;
   /** The drawer tab that is open. */
   readonly tab: DrawerTab;
   readonly selected: number | null;

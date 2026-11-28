@@ -2,13 +2,14 @@
  * The build drawer and the stronghold panel: every piece by category, what is
  * selected on the island, and beside it either the builder's blueprint buttons
  * or, in a match, the Wisps at work, the army and the sky chart. While the
- * stronghold is raided the drawer holds the Warden's powers instead of pieces.
+ * stronghold is raided the drawer holds the Warden's powers instead of pieces,
+ * and the Paragon that guards the island with its own powers.
  */
 import type { StructureCategory } from '@shattersky/data';
 import type { FrontMeaning } from '../game/tools/build-tool.ts';
 import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
-import type { DefenseModel, WardenCardModel } from './defense.ts';
+import type { DefenseModel, DefenseParagonModel, WardenCardModel } from './defense.ts';
 import { aboardInWords, type ArmyModel, type SiegeModel, type WorkModel } from './economy.ts';
 import { clock, roman } from './format.ts';
 import type { HomeParagonModel } from './home-paragon.ts';
@@ -21,6 +22,7 @@ import type {
   SelectionModel,
 } from './model.ts';
 import { Price, priceInWords, secondsInWords } from './Price.tsx';
+import { PowerCard } from './RaidHud.tsx';
 import type { MakingModel } from './services.ts';
 import { Forge, Garrison, Rearm, Research } from './Services.tsx';
 import { SkyChart } from './SkyChart.tsx';
@@ -439,8 +441,49 @@ function WardenCard({ power, actions }: { power: WardenCardModel; actions: UiAct
 }
 
 /**
- * What the drawer holds while the stronghold is raided: how the raid is going
- * and the Warden's three powers. Building waits, so the pieces are put away.
+ * The Paragon in the defense drawer: how it fares, and its powers. The card
+ * itself is not a button: at home there is nowhere to send it from, and a
+ * right click on the island is what steers it.
+ */
+function Defender({ paragon, actions }: { paragon: DefenseParagonModel; actions: UiActions }) {
+  const home = paragon.state === 'home';
+  return (
+    <div class="paragon" role="group" aria-label="Your Paragon" data-testid="defender">
+      <div
+        class={home ? 'card hero still' : 'card hero still away'}
+        data-testid="defender-card"
+        title={
+          home
+            ? `${paragon.name}. ${paragon.line} Right click a raider to send ${paragon.name} at it, or open ground to send it there.`
+            : `${paragon.name}. ${paragon.line}`
+        }
+      >
+        <span class="name">{paragon.name}</span>
+        <span class="role">{home ? `${paragon.hp} of ${paragon.maxHp}` : paragon.line}</span>
+        {home ? (
+          <span class="bar" aria-hidden="true">
+            <span style={{ width: `${(paragon.hp / Math.max(1, paragon.maxHp)) * 100}%` }} />
+          </span>
+        ) : null}
+      </div>
+      <div class="powers">
+        {paragon.powers.map((power, slot) => (
+          <PowerCard
+            key={power.id}
+            power={power}
+            onPick={() => actions.pickPower(slot as 0 | 1 | 2)}
+            testid={`defender-power-${slot + 1}`}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * What the drawer holds while the stronghold is raided: how the raid is going,
+ * the Warden's three powers and the Paragon. Building waits, so the pieces are
+ * put away.
  */
 function Defend({ defense, actions }: { defense: DefenseModel; actions: UiActions }) {
   const phase = defense.phase === 'scout' ? 'Scouting' : 'Under raid';
@@ -460,6 +503,7 @@ function Defend({ defense, actions }: { defense: DefenseModel; actions: UiAction
             <WardenCard key={power.id} power={power} actions={actions} />
           ))}
         </div>
+        {defense.paragon === null ? null : <Defender paragon={defense.paragon} actions={actions} />}
       </div>
     </div>
   );

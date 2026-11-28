@@ -43,6 +43,7 @@ function play(scenario: Scenario, content: GameData = GAME_DATA) {
     piece: null,
     tab: 'defense',
     power: null,
+    heroPower: null,
     selected: null,
     canRemove: false,
     blueprint: null,

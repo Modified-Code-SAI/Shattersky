@@ -1155,6 +1155,7 @@ export class Game implements UiActions {
           ? buildBuildModel(world, this.#data, player, {
               piece: buildTool.piece,
               power: buildTool.power,
+              heroPower: buildTool.heroPower,
               tab: buildTool.tab,
               selected: buildTool.selected?.id ?? null,
               canRemove: buildTool.canRemoveSelected,
@@ -1273,7 +1274,9 @@ export class Game implements UiActions {
   }
 
   pickPower(slot: 0 | 1 | 2): void {
-    this.#raidTool?.pickPower(slot);
+    // On a raid the raid deck's card, at home the defense drawer's.
+    if (this.#screen === 'build') this.#buildTool?.pickHeroPower(slot);
+    else this.#raidTool?.pickPower(slot);
   }
 
   retreat(): void {

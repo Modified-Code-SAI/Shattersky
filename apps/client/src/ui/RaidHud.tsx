@@ -59,7 +59,8 @@ export function Loot({ loot }: { loot: RaidModel['loot'] }) {
   );
 }
 
-function PowerCard({
+/** One power of a Paragon, or one Invocation, as a card that takes it in hand. */
+export function PowerCard({
   power,
   onPick,
   testid,

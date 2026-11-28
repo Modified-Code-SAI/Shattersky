@@ -25,6 +25,7 @@ and turns the player's hands into commands.
 | `src/ui/economy.ts`       | What the interface shows of the economy: prices, work, army, skyship    |
 | `src/ui/sky-chart.ts`     | The sky chart: every rival, and what a raid there would find            |
 | `src/ui/home-paragon.ts`  | The player's own Paragon in the stronghold panel                        |
+| `src/ui/powers.ts`        | A Paragon's powers as cards, for the raid deck and the defense          |
 | `src/ui/match-over.ts`    | The end of a match: the scoreboard and the awards                       |
 | `src/ui/replay.ts`        | The best raid of a match, and what its replay shows                     |
 | `src/ui/services.ts`      | The Forge, the Research Spire, the Garrison Hall and re-arming traps    |
@@ -239,8 +240,9 @@ until it is.
 
 While the player's own island is raided, from the rival's scouting to the raid's end,
 the simulation refuses every build command. The build screen then shows the defense in
-the drawer's place: how the raid is going, and the three Warden powers as cards (Mend,
-Ward and Thunderclap, on `wardenPower1` to `3` in the bindings).
+the drawer's place: how the raid is going, the three Warden powers as cards (Mend,
+Ward and Thunderclap, on `wardenPower1` to `3` in the bindings), and the player's
+Paragon with its own powers.
 
 - `src/game/tools/warden.ts` is the plain part: which raid is on (`raidOn`), the
   `useWardenPower` command, and the sentence for a refusal. `src/ui/defense.ts` works
@@ -263,7 +265,20 @@ Ward and Thunderclap, on `wardenPower1` to `3` in the bindings).
   view flies to where the raiders last did something there. The horn that goes with it
   in the design belongs to the sound thread.
 
-Not built yet: steering the Paragon at home, and using a power on a partner's island.
+- The Paragon that stands guard at home is steered as on a raid, while a raid on the
+  stronghold lasts. `src/game/tools/paragon.ts` holds what the raid tool and the build
+  tool share: the order a right click gives (`paragonOrderAt`), the command that uses
+  a power where it is aimed (`paragonPowerCommand`) and the rings that show its reach
+  and where it will strike (`powerRings`). The build tool keeps the power in hand
+  (`pickHeroPower`, `heroPower`), on the same keys as on a raid, and holds one power at
+  a time: the Paragon's and the Warden's give way to each other. At peace the keys
+  sleep and a right click orders nobody, though the simulation would take both.
+- The drawer shows the Paragon under the Warden powers (`Defender` in
+  `src/ui/BuildHud.tsx`): its health, or where it is when it is away or fallen, and its
+  three power cards, built by the same `paragonPowerCards` (`src/ui/powers.ts`) as the
+  raid deck's. No card is lit while the Paragon is not on the island.
+
+Not built yet: using a power on a partner's island.
 
 ## Changing the look of the interface
 
