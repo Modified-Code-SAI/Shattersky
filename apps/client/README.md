@@ -424,6 +424,16 @@ is drawn in is in `POSES` in the studio: mostly the moment of its own attack tha
 shows best what it does. The light is plain studio light, not the renderer's, so that
 a picture reads at the size of a button, and cloth is in the first seat's colour.
 
+## The credits
+
+"Credits" on the main menu opens a window that says what the game is made with
+(`CreditsPanel` in `src/ui/Menus.tsx`). Two of its sentences are there because a licence
+asks for them wherever the public sees the game: that the bodies of the troops and of
+the Paragon are machine generated, and that the maker of the tool has no part in the
+game. The terms are in `docs/licences.md`, under "Tencent Hunyuan3D-2". A browser test
+keeps both sentences in the window. When an asset from a new source goes into the game,
+give it a line here as well as its row in the licence log.
+
 ## Changing the look of the interface
 
 Every colour, corner, shadow and font is a named value in the first block of
