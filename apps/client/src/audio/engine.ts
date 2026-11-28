@@ -14,7 +14,7 @@
  *   voice ───┼─► master ─► limiter ─► speakers
  *   echo ────┘   (a little of the effects and the music goes round the echo)
  */
-import { SampleBuilder } from './builder.ts';
+import { BUILDS_AT_ONCE, SampleBuilder } from './builder.ts';
 import { dice } from './dsp.ts';
 import { buildSound, rateFor, SOUNDS, type SoundName, warmOrder } from './sounds.ts';
 
@@ -121,8 +121,8 @@ export class SoundEngine {
   #askedAt = Number.NEGATIVE_INFINITY;
   #hidden = false;
   #toWarm: SoundName[] = warmOrder().reverse();
-  /** True while a sound is being built in the background. */
-  #warming = false;
+  /** How many sounds are being built in the background. */
+  #warming = 0;
   readonly #builder: SampleBuilder;
 
   constructor(make: ContextMaker = browserContext, builder: SampleBuilder = new SampleBuilder()) {
@@ -261,35 +261,51 @@ export class SoundEngine {
   }
 
   /**
-   * Builds one sound that has not been needed yet, so that its first play is
-   * not late. The game calls this once a frame. The sound is built in the
-   * background where it can be, one at a time, and here where it cannot. It
-   * does nothing before the audio has started, and nothing once every sound
-   * is built.
+   * Builds sounds that have not been needed yet, so that their first play is
+   * not late. The game calls this once a frame. In the background a few are
+   * being built at any time, and each one that comes back starts the next, so
+   * the pace is the worker's and not the frames'. Where there is no worker,
+   * one is built here on each call. It does nothing before the audio has
+   * started, and nothing once every sound is built.
    */
   warm(): void {
     const context = this.#context;
-    if (context === null || this.#warming) return;
-    let name = this.#toWarm.pop();
-    // A sound that was played before its turn is built already.
-    while (name !== undefined && this.#buffers.has(name)) name = this.#toWarm.pop();
-    if (name === undefined) return;
+    if (context === null) return;
+    let room = this.#builder.background ? BUILDS_AT_ONCE - this.#warming : 1 - this.#warming;
+    while (room > 0) {
+      let name = this.#toWarm.pop();
+      // A sound that was played before its turn is built already.
+      while (name !== undefined && this.#buffers.has(name)) name = this.#toWarm.pop();
+      if (name === undefined) return;
+      this.#warmOne(context, name);
+      // Built here on the page: that is enough for one frame.
+      room = this.#builder.background ? room - 1 : 0;
+    }
+  }
+
+  #warmOne(context: AudioContext, name: SoundName): void {
     const rate = rateFor(name, context.sampleRate);
-    this.#warming = true;
+    this.#warming += 1;
     this.#builder.build({ kind: 'sound', name, rate }, (samples) => {
-      this.#warming = false;
-      if (this.#buffers.has(name)) return;
-      try {
-        this.#buffers.set(name, this.#bufferFrom(context, samples ?? buildSound(name, rate), rate));
-      } catch {
-        // It will be tried again when it is played.
+      this.#warming -= 1;
+      if (!this.#buffers.has(name)) {
+        try {
+          this.#buffers.set(
+            name,
+            this.#bufferFrom(context, samples ?? buildSound(name, rate), rate),
+          );
+        } catch {
+          // It will be tried again when it is played.
+        }
       }
+      // The worker answered: on to the next.
+      if (samples !== null) this.warm();
     });
   }
 
   /** True once every sound is built. */
   get warmed(): boolean {
-    return this.#toWarm.length === 0 && !this.#warming;
+    return this.#toWarm.length === 0 && this.#warming === 0;
   }
 
   report(): Pick<SoundReport, 'state' | 'played' | 'dropped' | 'built' | 'background'> {
