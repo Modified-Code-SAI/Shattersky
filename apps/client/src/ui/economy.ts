@@ -325,6 +325,37 @@ export interface TrainCardModel {
   readonly lockedUntilTier: number | null;
 }
 
+/** The troops one later tier unlocks. */
+export interface LaterTierModel {
+  readonly tier: number;
+  readonly cards: readonly TrainCardModel[];
+}
+
+/**
+ * True for a troop the army list shows as a whole card: one the Warden can
+ * train at this tier, or one with squads standing ready whatever the tier.
+ */
+export function inReach(card: TrainCardModel): boolean {
+  return card.lockedUntilTier === null || card.count > 0;
+}
+
+/**
+ * The troops that are still out of reach, by the tier that unlocks them,
+ * lowest tier first. The army list shows these small, under everything the
+ * Warden can use now, so that they do not push the training out of sight.
+ */
+export function laterTiers(cards: readonly TrainCardModel[]): LaterTierModel[] {
+  const tiers: { tier: number; cards: TrainCardModel[] }[] = [];
+  for (const card of cards) {
+    const tier = card.lockedUntilTier;
+    if (tier === null || inReach(card)) continue;
+    const row = tiers.find((entry) => entry.tier === tier);
+    if (row === undefined) tiers.push({ tier, cards: [card] });
+    else row.cards.push(card);
+  }
+  return tiers.sort((a, b) => a.tier - b.tier);
+}
+
 export interface QueuedSquadModel {
   readonly unitType: string;
   readonly name: string;

@@ -279,6 +279,25 @@ The stronghold panel has the right edge of the screen to itself and the build dr
 keeps clear of it (`--plan-width` in `src/style.css`), so a long panel and the drawer
 never cover each other.
 
+### The army list
+
+The stronghold panel lists the troops under "Army" (`Army` in `src/ui/BuildHud.tsx`).
+
+- A troop the Warden can train at this tier has a whole card, one to a row: its
+  picture, its name, its price and how many squads stand ready. So has any troop with
+  a squad standing ready, whatever its tier (`inReach` in `src/ui/economy.ts`).
+- Under the cards come the lines of what is going on: why nothing can be trained, the
+  Paragon, the squad in training, the squads healing, the siege unit.
+- Last come the troops of later tiers, small: a row for each tier with a picture for
+  each troop (`laterTiers`, shown under "Later tiers"). The name, what the troop does
+  and its price are under the pointer. A whole card for each of them pushed the
+  training and the healing off the panel, which scrolls.
+- When the Warden reaches a tier, its troops move up among the whole cards and its row
+  goes. At tier V the block is gone.
+
+A troop keeps the test id `train-<unit>` in both places, and a tier's row is
+`later-tier-<tier>`.
+
 ### The siege unit and its squad
 
 A siege unit, such as the Siege Tortoise, is trained at the War Hall like any squad,
