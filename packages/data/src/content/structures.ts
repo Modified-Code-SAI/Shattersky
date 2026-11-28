@@ -312,7 +312,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     },
     // It wakes well inside its reach, so whoever woke it is already in it.
     ambush: { wakeRangeMilli: 3000, riseMs: 500 },
-    levels: [{ hp: 600, cost: { skystone: 280, aether: 60 }, buildMs: 20_000, damage: 40 }],
+    levels: grown({ hp: 600, cost: { skystone: 280, aether: 60 }, buildMs: 20_000, damage: 40 }),
   },
   {
     // A beam at the nearest raider that splits there, to the four raiders
@@ -344,7 +344,7 @@ export const STRUCTURES: readonly StructureDef[] = [
         visual: 'prismBeam',
       },
     },
-    levels: [{ hp: 620, cost: { skystone: 300, aether: 80 }, buildMs: 22_000, damage: 9 }],
+    levels: grown({ hp: 620, cost: { skystone: 300, aether: 80 }, buildMs: 22_000, damage: 9 }),
   },
   {
     id: 'quarry',

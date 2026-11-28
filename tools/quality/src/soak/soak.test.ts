@@ -149,7 +149,7 @@ describe('the determinism soak', () => {
       // The two Gale Horns, whose wind is fixed to the way they face, and the
       // Shard Scatterer, whose burst turns to its target. Measured: the horns
       // blow 40 times and the scatterer bursts 79 times. The weakest twelve in
-      // a row among the first 36 raids of the match: 40 and 53. A stronghold
+      // a row among the first 36 raids of the match: 40 and 54. A stronghold
       // without them has neither in any of the 36.
       expect(cones.galeWind).toBeGreaterThan(3);
       expect(cones.shardBurst).toBeGreaterThan(3);
@@ -161,8 +161,8 @@ describe('the determinism soak', () => {
 
       // The Ambush Coil, which lies hidden until a raider comes close. Measured:
       // it wakes 12 times, and 11 times in the weakest twelve. Its lightning
-      // strikes 94 times, and 69 times in the weakest twelve. The Prism Tower's
-      // beam strikes 231 times, and 112 in the weakest twelve. Nothing else in
+      // strikes 94 times, and 70 times in the weakest twelve. The Prism Tower's
+      // beam strikes 231 times, and 117 in the weakest twelve. Nothing else in
       // the game wakes or has a chain, so a stronghold without the two has none.
       expect(woke).toBeGreaterThan(3);
       expect(chains.coilLightning).toBeGreaterThan(3);
