@@ -19,6 +19,7 @@ import { defendsIsland, findById, type Ctx } from './context.ts';
 import * as fx from './fx.ts';
 import { MAX_BODY, gridOf, pushOut, tileAt } from './nav.ts';
 import type { SimIsland, SimUnit } from './state.ts';
+import { lightstepped } from './zones.ts';
 
 /** How much of an overlap two units close in one tick, in thousandths. */
 const GIVE_PERMILLE = 500;
@@ -53,10 +54,12 @@ function fly(ctx: Ctx, unit: SimUnit, island: SimIsland): void {
     const structure = blocker === 0 ? undefined : findById(state.structures, blocker);
     const def = structure === undefined ? undefined : index.structure(structure.type);
     const body = def?.category === 'wall' ? bodyOf(ctx, unit) : undefined;
-    // Its own gate is open to it, and no wall stops a unit that leaps walls.
+    // Its own gate is open to it, and no wall stops a unit that leaps walls,
+    // or one in a Lightstep.
     const open =
       (def?.passableByOwner === true && defendsIsland(state, unit)) ||
-      (body !== undefined && leapsWalls(body));
+      (body !== undefined &&
+        (leapsWalls(body) || (state.zones.length > 0 && lightstepped(ctx, unit, body))));
     if (def !== undefined && !open && unit.height < fixedFromMilli(def.heightMilli)) {
       x = unit.pos.x;
       y = unit.pos.y;

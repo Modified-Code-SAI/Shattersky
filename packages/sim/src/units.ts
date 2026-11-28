@@ -61,9 +61,10 @@ import {
 } from './nav.ts';
 import { landParagon } from './paragons.ts';
 import { leap } from './physics.ts';
-import { finishCast } from './powers.ts';
+import { finishCast, hymnOf } from './powers.ts';
 import { fire } from './projectiles.ts';
 import type { SimLanding, SimStructure, SimUnit } from './state.ts';
+import { lightstepOver } from './zones.ts';
 
 /** Close enough to count as arrived: about a thousandth of a tile. */
 const NEAR = 64 as Fixed;
@@ -225,6 +226,25 @@ function chooseGoal(ctx: Ctx, unit: SimUnit, body: Body): SimStructure | undefin
 // Walking and attacking
 // ---------------------------------------------------------------------------
 
+/**
+ * How much the Battle Hymns a unit stands in raise one of its numbers, in
+ * thousandths: the damage of a blow, or the length of a step.
+ */
+function hymn(
+  ctx: Ctx,
+  unit: SimUnit,
+  body: Body,
+  what: 'damagePermille' | 'speedPermille',
+): number {
+  // Nearly always there is no zone at all.
+  return ctx.state.zones.length === 0 ? 1000 : hymnOf(ctx, unit, body, what);
+}
+
+/** How far a unit walks this tick: its own step, longer in a Battle Hymn. */
+function stepFor(ctx: Ctx, unit: SimUnit, body: Body): Fixed {
+  return fx.scale(stepOf(body), hymn(ctx, unit, body, 'speedPermille'), 1000);
+}
+
 /** Walks a unit one step toward a point, without overshooting it. */
 function walkToward(unit: SimUnit, x: Fixed, y: Fixed, step: Fixed): void {
   const dx = fx.sub(x, unit.pos.x);
@@ -306,7 +326,9 @@ function strike(ctx: Ctx, unit: SimUnit, body: Body): void {
   if (!standing(target)) return;
   const def = index.structure(target.type);
   if (def === undefined) return;
-  const damage = blowDamage(unit, body);
+  const damage = Math.trunc(
+    (blowDamage(unit, body) * hymn(ctx, unit, body, 'damagePermille')) / 1000,
+  );
   const fromDefender = defendsIsland(state, unit);
 
   if (weapon.delivery.kind !== 'melee') {
@@ -358,7 +380,9 @@ function strikeFoe(ctx: Ctx, unit: SimUnit, body: Body, weapon: AttackDef, foe: 
   const { state } = ctx;
   const foeBody = bodyOf(ctx, foe);
   if (foeBody === undefined || !inTheFight(foe) || foe.island !== unit.island) return;
-  const damage = blowDamage(unit, body);
+  const damage = Math.trunc(
+    (blowDamage(unit, body) * hymn(ctx, unit, body, 'damagePermille')) / 1000,
+  );
   const fromDefender = defendsIsland(state, unit);
 
   if (weapon.delivery.kind !== 'melee') {
@@ -427,7 +451,7 @@ function crossWalls(
     fx.lengthSq(dx, dy) <= TAKE_OFF * TAKE_OFF &&
     (how.way === 'blink' || clearLeap(grid, side, start.x, start.y, to.x, to.y));
   if (!ready) {
-    walkToward(unit, from.x, from.y, stepOf(body));
+    walkToward(unit, from.x, from.y, stepFor(ctx, unit, body));
     return;
   }
   const ticks = ticksFromMs(how.ms);
@@ -469,7 +493,7 @@ function advance(
   fallback: { readonly x: Fixed; readonly y: Fixed },
 ): void {
   const { state, index } = ctx;
-  const step = stepOf(body);
+  const step = stepFor(ctx, unit, body);
   // Nothing on the ground is in the way of a unit that flies.
   if (body.layer === 'air') {
     walkToward(unit, fallback.x, fallback.y, step);
@@ -488,11 +512,18 @@ function advance(
     if (standing(obstacle) && def !== undefined) {
       // A unit that leaps or blinks leaves the wall standing and goes past it.
       // There is no crossing when it is a building that stands in the way.
-      const how = wallCrossingOf(body);
+      // In a Lightstep any unit bounds over, but for one that walls fall before.
+      const own = wallCrossingOf(body);
+      const light = own === undefined && state.zones.length > 0 && !mover.crushesWalls;
       const crossing =
-        how === undefined
-          ? undefined
-          : findCrossing(ctx, grid, mover, goal, unit.pos, how.way === 'leap');
+        own !== undefined || light
+          ? findCrossing(ctx, grid, mover, goal, unit.pos, own?.way !== 'blink')
+          : undefined;
+      const how =
+        own ??
+        (light && crossing !== undefined
+          ? lightstepOver(ctx, unit, body, { x: crossing.toX, y: crossing.toY })
+          : undefined);
       if (how !== undefined && crossing !== undefined) {
         unit.target = goal.kind === 'structure' ? goal.id : unit.target;
         crossWalls(ctx, unit, body, grid, mover.side, how, crossing);

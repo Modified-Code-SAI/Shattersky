@@ -39,6 +39,8 @@ import {
   type Cone,
   type Rect,
 } from './geometry.ts';
+import { stilled } from './powers.ts';
+import { veiled } from './zones.ts';
 import { breathe, coneLength, fire } from './projectiles.ts';
 import type { SimStructure, SimUnit } from './state.ts';
 
@@ -97,6 +99,8 @@ function inRange(
   const body = bodyOf(ctx, unit);
   if (body === undefined) return false;
   if (weapon.hits !== 'both' && weapon.hits !== body.layer) return false;
+  // No defense sees a raider under a Veil.
+  if (ctx.state.zones.length > 0 && veiled(ctx, unit, body)) return false;
   if (sweep?.kind === 'cone') return coneReachesPoint(sweep.cone, unit.pos, radiusOf(body));
   if (sweep?.kind === 'pulse') {
     // As a blast counts it: from the middle to the unit's edge.
@@ -230,6 +234,8 @@ function disturbed(
     const body = bodyOf(ctx, unit);
     if (body === undefined) continue;
     if (weapon.hits !== 'both' && weapon.hits !== body.layer) continue;
+    // One under a Veil goes by unnoticed.
+    if (state.zones.length > 0 && veiled(ctx, unit, body)) continue;
     // From its side to the raider's edge, as its weapon's range is counted.
     const reach = range + radiusOf(body);
     if (distanceSqToRect(rect, unit.pos) <= reach * reach) return true;
@@ -277,6 +283,12 @@ export function advanceDefenses(ctx: Ctx): void {
       continue;
     }
     const rect = rectOf(def, structure.tile, structure.facing);
+    // A Stasis holds it still: it does not look, wake, wind up or strike.
+    if (state.zones.length > 0 && stilled(ctx, structure.island, rect)) {
+      structure.target = null;
+      structure.strikeTick = null;
+      continue;
+    }
     if (structure.hidden && def.ambush !== undefined) {
       if (!disturbed(ctx, structure, weapon, def.ambush, rect)) continue;
       wake(ctx, structure, def.ambush);
