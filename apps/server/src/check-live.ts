@@ -55,10 +55,10 @@ for (let attempt = 1; attempt <= tries; attempt += 1) {
 
 if (report?.ok === true) {
   console.log(
-    `It worked. Match ${report.code} reached tick ${report.ticks}, the players agreed with ` +
-      `${report.checksumsAgreed} of the server's checksums and differed on none, at ` +
-      `${report.ticksPerSecond ?? '?'} ticks a second, with ${report.roundTripMs ?? '?'} ms ` +
-      `from a ping to its answer.`,
+    `It worked. Match ${report.code} reached tick ${report.ticks}, a match against a bot was ` +
+      `played too, the players agreed with ${report.checksumsAgreed} of the server's checksums ` +
+      `and differed on none, at ${report.ticksPerSecond ?? '?'} ticks a second, with ` +
+      `${report.roundTripMs ?? '?'} ms from a ping to its answer.`,
   );
   process.exit(0);
 }

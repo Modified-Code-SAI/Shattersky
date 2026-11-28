@@ -4,87 +4,8 @@ import { PerspectiveCamera } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Ambience } from './ambience.ts';
 import { SoundEngine } from './engine.ts';
-import { airOf, clickSound, GameAudio, moodOf, type Scene } from './index.ts';
-
-/** Enough of a browser's audio for the engine to run on, and a record of what it was asked. */
-function fakeContext(state: AudioContextState = 'running') {
-  const started: { at: number; rate: number }[] = [];
-  const gains: { value: number; target: number }[] = [];
-  const param = (value: number) => {
-    const record = { value, target: value };
-    return {
-      record,
-      get value() {
-        return record.value;
-      },
-      set value(next: number) {
-        record.value = next;
-        record.target = next;
-      },
-      setTargetAtTime(next: number) {
-        record.target = next;
-      },
-      setValueAtTime() {
-        return undefined;
-      },
-      linearRampToValueAtTime() {
-        return undefined;
-      },
-      cancelScheduledValues() {
-        return undefined;
-      },
-    };
-  };
-  const node = () => ({ connect: () => undefined, disconnect: () => undefined });
-  const context = {
-    state,
-    currentTime: 0,
-    sampleRate: 8000,
-    destination: node(),
-    resume: () => Promise.reject(new Error('The browser said no.')),
-    suspend: () => Promise.resolve(),
-    createGain: () => {
-      const gain = param(1);
-      gains.push(gain.record);
-      return { ...node(), gain };
-    },
-    createDynamicsCompressor: () => ({
-      ...node(),
-      threshold: param(0),
-      knee: param(0),
-      ratio: param(0),
-      attack: param(0),
-      release: param(0),
-    }),
-    createConvolver: () => ({ ...node(), buffer: null }),
-    createStereoPanner: () => ({ ...node(), pan: param(0) }),
-    createBiquadFilter: () => ({ ...node(), type: 'lowpass', frequency: param(0), Q: param(0) }),
-    createOscillator: () => ({
-      ...node(),
-      type: 'sine',
-      frequency: param(0),
-      detune: param(0),
-      start: () => undefined,
-      stop: () => undefined,
-    }),
-    createBuffer: (_channels: number, length: number) => {
-      const data = new Float32Array(length);
-      return { getChannelData: () => data };
-    },
-    createBufferSource: () => {
-      const playbackRate = param(1);
-      return {
-        ...node(),
-        buffer: null,
-        playbackRate,
-        onended: null,
-        start: (at: number) => started.push({ at, rate: playbackRate.value }),
-        stop: () => undefined,
-      };
-    },
-  };
-  return { context: context as unknown as AudioContext, raw: context, started, gains };
-}
+import { fakeContext } from './fake-context.ts';
+import { airOf, clickSound, GameAudio, heroOf, moodOf, type Scene } from './index.ts';
 
 describe('the sound engine', () => {
   it('is silent and harmless before the first click', () => {
@@ -94,7 +15,7 @@ describe('the sound engine', () => {
     expect(() => engine.play('uiClick')).not.toThrow();
     expect(() => engine.warm()).not.toThrow();
     expect(() => engine.setHidden(true)).not.toThrow();
-    expect(engine.report()).toEqual({ state: 'off', played: 0, dropped: 1 });
+    expect(engine.report()).toMatchObject({ state: 'off', played: 0, dropped: 1 });
   });
 
   it('carries on in silence where the browser has no audio, or refuses it', () => {
@@ -123,7 +44,7 @@ describe('the sound engine', () => {
     fake.raw.currentTime = 1;
     engine.play('hitStone');
     expect(fake.started).toHaveLength(3);
-    expect(engine.report()).toEqual({ state: 'running', played: 3, dropped: 1 });
+    expect(engine.report()).toMatchObject({ state: 'running', played: 3, dropped: 1 });
   });
 
   it('lets a sound wander in pitch a little, and never far', () => {
@@ -156,10 +77,15 @@ describe('the sound engine', () => {
     const fake = fakeContext();
     const engine = new SoundEngine(() => fake.context);
     engine.unlock();
-    engine.setLevels({ master: 1, music: 0.5, effects: 1, muted: false });
+    engine.setLevels({ master: 1, music: 0.5, effects: 1, voice: 1, muted: false });
     const master = fake.gains[0]!;
     expect(master.target).toBe(1);
-    engine.setLevels({ master: 1, music: 0.5, effects: 1, muted: true });
+    engine.setLevels({ master: 1, music: 0.5, effects: 1, voice: 1, muted: true });
+    expect(master.target).toBe(0);
+    // A level that is not a number changes nothing and breaks nothing.
+    expect(() =>
+      engine.setLevels({ master: Number.NaN, music: 0.5, effects: 1, voice: 1, muted: false }),
+    ).not.toThrow();
     expect(master.target).toBe(0);
   });
 });
@@ -263,8 +189,8 @@ describe('the game audio', () => {
   camera.lookAt(22, 0, 22);
   camera.updateMatrixWorld();
 
-  const worldWith = (raids: object[], phase = 'openWar'): WorldView =>
-    ({ raids, structures: [], match: { phase } }) as unknown as WorldView;
+  const worldWith = (raids: object[], phase = 'openWar', units: object[] = []): WorldView =>
+    ({ raids, structures: [], units, match: { phase } }) as unknown as WorldView;
   const scene = (change: Partial<Scene> = {}): Scene => ({
     world: worldWith([]),
     localPlayer: 0,
@@ -295,6 +221,25 @@ describe('the game audio', () => {
     expect(moodOf(scene({ world: worldWith([theirs]), island: 3 }))).toBe('assault');
   });
 
+  it('knows which Paragon fights on the island on screen', () => {
+    const unit = (id: number, kind: string, type: string, island: number): object => ({
+      id,
+      kind,
+      type,
+      island,
+    });
+    const units = [
+      unit(3, 'raider', 'kindling', 1),
+      unit(7, 'paragon', 'orrinVale', 2),
+      unit(9, 'paragon', 'someoneElse', 1),
+    ];
+    expect(heroOf(scene({ world: worldWith([], 'openWar', units), island: 2 }))).toBe('orrinVale');
+    expect(heroOf(scene({ world: worldWith([], 'openWar', units), island: 1 }))).toBe(
+      'someoneElse',
+    );
+    expect(heroOf(scene({ world: worldWith([], 'openWar', units), island: 0 }))).toBeNull();
+  });
+
   it('gives each kind of button its click', () => {
     const element = (tagName: string, className = '', attributes: Record<string, string> = {}) => ({
       tagName,
@@ -320,7 +265,13 @@ describe('the game audio', () => {
     const engine = new SoundEngine(() => fake.context);
     const audio = new GameAudio(data, engine);
     engine.unlock();
-    audio.setLevels({ volume: 1, musicVolume: 1, effectsVolume: 1, muted: false });
+    audio.setLevels({
+      volume: 1,
+      musicVolume: 1,
+      effectsVolume: 1,
+      voiceVolume: 1,
+      muted: false,
+    });
     for (let i = 0; i < 120; i += 1) {
       fake.raw.currentTime = i / 60;
       audio.frame(scene({ panel: i > 60 ? 'settings' : null }));

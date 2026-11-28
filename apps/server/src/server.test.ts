@@ -62,6 +62,7 @@ describe('the match server on real sockets', () => {
       name: 'shattersky-match',
       protocolVersion: PROTOCOL_VERSION,
       contentVersion: GAME_DATA.contentVersion,
+      alsoPlays: [],
       matches: 0,
       players: 0,
     });

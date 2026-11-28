@@ -49,6 +49,7 @@ come with them in `node_modules`. The ones that ship to players are:
 | three.js | Drawing the 3D world | MIT        |
 | Preact   | The interface        | MIT        |
 | Rapier   | Tumbling the rubble  | Apache-2.0 |
+| Firebase | Accounts and sign-in | Apache-2.0 |
 
 One step of the picture's finish follows a published method and is written out in
 our own code: the firming of edges in `apps/client/src/render/post/sharpen.ts` is
@@ -65,9 +66,9 @@ interface assets" below.
 
 ## Sound and music
 
-The game ships no sound files and no music files. Every sound effect and every note
-of the music is made in the player's browser as the game plays, by our own code in
-`apps/client/src/audio/`:
+The game ships no sound-effect files and no music files. Every sound effect and every
+note of the music is made in the player's browser as the game plays, by our own code
+in `apps/client/src/audio/`:
 
 - The sound effects are recipes in `sounds.ts`: tones and noise, shaped and filtered
   by the maths in `dsp.ts`.
@@ -78,6 +79,15 @@ Nothing is recorded, sampled or taken from a library, another game or a film, so
 there is nothing to license: it is original work, owned by the project. The methods
 are textbook ones that nobody owns: a plucked string by the Karplus-Strong method,
 and a state-variable filter.
+
+The only sound files the game ships are its voice lines:
+
+| Asset                                                | Files                             | Made with or taken from                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Author                                                              | Licence                                                                                                                                                                                                                                                                                                            | Link                                      | Added            |
+| ---------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- | ---------------- |
+| Voice lines of the match announcer and of Orrin Vale | `apps/client/public/audio/voice/` | Machine generated. The words are our own (`tools/assets/voice/lines.json`). They were spoken by the open voice model Kokoro-82M, run by `tools/assets/voice/make_voices.py`. Each of the two voices is a blend of two of the model's voice packs (the announcer: `bf_emma` and `af_bella`; Orrin Vale: `am_michael` and `am_onyx`), so it is the voice of neither, and was then shaped with ffmpeg: slowed, lowered and given a little echo. No person's voice was recorded or copied by us. Owner's decision, 28 November 2026: voices from a free voice model. | Words and shaping: the sound thread. Voice model: hexgrad (Kokoro). | Kokoro-82M's weights are under Apache-2.0, which allows use in a released game. Its makers state that it was trained only on audio that is free to use and on machine-made speech, and on no voice clones. What the model speaks carries no licence of its own. The words are original work, owned by the project. | https://huggingface.co/hexgrad/Kokoro-82M | 28 November 2026 |
+
+The owner can replace any line with his own recording: put a file of the same name in
+that folder and change the row above.
 
 If a recorded sound, a sound from a free library or a rendered music file is ever
 added, it goes under `apps/client/public/audio/` with a row in a table here, like

@@ -1,0 +1,203 @@
+/**
+ * Speaks the game's voice lines, one at a time.
+ *
+ * A line is a small sound file. The files are fetched and made ready a few at
+ * a time once the audio has started, so that a line is there when it is
+ * wanted. One voice speaks at a time: news that arrives while a line is being
+ * said waits its turn, and news that has waited too long is no longer news
+ * and is left out. While a line is spoken the music steps back, and the words
+ * are handed to the game to show on screen.
+ *
+ * Like everything in this folder, it does nothing before the audio has
+ * started. A file that is missing or cannot be read is a line that is not
+ * said: nothing throws and nothing is logged.
+ */
+import type { SoundEngine } from './engine.ts';
+import { LINE_IDS, VOICE_LINES, type LineId, type Speaker } from './lines.ts';
+import type { Spoken } from './speech.ts';
+
+/** The words being spoken, for the game to show while they are heard. */
+export interface Caption {
+  readonly speaker: Speaker;
+  readonly text: string;
+}
+
+/** Fetches the sound file of one line. */
+export type LineLoader = (line: LineId) => Promise<ArrayBuffer>;
+
+/** How loud a voice is against everything else, before the player's own setting. */
+const VOICE_LEVEL = 0.9;
+/** News that has waited this many seconds is left out. */
+const STALE = 4;
+/** How many lines may wait while one is spoken. */
+const WAITING = 2;
+/** The breath between one line and the next, in seconds. */
+const BREATH = 0.35;
+/** The same line is not said twice within this many seconds. */
+const REST = 12;
+/** How many lines are fetched at once. */
+const FETCHES = 4;
+/** Small talk, the least of the news, comes from one speaker no more often than this, in seconds. */
+const SMALL_TALK_REST = 8;
+
+async function fetchLine(line: LineId): Promise<ArrayBuffer> {
+  const answer = await fetch(`./audio/voice/${line}.mp3`);
+  if (!answer.ok) throw new Error('No such line.');
+  return answer.arrayBuffer();
+}
+
+interface Waiting {
+  readonly spoken: Spoken;
+  /** When it was asked for, by the audio's clock. */
+  readonly at: number;
+}
+
+export class VoicePlayer {
+  /** Told the words of each line as it starts, and `null` when it ends. */
+  onCaption: ((caption: Caption | null) => void) | null = null;
+
+  readonly #engine: SoundEngine;
+  readonly #load: LineLoader;
+  readonly #ready = new Map<LineId, AudioBuffer | 'loading' | 'failed'>();
+  readonly #lastSaid = new Map<LineId, number>();
+  readonly #lastSpoke = new Map<Speaker, number>();
+  #toLoad: LineId[] = [...LINE_IDS].reverse();
+  #queue: Waiting[] = [];
+  #turn = 0;
+  /** When the line being spoken ends, by the audio's clock. Zero when nobody speaks. */
+  #until = 0;
+  #speaking = false;
+  #said = 0;
+
+  constructor(engine: SoundEngine, load: LineLoader = fetchLine) {
+    this.#engine = engine;
+    this.#load = load;
+  }
+
+  /** How many lines have been spoken since the page opened. */
+  get said(): number {
+    return this.#said;
+  }
+
+  /** How many lines are ready to be spoken. */
+  get ready(): number {
+    let count = 0;
+    for (const state of this.#ready.values()) {
+      if (state !== 'loading' && state !== 'failed') count += 1;
+    }
+    return count;
+  }
+
+  /** Asks for something to be said. It is said when the voice is free, or left out. */
+  say(spoken: Spoken): void {
+    const context = this.#engine.context;
+    // With no sound there is no voice, and nothing is saved up for later.
+    if (context?.state !== 'running' || spoken.lines.length === 0) return;
+    this.#queue.push({ spoken, at: context.currentTime });
+    if (this.#queue.length > WAITING) {
+      // The least of the news is left out, and of equals the oldest.
+      let least = 0;
+      for (let i = 1; i < this.#queue.length; i += 1) {
+        if (this.#queue[i]!.spoken.weight < this.#queue[least]!.spoken.weight) least = i;
+      }
+      this.#queue.splice(least, 1);
+    }
+  }
+
+  /** Call once a frame. */
+  frame(): void {
+    const context = this.#engine.context;
+    const bus = this.#engine.voiceBus;
+    if (context === null || bus === null || context.state !== 'running') return;
+    try {
+      const now = context.currentTime;
+      this.#fetchNext(context);
+      if (this.#speaking) {
+        if (now < this.#until) return;
+        this.#speaking = false;
+        this.#engine.duck(false);
+        this.onCaption?.(null);
+      }
+      if (now < this.#until + BREATH) return;
+      this.#queue = this.#queue.filter((entry) => now - entry.at <= STALE);
+      const next = this.#takeNext();
+      if (next === null) return;
+      const line = this.#choose(next.spoken, now);
+      const buffer = line === null ? undefined : this.#ready.get(line);
+      if (line === null || buffer === undefined || buffer === 'loading' || buffer === 'failed') {
+        // Not ready, or said a moment ago: this news goes unsaid.
+        return;
+      }
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      const volume = context.createGain();
+      volume.gain.value = VOICE_LEVEL;
+      source.connect(volume);
+      volume.connect(bus);
+      source.onended = () => volume.disconnect();
+      source.start();
+      this.#speaking = true;
+      this.#until = now + buffer.duration;
+      this.#lastSaid.set(line, now);
+      this.#lastSpoke.set(VOICE_LINES[line].speaker, now);
+      this.#said += 1;
+      this.#engine.duck(true);
+      this.onCaption?.(VOICE_LINES[line]);
+    } catch {
+      // A line that cannot be spoken is left out. The game plays on.
+      this.#speaking = false;
+    }
+  }
+
+  /** The news that matters most, and of equals the oldest. */
+  #takeNext(): Waiting | null {
+    if (this.#queue.length === 0) return null;
+    let best = 0;
+    for (let i = 1; i < this.#queue.length; i += 1) {
+      if (this.#queue[i]!.spoken.weight > this.#queue[best]!.spoken.weight) best = i;
+    }
+    return this.#queue.splice(best, 1)[0] ?? null;
+  }
+
+  /**
+   * One of the ways to say it, taken in turn. Null if every way was said a
+   * moment ago, or if it is small talk from someone who has only just spoken:
+   * a Paragon that used three powers in a row remarks on one of them.
+   */
+  #choose(spoken: Spoken, now: number): LineId | null {
+    const { lines, weight } = spoken;
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[(this.#turn + i) % lines.length]!;
+      const last = this.#lastSaid.get(line);
+      if (last !== undefined && now - last < REST) continue;
+      const spoke = this.#lastSpoke.get(VOICE_LINES[line].speaker);
+      if (weight <= 1 && spoke !== undefined && now - spoke < SMALL_TALK_REST) continue;
+      this.#turn += i + 1;
+      return line;
+    }
+    return null;
+  }
+
+  /** Starts fetching the next line that has not been fetched: one more a frame, a few at once. */
+  #fetchNext(context: AudioContext): void {
+    if (this.#toLoad.length === 0) return;
+    let fetching = 0;
+    for (const state of this.#ready.values()) if (state === 'loading') fetching += 1;
+    if (fetching >= FETCHES) return;
+    const line = this.#toLoad.pop();
+    if (line === undefined) return;
+    this.#ready.set(line, 'loading');
+    this.#load(line)
+      .then(
+        (bytes) =>
+          // The older form of the call, which every browser has.
+          new Promise<AudioBuffer>((resolve, reject) => {
+            void context.decodeAudioData(bytes, resolve, reject);
+          }),
+      )
+      .then(
+        (buffer) => this.#ready.set(line, buffer),
+        () => this.#ready.set(line, 'failed'),
+      );
+  }
+}

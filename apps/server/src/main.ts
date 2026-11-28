@@ -5,10 +5,16 @@
  * - `PORT`: the port to listen on. Google Cloud Run sets it. 8080 otherwise.
  * - `ALLOWED_ORIGINS`: the sites whose pages may connect, separated by
  *   commas. The game's own address on GitHub Pages when it is left out.
+ * - `OLDER_BUILDS_DIR`: the folder of the older builds of the game the server
+ *   keeps (see older-builds.ts). The folder `engines` next to this file when
+ *   it is left out, which is where the container has them.
  */
+import { fileURLToPath } from 'node:url';
 import { GAME_DATA } from '@shattersky/data';
 import { PROTOCOL_VERSION } from '@shattersky/protocol';
 import { wardenBots } from './bots.ts';
+import { findOlderBuilds } from './older-builds.ts';
+import type { Log } from './room.ts';
 import { DEFAULT_ALLOWED_ORIGINS, MATCH_PATH, startServer } from './server.ts';
 
 const port = Number(process.env.PORT ?? 8080);
@@ -17,13 +23,21 @@ const origins = (process.env.ALLOWED_ORIGINS ?? '')
   .map((origin) => origin.trim())
   .filter((origin) => origin !== '');
 
+// One line of JSON per event: Google Cloud's log viewer reads these as they are.
+const log: Log = (event, details) => console.log(JSON.stringify({ event, ...details }));
+
+const olderBuilds = findOlderBuilds(
+  process.env.OLDER_BUILDS_DIR ?? fileURLToPath(new URL('./engines/', import.meta.url)),
+  log,
+);
+
 const server = await startServer({
   port,
   allowedOrigins: origins.length > 0 ? origins : DEFAULT_ALLOWED_ORIGINS,
+  olderBuilds,
   // A seat nobody takes is played by the server.
   createBot: wardenBots(),
-  // One line of JSON per event: Google Cloud's log viewer reads these as they are.
-  log: (event, details) => console.log(JSON.stringify({ event, ...details })),
+  log,
 });
 
 console.log(
@@ -33,6 +47,7 @@ console.log(
     path: MATCH_PATH,
     protocolVersion: PROTOCOL_VERSION,
     contentVersion: GAME_DATA.contentVersion,
+    alsoPlays: [...olderBuilds.keys()].sort((a, b) => b - a).join(' '),
   }),
 );
 

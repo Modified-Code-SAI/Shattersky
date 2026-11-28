@@ -9,7 +9,14 @@
  */
 import type { SoundEngine } from './engine.ts';
 import { buildNote, INSTRUMENTS, nearestBase, type SampledVoice } from './instruments.ts';
-import { barNotes, type Mood, type ScoreNote, stepSeconds, STEPS_PER_BAR } from './score.ts';
+import {
+  barNotes,
+  BARS_PER_SECTION,
+  type Mood,
+  type ScoreNote,
+  stepSeconds,
+  STEPS_PER_BAR,
+} from './score.ts';
 
 /** How far ahead notes are handed to the browser, in seconds. */
 const AHEAD = 0.5;
@@ -42,11 +49,16 @@ export class MusicPlayer {
   readonly #seed: number;
   readonly #buffers = new Map<string, AudioBuffer>();
   #toBuild: [SampledVoice, number][] = [];
+  /** True while a note is being built in the background. */
+  #buildingOne = false;
   #graph: Graph | null = null;
   /** The mood the game asks for. Null for silence. */
   #wanted: Mood | null = null;
   /** The mood being played. */
   #playing: Mood | null = null;
+  /** The Paragon the game says is fighting on screen, and the one whose theme is being played. */
+  #heroWanted: string | null = null;
+  #hero: string | null = null;
   #bar = 0;
   #step = 0;
   #nextTime = 0;
@@ -77,9 +89,22 @@ export class MusicPlayer {
     return this.#playing;
   }
 
+  /** The Paragon whose theme is being played, if any. */
+  get hero(): string | null {
+    return this.#hero;
+  }
+
+  /**
+   * Names the Paragon fighting on the island on screen, or null. Its theme
+   * comes in at the start of the next phrase, so no tune is cut in half.
+   */
+  setHero(hero: string | null): void {
+    this.#heroWanted = hero;
+  }
+
   /** True while there are instruments still to build. */
   get building(): boolean {
-    return this.#toBuild.length > 0;
+    return this.#toBuild.length > 0 || this.#buildingOne;
   }
 
   /** Notes started since the page opened. */
@@ -139,15 +164,28 @@ export class MusicPlayer {
     return this.#graph;
   }
 
-  /** Builds one instrument note a frame, so that no frame is held up. */
+  /**
+   * Builds one instrument note at a time: in the background where it can,
+   * and here, one a frame, where it cannot. A note not built yet is a rest.
+   */
   #buildOne(context: AudioContext): void {
+    if (this.#buildingOne) return;
     const next = this.#toBuild.pop();
     if (next === undefined) return;
     const [voice, base] = next;
-    const samples = buildNote(voice, context.sampleRate, base);
-    const buffer = context.createBuffer(1, samples.length, context.sampleRate);
-    buffer.getChannelData(0).set(samples);
-    this.#buffers.set(`${voice}:${base}`, buffer);
+    const rate = context.sampleRate;
+    this.#buildingOne = true;
+    this.#engine.builder.build({ kind: 'note', voice, base, rate }, (made) => {
+      this.#buildingOne = false;
+      try {
+        const samples = made ?? buildNote(voice, rate, base);
+        const buffer = context.createBuffer(1, samples.length, rate);
+        buffer.getChannelData(0).set(samples);
+        this.#buffers.set(`${voice}:${base}`, buffer);
+      } catch {
+        // This note is left out of the music. The rest plays on.
+      }
+    });
   }
 
   #schedule(graph: Graph): void {
@@ -166,7 +204,10 @@ export class MusicPlayer {
     if (this.#nextTime < now) this.#nextTime = now + 0.05;
     const step = stepSeconds(mood);
     while (this.#nextTime < now + AHEAD) {
-      this.#notes ??= barNotes(mood, this.#bar, this.#seed);
+      if (this.#notes === null && this.#bar % (BARS_PER_SECTION / 2) === 0) {
+        this.#hero = this.#heroWanted;
+      }
+      this.#notes ??= barNotes(mood, this.#bar, this.#seed, this.#hero);
       for (const note of this.#notes) {
         if (note.at !== this.#step) continue;
         try {

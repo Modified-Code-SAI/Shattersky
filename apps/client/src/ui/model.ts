@@ -18,6 +18,7 @@ import type {
   StructureState,
   WorldView,
 } from '@shattersky/protocol';
+import type { AccountModel } from '../account/account.ts';
 import { nextStep, type Blueprint } from '../game/blueprint.ts';
 import type { Bindings } from '../game/input/bindings.ts';
 import type { ScenarioKind } from '../game/scenarios.ts';
@@ -64,6 +65,7 @@ import {
 } from './services.ts';
 import { homeParagonOf, type HomeParagonModel } from './home-paragon.ts';
 import type { MatchOverModel } from './match-over.ts';
+import type { SeatNames } from './names.ts';
 import type { OnlineModel } from './online.ts';
 import { keyOf, paragonPowerCards, wouldTake, type PowerCardModel } from './powers.ts';
 import type { ReplayModel } from './replay.ts';
@@ -79,7 +81,7 @@ export { keyOf, secondsUntil, type PowerCardModel, type PriceModel };
  * a raid after the match.
  */
 export type Screen = 'menu' | 'raid' | 'build' | 'aid' | 'replay';
-export type Panel = 'settings' | 'help' | 'pause' | 'credits' | 'online';
+export type Panel = 'settings' | 'help' | 'pause' | 'credits' | 'account' | 'online';
 
 /** The three marks a raid can earn, as the design names them. */
 export const SIGIL_NAMES: Record<Sigil, string> = {
@@ -751,10 +753,14 @@ export interface UiModel {
   /** The replay of a raid, while one plays. */
   readonly replay: ReplayModel | null;
   readonly log: readonly string[];
+  /** The words of the voice line being spoken. Null when nobody speaks, or with subtitles off. */
+  readonly caption: string | null;
   readonly readout: ReadoutModel;
   readonly settings: SettingsModel;
   /** True when a blueprint is saved, for the main menu. */
   readonly hasBlueprint: boolean;
+  /** The Warden's account: their name, whether they are signed in, and where their save is kept. */
+  readonly account: AccountModel;
   /** True in a match played for Renown, such as a skirmish. */
   readonly match: boolean;
   /** How the match ended. Null while it is being played, and in a mode with no end. */
@@ -766,4 +772,6 @@ export interface UiModel {
   readonly homeCall: HomeCallModel | null;
   /** Playing online: the name, the code and the lobby, for the "Play online" window. */
   readonly online: OnlineModel;
+  /** The Wardens' names by seat, in a match with other people. Null against the computer. */
+  readonly names: SeatNames;
 }

@@ -3,6 +3,7 @@
  * player's Renown.
  */
 import type { ComponentChildren } from 'preact';
+import { useContext } from 'preact/hooks';
 import type { UiActions } from './actions.ts';
 import { amount, clock, roman } from './format.ts';
 import {
@@ -15,6 +16,7 @@ import {
   WispIcon,
 } from './Icons.tsx';
 import type { RenownModel, ResourceModel, TopBarModel } from './model.ts';
+import { Names, seatName, type SeatNames } from './names.ts';
 
 function Resource({
   name,
@@ -42,13 +44,14 @@ function Resource({
 }
 
 /** Whose Renown a number in the row is, in words. */
-function sideName(side: RenownModel): string {
-  const wardens = side.seats.map((seat) => `Warden ${seat + 1}`).join(' and ');
+function sideName(side: RenownModel, names: SeatNames): string {
+  const wardens = side.seats.map((seat) => seatName(seat, names)).join(' and ');
   if (side.seats.length === 1) return side.local ? 'You' : wardens;
   return side.local ? 'You and your partner, together' : `${wardens}, together`;
 }
 
 export function TopBar({ model, actions }: { model: TopBarModel; actions: UiActions }) {
+  const names = useContext(Names);
   return (
     <header class="panel topbar" data-testid="topbar">
       <div class="resources" aria-label="Your resources">
@@ -102,7 +105,7 @@ export function TopBar({ model, actions }: { model: TopBarModel; actions: UiActi
           <span
             key={player.seat}
             class={player.local ? 'seat local' : 'seat'}
-            title={`${sideName(player)}: ${player.renown} Renown`}
+            title={`${sideName(player, names)}: ${player.renown} Renown`}
             data-testid={`renown-${player.seat}`}
           >
             {player.seats.map((seat) => (

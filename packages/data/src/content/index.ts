@@ -12,7 +12,7 @@ import { UNITS } from './units.ts';
  */
 export const GAME_DATA: GameData = {
   formatVersion: DATA_FORMAT_VERSION,
-  contentVersion: 22,
+  contentVersion: 24,
   rules: RULES,
   ascension: ASCENSION,
   units: UNITS,

@@ -91,6 +91,12 @@ export const PULSE_SOUNDS: Readonly<Record<string, SoundName>> = {
   repulsorWave: 'pulseWave',
 };
 
+/** The voice of each kind of lightning or beam that leaps from raider to raider. */
+export const CHAIN_SOUNDS: Readonly<Record<string, SoundName>> = {
+  coilLightning: 'chainArc',
+  prismBeam: 'chainBeam',
+};
+
 /**
  * What a defense sounds like as it gets ready to strike, by the same name: a
  * Gale Horn draws breath, a Repulsor Pylon hums, a Cometcaster is drawn back.
@@ -355,6 +361,21 @@ export function cuesFor(event: SimEvent, hearer: Hearer): Cue[] {
     case 'pulseStruck':
       if (seen(event.island)) play(pick(PULSE_SOUNDS, event.visual, 'pulseWave'), ground(event.at));
       break;
+    case 'chainStruck': {
+      if (!seen(event.island)) break;
+      const first = event.links[0];
+      play(
+        pick(CHAIN_SOUNDS, event.visual, 'chainArc'),
+        first === undefined ? null : air(first.from),
+      );
+      break;
+    }
+    case 'structureWoke': {
+      if (!seen(event.island)) break;
+      const structure = structureOf(world, event.structure);
+      play('woke', structure === undefined ? null : tile(structure.tile));
+      break;
+    }
     case 'structureWindup': {
       if (!seen(event.island) || event.strikeTick - event.tick < WINDUP_HEARD) break;
       const delivery = data.structure(event.structureType)?.weapon?.delivery;

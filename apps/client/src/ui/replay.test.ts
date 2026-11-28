@@ -133,6 +133,29 @@ describe('a raid in words', () => {
     ).toBe('Warden 2 raided Warden 3');
   });
 
+  it('calls the other Wardens by the names they gave', () => {
+    const names = ['Ansel', 'Brindle', null];
+    expect(
+      raidInWords(
+        {
+          attackers: [{ seat: 1, local: false, partner: false }],
+          defender: { seat: 2, local: false, partner: false },
+        },
+        names,
+      ),
+    ).toBe('Brindle raided Warden 3');
+    // The reader stays "you", whatever name they gave.
+    expect(
+      raidInWords(
+        {
+          attackers: [{ seat: 0, local: true, partner: false }],
+          defender: { seat: 1, local: false, partner: false },
+        },
+        names,
+      ),
+    ).toBe('You raided Brindle');
+  });
+
   it('calls a Warden of the reader’s own team their partner', () => {
     const partner = { seat: 1, local: false, partner: true };
     const you = { seat: 0, local: true, partner: false };
