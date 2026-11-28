@@ -63,7 +63,13 @@ test('opens the reference corner on its company, with the controls behind a butt
   // The picture has the screen to itself until the controls are asked for.
   const panel = page.locator('#panel');
   await expect(panel).toBeHidden();
-  await expect(page.locator('#hint')).toBeVisible();
+  const hint = page.locator('#hint');
+  await expect(hint).toBeVisible();
+  // A browser that draws without its graphics card says so, and no other does:
+  // the corner is judged on the real picture.
+  const software = await page.evaluate('window.__stage.software');
+  if (software === true) await expect(hint).toContainText('without its graphics card');
+  else await expect(hint).toHaveText('Drag to look around. Scroll to zoom.');
   await page.getByRole('button', { name: 'Options' }).click();
   await expect(panel).toBeVisible();
   await expect(page.locator('#view')).toHaveValue('reference');

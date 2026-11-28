@@ -25,7 +25,10 @@ describe('what a preset stands for on a machine', () => {
     const settings = settingsFor('low', true, NO_CARD);
     expect(settings).toBe(SOFTWARE_QUALITY);
     expect(settings.name).toBe('low');
-    expect(settings.renderScale).toBeLessThan(QUALITY.low.renderScale);
+    // Its cost goes by the pixels it works out: under a fifth of Low's.
+    const pixels = (q: typeof settings): number => (q.maxPixelRatio * q.renderScale) ** 2;
+    expect(pixels(settings)).toBeLessThan(pixels(QUALITY.low) * 0.2);
+    expect(settings.maxPixelRatio).toBeLessThan(QUALITY.low.maxPixelRatio);
     expect(settings.shadowCascades).toBe(0);
     expect(settings.farView).toBe('none');
   });

@@ -115,6 +115,12 @@ const TEXTURE_SIZE = 512;
 
 export class Stage {
   readonly backend: BackendName;
+  /**
+   * True when the picture is worked out on the processor, with no graphics
+   * card. It is slow and, left to choose for itself, much plainer: a page can
+   * say so, and say how to turn the graphics card on.
+   */
+  readonly software: boolean;
   readonly scene = new Scene();
   /** The game moves this. The stage only sets its shape to match the canvas. */
   readonly camera = new PerspectiveCamera(38, 16 / 9, 0.5, 2400);
@@ -190,6 +196,7 @@ export class Stage {
     this.#data = options.data;
     this.#look = options.look ?? HIGHMEADOW;
     this.#hints = hints;
+    this.software = hints.software;
     this.#quality = settingsFor(quality, auto, hints);
     this.#textures = textures;
     this.#surfaces = surfaces;
