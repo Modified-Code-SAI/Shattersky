@@ -1361,6 +1361,44 @@ button.quiet:hover:not(:disabled) {
   font-weight: 400;
 }
 
+/* Among several rivals each card is small: the button sits beside the loot. */
+.plan .chart.small .loot > .dim {
+  /* The icons say what it is. The word would push the third of them to a line of its own. */
+  display: none;
+}
+
+.plan .chart.small .rival {
+  padding: 0.35rem 0.5rem 0.4rem;
+}
+
+.plan .chart.small .rival + .rival {
+  margin-top: 0.3rem;
+}
+
+.plan .chart.small .offer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.2rem;
+}
+
+.plan .chart.small .offer p {
+  margin: 0 auto 0 0;
+}
+
+.plan .chart.small .rival button {
+  width: auto;
+  margin-top: 0;
+  padding: 0.1rem 0.75rem;
+  font-size: 0.88rem;
+  text-align: center;
+}
+
+.plan .chart.small .rival p {
+  margin-top: 0.15rem;
+  font-size: 0.84rem;
+}
+
 /* Traps that have gone off: a line that says so, and the button that sets them again. */
 .plan .rearm {
   margin: 0.5rem 0 0;

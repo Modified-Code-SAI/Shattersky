@@ -49,9 +49,11 @@ import { Keyboard } from './input/keyboard.ts';
 import { Pointer, type PointerSpot } from './input/pointer.ts';
 import { OverlayShapes } from './overlay-shapes.ts';
 import { NO_OVERLAY } from './overlay.ts';
+import { homeRaidEndedLine, otherRaidEndedLine, raidStartedLine, sigilLostLine } from './news.ts';
 import {
   EMPTY_LAYOUT,
   builderScenario,
+  freeForAllScenario,
   ownRaidScenario,
   provingGroundScenario,
   skirmishScenario,
@@ -784,6 +786,16 @@ export class Game implements UiActions {
     const watching = this.#watching !== null;
     // A replay tells what happens on the island it shows, and nothing else of the match.
     if (watching && !onView) return;
+    const world = this.#session.sim.world;
+    const seats = world.players.length;
+    // Among several Wardens, what happens on a third island is not told blow by blow:
+    // only that a raid set out there, and how it ended.
+    if (seats > 2 && 'island' in event && !onView && !atHome) {
+      const raid = this.#player()?.raid ?? null;
+      const away = raid === null ? undefined : world.raids.find((entry) => entry.id === raid);
+      const news = event.type === 'raidStarted' || event.type === 'raidEnded';
+      if (event.island !== away?.island && !news) return;
+    }
     switch (event.type) {
       case 'squadLanded': {
         // A Paragon comes down as a comet of its own, under its own name.
@@ -842,22 +854,26 @@ export class Game implements UiActions {
           this.#say(`The ${def?.name ?? event.structureType} was removed.`);
         }
         break;
-      case 'sigilEarned':
+      case 'sigilEarned': {
+        const raid = world.raids.find((entry) => entry.id === event.raid);
         this.#say(
           atHome
-            ? `The rival earned the ${SIGIL_NAMES[event.sigil]} Sigil.`
+            ? sigilLostLine(raid?.attackers ?? [], SIGIL_NAMES[event.sigil], seats)
             : `Sigil earned: ${SIGIL_NAMES[event.sigil]}.`,
         );
         break;
+      }
       case 'raidStarted':
         if (this.#scenario.kind !== 'skirmish' || watching) break;
         if (event.attackers.includes(local)) {
-          this.#say('Your skyship is over the rival. Scouting before the assault.');
+          this.#say(raidStartedLine(event, local, seats));
           this.#turnTo = { island: event.island, screen: 'raid' };
         } else if (event.defender === local) {
-          this.#say('A rival skyship is scouting your stronghold.');
+          this.#say(raidStartedLine(event, local, seats));
           // Nothing is built from here to the raid's end: the hand is emptied for the powers.
           this.#buildTool?.putAway();
+        } else if (seats > 2) {
+          this.#say(raidStartedLine(event, local, seats));
         }
         break;
       case 'raidAssaultStarted':
@@ -871,16 +887,17 @@ export class Game implements UiActions {
       case 'raidEnded': {
         const loot = resourcesInWords(event.loot);
         if (atHome) {
-          this.#say(
-            `The raid on your stronghold is over. ${
-              loot === '' ? 'The rival took nothing.' : `The rival took ${loot}.`
-            } What fell will be rebuilt.`,
-          );
+          this.#say(homeRaidEndedLine(event.attackers, loot, seats));
           this.#buildTool?.putAway();
           this.#homeAlert = null;
           break;
         }
         const mine = this.#scenario.kind === 'skirmish' && event.attackers.includes(local);
+        // A raid between two other Wardens is news, and nothing in the player's hand changes.
+        if (seats > 2 && !mine && !watching) {
+          this.#say(otherRaidEndedLine(event, seats));
+          break;
+        }
         this.#say(
           mine && loot !== '' ? `The raid is over. You took ${loot}.` : 'The raid is over.',
         );
@@ -1141,6 +1158,12 @@ export class Game implements UiActions {
     this.#start(skirmishScenario(this.#seed), 'build', false);
   }
 
+  playFreeForAll(): void {
+    this.#seed = (this.#seed + 1) % MAX_SEED;
+    this.#openDrawerAt('economy');
+    this.#start(freeForAllScenario(this.#seed, 4), 'build', false);
+  }
+
   openBuilder(): void {
     const blueprint = this.#blueprint;
     this.#start(
@@ -1211,7 +1234,9 @@ export class Game implements UiActions {
 
   restart(): void {
     if (this.#scenario.kind === 'skirmish') {
-      this.playSkirmish();
+      // The same kind of match again: a duel, or a free-for-all.
+      if (this.#scenario.setup.players.length > 2) this.playFreeForAll();
+      else this.playSkirmish();
       return;
     }
     if (this.#scenario.kind === 'ownRaid') {

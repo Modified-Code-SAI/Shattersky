@@ -62,6 +62,14 @@ export function MainMenu({ hasBlueprint, actions }: { hasBlueprint: boolean; act
           Play a skirmish
           <small>Gather, build, train an army and raid a rival</small>
         </button>
+        <button
+          type="button"
+          onClick={() => actions.playFreeForAll()}
+          data-testid="menu-free-for-all"
+        >
+          Play a free-for-all
+          <small>Four Wardens, and everyone raids everyone</small>
+        </button>
         <button type="button" onClick={() => actions.openBuilder()} data-testid="menu-build">
           Build a stronghold
           <small>Place buildings, paint walls, save a blueprint</small>
@@ -115,10 +123,16 @@ function wardenName(entry: { readonly seat: number; readonly local: boolean }): 
 
 /** How a match ended: the scoreboard, the awards and the way on. */
 export function MatchOver({ model, actions }: { model: MatchOverModel; actions: UiActions }) {
-  const [title, line] = OUTCOMES[model.outcome];
+  const [title, duelLine] = OUTCOMES[model.outcome];
+  // Among several Wardens the one who won has a name.
+  const leader = model.standings[0];
+  const line =
+    model.outcome === 'lost' && model.standings.length > 2 && leader !== undefined
+      ? `${wardenName(leader)} holds the most Renown.`
+      : duelLine;
   return (
     <Modal title={title} testid="match-over">
-      <p>{line}</p>
+      <p data-testid="match-outcome">{line}</p>
       <table class="standings" data-testid="standings">
         <thead>
           <tr>
@@ -358,6 +372,11 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
           rest. {keysText(bindings, 'swapView')} swaps between your stronghold and your raid.
           Whoever holds the most Renown when the clock runs out wins. The scoreboard at the end
           offers the best raid of the match to watch again.
+        </p>
+        <p>
+          A free-for-all is the same match among four Wardens, each for themselves. The sky chart
+          has a card for each of the others, and your skyship goes to whichever you choose. A
+          stronghold can be under one raid at a time, and the log tells you who raids whom.
         </p>
         <p>
           Traps stay hidden until a raider steps on them. One that has gone off waits for you to

@@ -11,6 +11,8 @@ export interface UiActions {
   playProvingGround(): void;
   /** Starts a quick match against one rival, with resources, building times and training. */
   playSkirmish(): void;
+  /** Starts the same kind of match with four Wardens, each for themselves. */
+  playFreeForAll(): void;
   openBuilder(): void;
   /** Raids the saved blueprint. */
   raidBlueprint(): void;
