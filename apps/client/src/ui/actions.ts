@@ -74,10 +74,16 @@ export interface UiActions {
   prepareInvocation(invocation: string): void;
   /** Starts the Research Spire on the next level of a unit type or an Invocation. */
   startResearch(subject: string): void;
-  /** Sends one ready squad into the player's own Garrison Hall, to defend. */
-  garrisonSquad(unitType: string): void;
-  /** Sends one ready squad aboard the player's own siege unit, to ride along on its next raid. */
-  loadSquad(unitType: string): void;
+  /**
+   * Sends one ready squad into a Garrison Hall, to defend: the player's own,
+   * or with `host` the hall of a partner in that seat.
+   */
+  garrisonSquad(unitType: string, host?: number): void;
+  /**
+   * Sends one ready squad aboard a siege unit, to ride along on its next raid:
+   * the player's own, or with `host` the siege unit of a partner in that seat.
+   */
+  loadSquad(unitType: string, host?: number): void;
   saveBlueprint(): void;
   buildNext(): void;
   /** Clears the island back to a lone Starheart. */

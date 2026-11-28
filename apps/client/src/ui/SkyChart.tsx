@@ -3,10 +3,12 @@
  * the loot a raid there could carry home. One click sends the skyship.
  */
 import type { UiActions } from './actions.ts';
-import { RESOURCES, resourcesInWords } from './economy.ts';
+import { RESOURCES, aboardInWords, resourcesInWords, type SiegeModel } from './economy.ts';
 import { amount, clock, roman } from './format.ts';
 import { RenownIcon, SeatEmblem } from './Icons.tsx';
+import { Portrait } from './Portrait.tsx';
 import { ResourceIcon } from './Price.tsx';
+import type { PartnerHallModel } from './services.ts';
 import type { PartnerModel, RivalModel, SkyChartModel } from './sky-chart.ts';
 
 /** What a rival's army is doing, in a few words. */
@@ -137,8 +139,139 @@ function partnerLine(partner: PartnerModel): string {
 }
 
 /**
+ * One kind of squad the player could send a partner: its picture and how many
+ * stand ready. A click sends one.
+ */
+function SendButton({
+  card,
+  what,
+  testid,
+  send,
+}: {
+  card: { unitType: string; name: string; ready: number; canSend: boolean; blocked: string | null };
+  /** What a click does, as a sentence that ends in a full stop. */
+  what: string;
+  testid: string;
+  send: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      class="send"
+      disabled={!card.canSend}
+      onClick={send}
+      data-testid={testid}
+      aria-label={what}
+      title={`${what} ${card.ready} ready.${card.blocked === null ? '' : ` ${card.blocked}`}`}
+    >
+      <Portrait id={card.unitType} />
+      <span class="count">{card.ready}</span>
+    </button>
+  );
+}
+
+/** A partner's Garrison Hall: how full it is, and the player's squads that could go in. */
+function PartnerHall({
+  seat,
+  hall,
+  actions,
+}: {
+  seat: number;
+  hall: PartnerHallModel;
+  actions: UiActions;
+}) {
+  return (
+    <div class="lend" data-testid={`partner-hall-${seat}`}>
+      <p class="where">
+        Their {hall.name}
+        <span
+          class="dim"
+          data-testid={`partner-hall-room-${seat}`}
+          title={
+            `The squads inside take ${hall.used} of its room of ${hall.capacity}. ` +
+            `${hall.yours} of them ${hall.yours === 1 ? 'is' : 'are'} yours.`
+          }
+        >
+          {hall.used} of {hall.capacity}
+        </span>
+      </p>
+      {hall.cards.length === 0 ? null : (
+        <div class="sends">
+          <span class="dim">Send in</span>
+          {hall.cards.map((card) => (
+            <SendButton
+              key={card.unitType}
+              card={card}
+              what={
+                `Send a ${card.name} squad into your partner's ${hall.name}. It leaves your ` +
+                `army for good, takes ${card.capacity} of the hall's room and comes out to ` +
+                `fight when raiders come close.`
+              }
+              testid={`send-hall-${seat}-${card.unitType}`}
+              send={() => actions.garrisonSquad(card.unitType, seat)}
+            />
+          ))}
+        </div>
+      )}
+      {hall.note === null ? null : (
+        <p class="dim" data-testid={`partner-hall-note-${seat}`}>
+          {hall.note}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** A partner's siege unit at home: the squad aboard, and the player's squads that could go. */
+function PartnerSiege({
+  seat,
+  siege,
+  actions,
+}: {
+  seat: number;
+  siege: SiegeModel;
+  actions: UiActions;
+}) {
+  return (
+    <div class="lend" data-testid={`partner-siege-${seat}`}>
+      <p class="where">
+        Their {siege.name}
+        <span class="dim" data-testid={`partner-siege-aboard-${seat}`}>
+          {aboardInWords(siege.aboard)}
+        </span>
+      </p>
+      {siege.cards.length === 0 ? null : (
+        <div class="sends">
+          <span class="dim">Send aboard</span>
+          {siege.cards.map((card) => (
+            <SendButton
+              key={card.unitType}
+              card={card}
+              what={
+                `Send a ${card.name} squad aboard your partner's ${siege.name}. It leaves your ` +
+                `army for good, rides along on their next raid and comes out to fight where ` +
+                `the ${siege.name} falls.`
+              }
+              testid={`send-siege-${seat}-${card.unitType}`}
+              send={() => actions.loadSquad(card.unitType, seat)}
+            />
+          ))}
+        </div>
+      )}
+      {siege.note === null ? null : (
+        <p class="dim" data-testid={`partner-siege-note-${seat}`}>
+          {siege.note}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
  * A partner's card: who they are and what they are doing. There is nothing to
- * raid here, and while they are raided there is a way to go and help.
+ * raid here. While they are raided there is a way to go and help, and the
+ * player's ready squads can be sent to their Garrison Hall and their siege
+ * unit.
  */
 function Partner({ partner, actions }: { partner: PartnerModel; actions: UiActions }) {
   const raided = partner.raidedBy.length > 0;
@@ -170,6 +303,12 @@ function Partner({ partner, actions }: { partner: PartnerModel; actions: UiActio
           Help defend it
         </button>
       ) : null}
+      {partner.hall === null ? null : (
+        <PartnerHall seat={partner.seat} hall={partner.hall} actions={actions} />
+      )}
+      {partner.siege === null ? null : (
+        <PartnerSiege seat={partner.seat} siege={partner.siege} actions={actions} />
+      )}
     </article>
   );
 }

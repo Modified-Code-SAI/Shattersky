@@ -4,7 +4,15 @@
  * Renown is counted by team.
  */
 import { expect } from '@playwright/test';
-import { MIDDLE, clickOnGround, holdClock, skipTicks, test, watchForErrors } from './helpers.ts';
+import {
+  MIDDLE,
+  clickOnGround,
+  holdClock,
+  openTab,
+  skipTicks,
+  test,
+  watchForErrors,
+} from './helpers.ts';
 
 /** Seconds of the match, in ticks. */
 const seconds = (count: number): number => count * 20;
@@ -155,5 +163,77 @@ test('helps the partner defend with the player’s own Warden powers, and comes 
   await expect(log).toContainText("Warden 4's raid on your partner is over");
   await expect(page.getByTestId('sky-chart')).toBeVisible();
 
+  expect(errors).toEqual([]);
+});
+
+test('sends squads into the partner’s Garrison Hall, and they come out when it is raided', async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  await page.goto('./');
+  await holdClock(page);
+  await page.getByTestId('menu-team').click();
+  await expect(page.getByTestId('phase')).toHaveText('Founding');
+  const log = page.getByTestId('log');
+
+  // The partner's Garrison Hall is on their card. With no squad ready there is nothing to send.
+  const hall = page.getByTestId('partner-hall-1');
+  const room = page.getByTestId('partner-hall-room-1');
+  await expect(hall).toContainText('Their Garrison Hall');
+  await expect(room).toHaveText('0 of 10');
+  await expect(page.getByTestId('partner-hall-note-1')).toContainText('Train a squad to send in.');
+  await expect(hall.locator('button')).toHaveCount(0);
+  // The partner has no siege unit, so there is no line for one.
+  await expect(page.getByTestId('partner-siege-1')).toBeHidden();
+
+  // A War Hall, and two Kindling squads.
+  await openTab(page, 'army');
+  await page.getByTestId('piece-warHall').click();
+  await clickOnGround(page, MIDDLE - 7.5, MIDDLE - 3.5);
+  await skipTicks(page, seconds(12) + 2);
+  const train = page.getByTestId('train-kindling');
+  await train.click();
+  await train.click();
+  await skipTicks(page, seconds(10) + 2);
+  await expect(page.getByTestId('ready-kindling')).toHaveText('×2');
+  await expect(page.getByTestId('army-room')).toHaveText('10 of 20');
+
+  // One button for each kind that stands ready: its picture, and how many there are.
+  const send = page.getByTestId('send-hall-1-kindling');
+  await expect(send).toHaveText('2');
+  await expect(send.getByTestId('portrait-kindling')).toBeVisible();
+  await expect(send).toHaveAccessibleName(
+    /^Send a Kindling squad into your partner's Garrison Hall\./,
+  );
+  await expect(page.getByTestId('partner-hall-note-1')).toBeHidden();
+
+  // A squad that goes in leaves the player's army for good, and takes the hall's room.
+  await send.click();
+  await expect(log).toContainText(
+    "Your Kindling squad went into your partner's Garrison Hall. It stays there to defend.",
+  );
+  await expect(room).toHaveText('5 of 10');
+  await expect(room).toHaveAttribute('title', /1 of them is yours/);
+  await expect(send).toHaveText('1');
+  await expect(page.getByTestId('ready-kindling')).toHaveText('×1');
+  await expect(page.getByTestId('army-room')).toHaveText('5 of 20');
+
+  // The hall holds two Kindling squads. With the second inside there is nothing left to send.
+  await send.click();
+  await expect(room).toHaveText('10 of 10');
+  await expect(hall.locator('button')).toHaveCount(0);
+  await expect(page.getByTestId('army-room')).toHaveText('0 of 20');
+
+  // A rival raids the partner. The squads come out when the raiders come close, and the
+  // log says so though the player is at home.
+  await skipTicks(page, seconds(50));
+  await expect(log).toContainText("Warden 4's skyship set out for your partner's stronghold.");
+  await skipTicks(page, seconds(30));
+  await expect(log).toContainText("Your partner's garrison came out to fight.");
+
+  // When the raid is over they go back inside, to wait for the next one.
+  await skipTicks(page, seconds(35));
+  await expect(log).toContainText("Warden 4's raid on your partner is over");
+  await expect(room).toHaveText('10 of 10');
   expect(errors).toEqual([]);
 });

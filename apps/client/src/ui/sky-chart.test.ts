@@ -12,6 +12,7 @@ import {
 import { Session } from '../game/session.ts';
 import { SKYSHIP_OUT } from './economy.ts';
 import { buildBuildModel } from './model.ts';
+import { NO_SQUAD_FOR_PARTNER } from './services.ts';
 import { lootOnOffer, skyChartOf } from './sky-chart.ts';
 
 const data = indexGameData(GAME_DATA);
@@ -258,7 +259,25 @@ describe('the sky chart of a team match', () => {
     const match = play(teamScenario(1));
     const chart = match.chart();
     expect(chart?.rivals.map((rival) => rival.seat)).toEqual([2, 3]);
-    expect(chart?.partners).toEqual([{ seat: 1, tier: 1, squads: 0, raiding: null, raidedBy: [] }]);
+    // The partner of this match has a Garrison Hall from the start, and no siege unit.
+    expect(chart?.partners).toEqual([
+      {
+        seat: 1,
+        tier: 1,
+        squads: 0,
+        raiding: null,
+        raidedBy: [],
+        hall: {
+          name: 'Garrison Hall',
+          used: 0,
+          capacity: 10,
+          yours: 0,
+          cards: [],
+          note: NO_SQUAD_FOR_PARTNER,
+        },
+        siege: null,
+      },
+    ]);
   });
 
   it('offers to join the raid a partner has under way', () => {
@@ -283,6 +302,120 @@ describe('the sky chart of a team match', () => {
       ready: false,
       blocked: null,
       joins: false,
+    });
+  });
+
+  it("offers the player's ready squads to the partner's Garrison Hall, and sends one in", () => {
+    const match = play(teamScenario(1));
+    match.raiseAnArmy();
+    const hall = () => match.chart()?.partners[0]?.hall;
+    expect(hall()).toEqual({
+      name: 'Garrison Hall',
+      used: 0,
+      capacity: 10,
+      yours: 0,
+      cards: [
+        {
+          unitType: 'kindling',
+          name: 'Kindling',
+          capacity: 5,
+          ready: 1,
+          canSend: true,
+          blocked: null,
+        },
+      ],
+      note: null,
+    });
+
+    match.send({ type: 'garrisonSquad', unitType: 'kindling', host: 1 });
+    // The squad left the player's army for the partner's hall.
+    expect(match.player().squads.find((stock) => stock.unitType === 'kindling')?.count).toBe(0);
+    expect(match.player().armyUsed).toBe(0);
+    expect(hall()).toMatchObject({ used: 5, yours: 1, cards: [], note: NO_SQUAD_FOR_PARTNER });
+    expect(match.session.sim.world.players[1]?.garrison).toEqual([
+      expect.objectContaining({ owner: 0, unitType: 'kindling', count: 1 }),
+    ]);
+  });
+
+  it('takes nothing into the hall while the partner is under raid, and says so once', () => {
+    const match = play(teamScenario(1));
+    match.raiseAnArmy();
+    // The second rival's skyship is over the partner from tick 1420.
+    match.session.skip(140);
+    const hall = match.chart()?.partners[0]?.hall;
+    const why = 'Nothing goes in while your partner is under raid.';
+    expect(hall?.cards).toMatchObject([{ unitType: 'kindling', canSend: false, blocked: why }]);
+    expect(hall?.note).toBe(why);
+  });
+
+  it('says when the hall has no room for a squad', () => {
+    const match = play(teamScenario(1));
+    match.raiseAnArmy();
+    // As if the partner had filled the hall themselves.
+    const world = match.session.sim.world;
+    const full = {
+      ...world,
+      players: world.players.map((entry) =>
+        entry.id === 1
+          ? { ...entry, garrison: [{ owner: 1, unitType: 'kindling', count: 2 }] }
+          : entry,
+      ),
+    };
+    const chart = skyChartOf(full, data, match.player(), () => 'garrisonFull');
+    expect(chart?.partners[0]?.hall).toMatchObject({
+      used: 10,
+      capacity: 10,
+      yours: 0,
+      note: "Your partner's Garrison Hall has no room for it.",
+    });
+  });
+
+  it('shows no hall for a partner who has none', () => {
+    const match = play(crowded([0, 1, 0, 1]));
+    expect(match.chart()?.partners).toMatchObject([{ seat: 2, hall: null, siege: null }]);
+  });
+
+  it("offers a ride in the partner's siege unit, and not while it is out on a raid", () => {
+    const match = play(teamScenario(1));
+    match.raiseAnArmy();
+    const world = match.session.sim.world;
+    // As if the partner had a Siege Tortoise at home, with a squad of their own aboard.
+    const withTortoise = (raid: number | null, aboard: number) => ({
+      ...world,
+      players: world.players.map((entry) =>
+        entry.id === 1
+          ? {
+              ...entry,
+              raid,
+              squads: [{ unitType: 'siegeTortoise', count: 1 }],
+              carried: [{ owner: 1, unitType: 'kindling', count: aboard }],
+            }
+          : entry,
+      ),
+    });
+    const asked: Command[] = [];
+    const siegeOn = (raid: number | null, aboard: number) =>
+      skyChartOf(withTortoise(raid, aboard), data, match.player(), (command) => {
+        asked.push(command);
+        return null;
+      })?.partners[0]?.siege;
+
+    expect(siegeOn(null, 0)).toEqual({
+      name: 'Siege Tortoise',
+      aboard: [],
+      cards: [{ unitType: 'kindling', name: 'Kindling', ready: 1, canSend: true, blocked: null }],
+      note: null,
+    });
+    // The simulation is asked about the partner's siege unit, not the player's own.
+    expect(asked).toContainEqual({ type: 'loadSquad', unitType: 'kindling', host: 1 });
+    // One squad to a siege unit: with the partner's own aboard, nothing more is offered.
+    expect(siegeOn(null, 1)).toMatchObject({
+      aboard: [{ unitType: 'kindling', name: 'Kindling', count: 1 }],
+      cards: [],
+    });
+    expect(siegeOn(7, 0)).toMatchObject({
+      cards: [],
+      note: 'It is out on a raid with your partner.',
     });
   });
 

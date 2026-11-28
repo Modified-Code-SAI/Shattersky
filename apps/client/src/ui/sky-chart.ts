@@ -8,7 +8,15 @@
  */
 import type { DataIndex } from '@shattersky/data';
 import type { PlayerView, ResourcesView, WorldView } from '@shattersky/protocol';
-import { buildLaunch, secondsUntil, type Check, type LaunchModel } from './economy.ts';
+import {
+  buildLaunch,
+  secondsUntil,
+  siegeOf,
+  type Check,
+  type LaunchModel,
+  type SiegeModel,
+} from './economy.ts';
+import { partnerHallOf, type PartnerHallModel } from './services.ts';
 
 /** One rival on the sky chart. */
 export interface RivalModel {
@@ -46,6 +54,10 @@ export interface PartnerModel {
   readonly raiding: number | null;
   /** The seats that raid its stronghold now. Empty while nobody does. */
   readonly raidedBy: readonly number[];
+  /** Its Garrison Hall, and the squads the player could send in. Null while it has none. */
+  readonly hall: PartnerHallModel | null;
+  /** Its siege unit at home, and the squads the player could send aboard. Null while it has none. */
+  readonly siege: SiegeModel | null;
 }
 
 export interface SkyChartModel {
@@ -112,6 +124,8 @@ export function skyChartOf(
         squads: partner.squads.reduce((sum, stock) => sum + stock.count, 0),
         raiding: raidOf(partner)?.defender ?? null,
         raidedBy: upon?.attackers ?? [],
+        hall: partnerHallOf(world, data, player, partner, check),
+        siege: siegeOf(data, player, check, partner),
       };
     }),
   };

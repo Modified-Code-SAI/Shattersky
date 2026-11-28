@@ -342,10 +342,24 @@ export function teamTarget(seat: number, round: number): number {
 }
 
 /**
+ * The Garrison Hall the partner starts a team match with, between its
+ * Starheart and its War Hall. A Warden cannot build one before tier III, and
+ * the partner follows a written plan and builds nothing. It has one all the
+ * same, so that the player has a hall to send squads to.
+ */
+const PARTNER_HALL: StructureSetup = {
+  type: 'garrisonHall',
+  tile: { tx: 20, ty: 25 },
+  facing: 0,
+  level: 1,
+};
+
+/**
  * A quick team match with the economy in it: two against two. The player has
  * seat 0 and what the skirmish gives. The partner and the two rivals have the
  * skirmish rival's stronghold, two of them as its mirror image, and raid in
- * rounds, by the script above, until the bots can play a match.
+ * rounds, by the script above, until the bots can play a match. The partner
+ * has a Garrison Hall besides.
  */
 export function teamScenario(seed: number): Scenario {
   const duel = createSkirmishSetup(seed);
@@ -360,7 +374,11 @@ export function teamScenario(seed: number): Scenario {
       mode: 'teams',
       players: [
         { ...player, team: 0 },
-        { ...rival, team: 0, layout: mirrored(rival.layout, 'northSouth') },
+        {
+          ...rival,
+          team: 0,
+          layout: [...mirrored(rival.layout, 'northSouth'), PARTNER_HALL],
+        },
         { ...rival, team: 1 },
         { ...rival, team: 1, layout: mirrored(rival.layout, 'eastWest') },
       ],

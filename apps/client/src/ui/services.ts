@@ -7,8 +7,9 @@
  * As in `economy.ts`, whether a button is lit is never worked out here: the
  * simulation is asked, with `check`, and its answer is turned into a sentence.
  *
- * Only the player's own seat is ever read. A rival's Garrison Hall is closed
- * to a scout, so nothing here takes another seat's `garrison`.
+ * Only the player's own seat is ever read, and a partner's for the squads the
+ * player may send to their Garrison Hall. A rival's hall is closed to a
+ * scout, so nothing here takes a rival's `garrison`.
  */
 import type { DataIndex, ResourceAmounts, StructureDef } from '@shattersky/data';
 import {
@@ -436,6 +437,94 @@ export function garrisonOf(
     });
   }
   return { used, capacity, cards };
+}
+
+/** One kind of squad the player has ready and could send to a partner's hall. */
+export interface SendCardModel {
+  readonly unitType: string;
+  readonly name: string;
+  /** How much of the hall's room one squad takes. */
+  readonly capacity: number;
+  /** Squads of this kind in the player's army, ready to be sent. */
+  readonly ready: number;
+  /** True when the game would take one more inside right now. */
+  readonly canSend: boolean;
+  /** Why not, as a sentence. Null when it can be sent. */
+  readonly blocked: string | null;
+}
+
+/** A partner's Garrison Hall, as the player sees it: its room, and who could go in. */
+export interface PartnerHallModel {
+  /** The hall by its name. */
+  readonly name: string;
+  /** The room the squads inside take, and the room there is. */
+  readonly used: number;
+  readonly capacity: number;
+  /** Squads inside that the player sent, of every kind together. */
+  readonly yours: number;
+  /** The kinds of squad the player has ready. Empty while none is. */
+  readonly cards: readonly SendCardModel[];
+  /** What is said under the cards: what to do next, or what stops every card alike. */
+  readonly note: string | null;
+}
+
+/** Said when the player has no squad to send to a partner's hall. */
+export const NO_SQUAD_FOR_PARTNER =
+  "Train a squad to send in. It stays to defend your partner's stronghold.";
+
+/**
+ * A partner's Garrison Hall: how full it is, and which of the player's ready
+ * squads could go in. Null while the partner has no hall that stands. Only
+ * ever built for a partner of the player's: a rival's hall is closed.
+ */
+export function partnerHallOf(
+  world: WorldView,
+  data: DataIndex,
+  player: PlayerView,
+  partner: PlayerView,
+  check: Check,
+): PartnerHallModel | null {
+  let capacity = 0;
+  let name: string | null = null;
+  for (const structure of world.structures) {
+    if (structure.owner !== partner.id || !stands(structure)) continue;
+    const def = data.structure(structure.type);
+    if (def?.role !== 'holdsGarrison') continue;
+    capacity += def.levels[structure.level - 1]?.garrisonCapacity ?? 0;
+    name ??= def.name;
+  }
+  if (capacity === 0 || name === null) return null;
+  let used = 0;
+  let yours = 0;
+  for (const stock of partner.garrison) {
+    used += stock.count * (data.unit(stock.unitType)?.capacity ?? 0);
+    if (stock.owner === player.id) yours += stock.count;
+  }
+
+  const cards: SendCardModel[] = [];
+  for (const def of data.data.units) {
+    // Siege units wait at the Sky Dock, not in a hall.
+    if (def.slot === 'siege') continue;
+    const ready = player.squads.find((stock) => stock.unitType === def.id)?.count ?? 0;
+    if (ready === 0) continue;
+    const reason = check({ type: 'garrisonSquad', unitType: def.id, host: partner.id });
+    let blocked: string | null = null;
+    if (reason === 'underRaid') blocked = 'Nothing goes in while your partner is under raid.';
+    else if (reason === 'garrisonFull') blocked = `Your partner's ${name} has no room for it.`;
+    else if (reason !== null) blocked = rejectionText(reason);
+    cards.push({
+      unitType: def.id,
+      name: def.name,
+      capacity: def.capacity,
+      ready,
+      canSend: reason === null,
+      blocked,
+    });
+  }
+  if (cards.length === 0) return { name, used, capacity, yours, cards, note: NO_SQUAD_FOR_PARTNER };
+  const first = cards[0]?.blocked ?? null;
+  const shared = first !== null && cards.every((card) => card.blocked === first) ? first : null;
+  return { name, used, capacity, yours, cards, note: shared };
 }
 
 // ---------------------------------------------------------------------------

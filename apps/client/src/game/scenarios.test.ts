@@ -129,6 +129,12 @@ describe('the team match', () => {
     expect(world.islands).toHaveLength(4);
   });
 
+  it('gives the partner, and nobody else, a Garrison Hall to send squads to', () => {
+    const world = new Session({ ...teamScenario(5), autoplay: false }, QUIET).sim.world;
+    const halls = world.structures.filter((structure) => structure.type === 'garrisonHall');
+    expect(halls.map((hall) => [hall.owner, hall.state])).toEqual([[TEAM_PARTNER, 'active']]);
+  });
+
   it('plays out with the partner raiding both rivals, and the rivals ending on one raid together', () => {
     const session = new Session({ ...teamScenario(5), autoplay: false }, QUIET);
     // A quick match is twelve minutes.

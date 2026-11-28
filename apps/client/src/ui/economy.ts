@@ -483,16 +483,24 @@ export function aboardInWords(aboard: readonly AboardModel[]): string {
 }
 
 /**
- * The player's own siege unit and its squad: who is aboard, and who could go.
- * Only ever built from the player's own seat: a rival must not be shown what
+ * A siege unit at home and its squad: who is aboard, and which of the player's
+ * squads could go. `host` is the Warden whose siege unit it is: the player, or
+ * a partner of the player's. Never a rival: a rival must not be shown what
  * rides in a siege unit.
  */
-export function siegeOf(data: DataIndex, player: PlayerView, check: Check): SiegeModel | null {
+export function siegeOf(
+  data: DataIndex,
+  player: PlayerView,
+  check: Check,
+  host: PlayerView = player,
+): SiegeModel | null {
+  const own = host.id === player.id;
+  const whose = own ? 'your' : "your partner's";
   // The siege units that carry and stand ready at home, and the room of the largest.
   let carriers = 0;
   let room = 0;
   let name: string | null = null;
-  for (const stock of player.squads) {
+  for (const stock of host.squads) {
     const def = data.unit(stock.unitType);
     const carries = carryRoomOf(def);
     if (def === undefined || carries === 0 || stock.count === 0) continue;
@@ -502,22 +510,32 @@ export function siegeOf(data: DataIndex, player: PlayerView, check: Check): Sieg
   }
   const aboard: AboardModel[] = [];
   let squads = 0;
-  for (const stock of player.carried) {
+  for (const stock of host.carried) {
     if (stock.count === 0) continue;
     squads += stock.count;
     const def = data.unit(stock.unitType);
-    aboard.push({
-      unitType: stock.unitType,
-      name: def?.name ?? stock.unitType,
-      count: stock.count,
-    });
+    // Squads of one kind from two Wardens are told as one.
+    const told = aboard.find((entry) => entry.unitType === stock.unitType);
+    if (told === undefined) {
+      aboard.push({
+        unitType: stock.unitType,
+        name: def?.name ?? stock.unitType,
+        count: stock.count,
+      });
+    } else {
+      aboard[aboard.indexOf(told)] = { ...told, count: told.count + stock.count };
+    }
   }
   if (carriers === 0 && squads === 0) return null;
   // A squad whose siege unit did not come home waits for the next one.
   name ??= data.data.units.find((def) => carryRoomOf(def) > 0)?.name ?? 'siege unit';
+  // A partner who is out on a raid has their siege units along: there is nothing to board.
+  if (!own && host.raid !== null) {
+    return { name, aboard, cards: [], note: 'It is out on a raid with your partner.' };
+  }
   if (carriers === 0) {
     const waits = squads === 1 ? 'It waits' : 'They wait';
-    return { name, aboard, cards: [], note: `${waits} for your next ${name}.` };
+    return { name, aboard, cards: [], note: `${waits} for ${whose} next ${name}.` };
   }
   const comesOut = `It comes out to fight where the ${name} falls.`;
   if (squads >= carriers) return { name, aboard, cards: [], note: comesOut };
@@ -528,7 +546,7 @@ export function siegeOf(data: DataIndex, player: PlayerView, check: Check): Sieg
     if (def.slot === 'siege' || def.capacity > room) continue;
     const ready = player.squads.find((stock) => stock.unitType === def.id)?.count ?? 0;
     if (ready === 0) continue;
-    const reason = check({ type: 'loadSquad', unitType: def.id, host: player.id });
+    const reason = check({ type: 'loadSquad', unitType: def.id, host: host.id });
     cards.push({
       unitType: def.id,
       name: def.name,
