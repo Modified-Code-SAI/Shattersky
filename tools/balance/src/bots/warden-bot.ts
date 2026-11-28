@@ -43,6 +43,12 @@ export interface WardenBotOptions {
   /** The stronghold pattern to build. Left out, the level and the seed choose one. */
   readonly pattern?: PatternId;
   /**
+   * False leaves the stronghold as it stands: the bot trains, raids and
+   * defends, and builds, moves and upgrades nothing. For a seat whose player
+   * has gone and may come back to find their stronghold as they left it.
+   */
+  readonly builds?: boolean;
+  /**
    * How many raids a veteran or a master plays out in its head before it
    * lands. The default is small, since a match is played live: 3 and 8.
    */
@@ -305,21 +311,24 @@ export function createWardenBot(options: WardenBotOptions): Bot {
   const { seat, difficulty, seed } = options;
   const trials = options.trials ?? LIVE_TRIALS[difficulty];
   const { scoutMs, assaultMs } = data.rules.raid;
-  const builder = createBuilderBot({
-    seat,
-    difficulty,
-    seed,
-    data,
-    ...(options.pattern === undefined ? {} : { pattern: options.pattern }),
-  });
+  const builder =
+    options.builds === false
+      ? null
+      : createBuilderBot({
+          seat,
+          difficulty,
+          seed,
+          data,
+          ...(options.pattern === undefined ? {} : { pattern: options.pattern }),
+        });
   const parts: Bot[] = [
-    builder,
+    ...(builder === null ? [] : [builder]),
     createGeneral({
       seat,
       difficulty,
       seed,
       index: indexGameData(data),
-      saving: () => builder.saving().aether ?? 0,
+      saving: () => builder?.saving().aether ?? 0,
     }),
     createRaidBot({
       seat,

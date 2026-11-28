@@ -207,6 +207,10 @@ A call takes a tenth of a millisecond on average. About one call in five hundred
 takes more than 10 milliseconds, all of them while a bot scouts, and the longest
 take about 60, a few times a match.
 
+Pass `builds: false` for a seat whose player has gone and may come back: the bot
+then trains, raids and defends with what stands, and builds, moves and upgrades
+nothing. Without it the builder moves the whole stronghold to its own plan.
+
 What it does not do yet: it brings no Siege Tortoise, sends no squads to a Garrison
 Hall, casts only Starstrike and Mending Light, and takes no account of what its
 rival has built when it chooses its troops.

@@ -54,6 +54,40 @@ describe('the Warden bot', () => {
     }
   }, 30_000);
 
+  it('leaves the stronghold as it stands when told not to build', () => {
+    // Seat 0 as a player left it: a War Hall, and nothing where a pattern would put it.
+    const setup = startingMatch(7, 'duel', 'quick', [0, 1]);
+    const left = {
+      ...setup,
+      players: setup.players.map((player, seat) =>
+        seat === 0
+          ? {
+              ...player,
+              layout: [
+                ...player.layout,
+                { type: 'warHall', tile: { tx: 8, ty: 26 }, facing: 0 as const, level: 1 },
+              ],
+            }
+          : player,
+      ),
+    };
+    const bots = [
+      createWardenBot({ seat: 0, difficulty: 'veteran', seed: 11, builds: false }),
+      createWardenBot({ seat: 1, difficulty: 'novice', seed: 12 }),
+    ];
+    const before = left.players[0]!.layout.map(
+      (entry) => `${entry.type} ${entry.tile.tx},${entry.tile.ty}`,
+    );
+    const { sim, rejected, raids } = playBotMatch(left, bots, 4 * MINUTE);
+    expect(rejected.filter((entry) => !HARMLESS.has(entry.reason))).toEqual([]);
+    const after = sim.world.structures
+      .filter((structure) => structure.owner === 0)
+      .map((structure) => `${structure.type} ${structure.tile.tx},${structure.tile.ty}`);
+    expect(after).toEqual(before);
+    // It still trains and raids with what the player had built.
+    expect(raids.some((raid) => raid.attackers.includes(0))).toBe(true);
+  }, 30_000);
+
   it('plays the same match the same way every time', () => {
     const play = (): number => {
       const bots = [
