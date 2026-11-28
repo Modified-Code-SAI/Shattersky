@@ -81,6 +81,7 @@ const REJECTIONS: Record<RejectReason, string> = {
   outsideBuildArea: 'That is outside the build area.',
   tileOccupied: 'Something is already standing there.',
   noSquadReady: 'No squad of that kind is left.',
+  noInvocationReady: 'You have none of that Invocation prepared.',
   notEnoughResources: 'You cannot afford that yet.',
   onCooldown: 'That is not ready yet.',
   limitReached: 'You have as many of those as your tier allows.',
