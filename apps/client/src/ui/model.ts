@@ -45,7 +45,6 @@ import {
   worksOf,
   type ArmyModel,
   type Check,
-  type MatchOverModel,
   type PlaceCostModel,
   type PriceModel,
   type UpgradeModel,
@@ -61,6 +60,7 @@ import {
   type RearmModel,
   type ServiceModels,
 } from './services.ts';
+import type { MatchOverModel } from './match-over.ts';
 import { skyChartOf, type SkyChartModel } from './sky-chart.ts';
 
 export { secondsUntil, type PriceModel };

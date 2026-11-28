@@ -10,8 +10,9 @@ import {
   type Bindings,
 } from '../game/input/bindings.ts';
 import type { UiActions } from './actions.ts';
-import type { MatchOverModel } from './economy.ts';
+import { amount } from './format.ts';
 import { SeatEmblem } from './Icons.tsx';
+import type { AwardKind, MatchOverModel } from './match-over.ts';
 
 /** A window that sits over the game and takes the keyboard. */
 export function Modal({
@@ -99,22 +100,92 @@ const OUTCOMES: Record<MatchOverModel['outcome'], readonly [string, string]> = {
   drawn: ['A draw', 'Nobody pulled ahead.'],
 };
 
-/** How a match ended, with the standings and the way on. */
+/** What each award is for, as the scoreboard names it. */
+const AWARD_NAMES: Record<AwardKind, string> = {
+  sigils: 'Most Sigils',
+  destroyed: 'Most buildings brought down',
+  loot: 'Most loot carried home',
+  cleanDefenses: 'Most clean defenses',
+};
+
+function wardenName(entry: { readonly seat: number; readonly local: boolean }): string {
+  return entry.local ? 'You' : `Warden ${entry.seat + 1}`;
+}
+
+/** How a match ended: the scoreboard, the awards and the way on. */
 export function MatchOver({ model, actions }: { model: MatchOverModel; actions: UiActions }) {
   const [title, line] = OUTCOMES[model.outcome];
   return (
     <Modal title={title} testid="match-over">
       <p>{line}</p>
-      <ol class="standings">
-        {model.standings.map((entry) => (
-          <li key={entry.seat} class={entry.local ? 'local' : undefined}>
-            <span class="place">{entry.place}</span>
-            <SeatEmblem seat={entry.seat} />
-            <span class="who">{entry.local ? 'You' : `Warden ${entry.seat + 1}`}</span>
-            <span class="renown">{entry.renown} Renown</span>
-          </li>
-        ))}
-      </ol>
+      <table class="standings" data-testid="standings">
+        <thead>
+          <tr>
+            <th scope="col" class="who" colSpan={2}>
+              Warden
+            </th>
+            <th scope="col" title="The match score">
+              Renown
+            </th>
+            <th scope="col" title="Raids their skyship flew">
+              Raids
+            </th>
+            <th scope="col" title="Sigils their raids earned">
+              Sigils
+            </th>
+            <th scope="col" title="Buildings their raids brought down">
+              Buildings
+            </th>
+            <th
+              scope="col"
+              title="Skystone, Aether and Starshards their raids took, added together"
+            >
+              Loot
+            </th>
+            <th scope="col" title="Raids on their stronghold that earned no Sigil">
+              Defended
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {model.standings.map((entry) => (
+            <tr
+              key={entry.seat}
+              class={entry.local ? 'local' : undefined}
+              data-testid={`standing-${entry.seat}`}
+            >
+              <td class="place">{entry.place}</td>
+              <th scope="row" class="who">
+                <span>
+                  <SeatEmblem seat={entry.seat} />
+                  {wardenName(entry)}
+                </span>
+              </th>
+              <td class="renown">{entry.renown}</td>
+              <td>{entry.raids}</td>
+              <td>{entry.sigils}</td>
+              <td>{entry.destroyed}</td>
+              <td>{amount(entry.loot)}</td>
+              <td>{entry.cleanDefenses}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {model.awards.length === 0 ? null : (
+        <ul class="awards" aria-label="Awards" data-testid="awards">
+          {model.awards.map((award) => (
+            <li key={award.kind} data-testid={`award-${award.kind}`}>
+              <span class="star" aria-hidden="true">
+                ★
+              </span>
+              <strong>{AWARD_NAMES[award.kind]}</strong>
+              <span class="dim">
+                {wardenName(award)}, with {amount(award.amount)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
       <div class="row">
         <button
           type="button"

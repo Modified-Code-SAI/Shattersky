@@ -20,7 +20,8 @@ import { DEMO_REFERENCE, runDemoReference } from '@shattersky/sim';
 import { Vector3 } from 'three/webgpu';
 import type { UiActions } from '../ui/actions.ts';
 import { homeCallOf } from '../ui/defense.ts';
-import { hasEconomy, matchOverOf, resourcesInWords, worksOf } from '../ui/economy.ts';
+import { hasEconomy, resourcesInWords, worksOf } from '../ui/economy.ts';
+import { matchOverOf } from '../ui/match-over.ts';
 import { isSprung } from '../ui/services.ts';
 import { roman } from '../ui/format.ts';
 import {

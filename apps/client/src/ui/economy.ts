@@ -17,7 +17,6 @@ import {
   type StructureView,
   type WorldView,
 } from '@shattersky/protocol';
-import { matchStandings } from '@shattersky/sim';
 import { rejectionText } from '../game/tools/tool.ts';
 import { clock, roman } from './format.ts';
 
@@ -459,38 +458,4 @@ export function buildLaunch(
     blocked = 'Train a squad at the War Hall first.';
   }
   return { target, raiding: false, ready: blocked === null, blocked };
-}
-
-// ---------------------------------------------------------------------------
-// The end of the match
-// ---------------------------------------------------------------------------
-
-export interface MatchOverModel {
-  readonly outcome: 'won' | 'lost' | 'drawn';
-  /** Every seat, the leader first. */
-  readonly standings: readonly {
-    readonly seat: number;
-    readonly renown: number;
-    readonly place: number;
-    readonly local: boolean;
-  }[];
-}
-
-/** How the match ended for a seat. Null while it is still being played. */
-export function matchOverOf(world: WorldView, player: PlayerView): MatchOverModel | null {
-  if (world.match.phase !== 'ended') return null;
-  const teams = matchStandings(world);
-  const own = teams.find((team) => team.players.includes(player.id));
-  const shared = teams.filter((team) => team.place === own?.place).length > 1;
-  return {
-    outcome: own?.place !== 1 ? 'lost' : shared ? 'drawn' : 'won',
-    standings: teams.flatMap((team) =>
-      team.players.map((seat) => ({
-        seat,
-        renown: world.players[seat]?.renown ?? 0,
-        place: team.place,
-        local: seat === player.id,
-      })),
-    ),
-  };
 }

@@ -23,6 +23,7 @@ and turns the player's hands into commands.
 | `src/ui/`                 | The interface, in Preact. It draws a model and calls actions            |
 | `src/ui/economy.ts`       | What the interface shows of the economy: prices, work, army, skyship    |
 | `src/ui/sky-chart.ts`     | The sky chart: every rival, and what a raid there would find            |
+| `src/ui/match-over.ts`    | The end of a match: the scoreboard and the awards                       |
 | `src/ui/services.ts`      | The Forge, the Research Spire, the Garrison Hall and re-arming traps    |
 | `src/style.css`           | The interface's look                                                    |
 | `src/render/`             | The renderer. It belongs to the renderer's own work                     |
@@ -75,6 +76,21 @@ skyship to that rival, or leads to the raid when the skyship is already there.
   (`buildLaunch` in `src/ui/economy.ts`), and the sentence on the button is its refusal.
 - The test ids carry the seat: `rival-1`, `scout-1` and `scout-why-1` for the rival of
   the skirmish.
+
+### The end of the match
+
+When the clock runs out a window says how it went and shows the scoreboard: a row for
+each Warden, the leader first, with their Renown and what they did in the match. That
+is the raids they flew, the Sigils those raids earned, the buildings they brought down,
+the loot they took, and the raids on their own stronghold that earned no Sigil. Under it
+is an award for each of those things that one Warden did more of than everyone else.
+
+- `matchOverOf` in `src/ui/match-over.ts` works it out from the raids of the match,
+  which are all still in the readable state at its end. The order and the places are
+  the simulation's own (`matchStandings`).
+- A thing nobody did, or that two Wardens did equally, has no award.
+- The awards have plain names for now (`AWARD_NAMES` in `src/ui/Menus.tsx`). Names in
+  the game's own voice are a design choice still to be made.
 
 ### Buildings with a panel of their own, and traps
 

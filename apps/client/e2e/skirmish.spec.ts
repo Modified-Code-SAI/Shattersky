@@ -205,6 +205,10 @@ test('tells the player when the rival raids, and ends the match with the standin
   const over = page.getByTestId('match-over');
   await expect(over).toBeVisible();
   await expect(over).toContainText('Renown');
+  // The scoreboard tells what each Warden did, and who did the most of it.
+  await expect(page.getByTestId('standing-1')).toContainText('Warden 2');
+  await expect(page.getByTestId('standing-0')).toContainText('You');
+  await expect(page.getByTestId('award-sigils')).toContainText('Warden 2, with 3');
   await page.getByTestId('match-again').click();
   await expect(over).toBeHidden();
   await expect(page.getByTestId('phase')).toHaveText('Founding');
