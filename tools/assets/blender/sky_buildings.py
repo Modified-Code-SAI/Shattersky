@@ -1481,44 +1481,43 @@ def build_stormpiercer():
 
 # ----------------------------------------------------------------------------- Prism Tower (2 x 2): a beam that splits
 def build_prism_tower():
-    """A stone tower whose three bronze prongs hold a big faceted prism. The prism and its lens ring turn to aim
-    (node "head"); the beam leaves through the ring on the front."""
+    """A slender six-sided stone tower, about five tiles tall, with a big faceted prism at the very top, clear on
+    every side because its beams leave in all directions. Three short bronze claws cup the prism's foot. The prism
+    turns (node "head"). It is built to fall in one piece: its height is its fall line."""
     a = Asset("prism_tower", (2, 2), "defense")
     stone_ring(a, 0.93, 10, 0.38, 0.34, seed=451)
     stone_ring(a, 0.80, 9, 0.30, 0.28, z=0.34, seed=452, phase=20)
-    prof = _resample([(0.60, 0.50), (0.56, 1.20), (0.46, 1.90), (0.52, 2.06)], 10)
+    prof = _resample([(0.60, 0.50), (0.54, 1.60), (0.42, 2.90), (0.34, 3.46), (0.42, 3.64)], 12)
     shaft = lathe(prof, sides=6, cap_top=True, cap_bottom=False)   # six sided, like the prism it carries
     grad_z(shaft, P["stone_lo"], P["stone_hi"])
     mottle(shaft, 0.10, 2.0, 43, hue=P["stone_cool"])
     a.add(shaft, "base", smooth=30)
-    for z in (1.16, 1.86):
+    for z in (1.50, 2.84, 3.50):
         rr = _radius_at(prof, z) + 0.01
         band = lathe([(rr, z), (rr + 0.04, z + 0.02), (rr + 0.04, z + 0.10), (rr, z + 0.12)], sides=6, cap_top=False, cap_bottom=False, color=P["bronze"])
         grad_z(band, P["bronze_lo"], P["bronze_hi"])
         a.add(band, "metal", smooth=30)
-    for i in range(3):   # glowing slits up the shaft
-        slit = box(0.07, 0.03, 0.42, bevel=0.01, seg=1, color=P["aether"])
-        a.add(slit, "glow", "root", R('Z', 120 * i) @ T(0, -0.50, 1.32), smooth=None)
-    zt = 2.08
-    for i in range(3):   # the prongs
+    for i in range(3):   # glowing slits up the shaft, two to a side
+        for z, hgt in ((1.80, 0.50), (2.98, 0.34)):
+            rr = _radius_at(prof, z + hgt / 2) * 0.866
+            slit = box(0.07, 0.03, hgt, bevel=0.01, seg=1, color=P["aether"])
+            a.add(slit, "glow", "root", R('Z', 120 * i + 30) @ T(0, -rr - 0.005, z), smooth=None)
+    zt = 3.66
+    for i in range(3):   # short claws cupping the prism's foot, well below its body
         Mz = R('Z', 120 * i + 60)
-        prong = sweep(_bezier((0.40, 0, zt - 0.06), (0.86, 0, zt + 0.46), (0.52, 0, zt + 1.02), 9), sec_rect(0.10, 0.10, 0.02),
-                      scale=lambda t: 1.0 - 0.55 * t, up=(0, 1, 0), color=P["bronze"])
-        grad_z(prong, P["bronze_lo"], P["bronze_hi"])
-        a.add(prong, "metal", "root", Mz, smooth=42)
-    # ---- the turning head: prism and lens ring
-    zc = zt + 0.56
+        claw = sweep(_bezier((0.34, 0, zt - 0.06), (0.60, 0, zt + 0.22), (0.30, 0, zt + 0.50), 8), sec_rect(0.09, 0.09, 0.02),
+                     scale=lambda t: 1.0 - 0.55 * t, up=(0, 1, 0), color=P["bronze"])
+        grad_z(claw, P["bronze_lo"], P["bronze_hi"])
+        a.add(claw, "metal", "root", Mz, smooth=42)
+    # ---- the turning head: the prism and three motes drifting round it
+    zc = zt + 0.92
     a.node("head", (0, 0, zc))
-    prism = crystal(0.30, 1.00, sides=6, tip=0.34, base_tip=0.34, seed=12, color_lo=P["shard_lo"], color_hi=P["shard_hi"])
+    prism = crystal(0.30, 1.24, sides=6, tip=0.34, base_tip=0.34, seed=12, color_lo=P["shard_lo"], color_hi=P["shard_hi"])
     mottle(prism, 0.18, 1.6, 4, hue=P["shard_pink"])
-    a.add(prism, "crystal", "head", T(0, 0, zc - 0.50), smooth=None)
-    ring = torus(0.20, 0.03, n=16, m=5, color=P["bronze_hi"])
-    a.add(ring, "metal", "head", T(0, -0.40, zc) @ R('X', 90), smooth=60)
-    a.add(lathe([(0.0, 0.02), (0.15, 0.02), (0.17, 0.0)], sides=12, color=P["aether_core"]), "glow", "head", T(0, -0.41, zc) @ R('X', 90), smooth=50)
-    a.add(beam((0, -0.26, zc), (0, -0.40, zc), 0.04, 0.04, 0.008, color=P["bronze"]), "metal", "head", smooth=30)
+    a.add(prism, "crystal", "head", T(0, 0, zc - 0.62), smooth=None)
     for i in range(3):
         mote = crystal(0.045, 0.20, sides=5, seed=30 + i, color_lo=P["aether"], color_hi=P["aether_core"])
-        a.add(mote, "glow", "head", R('Z', 120 * i) @ T(0.44, 0, zc + 0.10 * i - 0.10) @ R('Y', 16), smooth=None)
+        a.add(mote, "glow", "head", R('Z', 120 * i) @ T(0.46, 0, zc + 0.12 * i - 0.14) @ R('Y', 16), smooth=None)
     door(a, T(0, -0.80, 0.0), w=0.34, h=0.62, bands=1)
     _dress(a)
     return a.finish()

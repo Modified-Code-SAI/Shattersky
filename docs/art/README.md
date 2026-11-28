@@ -80,10 +80,10 @@ Everything is sized against the characters. One tile is one metre in the files.
   A gate is about 1.75.
 
 Measured heights of the structures, in tiles: Cometcaster 2.2, Wisp Lodge 2.25, Muster
-Field 2.4, Bolt Turret 2.9, Garrison Hall 3.05, Prism Tower 3.15, Paragon Sanctum 3.2,
+Field 2.4, Bolt Turret 2.9, Garrison Hall 3.05, Paragon Sanctum 3.2,
 Stone Vault 3.25, War Hall 3.3, Invocation Forge 3.35, Aether Cistern 3.45, Aether Well
 3.5, Quarry 3.5 (the tip of its derrick), Stormpiercer 3.55, Sky Dock 3.6, Shard
-Reliquary 4.2, Starheart 4.8, Watchspire 6.9 and Research Spire 7.0. The manifest
+Reliquary 4.2, Starheart 4.8, Prism Tower 5.2, Watchspire 6.9 and Research Spire 7.0. The manifest
 records each one's height and extent, measured from the file.
 
 **Every structure stays inside its footprint**, roofs included, because the simulation
