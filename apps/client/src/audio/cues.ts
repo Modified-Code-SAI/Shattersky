@@ -91,6 +91,24 @@ export const PULSE_SOUNDS: Readonly<Record<string, SoundName>> = {
   repulsorWave: 'pulseWave',
 };
 
+/**
+ * What a defense sounds like as it gets ready to strike, by the same name: a
+ * Gale Horn draws breath, a Repulsor Pylon hums, a Cometcaster is drawn back.
+ */
+export const WINDUP_SOUNDS: Readonly<Record<string, SoundName>> = {
+  galeWind: 'windupBreath',
+  repulsorWave: 'windupCharge',
+  stormBolt: 'windupCharge',
+  cometShot: 'windupLoad',
+  shardBurst: 'windupLoad',
+};
+
+/**
+ * A wind-up shorter than this many ticks is over before it could be heard:
+ * the shot that follows speaks for it. Five ticks are a quarter of a second.
+ */
+const WINDUP_HEARD = 5;
+
 const INVOCATION_SOUNDS: Readonly<Record<string, SoundName>> = {
   starstrike: 'castStarstrike',
   mendingLight: 'castMending',
@@ -281,6 +299,14 @@ export function cuesFor(event: SimEvent, hearer: Hearer): Cue[] {
       play(paragon ? 'landingParagon' : 'landing', ground(event.at));
       break;
     }
+    case 'squadGarrisoned':
+    case 'squadLoaded':
+      if (event.player === localPlayer || event.host === localPlayer) play('garrisoned', null);
+      break;
+    case 'squadsReturned':
+      // After the horn that ends the raid, not on top of it.
+      if (event.player === localPlayer) play('returned', null, 1, 0.6);
+      break;
     case 'garrisonSallied':
       if (seen(event.island)) play('sally', ground(event.at));
       break;
@@ -329,6 +355,17 @@ export function cuesFor(event: SimEvent, hearer: Hearer): Cue[] {
     case 'pulseStruck':
       if (seen(event.island)) play(pick(PULSE_SOUNDS, event.visual, 'pulseWave'), ground(event.at));
       break;
+    case 'structureWindup': {
+      if (!seen(event.island) || event.strikeTick - event.tick < WINDUP_HEARD) break;
+      const delivery = data.structure(event.structureType)?.weapon?.delivery;
+      const visual = delivery !== undefined && 'visual' in delivery ? delivery.visual : '';
+      const structure = structureOf(world, event.structure);
+      play(
+        pick(WINDUP_SOUNDS, visual, 'windupLoad'),
+        structure === undefined ? null : tile(structure.tile),
+      );
+      break;
+    }
 
     case 'invocationCast':
       if (seen(event.island))
@@ -364,7 +401,7 @@ export function cuesFor(event: SimEvent, hearer: Hearer): Cue[] {
       break;
 
     default:
-      // Everything else is silent: Renown, squads going home, and whatever is added later.
+      // Everything else is silent: Renown, and whatever is added later.
       break;
   }
   return cues;
