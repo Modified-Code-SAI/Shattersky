@@ -67,7 +67,7 @@ export function MainMenu({
         data-testid="menu-account"
       >
         <span>
-          Warden <strong data-testid="menu-warden">{account.name}</strong>
+          Playing as <strong data-testid="menu-warden">{account.name}</strong>
         </span>
         <small>{keepingInShort(account)}</small>
       </button>
