@@ -77,13 +77,14 @@ that:
 - `check` agrees with what `step` then does, and changes nothing;
 - the state stays plain whole-number data, with every list in id order.
 
-It plays six kinds of match, listed in `tools/quality/src/soak/scenarios.ts`: the
+It plays seven kinds of match, listed in `tools/quality/src/soak/scenarios.ts`: the
 Proving ground raid; the same raid with Paragons, Invocations and Warden powers; two
 raids at once on four islands; a quick match on the clock; a raid on a stronghold
-whose Garrison Hall has squads inside; and two teams of two that research, send squads
-to their own hall and their partner's, and raid with what they have researched. The
-game data has no second level of anything yet, so that last match brings game data of
-its own with levels to research.
+whose Garrison Hall has squads inside; two teams of two that research, send squads
+to their own hall and their partner's, and raid with what they have researched; and
+two raids on strongholds with Snapmines and Launch Plates, one of them by Colossi
+alone. The game data has no second level of anything yet, so the research match
+brings game data of its own with levels to research.
 
 It makes up commands of every type in the protocol. A new command type fails the type
 check until the soak has a way to make one, in `tools/quality/src/soak/commands.ts`.
@@ -99,7 +100,7 @@ units, and 422 when it had thirteen. A new command that names a unit leans the s
 way.
 
 A command the soak can make is not yet a rule the soak reaches. A rule that needs a
-building, a level or a kind of match that none of the six has is refused every time
+building, a level or a kind of match that none of the seven has is refused every time
 and never runs. When you add such a rule, add what it needs to a match in
 `scenarios.ts`, or add a match, and name one of its events in `soak.test.ts`. A test
 there fails if its raids stop producing the events it names. `pnpm soak` prints how
@@ -131,6 +132,30 @@ roll that overflows, and the nightly run, with thousands of raids, will find it.
 
 Give an army something that fights. A raid ends when the raiders have nothing left
 that can fight, so an army of healers alone ends its raid at once and reaches nothing.
+
+Give a new match a place in `ROTA` that another match has two of. `ROTA` says which
+match each seed plays. Make it longer and every seed plays a different match from
+then on, so every count in `soak.test.ts` has to be measured again. The match with
+traps took the second of the Proving ground's two places, and no other match's raids
+changed.
+
+A building that was never placed is a rule that never ran. Traps were in the game for
+most of a day before any match of the soak had one: the unit tests covered them, and nothing
+in the soak failed, because nothing in it could. When a pull request adds a kind of
+structure, look for its event in what `pnpm soak` prints. If the count is nothing, no
+match has it.
+
+Put a thing that works only where raiders step on the tiles they cross. A trap one
+tile from a building is stepped on less often than it looks, and a slow unit reaches
+it after a faster one has set it off. The traps in `scenarios.ts` stand where a count
+of raiders over each tile, across 72 raids, was highest. To count again, hand
+`runSoak` an engine that wraps `step` and reads `sim.world.units` after it, as the
+test "springs and re-arms the traps of the match that has them" does.
+
+That test also shows what to do for a rule that has no event of its own. Nothing says
+that a Launch Plate left a Colossus where it stood, or that a Warden could pay for
+only some of their traps. The test looks at the world on the tick a related event
+comes, and counts what it finds there.
 
 ```
 pnpm soak                          300 raids from seed 1

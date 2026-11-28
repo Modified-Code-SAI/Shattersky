@@ -5,7 +5,8 @@
  * to run with the unit tests, so a change that breaks determinism, or that
  * lets a hostile command through, is caught before it is pushed.
  */
-import type { PlayerCommand, Simulation } from '@shattersky/protocol';
+import { GAME_DATA } from '@shattersky/data';
+import { fixedFromMilli, type PlayerCommand, type Simulation } from '@shattersky/protocol';
 import { createSim, restoreSim } from '@shattersky/sim';
 import { describe, expect, it } from 'vitest';
 import { createDice, fold } from './dice.ts';
@@ -171,6 +172,104 @@ describe('the determinism soak', () => {
     // match has a Sanctum too, and in 36 raids of it no Paragon came back:
     // few fall there, and it is over before one that did could return.
     expect(back).toBeGreaterThan(0);
+  });
+
+  it('springs and re-arms the traps of the match that has them', PLAYS_RAIDS, () => {
+    // Counted over twenty-four raids of that match alone. It takes that many
+    // because two of these things are rare: a squad is thrown off an island
+    // in about one raid in three, and a Warden re-arms some traps but not
+    // all in about as many. No other match has a trap, so every count here
+    // is nothing without this one. Each is given as measured over these
+    // twenty-four, and over the weakest twenty-four in a row among the first
+    // 72 raids of the match.
+    const events: Record<string, number> = {};
+    const losses: Record<string, number> = {};
+    const sprung: Record<string, number> = {};
+    const add = (to: Record<string, number>, from: Readonly<Record<string, number>>): void => {
+      for (const [key, count] of Object.entries(from)) to[key] = (to[key] ?? 0) + count;
+    };
+
+    // Two things that no event tells, so the test looks at the world as the
+    // raid is played: a plate that goes off under a unit it does not throw,
+    // and a Warden who re-arms some of their traps and cannot pay for the rest.
+    const traps = GAME_DATA.structures.filter((def) => def.trap !== undefined);
+    const plates = traps.filter((def) => def.trap?.effect.kind === 'launch');
+    const unthrown = GAME_DATA.units.filter((unit) =>
+      unit.traits.some((trait) => trait.kind === 'immuneToLaunch'),
+    );
+    let stoodOnPlate = 0;
+    let armedInPart = 0;
+    /** The real simulation, with a look at the world after each tick of a raid's first play. */
+    const watching = (): SoakEngine =>
+      engineWith((sim, made) => {
+        // The replay and the restored simulation play the same ticks again.
+        if (made > 1) return {};
+        return {
+          step: (commands: readonly PlayerCommand[]) => {
+            const happened = sim.step(commands);
+            for (const event of happened) {
+              if (event.type === 'trapSprung') {
+                const plate = plates.find((def) => def.id === event.structureType);
+                if (plate?.trap === undefined) continue;
+                // Its middle is still within the plate's reach, and it is on its feet.
+                const reach = fixedFromMilli(plate.trap.radiusMilli);
+                const stood = sim.world.units.some((unit) => {
+                  const dx = unit.pos.x - event.at.x;
+                  const dy = unit.pos.y - event.at.y;
+                  return (
+                    unit.island === event.island &&
+                    unit.state !== 'airborne' &&
+                    unthrown.some((def) => def.id === unit.type) &&
+                    dx * dx + dy * dy <= reach * reach
+                  );
+                });
+                if (stood) stoodOnPlate += 1;
+              } else if (event.type === 'trapsRearmed') {
+                const left = sim.world.structures.some(
+                  (structure) =>
+                    structure.owner === event.player &&
+                    structure.state === 'destroyed' &&
+                    traps.some((def) => def.id === structure.type),
+                );
+                if (left) armedInPart += 1;
+              }
+            }
+            return happened;
+          },
+        };
+      });
+
+    for (const seed of seedsThatPlay('traps', 24)) {
+      const report = runSoak({ firstSeed: seed, raids: 1 }, watching());
+      expect(report.failures).toEqual([]);
+      add(events, report.events);
+      add(losses, report.losses);
+      add(sprung, report.sprung);
+    }
+
+    // The Snapmines and the Launch Plates on both raided islands go off.
+    // Measured: 55 mines and 32 plates. The weakest twenty-four: 55 and 30.
+    expect(sprung.snapmine).toBeGreaterThan(3);
+    expect(sprung.launchPlate).toBeGreaterThan(3);
+
+    // The plates by the rim throw light squads off the first island, and a
+    // unit that comes down past the rim falls. Measured: 26 units fell, in 7
+    // of the raids. The weakest twenty-four: 12, in 4.
+    expect(losses.fell).toBeGreaterThan(0);
+
+    // The Colossi, which are alone on the second island, are the first to
+    // step on its plates, and a plate does not throw them. Measured: 22 plates
+    // went off with one standing on it. The weakest twenty-four: 19.
+    expect(stoodOnPlate).toBeGreaterThan(3);
+
+    // Each raid is over in time for the raided Warden to re-arm what went
+    // off. Measured: 24 times. The weakest twenty-four: 24.
+    expect(events.trapsRearmed).toBeGreaterThan(3);
+
+    // A trap costs Skystone to re-arm in a match on the clock, and these
+    // Wardens have little. Measured: 6 times some traps were re-armed and
+    // the rest were not. The weakest twenty-four: 6.
+    expect(armedInPart).toBeGreaterThan(0);
   });
 
   it('gives the same digest when the same run is made twice', PLAYS_RAIDS, () => {
