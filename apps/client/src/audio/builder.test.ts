@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { type BuildJob, SampleBuilder, type WorkerLike } from './builder.ts';
+import { BUILDS_AT_ONCE, type BuildJob, SampleBuilder, type WorkerLike } from './builder.ts';
 import { SoundEngine } from './engine.ts';
 import { fakeContext } from './fake-context.ts';
+import { buildNote } from './instruments.ts';
+import { MusicPlayer } from './music.ts';
 import { buildSound } from './sounds.ts';
 
 /** A worker that builds on the spot and answers a moment later, or fails as told. */
 function fakeWorker(behaviour: 'works' | 'breaks' | 'refuses' = 'works') {
   const asked: BuildJob[] = [];
+  /** How many were asked for and not answered yet, now and at the most. */
+  const owed = { now: 0, most: 0 };
   const worker: WorkerLike = {
     onmessage: null,
     onerror: null,
@@ -15,17 +19,23 @@ function fakeWorker(behaviour: 'works' | 'breaks' | 'refuses' = 'works') {
       if (behaviour === 'refuses') throw new Error('Cannot be sent.');
       const { id, job } = message as { id: number; job: BuildJob };
       asked.push(job);
+      owed.now += 1;
+      owed.most = Math.max(owed.most, owed.now);
       setTimeout(() => {
+        owed.now -= 1;
         if (behaviour === 'breaks') {
           worker.onerror?.({});
           return;
         }
-        const samples = job.kind === 'sound' ? buildSound(job.name, job.rate) : null;
+        const samples =
+          job.kind === 'sound'
+            ? buildSound(job.name, job.rate)
+            : buildNote(job.voice, job.rate, job.base);
         worker.onmessage?.({ data: { id, samples } });
       }, 0);
     },
   };
-  return { worker, asked };
+  return { worker, asked, owed };
 }
 
 const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5));
@@ -71,15 +81,16 @@ describe('building sounds in the background', () => {
     }
   });
 
-  it('lets the engine warm every sound in the background, one at a time', async () => {
+  it('lets the engine warm every sound in the background, a few at a time', async () => {
     const fake = fakeContext();
-    const { worker, asked } = fakeWorker();
+    const { worker, asked, owed } = fakeWorker();
     const engine = new SoundEngine(() => fake.context, new SampleBuilder(() => worker));
     engine.unlock();
     engine.warm();
     engine.warm();
-    // The second waits for the first.
-    expect(asked).toHaveLength(1);
+    engine.warm();
+    // No more are asked for while a few are being built.
+    expect(asked).toHaveLength(BUILDS_AT_ONCE);
     for (let i = 0; i < 400 && !engine.warmed; i += 1) {
       engine.warm();
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -88,8 +99,46 @@ describe('building sounds in the background', () => {
     const report = engine.report();
     expect(report.background).toBe(true);
     expect(report.built).toBe(asked.length);
+    expect(owed.most).toBe(BUILDS_AT_ONCE);
     // A sound already built is played at once, with nothing built on the page.
     engine.play('collapseHeart');
     expect(engine.report().played).toBe(1);
+  });
+
+  it('starts the next sound as soon as the worker answers, so a slow page does not slow it', async () => {
+    const fake = fakeContext();
+    const { worker } = fakeWorker();
+    const engine = new SoundEngine(() => fake.context, new SampleBuilder(() => worker));
+    engine.unlock();
+    // One frame, and then no more: on a page that draws few frames, every sound is still built.
+    engine.warm();
+    for (let i = 0; i < 400 && !engine.warmed; i += 1) await tick();
+    expect(engine.warmed).toBe(true);
+  });
+
+  it('builds every instrument note the same way, from a single frame of music', async () => {
+    const fake = fakeContext();
+    const { worker, asked, owed } = fakeWorker();
+    const engine = new SoundEngine(() => fake.context, new SampleBuilder(() => worker));
+    engine.unlock();
+    const music = new MusicPlayer(engine);
+    music.setMood('menu');
+    music.frame();
+    expect(music.building).toBe(true);
+    for (let i = 0; i < 400 && music.building; i += 1) await tick();
+    expect(music.building).toBe(false);
+    expect(asked.every((job) => job.kind === 'note')).toBe(true);
+    expect(asked.length).toBeGreaterThan(BUILDS_AT_ONCE);
+    expect(owed.most).toBeLessThanOrEqual(BUILDS_AT_ONCE);
+  });
+
+  it('builds one a frame on the page where there is no worker, and never all at once', () => {
+    const fake = fakeContext();
+    const engine = new SoundEngine(() => fake.context, new SampleBuilder(() => null));
+    engine.unlock();
+    engine.warm();
+    expect(engine.report().built).toBe(1);
+    engine.warm();
+    expect(engine.report().built).toBe(2);
   });
 });
