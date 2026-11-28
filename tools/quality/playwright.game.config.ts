@@ -64,7 +64,10 @@ export default defineConfig({
   ...(publishedUrl === undefined
     ? {
         webServer: {
-          command: 'pnpm --filter @shattersky/client exec vite preview --port 4173 --strictPort',
+          // Vite's guard against a second preview is off, as in the client's
+          // own Playwright configuration, which says why.
+          command:
+            'pnpm --filter @shattersky/client exec vite preview --port 4173 --strictPort --bypass-lock',
           url: 'http://localhost:4173',
           reuseExistingServer: !onBuildServer,
           timeout: 60_000,

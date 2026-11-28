@@ -74,10 +74,13 @@ that:
 - `check` agrees with what `step` then does, and changes nothing;
 - the state stays plain whole-number data, with every list in id order.
 
-It plays three kinds of match: the Proving ground raid, two raids at once on four
-islands, and a quick match on the clock. New commands and rules are picked up
-without changing the soak, because it makes up commands of every type in the
-protocol.
+It plays four kinds of match: the Proving ground raid, the same raid with Paragons,
+Invocations and Warden powers, two raids at once on four islands, and a quick match
+on the clock. It makes up commands of every type in the
+protocol, so new rules are covered as soon as they exist. A new command type fails
+the type check until the soak has a way to make one, in
+`tools/quality/src/soak/commands.ts`. Add it in the pull request that adds the
+command.
 
 ```
 pnpm soak                          300 raids from seed 1

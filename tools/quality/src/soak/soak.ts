@@ -30,7 +30,13 @@ import {
   type Snapshot,
   type WorldView,
 } from '@shattersky/protocol';
-import { createDemoSetup, createSim, hashState, restoreSim } from '@shattersky/sim';
+import {
+  createDemoSetup,
+  createShowcaseSetup,
+  createSim,
+  hashState,
+  restoreSim,
+} from '@shattersky/sim';
 import { createCommandSource } from './commands.ts';
 import { createDice, fold, type Dice } from './dice.ts';
 
@@ -126,6 +132,13 @@ const SCENARIOS: readonly Scenario[] = [
     setup: (seed) => createDemoSetup(seed),
   },
   {
+    // The same raid with everything it leaves out: a Paragon on each side,
+    // Invocations ready to cast, and the Aether for the Warden powers.
+    name: 'showcase',
+    ticks: 900,
+    setup: (seed) => createShowcaseSetup(seed),
+  },
+  {
     // Two raids at once on two islands, with the defenders free to raid back.
     name: 'twoRaids',
     ticks: 900,
@@ -153,13 +166,15 @@ const SCENARIOS: readonly Scenario[] = [
   },
 ];
 
+/** The scenarios in the order the seeds take them, by their place in the list above. */
+const ROTA: readonly number[] = [0, 1, 0, 2, 3];
+
 /**
  * Which scenario a raid plays. It goes by the seed alone, so a failed raid can
  * be played again on its own from nothing but its seed.
  */
 function scenarioFor(seed: number): Scenario {
-  const turn = seed % 5;
-  const scenario = SCENARIOS[turn < 3 ? 0 : turn - 2];
+  const scenario = SCENARIOS[ROTA[seed % ROTA.length] ?? 0];
   if (scenario === undefined) throw new Error('The soak has no scenario for this raid.');
   return scenario;
 }

@@ -92,7 +92,11 @@ export default defineConfig({
   ...(publishedUrl === undefined
     ? {
         webServer: {
-          command: 'pnpm exec vite preview --port 4173 --strictPort',
+          // The port is fixed and must be free, which already stops two copies
+          // at once. Vite's own guard against a second copy is turned off: it
+          // can take a preview that was stopped a moment ago for one still
+          // running, and then refuses to start.
+          command: 'pnpm exec vite preview --port 4173 --strictPort --bypass-lock',
           url: 'http://localhost:4173',
           reuseExistingServer: !onBuildServer,
           timeout: 60_000,

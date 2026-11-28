@@ -44,6 +44,8 @@ const WEIGHTS: Record<CommandType, number> = {
   startRaid: 24,
   // Rare, because a retreat ends the raid and there is then little left to test.
   retreat: 1,
+  // Uncommon, so that strongholds are not taken apart before the raids arrive.
+  removeStructure: 6,
   upgradeStructure: 12,
   setStructureMode: 8,
   rearmTraps: 8,
@@ -138,6 +140,8 @@ function sensible(dice: Dice, world: WorldView, seat: number): Command {
         tile: tileOn(dice, home),
         facing: facing(dice),
       };
+    case 'removeStructure':
+      return { type, structure: idFrom(dice, world.structures) };
     case 'upgradeStructure':
       return { type, structure: idFrom(dice, world.structures) };
     case 'setStructureMode':

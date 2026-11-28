@@ -23,7 +23,10 @@ export default defineConfig({
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
   webServer: {
-    command: 'pnpm exec vite build && pnpm exec vite preview --port 4174 --strictPort',
+    // Vite's guard against a second preview is off, as in the client's own
+    // Playwright configuration, which says why.
+    command:
+      'pnpm exec vite build && pnpm exec vite preview --port 4174 --strictPort --bypass-lock',
     url: 'http://localhost:4174',
     reuseExistingServer: !onBuildServer,
     timeout: 120_000,
