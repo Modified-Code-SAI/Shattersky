@@ -110,20 +110,29 @@ describe('the determinism soak', () => {
   it('trains squads and starts raids in the matches on the clock', PLAYS_RAIDS, () => {
     // There nobody has room for an army without a Muster Field, or raids
     // without a Sky Dock. In the other matches both are free, so the run above
-    // cannot tell. These two are counted on their own, two raids of each.
-    for (const name of ['quickMatch', 'research']) {
+    // cannot tell. These two are counted on their own, over six raids of
+    // each: one raid alone varies more than the difference it has to show.
+    //
+    // Each bound lies between two sums measured over those six raids. With
+    // strongholds that lack the two buildings no squad is trained in either
+    // match, and 2 raids start in the quick match and none in the research
+    // match: only what the commands happen to build for themselves. With the
+    // buildings 23 and 35 squads are trained, and 11 and 5 raids start.
+    const least = {
+      quickMatch: { trained: 8, raids: 5 },
+      research: { trained: 8, raids: 2 },
+    };
+    for (const [name, bound] of Object.entries(least)) {
       let trained = 0;
       let raids = 0;
-      for (const seed of seedsThatPlay(name, 2)) {
+      for (const seed of seedsThatPlay(name, 6)) {
         const report = runSoak({ firstSeed: seed, raids: 1 });
         expect(report.failures).toEqual([]);
         trained += report.events.squadTrained ?? 0;
         raids += report.events.raidStarted ?? 0;
       }
-      // With a stronghold that lacks the two buildings it is 3 squads at most
-      // and no raid: only what the commands happen to build for themselves.
-      expect(trained, `squads trained in ${name}`).toBeGreaterThan(3);
-      expect(raids, `raids started in ${name}`).toBeGreaterThan(1);
+      expect(trained, `squads trained in ${name}`).toBeGreaterThan(bound.trained);
+      expect(raids, `raids started in ${name}`).toBeGreaterThan(bound.raids);
     }
   });
 
