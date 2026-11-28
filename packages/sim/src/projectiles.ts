@@ -10,7 +10,7 @@
  *   time and hits whatever is there when it lands, so a fast unit outruns it.
  * - An instant bolt or beam lands on the tick it is fired.
  */
-import type { AttackDef, StructureDef } from '@shattersky/data';
+import type { AttackDef, StructureDef, TargetLayers } from '@shattersky/data';
 import { TICK_RATE, fixedFromMilli, type Fixed, type PlayerId } from '@shattersky/protocol';
 import { bodyOf, type Body } from './bodies.ts';
 import { standing, strikeArea, strikeStructure, strikeUnit, type Blow } from './combat.ts';
@@ -71,6 +71,8 @@ export interface Launch {
   readonly damage: number;
   readonly bonus: readonly SimBonus[];
   readonly splash: Fixed;
+  /** Which units its blast can harm. See `strikeArea`. */
+  readonly hits: TargetLayers;
   readonly knockback: number;
 }
 
@@ -105,6 +107,7 @@ export function launch(ctx: Ctx, shot: Launch): void {
     damage: shot.damage,
     bonus: shot.bonus.map((bonus) => ({ category: bonus.category, permille: bonus.permille })),
     splash: shot.splash,
+    hits: shot.hits,
     knockback: shot.knockback,
   };
   events.push({
@@ -129,8 +132,9 @@ export function fire(ctx: Ctx, shot: Shot): void {
   if (attack.delivery.kind === 'melee') return;
   const arc = attack.delivery.kind === 'projectile' && attack.delivery.arc;
   const to = aimPoint(aim);
-  // An arcing shot at a unit comes down on the ground under it.
-  if (arc && aim.kind === 'unit') to.z = fx.ZERO;
+  // An arcing shot at a unit comes down on the ground under it. At a unit
+  // that flies, it comes down to where that unit is in the air.
+  if (arc && aim.kind === 'unit' && aim.body.layer !== 'air') to.z = fx.ZERO;
   const dx = fx.sub(to.x, shot.from.x);
   const dy = fx.sub(to.y, shot.from.y);
   const flightTicks =
@@ -152,6 +156,7 @@ export function fire(ctx: Ctx, shot: Shot): void {
     damage: shot.damage,
     bonus: attack.bonusAgainst ?? [],
     splash: fixedFromMilli(attack.splashRadiusMilli ?? 0),
+    hits: attack.hits,
     knockback: attack.knockback ?? 0,
   });
 }
@@ -176,7 +181,7 @@ function land(ctx: Ctx, shot: SimProjectile): void {
   const heading = fx.atan2(fx.sub(shot.to.y, shot.from.y), fx.sub(shot.to.x, shot.from.x));
 
   if (shot.splash > 0 || shot.target === null) {
-    strikeArea(ctx, shot.island, shot.to, shot.splash, blow, shot.fromDefender, heading);
+    strikeArea(ctx, shot.island, shot.to, shot.splash, shot.hits, blow, shot.fromDefender, heading);
     return;
   }
   const unit = findById(state.units, shot.target);

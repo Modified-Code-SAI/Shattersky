@@ -439,6 +439,80 @@ describe('siege units', () => {
   });
 });
 
+describe('units that fly', () => {
+  const paths = (data: GameData): string[] => validateGameData(data).map((issue) => issue.path);
+  const at = 'units[0].flyHeightMilli';
+  /** A copy of the real data in which the first unit flies, at this height or at none. */
+  const flying = (flyHeightMilli?: number): GameData =>
+    withUnit((unit) => ({
+      ...unit,
+      layer: 'air',
+      ...(flyHeightMilli === undefined ? {} : { flyHeightMilli }),
+    }));
+
+  it('ships the Thunder Manta as the design has it', () => {
+    const manta = indexGameData(GAME_DATA).unit('thunderManta');
+    expect(manta).toMatchObject({
+      unlockTier: 3,
+      squadSize: 1,
+      capacity: 5,
+      slot: 'army',
+      layer: 'air',
+      seeks: 'defenses',
+    });
+    // It drops its eggs on what stands on the ground, and cannot fight in the air.
+    expect(manta?.attack).toMatchObject({ hits: 'ground' });
+    expect(manta?.attack?.splashRadiusMilli).toBeGreaterThan(0);
+    // Slow: nothing else in an army but the Cragback is slower.
+    for (const unit of GAME_DATA.units) {
+      if (unit.slot !== 'army' || unit.id === 'thunderManta' || unit.id === 'cragback') continue;
+      expect(unit.speedMilliPerSec, unit.id).toBeGreaterThan(manta!.speedMilliPerSec);
+    }
+    // It flies higher than any wall piece is tall.
+    for (const structure of GAME_DATA.structures) {
+      if (structure.category !== 'wall') continue;
+      expect(manta!.flyHeightMilli, structure.id).toBeGreaterThan(structure.heightMilli);
+    }
+  });
+
+  it('gives a height to fly at to everything in the air, and to nothing on the ground', () => {
+    for (const body of [...GAME_DATA.units, ...GAME_DATA.paragons]) {
+      expect(body.flyHeightMilli !== undefined, body.id).toBe(body.layer === 'air');
+    }
+  });
+
+  it('wants a unit in the air to have a height to fly at', () => {
+    expect(validateGameData(flying(1))).toEqual([]);
+    expect(validateGameData(flying())).toEqual([
+      { path: at, message: 'must be at least 1 for a unit that flies' },
+    ]);
+    expect(paths(flying(0))).toEqual([at]);
+    // A negative number is refused twice over: as a number, and as a height.
+    expect([...new Set(paths(flying(-3000)))]).toEqual([at]);
+    expect(paths(flying(2500.5))).toEqual([at]);
+  });
+
+  it('wants a unit on the ground to have none', () => {
+    const walker = withUnit((unit) => ({ ...unit, layer: 'ground', flyHeightMilli: 3000 }));
+    expect(validateGameData(walker)).toEqual([
+      { path: at, message: 'is only for a unit whose layer is air' },
+    ]);
+  });
+
+  it('wants the same of a Paragon', () => {
+    const [first, ...rest] = GAME_DATA.paragons;
+    const paragon = (change: object): GameData => ({
+      ...GAME_DATA,
+      paragons: [{ ...first!, ...change }, ...rest],
+    });
+    expect(paths(paragon({ layer: 'air', flyHeightMilli: 2500 }))).toEqual([]);
+    expect(paths(paragon({ layer: 'air' }))).toEqual(['paragons[0].flyHeightMilli']);
+    expect(paths(paragon({ layer: 'ground', flyHeightMilli: 2500 }))).toEqual([
+      'paragons[0].flyHeightMilli',
+    ]);
+  });
+});
+
 describe('the Garrison Hall and research', () => {
   const paths = (data: GameData): string[] => validateGameData(data).map((issue) => issue.path);
 

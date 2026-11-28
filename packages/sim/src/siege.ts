@@ -13,7 +13,7 @@
 import type { DataIndex, UnitDef } from '@shattersky/data';
 import type { LoadSquadCommand, PlayerId, RejectReason } from '@shattersky/protocol';
 import { countArmy } from './army.ts';
-import { newUnit, squadSpot } from './bodies.ts';
+import { newUnit, restHeightOf, squadSpot } from './bodies.ts';
 import { isWhole } from './checks.ts';
 import {
   activeRaidOn,
@@ -176,6 +176,7 @@ export function releaseSquad(ctx: Ctx, carrier: SimUnit): void {
       squad,
       x: spot.x,
       y: spot.y,
+      height: restHeightOf(def),
       facing: carrier.facing,
       hp,
     });

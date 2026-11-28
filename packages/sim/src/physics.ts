@@ -5,13 +5,15 @@
  * It is deliberately simple, so that players can plan around it. A unit is a
  * disc with a mass. A knockback throws it in an arc: light units fly far and
  * heavy ones barely move. A structure taller than the unit is flying stops it
- * dead. A unit that comes down past the rim falls and is out of the raid.
+ * dead. A unit that comes down past the rim falls and is out of the raid. A
+ * unit that flies of its own accord is thrown the same way, from the height it
+ * flies at, and catches itself at that height again wherever it is.
  *
  * Debris, rubble and ragdolls are not here. They are for show, run in the
  * browser only, and never touch the game.
  */
 import { TICK_RATE, fixedFromMilli, ticksFromMs, type Fixed } from '@shattersky/protocol';
-import { bodyOf, leapsWalls, radiusOf } from './bodies.ts';
+import { bodyOf, leapsWalls, radiusOf, restHeightOf } from './bodies.ts';
 import { removeUnit } from './combat.ts';
 import { defendsIsland, findById, type Ctx } from './context.ts';
 import * as fx from './fx.ts';
@@ -66,16 +68,19 @@ function fly(ctx: Ctx, unit: SimUnit, island: SimIsland): void {
   unit.pos.y = y;
   unit.height = fx.add(unit.height, unit.climb);
   unit.climb = fx.sub(unit.climb, gravityPerTick(ctx));
-  if (unit.height > 0) return;
+  // A unit that flies is thrown from the height it flies at, and catches
+  // itself there again. It needs no ground under it, so the rim is nothing to it.
+  const rest = restHeightOf(bodyOf(ctx, unit));
+  if (unit.height > rest) return;
 
-  if (pastRim(island, unit)) {
+  if (rest === 0 && pastRim(island, unit)) {
     // No ground under it: it keeps falling and is out of the raid.
     unit.state = 'falling';
     unit.target = null;
     unit.goneTick = state.tick + ticksFromMs(index.data.rules.physics.rimFallMs);
     return;
   }
-  unit.height = fx.ZERO;
+  unit.height = rest;
   unit.climb = fx.ZERO;
   unit.vel.x = fx.ZERO;
   unit.vel.y = fx.ZERO;

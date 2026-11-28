@@ -183,7 +183,7 @@ describe('defenses', () => {
   });
 
   it('cannot hit a flying unit with a weapon made for the ground', () => {
-    const data = dataWith({ units: { kindling: { layer: 'air' } } });
+    const data = dataWith({ units: { kindling: { layer: 'air', flyHeightMilli: 3000 } } });
     const ground = createSim(raidSetup([at('boltTurret', 20, 20)]), data);
     const groundEvents = runRaid(ground, [from(0, land('kindling', 21_500, 3_000))]);
     expect(ofType(groundEvents, 'projectileFired')).toHaveLength(0);
@@ -196,7 +196,7 @@ describe('defenses', () => {
   });
 
   it('flies a flying unit straight over walls', () => {
-    const data = dataWith({ units: { kindling: { layer: 'air' } } });
+    const data = dataWith({ units: { kindling: { layer: 'air', flyHeightMilli: 3000 } } });
     const sim = createSim(raidSetup([at('quarry', 20, 20), ...ring('wall', 20, 20, 22, 22)]), data);
     const events = runRaid(sim, [from(0, land('kindling', 21_500, 3_000))]);
     expect(fallen(events)).toEqual(['quarry']);

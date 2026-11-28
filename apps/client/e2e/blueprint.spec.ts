@@ -27,11 +27,14 @@ const seconds = (count: number): number => count * 20;
 
 test('follows the saved blueprint in a match, one piece at a time', async ({ page }) => {
   const errors = watchForErrors(page);
-  await page.goto('./');
-  await page.evaluate(
+  // The game reads its blueprint when it starts, so the blueprint is put into
+  // the storage before the page's own code runs. Loading the page, saving the
+  // blueprint and loading the page again would leave a page that is still
+  // fetching its models, and Safari's engine reports every fetch that is cut
+  // off that way as an error of the page.
+  await page.addInitScript(
     `localStorage.setItem('shattersky.blueprint.v1', ${JSON.stringify(JSON.stringify(BLUEPRINT))})`,
   );
-  // The game reads its blueprint when it starts.
   await page.goto('./');
   await holdClock(page);
   await page.getByTestId('menu-skirmish').click();

@@ -76,32 +76,63 @@ describe('the determinism soak', () => {
     // The walls round every Starheart of the match with two raids, and the
     // Vaulters and Phasewalkers its armies have: they leap and blink past them.
     expect(report.events.unitCrossedWall).toBeGreaterThan(3);
+  });
 
-    // The Siege Tortoises of the same match: the Wardens at home send squads
-    // aboard, and a raider's squad comes out where its Tortoise falls.
-    expect(report.events.squadLoaded).toBeGreaterThan(0);
-    expect(report.events.squadReleased).toBeGreaterThan(0);
-    expect(report.refused.siegeFull).toBeGreaterThan(0);
-    expect(report.refused.noSiegeUnit).toBeGreaterThan(0);
+  it('reaches the siege units and the flyers of the match with two raids', PLAYS_RAIDS, () => {
+    // Counted over a few raids of that match alone, so that it does not hang
+    // on how many of them a short run happens to hold.
+    const events: Record<string, number> = {};
+    const refused: Record<string, number> = {};
+    const landed: Record<string, number> = {};
+    const add = (to: Record<string, number>, from: Readonly<Record<string, number>>): void => {
+      for (const [key, count] of Object.entries(from)) to[key] = (to[key] ?? 0) + count;
+    };
+    for (const seed of seedsThatPlay('twoRaids', 5)) {
+      const report = runSoak({ firstSeed: seed, raids: 1 });
+      expect(report.failures).toEqual([]);
+      add(events, report.events);
+      add(refused, report.refused);
+      add(landed, report.landed);
+    }
+
+    // The Siege Tortoises: the Wardens at home send squads aboard, and a
+    // raider's squad comes out where its Tortoise falls.
+    expect(events.squadLoaded).toBeGreaterThan(0);
+    expect(events.squadReleased).toBeGreaterThan(0);
+    expect(refused.siegeFull).toBeGreaterThan(0);
+    expect(refused.noSiegeUnit).toBeGreaterThan(0);
+
+    // The Thunder Mantas every army of the match has: they fly over the
+    // walls, and whatever lands beside them plays by the same promises.
+    expect(landed.thunderManta).toBeGreaterThan(3);
   });
 
   it('trains squads and starts raids in the matches on the clock', PLAYS_RAIDS, () => {
     // There nobody has room for an army without a Muster Field, or raids
     // without a Sky Dock. In the other matches both are free, so the run above
-    // cannot tell. These two are counted on their own, two raids of each.
-    for (const name of ['quickMatch', 'research']) {
+    // cannot tell. These two are counted on their own, over six raids of
+    // each: one raid alone varies more than the difference it has to show.
+    //
+    // Each bound lies between two sums measured over those six raids. With
+    // strongholds that lack the two buildings no squad is trained in either
+    // match, and 2 raids start in the quick match and none in the research
+    // match: only what the commands happen to build for themselves. With the
+    // buildings 23 and 35 squads are trained, and 11 and 5 raids start.
+    const least = {
+      quickMatch: { trained: 8, raids: 5 },
+      research: { trained: 8, raids: 2 },
+    };
+    for (const [name, bound] of Object.entries(least)) {
       let trained = 0;
       let raids = 0;
-      for (const seed of seedsThatPlay(name, 2)) {
+      for (const seed of seedsThatPlay(name, 6)) {
         const report = runSoak({ firstSeed: seed, raids: 1 });
         expect(report.failures).toEqual([]);
         trained += report.events.squadTrained ?? 0;
         raids += report.events.raidStarted ?? 0;
       }
-      // With a stronghold that lacks the two buildings it is 3 squads at most
-      // and no raid: only what the commands happen to build for themselves.
-      expect(trained, `squads trained in ${name}`).toBeGreaterThan(5);
-      expect(raids, `raids started in ${name}`).toBeGreaterThan(1);
+      expect(trained, `squads trained in ${name}`).toBeGreaterThan(bound.trained);
+      expect(raids, `raids started in ${name}`).toBeGreaterThan(bound.raids);
     }
   });
 

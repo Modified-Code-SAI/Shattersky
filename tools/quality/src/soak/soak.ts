@@ -65,6 +65,12 @@ export interface SoakReport {
   readonly events: Readonly<Record<string, number>>;
   /** How the raids ended, by reason. Shows the soak reaches the end of a raid. */
   readonly endings: Readonly<Record<string, number>>;
+  /**
+   * How many squads landed, by unit type, Paragons among them. Shows which
+   * units the raids had in them: a unit with a rule of its own has no event
+   * that says so when the rule is about how it moves.
+   */
+  readonly landed: Readonly<Record<string, number>>;
   readonly failureCount: number;
   /** The first few failures, each with the seed that brings it back. */
   readonly failures: readonly SoakFailure[];
@@ -149,6 +155,7 @@ interface Tally {
   refused: Map<string, number>;
   events: Map<string, number>;
   endings: Map<string, number>;
+  landed: Map<string, number>;
 }
 
 function count(map: Map<string, number>, key: string): void {
@@ -213,6 +220,8 @@ function playRaid(
         }
       } else if (event.type === 'raidEnded') {
         count(tally.endings, event.reason);
+      } else if (event.type === 'squadLanded') {
+        count(tally.landed, event.unitType);
       }
     }
     tally.accepted += commands.length - refusedNow;
@@ -272,6 +281,7 @@ export function runSoak(options: SoakOptions, engine: SoakEngine = REAL_ENGINE):
     refused: new Map(),
     events: new Map(),
     endings: new Map(),
+    landed: new Map(),
   };
   const failures: SoakFailure[] = [];
   let failureCount = 0;
@@ -305,6 +315,7 @@ export function runSoak(options: SoakOptions, engine: SoakEngine = REAL_ENGINE):
     refused: sorted(tally.refused),
     events: sorted(tally.events),
     endings: sorted(tally.endings),
+    landed: sorted(tally.landed),
     failureCount,
     failures,
   };

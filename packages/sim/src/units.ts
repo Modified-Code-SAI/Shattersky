@@ -26,6 +26,7 @@ import {
   moverOf,
   newUnit,
   radiusOf,
+  restHeightOf,
   squadSpot,
   stepOf,
   wallCrossingOf,
@@ -129,6 +130,7 @@ function landSquad(ctx: Ctx, landing: SimLanding): void {
       squad: landing.id,
       x,
       y,
+      height: restHeightOf(def),
       // Facing the middle of the island.
       facing: fx.atan2(fx.sub(island.centre.y, y), fx.sub(island.centre.x, x)),
       hp: level.hp,
@@ -322,7 +324,7 @@ function strike(ctx: Ctx, unit: SimUnit, body: Body): void {
     // A sweeping blow lands where it meets the target and catches what is near.
     const at = closestPointOnRect(rect, unit.pos);
     const radius = fixedFromMilli(weapon.splashRadiusMilli);
-    strikeArea(ctx, unit.island, at, radius, blow, fromDefender, heading);
+    strikeArea(ctx, unit.island, at, radius, weapon.hits, blow, fromDefender, heading);
   }
 }
 
@@ -373,6 +375,7 @@ function strikeFoe(ctx: Ctx, unit: SimUnit, body: Body, weapon: AttackDef, foe: 
       unit.island,
       at,
       fixedFromMilli(weapon.splashRadiusMilli),
+      weapon.hits,
       blow,
       fromDefender,
       heading,

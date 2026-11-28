@@ -327,7 +327,11 @@ export interface UnitView {
    */
   readonly squad: EntityId | null;
   readonly pos: Vec2;
-  /** Height above the ground. Zero for a unit on its feet. */
+  /**
+   * How far its underside is above the ground. Zero for a unit on its feet,
+   * and the height it flies at for a unit that flies. More than that while it
+   * is thrown.
+   */
   readonly height: Fixed;
   readonly facing: Angle;
   readonly hp: number;

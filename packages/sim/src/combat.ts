@@ -2,7 +2,7 @@
  * Harm: what happens when a blow, a blast or a falling tower reaches a unit
  * or a structure.
  */
-import type { StructureDef } from '@shattersky/data';
+import type { StructureDef, TargetLayers } from '@shattersky/data';
 import {
   TICK_RATE,
   fixedFromInt,
@@ -253,12 +253,18 @@ export function strikeStructure(
  * Lands a blow on everything within `radius` of a point that the blow is
  * meant for. A defender's blast hits raiders. A raider's blast hits structures
  * and the island's own units. Units are pushed straight away from the point.
+ *
+ * `reaches` says which units it can harm at all: those on the ground, those
+ * that fly, or both. Distance is measured along the ground, so a blast that
+ * reaches the air harms a flyer above the spot, and one that does not leaves
+ * it alone however near it is. Structures stand on the ground.
  */
 export function strikeArea(
   ctx: Ctx,
   islandId: number,
   at: { readonly x: Fixed; readonly y: Fixed },
   radius: Fixed,
+  reaches: TargetLayers,
   blow: Blow,
   fromDefender: boolean,
   facing: Angle,
@@ -268,6 +274,7 @@ export function strikeArea(
     if (!inTheFight(unit) || defendsIsland(state, unit) === fromDefender) continue;
     const body = bodyOf(ctx, unit);
     if (body === undefined) continue;
+    if (reaches !== 'both' && reaches !== body.layer) continue;
     const dx = fx.sub(unit.pos.x, at.x);
     const dy = fx.sub(unit.pos.y, at.y);
     const reach = radius + radiusOf(body);
@@ -275,7 +282,7 @@ export function strikeArea(
     // A unit standing right on the spot is pushed the way the blow was going.
     strikeUnit(ctx, unit, blow, dx === 0 && dy === 0 ? facing : fx.atan2(dy, dx));
   }
-  if (fromDefender) return;
+  if (fromDefender || reaches === 'air') return;
   for (const structure of state.structures) {
     if (structure.island !== islandId || structure.state === 'destroyed') continue;
     if (structure.hidden) continue;

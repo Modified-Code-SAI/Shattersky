@@ -17,7 +17,7 @@ import {
   type OrderParagonCommand,
   type RejectReason,
 } from '@shattersky/protocol';
-import { newUnit } from './bodies.ts';
+import { newUnit, restHeightOf } from './bodies.ts';
 import { isPoint, isRecord, isWhole } from './checks.ts';
 import {
   activeRaidOn,
@@ -182,6 +182,7 @@ function spawnAtHome(state: SimState, index: DataIndex, player: SimPlayer): SimU
     squad: null,
     x: spot.x,
     y: spot.y,
+    height: restHeightOf(def),
     // Facing away from its door, or from the Starheart.
     facing: spot.facing,
     hp,
@@ -206,7 +207,7 @@ export function bringParagonHome(state: SimState, index: DataIndex, unit: SimUni
   unit.island = unit.owner;
   unit.pos.x = spot.x;
   unit.pos.y = spot.y;
-  unit.height = fx.ZERO;
+  unit.height = restHeightOf(index.paragon(unit.type));
   unit.vel.x = fx.ZERO;
   unit.vel.y = fx.ZERO;
   unit.climb = fx.ZERO;
@@ -387,7 +388,7 @@ export function landParagon(ctx: Ctx, landing: SimLanding): void {
   unit.island = landing.island;
   unit.pos.x = x;
   unit.pos.y = y;
-  unit.height = fx.ZERO;
+  unit.height = restHeightOf(index.paragon(unit.type));
   unit.facing = fx.atan2(fx.sub(island.centre.y, y), fx.sub(island.centre.x, x));
   unit.state = 'idle';
   insertById(state.units, unit);

@@ -244,12 +244,15 @@ const WALL_UNITS = GAME_DATA.units.filter((unit) =>
       trait.kind === 'chargesBlows',
   ),
 );
+/** The units that fly, to which a wall is nothing at all. */
+const AIR_UNITS = GAME_DATA.units.filter((unit) => unit.layer === 'air' && unit.slot === 'army');
 /** The siege units, which take a siege slot each and none of the army's capacity. */
 const SIEGE_UNITS = GAME_DATA.units.filter((unit) => unit.slot === 'siege');
 /** A tier that may have all of them, with room for three squads of each wall unit. */
 const WALL_UNITS_TIER = Math.max(
   5,
   ...WALL_UNITS.map((unit) => unit.unlockTier),
+  ...AIR_UNITS.map((unit) => unit.unlockTier),
   ...SIEGE_UNITS.map((unit) => unit.unlockTier),
 );
 
@@ -321,8 +324,9 @@ const RING = { west: 12, east: 29, north: 11, south: 28 };
 
 /**
  * A stronghold with a ring of walls all round it, and an army with two or
- * three squads of every unit that has its own way with walls. Whatever lands
- * outside the ring has to get past it: most units break it, and these do not.
+ * three squads of every unit that has its own way with walls, and one or two
+ * of every unit that flies. Whatever lands outside the ring has to get past
+ * it: most units break it, and these do not.
  * The ring runs along the short wall the Proving ground's stronghold has
  * already, and leaves those pieces as they are.
  *
@@ -352,12 +356,13 @@ function withWallsAndSiege(seat: PlayerSetup, dice: Dice, aboard: boolean): Play
   }
   const tier = Math.max(seat.tier, WALL_UNITS_TIER);
   const wallUnits = WALL_UNITS.map((unit) => ({ unitType: unit.id, count: 2 + dice.below(2) }));
+  const airUnits = AIR_UNITS.map((unit) => ({ unitType: unit.id, count: 1 + dice.below(2) }));
   const siege = siegeUnits(dice, tier, aboard);
   return {
     ...seat,
     tier,
     layout: [...seat.layout, ...ring],
-    squads: [...seat.squads, ...wallUnits, ...siege.squads],
+    squads: [...seat.squads, ...wallUnits, ...airUnits, ...siege.squads],
     carried: siege.carried,
   };
 }
@@ -383,11 +388,11 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     // Two raids at once on two islands, with the defenders free to raid back.
     // Every stronghold has a ring of walls round it, and every army has
-    // Tuskrams to charge the walls, Vaulters to leap them and Phasewalkers to
-    // blink through them. Every Warden has a Siege Tortoise as well. The two
-    // who raid have a squad aboard, which comes out where the Tortoise falls:
-    // the match makes siege units frail, so that one does fall. The two at
-    // home send squads aboard theirs.
+    // Tuskrams to charge the walls, Vaulters to leap them, Phasewalkers to
+    // blink through them and Thunder Mantas to fly over them. Every Warden
+    // has a Siege Tortoise as well. The two who raid have a squad aboard,
+    // which comes out where the Tortoise falls: the match makes siege units
+    // frail, so that one does fall. The two at home send squads aboard theirs.
     name: 'twoRaids',
     ticks: 900,
     data: DATA_WITH_FRAIL_SIEGE,

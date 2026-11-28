@@ -28,7 +28,7 @@ import {
   type UnitView,
   type Vec2,
 } from '@shattersky/protocol';
-import { newUnit } from './bodies.ts';
+import { newUnit, restHeightOf } from './bodies.ts';
 import { newCache, type Ctx } from './context.ts';
 import { createState } from './create.ts';
 import type { SimState, SimUnit } from './state.ts';
@@ -249,6 +249,7 @@ export function raiderAt(ctx: Ctx, type: string, x: number, y: number): SimUnit 
     squad: 0,
     x: fixedFromMilli(x),
     y: fixedFromMilli(y),
+    height: restHeightOf(ctx.index.unit(type)),
     facing: 0,
     hp: ctx.index.unit(type)?.levels[0]?.hp ?? 1,
   });

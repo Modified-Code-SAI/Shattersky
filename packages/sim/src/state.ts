@@ -12,6 +12,7 @@
  * - Every number is a whole number. A missing value is `null`, never `undefined`.
  * - Lists of things with ids stay in rising id order.
  */
+import type { TargetLayers } from '@shattersky/data';
 import type {
   Angle,
   CarriedStockView,
@@ -209,6 +210,8 @@ export interface SimProjectile extends Mutable<ProjectileView> {
   bonus: SimBonus[];
   /** Everything within this distance of the impact is hit. Zero hits one thing. */
   splash: Fixed;
+  /** Which units its blast can harm: those on the ground, those that fly, or both. */
+  hits: TargetLayers;
   /** Push given to units that are hit. See `knockback` in the game data. */
   knockback: number;
 }
