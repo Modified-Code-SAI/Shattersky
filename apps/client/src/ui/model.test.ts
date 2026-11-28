@@ -27,6 +27,7 @@ import {
   secondsUntil,
   type RaidExtras,
 } from './model.ts';
+import { weaponLine } from './weapons.ts';
 
 const data = indexGameData(GAME_DATA);
 const bindings = defaultBindings();
@@ -451,7 +452,13 @@ describe('the build drawer', () => {
     const { world, player } = builder();
     const turret = buildBuildModel(world, data, player, { ...NOTHING, piece: 'boltTurret' });
     expect(turret.cards.find((card) => card.selected)?.type).toBe('boltTurret');
-    expect(turret.hint).toBe('Click the grid to place it, R to turn it. Right click puts it away.');
+    // A defense's hint also says what the line drawn around it is.
+    expect(turret.hint).toBe(
+      'Click the grid to place it, R to turn it. The line around it is how far it reaches. ' +
+        'Right click puts it away.',
+    );
+    const quarry = buildBuildModel(world, data, player, { ...NOTHING, piece: 'quarry' });
+    expect(quarry.hint).toBe('Click the grid to place it, R to turn it. Right click puts it away.');
     const wall = buildBuildModel(world, data, player, { ...NOTHING, piece: 'wall' });
     expect(wall.hint).toContain('paint a wall');
   });
@@ -550,6 +557,38 @@ describe('the build drawer', () => {
     expect(
       buildBuildModel(world, data, player, { ...NOTHING, selected: own('starheart') }).selection,
     ).toMatchObject({ canRotate: false, front: null });
+  });
+
+  it('says what a defense’s weapon does, on its card and where it stands', () => {
+    const layout = [
+      ...EMPTY_LAYOUT,
+      { type: 'boltTurret', tile: { tx: 14, ty: 26 }, facing: 0, level: 1 },
+    ] as const;
+    const world = createSim(builderScenario(1, 2, layout).setup).world;
+    const player = world.players[0];
+    if (player === undefined) throw new Error('The builder has no player.');
+    const turret = world.structures.find((structure) => structure.type === 'boltTurret');
+    const def = data.structure('boltTurret');
+    if (turret === undefined || def === undefined) throw new Error('No Bolt Turret.');
+
+    // The card speaks of a new one, the panel of the one that stands, at its level.
+    const model = buildBuildModel(world, data, player, { ...NOTHING, selected: turret.id });
+    const card = model.cards.find((entry) => entry.type === 'boltTurret');
+    expect(card?.weapon).toBe(weaponLine(def, 1));
+    expect(card?.weapon).toMatch(/^Reach \S+ tiles · ground only · \d+ damage every \S+s$/);
+    expect(model.selection?.weapon).toBe(weaponLine(def, turret.level));
+    // A piece with no weapon has no such line.
+    expect(model.cards.find((entry) => entry.type === 'wall')?.weapon).toBeNull();
+    const heart = world.structures.find((structure) => structure.type === 'starheart');
+    expect(
+      buildBuildModel(world, data, player, { ...NOTHING, selected: heart?.id ?? null }).selection,
+    ).toMatchObject({ name: 'Starheart', weapon: null });
+
+    // In hand, the hint says what the line on the ground is.
+    const inHand = buildBuildModel(world, data, player, { ...NOTHING, piece: 'boltTurret' });
+    expect(inHand.hint).toContain('The line around it is how far it reaches.');
+    const caster = buildBuildModel(world, data, player, { ...NOTHING, piece: 'cometcaster' });
+    expect(caster.hint).toContain('it cannot hit inside the inner line');
   });
 
   it('forgets a selection that is no longer standing', () => {

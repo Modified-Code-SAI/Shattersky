@@ -12,6 +12,7 @@ import {
   fromVec2,
   frontOf,
   landingLine,
+  reachOf,
   sameTile,
   shapeOf,
   structureAt,
@@ -109,6 +110,32 @@ describe('footprints', () => {
     expect(fixedReachOf(turret, { tx: 9, ty: 9 }, 0)).toBeNull();
     expect(fixedReachOf(need(data.structure('shardScatterer')), { tx: 9, ty: 9 }, 0)).toBeNull();
     expect(fixedReachOf(hall, { tx: 9, ty: 9 }, 0)).toBeNull();
+  });
+
+  it('knows how far around itself a weapon that turns can reach', () => {
+    const turret = need(data.structure('boltTurret'));
+    const weapon = need(turret.weapon);
+    // The numbers are the test's own, so a change to the game's balance leaves it be.
+    const armed = { ...turret, weapon: { ...weapon, rangeMilli: 6000 } };
+    // Two tiles a side, from (9, 9): its range is counted from its edge, all round.
+    expect(reachOf(armed, { tx: 9, ty: 9 }, 0)).toEqual({
+      x: 10,
+      z: 10,
+      w: 2,
+      h: 2,
+      range: 6,
+      blind: 0,
+    });
+    // A blind spot is counted from its edge as well.
+    const blind = { ...armed, weapon: { ...weapon, rangeMilli: 8000, minRangeMilli: 3000 } };
+    expect(reachOf(blind, { tx: 9, ty: 9 }, 0)).toMatchObject({ range: 8, blind: 3 });
+    // A long piece turned a quarter stands the other way, and its reach with it.
+    const long = { ...armed, footprint: { w: 4, h: 2 } };
+    expect(reachOf(long, { tx: 9, ty: 9 }, 0)).toMatchObject({ x: 11, z: 10, w: 4, h: 2 });
+    expect(reachOf(long, { tx: 9, ty: 9 }, 1)).toMatchObject({ x: 10, z: 11, w: 2, h: 4 });
+    // A weapon that never turns has its wedge, and a hall has no weapon.
+    expect(reachOf(need(data.structure('galeHorn')), { tx: 9, ty: 9 }, 0)).toBeNull();
+    expect(reachOf(hall, { tx: 9, ty: 9 }, 0)).toBeNull();
   });
 });
 

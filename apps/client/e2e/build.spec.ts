@@ -194,6 +194,38 @@ test('aims a Gale Horn, whose wind never turns', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('says how far a defense reaches: on its card, in hand and where it stands', async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  const turret = page.getByTestId('piece-boltTurret');
+  const weapon = page.getByTestId('selection-weapon');
+  // The numbers are the balance's to change, so only the shape of the line is checked.
+  const line = /Reach \S+ tiles · ground only · \d+ damage every \S+s/;
+
+  // The card says what the weapon does to a player who rests the pointer on it.
+  await expect(turret).toHaveAttribute('title', line);
+
+  // In hand, the hint says what the line drawn around it is for.
+  await turret.click();
+  await expect(page.getByTestId('hint')).toContainText('The line around it is how far it reaches.');
+  await clickOnGround(page, MIDDLE - 8.5, MIDDLE + 2.5);
+  await expect(turret).toContainText('1/2');
+  await clickOnGround(page, MIDDLE, MIDDLE + 12, 'right');
+
+  // Standing and picked out, its panel says the same as its card.
+  await clickOnGround(page, MIDDLE - 8.5, MIDDLE + 2.5);
+  await expect(page.getByTestId('selection')).toContainText('Bolt Turret');
+  await expect(weapon).toHaveText(line);
+
+  // The Starheart has no weapon, so its panel has no such line.
+  await clickOnGround(page, MIDDLE - 0.5, MIDDLE - 0.5);
+  await expect(page.getByTestId('selection')).toContainText('Starheart');
+  await expect(weapon).toHaveCount(0);
+
+  expect(errors).toEqual([]);
+});
+
 test('keeps the drawer to one tab of pieces, opened by a click or a key', async ({ page }) => {
   /** Exactly one tab is open, and it is this one. */
   const expectOpen = async (tab: DrawerTab): Promise<void> => {

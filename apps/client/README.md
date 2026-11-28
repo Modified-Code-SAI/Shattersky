@@ -28,6 +28,7 @@ and turns the player's hands into commands.
 | `src/ui/powers.ts`        | A Paragon's powers as cards, for the raid deck and the defense          |
 | `src/ui/portraits.ts`     | The pictures of the troops on their cards. The files are beside it      |
 | `src/ui/signs.ts`         | The sign of what a troop does, worked out from its rules                |
+| `src/ui/weapons.ts`       | What a defense's weapon does, in one line of words                      |
 | `src/portraits/`          | The portrait studio: a workshop page that draws those pictures          |
 | `src/ui/match-over.ts`    | The end of a match: the scoreboard and the awards                       |
 | `src/ui/replay.ts`        | The best raid of a match, and what its replay shows                     |
@@ -280,6 +281,16 @@ command would be taken, and otherwise says why.
   `fixedReachOf` in `src/game/ground.ts` works the wedge out as the simulation does:
   from the middle of the structure, with the weapon's range counted from the side it
   faces. A weapon that turns to its target has no wedge.
+- A weapon that turns to its target shows how far it reaches as a line around its
+  structure, in hand and when selected (`ReachMark` in `src/game/overlay.ts`). The
+  simulation counts a range from the structure's edge, so the line is the footprint
+  grown by the range, with round corners, and `reachOf` in `src/game/ground.ts` works
+  it out. A weapon with a blind spot, such as the Cometcaster's, has a second, fainter
+  line where the blind spot ends.
+- What a defense's weapon does is said in one line, such as "Reach 6 tiles · ground
+  only · 18 damage every 0.6s": on its card when the pointer rests there, and in the
+  panel when it is selected. `weaponLine` in `src/ui/weapons.ts` writes the line from
+  the game data, so a new defense or a change to the numbers needs nothing here.
 
 The stronghold panel has the right edge of the screen to itself and the build drawer
 keeps clear of it (`--plan-width` in `src/style.css`), so a long panel and the drawer
