@@ -75,6 +75,17 @@ export interface Cast {
 /** Shows something after a wait, in seconds. */
 export type Later = (wait: number, show: () => void) => void;
 
+/** What a show is made with. */
+export interface ShowTools {
+  readonly particles: Particles;
+  readonly later: Later;
+  /**
+   * Shudders the camera for something heavy that happens at a spot. `amount`
+   * is how heavy, from 0 to 1. See `shake.ts`.
+   */
+  readonly jolt: (x: number, z: number, amount: number) => void;
+}
+
 const DUST = 0xb9a98a;
 const STONE_DUST = 0xc9bfae;
 /** The pale flash of struck rock. */
@@ -101,7 +112,8 @@ const BOLT_LINKS = 30;
  * Starts the show for a power that was just used. Returns false if the power's
  * rule has no show of its own, so the caller can fall back on a plain ring.
  */
-export function showPower(particles: Particles, later: Later, cast: Cast, busy: boolean): boolean {
+export function showPower(tools: ShowTools, cast: Cast, busy: boolean): boolean {
+  const { particles, later } = tools;
   const { facts, x, z } = cast;
   switch (facts.behaviour) {
     case 'boulderHurl':
@@ -121,7 +133,7 @@ export function showPower(particles: Particles, later: Later, cast: Cast, busy: 
       closingRing(particles, x, z, reach * 0.7, STONE_FLASH, Math.max(0.2, facts.windup));
       later(facts.windup, () => {
         if (!cast.holds()) return;
-        shockwave(particles, later, x, z, reach, busy);
+        shockwave(tools, x, z, reach, busy);
       });
       return true;
     }
@@ -146,6 +158,7 @@ export function showPower(particles: Particles, later: Later, cast: Cast, busy: 
         ring(particles, x, z, around * grown * 2.2, TITAN, 0.6);
         if (!busy) sparks(particles, x, tall * 0.8, z, 16, TITAN, 4.5, 0.14);
         puffs(particles, x, 0.15, z, 6, 0.6 * grown, DUST, 0.5);
+        tools.jolt(x, z, 0.55);
       });
       return true;
     }
@@ -215,7 +228,7 @@ export function showPower(particles: Particles, later: Later, cast: Cast, busy: 
 
     case 'thunderclap': {
       const reach = Math.max(1, facts.radius);
-      thunder(particles, later, cast.aimX, cast.aimZ, reach, busy);
+      thunder(tools, cast.aimX, cast.aimZ, reach, busy);
       return true;
     }
 
@@ -229,13 +242,13 @@ export function showPower(particles: Particles, later: Later, cast: Cast, busy: 
  * star. Returns false for a shot that is no power's, which keeps its plain sparks.
  */
 export function showPowerLanding(
-  particles: Particles,
-  later: Later,
+  tools: ShowTools,
   facts: PowerFacts,
   x: number,
   z: number,
   busy: boolean,
 ): boolean {
+  const { particles, later } = tools;
   const reach = Math.max(1, facts.radius);
   switch (facts.behaviour) {
     case 'boulderHurl':
@@ -244,6 +257,7 @@ export function showPowerLanding(
       ring(particles, x, z, reach * TO_EDGE, STONE_FLASH, 0.4);
       dustCrown(particles, x, z, 0.3, reach * 2.2, busy ? 6 : 12, STONE_DUST);
       sparks(particles, x, 0.3, z, busy ? 6 : 14, STONE_FLASH, 5, 0.12);
+      tools.jolt(x, z, 0.45);
       return true;
 
     case 'starstrike':
@@ -253,6 +267,7 @@ export function showPowerLanding(
       later(0.08, () => ring(particles, x, z, reach * TO_EDGE * 1.5, EMBER, 0.7));
       dustCrown(particles, x, z, 0.5, reach * 2.4, busy ? 8 : 16, DUST);
       sparks(particles, x, 0.4, z, busy ? 10 : 24, STAR, 7, 0.16);
+      tools.jolt(x, z, 0.9);
       if (!busy) {
         later(0.15, () => motes(particles, x, z, reach * 0.8, 10, EMBER, 1.4));
         later(0.45, () => motes(particles, x, z, reach * 0.6, 6, EMBER, 1.0));
@@ -265,31 +280,20 @@ export function showPowerLanding(
 }
 
 /** A blow on the ground that runs outward to the edge of what it hit. */
-function shockwave(
-  particles: Particles,
-  later: Later,
-  x: number,
-  z: number,
-  reach: number,
-  busy: boolean,
-): void {
+function shockwave(tools: ShowTools, x: number, z: number, reach: number, busy: boolean): void {
+  const { particles, later } = tools;
   flash(particles, x, 0.4, z, reach * 0.9, STONE_FLASH, 4, 0.22);
   ring(particles, x, z, reach * TO_EDGE, STONE_FLASH, 0.4);
   // A second, slower ring makes the first read as a wave and not a flash.
   later(0.1, () => ring(particles, x, z, reach * TO_EDGE * 0.8, DUST, 0.6));
   dustCrown(particles, x, z, 0.6, reach * 2.6, busy ? 8 : 18, DUST);
   if (!busy) sparks(particles, x, 0.3, z, 12, STONE_FLASH, 4.5, 0.11);
+  tools.jolt(x, z, 0.7);
 }
 
 /** A bolt out of the sky, a flash, and crackles running out to the edge of the stun. */
-function thunder(
-  particles: Particles,
-  later: Later,
-  x: number,
-  z: number,
-  reach: number,
-  busy: boolean,
-): void {
+function thunder(tools: ShowTools, x: number, z: number, reach: number, busy: boolean): void {
+  const { particles, later } = tools;
   // The bolt: a jagged string of lights from high above, gone in an instant.
   const random = particles.random;
   const links = busy ? BOLT_LINKS / 2 : BOLT_LINKS;
@@ -311,6 +315,7 @@ function thunder(
     boltZ += (random() - 0.5) * apart;
   }
   flash(particles, x, 0.5, z, reach * 1.5, THUNDER, 6, 0.18);
+  tools.jolt(x, z, 0.55);
   ring(particles, x, z, reach * TO_EDGE, THUNDER, 0.28);
   sparks(particles, x, 0.4, z, busy ? 6 : 16, THUNDER, 6, 0.1);
   // The air goes on crackling over the stunned for a moment.
