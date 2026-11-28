@@ -10,7 +10,15 @@
  * `src/ui/services.test.ts` and not here.
  */
 import { expect, type Page } from '@playwright/test';
-import { MIDDLE, clickOnGround, openTab, skipTicks, test, watchForErrors } from './helpers.ts';
+import {
+  MIDDLE,
+  clickOnGround,
+  holdClock,
+  openTab,
+  skipTicks,
+  test,
+  watchForErrors,
+} from './helpers.ts';
 
 /** Seconds of the match, in ticks. */
 const seconds = (count: number): number => count * 20;
@@ -28,6 +36,8 @@ async function ascend(page: Page): Promise<void> {
 
 test.beforeEach(async ({ page }) => {
   await page.goto('./');
+  // Time is counted in ticks here, so the wall clock is kept out of the match.
+  await holdClock(page);
   await page.getByTestId('menu-skirmish').click();
   await expect(page.getByTestId('piece-quarry')).toBeVisible();
   await expect(page.getByTestId('phase')).toHaveText('Founding');

@@ -42,6 +42,7 @@ function play(scenario: Scenario) {
   const extras: BuildExtras = {
     piece: null,
     tab: 'defense',
+    power: null,
     selected: null,
     canRemove: false,
     blueprint: null,
