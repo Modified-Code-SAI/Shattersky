@@ -471,6 +471,10 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
           partner's card has a button, Help defend it. It shows you their stronghold, where your own
           three Warden powers work as they do at home, for your own Aether.{' '}
           {keysText(bindings, 'swapView')} takes you home again, and so does the end of the raid.
+          Your partner's card also shows their Garrison Hall, and their siege unit when they have
+          one. The small pictures under each are your ready squads: click one to send that squad
+          over. It leaves your army for good. In the hall it comes out to fight when raiders come
+          close, and in the siege unit it rides along on your partner's next raid.
         </p>
         <p>
           Traps stay hidden until a raider steps on them. One that has gone off waits for you to

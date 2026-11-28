@@ -2,6 +2,7 @@ import type { RaidEndedEvent, RaidStartedEvent, SquadLoadedEvent } from '@shatte
 import { describe, expect, it } from 'vitest';
 import {
   castOf,
+  garrisonSalliedLine,
   homeRaidEndedLine,
   otherRaidEndedLine,
   ownRaidEndedLine,
@@ -9,6 +10,7 @@ import {
   raidJoinedLine,
   raidStartedLine,
   sigilLostLine,
+  squadGarrisonedLine,
   squadLoadedLine,
   squadName,
   squadReleasedLine,
@@ -219,6 +221,38 @@ describe('the log of a siege unit', () => {
     expect(squadLoadedLine(loaded(1, 0), 0, 'Kindling', 'Siege Tortoise', TEAMS)).toBe(
       'Your partner sent a Kindling squad aboard your Siege Tortoise.',
     );
+  });
+
+  it('tells of a squad that went into a Garrison Hall, and whose hall it is', () => {
+    const sent = (player: number, host: number) =>
+      ({ type: 'squadGarrisoned', tick: 900, player, host, unitType: 'kindling' }) as const;
+    expect(squadGarrisonedLine(sent(0, 0), 0, 'Kindling', TEAMS)).toBe(
+      'A Kindling squad went into the Garrison Hall.',
+    );
+    // Between partners: the player's squad in a partner's hall, and a partner's in the player's.
+    expect(squadGarrisonedLine(sent(0, 1), 0, 'Kindling', TEAMS)).toBe(
+      "Your Kindling squad went into your partner's Garrison Hall. It stays there to defend.",
+    );
+    expect(squadGarrisonedLine(sent(1, 0), 0, 'Kindling', TEAMS)).toBe(
+      'Your partner sent a Kindling squad into your Garrison Hall.',
+    );
+    // What goes into any other hall is not the player's to know.
+    expect(squadGarrisonedLine(sent(2, 2), 0, 'Kindling', TEAMS)).toBeNull();
+    expect(squadGarrisonedLine(sent(2, 3), 0, 'Kindling', TEAMS)).toBeNull();
+    expect(squadGarrisonedLine(sent(1, 1), 0, 'Kindling', TEAMS)).toBeNull();
+  });
+
+  it('tells of a garrison that came out, the player’s team’s always and a rival’s when in view', () => {
+    expect(garrisonSalliedLine(0, 0, TEAMS, true)).toBe('Your garrison came out to fight.');
+    expect(garrisonSalliedLine(1, 0, TEAMS, false)).toBe(
+      "Your partner's garrison came out to fight.",
+    );
+    expect(garrisonSalliedLine(2, 0, TEAMS, true)).toBe(
+      'The garrison came out of its hall to fight.',
+    );
+    expect(garrisonSalliedLine(2, 0, TEAMS, false)).toBeNull();
+    // With every Warden alone, seat 1 is a rival like any other.
+    expect(garrisonSalliedLine(1, 0, FOUR, false)).toBeNull();
   });
 
   it('tells of the squad that came out where the siege unit died', () => {

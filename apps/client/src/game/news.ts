@@ -6,7 +6,12 @@
  * moves the standings, and a stronghold under raid cannot be raided. In a
  * team match the Warden on the player's side is "your partner".
  */
-import type { RaidEndedEvent, RaidStartedEvent, SquadLoadedEvent } from '@shattersky/protocol';
+import type {
+  RaidEndedEvent,
+  RaidStartedEvent,
+  SquadGarrisonedEvent,
+  SquadLoadedEvent,
+} from '@shattersky/protocol';
 
 /** Who is who in a match, as far as the log needs to know. */
 export interface Cast {
@@ -165,6 +170,44 @@ export function ownRaidEndedLine(attackers: readonly number[], loot: string): st
   return attackers.length > 1
     ? `The raid is over. Your team took ${loot}.`
     : `The raid is over. You took ${loot}.`;
+}
+
+/**
+ * A squad went into a Garrison Hall: the player's own squad, or one a partner
+ * sent into the player's hall. Null for any other: what stands in another
+ * Warden's hall is not the player's to know.
+ */
+export function squadGarrisonedLine(
+  event: SquadGarrisonedEvent,
+  local: number,
+  squad: string,
+  cast: Cast,
+): string | null {
+  if (event.player === local && event.host === local) {
+    return `A ${squad} squad went into the Garrison Hall.`;
+  }
+  if (event.player === local) {
+    const host = wardenName(event.host, cast);
+    return `Your ${squad} squad went into ${host}'s Garrison Hall. It stays there to defend.`;
+  }
+  if (event.host !== local) return null;
+  return `${capital(wardenName(event.player, cast))} sent a ${squad} squad into your Garrison Hall.`;
+}
+
+/**
+ * The squads in a Garrison Hall came out to fight. The player's own garrison
+ * and a partner's are always told of, since the player may have squads in
+ * either. A rival's only while the player is looking at that stronghold.
+ */
+export function garrisonSalliedLine(
+  island: number,
+  local: number,
+  cast: Cast,
+  onView: boolean,
+): string | null {
+  if (island === local) return 'Your garrison came out to fight.';
+  if (cast.partners.includes(island)) return "Your partner's garrison came out to fight.";
+  return onView ? 'The garrison came out of its hall to fight.' : null;
 }
 
 /**

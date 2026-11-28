@@ -53,6 +53,7 @@ import {
   AID_FROM_CHART,
   JOIN_FROM_CHART,
   castOf,
+  garrisonSalliedLine,
   homeRaidEndedLine,
   otherRaidEndedLine,
   ownRaidEndedLine,
@@ -60,6 +61,7 @@ import {
   raidJoinedLine,
   raidStartedLine,
   sigilLostLine,
+  squadGarrisonedLine,
   squadLoadedLine,
   squadName,
   squadReleasedLine,
@@ -851,7 +853,9 @@ export class Game implements UiActions {
     if (seats > 2 && 'island' in event && !onView && !atHome) {
       const raid = this.#player()?.raid ?? null;
       const away = raid === null ? undefined : world.raids.find((entry) => entry.id === raid);
-      const news = event.type === 'raidStarted' || event.type === 'raidEnded';
+      // A partner's garrison may hold the player's own squads: that it came out is news too.
+      const lent = event.type === 'garrisonSallied' && cast.partners.includes(event.island);
+      const news = event.type === 'raidStarted' || event.type === 'raidEnded' || lent;
       if (event.island !== away?.island && !news) return;
     }
     /**
@@ -1035,12 +1039,17 @@ export class Game implements UiActions {
           this.#say(`Research is done: ${name} is now level ${event.level}.`);
         }
         break;
-      case 'squadGarrisoned':
-        if (event.player === local) {
-          const name = data.unit(event.unitType)?.name ?? event.unitType;
-          this.#say(`A ${name} squad went into the Garrison Hall.`);
-        }
+      case 'squadGarrisoned': {
+        // What stands in a rival's hall is not the player's to know.
+        const line = squadGarrisonedLine(
+          event,
+          local,
+          data.unit(event.unitType)?.name ?? event.unitType,
+          cast,
+        );
+        if (line !== null) this.#say(line);
         break;
+      }
       case 'squadLoaded': {
         // What rides in a rival's siege unit is not the player's to know.
         if (event.player !== local && event.host !== local) break;
@@ -1060,11 +1069,12 @@ export class Game implements UiActions {
         mark(fixedToFloat(event.at.x), fixedToFloat(event.at.y));
         break;
       }
-      case 'garrisonSallied':
-        if (atHome) this.#say('Your garrison came out to fight.');
-        else if (onView) this.#say('The garrison came out of its hall to fight.');
+      case 'garrisonSallied': {
+        const line = garrisonSalliedLine(event.island, local, cast, onView);
+        if (line !== null) this.#say(line);
         mark(fixedToFloat(event.at.x), fixedToFloat(event.at.y));
         break;
+      }
       case 'ascended':
         if (event.player === local) this.#say(`You reached Ascension tier ${roman(event.tier)}.`);
         break;
@@ -1524,14 +1534,14 @@ export class Game implements UiActions {
     this.#send({ type: 'startResearch', subject });
   }
 
-  garrisonSquad(unitType: string): void {
-    // Into the player's own hall. A partner's hall waits for matches with teams.
-    this.#send({ type: 'garrisonSquad', unitType, host: this.#session.localPlayer });
+  garrisonSquad(unitType: string, host?: number): void {
+    // Into the player's own hall, or a partner's. The simulation refuses anyone else's.
+    this.#send({ type: 'garrisonSquad', unitType, host: host ?? this.#session.localPlayer });
   }
 
-  loadSquad(unitType: string): void {
-    // Aboard the player's own siege unit. A partner's waits for matches with teams.
-    this.#send({ type: 'loadSquad', unitType, host: this.#session.localPlayer });
+  loadSquad(unitType: string, host?: number): void {
+    // Aboard the player's own siege unit, or a partner's.
+    this.#send({ type: 'loadSquad', unitType, host: host ?? this.#session.localPlayer });
   }
 
   saveBlueprint(): void {

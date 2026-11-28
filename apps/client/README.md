@@ -156,7 +156,30 @@ Aether and rests it on the player's own time.
   and `aid-home` on the screen. The second test in `e2e/team.spec.ts` uses Ward on the
   partner's Starheart and comes home both ways.
 
-Still to come for teams: sending squads to a partner's Garrison Hall and siege unit.
+**Sending squads to a partner.** The partner's card has a line for their Garrison Hall
+and one for their siege unit at home, each only while the partner has one. Under it is a
+small button for each kind of squad the player has ready, with its picture and how many
+there are. A click sends one: `garrisonSquad` or `loadSquad` with the partner's seat as
+`host`. The squad leaves the player's army for good.
+
+- `partnerHallOf` in `src/ui/services.ts` works the hall out: its room, how many of the
+  squads inside are the player's, and the cards. `siegeOf` in `src/ui/economy.ts` takes
+  the partner as `host` for the siege unit. Both are on `PartnerModel` (`hall` and
+  `siege`), and `src/ui/SkyChart.tsx` draws them. Neither is ever built for a rival.
+- The simulation takes nothing into a hall whose stronghold is under raid, and nothing
+  aboard while that Warden's skyship is out. The cards say so.
+- The log tells of a squad that went into a partner's hall or the player's own
+  (`squadGarrisonedLine` in `src/game/news.ts`), and that a partner's garrison came out
+  to fight, wherever the player is looking (`garrisonSalliedLine`).
+- **The partner of the team match starts with a Garrison Hall** (`PARTNER_HALL` in
+  `src/game/scenarios.ts`), though a Warden cannot build one before tier III. The partner
+  follows a written plan and builds nothing, and this way the player has a hall to send
+  squads to. The partner has no siege unit, so that line is only seen in the tests of
+  the model.
+- The test ids: `partner-hall-1`, `partner-hall-room-1`, `partner-hall-note-1` and
+  `send-hall-1-kindling`, and the same with `siege` for the siege unit
+  (`partner-siege-aboard-1` for who is aboard). The third test in `e2e/team.spec.ts`
+  fills the partner's hall and sees the squads come out.
 
 ### The blueprint in a match
 
