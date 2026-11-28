@@ -98,7 +98,7 @@ function PieceCard({ card, actions }: { card: DrawerCardModel; actions: UiAction
       data-testid={`piece-${card.type}`}
       title={`${card.name}: ${note}.${weapon} You have ${card.owned} of ${card.limit}.${cost === '' ? '' : ` ${cost}`}`}
     >
-      {card.key === '' ? null : <span class="key">{card.key}</span>}
+      <Portrait id={card.type} keyLabel={card.key} />
       <span class="name">{card.name}</span>
       {priced ? (
         <Price price={card.price} seconds={card.buildSeconds} class="role" />

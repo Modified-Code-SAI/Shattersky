@@ -565,10 +565,14 @@ never written down.
 ## The pictures on the cards
 
 Every card for a troop shows the troop itself: on the raid deck, in the army list, at
-the Garrison Hall and beside the siege unit. The Paragon's cards show the Paragon.
+the Garrison Hall and beside the siege unit. The Paragon's cards show the Paragon. Every
+card in the build drawer shows its building, defense, trap or wall, as it is first built
+(Austin asked for these on 28 November 2026).
 
 - **The picture** is a small file in `src/ui/portraits/`, named by the id in the game
-  data (`kindling.webp`). The folder is the list: `portraitOf` in `src/ui/portraits.ts`
+  data (`kindling.webp`). A building's is in `src/ui/buildings/` (`quarry.webp`): its
+  model is our own work, where a troop's body shape is machine generated, so the two
+  folders have a licence row each. The folder is the list: `portraitOf` in `src/ui/portraits.ts`
   finds whatever is there, and a troop with no file shows its sign alone.
 - **The sign** over the picture's corner says what the troop does: a swarm, a shot, a
   wall breaker, a flyer and so on. `signOf` in `src/ui/signs.ts` works it out from the
@@ -577,14 +581,18 @@ the Garrison Hall and beside the siege unit. The Paragon's cards show the Parago
 - **The key** that picks a card sits on the picture's other corner.
 
 `pnpm portraits` draws the pictures again, from the models in `public/models/`. Run it
-when the art pipeline adds or changes a troop, and commit the files it writes. It opens
+when the art pipeline adds or changes a troop or a building, and commit the files it
+writes. A unit test fails when a troop, Paragon or building that has a model has no
+picture. It opens
 the portrait studio (`portraits.html`, `src/portraits/studio.ts`) in a browser out of
 sight. The studio is a workshop page, not part of the published game. Open
 `http://localhost:5173/portraits.html` while `pnpm dev` runs to see every picture on
 one sheet, and add `?poses` to see each model in several stances. The stance each one
 is drawn in is in `POSES` in the studio: mostly the moment of its own attack that
 shows best what it does. The light is plain studio light, not the renderer's, so that
-a picture reads at the size of a button, and cloth is in the first seat's colour.
+a picture reads at the size of a button, and cloth is in the first seat's colour. A
+building is seen from higher up than a troop, as on the island, and a trap from higher
+still; a wall is drawn as a straight run of it.
 
 ## Sound and music
 
