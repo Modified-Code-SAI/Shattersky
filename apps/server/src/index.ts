@@ -1,14 +1,39 @@
 /**
- * The match server. Not built yet.
+ * @shattersky/server: the match server.
  *
- * It will hold a room for every live match, check each command a player
- * sends, run the same simulation the browsers run, and send every player the
- * confirmed commands and a checksum for each tick. The message shapes are
- * drafted in `@shattersky/protocol` (net.ts). The multiplayer thread builds
- * this at milestone 3.
+ * It holds a room for every live match, checks each command a player sends,
+ * runs the same simulation the browsers run, and sends every player the
+ * confirmed commands of each tick, with a checksum once a second. The
+ * messages are in `@shattersky/protocol` (net.ts).
+ *
+ * - `startServer` is the real thing, on WebSockets. `main.ts` runs it.
+ * - `MatchHost` is the same server with no sockets and no clock, for tests
+ *   and for scripts that play a match with no browser.
+ * - `ScriptedPlayer` is a player for such a script: it runs its own copy of
+ *   the simulation, the way a browser does.
  */
-import { PROTOCOL_VERSION, TICK_RATE } from '@shattersky/protocol';
-
-console.log(
-  `Shattersky match server: not built yet. Protocol version ${PROTOCOL_VERSION}, ${TICK_RATE} ticks a second.`,
-);
+export { MatchHost, type HostOptions, type Line } from './host.ts';
+export {
+  CHECKSUM_EVERY,
+  EMPTY_ROOM_MS,
+  LOBBY_SEAT_GRACE_MS,
+  OVER_ROOM_MS,
+  Room,
+  type BotMaker,
+  type Log,
+  type Member,
+  type Peer,
+  type RoomOptions,
+  type RoomState,
+  type SeatBot,
+} from './room.ts';
+export { cleanCode, cleanName, parseClientMessage } from './parse.ts';
+export { ScriptedPlayer } from './scripted-player.ts';
+export {
+  DEFAULT_ALLOWED_ORIGINS,
+  MATCH_PATH,
+  startServer,
+  type RunningServer,
+  type ServerOptions,
+} from './server.ts';
+export { createOnlineSetup, seatsAllowed, teamOf, type OnlineSetupOptions } from './setup.ts';

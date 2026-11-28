@@ -9,6 +9,7 @@ these checks serve are listed in "Testing and quality gates" in
 | Check            | Command                          | What it proves                                                                                        | When it runs                         |
 | ---------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------ |
 | Unit tests       | `pnpm test`                      | The rules, the data, the pinned checksum, and a short soak                                            | Every pull request                   |
+| Live match tests | (part of `pnpm test`)            | Several players in one match on the match server stay in step, on real sockets                        | Every pull request                   |
 | Headless raid    | `pnpm raid`                      | A raid runs from start to end with no graphics                                                        | Every pull request                   |
 | Determinism soak | `pnpm soak`                      | Random and hostile commands cannot break or desync the simulation                                     | Every pull request, longer nightly   |
 | Release checks   | `pnpm release:check`             | Every asset is in the licence log, no secrets in the files or the build, the build is inside its size | Every pull request                   |

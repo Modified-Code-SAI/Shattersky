@@ -1,0 +1,534 @@
+/**
+ * One live match: its lobby, its seats, and the simulation once it has started.
+ *
+ * A room knows nothing about sockets or clocks. Messages come in through
+ * `join`, `rejoin` and `handle`, go out through each player's `Peer`, and the
+ * match moves on one tick each time `tick` is called. So a test, or a script
+ * with no browser, can play a whole match by calling it directly.
+ *
+ * The room is the authority. It decides which tick every command runs on,
+ * fills in who sent it, runs the same simulation the browsers run, and sends
+ * everyone the same list for every tick. Every so often it sends its checksum
+ * along. A browser that answers with a different one gets the room's whole
+ * state back as a snapshot and carries on from that.
+ */
+import type { GameData } from '@shattersky/data';
+import type {
+  ClientMessage,
+  Command,
+  LobbyView,
+  MatchLength,
+  MatchSetup,
+  NetErrorReason,
+  OnlineMode,
+  PlayerCommand,
+  ServerMessage,
+  Simulation,
+  WorldView,
+} from '@shattersky/protocol';
+import { createSim } from '@shattersky/sim';
+import { createOnlineSetup, teamOf } from './setup.ts';
+
+/** The room sends its checksum with every tick that divides by this: once a second. */
+export const CHECKSUM_EVERY = 20;
+/** How many of its own checksums the room remembers, to compare late answers with. */
+const CHECKSUMS_KEPT = 60;
+/** The most commands of one seat that run in one tick. The rest wait for the next. */
+const MAX_COMMANDS_PER_TICK = 32;
+/** A seat with more commands waiting than this is flooding, and is cut off. */
+const MAX_WAITING = 512;
+/** A seat that falls out of step more often than this is cut off. */
+const MAX_DESYNCS = 5;
+/** How long a seat in the lobby is kept for a player whose connection dropped. */
+export const LOBBY_SEAT_GRACE_MS = 60_000;
+/** How long a room is kept while nobody is connected to it. */
+export const EMPTY_ROOM_MS = 180_000;
+/** How long a room is kept after its match has ended. */
+export const OVER_ROOM_MS = 300_000;
+
+/** One player's connection, as the room sees it. */
+export interface Peer {
+  send(message: ServerMessage): void;
+  /** Ends the connection. `reason` is a short sentence for the other end. */
+  close(reason: string): void;
+}
+
+/** A Warden the server plays. It is asked once every tick what it does next. */
+export interface SeatBot {
+  act(world: WorldView): Command[];
+}
+
+/** Makes the bot for a seat that is still open when the match starts. */
+export type BotMaker = (seat: number, seed: number) => SeatBot;
+
+/** A line for the server's log. No names and nothing else a player typed goes in it. */
+export type Log = (event: string, details: Readonly<Record<string, string | number>>) => void;
+
+export interface RoomOptions {
+  readonly code: string;
+  readonly mode: OnlineMode;
+  readonly seats: number;
+  readonly length: MatchLength;
+  /** Seeds the match. A whole number from 0 to 4294967295. */
+  readonly seed: number;
+  readonly data: GameData;
+  /** Makes a token nobody could guess. */
+  readonly newToken: () => string;
+  /** Null when the server has no bots: then every seat needs a person. */
+  readonly createBot: BotMaker | null;
+  /** How long a tick lasts on the clock of whoever calls `tick`. */
+  readonly tickMs: number;
+  readonly log: Log;
+}
+
+/** A person in the room. The connection that speaks for them holds on to this. */
+export interface Member {
+  /** The seat's number. It can change while the room is still a lobby. */
+  seat: number;
+  readonly name: string;
+  readonly token: string;
+  /** Null while the connection is down. */
+  peer: Peer | null;
+  /** The number of the last command taken from this connection. */
+  lastSeq: number;
+  /** Commands that wait for a tick. */
+  waiting: PlayerCommand[];
+  /** Checksums up to this tick are not compared: the member got a snapshot there. */
+  syncedAt: number;
+  desyncs: number;
+  /** When the connection dropped. Null while it is up. */
+  droppedAt: number | null;
+  /** True once they have left for good. Their token no longer works. */
+  gone: boolean;
+}
+
+interface Seat {
+  member: Member | null;
+  bot: SeatBot | null;
+  /** The running count of the bot's commands. */
+  botSeq: number;
+}
+
+export type RoomState = 'lobby' | 'running' | 'over';
+
+export class Room {
+  readonly code: string;
+  /** When the next tick is due, on the clock of whoever calls `tick`. */
+  nextTickAt = 0;
+
+  readonly #options: RoomOptions;
+  #state: RoomState = 'lobby';
+  #seats: Seat[];
+  #host: Member | null = null;
+  #setup: MatchSetup | null = null;
+  #sim: Simulation | null = null;
+  readonly #checksums = new Map<number, number>();
+  /** Since when nobody has been connected. Null while somebody is. */
+  #quietSince: number | null = null;
+  #overAt: number | null = null;
+  #closed = false;
+
+  constructor(options: RoomOptions) {
+    this.code = options.code;
+    this.#options = options;
+    this.#seats = Array.from({ length: options.seats }, () => ({
+      member: null,
+      bot: null,
+      botSeq: 0,
+    }));
+  }
+
+  get state(): RoomState {
+    return this.#state;
+  }
+
+  /** The tick the match has reached. Zero in the lobby. */
+  get tickNumber(): number {
+    return this.#sim?.world.tick ?? 0;
+  }
+
+  /** The simulation's checksum now. Null in the lobby. */
+  checksum(): number | null {
+    return this.#sim?.checksum() ?? null;
+  }
+
+  /** The match as it stands, to read and never to change. Null in the lobby. */
+  get world(): WorldView | null {
+    return this.#sim?.world ?? null;
+  }
+
+  /** How many people are connected right now. */
+  get connected(): number {
+    return this.#members().filter((member) => member.peer !== null).length;
+  }
+
+  /** The lobby as every player sees it. */
+  view(): LobbyView {
+    return {
+      code: this.code,
+      mode: this.#options.mode,
+      length: this.#options.length,
+      seats: this.#seats.map((seat, index) => {
+        const team = teamOf(this.#options.mode, index);
+        if (seat.bot !== null) {
+          return { seat: index, team, kind: 'bot', name: `Rival ${index + 1}`, connected: true };
+        }
+        if (seat.member === null) {
+          return { seat: index, team, kind: 'open', name: null, connected: false };
+        }
+        return {
+          seat: index,
+          team,
+          kind: 'human',
+          name: seat.member.name,
+          connected: seat.member.peer !== null,
+        };
+      }),
+      host: this.#host?.seat ?? 0,
+      started: this.#state !== 'lobby',
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Coming and going
+  // -------------------------------------------------------------------------
+
+  /** Seats a new player in the first open seat, or says why not. */
+  join(name: string, peer: Peer): Member | NetErrorReason {
+    if (this.#state !== 'lobby') return 'matchStarted';
+    const index = this.#seats.findIndex((seat) => seat.member === null && seat.bot === null);
+    const seat = this.#seats[index];
+    if (seat === undefined) return 'matchFull';
+    const member: Member = {
+      seat: index,
+      name,
+      token: this.#options.newToken(),
+      peer,
+      lastSeq: 0,
+      waiting: [],
+      syncedAt: 0,
+      desyncs: 0,
+      droppedAt: null,
+      gone: false,
+    };
+    seat.member = member;
+    this.#host ??= member;
+    this.#quietSince = null;
+    peer.send({ type: 'seated', player: member.seat, token: member.token, lobby: this.view() });
+    this.#tellLobby(member);
+    return member;
+  }
+
+  /** Gives a seat back to the player whose token it is, on a new connection. */
+  rejoin(token: string, peer: Peer): Member | NetErrorReason {
+    const member = this.#members().find((each) => !each.gone && each.token === token);
+    if (member === undefined) return 'badToken';
+    if (member.peer !== null && member.peer !== peer) {
+      member.peer.close('This seat was taken up from another connection.');
+    }
+    member.peer = peer;
+    member.droppedAt = null;
+    member.lastSeq = 0;
+    this.#quietSince = null;
+    if (this.#sim === null || this.#setup === null) {
+      peer.send({ type: 'seated', player: member.seat, token: member.token, lobby: this.view() });
+    } else {
+      member.syncedAt = this.#sim.world.tick;
+      peer.send({
+        type: 'welcome',
+        player: member.seat,
+        setup: this.#setup,
+        snapshot: this.#sim.snapshot(),
+      });
+      peer.send({ type: 'lobby', lobby: this.view() });
+    }
+    this.#tellLobby(member);
+    return member;
+  }
+
+  /** The connection of a member went away without a goodbye. They may come back. */
+  drop(member: Member, peer: Peer, now: number): void {
+    if (member.peer !== peer) return;
+    member.peer = null;
+    member.droppedAt = now;
+    if (this.connected === 0) this.#quietSince = now;
+    this.#tellLobby(null);
+  }
+
+  /** Takes one message from a member who is seated here. */
+  handle(member: Member, message: ClientMessage, now: number): void {
+    if (member.gone) return;
+    switch (message.type) {
+      case 'createMatch':
+      case 'joinMatch':
+      case 'hello':
+        // A connection has one seat. To take another, open another connection.
+        this.#refuse(member, 'badMessage');
+        return;
+      case 'takeSeat':
+        this.#takeSeat(member, message.seat);
+        return;
+      case 'startMatch': {
+        if (this.#state !== 'lobby') return this.#refuse(member, 'matchStarted');
+        if (this.#host !== member) return this.#refuse(member, 'notHost');
+        const refused = this.#start(now);
+        if (refused !== null) this.#refuse(member, refused);
+        return;
+      }
+      case 'leave':
+        this.#leave(member);
+        return;
+      case 'command':
+        this.#takeCommand(member, message.seq, message.command);
+        return;
+      case 'checksum':
+        this.#compare(member, message.tick, message.checksum);
+        return;
+      case 'ping':
+        member.peer?.send({ type: 'pong', sentAt: message.sentAt });
+        return;
+    }
+  }
+
+  #takeSeat(member: Member, wanted: number): void {
+    if (this.#state !== 'lobby') return this.#refuse(member, 'matchStarted');
+    const from = this.#seats[member.seat];
+    const to = this.#seats[wanted];
+    const free = to?.member === null && to.bot === null;
+    if (from === undefined || to === undefined || !free) {
+      return this.#refuse(member, 'seatTaken');
+    }
+    from.member = null;
+    to.member = member;
+    member.seat = wanted;
+    // The mover is told their new seat the same way they were told the first.
+    member.peer?.send({
+      type: 'seated',
+      player: member.seat,
+      token: member.token,
+      lobby: this.view(),
+    });
+    this.#tellLobby(member);
+  }
+
+  #leave(member: Member): void {
+    const peer = member.peer;
+    member.gone = true;
+    member.peer = null;
+    member.waiting = [];
+    if (this.#state === 'lobby') {
+      const seat = this.#seats[member.seat];
+      if (seat !== undefined) seat.member = null;
+      if (this.#host === member) this.#host = this.#members()[0] ?? null;
+    }
+    this.#tellLobby(null);
+    peer?.close('You left the match.');
+    if (this.#members().every((each) => each.gone)) this.#closed = true;
+  }
+
+  // -------------------------------------------------------------------------
+  // The match
+  // -------------------------------------------------------------------------
+
+  /** Starts the match, or says why it cannot start with the seats as they are. */
+  #start(now: number): NetErrorReason | null {
+    const { mode, length, seed, data, createBot } = this.#options;
+    const open = this.#seats.filter((seat) => seat.member === null);
+    if (open.length > 0 && createBot === null) {
+      // With no bots to fill in, a free-for-all is played by those who came.
+      if (mode !== 'freeForAll' || this.#seats.length - open.length < 2) return 'needsPlayers';
+      this.#seats = this.#seats.filter((seat) => seat.member !== null);
+    }
+    this.#seats.forEach((seat, index) => {
+      if (seat.member !== null) seat.member.seat = index;
+      else if (createBot !== null) seat.bot = createBot(index, seed);
+    });
+
+    this.#setup = createOnlineSetup({ mode, seats: this.#seats.length, length, seed });
+    this.#sim = createSim(this.#setup, data);
+    this.#state = 'running';
+    this.nextTickAt = now + this.#options.tickMs;
+    this.#options.log('matchStarted', { code: this.code, mode, seats: this.#seats.length });
+
+    const lobby = this.view();
+    for (const member of this.#members()) {
+      member.lastSeq = 0;
+      member.syncedAt = 0;
+      member.peer?.send({ type: 'lobby', lobby });
+      member.peer?.send({
+        type: 'welcome',
+        player: member.seat,
+        setup: this.#setup,
+        snapshot: null,
+      });
+    }
+    return null;
+  }
+
+  #takeCommand(member: Member, seq: number, command: Command): void {
+    if (this.#state !== 'running') return;
+    // A number that does not rise is a repeat, or a command sent twice.
+    if (seq <= member.lastSeq) return;
+    member.lastSeq = seq;
+    if (member.waiting.length >= MAX_WAITING) {
+      this.#cutOff(member, 'Too many commands at once.');
+      return;
+    }
+    member.waiting.push({ player: member.seat, seq, command });
+  }
+
+  #compare(member: Member, tick: number, checksum: number): void {
+    const sim = this.#sim;
+    if (sim === null || tick <= member.syncedAt) return;
+    const mine = this.#checksums.get(tick);
+    if (mine === undefined || mine === checksum) return;
+    member.desyncs += 1;
+    this.#options.log('desync', { code: this.code, seat: member.seat, tick });
+    if (member.desyncs > MAX_DESYNCS) {
+      this.#cutOff(member, 'This browser keeps falling out of step with the match.');
+      return;
+    }
+    member.syncedAt = sim.world.tick;
+    member.peer?.send({ type: 'desync', tick: sim.world.tick, snapshot: sim.snapshot() });
+  }
+
+  /**
+   * Runs one tick: the bots' commands and the players' waiting ones go into
+   * the simulation, and everyone is sent the same list.
+   */
+  tick(now: number): void {
+    const sim = this.#sim;
+    if (sim === null || this.#state !== 'running') return;
+
+    const commands: PlayerCommand[] = [];
+    this.#seats.forEach((seat, index) => {
+      if (seat.bot !== null) {
+        for (const command of this.#askBot(seat, index, sim.world)) {
+          seat.botSeq += 1;
+          commands.push({ player: index, seq: seat.botSeq, command });
+        }
+      } else {
+        const waiting = seat.member?.waiting ?? [];
+        if (waiting.length > 0) commands.push(...waiting.splice(0, MAX_COMMANDS_PER_TICK));
+      }
+    });
+
+    try {
+      sim.step(commands);
+    } catch (error) {
+      // The simulation refuses a bad command by itself. If it ever throws,
+      // the match cannot be trusted any more, so it ends here.
+      this.#options.log('simulationFailed', {
+        code: this.code,
+        tick: sim.world.tick,
+        error: error instanceof Error ? error.message : 'unknown',
+      });
+      this.#end(now);
+      this.#broadcast({ type: 'error', reason: 'matchOver' });
+      return;
+    }
+
+    const tick = sim.world.tick;
+    let checksum: number | null = null;
+    if (tick % CHECKSUM_EVERY === 0) {
+      checksum = sim.checksum();
+      this.#checksums.set(tick, checksum);
+      this.#checksums.delete(tick - CHECKSUM_EVERY * CHECKSUMS_KEPT);
+    }
+    this.#broadcast({ type: 'tick', tick, commands, checksum });
+
+    if (sim.world.match.phase === 'ended') this.#end(now);
+  }
+
+  #askBot(seat: Seat, index: number, world: WorldView): Command[] {
+    try {
+      return seat.bot?.act(world) ?? [];
+    } catch (error) {
+      // A bot that breaks stops playing. The match goes on without it.
+      seat.bot = { act: () => [] };
+      this.#options.log('botFailed', {
+        code: this.code,
+        seat: index,
+        error: error instanceof Error ? error.message : 'unknown',
+      });
+      return [];
+    }
+  }
+
+  #end(now: number): void {
+    this.#state = 'over';
+    this.#overAt = now;
+    this.#options.log('matchEnded', { code: this.code, tick: this.tickNumber });
+  }
+
+  // -------------------------------------------------------------------------
+  // Housekeeping
+  // -------------------------------------------------------------------------
+
+  /**
+   * Tidies up. Frees the seats of players who dropped out of the lobby and
+   * never came back. Returns true when the room has no more use and should be
+   * forgotten: everyone left, nobody has been connected for a while, or the
+   * match ended some time ago.
+   */
+  sweep(now: number): boolean {
+    if (this.#closed) return true;
+    if (this.#state === 'lobby') {
+      for (const member of this.#members()) {
+        if (member.droppedAt !== null && now - member.droppedAt >= LOBBY_SEAT_GRACE_MS) {
+          this.#leave(member);
+        }
+      }
+      if (this.#closed) return true;
+    }
+    if (this.connected > 0) this.#quietSince = null;
+    else this.#quietSince ??= now;
+    const quiet = this.#quietSince !== null && now - this.#quietSince >= EMPTY_ROOM_MS;
+    const stale = this.#overAt !== null && now - this.#overAt >= OVER_ROOM_MS;
+    if (!quiet && !stale) return false;
+    this.close('The match is over.');
+    return true;
+  }
+
+  /** Ends every connection and the room with them. */
+  close(reason: string): void {
+    this.#closed = true;
+    for (const member of this.#members()) {
+      const peer = member.peer;
+      member.peer = null;
+      member.gone = true;
+      peer?.close(reason);
+    }
+  }
+
+  #members(): Member[] {
+    const members: Member[] = [];
+    for (const seat of this.#seats) if (seat.member !== null) members.push(seat.member);
+    return members;
+  }
+
+  #broadcast(message: ServerMessage): void {
+    for (const member of this.#members()) member.peer?.send(message);
+  }
+
+  /** Sends the lobby to everyone but `except`, who has just been sent it. */
+  #tellLobby(except: Member | null): void {
+    const message: ServerMessage = { type: 'lobby', lobby: this.view() };
+    for (const member of this.#members()) {
+      if (member !== except) member.peer?.send(message);
+    }
+  }
+
+  #refuse(member: Member, reason: NetErrorReason): void {
+    member.peer?.send({ type: 'error', reason });
+  }
+
+  /** Ends the connection of a member who misbehaves. They keep their seat. */
+  #cutOff(member: Member, reason: string): void {
+    const peer = member.peer;
+    member.peer = null;
+    member.waiting = [];
+    peer?.close(reason);
+    this.#tellLobby(null);
+  }
+}

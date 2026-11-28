@@ -1015,8 +1015,12 @@ they change only by announcement.
 
 These were left for the thread that owns them to settle. Each is marked in the code.
 
-- **Network messages** (`packages/protocol/src/net.ts`) are a first draft. The
-  multiplayer thread owns them and may reshape them until the first live match.
+- **Network messages** (`packages/protocol/src/net.ts`) are what a browser and the
+  match server say to each other: the lobby, then one `tick` message for every
+  tick. The multiplayer thread owns them. How the server uses them is in
+  [apps/server/README.md](../apps/server/README.md). The server only passes on a
+  command whose `type` is in `COMMAND_TYPES`, because the simulation stops at one
+  it does not know.
 - **The structure limit.** The design gives a structure limit per tier (18 at tier
   I) and far more walls than that. So the limit leaves out walls and traps, which
   have their own limit in `maxCount`. The balance thread has confirmed this reading:
