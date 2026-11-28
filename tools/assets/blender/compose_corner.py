@@ -36,6 +36,11 @@ LAYOUT = [
     ("aether_well", 4.5, 6.5, 0),
     ("aether_cistern", 9.5, 0.5, 3),
     ("shard_reliquary", -5.0, 6.0, 0),
+    # army buildings that fit inside the walls (the Muster Field, Sky Dock and Paragon Sanctum need more room)
+    ("invocation_forge", -4.5, -2.5, 1),
+    ("garrison_hall", 0.5, -7.5, 2),
+    ("research_spire", 10.5, -7.5, 3),
+    ("wisp_lodge", 7.0, -8.0, 0),
 ]
 WALL_RECT = (-7, -10, 13, 9)       # x0, y0, x1, y1 in tiles (wall tiles sit on the border cells)
 GATES = [(-7, 0), (-7, 1), (3, -10), (4, -10)]
@@ -466,6 +471,8 @@ def main():
     ap.add_argument("--save", default="")
     ap.add_argument("--tag", default="")
     ap.add_argument("--unit-scale", type=float, default=1.0)
+    ap.add_argument("--orbit", type=int, default=0, help="also render this many frames of a slow arc around the base, as corner_orbit<tag>_NNNN.png")
+    ap.add_argument("--orbit-sweep", type=float, default=70.0, help="degrees the orbit arc covers")
     ap.add_argument("--light", default="", help="style B only: 'sun,fill' strengths, default 8.5,0.55")
     ap.add_argument("--probe", default="", help="debug: name what is under frame points 'x,y;x,y' (fractions from the top left) instead of rendering")
     ap.add_argument("--look", default="toon", choices=sorted(LOOK_KIT))
@@ -634,6 +641,18 @@ def main():
             continue
         K.render(os.path.join(args.out, f"corner_{shot}{args.tag}.png"))
         bpy.data.objects.remove(cam)
+    if args.orbit > 1:   # a slow arc around the base at the height and distance of the 'play' shot
+        loc0, look0, lens0 = SHOTS["play"]
+        look_v = Vector(look0)
+        off = Vector(loc0) - look_v
+        radius, height, az0 = math.hypot(off.x, off.y), off.z, math.atan2(off.y, off.x)
+        K.setup_render(w, h, samples=16 if args.draft else 64, **render_kw)
+        for i in range(args.orbit):
+            u = i / (args.orbit - 1)
+            az = az0 + math.radians(args.orbit_sweep) * (0.5 - 0.5 * math.cos(u * math.pi) - 0.5)   # eased
+            cam = K.add_camera((look_v.x + radius * math.cos(az), look_v.y + radius * math.sin(az), look_v.z + height), look0, lens=lens0)
+            K.render(os.path.join(args.out, f"corner_orbit{args.tag}_{i:04d}.png"))
+            bpy.data.objects.remove(cam)
     print(f"total {time.time() - t_start:.1f}s")
 
 

@@ -11,3 +11,9 @@ export const LAYER_SOLID = 0;
  * cost time and add noise.
  */
 export const LAYER_FINE = 1;
+/**
+ * Light shapes that only cast a shadow, in place of something heavy: the few
+ * boxes that stand for a troop, a coarse copy of the cliffs. Only the sun's
+ * shadow draws this layer, so they are never seen themselves.
+ */
+export const LAYER_SHADOW = 2;

@@ -142,6 +142,24 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
   },
 };
 
+/**
+ * What a machine with no graphics card draws when it is left to choose for
+ * itself: the Low preset with still less. The picture is worked out at half
+ * size, nothing casts a shadow and edges are left unsmoothed.
+ *
+ * Drawing on the processor is some twenty times slower than on the weakest
+ * graphics card, and nobody plays the game that way. The build server does:
+ * it has no graphics card, and its browser tests play whole raids. This keeps
+ * them quick. A preset that was asked for by name is always drawn exactly as
+ * the table above says, on any machine.
+ */
+export const SOFTWARE_QUALITY: QualitySettings = {
+  ...QUALITY.low,
+  renderScale: 0.5,
+  shadowCascades: 0,
+  antiAliasing: 'none',
+};
+
 export function isQualityName(value: unknown): value is QualityName {
   return typeof value === 'string' && (QUALITY_NAMES as readonly string[]).includes(value);
 }
@@ -162,6 +180,19 @@ export interface MachineHints {
 export function startingQuality(hints: MachineHints): QualityName {
   if (hints.software) return 'low';
   return hints.webgpu ? 'high' : 'medium';
+}
+
+/**
+ * The settings a preset stands for on this machine. `auto` says the stage is
+ * choosing for itself, which is the only time a machine with no graphics card
+ * gets less than the preset's own settings.
+ */
+export function settingsFor(
+  name: QualityName,
+  auto: boolean,
+  hints: MachineHints,
+): QualitySettings {
+  return auto && hints.software && name === 'low' ? SOFTWARE_QUALITY : QUALITY[name];
 }
 
 /**

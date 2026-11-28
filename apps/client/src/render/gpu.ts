@@ -1,7 +1,7 @@
 /**
- * Starts the graphics: WebGPU where the browser has it, WebGL 2 where it does
- * not. three.js makes the choice itself; we ask which one it got, and whether
- * a real graphics card is behind it.
+ * Starts the graphics: WebGPU where the browser has it and it can be trusted,
+ * and WebGL 2 everywhere else. Then says which one it got, and whether a real
+ * graphics card is behind it.
  */
 import { NoToneMapping, PCFShadowMap, SRGBColorSpace, WebGPURenderer } from 'three/webgpu';
 import type { MachineHints } from './quality.ts';
@@ -35,6 +35,22 @@ function isSoftware(renderer: WebGPURenderer, webgpu: boolean): boolean {
   }
 }
 
+/**
+ * Whether this browser's WebGPU is one the game draws with, going by the name
+ * the browser gives itself.
+ *
+ * Safari's engine is the only one turned away for now. On the build server's
+ * Mac its WebGPU now and then loses the graphics card as the game starts, and
+ * a good start takes three times as long as with WebGL 2, which draws the
+ * same picture. Chrome, Edge and Firefox keep WebGPU wherever they have it.
+ */
+export function trustsWebGpu(userAgent: string): boolean {
+  // Chrome and Edge also call themselves Safari, so they are ruled out first.
+  if (/Chrome\/|Chromium\//.test(userAgent)) return true;
+  // Every browser on an iPhone or iPad is Safari's engine, whatever it is called.
+  return !userAgent.includes('AppleWebKit/');
+}
+
 async function start(canvas: HTMLCanvasElement, forceWebGL: boolean): Promise<Gpu> {
   // Edges are smoothed later, after the whole picture is drawn, which does a
   // better job than the built-in smoothing and costs less.
@@ -62,12 +78,21 @@ async function start(canvas: HTMLCanvasElement, forceWebGL: boolean): Promise<Gp
  * Starts the graphics on the given canvas. If WebGPU is there but will not
  * start, it tries once more with WebGL 2 on a fresh canvas, because a canvas
  * can only ever be used for one of the two.
+ *
+ * `forceWebGL` asks for WebGL 2 whatever the browser. `anyWebGPU` tries WebGPU
+ * even in a browser where it is not trusted, for testing one.
  */
-export async function createGpu(canvas: HTMLCanvasElement, forceWebGL: boolean): Promise<Gpu> {
+export async function createGpu(
+  canvas: HTMLCanvasElement,
+  forceWebGL: boolean,
+  anyWebGPU = false,
+): Promise<Gpu> {
+  const name = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+  const webgl = forceWebGL || (!anyWebGPU && !trustsWebGpu(name));
   try {
-    return await start(canvas, forceWebGL);
+    return await start(canvas, webgl);
   } catch (error) {
-    if (forceWebGL) throw error;
+    if (webgl) throw error;
     console.warn('WebGPU would not start. Trying WebGL 2 instead.', error);
     const fresh = canvas.cloneNode(false) as HTMLCanvasElement;
     canvas.replaceWith(fresh);
