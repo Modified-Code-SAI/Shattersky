@@ -1,0 +1,243 @@
+/**
+ * The "Play online" window: the Warden's name, making a match or joining one
+ * by its code, and the lobby with its seats until the match starts.
+ */
+import { MAX_NAME_LENGTH } from '@shattersky/protocol';
+import type { OnlineKind } from '../game/lobby.ts';
+import type { UiActions } from './actions.ts';
+import { SeatEmblem } from './Icons.tsx';
+import { Modal } from './Menus.tsx';
+import type { OnlineLobbyModel, OnlineModel, OnlineSeatModel } from './online.ts';
+
+/** The matches that can be made, as the window offers them. The duel comes first. */
+const KINDS: readonly { kind: OnlineKind; name: string; note: string }[] = [
+  { kind: 'duel', name: 'A duel', note: 'You and one other Warden' },
+  { kind: 'freeForAll3', name: 'A free-for-all of three', note: 'Everyone raids everyone' },
+  { kind: 'freeForAll4', name: 'A free-for-all of four', note: 'Everyone raids everyone' },
+  { kind: 'teams', name: 'A team match', note: 'Two against two' },
+];
+
+function valueOf(event: Event): string {
+  return event.target instanceof HTMLInputElement ? event.target.value : '';
+}
+
+function Seat({ seat, actions }: { seat: OnlineSeatModel; actions: UiActions }) {
+  const notes: string[] = [];
+  if (seat.you) notes.push('you');
+  if (seat.host) notes.push('starts the match');
+  if (seat.away) notes.push('line lost');
+  return (
+    <li
+      class={seat.kind === 'open' ? 'seat open' : seat.you ? 'seat you' : 'seat'}
+      data-testid={`online-seat-${seat.seat}`}
+    >
+      <SeatEmblem seat={seat.seat} />
+      <span class="who">{seat.name}</span>
+      {notes.length === 0 ? null : <span class="dim small">{notes.join(', ')}</span>}
+      {seat.canTake ? (
+        <button
+          type="button"
+          class="quiet"
+          onClick={() => actions.takeOnlineSeat(seat.seat)}
+          data-testid={`online-take-${seat.seat}`}
+        >
+          Sit here
+        </button>
+      ) : null}
+    </li>
+  );
+}
+
+/** The seats, in a team match one side under the other. */
+function Seats({ lobby, actions }: { lobby: OnlineLobbyModel; actions: UiActions }) {
+  const sides = [...new Set(lobby.seats.map((seat) => seat.side))];
+  return (
+    <div data-testid="online-seats">
+      {sides.map((side) => (
+        <div key={side ?? 0}>
+          {side === null ? null : <h3>Side {side}</h3>}
+          <ul class="seats">
+            {lobby.seats
+              .filter((seat) => seat.side === side)
+              .map((seat) => (
+                <Seat key={seat.seat} seat={seat} actions={actions} />
+              ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Lobby({ lobby, actions }: { lobby: OnlineLobbyModel; actions: UiActions }) {
+  return (
+    <>
+      <p class="code">
+        Match code <strong data-testid="online-code">{lobby.code}</strong>
+      </p>
+      <p class="dim" data-testid="online-kind">
+        {lobby.title}
+      </p>
+      <Seats lobby={lobby} actions={actions} />
+      <p data-testid="online-waiting">{lobby.waiting}</p>
+      {lobby.link === null ? null : (
+        <label class="link dim small">
+          Or send this link
+          <input
+            type="text"
+            readOnly
+            value={lobby.link}
+            onFocus={(event) => {
+              if (event.target instanceof HTMLInputElement) event.target.select();
+            }}
+            data-testid="online-link"
+          />
+        </label>
+      )}
+      <div class="row">
+        <button type="button" onClick={() => actions.closePanel()} data-testid="online-leave">
+          Leave
+        </button>
+        {lobby.host ? (
+          <button
+            type="button"
+            class="primary"
+            onClick={() => actions.startOnline()}
+            data-testid="online-start"
+          >
+            Start the match
+          </button>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+function Door({ model, actions }: { model: OnlineModel; actions: UiActions }) {
+  return (
+    <>
+      <label class="name">
+        Your name
+        <input
+          type="text"
+          value={model.name}
+          maxLength={MAX_NAME_LENGTH}
+          placeholder="Warden"
+          autocomplete="off"
+          spellcheck={false}
+          onInput={(event) => actions.setOnlineName(valueOf(event))}
+          data-testid="online-name"
+        />
+      </label>
+      {model.comeBack === null ? null : (
+        <button
+          type="button"
+          class="primary back"
+          disabled={model.busy}
+          onClick={() => actions.comeBackOnline()}
+          data-testid="online-come-back"
+        >
+          Go back to match {model.comeBack}
+        </button>
+      )}
+      <h3>Join a match</h3>
+      {/* No length is set on the code: a code pasted with a dash or a space is tidied, not cut. */}
+      <form
+        class="join"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (model.canJoin && !model.busy) actions.joinOnline();
+        }}
+      >
+        <input
+          type="text"
+          value={model.code}
+          placeholder="Code"
+          aria-label="The code of the match"
+          autocomplete="off"
+          autocapitalize="characters"
+          spellcheck={false}
+          onInput={(event) => actions.setOnlineCode(valueOf(event))}
+          data-testid="online-code-input"
+        />
+        <button type="submit" disabled={!model.canJoin || model.busy} data-testid="online-join">
+          Join
+        </button>
+      </form>
+      <h3>Make a match</h3>
+      <div class="stack">
+        {KINDS.map((entry) => (
+          <button
+            key={entry.kind}
+            type="button"
+            disabled={model.busy}
+            onClick={() => actions.createOnline(entry.kind)}
+            data-testid={`online-create-${entry.kind}`}
+          >
+            {entry.name}
+            <small>{entry.note}</small>
+          </button>
+        ))}
+      </div>
+      <div class="row">
+        <button type="button" onClick={() => actions.closePanel()} data-testid="close-panel">
+          {model.busy ? 'Give up' : 'Close'}
+        </button>
+      </div>
+    </>
+  );
+}
+
+export function OnlinePanel({ model, actions }: { model: OnlineModel; actions: UiActions }) {
+  return (
+    <Modal title="Play online" testid="online">
+      <div class="online">
+        {model.standIn ? (
+          <p class="dim small" data-testid="online-stand-in">
+            This is a stand-in inside the page, with no other people. A Warden called Brindle fills
+            the other seats and does nothing.
+          </p>
+        ) : null}
+        {model.error === null ? null : (
+          <p class="bad" role="alert" data-testid="online-error">
+            {model.error}
+          </p>
+        )}
+        {model.busy ? (
+          <p class="dim" aria-live="polite" data-testid="online-busy">
+            Calling the match server.
+          </p>
+        ) : null}
+        {!model.available ? (
+          <>
+            <p data-testid="online-off">
+              The match server is not switched on for this build yet. Matches with other people
+              start here as soon as it is.
+            </p>
+            <div class="row">
+              <button
+                type="button"
+                onClick={() => actions.tryOnlineStandIn()}
+                data-testid="online-try"
+              >
+                See the lobby with a stand-in
+              </button>
+              <button
+                type="button"
+                class="primary"
+                onClick={() => actions.closePanel()}
+                data-testid="close-panel"
+              >
+                Close
+              </button>
+            </div>
+          </>
+        ) : model.lobby !== null ? (
+          <Lobby lobby={model.lobby} actions={actions} />
+        ) : (
+          <Door model={model} actions={actions} />
+        )}
+      </div>
+    </Modal>
+  );
+}

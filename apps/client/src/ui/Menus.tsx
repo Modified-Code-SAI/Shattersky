@@ -59,6 +59,10 @@ export function MainMenu({ hasBlueprint, actions }: { hasBlueprint: boolean; act
           Raid the Proving ground
           <small>Land your squads on a sample stronghold</small>
         </button>
+        <button type="button" onClick={() => actions.openPanel('online')} data-testid="menu-online">
+          Play online
+          <small>Make a match or join one with its code</small>
+        </button>
         <button type="button" onClick={() => actions.playSkirmish()} data-testid="menu-skirmish">
           Play a skirmish
           <small>Gather, build, train an army and raid a rival</small>
@@ -109,7 +113,7 @@ export function MainMenu({ hasBlueprint, actions }: { hasBlueprint: boolean; act
         </button>
       </div>
       <p class="dim small">
-        An early build. Live matches, bots and the campaign arrive in later milestones.
+        An early build. Rivals that think and the campaign arrive in later milestones.
       </p>
     </nav>
   );

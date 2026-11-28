@@ -12,6 +12,7 @@ import {
   fixedToFloat,
   type Command,
   type IslandView,
+  type LobbyView,
   type PlayerView,
   type RaidView,
   type ServerMessage,
@@ -81,6 +82,8 @@ import {
   type Scenario,
 } from './scenarios.ts';
 import { LiveSession, type LinkStatus, type MatchLink, type Welcome } from './live-session.ts';
+import type { OnlineKind } from './lobby.ts';
+import { Online } from './online.ts';
 import { Session, type MatchSession, type SessionListener } from './session.ts';
 import {
   defaultSettings,
@@ -104,6 +107,11 @@ export interface GameOptions {
   readonly query: URLSearchParams;
   /** Where settings and blueprints are kept. Null when the browser refuses storage. */
   readonly store: KeyValueStore | null;
+  /**
+   * Where the seat in a live match is kept, to come back to after the line
+   * drops: storage that lasts as long as the tab. Null or left out to do without.
+   */
+  readonly tabStore?: KeyValueStore | null;
   /** Shows a new model in the interface. */
   readonly present: (model: UiModel) => void;
   /** Where the labels that float over the island are drawn. Null to do without them. */
@@ -215,6 +223,10 @@ export class Game implements UiActions {
   readonly #rig: CameraRig;
   readonly #labels: WorkLabels | null;
   readonly #projected = new Vector3();
+  /** Playing online: the lobby, and the seat kept for coming back. */
+  readonly #online: Online;
+  /** Who is in the live match, as the server last said. Null in a match made on this machine. */
+  #wardens: LobbyView | null = null;
 
   #settings: Settings;
   #blueprint: Blueprint | null;
@@ -276,6 +288,23 @@ export class Game implements UiActions {
         ? null
         : new WorkLabels(options.labels);
 
+    this.#online = new Online({
+      query: options.query,
+      built: import.meta.env.VITE_MATCH_SERVER as string | undefined,
+      store: options.store,
+      tabStore: options.tabStore ?? null,
+      page: `${window.location.origin}${window.location.pathname}`,
+      changed: () => {
+        this.#dirty = true;
+      },
+      onWelcome: (link, welcome, early, lobby) => this.playLive(link, welcome, early, lobby),
+      onGaveUp: () => {
+        this.#say(
+          'The match server cannot be reached. Your seat is kept: go to the main menu and open Play online to try again.',
+        );
+      },
+    });
+
     const seedText = options.query.get('seed');
     const firstSeed = seedText === null ? Number.NaN : Number(seedText);
     this.#seed = Number.isSafeInteger(firstSeed) && firstSeed >= 0 ? firstSeed % MAX_SEED : 1;
@@ -313,6 +342,8 @@ export class Game implements UiActions {
       sizeTiles: this.#island.sizeTiles,
     });
     this.#enter(direct ? 'raid' : 'menu');
+    // An address that asks to join a match, or a seat still held in one, opens the window for it.
+    if (!direct && (this.#online.asked || this.#online.hasSeat)) this.#panel = 'online';
 
     this.#keyboard = new Keyboard({
       bindings: () => this.#settings.bindings,
@@ -661,7 +692,13 @@ export class Game implements UiActions {
   #onLink(status: LinkStatus): void {
     switch (status.state) {
       case 'closed':
-        this.#say(`The line to the match server is gone: ${status.reason}`);
+        // After the match there is nothing to come back to.
+        if (this.#session.sim.world.match.phase === 'ended') break;
+        if (this.#online.comeBackByItself()) {
+          this.#say('The line to the match server dropped. Trying to come back.');
+        } else {
+          this.#say(`The line to the match server is gone: ${status.reason}`);
+        }
         break;
       case 'resynced':
         this.#say('This game had drifted from the match server and was set right.');
@@ -672,6 +709,30 @@ export class Game implements UiActions {
       case 'live':
         break;
     }
+  }
+
+  /** The server said who is in the match now: says whose line dropped, and who is back. */
+  #onWardens(lobby: LobbyView): void {
+    const before = this.#wardens;
+    this.#wardens = lobby;
+    if (before === null) return;
+    const local = this.#session.localPlayer;
+    for (const seat of lobby.seats) {
+      const was = before.seats.find((entry) => entry.seat === seat.seat);
+      if (seat.seat === local || seat.kind !== 'human' || was?.kind !== 'human') continue;
+      if (was.connected === seat.connected) continue;
+      const name = seat.name ?? `Warden ${seat.seat + 1}`;
+      this.#say(seat.connected ? `${name} is back.` : `${name} has lost the line to the match.`);
+    }
+  }
+
+  /** The Wardens' names by seat, where the match server gave them. */
+  #names(): readonly (string | null)[] | undefined {
+    const wardens = this.#wardens;
+    if (wardens === null) return undefined;
+    const names: (string | null)[] = [];
+    for (const seat of wardens.seats) names[seat.seat] = seat.kind === 'human' ? seat.name : null;
+    return names;
   }
 
   #islandOf(scenario: Scenario): IslandView {
@@ -698,7 +759,17 @@ export class Game implements UiActions {
   #start(scenario: Scenario, screen: Screen, autoplay: boolean, live?: LiveSession): void {
     // Whoever walks out of a live match leaves it, so the server can seat a bot.
     const left = this.#watching?.match ?? this.#session;
-    if (left instanceof LiveSession && left !== live) left.leave();
+    if (left instanceof LiveSession && left !== live) {
+      const dropped = left.closed;
+      left.leave();
+      // Walking out of a match gives its seat up. A match whose line dropped
+      // keeps the seat, so that the menu can still lead back to it.
+      if (live === undefined) {
+        if (dropped) this.#online.leave();
+        else this.#online.forget();
+      }
+    }
+    if (live === undefined) this.#wardens = null;
     this.#watching = null;
     this.#scenario = scenario;
     this.#session = live ?? this.#createSession(scenario, autoplay);
@@ -846,7 +917,7 @@ export class Game implements UiActions {
       this.#crews.set(raid.id, [...raid.attackers]);
       // A raid the log never heard set out is taken as it is.
       if (known === undefined) continue;
-      const cast = castOf(world.players, local);
+      const cast = castOf(world.players, local, this.#names());
       for (const seat of raid.attackers) {
         if (known.includes(seat)) continue;
         this.#say(raidJoinedLine(seat, raid, local, cast));
@@ -878,7 +949,7 @@ export class Game implements UiActions {
     if (watching && !onView) return;
     const world = this.#session.sim.world;
     const seats = world.players.length;
-    const cast = castOf(world.players, local);
+    const cast = castOf(world.players, local, this.#names());
     // Among several Wardens, what happens on a third island is not told blow by blow:
     // only that a raid set out there, and how it ended.
     if (seats > 2 && 'island' in event && !onView && !atHome) {
@@ -1290,6 +1361,7 @@ export class Game implements UiActions {
           : null,
       homeCall:
         inMatch && this.#calledHome() ? homeCallOf(world, player, this.#settings.bindings) : null,
+      online: this.#online.model(),
     };
   }
 
@@ -1338,18 +1410,64 @@ export class Game implements UiActions {
   }
 
   /**
-   * Joins a match the match server runs. Whoever calls this has said `hello`
-   * on the link and got the server's `welcome`. From here the game owns the
-   * link, and the match plays as a skirmish does, from the seat the server gave.
-   * `early` is what the server sent in between (`Joined.early` in `match-link.ts`).
+   * Joins a match the match server runs. Whoever calls this has been seated
+   * on the link and got the server's `welcome`: the lobby does that. From here
+   * the game owns the link, and the match plays as a skirmish does, from the
+   * seat the server gave. `early` is what the server sent in between, and
+   * `lobby` is who is in the match, where the lobby saw them.
    */
-  playLive(link: MatchLink, welcome: Welcome, early: readonly ServerMessage[] = []): void {
+  playLive(
+    link: MatchLink,
+    welcome: Welcome,
+    early: readonly ServerMessage[] = [],
+    lobby: LobbyView | null = null,
+  ): void {
+    // Coming back to the match in hand, the Wardens are who they were.
+    const same = this.#scenario.live === true && welcome.snapshot !== null;
+    this.#wardens = lobby ?? (same ? this.#wardens : null);
     this.#openDrawerAt('economy');
     const session = new LiveSession(
       { link, welcome, early },
-      { ...this.#listener(), onLink: (status) => this.#onLink(status) },
+      {
+        ...this.#listener(),
+        onLink: (status) => this.#onLink(status),
+        onLobby: (wardens) => this.#onWardens(wardens),
+      },
     );
     this.#start(liveScenario(welcome.setup, welcome.player), 'build', false, session);
+    if (welcome.snapshot !== null) this.#say('You are back in the match.');
+  }
+
+  setOnlineName(name: string): void {
+    this.#online.setName(name);
+  }
+
+  setOnlineCode(code: string): void {
+    this.#online.setCode(code);
+  }
+
+  createOnline(kind: OnlineKind): void {
+    this.#online.create(kind);
+  }
+
+  joinOnline(): void {
+    this.#online.join();
+  }
+
+  startOnline(): void {
+    this.#online.start();
+  }
+
+  takeOnlineSeat(seat: number): void {
+    this.#online.takeSeat(seat);
+  }
+
+  comeBackOnline(): void {
+    this.#online.comeBack();
+  }
+
+  tryOnlineStandIn(): void {
+    this.#online.tryStandIn();
   }
 
   toMenu(): void {
@@ -1373,6 +1491,8 @@ export class Game implements UiActions {
   }
 
   closePanel(): void {
+    // Closing the window leaves the lobby, or gives up a try that has not been answered.
+    if (this.#panel === 'online') this.#online.leave();
     // Settings and help opened from the pause menu go back to it.
     const backToPause =
       this.#screen !== 'menu' && (this.#panel === 'settings' || this.#panel === 'help');

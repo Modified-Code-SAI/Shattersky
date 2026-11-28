@@ -98,3 +98,12 @@ export function browserStore(): KeyValueStore | null {
     return null;
   }
 }
+
+/** The storage that lasts as long as the tab does, or null where it is switched off. */
+export function tabStore(): KeyValueStore | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}

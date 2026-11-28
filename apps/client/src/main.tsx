@@ -6,7 +6,7 @@ import { GAME_DATA, indexGameData } from '@shattersky/data';
 import { render } from 'preact';
 import { Game, type TestHooks } from './game/game.ts';
 import { playLoopback } from './game/loopback.ts';
-import { browserStore, loadSettings } from './game/settings.ts';
+import { browserStore, loadSettings, tabStore } from './game/settings.ts';
 import { createStage } from './game/stage.ts';
 import './style.css';
 import { App } from './ui/App.tsx';
@@ -46,6 +46,7 @@ async function main(): Promise<void> {
     data,
     query,
     store,
+    tabStore: tabStore(),
     labels: document.querySelector<HTMLElement>('#labels'),
     present: (model) => {
       // The interface's size is one number that every measurement in the style sheet follows.

@@ -1,4 +1,9 @@
-import { TICK_MS, type ClientMessage, type ServerMessage } from '@shattersky/protocol';
+import {
+  TICK_MS,
+  type ClientMessage,
+  type LobbyView,
+  type ServerMessage,
+} from '@shattersky/protocol';
 import { createSim, createSkirmishSetup } from '@shattersky/sim';
 import { describe, expect, it } from 'vitest';
 import { LiveSession, type LinkStatus, type MatchLink, type Welcome } from './live-session.ts';
@@ -185,7 +190,7 @@ describe('LiveSession', () => {
   it('passes on what the server refuses, and says so when the line is lost', () => {
     const { link, sent } = deadLink();
     const { session, said } = live(link, welcomeFor(0));
-    link.onMessage({ type: 'error', reason: 'That match is full.' });
+    link.onMessage({ type: 'error', reason: 'matchFull' });
     link.onClose('the server went away');
     link.onClose('the server went away');
     expect(said).toEqual([
@@ -198,12 +203,56 @@ describe('LiveSession', () => {
     expect(sent).toEqual([]);
   });
 
-  it('closes the line when the player leaves, and tells nobody', () => {
-    const { link, isClosed } = deadLink();
+  it('gives up the seat and closes the line when the player leaves, and tells nobody', () => {
+    const { link, sent, isClosed } = deadLink();
     const { session, said } = live(link, welcomeFor(0));
     session.leave();
+    expect(sent).toEqual([{ type: 'leave' }]);
     expect(isClosed()).toBe(true);
     expect(said).toEqual([]);
+    // Leaving twice says it once.
+    session.leave();
+    expect(sent).toHaveLength(1);
+  });
+
+  it('keeps the seat when it was the line that dropped', () => {
+    const { link, sent } = deadLink();
+    const { session, said } = live(link, welcomeFor(0));
+    link.onClose('the connection closed');
+    expect(said).toEqual([{ state: 'closed', reason: 'the connection closed' }]);
+    session.leave();
+    expect(sent).toEqual([]);
+  });
+
+  it('passes on who is in the match, as the server goes on saying', () => {
+    const { link } = deadLink();
+    const seen: LobbyView[] = [];
+    new LiveSession(
+      { link, welcome: welcomeFor(0) },
+      {
+        beforeStep: () => undefined,
+        onEvent: () => undefined,
+        onLink: () => undefined,
+        onLobby: (lobby) => seen.push(lobby),
+      },
+    );
+    const lobby: LobbyView = {
+      code: 'SKYAB',
+      mode: 'duel',
+      length: 'quick',
+      host: 0,
+      started: true,
+      seats: [
+        { seat: 0, team: 0, kind: 'human', name: 'Ash', connected: true },
+        { seat: 1, team: 1, kind: 'human', name: 'Brindle', connected: false },
+      ],
+    };
+    link.onMessage({ type: 'lobby', lobby });
+    expect(seen).toEqual([lobby]);
+    // A session nobody asked to pass it on takes it in silence.
+    const quiet = deadLink();
+    live(quiet.link, welcomeFor(0));
+    quiet.link.onMessage({ type: 'lobby', lobby });
   });
 
   it('cannot be held: the other Wardens play on', () => {

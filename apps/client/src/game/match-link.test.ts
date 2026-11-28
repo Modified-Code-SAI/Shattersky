@@ -1,9 +1,6 @@
-import { GAME_DATA } from '@shattersky/data';
-import { PROTOCOL_VERSION, type ClientMessage, type ServerMessage } from '@shattersky/protocol';
-import { createSkirmishSetup } from '@shattersky/sim';
+import type { ClientMessage, ServerMessage } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
-import type { MatchLink } from './live-session.ts';
-import { joinMatch, readServerMessage, webSocketLink, type SocketLike } from './match-link.ts';
+import { readServerMessage, webSocketLink, type SocketLike } from './match-link.ts';
 
 /** A socket the test opens, feeds and closes by hand. */
 function fakeSocket() {
@@ -45,13 +42,6 @@ function fakeSocket() {
     },
   };
 }
-
-const WELCOME: ServerMessage = {
-  type: 'welcome',
-  player: 1,
-  setup: createSkirmishSetup(3),
-  snapshot: null,
-};
 
 describe('the WebSocket line to the match server', () => {
   it('is ready once the socket is open, and carries each message as one frame of JSON', async () => {
@@ -108,63 +98,5 @@ describe('the WebSocket line to the match server', () => {
       commands: [],
       checksum: null,
     });
-  });
-});
-
-describe('the greeting', () => {
-  function plainLink() {
-    const sent: ClientMessage[] = [];
-    let closed = false;
-    const link: MatchLink = {
-      send: (message) => sent.push(message),
-      onMessage: () => undefined,
-      onClose: () => undefined,
-      close: () => {
-        closed = true;
-      },
-    };
-    return { link, sent, isClosed: () => closed };
-  }
-
-  it('says hello with this build’s versions, and keeps what comes after the welcome', async () => {
-    const { link, sent } = plainLink();
-    const joining = joinMatch(link, { matchId: 'KESTREL', token: 'Dana' });
-    expect(sent).toEqual([
-      {
-        type: 'hello',
-        protocolVersion: PROTOCOL_VERSION,
-        contentVersion: GAME_DATA.contentVersion,
-        matchId: 'KESTREL',
-        token: 'Dana',
-      },
-    ]);
-    link.onMessage({ type: 'pong', sentAt: 1 });
-    link.onMessage(WELCOME);
-    const joined = await joining;
-    expect(joined.welcome).toBe(WELCOME);
-    expect(joined.link).toBe(link);
-    // A tick that comes before the game has taken the line is not lost.
-    const tick: ServerMessage = { type: 'tick', tick: 1, commands: [], checksum: null };
-    link.onMessage(tick);
-    expect(joined.early).toEqual([tick]);
-  });
-
-  it('gives the server’s reason when it refuses', async () => {
-    const { link } = plainLink();
-    const joining = joinMatch(link, { matchId: 'KESTREL', token: 'Dana' });
-    link.onMessage({ type: 'error', reason: 'That match is full.' });
-    await expect(joining).rejects.toThrow('That match is full.');
-  });
-
-  it('gives up when the server hangs up or never answers', async () => {
-    const first = plainLink();
-    const hungUp = joinMatch(first.link, { matchId: 'KESTREL', token: 'Dana' });
-    first.link.onClose('the connection closed');
-    await expect(hungUp).rejects.toThrow('the connection closed');
-
-    const second = plainLink();
-    const silent = joinMatch(second.link, { matchId: 'KESTREL', token: 'Dana' }, 5);
-    await expect(silent).rejects.toThrow('The match server did not answer.');
-    expect(second.isClosed()).toBe(true);
   });
 });

@@ -1,0 +1,286 @@
+/**
+ * Playing online, as the game keeps it: where the match server is, the
+ * Warden's name, the code being typed, the lobby, and the seat that is kept
+ * so that a dropped line can come back to it.
+ *
+ * The name stays in the browser from one visit to the next. The seat stays
+ * only as long as the tab does, which is as long as it is any use.
+ */
+import type { LobbyView, NetErrorReason, ServerMessage } from '@shattersky/protocol';
+import { onlineOf, type OnlineModel } from '../ui/online.ts';
+import type { MatchLink, Welcome } from './live-session.ts';
+import { Lobby, tidyCode, type OnlineKind, type SavedSeat } from './lobby.ts';
+import { createLoopbackLobby } from './loopback-lobby.ts';
+import { webSocketLink } from './match-link.ts';
+import type { KeyValueStore } from './settings.ts';
+
+const NAME_KEY = 'shattersky.name.v1';
+const SEAT_KEY = 'shattersky.seat.v1';
+
+/** The word that stands for the stand-in lobby inside the page, in `?server=`. */
+export const LOOPBACK_SERVER = 'loopback';
+
+/** The longest a name may be while it is typed. The server cuts it to its own length. */
+const MAX_TYPED_NAME = 32;
+
+/** How long to wait before each new try to come back to a match, in milliseconds. */
+const RETRY_AFTER_MS: readonly number[] = [1000, 2000, 4000, 8000, 15000];
+
+/** The server's words that mean the seat is gone for good. */
+const SEAT_GONE: readonly NetErrorReason[] = ['noSuchMatch', 'badToken', 'matchOver'];
+
+/**
+ * Where the match server is: `?server=` in the address bar, or else the
+ * address the game was built with. Null when there is neither, or when the
+ * address is not one a line can be opened to.
+ */
+export function serverAddress(query: URLSearchParams, built: string | undefined): string | null {
+  const asked = query.get('server');
+  const address = (asked !== null && asked !== '' ? asked : (built ?? '')).trim();
+  if (address === LOOPBACK_SERVER) return address;
+  return /^wss?:\/\/[^\s]+$/.test(address) ? address : null;
+}
+
+function read(store: KeyValueStore | null, key: string): string | null {
+  try {
+    return store?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function write(store: KeyValueStore | null, key: string, value: string | null): void {
+  try {
+    if (value === null) store?.removeItem(key);
+    else store?.setItem(key, value);
+  } catch {
+    // A browser that refuses to keep things loses the name or the seat, and nothing else.
+  }
+}
+
+function readSeat(store: KeyValueStore | null): SavedSeat | null {
+  const text = read(store, SEAT_KEY);
+  if (text === null) return null;
+  try {
+    const saved = JSON.parse(text) as unknown;
+    if (typeof saved !== 'object' || saved === null) return null;
+    const { code, token } = saved as Record<string, unknown>;
+    return typeof code === 'string' && typeof token === 'string' ? { code, token } : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface OnlineOptions {
+  /** The page's address parameters: `server` and `join`. */
+  readonly query: URLSearchParams;
+  /** The match server's address the game was built with, if it was built with one. */
+  readonly built: string | undefined;
+  /** Where the name is kept. */
+  readonly store: KeyValueStore | null;
+  /** Where the seat is kept: the tab's own storage. */
+  readonly tabStore: KeyValueStore | null;
+  /** The page's own address with nothing after the path, for the link a friend opens. */
+  readonly page: string | null;
+  /** Called when what the window shows has changed. */
+  changed(): void;
+  /** The match has started, or the line came back into it: the line is the game's. */
+  onWelcome(
+    link: MatchLink,
+    welcome: Welcome,
+    early: readonly ServerMessage[],
+    lobby: LobbyView | null,
+  ): void;
+  /** Called when the tries to come back to a running match have all failed. */
+  onGaveUp(): void;
+  /** For tests: opens a line. The default is a WebSocket, or the stand-in. */
+  readonly open?: () => Promise<MatchLink>;
+  /** For tests: runs `callback` later. The default is the page's own timer. */
+  readonly later?: (callback: () => void, milliseconds: number) => void;
+}
+
+export class Online {
+  readonly #options: OnlineOptions;
+  readonly #later: (callback: () => void, milliseconds: number) => void;
+  #server: string | null;
+  #lobby: Lobby;
+  #name: string;
+  #code: string;
+  #saved: SavedSeat | null;
+  /** How many tries to come back have failed in a row. Null while nobody is trying by itself. */
+  #retries: number | null = null;
+
+  constructor(options: OnlineOptions) {
+    this.#options = options;
+    this.#later =
+      options.later ?? ((callback, milliseconds) => void window.setTimeout(callback, milliseconds));
+    this.#server = serverAddress(options.query, options.built);
+    this.#name = (read(options.store, NAME_KEY) ?? '').slice(0, MAX_TYPED_NAME);
+    this.#code = tidyCode(options.query.get('join') ?? '');
+    this.#saved = readSeat(options.tabStore);
+    this.#lobby = this.#createLobby();
+  }
+
+  /** True when the address asked to join a match, so the window opens by itself. */
+  get asked(): boolean {
+    return this.#options.query.has('join');
+  }
+
+  /** True while a seat is kept that a dropped line can come back to. */
+  get hasSeat(): boolean {
+    return this.#saved !== null;
+  }
+
+  model(): OnlineModel {
+    const server = this.#server;
+    const page = this.#options.page;
+    return onlineOf(this.#lobby.state, {
+      available: server !== null,
+      standIn: server === LOOPBACK_SERVER,
+      name: this.#name,
+      code: this.#code,
+      saved: this.#saved?.code ?? null,
+      linkFor:
+        page === null || server === null || server === LOOPBACK_SERVER
+          ? null
+          : (code) => {
+              const query = new URLSearchParams({ join: code });
+              // A friend needs the same server, when it is not the one the game was built with.
+              if (this.#options.query.has('server')) query.set('server', server);
+              return `${page}?${query.toString()}`;
+            },
+    });
+  }
+
+  setName(name: string): void {
+    this.#name = name.slice(0, MAX_TYPED_NAME);
+    write(this.#options.store, NAME_KEY, this.#name);
+    this.#options.changed();
+  }
+
+  setCode(code: string): void {
+    this.#code = tidyCode(code);
+    this.#options.changed();
+  }
+
+  /**
+   * With no match server to call, lets the player see the lobby with a
+   * stand-in inside the page: a Warden called Brindle, who does nothing.
+   */
+  tryStandIn(): void {
+    if (this.#server !== null) return;
+    this.#server = LOOPBACK_SERVER;
+    this.#lobby = this.#createLobby();
+    this.#options.changed();
+  }
+
+  create(kind: OnlineKind): void {
+    if (this.#server === null) return;
+    this.#retries = null;
+    this.#lobby.create(this.#name, kind);
+  }
+
+  join(): void {
+    if (this.#server === null) return;
+    this.#retries = null;
+    this.#lobby.join(this.#name, this.#code);
+  }
+
+  start(): void {
+    this.#lobby.start();
+  }
+
+  takeSeat(seat: number): void {
+    this.#lobby.takeSeat(seat);
+  }
+
+  /** Goes back to the seat that is kept, in the lobby or in the match. */
+  comeBack(): void {
+    if (this.#server === null || this.#saved === null) return;
+    this.#retries = null;
+    this.#lobby.rejoin(this.#saved);
+  }
+
+  /**
+   * Goes back to a running match whose line dropped, and keeps trying for a
+   * while when the server cannot be reached. Returns false with no seat to go
+   * back to.
+   */
+  comeBackByItself(): boolean {
+    if (this.#server === null || this.#saved === null) return false;
+    this.#retries = 0;
+    this.#lobby.rejoin(this.#saved);
+    return true;
+  }
+
+  /** Leaves the lobby and gives up the seat, or gives up a try. */
+  leave(): void {
+    this.#retries = null;
+    // Leaving a lobby gives the seat up for good. A try given up leaves a kept seat alone.
+    if (this.#lobby.state.stage === 'lobby') this.#keep(null);
+    this.#lobby.leave();
+  }
+
+  /** The player walked out of a match for good: its seat is not kept. */
+  forget(): void {
+    this.#retries = null;
+    this.#keep(null);
+    if (this.#lobby.state.stage !== 'idle') this.#lobby.leave();
+  }
+
+  #keep(saved: SavedSeat | null): void {
+    this.#saved = saved;
+    // A seat with the stand-in is gone with the page, so it is not written down.
+    if (saved !== null && this.#server === LOOPBACK_SERVER) return;
+    write(this.#options.tabStore, SEAT_KEY, saved === null ? null : JSON.stringify(saved));
+  }
+
+  #open(): Promise<MatchLink> {
+    const server = this.#server;
+    if (server === null) return Promise.reject(new Error('There is no match server to call.'));
+    try {
+      return webSocketLink(server);
+    } catch (error) {
+      // An address the browser will not open a line to, such as a plain one from a secure page.
+      return Promise.reject(error instanceof Error ? error : new Error('No line could be opened.'));
+    }
+  }
+
+  #createLobby(): Lobby {
+    const open =
+      this.#options.open ??
+      (this.#server === LOOPBACK_SERVER ? createLoopbackLobby() : () => this.#open());
+    return new Lobby(open, {
+      onSeat: (saved) => this.#keep(saved),
+      onWelcome: (link, welcome, early, lobby) => {
+        this.#retries = null;
+        this.#options.onWelcome(link, welcome, early, lobby);
+      },
+      onChange: (state) => {
+        if (state.stage === 'idle' && state.error !== null) this.#failed(state.reason);
+        this.#options.changed();
+      },
+    });
+  }
+
+  /** A try has failed: with the server's own word when it was the server that refused. */
+  #failed(reason: NetErrorReason | null): void {
+    if (reason !== null && SEAT_GONE.includes(reason)) this.#keep(null);
+    const tries = this.#retries;
+    if (tries === null) return;
+    const wait = RETRY_AFTER_MS[tries];
+    // The server's refusal is its last word. A line that would not open is tried again.
+    if (reason !== null || wait === undefined || this.#saved === null) {
+      this.#retries = null;
+      this.#options.onGaveUp();
+      return;
+    }
+    this.#retries = tries + 1;
+    this.#later(() => {
+      // Only if nothing else was asked for in the meantime.
+      if (this.#retries !== tries + 1 || this.#saved === null) return;
+      if (this.#lobby.state.stage !== 'idle') return;
+      this.#lobby.rejoin(this.#saved);
+    }, wait);
+  }
+}

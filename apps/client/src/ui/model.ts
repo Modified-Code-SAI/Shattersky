@@ -64,6 +64,7 @@ import {
 } from './services.ts';
 import { homeParagonOf, type HomeParagonModel } from './home-paragon.ts';
 import type { MatchOverModel } from './match-over.ts';
+import type { OnlineModel } from './online.ts';
 import { keyOf, paragonPowerCards, wouldTake, type PowerCardModel } from './powers.ts';
 import type { ReplayModel } from './replay.ts';
 import { signOf, type RoleSign } from './signs.ts';
@@ -78,7 +79,7 @@ export { keyOf, secondsUntil, type PowerCardModel, type PriceModel };
  * a raid after the match.
  */
 export type Screen = 'menu' | 'raid' | 'build' | 'aid' | 'replay';
-export type Panel = 'settings' | 'help' | 'pause' | 'credits';
+export type Panel = 'settings' | 'help' | 'pause' | 'credits' | 'online';
 
 /** The three marks a raid can earn, as the design names them. */
 export const SIGIL_NAMES: Record<Sigil, string> = {
@@ -763,4 +764,6 @@ export interface UiModel {
    * stronghold is raided. Null the rest of the time.
    */
   readonly homeCall: HomeCallModel | null;
+  /** Playing online: the name, the code and the lobby, for the "Play online" window. */
+  readonly online: OnlineModel;
 }

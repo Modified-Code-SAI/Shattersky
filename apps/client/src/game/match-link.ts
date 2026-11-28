@@ -1,11 +1,10 @@
 /**
  * The line to the match server, as a WebSocket: one message of
- * `packages/protocol/src/net.ts` in each frame, as JSON text. And the
- * greeting that starts every line: `hello` out, `welcome` back.
+ * `packages/protocol/src/net.ts` in each frame, as JSON text. What is said
+ * on it first is the lobby's business (`lobby.ts`).
  */
-import { GAME_DATA } from '@shattersky/data';
-import { PROTOCOL_VERSION, type ClientMessage, type ServerMessage } from '@shattersky/protocol';
-import type { MatchLink, Welcome } from './live-session.ts';
+import type { ClientMessage, ServerMessage } from '@shattersky/protocol';
+import type { MatchLink } from './live-session.ts';
 
 /** The part of a browser's WebSocket this file uses. Tests pass their own. */
 export interface SocketLike {
@@ -20,8 +19,19 @@ export interface SocketLike {
 
 const SOCKET_OPEN = 1;
 
-/** The kinds of message a server may send. Anything else on the line is dropped. */
-const SERVER_TYPES: readonly string[] = ['welcome', 'tick', 'desync', 'pong', 'error'];
+/**
+ * The kinds of message a server may send, the lobby's two among them.
+ * Anything else on the line is dropped.
+ */
+const SERVER_TYPES: readonly string[] = [
+  'welcome',
+  'tick',
+  'desync',
+  'pong',
+  'error',
+  'seated',
+  'lobby',
+];
 
 /** Reads one frame from the server. Null for anything that is not one of its messages. */
 export function readServerMessage(data: unknown): ServerMessage | null {
@@ -72,61 +82,6 @@ export function webSocketLink(
     socket.addEventListener('close', (event) => {
       if (opened) link.onClose(event.reason === '' ? 'the connection closed' : event.reason);
       else reject(new Error('The match server could not be reached.'));
-    });
-  });
-}
-
-/** A line whose greeting is done, ready to be handed to the game. */
-export interface Joined {
-  readonly link: MatchLink;
-  readonly welcome: Welcome;
-  /**
-   * What the server sent after its welcome and before the game took the line.
-   * It keeps filling until then, so hand the game this very list.
-   */
-  readonly early: ServerMessage[];
-}
-
-/**
- * Says `hello` on a fresh line and waits for the server's `welcome`. The
- * promise is broken, with the reason in plain words, when the server refuses,
- * hangs up or does not answer in time.
- */
-export function joinMatch(
-  link: MatchLink,
-  match: { readonly matchId: string; readonly token: string },
-  timeoutMs = 15_000,
-): Promise<Joined> {
-  return new Promise((resolve, reject) => {
-    const early: ServerMessage[] = [];
-    let welcomed = false;
-    const timer = setTimeout(() => {
-      if (welcomed) return;
-      link.close();
-      reject(new Error('The match server did not answer.'));
-    }, timeoutMs);
-    link.onMessage = (message) => {
-      if (welcomed) {
-        early.push(message);
-      } else if (message.type === 'welcome') {
-        welcomed = true;
-        clearTimeout(timer);
-        resolve({ link, welcome: message, early });
-      } else if (message.type === 'error') {
-        clearTimeout(timer);
-        reject(new Error(message.reason));
-      }
-    };
-    link.onClose = (reason) => {
-      clearTimeout(timer);
-      if (!welcomed) reject(new Error(reason));
-    };
-    link.send({
-      type: 'hello',
-      protocolVersion: PROTOCOL_VERSION,
-      contentVersion: GAME_DATA.contentVersion,
-      matchId: match.matchId,
-      token: match.token,
     });
   });
 }

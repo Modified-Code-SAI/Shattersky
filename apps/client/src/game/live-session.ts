@@ -16,6 +16,7 @@ import {
   TICK_MS,
   type ClientMessage,
   type Command,
+  type LobbyView,
   type PlayerCommand,
   type PlayerId,
   type RejectReason,
@@ -23,12 +24,14 @@ import {
   type Simulation,
 } from '@shattersky/protocol';
 import { createSim, restoreSim, type TimedCommand } from '@shattersky/sim';
+import { reasonInWords } from './reasons.ts';
 import type { MatchSession, SessionListener } from './session.ts';
 
 /**
- * The line to the match server. Whoever makes a link sends `hello` on it and
- * waits for `welcome`. From then on the session owns it: the session sets
- * `onMessage` and `onClose`, and the link calls them.
+ * The line to the match server. Whoever makes a link owns it: the owner sets
+ * `onMessage` and `onClose`, and the link calls them. The lobby owns it
+ * first, and hands it to the session of the match when the server's
+ * `welcome` comes.
  */
 export interface MatchLink {
   send(message: ClientMessage): void;
@@ -56,6 +59,8 @@ export type LinkStatus =
 export interface LiveListener extends SessionListener {
   /** Called when the line to the server changes, or the server complains. */
   onLink(status: LinkStatus): void;
+  /** Called when the server says who is in the match now, and whose line is down. */
+  onLobby?(lobby: LobbyView): void;
 }
 
 export interface LiveSessionOptions {
@@ -199,10 +204,14 @@ export class LiveSession implements MatchSession {
     for (let i = 0; i < ticks && this.#waiting.length > 0; i++) this.#step();
   }
 
-  /** Leaves the match: closes the line and tells nobody, since the player asked for it. */
+  /**
+   * Leaves the match for good: gives up the seat, closes the line and tells
+   * the listener nothing, since the player asked for it.
+   */
   leave(): void {
     if (this.#closed) return;
     this.#closed = true;
+    this.#link.send({ type: 'leave' });
     this.#link.close();
   }
 
@@ -236,8 +245,13 @@ export class LiveSession implements MatchSession {
         break;
       }
       case 'error':
-        this.#listener.onLink({ state: 'error', reason: message.reason });
+        this.#listener.onLink({ state: 'error', reason: reasonInWords(message.reason) });
         break;
+      // The lobby goes on reporting who is in the match and whose line is down.
+      case 'lobby':
+        this.#listener.onLobby?.(message.lobby);
+        break;
+      case 'seated':
       case 'welcome':
       case 'pong':
         break;
