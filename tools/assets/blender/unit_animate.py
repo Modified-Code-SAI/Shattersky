@@ -56,6 +56,10 @@ STYLE = {
     "glintshot": dict(h=1.70, arm_in=2, bounce=0.030, stride=20, arm=14, lean=6, sway=3, tail=0),
     "cragback": dict(h=2.35, arm_in=4, bounce=0.050, stride=24, arm=20, lean=9, sway=7, tail=0),
     "orrin": dict(h=2.70, arm_in=3, bounce=0.045, stride=26, arm=22, lean=6, sway=5, tail=3),
+    "magpie": dict(h=1.20, arm_in=5, bounce=0.030, stride=38, arm=40, lean=14, sway=8, tail=0),
+    "flarecaster": dict(h=1.90, arm_in=4, bounce=0.030, stride=20, arm=14, lean=5, sway=4, tail=0),
+    "vaulter": dict(h=2.00, arm_in=3, bounce=0.040, stride=30, arm=30, lean=10, sway=5, tail=0),
+    "phasewalker": dict(h=1.90, arm_in=3, bounce=0.020, stride=22, arm=12, lean=4, sway=2, tail=0),
 }
 
 
@@ -303,8 +307,51 @@ def land(S, t, unit):
     return pose, Vector((0, 0, -0.22 * S["pelvis_z"] * hit))
 
 
-ATTACKS = {"kindling": (attack_kindling, 20), "glintshot": (attack_glintshot, 26), "cragback": (attack_cragback, 34), "orrin": (attack_orrin, 28)}
-MOVE_FRAMES = {"kindling": 12, "glintshot": 20, "cragback": 30, "orrin": 26}
+def attack_stab(S, t, unit):
+    """A quick lunge and stab with the right hand (Magpie), or with both blades crossing (Phasewalker)."""
+    wind = bump(t, 0.0, 0.22, 0.40)
+    strike = hold(t, 0.30, 0.46, 0.62, 1.0)
+    both = 1.0 if unit == "phasewalker" else 0.0
+    pose = base_pose(S, 0, breathe=0.0)
+    add(pose, {"pelvis": (8 * strike, 0, 14 * wind - 20 * strike), "spine_01": (10 * strike, 0, 8 * wind - 10 * strike),
+               "spine_02": (6 * strike, 0, 0), "head": (-6 * strike, 0, 8 * strike),
+               "upperarm.R": (-30 * wind - 78 * strike, 0, 10 * wind), "forearm.R": (-70 * wind - 6 * strike, 0, 0),
+               "hand.R": (20 * strike, 0, 0),
+               "upperarm.L": (-(30 * wind + 70 * strike) * both + 20 * strike * (1 - both), 0, -8 * wind * both),
+               "forearm.L": (-(60 * wind + 10 * strike) * both - 30 * strike * (1 - both), 0, 0),
+               "thigh.L": (-26 * strike, 0, 0), "shin.L": (24 * strike, 0, 0), "thigh.R": (14 * strike, 0, 0)})
+    return pose, Vector((0, -0.08 * strike, 0.03 * wind - 0.05 * strike))
+
+
+def attack_cast(S, t, unit):
+    """Raises the staff, then swings it down to throw the fire (Flarecaster)."""
+    lift = hold(t, 0.0, 0.34, 0.46, 0.62)
+    throw = hold(t, 0.44, 0.58, 0.74, 1.0)
+    pose = base_pose(S, 0, breathe=0.0)
+    add(pose, {"pelvis": (-4 * lift + 8 * throw, 0, 0), "spine_01": (-8 * lift + 14 * throw, 0, 0), "spine_02": (-8 * lift + 10 * throw, 0, 0),
+               "head": (-12 * lift + 6 * throw, 0, 0),
+               "upperarm.R": (-120 * lift - 60 * throw, 0, 0), "forearm.R": (-30 * lift - 14 * throw, 0, 0), "hand.R": (-16 * lift + 26 * throw, 0, 0),
+               "upperarm.L": (-46 * lift - 50 * throw, 8, 0), "forearm.L": (-40 * lift - 20 * throw, 0, 0),
+               "thigh.L": (-10 * throw, 0, 0), "shin.L": (10 * throw, 0, 0)})
+    return pose, Vector((0, -0.03 * throw, 0.04 * lift - 0.02 * throw))
+
+
+def attack_thrust(S, t, unit):
+    """Plants a foot and drives the pole forward like a spear (Vaulter)."""
+    wind = bump(t, 0.0, 0.26, 0.44)
+    strike = hold(t, 0.34, 0.50, 0.66, 1.0)
+    pose = base_pose(S, 0, breathe=0.0)
+    add(pose, {"pelvis": (6 * strike, 0, -18 * wind + 16 * strike), "spine_01": (6 * strike, 0, -10 * wind + 8 * strike), "spine_02": (8 * strike, 0, 0),
+               "head": (-6 * strike, 0, 0),
+               "upperarm.R": (20 * wind - 70 * strike, 0, 0), "forearm.R": (-50 * wind - 16 * strike, 0, 0), "hand.R": (40 * strike, 0, 0),
+               "upperarm.L": (-40 * strike, 6, 0), "forearm.L": (-46 * strike, 0, 0),
+               "thigh.L": (-30 * strike, 0, 0), "shin.L": (26 * strike, 0, 0), "thigh.R": (16 * strike, 0, 0)})
+    return pose, Vector((0, -0.10 * strike, -0.05 * strike))
+
+
+ATTACKS = {"kindling": (attack_kindling, 20), "glintshot": (attack_glintshot, 26), "cragback": (attack_cragback, 34), "orrin": (attack_orrin, 28),
+           "magpie": (attack_stab, 16), "flarecaster": (attack_cast, 30), "vaulter": (attack_thrust, 22), "phasewalker": (attack_stab, 20)}
+MOVE_FRAMES = {"kindling": 12, "glintshot": 20, "cragback": 30, "orrin": 26, "magpie": 10, "flarecaster": 22, "vaulter": 16, "phasewalker": 20}
 
 
 def clip_table(unit):

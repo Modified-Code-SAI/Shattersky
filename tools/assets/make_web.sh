@@ -47,7 +47,7 @@ for kind in buildings terrain; do
   done
 done
 
-for n in kindling glintshot cragback orrin; do
+for n in kindling glintshot cragback orrin magpie flarecaster vaulter phasewalker; do
   f="${SKY_UNIT_DIR:-$ART/work/anim}/$n.glb"
   [ -f "$f" ] || continue
   wanted "$n" || continue

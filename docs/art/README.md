@@ -75,7 +75,8 @@ Nothing is perfectly straight: towers lean, timbers bow, walls bulge a little.
 Everything is sized against the characters. One tile is one metre in the files.
 
 - A normal person is about 0.85 of a tile tall, and a doorway about one tile.
-- Kindling 0.5, Glintshot 0.85, Cragback 1.2 and Orrin Vale 1.35 tiles tall.
+- Kindling 0.5, Magpie 0.6, Glintshot 0.85, Flarecaster 0.95, Phasewalker 0.95, Vaulter
+  1.0, Cragback 1.2 and Orrin Vale 1.35 tiles tall. Staffs and poles reach higher.
 - Walls are about 1.3 tiles to the walkway and 1.5 to the top of the battlements.
   A gate is about 1.75.
 
@@ -155,6 +156,12 @@ Each character is skinned to at most two bones a vertex and has these clips: `id
 `falling`. Orrin Vale also has `boulder_hurl`, `ground_slam` and `titanform`. The
 files are at game size already, so they need no scaling.
 
+The second batch of troops follows the same recipe: the Magpie is a bird-headed thief
+with a loot sack and a hooked blade, the Flarecaster a stout fire mage with a caged flame
+on a staff, the Vaulter a lean athlete with a pole taller than itself, and the
+Phasewalker a masked mystic with a pair of phase blades. On the Flarecaster the team
+colour takes the hat, robe and cape; on the others it is the cape, the bands or the sash.
+
 The character bodies are machine generated (Tencent Hunyuan3D-2, from our own concept
 images). See [the licence log](../licences.md).
 
@@ -170,7 +177,7 @@ clear cloth area each.
 
 Measured with `tools/assets/model_stats.py` on the files in the repository:
 
-- All 145 model files together are 8.7 MB, with no textures. The budget for the first
+- All 157 model files together are 10.5 MB, with no textures. The budget for the first
   download is 60 MB.
 - The reference corner (six structures, the wall ring, the island with 43 trees and
   its bushes, mounds and rocks, and a raiding party of 41) is about 643,000 triangles
