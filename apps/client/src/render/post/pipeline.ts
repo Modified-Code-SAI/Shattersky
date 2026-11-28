@@ -4,9 +4,10 @@
  * In order: soft darkening where surfaces meet (ambient occlusion), smoothing
  * of edges over time, the glow around bright things (bloom), squeezing the
  * sun's huge brightness range onto a screen (tone mapping), the colour grade
- * that gives the game its style, the brush that makes it read as painted, and
- * a last edge smoothing on cheaper presets.
- * The preset decides which of these run.
+ * that gives the game its style, the brush that makes it read as painted, a
+ * last edge smoothing on cheaper presets, and a firming of the edges.
+ * The preset decides which of these run. The sharpness level decides how fine
+ * the brush is and how firm the edges: see sharpness.ts.
  */
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -51,6 +52,8 @@ import { LAYER_SOLID } from '../layers.ts';
 import type { Grade } from '../look.ts';
 import type { QualitySettings } from '../quality.ts';
 import { painterly } from './painterly.ts';
+import { sharpenEdges } from './sharpen.ts';
+import type { Sharpness } from './sharpness.ts';
 
 export class PostPipeline {
   /** Overall brightness of the picture. */
@@ -70,7 +73,15 @@ export class PostPipeline {
   readonly #bloomStrength = uniform(0.4);
   readonly #bloomRadius = uniform(0.6);
   readonly #occlusion = uniform(0.85);
-  readonly #brush = uniform(0.85);
+  /** How the brush is held now: see `#holdBrush`. */
+  readonly #brushReach = uniform(0);
+  readonly #brushNear = uniform(1);
+  readonly #brushAmount = uniform(0.85);
+  readonly #edges = uniform(0);
+  /** How much of the brush the look asks for, before the sharpness level has its say. */
+  #gradeBrush = 0.85;
+  #quality: QualitySettings;
+  #sharpness: Sharpness;
   #pipeline: RenderPipeline;
 
   constructor(
@@ -79,11 +90,14 @@ export class PostPipeline {
     camera: PerspectiveCamera,
     quality: QualitySettings,
     grade: Grade,
+    sharpness: Sharpness,
   ) {
     this.#renderer = renderer;
     this.#scene = scene;
     this.#camera = camera;
     this.#twin = camera.clone();
+    this.#quality = quality;
+    this.#sharpness = sharpness;
     this.setGrade(grade);
     this.#pipeline = this.#build(quality);
   }
@@ -98,11 +112,23 @@ export class PostPipeline {
     this.#bloomStrength.value = grade.bloomStrength;
     this.#bloomRadius.value = grade.bloomRadius;
     this.#occlusion.value = grade.occlusion;
-    this.#brush.value = grade.brush;
+    this.#gradeBrush = grade.brush;
+    this.#holdBrush();
+  }
+
+  /**
+   * Changes how clearly small things read. It takes effect on the next
+   * picture, with nothing rebuilt, so two levels can be flipped between.
+   */
+  setSharpness(sharpness: Sharpness): void {
+    this.#sharpness = sharpness;
+    this.#holdBrush();
   }
 
   /** Rebuilds the chain for a different preset. */
   setQuality(quality: QualitySettings): void {
+    this.#quality = quality;
+    this.#holdBrush();
     this.#pipeline.dispose();
     this.#pipeline = this.#build(quality);
   }
@@ -115,6 +141,15 @@ export class PostPipeline {
 
   dispose(): void {
     this.#pipeline.dispose();
+  }
+
+  /** Sets the brush and the edges from the preset, the look and the sharpness level together. */
+  #holdBrush(): void {
+    const sharpness = this.#sharpness;
+    this.#brushReach.value = this.#quality.brush * sharpness.reach;
+    this.#brushNear.value = sharpness.near;
+    this.#brushAmount.value = this.#gradeBrush * sharpness.amount;
+    this.#edges.value = sharpness.edges;
   }
 
   #build(quality: QualitySettings): RenderPipeline {
@@ -173,11 +208,19 @@ export class PostPipeline {
     const mapped = toneMapping(ACESFilmicToneMapping, this.exposure, colour);
     let graded: Node<'vec4'> = vec4(this.#grade(mapped.rgb), 1);
     // The brush that makes the picture read as painted. See painterly.ts.
-    if (quality.brush > 0) graded = painterly(graded, quality.brush, this.#brush);
+    const painted = quality.brush > 0;
+    if (painted) {
+      // How far away each point of the picture is, in tiles.
+      const distance = scenePass.getViewZNode().negate();
+      const hold = { reach: this.#brushReach, near: this.#brushNear, amount: this.#brushAmount };
+      graded = painterly(graded, hold, distance);
+    }
     let final: Node = workingToColorSpace(graded, SRGBColorSpace);
 
     if (quality.antiAliasing === 'fxaa') final = fxaa(final);
     else if (quality.antiAliasing === 'smaa') final = smaa(final);
+    // Last, the edges are firmed up. The cheapest preset goes without, as it does without the brush.
+    if (painted) final = sharpenEdges(final, this.#edges);
 
     const pipeline = new RenderPipeline(this.#renderer);
     // Tone mapping and the screen's colour space are applied above, by hand.

@@ -86,8 +86,8 @@ describe('the best raid of a match', () => {
     const mine = bestRaidModelOf(world, 0);
     expect(mine).toEqual({
       raid: 3,
-      attackers: [{ seat: 1, local: false }],
-      defender: { seat: 0, local: true },
+      attackers: [{ seat: 1, local: false, partner: false }],
+      defender: { seat: 0, local: true, partner: false },
       sigils: 3,
       destroyed: 4,
       destructible: 4,
@@ -119,18 +119,33 @@ describe('a raid in words', () => {
     expect(
       raidInWords({
         attackers: [
-          { seat: 0, local: true },
-          { seat: 2, local: false },
+          { seat: 0, local: true, partner: false },
+          { seat: 2, local: false, partner: false },
         ],
-        defender: { seat: 3, local: false },
+        defender: { seat: 3, local: false, partner: false },
       }),
     ).toBe('You and Warden 3 raided Warden 4');
     expect(
       raidInWords({
-        attackers: [{ seat: 1, local: false }],
-        defender: { seat: 2, local: false },
+        attackers: [{ seat: 1, local: false, partner: false }],
+        defender: { seat: 2, local: false, partner: false },
       }),
     ).toBe('Warden 2 raided Warden 3');
+  });
+
+  it('calls a Warden of the reader’s own team their partner', () => {
+    const partner = { seat: 1, local: false, partner: true };
+    const you = { seat: 0, local: true, partner: false };
+    const rival = { seat: 3, local: false, partner: false };
+    expect(raidInWords({ attackers: [you, partner], defender: rival })).toBe(
+      'You and your partner raided Warden 4',
+    );
+    expect(raidInWords({ attackers: [partner], defender: rival })).toBe(
+      'Your partner raided Warden 4',
+    );
+    expect(raidInWords({ attackers: [{ ...rival, seat: 2 }, rival], defender: partner })).toBe(
+      "Warden 3 and Warden 4 raided your partner's stronghold",
+    );
   });
 });
 
@@ -158,8 +173,8 @@ describe('what a replay shows', () => {
       390,
     );
     expect(replayOf(world, 1, 0, { paused: true, speed: 2 })).toEqual({
-      attackers: [{ seat: 1, local: false }],
-      defender: { seat: 0, local: true },
+      attackers: [{ seat: 1, local: false, partner: false }],
+      defender: { seat: 0, local: true, partner: false },
       phase: 'assault',
       secondsLeft: 31,
       destroyed: 2,

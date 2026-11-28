@@ -5,7 +5,7 @@
  * the camera.
  *
  * Open it at `lab.html`. Everything can also be set from the address:
- * `?quality=high&time=0.6&view=corner&webgl&raid=0&still&skip=200&hold&works&garrison&parade&defenses&powers&viewer=1&shake=0`.
+ * `?quality=high&time=0.6&view=corner&webgl&raid=0&still&skip=200&hold&works&garrison&parade&defenses&powers&viewer=1&shake=0&sharp=crisp`.
  * `?corner` alone is the reference corner.
  * `?webgpu` tries WebGPU in a browser where the game would otherwise use WebGL 2.
  */
@@ -13,7 +13,13 @@ import { GAME_DATA, indexGameData } from '@shattersky/data';
 import { TICK_MS, type WorldView } from '@shattersky/protocol';
 import { commandsForTick, createDemoScript, createDemoSetup, createSim } from '@shattersky/sim';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createStage, isQualityName, type Stage } from '../index.ts';
+import {
+  createStage,
+  isQualityName,
+  isSharpnessName,
+  type SharpnessName,
+  type Stage,
+} from '../index.ts';
 import { createDefenseShow, defenseData } from './defense-show.ts';
 import { createGarrisonShow } from './garrison-show.ts';
 import { CORNER_COMPANY, createParadeShow, paradeData, type AttackTimes } from './parade-show.ts';
@@ -85,6 +91,8 @@ async function main(): Promise<void> {
   const data = indexGameData(gameData);
   const askedQuality = query.get('quality');
   const quality = isQualityName(askedQuality) ? askedQuality : 'auto';
+  // `?sharp=soft`, `clear`, `crisp` or `sharp` says how clearly small things read.
+  const askedSharpness = query.get('sharp');
 
   const stage: Stage = await createStage({
     canvas: must<HTMLCanvasElement>('#scene'),
@@ -95,6 +103,7 @@ async function main(): Promise<void> {
     // `?shake=0` keeps the camera still at heavy moments. `?shake=1` shakes it
     // even where the system asks for less motion.
     ...(query.has('shake') ? { shake: Number(query.get('shake')) || 0 } : {}),
+    ...(isSharpnessName(askedSharpness) ? { sharpness: askedSharpness } : {}),
   });
 
   const seed = Number(query.get('seed') ?? 1) || 1;
@@ -204,6 +213,35 @@ async function main(): Promise<void> {
   }
   grid.checked = query.has('grid');
   ring.checked = query.has('ring');
+  // The sharpness buttons, and the keys 1 to 4, flip between the levels on the
+  // spot, so two of them can be compared on the same picture.
+  const sharpnessBar = must<HTMLElement>('#sharpness');
+  const sharpnessButtons = [...sharpnessBar.querySelectorAll<HTMLButtonElement>('button')];
+  const showSharpness = (): void => {
+    for (const button of sharpnessButtons) {
+      button.setAttribute('aria-pressed', String(button.dataset.sharpness === stage.sharpness));
+    }
+  };
+  const setSharpness = (name: SharpnessName): void => {
+    stage.setSharpness(name);
+    showSharpness();
+  };
+  for (const button of sharpnessButtons) {
+    button.addEventListener('click', () => {
+      const name = button.dataset.sharpness;
+      if (isSharpnessName(name)) setSharpness(name);
+    });
+  }
+  window.addEventListener('keydown', (event) => {
+    const name = sharpnessButtons[Number(event.key) - 1]?.dataset.sharpness;
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement)
+      return;
+    if (isSharpnessName(name)) setSharpness(name);
+  });
+  showSharpness();
+  sharpnessBar.hidden = query.has('bare');
+  const facts = must<HTMLElement>('#facts');
+
   const panel = must<HTMLElement>('#panel');
   if (query.has('bare')) panel.style.display = 'none';
   else if (corner) {
@@ -287,9 +325,20 @@ async function main(): Promise<void> {
     if (now - shownAt > 500) {
       shownAt = now;
       const stats = stage.stats;
+      const size = stage.pictureSize();
+      const rate = `${(1000 / stats.frameMs).toFixed(0)} frames a second`;
+      const preset = `${stats.quality}${stats.auto ? ' (automatic)' : ''}`;
+      // What to read out when asked how the picture is being drawn.
+      facts.textContent = [
+        `${stage.backend}, ${preset} quality`,
+        `${size.width} × ${size.height} pixels`,
+        rate,
+        ...(stage.card === '' ? [] : [stage.card]),
+      ].join(' · ');
       readout.textContent = [
-        `${stage.backend}, ${stats.quality}${stats.auto ? ' (automatic)' : ''}`,
-        `${(1000 / stats.frameMs).toFixed(0)} frames a second (${stats.frameMs.toFixed(1)} ms)`,
+        `${stage.backend}, ${preset}`,
+        `${rate} (${stats.frameMs.toFixed(1)} ms)`,
+        `${size.width} × ${size.height} pixels, ${stage.sharpness}`,
         `${stats.drawCalls} draw calls, ${(stats.triangles / 1000).toFixed(0)}k triangles`,
         `tick ${sim.world.tick}, ${sim.world.units.length} units`,
       ].join('\n');

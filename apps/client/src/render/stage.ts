@@ -43,6 +43,7 @@ import { clothColour, SurfaceLibrary, TEAM_COLOURS } from './materials/surface.t
 import { SunRig } from './light/sun.ts';
 import { HIGHMEADOW, LightState, sampleLight, type Look } from './look.ts';
 import { PostPipeline } from './post/pipeline.ts';
+import { SHARPNESS, STANDARD_SHARPNESS, type SharpnessName } from './post/sharpness.ts';
 import {
   QUALITY,
   QualityGovernor,
@@ -88,6 +89,11 @@ export interface StageOptions {
    * out, it is 1, or 0 for a player whose system asks for less motion.
    */
   readonly shake?: number;
+  /**
+   * How clearly small things read, from `soft` to `sharp`. Left out, it is
+   * the game's standard. See post/sharpness.ts.
+   */
+  readonly sharpness?: SharpnessName;
 }
 
 /** What the last frame cost. For the settings menu and the debug panel. */
@@ -122,6 +128,7 @@ export interface GroundPoint {
 const TEXTURE_SIZE = 512;
 /** Where the game aimed the camera, kept while a shudder turns it for one picture. */
 const _aim = new Quaternion();
+const _size = new Vector2();
 
 /** True if the player's system asks pages to move less. */
 function asksForLessMotion(): boolean {
@@ -140,6 +147,11 @@ export class Stage {
    * say so, and say how to turn the graphics card on.
    */
   readonly software: boolean;
+  /**
+   * What is doing the drawing, as the browser names it: the graphics card's
+   * maker and model, as far as the browser tells. Empty when it tells nothing.
+   */
+  readonly card: string;
   readonly scene = new Scene();
   /** The game moves this. The stage only sets its shape to match the canvas. */
   readonly camera = new PerspectiveCamera(38, 16 / 9, 0.5, 2400);
@@ -197,6 +209,7 @@ export class Stage {
   #standingSeen = -1;
   /** The seat whose eyes the picture is seen through. It decides which hidden things show. */
   #viewer = 0;
+  #sharpness: SharpnessName;
   #time = 0;
   #lastFrameAt: number | null = null;
   #bakedAt = -1;
@@ -212,6 +225,7 @@ export class Stage {
     quality: QualityName,
     auto: boolean,
     hints: MachineHints,
+    card: string,
     textures: IslandTextures,
     surfaces: MaterialLayers,
     models: ModelLibrary,
@@ -230,6 +244,8 @@ export class Stage {
     this.#library = new SurfaceLibrary(surfaces, this.#atmosphere, textures.noise);
     this.stats = { frameMs: 16.7, workMs: 0, drawCalls: 0, triangles: 0, quality, auto };
     this.#shake.strength = options.shake ?? (asksForLessMotion() ? 0 : 1);
+    this.#sharpness = options.sharpness ?? STANDARD_SHARPNESS;
+    this.card = card;
 
     this.#sky = new Sky(renderer, this.#atmosphere, textures.noise);
     this.scene.add(this.#sky.dome);
@@ -258,6 +274,7 @@ export class Stage {
       this.camera,
       this.#quality,
       this.#look.grade,
+      SHARPNESS[this.#sharpness],
     );
 
     this.#observer = new ResizeObserver(() => this.resize());
@@ -531,6 +548,27 @@ export class Stage {
     this.#shake.strength = strength;
   }
 
+  /** How clearly small things read in the picture. See post/sharpness.ts. */
+  get sharpness(): SharpnessName {
+    return this.#sharpness;
+  }
+
+  /**
+   * Sets how clearly small things read, from `soft` to `sharp`. It changes the
+   * very next picture and costs nothing to change, so a page can flip between
+   * two levels to compare them.
+   */
+  setSharpness(name: SharpnessName): void {
+    this.#sharpness = name;
+    this.#post.setSharpness(SHARPNESS[name]);
+  }
+
+  /** The size of the picture being drawn, in the screen's own pixels. */
+  pictureSize(): { width: number; height: number } {
+    const size = this.#renderer.getDrawingBufferSize(_size);
+    return { width: size.x, height: size.y };
+  }
+
   /** How strongly the build grid shows on the ground, from 0 to 1. */
   setGrid(opacity: number): void {
     if (this.#island !== null) this.#island.gridOpacity.value = opacity;
@@ -657,6 +695,7 @@ export async function createStage(options: StageOptions): Promise<Stage> {
     quality,
     asked === 'auto',
     gpu.hints,
+    gpu.card,
     textures,
     surfaces,
     models,

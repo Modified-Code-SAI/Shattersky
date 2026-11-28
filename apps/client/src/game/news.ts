@@ -3,19 +3,43 @@
  *
  * In a duel there is one other Warden, "the rival". With more seats each is
  * named by their seat, and a raid between two of them is news as well: it
- * moves the standings, and a stronghold under raid cannot be raided.
+ * moves the standings, and a stronghold under raid cannot be raided. In a
+ * team match the Warden on the player's side is "your partner".
  */
 import type { RaidEndedEvent, RaidStartedEvent, SquadLoadedEvent } from '@shattersky/protocol';
 
-/** Another Warden as the log names them, in a match with so many seats. */
-export function wardenName(seat: number, seats: number): string {
-  return seats <= 2 ? 'the rival' : `Warden ${seat + 1}`;
+/** Who is who in a match, as far as the log needs to know. */
+export interface Cast {
+  /** How many Wardens the match seats. */
+  readonly seats: number;
+  /** The seats on the player's own team, other than the player's own. */
+  readonly partners: readonly number[];
+}
+
+/** The cast of a match as one of its seats sees it. */
+export function castOf(
+  players: readonly { readonly id: number; readonly team: number }[],
+  local: number,
+): Cast {
+  const team = players.find((player) => player.id === local)?.team;
+  return {
+    seats: players.length,
+    partners: players
+      .filter((player) => player.id !== local && player.team === team)
+      .map((player) => player.id),
+  };
+}
+
+/** Another Warden as the log names them. */
+export function wardenName(seat: number, cast: Cast): string {
+  if (cast.partners.includes(seat)) return 'your partner';
+  return cast.seats <= 2 ? 'the rival' : `Warden ${seat + 1}`;
 }
 
 /** The Wardens who fly a raid together, named as one. */
-function raidersName(attackers: readonly number[], seats: number): string {
-  if (seats <= 2) return 'the rival';
-  return attackers.map((seat) => `Warden ${seat + 1}`).join(' and ');
+function raidersName(attackers: readonly number[], cast: Cast): string {
+  if (cast.seats <= 2) return 'the rival';
+  return attackers.map((seat) => wardenName(seat, cast)).join(' and ');
 }
 
 function capital(text: string): string {
@@ -31,43 +55,83 @@ export function paragonName(name: string, whose: string | null): string {
   return whose === null ? name : `${capital(whose)}'s ${name}`;
 }
 
+/**
+ * A squad as the log names it when it lands: a partner's is said to be theirs,
+ * so that in a raid two Wardens fly the player can tell whose squad came down.
+ */
+export function squadName(unit: string, owner: number, cast: Cast): string {
+  return cast.partners.includes(owner) ? `Your partner's ${unit} squad` : `A ${unit} squad`;
+}
+
+/** Said after a partner's raid sets out, while the player's own skyship is home to join it. */
+export const JOIN_FROM_CHART = 'You can join the raid from the sky chart.';
+
 /** A skyship has set out: the player's own, one that comes for them, or one between two others. */
-export function raidStartedLine(event: RaidStartedEvent, local: number, seats: number): string {
+export function raidStartedLine(event: RaidStartedEvent, local: number, cast: Cast): string {
+  const target = wardenName(event.defender, cast);
   if (event.attackers.includes(local)) {
-    return seats <= 2
+    return cast.seats <= 2
       ? 'Your skyship is over the rival. Scouting before the assault.'
-      : `Your skyship is over Warden ${event.defender + 1}'s stronghold. Scouting before the assault.`;
+      : `Your skyship is over ${target}'s stronghold. Scouting before the assault.`;
   }
   if (event.defender === local) {
-    return seats <= 2
+    return cast.seats <= 2
       ? 'A rival skyship is scouting your stronghold.'
-      : `${raidersName(event.attackers, seats)}'s skyship is scouting your stronghold.`;
+      : `${capital(raidersName(event.attackers, cast))}'s skyship is scouting your stronghold.`;
   }
-  return `${raidersName(event.attackers, seats)}'s skyship set out for Warden ${event.defender + 1}'s stronghold.`;
+  return `${capital(raidersName(event.attackers, cast))}'s skyship set out for ${target}'s stronghold.`;
+}
+
+/**
+ * A second skyship joined a raid that was under way: partners fly one raid
+ * together. `joiner` is the seat that came, and `raid` the raid as it is now.
+ */
+export function raidJoinedLine(
+  joiner: number,
+  raid: { readonly attackers: readonly number[]; readonly defender: number },
+  local: number,
+  cast: Cast,
+): string {
+  const target = wardenName(raid.defender, cast);
+  if (joiner === local) {
+    const others = raid.attackers.filter((seat) => seat !== local);
+    return `Your skyship joined ${raidersName(others, cast)}'s raid on ${target}.`;
+  }
+  const who = capital(wardenName(joiner, cast));
+  if (raid.defender === local) return `${who}'s skyship joined the raid on your stronghold.`;
+  if (raid.attackers.includes(local)) return `${who}'s skyship joined your raid on ${target}.`;
+  return `${who}'s skyship joined the raid on ${target}'s stronghold.`;
 }
 
 /** A Sigil was earned on the player's own stronghold. */
-export function sigilLostLine(attackers: readonly number[], sigil: string, seats: number): string {
-  return `${capital(raidersName(attackers, seats))} earned the ${sigil} Sigil.`;
+export function sigilLostLine(attackers: readonly number[], sigil: string, cast: Cast): string {
+  return `${capital(raidersName(attackers, cast))} earned the ${sigil} Sigil.`;
 }
 
 /** The raid on the player's own stronghold is over. `loot` is what was taken, in words, or empty. */
-export function homeRaidEndedLine(
-  attackers: readonly number[],
-  loot: string,
-  seats: number,
-): string {
-  const who = capital(raidersName(attackers, seats));
+export function homeRaidEndedLine(attackers: readonly number[], loot: string, cast: Cast): string {
+  const who = capital(raidersName(attackers, cast));
   return `The raid on your stronghold is over. ${
     loot === '' ? `${who} took nothing.` : `${who} took ${loot}.`
   } What fell will be rebuilt.`;
 }
 
-/** A raid between two other Wardens is over, with what it earned. */
-export function otherRaidEndedLine(event: RaidEndedEvent, seats: number): string {
+/** A raid the player took no part in is over, with what it earned. */
+export function otherRaidEndedLine(event: RaidEndedEvent, cast: Cast): string {
   const count = event.sigils.length;
   const earned = count === 0 ? 'no Sigils' : count === 1 ? '1 Sigil' : `${count} Sigils`;
-  return `${capital(raidersName(event.attackers, seats))}'s raid on Warden ${event.defender + 1} is over: ${earned}.`;
+  return `${capital(raidersName(event.attackers, cast))}'s raid on ${wardenName(event.defender, cast)} is over: ${earned}.`;
+}
+
+/**
+ * The player's own raid is over. `loot` is what was taken, in words, or
+ * empty. Partners who flew it together share what it took.
+ */
+export function ownRaidEndedLine(attackers: readonly number[], loot: string): string {
+  if (loot === '') return 'The raid is over.';
+  return attackers.length > 1
+    ? `The raid is over. Your team took ${loot}.`
+    : `The raid is over. You took ${loot}.`;
 }
 
 /**
@@ -79,14 +143,15 @@ export function squadLoadedLine(
   local: number,
   squad: string,
   carrier: string,
+  cast: Cast,
 ): string {
   if (event.player === local && event.host === local) {
     return `A ${squad} squad went aboard your ${carrier}. It rides along on your next raid.`;
   }
   if (event.player === local) {
-    return `Your ${squad} squad went aboard Warden ${event.host + 1}'s ${carrier}.`;
+    return `Your ${squad} squad went aboard ${wardenName(event.host, cast)}'s ${carrier}.`;
   }
-  return `Warden ${event.player + 1} sent a ${squad} squad aboard your ${carrier}.`;
+  return `${capital(wardenName(event.player, cast))} sent a ${squad} squad aboard your ${carrier}.`;
 }
 
 /** A siege unit died on a raid, and the squad it carried came out where it stood. */

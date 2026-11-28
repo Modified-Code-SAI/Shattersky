@@ -151,6 +151,8 @@ function ParagonCard({ paragon, actions }: { paragon: ParagonCardModel; actions:
 export function RaidHud({ model, actions }: { model: RaidModel; actions: UiActions }) {
   const ended = model.phase === 'ended';
   const phase = model.phase === 'scout' ? 'Scout' : 'Assault';
+  // A raid that a partner flies too.
+  const shared = model.partners.length > 0;
   return (
     <>
       <section class="panel raid" aria-label="Raid status">
@@ -164,14 +166,28 @@ export function RaidHud({ model, actions }: { model: RaidModel; actions: UiActio
           <Sigils earned={model.sigils} />
         </div>
         <Loot loot={model.loot} />
+        {shared ? (
+          <p
+            class="together"
+            title="Both skyships land on the same stronghold. What the raid takes is split evenly, and each Sigil counts for both of you."
+            data-testid="raid-together"
+          >
+            A raid with your partner
+          </p>
+        ) : null}
         {/* Up here, away from the deck, where a hurried click cannot end the raid by mistake. */}
         {ended ? null : (
           <button
             type="button"
             class="retreat"
+            disabled={shared}
             onClick={() => actions.retreat()}
             data-testid="retreat"
-            title="End the raid now and bring the survivors home"
+            title={
+              shared
+                ? 'You fly this raid with your partner, and it ends for both of you together: when its time is up, or when nobody is left to fight.'
+                : 'End the raid now and bring the survivors home'
+            }
           >
             Retreat
           </button>
@@ -192,6 +208,12 @@ export function RaidHud({ model, actions }: { model: RaidModel; actions: UiActio
           <p class="dim">
             {model.destroyed} of {model.destructible} structures destroyed.
           </p>
+          {shared ? (
+            <p class="dim" data-testid="result-together">
+              You flew it with your partner. The Sigils count for both of you, and the loot was
+              split evenly.
+            </p>
+          ) : null}
           {model.kind === 'skirmish' ? (
             // In a match the raid is one of many. The survivors are already flying home.
             <div class="row">

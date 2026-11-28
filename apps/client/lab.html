@@ -89,6 +89,56 @@
         background: rgb(16 26 48 / 88%);
         text-align: center;
       }
+      #sharpness {
+        position: fixed;
+        bottom: 14px;
+        left: 50%;
+        display: grid;
+        gap: 4px;
+        justify-items: center;
+        width: max-content;
+        max-width: calc(100vw - 24px);
+        padding: 8px 12px;
+        border: 1px solid rgb(255 255 255 / 14%);
+        border-radius: 10px;
+        background: rgb(16 26 48 / 78%);
+        transform: translateX(-50%);
+      }
+      #sharpness[hidden] {
+        display: none;
+      }
+      #sharpness div {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        justify-content: center;
+      }
+      #sharpness button {
+        padding: 5px 12px;
+        border: 1px solid rgb(255 255 255 / 22%);
+        border-radius: 8px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+      }
+      #sharpness button[aria-pressed='true'] {
+        border-color: #e8b84a;
+        background: #e8b84a;
+        color: #15233f;
+        font-weight: 600;
+      }
+      #facts {
+        margin: 0;
+        color: #b9c3d6;
+        font-size: 12px;
+        text-align: center;
+      }
+      /* The hint steps up to make room for the sharpness buttons. */
+      #sharpness:not([hidden]) ~ #hint {
+        bottom: 90px;
+      }
       .fatal {
         position: fixed;
         inset: 0;
@@ -131,6 +181,16 @@
       <label><input id="ring" type="checkbox" /> Landing ring glow</label>
     </div>
     <button id="options" type="button" hidden>Options</button>
+    <div id="sharpness" role="group" aria-label="Sharpness" hidden>
+      <div>
+        <span>Sharpness</span>
+        <button type="button" data-sharpness="soft">1 Before</button>
+        <button type="button" data-sharpness="clear">2 Clear</button>
+        <button type="button" data-sharpness="crisp">3 Crisp</button>
+        <button type="button" data-sharpness="sharp">4 Sharpest</button>
+      </div>
+      <p id="facts" data-testid="facts"></p>
+    </div>
     <p id="hint" hidden>Drag to look around. Scroll to zoom.</p>
     <script type="module" src="/src/render/lab/main.ts"></script>
   </body>

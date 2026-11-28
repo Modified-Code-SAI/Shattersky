@@ -1,15 +1,25 @@
 import type { RaidEndedEvent, RaidStartedEvent, SquadLoadedEvent } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
 import {
+  castOf,
   homeRaidEndedLine,
   otherRaidEndedLine,
+  ownRaidEndedLine,
   paragonName,
+  raidJoinedLine,
   raidStartedLine,
   sigilLostLine,
   squadLoadedLine,
+  squadName,
   squadReleasedLine,
   wardenName,
+  type Cast,
 } from './news.ts';
+
+/** A duel, a match of four with every Warden alone, and two teams of two with seat 1 as the partner. */
+const DUEL: Cast = { seats: 2, partners: [] };
+const FOUR: Cast = { seats: 4, partners: [] };
+const TEAMS: Cast = { seats: 4, partners: [1] };
 
 function started(attackers: readonly number[], defender: number): RaidStartedEvent {
   return { type: 'raidStarted', tick: 1300, raid: 1, attackers, defender, island: defender };
@@ -31,18 +41,18 @@ function ended(attackers: readonly number[], defender: number, sigils: number): 
 
 describe('the log in a duel', () => {
   it('calls the one other Warden the rival', () => {
-    expect(wardenName(1, 2)).toBe('the rival');
-    expect(raidStartedLine(started([0], 1), 0, 2)).toBe(
+    expect(wardenName(1, DUEL)).toBe('the rival');
+    expect(raidStartedLine(started([0], 1), 0, DUEL)).toBe(
       'Your skyship is over the rival. Scouting before the assault.',
     );
-    expect(raidStartedLine(started([1], 0), 0, 2)).toBe(
+    expect(raidStartedLine(started([1], 0), 0, DUEL)).toBe(
       'A rival skyship is scouting your stronghold.',
     );
-    expect(sigilLostLine([1], 'Breach', 2)).toBe('The rival earned the Breach Sigil.');
-    expect(homeRaidEndedLine([1], '', 2)).toBe(
+    expect(sigilLostLine([1], 'Breach', DUEL)).toBe('The rival earned the Breach Sigil.');
+    expect(homeRaidEndedLine([1], '', DUEL)).toBe(
       'The raid on your stronghold is over. The rival took nothing. What fell will be rebuilt.',
     );
-    expect(homeRaidEndedLine([1], '180 Skystone', 2)).toBe(
+    expect(homeRaidEndedLine([1], '180 Skystone', DUEL)).toBe(
       'The raid on your stronghold is over. The rival took 180 Skystone. What fell will be rebuilt.',
     );
   });
@@ -50,40 +60,110 @@ describe('the log in a duel', () => {
 
 describe('the log among several Wardens', () => {
   it('names each Warden by their seat', () => {
-    expect(wardenName(2, 4)).toBe('Warden 3');
-    expect(raidStartedLine(started([0], 2), 0, 4)).toBe(
+    expect(wardenName(2, FOUR)).toBe('Warden 3');
+    expect(raidStartedLine(started([0], 2), 0, FOUR)).toBe(
       "Your skyship is over Warden 3's stronghold. Scouting before the assault.",
     );
-    expect(raidStartedLine(started([3], 0), 0, 4)).toBe(
+    expect(raidStartedLine(started([3], 0), 0, FOUR)).toBe(
       "Warden 4's skyship is scouting your stronghold.",
     );
-    expect(sigilLostLine([3], 'Ruin', 4)).toBe('Warden 4 earned the Ruin Sigil.');
-    expect(homeRaidEndedLine([3], '180 Skystone and 100 Aether', 4)).toBe(
+    expect(sigilLostLine([3], 'Ruin', FOUR)).toBe('Warden 4 earned the Ruin Sigil.');
+    expect(homeRaidEndedLine([3], '180 Skystone and 100 Aether', FOUR)).toBe(
       'The raid on your stronghold is over. Warden 4 took 180 Skystone and 100 Aether. What fell will be rebuilt.',
     );
   });
 
   it('tells of a raid between two others, when it sets out and when it ends', () => {
-    expect(raidStartedLine(started([1], 2), 0, 4)).toBe(
+    expect(raidStartedLine(started([1], 2), 0, FOUR)).toBe(
       "Warden 2's skyship set out for Warden 3's stronghold.",
     );
-    expect(otherRaidEndedLine(ended([1], 2, 0), 4)).toBe(
+    expect(otherRaidEndedLine(ended([1], 2, 0), FOUR)).toBe(
       "Warden 2's raid on Warden 3 is over: no Sigils.",
     );
-    expect(otherRaidEndedLine(ended([1], 2, 1), 4)).toBe(
+    expect(otherRaidEndedLine(ended([1], 2, 1), FOUR)).toBe(
       "Warden 2's raid on Warden 3 is over: 1 Sigil.",
     );
-    expect(otherRaidEndedLine(ended([1], 2, 3), 4)).toBe(
+    expect(otherRaidEndedLine(ended([1], 2, 3), FOUR)).toBe(
       "Warden 2's raid on Warden 3 is over: 3 Sigils.",
     );
   });
 
   it('names partners in one raid together', () => {
-    expect(raidStartedLine(started([1, 2], 0), 0, 4)).toBe(
+    expect(raidStartedLine(started([1, 2], 0), 0, FOUR)).toBe(
       "Warden 2 and Warden 3's skyship is scouting your stronghold.",
     );
-    expect(otherRaidEndedLine(ended([1, 2], 3, 2), 4)).toBe(
+    expect(otherRaidEndedLine(ended([1, 2], 3, 2), FOUR)).toBe(
       "Warden 2 and Warden 3's raid on Warden 4 is over: 2 Sigils.",
+    );
+  });
+});
+
+describe('the log of a team match', () => {
+  it('knows the cast from the seats and their teams', () => {
+    const players = [
+      { id: 0, team: 0 },
+      { id: 1, team: 0 },
+      { id: 2, team: 1 },
+      { id: 3, team: 1 },
+    ];
+    expect(castOf(players, 0)).toEqual(TEAMS);
+    expect(castOf(players, 2)).toEqual({ seats: 4, partners: [3] });
+    expect(
+      castOf(
+        [
+          { id: 0, team: 0 },
+          { id: 1, team: 1 },
+        ],
+        0,
+      ),
+    ).toEqual(DUEL);
+  });
+
+  it('calls the Warden on the player’s side their partner', () => {
+    expect(wardenName(1, TEAMS)).toBe('your partner');
+    expect(wardenName(2, TEAMS)).toBe('Warden 3');
+    expect(raidStartedLine(started([1], 2), 0, TEAMS)).toBe(
+      "Your partner's skyship set out for Warden 3's stronghold.",
+    );
+    expect(raidStartedLine(started([3], 1), 0, TEAMS)).toBe(
+      "Warden 4's skyship set out for your partner's stronghold.",
+    );
+    expect(otherRaidEndedLine(ended([1], 2, 2), TEAMS)).toBe(
+      "Your partner's raid on Warden 3 is over: 2 Sigils.",
+    );
+    expect(raidStartedLine(started([2, 3], 0), 0, TEAMS)).toBe(
+      "Warden 3 and Warden 4's skyship is scouting your stronghold.",
+    );
+  });
+
+  it('tells of a skyship that joined a raid under way', () => {
+    const shared = { attackers: [0, 1], defender: 2 };
+    expect(raidJoinedLine(0, shared, 0, TEAMS)).toBe(
+      "Your skyship joined your partner's raid on Warden 3.",
+    );
+    expect(raidJoinedLine(1, { attackers: [0, 1], defender: 3 }, 0, TEAMS)).toBe(
+      "Your partner's skyship joined your raid on Warden 4.",
+    );
+    expect(raidJoinedLine(3, { attackers: [2, 3], defender: 0 }, 0, TEAMS)).toBe(
+      "Warden 4's skyship joined the raid on your stronghold.",
+    );
+    expect(raidJoinedLine(3, { attackers: [2, 3], defender: 1 }, 0, TEAMS)).toBe(
+      "Warden 4's skyship joined the raid on your partner's stronghold.",
+    );
+  });
+
+  it('says whose squad landed when it is the partner’s', () => {
+    expect(squadName('Kindling', 1, TEAMS)).toBe("Your partner's Kindling squad");
+    expect(squadName('Kindling', 0, TEAMS)).toBe('A Kindling squad');
+    expect(squadName('Kindling', 3, TEAMS)).toBe('A Kindling squad');
+    expect(squadName('Kindling', 1, DUEL)).toBe('A Kindling squad');
+  });
+
+  it('says a shared raid’s loot is the team’s', () => {
+    expect(ownRaidEndedLine([0], '')).toBe('The raid is over.');
+    expect(ownRaidEndedLine([0], '180 Skystone')).toBe('The raid is over. You took 180 Skystone.');
+    expect(ownRaidEndedLine([0, 1], '180 Skystone')).toBe(
+      'The raid is over. Your team took 180 Skystone.',
     );
   });
 });
@@ -94,15 +174,15 @@ describe('the log of a siege unit', () => {
   }
 
   it('tells of a squad that went aboard, and whose siege unit it is', () => {
-    expect(squadLoadedLine(loaded(0, 0), 0, 'Kindling', 'Siege Tortoise')).toBe(
+    expect(squadLoadedLine(loaded(0, 0), 0, 'Kindling', 'Siege Tortoise', TEAMS)).toBe(
       'A Kindling squad went aboard your Siege Tortoise. It rides along on your next raid.',
     );
     // Between partners: the player's squad in a partner's, and a partner's in the player's.
-    expect(squadLoadedLine(loaded(0, 2), 0, 'Kindling', 'Siege Tortoise')).toBe(
-      "Your Kindling squad went aboard Warden 3's Siege Tortoise.",
+    expect(squadLoadedLine(loaded(0, 1), 0, 'Kindling', 'Siege Tortoise', TEAMS)).toBe(
+      "Your Kindling squad went aboard your partner's Siege Tortoise.",
     );
-    expect(squadLoadedLine(loaded(2, 0), 0, 'Kindling', 'Siege Tortoise')).toBe(
-      'Warden 3 sent a Kindling squad aboard your Siege Tortoise.',
+    expect(squadLoadedLine(loaded(1, 0), 0, 'Kindling', 'Siege Tortoise', TEAMS)).toBe(
+      'Your partner sent a Kindling squad aboard your Siege Tortoise.',
     );
   });
 
@@ -116,8 +196,8 @@ describe('the log of a siege unit', () => {
 describe('the log of the Paragons', () => {
   it('names the player’s own Paragon alone, and says whose any other is', () => {
     expect(paragonName('Orrin Vale', null)).toBe('Orrin Vale');
-    expect(paragonName('Orrin Vale', wardenName(1, 2))).toBe("The rival's Orrin Vale");
-    expect(paragonName('Orrin Vale', wardenName(2, 4))).toBe("Warden 3's Orrin Vale");
+    expect(paragonName('Orrin Vale', wardenName(1, DUEL))).toBe("The rival's Orrin Vale");
+    expect(paragonName('Orrin Vale', wardenName(2, FOUR))).toBe("Warden 3's Orrin Vale");
     expect(paragonName('Orrin Vale', 'the defender')).toBe("The defender's Orrin Vale");
   });
 });

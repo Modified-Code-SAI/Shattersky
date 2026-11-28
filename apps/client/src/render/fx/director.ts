@@ -14,7 +14,7 @@ import { TEAM_COLOURS } from '../materials/surface.ts';
 import type { Debris } from './debris.ts';
 import type { Particles } from './particles.ts';
 import { showPower, showPowerLanding, type PowerFacts, type ShowTools } from './powers.ts';
-import { puffs, ring, sparks } from './strokes.ts';
+import { flash, puffs, ring, sparks } from './strokes.ts';
 
 /** Where things are, for effects that happen on something rather than at a spot. */
 export interface EffectLookup {
@@ -198,9 +198,13 @@ export class EffectDirector {
         if (power !== undefined && showPowerLanding(this.#tools, power, x, z, busy)) {
           break;
         }
-        if (busy) break;
         const look = SHOT_LOOKS[event.visual];
         const colour = look?.colour ?? 0xfff0c8;
+        if (look?.burst !== undefined) {
+          this.#burst(x, y, z, look.burst, colour, busy);
+          break;
+        }
+        if (busy) break;
         this.#sparks(x, y, z, 4, colour, 2.4, 0.1);
         this.#particles.light({ x, y, z, size: 0.5, grow: 1.1, life: 0.16, colour, bright: 2.5 });
         break;
@@ -315,6 +319,22 @@ export class EffectDirector {
     }
     this.#sparks(x, 0.3, z, 14, 0xffc890, 5.5, 0.14);
     this.#jolt(x, z, 0.45);
+  }
+
+  /**
+   * A shot that bursts where it comes down, such as a blast egg: a flash, a
+   * ring out to the edge of what it hits, and what it throws up. One that
+   * bursts in the air, on a flyer, leaves the ground alone.
+   */
+  #burst(x: number, y: number, z: number, reach: number, colour: number, busy: boolean): void {
+    const particles = this.#particles;
+    flash(particles, x, Math.max(0.4, y), z, reach * 1.3, colour, 4, 0.2);
+    if (!busy) this.#sparks(x, Math.max(0.3, y), z, 8, colour, 4, 0.11);
+    if (y > 1) return;
+    // The line of a ring is at nine tenths of its size.
+    this.#ring(x, z, reach / 0.9, colour, 0.35);
+    if (!busy) this.#puffs(x, 0.2, z, 4, 0.6, DUST, 0.5);
+    this.#jolt(x, z, 0.25);
   }
 
   /** A building coming down: dust billowing from its whole footprint, and flying chips. */

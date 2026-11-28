@@ -73,6 +73,93 @@ export function distanceSqToRect(rect: Rect, point: Vec2): number {
   return fx.lengthSq(fx.sub(point.x, closest.x), fx.sub(point.y, closest.y));
 }
 
+/**
+ * A cone on the ground: a triangle that starts at a point, runs `length` the
+ * way it points, and is twice `half` wide at its far end.
+ */
+export interface Cone {
+  readonly x: Fixed;
+  readonly y: Fixed;
+  /** The way it points, as a vector one tile long. */
+  readonly ax: Fixed;
+  readonly ay: Fixed;
+  readonly length: Fixed;
+  readonly half: Fixed;
+}
+
+/** The cone from a point, the way `direction` points, `width` wide at its far end. */
+export function coneFrom(at: Vec2, direction: Angle, length: Fixed, width: Fixed): Cone {
+  return {
+    x: at.x,
+    y: at.y,
+    ax: fx.cos(direction),
+    ay: fx.sin(direction),
+    length,
+    half: fx.scale(width, 1, 2),
+  };
+}
+
+/**
+ * True when a round body at `point` reaches into the cone. The body is caught
+ * when it is level with the cone, and no further to the side than the cone
+ * is wide at that point plus the body's own radius.
+ */
+export function coneReachesPoint(cone: Cone, point: Vec2, radius: Fixed): boolean {
+  const dx = fx.sub(point.x, cone.x);
+  const dy = fx.sub(point.y, cone.y);
+  const along = fx.add(fx.mul(dx, cone.ax), fx.mul(dy, cone.ay));
+  if (along < fx.neg(radius) || along > fx.add(cone.length, radius)) return false;
+  const aside = Math.abs(fx.sub(fx.mul(dy, cone.ax), fx.mul(dx, cone.ay)));
+  const level = fx.clamp(along, fx.ZERO, cone.length);
+  const halfThere = cone.length <= 0 ? fx.ZERO : fx.div(fx.mul(cone.half, level), cone.length);
+  return aside <= fx.add(halfThere, radius);
+}
+
+/**
+ * True when the cone and the rectangle touch. Two shapes with no dent in them
+ * are apart exactly when a line along one of their sides keeps them apart, so
+ * the five sides are tried in turn: two of the rectangle's, three of the cone's.
+ */
+export function coneReachesRect(cone: Cone, rect: Rect): boolean {
+  const farX = fx.add(cone.x, fx.mul(cone.ax, cone.length));
+  const farY = fx.add(cone.y, fx.mul(cone.ay, cone.length));
+  const sideX = fx.neg(fx.mul(cone.ay, cone.half));
+  const sideY = fx.mul(cone.ax, cone.half);
+  const corners = [
+    { x: cone.x, y: cone.y },
+    { x: fx.add(farX, sideX), y: fx.add(farY, sideY) },
+    { x: fx.sub(farX, sideX), y: fx.sub(farY, sideY) },
+  ] as const;
+
+  const xs = corners.map((corner) => corner.x);
+  const ys = corners.map((corner) => corner.y);
+  if (Math.max(...xs) < rect.x0 || Math.min(...xs) > rect.x1) return false;
+  if (Math.max(...ys) < rect.y0 || Math.min(...ys) > rect.y1) return false;
+
+  const rectCorners = [
+    { x: rect.x0, y: rect.y0 },
+    { x: rect.x1, y: rect.y0 },
+    { x: rect.x1, y: rect.y1 },
+    { x: rect.x0, y: rect.y1 },
+  ];
+  for (let i = 0; i < 3; i++) {
+    const a = corners[i]!;
+    const b = corners[(i + 1) % 3]!;
+    const c = corners[(i + 2) % 3]!;
+    // A line across the side from a to b. `inside` is the side of it the cone is on.
+    const nx = fx.sub(a.y, b.y);
+    const ny = fx.sub(b.x, a.x);
+    const sideOf = (point: Vec2): number =>
+      fx.mul(nx, fx.sub(point.x, a.x)) + fx.mul(ny, fx.sub(point.y, a.y));
+    const inside = sideOf(c);
+    const apart = rectCorners.every((corner) =>
+      inside >= 0 ? sideOf(corner) < 0 : sideOf(corner) > 0,
+    );
+    if (apart) return false;
+  }
+  return true;
+}
+
 /** True when two footprints share any ground. Touching edges do not count. */
 export function tilesOverlap(
   a: TilePos,

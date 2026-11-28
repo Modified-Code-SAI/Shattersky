@@ -21,6 +21,7 @@ export const ROLE_SIGNS = [
   'carrier',
   'flyer',
   'mender',
+  'breath',
 ] as const;
 export type RoleSign = (typeof ROLE_SIGNS)[number];
 
@@ -39,6 +40,7 @@ export const SIGN_MEANINGS: Record<RoleSign, string> = {
   carrier: 'Carries a squad inside',
   flyer: 'Flies over walls',
   mender: 'Mends its allies',
+  breath: 'Breathes over everything in front of it',
 };
 
 /** A squad of at least this many is a swarm. */
@@ -59,6 +61,8 @@ export function signOf(def: UnitDef | undefined): RoleSign {
   if (has('blinksThroughWalls')) return 'phaser';
   if (def.seeks === 'walls' || has('chargesBlows') || has('walksThroughWalls')) return 'breaker';
   if (def.seeks === 'resources') return 'looter';
+  // A breath that fans out is rarer than wings: the Skywhale flies as well.
+  if (def.attack.delivery.kind === 'cone') return 'breath';
   if (def.layer === 'air') return 'flyer';
   if (def.attack.delivery.kind !== 'melee') {
     return (def.attack.splashRadiusMilli ?? 0) > 0 ? 'blast' : 'shot';

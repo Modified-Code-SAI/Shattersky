@@ -598,6 +598,13 @@ button.quiet:hover:not(:disabled) {
   margin-top: 0.3rem;
 }
 
+/* Said of a raid that a partner flies too. */
+.raid .together {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+  color: var(--good);
+}
+
 .raid .retreat {
   margin-top: 0.4rem;
   padding: 0.15rem 0.9rem;
@@ -1458,6 +1465,15 @@ button.quiet:hover:not(:disabled) {
   font-variant-numeric: tabular-nums;
 }
 
+/* A partner's card: the same shape with a friendly edge, and nothing to press. */
+.plan .rival.partner {
+  border-color: rgb(143 204 136 / 38%);
+}
+
+.plan .rival.partner .alarm {
+  color: var(--bad);
+}
+
 .plan .rival button {
   width: 100%;
   margin-top: 0.5rem;
@@ -1681,6 +1697,35 @@ button.quiet:hover:not(:disabled) {
 
 .standings tr.local > :last-child {
   border-radius: 0 var(--radius-small) var(--radius-small) 0;
+}
+
+/*
+ * Partners stand together: one place and one Renown for the two rows, in the
+ * middle of them, and a thin line before the next team. The player's team is
+ * lit as one block.
+ */
+.standings td[rowspan='2'] {
+  vertical-align: middle;
+}
+
+.standings tr.team-first:not(:first-child) > * {
+  border-top: 1px solid var(--edge);
+}
+
+.standings tr.own-team > * {
+  background: var(--surface-sunken);
+}
+
+.standings tr.own-team.team-first > :first-child {
+  border-radius: var(--radius-small) 0 0 var(--radius-small);
+}
+
+.standings tr.own-team.team-first > :last-child {
+  border-radius: 0 var(--radius-small) 0 0;
+}
+
+.standings tr.own-team.team-next > :last-child {
+  border-radius: 0 0 var(--radius-small) 0;
 }
 
 .standings .place {

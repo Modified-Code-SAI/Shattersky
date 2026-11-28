@@ -189,7 +189,13 @@ export function validateGameData(data: GameData): DataIssue[] {
       }
       if (level.storage !== undefined) checkAmounts(`${levelPath}.storage`, level.storage, report);
     });
-    if (structure.weapon !== undefined) checkAttack(`${path}.weapon`, structure.weapon, report);
+    if (structure.weapon !== undefined) {
+      checkAttack(`${path}.weapon`, structure.weapon, report);
+      // A cone is counted from a body's own edge, and a structure has no rule for one yet.
+      if (structure.weapon.delivery.kind === 'cone') {
+        report(`${path}.weapon.delivery`, 'cannot be a cone: only a unit or a Paragon has one');
+      }
+    }
   });
   if (cores !== 1) report('structures', `must hold exactly one core structure, found ${cores}`);
 
@@ -350,6 +356,15 @@ function checkAttack(path: string, attack: AttackDef, report: Report): void {
   }
   if (attack.delivery.kind !== 'melee' && attack.delivery.visual === '') {
     report(`${path}.delivery.visual`, 'must name a visual');
+  }
+  if (attack.delivery.kind === 'cone') {
+    if (!(attack.delivery.widthMilli >= 1)) {
+      report(`${path}.delivery.widthMilli`, 'must be at least 1');
+    }
+    // A cone is its own area. A blast on top of it would have nowhere to land.
+    if (attack.splashRadiusMilli !== undefined) {
+      report(`${path}.splashRadiusMilli`, 'must be absent for an attack that is a cone');
+    }
   }
   attack.bonusAgainst?.forEach((bonus, i) => {
     if (!STRUCTURE_CATEGORIES.includes(bonus.category)) {

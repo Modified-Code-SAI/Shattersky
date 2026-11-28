@@ -13,6 +13,7 @@ export interface UiActions {
   playSkirmish(): void;
   /** Starts the same kind of match with four Wardens, each for themselves. */
   playFreeForAll(): void;
+  playTeamMatch(): void;
   openBuilder(): void;
   /** Raids the saved blueprint. */
   raidBlueprint(): void;

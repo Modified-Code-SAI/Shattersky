@@ -50,6 +50,11 @@ come with them in `node_modules`. The ones that ship to players are:
 | Preact   | The interface        | MIT        |
 | Rapier   | Tumbling the rubble  | Apache-2.0 |
 
+One step of the picture's finish follows a published method and is written out in
+our own code: the firming of edges in `apps/client/src/render/post/sharpen.ts` is
+the sharpening from AMD's FidelityFX Super Resolution 1 (MIT), as three.js (MIT)
+also carries it.
+
 ## The interface
 
 The interface ships no font files: its text uses the fonts already on the player's

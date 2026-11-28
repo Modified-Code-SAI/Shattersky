@@ -19,12 +19,15 @@ describe('the sign of what a troop does', () => {
     expect(signOf(unit('siegeTortoise'))).toBe('carrier');
     // It shoots as well, but flying is what no other troop does.
     expect(signOf(unit('thunderManta'))).toBe('flyer');
+    expect(signOf(unit('mendwing'))).toBe('mender');
     // It fights hand to hand, but the stores are what it comes for.
     expect(signOf(unit('magpie'))).toBe('looter');
     // Its flare bursts, where a Glintshot's bolt hits one target.
     expect(signOf(unit('flarecaster'))).toBe('blast');
     // A Cragback can be pushed a little. Nothing moves a Colossus.
     expect(signOf(unit('colossus'))).toBe('giant');
+    // It flies as well, but its breath is what no other troop has.
+    expect(signOf(unit('skywhale'))).toBe('breath');
   });
 
   it('tells apart the troops a Warden can have side by side', () => {
@@ -41,6 +44,8 @@ describe('the sign of what a troop does', () => {
     expect(signOf(unarmed)).toBe('mender');
     expect(signOf({ ...blade, seeks: 'woundedAllies' })).toBe('mender');
     expect(signOf({ ...blade, layer: 'air' })).toBe('flyer');
+    const breath = { kind: 'cone', widthMilli: 2000, visual: 'testBreath' } as const;
+    expect(signOf({ ...blade, attack: { ...blade.attack!, delivery: breath } })).toBe('breath');
     expect(signOf({ ...blade, seeks: 'walls' })).toBe('breaker');
     expect(signOf({ ...blade, traits: [{ kind: 'knockbackResist', permille: 700 }] })).toBe(
       'bulwark',

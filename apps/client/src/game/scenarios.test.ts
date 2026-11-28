@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { freeForAllScenario, rivalTarget, skirmishScenario } from './scenarios.ts';
+import {
+  TEAM_PARTNER,
+  TEAM_RIVALS,
+  freeForAllScenario,
+  rivalTarget,
+  skirmishScenario,
+  teamScenario,
+  teamTarget,
+} from './scenarios.ts';
 import { Session } from './session.ts';
 
 const QUIET = { beforeStep: () => undefined, onEvent: () => undefined };
@@ -80,5 +88,61 @@ describe('the free-for-all', () => {
     // The player is raided once in each round, by a different rival each time.
     const onPlayer = world.raids.filter((raid) => raid.defender === 0);
     expect(onPlayer.map((raid) => raid.attackers)).toEqual([[3], [2], [1]]);
+  });
+});
+
+describe('who a Warden the game plays raids in a team match', () => {
+  it('is always someone of the other team', () => {
+    for (let round = 0; round < 6; round++) {
+      expect(TEAM_RIVALS).toContain(teamTarget(TEAM_PARTNER, round));
+      for (const rival of TEAM_RIVALS) {
+        expect([0, TEAM_PARTNER]).toContain(teamTarget(rival, round));
+      }
+    }
+  });
+
+  it('sends the partner to one rival and then the other', () => {
+    expect([0, 1, 2].map((round) => teamTarget(TEAM_PARTNER, round))).toEqual([2, 3, 2]);
+  });
+
+  it('gives the rivals a stronghold each for two rounds, then one between them', () => {
+    const [first, second] = TEAM_RIVALS;
+    expect([0, 1, 2].map((round) => teamTarget(first, round))).toEqual([0, 1, 1]);
+    expect([0, 1, 2].map((round) => teamTarget(second, round))).toEqual([1, 0, 1]);
+  });
+});
+
+describe('the team match', () => {
+  it('seats two against two on the quick clock, the player with a partner', () => {
+    const scenario = teamScenario(5);
+    expect(scenario.kind).toBe('skirmish');
+    expect(scenario.setup.mode).toBe('teams');
+    expect(scenario.setup.length).toBe('quick');
+    expect(scenario.setup.players.map((seat) => seat.team)).toEqual([0, 0, 1, 1]);
+    expect(scenario.localPlayer).toBe(0);
+    // The player has what the skirmish gives.
+    const duel = skirmishScenario(5);
+    expect(scenario.setup.players[0]?.layout).toEqual(duel.setup.players[0]?.layout);
+    // The simulation takes the setup as it is: every stronghold is a legal one.
+    const world = new Session({ ...scenario, autoplay: false }, QUIET).sim.world;
+    expect(world.players.map((seat) => seat.team)).toEqual([0, 0, 1, 1]);
+    expect(world.islands).toHaveLength(4);
+  });
+
+  it('plays out with the partner raiding both rivals, and the rivals ending on one raid together', () => {
+    const session = new Session({ ...teamScenario(5), autoplay: false }, QUIET);
+    // A quick match is twelve minutes.
+    session.skip(12 * 60 * 20 + 5);
+    const world = session.sim.world;
+    expect(world.match.phase).toBe('ended');
+    const byPartner = world.raids.filter((raid) => raid.attackers.includes(TEAM_PARTNER));
+    expect(byPartner.map((raid) => raid.defender)).toEqual([2, 3, 2]);
+    // Nobody raids their own team.
+    for (const raid of world.raids) {
+      const defender = world.players[raid.defender]?.team;
+      for (const seat of raid.attackers) expect(world.players[seat]?.team).not.toBe(defender);
+    }
+    // The last raid is the rivals' own shared one, on the partner.
+    expect(world.raids.at(-1)).toMatchObject({ attackers: [2, 3], defender: TEAM_PARTNER });
   });
 });
