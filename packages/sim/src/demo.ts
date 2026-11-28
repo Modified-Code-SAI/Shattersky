@@ -204,10 +204,20 @@ export function createShowcaseScript(): readonly TimedCommand[] {
 }
 
 /**
+ * What each Warden of the skirmish has from the start beside the Starheart: a
+ * Muster Field west of it, so that they have room for an army, and a Sky Dock
+ * east of it, so that they can raid.
+ */
+const SKIRMISH_START: readonly StructureSetup[] = [
+  at('musterField', 14, 20),
+  at('skyDock', 28, 20),
+];
+
+/**
  * The skirmish: a quick duel played for Renown, with the whole economy in it.
- * Seat 0 starts with a bare Starheart and the means to build, and seat 1 with
- * the Proving ground's stronghold. Nobody is raiding: the Founding truce
- * comes first.
+ * Seat 0 starts with a Starheart, a Muster Field, a Sky Dock and the means to
+ * build, and seat 1 with the Proving ground's stronghold and the same two
+ * buildings. Nobody is raiding: the Founding truce comes first.
  */
 export function createSkirmishSetup(seed: number): MatchSetup {
   return {
@@ -219,22 +229,22 @@ export function createSkirmishSetup(seed: number): MatchSetup {
         team: 0,
         tier: 1,
         resources: { skystone: 900, aether: 500, starshards: 0 },
-        layout: [at('starheart', 20, 20)],
+        layout: [at('starheart', 20, 20), ...SKIRMISH_START],
         squads: [],
         paragon: null,
       },
-      DEFENDER,
+      { ...DEFENDER, layout: [...DEFENDER_LAYOUT, ...SKIRMISH_START] },
     ],
     openingRaids: [],
   };
 }
 
 /**
- * The ids the skirmish script aims at. Seat 0's Starheart is 1 and seat 1's
- * structures are 2 to 13, as in the showcase, and what seat 0 builds comes
- * after them.
+ * The ids the skirmish script aims at. Seat 0's structures are 1 to 3 with
+ * the Starheart first, seat 1's are 4 to 17 in the order of its layout, and
+ * what seat 0 builds comes after them.
  */
-const SKIRMISH = { home: 1, boltTurret: 3, watchspire: 4 } as const;
+const SKIRMISH = { home: 1, boltTurret: 5, watchspire: 6 } as const;
 
 /**
  * The skirmish, played by script from both seats. Seat 0 builds a Quarry, a

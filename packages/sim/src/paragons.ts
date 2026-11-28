@@ -11,6 +11,7 @@ import type { DataIndex } from '@shattersky/data';
 import {
   fixedFromMilli,
   ticksFromMs,
+  type Angle,
   type Fixed,
   type LandParagonCommand,
   type OrderParagonCommand,
@@ -22,17 +23,21 @@ import {
   activeRaidOn,
   defendsIsland,
   findById,
+  hasEconomy,
+  hasWorking,
   inTheFight,
   insertById,
   isTrap,
   newEntityId,
   raidOf,
+  structureWithRole,
   type Ctx,
 } from './context.ts';
 import * as fx from './fx.ts';
 import {
   distanceSqToCentre,
   distanceSqToRect,
+  frontOf,
   inLandingRing,
   rectCentre,
   rectOf,
@@ -43,6 +48,9 @@ import type { SimLanding, SimPlayer, SimState, SimUnit } from './state.ts';
 // ---------------------------------------------------------------------------
 // Home
 // ---------------------------------------------------------------------------
+
+/** The way a Paragon faces beside its Starheart: south, away from it. */
+const SOUTH: Angle = 49152;
 
 /** How far apart the spots are that a Paragon looks at when its place at home is taken. */
 const HOME_STEP = fixedFromMilli(500);
@@ -75,25 +83,50 @@ function roomAt(
 }
 
 /**
- * Where a Paragon stands at home and comes back to life: just south of its
- * Starheart, or in the middle of an island that has none. When something is
- * built there, it stands on the nearest free ground instead. When the Paragon
- * Sanctum joins the game data, this moves to the Sanctum's door.
+ * A Paragon's post at home, and the way it faces there: at the door of its
+ * Warden's Paragon Sanctum, whether the Sanctum stands, is still being built
+ * or lies in ruins. A Warden with no Sanctum has it just south of the
+ * Starheart, and on an island with neither it is in the middle.
  */
-export function homeSpot(state: SimState, index: DataIndex, seat: number): { x: Fixed; y: Fixed } {
+function homePost(
+  state: SimState,
+  index: DataIndex,
+  seat: number,
+  radius: Fixed,
+): { x: Fixed; y: Fixed; facing: Angle } {
   const island = state.islands[seat];
-  const paragon = state.players[seat]?.paragon;
-  const radius = paragon == null ? 0 : (index.paragon(paragon.type)?.radiusMilli ?? 0);
-  let post = { x: island?.centre.x ?? fx.ZERO, y: island?.centre.y ?? fx.ZERO };
+  // Its body, and half a tile of room between it and the wall behind it.
+  const out = fx.add(radius, fixedFromMilli(500));
+  const sanctum = structureWithRole(state, index, seat, 'homesParagon');
+  const sanctumDef = sanctum === undefined ? undefined : index.structure(sanctum.type);
+  if (sanctum !== undefined && sanctumDef !== undefined) {
+    const door = frontOf(rectOf(sanctumDef, sanctum.tile, sanctum.facing), sanctum.facing);
+    if (sanctum.facing === 0) return { x: fx.add(door.x, out), y: door.y, facing: door.angle };
+    if (sanctum.facing === 1) return { x: door.x, y: fx.add(door.y, out), facing: door.angle };
+    if (sanctum.facing === 2) return { x: fx.sub(door.x, out), y: door.y, facing: door.angle };
+    return { x: door.x, y: fx.sub(door.y, out), facing: door.angle };
+  }
   for (const structure of state.structures) {
     if (structure.island !== seat || structure.type !== index.core.id) continue;
     const rect = rectOf(index.core, structure.tile, structure.facing);
-    post = {
-      x: rectCentre(rect).x,
-      y: fx.sub(rect.y0, fx.add(fixedFromMilli(radius), fixedFromMilli(500))),
-    };
-    break;
+    return { x: rectCentre(rect).x, y: fx.sub(rect.y0, out), facing: SOUTH };
   }
+  return { x: island?.centre.x ?? fx.ZERO, y: island?.centre.y ?? fx.ZERO, facing: SOUTH };
+}
+
+/**
+ * Where a Paragon stands at home and comes back to life, and the way it
+ * faces: its post, or the nearest free ground when something is built there.
+ */
+export function homeSpot(
+  state: SimState,
+  index: DataIndex,
+  seat: number,
+): { x: Fixed; y: Fixed; facing: Angle } {
+  const island = state.islands[seat];
+  const paragon = state.players[seat]?.paragon;
+  const radius = paragon == null ? 0 : (index.paragon(paragon.type)?.radiusMilli ?? 0);
+  const post = homePost(state, index, seat, fixedFromMilli(radius));
   if (island === undefined) return post;
 
   // The same body the physics gives it against structures.
@@ -102,7 +135,7 @@ export function homeSpot(state: SimState, index: DataIndex, seat: number): { x: 
   // Look further and further out, a ring of spots at a time, and take the
   // nearest spot with room. A ring further out can still hold a nearer spot
   // than the corner of this one, so the search goes on until none can.
-  let best: { x: Fixed; y: Fixed } | null = null;
+  let best: { x: Fixed; y: Fixed; facing: Angle } | null = null;
   let bestSq = 0;
   const rings = Math.ceil((island.sizeTiles * fixedFromMilli(1000)) / HOME_STEP);
   for (let ring = 1; ring <= rings; ring++) {
@@ -114,6 +147,7 @@ export function homeSpot(state: SimState, index: DataIndex, seat: number): { x: 
         const spot = {
           x: fx.add(post.x, (i * HOME_STEP) as Fixed),
           y: fx.add(post.y, (j * HOME_STEP) as Fixed),
+          facing: post.facing,
         };
         const distanceSq = fx.lengthSq(fx.sub(spot.x, post.x), fx.sub(spot.y, post.y));
         if (best !== null && distanceSq >= bestSq) continue;
@@ -148,8 +182,8 @@ function spawnAtHome(state: SimState, index: DataIndex, player: SimPlayer): SimU
     squad: null,
     x: spot.x,
     y: spot.y,
-    // Facing south, away from the Starheart.
-    facing: 49152,
+    // Facing away from its door, or from the Starheart.
+    facing: spot.facing,
     hp,
   });
   state.units.push(unit);
@@ -176,7 +210,7 @@ export function bringParagonHome(state: SimState, index: DataIndex, unit: SimUni
   unit.vel.x = fx.ZERO;
   unit.vel.y = fx.ZERO;
   unit.climb = fx.ZERO;
-  unit.facing = 49152;
+  unit.facing = spot.facing;
   unit.state = 'idle';
   unit.target = null;
   unit.order = null;
@@ -206,6 +240,10 @@ export function paragonLost(state: SimState, index: DataIndex, unit: SimUnit): v
 /**
  * Revives fallen Paragons whose time has come, and mends the wounds of one
  * that is at home with no raid on: it heals as fast as survivors do.
+ *
+ * In a match that is played for Renown, a Paragon comes back to life only
+ * through its Warden's Paragon Sanctum: the wait stands still while they have
+ * none that stands and works.
  */
 export function advanceParagons(ctx: Ctx): void {
   const { state, index, events } = ctx;
@@ -213,6 +251,17 @@ export function advanceParagons(ctx: Ctx): void {
   for (const player of state.players) {
     const paragon = player.paragon;
     if (paragon === null) continue;
+
+    // In a match a fallen Paragon comes back to life at its Sanctum, and the
+    // wait counts only while the Sanctum stands and works.
+    if (
+      paragon.revivesTick !== null &&
+      hasEconomy(state) &&
+      !hasWorking(state, index, player.id, 'homesParagon')
+    ) {
+      paragon.revivesTick += 1;
+      continue;
+    }
 
     if (paragon.revivesTick !== null && state.tick >= paragon.revivesTick) {
       const unit = spawnAtHome(state, index, player);

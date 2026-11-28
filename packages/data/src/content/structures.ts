@@ -3,7 +3,8 @@ import type { StructureDef } from '../format.ts';
 /**
  * The structures in the game so far: the Starheart, walls, the gate, two
  * defenses, the collectors and stores of all three resources, the War Hall,
- * the Invocation Forge, the Garrison Hall, the Research Spire and two traps.
+ * the Muster Field, the Sky Dock, the Paragon Sanctum, the Wisp Lodge, the
+ * Invocation Forge, the Garrison Hall, the Research Spire and two traps.
  * Footprints follow the Game design tab (walls one tile, most buildings 2 by 2
  * or 3 by 3, the Starheart 4 by 4).
  *
@@ -224,6 +225,78 @@ export const STRUCTURES: readonly StructureDef[] = [
     maxCount: [1, 1, 1, 1, 1],
     role: 'trainsSquads',
     levels: [{ hp: 700, cost: { skystone: 150 }, buildMs: 12_000 }],
+  },
+  {
+    // Where the army stands. While one stands, its Warden's army has the
+    // capacity of their tier. Flat and empty in the middle, and solid to
+    // walkers all the same. Every number but the size is a placeholder for the
+    // balance thread.
+    id: 'musterField',
+    name: 'Muster Field',
+    category: 'army',
+    unlockTier: 1,
+    footprint: { w: 4, h: 4 },
+    // Measured from its model.
+    heightMilli: 2380,
+    topples: false,
+    countsForDestruction: true,
+    hiddenFromRaiders: false,
+    maxCount: [1, 1, 1, 1, 1],
+    role: 'mustersArmy',
+    levels: [{ hp: 600, cost: { skystone: 100 }, buildMs: 8000 }],
+  },
+  {
+    // Where the skyship moors. A raid is launched from one that stands and
+    // works, and its level says how long the skyship recharges afterwards.
+    // Every number but the size is a placeholder for the balance thread.
+    id: 'skyDock',
+    name: 'Sky Dock',
+    category: 'army',
+    unlockTier: 1,
+    footprint: { w: 4, h: 4 },
+    // Measured from its model.
+    heightMilli: 3580,
+    topples: false,
+    countsForDestruction: true,
+    hiddenFromRaiders: false,
+    maxCount: [1, 1, 1, 1, 1],
+    role: 'launchesRaids',
+    levels: [{ hp: 700, cost: { skystone: 120 }, buildMs: 10_000, skyshipRechargeMs: 60_000 }],
+  },
+  {
+    // The Paragon's home. It stands at the door, and comes back to life there
+    // while the Sanctum stands and works. Every number but the size is a
+    // placeholder for the balance thread.
+    id: 'paragonSanctum',
+    name: 'Paragon Sanctum',
+    category: 'army',
+    unlockTier: 1,
+    footprint: { w: 3, h: 3 },
+    // Measured from its model.
+    heightMilli: 3220,
+    topples: false,
+    countsForDestruction: true,
+    hiddenFromRaiders: false,
+    maxCount: [1, 1, 1, 1, 1],
+    role: 'homesParagon',
+    levels: [{ hp: 700, cost: { skystone: 100 }, buildMs: 10_000 }],
+  },
+  {
+    // Home of the builder Wisps. No rule looks at it: a Warden's Wisps come
+    // with their tier. Every number but the size is a placeholder for the
+    // balance thread.
+    id: 'wispLodge',
+    name: 'Wisp Lodge',
+    category: 'army',
+    unlockTier: 1,
+    footprint: { w: 2, h: 2 },
+    // Measured from its model.
+    heightMilli: 2250,
+    topples: false,
+    countsForDestruction: true,
+    hiddenFromRaiders: false,
+    maxCount: [1, 1, 1, 1, 1],
+    levels: [{ hp: 400, cost: { skystone: 60 }, buildMs: 6000 }],
   },
   {
     // Prepares Invocations. Its level says how many its Warden may carry, from

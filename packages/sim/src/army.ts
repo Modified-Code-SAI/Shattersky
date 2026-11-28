@@ -9,7 +9,14 @@
 import type { DataIndex } from '@shattersky/data';
 import { ticksFromMs, type RejectReason, type TrainSquadCommand } from '@shattersky/protocol';
 import { canPay, pay } from './checks.ts';
-import { hasEconomy, inTheFight, researchLevel, unitLevelOf, works, type Ctx } from './context.ts';
+import {
+  hasEconomy,
+  hasWorking,
+  inTheFight,
+  researchLevel,
+  unitLevelOf,
+  type Ctx,
+} from './context.ts';
 import type { SimPlayer, SimRaid, SimSquadStock } from './state.ts';
 
 /** Counts the army capacity a Warden uses again: squads ready, away, in training and healing. */
@@ -36,12 +43,7 @@ export function stockOf(player: SimPlayer, unitType: string): SimSquadStock {
 
 /** True while a Warden has a building that trains squads, standing and at work. */
 function canTrain(ctx: Ctx, player: SimPlayer): boolean {
-  const { state, index } = ctx;
-  for (const structure of state.structures) {
-    if (structure.owner !== player.id || !works(structure)) continue;
-    if (index.structure(structure.type)?.role === 'trainsSquads') return true;
-  }
-  return false;
+  return hasWorking(ctx.state, ctx.index, player.id, 'trainsSquads');
 }
 
 export function checkTrain(

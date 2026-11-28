@@ -49,6 +49,8 @@ const levelOne = (id: string): StructureLevel =>
   GAME_DATA.structures.find((def) => def.id === id)!.levels[0]!;
 
 const HOME = [at('starheart', 20, 20)];
+/** East of the Starheart, clear of everything the tests below build. */
+const FIELD = at('musterField', 26, 20);
 const RICH: ResourcesView = { skystone: 400, aether: 300, starshards: 10 };
 const QUARRY = levelOne('quarry');
 const QUARRY_BUILD = ticksFromMs(QUARRY.buildMs);
@@ -282,9 +284,9 @@ describe('upgrading', () => {
 
 describe('Ascension', () => {
   const SECOND = GAME_DATA.ascension[1]!;
-  /** Seat 0 has a Starheart (1) and a War Hall (2). */
+  /** Seat 0 has a Starheart (1), a War Hall (2) and a Muster Field (3). */
   const setup = (resources: ResourcesView, tier = 1): MatchSetup =>
-    matchOf({ tier, resources, layout: [...HOME, at('warHall', 20, 13)] }, { layout: HOME });
+    matchOf({ tier, resources, layout: [...HOME, at('warHall', 20, 13), FIELD] }, { layout: HOME });
 
   it('raises the tier, and with it the army, the Wisps and the Starheart', () => {
     const sim = createSim(setup({ skystone: 300, aether: 300, starshards: 0 }));
@@ -335,12 +337,12 @@ describe('Ascension', () => {
 describe('training', () => {
   const kindling = GAME_DATA.units.find((def) => def.id === 'kindling')!;
   const TRAIN = ticksFromMs(kindling.trainMs);
-  /** Seat 0 has a Starheart (1) and a War Hall (2). */
+  /** Seat 0 has a Starheart (1), a War Hall (2) and a Muster Field (3). */
   const setup = (aether = 300): MatchSetup =>
     matchOf(
       {
         resources: { skystone: 0, aether, starshards: 0 },
-        layout: [...HOME, at('warHall', 20, 13)],
+        layout: [...HOME, at('warHall', 20, 13), FIELD],
       },
       { layout: HOME },
     );
@@ -372,7 +374,7 @@ describe('training', () => {
   });
 
   it('needs a War Hall that stands and works', () => {
-    const sim = createSim(matchOf({ resources: RICH, layout: HOME }, { layout: HOME }));
+    const sim = createSim(matchOf({ resources: RICH, layout: [...HOME, FIELD] }, { layout: HOME }));
     expect(sim.check(from(0, train('kindling')))).toBe('needsStructure');
     // One that is still being built does not train yet.
     sim.step([from(0, place('warHall', 20, 13))]);

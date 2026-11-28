@@ -67,7 +67,7 @@ test('builds for Skystone with a Wisp, and shows the work until it is done', asy
 });
 
 test('raises the Starheart to the next Ascension tier', async ({ page }) => {
-  await expect(page.getByTestId('structure-count')).toHaveText('1 of 18 buildings');
+  await expect(page.getByTestId('structure-count')).toHaveText('3 of 18 buildings');
   await clickOnGround(page, MIDDLE - 0.5, MIDDLE - 0.5);
   const selection = page.getByTestId('selection');
   await expect(selection).toContainText('Starheart');
@@ -85,7 +85,7 @@ test('raises the Starheart to the next Ascension tier', async ({ page }) => {
 
   await skipTicks(page, seconds(30) + 2);
   await expect(page.getByTestId('log')).toContainText('You reached Ascension tier II.');
-  await expect(page.getByTestId('structure-count')).toHaveText('1 of 28 buildings');
+  await expect(page.getByTestId('structure-count')).toHaveText('3 of 28 buildings');
   await expectWisps(page, 3, 3);
   await expect(upgrade).toContainText('Ascend to tier III');
 });
@@ -145,7 +145,7 @@ test('trains a squad, raids the rival when the truce ends, and flies home', asyn
   await page.getByTestId('go-home').click();
   await expect(result).toBeHidden();
   await expect(page.getByTestId('piece-wall')).toBeVisible();
-  await expect(page.getByTestId('structure-count')).toHaveText('2 of 18 buildings');
+  await expect(page.getByTestId('structure-count')).toHaveText('4 of 18 buildings');
   // The skyship needs a rest before it flies again.
   await expect(launch).toBeDisabled();
   await expect(page.getByTestId('launch-why')).not.toBeEmpty();

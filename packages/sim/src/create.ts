@@ -12,7 +12,7 @@ import {
   type RaidPhase,
   type TilePos,
 } from '@shattersky/protocol';
-import { findById, fullAmounts, holds, levelOf, newEntityId } from './context.ts';
+import { findById, fullAmounts, hasEconomy, holds, levelOf, newEntityId } from './context.ts';
 import { footprintOf, inBuildArea, tilesOverlap } from './geometry.ts';
 import { placeParagons } from './paragons.ts';
 import { seedRng } from './rng.ts';
@@ -50,6 +50,37 @@ export function storageOf(state: SimState, index: DataIndex, player: PlayerId) {
     total.starshards += storage.starshards;
   }
   return total;
+}
+
+/**
+ * How much army a Warden has room for: what their tier gives. In a match that
+ * is played for Renown they have it only while a Muster Field of theirs
+ * stands, and none without one. Like a store, a field counts once it has been
+ * built, and still counts while it is upgraded.
+ */
+export function armyCapacityOf(
+  state: SimState,
+  index: DataIndex,
+  player: PlayerId,
+  tier: number,
+): number {
+  const capacity = index.tier(tier)?.armyCapacity ?? 0;
+  if (!hasEconomy(state)) return capacity;
+  for (const structure of state.structures) {
+    if (structure.owner !== player || !holds(structure)) continue;
+    if (index.structure(structure.type)?.role === 'mustersArmy') return capacity;
+  }
+  return 0;
+}
+
+/**
+ * Counts again what a Warden's structures give them: room in the stores and
+ * room for an army. Call it whenever one of their structures is placed,
+ * finished, removed, destroyed or rebuilt, and when they ascend.
+ */
+export function countHoldings(state: SimState, index: DataIndex, player: SimPlayer): void {
+  player.storage = storageOf(state, index, player.id);
+  player.armyCapacity = armyCapacityOf(state, index, player.id, player.tier);
 }
 
 /** True when a footprint is free of every other structure on the island. */
@@ -355,7 +386,7 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
         starshards: resources.starshards,
       },
       storage: storageOf(state, index, seat),
-      armyCapacity: tier.armyCapacity,
+      armyCapacity: armyCapacityOf(state, index, seat, tier.tier),
       armyUsed,
       squads,
       training: [],
