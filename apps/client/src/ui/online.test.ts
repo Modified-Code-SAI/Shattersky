@@ -129,11 +129,11 @@ describe('the "Play online" window', () => {
     const full = lobby([seat(0, 'Ash'), seat(1, 'Brindle')]);
     expect(waitingLine(full, 0)).toBe('Everyone is here. Start the match when you are ready.');
     expect(waitingLine(lobby([seat(0, 'Ash'), seat(1, null)]), 0)).toBe(
-      'Give the code to the Warden you want to play. One seat is open.',
+      'Give the code to the Warden you want to play. One seat is open: start now and the match server plays it.',
     );
     const four = lobby([seat(0, 'Ash'), seat(1, null), seat(2, null), seat(3, null)]);
     expect(waitingLine(four, 0)).toBe(
-      'Give the code to the Wardens you want to play. 3 seats are open.',
+      'Give the code to the Wardens you want to play. 3 seats are open: start now and the match server plays them.',
     );
     expect(lobbyTitle(full)).toBe('Duel');
   });

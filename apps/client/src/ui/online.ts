@@ -73,9 +73,10 @@ export function waitingLine(lobby: LobbyView, seat: number): string {
   const open = lobby.seats.filter((entry) => entry.kind === 'open').length;
   if (lobby.host === seat) {
     if (open === 0) return 'Everyone is here. Start the match when you are ready.';
+    // The match server plays a seat nobody took, so the match can start at any time.
     return open === 1
-      ? 'Give the code to the Warden you want to play. One seat is open.'
-      : `Give the code to the Wardens you want to play. ${open} seats are open.`;
+      ? 'Give the code to the Warden you want to play. One seat is open: start now and the match server plays it.'
+      : `Give the code to the Wardens you want to play. ${open} seats are open: start now and the match server plays them.`;
   }
   const host = lobby.seats.find((entry) => entry.seat === lobby.host);
   const name = host === undefined ? 'the host' : seatName(host.kind, host.name);
