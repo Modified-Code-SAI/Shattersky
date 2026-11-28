@@ -20,7 +20,9 @@ STRUCTURES = {"starheart": "starheart", "warHall": "war_hall", "stoneVault": "st
               "aetherWell": "aether_well", "aetherCistern": "aether_cistern", "shardReliquary": "shard_reliquary",
               "invocationForge": "invocation_forge", "paragonSanctum": "paragon_sanctum", "garrisonHall": "garrison_hall",
               "musterField": "muster_field", "skyDock": "sky_dock", "researchSpire": "research_spire",
-              "wispLodge": "wisp_lodge", "snapmine": "snapmine", "launchPlate": "launch_plate"}
+              "wispLodge": "wisp_lodge", "snapmine": "snapmine", "launchPlate": "launch_plate",
+              "skyburstMine": "skyburst_mine", "greatCharge": "great_charge", "whirlwindSnare": "whirlwind_snare",
+              "phantomCage": "phantom_cage"}
 WALL_PIECES = {"post": "wall_post", "arm": "wall_arm", "straight": "wall_straight", "gate": "wall_gate"}
 UNITS = {"kindling": "kindling", "glintshot": "glintshot", "cragback": "cragback"}
 PARAGONS = {"orrinVale": "orrin"}

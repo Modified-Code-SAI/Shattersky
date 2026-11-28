@@ -678,6 +678,70 @@
         0.95
       ]
     },
+    "skyburstMine": {
+      "lods": [
+        "structures/skyburst_mine.glb",
+        "structures/skyburst_mine_lod1.glb",
+        "structures/skyburst_mine_lod2.glb"
+      ],
+      "footprint": [
+        1,
+        1
+      ],
+      "height": 0.11,
+      "size": [
+        0.88,
+        0.86
+      ]
+    },
+    "greatCharge": {
+      "lods": [
+        "structures/great_charge.glb",
+        "structures/great_charge_lod1.glb",
+        "structures/great_charge_lod2.glb"
+      ],
+      "footprint": [
+        1,
+        1
+      ],
+      "height": 0.15,
+      "size": [
+        0.94,
+        0.94
+      ]
+    },
+    "whirlwindSnare": {
+      "lods": [
+        "structures/whirlwind_snare.glb",
+        "structures/whirlwind_snare_lod1.glb",
+        "structures/whirlwind_snare_lod2.glb"
+      ],
+      "footprint": [
+        1,
+        1
+      ],
+      "height": 0.14,
+      "size": [
+        0.92,
+        0.92
+      ]
+    },
+    "phantomCage": {
+      "lods": [
+        "structures/phantom_cage.glb",
+        "structures/phantom_cage_lod1.glb",
+        "structures/phantom_cage_lod2.glb"
+      ],
+      "footprint": [
+        1,
+        1
+      ],
+      "height": 0.14,
+      "size": [
+        0.95,
+        0.95
+      ]
+    },
     "wall": {
       "footprint": [
         1,
@@ -1074,6 +1138,6 @@
       ]
     }
   },
-  "files": 124,
-  "bytes": 8235072
+  "files": 136,
+  "bytes": 8387236
 }
