@@ -140,6 +140,61 @@ function acquire(
   return best;
 }
 
+/** The army capacity of the raiders that stand on an island, in thousandths. */
+function capacityOn(ctx: Ctx, islandId: number): number {
+  let total = 0;
+  for (const unit of ctx.unitsOn[islandId] ?? []) {
+    if (!inTheFight(unit) || defendsIsland(ctx.state, unit)) continue;
+    const def = ctx.index.unit(unit.type);
+    // A Paragon and a siege unit take no army capacity.
+    if (def === undefined || def.squadSize < 1) continue;
+    total += Math.trunc((def.capacity * 1000) / def.squadSize);
+  }
+  return total;
+}
+
+/**
+ * The raider in the thick of them: the one a weapon can reach with the most
+ * such raiders within the weapon's blast of it, itself among them. A blast
+ * counts from its middle to a unit's edge, and so does this. Equal numbers go
+ * to the lower id.
+ */
+function densest(
+  ctx: Ctx,
+  structure: SimStructure,
+  weapon: AttackDef,
+  rect: Rect,
+): SimUnit | undefined {
+  const blast = fixedFromMilli(weapon.splashRadiusMilli ?? 0);
+  const seen: SimUnit[] = [];
+  const reach: number[] = [];
+  for (const unit of ctx.unitsOn[structure.island] ?? []) {
+    if (!inTheFight(unit) || defendsIsland(ctx.state, unit)) continue;
+    if (!inRange(ctx, weapon, rect, unit, undefined)) continue;
+    const body = bodyOf(ctx, unit);
+    if (body === undefined) continue;
+    seen.push(unit);
+    reach.push(blast + radiusOf(body));
+  }
+  let best: SimUnit | undefined;
+  let most = 0;
+  for (const middle of seen) {
+    let near = 0;
+    for (let i = 0; i < seen.length; i++) {
+      const other = seen[i]!;
+      const far = reach[i]!;
+      const dx = fx.sub(other.pos.x, middle.pos.x);
+      const dy = fx.sub(other.pos.y, middle.pos.y);
+      if (fx.lengthSq(dx, dy) <= far * far) near += 1;
+    }
+    if (near > most) {
+      best = middle;
+      most = near;
+    }
+  }
+  return best;
+}
+
 /** The weapon lets fly at whatever the structure is aimed at. */
 function shoot(
   ctx: Ctx,
@@ -276,6 +331,8 @@ export function advanceDefenses(ctx: Ctx): void {
     const def = index.structure(structure.type);
     const weapon = def?.weapon;
     if (def === undefined || weapon === undefined) continue;
+    // One whose weapon comes with growth has none until then.
+    if (structure.level < (def.weaponFromLevel ?? 1)) continue;
     // Nothing to do on an island with no raiders on it.
     if ((ctx.unitsOn[structure.island]?.length ?? 0) === 0) {
       structure.target = null;
@@ -285,6 +342,14 @@ export function advanceDefenses(ctx: Ctx): void {
     const rect = rectOf(def, structure.tile, structure.facing);
     // A Stasis holds it still: it does not look, wake, wind up or strike.
     if (state.zones.length > 0 && stilled(ctx, structure.island, rect)) {
+      structure.target = null;
+      structure.strikeTick = null;
+      continue;
+    }
+    // One that watches for a mass landing sleeps until enough raiders stand
+    // on the island, and loses the wind-up it had begun when they thin out.
+    const watch = def.massWatch;
+    if (watch !== undefined && capacityOn(ctx, structure.island) < watch.wakeCapacity * 1000) {
       structure.target = null;
       structure.strikeTick = null;
       continue;
@@ -302,10 +367,20 @@ export function advanceDefenses(ctx: Ctx): void {
       shoot(ctx, structure, def, weapon, rect, sweep);
     }
 
-    // Stay on the same raider for as long as it is in reach.
+    // Stay on the same raider for as long as it is in reach. One that watches
+    // for a mass landing looks for the thick of it anew before every shot.
     let target = structure.target === null ? undefined : findById(state.units, structure.target);
-    if (target === undefined || !inTheFight(target) || !inRange(ctx, weapon, rect, target, sweep)) {
-      target = acquire(ctx, structure, weapon, rect, sweep);
+    const anew = watch !== undefined && state.tick >= structure.attackReadyTick;
+    if (
+      anew ||
+      target === undefined ||
+      !inTheFight(target) ||
+      !inRange(ctx, weapon, rect, target, sweep)
+    ) {
+      target =
+        watch === undefined
+          ? acquire(ctx, structure, weapon, rect, sweep)
+          : densest(ctx, structure, weapon, rect);
     }
     structure.target = target?.id ?? null;
     if (target === undefined || state.tick < structure.attackReadyTick) continue;

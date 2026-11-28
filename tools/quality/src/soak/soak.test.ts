@@ -128,12 +128,12 @@ describe('the determinism soak', () => {
       // are counted by what they look like: a raider that raises its Starheart
       // far enough can train a Skywhale here, and its breath is the same kind of
       // event. Chains are counted the same way, to tell the coil's from the
-      // tower's. A shockwave has one source in the game, so its event is enough.
+      // tower's, and waves, to tell the pylon's from a Starheart's.
       // Invocations are counted by which one was cast.
       const cones: Record<string, number> = {};
       const chains: Record<string, number> = {};
       const casts: Record<string, number> = {};
-      let waves = 0;
+      const pulses: Record<string, number> = {};
       let woke = 0;
       for (const seed of seedsThatPlay('garrison', 12)) {
         const report = runSoak({ firstSeed: seed, raids: 1 });
@@ -147,27 +147,29 @@ describe('the determinism soak', () => {
         for (const [invocation, count] of Object.entries(report.casts)) {
           casts[invocation] = (casts[invocation] ?? 0) + count;
         }
-        waves += report.events.pulseStruck ?? 0;
+        for (const [visual, count] of Object.entries(report.pulses)) {
+          pulses[visual] = (pulses[visual] ?? 0) + count;
+        }
         woke += report.events.structureWoke ?? 0;
       }
 
       // The two Gale Horns, whose wind is fixed to the way they face, and the
       // Shard Scatterer, whose burst turns to its target. Measured: the horns
-      // blow 82 times and the scatterer bursts 74 times. The weakest twelve in
-      // a row among the first 36 raids of the match: 54 and 55. A stronghold
+      // blow 82 times and the scatterer bursts 73 times. The weakest twelve in
+      // a row among the first 36 raids of the match: 56 and 54. A stronghold
       // without them has neither in any of the 36.
       expect(cones.galeWind).toBeGreaterThan(3);
       expect(cones.shardBurst).toBeGreaterThan(3);
 
       // The Repulsor Pylon, whose shockwave goes out all round it. Measured: 20
-      // waves, and 18 in the weakest twelve. Nothing else in the game gives the
-      // event, so a stronghold without the pylon has none.
-      expect(waves).toBeGreaterThan(3);
+      // waves, and 17 in the weakest twelve. Nothing else in the game has its
+      // look, so a stronghold without the pylon has none.
+      expect(pulses.repulsorWave).toBeGreaterThan(3);
 
       // The Ambush Coil, which lies hidden until a raider comes close. Measured:
       // it wakes 11 times, and 8 times in the weakest twelve. Its lightning
-      // strikes 69 times, and 45 times in the weakest twelve. The Prism Tower's
-      // beam strikes 153 times, and 125 in the weakest twelve. Nothing else in
+      // strikes 69 times, and 44 times in the weakest twelve. The Prism Tower's
+      // beam strikes 152 times, and 127 in the weakest twelve. Nothing else in
       // the game wakes or has a chain, so a stronghold without the two has none.
       expect(woke).toBeGreaterThan(3);
       expect(chains.coilLightning).toBeGreaterThan(3);
@@ -262,6 +264,7 @@ describe('the determinism soak', () => {
     const losses: Record<string, number> = {};
     const sprung: Record<string, number> = {};
     const shots: Record<string, number> = {};
+    const pulses: Record<string, number> = {};
     const add = (to: Record<string, number>, from: Readonly<Record<string, number>>): void => {
       for (const [key, count] of Object.entries(from)) to[key] = (to[key] ?? 0) + count;
     };
@@ -323,41 +326,54 @@ describe('the determinism soak', () => {
       add(losses, report.losses);
       add(sprung, report.sprung);
       add(shots, report.shots);
+      add(pulses, report.pulses);
     }
 
     // The Snapmines and the Launch Plates on both raided islands go off.
-    // Measured: 41 mines and 27 plates. The weakest twenty-four: 41 and 22.
+    // Measured: 49 mines and 19 plates. The weakest twenty-four: 45 and 18.
     expect(sprung.snapmine).toBeGreaterThan(3);
     expect(sprung.launchPlate).toBeGreaterThan(3);
 
     // The plates by the rim throw light squads off the first island, and a
     // unit that comes down past the rim falls. Measured: 27 units fell, in 7
-    // of the raids. The weakest twenty-four: 13, in 5.
+    // of the raids. The weakest twenty-four: 16, in 5.
     expect(losses.fell).toBeGreaterThan(0);
 
     // The Colossi, the only troops on foot on the second island, are the
     // first to step on its plates, and a plate does not throw them. Measured:
-    // 17 plates went off with one standing on it. The weakest twenty-four: 10.
+    // 10 plates went off with one standing on it. The weakest twenty-four: 7.
     expect(stoodOnPlate).toBeGreaterThan(3);
 
     // Thunder Mantas fly over those Colossi, and the second island has what
     // is there for flyers alone. A Skyburst Mine goes off under a flyer and
-    // under nothing on foot. Measured: 18 went off. The weakest twenty-four:
-    // 15. With no flyer in the raid none does.
+    // under nothing on foot. Measured: 10 went off. The weakest twenty-four:
+    // 7. With no flyer in the raid none does.
     expect(sprung.skyburstMine).toBeGreaterThan(3);
 
     // The Stormpiercer shoots at flyers and at nothing else, and no other
-    // weapon in the game has its bolt. Measured: 47 shots. The weakest
-    // twenty-four: 43. With no flyer in the raid it never shoots.
+    // weapon in the game has its bolt. Measured: 54 shots. The weakest
+    // twenty-four: 39. With no flyer in the raid it never shoots.
     expect(shots.stormBolt).toBeGreaterThan(3);
 
+    // The second island has a Star Orrery too, which sleeps until the raiders
+    // on its island are worth 40 army capacity, and two Colossi are. Then it
+    // lets falling stars go at the thick of them. No other weapon in the game
+    // has its star, and no other match has an Orrery. Measured: 53
+    // stars. The weakest twenty-four: 33.
+    expect(shots.starRain).toBeGreaterThan(3);
+
+    // Both raided strongholds are at Ascension IV or more, so their Starhearts
+    // send a wave out when raiders on foot come close. Measured: 52 waves. The
+    // weakest twenty-four: 24. Below Ascension IV a Starheart has none.
+    expect(pulses.starheartPulse).toBeGreaterThan(3);
+
     // Each raid is over in time for the raided Warden to re-arm what went
-    // off. Measured: 26 times. The weakest twenty-four: 25.
+    // off. Measured: 26 times. The weakest twenty-four: 23.
     expect(events.trapsRearmed).toBeGreaterThan(3);
 
     // A trap costs Skystone to re-arm in a match on the clock, and these
-    // Wardens have little. Measured: 9 times some traps were re-armed and
-    // the rest were not. The weakest twenty-four: 8.
+    // Wardens have little. Measured: 6 times some traps were re-armed and
+    // the rest were not. The weakest twenty-four: 5.
     expect(armedInPart).toBeGreaterThan(0);
   });
 

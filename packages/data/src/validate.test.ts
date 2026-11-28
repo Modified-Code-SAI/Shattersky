@@ -997,6 +997,126 @@ describe('weapons that are a chain, and defenses that lie in wait', () => {
     expect(validateGameData(waking({ riseMs: 0 }))).toEqual([]);
   });
 
+  it('lets only a weapon with a blast watch for a mass landing, and none that lies in wait', () => {
+    const massWatch = { wakeCapacity: 40 };
+    // A Bolt Turret's bolts have no blast.
+    expect(validateGameData(changed(TURRET, (def) => ({ ...def, massWatch })))).toEqual([
+      {
+        path: `structures[${TURRET}].massWatch`,
+        message: 'is only for a structure whose weapon has a blast',
+      },
+    ]);
+    expect(validateGameData(changed(QUARRY, (def) => ({ ...def, massWatch })))).toEqual([
+      {
+        path: `structures[${QUARRY}].massWatch`,
+        message: 'is only for a structure whose weapon has a blast',
+      },
+    ]);
+    expect(validateGameData(changed(COIL, (def) => ({ ...def, massWatch })))).toEqual([
+      { path: coil('massWatch'), message: 'is only for a structure whose weapon has a blast' },
+      { path: coil('massWatch'), message: 'must be absent for a structure that lies in wait' },
+    ]);
+    // A Cometcaster's boulders burst, so it could.
+    const COMET = GAME_DATA.structures.findIndex((def) => def.id === 'cometcaster');
+    expect(validateGameData(changed(COMET, (def) => ({ ...def, massWatch })))).toEqual([]);
+  });
+
+  it('wants an army capacity to wake at, of one at least', () => {
+    const ORRERY = GAME_DATA.structures.findIndex((def) => def.id === 'starOrrery');
+    const waking = (wakeCapacity: number): GameData =>
+      changed(ORRERY, (def) => ({ ...def, massWatch: { wakeCapacity } }));
+    expect(validateGameData(waking(0))).toEqual([
+      { path: `structures[${ORRERY}].massWatch.wakeCapacity`, message: 'must be at least 1' },
+    ]);
+    expect(validateGameData(waking(1))).toEqual([]);
+  });
+
+  it('lets a weapon work from a later level, with damage from that level on and none before', () => {
+    const HEART = GAME_DATA.structures.findIndex((def) => def.id === 'starheart');
+    const heart = (key: string) => `structures[${HEART}].${key}`;
+    const from = (weaponFromLevel: number): GameData =>
+      changed(HEART, (def) => ({ ...def, weaponFromLevel }));
+    // The Starheart has five levels, and damage on the fourth and fifth.
+    expect(validateGameData(from(4))).toEqual([]);
+    expect(validateGameData(from(5))).toEqual([
+      {
+        path: heart('levels[3].damage'),
+        message: 'must be absent below the level the weapon works from',
+      },
+    ]);
+    expect(validateGameData(from(3))).toEqual([
+      {
+        path: heart('levels[2].damage'),
+        message: 'is required because the structure has a weapon',
+      },
+    ]);
+    // From the first level is no later level, and there is no sixth.
+    const outside = "must be one of the structure's levels after the first";
+    expect(validateGameData(from(1))).toEqual([
+      { path: heart('weaponFromLevel'), message: outside },
+      {
+        path: heart('levels[0].damage'),
+        message: 'is required because the structure has a weapon',
+      },
+      {
+        path: heart('levels[1].damage'),
+        message: 'is required because the structure has a weapon',
+      },
+      {
+        path: heart('levels[2].damage'),
+        message: 'is required because the structure has a weapon',
+      },
+    ]);
+    expect(validateGameData(from(6))).toEqual([
+      { path: heart('weaponFromLevel'), message: outside },
+      {
+        path: heart('levels[3].damage'),
+        message: 'must be absent below the level the weapon works from',
+      },
+      {
+        path: heart('levels[4].damage'),
+        message: 'must be absent below the level the weapon works from',
+      },
+    ]);
+    // A structure with no weapon has nothing to work.
+    expect(validateGameData(changed(QUARRY, (def) => ({ ...def, weaponFromLevel: 2 })))).toEqual([
+      {
+        path: `structures[${QUARRY}].weaponFromLevel`,
+        message: 'is only for a structure with a weapon',
+      },
+    ]);
+  });
+
+  it('ships the Starheart with its pulse from Ascension IV, as the design has it', () => {
+    const def = indexGameData(GAME_DATA).structure('starheart');
+    expect(def?.weaponFromLevel).toBe(4);
+    expect(def?.weapon).toMatchObject({ hits: 'ground', delivery: { kind: 'pulse' } });
+    expect(def!.levels.map((level) => level.damage !== undefined)).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+    ]);
+  });
+
+  it('ships the Star Orrery as the design has it', () => {
+    const def = indexGameData(GAME_DATA).structure('starOrrery');
+    expect(def).toMatchObject({
+      category: 'defense',
+      unlockTier: 5,
+      footprint: { w: 3, h: 3 },
+      hiddenFromRaiders: false,
+      countsForDestruction: true,
+      // Wakes after 40 army capacity has landed.
+      massWatch: { wakeCapacity: 40 },
+    });
+    // Star-rain, for the ground only.
+    expect(def?.weapon).toMatchObject({ hits: 'ground', delivery: { kind: 'projectile' } });
+    expect(def?.weapon?.splashRadiusMilli).toBeGreaterThan(0);
+    for (const level of def!.levels) expect(level.damage).toBeGreaterThan(0);
+  });
+
   it('ships the Ambush Coil as the design has it', () => {
     const def = indexGameData(GAME_DATA).structure('ambushCoil');
     expect(def).toMatchObject({

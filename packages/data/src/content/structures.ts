@@ -31,6 +31,20 @@ export const STRUCTURES: readonly StructureDef[] = [
     stores: ['skystone', 'aether', 'starshards'],
     // The slow trickle of Starshards.
     produces: 'starshards',
+    // From Ascension IV it lets a pulse go when raiders on foot come close,
+    // as the Repulsor Pylon does: it harms them a little and throws them
+    // back. The numbers are placeholders for the balance thread.
+    weapon: {
+      hits: 'ground',
+      // Counted from its side: the wave reaches 5 tiles from its middle.
+      rangeMilli: 3000,
+      cooldownMs: 6000,
+      windupMs: 600,
+      delivery: { kind: 'pulse', visual: 'starheartPulse' },
+      // Sends a Kindling (mass 40) off at 7.5 tiles a second.
+      knockback: 300_000,
+    },
+    weaponFromLevel: 4,
     // One level for each Ascension tier. What Ascension costs and how long it
     // takes is in the ascension list, not here.
     levels: [
@@ -61,6 +75,7 @@ export const STRUCTURES: readonly StructureDef[] = [
         buildMs: 0,
         producedPerMinute: 4,
         storage: { skystone: 1600, aether: 1600, starshards: 100 },
+        damage: 20,
       },
       {
         hp: 5000,
@@ -68,6 +83,7 @@ export const STRUCTURES: readonly StructureDef[] = [
         buildMs: 0,
         producedPerMinute: 5,
         storage: { skystone: 2000, aether: 2000, starshards: 120 },
+        damage: 26,
       },
     ],
   },
@@ -256,6 +272,37 @@ export const STRUCTURES: readonly StructureDef[] = [
       delivery: { kind: 'cone', widthMilli: 3500, visual: 'shardBurst' },
     },
     levels: grown({ hp: 700, cost: { skystone: 420, aether: 120 }, buildMs: 30_000, damage: 55 }),
+  },
+  {
+    // Watches the whole raid. It sleeps until raiders worth 40 army capacity
+    // stand on the island at once, and then lobs falling stars at the thick
+    // of them, wherever they are. A mass landing wakes it; a raid that comes
+    // in small waves never does. The numbers are placeholders for the
+    // balance thread.
+    id: 'starOrrery',
+    name: 'Star Orrery',
+    category: 'defense',
+    unlockTier: 5,
+    footprint: { w: 3, h: 3 },
+    // Measured from its model.
+    heightMilli: 4870,
+    topples: false,
+    countsForDestruction: true,
+    hiddenFromRaiders: false,
+    maxCount: [0, 0, 0, 0, 1],
+    weapon: {
+      hits: 'ground',
+      // Anywhere on the island.
+      rangeMilli: 64_000,
+      cooldownMs: 5000,
+      windupMs: 1000,
+      delivery: { kind: 'projectile', speedMilliPerSec: 10_000, arc: true, visual: 'starRain' },
+      splashRadiusMilli: 2500,
+      // Sends a Kindling (mass 40) flying at 3 tiles a second.
+      knockback: 120_000,
+    },
+    massWatch: { wakeCapacity: 40 },
+    levels: grown({ hp: 900, cost: { skystone: 460, aether: 160 }, buildMs: 34_000, damage: 70 }),
   },
   {
     // A ring drops down the pylon and a shockwave goes out all round it:

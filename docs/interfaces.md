@@ -375,7 +375,7 @@ simulation refuses to start on data that fails it.
 
 **What is in it today**: Kindling, Glintshot, Cragback, Tuskram, the Thunder
 Manta, Vaulter, the Mendwing, Phasewalker, the Skywhale, the Siege Tortoise, the Starheart, walls, a
-gate, the Bolt Turret, the Watchspire, the Gale Horn, the Shard Scatterer, the Repulsor Pylon, the Ambush Coil, the Prism Tower, the Quarry, the Aether Well, the Stone Vault,
+gate, the Bolt Turret, the Watchspire, the Gale Horn, the Shard Scatterer, the Repulsor Pylon, the Ambush Coil, the Prism Tower, the Star Orrery, the Quarry, the Aether Well, the Stone Vault,
 the Aether Cistern, the Shard Reliquary, the War Hall, the Muster Field, the Sky
 Dock, the Paragon Sanctum, the Wisp Lodge, the Invocation Forge, the Garrison
 Hall, the Research Spire, the Snapmine, the Launch Plate, Orrin Vale, eight
@@ -384,7 +384,7 @@ from the design. The hit points and damage of units and structures are set by th
 balance runs: see [balance.md](balance.md). Every other number is still a
 placeholder for the balance thread, and so is every number of the Forge, the
 Garrison Hall, the Research Spire, the Muster Field, the Sky Dock, the Paragon
-Sanctum, the Wisp Lodge, the two traps, the Gale Horn, the Shard Scatterer, the Repulsor Pylon, the Ambush Coil, the Prism Tower, the Tuskram, the Thunder Manta, the
+Sanctum, the Wisp Lodge, the two traps, the Gale Horn, the Shard Scatterer, the Repulsor Pylon, the Ambush Coil, the Prism Tower, the Star Orrery, the Tuskram, the Thunder Manta, the
 Vaulter, the Mendwing, the Phasewalker, the Skywhale and the Siege Tortoise.
 
 **A unit's special rule is a trait.** `knockbackResist` and `immuneToLaunch` are
@@ -475,6 +475,19 @@ range is, and its weapon can begin an attack `riseMs` later. The data check
 wants `ambush` on every hidden structure that is no trap, and refuses it on a
 trap, on a structure that is not hidden and on one with no weapon. The Ambush
 Coil is the only one today.
+
+**A defense can watch for a mass landing**: `massWatch` on the structure, with
+`wakeCapacity`. Such a structure sleeps while the raiders on its island are
+worth less army capacity than that, and then aims its weapon at the thick of
+them and not at the nearest. The data check wants a weapon with a blast
+(`splashRadiusMilli`) on it, a `wakeCapacity` of at least 1, and no `ambush`
+beside it. The Star Orrery is the only one today.
+
+**A weapon can come with growth**: `weaponFromLevel` on the structure. Its
+weapon works from that level on, and below it the structure has none. The data
+check wants a weapon beside it, a level after the first that the structure
+has, `damage` on every level from it and none on the levels before. The
+Starheart has one, from its fourth level, which is Ascension IV.
 
 **A gate** is the structure type `gate`: a wall piece with `passableByOwner: true`.
 Its owner's units and a partner's walk through it, and to raiders it is a wall.
@@ -875,6 +888,34 @@ research and the garrison.
   one within 2 tiles of it. Each takes the damage (9), and it strikes again
   every half second. Its reach is short: a Glintshot and a Flarecaster shoot it
   from outside. It falls over when it is destroyed, as the Watchspire does.
+- **A defense that watches for a mass landing.** The Star Orrery sleeps while
+  the raiders that stand on its island are worth less than 40 army capacity.
+  Every raider in the fight counts as its share of its squad (a Kindling 1, a
+  Cragback 5), on the ground or in the air, under a Veil or not. A Paragon and
+  a siege unit take no army capacity and count for nothing, and so do the
+  island's own troops. Asleep it has no target and begins no wind-up, and it
+  can be seen and attacked like any other defense. Awake it reaches the whole
+  island. Before every shot it looks anew for the thick of the raiders: the
+  raider on the ground, in its sight, with the most such raiders within its
+  blast (2.5 tiles to a raider's edge), and of two with as many the one with
+  the lower id. That raider is its `target`. It winds up for a second
+  (`structureWindup`), and then a star leaves it for where the raider stands:
+  an arced `projectile` with the visual `starRain`, which lands as a blast
+  there (70 damage, a knockback of 120,000). It lets a star go every five
+  seconds. When the raiders thin out below 40 it sleeps again at once, and
+  loses the wind-up it had begun. A star already in the air still lands. It
+  does not reach flyers, though they count toward the 40.
+- **The Starheart's pulse.** From Ascension IV the Starheart is a defense too:
+  when a raider on the ground comes within 3 tiles of its side, it begins a
+  wind-up (`structureWindup`, 0.6 seconds) and then sends a wave out all round
+  it, as the Repulsor Pylon does (`pulseStruck` with the visual
+  `starheartPulse`, out to 5 tiles from its middle). The wave harms every
+  raider on the ground in it a little (20 at Ascension IV, 26 at V) and
+  throws it back (a knockback of 300,000: a Kindling flies, a Cragback
+  stands). It goes again every six seconds. It leaves flyers alone and does
+  not go off for them. Below Ascension IV the Starheart has no weapon, and it
+  gains it on the tick its Ascension ends. Raiders do not seek it as a
+  defense: it is the core still.
 - **Units that mend.** A Mendwing has no weapon. It flies to the nearest wounded
   ally on the ground, and of two as near to the one with the lower id. Within
   3 tiles of it, it mends: 0.6 seconds later the ally it tends and every wounded
@@ -1363,6 +1404,29 @@ These were left for the thread that owns them to settle. Each is marked in the c
   (4.5) and the Flarecaster's (4), which is what makes them its answer. The
   visual is `prismBeam`. Every number of it is a placeholder for the balance
   thread.
+- **The Star Orrery.** The design says "wakes after 40 army capacity has
+  landed, then calls star-rain on the densest group anywhere", against all-in
+  mass landings, weak against staggered landings and small raids. My reading:
+  it counts the raiders that stand on the island at that moment, and not all
+  that have landed since the raid began. So an army landed in waves of less
+  than 40 never wakes it, which is the answer the design names, and it sleeps
+  again when a mass has been thinned out. If it should stay awake for the rest
+  of the raid once 40 have landed in all, the raid needs a count of what has
+  landed, which is a new field in the state. "Star-rain" is read as one star
+  every five seconds, each a blast of 2.5 tiles. A star is an arced shot from
+  the Orrery at 10 tiles a second, so one for the far rim is in the air for
+  some four seconds, and troops that walk on are missed. If the stars should
+  fall straight from the sky after a fixed time, that is a new kind of
+  delivery. The visual is `starRain`. Every number of it is a placeholder for
+  the balance thread.
+- **The Starheart's pulse weapon.** The design gives it only a name, in the
+  list of what Ascension IV unlocks. My reading: a wave like the Repulsor
+  Pylon's, round the Starheart, so the raiders who reach the core are pushed
+  back from it and harmed a little, and flyers are not. It is a weapon of the
+  Starheart from that level, with no building of its own and nothing to
+  research. If it should strike harder, reach the air, or be a beam or a shot
+  instead, that is its data. Every number of it is a placeholder for the
+  balance thread.
 - **Whom a Mendwing tends.** The design says "flying healer" and that it seeks
   wounded allies. Read as: the nearest wounded ally, not the weakest, so that it
   does not cross the island for one unit while the squad under it bleeds. It
