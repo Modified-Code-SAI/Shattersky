@@ -7,7 +7,7 @@
  * waits for a build time or for the truce to end.
  */
 import { expect, type Page } from '@playwright/test';
-import { MIDDLE, clickOnGround, skipTicks, test, watchForErrors } from './helpers.ts';
+import { MIDDLE, clickOnGround, openTab, skipTicks, test, watchForErrors } from './helpers.ts';
 
 /** How many Wisps are free to build, of how many there are. */
 async function expectWisps(page: Page, free: number, total: number): Promise<void> {
@@ -23,7 +23,9 @@ const seconds = (count: number): number => count * 20;
 test.beforeEach(async ({ page }) => {
   await page.goto('./');
   await page.getByTestId('menu-skirmish').click();
-  await expect(page.getByTestId('piece-wall')).toBeVisible();
+  // A match opens its drawer at the economy: a Quarry is the first thing to build.
+  await expect(page.getByTestId('tab-economy')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('piece-quarry')).toBeVisible();
   await expect(page.getByTestId('phase')).toHaveText('Founding');
 });
 
@@ -46,12 +48,15 @@ test('builds for Skystone with a Wisp, and shows the work until it is done', asy
   await expect(page.getByTestId('work-quarry')).toBeVisible();
 
   // The second Wisp goes to a War Hall. With none left, a turret has to wait.
+  await openTab(page, 'army');
   await page.getByTestId('piece-warHall').click();
   await clickOnGround(page, MIDDLE - 7.5, MIDDLE - 3.5);
   await expectWisps(page, 0, 2);
-  await expect(page.getByTestId('piece-boltTurret')).toBeDisabled();
   // A wall needs no Wisp.
+  await openTab(page, 'walls');
   await expect(page.getByTestId('piece-wall')).toBeEnabled();
+  await openTab(page, 'defense');
+  await expect(page.getByTestId('piece-boltTurret')).toBeDisabled();
 
   // Eight seconds later the Quarry is done, and its Wisp is free again.
   await skipTicks(page, seconds(8) + 2);
@@ -102,6 +107,7 @@ test('trains a squad, raids the rival when the truce ends, and flies home', asyn
   await expect(launch).toBeDisabled();
   await expect(page.getByTestId('launch-why')).toContainText('Founding is a truce');
 
+  await openTab(page, 'army');
   await page.getByTestId('piece-warHall').click();
   await clickOnGround(page, MIDDLE - 7.5, MIDDLE - 3.5);
   await expect(page.getByTestId('piece-warHall')).toContainText('1/1');
@@ -118,6 +124,9 @@ test('trains a squad, raids the rival when the truce ends, and flies home', asyn
   await expect(page.getByTestId('ready-kindling')).toHaveText('×1');
   await expect(log).toContainText('A Kindling squad is ready.');
   await expect(page.getByTestId('training')).toBeHidden();
+
+  // The drawer is left at the walls. It is found that way again after the raid.
+  await openTab(page, 'walls');
 
   // Founding lasts a minute. Then the skyship may fly.
   await expect(launch).toBeDisabled();

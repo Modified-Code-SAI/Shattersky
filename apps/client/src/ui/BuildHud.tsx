@@ -9,7 +9,13 @@ import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
 import type { ArmyModel, LaunchModel, WorkModel } from './economy.ts';
 import { clock, roman } from './format.ts';
-import type { BuildModel, DrawerCardModel, SelectionModel } from './model.ts';
+import type {
+  BuildModel,
+  DrawerCardModel,
+  DrawerTabKeys,
+  DrawerTabModel,
+  SelectionModel,
+} from './model.ts';
 import { Price, priceInWords, secondsInWords } from './Price.tsx';
 import type { MakingModel } from './services.ts';
 import { Forge, Garrison, Rearm, Research } from './Services.tsx';
@@ -284,28 +290,72 @@ function Launch({ launch, actions }: { launch: LaunchModel; actions: UiActions }
   );
 }
 
+/** The drawer's tabs: one kind of piece at a time, so the drawer stays one row. */
+function DrawerTabs({
+  tabs,
+  keys,
+  actions,
+}: {
+  tabs: readonly DrawerTabModel[];
+  keys: DrawerTabKeys;
+  actions: UiActions;
+}) {
+  return (
+    <div class="tabs" role="tablist" aria-label="Kinds of piece" data-testid="drawer-tabs">
+      {keys.previous === '' ? null : (
+        <span class="key" title="Opens the tab to the left">
+          {keys.previous}
+        </span>
+      )}
+      {tabs.map((tab) => (
+        <button
+          type="button"
+          role="tab"
+          key={tab.id}
+          class={tab.open ? 'tab selected' : 'tab'}
+          aria-selected={tab.open}
+          onClick={() => actions.openDrawerTab(tab.id)}
+          data-testid={`tab-${tab.id}`}
+        >
+          {tab.name}
+          {/* The piece in hand may be under a tab that is closed: its tab says so. */}
+          {tab.holdsPiece && !tab.open ? <span class="in-hand" title="In hand" /> : null}
+        </button>
+      ))}
+      {keys.next === '' ? null : (
+        <span class="key" title="Opens the tab to the right">
+          {keys.next}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function BuildHud({ model, actions }: { model: BuildModel; actions: UiActions }) {
   const selection = model.selection;
+  const openTab = model.tabs.find((tab) => tab.open);
+  const groups = byCategory(model.cards.filter((card) => card.tab === openTab?.id));
   return (
     <>
       <section class="panel deck drawer" aria-label="Build drawer">
         <p class="hint" data-testid="hint">
           {model.hint}
         </p>
-        <div class="cards">
-          {byCategory(model.cards).map((group) => (
-            <div class="group" key={group[0]?.category}>
-              <span class="group-name">
-                {group[0] === undefined ? '' : CATEGORY_NAMES[group[0].category]}
-              </span>
-              <div class="squads">
-                {group.map((card) => (
-                  <PieceCard key={card.type} card={card} actions={actions} />
-                ))}
-              </div>
+        <div class="cards" role="tabpanel" aria-label={openTab?.name}>
+          {groups.map((group) => (
+            <div
+              class="group squads"
+              key={group[0]?.category}
+              role="group"
+              aria-label={group[0] === undefined ? undefined : CATEGORY_NAMES[group[0].category]}
+            >
+              {group.map((card) => (
+                <PieceCard key={card.type} card={card} actions={actions} />
+              ))}
             </div>
           ))}
         </div>
+        <DrawerTabs tabs={model.tabs} keys={model.tabKeys} actions={actions} />
       </section>
 
       <aside class="panel plan" aria-label="Your stronghold">

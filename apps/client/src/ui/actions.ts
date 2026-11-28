@@ -3,6 +3,7 @@
  * and nothing else: it never touches the simulation or the controls directly.
  */
 import type { Settings } from '../game/settings.ts';
+import type { DrawerTab } from '../game/tools/build-tool.ts';
 import type { Panel } from './model.ts';
 
 export interface UiActions {
@@ -32,6 +33,8 @@ export interface UiActions {
 
   // Building
   pickPiece(type: string): void;
+  /** Opens a tab of the build drawer. */
+  openDrawerTab(tab: DrawerTab): void;
   rotateSelected(): void;
   /** Takes the selected building off the island. */
   removeSelected(): void;

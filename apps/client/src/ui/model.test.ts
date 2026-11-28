@@ -285,6 +285,7 @@ describe('the build drawer', () => {
   }
   const NOTHING = {
     piece: null,
+    tab: 'defense' as const,
     selected: null,
     canRemove: false,
     blueprint: null,
@@ -307,6 +308,48 @@ describe('the build drawer', () => {
     expect(model.selection).toBeNull();
     expect(model.hasBlueprint).toBe(false);
     expect(model.buildNext).toBeNull();
+  });
+
+  it('gives number keys to the cards under the open tab only', () => {
+    const { world, player } = builder();
+    const defenses = buildBuildModel(world, data, player, NOTHING);
+    expect(defenses.tabs.map((tab) => tab.name)).toEqual([
+      'Defenses',
+      'Walls and traps',
+      'Economy',
+      'Army',
+    ]);
+    expect(defenses.tabs.filter((tab) => tab.open).map((tab) => tab.id)).toEqual(['defense']);
+    expect(defenses.tabKeys).toEqual({ previous: '[', next: ']' });
+    expect(defenses.cards.find((card) => card.type === 'boltTurret')).toMatchObject({
+      tab: 'defense',
+      key: '1',
+    });
+    expect(defenses.cards.find((card) => card.type === 'wall')).toMatchObject({
+      tab: 'walls',
+      key: '',
+    });
+
+    const walls = buildBuildModel(world, data, player, { ...NOTHING, tab: 'walls' as const });
+    expect(
+      walls.cards.filter((card) => card.key !== '').map((card) => [card.type, card.key]),
+    ).toEqual([
+      ['wall', '1'],
+      ['gate', '2'],
+      ['snapmine', '3'],
+      ['launchPlate', '4'],
+    ]);
+  });
+
+  it('marks the tab that holds the piece in hand', () => {
+    const { world, player } = builder();
+    const model = buildBuildModel(world, data, player, {
+      ...NOTHING,
+      piece: 'warHall',
+      tab: 'economy' as const,
+    });
+    expect(model.tabs.filter((tab) => tab.holdsPiece).map((tab) => tab.id)).toEqual(['army']);
+    expect(model.tabs.find((tab) => tab.open)?.id).toBe('economy');
   });
 
   it('marks the piece in hand and explains how to place it', () => {

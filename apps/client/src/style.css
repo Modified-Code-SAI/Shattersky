@@ -859,28 +859,99 @@ button.quiet:hover:not(:disabled) {
    ------------------------------------------------------------------------ */
 
 /*
- * The drawer keeps clear of the stronghold panel on its right. A new tier
- * opens new pieces and the drawer grows a row, and a selected building's
- * panel can be long: this way neither ever covers the other.
+ * The drawer keeps clear of the stronghold panel on its right. A selected
+ * building's panel can be long: this way neither ever covers the other.
  */
 .drawer {
   right: calc(var(--plan-width) + 2 * var(--gap));
-  max-width: calc(100vw - var(--plan-width) - 3 * var(--gap));
+  /* One width for every tab, so the tabs stay under the pointer from click to click. */
+  width: min(104rem, calc(100vw - var(--plan-width) - 3 * var(--gap)));
+  max-width: none;
 }
 
-.drawer .group {
+/*
+ * The drawer shows one tab of pieces at a time, so it stays a row or two of
+ * cards however many pieces the game has, and the island stays in view. The
+ * tabs run along its bottom edge: a tab with a second row of cards grows
+ * upwards, and the tabs never move.
+ */
+.drawer .tabs {
   display: flex;
-  flex: 0 1 auto;
-  flex-direction: column;
-  gap: 0.25rem;
-  min-width: 0;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  justify-content: center;
+  align-items: center;
+  margin-top: 0.45rem;
 }
 
-.drawer .group-name {
-  font-size: 0.72rem;
-  letter-spacing: 0.09em;
+.drawer .tab {
+  position: relative;
+  padding: 0.2rem 0.8rem;
+  border-color: transparent;
+  background: none;
+  font-size: 0.82rem;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink-dim);
+}
+
+.drawer .tab:hover {
+  color: var(--ink);
+}
+
+.drawer .tab.selected {
+  border-color: var(--accent-bright);
+  background: var(--surface-sunken);
+  color: var(--accent-bright);
+}
+
+/* A dot on a closed tab: the piece in hand is under it. */
+.drawer .tab .in-hand {
+  position: absolute;
+  top: 0.15rem;
+  right: 0.25rem;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: var(--accent-bright);
+}
+
+.drawer .tabs .key {
+  min-width: 1.4rem;
+  padding: 0 0.3rem;
+  border: 1px solid var(--edge);
+  border-bottom-width: 2px;
+  border-radius: 0.35rem;
+  background: var(--surface-sunken);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.3rem;
+  text-align: center;
+  color: var(--ink-dim);
+}
+
+/*
+ * The cards of a tab flow as words in a line do. A tab too long for one row
+ * is then broken into rows of about the same length, with no card left alone
+ * on the last one.
+ */
+.drawer .group {
+  display: block;
+  margin: -0.15rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.drawer .group .card.piece {
+  display: inline-grid;
+  margin: 0.15rem;
+  vertical-align: top;
+}
+
+/* A tab with two kinds of piece, such as walls and traps, has a line between them. */
+.drawer .group + .group {
+  padding-left: 0.6rem;
+  border-left: 1px solid var(--edge);
 }
 
 .card.piece {
