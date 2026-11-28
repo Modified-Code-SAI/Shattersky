@@ -195,9 +195,12 @@ test('shows which way a Launch Plate throws, and what the Research Spire could r
   for (const subject of ['kindling', 'glintshot', 'cragback', 'starstrike', 'mendingLight']) {
     await expect(page.getByTestId(`level-${subject}`)).toHaveText('Lv 1');
   }
-  // The game has no second levels yet, and the panel says so.
-  await expect(page.getByTestId('research-kindling')).toBeDisabled();
-  await expect(page.getByTestId('research-note')).toContainText('highest level');
+  // Every troop has a level for each tier, and its card says what the next one costs.
+  await expect(page.getByTestId('research-note')).toBeHidden();
+  await expect(page.getByTestId('research-kindling')).toContainText('120');
+  await expect(page.getByTestId('research-kindling')).toContainText('30s');
+  // The Invocations have no second level yet.
+  await expect(page.getByTestId('research-starstrike')).toContainText('Highest level');
 
   expect(errors).toEqual([]);
 });

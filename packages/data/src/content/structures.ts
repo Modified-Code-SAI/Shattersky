@@ -1,4 +1,5 @@
 import type { StructureDef } from '../format.ts';
+import { grown } from './levels.ts';
 
 /**
  * The structures in the game so far: the Starheart, walls, the gate, the
@@ -10,8 +11,10 @@ import type { StructureDef } from '../format.ts';
  *
  * Heights are measured from the art, in thousandths of a tile, for the
  * structures that have a model. Hit points and damage are set by the balance
- * runs: see docs/balance.md. Costs, build times, production and storage wait
- * for the economy and are still first guesses.
+ * runs, at level 1: see docs/balance.md. Levels 2 to 5 follow the one rule in
+ * levels.ts, and what else a level changes is written out beside it. Costs,
+ * build times, production and storage wait for the economy and are still
+ * first guesses.
  */
 export const STRUCTURES: readonly StructureDef[] = [
   {
@@ -82,7 +85,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     maxCount: [40, 70, 100, 130, 160],
     // A squad of Kindlings needs six seconds to break one. A Tuskram at the
     // end of a long run needs one blow.
-    levels: [{ hp: 600, cost: { skystone: 10 }, buildMs: 0 }],
+    levels: grown({ hp: 600, cost: { skystone: 10 }, buildMs: 0 }),
   },
   {
     // A wall piece your own units walk through. To raiders it is a wall.
@@ -98,7 +101,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     hiddenFromRaiders: false,
     passableByOwner: true,
     maxCount: [4, 6, 8, 10, 12],
-    levels: [{ hp: 720, cost: { skystone: 20 }, buildMs: 0 }],
+    levels: grown({ hp: 720, cost: { skystone: 20 }, buildMs: 0 }),
   },
   {
     id: 'boltTurret',
@@ -118,7 +121,7 @@ export const STRUCTURES: readonly StructureDef[] = [
       windupMs: 100,
       delivery: { kind: 'projectile', speedMilliPerSec: 18_000, arc: false, visual: 'bolt' },
     },
-    levels: [{ hp: 580, cost: { skystone: 120 }, buildMs: 10_000, damage: 18 }],
+    levels: grown({ hp: 580, cost: { skystone: 120 }, buildMs: 10_000, damage: 18 }),
   },
   {
     id: 'watchspire',
@@ -138,7 +141,7 @@ export const STRUCTURES: readonly StructureDef[] = [
       windupMs: 200,
       delivery: { kind: 'projectile', speedMilliPerSec: 22_000, arc: false, visual: 'spireShot' },
     },
-    levels: [{ hp: 660, cost: { skystone: 180 }, buildMs: 15_000, damage: 54 }],
+    levels: grown({ hp: 660, cost: { skystone: 180 }, buildMs: 15_000, damage: 54 }),
   },
   {
     // Lobs slow boulders that burst on the ground and throw troops about. It
@@ -166,7 +169,7 @@ export const STRUCTURES: readonly StructureDef[] = [
       // Sends a Kindling (mass 40) back at 4 tiles a second.
       knockback: 160_000,
     },
-    levels: [{ hp: 740, cost: { skystone: 240 }, buildMs: 20_000, damage: 35 }],
+    levels: grown({ hp: 740, cost: { skystone: 240 }, buildMs: 20_000, damage: 35 }),
   },
   {
     // The answer to whatever flies: one heavy bolt at a time, and nothing at
@@ -195,7 +198,7 @@ export const STRUCTURES: readonly StructureDef[] = [
       windupMs: 300,
       delivery: { kind: 'projectile', speedMilliPerSec: 24_000, arc: false, visual: 'stormBolt' },
     },
-    levels: [{ hp: 620, cost: { skystone: 200 }, buildMs: 18_000, damage: 140 }],
+    levels: grown({ hp: 620, cost: { skystone: 200 }, buildMs: 18_000, damage: 140 }),
   },
   {
     // A horn that does not turn: it blows the way it faces, so it is aimed
@@ -225,7 +228,7 @@ export const STRUCTURES: readonly StructureDef[] = [
       delivery: { kind: 'cone', widthMilli: 4000, fixed: true, visual: 'galeWind' },
       knockback: 300_000,
     },
-    levels: [{ hp: 520, cost: { skystone: 260 }, buildMs: 20_000, damage: 0 }],
+    levels: grown({ hp: 520, cost: { skystone: 260 }, buildMs: 20_000, damage: 0 }),
   },
   {
     // A burst of shrapnel in a cone, at the nearest raider on the ground or
@@ -250,7 +253,7 @@ export const STRUCTURES: readonly StructureDef[] = [
       windupMs: 300,
       delivery: { kind: 'cone', widthMilli: 3500, visual: 'shardBurst' },
     },
-    levels: [{ hp: 700, cost: { skystone: 420, aether: 120 }, buildMs: 30_000, damage: 55 }],
+    levels: grown({ hp: 700, cost: { skystone: 420, aether: 120 }, buildMs: 30_000, damage: 55 }),
   },
   {
     // A ring drops down the pylon and a shockwave goes out all round it:
@@ -281,7 +284,7 @@ export const STRUCTURES: readonly StructureDef[] = [
       // Sends a Kindling (mass 40) off at 10 tiles a second.
       knockback: 400_000,
     },
-    levels: [{ hp: 800, cost: { skystone: 380 }, buildMs: 25_000, damage: 12 }],
+    levels: grown({ hp: 800, cost: { skystone: 380 }, buildMs: 25_000, damage: 12 }),
   },
   {
     // It lies sunk in the ground, where raiders cannot see it and walk right
@@ -355,7 +358,12 @@ export const STRUCTURES: readonly StructureDef[] = [
     hiddenFromRaiders: false,
     maxCount: [2, 3, 4, 5, 6],
     produces: 'skystone',
-    levels: [{ hp: 360, cost: { skystone: 80 }, buildMs: 8000, producedPerMinute: 240 }],
+    levels: grown({ hp: 360, cost: { skystone: 80 }, buildMs: 8000, producedPerMinute: 240 }, [
+      { producedPerMinute: 290 },
+      { producedPerMinute: 340 },
+      { producedPerMinute: 390 },
+      { producedPerMinute: 440 },
+    ]),
   },
   {
     id: 'aetherWell',
@@ -370,7 +378,12 @@ export const STRUCTURES: readonly StructureDef[] = [
     hiddenFromRaiders: false,
     maxCount: [2, 3, 4, 5, 6],
     produces: 'aether',
-    levels: [{ hp: 360, cost: { skystone: 80 }, buildMs: 8000, producedPerMinute: 200 }],
+    levels: grown({ hp: 360, cost: { skystone: 80 }, buildMs: 8000, producedPerMinute: 200 }, [
+      { producedPerMinute: 240 },
+      { producedPerMinute: 280 },
+      { producedPerMinute: 320 },
+      { producedPerMinute: 360 },
+    ]),
   },
   {
     id: 'stoneVault',
@@ -384,7 +397,15 @@ export const STRUCTURES: readonly StructureDef[] = [
     hiddenFromRaiders: false,
     maxCount: [1, 2, 2, 3, 4],
     stores: ['skystone'],
-    levels: [{ hp: 480, cost: { skystone: 100 }, buildMs: 10_000, storage: { skystone: 1500 } }],
+    levels: grown(
+      { hp: 480, cost: { skystone: 100 }, buildMs: 10_000, storage: { skystone: 1500 } },
+      [
+        { storage: { skystone: 2000 } },
+        { storage: { skystone: 2500 } },
+        { storage: { skystone: 3000 } },
+        { storage: { skystone: 3500 } },
+      ],
+    ),
   },
   {
     id: 'aetherCistern',
@@ -399,7 +420,15 @@ export const STRUCTURES: readonly StructureDef[] = [
     hiddenFromRaiders: false,
     maxCount: [1, 2, 2, 3, 4],
     stores: ['aether'],
-    levels: [{ hp: 480, cost: { skystone: 100 }, buildMs: 10_000, storage: { aether: 1500 } }],
+    levels: grown(
+      { hp: 480, cost: { skystone: 100 }, buildMs: 10_000, storage: { aether: 1500 } },
+      [
+        { storage: { aether: 2000 } },
+        { storage: { aether: 2500 } },
+        { storage: { aether: 3000 } },
+        { storage: { aether: 3500 } },
+      ],
+    ),
   },
   {
     // The prize target: one to a stronghold, and it holds what rivals most want.
@@ -415,7 +444,15 @@ export const STRUCTURES: readonly StructureDef[] = [
     hiddenFromRaiders: false,
     maxCount: [0, 1, 1, 1, 1],
     stores: ['starshards'],
-    levels: [{ hp: 400, cost: { skystone: 200 }, buildMs: 15_000, storage: { starshards: 100 } }],
+    levels: grown(
+      { hp: 400, cost: { skystone: 200 }, buildMs: 15_000, storage: { starshards: 100 } },
+      [
+        { storage: { starshards: 125 } },
+        { storage: { starshards: 150 } },
+        { storage: { starshards: 175 } },
+        { storage: { starshards: 200 } },
+      ],
+    ),
   },
   {
     id: 'warHall',
@@ -429,7 +466,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     hiddenFromRaiders: false,
     maxCount: [1, 1, 1, 1, 1],
     role: 'trainsSquads',
-    levels: [{ hp: 560, cost: { skystone: 150 }, buildMs: 12_000 }],
+    levels: grown({ hp: 560, cost: { skystone: 150 }, buildMs: 12_000 }),
   },
   {
     // Where the army stands. While one stands, its Warden's army has the
@@ -448,7 +485,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     hiddenFromRaiders: false,
     maxCount: [1, 1, 1, 1, 1],
     role: 'mustersArmy',
-    levels: [{ hp: 480, cost: { skystone: 100 }, buildMs: 8000 }],
+    levels: grown({ hp: 480, cost: { skystone: 100 }, buildMs: 8000 }),
   },
   {
     // Where the skyship moors. A raid is launched from one that stands and
@@ -466,7 +503,15 @@ export const STRUCTURES: readonly StructureDef[] = [
     hiddenFromRaiders: false,
     maxCount: [1, 1, 1, 1, 1],
     role: 'launchesRaids',
-    levels: [{ hp: 560, cost: { skystone: 120 }, buildMs: 10_000, skyshipRechargeMs: 60_000 }],
+    levels: grown(
+      { hp: 560, cost: { skystone: 120 }, buildMs: 10_000, skyshipRechargeMs: 60_000 },
+      [
+        { skyshipRechargeMs: 55_000 },
+        { skyshipRechargeMs: 50_000 },
+        { skyshipRechargeMs: 45_000 },
+        { skyshipRechargeMs: 40_000 },
+      ],
+    ),
   },
   {
     // The Paragon's home. It stands at the door, and comes back to life there
@@ -484,7 +529,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     hiddenFromRaiders: false,
     maxCount: [1, 1, 1, 1, 1],
     role: 'homesParagon',
-    levels: [{ hp: 560, cost: { skystone: 100 }, buildMs: 10_000 }],
+    levels: grown({ hp: 560, cost: { skystone: 100 }, buildMs: 10_000 }),
   },
   {
     // Home of the builder Wisps. No rule looks at it: a Warden's Wisps come
@@ -501,7 +546,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     countsForDestruction: true,
     hiddenFromRaiders: false,
     maxCount: [1, 1, 1, 1, 1],
-    levels: [{ hp: 320, cost: { skystone: 60 }, buildMs: 6000 }],
+    levels: grown({ hp: 320, cost: { skystone: 60 }, buildMs: 6000 }),
   },
   {
     // Prepares Invocations. Its level says how many its Warden may carry, from
@@ -544,9 +589,15 @@ export const STRUCTURES: readonly StructureDef[] = [
     hiddenFromRaiders: false,
     maxCount: [0, 0, 1, 1, 1],
     role: 'holdsGarrison',
-    levels: [
+    levels: grown(
       { hp: 720, cost: { skystone: 300, aether: 150 }, buildMs: 20_000, garrisonCapacity: 10 },
-    ],
+      [
+        { garrisonCapacity: 12 },
+        { garrisonCapacity: 14 },
+        { garrisonCapacity: 16 },
+        { garrisonCapacity: 18 },
+      ],
+    ),
   },
   {
     // Researches the next level of one unit type or Invocation at a time. The
@@ -566,7 +617,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     hiddenFromRaiders: false,
     maxCount: [0, 1, 1, 1, 1],
     role: 'researches',
-    levels: [{ hp: 560, cost: { skystone: 250, aether: 150 }, buildMs: 15_000 }],
+    levels: grown({ hp: 560, cost: { skystone: 250, aether: 150 }, buildMs: 15_000 }),
   },
   {
     // A small blast against ground troops. Raiders cannot see it until one of
@@ -590,7 +641,7 @@ export const STRUCTURES: readonly StructureDef[] = [
       effect: { kind: 'blast', knockback: 100_000 },
       rearmCost: { skystone: 15 },
     },
-    levels: [{ hp: 1, cost: { skystone: 40 }, buildMs: 0, damage: 60 }],
+    levels: grown({ hp: 1, cost: { skystone: 40 }, buildMs: 0, damage: 60 }),
   },
   {
     // Flings light troops the way it faces. Near the rim it throws them off
@@ -639,6 +690,6 @@ export const STRUCTURES: readonly StructureDef[] = [
       effect: { kind: 'blast' },
       rearmCost: { skystone: 30 },
     },
-    levels: [{ hp: 1, cost: { skystone: 80 }, buildMs: 0, damage: 150 }],
+    levels: grown({ hp: 1, cost: { skystone: 80 }, buildMs: 0, damage: 150 }),
   },
 ];
