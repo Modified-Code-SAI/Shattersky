@@ -32,6 +32,7 @@ import { Crowd } from './entities/crowd.ts';
 import { Flight } from './entities/flight.ts';
 import { StructureLayer } from './entities/structures.ts';
 import { EffectDirector } from './fx/director.ts';
+import { powerFacts, type PowerFacts } from './fx/powers.ts';
 import { Debris } from './fx/debris.ts';
 import { Particles } from './fx/particles.ts';
 import { createGpu, type BackendName } from './gpu.ts';
@@ -133,6 +134,8 @@ export class Stage {
 
   readonly #renderer: WebGPURenderer;
   readonly #data: DataIndex;
+  /** What each power's show needs to know, read once from the game data. */
+  readonly #powers: ReadonlyMap<string, PowerFacts>;
   readonly #look: Look;
   readonly #atmosphere = new Atmosphere();
   readonly #light = new LightState();
@@ -194,6 +197,7 @@ export class Stage {
     this.#renderer = renderer;
     this.backend = backend;
     this.#data = options.data;
+    this.#powers = powerFacts(options.data.data);
     this.#look = options.look ?? HIGHMEADOW;
     this.#hints = hints;
     this.software = hints.software;
@@ -337,8 +341,10 @@ export class Stage {
         structure: (id, out) => structures.sizeOf(id, out),
         unit: (id, out) => crowd.centreOf(id, out),
         walksHome: (id) => crowd.walksHome(id),
+        steady: (id) => crowd.steady(id),
       },
       island.id,
+      this.#powers,
     );
 
     // The shadow must hold the whole island and its tallest building.

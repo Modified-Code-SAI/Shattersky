@@ -222,12 +222,12 @@ export class Flight {
         z,
         (radius / 0.9) * opened * breath,
         colour,
-        1.6,
-        0.8 * show,
+        1.4,
+        0.6 * show,
         true,
         true,
       );
-      particles.show(x, 0.06, z, radius * 1.15, colour, 0.8, 0.22 * show, true, false);
+      particles.show(x, 0.06, z, radius * 1.15, colour, 0.8, 0.3 * show, true, false);
     }
   }
 
