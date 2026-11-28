@@ -123,6 +123,31 @@ describe('the defense duels of the field', () => {
     }
   });
 
+  it('leaves a defense that shoots only at the air out of the duels', () => {
+    const skyward = GAME_DATA.structures
+      .filter((def) => def.category === 'defense' && def.weapon?.hits === 'air')
+      .map((def) => def.id);
+    expect(skyward).toContain('stormpiercer');
+    for (const tier of [2, 3, 4, 5]) {
+      for (const duel of defenseDuelsFor(GAME_DATA, tier)) {
+        for (const mix of duel) {
+          expect(skyward).not.toContain(Object.keys(mix.counts!)[0]);
+        }
+      }
+    }
+    // It is in the full stronghold all the same, and in its price, from the
+    // tier at which something flies.
+    const bolt = index.structure('boltTurret')!;
+    const cheap = {
+      ...GAME_DATA,
+      structures: GAME_DATA.structures.map((def) =>
+        def.id === 'stormpiercer' ? { ...def, levels: bolt.levels } : def,
+      ),
+    };
+    expect(fullMix(cheap, 3).cost).toBeLessThan(fullMix(GAME_DATA, 3).cost);
+    expect(fullMix(cheap, 2).cost).toBe(fullMix(GAME_DATA, 2).cost);
+  });
+
   it('prices a full stronghold by everything the tier allows', () => {
     const full = fullMix(GAME_DATA, 1);
     expect(full.id).toBe('full');

@@ -8,8 +8,8 @@ import type { UnitDef } from '../format.ts';
  * capacity come from the Game design tab. Hit points and damage are set by the
  * balance runs: see docs/balance.md. Attack timings are tied to the animation
  * clips. Costs and training times wait for the economy and are still first
- * guesses. So is every number of the Thunder Manta, the Mendwing, the Skywhale
- * and the Siege Tortoise, which the balance runs have not tuned yet.
+ * guesses. So is every number of the Siege Tortoise, which the balance runs
+ * have not tuned yet.
  *
  * Sizes follow the art: a tile is about one doorway tall, and a Kindling
  * stands 0.52 of a tile high, a Glintshot 0.85 and a Cragback 1.18. Nobody
@@ -185,7 +185,9 @@ export const UNITS: readonly UnitDef[] = [
   {
     // A healer that flies. It keeps by whoever on the ground is wounded and
     // mends them, a few at a time, and it cannot fight at all. What shoots at
-    // the air brings it down quickly.
+    // the air brings it down quickly, so it mends from four and a half tiles
+    // back: far enough to be out of a Stormpiercer's reach while its troops
+    // work on the outer buildings.
     id: 'mendwing',
     name: 'Mendwing',
     role: 'Flying healer',
@@ -205,7 +207,7 @@ export const UNITS: readonly UnitDef[] = [
     traits: [
       {
         kind: 'mendsAllies',
-        rangeMilli: 3000,
+        rangeMilli: 4500,
         radiusMilli: 1500,
         // Tied to its clip, which is 1167 ms long with the mend at 607 ms.
         cooldownMs: 1500,
@@ -213,7 +215,7 @@ export const UNITS: readonly UnitDef[] = [
       },
     ],
     trainMs: 15_000,
-    levels: [{ hp: 300, damage: 0, heal: 45, cost: { aether: 250 } }],
+    levels: [{ hp: 480, damage: 0, heal: 60, cost: { aether: 250 } }],
   },
   {
     id: 'phasewalker',
@@ -365,7 +367,10 @@ export const UNITS: readonly UnitDef[] = [
     },
     traits: [],
     trainMs: 30_000,
-    levels: [{ hp: 1600, damage: 90, cost: { aether: 700 } }],
+    // One body for the room of four Thunder Mantas. A Skyburst Mine hurts it
+    // once where it hurts them four times, and a Stormpiercer needs fifteen
+    // bolts for it, so it is the flyer to send in first.
+    levels: [{ hp: 2000, damage: 150, cost: { aether: 700 } }],
   },
   {
     id: 'siegeTortoise',

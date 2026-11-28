@@ -9,7 +9,7 @@
 import { indexGameData, type DataIndex, type GameData, type UnitDef } from '@shattersky/data';
 import type { InvocationStockView, SquadStockView } from '@shattersky/protocol';
 import type { Difficulty } from '../bots/raid-bot.ts';
-import { PATTERN_IDS, type PatternId } from '../layouts/patterns.ts';
+import { PATTERN_IDS, kitFor, type PatternId } from '../layouts/patterns.ts';
 
 /** An army: the squads one Warden brings to a raid. */
 export interface Army {
@@ -302,8 +302,15 @@ function costOf(index: DataIndex, type: string): number {
  */
 export function defenseDuelsFor(data: GameData, tier: number): [DefenseMix, DefenseMix][] {
   const index = indexGameData(data);
+  // A defense that shoots only at the air has nothing to say to an army on
+  // foot, so a duel would only show that. It is judged by what the flyers do
+  // with it in the strongholds and without it.
   const defenses = data.structures.filter(
-    (def) => def.category === 'defense' && def.unlockTier <= tier && costOf(index, def.id) > 0,
+    (def) =>
+      def.category === 'defense' &&
+      def.unlockTier <= tier &&
+      costOf(index, def.id) > 0 &&
+      def.weapon?.hits !== 'air',
   );
   const duels: [DefenseMix, DefenseMix][] = [];
   for (let i = 0; i < defenses.length; i++) {
@@ -328,14 +335,11 @@ export function defenseDuelsFor(data: GameData, tier: number): [DefenseMix, Defe
   return duels;
 }
 
-/** Everything the tier allows. */
+/** Every defense a full stronghold of the tier builds, and what they cost together. */
 export function fullMix(data: GameData, tier: number): DefenseMix {
   const index = indexGameData(data);
   let cost = 0;
-  for (const def of data.structures) {
-    if (def.category !== 'defense' || def.unlockTier > tier) continue;
-    cost += (def.maxCount[tier - 1] ?? 0) * costOf(index, def.id);
-  }
+  for (const type of kitFor(data, tier).defenses) cost += costOf(index, type);
   return { id: 'full', counts: undefined, cost };
 }
 

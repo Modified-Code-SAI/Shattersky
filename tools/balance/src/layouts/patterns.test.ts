@@ -21,13 +21,28 @@ describe('stronghold patterns', () => {
     for (const pattern of PATTERN_IDS) {
       for (const tier of TIERS) {
         const counts = countByType(buildStronghold({ pattern, tier, seed: 3 }));
+        const somethingFlies = GAME_DATA.units.some(
+          (unit) => unit.layer === 'air' && unit.unlockTier <= tier,
+        );
         for (const def of GAME_DATA.structures) {
           if (def.category === 'wall' || def.category === 'trap') continue;
-          const wanted = def.unlockTier > tier ? 0 : (def.maxCount[tier - 1] ?? 0);
+          // A defense against flyers alone is not built while nothing flies.
+          const idle = def.weapon?.hits === 'air' && !somethingFlies;
+          const wanted = def.unlockTier > tier || idle ? 0 : (def.maxCount[tier - 1] ?? 0);
           expect(counts[def.id] ?? 0, `${def.id} in ${pattern} at tier ${tier}`).toBe(wanted);
         }
       }
     }
+  });
+
+  it('builds no defense against flyers at a tier where nothing flies', () => {
+    const stormpiercer = GAME_DATA.structures.find((def) => def.id === 'stormpiercer')!;
+    // It can be built a tier before the first flyer comes.
+    expect(stormpiercer.maxCount[1]).toBeGreaterThan(0);
+    expect(kitFor(GAME_DATA, 2).defenses).not.toContain('stormpiercer');
+    expect(kitFor(GAME_DATA, 3).defenses).toContain('stormpiercer');
+    // Asked for by name, as the defense duels do, it is still left out.
+    expect(kitFor(GAME_DATA, 2, { stormpiercer: 1 }).defenses).toEqual([]);
   });
 
   it('puts up walls with a gate in them', () => {
