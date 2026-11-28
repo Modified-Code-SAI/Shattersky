@@ -27,6 +27,7 @@ The messages are in `packages/protocol/src/net.ts`.
 | `host.ts`            | Every room, match codes, and how a new connection finds its room         |
 | `parse.ts`           | Reads what a browser sent, and refuses anything that is not a message    |
 | `setup.ts`           | The match a live game starts from: the same start for every Warden       |
+| `bots.ts`            | The Wardens the server plays in the seats nobody took                    |
 | `server.ts`          | The real thing: WebSockets and the machine's clock, plugged into a host  |
 | `main.ts`            | Starts the server. The container runs this                               |
 | `scripted-player.ts` | A player with no browser, for tests and scripts                          |
@@ -48,6 +49,17 @@ anna.command({ type: 'trainSquad', unitType: 'kindling' });
 for (let tick = 0; tick < 200; tick++) host.advance((now += 50));
 anna.sim!.checksum() === host.room(anna.lobby!.code)!.checksum(); // true
 ```
+
+## Seats nobody takes
+
+A seat that is still open when the match starts is played by the server, with
+the balance thread's Warden bot (`createWardenBot` in `@shattersky/balance`).
+So one person can start a free-for-all against three bots, and two friends can
+play a team match with a bot each for a partner, or together against two.
+The bot is asked for its commands before every tick, and they run through the
+same door as a player's. `MatchHost` only has bots when it is given `createBot`:
+without it a duel needs two people, a team match four, and a free-for-all is
+played by those who came.
 
 ## Running it
 
@@ -108,9 +120,6 @@ The workflow `.github/workflows/match-server.yml` runs it after every change to
   who drops out of one cannot come back to it.
 - **No accounts.** A player is the name they typed. A seat is proved by a token
   the server hands out when the player sits down.
-- **No bots yet.** `MatchHost` takes a `createBot` for the seats left open. Until
-  one is plugged in, a duel needs two people, a team match four, and a
-  free-for-all is played by those who came.
 - **Everyone holds the whole state.** That is what lockstep means: a browser
   that was changed on purpose could read a rival's hidden traps. See "Open
   points" in [docs/interfaces.md](../../docs/interfaces.md).
