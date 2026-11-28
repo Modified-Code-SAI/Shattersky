@@ -1,0 +1,100 @@
+/**
+ * The player's own settings: keys, camera feel, interface size. They live in
+ * the browser's local storage, so they survive closing the tab but stay on
+ * this machine. Account-wide settings come with accounts.
+ */
+import { sanitiseBindings } from './input/bindings.ts';
+import type { QualityName } from './stage.ts';
+
+export interface Settings {
+  bindings: Record<string, string[]>;
+  /** Pan when the pointer rests against an edge of the window. */
+  edgePan: boolean;
+  /** Multipliers on the camera's speeds. 1 is the default feel. */
+  panSpeed: number;
+  rotateSpeed: number;
+  zoomSpeed: number;
+  /** Size of the interface's text and panels. 1 is the default. */
+  uiScale: number;
+  quality: QualityName;
+  /** Show the technical readout: renderer, tick, checksum. */
+  showReadout: boolean;
+}
+
+export const SPEED_RANGE = { min: 0.4, max: 2.5, step: 0.1 } as const;
+export const UI_SCALE_RANGE = { min: 0.8, max: 1.6, step: 0.05 } as const;
+
+const STORAGE_KEY = 'shattersky.settings.v1';
+const QUALITIES: readonly string[] = ['auto', 'ultra', 'high', 'medium', 'low'];
+
+/** The part of the browser's storage this file needs. Tests pass their own. */
+export interface KeyValueStore {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+export function defaultSettings(): Settings {
+  return {
+    bindings: sanitiseBindings(null),
+    edgePan: true,
+    panSpeed: 1,
+    rotateSpeed: 1,
+    zoomSpeed: 1,
+    uiScale: 1,
+    quality: 'auto',
+    showReadout: false,
+  };
+}
+
+function numberIn(value: unknown, range: { min: number; max: number }, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.min(range.max, Math.max(range.min, value));
+}
+
+/** Turns whatever was saved into a full, sane set of settings. */
+export function sanitiseSettings(saved: unknown): Settings {
+  const settings = defaultSettings();
+  if (typeof saved !== 'object' || saved === null) return settings;
+  const record = saved as Record<string, unknown>;
+  settings.bindings = sanitiseBindings(record.bindings);
+  if (typeof record.edgePan === 'boolean') settings.edgePan = record.edgePan;
+  settings.panSpeed = numberIn(record.panSpeed, SPEED_RANGE, settings.panSpeed);
+  settings.rotateSpeed = numberIn(record.rotateSpeed, SPEED_RANGE, settings.rotateSpeed);
+  settings.zoomSpeed = numberIn(record.zoomSpeed, SPEED_RANGE, settings.zoomSpeed);
+  settings.uiScale = numberIn(record.uiScale, UI_SCALE_RANGE, settings.uiScale);
+  if (typeof record.quality === 'string' && QUALITIES.includes(record.quality)) {
+    settings.quality = record.quality as QualityName;
+  }
+  if (typeof record.showReadout === 'boolean') settings.showReadout = record.showReadout;
+  return settings;
+}
+
+/** Reads the saved settings. A browser that refuses storage simply gets the defaults. */
+export function loadSettings(store: KeyValueStore | null): Settings {
+  if (store === null) return defaultSettings();
+  try {
+    const text = store.getItem(STORAGE_KEY);
+    return sanitiseSettings(text === null ? null : (JSON.parse(text) as unknown));
+  } catch {
+    return defaultSettings();
+  }
+}
+
+export function saveSettings(store: KeyValueStore | null, settings: Settings): void {
+  if (store === null) return;
+  try {
+    store.setItem(STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Private windows and full disks refuse to save. The game carries on.
+  }
+}
+
+/** The browser's storage, or null where it is switched off. */
+export function browserStore(): KeyValueStore | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}

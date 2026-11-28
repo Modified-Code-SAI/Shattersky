@@ -1,71 +1,409 @@
 /**
- * What the interface shows, gathered from the world once per tick.
+ * What the interface shows, gathered from the world and the controls.
+ *
+ * The interface never reads the simulation itself. Once a tick, and whenever
+ * the player does something, the game builds one plain `UiModel` and hands it
+ * to Preact. Everything in this file is plain data and arithmetic, so it is
+ * tested without a browser.
  */
-import type { DataIndex } from '@shattersky/data';
-import { TICK_RATE, type RaidEndReason, type Sigil, type WorldView } from '@shattersky/protocol';
-import { DEFENDER, LOCAL_PLAYER } from '../game/session.ts';
+import type { DataIndex, StructureCategory } from '@shattersky/data';
+import {
+  TICK_RATE,
+  type MatchPhase,
+  type PlayerView,
+  type RaidEndReason,
+  type RaidView,
+  type Sigil,
+  type WorldView,
+} from '@shattersky/protocol';
+import type { Blueprint } from '../game/blueprint.ts';
+import { keyLabel, keysOf, type Bindings } from '../game/input/bindings.ts';
+import type { ScenarioKind } from '../game/scenarios.ts';
+import type { Settings } from '../game/settings.ts';
+import { buildDrawer, countedStructures, type DrawerCard } from '../game/tools/build-tool.ts';
+import type { Armed } from '../game/tools/raid-tool.ts';
 
-export interface SquadButton {
+export type Screen = 'menu' | 'raid' | 'build';
+export type Panel = 'settings' | 'help' | 'pause';
+
+/** The three marks a raid can earn, as the design names them. */
+export const SIGIL_NAMES: Record<Sigil, string> = {
+  breach: 'Breach',
+  heartfall: 'Heartfall',
+  ruin: 'Ruin',
+};
+
+// ---------------------------------------------------------------------------
+// The top bar
+// ---------------------------------------------------------------------------
+
+export interface ResourceModel {
+  readonly amount: number;
+  readonly capacity: number;
+}
+
+export interface RenownModel {
+  readonly seat: number;
+  readonly renown: number;
+  readonly local: boolean;
+}
+
+export interface TopBarModel {
+  readonly skystone: ResourceModel;
+  readonly aether: ResourceModel;
+  readonly starshards: ResourceModel;
+  /** Ascension tier, 1 to 5. */
+  readonly tier: number;
+  readonly army: { readonly used: number; readonly capacity: number };
+  /** The name of the match phase, or of the solo mode when there is no clock. */
+  readonly phase: string;
+  /** Seconds left in the phase. Null when the phase has no clock. */
+  readonly secondsLeft: number | null;
+  readonly players: readonly RenownModel[];
+}
+
+const PHASE_NAMES: Record<MatchPhase, string> = {
+  founding: 'Founding',
+  openWar: 'Open war',
+  starfall: 'Starfall',
+  ended: 'Match over',
+};
+
+const SOLO_NAMES: Record<ScenarioKind, string> = {
+  provingGround: 'Proving ground',
+  ownRaid: 'Proving ground',
+  builder: 'Stronghold builder',
+};
+
+export function secondsUntil(world: WorldView, tick: number | null): number {
+  return tick === null ? 0 : Math.ceil(Math.max(0, tick - world.tick) / TICK_RATE);
+}
+
+export function buildTopBar(world: WorldView, player: PlayerView, kind: ScenarioKind): TopBarModel {
+  const clocked = world.match.phaseEndsTick !== null;
+  return {
+    skystone: { amount: player.resources.skystone, capacity: player.storage.skystone },
+    aether: { amount: player.resources.aether, capacity: player.storage.aether },
+    starshards: { amount: player.resources.starshards, capacity: player.storage.starshards },
+    tier: player.tier,
+    army: { used: player.armyUsed, capacity: player.armyCapacity },
+    phase: clocked ? PHASE_NAMES[world.match.phase] : SOLO_NAMES[kind],
+    secondsLeft: clocked ? secondsUntil(world, world.match.phaseEndsTick) : null,
+    players: world.players.map((entry) => ({
+      seat: entry.id,
+      renown: entry.renown,
+      local: entry.id === player.id,
+    })),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The raid deck
+// ---------------------------------------------------------------------------
+
+export interface SquadCardModel {
   readonly unitType: string;
   readonly name: string;
   readonly role: string;
+  /** Squads of this kind still waiting to land. */
   readonly count: number;
+  /** How many units one squad holds. */
+  readonly squadSize: number;
+  readonly selected: boolean;
+  /** The key that picks it, as shown on the card. Empty when it has none. */
+  readonly key: string;
 }
 
-export interface HudModel {
-  readonly backend: string;
-  readonly tick: number;
-  readonly checksum: number;
-  /** Null while the check runs. True when this machine matches the reference run. */
-  readonly selfCheck: boolean | null;
-  readonly framesPerSecond: number;
+export interface PowerCardModel {
+  readonly id: string;
+  readonly name: string;
+  readonly key: string;
+  readonly selected: boolean;
+  /** False while the power is locked, spent or cooling down. */
+  readonly ready: boolean;
+  /** Seconds until it is ready again. Zero when it is, or when it is locked. */
+  readonly cooldown: number;
+  /** How many are prepared, for an Invocation. Null for a Paragon power. */
+  readonly count: number | null;
+}
+
+export interface ParagonCardModel {
+  readonly name: string;
+  readonly title: string;
+  /** In the skyship, fighting on an island, or fallen and reviving. */
+  readonly state: 'ready' | 'fighting' | 'fallen';
+  readonly selected: boolean;
+  /** Hit points, when it is fighting. */
+  readonly hp: number;
+  readonly maxHp: number;
+  /** Seconds until a fallen Paragon revives. */
+  readonly revivesIn: number;
+  readonly key: string;
+  readonly powers: readonly PowerCardModel[];
+}
+
+export interface RaidModel {
+  readonly kind: ScenarioKind;
   readonly phase: 'scout' | 'assault' | 'ended';
   readonly secondsLeft: number;
   readonly destroyed: number;
   readonly destructible: number;
   readonly sigils: readonly Sigil[];
   readonly endReason: RaidEndReason | null;
-  readonly renown: number;
-  readonly squads: readonly SquadButton[];
-  readonly selected: string | null;
+  readonly loot: {
+    readonly skystone: number;
+    readonly aether: number;
+    readonly starshards: number;
+  };
+  readonly squads: readonly SquadCardModel[];
+  readonly paragon: ParagonCardModel | null;
+  readonly invocations: readonly PowerCardModel[];
+  /** The raid is playing itself by script. */
   readonly autoplay: boolean;
-  readonly units: number;
-  readonly log: readonly string[];
+  /** One line telling the player what to do next. */
+  readonly hint: string;
 }
 
-export interface HudExtras {
+export interface RaidExtras {
+  readonly kind: ScenarioKind;
+  readonly armed: Armed | null;
+  readonly autoplay: boolean;
+  readonly bindings: Bindings;
+}
+
+/** The first key of an action, as shown on a card. Empty when it has none. */
+export function keyOf(bindings: Bindings, action: string): string {
+  const key = keysOf(bindings, action)[0];
+  return key === undefined ? '' : keyLabel(key);
+}
+
+function raidHint(raid: RaidView, squads: readonly SquadCardModel[], extras: RaidExtras): string {
+  if (raid.phase === 'scout')
+    return 'Scouting. Read the stronghold: squads can land when the assault begins.';
+  const squadsLeft = squads.some((squad) => squad.count > 0);
+  if (extras.autoplay) {
+    return squadsLeft
+      ? 'This raid is playing itself. Pick a squad to take over.'
+      : 'This raid is playing itself. A new one starts when it ends.';
+  }
+  const armed = extras.armed;
+  if (armed?.kind === 'squad') {
+    return 'Click the sandy ring to land the squad. Drag to a building to send it there first. Hold Shift and drag for a line.';
+  }
+  if (armed?.kind === 'paragon') return 'Click the sandy ring to land your Paragon.';
+  if (armed !== null) return 'Click where the power should strike. Right click puts it away.';
+  return squadsLeft
+    ? 'Pick a squad, then click the sandy ring to land it.'
+    : 'All squads have landed. They fight on their own.';
+}
+
+export function buildRaidModel(
+  world: WorldView,
+  data: DataIndex,
+  player: PlayerView,
+  raid: RaidView,
+  extras: RaidExtras,
+): RaidModel {
+  const { armed, bindings } = extras;
+  const squads: SquadCardModel[] = player.squads.map((stock, i) => {
+    const def = data.unit(stock.unitType);
+    return {
+      unitType: stock.unitType,
+      name: def?.name ?? stock.unitType,
+      role: def?.role ?? '',
+      count: stock.count,
+      squadSize: def?.squadSize ?? 1,
+      selected: armed?.kind === 'squad' && armed.unitType === stock.unitType,
+      key: keyOf(bindings, `slot${i + 1}`),
+    };
+  });
+
+  let paragon: ParagonCardModel | null = null;
+  const own = player.paragon;
+  const def = own === null ? undefined : data.paragon(own.type);
+  if (own !== null && def !== undefined) {
+    const unit = own.unit === null ? undefined : world.units.find((entry) => entry.id === own.unit);
+    const fighting = unit !== undefined;
+    paragon = {
+      name: def.name,
+      title: def.title,
+      state: fighting ? 'fighting' : own.revivesTick !== null ? 'fallen' : 'ready',
+      selected: armed?.kind === 'paragon',
+      hp: unit?.hp ?? 0,
+      maxHp: unit?.maxHp ?? 0,
+      revivesIn: secondsUntil(world, own.revivesTick),
+      key: keyOf(bindings, `slot${player.squads.length + 1}`),
+      powers: def.powers.map((power) => {
+        const cooldown = secondsUntil(world, own.powerReadyTicks[power.slot] ?? 0);
+        const unlocked = power.unlockTier <= player.tier;
+        return {
+          id: power.id,
+          name: power.name,
+          key: keyOf(bindings, `paragonPower${power.slot + 1}`),
+          selected: armed?.kind === 'power' && armed.slot === power.slot,
+          ready: fighting && unlocked && cooldown === 0,
+          cooldown: unlocked ? cooldown : 0,
+          count: null,
+        };
+      }),
+    };
+  }
+
+  const invocations: PowerCardModel[] = player.invocations.map((stock, i) => ({
+    id: stock.invocation,
+    name: data.invocation(stock.invocation)?.name ?? stock.invocation,
+    key: keyOf(bindings, `invocation${i + 1}`),
+    selected: armed?.kind === 'invocation' && armed.invocation === stock.invocation,
+    ready: stock.count > 0,
+    cooldown: 0,
+    count: stock.count,
+  }));
+
+  return {
+    kind: extras.kind,
+    phase: raid.phase,
+    secondsLeft: secondsUntil(world, raid.phaseEndsTick),
+    destroyed: raid.destroyed,
+    destructible: raid.destructible,
+    sigils: raid.sigils,
+    endReason: raid.endReason,
+    loot: raid.loot,
+    squads,
+    paragon,
+    invocations,
+    autoplay: extras.autoplay,
+    hint: raidHint(raid, squads, extras),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The build drawer
+// ---------------------------------------------------------------------------
+
+export interface DrawerCardModel extends DrawerCard {
+  readonly selected: boolean;
+  readonly key: string;
+}
+
+export interface SelectionModel {
+  readonly name: string;
+  readonly category: StructureCategory;
+  readonly level: number;
+  readonly hp: number;
+  readonly maxHp: number;
+  /** True for a piece that is not square, or that aims: turning it changes something. */
+  readonly canRotate: boolean;
+}
+
+export interface BuildModel {
+  readonly tier: number;
+  readonly cards: readonly DrawerCardModel[];
+  /** Buildings that count toward the tier's structure limit. */
+  readonly structures: { readonly count: number; readonly limit: number };
+  readonly selection: SelectionModel | null;
+  /** True when a blueprint is saved. */
+  readonly hasBlueprint: boolean;
+  /** The name of the next blueprint piece not yet built. Null when there is none. */
+  readonly buildNext: string | null;
+  readonly hint: string;
+}
+
+export interface BuildExtras {
+  readonly piece: string | null;
+  readonly selected: number | null;
+  readonly blueprint: Blueprint | null;
+  readonly blueprintNext: string | null;
+  readonly bindings: Bindings;
+}
+
+function buildHint(data: DataIndex, extras: BuildExtras): string {
+  if (extras.piece !== null) {
+    const def = data.structure(extras.piece);
+    if (def?.category === 'wall')
+      return 'Press and drag across the grid to paint a wall. Right click puts it away.';
+    const turn = keyOf(extras.bindings, 'rotatePiece');
+    return `Click the grid to place it${turn === '' ? '' : `, ${turn} to turn it`}. Right click puts it away.`;
+  }
+  if (extras.selected !== null) return 'Drag it to move it. Click open ground to let go.';
+  return 'Pick a piece from the drawer, or click a structure to move it.';
+}
+
+export function buildBuildModel(
+  world: WorldView,
+  data: DataIndex,
+  player: PlayerView,
+  extras: BuildExtras,
+): BuildModel {
+  const cards = buildDrawer(world, data, player).map((card, i) => ({
+    ...card,
+    selected: card.type === extras.piece,
+    key: i < 9 ? keyOf(extras.bindings, `slot${i + 1}`) : '',
+  }));
+
+  let selection: SelectionModel | null = null;
+  const structure =
+    extras.selected === null
+      ? undefined
+      : world.structures.find((entry) => entry.id === extras.selected);
+  const def = structure === undefined ? undefined : data.structure(structure.type);
+  if (structure !== undefined && def !== undefined) {
+    selection = {
+      name: def.name,
+      category: def.category,
+      level: structure.level,
+      hp: structure.hp,
+      maxHp: structure.maxHp,
+      canRotate: def.footprint.w !== def.footprint.h || def.weapon !== undefined,
+    };
+  }
+
+  return {
+    tier: player.tier,
+    cards,
+    structures: {
+      count: countedStructures(world, data, player.id),
+      limit: data.tier(player.tier)?.structureLimit ?? 0,
+    },
+    selection,
+    hasBlueprint: extras.blueprint !== null,
+    buildNext: extras.blueprintNext,
+    hint: buildHint(data, extras),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Everything
+// ---------------------------------------------------------------------------
+
+export interface ReadoutModel {
+  readonly visible: boolean;
   readonly backend: string;
+  readonly tick: number;
   readonly checksum: number;
+  /** Null while the check runs. True when this machine matches the reference run. */
   readonly selfCheck: boolean | null;
   readonly framesPerSecond: number;
-  readonly selected: string | null;
-  readonly autoplay: boolean;
-  readonly log: readonly string[];
+  /** Units on the island in view. */
+  readonly units: number;
 }
 
-export function buildHudModel(world: WorldView, data: DataIndex, extras: HudExtras): HudModel {
-  const raid = world.raids[0];
-  const player = world.players[LOCAL_PLAYER];
-  const ticksLeft = raid?.phaseEndsTick == null ? 0 : Math.max(0, raid.phaseEndsTick - world.tick);
-  return {
-    ...extras,
-    tick: world.tick,
-    phase: raid?.phase ?? 'ended',
-    secondsLeft: Math.ceil(ticksLeft / TICK_RATE),
-    destroyed: raid?.destroyed ?? 0,
-    destructible: raid?.destructible ?? 0,
-    sigils: raid?.sigils ?? [],
-    endReason: raid?.endReason ?? null,
-    renown: player?.renown ?? 0,
-    squads: (player?.squads ?? []).map((stock) => {
-      const def = data.unit(stock.unitType);
-      return {
-        unitType: stock.unitType,
-        name: def?.name ?? stock.unitType,
-        role: def?.role ?? '',
-        count: stock.count,
-      };
-    }),
-    units: world.units.filter((unit) => unit.island === DEFENDER).length,
-  };
+export interface SettingsModel {
+  readonly values: Settings;
+  /** The action and place waiting for a key press. Null when none is. */
+  readonly capture: { readonly action: string; readonly place: number } | null;
+  /** A line about the last change, such as a key that was taken from another action. */
+  readonly notice: string | null;
+}
+
+export interface UiModel {
+  readonly screen: Screen;
+  readonly panel: Panel | null;
+  readonly topBar: TopBarModel | null;
+  readonly raid: RaidModel | null;
+  readonly build: BuildModel | null;
+  readonly log: readonly string[];
+  readonly readout: ReadoutModel;
+  readonly settings: SettingsModel;
+  /** True when a blueprint is saved, for the main menu. */
+  readonly hasBlueprint: boolean;
 }

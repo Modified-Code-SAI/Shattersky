@@ -1,0 +1,862 @@
+/**
+ * The game client's centre: one object that owns the match in progress, the
+ * camera, the controls and what the interface shows.
+ *
+ * Each frame it steps the simulation, hands the stage its state and events,
+ * moves the camera, draws the controls' marks, and, when something the
+ * interface shows has changed, hands Preact a fresh `UiModel`.
+ */
+import type { DataIndex } from '@shattersky/data';
+import {
+  fixedToFloat,
+  type Command,
+  type IslandView,
+  type PlayerView,
+  type RaidView,
+  type SimEvent,
+} from '@shattersky/protocol';
+import { DEMO_REFERENCE, runDemoReference } from '@shattersky/sim';
+import { Vector3 } from 'three/webgpu';
+import type { UiActions } from '../ui/actions.ts';
+import {
+  SIGIL_NAMES,
+  buildBuildModel,
+  buildRaidModel,
+  buildTopBar,
+  type Panel,
+  type Screen,
+  type UiModel,
+} from '../ui/model.ts';
+import {
+  isBuildable,
+  layoutOf,
+  loadBlueprint,
+  nextPiece,
+  saveBlueprint,
+  type Blueprint,
+} from './blueprint.ts';
+import { CameraRig, overviewOf, type CameraLimits, type CameraView } from './camera-rig.ts';
+import { shapeOf } from './ground.ts';
+import { actionDef, isBindable, keyLabel, rebind, unbind } from './input/bindings.ts';
+import { edgePan } from './input/edge-pan.ts';
+import { Keyboard } from './input/keyboard.ts';
+import { Pointer, type PointerSpot } from './input/pointer.ts';
+import { OverlayShapes } from './overlay-shapes.ts';
+import { NO_OVERLAY } from './overlay.ts';
+import {
+  EMPTY_LAYOUT,
+  builderScenario,
+  ownRaidScenario,
+  provingGroundScenario,
+  type Scenario,
+} from './scenarios.ts';
+import { Session } from './session.ts';
+import {
+  defaultSettings,
+  loadSettings,
+  saveSettings,
+  type KeyValueStore,
+  type Settings,
+} from './settings.ts';
+import type { GroundPoint, Stage } from './stage.ts';
+import { BuildTool } from './tools/build-tool.ts';
+import { RaidTool } from './tools/raid-tool.ts';
+import { rejectionText, type PointerInfo, type Tool, type ToolHost } from './tools/tool.ts';
+
+export interface GameOptions {
+  readonly stage: Stage;
+  readonly data: DataIndex;
+  /** The page's address parameters: `seed`, `auto`, `webgl`. */
+  readonly query: URLSearchParams;
+  /** Where settings and blueprints are kept. Null when the browser refuses storage. */
+  readonly store: KeyValueStore | null;
+  /** Shows a new model in the interface. */
+  readonly present: (model: UiModel) => void;
+}
+
+const LOG_LINES = 6;
+/** How long a finished raid stays on screen before the next one, when nobody is playing. */
+const REPLAY_DELAY_MS = 7000;
+const MAX_SEED = 4294967296;
+/** The most time one frame may stand for, so a long stall is not played back in one jump. */
+const MAX_FRAME_MS = 250;
+
+/** The closest and the furthest the camera goes, in tiles. */
+const MIN_DISTANCE = 8;
+const MAX_DISTANCE = 96;
+
+/** Camera speeds at a setting of 1. */
+const PAN_PER_SECOND = 0.85;
+const TURN_PER_SECOND = 1.7;
+const ZOOM_PER_SECOND = 1.3;
+const TURN_PER_PIXEL = 0.006;
+const TILT_PER_PIXEL = 0.004;
+const ZOOM_PER_WHEEL_PIXEL = 0.0012;
+const ZOOM_PER_PINCH_PIXEL = 0.01;
+/** How fast the view turns behind the main menu, in radians a second. */
+const MENU_SPIN = 0.07;
+/** How close the camera comes when it jumps to an alert, in tiles. */
+const ALERT_DISTANCE = 30;
+
+/** What the page offers scripts and browser tests: where things are on screen. */
+export interface TestHooks {
+  /** The window position of a spot on the ground, in tiles. Null when it is behind the camera. */
+  screenOf(x: number, z: number): { x: number; y: number } | null;
+  cameraView(): CameraView;
+  screen(): Screen;
+}
+
+export class Game implements UiActions {
+  readonly #stage: Stage;
+  readonly #data: DataIndex;
+  readonly #store: KeyValueStore | null;
+  readonly #present: (model: UiModel) => void;
+  readonly #host: ToolHost;
+  readonly #keyboard: Keyboard;
+  readonly #pointer: Pointer;
+  readonly #overlay: OverlayShapes;
+  readonly #rig: CameraRig;
+  readonly #projected = new Vector3();
+
+  #settings: Settings;
+  #blueprint: Blueprint | null;
+  #screen: Screen = 'menu';
+  #panel: Panel | null = null;
+  #scenario: Scenario;
+  #session: Session;
+  #island: IslandView;
+  #raidTool: RaidTool | null = null;
+  #buildTool: BuildTool | null = null;
+  #seed: number;
+
+  #log: string[] = [];
+  #alert: GroundPoint | null = null;
+  #capture: { action: string; place: number } | null = null;
+  #notice: string | null = null;
+  #selfCheck: boolean | null = null;
+  #checksum = 0;
+
+  #dirty = true;
+  #lastTime: number | null = null;
+  /** When the held keys were last read, on the browser's clock. */
+  #keysReadAt: number | null = null;
+  #lastTick = -1;
+  #endedAt: number | null = null;
+  #frames = 0;
+  #framesSince = 0;
+  #framesPerSecond = 0;
+
+  /** Where the pointer is in the window, for panning at the edges. */
+  #edge = { x: -1, y: -1, inside: false, overPanel: false };
+
+  constructor(options: GameOptions) {
+    this.#stage = options.stage;
+    this.#data = options.data;
+    this.#store = options.store;
+    this.#present = options.present;
+    this.#settings = loadSettings(options.store);
+    this.#blueprint = loadBlueprint(options.store, options.data);
+    this.#stage.setQuality(this.#settings.quality);
+
+    const seedText = options.query.get('seed');
+    const firstSeed = seedText === null ? Number.NaN : Number(seedText);
+    this.#seed = Number.isSafeInteger(firstSeed) && firstSeed >= 0 ? firstSeed % MAX_SEED : 1;
+
+    // Lets the tools reach whatever match is running now, without holding on to an old one.
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const game = this;
+    this.#host = {
+      get session() {
+        return game.#session;
+      },
+      get island() {
+        return game.#island;
+      },
+      data: options.data,
+      say: (line) => this.#say(line),
+      changed: () => {
+        this.#dirty = true;
+      },
+    };
+
+    // The first match. An address with a seed or `auto` goes straight to the raid,
+    // as the foundations build did. Otherwise the raid plays behind the main menu.
+    const direct = options.query.has('seed') || options.query.has('auto');
+    this.#scenario = provingGroundScenario(this.#seed);
+    this.#session = this.#createSession(
+      this.#scenario,
+      !direct || options.query.get('auto') !== '0',
+    );
+    this.#island = this.#islandOf(this.#scenario);
+    this.#rig = new CameraRig(this.#limitsOf(this.#island));
+    this.#overlay = new OverlayShapes(this.#stage.scene, {
+      centreX: fixedToFloat(this.#island.centre.x),
+      centreZ: fixedToFloat(this.#island.centre.y),
+      sizeTiles: this.#island.sizeTiles,
+    });
+    this.#enter(direct ? 'raid' : 'menu');
+
+    this.#keyboard = new Keyboard({
+      bindings: () => this.#settings.bindings,
+      placing: () => this.#tool?.placing === true,
+      enabled: () => this.#playing && this.#capture === null,
+      onAction: (action, at) => this.#act(action, at),
+    });
+    this.#pointer = new Pointer({
+      wantsPress: (spot) => this.#playing && this.#tool?.wantsPress(this.#info(spot)) === true,
+      press: (spot) => this.#tool?.press(this.#info(spot)),
+      drag: (spot) => {
+        if (this.#playing) this.#tool?.drag(this.#info(spot));
+      },
+      release: (spot, dragged) => this.#tool?.release(this.#info(spot), dragged),
+      click: (spot) => {
+        if (this.#playing) this.#tool?.click(this.#info(spot));
+      },
+      secondary: (spot) => {
+        if (this.#playing) this.#tool?.secondary(this.#info(spot));
+      },
+      abandon: () => this.#tool?.abandon(),
+      orbit: (dx, dy) => {
+        if (!this.#playing) return;
+        this.#rig.rotate(-dx * TURN_PER_PIXEL * this.#settings.rotateSpeed);
+        this.#rig.tilt(dy * TILT_PER_PIXEL * this.#settings.rotateSpeed);
+      },
+      wheel: (amount, spot, pinch) => {
+        if (!this.#playing) return;
+        const rate = pinch ? ZOOM_PER_PINCH_PIXEL : ZOOM_PER_WHEEL_PIXEL;
+        const factor = Math.exp(amount * rate * this.#settings.zoomSpeed);
+        // Zooming in closes on what is under the pointer. Zooming out just backs away.
+        const anchor = factor < 1 ? this.#stage.groundPoint(spot.clientX, spot.clientY) : null;
+        this.#rig.zoom(factor, anchor);
+      },
+    });
+
+    // Runs the reference raid once on this machine and compares the checksum
+    // with the one every other machine gets.
+    window.setTimeout(() => {
+      this.#selfCheck = runDemoReference() === DEMO_REFERENCE.checksum;
+      this.#dirty = true;
+    }, 300);
+  }
+
+  /** Starts listening to the keyboard, the pointer and the window. */
+  attach(): void {
+    this.#keyboard.attach(window);
+    this.#pointer.attach(this.#stage.canvas);
+    // Before anything else hears a key: a key being bound, and Escape closing a panel.
+    window.addEventListener('keydown', (event) => this.#onRawKey(event), { capture: true });
+    window.addEventListener('pointermove', (event) => {
+      this.#edge.x = event.clientX;
+      this.#edge.y = event.clientY;
+      this.#edge.inside = true;
+      this.#edge.overPanel = event.target !== this.#stage.canvas;
+    });
+    document.documentElement.addEventListener('pointerleave', () => {
+      this.#edge.inside = false;
+    });
+    window.addEventListener('blur', () => {
+      this.#edge.inside = false;
+    });
+    const fit = (): void => this.#stage.resize(window.innerWidth, window.innerHeight);
+    window.addEventListener('resize', fit);
+    fit();
+  }
+
+  /** What browser tests and scripts may ask the running game. */
+  hooks(): TestHooks {
+    return {
+      screenOf: (x, z) => {
+        this.#stage.camera.updateMatrixWorld();
+        this.#projected.set(x, 0, z).project(this.#stage.camera);
+        if (this.#projected.z > 1) return null;
+        const box = this.#stage.canvas.getBoundingClientRect();
+        return {
+          x: box.left + ((this.#projected.x + 1) / 2) * box.width,
+          y: box.top + ((1 - this.#projected.y) / 2) * box.height,
+        };
+      },
+      cameraView: () => this.#rig.view,
+      screen: () => this.#screen,
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // The frame
+  // -------------------------------------------------------------------------
+
+  /** Runs one frame. `time` is the browser's clock in milliseconds. */
+  frame(time: number): void {
+    const elapsed = this.#lastTime === null ? 0 : Math.min(MAX_FRAME_MS, time - this.#lastTime);
+    this.#lastTime = time;
+    const seconds = elapsed / 1000;
+
+    // A solo match waits while a panel is open. The raid behind the menu plays on.
+    this.#session.paused = this.#panel !== null && this.#screen !== 'menu';
+    const blend = this.#session.advance(elapsed);
+    const world = this.#session.sim.world;
+    if (world.tick !== this.#lastTick) {
+      this.#lastTick = world.tick;
+      this.#dirty = true;
+    }
+
+    const raid = this.#raid();
+    if (raid?.phase === 'ended') {
+      this.#endedAt ??= time;
+      if (this.#session.autoplay && time - this.#endedAt > REPLAY_DELAY_MS) this.#replay();
+    }
+
+    this.#moveCamera(time, seconds);
+    this.#feedPointer();
+    this.#overlay.show(this.#playing ? (this.#tool?.overlay() ?? NO_OVERLAY) : NO_OVERLAY, seconds);
+    this.#stage.frame(world, blend, seconds);
+
+    this.#frames += 1;
+    if (time - this.#framesSince >= 1000) {
+      this.#framesPerSecond = Math.round((this.#frames * 1000) / (time - this.#framesSince));
+      this.#frames = 0;
+      this.#framesSince = time;
+      this.#dirty = true;
+    }
+
+    if (this.#dirty) {
+      this.#dirty = false;
+      this.#present(this.#model());
+    }
+  }
+
+  /** True while the player is in a match with no panel in the way. */
+  get #playing(): boolean {
+    return this.#screen !== 'menu' && this.#panel === null;
+  }
+
+  get #tool(): Tool | null {
+    return this.#raidTool ?? this.#buildTool;
+  }
+
+  /**
+   * Moves the camera's target by what the held keys have asked for since they
+   * were last read, up to the time `now`. It runs every frame, and also just
+   * before a key that acts at once, so that what was held before that press
+   * takes effect before it. A key counts for as long as it was really held,
+   * not for the frames that happened to see it, so the camera goes as far on
+   * a slow machine as on a fast one.
+   *
+   * `edgeRight` and `edgeForward` are panning asked for by the pointer resting
+   * on the screen's edge: seconds each way, in a frame that lasts `seconds`.
+   */
+  #steer(now: number, seconds = 0, edgeRight = 0, edgeForward = 0): void {
+    const since = this.#keysReadAt;
+    const limit = since === null ? 0 : Math.min(MAX_FRAME_MS, Math.max(0, now - since));
+    this.#keysReadAt = since === null ? now : Math.max(since, now);
+    const keys = this.#keyboard;
+    keys.read(now, limit);
+
+    const rig = this.#rig;
+    const settings = this.#settings;
+    const right = keys.axis('panLeft', 'panRight') + edgeRight;
+    const forward = keys.axis('panBack', 'panForward') + edgeForward;
+    const length = Math.hypot(right, forward);
+    if (length > 0) {
+      // Two keys at once, or a key and the edge, pan no faster than one alone.
+      const scale = Math.min(1, Math.max(limit / 1000, seconds) / length);
+      rig.pan(right * scale, forward * scale, PAN_PER_SECOND * settings.panSpeed);
+    }
+    const turn = keys.axis('rotateLeft', 'rotateRight');
+    if (turn !== 0) rig.rotate(turn * TURN_PER_SECOND * settings.rotateSpeed);
+    const zoom = keys.axis('zoomIn', 'zoomOut');
+    if (zoom !== 0) rig.zoom(Math.exp(zoom * ZOOM_PER_SECOND * settings.zoomSpeed));
+  }
+
+  #moveCamera(time: number, seconds: number): void {
+    const rig = this.#rig;
+    let edgeRight = 0;
+    let edgeForward = 0;
+    if (
+      this.#playing &&
+      this.#capture === null &&
+      this.#settings.edgePan &&
+      this.#edge.inside &&
+      document.hasFocus()
+    ) {
+      const edge = edgePan(
+        this.#edge.x,
+        this.#edge.y,
+        window.innerWidth,
+        window.innerHeight,
+        this.#edge.overPanel,
+      );
+      edgeRight = edge.right * seconds;
+      edgeForward = edge.forward * seconds;
+    }
+    this.#steer(time, seconds, edgeRight, edgeForward);
+    rig.update(seconds);
+
+    const place = rig.placement();
+    const camera = this.#stage.camera;
+    camera.position.set(place.x, place.y, place.z);
+    camera.lookAt(place.lookX, place.lookY, place.lookZ);
+    if (camera.fov !== place.fov) {
+      camera.fov = place.fov;
+      camera.updateProjectionMatrix();
+    }
+  }
+
+  /**
+   * Tells the controls what the pointer touches now. Asked every frame, as
+   * well as when the pointer moves, because the camera moves under a still
+   * pointer.
+   */
+  #feedPointer(): void {
+    const tool = this.#tool;
+    if (tool === null || !this.#playing) return;
+    const pointer = this.#pointer;
+    if (pointer.pressing) tool.drag(this.#info(pointer.spot));
+    else if (pointer.overView) tool.hover(this.#info(pointer.spot));
+    else tool.leave();
+  }
+
+  #info(spot: PointerSpot): PointerInfo {
+    return {
+      ground: this.#stage.groundPoint(spot.clientX, spot.clientY),
+      shift: spot.shift,
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Matches
+  // -------------------------------------------------------------------------
+
+  #createSession(scenario: Scenario, autoplay: boolean): Session {
+    return new Session(
+      {
+        setup: scenario.setup,
+        localPlayer: scenario.localPlayer,
+        script: scenario.script,
+        autoplay: autoplay && scenario.script.length > 0,
+      },
+      {
+        beforeStep: (sim) => this.#stage.capture(sim.world),
+        onEvent: (event) => {
+          this.#stage.onEvent(event);
+          this.#describe(event);
+        },
+      },
+    );
+  }
+
+  #islandOf(scenario: Scenario): IslandView {
+    const island = this.#session.sim.world.islands[scenario.viewIsland];
+    if (island === undefined) throw new Error('The match has no island to show.');
+    return island;
+  }
+
+  #limitsOf(island: IslandView): CameraLimits {
+    const shape = shapeOf(island);
+    return {
+      centreX: shape.centreX,
+      centreZ: shape.centreZ,
+      panRadius: shape.rimRadius,
+      minDistance: MIN_DISTANCE,
+      maxDistance: MAX_DISTANCE,
+    };
+  }
+
+  /** Starts a match and shows it. */
+  #start(scenario: Scenario, screen: Screen, autoplay: boolean): void {
+    this.#scenario = scenario;
+    this.#session = this.#createSession(scenario, autoplay);
+    this.#island = this.#islandOf(scenario);
+    this.#rig.setLimits(this.#limitsOf(this.#island));
+    this.#enter(screen);
+  }
+
+  /** Sets up the screen, the controls and the camera for the match that has just been made. */
+  #enter(screen: Screen): void {
+    const wasMenu = this.#screen === 'menu';
+    this.#screen = screen;
+    this.#panel = null;
+    this.#capture = null;
+    this.#log = [];
+    this.#alert = null;
+    this.#endedAt = null;
+    this.#lastTick = -1;
+    this.#stage.showIsland(this.#island);
+
+    this.#raidTool = null;
+    this.#buildTool = null;
+    if (this.#scenario.kind === 'builder') this.#buildTool = new BuildTool(this.#host);
+    else this.#raidTool = new RaidTool(this.#host);
+
+    this.#rig.spin = screen === 'menu' ? MENU_SPIN : 0;
+    // Coming in from the menu, the view keeps turning from where it was and settles.
+    const overview = overviewOf(this.#rig.limits);
+    this.#rig.flyTo(
+      wasMenu && screen !== 'menu' ? { ...overview, yaw: this.#rig.view.yaw } : overview,
+    );
+    if (screen === 'menu' || !wasMenu) this.#rig.snap();
+
+    if (this.#scenario.kind !== 'builder') this.#say('The assault begins.');
+    this.#dirty = true;
+  }
+
+  /** The next raid of the same kind, for a raid that is playing itself. */
+  #replay(): void {
+    this.#seed = (this.#seed + 1) % MAX_SEED;
+    const yaw = this.#rig.view.yaw;
+    this.#start(provingGroundScenario(this.#seed), this.#screen, true);
+    // The view carries on turning from where it was.
+    this.#rig.flyTo({ yaw });
+    this.#rig.snap();
+  }
+
+  /** The raid the local player is attacking in, or the last one they did. */
+  #raid(): RaidView | null {
+    const raids = this.#session.sim.world.raids;
+    for (let i = raids.length - 1; i >= 0; i--) {
+      const raid = raids[i];
+      if (raid?.attackers.includes(this.#session.localPlayer) === true) return raid;
+    }
+    return null;
+  }
+
+  #player(): PlayerView | undefined {
+    return this.#session.sim.world.players[this.#session.localPlayer];
+  }
+
+  #say(line: string): void {
+    if (line === '') return;
+    this.#log = [...this.#log, line].slice(-LOG_LINES);
+    this.#dirty = true;
+  }
+
+  #describe(event: SimEvent): void {
+    const data = this.#data;
+    const onView = 'island' in event && event.island === this.#island.id;
+    switch (event.type) {
+      case 'squadLanded':
+        this.#say(`A ${data.unit(event.unitType)?.name ?? event.unitType} squad landed.`);
+        if (onView) this.#alert = { x: fixedToFloat(event.at.x), z: fixedToFloat(event.at.y) };
+        break;
+      case 'structureDestroyed': {
+        const def = data.structure(event.structureType);
+        this.#say(`The ${def?.name ?? event.structureType} fell.`);
+        if (onView) {
+          this.#alert = {
+            x: event.tile.tx + (def?.footprint.w ?? 1) / 2,
+            z: event.tile.ty + (def?.footprint.h ?? 1) / 2,
+          };
+        }
+        break;
+      }
+      case 'sigilEarned':
+        this.#say(`Sigil earned: ${SIGIL_NAMES[event.sigil]}.`);
+        break;
+      case 'raidEnded':
+        this.#say('The raid is over.');
+        this.#raidTool?.cancel();
+        break;
+      case 'commandRejected':
+        if (event.player === this.#session.localPlayer) this.#say(rejectionText(event.reason));
+        break;
+      default:
+        break;
+    }
+  }
+
+  /** Sends a command if the simulation would take it. Says why when it would not. */
+  #send(command: Command): boolean {
+    const reason = this.#session.check(command);
+    if (reason !== null) {
+      this.#say(rejectionText(reason));
+      return false;
+    }
+    this.#session.send(command);
+    return true;
+  }
+
+  // -------------------------------------------------------------------------
+  // Keys
+  // -------------------------------------------------------------------------
+
+  #act(action: string, at: number): void {
+    // First whatever the held keys asked for before this press. Without this
+    // a pan let go just before Home would be added on after it.
+    this.#steer(at);
+    switch (action) {
+      case 'cancel':
+        if (this.#tool?.cancel() !== true) this.openPanel('pause');
+        break;
+      case 'toggleReadout':
+        this.changeSetting('showReadout', !this.#settings.showReadout);
+        break;
+      case 'resetCamera':
+        this.#rig.flyTo({ ...overviewOf(this.#rig.limits), yaw: this.#rig.goal.yaw });
+        break;
+      case 'jumpToAlert':
+        if (this.#alert !== null) {
+          this.#rig.flyTo({
+            focusX: this.#alert.x,
+            focusZ: this.#alert.z,
+            distance: Math.min(this.#rig.goal.distance, ALERT_DISTANCE),
+          });
+        }
+        break;
+      default:
+        this.#tool?.act(action);
+        break;
+    }
+  }
+
+  #onRawKey(event: KeyboardEvent): void {
+    const capture = this.#capture;
+    if (capture !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.#capture = null;
+      if (event.code !== 'Escape' && isBindable(event.code)) {
+        const result = rebind(this.#settings.bindings, capture.action, capture.place, event.code);
+        this.#settings = { ...this.#settings, bindings: result.bindings };
+        saveSettings(this.#store, this.#settings);
+        const lost = result.displaced.map((id) => actionDef(id)?.label ?? id);
+        this.#notice =
+          lost.length === 0 ? null : `${keyLabel(event.code)} was taken from: ${lost.join(', ')}.`;
+      }
+      this.#dirty = true;
+      return;
+    }
+    if (this.#panel !== null && event.code === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.closePanel();
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // What the interface shows
+  // -------------------------------------------------------------------------
+
+  #model(): UiModel {
+    const world = this.#session.sim.world;
+    const player = this.#player();
+    const raid = this.#raid();
+    const inMatch = this.#screen !== 'menu' && player !== undefined;
+    const bindings = this.#settings.bindings;
+    // Summing up the whole state is only worth doing every tick while someone is watching.
+    if (this.#settings.showReadout || world.tick % 20 === 0 || this.#checksum === 0) {
+      this.#checksum = this.#session.sim.checksum();
+    }
+
+    const buildTool = this.#buildTool;
+    const next =
+      this.#blueprint === null || buildTool === null
+        ? null
+        : nextPiece(this.#blueprint, world, this.#island.id);
+
+    return {
+      screen: this.#screen,
+      panel: this.#panel,
+      topBar: inMatch ? buildTopBar(world, player, this.#scenario.kind) : null,
+      raid:
+        this.#screen === 'raid' && player !== undefined && raid !== null
+          ? buildRaidModel(world, this.#data, player, raid, {
+              kind: this.#scenario.kind,
+              armed: this.#raidTool?.armed ?? null,
+              autoplay: this.#session.autoplay,
+              bindings,
+            })
+          : null,
+      build:
+        this.#screen === 'build' && player !== undefined && buildTool !== null
+          ? buildBuildModel(world, this.#data, player, {
+              piece: buildTool.piece,
+              selected: buildTool.selected?.id ?? null,
+              blueprint: this.#blueprint,
+              blueprintNext:
+                next === null ? null : (this.#data.structure(next.type)?.name ?? next.type),
+              bindings,
+            })
+          : null,
+      log: this.#log,
+      readout: {
+        visible: this.#settings.showReadout,
+        backend: this.#stage.backend,
+        tick: world.tick,
+        checksum: this.#checksum,
+        selfCheck: this.#selfCheck,
+        framesPerSecond: this.#framesPerSecond,
+        units: world.units.filter((unit) => unit.island === this.#island.id).length,
+      },
+      settings: { values: this.#settings, capture: this.#capture, notice: this.#notice },
+      hasBlueprint: this.#blueprint !== null,
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // What the interface asks for
+  // -------------------------------------------------------------------------
+
+  playProvingGround(): void {
+    this.#seed = (this.#seed + 1) % MAX_SEED;
+    this.#start(provingGroundScenario(this.#seed), 'raid', false);
+  }
+
+  openBuilder(): void {
+    const blueprint = this.#blueprint;
+    this.#start(
+      builderScenario(this.#seed, blueprint?.tier ?? 1, blueprint?.layout ?? EMPTY_LAYOUT),
+      'build',
+      false,
+    );
+  }
+
+  raidBlueprint(): void {
+    const blueprint = this.#blueprint;
+    if (blueprint === null) return;
+    this.#seed = (this.#seed + 1) % MAX_SEED;
+    this.#start(ownRaidScenario(this.#seed, blueprint.tier, blueprint.layout), 'raid', false);
+  }
+
+  toMenu(): void {
+    this.#start(provingGroundScenario(this.#seed), 'menu', true);
+  }
+
+  openPanel(panel: Panel): void {
+    this.#panel = panel;
+    this.#capture = null;
+    this.#notice = null;
+    this.#tool?.abandon();
+    this.#dirty = true;
+  }
+
+  closePanel(): void {
+    // Settings and help opened from the pause menu go back to it.
+    const backToPause =
+      this.#screen !== 'menu' && (this.#panel === 'settings' || this.#panel === 'help');
+    this.#panel = backToPause ? 'pause' : null;
+    this.#capture = null;
+    this.#dirty = true;
+  }
+
+  armSquad(unitType: string): void {
+    this.#session.autoplay = false;
+    this.#raidTool?.arm({ kind: 'squad', unitType });
+  }
+
+  armParagon(): void {
+    this.#session.autoplay = false;
+    this.#raidTool?.arm({ kind: 'paragon' });
+  }
+
+  armInvocation(invocation: string): void {
+    this.#session.autoplay = false;
+    this.#raidTool?.arm({ kind: 'invocation', invocation });
+  }
+
+  pickPower(slot: 0 | 1 | 2): void {
+    this.#raidTool?.pickPower(slot);
+  }
+
+  retreat(): void {
+    this.#send({ type: 'retreat' });
+  }
+
+  restart(): void {
+    if (this.#scenario.kind === 'ownRaid') {
+      const defender = this.#scenario.setup.players[1];
+      if (defender !== undefined) {
+        this.#seed = (this.#seed + 1) % MAX_SEED;
+        this.#start(ownRaidScenario(this.#seed, defender.tier, defender.layout), 'raid', false);
+        return;
+      }
+    }
+    this.playProvingGround();
+  }
+
+  pickPiece(type: string): void {
+    this.#buildTool?.pick(type);
+  }
+
+  rotateSelected(): void {
+    this.#buildTool?.rotateSelected();
+  }
+
+  saveBlueprint(): void {
+    const blueprint = this.#standingBlueprint();
+    if (blueprint === null) return;
+    this.#blueprint = blueprint;
+    this.#say(
+      saveBlueprint(this.#store, blueprint)
+        ? 'Blueprint saved.'
+        : 'Blueprint kept for now. This browser would not save it.',
+    );
+  }
+
+  buildNext(): void {
+    if (this.#blueprint !== null) this.#buildTool?.buildNext(this.#blueprint);
+  }
+
+  startOver(): void {
+    const tier = this.#player()?.tier ?? 1;
+    this.#start(builderScenario(this.#seed, tier, EMPTY_LAYOUT), 'build', false);
+    this.#say('The island is clear.');
+  }
+
+  setTier(tier: number): void {
+    if (this.#buildTool === null || this.#data.tier(tier) === undefined) return;
+    const layout = layoutOf(this.#session.sim.world, this.#island.id);
+    const view = this.#rig.goal;
+    this.#start(builderScenario(this.#seed, tier, layout), 'build', false);
+    // Changing tier rebuilds the island as it stood. The view should not move.
+    this.#rig.flyTo(view);
+    this.#rig.snap();
+  }
+
+  raidThis(): void {
+    const blueprint = this.#standingBlueprint();
+    if (blueprint === null) return;
+    // What is raided is also what the builder comes back to.
+    this.#blueprint = blueprint;
+    saveBlueprint(this.#store, blueprint);
+    this.raidBlueprint();
+  }
+
+  changeSetting<K extends keyof Settings>(key: K, value: Settings[K]): void {
+    this.#settings = { ...this.#settings, [key]: value };
+    saveSettings(this.#store, this.#settings);
+    if (key === 'quality') this.#stage.setQuality(this.#settings.quality);
+    this.#dirty = true;
+  }
+
+  beginRebind(action: string, place: number): void {
+    this.#capture = { action, place };
+    this.#notice = null;
+    this.#dirty = true;
+  }
+
+  clearBinding(action: string, place: number): void {
+    this.#settings = {
+      ...this.#settings,
+      bindings: unbind(this.#settings.bindings, action, place),
+    };
+    saveSettings(this.#store, this.#settings);
+    this.#dirty = true;
+  }
+
+  resetBindings(): void {
+    this.#settings = { ...this.#settings, bindings: defaultSettings().bindings };
+    saveSettings(this.#store, this.#settings);
+    this.#notice = 'Every key is back to its default.';
+    this.#dirty = true;
+  }
+
+  /** The stronghold standing in the builder, as a blueprint. */
+  #standingBlueprint(): Blueprint | null {
+    const player = this.#player();
+    if (this.#buildTool === null || player === undefined) return null;
+    const blueprint = {
+      tier: player.tier,
+      layout: layoutOf(this.#session.sim.world, this.#island.id),
+    };
+    return isBuildable(blueprint) ? blueprint : null;
+  }
+}

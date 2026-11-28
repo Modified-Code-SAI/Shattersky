@@ -1,0 +1,90 @@
+/**
+ * The whole interface: which panels are on screen for the model in hand.
+ *
+ * It draws what the model says and calls the game's actions. It holds no
+ * state of its own, so what is on screen is always what the game last said.
+ */
+import type { UiActions } from './actions.ts';
+import { BuildHud } from './BuildHud.tsx';
+import { hex } from './format.ts';
+import { HelpPanel, MainMenu, PauseMenu } from './Menus.tsx';
+import type { ReadoutModel, UiModel } from './model.ts';
+import { RaidHud } from './RaidHud.tsx';
+import { SettingsPanel } from './Settings.tsx';
+import { TopBar } from './TopBar.tsx';
+
+/** The last few things that happened, newest at the bottom. */
+function Log({ lines }: { lines: readonly string[] }) {
+  return (
+    <section
+      class={lines.length === 0 ? 'panel log empty' : 'panel log'}
+      aria-label="What just happened"
+      aria-live="polite"
+    >
+      <ul data-testid="log">
+        {lines.map((line, i) => (
+          <li key={`${i}-${line}`}>{line}</li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * The technical readout. It is always on the page, shown or not, because the
+ * browser tests and bug reports read the tick and the checksum from it.
+ */
+function Readout({ model }: { model: ReadoutModel }) {
+  const check = model.selfCheck === null ? 'running' : model.selfCheck ? 'passed' : 'FAILED';
+  return (
+    <section class="panel readout" aria-label="Technical readout" hidden={!model.visible}>
+      <dl>
+        <dt>Renderer</dt>
+        <dd data-testid="backend">{model.backend}</dd>
+        <dt>Frames a second</dt>
+        <dd data-testid="fps">{model.framesPerSecond}</dd>
+        <dt>Tick</dt>
+        <dd data-testid="tick">{model.tick}</dd>
+        <dt>Units</dt>
+        <dd data-testid="units">{model.units}</dd>
+        <dt>Checksum</dt>
+        <dd data-testid="checksum">{hex(model.checksum)}</dd>
+        <dt>Same on every machine</dt>
+        <dd
+          data-testid="selfcheck"
+          data-ok={model.selfCheck === null ? undefined : String(model.selfCheck)}
+        >
+          {check}
+        </dd>
+      </dl>
+    </section>
+  );
+}
+
+export function App({ model, actions }: { model: UiModel; actions: UiActions }) {
+  const inMatch = model.screen !== 'menu';
+  return (
+    <>
+      {model.topBar === null ? null : <TopBar model={model.topBar} actions={actions} />}
+      {model.raid === null ? null : <RaidHud model={model.raid} actions={actions} />}
+      {model.build === null ? null : <BuildHud model={model.build} actions={actions} />}
+      <div class="corner">
+        {inMatch ? <Log lines={model.log} /> : null}
+        <Readout model={model.readout} />
+      </div>
+
+      {model.screen === 'menu' && model.panel === null ? (
+        <MainMenu hasBlueprint={model.hasBlueprint} actions={actions} />
+      ) : null}
+      {model.panel === 'pause' ? (
+        <PauseMenu building={model.screen === 'build'} actions={actions} />
+      ) : null}
+      {model.panel === 'settings' ? (
+        <SettingsPanel model={model.settings} actions={actions} />
+      ) : null}
+      {model.panel === 'help' ? (
+        <HelpPanel bindings={model.settings.values.bindings} actions={actions} />
+      ) : null}
+    </>
+  );
+}
