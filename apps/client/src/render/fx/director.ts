@@ -15,7 +15,7 @@ import type { Debris } from './debris.ts';
 import { DEFAULT_FAN, FAN_LOOKS } from './fans.ts';
 import type { Particles } from './particles.ts';
 import { showPower, showPowerLanding, type PowerFacts, type ShowTools } from './powers.ts';
-import { fan, flash, motes, puffs, ring, sparks } from './strokes.ts';
+import { closingRing, fan, flash, motes, puffs, ring, sparks } from './strokes.ts';
 
 /** Where things are, for effects that happen on something rather than at a spot. */
 export interface EffectLookup {
@@ -32,6 +32,8 @@ export interface EffectLookup {
   steady(id: number): boolean;
   /** How far a unit of this type's mend reaches from the ally it tends, in tiles. Null if it does not mend. */
   mendReach(unitType: string): number | null;
+  /** The middle of the raider's skyship, when one waits over the island. Null when none does. */
+  ship?(out: Vector3): Vector3 | null;
 }
 
 /** Shudders the camera for something heavy at a spot. `amount` is how heavy, from 0 to 1. */
@@ -45,9 +47,20 @@ const STONE_DUST = 0xc9bfae;
 const BLINK = 0xc4b5ff;
 /** The soft green of anything that heals, the same as the mending powers. */
 const MENDING = 0xb6f08a;
+/** The gold of a thing newly made or newly won. */
+const GOLD = 0xffe9a8;
+/** What each kind of loot looks like as it leaves a store. */
+const LOOT_COLOURS: Readonly<Record<string, number>> = {
+  skystone: 0xe8dcc0,
+  aether: 0x8fe2ff,
+  starshards: 0xe2b0ff,
+};
+/** A signal flare bursts this far above the skyship that fires it. */
+const FLARE_HEIGHT = 7;
 /** The simulation runs this many steps a second. */
 const TICKS_PER_SECOND = 20;
 const _at = new Vector3();
+const _ship = new Vector3();
 
 export class EffectDirector {
   readonly #particles: Particles;
@@ -206,7 +219,93 @@ export class EffectDirector {
       case 'structureCompleted':
       case 'structureRebuilt': {
         const size = this.#lookup.structure(event.structure, _at);
-        if (size !== null) this.#shimmer(_at.x, _at.z, Math.max(size.width, size.depth), 0xffe9a8);
+        if (size === null) break;
+        const reach = Math.max(size.width, size.depth);
+        this.#shimmer(_at.x, _at.z, reach, GOLD);
+        // A Starheart that is finished has taken its Warden up a tier: the
+        // whole stronghold sees it.
+        if (event.type === 'structureCompleted' && event.structureType === 'starheart') {
+          this.#ascend(_at.x, _at.z, reach, size.height);
+        }
+        break;
+      }
+      case 'unitKnockedBack': {
+        if (busy) break;
+        // Dust torn up where its feet left the ground, dragged the way it was thrown.
+        const x = toFloat(event.at.x);
+        const z = toFloat(event.at.y);
+        const way = angleToRadians(event.direction);
+        const speed = Math.min(6, toFloat(event.speed) * 0.5);
+        for (let i = 0; i < 3; i++) {
+          this.#particles.dust({
+            x,
+            y: 0.15,
+            z,
+            vx: Math.cos(way) * speed * (0.5 + i * 0.25),
+            vy: 0.5,
+            vz: Math.sin(way) * speed * (0.5 + i * 0.25),
+            size: 0.35,
+            grow: 1.1,
+            life: 0.5 + i * 0.1,
+            colour: DUST,
+            alpha: 0.5,
+            drag: 3,
+          });
+        }
+        break;
+      }
+      case 'paragonRevived': {
+        // The Sanctum gives its Paragon back: light gathers, and it stands in a ring of its seat's colour.
+        const x = toFloat(event.at.x);
+        const z = toFloat(event.at.y);
+        closingRing(this.#particles, x, z, 2.6, GOLD, 0.45);
+        this.#later.push({
+          wait: 0.4,
+          show: () => {
+            flash(this.#particles, x, 1, z, 2.2, GOLD, 4, 0.3);
+            this.#ring(x, z, 2.8, team(event.player), 0.6);
+            motes(this.#particles, x, z, 0.9, 10, GOLD, 1.4);
+          },
+        });
+        break;
+      }
+      case 'lootTaken': {
+        // What the store held leaves it as a stream of light, up to the raiders' ship.
+        const size = this.#lookup.structure(event.structure, _at);
+        if (size === null) break;
+        const colour = LOOT_COLOURS[event.resource] ?? GOLD;
+        const ship = this.#lookup.ship?.(_ship) ?? null;
+        const random = this.#particles.random;
+        const count = busy ? 4 : 9;
+        for (let i = 0; i < count; i++) {
+          const x = _at.x + (random() - 0.5) * size.width * 0.7;
+          const z = _at.z + (random() - 0.5) * size.depth * 0.7;
+          const y = 0.4 + random() * size.height * 0.5;
+          const life = 0.7 + random() * 0.5;
+          this.#particles.light({
+            x,
+            y,
+            z,
+            // Toward the ship when there is one. Straight up when there is not.
+            vx: ship === null ? 0 : (ship.x - x) / life,
+            vy: ship === null ? 9 + random() * 4 : (ship.y - y) / life,
+            vz: ship === null ? 0 : (ship.z - z) / life,
+            size: 0.2 + random() * 0.12,
+            grow: 0.02,
+            life,
+            colour,
+            bright: 3.2,
+          });
+        }
+        break;
+      }
+      case 'sigilEarned': {
+        // The raiders mark a Sigil with a flare from their ship, in gold.
+        const ship = this.#lookup.ship?.(_ship) ?? null;
+        if (ship === null) break;
+        const y = ship.y + FLARE_HEIGHT;
+        flash(this.#particles, ship.x, y, ship.z, 5, GOLD, 5, 0.35);
+        this.#sparks(ship.x, y, ship.z, busy ? 10 : 22, GOLD, 7, 0.16);
         break;
       }
       case 'trapSprung':
@@ -458,6 +557,19 @@ export class EffectDirector {
       });
     }
     this.#ring(x, z, size * 0.9 + 0.5, colour, 0.5);
+  }
+
+  /**
+   * A Warden rises a tier: light climbs the Starheart, a wide ring of gold
+   * runs out over the stronghold, and a second follows it.
+   */
+  #ascend(x: number, z: number, size: number, height: number): void {
+    const particles = this.#particles;
+    flash(particles, x, height * 0.7, z, size * 2.4, GOLD, 5, 0.45);
+    motes(particles, x, z, size * 0.7, 18, GOLD, height + 2);
+    this.#ring(x, z, size * 2 + 5, GOLD, 0.9);
+    this.#later.push({ wait: 0.3, show: () => this.#ring(x, z, size * 2 + 8, 0xffffff, 1.1) });
+    this.#jolt(x, z, 0.2);
   }
 
   /** Where a blink sets off: the light it leaves closes in on itself, and motes drift up. */

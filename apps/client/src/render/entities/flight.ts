@@ -26,6 +26,7 @@ import { toFloat } from '../coords.ts';
 import type { Particles } from '../fx/particles.ts';
 import { LAYER_FINE } from '../layers.ts';
 import { TEAM_COLOURS } from '../materials/surface.ts';
+import { cometFrom } from './skyship-shape.ts';
 
 interface ShotLook {
   readonly colour: number;
@@ -109,6 +110,7 @@ const _way = new Vector3();
 const _size = new Vector3();
 const _turn = new Quaternion();
 const _matrix = new Matrix4();
+const _comet = { x: 0, y: 0, z: 0 };
 
 export class Flight {
   readonly group = new Group();
@@ -121,6 +123,11 @@ export class Flight {
   /** Where each comet's head was last frame, so its trail can be laid between. */
   readonly #comets = new Map<number, { x: number; y: number; z: number; seen: number }>();
   #frame = 0;
+  /**
+   * Where the raider's skyship lets its squads go, when one waits over the
+   * island. Comets then leave from there. With no ship they fall out of the sky.
+   */
+  hatch: { readonly x: number; readonly y: number; readonly z: number } | null = null;
 
   constructor(island: number, particles: Particles) {
     this.#island = island;
@@ -252,9 +259,13 @@ export class Flight {
       const left = 1 - p;
       const groundX = toFloat(landing.at.x);
       const groundZ = toFloat(landing.at.y);
-      const x = groundX + left * COMET_HEIGHT * COMET_SLANT_X;
-      const y = left * COMET_HEIGHT + 0.5;
-      const z = groundZ + left * COMET_HEIGHT * COMET_SLANT_Z;
+      if (this.hatch !== null) cometFrom(this.hatch, groundX, groundZ, p, _comet);
+      else {
+        _comet.x = groundX + left * COMET_HEIGHT * COMET_SLANT_X;
+        _comet.y = left * COMET_HEIGHT + 0.5;
+        _comet.z = groundZ + left * COMET_HEIGHT * COMET_SLANT_Z;
+      }
+      const { x, y, z } = _comet;
       const team = TEAM_COLOURS[landing.owner % TEAM_COLOURS.length] ?? 0xffffff;
 
       // The head: a white-hot core in a wide warm glow.
