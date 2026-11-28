@@ -89,13 +89,13 @@ nothing and produces a `commandRejected` event with a `RejectReason`.
 
 | Command             | What it asks for                                                | In the skeleton                   |
 | ------------------- | --------------------------------------------------------------- | --------------------------------- |
-| `placeStructure`    | Place a new structure on your island                            | Yes, at once and for free         |
+| `placeStructure`    | Place a new structure on your island                            | Yes                               |
 | `moveStructure`     | Move one of your structures                                     | Yes                               |
 | `removeStructure`   | Take one of your structures off the island                      | Yes, for anything but a Starheart |
-| `upgradeStructure`  | Raise a structure one level. On the Starheart this is Ascension | Not yet                           |
+| `upgradeStructure`  | Raise a structure one level. On the Starheart this is Ascension | Yes                               |
 | `setStructureMode`  | Switch a structure's mode                                       | Not yet                           |
 | `rearmTraps`        | Re-arm sprung traps                                             | Not yet                           |
-| `trainSquad`        | Train one squad                                                 | Not yet                           |
+| `trainSquad`        | Train one squad                                                 | Yes                               |
 | `prepareInvocation` | Prepare one Invocation                                          | Not yet                           |
 | `startResearch`     | Research the next level of a unit or Invocation                 | Not yet                           |
 | `garrisonSquad`     | Send a squad to a Garrison Hall                                 | Not yet                           |
@@ -130,6 +130,22 @@ in the air, stunned or busy with another power), `notEnoughResources`,
 `noInvocationReady` (none of that Invocation is prepared), `notRaiding`,
 `outsideLandingRing`, `unknownTarget` and `notYours`.
 
+**Building, upgrading and training cost something in a match.** In a match played
+for Renown (`duel`, `freeForAll`, `teams`), `placeStructure` and `upgradeStructure`
+are paid for when the command runs, and anything with a build time takes one free
+Wisp until it is done. `trainSquad` is paid for at once and joins the training
+queue. In the Proving ground and the campaign all three are free and done at once,
+so a layout editor can use the same commands. The reasons a button can explain:
+`notEnoughResources`, `noWispFree`, `structureBusy` (a Wisp is already at work on
+it, or it lies in ruins), `locked` (the tier is too low for that level or that
+unit), `limitReached` (no higher level exists, or tier V is reached), `armyFull`,
+`needsStructure` (no War Hall stands and works) and `underRaid`. `sim.check` gives
+the same answer without running the command, so a card can be greyed out with the
+right reason before the player clicks.
+
+**A raid on ruins is refused** with `targetInRuins` until the Starheart has put
+every destroyed structure of that stronghold back.
+
 **Nothing in a command is trusted.** A command's contents come from a player's
 machine. The simulation checks every value before using it, and refuses anything
 that is not a whole number with the reason `malformed`. The server must still check
@@ -140,18 +156,18 @@ that a message has the right shape before it builds a `PlayerCommand`.
 `Simulation.world` is a `WorldView`: everything there is to read, as of the end of
 the latest tick.
 
-| Part          | What it holds                                                                                           |
-| ------------- | ------------------------------------------------------------------------------------------------------- |
-| `tick`        | How many ticks have run                                                                                 |
-| `match`       | Mode, length, phase (Founding, Open war, Starfall, ended) and when the phase ends                       |
-| `players`     | By seat: team, Renown, tier, resources, army, squads ready, Paragon, power clocks, shield, current raid |
-| `islands`     | By seat: size, centre, build radius, rim radius                                                         |
-| `structures`  | Type, owner, tile, facing, level, hit points, state, whether raiders may see it                         |
-| `units`       | Kind, type, owner, island, squad, position, height, facing, hit points, state, target                   |
-| `landings`    | Squads and Paragons on their way down as comets, with launch and landing ticks                          |
-| `projectiles` | Shots in flight: from, to, launch and landing ticks, arc height, and what it is aimed at                |
-| `zones`       | Lasting effects: a Mending Light on the ground, a Mend or a Ward on a structure                         |
-| `raids`       | Every raid of the match: attackers, defender, phase, Sigils, destruction, loot, how it ended            |
+| Part          | What it holds                                                                                       |
+| ------------- | --------------------------------------------------------------------------------------------------- |
+| `tick`        | How many ticks have run                                                                             |
+| `match`       | Mode, length, phase (Founding, Open war, Starfall, ended) and when the phase ends                   |
+| `players`     | By seat: team, Renown, tier, resources, storage, army, squads, Wisps, Paragon, power clocks, shield |
+| `islands`     | By seat: size, centre, build radius, rim radius                                                     |
+| `structures`  | Type, owner, tile, facing, level, hit points, state, whether raiders may see it                     |
+| `units`       | Kind, type, owner, island, squad, position, height, facing, hit points, state, target               |
+| `landings`    | Squads and Paragons on their way down as comets, with launch and landing ticks                      |
+| `projectiles` | Shots in flight: from, to, launch and landing ticks, arc height, and what it is aimed at            |
+| `zones`       | Lasting effects: a Mending Light on the ground, a Mend or a Ward on a structure                     |
+| `raids`       | Every raid of the match: attackers, defender, phase, Sigils, destruction, loot, how it ended        |
 
 Three things to know when reading it:
 
@@ -163,6 +179,22 @@ Three things to know when reading it:
   **A unit that dies leaves** the list on the same tick, and a `unitDied` event says
   where and how. A structure with `hidden: true` is a trap that raiders must not be
   shown.
+- **A structure's `state` says whether it works.** Only an `active` structure does
+  its job. One that is `building` or `upgrading` stands, is solid and can be
+  attacked, but does not fire, produce or train, and `stateEndsTick` is the tick
+  the Wisp is done. A `destroyed` one has `stateEndsTick` null while the raid that
+  broke it lasts, and after that the tick on which the Starheart rebuilds it. A
+  progress bar is `stateEndsTick` minus `tick`.
+- **The army.** `squads` are the squads ready to land. `training` is the queue at
+  the War Hall, first in line first, and only the first one's `ticksLeft` runs
+  down. `healing` are survivors of a raid, with the tick they stand ready again.
+  `armyUsed` counts all of them and the squads away on a raid, against
+  `armyCapacity`.
+- **Wisps.** `wisps` is how many a Warden has and `wispsBusy` how many are at work:
+  one for each structure being built or upgraded.
+- **`storage`** is what the stronghold can hold. A store in ruins or still being
+  built holds nothing. What a Warden already has is never taken away when storage
+  shrinks, but nothing more comes in until there is room.
 - **A thrown unit** has the state `airborne` and a `height` above zero until it
   lands. One that comes down past the rim has the state `falling`: it keeps moving
   outward, its `height` goes below zero, and after one second it leaves the list
@@ -198,7 +230,7 @@ shows it, and the balance tools tune it. The content itself is in
 | List                          | One entry describes                                                                                           |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `rules`                       | The numbers of a match: phase lengths, island size, raid timings, Sigils, loot, shields, Renown, physics      |
-| `ascension`                   | What each of the five tiers grants: army capacity, structure limit, Wisps                                     |
+| `ascension`                   | What each of the five tiers grants (army capacity, structure limit, Wisps), and what reaching it costs        |
 | `units`                       | Squad size, capacity, speed, size, mass, what it seeks, its attack, its traits, and numbers per level         |
 | `structures`                  | Category, footprint, height, limits per tier, its weapon or what it produces or stores, and numbers per level |
 | `paragons`                    | A hero: movement, attack, three powers, numbers per level                                                     |
@@ -248,6 +280,24 @@ says which it reads. `boulderHurl`: `damage`, `knockback`, `speedMilliPerSec`,
 `mendingLight`: `healPerSecond`. `mend`: `repairPermille`. `thunderclap`:
 `stunMs`. `ward` reads only its `durationMs`.
 
+**Levels.** A structure's `levels` list its numbers at each level, and a level's
+`cost` and `buildMs` are what it takes to reach that level: level 1 to build it,
+level 2 for the first upgrade. A structure can be raised to a level only while its
+Warden's tier is at least that level. The Starheart is the exception: its level is
+always its Warden's tier, the cost and time of Ascension come from the `ascension`
+list (`ascendCost`, `ascendMs`), and its `levels` give its hit points, storage and
+trickle of Starshards at each tier. Every other structure and every unit has one
+level so far. Levels 2 to 5 are numbers for the balance thread to add.
+
+**A structure's `role`** names the rule a building has of its own, the way a unit
+trait does. `trainsSquads` is the War Hall. A collector is any structure with
+`produces`, and its `producedPerMinute` goes straight into its Warden's stores.
+
+**The economy's rules** are `rules.sigils.starshards` (Starshards each raider gains
+for every Sigil), `rules.rebuild` (the Starheart is back after `minMs` and the last
+structure after `maxMs`), `rules.starfall.timersPermille` (the share of the usual
+rebuild time and skyship recharge during Starfall) and `rules.renown`.
+
 **`rules.physics`** holds the numbers for thrown units and falling towers: gravity,
 how steeply a knockback lifts, the slowest throw worth making, how long a fall from
 the rim takes, how long a tower takes to come down and how hard it lands.
@@ -270,7 +320,9 @@ looking anything up, because the thing it is about may already be gone.
 | Commands         | `commandRejected`                                                                                 | Yes             |
 | The match        | `matchPhaseChanged`, `renownChanged`                                                              | Yes             |
 | The stronghold   | `structurePlaced`, `structureMoved`, `structureRemoved`, `structureDamaged`, `structureDestroyed` | Yes             |
-|                  | `structureCompleted`, `ascended`, `structureRebuilt`, `trapSprung`                                | Not yet         |
+|                  | `structureUpgradeStarted`, `structureCompleted`, `ascended`, `structureRebuilt`                   | Yes             |
+|                  | `trapSprung`                                                                                      | Not yet         |
+| The army at home | `squadTrained`, `squadsReturned`                                                                  | Yes             |
 | Raids            | `raidStarted`, `raidAssaultStarted`, `sigilEarned`, `lootTaken`, `raidEnded`, `shieldRaised`      | Yes             |
 | Squads and units | `squadLaunched`, `squadLanded`, `unitAttacked`, `unitDied`, `projectileFired`, `projectileLanded` | Yes             |
 |                  | `unitDamaged`, `unitKnockedBack`                                                                  | Yes             |
@@ -290,6 +342,13 @@ later, unless the Paragon is thrown or stunned first. A Boulder Hurl and a
 Starstrike are shots like any other, with `projectileFired` and
 `projectileLanded`, and their `visual` is the power's id. A Starstrike has no
 unit or structure behind it, so its `source` is 0.
+
+A Wisp's work gives `structurePlaced` or `structureUpgradeStarted` when it begins
+and `structureCompleted` when it ends, with `ascended` as well for a Starheart. A
+structure with no build time, such as a wall, gives only `structurePlaced`. As a
+raid ends, `squadsReturned` says how many squads of each unit type are flying home
+and when they will be ready, and each structure that fell gives `structureRebuilt`
+when it is back. Resources have no event: read them from `players`.
 
 A `unitDied` event gives the cause: `slain`, `fell` (off the rim), `crushed` (under a
 falling tower) or `retreated` (alive when the raid ended). An instant bolt or beam
@@ -322,9 +381,19 @@ Aether for all three Warden powers, played by script from both seats. Use it to
 see every power at work. `PlayerSetup.paragon` gives a seat its Paragon, and
 `PlayerSetup.invocations` the Invocations it starts with.
 
+`createSkirmishSetup` and `createSkirmishScript` give a quick duel played for
+Renown with the whole economy in it: seat 0 builds, ascends to tier II, trains an
+army and raids as the truce ends, and seat 1 raids back. Run it for 4200 ticks to
+see both raids end and both strongholds rebuilt.
+
+`matchStandings(sim.world)` gives the teams in order, the leader first: by Renown,
+then by the destruction they have dealt, then by the loot they have taken. Use it
+for the top bar, the sky chart's crown and the end of the match.
+
 ## What the simulation does today
 
-It runs a whole raid, from the first comet to the last Sigil.
+It runs a whole raid, from the first comet to the last Sigil, and around it the
+match that the raid is part of: building, upgrading, Ascension and training.
 
 - **Finding the way.** A standing structure is solid on every tile of its footprint.
   There is one routing rule for every unit: take the route that costs the least
@@ -362,7 +431,9 @@ It runs a whole raid, from the first comet to the last Sigil.
 - **The raid and the match.** Sigils and Renown are awarded, and the raid ends by
   Ruin, by time, by retreat or when no raiders are left. The match clock runs
   Founding, Open war and Starfall. Building, moving and removing structures are
-  checked against the grid, the build area and the limits.
+  checked against the grid, the build area and the limits. A match played for
+  Renown also has an economy, described further down. The Proving ground and
+  the campaign have none: there, everything is free and done at once.
 - **Paragons.** Each Warden's Paragon stands just south of its Starheart from the
   first tick. At home it guards: it goes for the nearest raider that comes within
   `engageMilli` and stays on it. Its owner can steer it at any time. Sent on a
@@ -394,10 +465,43 @@ It runs a whole raid, from the first comet to the last Sigil.
   duration. Ward lets nothing harm a structure while it lasts. Thunderclap stuns
   the raiders in its circle, and a stun stops whatever they were doing.
 
-It does not yet have: preparing Invocations, defending squads from a Garrison
-Hall, traps, the economy (costs, Wisps, build times, training), rebuilding,
-survivors returning home, or team raids beyond joining one. Those commands still
-answer `notImplemented`. The simulation thread builds them behind the same three
+- **Collectors and stores.** In a match, every collector that works adds to its
+  Warden's stores each tick at its rate per minute, and the Starheart adds a
+  trickle of Starshards. What does not fit in the stores is wasted. Every Sigil
+  also brings each raider a few Starshards.
+- **Building and Wisps.** In a match a new structure is paid for at once. With a
+  build time it takes one free Wisp and has the state `building` until it is done:
+  it is in the way and can be attacked from the first tick, but it does not work
+  and a store does not hold anything yet. Removing a structure pays nothing back.
+- **Upgrades and Ascension.** `upgradeStructure` raises a structure one level, up
+  to its Warden's tier, for the cost and time of the next level and one Wisp. It
+  does not work while it is `upgrading`. It keeps the damage it has taken. On the
+  Starheart it is Ascension: when it is done the tier goes up, and with it the
+  army capacity, the Wisps, the structure limits, and the Starheart's own hit
+  points, storage and trickle. A Starheart gives no trickle while it ascends.
+- **Training.** `trainSquad` needs a War Hall that stands and works, room in the
+  army and the squad's cost. Squads are trained one after another, and the queue
+  waits while the War Hall is being upgraded or lies in ruins.
+- **Squads on a raid.** A squad that lands keeps its place in the army until the
+  raid ends. Then the units still alive fly home, every full squad's worth of a
+  unit type heals for `survivorHealMs` and stands ready again, and the squads
+  that were lost free their capacity. Survivors too few to fill a squad wait at
+  home and count toward the next raid's survivors. A squad still falling as a
+  comet when the raid ends is ready again at once.
+- **After a raid.** What still stands is whole again at once. What fell is rebuilt
+  free: the Starheart after `rebuild.minMs`, then the others one by one in the
+  order of their ids, evenly spaced, the last after `rebuild.maxMs`. A Wisp that
+  was at work on a structure carries on while it lies in ruins. Nobody can raid a
+  stronghold until all of it is back. This part runs in every mode.
+- **Renown and Starfall.** A raid that earns two Sigils against the team that led
+  in Renown when the raid began, and was ahead of the raiders, earns the leader
+  bonus. During Starfall every gain of Renown is doubled, there are no shields,
+  and rebuilding and the skyship's recharge take half as long.
+
+It does not yet have: preparing Invocations at an Invocation Forge, defending
+squads from a Garrison Hall, traps and re-arming them, research, siege units and
+the Sky Dock, or team raids beyond joining one. Those commands still answer
+`notImplemented`. The simulation thread builds them behind the same three
 interfaces.
 
 ## Running a raid without the game
@@ -453,9 +557,30 @@ These were left for the thread that owns them to settle. Each is marked in the c
 - **What raiders may see.** `WorldView` is one view of everything. A per-seat view
   that leaves out what a seat must not see can be added in front of it when the
   interface needs one.
-- **Survivors.** Units that are alive when a raid ends leave with a `unitDied`
-  event whose cause is `retreated`. Returning them to the army after the 30-second
-  heal comes with the economy.
+- **Survivors come home in whole squads.** The design says troops alive at the end
+  fly home and heal. The army is counted in squads, so every full squad's worth
+  of survivors of one unit type comes back, and the few left over wait for the
+  next raid's survivors. Each unit still leaves the island with a `unitDied`
+  event whose cause is `retreated`.
+- **What still stands is mended the moment a raid ends.** The design only speaks
+  of destroyed structures. Without this a damaged turret would stay damaged for
+  the rest of the match.
+- **No raid on ruins.** A stronghold cannot be raided while any of it is still
+  rubble. Otherwise, in Starfall, a second raider could take the three Sigils
+  off the Starheart alone, which is back first. In Open war the shield usually
+  covers this time anyway.
+- **Wisps work through a raid.** Nothing new can be started while a stronghold is
+  raided, but work already under way carries on, and finishes even on rubble.
+- **The leader is judged when a raid begins**, by team Renown. A team level with
+  another at the top counts as a leader. The design says "the current leader".
+- **Starshards for a Sigil** are 2 each, and the Starheart's trickle is 3 a
+  minute at tier I. Both are placeholders for the balance thread, as are the
+  costs and times of Ascension.
+- **Ties in the standings.** "Total destruction dealt" is read as the share of
+  each target destroyed, added up over a team's raids. "Loot taken" adds the
+  three resources together.
+- **The campaign has no economy yet.** It is treated like the Proving ground until
+  the campaign is designed.
 - **How high a flying unit flies.** The game data has no flying units yet and no
   field for their height. A flying unit moves and is aimed at correctly, but its
   `height` stays at zero. The field arrives with the first flying unit.
