@@ -1,60 +1,83 @@
 /**
- * Raid rules: damage to structures, Sigils, and how a raid ends.
+ * Raid rules: destruction, Sigils, loot, and how a raid ends.
  *
- * Skeleton only. Loot, rebuilding and survivors coming home are not here yet.
+ * Rebuilding and survivors coming home are not here yet. They come with the
+ * economy.
  */
-import type { StructureDef } from '@shattersky/data';
-import { ticksFromMs, type Angle, type RaidEndReason, type Sigil } from '@shattersky/protocol';
-import { activeRaidOn, type Ctx } from './context.ts';
+import { RESOURCES, type StructureDef } from '@shattersky/data';
+import { ticksFromMs, type RaidEndReason, type Sigil } from '@shattersky/protocol';
+import { activeRaidOn, defendsIsland, type Ctx } from './context.ts';
+import { storageOf } from './create.ts';
 import type { SimRaid, SimStructure } from './state.ts';
 
 /**
- * Takes hit points off a structure and destroys it when none are left.
- * `toppleToward` is the way the blow was travelling.
+ * What a raid gains when a structure falls: destruction, Sigils and loot.
+ * Called once for every structure that is destroyed.
  */
-export function damageStructure(
-  ctx: Ctx,
-  structure: SimStructure,
-  def: StructureDef,
-  amount: number,
-  source: number | null,
-  toppleToward: Angle,
-): void {
-  if (structure.state === 'destroyed' || amount <= 0) return;
-  const { state, events } = ctx;
-  structure.hp = Math.max(0, structure.hp - amount);
-  events.push({
-    tick: state.tick,
-    type: 'structureDamaged',
-    structure: structure.id,
-    island: structure.island,
-    amount,
-    hp: structure.hp,
-    source,
-  });
-  if (structure.hp > 0) return;
-
-  structure.state = 'destroyed';
-  structure.stateEndsTick = null;
-  structure.target = null;
-  events.push({
-    tick: state.tick,
-    type: 'structureDestroyed',
-    structure: structure.id,
-    structureType: structure.type,
-    owner: structure.owner,
-    island: structure.island,
-    tile: { tx: structure.tile.tx, ty: structure.tile.ty },
-    toppleDirection: def.topples ? toppleToward : null,
-  });
+export function structureFell(ctx: Ctx, structure: SimStructure, def: StructureDef): void {
+  const { state, index } = ctx;
+  const owner = state.players[structure.owner];
+  // What it stored is gone until the Starheart rebuilds it.
+  if (owner !== undefined && def.stores !== undefined) {
+    owner.storage = storageOf(state, index, owner.id);
+  }
 
   const raid = activeRaidOn(state, structure.island);
-  if (raid === undefined || !def.countsForDestruction) return;
+  if (raid === undefined) return;
+  takeLoot(ctx, raid, structure, def);
+  if (!def.countsForDestruction) return;
   raid.destroyed += 1;
-  const breachAt = raid.destructible * ctx.index.data.rules.sigils.breachPermille;
+  const breachAt = raid.destructible * index.data.rules.sigils.breachPermille;
   if (raid.destroyed * 1000 >= breachAt) awardSigil(ctx, raid, 'breach');
   if (def.category === 'core') awardSigil(ctx, raid, 'heartfall');
   if (raid.destroyed >= raid.destructible) awardSigil(ctx, raid, 'ruin');
+}
+
+/**
+ * A store that falls gives up its share of the loot on offer, and the share is
+ * banked at once. Each store's share is its part of all the storage that stood
+ * when the raid began, so a raid that fells every store takes all that was on
+ * offer, to the last unit.
+ */
+function takeLoot(ctx: Ctx, raid: SimRaid, structure: SimStructure, def: StructureDef): void {
+  const { state, events } = ctx;
+  const storage = def.levels[structure.level - 1]?.storage;
+  const defender = state.players[raid.defender];
+  if (storage === undefined || defender === undefined) return;
+
+  for (const resource of RESOURCES) {
+    const held = storage[resource] ?? 0;
+    const capacity = raid.storeCapacity[resource];
+    if (held <= 0 || capacity <= 0) continue;
+    raid.storeFallen[resource] = Math.min(capacity, raid.storeFallen[resource] + held);
+    const due = Math.floor((raid.lootOnOffer[resource] * raid.storeFallen[resource]) / capacity);
+    // The defender may have spent some of it since the raid began.
+    const amount = Math.min(due - raid.loot[resource], defender.resources[resource]);
+    if (amount <= 0) continue;
+    defender.resources[resource] -= amount;
+    raid.loot[resource] += amount;
+
+    // Partners split it evenly. The first seat gets what does not divide.
+    const share = Math.floor(amount / raid.attackers.length);
+    let left = amount - share * raid.attackers.length;
+    for (const seat of raid.attackers) {
+      const attacker = state.players[seat];
+      if (attacker === undefined) continue;
+      const room = Math.max(0, attacker.storage[resource] - attacker.resources[resource]);
+      // What will not fit in the attacker's own stores is lost.
+      attacker.resources[resource] += Math.min(room, share + left);
+      left = 0;
+    }
+    events.push({
+      tick: state.tick,
+      type: 'lootTaken',
+      raid: raid.id,
+      island: raid.island,
+      structure: structure.id,
+      resource,
+      amount,
+    });
+  }
 }
 
 function awardSigil(ctx: Ctx, raid: SimRaid, sigil: Sigil): void {
@@ -111,7 +134,7 @@ export function endRaid(ctx: Ctx, raid: SimRaid, reason: RaidEndReason): void {
   state.projectiles = state.projectiles.filter((shot) => shot.island !== raid.island);
 
   for (const unit of state.units) {
-    if (unit.island !== raid.island || unit.kind !== 'raider') continue;
+    if (unit.island !== raid.island || unit.kind !== 'raider' || unit.hp <= 0) continue;
     events.push({
       tick: state.tick,
       type: 'unitDied',
@@ -120,10 +143,16 @@ export function endRaid(ctx: Ctx, raid: SimRaid, reason: RaidEndReason): void {
       owner: unit.owner,
       island: unit.island,
       at: { x: unit.pos.x, y: unit.pos.y },
-      cause: 'retreated',
+      // One that was already over the rim when the horn sounded does not come home.
+      cause: unit.state === 'falling' ? 'fell' : 'retreated',
     });
   }
   state.units = state.units.filter((unit) => unit.island !== raid.island || unit.kind !== 'raider');
+  for (const structure of state.structures) {
+    if (structure.island !== raid.island) continue;
+    structure.target = null;
+    structure.strikeTick = null;
+  }
 
   for (const seat of raid.attackers) {
     const attacker = state.players[seat];
@@ -204,7 +233,7 @@ export function settleRaids(ctx: Ctx): void {
 function hasRaiders(ctx: Ctx, raid: SimRaid): boolean {
   const { state } = ctx;
   for (const unit of state.units) {
-    if (unit.island === raid.island && unit.kind !== 'defender') return true;
+    if (unit.island === raid.island && unit.hp > 0 && !defendsIsland(state, unit)) return true;
   }
   for (const landing of state.landings) {
     if (landing.island === raid.island) return true;

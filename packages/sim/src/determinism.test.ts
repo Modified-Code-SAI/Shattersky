@@ -7,6 +7,7 @@
  * is a different machine from any developer's, so a difference between
  * machines fails the build.
  */
+import { GAME_DATA } from '@shattersky/data';
 import type { PlayerCommand, SimEvent, Simulation } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
 import {
@@ -18,6 +19,7 @@ import {
   type TimedCommand,
 } from './demo.ts';
 import { createSim, restoreSim } from './sim.ts';
+import { dataWith } from './testing.ts';
 
 const TICKS: number = DEMO_REFERENCE.ticks;
 
@@ -66,7 +68,7 @@ describe('determinism', () => {
     // accident. Find out which before updating the number in demo.ts.
     expect(checksums[TICKS - 1]).toBe(DEMO_REFERENCE.checksum);
     expect(runDemoReference()).toBe(DEMO_REFERENCE.checksum);
-    expect(checksums[99]).toMatchInlineSnapshot(`530223499`);
+    expect(checksums[99]).toMatchInlineSnapshot(`612156614`);
     // The raid in this run is over well before the end, so the number covers
     // landing, walking, fighting, Sigils and the end of a raid.
     expect(sim.world.raids[0]).toMatchObject({ phase: 'ended', endReason: 'ruin' });
@@ -111,6 +113,41 @@ describe('determinism', () => {
       expect(restored.step(commands)).toEqual(original.step(commands));
     }
     expect(restored.checksum()).toBe(original.checksum());
+  });
+
+  it('gives the same raid whether or not it keeps its route maps', () => {
+    // Route maps are kept to save time and are no part of the state, so a
+    // simulation that works every route out afresh must stay in step.
+    const kept = createSim(createDemoSetup(11));
+    const fresh = createSim(createDemoSetup(11), GAME_DATA, { keepRoutes: false });
+    for (let tick = 1; tick <= 320; tick++) {
+      const commands = commandsForTick(script, tick);
+      expect(fresh.step(commands)).toEqual(kept.step(commands));
+    }
+    expect(fresh.checksum()).toBe(kept.checksum());
+  });
+
+  it('pins a raid with knockback, blasts and falls from the rim as well', () => {
+    // The shipped defenses throw nobody yet, so this raid gives both of them
+    // a blast that does. It puts thrown units, falls from the rim and the
+    // trigonometry behind them under the same check on the build server.
+    const blast = { splashRadiusMilli: 1200, knockback: 600_000 };
+    const data = dataWith({
+      structures: Object.fromEntries(
+        GAME_DATA.structures
+          .filter((def) => def.weapon !== undefined)
+          .map((def) => [def.id, { weapon: { ...def.weapon!, ...blast } }]),
+      ),
+    });
+    const sim = createSim(createDemoSetup(DEMO_REFERENCE.seed), data);
+    const seen = new Set<string>();
+    for (let tick = 1; tick <= TICKS; tick++) {
+      for (const event of sim.step(commandsForTick(script, tick))) {
+        seen.add(event.type === 'unitDied' ? event.cause : event.type);
+      }
+    }
+    expect([...seen]).toEqual(expect.arrayContaining(['unitKnockedBack', 'slain', 'fell']));
+    expect(sim.checksum()).toMatchInlineSnapshot(`3710828412`);
   });
 
   it('is not changed by taking a snapshot or a checksum', () => {

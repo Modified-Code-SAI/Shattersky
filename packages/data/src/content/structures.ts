@@ -1,8 +1,8 @@
 import type { StructureDef } from '../format.ts';
 
 /**
- * Structures for milestone 1: the Starheart, walls and the buildings of the
- * reference corner. Footprints follow the Game design tab (walls one tile, most
+ * Structures for milestone 1: the Starheart, walls, the gate and the buildings
+ * of the reference corner. Footprints follow the Game design tab (walls one tile, most
  * buildings 2 by 2 or 3 by 3, the Starheart 4 by 4). Every other number is a
  * placeholder for the balance thread.
  */
@@ -34,12 +34,29 @@ export const STRUCTURES: readonly StructureDef[] = [
     category: 'wall',
     unlockTier: 1,
     footprint: { w: 1, h: 1 },
+    // To the top of the battlements.
     heightMilli: 1500,
     topples: false,
     countsForDestruction: false,
     hiddenFromRaiders: false,
     maxCount: [40, 70, 100, 130, 160],
     levels: [{ hp: 300, cost: { skystone: 10 }, buildMs: 0 }],
+  },
+  {
+    // A wall piece your own units walk through. To raiders it is a wall.
+    id: 'gate',
+    name: 'Gate',
+    category: 'wall',
+    unlockTier: 1,
+    footprint: { w: 1, h: 1 },
+    // To the top of the gate pillars.
+    heightMilli: 1750,
+    topples: false,
+    countsForDestruction: false,
+    hiddenFromRaiders: false,
+    passableByOwner: true,
+    maxCount: [4, 6, 8, 10, 12],
+    levels: [{ hp: 360, cost: { skystone: 20 }, buildMs: 0 }],
   },
   {
     id: 'boltTurret',
