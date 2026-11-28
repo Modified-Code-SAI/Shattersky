@@ -1,6 +1,6 @@
 import { TICK_MS } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
-import { provingGroundScenario } from './scenarios.ts';
+import { provingGroundScenario, skirmishScenario } from './scenarios.ts';
 import { MAX_CATCH_UP_TICKS, Session } from './session.ts';
 
 function session(): Session {
@@ -87,5 +87,41 @@ describe('Session', () => {
     match.paused = false;
     match.advance(TICK_MS);
     expect(match.sim.world.tick).toBe(1);
+  });
+
+  // A replay rests on this: the setup and the record are the whole match.
+  it('keeps every command it took, and a match played again from them comes out the same', () => {
+    const scenario = skirmishScenario(7);
+    const listener = { beforeStep: () => undefined, onEvent: () => undefined };
+    const played = new Session({ ...scenario, autoplay: false }, listener);
+    played.send({
+      type: 'placeStructure',
+      structureType: 'quarry',
+      tile: { tx: 26, ty: 25 },
+      facing: 0,
+    });
+    played.skip(200);
+    played.send({ type: 'trainSquad', unitType: 'kindling' });
+    // Far enough for the rival's raid to be fought on the player's island.
+    played.skip(1800);
+
+    const mine = played.record.filter((entry) => entry.command.player === scenario.localPlayer);
+    expect(mine.map((entry) => [entry.tick, entry.command.command.type])).toEqual([
+      [1, 'placeStructure'],
+      [201, 'trainSquad'],
+    ]);
+    // The rival's commands are in it too, in the order they went in.
+    expect(played.record.length).toBeGreaterThan(mine.length);
+    expect(played.record.map((entry) => entry.tick)).toEqual(
+      [...played.record].map((entry) => entry.tick).sort((a, b) => a - b),
+    );
+
+    const again = new Session(
+      { ...scenario, script: [], rivals: played.record, autoplay: false },
+      listener,
+    );
+    again.skip(played.sim.world.tick);
+    expect(again.sim.world.raids.length).toBeGreaterThan(0);
+    expect(again.sim.checksum()).toBe(played.sim.checksum());
   });
 });

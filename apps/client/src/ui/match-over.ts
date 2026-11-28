@@ -1,12 +1,14 @@
 /**
- * How a match ended: who won, the standings, what each Warden did in it, and
- * an award for whoever did the most of each thing.
+ * How a match ended: who won, the standings, what each Warden did in it, an
+ * award for whoever did the most of each thing, and the raid most worth
+ * watching again.
  *
  * Plain data and arithmetic over the readable state. Every raid of the match
  * is still in the world when it ends, so nothing has to be kept on the way.
  */
 import type { PlayerView, WorldView } from '@shattersky/protocol';
 import { matchStandings } from '@shattersky/sim';
+import { bestRaidModelOf, type BestRaidModel } from './replay.ts';
 
 /** What a Warden did in a match. */
 export interface SeatRecord {
@@ -53,6 +55,8 @@ export interface MatchOverModel {
    * nobody did, or that two Wardens did equally, has no award.
    */
   readonly awards: readonly AwardModel[];
+  /** The raid of the match most worth watching again. Null when nobody raided. */
+  readonly bestRaid: BestRaidModel | null;
 }
 
 /** What a seat did in the match so far. */
@@ -111,5 +115,6 @@ export function matchOverOf(world: WorldView, player: PlayerView): MatchOverMode
     outcome: own?.place !== 1 ? 'lost' : shared ? 'drawn' : 'won',
     standings,
     awards: awardsOf(standings),
+    bestRaid: bestRaidModelOf(world, player.id),
   };
 }

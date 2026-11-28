@@ -24,6 +24,7 @@ and turns the player's hands into commands.
 | `src/ui/economy.ts`       | What the interface shows of the economy: prices, work, army, skyship    |
 | `src/ui/sky-chart.ts`     | The sky chart: every rival, and what a raid there would find            |
 | `src/ui/match-over.ts`    | The end of a match: the scoreboard and the awards                       |
+| `src/ui/replay.ts`        | The best raid of a match, and what its replay shows                     |
 | `src/ui/services.ts`      | The Forge, the Research Spire, the Garrison Hall and re-arming traps    |
 | `src/style.css`           | The interface's look                                                    |
 | `src/render/`             | The renderer. It belongs to the renderer's own work                     |
@@ -107,6 +108,28 @@ is an award for each of those things that one Warden did more of than everyone e
 - A thing nobody did, or that two Wardens did equally, has no award.
 - The awards have plain names for now (`AWARD_NAMES` in `src/ui/Menus.tsx`). Names in
   the game's own voice are a design choice still to be made.
+
+### The replay of the best raid
+
+The scoreboard names the best raid of the match and offers to play it again. The
+watcher sees the island that was raided from a few seconds before the assault to a few
+seconds after the raid's end, and moves the camera as they like. The replay can be
+stopped, and played at twice or four times the match's speed. There is nothing to hold:
+no drawer, no deck, and no top bar.
+
+- A replay is the match run again. `Session` keeps every command it gave the simulation,
+  from every seat, with its tick (`record`). The same setup with that record as its
+  `rivals` comes out the same on every machine, which is what the simulation promises.
+- `watchBestRaid` in `src/game/game.ts` sets the finished match aside, runs such a
+  session unseen up to the raid, and shows it on the screen `replay`. `leaveReplay` puts
+  the finished match back, and with it the scoreboard.
+- While a replay plays it takes no command (`#send` refuses), the keys only move the
+  view, and the log tells only what happens on the island it shows.
+- The best raid is the one with the most Sigils, then the most buildings brought down,
+  then the most loot, then the earliest (`bestRaidOf` in `src/ui/replay.ts`).
+  `src/ui/ReplayHud.tsx` draws the panel.
+- A replay of a whole match, from any raid or from the start, needs nothing more from
+  the simulation: the record is all there is to keep.
 
 ### Buildings with a panel of their own, and traps
 

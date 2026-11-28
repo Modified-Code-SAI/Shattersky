@@ -182,5 +182,16 @@ describe('the end of the match', () => {
       ['destroyed', 1],
       ['loot', 1],
     ]);
+    // That raid is the one worth watching again.
+    expect(over?.bestRaid).toMatchObject({
+      attackers: [{ seat: 1, local: false }],
+      defender: { seat: 0, local: true },
+      sigils: 3,
+    });
+  });
+
+  it('offers no raid to watch when nobody raided', () => {
+    const quiet = ended([]);
+    expect(matchOverOf(quiet, seatOf(quiet, 0))?.bestRaid).toBeNull();
   });
 });
