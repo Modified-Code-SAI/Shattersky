@@ -631,6 +631,18 @@ class Asset:
         self.nodes = {"root": new_bm()}
         self.pivots = {"root": Vector((0, 0, 0))}
         self.meta = {}
+        self.extras = {}      # node name -> {custom property: value}, written on that node's object
+
+    def extra(self, node, **values):
+        """Data the game needs about a moving part next to its pivot: how far it travels (sky_travel, tiles), the
+        axis it spins about (sky_axis, Blender axes) and how fast (sky_speed, radians a second). It is written
+        into the node's extras, and make_manifest.py passes it on."""
+        self.extras.setdefault(node, {}).update(values)
+
+    def point(self, name, xyz):
+        """A named place on the model that the game aims from or to (a muzzle, a horn's mouth, a lens), in Blender
+        axes. It is written into the root's extras as sky_point_<name>."""
+        self.meta["sky_point_" + name] = [round(float(c), 4) for c in xyz]
 
     def node(self, name, pivot=(0, 0, 0)):
         if name not in self.nodes:
@@ -705,6 +717,8 @@ class Asset:
                 # down as data (Blender axes, in tiles); make_manifest.py passes it on to the game
                 pv = self.pivots[name]
                 ob["sky_pivot"] = [round(pv.x, 4), round(pv.y, 4), round(pv.z, 4)]
+                for k, v in self.extras.get(name, {}).items():
+                    ob[k] = v
         root["sky_kind"] = self.kind
         root["sky_footprint"] = list(self.footprint)
         for k, v in self.meta.items():
