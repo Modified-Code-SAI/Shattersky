@@ -93,6 +93,50 @@ test('selects a building, turns it and drags it somewhere else', async ({ page }
   await expect(selection).toContainText('War Hall');
 });
 
+test('removes a building with the button and with the key, but never the Starheart', async ({
+  page,
+}) => {
+  const hall = page.getByTestId('piece-warHall');
+  const selection = page.getByTestId('selection');
+  const remove = page.getByTestId('remove');
+
+  await hall.click();
+  await clickOnGround(page, MIDDLE - 8.5, MIDDLE + 2.5);
+  await expect(hall).toContainText('1/1');
+  await expect(page.getByTestId('structure-count')).toHaveText('2 of 18 buildings');
+
+  // Select it and take it away with the button.
+  await clickOnGround(page, MIDDLE - 8.5, MIDDLE + 2.5);
+  await expect(selection).toContainText('War Hall');
+  await expect(page.getByTestId('hint')).toContainText('Delete to remove it');
+  await remove.click();
+  await expect(hall).toContainText('0/1');
+  await expect(selection).toBeHidden();
+  await expect(page.getByTestId('structure-count')).toHaveText('1 of 18 buildings');
+  await expect(page.getByTestId('log')).toContainText('The War Hall was removed.');
+
+  // The ground is free again, and the Delete key does the same.
+  const turret = page.getByTestId('piece-boltTurret');
+  await turret.click();
+  await clickOnGround(page, MIDDLE - 8.5, MIDDLE + 2.5);
+  await expect(turret).toContainText('1/2');
+  await clickOnGround(page, MIDDLE, MIDDLE + 12, 'right');
+  await clickOnGround(page, MIDDLE - 8.5, MIDDLE + 2.5);
+  await expect(selection).toContainText('Bolt Turret');
+  await page.keyboard.press('Delete');
+  await expect(turret).toContainText('0/2');
+  await expect(selection).toBeHidden();
+
+  // The Starheart can be moved, but there is always one.
+  await clickOnGround(page, MIDDLE - 0.5, MIDDLE - 0.5);
+  await expect(selection).toContainText('Starheart');
+  await expect(remove).toBeDisabled();
+  await page.keyboard.press('Delete');
+  await expect(page.getByTestId('log')).toContainText('The Starheart cannot be removed.');
+  await expect(selection).toContainText('Starheart');
+  await expect(page.getByTestId('structure-count')).toHaveText('1 of 18 buildings');
+});
+
 test('builds with the limits of the tier that is picked', async ({ page }) => {
   const turret = page.getByTestId('piece-boltTurret');
   await expect(turret).toContainText('0/2');

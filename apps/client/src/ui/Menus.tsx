@@ -161,14 +161,21 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
           steer a landing, drag from the landing spot to a building, and the squad goes there first.
         </p>
         <p>
+          Your Paragon lands the same way, once in a raid. Right click the ground to send the
+          Paragon there, or right click a building to attack it. Each of the Paragon's powers has a
+          key of its own. A power that needs a target waits for a click, and reaches only as far as
+          the ring drawn around the Paragon. An Invocation is cast from the skyship: pick its card,
+          then click where it should fall.
+        </p>
+        <p>
           A raid earns up to three Sigils. Breach: half the structures destroyed. Heartfall: the
           Starheart destroyed. Ruin: everything destroyed.
         </p>
         <h3>The stronghold</h3>
         <p>
           Pick a piece from the drawer and click the grid to place it. Walls are painted: press and
-          drag. Click a structure to select it, and drag it to move it. Save the layout as a
-          blueprint, then raid it yourself to find its weak side.
+          drag. Click a structure to select it, drag it to move it, and use Remove to take it off
+          the island. Save the layout as a blueprint, then raid it yourself to find its weak side.
         </p>
         <h3>Mouse</h3>
         <dl class="keys">

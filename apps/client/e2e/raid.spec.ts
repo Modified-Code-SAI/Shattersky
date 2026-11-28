@@ -118,6 +118,73 @@ test('keeps the view on the island however far it is pushed', async ({ page }) =
   await expect.poll(async () => (await screenOf(page, MIDDLE, MIDDLE)).x).toBeCloseTo(640, -1);
 });
 
+test('lands the Paragon and uses his powers', async ({ page }) => {
+  const errors = watchForErrors(page);
+  const paragon = page.getByTestId('paragon');
+  const hurl = page.getByTestId('power-1');
+  const titanform = page.getByTestId('power-3');
+  const log = page.getByTestId('log');
+
+  // He waits on the skyship, and his powers wait with him.
+  await expect(paragon).toContainText('Ready to land');
+  await expect(hurl).toBeDisabled();
+  await expect(titanform).toBeDisabled();
+
+  // His card follows the squads' cards on the number keys.
+  await page.keyboard.press('Digit4');
+  await expect(paragon).toHaveClass(/selected/);
+  await clickOnGround(page, MIDDLE, MIDDLE + 19.5);
+  await expect(log).toContainText('Orrin Vale landed.');
+  await expect(paragon).toContainText(/\d+ of 1400/);
+  await expect(paragon).toBeDisabled();
+
+  // A power that is aimed: pick it, then click where it should strike.
+  await expect(hurl).toBeEnabled();
+  await page.keyboard.press('KeyF');
+  await expect(hurl).toHaveClass(/selected/);
+  await expect(page.getByTestId('hint')).toContainText('Click where the power should strike');
+  await clickOnGround(page, MIDDLE - 1.5, MIDDLE + 6.5);
+  await expect(log).toContainText('Orrin Vale used Boulder Hurl.');
+  await expect(hurl).not.toHaveClass(/selected/);
+  // It is spent for a while, and its card counts the seconds.
+  await expect(hurl).toBeDisabled();
+  await expect(hurl).toContainText(/\d+s/);
+
+  // A power with nothing to aim goes off as its key is pressed, and takes its price.
+  await expect(titanform).toBeEnabled();
+  await page.keyboard.press('KeyR');
+  await expect(log).toContainText('Orrin Vale used Titanform.');
+  await expect(titanform).toBeDisabled();
+
+  expect(errors).toEqual([]);
+});
+
+test('casts an Invocation where the player clicks', async ({ page }) => {
+  const errors = watchForErrors(page);
+  const starstrike = page.getByTestId('invocation-starstrike');
+  const mending = page.getByTestId('invocation-mendingLight');
+  await expect(starstrike).toContainText('×1');
+
+  await page.keyboard.press('KeyZ');
+  await expect(starstrike).toHaveClass(/selected/);
+  // A right click puts it away unspent.
+  await clickOnGround(page, MIDDLE, MIDDLE, 'right');
+  await expect(starstrike).not.toHaveClass(/selected/);
+  await expect(starstrike).toContainText('×1');
+
+  // On the Bolt Turret, by the gate.
+  await starstrike.click();
+  await clickOnGround(page, MIDDLE - 5.5, MIDDLE + 3.5);
+  await expect(page.getByTestId('log')).toContainText('Starstrike was cast.');
+  await expect(starstrike).toContainText('×0');
+  await expect(starstrike).toBeDisabled();
+  // The other one is still there to use.
+  await expect(mending).toContainText('×1');
+  await expect(mending).toBeEnabled();
+
+  expect(errors).toEqual([]);
+});
+
 test('retreats, shows how the raid went, and starts another', async ({ page }) => {
   await page.getByTestId('retreat').click();
   const result = page.getByTestId('result');
