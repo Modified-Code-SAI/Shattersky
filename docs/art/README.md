@@ -270,7 +270,7 @@ clear cloth area each.
 
 Measured with `tools/assets/model_stats.py` on the files in the repository:
 
-- All 196 model files together are 14.5 MB, with no textures. The budget for the first
+- All 196 model files together are 14.6 MB, with no textures. The budget for the first
   download is 60 MB.
 - The reference corner (six structures, the wall ring, the island with 43 trees and
   its bushes, mounds and rocks, and a raiding party of 41) is about 643,000 triangles
