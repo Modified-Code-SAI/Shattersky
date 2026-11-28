@@ -1,0 +1,515 @@
+/**
+ * Whole matches played against the host, with no sockets: several players in
+ * one room, each with its own copy of the simulation, the way browsers have.
+ */
+import { GAME_DATA } from '@shattersky/data';
+import { MATCH_CODE_LENGTH, PROTOCOL_VERSION, TICK_MS, type Command } from '@shattersky/protocol';
+import { describe, expect, it } from 'vitest';
+import { MatchHost, type HostOptions } from './host.ts';
+import { CHECKSUM_EVERY, EMPTY_ROOM_MS, LOBBY_SEAT_GRACE_MS, OVER_ROOM_MS } from './room.ts';
+import { ScriptedPlayer } from './scripted-player.ts';
+
+const QUARRY: Command = {
+  type: 'placeStructure',
+  structureType: 'quarry',
+  tile: { tx: 25, ty: 24 },
+  facing: 0,
+};
+const WAR_HALL: Command = {
+  type: 'placeStructure',
+  structureType: 'warHall',
+  tile: { tx: 20, ty: 13 },
+  facing: 0,
+};
+
+/** A host, a clock that only moves when told to, and a way to seat players. */
+function table(options: HostOptions = {}) {
+  let now = 1000;
+  const host = new MatchHost({ random: { seed: () => 7 }, ...options });
+  const clock = (): number => now;
+  return {
+    host,
+    clock,
+    sit: (): ScriptedPlayer => ScriptedPlayer.at(host, clock),
+    /** Lets so many ticks' worth of time pass, one tick at a time. */
+    run: (ticks: number): void => {
+      for (let i = 0; i < ticks; i++) {
+        now += TICK_MS;
+        host.advance(now);
+      }
+    },
+    /** Lets time pass with nothing in between. */
+    wait: (ms: number): void => {
+      now += ms;
+      host.advance(now);
+    },
+  };
+}
+
+/** A duel with both players seated and the match started. */
+function duel(options: HostOptions = {}) {
+  const t = table(options);
+  const anna = t.sit();
+  const ben = t.sit();
+  anna.create('Anna', 'duel', 2);
+  const code = anna.lobby!.code;
+  ben.join('Ben', code);
+  anna.start();
+  return { ...t, anna, ben, code, room: t.host.room(code)! };
+}
+
+describe('the lobby', () => {
+  it('gives a new match a code, and a second player joins with it', () => {
+    const t = table();
+    const anna = t.sit();
+    anna.create('Anna', 'duel', 2);
+    expect(anna.seat).toBe(0);
+    expect(anna.token).not.toBeNull();
+    const code = anna.lobby!.code;
+    expect(code).toMatch(new RegExp(`^[A-Z]{${MATCH_CODE_LENGTH}}$`));
+
+    const ben = t.sit();
+    ben.join('  Ben\u0007  ', ` ${code.toLowerCase()} `);
+    expect(ben.seat).toBe(1);
+    expect(ben.token).not.toBe(anna.token);
+    for (const player of [anna, ben]) {
+      expect(player.lobby).toEqual({
+        code,
+        mode: 'duel',
+        length: 'quick',
+        host: 0,
+        started: false,
+        seats: [
+          { seat: 0, team: 0, kind: 'human', name: 'Anna', connected: true },
+          { seat: 1, team: 1, kind: 'human', name: 'Ben', connected: true },
+        ],
+      });
+    }
+    expect(t.host.rooms).toBe(1);
+    expect(t.host.players).toBe(2);
+  });
+
+  it('says why a player cannot come in', () => {
+    const t = table();
+    const anna = t.sit();
+    anna.create('Anna', 'duel', 2);
+    const code = anna.lobby!.code;
+
+    const lost = t.sit();
+    lost.join('Lost', 'QQQQQ');
+    expect(lost.errors).toEqual(['noSuchMatch']);
+    // The same connection may try again with the right code.
+    lost.join('Lost', code);
+    expect(lost.seat).toBe(1);
+
+    const late = t.sit();
+    late.join('Late', code);
+    expect(late.errors).toEqual(['matchFull']);
+
+    const old = t.sit();
+    old.say({
+      type: 'joinMatch',
+      protocolVersion: PROTOCOL_VERSION,
+      contentVersion: GAME_DATA.contentVersion + 1,
+      name: 'Old',
+      code,
+    });
+    expect(old.errors).toEqual(['wrongVersion']);
+
+    const thief = t.sit();
+    thief.comeBack(code, 'not-a-token');
+    expect(thief.errors).toEqual(['badToken']);
+
+    anna.start();
+    const later = t.sit();
+    later.join('Later', code);
+    expect(later.errors).toEqual(['matchStarted']);
+  });
+
+  it('refuses a match with seats its mode cannot have', () => {
+    const t = table();
+    const anna = t.sit();
+    anna.create('Anna', 'duel', 4);
+    anna.create('Anna', 'teams', 3);
+    expect(anna.errors).toEqual(['badMessage', 'badMessage']);
+    expect(t.host.rooms).toBe(0);
+  });
+
+  it('lets only the player who made the match start it, and only with enough players', () => {
+    const t = table();
+    const anna = t.sit();
+    const ben = t.sit();
+    anna.create('Anna', 'duel', 2);
+    anna.start();
+    expect(anna.errors).toEqual(['needsPlayers']);
+    ben.join('Ben', anna.lobby!.code);
+    ben.start();
+    expect(ben.errors).toEqual(['notHost']);
+    expect(anna.sim).toBeNull();
+    anna.start();
+    expect(anna.lobby!.started).toBe(true);
+    expect(anna.sim).not.toBeNull();
+    expect(ben.sim).not.toBeNull();
+  });
+
+  it('seats a team match two against two, and lets a player change sides', () => {
+    const t = table();
+    const players = [t.sit(), t.sit(), t.sit()];
+    players[0]!.create('A', 'teams', 4);
+    const code = players[0]!.lobby!.code;
+    players[1]!.join('B', code);
+    players[2]!.join('C', code);
+    expect(players[0]!.lobby!.seats.map((seat) => seat.team)).toEqual([0, 0, 1, 1]);
+
+    // B would rather play against A.
+    players[1]!.say({ type: 'takeSeat', seat: 3 });
+    expect(players[1]!.seat).toBe(3);
+    expect(players[0]!.lobby!.seats.map((seat) => seat.name)).toEqual(['A', null, 'C', 'B']);
+    players[2]!.say({ type: 'takeSeat', seat: 0 });
+    expect(players[2]!.errors).toEqual(['seatTaken']);
+
+    // Without bots, a team match needs all four.
+    players[0]!.start();
+    expect(players[0]!.errors).toEqual(['needsPlayers']);
+    const last = t.sit();
+    last.join('D', code);
+    expect(last.seat).toBe(1);
+    players[0]!.start();
+    const world = t.host.room(code)!.world!;
+    expect(world.match.mode).toBe('teams');
+    expect(world.players.map((player) => player.team)).toEqual([0, 0, 1, 1]);
+  });
+
+  it('plays a free-for-all with those who came when the server has no bots', () => {
+    const t = table();
+    const [anna, ben, cy] = [t.sit(), t.sit(), t.sit()];
+    anna.create('Anna', 'freeForAll', 4);
+    const code = anna.lobby!.code;
+    ben.join('Ben', code);
+    cy.join('Cy', code);
+    cy.say({ type: 'takeSeat', seat: 3 });
+    anna.start();
+    // The open seat is gone and Cy has moved up into it.
+    expect(cy.seat).toBe(2);
+    expect(anna.lobby!.seats.map((seat) => seat.name)).toEqual(['Anna', 'Ben', 'Cy']);
+    expect(anna.sim!.world.players).toHaveLength(3);
+    expect(anna.sim!.world.match.mode).toBe('freeForAll');
+    t.run(60);
+    expect(new Set([anna, ben, cy].map((player) => player.sim!.checksum())).size).toBe(1);
+  });
+
+  it('frees a seat when its player leaves, and hands the match to who is left', () => {
+    const t = table();
+    const anna = t.sit();
+    const ben = t.sit();
+    anna.create('Anna', 'duel', 2);
+    const code = anna.lobby!.code;
+    ben.join('Ben', code);
+    anna.say({ type: 'leave' });
+    expect(anna.closedBecause).not.toBeNull();
+    expect(ben.lobby!.host).toBe(1);
+    expect(ben.lobby!.seats[0]).toMatchObject({ kind: 'open', name: null });
+
+    // The token of a player who left is worth nothing.
+    const again = t.sit();
+    again.comeBack(code, anna.token!);
+    expect(again.errors).toEqual(['badToken']);
+
+    ben.say({ type: 'leave' });
+    t.wait(2000);
+    expect(t.host.rooms).toBe(0);
+  });
+
+  it('keeps a seat for a minute when a connection drops in the lobby', () => {
+    const t = table();
+    const anna = t.sit();
+    const ben = t.sit();
+    anna.create('Anna', 'duel', 2);
+    const code = anna.lobby!.code;
+    ben.join('Ben', code);
+    ben.disconnect();
+    expect(anna.lobby!.seats[1]).toMatchObject({ kind: 'human', connected: false });
+
+    // Back in time: the same seat, and the lobby again.
+    t.wait(LOBBY_SEAT_GRACE_MS / 2);
+    ben.connect(t.host, t.clock);
+    ben.comeBack(code, ben.token!);
+    expect(ben.seat).toBe(1);
+    expect(anna.lobby!.seats[1]).toMatchObject({ kind: 'human', connected: true });
+
+    // Gone for too long: the seat is open again.
+    ben.disconnect();
+    t.wait(LOBBY_SEAT_GRACE_MS + 2000);
+    expect(anna.lobby!.seats[1]).toMatchObject({ kind: 'open' });
+  });
+});
+
+describe('a live match', () => {
+  it('runs the same match on the server and in every browser', () => {
+    const { anna, ben, room, run } = duel();
+    expect(anna.seat).toBe(0);
+    expect(ben.seat).toBe(1);
+
+    run(10);
+    const first = anna.command(QUARRY);
+    ben.command(WAR_HALL);
+    run(300);
+
+    expect(room.tickNumber).toBe(310);
+    expect(anna.tick).toBe(310);
+    expect(ben.tick).toBe(310);
+    expect(anna.sim!.checksum()).toBe(room.checksum());
+    expect(ben.sim!.checksum()).toBe(room.checksum());
+    expect(anna.desyncs + ben.desyncs).toBe(0);
+    expect(anna.errors).toEqual([]);
+
+    // Both ran both commands, each under the seat of whoever sent it.
+    expect(ben.ran).toEqual([
+      { player: 0, seq: first, command: QUARRY },
+      { player: 1, seq: 1, command: WAR_HALL },
+    ]);
+    expect(anna.ran).toEqual(ben.ran);
+    const built = room.world!.structures.filter((each) => each.type === 'quarry');
+    expect(built.map((each) => each.owner)).toEqual([0]);
+  });
+
+  it('never lets a player speak for another seat', () => {
+    const { anna, ben, room, run } = duel();
+    // Ben claims to be seat 0, in every place a seat could be written.
+    ben.sayText(
+      JSON.stringify({ type: 'command', seq: 1, player: 0, command: { ...QUARRY, player: 0 } }),
+    );
+    run(5);
+    expect(anna.ran.map((each) => each.player)).toEqual([1]);
+    const quarries = room.world!.structures.filter((each) => each.type === 'quarry');
+    expect(quarries.map((each) => each.owner)).toEqual([1]);
+  });
+
+  it('ignores a command number that does not rise', () => {
+    const { anna, ben, run } = duel();
+    anna.say({ type: 'command', seq: 5, command: QUARRY });
+    anna.say({ type: 'command', seq: 5, command: WAR_HALL });
+    anna.say({ type: 'command', seq: 2, command: WAR_HALL });
+    run(3);
+    expect(ben.ran).toEqual([{ player: 0, seq: 5, command: QUARRY }]);
+  });
+
+  it('gives a player who lost the connection the match back', () => {
+    const { anna, ben, code, room, run, host, clock } = duel();
+    run(50);
+    ben.disconnect();
+    expect(anna.lobby!.seats[1]).toMatchObject({ kind: 'human', connected: false });
+
+    // The match does not wait for Ben.
+    anna.command(QUARRY);
+    run(100);
+    expect(room.tickNumber).toBe(150);
+    expect(ben.tick).toBe(50);
+
+    ben.connect(host, clock);
+    ben.comeBack(code, ben.token!);
+    expect(ben.seat).toBe(1);
+    expect(ben.tick).toBe(150);
+    expect(anna.lobby!.seats[1]).toMatchObject({ connected: true });
+
+    // Ben's commands count from one again on the new connection.
+    ben.command(WAR_HALL);
+    run(100);
+    expect(ben.tick).toBe(250);
+    expect(ben.sim!.checksum()).toBe(room.checksum());
+    expect(anna.sim!.checksum()).toBe(room.checksum());
+    expect(anna.ran.at(-1)).toEqual({ player: 1, seq: 1, command: WAR_HALL });
+    expect(ben.desyncs).toBe(0);
+  });
+
+  it('hands a seat to the newest connection that proves it is the player', () => {
+    const { ben, code, host, clock, run, room } = duel();
+    run(20);
+    const secondTab = ScriptedPlayer.at(host, clock);
+    secondTab.comeBack(code, ben.token!);
+    expect(ben.closedBecause).not.toBeNull();
+    expect(secondTab.seat).toBe(1);
+    run(40);
+    expect(ben.tick).toBe(20);
+    expect(secondTab.sim!.checksum()).toBe(room.checksum());
+  });
+
+  it('sends its state to a browser that has drifted, and cuts off one that keeps drifting', () => {
+    const { anna, ben, room, run } = duel();
+    ben.lying = true;
+    run(CHECKSUM_EVERY);
+    expect(ben.desyncs).toBe(1);
+    expect(anna.desyncs).toBe(0);
+    ben.lying = false;
+    run(CHECKSUM_EVERY * 3);
+    expect(ben.desyncs).toBe(1);
+    expect(ben.sim!.checksum()).toBe(room.checksum());
+
+    ben.lying = true;
+    run(CHECKSUM_EVERY * 10);
+    expect(ben.closedBecause).not.toBeNull();
+    expect(anna.lobby!.seats[1]).toMatchObject({ connected: false });
+    // Anna plays on.
+    expect(anna.tick).toBe(room.tickNumber);
+  });
+
+  it('waits while nobody is connected, and forgets the match if nobody returns', () => {
+    const { anna, ben, code, room, run, wait, host, clock } = duel();
+    run(30);
+    anna.disconnect();
+    ben.disconnect();
+    run(200);
+    expect(room.tickNumber).toBe(30);
+
+    anna.connect(host, clock);
+    anna.comeBack(code, anna.token!);
+    run(10);
+    expect(room.tickNumber).toBe(40);
+    expect(anna.sim!.checksum()).toBe(room.checksum());
+
+    anna.disconnect();
+    wait(EMPTY_ROOM_MS + 2000);
+    wait(2000);
+    expect(host.rooms).toBe(0);
+    anna.connect(host, clock);
+    anna.comeBack(code, anna.token!);
+    expect(anna.errors).toEqual(['noSuchMatch']);
+  });
+
+  it('lets a Warden who leaves play no more, while the match goes on', () => {
+    const { anna, ben, code, room, run, host, clock } = duel();
+    run(10);
+    ben.say({ type: 'leave' });
+    expect(anna.lobby!.seats[1]).toMatchObject({ kind: 'human', name: 'Ben', connected: false });
+    run(10);
+    expect(room.tickNumber).toBe(20);
+    const back = ScriptedPlayer.at(host, clock);
+    back.comeBack(code, ben.token!);
+    expect(back.errors).toEqual(['badToken']);
+  });
+
+  it('plays a quick match to its end and then stops', () => {
+    const { anna, ben, room, run, wait, host } = duel();
+    run(15_000);
+    expect(room.state).toBe('over');
+    expect(room.world!.match.phase).toBe('ended');
+    const ended = room.tickNumber;
+    expect(anna.sim!.world.match.phase).toBe('ended');
+    expect(ben.sim!.checksum()).toBe(room.checksum());
+    run(100);
+    expect(room.tickNumber).toBe(ended);
+
+    // The room stays a while, for the scoreboard, and then goes.
+    expect(host.rooms).toBe(1);
+    wait(OVER_ROOM_MS + 2000);
+    expect(host.rooms).toBe(0);
+    expect(anna.closedBecause).not.toBeNull();
+  });
+
+  it('catches up a few ticks at a time when the server was held up', () => {
+    const { room, wait } = duel();
+    wait(TICK_MS * 3);
+    expect(room.tickNumber).toBe(3);
+    // A long stall is not replayed in a burst: the match just runs late.
+    wait(TICK_MS * 1000);
+    expect(room.tickNumber).toBeLessThan(20);
+  });
+
+  it('answers a ping', () => {
+    const t = table();
+    const anna = t.sit();
+    anna.say({ type: 'ping', sentAt: 12.5 });
+    anna.create('Anna', 'duel', 2);
+    anna.say({ type: 'ping', sentAt: 13.5 });
+    expect(anna.pongs).toBe(2);
+  });
+});
+
+describe('seats the server plays', () => {
+  it('fills the open seats with bots and runs their commands like anyone else', () => {
+    const asked: number[] = [];
+    const t = table({
+      createBot: (seat) => ({
+        act: (world) => {
+          asked.push(seat);
+          return world.tick === 4 ? [QUARRY] : [];
+        },
+      }),
+    });
+    const anna = t.sit();
+    anna.create('Anna', 'freeForAll', 3);
+    anna.start();
+    expect(anna.lobby!.seats.map((seat) => seat.kind)).toEqual(['human', 'bot', 'bot']);
+    expect(anna.lobby!.seats[1]).toMatchObject({ connected: true });
+
+    t.run(10);
+    expect(asked.slice(0, 4)).toEqual([1, 2, 1, 2]);
+    expect(anna.ran).toEqual([
+      { player: 1, seq: 1, command: QUARRY },
+      { player: 2, seq: 1, command: QUARRY },
+    ]);
+    expect(anna.sim!.checksum()).toBe(t.host.room(anna.lobby!.code)!.checksum());
+  });
+
+  it('goes on without a bot that breaks', () => {
+    const t = table({
+      createBot: () => ({
+        act: () => {
+          throw new Error('The bot tripped.');
+        },
+      }),
+    });
+    const anna = t.sit();
+    anna.create('Anna', 'duel', 2);
+    anna.start();
+    t.run(40);
+    expect(anna.tick).toBe(40);
+  });
+});
+
+describe('what no honest browser sends', () => {
+  it('refuses nonsense, and closes a connection that sends nothing else', () => {
+    const t = table();
+    const anna = t.sit();
+    anna.sayText('not json');
+    anna.sayText('[]');
+    anna.sayText('{"type":"startMatch"}');
+    anna.sayText('{"type":"command","seq":1,"command":{"type":"trainSquad","unitType":1.5}}');
+    // A command of a type the game does not have never reaches the simulation.
+    anna.sayText('{"type":"command","seq":1,"command":{"type":"noSuchCommand"}}');
+    expect(anna.errors).toEqual(Array.from({ length: 5 }, () => 'badMessage'));
+    for (let i = 0; i < 8; i++) anna.sayText('x'.repeat(i));
+    expect(anna.closedBecause).not.toBeNull();
+    expect(t.host.rooms).toBe(0);
+  });
+
+  it('cuts off a player who floods the match with commands', () => {
+    const { anna, ben, room, run } = duel();
+    for (let seq = 1; seq <= 600; seq++) ben.say({ type: 'command', seq, command: QUARRY });
+    expect(ben.closedBecause).not.toBeNull();
+    run(20);
+    // What was already waiting is dropped with the connection.
+    expect(anna.ran).toEqual([]);
+    expect(anna.sim!.checksum()).toBe(room.checksum());
+  });
+
+  it('survives commands that ask for the impossible', () => {
+    const { anna, ben, room, run } = duel();
+    const strange: unknown[] = [
+      { type: 'placeStructure', structureType: 'starheart', tile: { tx: -5, ty: 9999 }, facing: 7 },
+      { type: 'landSquad', unitType: 'nobody', at: null, firstTarget: [1, 2, 3] },
+      { type: 'upgradeStructure', structure: 'one' },
+      { type: 'startRaid' },
+      { type: 'orderParagon', target: { kind: 'move', at: null } },
+      { type: 'castInvocation', invocation: 'starstrike', at: { x: -1, y: 2 ** 40 } },
+    ];
+    strange.forEach((command, index) => {
+      ben.sayText(JSON.stringify({ type: 'command', seq: index + 1, command }));
+    });
+    run(CHECKSUM_EVERY * 2);
+    expect(room.state).toBe('running');
+    expect(anna.sim!.checksum()).toBe(room.checksum());
+    expect(ben.sim!.checksum()).toBe(room.checksum());
+    expect(anna.desyncs + ben.desyncs).toBe(0);
+  });
+});

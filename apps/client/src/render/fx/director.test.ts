@@ -14,6 +14,7 @@ function director(
   structure: EffectLookup['structure'] = () => null,
   debris: Debris = {} as Debris,
   unit: EffectLookup['unit'] = () => null,
+  ship: EffectLookup['ship'] = () => null,
 ) {
   const lights: Spawn[] = [];
   const dust: Spawn[] = [];
@@ -29,8 +30,10 @@ function director(
     walksHome: () => false,
     steady: () => true,
     mendReach: (type) => MENDS.get(type) ?? null,
+    ship,
   };
   const jolts: { x: number; z: number; amount: number }[] = [];
+  const tick = (seconds: number): void => effects.update(seconds);
   const effects = new EffectDirector(
     particles,
     debris,
@@ -39,7 +42,7 @@ function director(
     powerFacts(GAME_DATA),
     (x, z, amount) => jolts.push({ x, z, amount }),
   );
-  return { effects, lights, dust, jolts };
+  return { effects, lights, dust, jolts, tick };
 }
 
 function crossing(way: 'leap' | 'blink', island = 1): SimEvent {
@@ -421,5 +424,121 @@ describe('an attack that is a cone', () => {
     effects.onEvent(breath('whaleBreath', 2));
     expect(lights).toEqual([]);
     expect(dust).toEqual([]);
+  });
+});
+
+describe('the smaller moments of a match', () => {
+  /** A building four tiles wide and six high, standing at (10, 20). */
+  const hall: EffectLookup['structure'] = (_, out) => {
+    out.set(10, 3, 20);
+    return { width: 4, depth: 4, height: 6, wall: false };
+  };
+  /** A skyship waiting at (40, 15, 20). */
+  const ship: EffectLookup['ship'] = (out) => out.set(40, 15, 20);
+  const completed = (structureType: string): SimEvent => ({
+    tick: 100,
+    type: 'structureCompleted',
+    structure: 5,
+    structureType,
+    island: 1,
+    level: 2,
+  });
+
+  it('makes more of a Starheart that is finished than of any other building', () => {
+    const plain = director(hall);
+    plain.effects.onEvent(completed('warHall'));
+    const risen = director(hall);
+    risen.effects.onEvent(completed('starheart'));
+    expect(risen.lights.length).toBeGreaterThan(plain.lights.length);
+    expect(plain.jolts).toEqual([]);
+    expect(risen.jolts).toHaveLength(1);
+    // A second ring follows the first.
+    const before = risen.lights.length;
+    risen.tick(0.35);
+    expect(risen.lights.length).toBeGreaterThan(before);
+  });
+
+  it('drags dust the way a unit is thrown', () => {
+    const { effects, dust } = director();
+    effects.onEvent({
+      tick: 100,
+      type: 'unitKnockedBack',
+      unit: 7,
+      island: 1,
+      at: { x: fixedFromFloat(10), y: fixedFromFloat(20) },
+      direction: 0,
+      speed: fixedFromFloat(6),
+    });
+    expect(dust.length).toBeGreaterThan(0);
+    for (const puff of dust) {
+      expect([puff.x, puff.z]).toEqual([10, 20]);
+      expect(puff.vx).toBeGreaterThan(0);
+      expect(puff.vz).toBeCloseTo(0, 6);
+    }
+  });
+
+  it("gathers light where a Paragon comes back, then rings it in its seat's colour", () => {
+    const { effects, lights, tick } = director();
+    effects.onEvent({
+      tick: 100,
+      type: 'paragonRevived',
+      player: 2,
+      paragon: 'orrinVale',
+      unit: 9,
+      island: 1,
+      at: { x: fixedFromFloat(10), y: fixedFromFloat(20) },
+    });
+    const first = lights.length;
+    expect(first).toBeGreaterThan(0);
+    tick(0.45);
+    expect(lights.length).toBeGreaterThan(first);
+    expect(lights.every((light) => Math.abs(light.x - 10) < 1.5)).toBe(true);
+  });
+
+  const loot = (): SimEvent => ({
+    tick: 100,
+    type: 'lootTaken',
+    raid: 1,
+    island: 1,
+    structure: 5,
+    resource: 'aether',
+    amount: 300,
+  });
+
+  it("sends a store's loot to the raiders' ship", () => {
+    const { effects, lights } = director(hall, undefined, undefined, ship);
+    effects.onEvent(loot());
+    expect(lights.length).toBeGreaterThan(0);
+    for (const light of lights) {
+      // Each mote ends its life at the ship.
+      expect(light.x + (light.vx ?? 0) * light.life).toBeCloseTo(40, 4);
+      expect(light.y + (light.vy ?? 0) * light.life).toBeCloseTo(15, 4);
+      expect(light.z + (light.vz ?? 0) * light.life).toBeCloseTo(20, 4);
+    }
+  });
+
+  it('sends it straight up when no ship is there', () => {
+    const { effects, lights } = director(hall);
+    effects.onEvent(loot());
+    expect(lights.length).toBeGreaterThan(0);
+    expect(lights.every((light) => (light.vx ?? 0) === 0 && (light.vy ?? 0) > 0)).toBe(true);
+  });
+
+  const sigil = (): SimEvent => ({
+    tick: 100,
+    type: 'sigilEarned',
+    raid: 1,
+    island: 1,
+    sigil: 'breach',
+  });
+
+  it('marks a Sigil with a flare above the ship, and with nothing when no ship is there', () => {
+    const over = director(hall, undefined, undefined, ship);
+    over.effects.onEvent(sigil());
+    expect(over.lights.length).toBeGreaterThan(0);
+    expect(over.lights.every((light) => light.y > 15 && Math.abs(light.x - 40) < 1)).toBe(true);
+    const none = director(hall);
+    none.effects.onEvent(sigil());
+    expect(none.lights).toEqual([]);
   });
 });

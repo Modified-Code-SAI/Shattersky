@@ -31,7 +31,9 @@ import { loadModels, type ModelLibrary, type ModelSummary } from './assets/model
 import { toFloat } from './coords.ts';
 import { Crowd } from './entities/crowd.ts';
 import { Flight } from './entities/flight.ts';
+import { Skyship } from './entities/skyship.ts';
 import { StructureLayer } from './entities/structures.ts';
+import { Aegis } from './fx/aegis.ts';
 import { EffectDirector } from './fx/director.ts';
 import { mendReaches, powerFacts, type PowerFacts } from './fx/powers.ts';
 import { feltFrom, Shake, type Turn } from './fx/shake.ts';
@@ -54,6 +56,7 @@ import {
   type QualitySettings,
 } from './quality.ts';
 import { Atmosphere } from './sky/atmosphere.ts';
+import { planBackdrop } from './sky/backdrop-plan.ts';
 import { FAR_DETAIL } from './sky/backdrop-shape.ts';
 import { Backdrop } from './sky/backdrop.ts';
 import { CloudSea } from './sky/cloud-sea.ts';
@@ -207,6 +210,10 @@ export class Stage {
   readonly #library: SurfaceLibrary;
   readonly #particles: Particles;
   readonly #debris: Debris;
+  /** The dome of light over a stronghold that cannot be raided. */
+  readonly #aegis: Aegis;
+  /** The raider's ship that waits off an island while it is raided. */
+  readonly #skyship: Skyship;
   /** The structure layer's list of what stands, as last passed to the rubble. */
   #standingSeen = -1;
   /** The seat whose eyes the picture is seen through. It decides which hidden things show. */
@@ -259,6 +266,10 @@ export class Stage {
     this.scene.add(this.#particles.group);
     this.#debris = new Debris(this.#library, this.#quality.maxDebris);
     this.scene.add(this.#debris.group);
+    this.#aegis = new Aegis(textures.noise);
+    this.scene.add(this.#aegis.mesh);
+    this.#skyship = new Skyship(this.#library, this.#particles);
+    this.scene.add(this.#skyship.group);
 
     // Distance fades everything toward the colour of the sky behind it.
     const toSurface = positionWorld.sub(cameraPosition);
@@ -386,6 +397,7 @@ export class Stage {
         walksHome: (id) => crowd.walksHome(id),
         steady: (id) => crowd.steady(id),
         mendReach: (type) => this.#mends.get(type) ?? null,
+        ship: (out) => this.#skyship.centre(out),
       },
       island.id,
       this.#powers,
@@ -401,6 +413,15 @@ export class Stage {
     this.#sun.cover(new Vector3(centreX, -ISLAND_DEPTH * 0.5 + 6, centreZ), reach);
     this.#cloudSea.setShadow(new Vector3(centreX, -6, centreZ), rimRadius);
     this.#debris.setGround(centreX, centreZ, rimRadius);
+    this.#aegis.place(centreX, centreZ, rimRadius, island.owner);
+    this.#skyship.place(
+      island.id,
+      island.owner,
+      centreX,
+      centreZ,
+      rimRadius,
+      planBackdrop(shape).filter((floating) => floating.kind === 'island'),
+    );
     this.#standingSeen = -1;
   }
 
@@ -477,7 +498,10 @@ export class Stage {
     this.#updateLight();
     this.#structures?.sync(world, seconds, this.#time);
     this.#crowd?.sync(world, blend, seconds);
+    this.#skyship.sync(world, seconds, this.#time);
+    if (this.#flight !== null) this.#flight.hatch = this.#skyship.hatch;
     this.#flight?.sync(world, blend, this.#time);
+    this.#aegis.update(world, world.tick - 1 + blend, seconds, this.#time);
     this.#brook?.update(seconds, this.#particles);
     // Rubble bounces off whatever stands. The list is passed on only when it changes.
     const structures = this.#structures;
@@ -597,6 +621,8 @@ export class Stage {
     this.#flight?.dispose();
     this.#particles.dispose();
     this.#debris.dispose();
+    this.#aegis.dispose();
+    this.#skyship.dispose();
     this.#library.dispose();
     this.#models.dispose();
     this.#post.dispose();

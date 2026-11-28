@@ -40,17 +40,17 @@ The genre's mechanics are the only thing we share with other games.
 
 ## Layout
 
-| Folder              | Contents                                                         |
-| ------------------- | ---------------------------------------------------------------- |
-| `packages/sim`      | The deterministic simulation. No graphics and no networking.     |
-| `packages/data`     | Every unit, building and power as data, with validation.         |
-| `packages/protocol` | Commands, readable state, events and network messages.           |
-| `apps/client`       | Renderer, interface, audio and input.                            |
-| `apps/server`       | Lobby, match rooms, accounts and database. Built at milestone 3. |
-| `tools/assets`      | Blender scripts and the export pipeline.                         |
-| `tools/balance`     | The headless raid runner, the bots and the balance runs.         |
-| `tools/quality`     | The soak, the release checks and the browser checks.             |
-| `docs/`             | The design, the interfaces and the licence log.                  |
+| Folder              | Contents                                                     |
+| ------------------- | ------------------------------------------------------------ |
+| `packages/sim`      | The deterministic simulation. No graphics and no networking. |
+| `packages/data`     | Every unit, building and power as data, with validation.     |
+| `packages/protocol` | Commands, readable state, events and network messages.       |
+| `apps/client`       | Renderer, interface, audio and input.                        |
+| `apps/server`       | The match server: lobbies, match codes and live matches.     |
+| `tools/assets`      | Blender scripts and the export pipeline.                     |
+| `tools/balance`     | The headless raid runner, the bots and the balance runs.     |
+| `tools/quality`     | The soak, the release checks and the browser checks.         |
+| `docs/`             | The design, the interfaces and the licence log.              |
 
 `packages/sim` depends on `data` and `protocol` only. Nothing in `packages/` may
 depend on `apps/` or on three.js, the browser or Node.
@@ -66,6 +66,7 @@ Use Node 22 and pnpm 10. Run everything from the repository root.
 | `pnpm check`     | Type check, lint, format check and unit tests. Run it before you push                    |
 | `pnpm test`      | Unit tests only. `pnpm exec vitest run packages/sim` runs one package                    |
 | `pnpm build`     | Builds the client into `apps/client/dist`                                                |
+| `pnpm server`    | Runs the match server at ws://localhost:8080/match. See `apps/server/README.md`          |
 | `pnpm test:e2e`  | Browser tests against the built client. Run `pnpm build` first                           |
 | `pnpm balance`   | Plays hundreds of raids between bots and prints who wins too often                       |
 | `pnpm raid`      | Runs a raid with no graphics and prints what happened. `pnpm raid 42` picks the seed     |
@@ -146,9 +147,10 @@ are multiples of 50 (`Ms`), shares in thousandths (`Permille`).
   https://modified-code-sai.github.io/Shattersky/
 - Every merge to `main` publishes the client there, so playtesting means opening a
   link. Solo play against bots must run entirely in the browser, with no server.
-- Live matches will run on Google Cloud Run. Sign-in will use Firebase
-  Authentication, and saved data Cloud Firestore. Austin creates the Firebase project
-  at milestone 3, with guidance.
+- Live matches run on Google Cloud Run, from the `Dockerfile` at the top of the
+  repository: one instance, so that every player of a match reaches the same
+  machine. Sign-in will use Firebase Authentication, and saved data Cloud
+  Firestore, in the same Google project.
 - The client is built with relative paths, so it works from any folder.
 
 ## Assets and licences
