@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { seededRandom } from '../noise.ts';
 import type { Particles, Spawn } from './particles.ts';
 import { ZONE_LOOKS, startWeather, weatherDue, type Weather } from './zone-looks.ts';
 
-/** Particles that are only written down, with a random number that walks through its range. */
+/** Particles that are only written down, with seeded random numbers. */
 function written() {
   const lights: Spawn[] = [];
   const dust: Spawn[] = [];
-  let n = 0;
   const particles = {
     count: 0,
-    random: () => (((n++ * 0.618034) % 1) + 1) % 1,
+    random: seededRandom(7),
     light: (spawn: Spawn) => lights.push(spawn),
     dust: (spawn: Spawn) => dust.push(spawn),
   } as unknown as Particles;
@@ -99,7 +99,7 @@ describe('the weather itself', () => {
     if (look === undefined) throw new Error('gust');
     for (const heading of [0, Math.PI / 2, -Math.PI / 4]) {
       const { particles, lights, dust } = written();
-      startWeather(particles, look, 10, 20, 3, heading, 12);
+      startWeather(particles, look, 10, 20, 3, heading, 40);
       const way = { x: Math.cos(heading), z: Math.sin(heading) };
       for (const spawn of [...lights, ...dust]) {
         expect((spawn.vx ?? 0) * way.x + (spawn.vz ?? 0) * way.z).toBeGreaterThan(2);

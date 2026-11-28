@@ -47,8 +47,12 @@ const RATES: Readonly<Record<Weather, number>> = {
   frost: 10,
   float: 7,
   mist: 5,
-  wind: 16,
+  wind: 12,
 };
+
+/** A streak of wind is this many lights in a row, so far apart in tiles. */
+const STREAK = 3;
+const STREAK_GAP = 0.2;
 
 /** The most started in one frame, however long the frame was. */
 const MOST_AT_ONCE = 10;
@@ -171,19 +175,24 @@ export function startWeather(
           });
           break;
         }
-        particles.light({
-          x: px,
-          y: 0.25 + random() * 1.0,
-          z: pz,
-          vx: aheadX * speed,
-          vz: aheadZ * speed,
-          size: 0.1 + random() * 0.05,
-          grow: 0.03,
-          life: 0.35 + random() * 0.15,
-          colour,
-          bright: 1.8,
-          alpha: 0.7,
-        });
+        // A streak: a short dash of lights in a row along the wind, brightest at its head.
+        const y = 0.25 + random() * 1.0;
+        const life = 0.4 + random() * 0.15;
+        for (let k = 0; k < STREAK; k++) {
+          particles.light({
+            x: px - aheadX * k * STREAK_GAP,
+            y,
+            z: pz - aheadZ * k * STREAK_GAP,
+            vx: aheadX * speed,
+            vz: aheadZ * speed,
+            size: 0.13 - k * 0.025,
+            grow: 0.02,
+            life,
+            colour,
+            bright: 2.2,
+            alpha: 0.85 - k * 0.2,
+          });
+        }
         break;
       }
       case 'none':
