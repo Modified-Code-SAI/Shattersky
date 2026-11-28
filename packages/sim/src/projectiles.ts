@@ -35,6 +35,7 @@ import { defendsIsland, findById, inTheFight, newEntityId, type Ctx } from './co
 import * as fx from './fx.ts';
 import { closestPointOnRect, coneFrom, rectCentre, rectOf } from './geometry.ts';
 import type { SimBonus, SimProjectile, SimStructure, SimUnit } from './state.ts';
+import { veiled } from './zones.ts';
 
 /** What a shot is aimed at. */
 export type Aim =
@@ -249,6 +250,8 @@ function leap(ctx: Ctx, shot: Shot): void {
       const body = bodyOf(ctx, unit);
       if (body === undefined) continue;
       if (attack.hits !== 'both' && attack.hits !== body.layer) continue;
+      // Lightning does not find a unit under a Veil.
+      if (state.zones.length > 0 && veiled(ctx, unit, body)) continue;
       // As a blast counts it: along the ground, from the middle to the unit's edge.
       const reach = range + radiusOf(body);
       const distance = fx.lengthSq(fx.sub(unit.pos.x, last.pos.x), fx.sub(unit.pos.y, last.pos.y));

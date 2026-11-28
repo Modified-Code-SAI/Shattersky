@@ -64,6 +64,7 @@ import { leap } from './physics.ts';
 import { finishCast, hymnOf } from './powers.ts';
 import { fire } from './projectiles.ts';
 import type { SimLanding, SimStructure, SimUnit } from './state.ts';
+import { lightstepOver } from './zones.ts';
 
 /** Close enough to count as arrived: about a thousandth of a tile. */
 const NEAR = 64 as Fixed;
@@ -511,11 +512,18 @@ function advance(
     if (standing(obstacle) && def !== undefined) {
       // A unit that leaps or blinks leaves the wall standing and goes past it.
       // There is no crossing when it is a building that stands in the way.
-      const how = wallCrossingOf(body);
+      // In a Lightstep any unit bounds over, but for one that walls fall before.
+      const own = wallCrossingOf(body);
+      const light = own === undefined && state.zones.length > 0 && !mover.crushesWalls;
       const crossing =
-        how === undefined
-          ? undefined
-          : findCrossing(ctx, grid, mover, goal, unit.pos, how.way === 'leap');
+        own !== undefined || light
+          ? findCrossing(ctx, grid, mover, goal, unit.pos, own?.way !== 'blink')
+          : undefined;
+      const how =
+        own ??
+        (light && crossing !== undefined
+          ? lightstepOver(ctx, unit, body, { x: crossing.toX, y: crossing.toY })
+          : undefined);
       if (how !== undefined && crossing !== undefined) {
         unit.target = goal.kind === 'structure' ? goal.id : unit.target;
         crossWalls(ctx, unit, body, grid, mover.side, how, crossing);

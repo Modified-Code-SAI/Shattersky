@@ -153,21 +153,21 @@ describe('the determinism soak', () => {
 
       // The two Gale Horns, whose wind is fixed to the way they face, and the
       // Shard Scatterer, whose burst turns to its target. Measured: the horns
-      // blow 61 times and the scatterer bursts 80 times. The weakest twelve in
-      // a row among the first 36 raids of the match: 37 and 58. A stronghold
+      // blow 57 times and the scatterer bursts 79 times. The weakest twelve in
+      // a row among the first 36 raids of the match: 42 and 55. A stronghold
       // without them has neither in any of the 36.
       expect(cones.galeWind).toBeGreaterThan(3);
       expect(cones.shardBurst).toBeGreaterThan(3);
 
-      // The Repulsor Pylon, whose shockwave goes out all round it. Measured: 19
-      // waves, and 19 in the weakest twelve. Nothing else in the game gives the
+      // The Repulsor Pylon, whose shockwave goes out all round it. Measured: 23
+      // waves, and 17 in the weakest twelve. Nothing else in the game gives the
       // event, so a stronghold without the pylon has none.
       expect(waves).toBeGreaterThan(3);
 
       // The Ambush Coil, which lies hidden until a raider comes close. Measured:
-      // it wakes 9 times, and 8 times in the weakest twelve. Its lightning
-      // strikes 80 times, and 62 times in the weakest twelve. The Prism Tower's
-      // beam strikes 251 times, and 158 in the weakest twelve. Nothing else in
+      // it wakes 11 times, and 8 times in the weakest twelve. Its lightning
+      // strikes 71 times, and 50 times in the weakest twelve. The Prism Tower's
+      // beam strikes 168 times, and 127 in the weakest twelve. Nothing else in
       // the game wakes or has a chain, so a stronghold without the two has none.
       expect(woke).toBeGreaterThan(3);
       expect(chains.coilLightning).toBeGreaterThan(3);
@@ -176,12 +176,21 @@ describe('the determinism soak', () => {
       // The Invocations of the later tiers. The match's raider carries two of
       // each and casts often. A Tremor does its harm on the tick it is cast. A
       // Battle Hymn and a Stasis lie on the island and change what the troops
-      // and the defenses there do, with no event of their own. Measured: 16
-      // hymns, 13 Stasis and 14 Tremors. The weakest twelve: 13, 11 and 14. In
+      // and the defenses there do, with no event of their own. Measured: 20
+      // hymns, 12 Stasis and 22 Tremors. The weakest twelve: 17, 12 and 15. In
       // the other matches a Warden has to prepare one at a forge first.
       expect(casts.battleHymn).toBeGreaterThan(3);
       expect(casts.stasis).toBeGreaterThan(3);
       expect(casts.tremor).toBeGreaterThan(3);
+
+      // A Lightstep carries troops over walls, a Veil hides them from the
+      // defenses, and a Gust throws whatever stands in it along. A Gust has
+      // to be aimed, and half the casts the soak makes have no heading, so it
+      // is cast less often. Measured: 17 Lightsteps, 19 Veils and 12 Gusts.
+      // The weakest twelve: 14, 16 and 12.
+      expect(casts.lightstep).toBeGreaterThan(3);
+      expect(casts.veil).toBeGreaterThan(3);
+      expect(casts.gust).toBeGreaterThan(3);
     },
   );
 

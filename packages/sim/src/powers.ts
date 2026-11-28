@@ -22,7 +22,7 @@ import {
 } from '@shattersky/protocol';
 import { bodyOf, radiusOf, type Body } from './bodies.ts';
 import { canPay, isPoint, isWhole, pay } from './checks.ts';
-import { damageStructure, standing, strikeArea } from './combat.ts';
+import { damageStructure, knockBack, standing, strikeArea } from './combat.ts';
 import {
   defendsIsland,
   findById,
@@ -48,6 +48,7 @@ import { paragonUnit } from './paragons.ts';
 import { arcApex, flightTicksFor, launch } from './projectiles.ts';
 import { invocationAt } from './research.ts';
 import type { SimPlayer, SimUnit, SimZone } from './state.ts';
+import { zoneReaches } from './zones.ts';
 
 /** The rules that are built, by the kind of power that may name them. */
 const PARAGON_RULES: readonly string[] = ['boulderHurl', 'groundSlam', 'titanform'];
@@ -57,9 +58,19 @@ const INVOCATION_RULES: readonly string[] = [
   'battleHymn',
   'stasis',
   'tremor',
+  'lightstep',
+  'veil',
+  'gust',
 ];
 /** The Invocations that lie on the ground as a zone for as long as they last. */
-const ZONE_RULES: readonly string[] = ['mendingLight', 'battleHymn', 'stasis'];
+const ZONE_RULES: readonly string[] = [
+  'mendingLight',
+  'battleHymn',
+  'stasis',
+  'lightstep',
+  'veil',
+  'gust',
+];
 const WARDEN_RULES: readonly string[] = ['mend', 'ward', 'thunderclap'];
 
 /** How high above the ground a Starstrike's shard starts its fall. */
@@ -319,7 +330,8 @@ export function applyInvocation(ctx: Ctx, player: SimPlayer, command: CastInvoca
       island: raid.island,
       at,
       radius,
-      direction: null,
+      // A Gust blows the way it was aimed. The others have no heading.
+      direction: def.targeting === 'direction' ? command.direction : null,
       startTick: state.tick,
       endTick: state.tick + ticksFromMs(def.durationMs ?? 0),
       behaviour: def.behaviour,
@@ -554,6 +566,28 @@ function heal(ctx: Ctx, zone: SimZone, tickOfZone: number): void {
   }
 }
 
+/**
+ * A Gust blows in beats: on the tick it is cast and every so often after it,
+ * for as long as it lasts. Each beat throws every unit that stands in it the
+ * way the wind goes, whichever side it is on, as a knockback does: the light
+ * ones far and the heavy ones not at all.
+ */
+function blow(ctx: Ctx, zone: SimZone, tickOfZone: number): void {
+  const { state, index } = ctx;
+  const known = index.invocation(zone.ability);
+  if (known === undefined || zone.direction === null) return;
+  // As its Warden has researched it, read at each beat.
+  const def = invocationAt(known, researchLevel(state.players[zone.owner], known.id));
+  if (tickOfZone % Math.max(1, ticksFromMs(param(def, 'everyMs'))) !== 0) return;
+  const push = param(def, 'push');
+  for (const unit of ctx.unitsOn[zone.island] ?? []) {
+    if (!inTheFight(unit)) continue;
+    const body = bodyOf(ctx, unit);
+    if (body === undefined || !zoneReaches(zone, unit.pos, body)) continue;
+    knockBack(ctx, unit, body, push, zone.direction);
+  }
+}
+
 /** A Mend repairs its structure, a little each tick. False once there is nothing left to mend. */
 function repair(ctx: Ctx, zone: SimZone, tickOfZone: number, span: number): boolean {
   const { state } = ctx;
@@ -579,6 +613,7 @@ export function advanceZones(ctx: Ctx): void {
   for (const zone of state.zones) {
     const tickOfZone = state.tick - zone.startTick;
     const span = zone.endTick - zone.startTick;
+    if (zone.behaviour === 'gust' && tickOfZone < span) blow(ctx, zone, tickOfZone);
     if (tickOfZone >= 1 && tickOfZone <= span) {
       if (zone.behaviour === 'mendingLight') heal(ctx, zone, tickOfZone);
       else if (zone.behaviour === 'mend' && !repair(ctx, zone, tickOfZone, span)) {

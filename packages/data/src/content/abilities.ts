@@ -154,6 +154,48 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     behaviour: 'tremor',
     params: { sharePermille: 250, wallSharePermille: 600 },
   },
+  {
+    // Low gravity: the caster's ground troops in it bound over walls in their way.
+    id: 'lightstep',
+    name: 'Lightstep',
+    unlockTier: 3,
+    targeting: 'point',
+    cooldownMs: 0,
+    cost: { aether: 140 },
+    prepareMs: 12_000,
+    radiusMilli: 3500,
+    durationMs: 8000,
+    behaviour: 'lightstep',
+    params: { leapMs: 1000 },
+  },
+  {
+    // Hides the caster's troops in it from every defense.
+    id: 'veil',
+    name: 'Veil',
+    unlockTier: 5,
+    targeting: 'point',
+    cooldownMs: 0,
+    cost: { aether: 220 },
+    prepareMs: 18_000,
+    radiusMilli: 3000,
+    durationMs: 6000,
+    behaviour: 'veil',
+    params: {},
+  },
+  {
+    // A wind that is aimed: it throws every unit in it along, a beat at a time.
+    id: 'gust',
+    name: 'Gust',
+    unlockTier: 5,
+    targeting: 'direction',
+    cooldownMs: 0,
+    cost: { aether: 200 },
+    prepareMs: 18_000,
+    radiusMilli: 3500,
+    durationMs: 4000,
+    behaviour: 'gust',
+    params: { push: 200_000, everyMs: 500 },
+  },
 ];
 
 /**

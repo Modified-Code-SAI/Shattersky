@@ -873,7 +873,7 @@ export const SCENARIOS: readonly Scenario[] = [
     name: 'garrison',
     ticks: 900,
     // Its raider carries every later Invocation, and casts more often than most.
-    lean: { castInvocation: 80 },
+    lean: { castInvocation: 240 },
     setup: (seed, dice) => {
       const showcase = createShowcaseSetup(seed);
       const raider = showcase.players[0];
