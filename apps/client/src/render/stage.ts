@@ -36,7 +36,7 @@ import { Debris } from './fx/debris.ts';
 import { Particles } from './fx/particles.ts';
 import { createGpu, type BackendName } from './gpu.ts';
 import { LAYER_FINE } from './layers.ts';
-import { SurfaceLibrary, TEAM_COLOURS } from './materials/surface.ts';
+import { clothColour, SurfaceLibrary, TEAM_COLOURS } from './materials/surface.ts';
 import { SunRig } from './light/sun.ts';
 import { HIGHMEADOW, LightState, sampleLight, type Look } from './look.ts';
 import { PostPipeline } from './post/pipeline.ts';
@@ -152,6 +152,9 @@ export class Stage {
   #woods: Woods | null = null;
   #brook: Brook | null = null;
   #backdrop: Backdrop | null = null;
+  /** The island the far view is laid out round, and how finely it was last cut. */
+  #home: IslandShape | null = null;
+  #farView: QualitySettings['farView'] = 'none';
   #structures: StructureLayer | null = null;
   #crowd: Crowd | null = null;
   #flight: Flight | null = null;
@@ -275,16 +278,8 @@ export class Stage {
       this.#brook?.dispose();
       this.#brook = new Brook(shape, this.#textures.noise, this.#atmosphere);
       this.scene.add(this.#brook.group);
-      this.#backdrop?.dispose();
-      // The two lighter presets cut the far view more coarsely.
-      const light = this.#quality.name === 'low' || this.#quality.name === 'medium';
-      this.#backdrop = new Backdrop(
-        shape,
-        light ? FAR_DETAIL.reduced : FAR_DETAIL.full,
-        this.#textures.noise,
-        this.#atmosphere,
-      );
-      this.scene.add(this.#backdrop.group);
+      this.#home = shape;
+      this.#showFarView();
       this.#island = new Island(
         shape,
         scatter,
@@ -301,8 +296,9 @@ export class Stage {
       );
       this.scene.add(this.#grass.group);
     }
-    this.#library.teamColour.value.setHex(
+    clothColour(
       TEAM_COLOURS[island.owner % TEAM_COLOURS.length] ?? 0xffffff,
+      this.#library.teamColour.value,
     );
     this.#structures = new StructureLayer(
       this.#data,
@@ -509,6 +505,21 @@ export class Stage {
     this.#raycaster.setFromCamera(this.#pointer, this.camera);
   }
 
+  /** Builds the islands in the distance afresh, as finely as the preset asks, or leaves them out. */
+  #showFarView(): void {
+    this.#backdrop?.dispose();
+    this.#backdrop = null;
+    this.#farView = this.#quality.farView;
+    if (this.#home === null || this.#farView === 'none') return;
+    this.#backdrop = new Backdrop(
+      this.#home,
+      FAR_DETAIL[this.#farView],
+      this.#textures.noise,
+      this.#atmosphere,
+    );
+    this.scene.add(this.#backdrop.group);
+  }
+
   #applyQuality(name: QualityName): void {
     const settings = settingsFor(name, this.stats.auto, this.#hints);
     if (settings === this.#quality) return;
@@ -518,6 +529,7 @@ export class Stage {
     this.#post.setQuality(this.#quality);
     this.#grass?.setQuality(this.#textures.noiseField, this.#quality);
     this.#cloudSea.setQuality(this.#quality);
+    if (this.#quality.farView !== this.#farView) this.#showFarView();
     if (this.#crowd !== null) this.#crowd.occlusion = name === 'ultra';
     this.#debris.most = this.#quality.maxDebris;
     this.#bakedAt = -1;

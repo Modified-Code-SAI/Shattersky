@@ -169,8 +169,10 @@ export class CloudSea {
     ).mul(smoothstep(0.02, 0.2, atmosphere.sunDirection.y));
     colour = mix(colour, shade.mul(0.72), shadow.mul(0.6));
 
-    // Gaps in the cloud show the depths beneath.
-    const cover = smoothstep(0.4, 0.52, thickness);
+    // Gaps in the cloud show the depths beneath. Close to half of the sheet
+    // is gap: the deep teal between the banks is what sets the pale rock and
+    // the green of an island off, as the sea does in the painting.
+    const cover = smoothstep(0.52, 0.66, thickness);
     const depths = atmosphere.abyss.rgb.mul(atmosphere.skyLight).mul(0.82);
     colour = mix(depths, colour, cover);
 
