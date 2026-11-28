@@ -8,10 +8,12 @@
  */
 import {
   BoxGeometry,
+  BufferGeometry,
   CircleGeometry,
   Color,
   DoubleSide,
   EdgesGeometry,
+  Float32BufferAttribute,
   GridHelper,
   Group,
   LineBasicMaterial,
@@ -54,6 +56,15 @@ const FRONT_HEAD = 0.65;
 const FLAT_RING = new RingGeometry(0.84, 1, 64);
 const FLAT_SQUARE = new PlaneGeometry(1, 1);
 const TRIANGLE = new CircleGeometry(1, 3);
+/** A wedge one tile long and one tile wide at its far end, from a point at its start. */
+const WEDGE = new BufferGeometry().setAttribute(
+  'position',
+  new Float32BufferAttribute([0, 0, 0, 1, -0.5, 0, 1, 0.5, 0], 3),
+);
+const WEDGE_EDGES = new BufferGeometry().setAttribute(
+  'position',
+  new Float32BufferAttribute([0, 0, 0, 1, -0.5, 0, 1, -0.5, 0, 1, 0.5, 0, 1, 0.5, 0, 0, 0, 0], 3),
+);
 const BOX = new BoxGeometry(1, 1, 1);
 const BOX_EDGES = new EdgesGeometry(BOX);
 const SQUARE_EDGES = new EdgesGeometry(FLAT_SQUARE);
@@ -154,6 +165,12 @@ interface Frame {
   readonly edges: LineSegments<EdgesGeometry, LineBasicMaterial>;
 }
 
+interface Wedge {
+  readonly group: Group;
+  readonly fill: Mesh<BufferGeometry, MeshBasicMaterial>;
+  readonly edges: LineSegments<BufferGeometry, LineBasicMaterial>;
+}
+
 export class OverlayShapes implements OverlayView {
   readonly #root = new Group();
   readonly #landings: Pool<Mesh<RingGeometry, MeshBasicMaterial>>;
@@ -162,6 +179,8 @@ export class OverlayShapes implements OverlayView {
   readonly #frames: Pool<Group>;
   readonly #fronts: Pool<Group>;
   readonly #frontParts = new Map<Group, FrontArrow>();
+  readonly #cones: Pool<Group>;
+  readonly #coneParts = new Map<Group, Wedge>();
   readonly #ghostParts = new Map<Group, Ghost>();
   readonly #frameParts = new Map<Group, Frame>();
   readonly #shaft: Mesh<PlaneGeometry, MeshBasicMaterial>;
@@ -211,6 +230,19 @@ export class OverlayShapes implements OverlayView {
       head.scale.setScalar(FRONT_HEAD / 1.5);
       group.add(shaft, head);
       this.#frontParts.set(group, { group, shaft, head });
+      return group;
+    });
+
+    this.#cones = new Pool(this.#root, () => {
+      const group = flat(new Group());
+      // Faint, so that the buildings and the grid under it can still be read.
+      const fill = new Mesh(WEDGE, glow(0.2));
+      const edges = new LineSegments(
+        WEDGE_EDGES,
+        new LineBasicMaterial({ transparent: true, opacity: 0.9, fog: false }),
+      );
+      group.add(fill, edges);
+      this.#coneParts.set(group, { group, fill, edges });
       return group;
     });
 
@@ -300,6 +332,20 @@ export class OverlayShapes implements OverlayView {
       parts.head.material.color.copy(colour);
     }
     this.#fronts.end();
+
+    this.#cones.begin();
+    for (const mark of state.cones) {
+      const parts = this.#coneParts.get(this.#cones.next());
+      if (parts === undefined) continue;
+      // Just under the arrow at the front, and turned as it is.
+      parts.group.position.set(mark.x, 0.065, mark.z);
+      parts.group.rotation.set(-Math.PI / 2, 0, (-mark.facing * Math.PI) / 2);
+      parts.group.scale.set(mark.length, mark.width, 1);
+      const colour = FRONTS[mark.tone];
+      parts.fill.material.color.copy(colour);
+      parts.edges.material.color.copy(colour);
+    }
+    this.#cones.end();
 
     const arrow = state.arrow;
     const length =

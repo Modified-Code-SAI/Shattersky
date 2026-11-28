@@ -221,7 +221,7 @@ describe('the raiding bot', () => {
     };
     const partly = scout(veiled, 1, index);
     expect(partly.structures.some((structure) => structure.id === turret.id)).toBe(false);
-    expect(partly.defenses).toHaveLength(5);
+    expect(partly.defenses).toHaveLength(seen.defenses.length - 1);
   });
 
   it('imagines a Starheart as strong as the one it scouted', () => {
@@ -287,8 +287,11 @@ describe('the raiding bot', () => {
       colossus: 'tank',
       // It has to hover over its target, and it is no shield for anyone.
       thunderManta: 'melee',
-      // Its breath reaches two tiles ahead of it.
-      skywhale: 'ranged',
+      // It has no attack at all.
+      mendwing: 'healer',
+      // Its breath reaches two tiles ahead of it, and it is heavy enough to
+      // go in first all the same.
+      skywhale: 'tank',
     });
     // No wall is in the way of a unit that flies, leaps, blinks or wades through.
     const passing = GAME_DATA.units.filter(passesWalls).map((unit) => unit.id);
@@ -299,15 +302,16 @@ describe('the raiding bot', () => {
       expect(passing, id).not.toContain(id);
     }
     const index = indexGameData(GAME_DATA);
-    const army = ['magpie', 'glintshot', 'kindling', 'tuskram', 'colossus'].map((unitType) => ({
-      unitType,
-      count: 1,
-    }));
+    const army = ['magpie', 'mendwing', 'glintshot', 'kindling', 'tuskram', 'colossus'].map(
+      (unitType) => ({ unitType, count: 1 }),
+    );
+    // A healer comes in once there is somebody to heal.
     expect(musterOrder(army, index).map((unit) => unit.id)).toEqual([
       'colossus',
       'tuskram',
       'kindling',
       'glintshot',
+      'mendwing',
       'magpie',
     ]);
   });

@@ -432,6 +432,7 @@ describe('the build drawer', () => {
       ['gate', '2'],
       ['snapmine', '3'],
       ['launchPlate', '4'],
+      ['skyburstMine', '5'],
     ]);
   });
 
@@ -508,6 +509,7 @@ describe('the build drawer', () => {
       ...EMPTY_LAYOUT,
       { type: 'launchPlate', tile: { tx: 22, ty: 30 }, facing: 1, level: 1 },
       { type: 'garrisonHall', tile: { tx: 25, ty: 14 }, facing: 0, level: 1 },
+      { type: 'galeHorn', tile: { tx: 14, ty: 26 }, facing: 2, level: 1 },
     ] as const;
     const world = createSim(builderScenario(1, 3, layout).setup).world;
     const player = world.players[0];
@@ -526,6 +528,10 @@ describe('the build drawer', () => {
     );
     const hall = buildBuildModel(world, data, player, { ...NOTHING, piece: 'garrisonHall' });
     expect(hall.hint).toContain('The arrow marks its door, where the garrison comes out.');
+    const horn = buildBuildModel(world, data, player, { ...NOTHING, piece: 'galeHorn' });
+    expect(horn.hint).toContain(
+      'It blows raiders back the way the arrow points, and never turns: aim it now.',
+    );
 
     // Standing: a square piece that turning changes all the same.
     const standing = buildBuildModel(world, data, player, {
@@ -538,6 +544,9 @@ describe('the build drawer', () => {
     expect(
       buildBuildModel(world, data, player, { ...NOTHING, selected: own('garrisonHall') }).selection,
     ).toMatchObject({ canRotate: true, front: 'door' });
+    expect(
+      buildBuildModel(world, data, player, { ...NOTHING, selected: own('galeHorn') }).selection,
+    ).toMatchObject({ canRotate: true, front: 'blows' });
     expect(
       buildBuildModel(world, data, player, { ...NOTHING, selected: own('starheart') }).selection,
     ).toMatchObject({ canRotate: false, front: null });

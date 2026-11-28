@@ -243,6 +243,10 @@ function shuffle<T>(list: T[], rng: RngState): T[] {
  * of everything as the tier allows. When that is more than the tier's
  * structure limit, the defenses stay and the other buildings are thinned out,
  * one at a time from whichever type there is most of.
+ *
+ * One thing it leaves out: a defense that shoots only at the air, at a tier
+ * where nothing flies yet. The Stormpiercer can be built a tier before the
+ * first flyer, and a Warden whose rivals are at that tier too has no use for it.
  */
 export function kitFor(
   data: GameData,
@@ -250,11 +254,13 @@ export function kitFor(
   defenses?: Readonly<Record<string, number>>,
 ): Kit {
   const kit = { defenses: [] as string[], guards: [] as string[], others: [] as string[] };
+  const somethingFlies = data.units.some((unit) => unit.layer === 'air' && unit.unlockTier <= tier);
   for (const def of data.structures) {
     if (def.unlockTier > tier) continue;
     if (def.category === 'core' || def.category === 'wall' || def.category === 'trap') continue;
     const allowed = def.maxCount[tier - 1] ?? 0;
     if (def.category === 'defense') {
+      if (def.weapon?.hits === 'air' && !somethingFlies) continue;
       const count = Math.min(allowed, defenses === undefined ? allowed : (defenses[def.id] ?? 0));
       for (let i = 0; i < count; i++) kit.defenses.push(def.id);
     } else if (def.role === 'homesParagon' || def.role === 'holdsGarrison') {

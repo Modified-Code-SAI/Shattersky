@@ -576,7 +576,8 @@ describe('the Skywhale', () => {
         skywhale: {
           levels: [
             first,
-            { ...first, damage: DAMAGE * 3, researchCost: { aether: 10 }, researchMs: 1000 },
+            // Twice as hard: more than that would fell the Quarry outright.
+            { ...first, damage: DAMAGE * 2, researchCost: { aether: 10 }, researchMs: 1000 },
           ],
         },
       },
@@ -595,6 +596,6 @@ describe('the Skywhale', () => {
     const whale = inPlace(sim);
     whale.level = 2;
     runUntil(sim, 'coneStruck');
-    expect(structureAt(sim, 20, 28).maxHp - structureAt(sim, 20, 28).hp).toBe(DAMAGE * 3);
+    expect(structureAt(sim, 20, 28).maxHp - structureAt(sim, 20, 28).hp).toBe(DAMAGE * 2);
   });
 });

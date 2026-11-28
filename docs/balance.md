@@ -16,7 +16,7 @@ pnpm balance --seeds 12       more variations of each stronghold, for a steadier
 pnpm balance --bot master     the strongest raider (several minutes)
 pnpm balance --troops-only    no Paragons, Invocations or Warden powers
 pnpm balance --paragons home  every raid with a Paragon at the stronghold only
-pnpm balance --no-traps       strongholds without their Snapmines and Launch Plates
+pnpm balance --no-traps       strongholds without any traps
 pnpm balance --no-duels       leave out the defense duels: quicker, for judging units
 pnpm balance --without thunderManta
                               leave a unit out of every army, to judge the others
@@ -62,16 +62,20 @@ needs no new code:
 
 | Part    | Which units                                                                                         | How the bot lands them                                                                                                |
 | ------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Tank    | 100 hit points or more for each point of capacity: the Cragback, the Colossus                       | First, each at a defense of its own, to take the fire.                                                                |
+| Tank    | 100 hit points or more for each point of capacity: the Cragback, the Colossus, the Skywhale         | First, each at a defense of its own, to take the fire.                                                                |
 | Breaker | Seeks walls: the Tuskram                                                                            | First of those behind the tanks, and left to itself. It outruns the others and has the wall open when they arrive.    |
 | Melee   | Everything else that fights up close: the Kindling, the Vaulter, the Phasewalker, the Thunder Manta | Behind the tanks, in a tight group.                                                                                   |
 | Ranged  | A reach of two tiles or more: the Glintshot, the Flarecaster                                        | After the melee squads.                                                                                               |
+| Healer  | No attack: the Mendwing                                                                             | After everyone who fights. It finds the wounded by itself.                                                            |
 | Looter  | Seeks resources: the Magpie                                                                         | Away from the fight, beside the collectors and stores that no defense covers, once the tanks have the defenses' eyes. |
 
 A Vaulter seeks defenses as a Cragback does, but it is too slight to stand in front
-of anyone, so it is not a tank. A unit that flies, leaps, blinks or walks through
-walls does not count walls as being in its way when the bot picks a side, and the
-fire it expects is only that of the defenses that can reach its layer.
+of anyone, so it is not a tank. A Skywhale's breath carries two tiles, and it is a
+tank all the same: whatever is heavy goes in first. A healer is never the unit a
+side is picked for. A
+unit that flies, leaps, blinks or walks through walls does not count walls as being
+in its way when the bot picks a side, and the fire it expects is only that of the
+defenses that can reach its layer.
 
 When it weighs how dangerous a defense is, a shot that bursts counts as hitting
 several troops of a squad: one more for every half tile of its burst. So a
@@ -151,18 +155,24 @@ differently. The result is always legal for the tier.
 | `corner`   | The whole stronghold packed against one edge of the island.                    |
 | `twin`     | Two clusters far apart: the Starheart in one, the stores in the other.         |
 
-Two things are the same in every pattern, because any careful Warden would do them:
+Three things are the same in every pattern, because any careful Warden would do them:
 
 - **The Paragon Sanctum and the Garrison Hall stand close to the Starheart.** A
   Paragon at home starts at its Sanctum's door and a garrison comes out of its
   hall, so where those two stand decides where the stronghold's own fighters meet
   the raid.
+- **No defense against flyers while nothing flies.** A Stormpiercer can be built
+  at tier II, a tier before the first flyer, and it does nothing to an army on
+  foot. A stronghold has none until its own tier has a unit that flies.
 - **Traps.** Once the buildings and walls stand, `layTraps` hides every trap the
   tier allows. A Snapmine goes on open ground right beside a building that
   raiders can walk to, the outermost buildings first, since raiders reach those
   first and bunch up to attack them. A Launch Plate goes at the edge of the
   build area, on the way in to an outer building, and faces whichever way throws
-  light troops over the rim. No two traps lie within three tiles of each other.
+  light troops over the rim. A Skyburst Mine, which only reaches flyers, goes
+  beside a defense, inside the walls or outside: defenses are what a Thunder
+  Manta makes for, and no wall keeps a flyer from one. No two traps lie within
+  three tiles of each other.
   Laying traps moves no building: `buildStronghold({ ..., traps: false })` gives
   the same stronghold without them.
 
@@ -192,6 +202,9 @@ at the same tier, and each is played by a bot of the same level.
 - **Defense duels.** Two sets of one defense each that cost the same Skystone, say
   three Bolt Turrets against two Watchspires, are built into otherwise identical
   strongholds and raided by the same armies. These raids give the defense win rates.
+  A defense that shoots only at the air, such as the Stormpiercer, is not in the
+  duels: against an army on foot it does nothing, and a duel would only say so. It
+  is judged by how the flyers do against strongholds that have it.
 
 - **Traps.** Every stronghold has the traps its tier allows, laid as described
   under "Stronghold patterns". `--no-traps` leaves them out, and the difference
@@ -313,45 +326,89 @@ simulation thread owns the format and adds new entries with placeholder numbers.
 
 ## Where the numbers stand
 
-Content version 14 holds the third tuned set. It keeps the second set (content
-version 10: the whole game in the raids, Orrin Vale as "a strong edge", the
-Cometcaster, traps in every stronghold) and adds two things: walls that are worth
-breaking, and first tuned numbers for the six units that came after the reference
-corner.
+Content version 17 holds the fourth tuned set. It keeps the third (content
+version 14: walls that are worth breaking, and first tuned numbers for the six units
+that came after the reference corner) and adds what answers a flyer: the
+Stormpiercer and the Skyburst Mine, with first tuned numbers for the three flyers.
 
-|                   | Hit points | Damage                                             |
-| ----------------- | ---------- | -------------------------------------------------- |
-| Kindling          | 80         | 15                                                 |
-| Glintshot         | 36         | 11                                                 |
-| Cragback          | 750        | 45                                                 |
-| Tuskram           | 320 to 400 | 60 to 40, and six times that to a wall (was four)  |
-| Magpie (new)      | 60         | 12, and twice that to collectors and stores        |
-| Vaulter           | 380 to 320 | 55 to 38                                           |
-| Flarecaster (new) | 160        | 34 to every building and defender within 1.2 tiles |
-| Phasewalker       | 420 to 340 | 70 to 50                                           |
-| Colossus (new)    | 2700       | 180                                                |
-| Orrin Vale        | 800        | 50                                                 |
-| Wall              | 300 to 600 |                                                    |
-| Gate              | 360 to 720 |                                                    |
-| Bolt Turret       | 580        | 18                                                 |
-| Watchspire        | 660        | 54                                                 |
-| Cometcaster       | 740        | 35 to everyone within 1.5 tiles                    |
-| Starheart, tier I | 2700       |                                                    |
-| Snapmine          |            | 60                                                 |
-| Starstrike        |            | 350                                                |
+|                     | Hit points   | Damage                                                              |
+| ------------------- | ------------ | ------------------------------------------------------------------- |
+| Kindling            | 80           | 15                                                                  |
+| Glintshot           | 36           | 11                                                                  |
+| Cragback            | 750          | 45                                                                  |
+| Tuskram             | 400          | 40, and six times that to a wall                                    |
+| Magpie              | 60           | 12, and twice that to collectors and stores                         |
+| Thunder Manta       | 420          | 110 to every building and defender within 1.2 tiles                 |
+| Vaulter             | 320          | 38                                                                  |
+| Flarecaster         | 160          | 34 to every building and defender within 1.2 tiles                  |
+| Mendwing            | 300 to 480   | None. It mends 45 to 60 every 1.5 seconds, from 3 to 4.5 tiles away |
+| Phasewalker         | 340          | 50                                                                  |
+| Skywhale            | 1600 to 2000 | 90 to 150 to everything in its breath                               |
+| Colossus            | 2700         | 180                                                                 |
+| Orrin Vale          | 800          | 50                                                                  |
+| Wall                | 600          |                                                                     |
+| Gate                | 720          |                                                                     |
+| Bolt Turret         | 580          | 18                                                                  |
+| Watchspire          | 660          | 54, to troops on foot and to flyers                                 |
+| Cometcaster         | 740          | 35 to everyone within 1.5 tiles                                     |
+| Stormpiercer (new)  | 620          | 140 to one flyer, from up to 7 tiles                                |
+| Starheart, tier I   | 2700         |                                                                     |
+| Snapmine            |              | 60                                                                  |
+| Skyburst Mine (new) |              | 150 to every flyer within 3 tiles                                   |
+| Starstrike          |              | 350                                                                 |
 
-The Thunder Manta, the Mendwing and the Siege Tortoise hold the simulation thread's
-first guesses. With them the Manta is far too strong, for a reason that its numbers
-alone will not mend (see "Tiers III to V" below). No bot fields a Siege Tortoise
-yet.
+The Siege Tortoise holds the simulation thread's first guesses, and no bot fields
+one yet. The Gale Horn and the Shard Scatterer came into the data as this set was
+finished. They hold first guesses too, and the readings below were made just before
+them.
 
 **Movement speeds are settled.** The art times each unit's running clip to its
 speed, so a changed speed makes feet slide. Units are tuned with hit points,
 damage, capacity and cost. In tiles a second: Kindling 3.0, Glintshot 2.2, Cragback
 1.4, Tuskram 3.4, Magpie 4.5, Vaulter 2.6, Flarecaster 2.0, Phasewalker 2.8,
-Colossus 1.1, Siege Tortoise 1.4.
+Colossus 1.1, Siege Tortoise 1.4. The flyers keep the speeds they came with:
+Thunder Manta 1.6, Skywhale 1.8, Mendwing 2.6.
 
 What changed in this set, and why:
+
+- **Flyers had no answer.** Only a Watchspire could shoot at the air. The Thunder
+  Manta won 82% of its comparisons at tier III and 78% at tier V, and an army with
+  seven or more of them took three Sigils in nearly every raid. No change to its
+  own numbers mends that: it needs something that shoots back.
+- **The Stormpiercer brings flyers down one at a time.** One heavy bolt every two
+  seconds, three for a Thunder Manta, and nothing at all for an army on foot. A
+  Warden may build 1, 2, 3 and 4 of them at tiers II to V: the number of Mantas an
+  army can hold grows with the tier, and the Stormpiercer has no levels yet to
+  grow with it. It reaches 7 tiles, two short of a Watchspire. At 9 tiles three of
+  them covered a whole stronghold, and a Mendwing was shot down within seconds of
+  landing wherever it flew.
+- **The Skyburst Mine is the answer to a flock.** One bolt at a time cannot stop
+  eighteen Thunder Mantas. With the Stormpiercer alone they were the best army of
+  tier V (85% standing, 2.6 Sigils a raid) and the Manta won 62% of its
+  comparisons there. A mine does 150 to every flyer within three tiles of it, so
+  it hurts a flock eighteen times and a lone Skywhale once. A Warden may hide 2, 2
+  and 3 at tiers III to V. The bots lay them beside defenses, where a flock
+  gathers.
+- **The Thunder Manta keeps the numbers it came with.** What was wrong was what
+  stood against it. With both answers in every stronghold it wins 51%, 49% and
+  55% of its comparisons at tiers III to V.
+- **The Mendwing is sturdier and stands further back.** It cannot fight, so half
+  an army of them is half an army: as an equal share it wins 41% at tier IV and
+  35% at tier V. A few of them behind troops that live long enough to be mended
+  are another matter: three behind ten Flarecasters are the third best army of
+  tier IV, and four behind eight Phasewalkers the fourth best of tier V. It has
+  480 hit points where it had 300, mends 60 where it mended 45, and does so from
+  four and a half tiles back, which keeps it out of a Stormpiercer's reach while
+  its troops work on the outer buildings.
+- **The Skywhale is the flyer that goes in first.** One body for the room of four
+  Thunder Mantas: a mine hurts it once, a Stormpiercer needs fifteen bolts for it,
+  and its breath rolls over everything in a cone three tiles wide. At its first
+  numbers (1600 hit points, 90 damage) it won 29% of its comparisons and every
+  army was worse for having one. At 2400 and 220 it won 69%, and seven of the
+  eight best armies of tier IV held two or three of them. At 2000 and 150 it wins
+  47% at tier IV and 51% at tier V.
+
+What changed in the third set (content version 14), and why:
 
 - **Walls are twice as strong.** At 300 hit points a squad of Kindlings was through
   a wall in three seconds. A wall bought its owner nothing, and nobody needed a wall
@@ -389,7 +446,9 @@ What changed in this set, and why:
 ### Tiers I and II
 
 The reading that counts: the whole game, 12 variations of each stronghold at tier I
-and 8 at tier II, veteran bots, 3,168 raids.
+and 8 at tier II, veteran bots, 3,168 raids. It was made at content version 14, and
+nothing at these two tiers has changed since: no flyer and no Skyburst Mine comes
+before tier III, and a stronghold builds no Stormpiercer while nothing flies.
 
 - **An equal raid earns less than the target, most of all at tier II.** The target
   is about 1.5 Sigils for the veteran with an army from the better half.
@@ -451,54 +510,64 @@ So `pnpm balance --gate` fails today, on the patterns.
 
 ### Tiers III to V: a first look
 
-These tiers are not finished. Their strongholds have only the three defenses of
-tiers I and II, more of them, all at level 1, and none of the seven later defenses.
-The patterns were never judged there either, and two of them are badly off: from
-tier III up a `keep` falls in seven raids of ten and `bastions` in hardly any. What
-these runs are good for is setting the new units against each other in the same
-strongholds.
+These tiers are not finished. Their strongholds have the three defenses of tiers I
+and II, the Stormpiercer and the Skyburst Mine, all at level 1, and none of the
+later defenses. The patterns were never judged there either, and two of them are
+badly off: from tier III up a `keep` falls in seven raids of ten and `bastions` in
+hardly any. What these runs are good for is setting the units against each other in
+the same strongholds.
 
-**The Thunder Manta breaks these tiers as it stands.** With its first numbers it
-wins 82% of its comparisons at tier III and 78% at tier V, and an army with seven
-or more of them takes three Sigils in nearly every raid. Only a Watchspire can shoot at
-the air, a tier III stronghold has three of them, and the Manta's eggs burst on
-everything within 1.2 tiles. No change to its hit points mends that: it needs
-something that shoots back. So the next pull request brings the Stormpiercer, the
-anti-air defense of tier II, and tunes the two together.
-
-Until then the other units are read with the Manta left out of every army
-(`--without thunderManta`), four variations of each stronghold. The readings were
-made just before the Mendwing came into the data, so no army in them holds one:
+Four variations of each stronghold, veteran bots, every unit in the armies:
 
 |                         | Tier III   | Tier IV    | Tier V     |
 | ----------------------- | ---------- | ---------- | ---------- |
-| Sigils, every army      | 1.42       | 1.65       | 1.86       |
-| Sigils, the better half | 1.60       | 1.85       | 2.10       |
-| Kindling                | 55% +/- 12 | 53% +/- 18 | 50% +/- 9  |
-| Glintshot               | 51% +/- 12 | 49% +/- 12 | 50% +/- 11 |
-| Cragback                | 59% +/- 3  | 54% +/- 3  | 48% +/- 5  |
-| Tuskram                 | 38% +/- 21 | 49% +/- 15 | 54% +/- 13 |
-| Magpie                  | 41% +/- 9  | 37% +/- 8  | 33% +/- 1  |
-| Vaulter                 | 49% +/- 7  | 47% +/- 6  | 53% +/- 9  |
-| Flarecaster             | 46% +/- 6  | 43% +/- 8  | 43% +/- 12 |
-| Phasewalker             |            | 53% +/- 5  | 49% +/- 7  |
-| Colossus                |            |            | 54% +/- 7  |
+| Sigils, every army      | 1.43       | 1.53       | 1.65       |
+| Sigils, the better half | 1.63       | 1.82       | 1.94       |
+| Kindling                | 52% +/- 12 | 57% +/- 14 | 55% +/- 21 |
+| Glintshot               | 54% +/- 10 | 51% +/- 12 | 52% +/- 7  |
+| Cragback                | 57% +/- 5  | 51% +/- 2  | 49% +/- 2  |
+| Tuskram                 | 36% +/- 13 | 45% +/- 16 | 49% +/- 14 |
+| Magpie                  | 38% +/- 5  | 33% +/- 13 | 32% +/- 10 |
+| Thunder Manta           | 51% +/- 8  | 49% +/- 16 | 55% +/- 11 |
+| Vaulter                 | 48% +/- 2  | 51% +/- 10 | 48% +/- 4  |
+| Flarecaster             | 49% +/- 4  | 49% +/- 17 | 50% +/- 10 |
+| Mendwing                |            | 41% +/- 23 | 35% +/- 21 |
+| Phasewalker             |            | 54% +/- 4  | 50% +/- 5  |
+| Skywhale                |            | 47% +/- 14 | 51% +/- 22 |
+| Colossus                |            |            | 51% +/- 6  |
 
 Tier III was played on all six patterns, tier IV on `keep`, `bastions`, `outposts`
 and `twin`, and tier V on the first three of those, to keep each run short.
 
-- **The three that were far too strong are inside the rule**: the Vaulter at 47 to
-  53%, the Phasewalker at 49 to 53% and the Colossus at 54%.
-- **The Tuskram and the Flarecaster are brought a few at a time.** In armies that
-  are mostly one unit, the Tuskram wins 49 to 53% of its comparisons as the rest
-  and the Flarecaster 47 to 49%. The best armies of tier V include ten
-  Flarecasters behind two Colossi, and nine Kindlings with fifteen Tuskrams.
-- **The Cragback is over the limit at tier III** (59%), and only there. A tier III
+- **The three flyers are inside the rule.** The Thunder Manta wins 51%, 49% and
+  55% at tiers III, IV and V, where it won about 80% with nothing to answer it.
+  A whole army of them is a good army and no longer the only one: ten stand at
+  55% among the armies of tier III, fourteen at 65% at tier IV, and eighteen at
+  74% at tier V, seventh of the 197 armies there. The best army with flyers at
+  tier IV is ten Mantas behind five squads of Glintshots (77%, second of all).
+- **The Mendwing is brought a few at a time.** Half an army of them loses. Three
+  of them behind ten Flarecasters stand third of the 166 armies of tier IV (75%),
+  and four behind five Phasewalkers fourth (73%). In armies that are mostly one
+  unit, a few Mendwings as the rest win 49% of their comparisons at tier IV and
+  44% at tier V. The worst pairing is the Mendwing with the Thunder Manta: it
+  mends only troops on foot.
+- **The Skywhale is worth its room, no more.** One with ten squads of Kindlings
+  stands at 58%, and two with Cragbacks or Flarecasters at 60%.
+- **The Tuskram and the Flarecaster are still brought a few at a time**, and the
+  Vaulter, the Phasewalker and the Colossus are where the last set left them.
+- **The Cragback is over the limit at tier III** (57%), and only there. A tier III
   stronghold has more of the same three defenses and nothing new that is made to
-  hurt a tank. It is left alone until the later defenses are in.
-- **A raid earns more with every tier**, because the armies grow and the defenses
-  only multiply. The later defenses and levels 2 to 5 are what will bring that
-  back to the target.
+  hurt a tank. It is left alone until the later defenses are in. The Kindling
+  reads 57% at tier IV with a margin of 14, and 52% and 55% on either side of it.
+- **A raid earns a little less than before the flyers' answers came.** A
+  Stormpiercer and a Skyburst Mine do nothing to an army on foot, but a
+  Stormpiercer is one more building to bring down. A tier IV raid earned 1.65
+  Sigils in the last set, with the Manta left out, and earns 1.53 now with every
+  flyer in.
+- **The bot does not yet do what a careful player would with flyers**: bring the
+  Stormpiercers down with troops on foot first, and land the flyers after. So a
+  flyer reads a little weaker here than it will be in good hands, and the numbers
+  lean that way on purpose.
 
 ### What the bot's skill does to the patterns
 
@@ -511,11 +580,13 @@ before a number is changed for it.
 
 ### What is not tuned yet
 
-- **The Thunder Manta, the Mendwing and the Stormpiercer.** The Manta is as said
-  above. The Mendwing, the flying healer of tier IV, came into the data as this set
-  was finished and has not been read properly yet. Like the Manta it can only be
-  shot at by a Watchspire, and the bots land it with the melee squads for want of
-  a better plan. All three are next.
+- **The Gale Horn and the Shard Scatterer.** They came into the data as this set
+  was finished, with first guesses for numbers, and the readings above were made
+  just before them. Every Gale Horn in a bot's stronghold faces east for now. It
+  wants to face the way raiders come.
+- **Flyers in good hands.** The raiding bot lands flyers with everyone else. A
+  plan that takes the Stormpiercers down first is still to be written, and the
+  flyers' numbers want another look once it is.
 - **The Magpie has no job yet.** Every pattern but one leaves its stores outside
   the walls, so every army takes two thirds of the loot and a Magpie takes hardly
   more: it takes more loot than the army beside it in 53% of comparisons at tier
@@ -524,10 +595,10 @@ before a number is changed for it.
   then it reads as weak, which as a fighter it is meant to be.
 - **The stronghold patterns, and with them the level of tier II.** At tiers I and
   II `keep` and `bastions` hold too well and `outposts` and `twin` too badly. From
-  tier III up `keep` falls and `bastions` holds. This comes after the Manta, with
-  stores inside the walls in some patterns and with a master bot.
+  tier III up `keep` falls and `bastions` holds. This is next, with stores inside
+  the walls in some patterns and with a master bot.
 - **The Siege Tortoise.** No bot fields one yet.
-- **Levels 2 to 5** of everything, the seven later defenses, research costs and
+- **Levels 2 to 5** of everything, the later defenses, research costs and
   times, and the economy (what things cost and how fast resources come in) still
   hold first guesses or are missing.
 - **The newer buildings** (Muster Field, Sky Dock, Paragon Sanctum, Wisp Lodge,
@@ -535,5 +606,5 @@ before a number is changed for it.
   the others and nothing more. A Garrison Hall stands empty in the bots'
   strongholds: no bot garrisons troops yet.
 
-Next for the balance thread: the Stormpiercer with the Thunder Manta and the
-Mendwing, then the stronghold patterns, then the campaign strongholds.
+Next for the balance thread: the stronghold patterns, with the Gale Horn facing
+the way raiders come, then the campaign strongholds.

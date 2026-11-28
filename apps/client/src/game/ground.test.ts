@@ -6,6 +6,7 @@ import {
   clampToIsland,
   clampToRing,
   distanceFromCentre,
+  fixedReachOf,
   footprintCentre,
   footprintOf,
   fromVec2,
@@ -90,6 +91,24 @@ describe('footprints', () => {
     // A long piece turned sideways has its front on its long footprint's end.
     const long = { ...hall, footprint: { w: 4, h: 2 } };
     expect(frontOf(long, { tx: 9, ty: 9 }, 1)).toEqual({ x: 10, z: 13 });
+  });
+
+  it('knows the ground a weapon that never turns can reach', () => {
+    const horn = need(data.structure('galeHorn'));
+    // Two tiles a side, from (9, 9). The wind starts at its middle, and its
+    // range of 5 tiles is counted from the side it faces: 6 from the middle.
+    const reach = { x: 10, z: 10, length: 6, width: 4 };
+    expect(fixedReachOf(horn, { tx: 9, ty: 9 }, 0)).toEqual(reach);
+    // Turning a square piece moves nothing but the way the wedge goes.
+    expect(fixedReachOf(horn, { tx: 9, ty: 9 }, 3)).toEqual(reach);
+    // On a long piece the range is counted from the end it faces.
+    const long = { ...horn, footprint: { w: 4, h: 2 } };
+    expect(fixedReachOf(long, { tx: 9, ty: 9 }, 0)).toMatchObject({ x: 11, z: 10, length: 7 });
+    expect(fixedReachOf(long, { tx: 9, ty: 9 }, 1)).toMatchObject({ x: 10, z: 11, length: 7 });
+    // A weapon that turns to its target has no such ground, and nor has a hall.
+    expect(fixedReachOf(turret, { tx: 9, ty: 9 }, 0)).toBeNull();
+    expect(fixedReachOf(need(data.structure('shardScatterer')), { tx: 9, ty: 9 }, 0)).toBeNull();
+    expect(fixedReachOf(hall, { tx: 9, ty: 9 }, 0)).toBeNull();
   });
 });
 

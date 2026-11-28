@@ -270,10 +270,16 @@ command would be taken, and otherwise says why.
   counts them and offers "Re-arm" for what `rearmTraps` would cost, and each has a
   "Gone off" label over it (`src/game/work-labels.ts`).
 - A piece whose front matters has an arrow at its front, in hand and when selected: a
-  Launch Plate throws the way it faces, and a Garrison Hall's squads come out of its
-  door. `frontMeaningOf` in `src/game/tools/build-tool.ts` says which pieces those are,
-  and `FrontMark` in `src/game/overlay.ts` is the arrow. The turn key turns the piece
-  in hand, and also a building that is selected.
+  Launch Plate throws the way it faces, a Garrison Hall's squads come out of its door,
+  and a Gale Horn blows the way it was built to face. `frontMeaningOf` in
+  `src/game/tools/build-tool.ts` says which pieces those are, and `FrontMark` in
+  `src/game/overlay.ts` is the arrow. The turn key turns the piece in hand, and also a
+  building that is selected.
+- A weapon that never turns, such as the Gale Horn's wind, also shows all the ground it
+  reaches as a wedge, in hand and when selected (`ConeMark` in `src/game/overlay.ts`).
+  `fixedReachOf` in `src/game/ground.ts` works the wedge out as the simulation does:
+  from the middle of the structure, with the weapon's range counted from the side it
+  faces. A weapon that turns to its target has no wedge.
 
 The stronghold panel has the right edge of the screen to itself and the build drawer
 keeps clear of it (`--plan-width` in `src/style.css`), so a long panel and the drawer
