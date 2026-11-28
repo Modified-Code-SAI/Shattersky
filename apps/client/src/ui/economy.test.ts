@@ -312,8 +312,14 @@ describe('upgrading and Ascension', () => {
     match.place('quarry', 25, 24);
     match.session.skip(160);
     const quarry = match.own('quarry');
-    expect(GAME_DATA.structures.find((def) => def.id === 'quarry')?.levels.length).toBe(1);
-    expect(upgradeOf(match.world, data, match.player(), quarry, match.check)).toBeNull();
+    // The game's Quarry has a level for every tier, so here it is cut to its first.
+    const flat = indexGameData({
+      ...GAME_DATA,
+      structures: GAME_DATA.structures.map((def) =>
+        def.id === 'quarry' ? { ...def, levels: def.levels.slice(0, 1) } : def,
+      ),
+    });
+    expect(upgradeOf(match.world, flat, match.player(), quarry, match.check)).toBeNull();
   });
 
   it('is free and instant in the builder', () => {

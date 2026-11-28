@@ -12,6 +12,7 @@
 import { GAME_DATA, type GameData } from '@shattersky/data';
 import { ANGLE_TURN, FIXED_ONE, type Angle, type StructureSetup } from '@shattersky/protocol';
 import { fx, nextInt, seedRng, type RngState } from '@shattersky/sim';
+import { aimFixedWeapons } from './aim.ts';
 import { assertLegalLayout, mirrorLayout, turnLayout, type Layout } from './layout.ts';
 import { boxAround, createPlot, type Plot } from './plot.ts';
 import { layTraps } from './traps.ts';
@@ -303,6 +304,8 @@ export function buildStronghold(order: StrongholdOrder): Layout {
     others: shuffle([...kit.others], rng).sort((a, b) => side(b) - side(a)),
   };
   PATTERNS[order.pattern](plot, shuffled, rng);
+  // A weapon that does not turn is aimed once everything stands.
+  aimFixedWeapons(plot);
   // Traps take their chances from a generator of their own, so that laying
   // them moves no building.
   if (order.traps !== false) layTraps(plot, seedRng((order.seed ^ TRAP_SEED) >>> 0));

@@ -82,8 +82,8 @@ Proving ground raid; the same raid with Paragons, Invocations and Warden powers;
 raids at once on four islands; a quick match on the clock; a raid on a stronghold
 whose Garrison Hall has squads inside; and two teams of two that research, send squads
 to their own hall and their partner's, and raid with what they have researched. The
-game data has no second level of anything yet, so that last match brings game data of
-its own with levels to research.
+Invocations have no second level yet, so that last match brings game data of its own
+with levels of them to research.
 
 It makes up commands of every type in the protocol. A new command type fails the type
 check until the soak has a way to make one, in `tools/quality/src/soak/commands.ts`.
