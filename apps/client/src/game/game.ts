@@ -14,6 +14,7 @@ import {
   type IslandView,
   type PlayerView,
   type RaidView,
+  type ServerMessage,
   type SimEvent,
 } from '@shattersky/protocol';
 import { DEMO_REFERENCE, runDemoReference } from '@shattersky/sim';
@@ -73,12 +74,14 @@ import {
   builderScenario,
   freeForAllScenario,
   ownRaidScenario,
+  liveScenario,
   provingGroundScenario,
   skirmishScenario,
   teamScenario,
   type Scenario,
 } from './scenarios.ts';
-import { Session } from './session.ts';
+import { LiveSession, type LinkStatus, type MatchLink, type Welcome } from './live-session.ts';
+import { Session, type MatchSession, type SessionListener } from './session.ts';
 import {
   defaultSettings,
   loadSettings,
@@ -155,7 +158,7 @@ const WATCH_ACTIONS: readonly string[] = ['cancel', 'toggleReadout', 'resetCamer
 /** A replay that is playing, and the finished match it is a replay of. */
 interface Watching {
   /** The match as it ended, set aside to come back to. */
-  readonly match: Session;
+  readonly match: MatchSession;
   /** The raid being watched, by its id. */
   readonly raid: number;
   /** The watcher has stopped the replay. */
@@ -218,7 +221,7 @@ export class Game implements UiActions {
   #screen: Screen = 'menu';
   #panel: Panel | null = null;
   #scenario: Scenario;
-  #session: Session;
+  #session: MatchSession;
   #island: IslandView;
   #raidTool: RaidTool | null = null;
   #buildTool: BuildTool | null = null;
@@ -632,21 +635,43 @@ export class Game implements UiActions {
         autoplay: autoplay && scenario.script.length > 0,
         rivals: scenario.rivals,
       },
-      {
-        beforeStep: (sim) => {
-          if (this.#quiet) return;
-          // What the tick before this one left: a partner may have joined a raid in it.
-          this.#noteJoins();
-          this.#stage.capture(sim.world);
-        },
-        onEvent: (event) => {
-          if (this.#quiet) return;
-          if (event.type === 'raidStarted') this.#crews.set(event.raid, [...event.attackers]);
-          this.#stage.onEvent(event);
-          this.#describe(event);
-        },
-      },
+      this.#listener(),
     );
+  }
+
+  /** What every match tells the game as it runs, wherever its clock is. */
+  #listener(): SessionListener {
+    return {
+      beforeStep: (sim) => {
+        if (this.#quiet) return;
+        // What the tick before this one left: a partner may have joined a raid in it.
+        this.#noteJoins();
+        this.#stage.capture(sim.world);
+      },
+      onEvent: (event) => {
+        if (this.#quiet) return;
+        if (event.type === 'raidStarted') this.#crews.set(event.raid, [...event.attackers]);
+        this.#stage.onEvent(event);
+        this.#describe(event);
+      },
+    };
+  }
+
+  /** Tells the player what became of the line to the match server. */
+  #onLink(status: LinkStatus): void {
+    switch (status.state) {
+      case 'closed':
+        this.#say(`The line to the match server is gone: ${status.reason}`);
+        break;
+      case 'resynced':
+        this.#say('This game had drifted from the match server and was set right.');
+        break;
+      case 'error':
+        this.#say(status.reason);
+        break;
+      case 'live':
+        break;
+    }
   }
 
   #islandOf(scenario: Scenario): IslandView {
@@ -666,11 +691,17 @@ export class Game implements UiActions {
     };
   }
 
-  /** Starts a match and shows it. */
-  #start(scenario: Scenario, screen: Screen, autoplay: boolean): void {
+  /**
+   * Starts a match and shows it. `live` is the session of a match the match
+   * server runs. Without it the match is made here, on this machine.
+   */
+  #start(scenario: Scenario, screen: Screen, autoplay: boolean, live?: LiveSession): void {
+    // Whoever walks out of a live match leaves it, so the server can seat a bot.
+    const left = this.#watching?.match ?? this.#session;
+    if (left instanceof LiveSession && left !== live) left.leave();
     this.#watching = null;
     this.#scenario = scenario;
-    this.#session = this.#createSession(scenario, autoplay);
+    this.#session = live ?? this.#createSession(scenario, autoplay);
     this.#island = this.#islandOf(scenario);
     this.#rig.setLimits(this.#limitsOf(this.#island));
     this.#enter(screen);
@@ -1306,6 +1337,21 @@ export class Game implements UiActions {
     this.#start(ownRaidScenario(this.#seed, blueprint.tier, blueprint.layout), 'raid', false);
   }
 
+  /**
+   * Joins a match the match server runs. Whoever calls this has said `hello`
+   * on the link and got the server's `welcome`. From here the game owns the
+   * link, and the match plays as a skirmish does, from the seat the server gave.
+   * `early` is what the server sent in between (`Joined.early` in `match-link.ts`).
+   */
+  playLive(link: MatchLink, welcome: Welcome, early: readonly ServerMessage[] = []): void {
+    this.#openDrawerAt('economy');
+    const session = new LiveSession(
+      { link, welcome, early },
+      { ...this.#listener(), onLink: (status) => this.#onLink(status) },
+    );
+    this.#start(liveScenario(welcome.setup, welcome.player), 'build', false, session);
+  }
+
   toMenu(): void {
     // Whatever is played next finds the drawer at its first tab.
     this.#openDrawerAt('defense');
@@ -1361,6 +1407,11 @@ export class Game implements UiActions {
   }
 
   restart(): void {
+    // A live match is made in the lobby, not here: the way to another one is the menu.
+    if (this.#scenario.live === true) {
+      this.toMenu();
+      return;
+    }
     if (this.#scenario.kind === 'skirmish') {
       // The same kind of match again: a duel, a free-for-all or a team match.
       const mode = this.#scenario.setup.mode;
@@ -1436,6 +1487,8 @@ export class Game implements UiActions {
    */
   watchBestRaid(): void {
     const match = this.#watching?.match ?? this.#session;
+    // A replay runs the match again from its first tick, so a player who joined later has none.
+    if (match instanceof LiveSession && !match.fromStart) return;
     const ended = match.sim.world;
     if (ended.match.phase !== 'ended') return;
     const best = bestRaidOf(ended);

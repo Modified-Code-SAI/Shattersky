@@ -47,6 +47,28 @@ export interface Scenario {
    * a whole match, a rival's moves are written down ahead of time.
    */
   readonly rivals: readonly TimedCommand[];
+  /**
+   * True for a match the match server runs, with other people in it. Left out
+   * for a match on this machine.
+   */
+  readonly live?: boolean;
+}
+
+/**
+ * A match the match server runs: its setup, and the seat the server gave the
+ * player. It is a match like the skirmish, so everything a skirmish shows
+ * and allows goes for it too. Nothing in it is played by this machine.
+ */
+export function liveScenario(setup: MatchSetup, seat: number): Scenario {
+  return {
+    kind: 'skirmish',
+    setup,
+    localPlayer: seat,
+    viewIsland: seat,
+    script: [],
+    rivals: [],
+    live: true,
+  };
 }
 
 /** The army a Proving ground raider brings. */

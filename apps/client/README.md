@@ -6,36 +6,39 @@ and turns the player's hands into commands.
 
 ## How it is put together
 
-| Folder or file            | What it is for                                                          |
-| ------------------------- | ----------------------------------------------------------------------- |
-| `src/main.tsx`            | Starts everything. Short on purpose                                     |
-| `src/game/game.ts`        | The centre: owns the match, the camera, the controls and the interface  |
-| `src/game/session.ts`     | One match running in this browser, at 20 ticks a second                 |
-| `src/game/stage.ts`       | Everything the client asks of the renderer, in one place                |
-| `src/game/camera-rig.ts`  | Where the camera is and how it glides. Plain arithmetic                 |
-| `src/game/input/`         | Keys that can be rebound, the pointer, panning at the screen edges      |
-| `src/game/tools/`         | The raid controls and the build controls                                |
-| `src/game/overlay.ts`     | The marks the controls draw on the world: rings, arrows, ghosts         |
-| `src/game/scenarios.ts`   | The matches a player can start alone: Proving ground, builder, skirmish |
-| `src/game/news.ts`        | How the log names the other Wardens and tells of their raids            |
-| `src/game/work-labels.ts` | The labels over buildings at work, and over traps that have gone off    |
-| `src/game/blueprint.ts`   | Saved stronghold layouts                                                |
-| `src/game/settings.ts`    | The player's settings, kept in the browser                              |
-| `src/ui/`                 | The interface, in Preact. It draws a model and calls actions            |
-| `src/ui/economy.ts`       | What the interface shows of the economy: prices, work, army, skyship    |
-| `src/ui/sky-chart.ts`     | The sky chart: every rival, and what a raid there would find            |
-| `src/ui/home-paragon.ts`  | The player's own Paragon in the stronghold panel                        |
-| `src/ui/powers.ts`        | A Paragon's powers as cards, for the raid deck and the defense          |
-| `src/ui/portraits.ts`     | The pictures of the troops on their cards. The files are beside it      |
-| `src/ui/signs.ts`         | The sign of what a troop does, worked out from its rules                |
-| `src/ui/weapons.ts`       | What a defense's weapon does, in one line of words                      |
-| `src/portraits/`          | The portrait studio: a workshop page that draws those pictures          |
-| `src/ui/match-over.ts`    | The end of a match: the scoreboard and the awards                       |
-| `src/ui/replay.ts`        | The best raid of a match, and what its replay shows                     |
-| `src/ui/services.ts`      | The Forge, the Research Spire, the Garrison Hall and re-arming traps    |
-| `src/style.css`           | The interface's look                                                    |
-| `src/render/`             | The renderer. It belongs to the renderer's own work                     |
-| `e2e/`                    | Browser tests                                                           |
+| Folder or file             | What it is for                                                          |
+| -------------------------- | ----------------------------------------------------------------------- |
+| `src/main.tsx`             | Starts everything. Short on purpose                                     |
+| `src/game/game.ts`         | The centre: owns the match, the camera, the controls and the interface  |
+| `src/game/session.ts`      | One match running in this browser, at 20 ticks a second                 |
+| `src/game/live-session.ts` | One match the match server runs: its ticks, and nothing ahead of them   |
+| `src/game/match-link.ts`   | The line to the match server: a WebSocket, and the greeting on it       |
+| `src/game/loopback.ts`     | A match server in miniature, in the page, for tests of the live path    |
+| `src/game/stage.ts`        | Everything the client asks of the renderer, in one place                |
+| `src/game/camera-rig.ts`   | Where the camera is and how it glides. Plain arithmetic                 |
+| `src/game/input/`          | Keys that can be rebound, the pointer, panning at the screen edges      |
+| `src/game/tools/`          | The raid controls and the build controls                                |
+| `src/game/overlay.ts`      | The marks the controls draw on the world: rings, arrows, ghosts         |
+| `src/game/scenarios.ts`    | The matches a player can start alone: Proving ground, builder, skirmish |
+| `src/game/news.ts`         | How the log names the other Wardens and tells of their raids            |
+| `src/game/work-labels.ts`  | The labels over buildings at work, and over traps that have gone off    |
+| `src/game/blueprint.ts`    | Saved stronghold layouts                                                |
+| `src/game/settings.ts`     | The player's settings, kept in the browser                              |
+| `src/ui/`                  | The interface, in Preact. It draws a model and calls actions            |
+| `src/ui/economy.ts`        | What the interface shows of the economy: prices, work, army, skyship    |
+| `src/ui/sky-chart.ts`      | The sky chart: every rival, and what a raid there would find            |
+| `src/ui/home-paragon.ts`   | The player's own Paragon in the stronghold panel                        |
+| `src/ui/powers.ts`         | A Paragon's powers as cards, for the raid deck and the defense          |
+| `src/ui/portraits.ts`      | The pictures of the troops on their cards. The files are beside it      |
+| `src/ui/signs.ts`          | The sign of what a troop does, worked out from its rules                |
+| `src/ui/weapons.ts`        | What a defense's weapon does, in one line of words                      |
+| `src/portraits/`           | The portrait studio: a workshop page that draws those pictures          |
+| `src/ui/match-over.ts`     | The end of a match: the scoreboard and the awards                       |
+| `src/ui/replay.ts`         | The best raid of a match, and what its replay shows                     |
+| `src/ui/services.ts`       | The Forge, the Research Spire, the Garrison Hall and re-arming traps    |
+| `src/style.css`            | The interface's look                                                    |
+| `src/render/`              | The renderer. It belongs to the renderer's own work                     |
+| `e2e/`                     | Browser tests                                                           |
 
 Three rules keep the parts apart:
 
@@ -417,6 +420,43 @@ Paragon with its own powers.
 
 Using a power on a partner's island is told under "The team match".
 
+## A live match
+
+A match with other people in it runs on the match server, and the client follows it.
+The controls and the interface never know the difference: they talk to a
+`MatchSession` (`src/game/session.ts`), which is either the `Session` of a match on
+this machine or a `LiveSession` (`src/game/live-session.ts`).
+
+- **The server is the clock.** A `LiveSession` builds the simulation from the server's
+  `welcome` (its setup, or its snapshot for a match that is under way) and then runs
+  exactly one tick for each `tick` message, in order, with that message's commands.
+  It never runs a tick the server has not sent. The player's clicks go to the server
+  as `command` messages and take effect when they come back in a tick.
+- **It keeps pace.** A tick or two waiting is a network's unevenness and is run at the
+  match's own speed. More than that is a session that fell behind, after a hidden tab
+  or a slow frame, and it runs what it missed at once, a hundred ticks a call at most.
+- **It checks itself.** A tick that carries the server's checksum is answered with
+  this session's own. If the two had drifted, the server sends `desync` with a
+  snapshot, the session carries on from it, and the log says so.
+- **It cannot be held.** The pause menu opens over a match that plays on.
+- **The line** is a `MatchLink`: `send`, `onMessage`, `onClose` and `close`.
+  `webSocketLink(url)` in `src/game/match-link.ts` makes one from a WebSocket, with one
+  message of `packages/protocol/src/net.ts` in each frame as JSON text.
+  `joinMatch(link, { matchId, token })` says `hello` and waits for `welcome`.
+- **Starting one** is a single call: `game.playLive(link, welcome, early)`. The match
+  then plays as a skirmish does, from the seat the server gave. `liveScenario` in
+  `src/game/scenarios.ts` is its scenario, with `live: true`, so "Play again" leads to
+  the menu and not to a match on this machine.
+- **The replay of the best raid** runs the match again from its first tick, so only a
+  player who was there from the start (`LiveSession.fromStart`) can watch it.
+
+`createLoopback` in `src/game/loopback.ts` is a match server in miniature that runs in
+the page: it confirms each command on its next tick and sends every seat the same
+ticks. The unit tests use it, and `?live=loopback` plays the skirmish through it, so
+the whole live path can be tried and tested with no server. `e2e/live.spec.ts` does
+that from the second seat, which also proves that nothing leans on the player having
+the first.
+
 ## The pictures on the cards
 
 Every card for a troop shows the troop itself: on the raid deck, in the army list, at
@@ -460,12 +500,13 @@ Every colour, corner, shadow and font is a named value in the first block of
 
 ## The address bar
 
-| Address   | What it does                                                        |
-| --------- | ------------------------------------------------------------------- |
-| no extras | The main menu, over a raid that plays itself                        |
-| `?seed=7` | Skips the menu. The Proving ground raid with that seed plays itself |
-| `?auto=0` | Skips the menu and hands the player the raid                        |
-| `?webgl`  | Forces the WebGL 2 fallback                                         |
+| Address          | What it does                                                                                            |
+| ---------------- | ------------------------------------------------------------------------------------------------------- |
+| no extras        | The main menu, over a raid that plays itself                                                            |
+| `?seed=7`        | Skips the menu. The Proving ground raid with that seed plays itself                                     |
+| `?auto=0`        | Skips the menu and hands the player the raid                                                            |
+| `?webgl`         | Forces the WebGL 2 fallback                                                                             |
+| `?live=loopback` | Plays the skirmish as a live match, against a match server in the page. `&seat=1` takes the second seat |
 
 ## For tests and scripts
 

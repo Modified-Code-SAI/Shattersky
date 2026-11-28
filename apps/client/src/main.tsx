@@ -5,6 +5,7 @@
 import { GAME_DATA, indexGameData } from '@shattersky/data';
 import { render } from 'preact';
 import { Game, type TestHooks } from './game/game.ts';
+import { playLoopback } from './game/loopback.ts';
 import { browserStore, loadSettings } from './game/settings.ts';
 import { createStage } from './game/stage.ts';
 import './style.css';
@@ -58,6 +59,8 @@ async function main(): Promise<void> {
   });
   game.attach();
   window.shattersky = game.hooks();
+  // The live path with a match server in this page: for tests, and for trying it out.
+  if (query.get('live') === 'loopback') playLoopback(game, query);
 
   // A button that was clicked keeps the keyboard, so the next press of Space or
   // Enter would click it again instead of reaching the game. Give the keyboard back.

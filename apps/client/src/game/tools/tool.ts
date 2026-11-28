@@ -8,7 +8,7 @@
 import type { DataIndex } from '@shattersky/data';
 import type { IslandView, RejectReason, WorldView } from '@shattersky/protocol';
 import type { OverlayState } from '../overlay.ts';
-import type { Session } from '../session.ts';
+import type { MatchSession } from '../session.ts';
 import type { GroundPoint } from '../stage.ts';
 
 /** Where the pointer is, in the world's terms. */
@@ -20,7 +20,7 @@ export interface PointerInfo {
 
 /** What a tool needs from the game around it. */
 export interface ToolHost {
-  readonly session: Session;
+  readonly session: MatchSession;
   readonly data: DataIndex;
   /** The island on screen. */
   readonly island: IslandView;

@@ -3,8 +3,9 @@
  * 20-ticks-a-second clock that drives it, and the commands waiting to go in.
  *
  * This is the solo path, with no server: a command goes straight into the next
- * tick. A live match will use the same shape with the server in the middle,
- * so the controls and the interface only ever talk to a `Session`.
+ * tick. A live match has the same shape with the server in the middle
+ * (`LiveSession` in `live-session.ts`), so the controls and the interface
+ * only ever talk to a `MatchSession`.
  */
 import {
   TICK_MS,
@@ -39,13 +40,43 @@ export interface SessionOptions {
 }
 
 /**
+ * A match as the controls and the interface see it, wherever its clock is: on
+ * this machine (`Session`) or on the match server (`LiveSession`).
+ */
+export interface MatchSession {
+  /**
+   * The simulation. Read it afresh each time and keep no reference to it: a
+   * live match that drifted from the server gets a new one.
+   */
+  readonly sim: Simulation;
+  /** The seat the person at the keyboard plays. */
+  readonly localPlayer: PlayerId;
+  /** While true, a script plays. A command from the player turns it off. */
+  autoplay: boolean;
+  /** While true, time stands still. A live match never stands still. */
+  paused: boolean;
+  /** Every command the simulation has been given, from every seat, with its tick. */
+  readonly record: readonly TimedCommand[];
+  /** Hands on a command from the local player. Returns its number. */
+  send(command: Command): number;
+  /** Says whether a command from the local player would be accepted right now. Null means yes. */
+  check(command: Command): RejectReason | null;
+  /** Moves the match on by the time that has passed. Returns the blend between two ticks, 0 to 1. */
+  advance(milliseconds: number): number;
+  /** What a held clock does in place of `advance`. */
+  settle(): number;
+  /** Runs so many ticks at once, for tests and scripts. */
+  skip(ticks: number): void;
+}
+
+/**
  * The most ticks one call may run: five seconds' worth. A machine that draws
  * a frame every second or two still plays the match in real time, and only a
  * longer pause is cut short instead of being replayed in a burst.
  */
 export const MAX_CATCH_UP_TICKS = 100;
 
-export class Session {
+export class Session implements MatchSession {
   readonly sim: Simulation;
   readonly localPlayer: PlayerId;
   /** While true, the script plays. A command from the player turns it off. */
