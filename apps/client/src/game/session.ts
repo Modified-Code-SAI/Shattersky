@@ -33,8 +33,12 @@ export interface SessionOptions {
   readonly autoplay: boolean;
 }
 
-/** The most ticks one frame may run, so a long pause is not replayed in a burst. */
-const MAX_CATCH_UP_TICKS = 5;
+/**
+ * The most ticks one call may run: five seconds' worth. A machine that draws
+ * a frame every second or two still plays the match in real time, and only a
+ * longer pause is cut short instead of being replayed in a burst.
+ */
+export const MAX_CATCH_UP_TICKS = 100;
 
 export class Session {
   readonly sim: Simulation;
@@ -82,7 +86,6 @@ export class Session {
    */
   advance(milliseconds: number): number {
     if (this.paused) return this.#owed / TICK_MS;
-    // After a long pause, such as a hidden tab, do not try to catch up.
     this.#owed = Math.min(this.#owed + milliseconds, TICK_MS * MAX_CATCH_UP_TICKS);
     while (this.#owed >= TICK_MS) {
       this.#owed -= TICK_MS;
