@@ -7,6 +7,7 @@
  * changes, the new mood starts from the top of the theme within half a
  * second, and the old chord fades out under it.
  */
+import { BUILDS_AT_ONCE } from './builder.ts';
 import type { SoundEngine } from './engine.ts';
 import { buildNote, INSTRUMENTS, nearestBase, type SampledVoice } from './instruments.ts';
 import {
@@ -49,8 +50,8 @@ export class MusicPlayer {
   readonly #seed: number;
   readonly #buffers = new Map<string, AudioBuffer>();
   #toBuild: [SampledVoice, number][] = [];
-  /** True while a note is being built in the background. */
-  #buildingOne = false;
+  /** How many notes are being built in the background. */
+  #building = 0;
   #graph: Graph | null = null;
   /** The mood the game asks for. Null for silence. */
   #wanted: Mood | null = null;
@@ -104,7 +105,7 @@ export class MusicPlayer {
 
   /** True while there are instruments still to build. */
   get building(): boolean {
-    return this.#toBuild.length > 0 || this.#buildingOne;
+    return this.#toBuild.length > 0 || this.#building > 0;
   }
 
   /** Notes started since the page opened. */
@@ -123,7 +124,7 @@ export class MusicPlayer {
     try {
       const graph = this.#graph ?? this.#build(context);
       if (graph === null) return;
-      this.#buildOne(context);
+      this.#buildMore(context);
       this.#schedule(graph);
     } catch {
       // A browser that cannot play a note leaves the music out. The game plays on.
@@ -165,18 +166,26 @@ export class MusicPlayer {
   }
 
   /**
-   * Builds one instrument note at a time: in the background where it can,
-   * and here, one a frame, where it cannot. A note not built yet is a rest.
+   * Builds the instrument notes: in the background a few at a time, each
+   * that comes back starting the next, and here, one a frame, where there is
+   * no worker. A note not built yet is a rest.
    */
-  #buildOne(context: AudioContext): void {
-    if (this.#buildingOne) return;
-    const next = this.#toBuild.pop();
-    if (next === undefined) return;
-    const [voice, base] = next;
+  #buildMore(context: AudioContext): void {
+    const builder = this.#engine.builder;
+    let room = builder.background ? BUILDS_AT_ONCE - this.#building : 1 - this.#building;
+    while (room > 0) {
+      const next = this.#toBuild.pop();
+      if (next === undefined) return;
+      this.#buildNote(context, next[0], next[1]);
+      room = builder.background ? room - 1 : 0;
+    }
+  }
+
+  #buildNote(context: AudioContext, voice: SampledVoice, base: number): void {
     const rate = context.sampleRate;
-    this.#buildingOne = true;
+    this.#building += 1;
     this.#engine.builder.build({ kind: 'note', voice, base, rate }, (made) => {
-      this.#buildingOne = false;
+      this.#building -= 1;
       try {
         const samples = made ?? buildNote(voice, rate, base);
         const buffer = context.createBuffer(1, samples.length, rate);
@@ -185,6 +194,8 @@ export class MusicPlayer {
       } catch {
         // This note is left out of the music. The rest plays on.
       }
+      // The worker answered: on to the next.
+      if (made !== null) this.#buildMore(context);
     });
   }
 
