@@ -27,9 +27,11 @@ The messages are in `packages/protocol/src/net.ts`.
 | `host.ts`            | Every room, match codes, and how a new connection finds its room         |
 | `parse.ts`           | Reads what a browser sent, and refuses anything that is not a message    |
 | `setup.ts`           | The match a live game starts from: the same start for every Warden       |
+| `bots.ts`            | The Wardens the server plays in the seats nobody took                    |
 | `server.ts`          | The real thing: WebSockets and the machine's clock, plugged into a host  |
 | `main.ts`            | Starts the server. The container runs this                               |
 | `scripted-player.ts` | A player with no browser, for tests and scripts                          |
+| `live-check.ts`      | Plays a short match on a running server, to prove it works               |
 
 `MatchHost` and `ScriptedPlayer` play a whole match with no network at all:
 
@@ -48,6 +50,28 @@ for (let tick = 0; tick < 200; tick++) host.advance((now += 50));
 anna.sim!.checksum() === host.room(anna.lobby!.code)!.checksum(); // true
 ```
 
+## Seats nobody takes
+
+A seat that is still open when the match starts is played by the server, with
+the balance thread's Warden bot (`createWardenBot` in `@shattersky/balance`).
+So one person can start a free-for-all against three bots, and two friends can
+play a team match with a bot each for a partner, or together against two.
+The bot is asked for its commands before every tick, and they run through the
+same door as a player's. `MatchHost` only has bots when it is given `createBot`:
+without it a duel needs two people, a team match four, and a free-for-all is
+played by those who came.
+
+A bot also takes a seat that a person held:
+
+- **A Warden who leaves a match under way** (`leave`) is gone for good. A bot
+  plays the seat from then on. The lobby shows the seat as `kind: 'bot'`, still
+  under the Warden's name.
+- **A Warden whose connection drops** may come back. The lobby keeps showing
+  `kind: 'human'` with `connected: false`. After the time the game's rules give
+  (`rules.disconnect.botTakeoverMs`, 20 seconds) a stand-in plays the seat: it
+  trains, raids and defends, and builds, moves and upgrades nothing. It stops the
+  moment the Warden says `hello` again.
+
 ## Running it
 
 | Command                                   | What it does                                   |
@@ -55,6 +79,7 @@ anna.sim!.checksum() === host.room(anna.lobby!.code)!.checksum(); // true
 | `pnpm server`                             | Runs the server at `ws://localhost:8080/match` |
 | `pnpm exec vitest run apps/server`        | Its tests, on real sockets too                 |
 | `pnpm --filter @shattersky/server bundle` | Builds the one file the container runs         |
+| `pnpm server:check`                       | Plays a short match on the live server         |
 
 Open http://localhost:8080/ to see that it is up. To play against it, run the
 game with `pnpm dev` and open
@@ -84,6 +109,22 @@ The service needs these settings:
 - **Maximum concurrent requests 1000.** Each player is one request.
 - **Minimum instances 0.** With nobody playing, nothing runs and nothing is paid.
 
+## Checking the live server
+
+`pnpm server:check` plays a short match on the live server, the way two players
+would: one makes a match, the other joins it by its code, they play, one loses the
+line and comes back, and both leave. Each runs its own copy of the simulation and
+compares it with the server's checksums. It prints what it measured, and ends with
+an error if the match could not be played.
+
+`pnpm server:check http://localhost:8080` does the same on a server on this
+machine. `--wait 15` waits up to 15 minutes for the server to run this code's
+build, and `--tries 2` plays a second match if the first fails.
+
+The workflow `.github/workflows/match-server.yml` runs it on a build server, which
+can reach the live server from outside. It is started by hand for now (Actions,
+"Match server", "Run workflow"), and needs no secret.
+
 ## What it does not do yet
 
 - **Matches do not survive a restart.** When a new build is swapped in, matches
@@ -91,9 +132,6 @@ The service needs these settings:
   who drops out of one cannot come back to it.
 - **No accounts.** A player is the name they typed. A seat is proved by a token
   the server hands out when the player sits down.
-- **No bots yet.** `MatchHost` takes a `createBot` for the seats left open. Until
-  one is plugged in, a duel needs two people, a team match four, and a
-  free-for-all is played by those who came.
 - **Everyone holds the whole state.** That is what lockstep means: a browser
   that was changed on purpose could read a rival's hidden traps. See "Open
   points" in [docs/interfaces.md](../../docs/interfaces.md).
