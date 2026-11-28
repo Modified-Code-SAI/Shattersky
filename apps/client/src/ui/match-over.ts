@@ -36,19 +36,37 @@ export interface AwardModel {
   readonly kind: AwardKind;
   readonly seat: number;
   readonly local: boolean;
+  /** True when it went to a partner of the player. */
+  readonly partner: boolean;
   readonly amount: number;
 }
 
 export interface StandingModel extends SeatRecord {
   readonly seat: number;
+  /** The Renown this Warden earned. */
   readonly renown: number;
+  /**
+   * The Renown that places them: their own, or their team's where partners
+   * share it.
+   */
+  readonly teamRenown: number;
+  /**
+   * How many rows their side takes, said on its first row: 1 for a Warden
+   * alone, 2 for the first of two partners. 0 on a partner's later row, whose
+   * place and Renown stand in the row above.
+   */
+  readonly teamRows: number;
   readonly place: number;
   readonly local: boolean;
+  /** True for a partner of the player. */
+  readonly partner: boolean;
 }
 
 export interface MatchOverModel {
   readonly outcome: 'won' | 'lost' | 'drawn';
-  /** Every seat, the leader first. */
+  /** True where Wardens fought in teams: the player's side is "your team". */
+  readonly teams: boolean;
+  /** Every seat, the leader first. Partners stand together. */
   readonly standings: readonly StandingModel[];
   /**
    * One for each thing somebody did more of than everyone else. A thing
@@ -91,7 +109,13 @@ function awardsOf(standings: readonly StandingModel[]): AwardModel[] {
     const winners = standings.filter((entry) => entry[kind] === best);
     const winner = winners[0];
     if (best <= 0 || winners.length !== 1 || winner === undefined) continue;
-    awards.push({ kind, seat: winner.seat, local: winner.local, amount: best });
+    awards.push({
+      kind,
+      seat: winner.seat,
+      local: winner.local,
+      partner: winner.partner,
+      amount: best,
+    });
   }
   return awards;
 }
@@ -103,16 +127,20 @@ export function matchOverOf(world: WorldView, player: PlayerView): MatchOverMode
   const own = teams.find((team) => team.players.includes(player.id));
   const shared = teams.filter((team) => team.place === own?.place).length > 1;
   const standings = teams.flatMap((team) =>
-    team.players.map((seat): StandingModel => ({
+    team.players.map((seat, i): StandingModel => ({
       seat,
       renown: world.players[seat]?.renown ?? 0,
+      teamRenown: team.renown,
+      teamRows: i === 0 ? team.players.length : 0,
       place: team.place,
       local: seat === player.id,
+      partner: seat !== player.id && team === own,
       ...recordOf(world, seat),
     })),
   );
   return {
     outcome: own?.place !== 1 ? 'lost' : shared ? 'drawn' : 'won',
+    teams: teams.some((team) => team.players.length > 1),
     standings,
     awards: awardsOf(standings),
     bestRaid: bestRaidModelOf(world, player.id),

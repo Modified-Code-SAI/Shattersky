@@ -6,6 +6,7 @@ import {
   EMPTY_LAYOUT,
   builderScenario,
   skirmishScenario,
+  teamScenario,
   type Scenario,
 } from '../game/scenarios.ts';
 import { Session } from '../game/session.ts';
@@ -118,14 +119,17 @@ describe('the sky chart', () => {
           squads: 0,
           away: false,
           raidingYou: false,
+          raidingPartner: false,
           launch: {
             target: 1,
             raiding: false,
             ready: false,
             blocked: 'Founding is a truce. Raids open in 1:00.',
+            joins: false,
           },
         },
       ],
+      partners: [],
     });
     // The rival of the skirmish has something worth taking.
     expect(match.chart()?.rivals[0]?.loot.skystone).toBeGreaterThan(0);
@@ -183,6 +187,7 @@ describe('the sky chart', () => {
       raiding: true,
       ready: false,
       blocked: null,
+      joins: false,
     });
   });
 
@@ -240,10 +245,58 @@ describe('the sky chart of a match with more Wardens', () => {
 
     match.send({ type: 'startRaid', target: 2 });
     expect(match.chart()?.rivals.map((rival) => rival.launch)).toEqual([
-      { target: 1, raiding: false, ready: false, blocked: SKYSHIP_OUT },
-      { target: 2, raiding: true, ready: false, blocked: null },
-      { target: 3, raiding: false, ready: false, blocked: SKYSHIP_OUT },
+      { target: 1, raiding: false, ready: false, blocked: SKYSHIP_OUT, joins: false },
+      { target: 2, raiding: true, ready: false, blocked: null, joins: false },
+      { target: 3, raiding: false, ready: false, blocked: SKYSHIP_OUT, joins: false },
     ]);
     expect(match.session.sim.world.raids.map((raid) => raid.defender)).toEqual([2]);
+  });
+});
+
+describe('the sky chart of a team match', () => {
+  it('shows the partner apart from the rivals', () => {
+    const match = play(teamScenario(1));
+    const chart = match.chart();
+    expect(chart?.rivals.map((rival) => rival.seat)).toEqual([2, 3]);
+    expect(chart?.partners).toEqual([{ seat: 1, tier: 1, squads: 0, raiding: null, raidedBy: [] }]);
+  });
+
+  it('offers to join the raid a partner has under way', () => {
+    const match = play(teamScenario(1));
+    // The partner's skyship sets out five seconds into open war, for the first rival.
+    match.raiseAnArmy();
+    const chart = match.chart();
+    expect(chart?.partners[0]).toMatchObject({ raiding: 2 });
+    expect(chart?.rivals.map((rival) => rival.launch)).toEqual([
+      { target: 2, raiding: false, ready: true, blocked: null, joins: true },
+      { target: 3, raiding: false, ready: true, blocked: null, joins: false },
+    ]);
+
+    match.send({ type: 'startRaid', target: 2 });
+    // One raid, flown by both: no second raid begins.
+    const raids = match.session.sim.world.raids;
+    expect(raids.map((raid) => raid.defender)).toEqual([2]);
+    expect([...(raids[0]?.attackers ?? [])].sort()).toEqual([0, 1]);
+    expect(match.chart()?.rivals[0]?.launch).toEqual({
+      target: 2,
+      raiding: true,
+      ready: false,
+      blocked: null,
+      joins: false,
+    });
+  });
+
+  it('says who raids the partner, and which rival is over the partner', () => {
+    const match = play(teamScenario(1));
+    // By now the first rival is over the player and the second over the partner.
+    match.session.skip(1440);
+    const chart = match.chart();
+    expect(chart?.partners[0]).toMatchObject({ raiding: 2, raidedBy: [3] });
+    expect(
+      chart?.rivals.map((rival) => [rival.seat, rival.raidingYou, rival.raidingPartner]),
+    ).toEqual([
+      [2, true, false],
+      [3, false, true],
+    ]);
   });
 });

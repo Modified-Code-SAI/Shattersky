@@ -7,11 +7,12 @@ import { RESOURCES, resourcesInWords } from './economy.ts';
 import { amount, clock, roman } from './format.ts';
 import { RenownIcon, SeatEmblem } from './Icons.tsx';
 import { ResourceIcon } from './Price.tsx';
-import type { RivalModel, SkyChartModel } from './sky-chart.ts';
+import type { PartnerModel, RivalModel, SkyChartModel } from './sky-chart.ts';
 
 /** What a rival's army is doing, in a few words. */
 function armyLine(rival: RivalModel): string {
   if (rival.raidingYou) return 'Its skyship is over your stronghold.';
+  if (rival.raidingPartner) return "Its skyship is over your partner's stronghold.";
   if (rival.away) return 'Its skyship is out on a raid.';
   if (rival.squads === 0) return 'No squads ready to raid.';
   return `${rival.squads} ${rival.squads === 1 ? 'squad' : 'squads'} ready to raid.`;
@@ -41,16 +42,30 @@ function Rival({
       disabled={!launch.raiding && !launch.ready}
       onClick={() => actions.startRaid(rival.seat)}
       data-testid={`scout-${rival.seat}`}
-      aria-label={launch.raiding ? 'Go to your raid' : `Raid ${name}`}
-      title="Your skyship flies there. You scout the stronghold first, then your squads may land."
+      aria-label={
+        launch.raiding
+          ? 'Go to your raid'
+          : launch.joins
+            ? `Join your partner's raid on ${name}`
+            : `Raid ${name}`
+      }
+      title={
+        launch.joins
+          ? "Your skyship joins your partner's raid there. You fly it together, and your team shares what it takes."
+          : 'Your skyship flies there. You scout the stronghold first, then your squads may land.'
+      }
     >
       {small
         ? launch.raiding
           ? 'Your raid'
-          : 'Raid'
+          : launch.joins
+            ? 'Join'
+            : 'Raid'
         : launch.raiding
           ? 'Go to your raid'
-          : `Raid ${name}`}
+          : launch.joins
+            ? `Join the raid on ${name}`
+            : `Raid ${name}`}
       {small || launch.blocked === null ? null : (
         <small data-testid={`scout-why-${rival.seat}`}>{launch.blocked}</small>
       )}
@@ -108,6 +123,46 @@ function Rival({
   );
 }
 
+/** What a partner is doing, in a few words. */
+function partnerLine(partner: PartnerModel): string {
+  if (partner.raidedBy.length > 0) {
+    const raiders = partner.raidedBy.map((seat) => `Warden ${seat + 1}`).join(' and ');
+    return `Under raid by ${raiders}.`;
+  }
+  if (partner.raiding !== null) {
+    return `Raiding Warden ${partner.raiding + 1}. You can join from that card.`;
+  }
+  if (partner.squads === 0) return 'At home. No squads ready.';
+  return `At home. ${partner.squads} ${partner.squads === 1 ? 'squad' : 'squads'} ready.`;
+}
+
+/** A partner's card: who they are and what they are doing. There is nothing to raid here. */
+function Partner({ partner }: { partner: PartnerModel }) {
+  return (
+    <article
+      class="rival partner"
+      aria-label="Your partner"
+      data-testid={`partner-${partner.seat}`}
+    >
+      <header>
+        <span class="who">
+          <SeatEmblem seat={partner.seat} />
+          Your partner
+        </span>
+        <span class="dim" title={`Ascension tier ${roman(partner.tier)}`}>
+          Tier {roman(partner.tier)}
+        </span>
+      </header>
+      <p
+        class={partner.raidedBy.length > 0 ? 'alarm' : 'dim'}
+        data-testid={`partner-doing-${partner.seat}`}
+      >
+        {partnerLine(partner)}
+      </p>
+    </article>
+  );
+}
+
 export function SkyChart({ chart, actions }: { chart: SkyChartModel; actions: UiActions }) {
   // One rival has the room for a full card. Several share it.
   const small = chart.rivals.length > 1;
@@ -118,6 +173,9 @@ export function SkyChart({ chart, actions }: { chart: SkyChartModel; actions: Ui
       data-testid="sky-chart"
     >
       <h3>Sky chart</h3>
+      {chart.partners.map((partner) => (
+        <Partner key={partner.seat} partner={partner} />
+      ))}
       {chart.rivals.map((rival) => (
         <Rival key={rival.seat} rival={rival} small={small} actions={actions} />
       ))}

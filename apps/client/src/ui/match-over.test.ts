@@ -1,6 +1,6 @@
 import type { PlayerView, RaidView, WorldView } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
-import { skirmishScenario } from '../game/scenarios.ts';
+import { skirmishScenario, teamScenario } from '../game/scenarios.ts';
 import { Session } from '../game/session.ts';
 import { matchOverOf, recordOf } from './match-over.ts';
 
@@ -140,10 +140,10 @@ describe('the end of the match', () => {
     const over = matchOverOf(world, seatOf(world, 0));
     expect(over?.standings[0]).toMatchObject({ seat: 0, raids: 1, sigils: 2, cleanDefenses: 1 });
     expect(over?.awards).toEqual([
-      { kind: 'sigils', seat: 0, local: true, amount: 2 },
-      { kind: 'destroyed', seat: 1, local: false, amount: 7 },
-      { kind: 'loot', seat: 0, local: true, amount: 151 },
-      { kind: 'cleanDefenses', seat: 0, local: true, amount: 1 },
+      { kind: 'sigils', seat: 0, local: true, partner: false, amount: 2 },
+      { kind: 'destroyed', seat: 1, local: false, partner: false, amount: 7 },
+      { kind: 'loot', seat: 0, local: true, partner: false, amount: 151 },
+      { kind: 'cleanDefenses', seat: 0, local: true, partner: false, amount: 1 },
     ]);
   });
 
@@ -156,7 +156,7 @@ describe('the end of the match', () => {
       raid(2, { attackers: [1], defender: 0, sigils: ['breach'], destroyed: 3 }),
     ]);
     expect(matchOverOf(level, seatOf(level, 0))?.awards).toEqual([
-      { kind: 'destroyed', seat: 0, local: true, amount: 4 },
+      { kind: 'destroyed', seat: 0, local: true, partner: false, amount: 4 },
     ]);
   });
 
@@ -193,5 +193,88 @@ describe('the end of the match', () => {
   it('offers no raid to watch when nobody raided', () => {
     const quiet = ended([]);
     expect(matchOverOf(quiet, seatOf(quiet, 0))?.bestRaid).toBeNull();
+  });
+});
+
+describe('the end of a team match', () => {
+  /** A team match that ended with this Renown, seat by seat. */
+  function teamsEnded(renown: readonly number[]): WorldView {
+    const world = new Session(
+      { ...teamScenario(1), autoplay: false },
+      { beforeStep: () => undefined, onEvent: () => undefined },
+    ).sim.world;
+    return {
+      ...world,
+      match: { ...world.match, phase: 'ended', phaseEndsTick: null },
+      players: world.players.map((seat, i) => ({ ...seat, renown: renown[i] ?? 0 })),
+      raids: [],
+    };
+  }
+
+  it('places the teams by the Renown the partners hold between them', () => {
+    // Seat 2 earned the most alone, and its team still comes second.
+    const world = teamsEnded([3, 4, 5, 0]);
+    const over = matchOverOf(world, seatOf(world, 0));
+    expect(over?.teams).toBe(true);
+    expect(over?.outcome).toBe('won');
+    expect(
+      over?.standings.map((entry) => [
+        entry.seat,
+        entry.place,
+        entry.renown,
+        entry.teamRenown,
+        entry.teamRows,
+      ]),
+    ).toEqual([
+      [0, 1, 3, 7, 2],
+      [1, 1, 4, 7, 0],
+      [2, 2, 5, 5, 2],
+      [3, 2, 0, 5, 0],
+    ]);
+    expect(over?.standings.map((entry) => [entry.local, entry.partner])).toEqual([
+      [true, false],
+      [false, true],
+      [false, false],
+      [false, false],
+    ]);
+  });
+
+  it('is the same result for both partners, and the other one for their rivals', () => {
+    const world = teamsEnded([3, 4, 5, 0]);
+    expect(matchOverOf(world, seatOf(world, 1))).toMatchObject({ outcome: 'won', teams: true });
+    const rival = matchOverOf(world, seatOf(world, 2));
+    expect(rival?.outcome).toBe('lost');
+    // From there the partner is seat 3.
+    expect(rival?.standings.filter((entry) => entry.partner).map((entry) => entry.seat)).toEqual([
+      3,
+    ]);
+    const level = teamsEnded([1, 1, 2, 0]);
+    expect(matchOverOf(level, seatOf(level, 0))?.outcome).toBe('drawn');
+  });
+
+  it('says when an award went to the partner', () => {
+    const world: WorldView = {
+      ...teamsEnded([0, 2, 0, 0]),
+      raids: [raid(1, { attackers: [1], defender: 2, sigils: ['breach', 'heartfall'] })],
+    };
+    expect(matchOverOf(world, seatOf(world, 0))?.awards).toContainEqual({
+      kind: 'sigils',
+      seat: 1,
+      local: false,
+      partner: true,
+      amount: 2,
+    });
+  });
+
+  it('knows a match without teams', () => {
+    const world = ended([], [1, 3]);
+    const over = matchOverOf(world, seatOf(world, 0));
+    expect(over?.teams).toBe(false);
+    expect(
+      over?.standings.map((entry) => [entry.teamRenown, entry.teamRows, entry.partner]),
+    ).toEqual([
+      [3, 1, false],
+      [1, 1, false],
+    ]);
   });
 });

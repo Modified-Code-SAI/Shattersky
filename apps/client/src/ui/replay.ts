@@ -16,10 +16,12 @@ import type {
 } from '@shattersky/protocol';
 import { secondsUntil } from './economy.ts';
 
-/** A Warden as a line of text names them: by seat, or as "you". */
+/** A Warden as a line of text names them: by seat, as "you", or as "your partner". */
 export interface SeatName {
   readonly seat: number;
   readonly local: boolean;
+  /** True for a Warden on the team of the one who reads the line. */
+  readonly partner: boolean;
 }
 
 /** Who flew a raid and whose stronghold it hit. */
@@ -90,11 +92,14 @@ export function bestRaidOf(world: WorldView): RaidView | null {
   return best;
 }
 
-function sidesOf(raid: RaidView, local: number): RaidSides {
-  return {
-    attackers: raid.attackers.map((seat) => ({ seat, local: seat === local })),
-    defender: { seat: raid.defender, local: raid.defender === local },
-  };
+function sidesOf(world: WorldView, raid: RaidView, local: number): RaidSides {
+  const team = world.players[local]?.team;
+  const named = (seat: number): SeatName => ({
+    seat,
+    local: seat === local,
+    partner: seat !== local && team !== undefined && world.players[seat]?.team === team,
+  });
+  return { attackers: raid.attackers.map(named), defender: named(raid.defender) };
 }
 
 /** The best raid of a match as the scoreboard offers it to the seat that asks. */
@@ -102,7 +107,7 @@ export function bestRaidModelOf(world: WorldView, local: number): BestRaidModel 
   const raid = bestRaidOf(world);
   if (raid === null) return null;
   return {
-    ...sidesOf(raid, local),
+    ...sidesOf(world, raid, local),
     raid: raid.id,
     sigils: raid.sigils.length,
     destroyed: raid.destroyed,
@@ -120,7 +125,7 @@ export function replayOf(
   const raid = world.raids.find((entry) => entry.id === raidId);
   if (raid === undefined) return null;
   return {
-    ...sidesOf(raid, local),
+    ...sidesOf(world, raid, local),
     phase: raid.phase,
     secondsLeft: secondsUntil(world, raid.phaseEndsTick),
     destroyed: raid.destroyed,
@@ -134,7 +139,8 @@ export function replayOf(
 }
 
 function nameOf(who: SeatName): string {
-  return who.local ? 'you' : `Warden ${who.seat + 1}`;
+  if (who.local) return 'you';
+  return who.partner ? 'your partner' : `Warden ${who.seat + 1}`;
 }
 
 function capital(text: string): string {
@@ -144,7 +150,12 @@ function capital(text: string): string {
 /** One raid in a sentence: "Warden 2 raided your stronghold". */
 export function raidInWords(sides: RaidSides): string {
   const attackers = sides.attackers.map(nameOf).join(' and ');
-  const target = sides.defender.local ? 'your stronghold' : `Warden ${sides.defender.seat + 1}`;
+  const { defender } = sides;
+  const target = defender.local
+    ? 'your stronghold'
+    : defender.partner
+      ? "your partner's stronghold"
+      : `Warden ${defender.seat + 1}`;
   return `${capital(attackers)} raided ${target}`;
 }
 

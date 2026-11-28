@@ -11,6 +11,7 @@
  *   a Paragon Sanctum and the means to build.
  * - The free-for-all: the same match with three or four Wardens, where
  *   everyone raids everyone.
+ * - The team match: the same match two against two, with a partner.
  */
 import { GAME_DATA } from '@shattersky/data';
 import {
@@ -216,31 +217,32 @@ export function rivalTarget(rival: number, round: number, seats: number): number
   return (rival + 1 + (round % (seats - 1))) % seats;
 }
 
+/** Who a scripted Warden raids in a round. Null for a round its skyship stays home. */
+type TargetOf = (seat: number, round: number) => number | null;
+
 /**
- * What the rivals of a free-for-all do, written down ahead of time: before
- * each round a rival trains a few squads, then its skyship goes to another
- * stronghold and lands them on one side, with its Paragon after them when it
- * has one. A move the game refuses, because the target is shielded or already
- * raided, or the squad did not come home, is simply not made.
+ * What the Wardens the game plays do, written down ahead of time: before each
+ * round one trains a few squads, then its skyship goes to another stronghold
+ * and lands them on one side, with its Paragon after them when it has one.
+ * `seats` are those Wardens in the order they set out. A move the game
+ * refuses, because the target is shielded or already raided, or the squad did
+ * not come home, is simply not made.
  */
-function freeForAllScript(seats: number): TimedCommand[] {
+function roundsScript(seats: readonly number[], targetOf: TargetOf): TimedCommand[] {
   const moves: { tick: number; player: number; command: Command }[] = [];
-  for (let rival = 1; rival < seats; rival++) {
+  seats.forEach((seat, place) => {
     for (let round = 0; round < ROUNDS; round++) {
-      // The rivals set out a few seconds apart, the first soon after the truce.
-      const start = OPEN_WAR_TICK + 100 + (rival - 1) * 60 + round * ROUND_TICKS;
+      // They set out a few seconds apart, the first soon after the truce.
+      const start = OPEN_WAR_TICK + 100 + place * 60 + round * ROUND_TICKS;
       const army = ROUND_ARMIES[round] ?? [];
       const trainAt = round === 0 ? 10 : start - 800;
       for (const unitType of army) {
-        moves.push({ tick: trainAt, player: rival, command: { type: 'trainSquad', unitType } });
+        moves.push({ tick: trainAt, player: seat, command: { type: 'trainSquad', unitType } });
       }
-      moves.push({
-        tick: start,
-        player: rival,
-        command: { type: 'startRaid', target: rivalTarget(rival, round, seats) },
-      });
-      const side = LANDING_SIDES[(rival + round) % LANDING_SIDES.length];
-      if (side === undefined) continue;
+      const target = targetOf(seat, round);
+      const side = LANDING_SIDES[(seat + round) % LANDING_SIDES.length];
+      if (target === null || side === undefined) continue;
+      moves.push({ tick: start, player: seat, command: { type: 'startRaid', target } });
       // Everything aboard lands: this round's squads and whoever came home from the last.
       const aboard = ROUND_ARMIES.slice(0, round + 1).flat();
       aboard.forEach((unitType, i) => {
@@ -248,7 +250,7 @@ function freeForAllScript(seats: number): TimedCommand[] {
         const step = (i % 2 === 0 ? 1 : -1) * Math.ceil(i / 2) * 2000;
         moves.push({
           tick: start + SCOUT_TICKS + 50 + i * 15,
-          player: rival,
+          player: seat,
           command: {
             type: 'landSquad',
             unitType,
@@ -263,19 +265,24 @@ function freeForAllScript(seats: number): TimedCommand[] {
       // The Paragon comes down last, in the middle of them.
       moves.push({
         tick: start + SCOUT_TICKS + 50 + aboard.length * 15 + 15,
-        player: rival,
+        player: seat,
         command: {
           type: 'landParagon',
           at: { x: fixedFromMilli(side.x), y: fixedFromMilli(side.y) },
         },
       });
     }
-  }
+  });
   moves.sort((a, b) => a.tick - b.tick || a.player - b.player);
   return moves.map((move, i) => ({
     tick: move.tick,
     command: { player: move.player, seq: i + 1, command: move.command },
   }));
+}
+
+/** The rivals of a free-for-all, by seat. The player has seat 0. */
+function rivalsOf(seats: number): number[] {
+  return Array.from({ length: seats - 1 }, (_, i) => i + 1);
 }
 
 /**
@@ -305,6 +312,62 @@ export function freeForAllScenario(seed: number, seats: FreeForAllSeats): Scenar
     localPlayer: SKIRMISH_PLAYER,
     viewIsland: SKIRMISH_PLAYER,
     script: [],
-    rivals: freeForAllScript(seats),
+    rivals: roundsScript(rivalsOf(seats), (rival, round) => rivalTarget(rival, round, seats)),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The team match
+// ---------------------------------------------------------------------------
+
+/** The seats of a team match: the player and their partner against two rivals. */
+export const TEAM_PARTNER = 1;
+export const TEAM_RIVALS = [2, 3] as const;
+
+/**
+ * Who a Warden the game plays raids in a round of a team match.
+ *
+ * The partner goes to one rival and then the other, so that the player can
+ * join a raid of their own team. The rivals take a stronghold each in the
+ * first two rounds, the player's and the partner's by turns, and in the last
+ * round they fly together: the second joins the first one's raid on the
+ * partner.
+ */
+export function teamTarget(seat: number, round: number): number {
+  const [first, second] = TEAM_RIVALS;
+  if (seat === TEAM_PARTNER) return round % 2 === 0 ? first : second;
+  if (round >= 2) return TEAM_PARTNER;
+  const turn = seat === first ? round : round + 1;
+  return turn % 2 === 0 ? SKIRMISH_PLAYER : TEAM_PARTNER;
+}
+
+/**
+ * A quick team match with the economy in it: two against two. The player has
+ * seat 0 and what the skirmish gives. The partner and the two rivals have the
+ * skirmish rival's stronghold, two of them as its mirror image, and raid in
+ * rounds, by the script above, until the bots can play a match.
+ */
+export function teamScenario(seed: number): Scenario {
+  const duel = createSkirmishSetup(seed);
+  const [player, rival] = duel.players;
+  if (player === undefined || rival === undefined) {
+    throw new Error('The skirmish has no two Wardens to build a team match from.');
+  }
+  return {
+    kind: 'skirmish',
+    setup: {
+      ...duel,
+      mode: 'teams',
+      players: [
+        { ...player, team: 0 },
+        { ...rival, team: 0, layout: mirrored(rival.layout, 'northSouth') },
+        { ...rival, team: 1 },
+        { ...rival, team: 1, layout: mirrored(rival.layout, 'eastWest') },
+      ],
+    },
+    localPlayer: SKIRMISH_PLAYER,
+    viewIsland: SKIRMISH_PLAYER,
+    script: [],
+    rivals: roundsScript([TEAM_PARTNER, ...TEAM_RIVALS], teamTarget),
   };
 }

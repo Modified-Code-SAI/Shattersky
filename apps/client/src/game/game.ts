@@ -50,12 +50,17 @@ import { Pointer, type PointerSpot } from './input/pointer.ts';
 import { OverlayShapes } from './overlay-shapes.ts';
 import { NO_OVERLAY } from './overlay.ts';
 import {
+  JOIN_FROM_CHART,
+  castOf,
   homeRaidEndedLine,
   otherRaidEndedLine,
+  ownRaidEndedLine,
   paragonName,
+  raidJoinedLine,
   raidStartedLine,
   sigilLostLine,
   squadLoadedLine,
+  squadName,
   squadReleasedLine,
   wardenName,
 } from './news.ts';
@@ -66,6 +71,7 @@ import {
   ownRaidScenario,
   provingGroundScenario,
   skirmishScenario,
+  teamScenario,
   type Scenario,
 } from './scenarios.ts';
 import { Session } from './session.ts';
@@ -218,6 +224,8 @@ export class Game implements UiActions {
   #turnTo: { island: number; screen: Screen } | null = null;
   /** Where the camera was over each island of the match, to come back to. */
   #views = new Map<number, CameraView>();
+  /** Who flies each raid, as far as the log has told. A partner joins a raid with no event. */
+  #crews = new Map<number, readonly number[]>();
   /** The replay that is playing. Null the rest of the time. */
   #watching: Watching | null = null;
   /** True while a match is run forward unseen: nothing of it is drawn or said. */
@@ -416,6 +424,7 @@ export class Game implements UiActions {
     if (world.tick !== this.#lastTick) {
       this.#lastTick = world.tick;
       this.#dirty = true;
+      this.#noteJoins();
     }
     const watching = this.#watching;
     if (watching !== null && watching.endedTick === null) {
@@ -616,10 +625,14 @@ export class Game implements UiActions {
       },
       {
         beforeStep: (sim) => {
-          if (!this.#quiet) this.#stage.capture(sim.world);
+          if (this.#quiet) return;
+          // What the tick before this one left: a partner may have joined a raid in it.
+          this.#noteJoins();
+          this.#stage.capture(sim.world);
         },
         onEvent: (event) => {
           if (this.#quiet) return;
+          if (event.type === 'raidStarted') this.#crews.set(event.raid, [...event.attackers]);
           this.#stage.onEvent(event);
           this.#describe(event);
         },
@@ -667,6 +680,7 @@ export class Game implements UiActions {
     this.#lastTick = -1;
     this.#turnTo = null;
     this.#views.clear();
+    this.#crews.clear();
     this.#stage.showIsland(this.#island);
     this.#equip(screen);
 
@@ -774,6 +788,31 @@ export class Game implements UiActions {
     return this.#homeRaided() && this.#island.id !== this.#session.localPlayer;
   }
 
+  /**
+   * Tells of a skyship that joined a raid under way, and follows the player's
+   * own there. A partner who joins does so with no event: the raid simply has
+   * one more attacker. So the crews are looked over after every tick.
+   */
+  #noteJoins(): void {
+    if (this.#scenario.kind !== 'skirmish' || this.#watching !== null) return;
+    const world = this.#session.sim.world;
+    const local = this.#session.localPlayer;
+    for (const raid of world.raids) {
+      if (raid.phase === 'ended') continue;
+      const known = this.#crews.get(raid.id);
+      if (known?.length === raid.attackers.length) continue;
+      this.#crews.set(raid.id, [...raid.attackers]);
+      // A raid the log never heard set out is taken as it is.
+      if (known === undefined) continue;
+      const cast = castOf(world.players, local);
+      for (const seat of raid.attackers) {
+        if (known.includes(seat)) continue;
+        this.#say(raidJoinedLine(seat, raid, local, cast));
+        if (seat === local) this.#turnTo = { island: raid.island, screen: 'raid' };
+      }
+    }
+  }
+
   #say(line: string): void {
     if (line === '') return;
     this.#log = [...this.#log, line].slice(-LOG_LINES);
@@ -797,6 +836,7 @@ export class Game implements UiActions {
     if (watching && !onView) return;
     const world = this.#session.sim.world;
     const seats = world.players.length;
+    const cast = castOf(world.players, local);
     // Among several Wardens, what happens on a third island is not told blow by blow:
     // only that a raid set out there, and how it ended.
     if (seats > 2 && 'island' in event && !onView && !atHome) {
@@ -813,7 +853,7 @@ export class Game implements UiActions {
       owner === local
         ? null
         : this.#scenario.kind === 'skirmish'
-          ? wardenName(owner, seats)
+          ? wardenName(owner, cast)
           : 'the defender';
     switch (event.type) {
       case 'squadLanded': {
@@ -821,7 +861,7 @@ export class Game implements UiActions {
         const hero = data.paragon(event.unitType);
         const name =
           hero === undefined
-            ? `A ${data.unit(event.unitType)?.name ?? event.unitType} squad`
+            ? squadName(data.unit(event.unitType)?.name ?? event.unitType, event.owner, cast)
             : paragonName(hero.name, whose(event.owner));
         this.#say(atHome ? `${name} landed on your stronghold.` : `${name} landed.`);
         mark(fixedToFloat(event.at.x), fixedToFloat(event.at.y));
@@ -887,7 +927,7 @@ export class Game implements UiActions {
         const raid = world.raids.find((entry) => entry.id === event.raid);
         this.#say(
           atHome
-            ? sigilLostLine(raid?.attackers ?? [], SIGIL_NAMES[event.sigil], seats)
+            ? sigilLostLine(raid?.attackers ?? [], SIGIL_NAMES[event.sigil], cast)
             : `Sigil earned: ${SIGIL_NAMES[event.sigil]}.`,
         );
         break;
@@ -895,14 +935,17 @@ export class Game implements UiActions {
       case 'raidStarted':
         if (this.#scenario.kind !== 'skirmish' || watching) break;
         if (event.attackers.includes(local)) {
-          this.#say(raidStartedLine(event, local, seats));
+          this.#say(raidStartedLine(event, local, cast));
           this.#turnTo = { island: event.island, screen: 'raid' };
         } else if (event.defender === local) {
-          this.#say(raidStartedLine(event, local, seats));
+          this.#say(raidStartedLine(event, local, cast));
           // Nothing is built from here to the raid's end: the hand is emptied for the powers.
           this.#buildTool?.putAway();
         } else if (seats > 2) {
-          this.#say(raidStartedLine(event, local, seats));
+          // A partner's raid is one the player can fly along with, while their skyship is home.
+          const partners = event.attackers.some((seat) => cast.partners.includes(seat));
+          const canJoin = partners && this.#player()?.raid === null;
+          this.#say(raidStartedLine(event, local, cast) + (canJoin ? ` ${JOIN_FROM_CHART}` : ''));
         }
         break;
       case 'raidAssaultStarted':
@@ -916,7 +959,7 @@ export class Game implements UiActions {
       case 'raidEnded': {
         const loot = resourcesInWords(event.loot);
         if (atHome) {
-          this.#say(homeRaidEndedLine(event.attackers, loot, seats));
+          this.#say(homeRaidEndedLine(event.attackers, loot, cast));
           this.#buildTool?.putAway();
           this.#homeAlert = null;
           break;
@@ -924,12 +967,10 @@ export class Game implements UiActions {
         const mine = this.#scenario.kind === 'skirmish' && event.attackers.includes(local);
         // A raid between two other Wardens is news, and nothing in the player's hand changes.
         if (seats > 2 && !mine && !watching) {
-          this.#say(otherRaidEndedLine(event, seats));
+          this.#say(otherRaidEndedLine(event, cast));
           break;
         }
-        this.#say(
-          mine && loot !== '' ? `The raid is over. You took ${loot}.` : 'The raid is over.',
-        );
+        this.#say(mine ? ownRaidEndedLine(event.attackers, loot) : 'The raid is over.');
         this.#raidTool?.cancel();
         break;
       }
@@ -997,7 +1038,7 @@ export class Game implements UiActions {
           .map((stock) => data.unit(stock.unitType))
           .find((def) => carryRoomOf(def) > 0);
         const squad = data.unit(event.unitType)?.name ?? event.unitType;
-        this.#say(squadLoadedLine(event, local, squad, carrier?.name ?? 'siege unit'));
+        this.#say(squadLoadedLine(event, local, squad, carrier?.name ?? 'siege unit', cast));
         break;
       }
       case 'squadReleased': {
@@ -1213,6 +1254,12 @@ export class Game implements UiActions {
     this.#start(freeForAllScenario(this.#seed, 4), 'build', false);
   }
 
+  playTeamMatch(): void {
+    this.#seed = (this.#seed + 1) % MAX_SEED;
+    this.#openDrawerAt('economy');
+    this.#start(teamScenario(this.#seed), 'build', false);
+  }
+
   openBuilder(): void {
     const blueprint = this.#blueprint;
     this.#start(
@@ -1285,8 +1332,10 @@ export class Game implements UiActions {
 
   restart(): void {
     if (this.#scenario.kind === 'skirmish') {
-      // The same kind of match again: a duel, or a free-for-all.
-      if (this.#scenario.setup.players.length > 2) this.playFreeForAll();
+      // The same kind of match again: a duel, a free-for-all or a team match.
+      const mode = this.#scenario.setup.mode;
+      if (mode === 'teams') this.playTeamMatch();
+      else if (mode === 'freeForAll') this.playFreeForAll();
       else this.playSkirmish();
       return;
     }

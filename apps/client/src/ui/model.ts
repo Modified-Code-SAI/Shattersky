@@ -94,9 +94,17 @@ export interface ResourceModel {
   readonly capacity: number;
 }
 
+/**
+ * One number in the Renown row: a Warden's own, or a team's where partners
+ * share it.
+ */
 export interface RenownModel {
+  /** The first seat the number belongs to. */
   readonly seat: number;
+  /** Every seat it belongs to, in rising order: one, or the partners of a team. */
+  readonly seats: readonly number[];
   readonly renown: number;
+  /** True for the player's own number. */
   readonly local: boolean;
 }
 
@@ -143,12 +151,32 @@ export function buildTopBar(world: WorldView, player: PlayerView, kind: Scenario
       : null,
     phase: clocked ? PHASE_NAMES[world.match.phase] : SOLO_NAMES[kind],
     secondsLeft: clocked ? secondsUntil(world, world.match.phaseEndsTick) : null,
-    players: world.players.map((entry) => ({
-      seat: entry.id,
-      renown: entry.renown,
-      local: entry.id === player.id,
-    })),
+    players: renownRow(world, player),
   };
+}
+
+/**
+ * The Renown row: one number for each side, in seat order. Partners share
+ * their Renown, so a team has one number between them.
+ */
+function renownRow(world: WorldView, player: PlayerView): RenownModel[] {
+  const row: { seat: number; seats: number[]; renown: number; local: boolean; team: number }[] = [];
+  for (const entry of world.players) {
+    const side = row.find((other) => other.team === entry.team);
+    if (side === undefined) {
+      row.push({
+        seat: entry.id,
+        seats: [entry.id],
+        renown: entry.renown,
+        local: entry.team === player.team,
+        team: entry.team,
+      });
+    } else {
+      side.seats.push(entry.id);
+      side.renown += entry.renown;
+    }
+  }
+  return row.map(({ seat, seats, renown, local }) => ({ seat, seats, renown, local }));
 }
 
 // ---------------------------------------------------------------------------
@@ -205,6 +233,12 @@ export interface RaidModel {
     readonly aether: number;
     readonly starshards: number;
   };
+  /**
+   * The partners who fly this raid with the player, by seat. Empty for a raid
+   * flown alone. A shared raid splits its loot, and ends for all of them
+   * together: nobody can call the retreat alone.
+   */
+  readonly partners: readonly number[];
   readonly squads: readonly SquadCardModel[];
   readonly paragon: ParagonCardModel | null;
   readonly invocations: readonly PowerCardModel[];
@@ -349,6 +383,7 @@ export function buildRaidModel(
     sigils: raid.sigils,
     endReason: raid.endReason,
     loot: raid.loot,
+    partners: raid.attackers.filter((seat) => seat !== player.id),
     squads,
     paragon,
     invocations,

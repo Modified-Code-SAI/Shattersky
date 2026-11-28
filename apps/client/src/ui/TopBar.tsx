@@ -14,7 +14,7 @@ import {
   StarshardIcon,
   WispIcon,
 } from './Icons.tsx';
-import type { ResourceModel, TopBarModel } from './model.ts';
+import type { RenownModel, ResourceModel, TopBarModel } from './model.ts';
 
 function Resource({
   name,
@@ -39,6 +39,13 @@ function Resource({
       <span class="capacity">/ {amount(value.capacity)}</span>
     </div>
   );
+}
+
+/** Whose Renown a number in the row is, in words. */
+function sideName(side: RenownModel): string {
+  const wardens = side.seats.map((seat) => `Warden ${seat + 1}`).join(' and ');
+  if (side.seats.length === 1) return side.local ? 'You' : wardens;
+  return side.local ? 'You and your partner, together' : `${wardens}, together`;
 }
 
 export function TopBar({ model, actions }: { model: TopBarModel; actions: UiActions }) {
@@ -95,9 +102,12 @@ export function TopBar({ model, actions }: { model: TopBarModel; actions: UiActi
           <span
             key={player.seat}
             class={player.local ? 'seat local' : 'seat'}
-            title={`${player.local ? 'You' : `Warden ${player.seat + 1}`}: ${player.renown} Renown`}
+            title={`${sideName(player)}: ${player.renown} Renown`}
+            data-testid={`renown-${player.seat}`}
           >
-            <SeatEmblem seat={player.seat} />
+            {player.seats.map((seat) => (
+              <SeatEmblem key={seat} seat={seat} />
+            ))}
             {player.renown}
           </span>
         ))}
