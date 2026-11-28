@@ -33,7 +33,7 @@ import { Crowd } from './entities/crowd.ts';
 import { Flight } from './entities/flight.ts';
 import { StructureLayer } from './entities/structures.ts';
 import { EffectDirector } from './fx/director.ts';
-import { powerFacts, type PowerFacts } from './fx/powers.ts';
+import { mendReaches, powerFacts, type PowerFacts } from './fx/powers.ts';
 import { feltFrom, Shake, type Turn } from './fx/shake.ts';
 import { Debris } from './fx/debris.ts';
 import { Particles } from './fx/particles.ts';
@@ -166,6 +166,8 @@ export class Stage {
   readonly #data: DataIndex;
   /** What each power's show needs to know, read once from the game data. */
   readonly #powers: ReadonlyMap<string, PowerFacts>;
+  /** How far each mending unit's mend reaches, by the unit's type. */
+  readonly #mends: ReadonlyMap<string, number>;
   readonly #look: Look;
   readonly #atmosphere = new Atmosphere();
   readonly #light = new LightState();
@@ -234,6 +236,7 @@ export class Stage {
     this.backend = backend;
     this.#data = options.data;
     this.#powers = powerFacts(options.data.data);
+    this.#mends = mendReaches(options.data.data);
     this.#look = options.look ?? HIGHMEADOW;
     this.#hints = hints;
     this.software = hints.software;
@@ -382,6 +385,7 @@ export class Stage {
         unit: (id, out) => crowd.centreOf(id, out),
         walksHome: (id) => crowd.walksHome(id),
         steady: (id) => crowd.steady(id),
+        mendReach: (type) => this.#mends.get(type) ?? null,
       },
       island.id,
       this.#powers,
