@@ -234,13 +234,15 @@ export function createSkirmishSetup(seed: number): MatchSetup {
  * structures are 2 to 13, as in the showcase, and what seat 0 builds comes
  * after them.
  */
-const SKIRMISH = { home: 1, starheart: 2, boltTurret: 3, watchspire: 4 } as const;
+const SKIRMISH = { home: 1, boltTurret: 3, watchspire: 4 } as const;
 
 /**
  * The skirmish, played by script from both seats. Seat 0 builds a Quarry, a
  * War Hall, a Stone Vault and a Bolt Turret, ascends to tier II, trains an
- * army and raids seat 1 as soon as the truce is over. Seat 1 trains one squad
- * and raids back.
+ * army and raids seat 1 as soon as the truce is over. It lands the whole army
+ * on the south side, the Cragback first and everyone at the Bolt Turret, so
+ * that the raid is won and some of the army comes home. Seat 1 trains one
+ * squad and raids back.
  */
 export function createSkirmishScript(): readonly TimedCommand[] {
   const place = (structureType: string, tx: number, ty: number): Command => ({
@@ -279,11 +281,11 @@ export function createSkirmishScript(): readonly TimedCommand[] {
     [1201, 0, { type: 'startRaid', target: 1 }],
     [1300, 1, { type: 'startRaid', target: 0 }],
     // The scout takes 300 ticks.
-    [1505, 0, land('cragback', 4_000, 30_000, SKIRMISH.boltTurret)],
-    [1520, 0, land('kindling', 22_000, 41_500, null)],
-    [1560, 0, land('glintshot', 38_000, 10_000, SKIRMISH.watchspire)],
-    [1600, 0, land('kindling', 41_000, 26_000, null)],
-    [1640, 0, land('kindling', 6_000, 12_000, SKIRMISH.starheart)],
+    [1505, 0, land('cragback', 16_000, 41_000, SKIRMISH.boltTurret)],
+    [1520, 0, land('kindling', 18_000, 41_500, SKIRMISH.boltTurret)],
+    [1560, 0, land('glintshot', 14_000, 41_000, SKIRMISH.boltTurret)],
+    [1600, 0, land('kindling', 20_000, 41_500, SKIRMISH.boltTurret)],
+    [1640, 0, land('kindling', 12_000, 40_000, SKIRMISH.watchspire)],
     [1650, 1, land('kindling', 22_000, 41_500, null)],
   ];
   return moves.map(([tick, player, command], i) => ({
@@ -311,8 +313,8 @@ export function commandsForTick(script: readonly TimedCommand[], tick: number): 
  */
 export const DEMO_REFERENCE = {
   seed: 20261128,
-  ticks: 800,
-  checksum: 821371784,
+  ticks: 1000,
+  checksum: 1865876029,
 } as const;
 
 /** Runs the reference raid and returns its final checksum. */
