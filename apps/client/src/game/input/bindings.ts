@@ -91,6 +91,7 @@ export const ACTIONS = [
   action('jumpToAlert', 'Jump to the latest alert', 'Getting around', ['Space']),
   action('swapView', 'Swap between home and your raid', 'Getting around', ['Tab']),
   action('toggleReadout', 'Show the technical readout', 'Getting around', ['F3']),
+  action('toggleMute', 'Turn the sound off, or back on', 'Getting around', ['KeyM']),
 ] satisfies readonly ActionDef[] as readonly ActionDef[];
 
 /** The name of an action, such as `panForward`. */

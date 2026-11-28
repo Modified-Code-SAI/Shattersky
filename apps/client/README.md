@@ -596,6 +596,7 @@ and how loud the player wants it (`setLevels`).
 | `score.ts`       | The music, written out as notes: one theme, bright at home, dark under a raid |
 | `instruments.ts` | The instruments the music is played on, each built as a few notes             |
 | `music.ts`       | Plays the score in time and follows the mood                                  |
+| `ambience.ts`    | The wind over the island, and the birds that sing while it is at peace        |
 
 What to know before changing anything:
 
@@ -608,9 +609,10 @@ What to know before changing anything:
   side, softer if the camera is far. A signal (the horn when your stronghold is scouted,
   the chime of a Sigil, the end of a raid) is heard wherever the player is looking.
 - **Each defense has its own voice.** A shot is matched by the `visual` name in the game
-  data: `SHOT_SOUNDS`, `IMPACT_SOUNDS` and `CONE_SOUNDS` in `cues.ts`. A name that is not
-  there is not an error: it gets a plain shot sound, so a new defense can merge first and
-  be given its voice after. The same goes for Invocations and powers.
+  data: `SHOT_SOUNDS`, `IMPACT_SOUNDS`, `CONE_SOUNDS` and `PULSE_SOUNDS` in `cues.ts`,
+  and `WINDUP_SOUNDS` for the sound it makes as it gets ready. A name that is not there
+  is not an error: it gets a plain sound of its kind, so a new defense can merge first
+  and be given its voice after. The same goes for Invocations and powers.
 - **To add a sound:** write its recipe in `sounds.ts`, then name it in `cues.ts`.
   `sounds.test.ts` builds every recipe and checks that it is neither silent nor too loud.
   Its `gap` is the shortest time between two starts of it: twenty Glintshots on one tick
@@ -618,8 +620,12 @@ What to know before changing anything:
 - **The music follows play** (`moodOf` in `index.ts`): the menu, calm at home, tense
   while a scout is over an island the player cares about, the assault, and Starfall.
   A new mood starts the theme from the top within half a second.
+- **The air follows play too** (`airOf` in `index.ts`). The wind is fullest high over a
+  calm island and falls back under a battle. Birds sing only while the island is at
+  peace. Both are effects, so the Sound effects setting turns them down.
 - **Settings.** Volume, Music, Sound effects and Mute are in the Settings window and are
   saved with the other settings (`volume`, `musicVolume`, `effectsVolume`, `muted`).
+  The M key turns the sound off and back on, and like every key it can be changed.
 - `window.shattersky.sound()` tells a test whether the audio has started and how many
   sounds and notes it has played.
 
