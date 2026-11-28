@@ -25,8 +25,11 @@ test('draws the art pipeline’s models in place of the stand-ins', async ({ pag
 
   expect(models.structures).toEqual(
     expect.arrayContaining([
+      'aetherCistern',
+      'aetherWell',
       'boltTurret',
       'quarry',
+      'shardReliquary',
       'starheart',
       'stoneVault',
       'warHall',
