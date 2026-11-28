@@ -6,20 +6,20 @@ these checks serve are listed in "Testing and quality gates" in
 
 ## The checks at a glance
 
-| Check            | Command                          | What it proves                                                                 | When it runs                         |
-| ---------------- | -------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------ |
-| Unit tests       | `pnpm test`                      | The rules, the data, the pinned checksum, and a short soak                     | Every pull request                   |
-| Headless raid    | `pnpm raid`                      | A raid runs from start to end with no graphics                                 | Every pull request                   |
-| Determinism soak | `pnpm soak`                      | Random and hostile commands cannot break or desync the simulation              | Every pull request, longer nightly   |
-| Release checks   | `pnpm release:check`             | Every asset is in the licence log, no secrets, the build is inside its size    | Every pull request                   |
-| Browser tests    | `pnpm test:e2e`                  | The built game loads, plays, and works from the folder GitHub Pages gives it   | Every pull request                   |
-| Published game   | (part of CI on `main`)           | The play link serves the build just merged, and it works there                 | After every merge to `main`          |
-| Engine check     | `pnpm engines`                   | Chrome, Firefox and Safari's engines play every raid exactly as Node does      | Nightly                              |
-| Other browsers   | `E2E_BROWSERS=all pnpm test:e2e` | The game itself runs in Firefox and in Safari's engine, on Linux and on macOS  | Nightly                              |
-| WebGPU           | `E2E_GPU=1 pnpm test:e2e`        | The WebGPU renderer runs on a real graphics card                               | Nightly, on a macOS build server     |
-| Performance      | `pnpm perf`                      | Draw calls, triangles and frame time against the design's budgets              | Nightly, and on the owner's PC       |
-| Visual review    | `pnpm visual`                    | The game still looks like the approved reference pictures                      | On the owner's PC, at each look gate |
-| Release          | (the Release workflow)           | Everything above, then a frozen copy of the game. See [release.md](release.md) | Each milestone                       |
+| Check            | Command                          | What it proves                                                                                        | When it runs                         |
+| ---------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| Unit tests       | `pnpm test`                      | The rules, the data, the pinned checksum, and a short soak                                            | Every pull request                   |
+| Headless raid    | `pnpm raid`                      | A raid runs from start to end with no graphics                                                        | Every pull request                   |
+| Determinism soak | `pnpm soak`                      | Random and hostile commands cannot break or desync the simulation                                     | Every pull request, longer nightly   |
+| Release checks   | `pnpm release:check`             | Every asset is in the licence log, no secrets in the files or the build, the build is inside its size | Every pull request                   |
+| Browser tests    | `pnpm test:e2e`                  | The built game loads, plays, and works from the folder GitHub Pages gives it                          | Every pull request                   |
+| Published game   | (part of CI on `main`)           | The play link serves the build just merged, and it works there                                        | After every merge to `main`          |
+| Engine check     | `pnpm engines`                   | Chrome, Firefox and Safari's engines play every raid exactly as Node does                             | Nightly                              |
+| Other browsers   | `E2E_BROWSERS=all pnpm test:e2e` | The game itself runs in Firefox and in Safari's engine, on Linux and on macOS                         | Nightly                              |
+| WebGPU           | `E2E_GPU=1 pnpm test:e2e`        | The WebGPU renderer runs on a real graphics card                                                      | Nightly, on a macOS build server     |
+| Performance      | `pnpm perf`                      | Draw calls, triangles and frame time against the design's budgets                                     | Nightly, and on the owner's PC       |
+| Visual review    | `pnpm visual`                    | The game still looks like the approved reference pictures                                             | On the owner's PC, at each look gate |
+| Release          | (the Release workflow)           | Everything above, then a frozen copy of the game. See [release.md](release.md)                        | Each milestone                       |
 
 `pnpm check` runs the type check, the lint, the format check and the unit tests.
 Run it before you push. Run `pnpm build` before any command that opens a browser:
@@ -57,6 +57,60 @@ stricter, and are in "Determinism" in [CLAUDE.md](../CLAUDE.md).
 It also helps to show the build stamp somewhere in the interface, so a player can
 say which build they saw. The page carries it as
 `<meta name="shattersky-build" content="version+commit">`.
+
+## Secrets and personal details
+
+The repository is public, and so is every file of the built game. `pnpm release:check`
+reads both on every pull request, and fails when it finds:
+
+- an email address, or a path inside someone's user folder;
+- a private key, a service account key, or a file that is where keys are kept, going by
+  its name: `.env`, `*.pem`, `*.key`, `serviceAccount*.json`,
+  `*-firebase-adminsdk-*.json`, `client_secret*.json`, `credentials.json`;
+- a key or token of GitHub, Google (an API key, a sign-in client secret, a sign-in
+  token), npm, Hugging Face, Anthropic, OpenAI or AWS;
+- a chat webhook;
+- an address with a password written into it, as a database address can have.
+
+In the built game it looks for the secrets only. A build can pack in a secret that no
+file of the repository holds: a value the build server was given, or a file that git
+ignores. The rules are in `tools/quality/src/release/privacy.ts`. The scan catches the
+common shapes and cannot know every private word, so it is a net and not a promise.
+
+**Where a secret goes instead.**
+
+- On your own machine, in a `.env` file. Git ignores `.env` and `.env.*`. Commit a
+  `.env.example` that names every value and holds none.
+- On the build server, in the repository's secrets on GitHub, read in a workflow as
+  `${{ secrets.NAME }}`. Only the owner can add one, so give him click-by-click steps.
+- On the live server, in the service's own settings on Google Cloud. Never in the
+  server's code, and never in the image it runs from.
+- Never in the client. Everything under `apps/client` is sent to every player, and so
+  is any value whose name begins with `VITE_`, because the client may read those.
+
+**The one key that is not a secret** is the web key of the Firebase project, the
+`apiKey` of the Firebase settings. Every browser that opens the game is sent it. What
+guards the data is the project's security rules and the key's own restrictions, not the
+key. It has the shape of Google keys that are secrets, so the check lets it through
+only in the files named in `PUBLIC_KEY_FILES` in `privacy.ts`, and in the built game
+only the keys found in those files. Add the file to that list in the pull request that
+adds the key. In the Google Cloud console the key must be restricted to the game's
+addresses and to the Firebase services the game uses.
+
+**When the check finds a secret that was already pushed,** deleting it is not enough.
+The history keeps every pushed version and anyone can read it, so the key counts as
+known from the moment of the push.
+
+1. Tell the coordinator at once: which service, and which pull request.
+2. The owner of the key, usually the owner of the game, replaces it with a new one at
+   the service. The old one must stop working.
+3. Then take it out of the files and push. Do not rewrite the history to hide it: that
+   hides nothing that was already read, and breaks every other thread's branch.
+
+**When the check is wrong.** In a guide or a test, write a stand-in for the secret
+(`<password>`, `${NAME}`, `password`), or put the example together from pieces, as
+`privacy.test.ts` does. If a rule is wrong, change it in `privacy.ts` with a test, in
+the same pull request, and say so in its description.
 
 ## The determinism soak
 
