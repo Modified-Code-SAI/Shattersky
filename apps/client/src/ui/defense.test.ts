@@ -5,7 +5,13 @@ import { defaultBindings } from '../game/input/bindings.ts';
 import { EMPTY_LAYOUT, builderScenario, skirmishScenario } from '../game/scenarios.ts';
 import { Session } from '../game/session.ts';
 import { wardenCommand } from '../game/tools/warden.ts';
-import { NOTHING_STANDS, defenseOf, wardenDoes, type DefenseExtras } from './defense.ts';
+import {
+  NOTHING_STANDS,
+  defenseOf,
+  homeCallOf,
+  wardenDoes,
+  type DefenseExtras,
+} from './defense.ts';
 import { buildBuildModel } from './model.ts';
 
 const data = indexGameData(GAME_DATA);
@@ -235,5 +241,48 @@ describe('the defense of the stronghold', () => {
     session.skip(SCOUTED);
     expect(build().defense?.phase).toBe('scout');
     expect(build().hint).toBe(build().defense?.hint);
+  });
+});
+
+describe('the call home', () => {
+  it('is silent while the stronghold is at peace', () => {
+    const { session, player, extras } = match();
+    expect(homeCallOf(session.sim.world, player(), extras.bindings)).toBeNull();
+    session.skip(600);
+    expect(homeCallOf(session.sim.world, player(), extras.bindings)).toBeNull();
+  });
+
+  it('says a rival is scouting, then that the stronghold is under raid, with the key home', () => {
+    const { session, player, extras } = match();
+    session.skip(SCOUTED);
+    expect(homeCallOf(session.sim.world, player(), extras.bindings)).toMatchObject({
+      phase: 'scout',
+      title: 'A rival is scouting your stronghold',
+      secondsLeft: 14,
+      key: 'Space',
+    });
+    session.skip(ASSAULTED - SCOUTED);
+    const call = homeCallOf(session.sim.world, player(), extras.bindings);
+    expect(call).toMatchObject({
+      phase: 'assault',
+      title: 'Your stronghold is under raid',
+      destroyed: 0,
+      key: 'Space',
+    });
+    expect(call?.destructible).toBeGreaterThan(0);
+  });
+
+  it('shows no key when the player has taken it away', () => {
+    const { session, player, extras } = match();
+    session.skip(SCOUTED);
+    const bare = { ...extras.bindings, jumpToAlert: [] };
+    expect(homeCallOf(session.sim.world, player(), bare)?.key).toBe('');
+  });
+
+  it('ends with the raid', () => {
+    const { session, player, extras } = match();
+    // Left alone, the rival's squad brings everything down in about ninety seconds.
+    session.skip(3400);
+    expect(homeCallOf(session.sim.world, player(), extras.bindings)).toBeNull();
   });
 });

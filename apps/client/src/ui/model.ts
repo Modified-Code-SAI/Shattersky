@@ -34,7 +34,7 @@ import {
   type FrontMeaning,
 } from '../game/tools/build-tool.ts';
 import { paragonStatus, type Armed, type ParagonStatus } from '../game/tools/raid-tool.ts';
-import { defenseOf, type DefenseModel } from './defense.ts';
+import { defenseOf, type DefenseModel, type HomeCallModel } from './defense.ts';
 import {
   buildArmy,
   buildLaunch,
@@ -655,4 +655,9 @@ export interface UiModel {
   readonly match: boolean;
   /** How the match ended. Null while it is being played, and in a mode with no end. */
   readonly matchOver: MatchOverModel | null;
+  /**
+   * The call home, while the player looks at another island and their own
+   * stronghold is raided. Null the rest of the time.
+   */
+  readonly homeCall: HomeCallModel | null;
 }

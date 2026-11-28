@@ -127,6 +127,12 @@ Ward and Thunderclap, on `wardenPower1` to `3` in the bindings).
 - The simulation would take a Warden power at any time. The client offers them only
   during a raid, as the design does.
 
+- The call home is the marker at the edge of the screen while the player looks at
+  another island and their own is raided (`homeCallOf` in `src/ui/defense.ts`,
+  `src/ui/HomeCall.tsx`). A click on it, or the `jumpToAlert` key, goes home, and the
+  view flies to where the raiders last did something there. The horn that goes with it
+  in the design belongs to the sound thread.
+
 Not built yet: steering the Paragon at home, and using a power on a partner's island.
 
 ## Changing the look of the interface
