@@ -1,0 +1,235 @@
+/**
+ * The island you play on: its ground and the rock beneath it, with their
+ * materials.
+ *
+ * Both are painted rather than photographed. The ground is a meadow of
+ * hand-mixed greens that drift from dry to rich, with worn earth here and
+ * there, and a paler, drier ring around it where squads land. The rock is
+ * warm beige boulders with moss creeping down from the lip. A photo scan of
+ * grass or stone only adds a faint, blurred grain, so that the picture stays
+ * soft, like a painting.
+ */
+import {
+  attribute,
+  cameraViewMatrix,
+  float,
+  int,
+  length,
+  max,
+  mix,
+  normalWorldGeometry,
+  normalize,
+  positionWorld,
+  pow,
+  smoothstep,
+  texture,
+  transformNormalByViewMatrix,
+  uniform,
+  vec3,
+} from 'three/tsl';
+import {
+  Group,
+  Mesh,
+  MeshStandardNodeMaterial,
+  Vector2,
+  type Node,
+  type Texture,
+} from 'three/webgpu';
+import type { MaterialLayers } from '../assets/textures.ts';
+import {
+  GRAIN_BLUR,
+  GRAIN_STRENGTH,
+  GRAIN_STRETCH,
+  grainOf,
+  paint,
+  wash,
+} from '../materials/paint.ts';
+import type { NoiseField } from './cover.ts';
+import {
+  ISLAND_DETAIL,
+  buildRockGeometry,
+  buildTopGeometry,
+  type IslandDetail,
+  type IslandShape,
+} from './island-shape.ts';
+import { ISLAND_COLOURS, groundNoise, meadowAt, meadowFacing, meadowPaint } from './palette.ts';
+
+type Vec2Node = Node<'vec2'>;
+type Vec3Node = Node<'vec3'>;
+type Vec4Node = Node<'vec4'>;
+type FloatNode = Node<'float'>;
+
+/** A blurred sample of one scanned material, as gentle light and dark around 1. */
+function grain(
+  layers: MaterialLayers,
+  name: string,
+  uv: Vec2Node,
+  strength = GRAIN_STRENGTH,
+): FloatNode {
+  const layer = layers.names.indexOf(name);
+  if (layer < 0) throw new Error(`The ${name} texture is missing.`);
+  const repeat = (layers.repeats[layer] ?? 3) * GRAIN_STRETCH;
+  const average = layers.averages[layer] ?? [0.2, 0.2, 0.2];
+  const sample: Vec4Node = texture(layers.colour, uv.div(repeat))
+    .depth(int(layer))
+    .bias(float(GRAIN_BLUR));
+  return grainOf(sample.rgb, vec3(average[0], average[1], average[2]), strength);
+}
+
+export interface IslandTextures {
+  readonly layers: MaterialLayers;
+  readonly noise: Texture;
+  /** The same noise, readable on the processor. */
+  readonly noiseField: NoiseField;
+}
+
+export class Island {
+  readonly group = new Group();
+  /** How strongly the build grid shows on the ground, 0 to 1. For build mode. */
+  readonly gridOpacity = uniform(0);
+  /** How strongly the landing ring is lit up, 0 to 1. For choosing where a squad lands. */
+  readonly ringGlow = uniform(0);
+
+  readonly #ground: Mesh;
+  readonly #rock: Mesh;
+
+  constructor(
+    shape: IslandShape,
+    textures: IslandTextures,
+    detail: IslandDetail = ISLAND_DETAIL.full,
+  ) {
+    this.group.name = 'island';
+    this.#ground = new Mesh(buildTopGeometry(shape, detail), this.#groundMaterial(shape, textures));
+    this.#ground.name = 'island ground';
+    this.#ground.receiveShadow = true;
+    this.#rock = new Mesh(buildRockGeometry(shape, detail), this.#rockMaterial(textures));
+    this.#rock.name = 'island rock';
+    this.#rock.receiveShadow = true;
+    this.#rock.castShadow = true;
+    this.group.add(this.#ground, this.#rock);
+  }
+
+  dispose(): void {
+    for (const mesh of [this.#ground, this.#rock]) {
+      mesh.geometry.dispose();
+      (mesh.material as MeshStandardNodeMaterial).dispose();
+    }
+  }
+
+  #groundMaterial(shape: IslandShape, { layers, noise }: IslandTextures): MeshStandardNodeMaterial {
+    const material = new MeshStandardNodeMaterial();
+    const xz: Vec2Node = positionWorld.xz;
+    const centre = uniform(new Vector2(shape.centreX, shape.centreZ));
+    const fromCentre = length(xz.sub(centre));
+
+    const at = groundNoise(noise, xz);
+    const { broad, patch, speckle, clump } = at;
+
+    // Where the meadow gives way to the landing ring. The line wanders by
+    // about a tile so it reads as worn ground, not a painted circle.
+    // These masks are worked out again in cover.ts, for planting the grass.
+    const wander = patch.g.sub(0.5).mul(1.7).add(speckle.r.sub(0.5).mul(0.5));
+    const ring = smoothstep(
+      shape.buildRadius - 0.45,
+      shape.buildRadius + 0.75,
+      fromCentre.add(wander),
+    );
+    // The last half tile before the coast is bare stone, where nothing grows.
+    const coast = smoothstep(shape.rimRadius - 0.3, shape.rimRadius + 0.5, fromCentre);
+    // Worn patches of bare earth in the meadow, small and soft-edged.
+    const bareSoil = smoothstep(0.7, 0.86, broad.r.mul(0.5).add(patch.b.mul(0.5)));
+    const stony = smoothstep(0.58, 0.78, patch.a.mul(0.6).add(speckle.g.mul(0.4)));
+    // Wider than the patches where blades are planted, so the blades stand on green.
+    const tufts = smoothstep(0.34, 0.56, patch.r.mul(0.5).add(speckle.b.mul(0.5)));
+    const meadow = ring.oneMinus();
+
+    const green = meadowAt(at, ring);
+    const earth = wash(paint(ISLAND_COLOURS.earth), broad.b, clump.g);
+    const sand = wash(paint(ISLAND_COLOURS.sand), patch.b, clump.g);
+    const stone = wash(paint(ISLAND_COLOURS.stone), patch.g, clump.b);
+
+    // The landing ring: thinner, drier grass with sandy earth showing through
+    // in places, and flat pale stones.
+    let ringColour: Vec3Node = mix(sand, green, tufts.mul(0.9));
+    ringColour = mix(ringColour, stone, stony.mul(0.45));
+    let colour: Vec3Node = mix(green, earth, bareSoil.mul(0.7));
+    colour = mix(colour, ringColour, ring);
+    colour = mix(colour, stone, coast.mul(0.85));
+    // How much of this spot is grass, for the soft lumps below.
+    const grassy = meadow
+      .mul(bareSoil.mul(0.7).oneMinus())
+      .add(ring.mul(tufts).mul(0.6))
+      .mul(coast.oneMinus());
+
+    // The faintest tooth of real grass, so the paint is not perfectly smooth up close.
+    colour = colour.mul(grain(layers, 'grass', xz, 0.14));
+
+    // The build grid: thin pale lines on tile edges, inside the build area only.
+    const cell = xz.fract().sub(0.5).abs();
+    const line = smoothstep(0.47, 0.495, max(cell.x, cell.y));
+    const grid = line.mul(this.gridOpacity).mul(meadow);
+    colour = mix(colour, vec3(1.0, 0.97, 0.86), grid.mul(0.55));
+
+    material.colorNode = colour;
+    material.roughnessNode = float(0.93);
+    material.metalnessNode = float(0);
+    material.normalNode = transformNormalByViewMatrix(meadowFacing(at, grassy), cameraViewMatrix);
+    // A soft light on the ring while the player chooses where to land.
+    material.emissiveNode = vec3(1.0, 0.86, 0.5)
+      .mul(ring.mul(this.ringGlow).mul(0.22))
+      .add(vec3(1.0, 0.95, 0.8).mul(grid.mul(0.25)));
+    return material;
+  }
+
+  #rockMaterial({ layers, noise }: IslandTextures): MeshStandardNodeMaterial {
+    const material = new MeshStandardNodeMaterial();
+    const world: Vec3Node = positionWorld;
+    const facing: Vec3Node = normalize(normalWorldGeometry);
+    const painted: Vec3Node = attribute('color', 'vec3');
+    const crease = painted.x;
+    const moss = painted.y;
+    const depth = painted.z;
+
+    // The stone's grain is projected along each axis and the three are mixed
+    // by which way the rock faces, so it never smears down a cliff.
+    const share = pow(facing.abs(), vec3(5));
+    const shares = share.div(share.x.add(share.y).add(share.z));
+    const stoneGrain = grain(layers, 'rock', world.zy)
+      .mul(shares.x)
+      .add(grain(layers, 'rock', world.xz).mul(shares.y))
+      .add(grain(layers, 'rock', world.xy).mul(shares.z));
+
+    const drift: Vec4Node = texture(noise, world.xz.mul(0.031).add(world.y.mul(0.017)));
+    const dab: Vec4Node = texture(noise, world.xz.mul(0.19).add(world.y.mul(0.13)));
+    // Warm beige in some beds, cooler and greyer in others.
+    let colour: Vec3Node = mix(
+      paint(ISLAND_COLOURS.stone),
+      paint(ISLAND_COLOURS.stoneCool),
+      smoothstep(0.4, 0.62, drift.r),
+    );
+    colour = wash(colour, drift.a, dab.r).mul(stoneGrain);
+    // Creases hold dirt and shadow.
+    colour = mix(colour, paint(ISLAND_COLOURS.crease), crease.mul(0.7));
+    // The underside sits in its own shade and cools toward the tip.
+    colour = colour.mul(mix(vec3(1), vec3(0.66, 0.72, 0.82), smoothstep(0.1, 0.9, depth)));
+
+    // Grass and moss spill over the lip, mostly where the rock faces the sky.
+    const mossy = smoothstep(
+      0.4,
+      0.66,
+      moss.add(drift.g.sub(0.5).mul(0.55)).add(facing.y.mul(0.3)),
+    );
+    // A dark damp line where the green gives out.
+    const damp = smoothstep(0.16, 0.4, moss.add(drift.g.sub(0.5).mul(0.55))).mul(mossy.oneMinus());
+    colour = colour.mul(mix(vec3(1), vec3(0.72, 0.68, 0.6), damp));
+    const green = wash(meadowPaint(drift.b, float(0.5)), dab.g, dab.b).mul(0.9);
+    colour = mix(colour, green, mossy);
+
+    material.colorNode = colour;
+    material.roughnessNode = float(0.9);
+    material.metalnessNode = float(0);
+    material.aoNode = mix(float(1), float(0.55), crease);
+    material.normalNode = transformNormalByViewMatrix(facing, cameraViewMatrix);
+    return material;
+  }
+}

@@ -158,7 +158,7 @@ Three things to know when reading it:
 - **It is live.** The simulation updates these same objects each tick. Read what
   you need after each step and keep no references between steps.
 - **To move things smoothly**, copy the positions before a step and blend toward
-  the new ones. `apps/client/src/render/entities.ts` shows the pattern.
+  the new ones. `apps/client/src/render/entities/crowd.ts` shows the pattern.
 - **A destroyed structure stays** in the list as rubble with the state `destroyed`.
   **A unit that dies leaves** the list on the same tick, and a `unitDied` event says
   where and how. A structure with `hidden: true` is a trap that raiders must not be
@@ -444,9 +444,9 @@ These were left for the thread that owns them to settle. Each is marked in the c
 - **Network messages** (`packages/protocol/src/net.ts`) are a first draft. The
   multiplayer thread owns them and may reshape them until the first live match.
 - **The structure limit.** The design gives a structure limit per tier (18 at tier
-  I) and far more walls than that. The skeleton takes the limit to exclude walls
-  and traps, which have their own limit in `maxCount`. The balance thread should
-  confirm this reading.
+  I) and far more walls than that. So the limit leaves out walls and traps, which
+  have their own limit in `maxCount`. The balance thread has confirmed this reading:
+  `checkLayout` in `tools/balance` holds every bot's stronghold to it.
 - **Hidden traps.** Every browser's memory holds every trap, although the screen
   hides them. The design accepts this among friends. Before public ranked play, trap
   triggers move to events only the server knows.

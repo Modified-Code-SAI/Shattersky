@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Shattersky look lab</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: #15233f;
+        color: #f4f1e8;
+        font:
+          13px/1.45 'Segoe UI',
+          system-ui,
+          sans-serif;
+      }
+      #scene {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+      }
+      #panel {
+        position: fixed;
+        top: 12px;
+        left: 12px;
+        width: 250px;
+        padding: 10px 12px;
+        border: 1px solid rgb(255 255 255 / 14%);
+        border-radius: 10px;
+        background: rgb(16 26 48 / 78%);
+        backdrop-filter: blur(6px);
+      }
+      #panel h1 {
+        margin: 0 0 6px;
+        font-size: 14px;
+      }
+      #panel label {
+        display: block;
+        margin-top: 8px;
+        color: #b9c3d6;
+      }
+      #panel input[type='range'],
+      #panel select {
+        width: 100%;
+      }
+      #readout {
+        margin: 0;
+        white-space: pre;
+        font:
+          12px/1.5 ui-monospace,
+          Consolas,
+          monospace;
+      }
+      .fatal {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="scene" aria-label="The look lab"></canvas>
+    <div id="panel">
+      <h1>Look lab</h1>
+      <pre id="readout" data-testid="readout">Starting…</pre>
+      <label>Time of day <input id="time" type="range" min="0" max="1" step="0.005" /></label>
+      <label
+        >Quality
+        <select id="quality">
+          <option value="auto">Automatic</option>
+          <option value="ultra">Ultra</option>
+          <option value="high">High</option>
+          <option value="medium">Medium</option>
+          <option value="low">Low</option>
+        </select>
+      </label>
+      <label
+        >View
+        <select id="view">
+          <option value="wide">Whole island</option>
+          <option value="corner">The corner</option>
+          <option value="ground">Down among the grass</option>
+          <option value="under">From below</option>
+          <option value="top">Straight down</option>
+        </select>
+      </label>
+      <label><input id="grid" type="checkbox" /> Build grid</label>
+      <label><input id="ring" type="checkbox" /> Landing ring glow</label>
+    </div>
+    <script type="module" src="/src/render/lab/main.ts"></script>
+  </body>
+</html>

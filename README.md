@@ -44,6 +44,7 @@ The real look and the rest of the game come in the milestones described in
 | ---------------------------------------- | ----------------------------------------------------- |
 | [docs/design/](docs/design/README.md)    | The design of the game and the technical plan         |
 | [docs/interfaces.md](docs/interfaces.md) | The three interfaces every part of the game agrees on |
+| [docs/balance.md](docs/balance.md)       | The bots, and how the game's numbers are tested       |
 | [docs/licences.md](docs/licences.md)     | Where every asset comes from                          |
 | [docs/testing.md](docs/testing.md)       | How the game is tested, and how to run each check     |
 | [docs/release.md](docs/release.md)       | How a release is made, and what 1.0 needs             |

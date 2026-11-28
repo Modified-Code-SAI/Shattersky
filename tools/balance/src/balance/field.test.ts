@@ -1,0 +1,100 @@
+import { GAME_DATA, indexGameData } from '@shattersky/data';
+import { describe, expect, it } from 'vitest';
+import { PATTERN_IDS } from '../layouts/patterns.ts';
+import { armiesFor, buildField, coreArmiesFor, defenseDuelsFor, fullMix } from './field.ts';
+
+const index = indexGameData(GAME_DATA);
+
+describe('the armies of the field', () => {
+  it('fills each army as near to the tier capacity as its squads allow', () => {
+    for (const tier of [1, 2, 3, 4, 5]) {
+      const capacity = index.tier(tier)!.armyCapacity;
+      const smallest = Math.min(
+        ...GAME_DATA.units.filter((unit) => unit.unlockTier <= tier).map((unit) => unit.capacity),
+      );
+      for (const army of armiesFor(GAME_DATA, tier)) {
+        const used = army.squads.reduce(
+          (sum, stock) => sum + stock.count * index.unit(stock.unitType)!.capacity,
+          0,
+        );
+        expect(used, army.id).toBe(army.capacity);
+        expect(used, army.id).toBeLessThanOrEqual(capacity);
+        // Not room for one more squad of the smallest kind it could have had.
+        expect(capacity - used, army.id).toBeLessThan(Math.max(5, smallest));
+        const shares = Object.values(army.shares).reduce((sum, share) => sum + share, 0);
+        expect(Math.abs(shares - 1000), army.id).toBeLessThanOrEqual(2);
+      }
+    }
+  });
+
+  it('holds only units the tier has unlocked, and no army twice', () => {
+    const tierOne = armiesFor(GAME_DATA, 1);
+    expect(tierOne.every((army) => army.shares.cragback === undefined)).toBe(true);
+    const ids = armiesFor(GAME_DATA, 2).map((army) => army.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toContain('7 cragback');
+    expect(ids).toContain('8 glintshot');
+  });
+
+  it('spreads from all of one unit to an even mix', () => {
+    const tierTwo = armiesFor(GAME_DATA, 2);
+    const mixed = tierTwo.filter((army) => army.squads.length === 3);
+    expect(mixed.length).toBeGreaterThan(0);
+    expect(tierTwo.filter((army) => army.squads.length === 1)).toHaveLength(3);
+    // The duels are fought with the armies of one unit and one even mix.
+    const core = coreArmiesFor(GAME_DATA, 2);
+    expect(core.filter((army) => army.squads.length === 1)).toHaveLength(3);
+    expect(core.filter((army) => army.squads.length === 3)).toHaveLength(1);
+  });
+});
+
+describe('the defense duels of the field', () => {
+  it('pairs sets of one defense each that cost the same', () => {
+    const duels = defenseDuelsFor(GAME_DATA, 2);
+    expect(duels.length).toBeGreaterThan(0);
+    for (const [a, b] of duels) {
+      expect(a.cost).toBe(b.cost);
+      expect(Object.keys(a.counts!)).toHaveLength(1);
+      expect(Object.keys(b.counts!)).toHaveLength(1);
+      for (const mix of [a, b]) {
+        const [type, count] = Object.entries(mix.counts!)[0]!;
+        const def = index.structure(type)!;
+        expect(count * def.levels[0]!.cost.skystone!).toBe(mix.cost);
+        expect(count).toBeLessThanOrEqual(def.maxCount[1]!);
+      }
+    }
+  });
+
+  it('prices a full stronghold by everything the tier allows', () => {
+    const full = fullMix(GAME_DATA, 1);
+    expect(full.id).toBe('full');
+    expect(full.counts).toBeUndefined();
+    let cost = 0;
+    for (const def of GAME_DATA.structures) {
+      if (def.category === 'defense') cost += def.maxCount[0]! * def.levels[0]!.cost.skystone!;
+    }
+    expect(full.cost).toBe(cost);
+  });
+});
+
+describe('the field', () => {
+  it('sets every army against every pattern, and every duel against the core armies', () => {
+    const jobs = buildField(GAME_DATA, { tiers: [2], seeds: 2, difficulty: 'veteran' });
+    const armies = armiesFor(GAME_DATA, 2).length;
+    const duelMixes = new Set(
+      defenseDuelsFor(GAME_DATA, 2).flatMap((duel) => duel.map((mix) => mix.id)),
+    ).size;
+    const core = coreArmiesFor(GAME_DATA, 2).length;
+    expect(jobs).toHaveLength(PATTERN_IDS.length * 2 * (armies + duelMixes * core));
+    expect(new Set(jobs.map((job) => job.seed))).toEqual(new Set([1, 2]));
+    expect(jobs.every((job) => job.tier === 2 && job.difficulty === 'veteran')).toBe(true);
+  });
+
+  it('is the same list every time, and takes its options', () => {
+    const options = { tiers: [1, 2], seeds: 1, difficulty: 'novice' } as const;
+    expect(buildField(GAME_DATA, options)).toEqual(buildField(GAME_DATA, options));
+    const narrow = buildField(GAME_DATA, { ...options, firstSeed: 40, patterns: ['keep'] });
+    expect(narrow.every((job) => job.pattern === 'keep' && job.seed === 40)).toBe(true);
+    expect(narrow.length).toBeLessThan(buildField(GAME_DATA, options).length);
+  });
+});

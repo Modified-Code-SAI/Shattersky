@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 
 /** The commit being built: the build server's, or the one checked out here. */
@@ -44,6 +45,8 @@ function buildStamp(): Plugin {
   };
 }
 
+const page = (name: string): string => fileURLToPath(new URL(name, import.meta.url));
+
 export default defineConfig({
   // Relative paths, so the build works at any address, including the
   // /Shattersky/ folder it gets on GitHub Pages.
@@ -53,6 +56,8 @@ export default defineConfig({
     target: 'esnext',
     // three.js alone is larger than Vite's default warning size.
     chunkSizeWarningLimit: 1500,
+    // Two pages: the game, and the look lab for judging the renderer alone.
+    rollupOptions: { input: { main: page('index.html'), lab: page('lab.html') } },
   },
   server: { port: 5173 },
   preview: { port: 4173 },
