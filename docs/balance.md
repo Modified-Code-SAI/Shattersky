@@ -272,9 +272,13 @@ simulation thread owns the format and adds new entries with placeholder numbers.
 
 ## Where the numbers stand
 
-Content version 9 holds the second tuned set. It is the first that was tuned with
+Content version 10 holds the second tuned set. It is the first that was tuned with
 the whole game in the raids: Paragons, Invocations, Warden powers, traps, and the
 four buildings every stronghold now has.
+
+The Tuskram, the Vaulter and the Phasewalker came in at the same time, with first
+guesses for numbers. They are not in the readings below, and they are the next to
+be tuned.
 
 |                      | Hit points   | Damage                          |
 | -------------------- | ------------ | ------------------------------- |
@@ -320,8 +324,9 @@ What changed, and why:
 - **Heights.** Six buildings whose height was a guess now have the height of their
   model, so a tall building that topples falls as far as it looks.
 
-Both readings below are of `--seeds 12` on content version 9: 2,520 raids, veteran
-bots, tiers I and II.
+Both readings below are of `--seeds 12` with these numbers and the three units
+they were tuned with (Kindling, Glintshot, Cragback): 2,520 raids, veteran bots,
+tiers I and II.
 
 ### The whole game: Paragons, Invocations, Warden powers and traps
 
