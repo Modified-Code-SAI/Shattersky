@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { distance, fromVec2 } from '../ground.ts';
 import { provingGroundScenario } from '../scenarios.ts';
 import { Session } from '../session.ts';
-import { RaidTool, paragonStatus, sameArmed } from './raid-tool.ts';
+import { RaidTool, fights, paragonStatus, sameArmed } from './raid-tool.ts';
 import type { PointerInfo, ToolHost } from './tool.ts';
 
 const data = indexGameData(GAME_DATA);
@@ -229,6 +229,41 @@ describe('a first target', () => {
     }
     expect(fixedToFloat(command.firstTarget.at.x)).toBeCloseTo(open.x, 3);
     expect(fixedToFloat(command.firstTarget.at.y)).toBeCloseTo(open.z, 3);
+  });
+
+  it('sends a troop that cannot fight to the spot, though the drag ends on a building', () => {
+    const { tool, sent, session, island } = raid(
+      withRaider({ tier: 4, squads: [{ unitType: 'mendwing', count: 1 }] }),
+    );
+    const starheart = session.sim.world.structures.find(
+      (entry) => entry.type === 'starheart' && entry.island === island.id,
+    );
+    if (starheart === undefined) throw new Error('No Starheart.');
+    const onIt = { x: starheart.tile.tx + 1.5, z: starheart.tile.ty + 1.5 };
+
+    tool.arm({ kind: 'squad', unitType: 'mendwing' });
+    tool.press(at(ON_RING));
+    tool.drag(at(onIt));
+    // An arrow to the spot, and no building lit: a healer goes at none.
+    const marks = tool.overlay();
+    expect(marks.arrow).toMatchObject({ toX: onIt.x, toZ: onIt.z });
+    expect(marks.highlights).toEqual([]);
+
+    tool.release(at(onIt), true);
+    const command = sent[0];
+    if (command?.type !== 'landSquad' || command.firstTarget?.kind !== 'point') {
+      throw new Error('Expected a landing aimed at a spot.');
+    }
+    expect(command.unitType).toBe('mendwing');
+    expect(fixedToFloat(command.firstTarget.at.x)).toBeCloseTo(onIt.x, 3);
+    expect(fixedToFloat(command.firstTarget.at.y)).toBeCloseTo(onIt.z, 3);
+  });
+
+  it('tells a troop that fights from one that only mends', () => {
+    expect(fights(data.unit('kindling'))).toBe(true);
+    expect(fights(data.unit('siegeTortoise'))).toBe(true);
+    expect(fights(data.unit('mendwing'))).toBe(false);
+    expect(fights(undefined)).toBe(false);
   });
 
   it('treats a drag shorter than a tile as a plain click', () => {

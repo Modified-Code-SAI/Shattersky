@@ -2,14 +2,15 @@
  * The raid controls: plan, land, commit.
  *
  * Pick a squad card, then click the landing ring to drop the squad. Drag from
- * the landing spot to a building or a spot to give it a first target. Hold
- * Shift and drag to land several squads of that kind in a line. Invocations
- * and Paragon powers are armed the same way and cast with a click. A right
- * click orders the Paragon, or puts down whatever is in hand.
+ * the landing spot to a building or a spot to give it a first target: a troop
+ * that cannot fight takes a spot only. Hold Shift and drag to land several
+ * squads of that kind in a line. Invocations and Paragon powers are armed the
+ * same way and cast with a click. A right click orders the Paragon, or puts
+ * down whatever is in hand.
  *
  * After the landing, troops fight on their own. Nothing here steers them.
  */
-import type { AbilityDef } from '@shattersky/data';
+import type { AbilityDef, UnitDef } from '@shattersky/data';
 import {
   angleFromRadians,
   type Command,
@@ -89,6 +90,14 @@ interface Aim {
 
 /** A drag shorter than this, in tiles, is still a plain click. */
 const AIM_THRESHOLD = 1;
+
+/**
+ * True for a troop that can harm the other side, as the simulation tells it:
+ * one with an attack. A healer has none.
+ */
+export function fights(def: UnitDef | undefined): boolean {
+  return def?.attack !== undefined;
+}
 
 export function sameArmed(a: Armed | null, b: Armed | null): boolean {
   if (a === null || b === null) return a === b;
@@ -311,7 +320,7 @@ export class RaidTool implements Tool {
       }
       const landing = this.#landingMark(armed.unitType, aim.start);
       if (!far || !landing.valid) return { ...NO_OVERLAY, landings: [landing] };
-      const target = this.#targetAt(aim.current);
+      const target = this.#targetAt(armed.unitType, aim.current);
       return {
         ...NO_OVERLAY,
         landings: [landing],
@@ -370,14 +379,20 @@ export class RaidTool implements Tool {
     return landingLine(shape, aim.start, aim.current, this.#stockOf(unitType));
   }
 
-  /** What a drag that ends here points the squad at: a building, or the spot itself. */
-  #targetAt(point: GroundPoint) {
+  /**
+   * What a drag that ends here points the squad at: a building, or the spot
+   * itself. A troop that cannot fight, such as a healer, has no use for a
+   * building: the only order it takes is to go to a spot.
+   */
+  #targetAt(unitType: string, point: GroundPoint) {
     const { session, data, island } = this.#host;
-    const structure = structureAt(session.sim.world, data, island.id, point, {
-      viewer: session.localPlayer,
-      standingOnly: true,
-      reach: TARGET_REACH,
-    });
+    const structure = fights(data.unit(unitType))
+      ? structureAt(session.sim.world, data, island.id, point, {
+          viewer: session.localPlayer,
+          standingOnly: true,
+          reach: TARGET_REACH,
+        })
+      : null;
     const def = structure === null ? undefined : data.structure(structure.type);
     if (structure !== null && def !== undefined) {
       const size = footprintOf(def, structure.facing);
@@ -419,7 +434,7 @@ export class RaidTool implements Tool {
       }
       if (landed === 0 && refusal !== null) this.#host.say(refusal);
     } else {
-      const target = far ? this.#targetAt(aim.current).target : null;
+      const target = far ? this.#targetAt(unitType, aim.current).target : null;
       if (this.#send(this.#landCommand(unitType, aim.start, target))) landed = 1;
     }
     // That was the last squad of its kind.

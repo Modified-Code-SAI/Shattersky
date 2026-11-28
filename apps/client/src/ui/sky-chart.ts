@@ -111,7 +111,7 @@ export function skyChartOf(
         away: theirs !== undefined,
         raidingYou: theirs?.defender === player.id,
         raidingPartner: partners.some((partner) => partner.id === theirs?.defender),
-        launch: buildLaunch(world, player, rival.id, check),
+        launch: buildLaunch(world, data, player, rival.id, check),
       };
     }),
     partners: partners.map((partner): PartnerModel => {

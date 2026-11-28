@@ -393,6 +393,9 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
           Pick a squad card, then click the sandy ring around the island to drop it. The squad falls
           as a comet and fights on its own: each kind of troop goes for what it is best against. To
           steer a landing, drag from the landing spot to a building, and the squad goes there first.
+          A troop that only mends, such as the Mendwing, fights nothing: it keeps by your wounded
+          troops, takes a spot and not a building as its first target, and cannot keep a raid going
+          by itself.
         </p>
         <p>
           Every card shows its troop. The small sign on the corner of the picture says what that
