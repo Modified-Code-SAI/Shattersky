@@ -192,7 +192,7 @@ jobs:
       # First the tests that only start the game. They are quick, and they
       # write down what the browser draws with.
       - name: Smoke tests
-        run: ${{ matrix.machine.screen }} pnpm test:e2e --project ${{ matrix.browser.project }} smoke
+        run: ${{ matrix.machine.screen }} pnpm test:e2e smoke --project=${{ matrix.browser.project }}
         env:
           E2E_BROWSERS: all
           E2E_FIREFOX_WINDOW: 1
@@ -200,7 +200,7 @@ jobs:
       # A browser that cannot run the game fails every test, each one slowly.
       # Five failures are enough to say so.
       - name: Browser tests
-        run: ${{ matrix.machine.screen }} pnpm test:e2e --project ${{ matrix.browser.project }} --max-failures 5
+        run: ${{ matrix.machine.screen }} pnpm test:e2e --project=${{ matrix.browser.project }} --max-failures=5
         env:
           E2E_BROWSERS: all
           E2E_FIREFOX_WINDOW: 1

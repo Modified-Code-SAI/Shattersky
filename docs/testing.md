@@ -209,7 +209,7 @@ it. When a scheduled run fails it opens an issue called "Nightly checks failed",
 adds to the one already open. Start it by hand from the Actions tab at any time.
 
 The game is played in Firefox and in Safari's engine with one browser to a machine
-(`pnpm test:e2e --project firefox`). Drawing the real game with no graphics card
+(`pnpm test:e2e --project=firefox`). Drawing the real game with no graphics card
 takes about a second a frame, and three browsers on one machine ran out of time.
 Chrome is not played again at night: every pull request plays it on Linux, and the
 WebGPU job plays it on macOS.
