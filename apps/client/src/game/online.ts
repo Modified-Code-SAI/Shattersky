@@ -9,9 +9,10 @@
 import type { LobbyView, NetErrorReason, ServerMessage } from '@shattersky/protocol';
 import { onlineOf, type OnlineModel } from '../ui/online.ts';
 import type { MatchLink, Welcome } from './live-session.ts';
-import { Lobby, tidyCode, type OnlineKind, type SavedSeat } from './lobby.ts';
+import { Lobby, VERSIONS, tidyCode, type OnlineKind, type SavedSeat } from './lobby.ts';
 import { createLoopbackLobby } from './loopback-lobby.ts';
 import { webSocketLink, type SocketLike } from './match-link.ts';
+import { ServerWatch, type Ask } from './server-status.ts';
 import type { KeyValueStore } from './settings.ts';
 
 const NAME_KEY = 'shattersky.name.v1';
@@ -111,12 +112,16 @@ export interface OnlineOptions {
   readonly socket?: (url: string) => SocketLike;
   /** For tests: runs `callback` later. The default is the page's own timer. */
   readonly later?: (callback: () => void, milliseconds: number) => void;
+  /** For tests: asks the match server how it is. The default is the browser's `fetch`. */
+  readonly ask?: Ask;
 }
 
 export class Online {
   readonly #options: OnlineOptions;
   readonly #later: (callback: () => void, milliseconds: number) => void;
   #server: string | null;
+  /** What is known of the match server: whether it answers, and with the same game. */
+  #watch: ServerWatch;
   #lobby: Lobby;
   #name: string;
   #code: string;
@@ -129,6 +134,7 @@ export class Online {
     this.#later =
       options.later ?? ((callback, milliseconds) => void window.setTimeout(callback, milliseconds));
     this.#server = serverAddress(options.query, options.built);
+    this.#watch = this.#createWatch();
     this.#name = (read(options.store, NAME_KEY) ?? '').slice(0, MAX_TYPED_NAME);
     this.#code = tidyCode(options.query.get('join') ?? '');
     this.#saved = readSeat(options.tabStore);
@@ -145,12 +151,30 @@ export class Online {
     return this.#saved !== null;
   }
 
+  /**
+   * Asks the match server how it is, as the window opens. The question also
+   * wakes a server that sleeps, before the player has made a match.
+   */
+  wake(): void {
+    this.#watch.ask();
+  }
+
+  #createWatch(): ServerWatch {
+    return new ServerWatch(
+      this.#server,
+      VERSIONS,
+      () => this.#options.changed(),
+      this.#options.ask,
+    );
+  }
+
   model(): OnlineModel {
     const server = this.#server;
     const page = this.#options.page;
     return onlineOf(this.#lobby.state, {
       available: server !== null,
       standIn: server === LOOPBACK_SERVER,
+      server: this.#watch.status,
       name: this.#name,
       code: this.#code,
       saved: this.#saved?.code ?? null,
@@ -184,6 +208,7 @@ export class Online {
   tryStandIn(): void {
     if (this.#server !== null) return;
     this.#server = LOOPBACK_SERVER;
+    this.#watch = this.#createWatch();
     this.#lobby = this.#createLobby();
     this.#options.changed();
   }

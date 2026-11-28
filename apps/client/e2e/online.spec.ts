@@ -85,7 +85,7 @@ test('says why a code led nowhere, changes sides in a team match, and leaves', a
   await expect(code).toHaveValue('NOONE');
   await code.press('Enter');
   await expect(page.getByTestId('online-error')).toHaveText(
-    'There is no match with that code. Check the code and try again.',
+    'There is no match with that code. Check the code. If it is right, both of you reload the page and make the match again.',
   );
 
   // A team match: the seats stand on their two sides, and an open one can be taken.

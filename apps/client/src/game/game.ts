@@ -352,7 +352,10 @@ export class Game implements UiActions {
     });
     this.#enter(direct ? 'raid' : 'menu');
     // An address that asks to join a match, or a seat still held in one, opens the window for it.
-    if (!direct && (this.#online.asked || this.#online.hasSeat)) this.#panel = 'online';
+    if (!direct && (this.#online.asked || this.#online.hasSeat)) {
+      this.#panel = 'online';
+      this.#online.wake();
+    }
 
     this.#keyboard = new Keyboard({
       bindings: () => this.#settings.bindings,
@@ -1561,6 +1564,8 @@ export class Game implements UiActions {
   }
 
   openPanel(panel: Panel): void {
+    // The window asks the match server how it is, which also wakes it.
+    if (panel === 'online') this.#online.wake();
     this.#panel = panel;
     this.#capture = null;
     this.#notice = null;
