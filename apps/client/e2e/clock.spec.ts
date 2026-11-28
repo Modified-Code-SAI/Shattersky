@@ -1,12 +1,13 @@
 /*
  * The match keeps real time however slowly the machine draws.
  *
- * This file takes `test` straight from Playwright, not from `helpers.ts`,
- * because it hands the page its frames itself: each test says when a frame is
- * drawn and what time it is told. Nothing here depends on how fast the
- * machine running the test is.
+ * These tests hand the page its frames themselves: each one says when a frame
+ * is drawn and what time it is told. Nothing here depends on how fast the
+ * machine running the test is, and the slow frame modes of `helpers.ts` do
+ * not reach these pages, because the frames are taken over after them.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './helpers.ts';
 
 /** Takes the page's frames away from the browser. `drawFrame` then draws one. */
 async function takeOverFrames(page: Page): Promise<void> {
