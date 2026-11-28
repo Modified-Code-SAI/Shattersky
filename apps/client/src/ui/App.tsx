@@ -11,6 +11,7 @@ import { hex } from './format.ts';
 import { HomeCall } from './HomeCall.tsx';
 import { CreditsPanel, HelpPanel, MainMenu, MatchOver, PauseMenu } from './Menus.tsx';
 import type { ReadoutModel, UiModel } from './model.ts';
+import { Names } from './names.ts';
 import { OnlinePanel } from './Online.tsx';
 import { RaidHud } from './RaidHud.tsx';
 import { ReplayHud } from './ReplayHud.tsx';
@@ -68,7 +69,7 @@ function Readout({ model }: { model: ReadoutModel }) {
 export function App({ model, actions }: { model: UiModel; actions: UiActions }) {
   const inMatch = model.screen !== 'menu';
   return (
-    <>
+    <Names.Provider value={model.names}>
       {model.topBar === null ? null : <TopBar model={model.topBar} actions={actions} />}
       {model.raid === null ? null : <RaidHud model={model.raid} actions={actions} />}
       {model.build === null ? null : <BuildHud model={model.build} actions={actions} />}
@@ -106,6 +107,6 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
       ) : null}
       {model.panel === 'credits' ? <CreditsPanel actions={actions} /> : null}
       {model.panel === 'online' ? <OnlinePanel model={model.online} actions={actions} /> : null}
-    </>
+    </Names.Provider>
   );
 }

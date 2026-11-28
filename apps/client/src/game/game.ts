@@ -24,6 +24,7 @@ import type { UiActions } from '../ui/actions.ts';
 import { aidOf, homeCallOf } from '../ui/defense.ts';
 import { carryRoomOf, hasEconomy, resourcesInWords, worksOf } from '../ui/economy.ts';
 import { matchOverOf } from '../ui/match-over.ts';
+import { distinctNames, seatName } from '../ui/names.ts';
 import { bestRaidOf, nextReplaySpeed, replayOf, type ReplaySpeed } from '../ui/replay.ts';
 import { isSprung } from '../ui/services.ts';
 import { roman } from '../ui/format.ts';
@@ -165,7 +166,13 @@ const WATCH_LEAD_IN_TICKS = 3 * TICK_RATE;
 /** How long a replay runs on after its raid is over, so that what was falling lands. In ticks. */
 const WATCH_AFTERMATH_TICKS = 4 * TICK_RATE;
 /** The keys that still do something while a replay plays: they move the view or open the menu. */
-const WATCH_ACTIONS: readonly string[] = ['cancel', 'toggleReadout', 'resetCamera', 'jumpToAlert'];
+const WATCH_ACTIONS: readonly string[] = [
+  'cancel',
+  'toggleReadout',
+  'toggleMute',
+  'resetCamera',
+  'jumpToAlert',
+];
 
 /** A replay that is playing, and the finished match it is a replay of. */
 interface Watching {
@@ -742,7 +749,7 @@ export class Game implements UiActions {
     for (const seat of lobby.seats) {
       const was = before.seats.find((entry) => entry.seat === seat.seat);
       if (seat.seat === local || was?.kind !== 'human') continue;
-      const name = seat.name ?? was.name ?? `Warden ${seat.seat + 1}`;
+      const name = this.#names()?.[seat.seat] ?? was.name ?? seatName(seat.seat, null);
       // A seat the server plays where a person sat: that person left for good.
       if (seat.kind === 'bot') {
         this.#say(`${name} has left the match. The match server plays that seat from here.`);
@@ -761,10 +768,11 @@ export class Game implements UiActions {
   #names(): readonly (string | null)[] | undefined {
     const wardens = this.#wardens;
     if (wardens === null) return undefined;
-    const names: (string | null)[] = [];
+    const names: (string | null)[] = wardens.seats.map(() => null);
     // A seat the server plays keeps the name of a Warden who left it, and has none otherwise.
     for (const seat of wardens.seats) names[seat.seat] = seat.name;
-    return names;
+    // Two Wardens who gave the same name are told apart by their seats.
+    return distinctNames(names);
   }
 
   #islandOf(scenario: Scenario): IslandView {
@@ -1263,6 +1271,10 @@ export class Game implements UiActions {
       case 'toggleReadout':
         this.changeSetting('showReadout', !this.#settings.showReadout);
         break;
+      case 'toggleMute':
+        this.changeSetting('muted', !this.#settings.muted);
+        this.#say(this.#settings.muted ? 'Sound off.' : 'Sound on.');
+        break;
       case 'resetCamera':
         this.#rig.flyTo({ ...overviewOf(this.#rig.limits), yaw: this.#rig.goal.yaw });
         break;
@@ -1394,6 +1406,7 @@ export class Game implements UiActions {
       homeCall:
         inMatch && this.#calledHome() ? homeCallOf(world, player, this.#settings.bindings) : null,
       online: this.#online.model(),
+      names: this.#names() ?? null,
     };
   }
 

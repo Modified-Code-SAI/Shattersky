@@ -2,10 +2,12 @@
  * The sky chart: each rival with its Renown, its Aegis shield, its army and
  * the loot a raid there could carry home. One click sends the skyship.
  */
+import { useContext } from 'preact/hooks';
 import type { UiActions } from './actions.ts';
 import { RESOURCES, aboardInWords, resourcesInWords, type SiegeModel } from './economy.ts';
 import { amount, clock, roman } from './format.ts';
 import { RenownIcon, SeatEmblem } from './Icons.tsx';
+import { Names, seatName, type SeatNames } from './names.ts';
 import { Portrait } from './Portrait.tsx';
 import { ResourceIcon } from './Price.tsx';
 import type { PartnerHallModel } from './services.ts';
@@ -34,7 +36,7 @@ function Rival({
   small: boolean;
   actions: UiActions;
 }) {
-  const name = `Warden ${rival.seat + 1}`;
+  const name = seatName(rival.seat, useContext(Names));
   const { launch } = rival;
   const loot = RESOURCES.filter((resource) => rival.loot[resource] > 0);
   const button = (
@@ -126,13 +128,13 @@ function Rival({
 }
 
 /** What a partner is doing, in a few words. */
-function partnerLine(partner: PartnerModel): string {
+function partnerLine(partner: PartnerModel, names: SeatNames): string {
   if (partner.raidedBy.length > 0) {
-    const raiders = partner.raidedBy.map((seat) => `Warden ${seat + 1}`).join(' and ');
+    const raiders = partner.raidedBy.map((seat) => seatName(seat, names)).join(' and ');
     return `Under raid by ${raiders}.`;
   }
   if (partner.raiding !== null) {
-    return `Raiding Warden ${partner.raiding + 1}. You can join from that card.`;
+    return `Raiding ${seatName(partner.raiding, names)}. You can join from that card.`;
   }
   if (partner.squads === 0) return 'At home. No squads ready.';
   return `At home. ${partner.squads} ${partner.squads === 1 ? 'squad' : 'squads'} ready.`;
@@ -275,23 +277,22 @@ function PartnerSiege({
  */
 function Partner({ partner, actions }: { partner: PartnerModel; actions: UiActions }) {
   const raided = partner.raidedBy.length > 0;
+  const names = useContext(Names);
+  // In a match with other people the partner is a person with a name.
+  const who = names === null ? 'Your partner' : `Your partner, ${seatName(partner.seat, names)}`;
   return (
-    <article
-      class="rival partner"
-      aria-label="Your partner"
-      data-testid={`partner-${partner.seat}`}
-    >
+    <article class="rival partner" aria-label={who} data-testid={`partner-${partner.seat}`}>
       <header>
         <span class="who">
           <SeatEmblem seat={partner.seat} />
-          Your partner
+          {who}
         </span>
         <span class="dim" title={`Ascension tier ${roman(partner.tier)}`}>
           Tier {roman(partner.tier)}
         </span>
       </header>
       <p class={raided ? 'alarm' : 'dim'} data-testid={`partner-doing-${partner.seat}`}>
-        {partnerLine(partner)}
+        {partnerLine(partner, names)}
       </p>
       {raided ? (
         <button

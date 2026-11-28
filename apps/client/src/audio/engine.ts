@@ -46,6 +46,8 @@ export interface SoundReport {
   /** Music notes started since the page opened. */
   readonly notes: number;
   readonly mood: string | null;
+  /** True once the wind over the island is blowing. */
+  readonly wind: boolean;
 }
 
 /** The most sounds at once. Past this, the quiet ones are left out. */
@@ -109,6 +111,11 @@ export class SoundEngine {
   /** The browser's audio, once a click has started it. Null before, and where there is none. */
   get context(): AudioContext | null {
     return this.#context;
+  }
+
+  /** Where sound effects play into. Null until the audio has started. */
+  get effectsBus(): GainNode | null {
+    return this.#effects;
   }
 
   /** Where the music plays into. Null until the audio has started. */
