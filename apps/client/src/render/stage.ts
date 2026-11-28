@@ -559,8 +559,9 @@ export class Stage {
 
   /**
    * Sets how clearly small things read, from `soft` to `sharp`. It changes the
-   * very next picture and costs nothing to change, so a page can flip between
-   * two levels to compare them.
+   * very next picture, so a page can flip between two levels to compare them.
+   * Moving to or from `sharp`, which is drawn without the brush, builds the
+   * finishing passes again and may hold the picture for a moment.
    */
   setSharpness(name: SharpnessName): void {
     this.#sharpness = name;

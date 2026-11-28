@@ -53,7 +53,7 @@ import type { Grade } from '../look.ts';
 import type { QualitySettings } from '../quality.ts';
 import { painterly } from './painterly.ts';
 import { sharpenEdges } from './sharpen.ts';
-import type { Sharpness } from './sharpness.ts';
+import { holdsBrush, type Sharpness } from './sharpness.ts';
 
 export class PostPipeline {
   /** Overall brightness of the picture. */
@@ -118,19 +118,22 @@ export class PostPipeline {
 
   /**
    * Changes how clearly small things read. It takes effect on the next
-   * picture, with nothing rebuilt, so two levels can be flipped between.
+   * picture, so two levels can be flipped between. Nothing is rebuilt unless
+   * the brush is being put down or picked up again: a level that does not
+   * paint is drawn without the brush's pass.
    */
   setSharpness(sharpness: Sharpness): void {
+    const brushed = this.#brushed();
     this.#sharpness = sharpness;
     this.#holdBrush();
+    if (this.#brushed() !== brushed) this.#rebuild();
   }
 
   /** Rebuilds the chain for a different preset. */
   setQuality(quality: QualitySettings): void {
     this.#quality = quality;
     this.#holdBrush();
-    this.#pipeline.dispose();
-    this.#pipeline = this.#build(quality);
+    this.#rebuild();
   }
 
   /** Draws the scene through the whole chain to the screen. */
@@ -141,6 +144,16 @@ export class PostPipeline {
 
   dispose(): void {
     this.#pipeline.dispose();
+  }
+
+  #rebuild(): void {
+    this.#pipeline.dispose();
+    this.#pipeline = this.#build(this.#quality);
+  }
+
+  /** Whether the brush's pass is part of the chain: the preset has a brush and the level paints with it. */
+  #brushed(): boolean {
+    return this.#quality.brush > 0 && holdsBrush(this.#sharpness);
   }
 
   /** Sets the brush and the edges from the preset, the look and the sharpness level together. */
@@ -208,8 +221,7 @@ export class PostPipeline {
     const mapped = toneMapping(ACESFilmicToneMapping, this.exposure, colour);
     let graded: Node<'vec4'> = vec4(this.#grade(mapped.rgb), 1);
     // The brush that makes the picture read as painted. See painterly.ts.
-    const painted = quality.brush > 0;
-    if (painted) {
+    if (this.#brushed()) {
       // How far away each point of the picture is, in tiles.
       const distance = scenePass.getViewZNode().negate();
       const hold = { reach: this.#brushReach, near: this.#brushNear, amount: this.#brushAmount };
@@ -220,7 +232,7 @@ export class PostPipeline {
     if (quality.antiAliasing === 'fxaa') final = fxaa(final);
     else if (quality.antiAliasing === 'smaa') final = smaa(final);
     // Last, the edges are firmed up. The cheapest preset goes without, as it does without the brush.
-    if (painted) final = sharpenEdges(final, this.#edges);
+    if (quality.brush > 0) final = sharpenEdges(final, this.#edges);
 
     const pipeline = new RenderPipeline(this.#renderer);
     // Tone mapping and the screen's colour space are applied above, by hand.
