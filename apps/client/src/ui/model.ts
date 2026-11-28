@@ -34,6 +34,7 @@ import {
   type FrontMeaning,
 } from '../game/tools/build-tool.ts';
 import { paragonStatus, type Armed, type ParagonStatus } from '../game/tools/raid-tool.ts';
+import { defenseOf, type DefenseModel } from './defense.ts';
 import {
   buildArmy,
   buildLaunch,
@@ -455,10 +456,17 @@ export interface BuildModel {
   readonly army: ArmyModel | null;
   /** The skyship. Null when there is nobody to raid. */
   readonly launch: LaunchModel | null;
+  /**
+   * The raid on the player's own stronghold and their Warden powers. While it
+   * is not null nothing can be built, and its cards take the drawer's place.
+   */
+  readonly defense: DefenseModel | null;
 }
 
 export interface BuildExtras {
   readonly piece: string | null;
+  /** The Warden power in hand, waiting to be aimed. Null when there is none. */
+  readonly power: string | null;
   /** The drawer tab that is open. */
   readonly tab: DrawerTab;
   readonly selected: number | null;
@@ -551,6 +559,8 @@ export function buildBuildModel(
     holdsPiece: inHand?.tab === tab.id,
   }));
   const works = worksOf(world, data, player.id);
+  // The builder has no match around it, so nobody ever raids it.
+  const defense = extras.sandbox ? null : defenseOf(world, data, player, extras);
 
   let selection: SelectionModel | null = null;
   const structure =
@@ -594,13 +604,15 @@ export function buildBuildModel(
     selection,
     hasBlueprint: extras.blueprint !== null,
     buildNext: extras.blueprintNext,
-    hint: buildHint(data, extras, def),
+    // While the stronghold is raided the line under the island is about defending it.
+    hint: defense?.hint ?? buildHint(data, extras, def),
     sandbox: extras.sandbox,
     works,
     making: extras.sandbox ? [] : makingOf(data, player),
     rearm: extras.sandbox ? null : rearmOf(world, data, player, extras.check),
     army: extras.sandbox ? null : buildArmy(world, data, player, extras.check),
     launch: extras.rival === null ? null : buildLaunch(world, player, extras.rival, extras.check),
+    defense,
   };
 }
 
