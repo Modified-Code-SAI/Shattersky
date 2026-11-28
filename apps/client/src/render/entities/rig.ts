@@ -407,6 +407,13 @@ function figure(look: TroopLook): BufferGeometry {
   }
 
   const geometry = shape.build();
+  // Feet and hems are a little darker, as if dusty. The figure is one unit tall here.
+  const position = geometry.getAttribute('position');
+  const colour = geometry.getAttribute('color');
+  for (let i = 0; i < position.count; i++) {
+    const dust = 0.8 + 0.2 * Math.min(1, Math.max(0, position.getY(i)));
+    colour.setXYZ(i, colour.getX(i) * dust, colour.getY(i) * dust, colour.getZ(i) * dust);
+  }
   geometry.scale(look.height, look.height, look.height);
   return geometry;
 }

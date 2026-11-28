@@ -10,8 +10,12 @@
 import type { BufferGeometry } from 'three/webgpu';
 import { ShapeBuilder, type Style } from './shapes.ts';
 
-/** How a separate part of a building moves. */
-export type PartMotion = 'bob' | 'spin' | 'yaw';
+/**
+ * How a separate part of a building behaves. `bob` floats and turns slowly,
+ * `spin` turns steadily, `yaw` turns to face what the building aims at, and
+ * `show` parts appear one after another as the building's store fills.
+ */
+export type PartMotion = 'bob' | 'spin' | 'yaw' | 'show';
 
 export interface ModelPart {
   readonly name: string;
@@ -19,6 +23,11 @@ export interface ModelPart {
   readonly geometry: BufferGeometry;
   /** Where the part sits, and the point it turns about. */
   readonly pivot: readonly [number, number, number];
+  /**
+   * For a `show` part: the building level from which it is drawn. 0, or left
+   * out, when the part does not depend on the level.
+   */
+  readonly fromLevel?: number;
 }
 
 export interface StructureModel {
@@ -59,7 +68,7 @@ function banner(shape: ShapeBuilder, x: number, y: number, z: number, height: nu
 }
 
 /** A seeded scatter of stones, for rubble. */
-function rubbleHeap(width: number, depth: number, seed: number): BufferGeometry {
+export function rubbleHeap(width: number, depth: number, seed: number): BufferGeometry {
   const shape = new ShapeBuilder();
   let state = (seed * 2654435761) >>> 0;
   const random = (): number => {
