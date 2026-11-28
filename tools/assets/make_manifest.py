@@ -57,9 +57,9 @@ def lods(kind, stem):
         rel = f"{kind}/{stem}{suffix}.glb"
         if os.path.isfile(os.path.join(MODELS, rel)):
             out.append(rel)
-    if not out:
+    if not out and kind != "units":
         raise SystemExit(f"missing model: {kind}/{stem}.glb")
-    return out
+    return out  # units may be absent: they are added by their own pull request
 
 
 def clip_info(kind, stem):
@@ -125,7 +125,9 @@ def main():
     }
     for group, table in (("units", UNITS), ("paragons", PARAGONS)):
         for data_id, stem in table.items():
-            manifest[group][data_id] = {"lods": lods("units", stem), "clips": clip_info("units", stem)}
+            files = lods("units", stem)
+            if files:
+                manifest[group][data_id] = {"lods": files, "clips": clip_info("units", stem)}
     stems = sorted({f[:-4] for f in os.listdir(os.path.join(MODELS, "terrain"))
                     if f.endswith(".glb") and "_lod" not in f})
     for stem in stems:
