@@ -121,6 +121,77 @@
         1
       ]
     },
+    "aetherWell": {
+      "lods": [
+        "structures/aether_well.glb",
+        "structures/aether_well_lod1.glb",
+        "structures/aether_well_lod2.glb"
+      ],
+      "footprint": [
+        3,
+        3
+      ],
+      "parts": {
+        "float": {
+          "node": "aether_well.float",
+          "motion": "bob"
+        }
+      }
+    },
+    "aetherCistern": {
+      "lods": [
+        "structures/aether_cistern.glb",
+        "structures/aether_cistern_lod1.glb",
+        "structures/aether_cistern_lod2.glb"
+      ],
+      "footprint": [
+        3,
+        3
+      ],
+      "parts": {
+        "fill1": {
+          "node": "aether_cistern.fill_1",
+          "motion": "show"
+        },
+        "fill2": {
+          "node": "aether_cistern.fill_2",
+          "motion": "show"
+        },
+        "fill3": {
+          "node": "aether_cistern.fill_3",
+          "motion": "show"
+        }
+      }
+    },
+    "shardReliquary": {
+      "lods": [
+        "structures/shard_reliquary.glb",
+        "structures/shard_reliquary_lod1.glb",
+        "structures/shard_reliquary_lod2.glb"
+      ],
+      "footprint": [
+        2,
+        2
+      ],
+      "parts": {
+        "crystal": {
+          "node": "shard_reliquary.crystal",
+          "motion": "bob"
+        },
+        "fill1": {
+          "node": "shard_reliquary.fill_1",
+          "motion": "show"
+        },
+        "fill2": {
+          "node": "shard_reliquary.fill_2",
+          "motion": "show"
+        },
+        "fill3": {
+          "node": "shard_reliquary.fill_3",
+          "motion": "show"
+        }
+      }
+    },
     "wall": {
       "footprint": [
         1,
@@ -515,6 +586,6 @@
       ]
     }
   },
-  "files": 86,
-  "bytes": 5205288
+  "files": 95,
+  "bytes": 5955496
 }
