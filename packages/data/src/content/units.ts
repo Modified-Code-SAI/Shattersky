@@ -1,11 +1,13 @@
 import type { UnitDef } from '../format.ts';
 
 /**
- * The units in the game so far: the three of the reference corner. Roles,
- * squad sizes and capacity come from the Game design tab. Hit points and
- * damage are set by the balance runs: see docs/balance.md. Attack timings
- * are tied to the animation clips. Costs and training times wait for the
- * economy and are still first guesses.
+ * The units in the game so far: the three of the reference corner, and the
+ * three that deal with walls in a way of their own. Roles, squad sizes and
+ * capacity come from the Game design tab. Hit points and damage are set by
+ * the balance runs: see docs/balance.md. Attack timings are tied to the
+ * animation clips. Costs and training times wait for the economy and are
+ * still first guesses. So is every number of the Tuskram, the Vaulter and the
+ * Phasewalker, which no balance run has played yet.
  *
  * Sizes follow the art: a tile is about one doorway tall, and a Kindling
  * stands 0.52 of a tile high, a Glintshot 0.85 and a Cragback 1.18. Nobody
@@ -87,5 +89,82 @@ export const UNITS: readonly UnitDef[] = [
     traits: [{ kind: 'knockbackResist', permille: 700 }],
     trainMs: 8000,
     levels: [{ hp: 750, damage: 45, cost: { aether: 90 } }],
+  },
+  {
+    id: 'tuskram',
+    name: 'Tuskram',
+    role: 'Wall breaker',
+    unlockTier: 2,
+    squadSize: 1,
+    capacity: 3,
+    slot: 'army',
+    layer: 'ground',
+    seeks: 'walls',
+    speedMilliPerSec: 3400,
+    radiusMilli: 450,
+    heightMilli: 900,
+    mass: 300,
+    attack: {
+      hits: 'ground',
+      rangeMilli: 300,
+      cooldownMs: 1000,
+      windupMs: 500,
+      delivery: { kind: 'melee' },
+      bonusAgainst: [{ category: 'wall', permille: 4000 }],
+    },
+    // A run of four tiles doubles its blow, and one of eight or more trebles it.
+    traits: [{ kind: 'chargesBlows', perTilePermille: 250, maxPermille: 2000 }],
+    trainMs: 6000,
+    levels: [{ hp: 320, damage: 60, cost: { aether: 60 } }],
+  },
+  {
+    id: 'vaulter',
+    name: 'Vaulter',
+    role: 'Wall jumper',
+    unlockTier: 3,
+    squadSize: 1,
+    capacity: 5,
+    slot: 'army',
+    layer: 'ground',
+    seeks: 'defenses',
+    speedMilliPerSec: 2600,
+    radiusMilli: 300,
+    heightMilli: 1000,
+    mass: 90,
+    attack: {
+      hits: 'ground',
+      rangeMilli: 400,
+      cooldownMs: 950,
+      windupMs: 450,
+      delivery: { kind: 'melee' },
+    },
+    traits: [{ kind: 'leapsWalls', leapMs: 1000 }],
+    trainMs: 8000,
+    levels: [{ hp: 380, damage: 55, cost: { aether: 110 } }],
+  },
+  {
+    id: 'phasewalker',
+    name: 'Phasewalker',
+    role: 'Infiltrator',
+    unlockTier: 4,
+    squadSize: 1,
+    capacity: 6,
+    slot: 'army',
+    layer: 'ground',
+    seeks: 'nearest',
+    speedMilliPerSec: 2800,
+    radiusMilli: 300,
+    heightMilli: 950,
+    mass: 80,
+    attack: {
+      hits: 'ground',
+      rangeMilli: 300,
+      cooldownMs: 850,
+      windupMs: 400,
+      delivery: { kind: 'melee' },
+    },
+    traits: [{ kind: 'blinksThroughWalls', blinkMs: 400 }],
+    trainMs: 9000,
+    levels: [{ hp: 420, damage: 70, cost: { aether: 140 } }],
   },
 ];

@@ -10,6 +10,7 @@ import {
   type GameData,
   type ResourceAmounts,
   type TrapDef,
+  type UnitTrait,
 } from './format.ts';
 
 /** One thing wrong with a data set: where it is and what is wrong. */
@@ -326,19 +327,32 @@ function checkTrap(path: string, trap: TrapDef, report: Report): void {
   checkAmounts(`${path}.rearmCost`, trap.rearmCost, report);
 }
 
-function checkTraits(
-  path: string,
-  traits: readonly { kind: string; permille?: number }[],
-  report: Report,
-): void {
+function checkTraits(path: string, traits: readonly UnitTrait[], report: Report): void {
   const seen = new Set<string>();
   traits.forEach((trait, i) => {
-    if (seen.has(trait.kind)) report(`${path}[${i}]`, `"${trait.kind}" appears more than once`);
+    const at = `${path}[${i}]`;
+    if (seen.has(trait.kind)) report(at, `"${trait.kind}" appears more than once`);
     seen.add(trait.kind);
-    if (trait.permille !== undefined && trait.permille > 1000) {
-      report(`${path}[${i}].permille`, 'must not be more than 1000');
+    if (trait.kind === 'knockbackResist' && trait.permille > 1000) {
+      report(`${at}.permille`, 'must not be more than 1000');
+    }
+    // A leap or a blink takes one tick at least.
+    if (trait.kind === 'leapsWalls' && !(trait.leapMs >= DATA_TICK_MS)) {
+      report(`${at}.leapMs`, `must be at least one tick (${DATA_TICK_MS} ms)`);
+    }
+    if (trait.kind === 'blinksThroughWalls' && !(trait.blinkMs >= DATA_TICK_MS)) {
+      report(`${at}.blinkMs`, `must be at least one tick (${DATA_TICK_MS} ms)`);
+    }
+    if (trait.kind === 'chargesBlows') {
+      if (!(trait.perTilePermille >= 1)) report(`${at}.perTilePermille`, 'must be at least 1');
+      if (!(trait.maxPermille >= 1)) report(`${at}.maxPermille`, 'must be at least 1');
     }
   });
+  // One way over a wall is enough, and two would have to be told apart.
+  const ways = ['leapsWalls', 'blinksThroughWalls', 'walksThroughWalls'].filter((kind) =>
+    seen.has(kind),
+  );
+  if (ways.length > 1) report(path, `has more than one way past a wall: ${ways.join(', ')}`);
 }
 
 function checkAbility(path: string, ability: AbilityDef, report: Report): void {

@@ -72,6 +72,10 @@ describe('the determinism soak', () => {
     // The Paragon Sanctum, which the two matches on the clock have: a Paragon
     // that fell comes back there. The other matches are over before one could.
     expect(report.events.paragonRevived).toBeGreaterThan(0);
+
+    // The walls round every Starheart of the match with two raids, and the
+    // Vaulters and Phasewalkers its armies have: they leap and blink past them.
+    expect(report.events.unitCrossedWall).toBeGreaterThan(3);
   });
 
   it('trains squads and starts raids in the matches on the clock', PLAYS_RAIDS, () => {

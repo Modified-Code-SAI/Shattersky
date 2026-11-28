@@ -63,14 +63,16 @@ describe('the armies of the field', () => {
   });
 
   it('spreads from all of one unit to an even mix', () => {
+    // As many kinds of unit as tier II has unlocked.
+    const kinds = GAME_DATA.units.filter((unit) => unit.unlockTier <= 2).length;
     const tierTwo = armiesFor(GAME_DATA, 2);
-    const mixed = tierTwo.filter((army) => army.squads.length === 3);
+    const mixed = tierTwo.filter((army) => army.squads.length === kinds);
     expect(mixed.length).toBeGreaterThan(0);
-    expect(tierTwo.filter((army) => army.squads.length === 1)).toHaveLength(3);
+    expect(tierTwo.filter((army) => army.squads.length === 1)).toHaveLength(kinds);
     // The duels are fought with the armies of one unit and one even mix.
     const core = coreArmiesFor(GAME_DATA, 2);
-    expect(core.filter((army) => army.squads.length === 1)).toHaveLength(3);
-    expect(core.filter((army) => army.squads.length === 3)).toHaveLength(1);
+    expect(core.filter((army) => army.squads.length === 1)).toHaveLength(kinds);
+    expect(core.filter((army) => army.squads.length === kinds)).toHaveLength(1);
   });
 });
 

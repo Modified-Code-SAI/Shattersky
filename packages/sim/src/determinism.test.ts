@@ -82,7 +82,7 @@ describe('determinism', () => {
     // accident. Find out which before updating the number in demo.ts.
     expect(checksums[TICKS - 1]).toBe(DEMO_REFERENCE.checksum);
     expect(runDemoReference()).toBe(DEMO_REFERENCE.checksum);
-    expect(checksums[99]).toMatchInlineSnapshot(`986220032`);
+    expect(checksums[99]).toMatchInlineSnapshot(`3738179191`);
     // The raid in this run is over well before the end, so the number covers
     // landing, walking, fighting, Sigils and the end of a raid.
     expect(sim.world.raids[0]).toMatchObject({ phase: 'ended', endReason: 'ruin' });
@@ -248,7 +248,7 @@ describe('the showcase raid', () => {
     const fallen = sim.world.players[1]!.paragon!;
     expect(fallen.unit).toBeNull();
     expect(fallen.revivesTick).toBeGreaterThan(TICKS);
-    expect(sim.checksum()).toMatchInlineSnapshot(`311328031`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`3656259871`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {
