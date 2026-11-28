@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { INSTRUMENTS, nearestBase, type SampledVoice } from './instruments.ts';
+import {
+  barNotes,
+  BARS_PER_SECTION,
+  isDark,
+  MOODS,
+  stepSeconds,
+  STEPS_PER_BAR,
+  type ScoreNote,
+} from './score.ts';
+
+/** The notes of D major and of D minor (with the raised seventh its last chord uses), as steps above D. */
+const BRIGHT_KEY = [0, 2, 4, 5, 7, 9, 11];
+const DARK_KEY = [0, 2, 3, 5, 7, 8, 10, 11];
+
+function section(mood: (typeof MOODS)[number], from = 0): ScoreNote[][] {
+  return Array.from({ length: BARS_PER_SECTION }, (_, bar) => barNotes(mood, from + bar, 1));
+}
+
+describe('the score', () => {
+  it.each(MOODS)('%s keeps every note inside its bar and its key', (mood) => {
+    const key = isDark(mood) ? DARK_KEY : BRIGHT_KEY;
+    for (const bar of [...section(mood), ...section(mood, BARS_PER_SECTION)]) {
+      expect(bar.length).toBeGreaterThan(0);
+      for (const note of bar) {
+        expect(Number.isInteger(note.at)).toBe(true);
+        expect(note.at).toBeGreaterThanOrEqual(0);
+        expect(note.at).toBeLessThan(STEPS_PER_BAR);
+        expect(note.steps).toBeGreaterThan(0);
+        expect(note.gain).toBeGreaterThan(0);
+        expect(note.gain).toBeLessThanOrEqual(1);
+        if (note.voice === 'drumLow' || note.voice === 'drumHigh' || note.voice === 'tick')
+          continue;
+        expect(key, `${mood} ${note.voice} ${note.note}`).toContain(
+          (((note.note - 62) % 12) + 12) % 12,
+        );
+      }
+    }
+  });
+
+  it('is the same every time, and differs from bar to bar', () => {
+    expect(barNotes('calm', 3, 7)).toEqual(barNotes('calm', 3, 7));
+    expect(barNotes('calm', 0, 7)).not.toEqual(barNotes('calm', 2, 7));
+  });
+
+  it('gives the theme to the flute at home and to the horns under a raid', () => {
+    const voicesOf = (bars: ScoreNote[][]): Set<string> =>
+      new Set(bars.flatMap((bar) => bar.map((note) => note.voice)));
+    expect(voicesOf(section('menu'))).toContain('flute');
+    // At home the flute rests the first time round and plays the second.
+    expect(voicesOf(section('calm'))).not.toContain('flute');
+    expect(voicesOf(section('calm', BARS_PER_SECTION))).toContain('flute');
+    expect(voicesOf(section('assault'))).toContain('brass');
+    expect(voicesOf(section('assault'))).toContain('drumLow');
+    expect(voicesOf(section('starfall'))).toContain('choir');
+    expect(voicesOf(section('tense'))).not.toContain('brass');
+  });
+
+  it('plays the same tune in both keys: the dark one only bends a few notes down', () => {
+    const tune = (mood: 'menu' | 'assault', voice: 'flute' | 'brass', lift: number): number[][] =>
+      section(mood).map((bar) =>
+        bar.filter((note) => note.voice === voice).map((note) => note.note + lift),
+      );
+    const bright = tune('menu', 'flute', 0);
+    const dark = tune('assault', 'brass', 12);
+    expect(dark.map((bar) => bar.length)).toEqual(bright.map((bar) => bar.length));
+    const apart = bright.flat().map((note, index) => Math.abs(note - dark.flat()[index]!));
+    expect(Math.max(...apart)).toBeLessThanOrEqual(3);
+  });
+
+  it('asks each instrument only for notes it can reach', () => {
+    for (const mood of MOODS) {
+      for (const bar of section(mood)) {
+        for (const note of bar) {
+          if (note.voice === 'pad' || note.voice === 'flute') continue;
+          const bases = INSTRUMENTS[note.voice satisfies SampledVoice].bases;
+          if (bases.length === 1) continue;
+          // More than half an octave from a built note, an instrument starts to sound like a toy.
+          const away = Math.abs(nearestBase(bases, note.note) - note.note);
+          expect(away, `${mood} ${note.voice} ${note.note}`).toBeLessThanOrEqual(6);
+        }
+      }
+    }
+  });
+
+  it('quickens as the fight grows', () => {
+    expect(stepSeconds('calm')).toBeGreaterThan(stepSeconds('tense'));
+    expect(stepSeconds('tense')).toBeGreaterThan(stepSeconds('assault'));
+    expect(stepSeconds('assault')).toBeGreaterThan(stepSeconds('starfall'));
+  });
+});

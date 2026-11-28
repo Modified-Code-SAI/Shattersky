@@ -1,0 +1,159 @@
+/**
+ * Reading what a browser sent.
+ *
+ * Nothing a client sends is trusted. A message is taken only if it is one of
+ * the shapes in `@shattersky/protocol` (net.ts), with every field of the right
+ * kind and nothing oversized. The simulation checks what a command asks for;
+ * here we only make sure a command is small, plain, whole-number data, so that
+ * it is safe to hand to the simulation and to send on to the other players.
+ */
+import {
+  COMMAND_TYPES,
+  MAX_NAME_LENGTH,
+  MAX_PLAYERS,
+  ONLINE_MODES,
+  type ClientMessage,
+  type Command,
+  type OnlineMode,
+} from '@shattersky/protocol';
+
+/** The longest text frame the server reads, in characters. */
+export const MAX_MESSAGE_LENGTH = 16_384;
+
+/** How deep a command's data may nest. */
+const MAX_DEPTH = 6;
+/** The most entries a list or an object inside a command may have. */
+const MAX_ENTRIES = 64;
+/** The longest piece of text inside a command, a match code or a token. */
+const MAX_TEXT = 128;
+/** The name a player gets who typed none. */
+export const DEFAULT_NAME = 'Warden';
+
+type Fields = Readonly<Record<string, unknown>>;
+
+function isFields(value: unknown): value is Fields {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= MAX_TEXT;
+}
+
+/** Keys that could reach into an object's workings. No command has them. */
+const FORBIDDEN_KEYS: readonly string[] = ['__proto__', 'constructor', 'prototype'];
+
+/** True for small plain data: whole numbers, short text, booleans, null, lists and objects. */
+function isPlain(value: unknown, depth: number): boolean {
+  if (value === null || typeof value === 'boolean') return true;
+  if (typeof value === 'number') return Number.isSafeInteger(value);
+  if (typeof value === 'string') return value.length <= MAX_TEXT;
+  if (depth >= MAX_DEPTH) return false;
+  if (Array.isArray(value)) {
+    return value.length <= MAX_ENTRIES && value.every((entry) => isPlain(entry, depth + 1));
+  }
+  if (!isFields(value)) return false;
+  const keys = Object.keys(value);
+  if (keys.length > MAX_ENTRIES) return false;
+  return keys.every((key) => !FORBIDDEN_KEYS.includes(key) && isPlain(value[key], depth + 1));
+}
+
+/**
+ * True when the value has the outline of a command: a type the game knows,
+ * and small plain data. The simulation checks the rest. It refuses a type it
+ * does not know by stopping, so one must never reach it.
+ */
+function isCommand(value: unknown): value is Command {
+  return (
+    isFields(value) &&
+    (COMMAND_TYPES as readonly unknown[]).includes(value.type) &&
+    isPlain(value, 0)
+  );
+}
+
+/**
+ * A name as the other players will see it: no control characters, single
+ * spaces, and no longer than the game shows. An empty name becomes "Warden".
+ */
+export function cleanName(name: string): string {
+  const spaced = name
+    .replace(/\s+/gu, ' ')
+    .replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cs}]/gu, '')
+    .trim();
+  const cut = Array.from(spaced).slice(0, MAX_NAME_LENGTH).join('').trim();
+  return cut === '' ? DEFAULT_NAME : cut;
+}
+
+/** A match code as the server keeps it: capitals, no spaces. */
+export function cleanCode(code: string): string {
+  return code.replace(/\s+/gu, '').toUpperCase();
+}
+
+/** The two version numbers a first message carries, or null when they are missing. */
+function versionsOf(fields: Fields): { protocolVersion: number; contentVersion: number } | null {
+  const { protocolVersion, contentVersion } = fields;
+  if (!isCount(protocolVersion) || !isCount(contentVersion)) return null;
+  return { protocolVersion, contentVersion };
+}
+
+/**
+ * Turns one text frame into a message, or null when it is not one. The result
+ * holds only the fields the message has: anything else that was sent is left
+ * behind.
+ */
+export function parseClientMessage(text: string): ClientMessage | null {
+  if (text.length > MAX_MESSAGE_LENGTH) return null;
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isFields(value)) return null;
+
+  switch (value.type) {
+    case 'createMatch': {
+      const versions = versionsOf(value);
+      const { name, mode, seats, length } = value;
+      if (versions === null || typeof name !== 'string' || name.length > MAX_TEXT) return null;
+      if (!(ONLINE_MODES as readonly unknown[]).includes(mode)) return null;
+      if (!isCount(seats) || seats < 2 || seats > MAX_PLAYERS) return null;
+      if (length !== 'quick' && length !== 'standard') return null;
+      return { type: 'createMatch', ...versions, name, mode: mode as OnlineMode, seats, length };
+    }
+    case 'joinMatch': {
+      const versions = versionsOf(value);
+      const { name, code } = value;
+      if (versions === null || typeof name !== 'string' || name.length > MAX_TEXT) return null;
+      if (!isText(code)) return null;
+      return { type: 'joinMatch', ...versions, name, code };
+    }
+    case 'hello': {
+      const versions = versionsOf(value);
+      const { matchId, token } = value;
+      if (versions === null || !isText(matchId) || !isText(token)) return null;
+      return { type: 'hello', ...versions, matchId, token };
+    }
+    case 'takeSeat':
+      if (!isCount(value.seat) || value.seat >= MAX_PLAYERS) return null;
+      return { type: 'takeSeat', seat: value.seat };
+    case 'startMatch':
+      return { type: 'startMatch' };
+    case 'leave':
+      return { type: 'leave' };
+    case 'command':
+      if (!isCount(value.seq) || value.seq < 1 || !isCommand(value.command)) return null;
+      return { type: 'command', seq: value.seq, command: value.command };
+    case 'checksum':
+      if (!isCount(value.tick) || !isCount(value.checksum)) return null;
+      return { type: 'checksum', tick: value.tick, checksum: value.checksum };
+    case 'ping':
+      if (typeof value.sentAt !== 'number' || !Number.isFinite(value.sentAt)) return null;
+      return { type: 'ping', sentAt: value.sentAt };
+    default:
+      return null;
+  }
+}

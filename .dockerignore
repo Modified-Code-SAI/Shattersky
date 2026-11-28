@@ -1,0 +1,19 @@
+# What the match server's container does not need. See Dockerfile.
+# The server is built from apps/server, packages/ and tools/balance. Everything
+# heavy that only the game in the browser uses stays out.
+.git
+.github
+**/node_modules
+**/dist
+**/coverage
+**/test-results
+**/playwright-report
+docs
+apps/client/public
+apps/client/e2e
+tools/assets
+tools/quality/reports
+tools/quality/visual-reference
+.env
+.env.*
+*.local

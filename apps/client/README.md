@@ -39,6 +39,7 @@ and turns the player's hands into commands.
 | `src/ui/match-over.ts`       | The end of a match: the scoreboard and the awards                       |
 | `src/ui/replay.ts`           | The best raid of a match, and what its replay shows                     |
 | `src/ui/services.ts`         | The Forge, the Research Spire, the Garrison Hall and re-arming traps    |
+| `src/audio/`                 | The sound and the music. See "Sound and music" below                    |
 | `src/style.css`              | The interface's look                                                    |
 | `src/render/`                | The renderer. It belongs to the renderer's own work                     |
 | `e2e/`                       | Browser tests                                                           |
@@ -534,6 +535,54 @@ one sheet, and add `?poses` to see each model in several stances. The stance eac
 is drawn in is in `POSES` in the studio: mostly the moment of its own attack that
 shows best what it does. The light is plain studio light, not the renderer's, so that
 a picture reads at the size of a button, and cloth is in the first seat's colour.
+
+## Sound and music
+
+Everything the player hears is in `src/audio/`. The game ships no sound files: every
+sound effect and every note is made in the browser, from recipes and a score that are
+our own. The game reaches the sound through one small door, `GameSounds` in
+`src/audio/index.ts`: it says what happened (`onEvent`), what is on screen (`frame`)
+and how loud the player wants it (`setLevels`).
+
+| File             | What it is for                                                                |
+| ---------------- | ----------------------------------------------------------------------------- |
+| `index.ts`       | The door. Works out where a sound is heard from, and which mood the music has |
+| `cues.ts`        | Which sound goes with which event. Start here to give something a voice       |
+| `sounds.ts`      | Every sound effect, as a recipe                                               |
+| `dsp.ts`         | The maths the recipes are made of: tones, noise, filters, envelopes           |
+| `engine.ts`      | The browser's audio: volume, mute, the limit on how many sounds play at once  |
+| `score.ts`       | The music, written out as notes: one theme, bright at home, dark under a raid |
+| `instruments.ts` | The instruments the music is played on, each built as a few notes             |
+| `music.ts`       | Plays the score in time and follows the mood                                  |
+
+What to know before changing anything:
+
+- **A browser plays no sound before the player's first click or key.** Until then, and
+  where there is no audio at all, every call into `src/audio/` does nothing and returns.
+  Nothing there may throw, log an error or hold up a frame. The browser tests start the
+  game without a click and count the page's errors.
+- **Sounds with a place and signals without one.** A hit, a shot or a collapse is heard
+  only on the island on screen, from where it happened: to one side if it is to one
+  side, softer if the camera is far. A signal (the horn when your stronghold is scouted,
+  the chime of a Sigil, the end of a raid) is heard wherever the player is looking.
+- **Each defense has its own voice.** A shot is matched by the `visual` name in the game
+  data: `SHOT_SOUNDS`, `IMPACT_SOUNDS` and `CONE_SOUNDS` in `cues.ts`. A name that is not
+  there is not an error: it gets a plain shot sound, so a new defense can merge first and
+  be given its voice after. The same goes for Invocations and powers.
+- **To add a sound:** write its recipe in `sounds.ts`, then name it in `cues.ts`.
+  `sounds.test.ts` builds every recipe and checks that it is neither silent nor too loud.
+  Its `gap` is the shortest time between two starts of it: twenty Glintshots on one tick
+  play one bow string, not twenty.
+- **The music follows play** (`moodOf` in `index.ts`): the menu, calm at home, tense
+  while a scout is over an island the player cares about, the assault, and Starfall.
+  A new mood starts the theme from the top within half a second.
+- **Settings.** Volume, Music, Sound effects and Mute are in the Settings window and are
+  saved with the other settings (`volume`, `musicVolume`, `effectsVolume`, `muted`).
+- `window.shattersky.sound()` tells a test whether the audio has started and how many
+  sounds and notes it has played.
+
+Nobody can check a sound by reading its recipe. When you change one, listen to it in
+the game, and say in the pull request that you could not if you could not.
 
 ## The credits
 

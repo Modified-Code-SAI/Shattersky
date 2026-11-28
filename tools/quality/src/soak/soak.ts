@@ -80,6 +80,12 @@ export interface SoakReport {
    */
   readonly landed: Readonly<Record<string, number>>;
   /**
+   * How many shots were let fly, by the name of what they look like. Shows
+   * that a defense with a shot of its own found something to shoot at: a
+   * Stormpiercer has nothing to do in a raid with no flyer in it.
+   */
+  readonly shots: Readonly<Record<string, number>>;
+  /**
    * How many attacks that are a cone struck, by the name of what they look
    * like. Tells a Skywhale's breath from a Gale Horn's wind and a Shard
    * Scatterer's burst, which are one kind of event.
@@ -172,6 +178,7 @@ interface Tally {
   losses: Map<string, number>;
   sprung: Map<string, number>;
   landed: Map<string, number>;
+  shots: Map<string, number>;
   cones: Map<string, number>;
 }
 
@@ -243,6 +250,8 @@ function playRaid(
         count(tally.endings, event.reason);
       } else if (event.type === 'squadLanded') {
         count(tally.landed, event.unitType);
+      } else if (event.type === 'projectileFired') {
+        count(tally.shots, event.visual);
       } else if (event.type === 'coneStruck') {
         count(tally.cones, event.visual);
       }
@@ -307,6 +316,7 @@ export function runSoak(options: SoakOptions, engine: SoakEngine = REAL_ENGINE):
     losses: new Map(),
     sprung: new Map(),
     landed: new Map(),
+    shots: new Map(),
     cones: new Map(),
   };
   const failures: SoakFailure[] = [];
@@ -344,6 +354,7 @@ export function runSoak(options: SoakOptions, engine: SoakEngine = REAL_ENGINE):
     losses: sorted(tally.losses),
     sprung: sorted(tally.sprung),
     landed: sorted(tally.landed),
+    shots: sorted(tally.shots),
     cones: sorted(tally.cones),
     failureCount,
     failures,

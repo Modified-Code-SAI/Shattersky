@@ -145,6 +145,11 @@ export function CreditsPanel({ actions }: { actions: UiActions }) {
           ground, the stone, the timber and the roofs comes from public domain (CC0) textures by
           Poly Haven and ambientCG.
         </p>
+        <h3>The sound and the music</h3>
+        <p data-testid="credits-sound">
+          Every sound and every note is made by the game itself as it plays, from our own recipes
+          and our own score. Nothing is recorded and nothing is borrowed.
+        </p>
         <h3>Everything else</h3>
         <p>
           The rules, the names, the interface and the effects are our own work. The full list, with

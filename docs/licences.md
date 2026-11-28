@@ -63,6 +63,27 @@ machine. Its icons are simple shapes of our own, drawn in code in
 their cards, which are drawn from the troops' own models and listed under "Page and
 interface assets" below.
 
+## Sound and music
+
+The game ships no sound files and no music files. Every sound effect and every note
+of the music is made in the player's browser as the game plays, by our own code in
+`apps/client/src/audio/`:
+
+- The sound effects are recipes in `sounds.ts`: tones and noise, shaped and filtered
+  by the maths in `dsp.ts`.
+- The music is our own tune, written out as notes in `score.ts` and played on
+  instruments that are built the same way (`instruments.ts`, `music.ts`).
+
+Nothing is recorded, sampled or taken from a library, another game or a film, so
+there is nothing to license: it is original work, owned by the project. The methods
+are textbook ones that nobody owns: a plucked string by the Karplus-Strong method,
+and a state-variable filter.
+
+If a recorded sound, a sound from a free library or a rendered music file is ever
+added, it goes under `apps/client/public/audio/` with a row in a table here, like
+any other asset, and a line in the game's Credits window if its licence asks for
+credit.
+
 ## Page and interface assets
 
 Icons, fonts and other small files that are not models or sound go here.

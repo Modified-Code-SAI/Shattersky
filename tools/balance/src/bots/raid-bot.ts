@@ -38,7 +38,7 @@ import {
   type WorldView,
 } from '@shattersky/protocol';
 import { nextInt, nextU32, seedRng, type RngState } from '@shattersky/sim';
-import { imagine, worthOf, type RaidKit } from './imagine.ts';
+import { imagineInSteps, worthOf, type RaidKit } from './imagine.ts';
 import {
   approachCost,
   compass,
@@ -91,6 +91,14 @@ export interface RaidBotOptions {
    * best plan so far is used.
    */
   readonly trialsPerAct?: number;
+  /**
+   * How many ticks of an imagined raid one call to `act` plays while it is
+   * scouting. Give it in a match that people play live: one whole imagined
+   * raid can take a tenth of a second or more, and a match's clock should
+   * not wait that long. With it, `trialsPerAct` no longer matters. As there,
+   * the thinking that is left when the assault opens is dropped.
+   */
+  readonly ticksPerAct?: number;
   /**
    * False plans for a defender who is not watching: one who uses no Warden
    * powers and does not steer a Paragon. The default plans for one who does.
@@ -277,20 +285,24 @@ function* thinkAhead(
   rng: RngState,
   trials: number,
   best: Best,
+  ticksAStep: number,
 ): Generator<void, void, void> {
   const { scouted, army, kit, index, paragon } = brief;
   // Every plan is tried against the same dice, so the plans are what differ.
   const seed = nextU32(rng);
   const tried = new Set<string>();
   let left = trials;
-  /** Plays one plan out. False when it had been tried already, which costs nothing. */
-  const attempt = (choices: PlanChoices): boolean => {
+  /**
+   * Plays one plan out, stopping every `ticksAStep` ticks of it. False when
+   * it had been tried already, which costs nothing.
+   */
+  const attempt = function* (choices: PlanChoices): Generator<void, boolean, void> {
     const key = JSON.stringify(choices);
     if (tried.has(key)) return false;
     tried.add(key);
     const drafted = draft(brief, choices, rng);
-    const worth = worthOf(
-      imagine({
+    const report = yield* imagineInSteps(
+      {
         scouted,
         army,
         kit,
@@ -299,8 +311,10 @@ function* thinkAhead(
         watched: brief.watched,
         data: index.data,
         seed,
-      }),
+      },
+      ticksAStep,
     );
+    const worth = worthOf(report);
     left -= 1;
     if (worth > best.worth) {
       best.choices = choices;
@@ -381,7 +395,7 @@ function* thinkAhead(
   for (const next of changes) {
     if (left <= 0) return;
     const choices = next(best.choices);
-    if (choices !== undefined && attempt(choices)) yield;
+    if (choices !== undefined && (yield* attempt(choices))) yield;
   }
 }
 
@@ -392,7 +406,10 @@ export function createRaidBot(options: RaidBotOptions): Bot {
   const rng = seedRng(options.seed >>> 0);
   const trials =
     options.difficulty === 'novice' ? 0 : Math.max(0, options.trials ?? TRIALS[options.difficulty]);
-  const trialsPerAct = Math.max(1, options.trialsPerAct ?? Infinity);
+  const ticksPerAct =
+    options.ticksPerAct === undefined ? Infinity : Math.max(1, options.ticksPerAct);
+  // In slices, one call to `act` plays one slice.
+  const trialsPerAct = ticksPerAct === Infinity ? Math.max(1, options.trialsPerAct ?? Infinity) : 1;
 
   /** The raid being played, and how far along its plan the bot is. */
   let raidId: number | null = null;
@@ -420,7 +437,7 @@ export function createRaidBot(options: RaidBotOptions): Bot {
         ? noviceChoices(rng)
         : veteranChoices(scouted, army, index, paragon);
     best = { ...draft(brief, choices, rng), worth: -Infinity };
-    thinking = trials > 0 ? thinkAhead(brief, rng, trials, best) : null;
+    thinking = trials > 0 ? thinkAhead(brief, rng, trials, best, ticksPerAct) : null;
     tactics = createRaidTactics({
       seat: options.seat,
       index,
