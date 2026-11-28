@@ -1,8 +1,8 @@
 # Releases
 
 How a build of Shattersky becomes a release, what has to be true before version 1.0
-goes public, and where the two open questions about the launch stand: the licence
-of the character models, and the name.
+goes public, and where the open questions about the launch stand: the licence of
+the character models, browsers on a Mac, and the name.
 
 How each check works is in [testing.md](testing.md).
 
@@ -98,6 +98,23 @@ conditions" in [the licence log](licences.md). Two things follow before a public
 2. **The game must say the character models are machine generated**, where players
    can see it, and must not suggest any link with Tencent. This belongs on the
    credits screen. Until there is one, it goes in the README.
+
+### Browsers on a Mac
+
+The nightly run plays the game in Firefox and in Safari's engine on a Mac build
+server. Two things it found are still open. Neither stops the game being played.
+
+1. **Safari draws with WebGL 2, not WebGPU.** On WebGPU the game failed to start
+   in Safari's engine now and then, so the game does not use it there.
+   WebGL 2 works and looks the same. Before the launch, try WebGPU in Safari again
+   (the look lab's `?webgpu` asks for it), and add a way back to WebGL 2 for when a
+   graphics card stops answering in the middle of a game.
+2. **Firefox on a Mac with no WebGPU starts slowly**: 60 to 90 seconds. See
+   "Known slow start" in [testing.md](testing.md).
+
+Nobody has yet played the game in Safari on a real Mac. The build server's Mac is a
+rented one with a shared graphics card. A playtest on a real one is worth having
+before the launch.
 
 ### The name
 

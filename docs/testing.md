@@ -125,6 +125,12 @@ there the tests run under `xvfb-run`, which gives Firefox a pretend one. The
 Playwright configuration and the nightly workflow take care of all of this. The
 first smoke test writes what each browser draws with into the run's log.
 
+When a browser test fails, the log shows what the page itself said: its errors and
+warnings with the second each came, whether the game started in the end, and the
+words that were on the page. That comes from the tests' own `test` in
+`apps/client/e2e/helpers.ts`, so a new test file should take `test` from there and
+not straight from Playwright.
+
 To run the same tests against a published copy, give its address, ending in a
 slash:
 
@@ -213,3 +219,24 @@ The game is played in Firefox and in Safari's engine with one browser to a machi
 takes about a second a frame, and three browsers on one machine ran out of time.
 Chrome is not played again at night: every pull request plays it on Linux, and the
 WebGPU job plays it on macOS.
+
+What each browser draws with decides what a night proves. A Linux build server has
+no graphics card, so every browser there draws with WebGL 2 in software. A macOS
+build server has one. There Chrome and Firefox draw with WebGPU, and Safari's
+engine draws with WebGL 2, because the game does not trust WebGPU in Safari's
+engine yet (`trustsWebGpu` in `apps/client/src/render/gpu.ts`). The first nights
+showed why: in Safari's engine on WebGPU the game failed to start now and
+then, when the browser handed back a graphics buffer shorter than it was asked
+for.
+
+### Known slow start
+
+Firefox on a Mac takes 60 to 90 seconds to start the game when it is made to use
+WebGL 2 (`?webgl`), against a few seconds on WebGPU. It works, and Firefox uses
+WebGPU there unless it is told otherwise, so only a Mac whose Firefox has no WebGPU
+meets it. The renderer thread has put it off until the start-up work (preparing the
+shaders in steps behind the loading screen). Until then
+"falls back to WebGL 2 when asked to" waits three minutes in Firefox on macOS
+instead of thirty seconds, and nowhere else. When the start is quick again, take
+that allowance out of `placeholder.spec.ts`. It is also on the list in
+[release.md](release.md).
