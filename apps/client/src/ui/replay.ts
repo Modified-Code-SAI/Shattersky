@@ -15,6 +15,7 @@ import type {
   WorldView,
 } from '@shattersky/protocol';
 import { secondsUntil } from './economy.ts';
+import { seatName, type SeatNames } from './names.ts';
 
 /** A Warden as a line of text names them: by seat, as "you", or as "your partner". */
 export interface SeatName {
@@ -138,32 +139,35 @@ export function replayOf(
   };
 }
 
-function nameOf(who: SeatName): string {
+function nameOf(who: SeatName, names: SeatNames): string {
   if (who.local) return 'you';
-  return who.partner ? 'your partner' : `Warden ${who.seat + 1}`;
+  return who.partner ? 'your partner' : seatName(who.seat, names);
 }
 
 function capital(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** One raid in a sentence: "Warden 2 raided your stronghold". */
-export function raidInWords(sides: RaidSides): string {
-  const attackers = sides.attackers.map(nameOf).join(' and ');
+/**
+ * One raid in a sentence: "Warden 2 raided your stronghold". With `names`, the
+ * other Wardens are called what they called themselves.
+ */
+export function raidInWords(sides: RaidSides, names: SeatNames = null): string {
+  const attackers = sides.attackers.map((who) => nameOf(who, names)).join(' and ');
   const { defender } = sides;
   const target = defender.local
     ? 'your stronghold'
     : defender.partner
       ? "your partner's stronghold"
-      : `Warden ${defender.seat + 1}`;
+      : seatName(defender.seat, names);
   return `${capital(attackers)} raided ${target}`;
 }
 
 /** The best raid of a match in a sentence, with what makes it the best. */
-export function bestRaidInWords(best: BestRaidModel): string {
+export function bestRaidInWords(best: BestRaidModel, names: SeatNames = null): string {
   const did =
     best.sigils > 0
       ? `earned ${best.sigils} ${best.sigils === 1 ? 'Sigil' : 'Sigils'}`
       : `brought down ${best.destroyed} of ${best.destructible} buildings`;
-  return `${raidInWords(best)} and ${did}.`;
+  return `${raidInWords(best, names)} and ${did}.`;
 }

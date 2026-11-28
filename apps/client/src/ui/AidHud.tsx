@@ -3,15 +3,18 @@
  * raided: how the raid there is going, the way home, and the player's own
  * three Warden powers to help with.
  */
+import { useContext } from 'preact/hooks';
 import type { UiActions } from './actions.ts';
 import { WardenCard } from './BuildHud.tsx';
 import type { AidModel } from './defense.ts';
 import { clock } from './format.ts';
 import { SeatEmblem } from './Icons.tsx';
+import { Names, seatName } from './names.ts';
 
 export function AidHud({ model, actions }: { model: AidModel; actions: UiActions }) {
   const phase = model.phase === 'scout' ? 'Scouted' : 'Under raid';
-  const raiders = model.raiders.map((seat) => `Warden ${seat + 1}`).join(' and ');
+  const names = useContext(Names);
+  const raiders = model.raiders.map((seat) => seatName(seat, names)).join(' and ');
   return (
     <>
       <section class="panel raid aid" aria-label="Your partner's stronghold" data-testid="aid">

@@ -32,6 +32,10 @@ test('makes a match, shows its lobby and starts it', async ({ page }) => {
   await expect(online).toHaveCount(0);
   await expect(page.getByTestId('topbar')).toBeVisible();
   await expect(page.getByTestId('phase')).toContainText('Founding');
+  // The other Warden goes by the name they gave, on the sky chart and above it.
+  await expect(page.getByTestId('rival-1')).toContainText('Brindle');
+  await expect(page.getByTestId('scout-1')).toContainText('Raid Brindle');
+  await expect(page.getByTestId('renown-1')).toHaveAttribute('title', /^Brindle: /);
   const clock = page.getByTestId('match-clock');
   const shown = await clock.textContent();
   await expect(clock).not.toHaveText(shown ?? '', { timeout: 15_000 });
@@ -64,7 +68,7 @@ test('joins a match from a link with its code, in the seat the server gives', as
 
   // Brindle starts it, and the player has the second seat: the first is the rival.
   await expect(page.getByTestId('topbar')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('rival-0')).toBeVisible();
+  await expect(page.getByTestId('rival-0')).toContainText('Brindle');
   await expect(page.getByTestId('rival-1')).toHaveCount(0);
 });
 
