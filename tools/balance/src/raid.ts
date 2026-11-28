@@ -120,6 +120,19 @@ function describe(event: SimEvent, paragons: ReadonlySet<string>): string | null
 
 /** Runs a raid from start to finish and reports on it. */
 export function runRaid(run: RaidRun): RaidReport {
+  const steps = stepRaid(run, Infinity);
+  let step = steps.next();
+  while (step.done !== true) step = steps.next();
+  return step.value;
+}
+
+/**
+ * Runs a raid a few ticks at a time: it stops after every `ticksAStep` ticks,
+ * and gives its report when the raid is over. For whoever must not keep the
+ * game waiting while a whole raid is played, such as a bot that thinks during
+ * a live match.
+ */
+export function* stepRaid(run: RaidRun, ticksAStep: number): Generator<void, RaidReport, void> {
   const data = run.data ?? GAME_DATA;
   const sim = createSim(run.setup, data);
   const paragons = new Set(data.paragons.map((def) => def.id));
@@ -142,6 +155,7 @@ export function runRaid(run: RaidRun): RaidReport {
   let unitsLanded = 0;
   let died = 0;
   let diedTick = 0;
+  let sinceStop = 0;
 
   /** Deaths are told in one line for each tick, or a rout would fill the page. */
   const tellDeaths = (): void => {
@@ -187,6 +201,11 @@ export function runRaid(run: RaidRun): RaidReport {
       }
     }
     run.onTick?.(sim, events);
+    sinceStop += 1;
+    if (sinceStop >= ticksAStep) {
+      sinceStop = 0;
+      yield;
+    }
   }
   tellDeaths();
 

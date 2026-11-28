@@ -1,6 +1,6 @@
 import { createDemoScript, createDemoSetup } from '@shattersky/sim';
 import { describe, expect, it } from 'vitest';
-import { drawIsland, runRaid } from './index.ts';
+import { drawIsland, runRaid, stepRaid } from './index.ts';
 
 describe('the headless raid runner', () => {
   it('runs the Proving ground raid to its end and reports on it', () => {
@@ -31,6 +31,20 @@ describe('the headless raid runner', () => {
       runRaid({ setup: createDemoSetup(seed), script: createDemoScript() });
     expect(run(7)).toEqual(run(7));
     expect(run(8).checksum).not.toBe(run(7).checksum);
+  });
+
+  it('plays a raid a few ticks at a time to the same report', () => {
+    const run = { setup: createDemoSetup(7), script: createDemoScript() };
+    const whole = runRaid(run);
+    const steps = stepRaid(run, 50);
+    let stops = 0;
+    let step = steps.next();
+    while (step.done !== true) {
+      stops += 1;
+      step = steps.next();
+    }
+    expect(step.value).toEqual(whole);
+    expect(stops).toBe(Math.floor(whole.ticks / 50));
   });
 
   it('stops a raid that will not end, and says so', () => {

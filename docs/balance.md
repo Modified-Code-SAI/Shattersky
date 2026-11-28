@@ -32,7 +32,7 @@ The same options always print the same report, on any machine.
 | Piece               | Where                                 | What it is                                                             |
 | ------------------- | ------------------------------------- | ---------------------------------------------------------------------- |
 | Raid runner         | `src/raid.ts`                         | Plays a raid with no graphics and reports what happened                |
-| The bots            | `src/bots/`                           | A computer Warden's attack and its defense, at three levels            |
+| The bots            | `src/bots/`                           | A computer Warden: its attack, its defense, its stronghold, its match  |
 | Stronghold patterns | `src/layouts/`                        | Six ways to lay out a stronghold, and the check that a layout is legal |
 | The field           | `src/balance/field.ts`                | Every raid a balance run plays                                         |
 | The reading         | `src/balance/analyse.ts`, `report.ts` | Win rates, findings and the printed report                             |
@@ -113,10 +113,14 @@ const commands = bot.act(sim.world); // Command[] for seat 2
 ```
 
 - A bot only acts while its seat has a raid going. Something else must send
-  `startRaid`. Choosing when to raid, and whom, comes with the match-level bot.
-- A bot thinks during the 15 seconds of scouting. In a game, pass `trialsPerAct: 1`
-  so that it plays out one plan a tick and never stalls a frame. The balance tools
-  let it think all at once.
+  `startRaid`. The Warden bot below chooses when to raid, and whom.
+- A bot thinks during the 15 seconds of scouting. One imagined raid takes from a
+  fiftieth to a third of a second, which is too long for a match that people are
+  playing. In a game, pass `ticksPerAct`: the bot then plays that many ticks of an
+  imagined raid in each call and never a whole one. With 30 a veteran gets through
+  three plans while it scouts, and with 80 a master gets through eight. Whatever
+  thinking is left when the assault opens is dropped. The balance tools let it
+  think all at once.
 - The same seed and the same raid give the same play on every machine. The bot's
   own sums use only whole-number maths and the simulation's `fx` functions.
 - `driveBots([bot, ...])` numbers the commands of several bots for `runRaid`.
@@ -138,6 +142,77 @@ island is under assault.
 | Its Paragon's blows | Boulder Hurl at the thickest group in reach, Ground Slam when raiders crowd round it.            | Never. The Paragon still fights on its own. |
 
 It rolls no dice, so the same raid always meets the same defense.
+
+## The builder bot
+
+`createBuilderBot({ seat, difficulty, seed })` grows a stronghold through a match,
+from the four buildings a Warden starts with to a full tier V island. It only
+builds: it never trains and never raids.
+
+When it is created it draws one stronghold for each tier from the patterns below, a
+weaker pattern for a novice and a stronger one for a master (`BUILDER_PATTERNS`).
+During the match it looks at its island every second or so and does the next useful
+thing:
+
+1. It moves what stands to where the plan for its tier wants it. Moving is free, so
+   the stronghold changes shape the moment it ascends.
+2. It buys what is missing: collectors first, then the War Hall, the defenses, the
+   other buildings, the traps and the walls. It saves for a building it cannot pay
+   for yet, and arms sprung traps again.
+3. When every building of the tier stands and the time has come, it ascends. A
+   veteran ascends at the times the design calls usual (2:30, 6:00, 10:00 and 14:00
+   in a standard match), a master a fifth sooner, a novice a third later.
+4. With what is left over, a veteran or a master raises its buildings' levels, one
+   Wisp at a time, without touching the price of the next tier once that is due.
+
+It does nothing while its island is raided, because nothing may be built then.
+`bot.saving()` says what it is keeping for the next tier, so that whoever spends
+for the same seat can leave that much alone. No call takes more than a few
+milliseconds: the drawing is done when the bot is created, which takes about a
+twentieth of a second.
+
+## The Warden bot
+
+`createWardenBot({ seat, difficulty, seed })` plays a seat's whole match. Seat it
+wherever a match needs a player and has none: beside a lone player in the browser,
+or in an empty seat of an online match on the server. It runs in both, and all it
+needs is the world as of the latest tick:
+
+```ts
+import { createWardenBot } from '@shattersky/balance';
+
+const bot = createWardenBot({ seat: 3, difficulty: 'veteran', seed: 7 });
+// Once every tick, before the simulation steps:
+const commands = bot.act(sim.world); // Command[] for seat 3
+```
+
+It is four bots at one seat: the builder, the raiding bot, the defending bot, and a
+general that does what lies between.
+
+|                 | A veteran or a master                                                                                 | A novice                                  |
+| --------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| Troops          | The mix that does well at its tier in the balance runs (`ARMY_MIX`): a tank, ranged troops, a healer. | Whatever its tier has, in no order.       |
+| Research        | The troop it fields most, when it has Aether to spare.                                                | None.                                     |
+| Invocations     | One Starstrike and one Mending Light, when it has Aether to spare.                                    | None.                                     |
+| When it raids   | With nine tenths of its army ready, as soon as the truce is over and the skyship is home.             | With half an army.                        |
+| Whom it raids   | Whoever leads in Renown and can be raided now. Never its own team.                                    | Anyone who is not on its team.            |
+| Before it lands | It plays three plans (a master eight) out in its head, a few ticks in every call.                     | Nothing: it picks a side and trickles in. |
+| The next tier   | Past half an army, it leaves the Aether the next tier costs alone until the builder has ascended.     | The same.                                 |
+
+Two of them play a whole standard match against each other in about six seconds,
+raid each other about a dozen times and reach tier IV. Hardly anything they send is
+refused: a building placed on the very tick a raid begins, a raid asked for on the
+tick another Warden took the same rival, a Paragon's power asked for a moment early.
+A call takes a tenth of a millisecond on average. About one call in five hundred
+takes more than 10 milliseconds, all of them while a bot scouts, and the longest
+take about 60, a few times a match.
+
+What it does not do yet: it brings no Siege Tortoise, sends no squads to a Garrison
+Hall, casts only Starstrike and Mending Light, and takes no account of what its
+rival has built when it chooses its troops.
+
+`playBotMatch(startingMatch(seed, mode, length, teams), bots, ticks)` plays a match
+between bots with no graphics and counts what was refused. The tests use it.
 
 ## Stronghold patterns
 
