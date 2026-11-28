@@ -27,6 +27,23 @@ describe('the armies of the field', () => {
     }
   });
 
+  it('leaves out a mix that cannot fill nine tenths of the capacity', () => {
+    for (const tier of [1, 2, 3, 4, 5]) {
+      const capacity = index.tier(tier)!.armyCapacity;
+      for (const army of armiesFor(GAME_DATA, tier)) {
+        expect(army.capacity * 10, army.id).toBeGreaterThanOrEqual(capacity * 9);
+      }
+    }
+    // A unit so big that one squad leaves two fifths of a tier I army empty.
+    const cragback = GAME_DATA.units.find((unit) => unit.id === 'cragback')!;
+    const giant = { ...cragback, id: 'giant', unlockTier: 1 as const, capacity: 12 };
+    const ids = armiesFor({ ...GAME_DATA, units: [...GAME_DATA.units, giant] }, 1).map(
+      (army) => army.id,
+    );
+    expect(ids).not.toContain('1 giant');
+    expect(ids.some((id) => id.includes('giant'))).toBe(true);
+  });
+
   it('holds only units the tier has unlocked, and no army twice', () => {
     const tierOne = armiesFor(GAME_DATA, 1);
     expect(tierOne.every((army) => army.shares.cragback === undefined)).toBe(true);

@@ -533,7 +533,11 @@ describe('after a raid', () => {
     expect(ofType(ctx.events, 'structureRebuilt')).toMatchObject([
       { structure: 1, structureType: 'starheart', island: 1 },
     ]);
-    expect(structures[0]).toMatchObject({ state: 'active', stateEndsTick: null, hp: 2400 });
+    expect(structures[0]).toMatchObject({
+      state: 'active',
+      stateEndsTick: null,
+      hp: levelOne('starheart').hp,
+    });
     expect(defender.storage).toEqual({ skystone: 500, aether: 500, starshards: 50 });
 
     ctx.state.tick = 100 + LAST;

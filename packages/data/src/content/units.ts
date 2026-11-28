@@ -1,9 +1,11 @@
 import type { UnitDef } from '../format.ts';
 
 /**
- * Units for milestone 1: the three in the reference corner. Roles, squad sizes
- * and capacity come from the Game design tab. Every other number is a
- * placeholder for the balance thread.
+ * The units in the game so far: the three of the reference corner. Roles,
+ * squad sizes and capacity come from the Game design tab. Hit points and
+ * damage are set by the balance runs: see docs/balance.md. Attack timings
+ * are tied to the animation clips. Costs and training times wait for the
+ * economy and are still first guesses.
  *
  * Sizes follow the art: a tile is about one doorway tall, and a Kindling
  * stands 0.52 of a tile high, a Glintshot 0.85 and a Cragback 1.18. Nobody
@@ -33,7 +35,7 @@ export const UNITS: readonly UnitDef[] = [
     },
     traits: [],
     trainMs: 5000,
-    levels: [{ hp: 60, damage: 12, cost: { aether: 40 } }],
+    levels: [{ hp: 80, damage: 13, cost: { aether: 40 } }],
   },
   {
     id: 'glintshot',
@@ -59,7 +61,7 @@ export const UNITS: readonly UnitDef[] = [
     },
     traits: [],
     trainMs: 6000,
-    levels: [{ hp: 45, damage: 14, cost: { aether: 50 } }],
+    levels: [{ hp: 30, damage: 9, cost: { aether: 50 } }],
   },
   {
     id: 'cragback',
@@ -84,6 +86,6 @@ export const UNITS: readonly UnitDef[] = [
     },
     traits: [{ kind: 'knockbackResist', permille: 700 }],
     trainMs: 8000,
-    levels: [{ hp: 900, damage: 60, cost: { aether: 90 } }],
+    levels: [{ hp: 750, damage: 42, cost: { aether: 90 } }],
   },
 ];

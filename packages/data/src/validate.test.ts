@@ -155,7 +155,8 @@ describe('validateGameData', () => {
       def.id === 'warHall' ? { ...def, role: 'bakesBread' as 'trainsSquads' } : def,
     );
     const issues = validateGameData({ ...GAME_DATA, structures });
-    expect(issues.map((issue) => issue.path)).toEqual(['structures[7].role']);
+    const at = GAME_DATA.structures.findIndex((def) => def.id === 'warHall');
+    expect(issues.map((issue) => issue.path)).toEqual([`structures[${String(at)}].role`]);
   });
 
   it('gives the Starheart a level for every tier, and a War Hall to train at', () => {

@@ -176,7 +176,11 @@ describe('loot', () => {
 
 describe('a toppling tower', () => {
   const TOPPLE_TICKS = ticksFromMs(GAME_DATA.rules.physics.toppleMs);
-  const SPIRE_HP = GAME_DATA.structures.find((def) => def.id === 'watchspire')!.levels[0]!.hp;
+  const SPIRE = GAME_DATA.structures.find((def) => def.id === 'watchspire')!;
+  const SPIRE_HP = SPIRE.levels[0]!.hp;
+  /** How far east the top of the spire lands: its base ends at x 22. */
+  const TIP = 22_000 + SPIRE.heightMilli;
+  const QUARRY_HP = GAME_DATA.structures.find((def) => def.id === 'quarry')!.levels[0]!.hp;
 
   /** A Watchspire (id 1) on tiles 20 to 21, with walls to its east and its north. */
   function toppleCtx(): Ctx {
@@ -224,10 +228,10 @@ describe('a toppling tower', () => {
 
   it('crushes units and walls along its length, and nothing to either side', () => {
     const ctx = toppleCtx();
-    // It is six tiles tall and falls east from its base, so it covers x 22 to 28.
+    // It falls east from its base, so it covers the ground from x 22 to its tip.
     const under = raiderAt(ctx, 'kindling', 24_500, 21_500);
-    const farEnd = raiderAt(ctx, 'kindling', 27_800, 20_300);
-    const beyond = raiderAt(ctx, 'kindling', 29_000, 21_000);
+    const farEnd = raiderAt(ctx, 'kindling', TIP - 200, 20_300);
+    const beyond = raiderAt(ctx, 'kindling', TIP + 1_000, 21_000);
     const beside = raiderAt(ctx, 'kindling', 24_500, 23_000);
     const behind = raiderAt(ctx, 'kindling', 18_500, 21_000);
     fell(ctx, 1);
@@ -264,7 +268,7 @@ describe('a toppling tower', () => {
     const ctx = ctxFor(raidSetup([at('watchspire', 20, 20), at('quarry', 23, 20)]));
     fell(ctx, 1);
     comeDown(ctx);
-    expect(ctx.state.structures[1]).toMatchObject({ state: 'active', hp: 400 });
+    expect(ctx.state.structures[1]).toMatchObject({ state: 'active', hp: QUARRY_HP });
   });
 
   it('falls away from the raiders who brought it down, in a real raid', () => {
