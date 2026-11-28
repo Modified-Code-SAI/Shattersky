@@ -38,6 +38,9 @@ importers:
       '@dimforge/rapier3d-compat':
         specifier: 0.12.0
         version: 0.12.0
+      '@shattersky/balance':
+        specifier: workspace:*
+        version: link:../../tools/balance
       '@shattersky/data':
         specifier: workspace:*
         version: link:../../packages/data

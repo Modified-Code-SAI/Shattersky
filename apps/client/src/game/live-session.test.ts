@@ -1,0 +1,306 @@
+import {
+  TICK_MS,
+  type ClientMessage,
+  type LobbyView,
+  type ServerMessage,
+} from '@shattersky/protocol';
+import { createSim, createSkirmishSetup } from '@shattersky/sim';
+import { describe, expect, it } from 'vitest';
+import { LiveSession, type LinkStatus, type MatchLink, type Welcome } from './live-session.ts';
+import { createLoopback } from './loopback.ts';
+
+const SETUP = createSkirmishSetup(7);
+
+/** A link with nobody at the other end: the test plays the server by hand. */
+function deadLink() {
+  const sent: ClientMessage[] = [];
+  let closed = false;
+  const link: MatchLink = {
+    send: (message) => sent.push(message),
+    onMessage: () => undefined,
+    onClose: () => undefined,
+    close: () => {
+      closed = true;
+    },
+  };
+  return { link, sent, isClosed: () => closed };
+}
+
+function welcomeFor(seat: number): Welcome {
+  return { type: 'welcome', player: seat, setup: SETUP, snapshot: null };
+}
+
+function live(link: MatchLink, welcome: Welcome) {
+  const said: LinkStatus[] = [];
+  let events = 0;
+  const session = new LiveSession(
+    { link, welcome },
+    {
+      beforeStep: () => undefined,
+      onEvent: () => {
+        events += 1;
+      },
+      onLink: (status) => said.push(status),
+    },
+  );
+  return { session, said, events: () => events };
+}
+
+/** An empty tick, as the server sends when nobody did anything. */
+function emptyTick(tick: number): ServerMessage {
+  return { type: 'tick', tick, commands: [], checksum: null };
+}
+
+describe('LiveSession', () => {
+  it('takes the seat the server gave, and never runs a tick the server has not sent', () => {
+    const { link } = deadLink();
+    const { session } = live(link, welcomeFor(1));
+    expect(session.localPlayer).toBe(1);
+    expect(session.fromStart).toBe(true);
+    // Seconds pass with no word from the server: the match stands at its first moment.
+    expect(session.advance(3000)).toBe(1);
+    expect(session.sim.world.tick).toBe(0);
+
+    link.onMessage(emptyTick(1));
+    session.advance(TICK_MS);
+    expect(session.sim.world.tick).toBe(1);
+    session.advance(TICK_MS * 10);
+    expect(session.sim.world.tick).toBe(1);
+  });
+
+  it('runs the ticks at the pace of the match while they keep coming', () => {
+    const { link } = deadLink();
+    const { session } = live(link, welcomeFor(0));
+    link.onMessage(emptyTick(1));
+    link.onMessage(emptyTick(2));
+    // Two in hand is what a network's unevenness looks like: no hurry.
+    expect(session.advance(TICK_MS / 2)).toBe(0.5);
+    expect(session.sim.world.tick).toBe(0);
+    expect(session.advance(TICK_MS / 2)).toBe(0);
+    expect(session.sim.world.tick).toBe(1);
+    session.advance(TICK_MS);
+    expect(session.sim.world.tick).toBe(2);
+  });
+
+  it('catches up at once after falling behind, a hundred ticks a call at the most', () => {
+    const { link } = deadLink();
+    const { session } = live(link, welcomeFor(0));
+    for (let tick = 1; tick <= 250; tick++) link.onMessage(emptyTick(tick));
+    expect(session.behind).toBe(250);
+    session.advance(0);
+    expect(session.sim.world.tick).toBe(100);
+    session.advance(0);
+    session.advance(0);
+    // All but the two it keeps in hand, which follow at the match's own pace.
+    expect(session.sim.world.tick).toBe(248);
+    session.advance(TICK_MS * 2);
+    expect(session.sim.world.tick).toBe(250);
+  });
+
+  it('sends a command to the server and runs it only when the server sends it back', () => {
+    // Seat 1 of the skirmish has a War Hall, so it can train from the first tick.
+    const { link, sent } = deadLink();
+    const { session } = live(link, welcomeFor(1));
+    const command = { type: 'trainSquad', unitType: 'kindling' } as const;
+    expect(session.check(command)).toBeNull();
+    expect(session.send(command)).toBe(1);
+    expect(session.send(command)).toBe(2);
+    expect(sent).toEqual([
+      { type: 'command', seq: 1, command },
+      { type: 'command', seq: 2, command },
+    ]);
+
+    // Nothing has happened here yet: the server has the say.
+    link.onMessage(emptyTick(1));
+    session.settle();
+    expect(session.sim.world.players[1]?.training).toHaveLength(0);
+    link.onMessage({
+      type: 'tick',
+      tick: 2,
+      commands: [{ player: 1, seq: 1, command }],
+      checksum: null,
+    });
+    session.settle();
+    expect(session.sim.world.players[1]?.training).toHaveLength(1);
+    expect(session.record).toEqual([{ tick: 2, command: { player: 1, seq: 1, command } }]);
+  });
+
+  it('answers a tick that carries the server’s checksum with its own', () => {
+    const { link, sent } = deadLink();
+    const { session } = live(link, welcomeFor(0));
+    const server = createSim(SETUP);
+    server.step([]);
+    link.onMessage({ type: 'tick', tick: 1, commands: [], checksum: server.checksum() });
+    session.settle();
+    expect(sent).toEqual([{ type: 'checksum', tick: 1, checksum: server.checksum() }]);
+  });
+
+  it('joins a match that is under way from the server’s snapshot', () => {
+    const server = createLoopback(SETUP);
+    for (let i = 0; i < 60; i++) server.tick();
+    const { link, welcome } = server.join(1);
+    expect(welcome.snapshot).not.toBeNull();
+    const { session } = live(link, welcome);
+    expect(session.sim.world.tick).toBe(60);
+    expect(session.fromStart).toBe(false);
+    server.tick();
+    session.settle();
+    expect(session.sim.world.tick).toBe(61);
+    expect(session.sim.checksum()).toBe(server.sim.checksum());
+  });
+
+  it('is set right by the server when it has drifted', () => {
+    const { link } = deadLink();
+    const { session, said } = live(link, welcomeFor(0));
+    // The server ran a command on tick 1 that this session never heard of.
+    const server = createSim(SETUP);
+    server.step([{ player: 1, seq: 1, command: { type: 'trainSquad', unitType: 'kindling' } }]);
+    server.step([]);
+    link.onMessage(emptyTick(1));
+    link.onMessage(emptyTick(2));
+    link.onMessage(emptyTick(3));
+    session.skip(1);
+    expect(session.sim.checksum()).not.toBe(server.checksum());
+
+    link.onMessage({ type: 'desync', tick: 2, snapshot: server.snapshot() });
+    expect(said).toEqual([{ state: 'resynced', tick: 2 }]);
+    expect(session.sim.world.tick).toBe(2);
+    expect(session.sim.checksum()).toBe(server.checksum());
+    // Of the ticks that were waiting, the one after the snapshot still fits.
+    expect(session.behind).toBe(1);
+    server.step([]);
+    session.settle();
+    expect(session.sim.checksum()).toBe(server.checksum());
+  });
+
+  it('drops a tick it already has, and will not run past one that went missing', () => {
+    const { link } = deadLink();
+    const { session, said } = live(link, welcomeFor(0));
+    link.onMessage(emptyTick(1));
+    link.onMessage(emptyTick(1));
+    expect(session.behind).toBe(1);
+    link.onMessage(emptyTick(3));
+    expect(session.behind).toBe(1);
+    expect(said).toHaveLength(1);
+    expect(said[0]?.state).toBe('error');
+    session.settle();
+    expect(session.sim.world.tick).toBe(1);
+  });
+
+  it('passes on what the server refuses, and says so when the line is lost', () => {
+    const { link, sent } = deadLink();
+    const { session, said } = live(link, welcomeFor(0));
+    link.onMessage({ type: 'error', reason: 'matchFull' });
+    link.onClose('the server went away');
+    link.onClose('the server went away');
+    expect(said).toEqual([
+      { state: 'error', reason: 'That match is full.' },
+      { state: 'closed', reason: 'the server went away' },
+    ]);
+    expect(session.closed).toBe(true);
+    // A click after that goes nowhere, and breaks nothing.
+    session.send({ type: 'retreat' });
+    expect(sent).toEqual([]);
+  });
+
+  it('gives up the seat and closes the line when the player leaves, and tells nobody', () => {
+    const { link, sent, isClosed } = deadLink();
+    const { session, said } = live(link, welcomeFor(0));
+    session.leave();
+    expect(sent).toEqual([{ type: 'leave' }]);
+    expect(isClosed()).toBe(true);
+    expect(said).toEqual([]);
+    // Leaving twice says it once.
+    session.leave();
+    expect(sent).toHaveLength(1);
+  });
+
+  it('keeps the seat when it was the line that dropped', () => {
+    const { link, sent } = deadLink();
+    const { session, said } = live(link, welcomeFor(0));
+    link.onClose('the connection closed');
+    expect(said).toEqual([{ state: 'closed', reason: 'the connection closed' }]);
+    session.leave();
+    expect(sent).toEqual([]);
+  });
+
+  it('passes on who is in the match, as the server goes on saying', () => {
+    const { link } = deadLink();
+    const seen: LobbyView[] = [];
+    new LiveSession(
+      { link, welcome: welcomeFor(0) },
+      {
+        beforeStep: () => undefined,
+        onEvent: () => undefined,
+        onLink: () => undefined,
+        onLobby: (lobby) => seen.push(lobby),
+      },
+    );
+    const lobby: LobbyView = {
+      code: 'SKYAB',
+      mode: 'duel',
+      length: 'quick',
+      host: 0,
+      started: true,
+      seats: [
+        { seat: 0, team: 0, kind: 'human', name: 'Ash', connected: true },
+        { seat: 1, team: 1, kind: 'human', name: 'Brindle', connected: false },
+      ],
+    };
+    link.onMessage({ type: 'lobby', lobby });
+    expect(seen).toEqual([lobby]);
+    // A session nobody asked to pass it on takes it in silence.
+    const quiet = deadLink();
+    live(quiet.link, welcomeFor(0));
+    quiet.link.onMessage({ type: 'lobby', lobby });
+  });
+
+  it('cannot be held: the other Wardens play on', () => {
+    const { link } = deadLink();
+    const { session } = live(link, welcomeFor(0));
+    session.paused = true;
+    expect(session.paused).toBe(false);
+    link.onMessage(emptyTick(1));
+    session.advance(TICK_MS);
+    expect(session.sim.world.tick).toBe(1);
+  });
+
+  it('keeps two players and the server the same, to the last number', () => {
+    const server = createLoopback(SETUP);
+    const first = server.join(0);
+    const second = server.join(1);
+    const a = live(first.link, first.welcome);
+    const b = live(second.link, second.welcome);
+    for (let tick = 1; tick <= 400; tick++) {
+      if (tick === 5) b.session.send({ type: 'trainSquad', unitType: 'kindling' });
+      if (tick === 9) b.session.send({ type: 'trainSquad', unitType: 'glintshot' });
+      if (tick === 40) {
+        a.session.send({
+          type: 'placeStructure',
+          structureType: 'quarry',
+          tile: { tx: 25, ty: 24 },
+          facing: 0,
+        });
+      }
+      server.tick();
+      // One plays every frame, the other only now and then.
+      a.session.advance(TICK_MS);
+      if (tick % 37 === 0) b.session.advance(TICK_MS * 37);
+    }
+    a.session.settle();
+    b.session.settle();
+    expect(a.session.sim.world.tick).toBe(400);
+    expect(b.session.sim.world.tick).toBe(400);
+    expect(a.session.sim.checksum()).toBe(server.sim.checksum());
+    expect(b.session.sim.checksum()).toBe(server.sim.checksum());
+    // Both saw the same things happen, and each built what it asked for.
+    expect(a.events()).toBe(b.events());
+    expect(a.events()).toBeGreaterThan(0);
+    expect(server.sim.world.structures.some((entry) => entry.type === 'quarry')).toBe(true);
+    expect(server.sim.world.players[1]?.squads.map((stock) => stock.unitType)).toEqual(
+      expect.arrayContaining(['kindling', 'glintshot']),
+    );
+    expect(a.session.record).toEqual(b.session.record);
+    expect(a.session.record).toHaveLength(3);
+  });
+});

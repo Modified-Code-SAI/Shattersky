@@ -3,8 +3,9 @@
  * 20-ticks-a-second clock that drives it, and the commands waiting to go in.
  *
  * This is the solo path, with no server: a command goes straight into the next
- * tick. A live match will use the same shape with the server in the middle,
- * so the controls and the interface only ever talk to a `Session`.
+ * tick. A live match has the same shape with the server in the middle
+ * (`LiveSession` in `live-session.ts`), so the controls and the interface
+ * only ever talk to a `MatchSession`.
  */
 import {
   TICK_MS,
@@ -15,6 +16,7 @@ import {
   type RejectReason,
   type SimEvent,
   type Simulation,
+  type WorldView,
 } from '@shattersky/protocol';
 import type { GameData } from '@shattersky/data';
 import { commandsForTick, createSim, type TimedCommand } from '@shattersky/sim';
@@ -23,6 +25,20 @@ export interface SessionListener {
   /** Called just before the simulation steps, while the old positions still stand. */
   beforeStep(sim: Simulation): void;
   onEvent(event: SimEvent): void;
+}
+
+/**
+ * A computer player at a seat. It has the shape of the bots in
+ * `@shattersky/balance`, which can be seated as they are.
+ */
+export interface SeatBot {
+  readonly seat: PlayerId;
+  /**
+   * Looks at the world as of the latest tick and returns what the seat does
+   * next. Called once every tick. `check` says whether the game would take a
+   * command from this seat right now: null means yes.
+   */
+  act(world: WorldView, check: (command: Command) => RejectReason | null): Command[];
 }
 
 export interface SessionOptions {
@@ -34,8 +50,40 @@ export interface SessionOptions {
   readonly autoplay: boolean;
   /** Commands from the other seats, which play whatever the local player does. */
   readonly rivals?: readonly TimedCommand[];
+  /** Computer players. Each is asked every tick what its seat does. */
+  readonly bots?: readonly SeatBot[];
   /** Game data other than the game's own. For tests that need content the game does not ship yet. */
   readonly data?: GameData;
+}
+
+/**
+ * A match as the controls and the interface see it, wherever its clock is: on
+ * this machine (`Session`) or on the match server (`LiveSession`).
+ */
+export interface MatchSession {
+  /**
+   * The simulation. Read it afresh each time and keep no reference to it: a
+   * live match that drifted from the server gets a new one.
+   */
+  readonly sim: Simulation;
+  /** The seat the person at the keyboard plays. */
+  readonly localPlayer: PlayerId;
+  /** While true, a script plays. A command from the player turns it off. */
+  autoplay: boolean;
+  /** While true, time stands still. A live match never stands still. */
+  paused: boolean;
+  /** Every command the simulation has been given, from every seat, with its tick. */
+  readonly record: readonly TimedCommand[];
+  /** Hands on a command from the local player. Returns its number. */
+  send(command: Command): number;
+  /** Says whether a command from the local player would be accepted right now. Null means yes. */
+  check(command: Command): RejectReason | null;
+  /** Moves the match on by the time that has passed. Returns the blend between two ticks, 0 to 1. */
+  advance(milliseconds: number): number;
+  /** What a held clock does in place of `advance`. */
+  settle(): number;
+  /** Runs so many ticks at once, for tests and scripts. */
+  skip(ticks: number): void;
 }
 
 /**
@@ -45,7 +93,10 @@ export interface SessionOptions {
  */
 export const MAX_CATCH_UP_TICKS = 100;
 
-export class Session {
+/** Where the numbers of a bot's commands start. */
+const BOT_SEQ_START = 1_000_000;
+
+export class Session implements MatchSession {
   readonly sim: Simulation;
   readonly localPlayer: PlayerId;
   /** While true, the script plays. A command from the player turns it off. */
@@ -55,6 +106,9 @@ export class Session {
 
   readonly #script: readonly TimedCommand[];
   readonly #rivals: readonly TimedCommand[];
+  readonly #bots: readonly SeatBot[];
+  /** The number of the last command each bot's seat sent. */
+  readonly #botSeqs = new Map<PlayerId, number>();
   readonly #listener: SessionListener;
   readonly #record: TimedCommand[] = [];
   #queue: PlayerCommand[] = [];
@@ -68,6 +122,7 @@ export class Session {
     this.autoplay = options.autoplay;
     this.#script = options.script;
     this.#rivals = options.rivals ?? [];
+    this.#bots = options.bots ?? [];
     this.#listener = listener;
   }
 
@@ -130,12 +185,27 @@ export class Session {
     for (let i = 0; i < ticks; i++) this.#step();
   }
 
+  /** What a bot's seat does this tick, numbered as that seat's commands. */
+  #ask(bot: SeatBot): PlayerCommand[] {
+    // A bot's commands count from here, clear of any script's numbers and of the player's.
+    let seq = this.#botSeqs.get(bot.seat) ?? BOT_SEQ_START;
+    const check = (command: Command): RejectReason | null =>
+      this.sim.check({ player: bot.seat, seq: seq + 1, command });
+    const commands = bot.act(this.sim.world, check).map((command) => {
+      seq += 1;
+      return { player: bot.seat, seq, command };
+    });
+    this.#botSeqs.set(bot.seat, seq);
+    return commands;
+  }
+
   #step(): void {
     const commands = this.#queue;
     this.#queue = [];
     const tick = this.sim.world.tick + 1;
     if (this.autoplay) commands.push(...commandsForTick(this.#script, tick));
     if (this.#rivals.length > 0) commands.push(...commandsForTick(this.#rivals, tick));
+    for (const bot of this.#bots) commands.push(...this.#ask(bot));
     for (const command of commands) this.#record.push({ tick, command });
     this.#listener.beforeStep(this.sim);
     for (const event of this.sim.step(commands)) this.#listener.onEvent(event);

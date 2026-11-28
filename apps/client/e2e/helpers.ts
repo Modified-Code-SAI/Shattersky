@@ -15,7 +15,32 @@ import { test as base, expect, type Page } from '@playwright/test';
  * `SHATTERSKY_FRAME_LATE_MS=3000 pnpm test:e2e` shows up a control that trusts
  * the time between two frames.
  */
-export const test = base.extend<{ slowFrames: undefined; pageSaid: undefined }>({
+export const test = base.extend<{
+  slowFrames: undefined;
+  pageSaid: undefined;
+  scriptedRivals: undefined;
+}>({
+  // These tests count on what the rivals do and when, so every page starts
+  // with the rivals that follow a script: the `practice` level. A player's
+  // own first visit has rivals that think. A test of those picks a level on
+  // the main menu, which is kept, since this only fills in settings that are
+  // not there yet.
+  scriptedRivals: [
+    async ({ page }, use) => {
+      await page.addInitScript(`{
+        try {
+          const key = 'shattersky.settings.v1';
+          if (window.localStorage.getItem(key) === null) {
+            window.localStorage.setItem(key, JSON.stringify({ rivals: 'practice' }));
+          }
+        } catch {
+          // A page with no storage, such as a blank one, has no settings to fill in.
+        }
+      }`);
+      await use(undefined);
+    },
+    { auto: true },
+  ],
   // When a test fails, what the page itself said goes into the log beside it:
   // its errors and warnings, with the moment each came, and whether the game
   // had started. "The button was not found" says nothing about why.
