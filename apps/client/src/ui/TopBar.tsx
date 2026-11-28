@@ -1,0 +1,103 @@
+/**
+ * The top bar: resources, Ascension tier, the match clock and phase, and every
+ * player's Renown.
+ */
+import type { ComponentChildren } from 'preact';
+import type { UiActions } from './actions.ts';
+import { amount, clock, roman } from './format.ts';
+import {
+  AetherIcon,
+  ArmyIcon,
+  RenownIcon,
+  SeatEmblem,
+  SkystoneIcon,
+  StarshardIcon,
+} from './Icons.tsx';
+import type { ResourceModel, TopBarModel } from './model.ts';
+
+function Resource({
+  name,
+  tone,
+  value,
+  children,
+}: {
+  name: string;
+  tone: string;
+  value: ResourceModel;
+  children: ComponentChildren;
+}) {
+  const full = value.capacity > 0 && value.amount >= value.capacity;
+  return (
+    <div
+      class={`resource ${tone}${full ? ' full' : ''}`}
+      title={`${name}: ${value.amount} of ${value.capacity}${full ? '. Storage is full.' : ''}`}
+      data-testid={`resource-${tone}`}
+    >
+      {children}
+      <span class="value">{amount(value.amount)}</span>
+      <span class="capacity">/ {amount(value.capacity)}</span>
+    </div>
+  );
+}
+
+export function TopBar({ model, actions }: { model: TopBarModel; actions: UiActions }) {
+  return (
+    <header class="panel topbar" data-testid="topbar">
+      <div class="resources" aria-label="Your resources">
+        <Resource name="Skystone" tone="skystone" value={model.skystone}>
+          <SkystoneIcon />
+        </Resource>
+        <Resource name="Aether" tone="aether" value={model.aether}>
+          <AetherIcon />
+        </Resource>
+        <Resource name="Starshards" tone="starshards" value={model.starshards}>
+          <StarshardIcon />
+        </Resource>
+        <div
+          class="resource army"
+          title={`Army: ${model.army.used} of ${model.army.capacity} capacity trained`}
+        >
+          <ArmyIcon />
+          <span class="value">{model.army.used}</span>
+          <span class="capacity">/ {model.army.capacity}</span>
+        </div>
+      </div>
+
+      <div class="match" aria-label="The match">
+        <span class="tier" title={`Ascension tier ${roman(model.tier)}`}>
+          Tier {roman(model.tier)}
+        </span>
+        <span class="phase" data-testid="phase">
+          {model.phase}
+        </span>
+        {model.secondsLeft === null ? null : (
+          <span class="time" data-testid="match-clock">
+            {clock(model.secondsLeft)}
+          </span>
+        )}
+      </div>
+
+      <div class="renown" aria-label="Renown">
+        <RenownIcon />
+        {model.players.map((player) => (
+          <span
+            key={player.seat}
+            class={player.local ? 'seat local' : 'seat'}
+            title={`${player.local ? 'You' : `Warden ${player.seat + 1}`}: ${player.renown} Renown`}
+          >
+            <SeatEmblem seat={player.seat} />
+            {player.renown}
+          </span>
+        ))}
+        <button
+          type="button"
+          class="quiet"
+          onClick={() => actions.openPanel('pause')}
+          data-testid="pause"
+        >
+          Menu
+        </button>
+      </div>
+    </header>
+  );
+}

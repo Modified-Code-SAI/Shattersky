@@ -1,0 +1,207 @@
+import { GAME_DATA, indexGameData } from '@shattersky/data';
+import { createDemoSetup, createSim } from '@shattersky/sim';
+import { describe, expect, it } from 'vitest';
+import {
+  anchorTile,
+  clampToIsland,
+  clampToRing,
+  distanceFromCentre,
+  footprintCentre,
+  footprintOf,
+  fromVec2,
+  landingLine,
+  sameTile,
+  shapeOf,
+  structureAt,
+  tileAt,
+  tileLine,
+  toVec2,
+  zoneOf,
+  type IslandShape,
+} from './ground.ts';
+
+const data = indexGameData(GAME_DATA);
+const SHAPE: IslandShape = { centreX: 22, centreZ: 22, buildRadius: 17, rimRadius: 22 };
+
+function need<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error('Missing from the game data.');
+  return value;
+}
+
+describe('spots and tiles', () => {
+  it('reads an island in ordinary numbers', () => {
+    const island = need(createSim(createDemoSetup(1)).world.islands[1]);
+    expect(shapeOf(island)).toEqual(SHAPE);
+  });
+
+  it('goes to the simulation’s numbers and back', () => {
+    const point = { x: 12.25, z: 30.5 };
+    expect(fromVec2(toVec2(point))).toEqual(point);
+  });
+
+  it('finds the tile under a spot', () => {
+    expect(tileAt({ x: 3.9, z: 7.01 })).toEqual({ tx: 3, ty: 7 });
+    expect(sameTile({ tx: 3, ty: 7 }, { tx: 3, ty: 7 })).toBe(true);
+    expect(sameTile({ tx: 3, ty: 7 }, { tx: 4, ty: 7 })).toBe(false);
+  });
+
+  it('names the zone a spot lies in', () => {
+    expect(zoneOf(SHAPE, { x: 22, z: 22 })).toBe('build');
+    expect(zoneOf(SHAPE, { x: 22, z: 41 })).toBe('ring');
+    expect(zoneOf(SHAPE, { x: 22, z: 50 })).toBe('off');
+  });
+});
+
+describe('footprints', () => {
+  const hall = need(data.structure('warHall'));
+  const turret = need(data.structure('boltTurret'));
+
+  it('holds an odd-sized building by its middle tile', () => {
+    expect(hall.footprint).toEqual({ w: 3, h: 3 });
+    expect(anchorTile(hall, 0, { x: 10.5, z: 10.5 })).toEqual({ tx: 9, ty: 9 });
+    expect(anchorTile(hall, 0, { x: 10.9, z: 10.1 })).toEqual({ tx: 9, ty: 9 });
+  });
+
+  it('holds an even-sized building by its middle crossing', () => {
+    expect(turret.footprint).toEqual({ w: 2, h: 2 });
+    expect(anchorTile(turret, 0, { x: 10, z: 10 })).toEqual({ tx: 9, ty: 9 });
+    expect(anchorTile(turret, 0, { x: 10.6, z: 10.6 })).toEqual({ tx: 10, ty: 10 });
+  });
+
+  it('turns a footprint a quarter when it faces sideways', () => {
+    const long = { ...hall, footprint: { w: 4, h: 2 } };
+    expect(footprintOf(long, 0)).toEqual({ w: 4, h: 2 });
+    expect(footprintOf(long, 1)).toEqual({ w: 2, h: 4 });
+    expect(footprintOf(long, 2)).toEqual({ w: 4, h: 2 });
+    expect(footprintOf(long, 3)).toEqual({ w: 2, h: 4 });
+  });
+
+  it('finds the middle of a footprint', () => {
+    expect(footprintCentre({ tx: 9, ty: 9 }, { w: 3, h: 3 })).toEqual({ x: 10.5, z: 10.5 });
+  });
+});
+
+describe('tileLine', () => {
+  it('is one tile for a press that never moves', () => {
+    expect(tileLine({ tx: 4, ty: 4 }, { tx: 4, ty: 4 })).toEqual([{ tx: 4, ty: 4 }]);
+  });
+
+  it('runs straight along a row or a column', () => {
+    expect(tileLine({ tx: 2, ty: 5 }, { tx: 5, ty: 5 })).toEqual([
+      { tx: 2, ty: 5 },
+      { tx: 3, ty: 5 },
+      { tx: 4, ty: 5 },
+      { tx: 5, ty: 5 },
+    ]);
+    expect(tileLine({ tx: 2, ty: 5 }, { tx: 2, ty: 3 })).toHaveLength(3);
+  });
+
+  it('never steps corner to corner, so a painted wall has no gaps', () => {
+    for (const to of [
+      { tx: 9, ty: 6 },
+      { tx: -3, ty: 7 },
+      { tx: 4, ty: -8 },
+      { tx: -5, ty: -5 },
+      { tx: 12, ty: 1 },
+    ]) {
+      const line = tileLine({ tx: 0, ty: 0 }, to);
+      expect(line[0]).toEqual({ tx: 0, ty: 0 });
+      expect(line[line.length - 1]).toEqual(to);
+      expect(line).toHaveLength(Math.abs(to.tx) + Math.abs(to.ty) + 1);
+      for (let i = 1; i < line.length; i++) {
+        const a = need(line[i - 1]);
+        const b = need(line[i]);
+        expect(Math.abs(a.tx - b.tx) + Math.abs(a.ty - b.ty)).toBe(1);
+      }
+    }
+  });
+});
+
+describe('picking a structure', () => {
+  const world = createSim(createDemoSetup(1)).world;
+  const starheart = need(
+    world.structures.find((entry) => entry.type === 'starheart' && entry.island === 1),
+  );
+  const inside = { x: starheart.tile.tx + 1.5, z: starheart.tile.ty + 1.5 };
+  const pick = { viewer: 0, standingOnly: true, reach: 0 };
+
+  it('finds the structure whose footprint is under the spot', () => {
+    expect(structureAt(world, data, 1, inside, pick)?.id).toBe(starheart.id);
+  });
+
+  it('looks only at the island asked for', () => {
+    const other = structureAt(world, data, 0, inside, pick);
+    expect(other?.id).not.toBe(starheart.id);
+  });
+
+  it('finds nothing on open ground', () => {
+    expect(structureAt(world, data, 1, { x: 22, z: 40 }, pick)).toBeNull();
+  });
+
+  it('reaches a little way past the edge when asked to', () => {
+    const justOutside = { x: starheart.tile.tx - 0.3, z: starheart.tile.ty + 1 };
+    expect(structureAt(world, data, 1, justOutside, pick)).toBeNull();
+    expect(structureAt(world, data, 1, justOutside, { ...pick, reach: 0.5 })?.id).toBe(
+      starheart.id,
+    );
+  });
+});
+
+describe('landing spots', () => {
+  it('leaves a spot on the ring where it is', () => {
+    const spot = { x: 22, z: 41 };
+    expect(clampToRing(SHAPE, spot)).toBe(spot);
+  });
+
+  it('pushes a spot in the build area out to the ring', () => {
+    const moved = clampToRing(SHAPE, { x: 22, z: 30 });
+    expect(moved.x).toBeCloseTo(22);
+    expect(distanceFromCentre(SHAPE, moved)).toBeCloseTo(17.4);
+  });
+
+  it('pulls a spot off the island back onto the ring', () => {
+    const moved = clampToRing(SHAPE, { x: 60, z: 22 });
+    expect(distanceFromCentre(SHAPE, moved)).toBeCloseTo(21.6);
+    expect(moved.z).toBeCloseTo(22);
+  });
+
+  it('gives the very middle somewhere to go', () => {
+    expect(distanceFromCentre(SHAPE, clampToRing(SHAPE, { x: 22, z: 22 }))).toBeCloseTo(17.4);
+  });
+
+  it('keeps a spot on the island without pushing it to the ring', () => {
+    const spot = { x: 25, z: 25 };
+    expect(clampToIsland(SHAPE, spot)).toBe(spot);
+    expect(distanceFromCentre(SHAPE, clampToIsland(SHAPE, { x: 80, z: 22 }))).toBeCloseTo(21.6);
+  });
+});
+
+describe('landingLine', () => {
+  const from = { x: 14, z: 40 };
+
+  it('is one spot for a short drag', () => {
+    expect(landingLine(SHAPE, from, { x: 15, z: 40 }, 3)).toHaveLength(1);
+  });
+
+  it('lands no more squads than there are', () => {
+    expect(landingLine(SHAPE, from, { x: 30, z: 40 }, 3)).toHaveLength(3);
+    expect(landingLine(SHAPE, from, { x: 30, z: 40 }, 0)).toHaveLength(0);
+  });
+
+  it('lands as many as fit, two and a half tiles apart', () => {
+    expect(landingLine(SHAPE, from, { x: 19.5, z: 40 }, 6)).toHaveLength(3);
+  });
+
+  it('starts where the drag began, ends where it is, and stays on the ring', () => {
+    const to = { x: 30, z: 40 };
+    const spots = landingLine(SHAPE, from, to, 4);
+    expect(spots[0]).toEqual(from);
+    expect(spots[3]).toEqual(to);
+    for (const spot of spots) expect(zoneOf(SHAPE, spot)).toBe('ring');
+  });
+
+  it('bends a line across the island around the ring', () => {
+    const spots = landingLine(SHAPE, { x: 3, z: 22 }, { x: 41, z: 22 }, 5);
+    for (const spot of spots) expect(zoneOf(SHAPE, spot)).toBe('ring');
+  });
+});
