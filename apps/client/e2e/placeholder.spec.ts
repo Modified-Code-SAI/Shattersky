@@ -1,14 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-
-/** Collects anything the page reports as an error. */
-function watchForErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  return errors;
-}
+import { expect } from '@playwright/test';
+import { test, watchForErrors } from './helpers.ts';
 
 test('shows the placeholder island and plays a raid', async ({ page }) => {
   const errors = watchForErrors(page);

@@ -9,7 +9,8 @@
  */
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type Page, type Request } from '@playwright/test';
+import { expect, type Page, type Request } from '@playwright/test';
+import { test } from './helpers.ts';
 
 const published = process.env.SHATTERSKY_URL !== undefined;
 const expectedCommit = process.env.EXPECT_COMMIT;
