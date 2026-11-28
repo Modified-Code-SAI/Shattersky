@@ -33,7 +33,7 @@ import { WARDENS, type FirebaseSettings } from './firebase-config.ts';
 /** Where the emulator listens on a developer's machine, as `firebase.json` sets it. */
 const EMULATOR_HOST = '127.0.0.1';
 const AUTH_EMULATOR_PORT = 9099;
-const FIRESTORE_EMULATOR_PORT = 8080;
+const FIRESTORE_EMULATOR_PORT = 8085;
 
 /** What Firebase calls each kind of failure. Anything not listed counts as out of reach. */
 const FAILURES: Record<string, CloudFailure> = {

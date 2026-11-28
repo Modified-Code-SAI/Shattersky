@@ -54,13 +54,13 @@ describe.skipIf(emulator === undefined)('the database rules', () => {
   let env: RulesTestEnvironment;
 
   beforeAll(async () => {
-    const [host, port] = (emulator ?? '127.0.0.1:8080').split(':');
+    const [host, port] = (emulator ?? '127.0.0.1:8085').split(':');
     env = await initializeTestEnvironment({
       projectId: 'demo-shattersky',
       firestore: {
         rules: RULES,
         host: host ?? '127.0.0.1',
-        port: Number(port ?? '8080'),
+        port: Number(port ?? '8085'),
       },
     });
   });
