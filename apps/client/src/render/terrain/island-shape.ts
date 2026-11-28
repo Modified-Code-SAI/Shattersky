@@ -3,9 +3,11 @@
  * that hangs beneath it.
  *
  * The simulation's island is a flat disc. Everything out to the rim is ground
- * that units can stand on, so the top here is exactly flat out to the rim and
- * only then rolls over into cliff. The rock below is decoration: a band of
- * rounded boulders under the lip, tapering to a cluster of hanging spires.
+ * that units can stand on, so the top here is exactly flat out to the rim.
+ * Beyond the rim it is all decoration. In places the land steps down to a
+ * lower shoulder where trees and boulders stand, and elsewhere it rolls
+ * straight over into cliff, so the island is not a round table. The rock below
+ * is a band of rounded boulders, tapering to a cluster of hanging spires.
  *
  * The shape is made from a seed, so the same island always looks the same.
  */
@@ -41,8 +43,24 @@ export const ISLAND_DETAIL = {
 /** How far below the ground the lowest spire hangs, roughly. */
 export const ISLAND_DEPTH = 27;
 
+/** The widest a shoulder reaches beyond the rim, in tiles. */
+export const SHOULDER_REACH = 7.5;
+
 /**
- * How far the ground reaches from the middle in a given direction. Always a
+ * How far a wooded shoulder reaches beyond the rim in a given direction. It
+ * is 0 where the cliff falls straight from the rim.
+ */
+export function shoulderWidth(shape: IslandShape, angle: number): number {
+  const x = Math.cos(angle);
+  const z = Math.sin(angle);
+  const lobes = noise3(x * 1.3, z * 1.3, 5.7, shape.seed + 71) * 0.5 + 0.5;
+  const bays = noise3(x * 3.3, z * 3.3, 1.9, shape.seed + 73) * 0.5 + 0.5;
+  const open = smoothstep(0.38, 0.6, lobes * 0.8 + bays * 0.2);
+  return open * (3.6 + 3.2 * bays);
+}
+
+/**
+ * How far the land reaches from the middle in a given direction. Always a
  * little beyond the rim, so no unit ever stands on thin air, and never by the
  * same amount, so the coast is not a perfect circle.
  */
@@ -51,7 +69,37 @@ export function edgeRadius(shape: IslandShape, angle: number): number {
   const z = Math.sin(angle);
   const broad = noise3(x * 1.7, z * 1.7, 0.3, shape.seed) * 0.5 + 0.5;
   const fine = noise3(x * 6.1, z * 6.1, 4.2, shape.seed + 17) * 0.5 + 0.5;
-  return shape.rimRadius + 0.2 + broad * 0.55 + fine * 0.3;
+  return shape.rimRadius + 0.2 + broad * 0.55 + fine * 0.3 + shoulderWidth(shape, angle);
+}
+
+/**
+ * How far below the play ground the land lies at a spot beyond the rim.
+ * `beyond` is the distance past the rim in tiles. The land is level for the
+ * first stride, steps down to the shoulder where there is one, tips gently
+ * outward, and rolls over at the coast.
+ */
+export function shoulderDrop(shape: IslandShape, angle: number, beyond: number): number {
+  if (beyond <= 0) return 0;
+  const x = Math.cos(angle);
+  const z = Math.sin(angle);
+  const width = edgeRadius(shape, angle) - shape.rimRadius;
+  // A narrow strip of coast has no room for a shoulder: it only rolls over.
+  const room = smoothstep(1.2, 2.8, width);
+  const level = 0.85 + 0.6 * (noise3(x * 2.1, z * 2.1, 7.7, shape.seed + 79) * 0.5 + 0.5);
+  const step = smoothstep(0.3, 1.3, beyond);
+  const radius = shape.rimRadius + beyond;
+  const roll = noise3(x * radius * 0.33, 3.3, z * radius * 0.33, shape.seed + 83) * 0.16;
+  const tip = Math.max(0, beyond - 1.3) * 0.05;
+  const lip = smoothstep(Math.max(0.15, width - 0.7), width, beyond) * 0.2;
+  return room * step * (level + roll + tip) + lip;
+}
+
+/** How high the land stands at a spot in three.js space. 0 everywhere inside the rim. */
+export function landHeight(shape: IslandShape, x: number, z: number): number {
+  const dx = x - shape.centreX;
+  const dz = z - shape.centreZ;
+  const beyond = Math.hypot(dx, dz) - shape.rimRadius;
+  return beyond <= 0 ? 0 : -shoulderDrop(shape, Math.atan2(dz, dx), beyond);
 }
 
 function finish(
@@ -72,31 +120,33 @@ function finish(
 /** The ground: flat to the rim, then a short rounded lip down to where the rock begins. */
 export function buildTopGeometry(shape: IslandShape, detail: IslandDetail): BufferGeometry {
   const segments = detail.segments;
-  // Each row is [how far out, how far below the ground]. Distances at or
-  // below 1 are a share of the rim radius. Above 1 they run from the rim (1)
-  // to the coast (2).
-  const rows: readonly (readonly [number, number])[] = [
-    [0, 0],
-    [0.3, 0],
-    [0.6, 0],
-    [0.85, 0],
-    [1, 0],
-    [1.55, 0.02],
-    [1.85, 0.07],
-    [2, 0.2],
-  ];
+  // Rows of points from the middle outward. The first few are shares of the
+  // rim radius. Then come rows at set distances beyond the rim, close together,
+  // to shape the step down. The last rows share out what is left to the coast.
+  const inside = [0, 0.3, 0.6, 0.85, 1];
+  const stepAt = [0.3, 0.5, 0.7, 0.9, 1.1, 1.3];
+  const shares = [0.14, 0.28, 0.42, 0.56, 0.7, 0.82, 0.92, 1];
+  const rows = { length: inside.length + stepAt.length + shares.length };
   const positions = new Float32Array(rows.length * segments * 3);
   for (let j = 0; j < segments; j++) {
     const angle = (j / segments) * Math.PI * 2;
-    const coast = edgeRadius(shape, angle);
-    rows.forEach(([out, drop], i) => {
-      const radius =
-        out <= 1 ? out * shape.rimRadius : shape.rimRadius + (coast - shape.rimRadius) * (out - 1);
+    const width = edgeRadius(shape, angle) - shape.rimRadius;
+    const stepEnd = Math.min(width, stepAt[stepAt.length - 1] ?? width);
+    for (let i = 0; i < rows.length; i++) {
+      let beyond: number;
+      if (i < inside.length) {
+        beyond = ((inside[i] ?? 1) - 1) * shape.rimRadius;
+      } else if (i < inside.length + stepAt.length) {
+        beyond = Math.min(width, stepAt[i - inside.length] ?? width);
+      } else {
+        beyond = stepEnd + (width - stepEnd) * (shares[i - inside.length - stepAt.length] ?? 1);
+      }
+      const radius = shape.rimRadius + beyond;
       const at = (i * segments + j) * 3;
       positions[at] = shape.centreX + Math.cos(angle) * radius;
-      positions[at + 1] = -drop;
+      positions[at + 1] = -shoulderDrop(shape, angle, beyond);
       positions[at + 2] = shape.centreZ + Math.sin(angle) * radius;
-    });
+    }
   }
   const indices = new Uint32Array((rows.length - 1) * segments * 6);
   let n = 0;
@@ -132,6 +182,8 @@ export function buildRockGeometry(shape: IslandShape, detail: IslandDetail): Buf
   const rings = cliff + detail.bellyRings + 1;
   const count = rings * segments;
   const base = new Float32Array(count * 3);
+  /** How far below the play ground the rock begins, in each direction. */
+  const tops = new Float32Array(segments);
   const seed = shape.seed;
 
   // First the smooth body: a cliff under the lip, then a tapering underside
@@ -141,6 +193,9 @@ export function buildRockGeometry(shape: IslandShape, detail: IslandDetail): Buf
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
     const coast = edgeRadius(shape, angle);
+    // The rock begins where the ground's last row ends.
+    const top = shoulderDrop(shape, angle, coast - shape.rimRadius);
+    tops[j] = top;
     const cliffHeight = 4.6 + 2.2 * (noise3(cos * 2.3, sin * 2.3, 9.1, seed + 3) * 0.5 + 0.5);
     const depthHere = ISLAND_DEPTH * (0.74 + 0.2 * noise3(cos * 1.3, sin * 1.3, 2.2, seed + 5));
     for (let k = 0; k < rings; k++) {
@@ -149,13 +204,14 @@ export function buildRockGeometry(shape: IslandShape, detail: IslandDetail): Buf
       if (k <= cliff) {
         const u = k / cliff;
         radius = coast * (1 - 0.075 * Math.pow(u, 1.3));
-        depth = 0.2 + cliffHeight * Math.pow(u, 0.9);
+        depth = top + cliffHeight * Math.pow(u, 0.9);
       } else {
         const s = (k - cliff) / (rings - 1 - cliff);
         radius = coast * 0.925 * Math.max(0.012, Math.pow(1 - s, 0.86));
         // The angle matters less and less toward the middle, where all meet.
         const deep = depthHere + (ISLAND_DEPTH * 0.86 - depthHere) * s;
-        depth = cliffHeight + (deep - cliffHeight) * (0.52 * s + 0.48 * Math.pow(s, 2.5));
+        const foot = top + cliffHeight;
+        depth = foot + (deep - foot) * (0.52 * s + 0.48 * Math.pow(s, 2.5));
         const x = cos * radius;
         const z = sin * radius;
         const spire = cells3(x / 7.5 + 3.1, 0.5, z / 7.5 + 8.7, seed + 9);
@@ -228,7 +284,8 @@ export function buildRockGeometry(shape: IslandShape, detail: IslandDetail): Buf
       // Grass and moss creep down from the lip, further where the rock faces up.
       const facingUp = clamp(outward.getY(i) * 0.5 + 0.5, 0, 1);
       const reach = 1.3 + 2.4 * (noise3(x * 0.4, 1.7, z * 0.4, seed + 55) * 0.5 + 0.5);
-      colours[i * 3 + 1] = clamp(1 - -y / reach, 0, 1) * (0.55 + 0.45 * facingUp);
+      const belowLip = -y - (tops[j] ?? 0);
+      colours[i * 3 + 1] = clamp(1 - belowLip / reach, 0, 1) * (0.55 + 0.45 * facingUp);
       colours[i * 3 + 2] = clamp(-y / ISLAND_DEPTH, 0, 1);
     }
   }
