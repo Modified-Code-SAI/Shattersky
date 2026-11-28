@@ -4,7 +4,7 @@
  */
 import { GAME_DATA, indexGameData } from '@shattersky/data';
 import { render } from 'preact';
-import { GameAudio, type SoundReport } from './audio/index.ts';
+import { GameAudio, type LineId, type SoundReport } from './audio/index.ts';
 import { Game, type TestHooks } from './game/game.ts';
 import { playLoopback } from './game/loopback.ts';
 import { browserStore, loadSettings, tabStore } from './game/settings.ts';
@@ -18,6 +18,8 @@ declare global {
     shattersky?: TestHooks & {
       /** What the sound has been doing: whether it has started, and how much it has played. */
       sound(): SoundReport;
+      /** Speaks one voice line, by its name in `src/audio/lines.ts`. */
+      say(line: LineId): void;
     };
   }
 }
@@ -69,7 +71,18 @@ async function main(): Promise<void> {
     },
   });
   game.attach();
-  window.shattersky = { ...game.hooks(), sound: () => audio.report() };
+  // The words of a voice line go on screen while it is spoken. A Paragon is named; the announcer is not.
+  audio.onCaption = (caption) => {
+    const name = caption === null ? undefined : data.paragon(caption.speaker)?.name;
+    game.showCaption(
+      caption === null ? null : name === undefined ? caption.text : `${name}: ${caption.text}`,
+    );
+  };
+  window.shattersky = {
+    ...game.hooks(),
+    sound: () => audio.report(),
+    say: (line) => audio.say(line),
+  };
   // The live path with a match server in this page: for tests, and for trying it out.
   if (query.get('live') === 'loopback') playLoopback(game, query);
 

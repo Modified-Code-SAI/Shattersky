@@ -48,6 +48,7 @@ test('says in its credits that the characters are machine generated', async ({ p
   await expect(page.getByTestId('credits-characters')).toContainText('machine generated');
   await expect(page.getByTestId('credits-characters')).toContainText('Tencent Hunyuan3D-2');
   await expect(page.getByTestId('credits-no-link')).toContainText('has any part in this game');
+  await expect(page.getByTestId('credits-voices')).toContainText('machine generated');
   await page.getByTestId('close-panel').click();
   await expect(credits).toBeHidden();
   await expect(page.getByTestId('menu')).toBeVisible();

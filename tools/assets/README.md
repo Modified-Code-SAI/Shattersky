@@ -83,6 +83,10 @@ The look and the rules behind it are in [docs/art/README.md](../../docs/art/READ
 | `contact_sheet.py`, `sample_colors.py`, `blender/measure_roles.py`                                  | Checking a pass against the style B painting: tile the two pictures, sample colours in both, and measure the painted colour of each surface |
 | `style_sheet.py`                                                                                    | Draws a palette and silhouette sheet                                                                                                        |
 
+`voice/` is not art. It holds the words of the game's voice lines (`lines.json`) and the
+tool that speaks them with a free voice model (`make_voices.py`, which says at its top
+what it needs and how to run it). It runs on any computer and needs no graphics card.
+
 ## Rebuilding
 
 Structures and terrain need only Blender 5.2 and take seconds. Give Blender absolute

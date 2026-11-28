@@ -36,6 +36,15 @@ function Log({ lines }: { lines: readonly string[] }) {
   );
 }
 
+/** The words of the voice line being spoken, for a player who cannot hear it or has the sound off. */
+function Caption({ text }: { text: string }) {
+  return (
+    <p class="caption" role="status" data-testid="caption">
+      {text}
+    </p>
+  );
+}
+
 /**
  * The technical readout. It is always on the page, shown or not, because the
  * browser tests and bug reports read the tick and the checksum from it.
@@ -77,6 +86,7 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
       {model.aid === null ? null : <AidHud model={model.aid} actions={actions} />}
       {model.replay === null ? null : <ReplayHud model={model.replay} actions={actions} />}
       {model.homeCall === null ? null : <HomeCall call={model.homeCall} actions={actions} />}
+      {model.caption === null ? null : <Caption text={model.caption} />}
       <div class="corner">
         {model.guide !== null && model.panel === null ? (
           <Guide model={model.guide} actions={actions} />
