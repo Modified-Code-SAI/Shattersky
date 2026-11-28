@@ -26,6 +26,7 @@ import { distanceSqToRect, footprintOf, rectCentre, rectOf } from './geometry.ts
 import { quarterOf } from './nav.ts';
 import { paragonLost } from './paragons.ts';
 import { structureFell } from './raids.ts';
+import { releaseSquad } from './siege.ts';
 import type { SimBonus, SimStructure, SimUnit } from './state.ts';
 
 /** What a blow carries with it. */
@@ -73,6 +74,9 @@ export function removeUnit(ctx: Ctx, unit: SimUnit, cause: UnitDeathCause): void
     at: { x: unit.pos.x, y: unit.pos.y },
     cause,
   });
+  // A siege unit that dies on the island lets out the squad it carried. One
+  // that went over the rim takes the squad down with it.
+  if (cause !== 'fell') releaseSquad(ctx, unit);
 }
 
 /** Takes hit points off a unit. It dies of `cause` when none are left. */

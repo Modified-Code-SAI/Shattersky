@@ -12,11 +12,20 @@ import {
   type RaidPhase,
   type TilePos,
 } from '@shattersky/protocol';
-import { findById, fullAmounts, hasEconomy, holds, levelOf, newEntityId } from './context.ts';
+import {
+  carryRoomOf,
+  findById,
+  fullAmounts,
+  hasEconomy,
+  holds,
+  levelOf,
+  newEntityId,
+} from './context.ts';
 import { footprintOf, inBuildArea, tilesOverlap } from './geometry.ts';
 import { placeParagons } from './paragons.ts';
 import { seedRng } from './rng.ts';
 import type {
+  SimCarriedStock,
   SimGarrisonStock,
   SimIsland,
   SimPlayer,
@@ -170,6 +179,7 @@ export function openRaid(
     storeCapacity,
     storeFallen: { skystone: 0, aether: 0, starshards: 0 },
     againstLeader: leads(state, defender, attacker),
+    holds: [],
   };
   state.nextRaidId += 1;
   state.raids.push(raid);
@@ -297,6 +307,10 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
     }
 
     let armyUsed = 0;
+    let siegeUnits = 0;
+    // The siege units that carry a squad, and the largest squad one of them takes.
+    let carriers = 0;
+    let largest = 0;
     const seen = new Set<string>();
     const squads = player.squads.map((stock) => {
       const def = index.unit(stock.unitType);
@@ -305,10 +319,42 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       if (seen.has(def.id)) fail(`seat ${seat} lists ${def.id} squads twice`);
       seen.add(def.id);
       armyUsed += stock.count * def.capacity;
+      if (def.slot === 'siege') siegeUnits += stock.count;
+      if (stock.count > 0 && carryRoomOf(def) > 0) {
+        carriers += stock.count;
+        largest = Math.max(largest, carryRoomOf(def));
+      }
       return { unitType: def.id, count: stock.count, away: 0, spare: 0 };
     });
     if (armyUsed > tier.armyCapacity) {
       fail(`seat ${seat} has an army of ${armyUsed}, over its capacity of ${tier.armyCapacity}`);
+    }
+    const siegeSlots = index.data.rules.raid.siegeSlots;
+    if (siegeUnits > siegeSlots) {
+      fail(`seat ${seat} has ${siegeUnits} siege units, and ${siegeSlots} siege slots`);
+    }
+
+    // The Warden's own squads aboard their siege units: one to a siege unit.
+    let aboard = 0;
+    const riding = new Set<string>();
+    const carried: SimCarriedStock[] = (player.carried ?? []).map((stock) => {
+      const def = index.unit(stock.unitType);
+      if (def === undefined) {
+        fail(`seat ${seat} has an unknown unit "${stock.unitType}" aboard its siege units`);
+      }
+      if (!isCount(stock.count)) {
+        fail(`seat ${seat} has a bad number of ${def.id} squads aboard its siege units`);
+      }
+      if (riding.has(def.id)) fail(`seat ${seat} lists ${def.id} twice aboard its siege units`);
+      riding.add(def.id);
+      if (stock.count > 0 && (def.slot === 'siege' || def.capacity > largest)) {
+        fail(`seat ${seat} has ${def.id} aboard, and no siege unit that has room for it`);
+      }
+      aboard += stock.count;
+      return { owner: seat, unitType: def.id, count: stock.count, spare: 0 };
+    });
+    if (aboard > carriers) {
+      fail(`seat ${seat} has ${aboard} squads aboard, and ${carriers} siege units to carry them`);
     }
 
     if (player.paragon !== null && index.paragon(player.paragon) === undefined) {
@@ -396,6 +442,7 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       research,
       researching: null,
       garrison,
+      carried,
       paragon:
         player.paragon === null
           ? null

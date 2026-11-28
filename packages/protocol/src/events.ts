@@ -296,6 +296,15 @@ export interface SquadGarrisonedEvent extends EventBase {
   readonly unitType: UnitTypeId;
 }
 
+/** A squad left its Warden's army to ride in a siege unit: their own, or their partner's. */
+export interface SquadLoadedEvent extends EventBase {
+  readonly type: 'squadLoaded';
+  readonly player: PlayerId;
+  /** The seat whose siege unit took the squad aboard. */
+  readonly host: PlayerId;
+  readonly unitType: UnitTypeId;
+}
+
 /**
  * Survivors of a raid flew home: so many squads of one unit type, which heal
  * and stand ready again on `readyTick`. One event for each unit type that
@@ -349,6 +358,27 @@ export interface GarrisonSalliedEvent extends EventBase {
   readonly type: 'garrisonSallied';
   readonly structure: EntityId;
   /** The hall's owner. */
+  readonly owner: PlayerId;
+  readonly island: IslandId;
+  readonly at: Vec2;
+  /** Every unit that came out, in rising id order. */
+  readonly units: readonly EntityId[];
+}
+
+/**
+ * A siege unit died on the island, and the squad it carried came out where it
+ * stood. The siege unit's own `unitDied` comes in the same tick. The squad
+ * fights on as raiders of the Warden who sent it.
+ */
+export interface SquadReleasedEvent extends EventBase {
+  readonly type: 'squadReleased';
+  /** The siege unit, and its unit type. */
+  readonly carrier: EntityId;
+  readonly carrierType: UnitTypeId;
+  /** The squad's id. The units that came out carry it in `squad`. */
+  readonly squad: EntityId;
+  readonly unitType: UnitTypeId;
+  /** The seat that sent the squad. */
   readonly owner: PlayerId;
   readonly island: IslandId;
   readonly at: Vec2;
@@ -531,10 +561,12 @@ export type SimEvent =
   | InvocationPreparedEvent
   | ResearchCompletedEvent
   | SquadGarrisonedEvent
+  | SquadLoadedEvent
   | SquadsReturnedEvent
   | SquadLaunchedEvent
   | SquadLandedEvent
   | GarrisonSalliedEvent
+  | SquadReleasedEvent
   | UnitAttackedEvent
   | UnitDamagedEvent
   | UnitKnockedBackEvent
@@ -579,10 +611,12 @@ export const EVENT_TYPES = [
   'invocationPrepared',
   'researchCompleted',
   'squadGarrisoned',
+  'squadLoaded',
   'squadsReturned',
   'squadLaunched',
   'squadLanded',
   'garrisonSallied',
+  'squadReleased',
   'unitAttacked',
   'unitDamaged',
   'unitKnockedBack',

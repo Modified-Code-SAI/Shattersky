@@ -380,6 +380,65 @@ describe('the units with their own way with walls', () => {
   });
 });
 
+describe('siege units', () => {
+  const paths = (data: GameData): string[] => validateGameData(data).map((issue) => issue.path);
+  const carries = (capacity: number): UnitTrait => ({ kind: 'carriesSquad', capacity });
+
+  it('ships the Siege Tortoise as the design has it', () => {
+    const tortoise = indexGameData(GAME_DATA).unit('siegeTortoise');
+    expect(tortoise).toMatchObject({
+      unlockTier: 5,
+      squadSize: 1,
+      slot: 'siege',
+      capacity: 0,
+      seeks: 'core',
+      layer: 'ground',
+    });
+    expect(tortoise?.traits).toEqual([{ kind: 'walksThroughWalls' }, carries(10)]);
+    expect(GAME_DATA.rules.raid.siegeSlots).toBe(1);
+  });
+
+  it('wants room for a squad of some size in a unit that carries one', () => {
+    // The first unit is a squad of several, so the tests make it one alone.
+    const alone = (traits: readonly UnitTrait[]): GameData =>
+      withUnit((unit) => ({ ...unit, squadSize: 1, traits }));
+    expect(paths(alone([carries(1)]))).toEqual([]);
+    expect(paths(alone([carries(0)]))).toEqual(['units[0].traits[0].capacity']);
+    expect(paths(alone([{ kind: 'carriesSquad' } as UnitTrait]))).toEqual([
+      'units[0].traits[0].capacity',
+    ]);
+    expect(paths(alone([{ kind: 'walksThroughWalls' }, carries(2.5)]))).toEqual([
+      'units[0].traits[1].capacity',
+    ]);
+  });
+
+  it('lets only a unit that is alone in its squad carry one, and no Paragon', () => {
+    const issues = validateGameData(
+      withUnit((unit) => ({ ...unit, squadSize: 2, traits: [carries(5)] })),
+    );
+    expect(issues).toEqual([
+      { path: 'units[0].squadSize', message: 'must be 1 for a unit that carries a squad' },
+    ]);
+
+    const [first, ...rest] = GAME_DATA.paragons;
+    const paragons = [{ ...first!, traits: [...first!.traits, carries(5)] }, ...rest];
+    expect(validateGameData({ ...GAME_DATA, paragons })).toEqual([
+      { path: 'paragons[0].traits', message: 'a Paragon cannot carry a squad' },
+    ]);
+  });
+
+  it('wants a number of siege slots that is not negative', () => {
+    const slots = (siegeSlots: number): GameData => ({
+      ...GAME_DATA,
+      rules: { ...GAME_DATA.rules, raid: { ...GAME_DATA.rules.raid, siegeSlots } },
+    });
+    expect(paths(slots(0))).toEqual([]);
+    expect(paths(slots(3))).toEqual([]);
+    expect(paths(slots(-1))).toEqual(['rules.raid.siegeSlots']);
+    expect(paths(slots(1.5))).toEqual(['rules.raid.siegeSlots']);
+  });
+});
+
 describe('the Garrison Hall and research', () => {
   const paths = (data: GameData): string[] => validateGameData(data).map((issue) => issue.path);
 

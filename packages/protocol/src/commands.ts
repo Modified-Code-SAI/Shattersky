@@ -127,6 +127,18 @@ export interface GarrisonSquadCommand {
   readonly host: PlayerId;
 }
 
+/**
+ * Send one ready squad to ride in a siege unit: your own, or your partner's.
+ * It leaves your army for good. The siege unit takes it along on its next
+ * raid and lets it out where it dies. Not while that Warden is away on a raid.
+ */
+export interface LoadSquadCommand {
+  readonly type: 'loadSquad';
+  readonly unitType: UnitTypeId;
+  /** The seat whose siege unit takes the squad aboard. */
+  readonly host: PlayerId;
+}
+
 // ---------------------------------------------------------------------------
 // Raiding
 // ---------------------------------------------------------------------------
@@ -245,6 +257,7 @@ export type Command =
   | PrepareInvocationCommand
   | StartResearchCommand
   | GarrisonSquadCommand
+  | LoadSquadCommand
   | StartRaidCommand
   | LandSquadCommand
   | LandParagonCommand
@@ -269,6 +282,7 @@ export const COMMAND_TYPES = [
   'prepareInvocation',
   'startResearch',
   'garrisonSquad',
+  'loadSquad',
   'startRaid',
   'landSquad',
   'landParagon',
@@ -343,8 +357,17 @@ export type RejectReason =
   | 'nothingToRearm'
   /** You carry as many Invocations as your Invocation Forge allows, counting those being prepared. */
   | 'invocationsFull'
-  /** The Garrison Hall has no room for that squad. */
+  /** The Garrison Hall has no room for that squad. A siege unit never fits in one. */
   | 'garrisonFull'
+  /** You have as many siege units as you may: ready, in training, away and healing. */
+  | 'siegeSlotTaken'
+  /** That Warden has no siege unit standing ready at home to take a squad aboard. */
+  | 'noSiegeUnit'
+  /**
+   * The siege unit has no room for that squad: it carries one already, or the
+   * squad is too large for it, or is a siege unit itself.
+   */
+  | 'siegeFull'
   /** The Research Spire is busy: one thing is researched at a time. */
   | 'alreadyResearching'
   /**
@@ -388,6 +411,9 @@ export const REJECT_REASONS = [
   'nothingToRearm',
   'invocationsFull',
   'garrisonFull',
+  'siegeSlotTaken',
+  'noSiegeUnit',
+  'siegeFull',
   'alreadyResearching',
   'onCooldown',
   'limitReached',

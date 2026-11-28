@@ -219,6 +219,14 @@ export function seatDefends(state: SimState, seat: number, island: number): bool
   return host !== undefined && host.team === state.players[seat]?.team;
 }
 
+/** The army capacity of the squad a unit type can carry. Zero for one that carries none. */
+export function carryRoomOf(def: UnitDef | undefined): number {
+  for (const trait of def?.traits ?? []) {
+    if (trait.kind === 'carriesSquad') return trait.capacity;
+  }
+  return 0;
+}
+
 /** True while a unit can be aimed at and hurt: alive, and not on its way over the rim. */
 export function inTheFight(unit: SimUnit): boolean {
   return unit.hp > 0 && unit.state !== 'falling';

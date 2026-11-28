@@ -92,12 +92,12 @@ export function checkGarrison(
   if (host === undefined) return 'unknownPlayer';
   // Your own hall, or your partner's.
   if (host.team !== player.team) return 'notYours';
-  // Siege units wait for the Sky Dock, which has no rules yet.
-  if (def.slot === 'siege') return 'notImplemented';
   const stock = player.squads.find((entry) => entry.unitType === def.id);
   if ((stock?.count ?? 0) < 1) return 'noSquadReady';
   const capacity = garrisonCapacity(ctx, host);
   if (capacity === 0) return 'needsStructure';
+  // A hall has no room for a siege unit, however empty it is.
+  if (def.slot === 'siege') return 'garrisonFull';
   // Nothing goes in once the scout has begun: the stronghold is locked.
   if (host.raidedBy !== null) return 'underRaid';
   if (garrisonUsed(index, host) + def.capacity > capacity) return 'garrisonFull';

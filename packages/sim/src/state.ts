@@ -14,6 +14,7 @@
  */
 import type {
   Angle,
+  CarriedStockView,
   EntityId,
   Fixed,
   GarrisonStockView,
@@ -67,9 +68,20 @@ export interface SimGarrisonStock extends Mutable<GarrisonStockView> {
   spare: number;
 }
 
-export interface SimPlayer extends Omit<Mutable<PlayerView>, 'squads' | 'garrison'> {
+/** Squads of one kind that ride in a Warden's siege units, and what is known only here. */
+export interface SimCarriedStock extends Mutable<CarriedStockView> {
+  /**
+   * Survivors of earlier raids that did not make up a whole squad. They wait
+   * at home, take no siege unit's room, and join the survivors of the next
+   * raid.
+   */
+  spare: number;
+}
+
+export interface SimPlayer extends Omit<Mutable<PlayerView>, 'squads' | 'garrison' | 'carried'> {
   squads: SimSquadStock[];
   garrison: SimGarrisonStock[];
+  carried: SimCarriedStock[];
   /**
    * What the collectors have made that is not a whole unit of a resource yet.
    * Counted in 1200ths of a unit, since a collector's rate is per minute and
@@ -220,6 +232,19 @@ export interface SimTopple {
   damage: number;
 }
 
+/** A squad that a siege unit took along on a raid. */
+export interface SimHold {
+  /** The squad id the siege unit landed with. Its one unit carries it in `squad`. */
+  carrier: EntityId;
+  /** The siege unit's Warden. */
+  host: PlayerId;
+  /** The Warden who sent the squad aboard, and its unit type. */
+  owner: PlayerId;
+  unitType: string;
+  /** The units that came out when the siege unit died. Null while the squad is aboard. */
+  units: EntityId[] | null;
+}
+
 export interface SimRaid extends Mutable<RaidView> {
   /** What the raid takes if every store falls. Fixed when the raid begins. */
   lootOnOffer: SimResources;
@@ -231,6 +256,8 @@ export interface SimRaid extends Mutable<RaidView> {
    * was ahead of the raiders' team. Such a raid can earn the leader bonus.
    */
   againstLeader: boolean;
+  /** The squads that siege units brought along, in the order the siege units landed. */
+  holds: SimHold[];
 }
 
 export interface SimState {

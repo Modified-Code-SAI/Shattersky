@@ -31,6 +31,25 @@ export function countArmy(index: DataIndex, player: SimPlayer): void {
   player.armyUsed = used;
 }
 
+/**
+ * The siege units a Warden has: the ones ready, away on a raid, in training
+ * and healing. They take a siege slot each, and none of the army's capacity.
+ */
+export function siegeUnitsOf(index: DataIndex, player: SimPlayer): number {
+  const isSiege = (unitType: string): boolean => index.unit(unitType)?.slot === 'siege';
+  let units = 0;
+  for (const stock of player.squads) {
+    if (isSiege(stock.unitType)) units += stock.count + stock.away;
+  }
+  for (const squad of player.training) {
+    if (isSiege(squad.unitType)) units += 1;
+  }
+  for (const squads of player.healing) {
+    if (isSiege(squads.unitType)) units += squads.count;
+  }
+  return units;
+}
+
 /** A Warden's squads of one unit type. Starts the entry when they have had none yet. */
 export function stockOf(player: SimPlayer, unitType: string): SimSquadStock {
   let stock = player.squads.find((entry) => entry.unitType === unitType);
@@ -58,10 +77,13 @@ export function checkTrain(
   const level = def === undefined ? undefined : unitLevelOf(def, researchLevel(player, def.id));
   if (def === undefined || level === undefined) return 'unknownType';
   if (def.unlockTier > player.tier) return 'locked';
-  // Siege units wait for the Sky Dock, which has no rules yet.
-  if (def.slot === 'siege') return 'notImplemented';
   if (hasEconomy(state) && !canTrain(ctx, player)) return 'needsStructure';
-  if (player.armyUsed + def.capacity > player.armyCapacity) return 'armyFull';
+  if (def.slot === 'siege') {
+    // A siege unit takes a siege slot, and none of the army's capacity.
+    if (siegeUnitsOf(index, player) >= index.data.rules.raid.siegeSlots) return 'siegeSlotTaken';
+  } else if (player.armyUsed + def.capacity > player.armyCapacity) {
+    return 'armyFull';
+  }
   if (hasEconomy(state) && !canPay(player, level.cost)) return 'notEnoughResources';
   return null;
 }
@@ -119,12 +141,16 @@ export function advanceArmy(ctx: Ctx): void {
  * squads that landed, the units still alive fly home, and every full squad's
  * worth of one unit type heals and stands ready again later. Survivors that
  * do not fill a squad wait at home and join the survivors of the next raid.
+ *
+ * `cameOut` are the units that came out of siege units. They are not their
+ * Warden's army any more, and go home another way: see `siege.ts`.
  */
-export function squadsComeHome(ctx: Ctx, raid: SimRaid): void {
+export function squadsComeHome(ctx: Ctx, raid: SimRaid, cameOut: ReadonlySet<number>): void {
   const { state, index, events } = ctx;
   const alive = new Map<string, number>();
   for (const unit of state.units) {
     if (unit.island !== raid.island || unit.kind !== 'raider' || !inTheFight(unit)) continue;
+    if (cameOut.has(unit.id)) continue;
     const key = `${unit.owner}:${unit.type}`;
     alive.set(key, (alive.get(key) ?? 0) + 1);
   }

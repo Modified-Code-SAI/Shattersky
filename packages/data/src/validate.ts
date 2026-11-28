@@ -85,6 +85,10 @@ export function validateGameData(data: GameData): DataIssue[] {
     });
     if (unit.attack !== undefined) checkAttack(`${path}.attack`, unit.attack, report);
     checkTraits(`${path}.traits`, unit.traits, report);
+    // The squad aboard belongs to the one unit that landed with it.
+    if (unit.squadSize !== 1 && unit.traits.some((trait) => trait.kind === 'carriesSquad')) {
+      report(`${path}.squadSize`, 'must be 1 for a unit that carries a squad');
+    }
   });
 
   let cores = 0;
@@ -180,6 +184,9 @@ export function validateGameData(data: GameData): DataIssue[] {
     checkBody(path, paragon, report);
     checkAttack(`${path}.attack`, paragon.attack, report);
     checkTraits(`${path}.traits`, paragon.traits, report);
+    if (paragon.traits.some((trait) => trait.kind === 'carriesSquad')) {
+      report(`${path}.traits`, 'a Paragon cannot carry a squad');
+    }
     checkLevels(`${path}.levels`, paragon.levels, report);
     paragon.levels.forEach((level, l) => {
       if (level.hp < 1) report(`${path}.levels[${l}].hp`, 'must be at least 1');
@@ -346,6 +353,9 @@ function checkTraits(path: string, traits: readonly UnitTrait[], report: Report)
     if (trait.kind === 'chargesBlows') {
       if (!(trait.perTilePermille >= 1)) report(`${at}.perTilePermille`, 'must be at least 1');
       if (!(trait.maxPermille >= 1)) report(`${at}.maxPermille`, 'must be at least 1');
+    }
+    if (trait.kind === 'carriesSquad' && !(trait.capacity >= 1)) {
+      report(`${at}.capacity`, 'must be at least 1');
     }
   });
   // One way over a wall is enough, and two would have to be told apart.

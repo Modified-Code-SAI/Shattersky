@@ -63,6 +63,12 @@ export interface PlayerSetup {
    */
   readonly garrison?: readonly SquadStockView[];
   /**
+   * The Warden's own squads that already ride in their siege units: no more
+   * of them than `squads` has siege units that carry. They are on top of the
+   * army in `squads`. Leave it out for none.
+   */
+  readonly carried?: readonly SquadStockView[];
+  /**
    * What the Warden has already researched past level 1. No level may be above
    * the seat's tier. Leave it out for none.
    */

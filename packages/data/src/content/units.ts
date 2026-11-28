@@ -1,13 +1,14 @@
 import type { UnitDef } from '../format.ts';
 
 /**
- * The units in the game so far: the three of the reference corner, and the
- * three that deal with walls in a way of their own. Roles, squad sizes and
- * capacity come from the Game design tab. Hit points and damage are set by
- * the balance runs: see docs/balance.md. Attack timings are tied to the
- * animation clips. Costs and training times wait for the economy and are
- * still first guesses. So is every number of the Tuskram, the Vaulter and the
- * Phasewalker, which no balance run has played yet.
+ * The units in the game so far: the three of the reference corner, the three
+ * that deal with walls in a way of their own, and the Siege Tortoise. Roles,
+ * squad sizes and capacity come from the Game design tab. Hit points and
+ * damage are set by the balance runs: see docs/balance.md. Attack timings are
+ * tied to the animation clips. Costs and training times wait for the economy
+ * and are still first guesses. So is every number of the Tuskram, the
+ * Vaulter, the Phasewalker and the Siege Tortoise, which no balance run has
+ * played yet.
  *
  * Sizes follow the art: a tile is about one doorway tall, and a Kindling
  * stands 0.52 of a tile high, a Glintshot 0.85 and a Cragback 1.18. Nobody
@@ -166,5 +167,32 @@ export const UNITS: readonly UnitDef[] = [
     traits: [{ kind: 'blinksThroughWalls', blinkMs: 400 }],
     trainMs: 9000,
     levels: [{ hp: 420, damage: 70, cost: { aether: 140 } }],
+  },
+  {
+    id: 'siegeTortoise',
+    name: 'Siege Tortoise',
+    role: 'Siege',
+    unlockTier: 5,
+    squadSize: 1,
+    // It takes the siege slot, and none of the army's capacity.
+    capacity: 0,
+    slot: 'siege',
+    layer: 'ground',
+    seeks: 'core',
+    speedMilliPerSec: 1400,
+    radiusMilli: 1000,
+    heightMilli: 1600,
+    mass: 1200,
+    attack: {
+      hits: 'ground',
+      rangeMilli: 400,
+      cooldownMs: 1500,
+      windupMs: 750,
+      delivery: { kind: 'melee' },
+    },
+    // The squad in its howdah may be any of the design's but a Skywhale or a Colossus.
+    traits: [{ kind: 'walksThroughWalls' }, { kind: 'carriesSquad', capacity: 10 }],
+    trainMs: 20000,
+    levels: [{ hp: 2600, damage: 150, cost: { skystone: 300, aether: 300 } }],
   },
 ];

@@ -3,7 +3,7 @@
  *
  * Building (`placeStructure`, `moveStructure`, `removeStructure`,
  * `upgradeStructure`, `rearmTraps`), the army (`trainSquad`,
- * `prepareInvocation`, `startResearch`, `garrisonSquad`), raiding
+ * `prepareInvocation`, `startResearch`, `garrisonSquad`, `loadSquad`), raiding
  * (`startRaid`, `landSquad`, `landParagon`, `castInvocation`, `retreat`), the
  * Paragon (`orderParagon`, `useParagonPower`) and defending
  * (`useWardenPower`) are carried out. Every other command is refused with
@@ -67,6 +67,7 @@ import {
 } from './powers.ts';
 import { endRaid } from './raids.ts';
 import { applyResearch, checkResearch } from './research.ts';
+import { applyLoad, checkLoad, takeAlong } from './siege.ts';
 import type { SimIsland, SimPlayer } from './state.ts';
 import { applyRearm, checkRearm } from './traps.ts';
 
@@ -320,6 +321,8 @@ function applyLandSquad(ctx: Ctx, player: SimPlayer, command: LandSquadCommand):
           : { kind: 'point', at: { x: first.at.x, y: first.at.y } },
     passenger: null,
   });
+  // A siege unit takes the squad aboard along.
+  takeAlong(ctx, player, raid, def, id);
   events.push({
     tick: state.tick,
     type: 'squadLaunched',
@@ -369,6 +372,8 @@ export function checkCommand(ctx: Ctx, playerCommand: PlayerCommand): RejectReas
       return checkResearch(ctx, player, command);
     case 'garrisonSquad':
       return checkGarrison(ctx, player, command);
+    case 'loadSquad':
+      return checkLoad(ctx, player, command);
     case 'startRaid':
       return checkStartRaid(ctx, player, command);
     case 'landSquad':
@@ -422,6 +427,9 @@ export function applyCommand(ctx: Ctx, playerCommand: PlayerCommand): void {
       break;
     case 'garrisonSquad':
       applyGarrison(ctx, player, command);
+      break;
+    case 'loadSquad':
+      applyLoad(ctx, player, command);
       break;
     case 'startRaid':
       applyStartRaid(ctx, player, command);

@@ -87,26 +87,27 @@ tick each one ran on.
 The simulation checks every command when it runs. One that is not allowed changes
 nothing and produces a `commandRejected` event with a `RejectReason`.
 
-| Command             | What it asks for                                                | In the skeleton                    |
-| ------------------- | --------------------------------------------------------------- | ---------------------------------- |
-| `placeStructure`    | Place a new structure on your island                            | Yes                                |
-| `moveStructure`     | Move one of your structures                                     | Yes                                |
-| `removeStructure`   | Take one of your structures off the island                      | Yes, for anything but a Starheart  |
-| `upgradeStructure`  | Raise a structure one level. On the Starheart this is Ascension | Yes                                |
-| `setStructureMode`  | Switch a structure's mode                                       | Not yet                            |
-| `rearmTraps`        | Re-arm every sprung trap you can afford                         | Yes                                |
-| `trainSquad`        | Train one squad                                                 | Yes                                |
-| `prepareInvocation` | Prepare one Invocation at the Invocation Forge                  | Yes                                |
-| `startResearch`     | Research the next level of a unit or Invocation                 | Yes                                |
-| `garrisonSquad`     | Send a squad to a Garrison Hall                                 | Yes, for anything but a siege unit |
-| `startRaid`         | Launch the skyship at a rival: scout, then assault              | Yes                                |
-| `landSquad`         | Land a squad in the landing ring, with an optional first target | Yes                                |
-| `landParagon`       | Land your Paragon in the landing ring of the island you raid    | Yes                                |
-| `castInvocation`    | Cast a prepared Invocation at a spot                            | Yes                                |
-| `orderParagon`      | Tell your Paragon to move or attack, at home or on a raid       | Yes                                |
-| `useParagonPower`   | Use one of your Paragon's three powers                          | Yes                                |
-| `retreat`           | End your raid now                                               | Yes, for a raid with one attacker  |
-| `useWardenPower`    | Use a Warden power on your stronghold or a partner's            | Yes                                |
+| Command             | What it asks for                                                | In the skeleton                   |
+| ------------------- | --------------------------------------------------------------- | --------------------------------- |
+| `placeStructure`    | Place a new structure on your island                            | Yes                               |
+| `moveStructure`     | Move one of your structures                                     | Yes                               |
+| `removeStructure`   | Take one of your structures off the island                      | Yes, for anything but a Starheart |
+| `upgradeStructure`  | Raise a structure one level. On the Starheart this is Ascension | Yes                               |
+| `setStructureMode`  | Switch a structure's mode                                       | Not yet                           |
+| `rearmTraps`        | Re-arm every sprung trap you can afford                         | Yes                               |
+| `trainSquad`        | Train one squad                                                 | Yes                               |
+| `prepareInvocation` | Prepare one Invocation at the Invocation Forge                  | Yes                               |
+| `startResearch`     | Research the next level of a unit or Invocation                 | Yes                               |
+| `garrisonSquad`     | Send a squad to a Garrison Hall                                 | Yes                               |
+| `loadSquad`         | Send a squad aboard a siege unit                                | Yes                               |
+| `startRaid`         | Launch the skyship at a rival: scout, then assault              | Yes                               |
+| `landSquad`         | Land a squad in the landing ring, with an optional first target | Yes                               |
+| `landParagon`       | Land your Paragon in the landing ring of the island you raid    | Yes                               |
+| `castInvocation`    | Cast a prepared Invocation at a spot                            | Yes                               |
+| `orderParagon`      | Tell your Paragon to move or attack, at home or on a raid       | Yes                               |
+| `useParagonPower`   | Use one of your Paragon's three powers                          | Yes                               |
+| `retreat`           | End your raid now                                               | Yes, for a raid with one attacker |
+| `useWardenPower`    | Use a Warden power on your stronghold or a partner's            | Yes                               |
 
 "Not yet" means the command is fully typed and the simulation answers it with the
 reason `notImplemented`. Its shape is agreed, so the interface thread can already
@@ -183,8 +184,24 @@ army for good. `garrisonSquad` names the unit type and, in `host`, the seat whos
 hall it goes to: the sender's own or a partner's. It is refused with `unknownType`,
 `unknownPlayer`, `notYours` (the host is a rival), `noSquadReady`, `needsStructure`
 (the host has no hall that stands), `underRaid` (the host's stronghold is being
-scouted or raided) or `garrisonFull`. A siege unit answers `notImplemented` until
-siege units have their rules.
+scouted or raided) or `garrisonFull`. A siege unit always answers `garrisonFull`:
+a hall has no room for one.
+
+**A siege unit** is trained with `trainSquad` like any squad, and lands with
+`landSquad`. It takes a siege slot and none of the army's capacity. A Warden has
+`rules.raid.siegeSlots` of them, one as the game ships, counting the ones in
+training, away on a raid and healing. With no slot free, `trainSquad` answers
+`siegeSlotTaken`.
+
+**Sending a squad aboard a siege unit** works like the Garrison Hall: it takes one
+ready squad out of the sender's army for good. `loadSquad` names the unit type
+and, in `host`, the seat whose siege unit takes it: the sender's own or a
+partner's. One squad goes to each siege unit that carries. It is refused with
+`unknownType`, `unknownPlayer`, `notYours` (the host is a rival), `noSquadReady`,
+`noSiegeUnit` (the host has no siege unit that carries standing ready at home, or
+is away on a raid and has it along) or `siegeFull` (every siege unit of the host
+has a squad already, the squad needs more room than the siege unit's
+`carriesSquad` trait gives, or it is a siege unit itself).
 
 **Re-arming traps** is one command for all of them. `rearmTraps` re-arms every
 sprung trap the Warden can pay for, in the order of their ids, at once and with no
@@ -204,18 +221,18 @@ that a message has the right shape before it builds a `PlayerCommand`.
 `Simulation.world` is a `WorldView`: everything there is to read, as of the end of
 the latest tick.
 
-| Part          | What it holds                                                                                          |
-| ------------- | ------------------------------------------------------------------------------------------------------ |
-| `tick`        | How many ticks have run                                                                                |
-| `match`       | Mode, length, phase (Founding, Open war, Starfall, ended) and when the phase ends                      |
-| `players`     | By seat: team, Renown, tier, resources, storage, army, garrison, research, Invocations, Wisps, Paragon |
-| `islands`     | By seat: size, centre, build radius, rim radius                                                        |
-| `structures`  | Type, owner, tile, facing, level, hit points, state, whether raiders may see it                        |
-| `units`       | Kind, type, owner, island, squad, position, height, facing, hit points, state, target                  |
-| `landings`    | Squads and Paragons on their way down as comets, with launch and landing ticks                         |
-| `projectiles` | Shots in flight: from, to, launch and landing ticks, arc height, and what it is aimed at               |
-| `zones`       | Lasting effects: a Mending Light on the ground, a Mend or a Ward on a structure                        |
-| `raids`       | Every raid of the match: attackers, defender, phase, Sigils, destruction, loot, how it ended           |
+| Part          | What it holds                                                                                                                         |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `tick`        | How many ticks have run                                                                                                               |
+| `match`       | Mode, length, phase (Founding, Open war, Starfall, ended) and when the phase ends                                                     |
+| `players`     | By seat: team, Renown, tier, resources, storage, army, garrison, the squads aboard siege units, research, Invocations, Wisps, Paragon |
+| `islands`     | By seat: size, centre, build radius, rim radius                                                                                       |
+| `structures`  | Type, owner, tile, facing, level, hit points, state, whether raiders may see it                                                       |
+| `units`       | Kind, type, owner, island, squad, position, height, facing, hit points, state, target                                                 |
+| `landings`    | Squads and Paragons on their way down as comets, with launch and landing ticks                                                        |
+| `projectiles` | Shots in flight: from, to, launch and landing ticks, arc height, and what it is aimed at                                              |
+| `zones`       | Lasting effects: a Mending Light on the ground, a Mend or a Ward on a structure                                                       |
+| `raids`       | Every raid of the match: attackers, defender, phase, Sigils, destruction, loot, how it ended                                          |
 
 Three things to know when reading it:
 
@@ -259,6 +276,15 @@ Three things to know when reading it:
   While they are out fighting, `count` is 0 and they are in `units` with the kind
   `defender`, the `owner` who sent them and `squad` `null`. Raiders must not be
   shown a rival's `garrison`: like traps, it is a surprise.
+- **Siege units.** A siege unit is in `squads` like any squad, and adds nothing to
+  `armyUsed`. `carried` lists the squads aboard a Warden's siege units at home,
+  as `{ owner, unitType, count }`: `owner` is the Warden who sent them. When a
+  siege unit lands on a raid it takes one of them along, and `count` goes down.
+  The squad is nowhere in `units` until the siege unit dies: then its units are
+  there with the kind `raider`, the `owner` who sent them and a `squad` of their
+  own. When the raid is over, whoever is alive is in `carried` again. A squad can
+  wait there with no siege unit, for the next one. Rivals must not be shown
+  `carried` either.
 - **A trap** has `hidden: true` while it waits. The moment a raider sets it off it
   is no longer hidden, and after its fuse it goes off with a `trapSprung` event.
   From then on its state is `destroyed` with `stateEndsTick` null, for as long as
@@ -332,7 +358,7 @@ no damage, a missing Starheart. A test runs it on the shipped content, and the
 simulation refuses to start on data that fails it.
 
 **What is in it today**: Kindling, Glintshot, Cragback, Tuskram, Vaulter,
-Phasewalker, the Starheart, walls, a
+Phasewalker, the Siege Tortoise, the Starheart, walls, a
 gate, the Bolt Turret, the Watchspire, the Quarry, the Aether Well, the Stone Vault,
 the Aether Cistern, the Shard Reliquary, the War Hall, the Muster Field, the Sky
 Dock, the Paragon Sanctum, the Wisp Lodge, the Invocation Forge, the Garrison
@@ -342,8 +368,8 @@ from the design. The hit points and damage of units and structures are set by th
 balance runs: see [balance.md](balance.md). Every other number is still a
 placeholder for the balance thread, and so is every number of the Forge, the
 Garrison Hall, the Research Spire, the Muster Field, the Sky Dock, the Paragon
-Sanctum, the Wisp Lodge, the two traps, the Tuskram, the Vaulter and the
-Phasewalker.
+Sanctum, the Wisp Lodge, the two traps, the Tuskram, the Vaulter, the
+Phasewalker and the Siege Tortoise.
 
 **A unit's special rule is a trait.** `knockbackResist` and `immuneToLaunch` are
 about being thrown. Four are about walls: `chargesBlows` (each tile run since the
@@ -355,6 +381,13 @@ a leaping unit as on a thrown one: the top of the arc is gravity times the time
 squared, over eight. At 20 tiles a second squared that is 2.5 tiles for 1000 ms,
 which clears a wall (1.55) and a gate (2.05), and 0.9 tiles for 600 ms, which
 does not.
+
+**A siege unit** has `slot: 'siege'` and a `capacity` of 0. The trait
+`carriesSquad` lets it take a squad aboard, of up to `capacity` in army
+capacity: 10 for the Siege Tortoise, which is any squad of the design but a
+Skywhale or a Colossus. Only a unit that is alone in its squad may carry one,
+and never a Paragon. `rules.raid.siegeSlots` is how many siege units a Warden
+may have.
 
 **A gate** is the structure type `gate`: a wall piece with `passableByOwner: true`.
 Its owner's units and a partner's walk through it, and to raiders it is a wall.
@@ -454,18 +487,18 @@ Events are output only. They never feed back into the simulation and are not par
 of the state or its checksum. Each event carries what a listener needs without
 looking anything up, because the thing it is about may already be gone.
 
-| Group            | Events                                                                                            | In the skeleton |
-| ---------------- | ------------------------------------------------------------------------------------------------- | --------------- |
-| Commands         | `commandRejected`                                                                                 | Yes             |
-| The match        | `matchPhaseChanged`, `renownChanged`                                                              | Yes             |
-| The stronghold   | `structurePlaced`, `structureMoved`, `structureRemoved`, `structureDamaged`, `structureDestroyed` | Yes             |
-|                  | `structureUpgradeStarted`, `structureCompleted`, `ascended`, `structureRebuilt`                   | Yes             |
-|                  | `trapSprung`, `trapsRearmed`                                                                      | Yes             |
-| The army at home | `squadTrained`, `squadsReturned`, `invocationPrepared`, `researchCompleted`, `squadGarrisoned`    | Yes             |
-| Raids            | `raidStarted`, `raidAssaultStarted`, `sigilEarned`, `lootTaken`, `raidEnded`, `shieldRaised`      | Yes             |
-| Squads and units | `squadLaunched`, `squadLanded`, `unitAttacked`, `unitDied`, `projectileFired`, `projectileLanded` | Yes             |
-|                  | `unitDamaged`, `unitKnockedBack`, `unitCrossedWall`, `garrisonSallied`                            | Yes             |
-| Powers           | `invocationCast`, `paragonPowerUsed`, `wardenPowerUsed`, `paragonRevived`                         | Yes             |
+| Group            | Events                                                                                                        | In the skeleton |
+| ---------------- | ------------------------------------------------------------------------------------------------------------- | --------------- |
+| Commands         | `commandRejected`                                                                                             | Yes             |
+| The match        | `matchPhaseChanged`, `renownChanged`                                                                          | Yes             |
+| The stronghold   | `structurePlaced`, `structureMoved`, `structureRemoved`, `structureDamaged`, `structureDestroyed`             | Yes             |
+|                  | `structureUpgradeStarted`, `structureCompleted`, `ascended`, `structureRebuilt`                               | Yes             |
+|                  | `trapSprung`, `trapsRearmed`                                                                                  | Yes             |
+| The army at home | `squadTrained`, `squadsReturned`, `invocationPrepared`, `researchCompleted`, `squadGarrisoned`, `squadLoaded` | Yes             |
+| Raids            | `raidStarted`, `raidAssaultStarted`, `sigilEarned`, `lootTaken`, `raidEnded`, `shieldRaised`                  | Yes             |
+| Squads and units | `squadLaunched`, `squadLanded`, `unitAttacked`, `unitDied`, `projectileFired`, `projectileLanded`             | Yes             |
+|                  | `unitDamaged`, `unitKnockedBack`, `unitCrossedWall`, `garrisonSallied`, `squadReleased`                       | Yes             |
+| Powers           | `invocationCast`, `paragonPowerUsed`, `wardenPowerUsed`, `paragonRevived`                                     | Yes             |
 
 The moments that most need a good effect and sound are `squadLanded` (the comet
 hits), `unitAttacked` and `structureDamaged` (the swing and the hit),
@@ -501,6 +534,15 @@ took it. `garrisonSallied` is the moment a hall's doors open: it names the hall,
 the island, the spot `at` which the squads gather in front of the door and the ids
 of the `units` that came out, which are in `units` from that tick on. Nothing is
 said when they go back in beyond each one's `unitDied`.
+
+`squadLoaded` gives who sent a squad aboard a siege unit, of which type, and the
+`host` whose siege unit took it. `squadReleased` is the moment a siege unit dies
+with a squad inside: it follows the siege unit's `unitDied` on the same tick,
+and names the `carrier` and its type, the `owner` and type of the squad, its new
+`squad` number, the spot `at` which the siege unit died and the ids of the
+`units` that came out round it, which are in `units` from that tick on. There is
+no `squadLanded` for them. When the raid ends each gives a `unitDied` with the
+cause `retreated`, and no `squadsReturned` counts them: they are aboard again.
 
 `unitCrossedWall` is a Vaulter's leap or a Phasewalker's blink. It gives the
 `way` (`leap` or `blink`), the spot the unit set off `from`, the spot `to` on
@@ -718,6 +760,19 @@ research and the garrison.
   is alive goes back in: every full squad's worth of one Warden's units of one
   type is a squad again, whole and healed, and the few left over wait inside and
   join the survivors of the next raid.
+- **Siege units.** A Warden has one siege slot. A Siege Tortoise is trained at
+  the War Hall, takes that slot and none of the army's room, and lands like any
+  squad. It walks through walls, which break under it, and goes for the
+  Starheart. At home it takes one squad aboard, its Warden's own or a partner's,
+  and that squad leaves its Warden's army for good. On a raid the squad stays
+  inside until the Tortoise dies on the island: then it comes out round that
+  spot and fights on as its own Warden's raiders, at the level that Warden has
+  researched. A Tortoise thrown over the rim takes the squad down with it. When
+  the raid is over the squad is aboard again: whole if it never came out and
+  the Tortoise lived or was still a comet, and otherwise whoever is alive, with
+  every full squad's worth a squad again and the few left over waiting for the
+  next raid. If the Tortoise is gone they wait for the next one, and the slot
+  is free to train it.
 - **The Muster Field and the Sky Dock.** In a match a Warden has room for an
   army, as much as their tier gives, while they have a Muster Field that is built.
   It still counts while it is being upgraded. While it lies in ruins, and for a
@@ -732,7 +787,7 @@ research and the garrison.
   bonus. During Starfall every gain of Renown is doubled, there are no shields,
   and rebuilding and the skyship's recharge take half as long.
 
-It does not yet have: siege units, flying units' own height, a structure's modes,
+It does not yet have: flying units' own height, a structure's modes,
 the other four traps, or team raids beyond joining one. The simulation thread
 builds them behind the same three interfaces.
 
@@ -851,7 +906,38 @@ These were left for the thread that owns them to settle. Each is marked in the c
 - **Setups can start with a garrison and with research.** `PlayerSetup.garrison`
   puts a seat's own squads in its hall, and `PlayerSetup.research` starts a seat
   with levels already researched. Both are optional, for the Proving ground, the
-  bots and tests.
+  bots and tests. `PlayerSetup.carried` does the same for the squads aboard a
+  seat's siege units, one for each siege unit at most.
+- **One siege slot, and no building for it.** The design gives the Siege Tortoise
+  a "siege slot" and says no more. So every Warden has one slot
+  (`rules.raid.siegeSlots`), a siege unit is trained at the War Hall like any
+  squad, and it needs no building of its own. It costs and takes what its data
+  entry says, which are placeholders for the balance thread.
+- **A squad goes aboard at home, by command, and for good.** The design says
+  "partners send squads to each other's Garrison Hall and Siege Tortoise". So
+  `loadSquad` follows `garrisonSquad`: the squad leaves its Warden's army and
+  frees its room. A Warden may send their own squads too, or the Tortoise would
+  carry nothing in a duel. Nothing calls a squad back out.
+- **Which squad fits.** One squad to a Tortoise, of up to 10 in army capacity (a
+  placeholder for the balance thread), and never another siege unit. The design
+  does not say.
+- **Nothing goes aboard while the host is away on a raid**, also before the
+  Tortoise has landed: the answer is `noSiegeUnit`. A raid on the host's own
+  stronghold does not stop a squad going aboard, since the Tortoise is no part
+  of the defense.
+- **"When it falls" is read as "when it dies on the island".** The squad comes
+  out where the Tortoise is slain or crushed. A Tortoise that goes over the rim
+  takes the squad with it, and so does one still on its way down past the rim
+  when the raid ends. A Tortoise that lives through the raid never lets the
+  squad out, so a squad aboard is a second wave and not a second army.
+- **Survivors go back aboard, whole and healed, at once.** Like a garrison, and
+  unlike the army's survivors, they do not wait out a healing time: they are no
+  use until the next raid anyway. If their Tortoise died they wait for the next
+  one, and they take up its room, so no other squad can be sent aboard meanwhile.
+- **`carried` is not hidden by the simulation.** Like `garrison`, it is in every
+  browser's memory, and the interface must not show a rival's.
+- **The client has no way to send a squad aboard yet.** The command, the state
+  and the events are there for the game client thread to build on.
 - **Wisps work through a raid.** Nothing new can be started while a stronghold is
   raided, but work already under way carries on, and finishes even on rubble.
 - **The leader is judged when a raid begins**, by team Renown. A team level with
