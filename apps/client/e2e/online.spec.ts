@@ -42,6 +42,10 @@ test('makes a match, shows its lobby and starts it', async ({ page }) => {
 
   // Walking out leads to the menu, and no seat is kept to come back to.
   await page.getByTestId('pause').click();
+  // Nobody can hold a match with other people in it, or start it again.
+  await expect(page.getByTestId('pause-live')).toBeVisible();
+  await expect(page.getByTestId('pause-restart')).toHaveCount(0);
+  await expect(page.getByTestId('pause-quit')).toContainText('Leave the match');
   await page.getByTestId('pause-quit').click();
   await page.getByTestId('menu-online').click();
   await expect(page.getByTestId('online-name')).toHaveValue('Ash of the Vale');

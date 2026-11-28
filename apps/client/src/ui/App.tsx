@@ -93,12 +93,13 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
         />
       ) : null}
       {model.matchOver !== null && model.panel === null ? (
-        <MatchOver model={model.matchOver} actions={actions} />
+        <MatchOver model={model.matchOver} live={model.live} actions={actions} />
       ) : null}
       {model.panel === 'pause' ? (
         <PauseMenu
           building={model.screen === 'build'}
           match={model.match}
+          live={model.live}
           replay={model.screen === 'replay'}
           actions={actions}
         />

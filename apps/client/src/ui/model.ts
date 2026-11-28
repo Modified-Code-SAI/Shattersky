@@ -759,6 +759,11 @@ export interface UiModel {
   readonly hasBlueprint: boolean;
   /** True in a match played for Renown, such as a skirmish. */
   readonly match: boolean;
+  /**
+   * True in a match the match server runs, with other people in it: it goes
+   * on whatever window is open here, and it cannot be started again.
+   */
+  readonly live: boolean;
   /** How the match ended. Null while it is being played, and in a mode with no end. */
   readonly matchOver: MatchOverModel | null;
   /**

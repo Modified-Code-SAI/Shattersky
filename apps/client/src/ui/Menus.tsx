@@ -274,7 +274,16 @@ function standingClass(
 }
 
 /** How a match ended: the scoreboard, the awards and the way on. */
-export function MatchOver({ model, actions }: { model: MatchOverModel; actions: UiActions }) {
+export function MatchOver({
+  model,
+  live,
+  actions,
+}: {
+  model: MatchOverModel;
+  /** True after a match with other people: another one starts in the "Play online" window. */
+  live: boolean;
+  actions: UiActions;
+}) {
   const [title] = OUTCOMES[model.outcome];
   const names = useContext(Names);
   const line = outcomeLine(model, names);
@@ -383,7 +392,7 @@ export function MatchOver({ model, actions }: { model: MatchOverModel; actions: 
           onClick={() => actions.restart()}
           data-testid="match-again"
         >
-          Play again
+          {live ? 'Play online again' : 'Play again'}
         </button>
         {model.bestRaid === null ? null : (
           <button
@@ -406,6 +415,7 @@ export function MatchOver({ model, actions }: { model: MatchOverModel; actions: 
 export function PauseMenu({
   building,
   match,
+  live,
   replay,
   actions,
 }: {
@@ -413,12 +423,19 @@ export function PauseMenu({
   building: boolean;
   /** True in a match, which is started again as a whole. */
   match: boolean;
+  /** True in a match with other people, which nobody can hold or start again. */
+  live: boolean;
   /** True while the replay of a raid plays. */
   replay: boolean;
   actions: UiActions;
 }) {
   return (
-    <Modal title="Paused" testid="pause-menu">
+    <Modal title={live && !replay ? 'Menu' : 'Paused'} testid="pause-menu">
+      {live && !replay ? (
+        <p class="dim" data-testid="pause-live">
+          The match goes on while this window is open.
+        </p>
+      ) : null}
       <div class="stack">
         <button
           type="button"
@@ -432,7 +449,7 @@ export function PauseMenu({
           <button type="button" onClick={() => actions.leaveReplay()} data-testid="pause-leave">
             Back to the scoreboard
           </button>
-        ) : match ? (
+        ) : live ? null : match ? (
           <button type="button" onClick={() => actions.restart()} data-testid="pause-restart">
             Start the match again
           </button>
@@ -452,7 +469,8 @@ export function PauseMenu({
           Settings
         </button>
         <button type="button" onClick={() => actions.toMenu()} data-testid="pause-quit">
-          Main menu
+          {live && !replay ? 'Leave the match' : 'Main menu'}
+          {live && !replay ? <small>The match server plays your seat from there</small> : null}
         </button>
       </div>
     </Modal>

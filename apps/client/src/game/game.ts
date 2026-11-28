@@ -1392,6 +1392,7 @@ export class Game implements UiActions {
       settings: { values: this.#settings, capture: this.#capture, notice: this.#notice },
       hasBlueprint: this.#blueprint !== null,
       match: this.#scenario.kind === 'skirmish' && inMatch,
+      live: this.#scenario.live === true && inMatch,
       matchOver:
         this.#scenario.kind === 'skirmish' && inMatch && watching === null
           ? matchOverOf(world, player)
@@ -1604,9 +1605,10 @@ export class Game implements UiActions {
   }
 
   restart(): void {
-    // A live match is made in the lobby, not here: the way to another one is the menu.
+    // A live match is made in the lobby, not here: the way to another one is the window it came from.
     if (this.#scenario.live === true) {
       this.toMenu();
+      this.openPanel('online');
       return;
     }
     if (this.#scenario.kind === 'skirmish') {
