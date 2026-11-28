@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { buildStronghold } from '../layouts/patterns.ts';
 import { runRaid, type RaidReport } from '../raid.ts';
 import { driveBots } from './drive.ts';
+import { imaginedSetup } from './imagine.ts';
 import { DIFFICULTIES, createRaidBot, type Difficulty } from './raid-bot.ts';
 import { scout } from './scout.ts';
 
@@ -91,7 +92,9 @@ describe('the raiding bot', () => {
     expect(veteran).toBeGreaterThanOrEqual(novice);
     expect(master).toBeGreaterThanOrEqual(veteran);
     expect(master).toBeGreaterThan(novice);
-  });
+    // Eighteen whole raids, and sixty more in the master's head. That is close
+    // to the usual five seconds on a slow build server, so allow it more.
+  }, 30_000);
 
   it('a novice trickles in, and the others land together behind their tanks', () => {
     const landings = (difficulty: Difficulty): { tick: number; type: string }[] => {
@@ -192,5 +195,20 @@ describe('the raiding bot', () => {
     const partly = scout(veiled, 1, index);
     expect(partly.structures.some((structure) => structure.id === turret.id)).toBe(false);
     expect(partly.defenses).toHaveLength(4);
+  });
+
+  it('imagines a Starheart as strong as the one it scouted', () => {
+    const index = indexGameData(GAME_DATA);
+    for (const tier of [1, 2]) {
+      const sim = createSim(setupWith(4, true, tier), GAME_DATA);
+      const real = sim.world.structures.find((structure) => structure.type === 'starheart')!;
+      const seen = scout(sim.world, 1, index);
+      const copy = createSim(imaginedSetup(seen, SMALL_ARMY, 1), GAME_DATA);
+      const imagined = copy.world.structures.find((structure) => structure.type === 'starheart')!;
+      expect(real.level, `tier ${tier}`).toBe(tier);
+      expect(imagined.level, `tier ${tier}`).toBe(real.level);
+      expect(imagined.maxHp, `tier ${tier}`).toBe(real.maxHp);
+      expect(copy.world.structures.length, `tier ${tier}`).toBe(sim.world.structures.length);
+    }
   });
 });
