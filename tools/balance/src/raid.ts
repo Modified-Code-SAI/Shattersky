@@ -63,8 +63,14 @@ export interface RaidReport {
   /** Squads landed, by unit type. */
   readonly squadsLanded: Readonly<Record<string, number>>;
   readonly unitsLanded: number;
-  /** Units that left the fight, by how: slain, fell, crushed or retreated. */
+  /** Raiders that left the fight, by how: slain, fell, crushed or retreated. */
   readonly unitsLost: Readonly<Record<UnitDeathCause, number>>;
+  /**
+   * Units that defended the island and left the fight, by how: a Paragon at
+   * home, or squads from a Garrison Hall. Those that outlive the raid go back
+   * inside, which counts as `retreated`.
+   */
+  readonly guardsLost: Readonly<Record<UnitDeathCause, number>>;
   /** Structures that fell, in order, with the tick each fell on. */
   readonly structuresDestroyed: readonly { readonly tick: number; readonly type: string }[];
   /** Commands the simulation refused. A script with any of these has a mistake in it. */
@@ -121,6 +127,14 @@ export function runRaid(run: RaidRun): RaidReport {
   const eventCounts: Record<string, number> = {};
   const squadsLanded: Record<string, number> = {};
   const unitsLost: Record<UnitDeathCause, number> = { slain: 0, fell: 0, crushed: 0, retreated: 0 };
+  const guardsLost: Record<UnitDeathCause, number> = {
+    slain: 0,
+    fell: 0,
+    crushed: 0,
+    retreated: 0,
+  };
+  /** Everything that landed is a raider. What defends the island was there already. */
+  const raiders = new Set<number>();
   const sigilTicks: Partial<Record<Sigil, number>> = {};
   const structuresDestroyed: { tick: number; type: string }[] = [];
   const rejected: { tick: number; command: string; reason: string }[] = [];
@@ -143,11 +157,12 @@ export function runRaid(run: RaidRun): RaidReport {
     for (const event of events) {
       eventCounts[event.type] = (eventCounts[event.type] ?? 0) + 1;
       if (event.type === 'unitDied') {
-        unitsLost[event.cause] += 1;
+        const raider = raiders.has(event.unit);
+        (raider ? unitsLost : guardsLost)[event.cause] += 1;
         if (paragons.has(event.unitType)) {
           tellDeaths();
           story.push({ tick: event.tick, text: `Paragon ${event.unitType} lost (${event.cause})` });
-        } else if (event.cause !== 'retreated') {
+        } else if (raider && event.cause !== 'retreated') {
           if (died > 0 && diedTick !== event.tick) tellDeaths();
           died += 1;
           diedTick = event.tick;
@@ -157,6 +172,7 @@ export function runRaid(run: RaidRun): RaidReport {
       if (event.type === 'squadLanded') {
         squadsLanded[event.unitType] = (squadsLanded[event.unitType] ?? 0) + 1;
         unitsLanded += event.units.length;
+        for (const unit of event.units) raiders.add(unit);
       } else if (event.type === 'structureDestroyed') {
         structuresDestroyed.push({ tick: event.tick, type: event.structureType });
       } else if (event.type === 'sigilEarned') {
@@ -192,6 +208,7 @@ export function runRaid(run: RaidRun): RaidReport {
     squadsLanded,
     unitsLanded,
     unitsLost,
+    guardsLost,
     structuresDestroyed,
     rejected,
     eventCounts,

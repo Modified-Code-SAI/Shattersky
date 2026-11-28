@@ -32,6 +32,16 @@ export interface DefenseMix {
   readonly cost: number;
 }
 
+/**
+ * Whose Paragon is in a raid. A Warden has one Paragon, and sending it on a
+ * raid leaves the stronghold without it, so a raid may have one on both
+ * sides, on one side only, or on neither.
+ */
+export const PARAGON_SIDES = ['both', 'raider', 'home', 'neither'] as const;
+
+/** `raider`: only the raider brought one. `home`: only the stronghold has one. */
+export type ParagonSides = (typeof PARAGON_SIDES)[number];
+
 /** One raid of the field. */
 export interface Job {
   readonly tier: number;
@@ -42,11 +52,13 @@ export interface Job {
   readonly seed: number;
   readonly difficulty: Difficulty;
   /**
-   * True plays the whole game: the raider lands a Paragon and carries
-   * Invocations, and the defender has a Paragon at home and uses the Warden
-   * powers. False plays squads against buildings and nothing else.
+   * True plays the whole game: the raider carries Invocations, the defender
+   * uses the Warden powers, and each side has its Paragon or not as
+   * `paragons` says. False plays squads against buildings and nothing else.
    */
   readonly powers: boolean;
+  /** Whose Paragon is in the raid. Always `neither` when `powers` is false. */
+  readonly paragons: ParagonSides;
 }
 
 export interface FieldOptions {
@@ -63,6 +75,12 @@ export interface FieldOptions {
    * squads and the buildings do on their own. Defaults to true.
    */
   readonly powers?: boolean;
+  /**
+   * Whose Paragon is in every raid. Leave it out for an even share of all
+   * four: each variation of a stronghold is raided in the next one in turn,
+   * so four variations play each once.
+   */
+  readonly paragons?: ParagonSides;
 }
 
 /** What a Warden brings to a raid besides squads, on either side of it. */
@@ -92,12 +110,17 @@ export function invocationSlots(data: GameData, tier: number): number {
 }
 
 /**
- * The powers in play in one raid of the field. Each side has a Paragon, and
- * the seed picks which, so every Paragon in the data meets every other. The
- * raider's Invocation slots are shared out evenly among the Invocations its
- * tier has unlocked.
+ * The powers in play in one raid of the field. The seed picks each side's
+ * Paragon, so every Paragon in the data meets every other, and `paragons`
+ * says which sides have theirs in this raid. The raider's Invocation slots
+ * are shared out evenly among the Invocations its tier has unlocked.
  */
-export function powerKitFor(data: GameData, tier: number, seed: number): PowerKit {
+export function powerKitFor(
+  data: GameData,
+  tier: number,
+  seed: number,
+  sides: ParagonSides = 'both',
+): PowerKit {
   const paragons = data.paragons;
   const pick = (n: number): string | null =>
     paragons.length === 0 ? null : paragons[n % paragons.length]!.id;
@@ -112,8 +135,11 @@ export function powerKitFor(data: GameData, tier: number, seed: number): PowerKi
     });
   }
   return {
-    raider: pick(seed),
-    guard: pick(Math.trunc(seed / Math.max(1, paragons.length))),
+    raider: sides === 'both' || sides === 'raider' ? pick(seed) : null,
+    guard:
+      sides === 'both' || sides === 'home'
+        ? pick(Math.trunc(seed / Math.max(1, paragons.length)))
+        : null,
     invocations,
   };
 }
@@ -300,12 +326,15 @@ export function buildField(data: GameData, options: FieldOptions): Job[] {
     for (const pattern of patterns) {
       for (let s = 0; s < options.seeds; s++) {
         const seed = firstSeed + s;
+        const paragons: ParagonSides = powers
+          ? (options.paragons ?? PARAGON_SIDES[s % PARAGON_SIDES.length]!)
+          : 'neither';
         for (const army of armies) {
-          jobs.push({ tier, pattern, mix: full, army, seed, difficulty, powers });
+          jobs.push({ tier, pattern, mix: full, army, seed, difficulty, powers, paragons });
         }
         for (const mix of duelMixes) {
           for (const army of duelArmies) {
-            jobs.push({ tier, pattern, mix, army, seed, difficulty, powers });
+            jobs.push({ tier, pattern, mix, army, seed, difficulty, powers, paragons });
           }
         }
       }
