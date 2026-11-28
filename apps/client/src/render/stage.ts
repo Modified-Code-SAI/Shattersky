@@ -13,6 +13,7 @@ import { cameraPosition, fog, length, positionWorld } from 'three/tsl';
 import {
   PerspectiveCamera,
   Plane,
+  Quaternion,
   Raycaster,
   Scene,
   Vector2,
@@ -33,6 +34,7 @@ import { Flight } from './entities/flight.ts';
 import { StructureLayer } from './entities/structures.ts';
 import { EffectDirector } from './fx/director.ts';
 import { powerFacts, type PowerFacts } from './fx/powers.ts';
+import { feltFrom, Shake, type Turn } from './fx/shake.ts';
 import { Debris } from './fx/debris.ts';
 import { Particles } from './fx/particles.ts';
 import { createGpu, type BackendName } from './gpu.ts';
@@ -81,6 +83,11 @@ export interface StageOptions {
   /** A fixed preset, or `auto` to pick one and adjust it to the machine. */
   readonly quality?: QualityName | 'auto';
   readonly look?: Look;
+  /**
+   * How much the camera shudders at heavy moments, from 0 (never) to 1. Left
+   * out, it is 1, or 0 for a player whose system asks for less motion.
+   */
+  readonly shake?: number;
 }
 
 /** What the last frame cost. For the settings menu and the debug panel. */
@@ -113,6 +120,17 @@ export interface GroundPoint {
 
 /** The size each scanned surface is loaded at. They only add a blurred grain, so small is enough. */
 const TEXTURE_SIZE = 512;
+/** Where the game aimed the camera, kept while a shudder turns it for one picture. */
+const _aim = new Quaternion();
+
+/** True if the player's system asks pages to move less. */
+function asksForLessMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
 
 export class Stage {
   readonly backend: BackendName;
@@ -168,6 +186,10 @@ export class Stage {
   #crowd: Crowd | null = null;
   #flight: Flight | null = null;
   #director: EffectDirector | null = null;
+  /** The camera's shudder at heavy moments, and how far it turns the camera this frame. */
+  readonly #shake = new Shake();
+  readonly #turn: Turn = { pitch: 0, yaw: 0, roll: 0 };
+  #shaken = false;
   readonly #library: SurfaceLibrary;
   readonly #particles: Particles;
   readonly #debris: Debris;
@@ -207,6 +229,7 @@ export class Stage {
     this.#models = models;
     this.#library = new SurfaceLibrary(surfaces, this.#atmosphere, textures.noise);
     this.stats = { frameMs: 16.7, workMs: 0, drawCalls: 0, triangles: 0, quality, auto };
+    this.#shake.strength = options.shake ?? (asksForLessMotion() ? 0 : 1);
 
     this.#sky = new Sky(renderer, this.#atmosphere, textures.noise);
     this.scene.add(this.#sky.dome);
@@ -345,6 +368,11 @@ export class Stage {
       },
       island.id,
       this.#powers,
+      // The nearer the camera is to it, the more it is felt.
+      (x, z, amount) => {
+        const eye = this.camera.position;
+        this.#shake.jolt(amount * feltFrom(Math.hypot(eye.x - x, eye.y, eye.z - z)));
+      },
     );
 
     // The shadow must hold the whole island and its tallest building.
@@ -400,7 +428,21 @@ export class Stage {
 
     const info = this.#renderer.info;
     info.reset();
+    // The shudder turns the camera for this picture only. The game's own aim
+    // is put back at once, so picking and the camera's controls never see it.
+    const camera = this.camera;
+    if (this.#shaken) {
+      _aim.copy(camera.quaternion);
+      camera.rotateX(this.#turn.pitch);
+      camera.rotateY(this.#turn.yaw);
+      camera.rotateZ(this.#turn.roll);
+      camera.updateMatrixWorld();
+    }
     this.#post.render();
+    if (this.#shaken) {
+      camera.quaternion.copy(_aim);
+      camera.updateMatrixWorld();
+    }
     this.stats.drawCalls = info.render.drawCalls;
     this.stats.triangles = info.render.triangles;
     this.stats.workMs = performance.now() - startedAt;
@@ -424,6 +466,7 @@ export class Stage {
     }
     this.#debris.update(seconds);
     this.#director?.update(seconds);
+    this.#shaken = this.#shake.update(seconds, this.#turn);
     this.#particles.update(seconds, this.camera);
     if (this.#grass !== null) {
       this.#grass.setOccupied(this.#structures?.footprints ?? []);
@@ -478,6 +521,14 @@ export class Stage {
     this.stats.auto = quality === 'auto';
     // Going over to `auto` keeps the preset in use, as this machine draws it.
     this.#applyQuality(quality === 'auto' ? this.#quality.name : quality);
+  }
+
+  /**
+   * How much the camera shudders at heavy moments, from 0 (never) to 1. For
+   * a setting that lets a player keep the picture still.
+   */
+  setShake(strength: number): void {
+    this.#shake.strength = strength;
   }
 
   /** How strongly the build grid shows on the ground, from 0 to 1. */

@@ -8,6 +8,7 @@ import {
   type Cast,
   type Later,
   type PowerFacts,
+  type ShowTools,
 } from './powers.ts';
 
 /** Particles that are only written down, and a clock for the shows that wait their moment. */
@@ -36,7 +37,9 @@ function stage() {
     }
     now = until;
   };
-  return { particles, later, lights, dust, run };
+  const jolts: number[] = [];
+  const tools: ShowTools = { particles, later, jolt: (_x, _z, amount) => jolts.push(amount) };
+  return { tools, lights, dust, jolts, run };
 }
 
 const FACTS = powerFacts(GAME_DATA);
@@ -106,24 +109,24 @@ describe('a power being used', () => {
       'ward',
       'thunderclap',
     ]) {
-      const { particles, later, lights, dust, run } = stage();
-      expect(showPower(particles, later, cast(id), false)).toBe(true);
+      const { tools, lights, dust, run } = stage();
+      expect(showPower(tools, cast(id), false)).toBe(true);
       run(10);
       expect(lights.length + dust.length).toBeGreaterThan(0);
     }
   });
 
   it('leaves a rule it does not know to the caller', () => {
-    const { particles, later, lights, dust } = stage();
+    const { tools, lights, dust } = stage();
     const unknown = { ...cast('groundSlam'), facts: { ...factsOf('groundSlam'), behaviour: 'x' } };
-    expect(showPower(particles, later, unknown, false)).toBe(false);
+    expect(showPower(tools, unknown, false)).toBe(false);
     expect(lights).toEqual([]);
     expect(dust).toEqual([]);
   });
 
   it('still shows the large strokes of a power when the air is full of particles', () => {
-    const { particles, later, lights, run } = stage();
-    showPower(particles, later, cast('thunderclap'), true);
+    const { tools, lights, run } = stage();
+    showPower(tools, cast('thunderclap'), true);
     run(1);
     expect(rings(lights).length).toBeGreaterThan(0);
   });
@@ -131,8 +134,8 @@ describe('a power being used', () => {
 
 describe('Ground Slam', () => {
   it('sends its shockwave when the wind-up ends, out to the edge of what it hits', () => {
-    const { particles, later, lights, dust, run } = stage();
-    showPower(particles, later, cast('groundSlam'), false);
+    const { tools, lights, dust, run } = stage();
+    showPower(tools, cast('groundSlam'), false);
     // While he winds up there is only the ring that closes on him.
     run(0.7);
     expect(dust).toEqual([]);
@@ -148,8 +151,8 @@ describe('Ground Slam', () => {
   });
 
   it('shows no shockwave if he was thrown or stunned before it was due', () => {
-    const { particles, later, lights, dust, run } = stage();
-    showPower(particles, later, cast('groundSlam', false), false);
+    const { tools, lights, dust, run } = stage();
+    showPower(tools, cast('groundSlam', false), false);
     run(5);
     expect(dust).toEqual([]);
     expect(rings(lights)).toHaveLength(1);
@@ -158,8 +161,8 @@ describe('Ground Slam', () => {
 
 describe('Titanform', () => {
   it('gathers light on him through the wind-up and bursts when it ends', () => {
-    const { particles, later, lights, run } = stage();
-    showPower(particles, later, cast('titanform'), false);
+    const { tools, lights, run } = stage();
+    showPower(tools, cast('titanform'), false);
     run(0.5);
     const gathering = lights.length;
     expect(gathering).toBeGreaterThan(1);
@@ -180,8 +183,8 @@ describe('Titanform', () => {
 
 describe('Starstrike', () => {
   it('marks the ground where the star will fall, for as long as it falls', () => {
-    const { particles, later, lights } = stage();
-    showPower(particles, later, cast('starstrike'), false);
+    const { tools, lights } = stage();
+    showPower(tools, cast('starstrike'), false);
     const mark = must(rings(lights)[0]);
     expect(at(mark, 14)).toBe(true);
     expect(mark.life).toBe(1);
@@ -190,8 +193,8 @@ describe('Starstrike', () => {
   });
 
   it('lands with light, dust and embers', () => {
-    const { particles, later, lights, dust, run } = stage();
-    expect(showPowerLanding(particles, later, factsOf('starstrike'), 14, 20, false)).toBe(true);
+    const { tools, lights, dust, run } = stage();
+    expect(showPowerLanding(tools, factsOf('starstrike'), 14, 20, false)).toBe(true);
     run(1);
     expect(dust.length).toBeGreaterThan(8);
     expect(rings(lights)).toHaveLength(2);
@@ -202,10 +205,10 @@ describe('Starstrike', () => {
 describe('Mending Light, Mend and Ward', () => {
   it('keep showing for as long as they last, and then stop', () => {
     for (const id of ['mendingLight', 'mend', 'ward']) {
-      const { particles, later, lights, run } = stage();
+      const { tools, lights, run } = stage();
       const lasts = factsOf(id).duration;
       expect(lasts).toBeGreaterThan(1);
-      showPower(particles, later, cast(id), false);
+      showPower(tools, cast(id), false);
       const atOnce = lights.length;
       expect(atOnce).toBeGreaterThan(0);
       run(lasts * 0.5);
@@ -220,16 +223,16 @@ describe('Mending Light, Mend and Ward', () => {
   });
 
   it('show on the building they are used on', () => {
-    const { particles, later, lights, run } = stage();
-    showPower(particles, later, cast('ward'), false);
+    const { tools, lights, run } = stage();
+    showPower(tools, cast('ward'), false);
     run(10);
     expect(lights.every((light) => at(light, 10, 1.5))).toBe(true);
   });
 
   it('send their motes up outside the building’s walls, where they can be seen', () => {
     for (const id of ['mend', 'ward']) {
-      const { particles, later, lights, run } = stage();
-      showPower(particles, later, cast(id), false);
+      const { tools, lights, run } = stage();
+      showPower(tools, cast(id), false);
       run(10);
       const rising = lights.filter((light) => (light.vy ?? 0) > 0);
       expect(rising.length).toBeGreaterThan(0);
@@ -241,10 +244,45 @@ describe('Mending Light, Mend and Ward', () => {
   });
 });
 
+describe('the camera', () => {
+  it('shudders when a heavy power takes effect, and not while it is only wound up', () => {
+    const { tools, jolts, run } = stage();
+    showPower(tools, cast('groundSlam'), false);
+    run(0.7);
+    expect(jolts).toEqual([]);
+    run(0.76);
+    expect(jolts).toHaveLength(1);
+  });
+
+  it('is left alone if the caster was thrown before the blow fell', () => {
+    const { tools, jolts, run } = stage();
+    showPower(tools, cast('groundSlam', false), false);
+    showPower(tools, cast('titanform', false), false);
+    run(5);
+    expect(jolts).toEqual([]);
+  });
+
+  it('shudders most for a star landing, and not at all for the gentle powers', () => {
+    const jolt = (show: (tools: ShowTools) => void): number => {
+      const { tools, jolts, run } = stage();
+      show(tools);
+      run(20);
+      return jolts.reduce((sum, each) => sum + each, 0);
+    };
+    const star = jolt((tools) => showPowerLanding(tools, factsOf('starstrike'), 14, 20, false));
+    const boulder = jolt((tools) => showPowerLanding(tools, factsOf('boulderHurl'), 14, 20, false));
+    expect(star).toBeGreaterThan(boulder);
+    expect(boulder).toBeGreaterThan(0);
+    for (const id of ['mendingLight', 'mend', 'ward', 'starstrike']) {
+      expect(jolt((tools) => showPower(tools, cast(id), false))).toBe(0);
+    }
+  });
+});
+
 describe('Thunderclap', () => {
   it('strikes where it is aimed with a bolt from high above', () => {
-    const { particles, later, lights } = stage();
-    showPower(particles, later, cast('thunderclap'), false);
+    const { tools, lights } = stage();
+    showPower(tools, cast('thunderclap'), false);
     const bolt = lights.filter((light) => light.ring !== true && light.y > 2);
     expect(bolt.length).toBeGreaterThan(10);
     expect(Math.max(...bolt.map((light) => light.y))).toBeGreaterThan(8);
@@ -260,15 +298,15 @@ describe('Thunderclap', () => {
 
 describe('a shot coming down', () => {
   it('throws dust and chips where the boulder lands', () => {
-    const { particles, later, lights, dust } = stage();
-    expect(showPowerLanding(particles, later, factsOf('boulderHurl'), 14, 20, false)).toBe(true);
+    const { tools, lights, dust } = stage();
+    expect(showPowerLanding(tools, factsOf('boulderHurl'), 14, 20, false)).toBe(true);
     expect(dust.length).toBeGreaterThan(5);
     expect(rings(lights)).toHaveLength(1);
   });
 
   it('is left to its plain sparks when it is no power’s shot', () => {
-    const { particles, later, lights, dust } = stage();
-    expect(showPowerLanding(particles, later, factsOf('ward'), 14, 20, false)).toBe(false);
+    const { tools, lights, dust } = stage();
+    expect(showPowerLanding(tools, factsOf('ward'), 14, 20, false)).toBe(false);
     expect(lights).toEqual([]);
     expect(dust).toEqual([]);
   });

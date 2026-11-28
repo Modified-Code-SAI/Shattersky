@@ -13,7 +13,7 @@ import { SHOT_LOOKS } from '../entities/flight.ts';
 import { TEAM_COLOURS } from '../materials/surface.ts';
 import type { Debris } from './debris.ts';
 import type { Particles } from './particles.ts';
-import { showPower, showPowerLanding, type Later, type PowerFacts } from './powers.ts';
+import { showPower, showPowerLanding, type PowerFacts, type ShowTools } from './powers.ts';
 import { puffs, ring, sparks } from './strokes.ts';
 
 /** Where things are, for effects that happen on something rather than at a spot. */
@@ -30,6 +30,9 @@ export interface EffectLookup {
   /** Whether a unit can finish what it began: on its feet, and not thrown, stunned or gone. */
   steady(id: number): boolean;
 }
+
+/** Shudders the camera for something heavy at a spot. `amount` is how heavy, from 0 to 1. */
+export type Jolt = (x: number, z: number, amount: number) => void;
 
 /** Small effects are skipped once this many particles are alive. */
 const BUSY = 700;
@@ -50,22 +53,35 @@ export class EffectDirector {
   readonly #later: { wait: number; show: () => void }[] = [];
   /** What each power's show needs to know, by the power's id. See `powers.ts`. */
   readonly #powers: ReadonlyMap<string, PowerFacts>;
-  readonly #showLater: Later = (wait, show) => {
-    this.#later.push({ wait, show });
-  };
+  readonly #jolt: Jolt;
+  /** What the powers' shows are made with. */
+  readonly #tools: ShowTools;
 
+  /**
+   * `powers` is what each power's show needs to know, from `powerFacts`.
+   * `jolt` shudders the camera. Without it nothing shakes.
+   */
   constructor(
     particles: Particles,
     debris: Debris,
     lookup: EffectLookup,
     island: number,
     powers: ReadonlyMap<string, PowerFacts> = new Map(),
+    jolt: Jolt = () => undefined,
   ) {
     this.#particles = particles;
     this.#debris = debris;
     this.#lookup = lookup;
     this.#island = island;
     this.#powers = powers;
+    this.#jolt = jolt;
+    this.#tools = {
+      particles,
+      later: (wait, show) => {
+        this.#later.push({ wait, show });
+      },
+      jolt,
+    };
   }
 
   /** Shows what was waiting for its moment. Call once a frame with the seconds since the last. */
@@ -120,6 +136,9 @@ export class EffectDirector {
         const size = this.#lookup.structure(event.structure, _at);
         if (size === null) break;
         this.#collapse(_at.x, _at.z, size.width, size.depth, size.height);
+        // A piece of wall going down is not felt. A tower is, across the island.
+        const bulk = Math.max(size.width, size.depth) * 0.08 + size.height * 0.04;
+        this.#jolt(_at.x, _at.z, size.wall ? 0.2 : Math.min(0.85, 0.3 + bulk));
         // Blocks and beams fly out as it comes down, where the machine can afford them.
         this.#debris.fall({
           x: _at.x,
@@ -176,10 +195,7 @@ export class EffectDirector {
         const z = toFloat(event.at.y);
         // A power's shot, such as the thrown boulder, comes down with a show of its own.
         const power = this.#powers.get(event.visual);
-        if (
-          power !== undefined &&
-          showPowerLanding(this.#particles, this.#showLater, power, x, z, busy)
-        ) {
+        if (power !== undefined && showPowerLanding(this.#tools, power, x, z, busy)) {
           break;
         }
         if (busy) break;
@@ -245,8 +261,7 @@ export class EffectDirector {
     const shown =
       facts !== undefined &&
       showPower(
-        this.#particles,
-        this.#showLater,
+        this.#tools,
         {
           facts,
           colour,
@@ -299,6 +314,7 @@ export class EffectDirector {
       });
     }
     this.#sparks(x, 0.3, z, 14, 0xffc890, 5.5, 0.14);
+    this.#jolt(x, z, 0.45);
   }
 
   /** A building coming down: dust billowing from its whole footprint, and flying chips. */
