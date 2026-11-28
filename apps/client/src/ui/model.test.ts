@@ -290,6 +290,9 @@ describe('the build drawer', () => {
     blueprint: null,
     blueprintNext: null,
     bindings,
+    sandbox: true,
+    rival: null,
+    check: () => null,
   };
 
   it('offers the pieces with number keys and counts the buildings', () => {

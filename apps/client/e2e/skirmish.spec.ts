@@ -1,0 +1,175 @@
+/*
+ * The skirmish: a match with an economy, played alone against a rival whose
+ * moves are scripted. Building costs Skystone and takes a Wisp and some time,
+ * squads are trained at the War Hall, and the skyship raids the rival.
+ *
+ * Time is passed with `skipTicks`, twenty ticks to a second, so nothing here
+ * waits for a build time or for the truce to end.
+ */
+import { expect, type Page } from '@playwright/test';
+import { MIDDLE, clickOnGround, skipTicks, test, watchForErrors } from './helpers.ts';
+
+/** How many Wisps are free to build, of how many there are. */
+async function expectWisps(page: Page, free: number, total: number): Promise<void> {
+  await expect(page.getByTestId('wisps')).toHaveAttribute(
+    'title',
+    `Wisps: ${free} of ${total} free to build`,
+  );
+}
+
+/** Seconds of the match, in ticks. */
+const seconds = (count: number): number => count * 20;
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('./');
+  await page.getByTestId('menu-skirmish').click();
+  await expect(page.getByTestId('piece-wall')).toBeVisible();
+  await expect(page.getByTestId('phase')).toHaveText('Founding');
+});
+
+test('builds for Skystone with a Wisp, and shows the work until it is done', async ({ page }) => {
+  const errors = watchForErrors(page);
+  const skystone = page.getByTestId('resource-skystone');
+  await expectWisps(page, 2, 2);
+  await expect(skystone).toContainText('900');
+
+  // The card says what it costs and how long it takes.
+  const quarry = page.getByTestId('piece-quarry');
+  await expect(quarry).toContainText('80');
+  await expect(quarry).toContainText('8s');
+  await quarry.click();
+  await clickOnGround(page, MIDDLE + 4.5, MIDDLE + 3.5);
+  await expect(quarry).toContainText('1/2');
+  await expect(skystone).toContainText('820');
+  await expectWisps(page, 1, 2);
+  await expect(page.getByTestId('works')).toContainText('Building the Quarry');
+  await expect(page.getByTestId('work-quarry')).toBeVisible();
+
+  // The second Wisp goes to a War Hall. With none left, a turret has to wait.
+  await page.getByTestId('piece-warHall').click();
+  await clickOnGround(page, MIDDLE - 7.5, MIDDLE - 3.5);
+  await expectWisps(page, 0, 2);
+  await expect(page.getByTestId('piece-boltTurret')).toBeDisabled();
+  // A wall needs no Wisp.
+  await expect(page.getByTestId('piece-wall')).toBeEnabled();
+
+  // Eight seconds later the Quarry is done, and its Wisp is free again.
+  await skipTicks(page, seconds(8) + 2);
+  await expect(page.getByTestId('log')).toContainText('The Quarry is finished.');
+  await expectWisps(page, 1, 2);
+  await expect(page.getByTestId('piece-boltTurret')).toBeEnabled();
+  await expect(page.getByTestId('work-quarry')).toBeHidden();
+  await skipTicks(page, seconds(4));
+  await expect(page.getByTestId('log')).toContainText('The War Hall is finished.');
+  await expect(page.getByTestId('works')).toBeHidden();
+
+  expect(errors).toEqual([]);
+});
+
+test('raises the Starheart to the next Ascension tier', async ({ page }) => {
+  await expect(page.getByTestId('structure-count')).toHaveText('1 of 18 buildings');
+  await clickOnGround(page, MIDDLE - 0.5, MIDDLE - 0.5);
+  const selection = page.getByTestId('selection');
+  await expect(selection).toContainText('Starheart');
+  const upgrade = page.getByTestId('upgrade');
+  await expect(upgrade).toContainText('Ascend to tier II');
+  await expect(upgrade).toContainText('300');
+  await expect(upgrade).toContainText('30s');
+  await expect(selection).toContainText('the Cragback');
+
+  await upgrade.click();
+  await expect(page.getByTestId('selection-work')).toContainText('Ascending');
+  await expect(upgrade).toBeHidden();
+  await expect(page.getByTestId('resource-skystone')).toContainText('600');
+  await expectWisps(page, 1, 2);
+
+  await skipTicks(page, seconds(30) + 2);
+  await expect(page.getByTestId('log')).toContainText('You reached Ascension tier II.');
+  await expect(page.getByTestId('structure-count')).toHaveText('1 of 28 buildings');
+  await expectWisps(page, 3, 3);
+  await expect(upgrade).toContainText('Ascend to tier III');
+});
+
+test('trains a squad, raids the rival when the truce ends, and flies home', async ({ page }) => {
+  const errors = watchForErrors(page);
+  const log = page.getByTestId('log');
+  const train = page.getByTestId('train-kindling');
+  const launch = page.getByTestId('launch');
+
+  // No War Hall, no army. And Founding is a truce.
+  await expect(train).toBeDisabled();
+  await expect(page.getByTestId('army-why')).toContainText('War Hall');
+  await expect(launch).toBeDisabled();
+  await expect(page.getByTestId('launch-why')).toContainText('Founding is a truce');
+
+  await page.getByTestId('piece-warHall').click();
+  await clickOnGround(page, MIDDLE - 7.5, MIDDLE - 3.5);
+  await expect(page.getByTestId('piece-warHall')).toContainText('1/1');
+  await skipTicks(page, seconds(12) + 2);
+  await expect(log).toContainText('The War Hall is finished.');
+
+  // A Kindling squad costs 40 Aether, takes five seconds and five of the army's room.
+  await expect(train).toBeEnabled();
+  await train.click();
+  await expect(page.getByTestId('training')).toContainText('Training Kindling');
+  await expect(page.getByTestId('army-room')).toHaveText('5 of 20');
+  await expect(page.getByTestId('resource-aether')).toContainText('460');
+  await skipTicks(page, seconds(5) + 2);
+  await expect(page.getByTestId('ready-kindling')).toHaveText('×1');
+  await expect(log).toContainText('A Kindling squad is ready.');
+  await expect(page.getByTestId('training')).toBeHidden();
+
+  // Founding lasts a minute. Then the skyship may fly.
+  await expect(launch).toBeDisabled();
+  await skipTicks(page, seconds(45));
+  await expect(page.getByTestId('phase')).toHaveText('Open war');
+  await expect(launch).toBeEnabled();
+  await launch.click();
+
+  // The raid opens over the rival's island with a scout, then the assault.
+  await expect(page.getByTestId('clock')).toHaveText(/^Scout \d:\d\d$/);
+  await expect(log).toContainText('Your skyship is over the rival.');
+  const squad = page.getByTestId('squad-kindling');
+  await expect(squad).toContainText('×1');
+  await skipTicks(page, seconds(15) + 2);
+  await expect(page.getByTestId('clock')).toHaveText(/^Assault \d:\d\d$/);
+  await squad.click();
+  await clickOnGround(page, MIDDLE, MIDDLE + 19.5);
+  await expect(squad).toContainText('×0');
+  await expect(log).toContainText('A Kindling squad landed.');
+
+  // Retreat, and the only way on is home.
+  await page.getByTestId('retreat').click();
+  const result = page.getByTestId('result');
+  await expect(result).toBeVisible();
+  await page.getByTestId('go-home').click();
+  await expect(result).toBeHidden();
+  await expect(page.getByTestId('piece-wall')).toBeVisible();
+  await expect(page.getByTestId('structure-count')).toHaveText('2 of 18 buildings');
+  // The skyship needs a rest before it flies again.
+  await expect(launch).toBeDisabled();
+  await expect(page.getByTestId('launch-why')).not.toBeEmpty();
+
+  expect(errors).toEqual([]);
+});
+
+test('tells the player when the rival raids, and ends the match with the standings', async ({
+  page,
+}) => {
+  const log = page.getByTestId('log');
+  // The rival's skyship comes five seconds into open war.
+  await skipTicks(page, seconds(66));
+  await expect(log).toContainText('A rival skyship is scouting your stronghold.');
+  await skipTicks(page, seconds(60));
+  await expect(log).toContainText('The raid on your stronghold is over.');
+
+  // Founding, open war and Starfall are twelve minutes in all.
+  await skipTicks(page, seconds(600));
+  const over = page.getByTestId('match-over');
+  await expect(over).toBeVisible();
+  await expect(over).toContainText('Renown');
+  await page.getByTestId('match-again').click();
+  await expect(over).toBeHidden();
+  await expect(page.getByTestId('phase')).toHaveText('Founding');
+  await expect(page.getByTestId('resource-skystone')).toContainText('900');
+});
