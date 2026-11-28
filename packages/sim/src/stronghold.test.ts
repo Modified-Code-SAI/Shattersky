@@ -274,8 +274,9 @@ describe('the Sky Dock', () => {
     expect(sim.world.players[0]!.skyshipReadyTick).toBe(ended + QUICK_TICKS);
     expect(QUICK_TICKS).toBeLessThan(RULES);
 
-    // The stronghold it raided has its Aegis shield up, so wait that out too.
-    runTicks(sim, QUICK_TICKS - 1);
+    // `check` answers for the coming tick. Once the skyship is ready the answer
+    // is another one: the stronghold it raided has its Aegis shield up.
+    runTicks(sim, QUICK_TICKS - 2);
     expect(sim.check(from(0, raid(1)))).toBe('onCooldown');
     sim.step([]);
     expect(sim.check(from(0, raid(1)))).not.toBe('onCooldown');

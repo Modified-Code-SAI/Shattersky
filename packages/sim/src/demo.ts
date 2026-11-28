@@ -204,20 +204,24 @@ export function createShowcaseScript(): readonly TimedCommand[] {
 }
 
 /**
- * What each Warden of the skirmish has from the start beside the Starheart: a
- * Muster Field west of it, so that they have room for an army, and a Sky Dock
- * east of it, so that they can raid.
+ * What every Warden has from the start of a match beside the Starheart, by
+ * Austin's decision: the three buildings nobody can play without. A Muster
+ * Field west of the Starheart, so that they have room for an army, a Sky Dock
+ * east of it, so that they can raid, and a Paragon Sanctum north-east of it,
+ * where a Paragon lives.
  */
 const SKIRMISH_START: readonly StructureSetup[] = [
   at('musterField', 14, 20),
   at('skyDock', 28, 20),
+  at('paragonSanctum', 25, 13),
 ];
 
 /**
  * The skirmish: a quick duel played for Renown, with the whole economy in it.
- * Seat 0 starts with a Starheart, a Muster Field, a Sky Dock and the means to
- * build, and seat 1 with the Proving ground's stronghold and the same two
- * buildings. Nobody is raiding: the Founding truce comes first.
+ * Seat 0 starts with a Starheart, a Muster Field, a Sky Dock, a Paragon
+ * Sanctum and the means to build, and seat 1 with the Proving ground's
+ * stronghold and the same three buildings. Nobody is raiding: the Founding
+ * truce comes first.
  */
 export function createSkirmishSetup(seed: number): MatchSetup {
   return {
@@ -240,11 +244,11 @@ export function createSkirmishSetup(seed: number): MatchSetup {
 }
 
 /**
- * The ids the skirmish script aims at. Seat 0's structures are 1 to 3 with
- * the Starheart first, seat 1's are 4 to 17 in the order of its layout, and
+ * The ids the skirmish script aims at. Seat 0's structures are 1 to 4 with
+ * the Starheart first, seat 1's are 5 to 19 in the order of its layout, and
  * what seat 0 builds comes after them.
  */
-const SKIRMISH = { home: 1, boltTurret: 5, watchspire: 6 } as const;
+const SKIRMISH = { home: 1, boltTurret: 6, watchspire: 7 } as const;
 
 /**
  * The skirmish, played by script from both seats. Seat 0 builds a Quarry, a

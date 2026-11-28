@@ -121,6 +121,44 @@ function withHallAndSpire(seat: PlayerSetup, dice: Dice, room: number): PlayerSe
   };
 }
 
+// ---------------------------------------------------------------------------
+// The Muster Field, the Sky Dock and the Paragon Sanctum
+// ---------------------------------------------------------------------------
+
+const FIELD = structureThat('mustersArmy');
+const DOCK = structureThat('launchesRaids');
+const SANCTUM = structureThat('homesParagon');
+/** The lowest tier that may have all three. */
+const START_TIER = Math.max(FIELD.unlockTier, DOCK.unlockTier, SANCTUM.unlockTier);
+
+/**
+ * Three more free spots in the Proving ground's stronghold, clear of the hall
+ * and the spire above: four tiles square for the Muster Field and the Sky
+ * Dock, three for the Paragon Sanctum.
+ */
+const FIELD_TILE = { tx: 14, ty: 11 };
+const DOCK_TILE = { tx: 26, ty: 10 };
+const SANCTUM_TILE = { tx: 9, ty: 20 };
+
+/**
+ * A stronghold with the three buildings every Warden starts a match with. In
+ * a match on the clock nobody has room for an army without the first, raids
+ * without the second, or gets a fallen Paragon back without the third.
+ */
+function withMatchStart(seat: PlayerSetup): PlayerSetup {
+  return {
+    ...seat,
+    tier: Math.max(seat.tier, START_TIER),
+    layout: [...seat.layout, at(FIELD, FIELD_TILE), at(DOCK, DOCK_TILE), at(SANCTUM, SANCTUM_TILE)],
+  };
+}
+
+/** A Paragon for a Warden of a match on the clock, if the game has one. */
+const PARAGON = GAME_DATA.paragons[0]?.id ?? null;
+
+/** The seat of the quick match that starts with a bare stronghold. */
+const BARE = 3;
+
 /** The seat the research match's opening raid is on. */
 const RAIDED = 2;
 
@@ -225,14 +263,21 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     // A quick match on the clock: the truce, then Open war, with raids the
-    // commands start themselves.
+    // commands start themselves. Three Wardens start with a Muster Field, a
+    // Sky Dock and a Paragon Sanctum, as every Warden of a real match does.
+    // The last has none of them, so that what the game refuses without them
+    // is reached too. One Paragon lives at a Sanctum, and one has none to
+    // come back to.
     name: 'quickMatch',
     ticks: 2400,
     setup: (seed, dice) => ({
       ...createDemoSetup(seed),
       mode: 'freeForAll',
       length: 'quick',
-      players: fourSeats(seed, dice),
+      players: fourSeats(seed, dice).map((seat, i): PlayerSetup => {
+        const stronghold = i === BARE ? seat : withMatchStart(seat);
+        return { ...stronghold, paragon: i === 1 || i === BARE ? PARAGON : null };
+      }),
       openingRaids: [],
     }),
   },
@@ -252,8 +297,9 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
-    // Two teams of two on the clock, every stronghold with a Garrison Hall
-    // and a Research Spire, and one raid open from the start. Wardens
+    // Two teams of two on the clock, every stronghold with a Garrison Hall,
+    // a Research Spire and the three buildings a match starts with, and one
+    // raid open from the start. Wardens
     // research, send squads to their own hall and their partner's, and raid
     // with what they have researched. The game data has no second level of
     // anything yet, so this match brings its own.
@@ -267,10 +313,13 @@ export const SCENARIOS: readonly Scenario[] = [
         // full as the dice make it. The others start half empty at least, so
         // that squads can be sent in.
         const room = i === RAIDED ? HALL_ROOM : Math.trunc(HALL_ROOM / 2);
-        const stronghold = withHallAndSpire(seat, dice, room);
+        const stronghold = withMatchStart(withHallAndSpire(seat, dice, room));
         return {
           ...stronghold,
           team: i < 2 ? 0 : 1,
+          // The raider's Paragon and the raided Warden's: both can fall in
+          // the opening raid, early enough to come back at their Sanctums.
+          paragon: i === 0 || i === RAIDED ? PARAGON : null,
           resources: { ...seat.resources, aether: 400 + 100 * dice.below(4) },
           research: researchDone(dice, stronghold.tier),
         };

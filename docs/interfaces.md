@@ -149,9 +149,15 @@ there, a Warden's army has room only while they have a Muster Field: without one
 Dock that stands and works, also to join a partner's raid, and answers
 `needsStructure` without one. During Founding it still answers `truce` first. A
 fallen Paragon comes back to life only while its Warden's Paragon Sanctum stands
-and works. A match setup should therefore start every Warden with these three, or
-with the means to build them. In the Proving ground and the campaign none of them
-is needed.
+and works. In the Proving ground and the campaign none of them is needed.
+
+**Every Warden starts a match with these three already built** (Austin's decision
+of 28 November 2026), where their blueprint puts them. Nobody has to build them
+first, and nobody can be left with no army or no raids by forgetting one. The
+simulation does not add them: whoever writes a match setup puts a Muster Field, a
+Sky Dock and a Paragon Sanctum into every Warden's `layout`, as
+`createSkirmishSetup` does. They can still fall in a raid and be rebuilt, and a
+player may remove one, like any other building.
 
 **Preparing an Invocation** works like training. In a match `prepareInvocation` is
 paid for at once, at the Invocation's `cost`, and joins the Forge's queue. It is
@@ -851,11 +857,10 @@ These were left for the thread that owns them to settle. Each is marked in the c
   Warden starts with two and gains more by Ascension. So Wisps come with the tier
   and the Lodge is a building to defend and nothing more, until Austin wants it to
   matter.
-- **What a Warden starts a match with** is not in the design. The rules above make
-  a Muster Field, a Sky Dock and a Paragon Sanctum the least a Warden needs, so the
-  skirmish starts both Wardens with a Muster Field and a Sky Dock already built
-  (it has no Paragons). Whether players should have to build them is a decision
-  for Austin, and whoever writes a match setup follows it.
+- **What a Warden starts a match with** was not in the design. Austin decided it
+  on 28 November 2026: a Muster Field, a Sky Dock and a Paragon Sanctum, already
+  built. See "Three buildings a match leans on" above. Until blueprints exist,
+  the skirmish puts them on fixed tiles: (14, 20), (28, 20) and (25, 13).
 - **The War Hall's level does not yet set which units can be trained.** The design
   says it does. Today a unit is unlocked by its Warden's tier alone.
 - **A Paragon heals at home** at the rate of raid survivors (`survivorHealMs` from
