@@ -1,0 +1,286 @@
+import {
+  AnimationClip,
+  Bone,
+  BufferAttribute,
+  BufferGeometry,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  Skeleton,
+  SkinnedMesh,
+  VectorKeyframeTrack,
+} from 'three/webgpu';
+import { describe, expect, it } from 'vitest';
+import { POSE_RATE } from '../entities/rig.ts';
+import { SURFACE_NAMES } from '../materials/surface.ts';
+import { convertRig, convertStructure, roleOf } from './model-convert.ts';
+
+/** A flat triangle with one colour, wearing a material of the given name. */
+function triangle(material: string, colour: readonly [number, number, number]): Mesh {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    'position',
+    new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3),
+  );
+  geometry.setAttribute(
+    'normal',
+    new BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), 3),
+  );
+  geometry.setAttribute(
+    'color',
+    new BufferAttribute(new Float32Array([...colour, ...colour, ...colour]), 3),
+  );
+  const made = new MeshBasicMaterial();
+  made.name = material;
+  return new Mesh(geometry, made);
+}
+
+/** What the model loader does to a node's name: it drops the dots and keeps the original. */
+function named(node: Group, name: string): Group {
+  node.name = name.replaceAll('.', '');
+  node.userData.name = name;
+  return node;
+}
+
+const numbers = (geometry: BufferGeometry, attribute: string): number[] =>
+  [...geometry.getAttribute(attribute).array].map((value) => Math.round(value * 1000) / 1000);
+
+describe('what a material name means', () => {
+  it('reads the surface, the owner colour, the glow and the metal from the name', () => {
+    expect(roleOf('sky_stone')).toMatchObject({ surface: 'stone', team: 0 });
+    expect(roleOf('sky_roof').surface).toBe('roof');
+    expect(roleOf('sky_team').team).toBe(1);
+    expect(roleOf('sky_unit_team').team).toBe(1);
+    expect(roleOf('sky_glow').glow).toBeGreaterThan(0);
+    expect(roleOf('sky_metal').metal).toBeGreaterThan(0);
+  });
+
+  it('ignores the number Blender adds to a copied material, and survives a name it does not know', () => {
+    expect(roleOf('sky_timber.001')).toEqual(roleOf('sky_timber'));
+    expect(roleOf('something else')).toMatchObject({ team: 0, glow: 0, metal: 0 });
+  });
+});
+
+describe('a building from a model', () => {
+  it('gathers every mesh into one shape, moved and scaled by its place in the file', () => {
+    const scene = new Group();
+    const walls = triangle('sky_stone', [0.5, 0.4, 0.3]);
+    walls.position.set(0, 1, 0);
+    walls.scale.setScalar(2);
+    const flag = triangle('sky_team', [0.8, 0.8, 0.8]);
+    scene.add(walls, flag);
+
+    const { body, parts } = convertStructure(scene);
+    expect(parts).toHaveLength(0);
+    expect(body.getAttribute('position').count).toBe(6);
+    // The first mesh: doubled in size and lifted by one.
+    expect(numbers(body, 'position').slice(0, 9)).toEqual([0, 1, 0, 2, 1, 0, 0, 3, 0]);
+    expect(numbers(body, 'color').slice(0, 3)).toEqual([0.5, 0.4, 0.3]);
+    const stone = SURFACE_NAMES.indexOf('stone');
+    expect(numbers(body, 'surface').slice(0, 3)).toEqual([stone, stone, stone]);
+    // The flag takes the owner's colour, the walls do not.
+    expect(numbers(body, 'paint').slice(0, 3)).toEqual([0, 0, 0]);
+    expect(numbers(body, 'paint').slice(9, 12)).toEqual([1, 0, 0]);
+    expect([...(body.getIndex()?.array ?? [])]).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  it('keeps a moving part apart, with its points measured from where it turns', () => {
+    const scene = new Group();
+    scene.add(triangle('sky_stone', [1, 1, 1]));
+    const head = named(new Group(), 'tower.head');
+    head.position.set(0, 3, 0);
+    head.add(triangle('sky_metal', [1, 1, 1]));
+    scene.add(head);
+
+    const { body, parts } = convertStructure(scene, {
+      head: { node: 'tower.head', motion: 'yaw' },
+    });
+    expect(body.getAttribute('position').count).toBe(3);
+    expect(parts).toHaveLength(1);
+    const part = parts[0];
+    expect(part?.name).toBe('head');
+    expect(part?.motion).toBe('yaw');
+    expect(part?.pivot).toEqual([0, 3, 0]);
+    if (part === undefined) return;
+    expect(numbers(part.geometry, 'position')).toEqual([0, 0, 0, 1, 0, 0, 0, 1, 0]);
+  });
+
+  it('lists the parts in the order the model list names them', () => {
+    const scene = new Group();
+    for (const name of ['heap.3', 'heap.1', 'heap.2']) {
+      const node = named(new Group(), name);
+      node.add(triangle('sky_stone', [1, 1, 1]));
+      scene.add(node);
+    }
+    const { parts } = convertStructure(scene, {
+      first: { node: 'heap.1', motion: 'show' },
+      second: { node: 'heap.2', motion: 'show' },
+      third: { node: 'heap.3', motion: 'show' },
+    });
+    expect(parts.map((part) => part.name)).toEqual(['first', 'second', 'third']);
+  });
+
+  it('leaves a part that the file does not have out, and still builds the rest', () => {
+    const scene = new Group();
+    scene.add(triangle('sky_stone', [1, 1, 1]));
+    const { body, parts } = convertStructure(scene, { head: { node: 'missing', motion: 'spin' } });
+    expect(parts).toHaveLength(0);
+    expect(body.getAttribute('position').count).toBe(3);
+  });
+});
+
+/**
+ * A post of four points on three bones, one above the other. The lower points
+ * follow the lower bone. The upper points are pulled by all three, and the
+ * weakest pull has to be dropped.
+ */
+function post(): { scene: Group; upper: Bone } {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    'position',
+    new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 2, 0, 1, 2, 0]), 3),
+  );
+  geometry.setAttribute(
+    'normal',
+    new BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]), 3),
+  );
+  geometry.setAttribute('color', new BufferAttribute(new Float32Array(12).fill(1), 3));
+  geometry.setAttribute(
+    'skinIndex',
+    new BufferAttribute(new Uint16Array([0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2, 0, 1, 0, 2, 0]), 4),
+  );
+  geometry.setAttribute(
+    'skinWeight',
+    new BufferAttribute(
+      new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 0.5, 0.3, 0.2, 0, 0.5, 0.3, 0.2, 0]),
+      4,
+    ),
+  );
+  geometry.setIndex([0, 1, 2, 1, 3, 2]);
+  const material = new MeshBasicMaterial();
+  material.name = 'sky_unit';
+
+  const lower = new Bone();
+  lower.name = 'lower';
+  const upper = new Bone();
+  upper.name = 'upper';
+  upper.position.set(0, 1, 0);
+  const tip = new Bone();
+  tip.name = 'tip';
+  tip.position.set(0, 1, 0);
+  lower.add(upper);
+  upper.add(tip);
+  const mesh = new SkinnedMesh(geometry, material);
+  const scene = new Group();
+  scene.add(mesh, lower);
+  scene.updateMatrixWorld(true);
+  mesh.bind(new Skeleton([lower, upper, tip]));
+  return { scene, upper };
+}
+
+/** A movement that lifts the upper bone by one over half a second. */
+const lift = (name: string): AnimationClip =>
+  new AnimationClip(name, 0.5, [
+    new VectorKeyframeTrack('upper.position', [0, 0.5], [0, 1, 0, 0, 2, 0]),
+  ]);
+
+/** The shift a pose gives a bone: the fourth number of each of its three pixels. */
+function shiftOf(data: ArrayLike<number>, width: number, row: number, bone: number): number[] {
+  const at = (row * width + bone * 3) * 4;
+  return [data[at + 3], data[at + 7], data[at + 11]].map(
+    (value) => Math.round((value ?? 0) * 1000) / 1000,
+  );
+}
+
+describe('a troop from a model', () => {
+  it('writes one row of poses for every thirtieth of a second of every movement', () => {
+    const { scene } = post();
+    const rig = convertRig(scene, [lift('walk'), lift('strike')], {
+      walk: { clip: 'walk', loop: true, durationMs: 500 },
+      attack: { clip: 'strike', loop: false, durationMs: 500, hitMs: 250 },
+    });
+    expect(rig).not.toBeNull();
+    if (rig === null) return;
+    const frames = Math.round(0.5 * POSE_RATE) + 1;
+    expect(rig.boneCount).toBe(3);
+    expect(rig.clips.get('walk')).toMatchObject({ start: 0, frames, loop: true, hit: 0 });
+    expect(rig.clips.get('attack')).toMatchObject({
+      start: frames,
+      frames,
+      loop: false,
+      hit: 0.25,
+    });
+    // A model with no idle of its own stands in its resting pose.
+    expect(rig.clips.get('idle')).toMatchObject({ start: frames * 2, frames: 2, loop: true });
+    expect(rig.poses.image.width).toBe(3 * 3);
+    expect(rig.poses.image.height).toBe(frames * 2 + 2);
+
+    const data = rig.poses.image.data as Float32Array;
+    // At the start nothing has moved. At the end the upper bone is one higher, the lower one is not.
+    expect(shiftOf(data, 9, 0, 1)).toEqual([0, 0, 0]);
+    expect(shiftOf(data, 9, frames - 1, 1)).toEqual([0, 1, 0]);
+    expect(shiftOf(data, 9, frames - 1, 0)).toEqual([0, 0, 0]);
+    // Part-way through it is part-way up.
+    const middle = shiftOf(data, 9, Math.floor(frames / 2), 1)[1] ?? 0;
+    expect(middle).toBeGreaterThan(0.3);
+    expect(middle).toBeLessThan(0.7);
+  });
+
+  it('keeps the two strongest pulls on a point and makes them add up to one', () => {
+    const { scene } = post();
+    const rig = convertRig(scene, [], {});
+    expect(rig).not.toBeNull();
+    if (rig === null) return;
+    expect(rig.influences).toBe(2);
+    const skin = numbers(rig.geometry, 'skin');
+    // A lower point: wholly the lower bone.
+    expect(skin.slice(0, 4)).toEqual([0, 0, 1, 0]);
+    // An upper point: 0.5 on the upper bone and 0.3 on the lower, of the 0.8 that is kept.
+    expect(skin.slice(8, 12)).toEqual([1, 0, 0.625, 0.375]);
+    expect(rig.geometry.getAttribute('surface')).toBeUndefined();
+  });
+
+  it('knows the old names for walking and dying', () => {
+    const { scene } = post();
+    const rig = convertRig(scene, [lift('move'), lift('death')], {
+      move: { clip: 'move', loop: true, durationMs: 500 },
+      death: { clip: 'death', loop: false, durationMs: 500 },
+    });
+    expect([...(rig?.clips.keys() ?? [])]).toEqual(['walk', 'die', 'idle']);
+  });
+
+  it('measures how tall the troop stands', () => {
+    const { scene } = post();
+    expect(convertRig(scene, [], {})?.height).toBeCloseTo(2, 5);
+  });
+
+  it('skips a movement the file does not hold', () => {
+    const { scene } = post();
+    const rig = convertRig(scene, [lift('walk')], {
+      walk: { clip: 'walk', loop: true, durationMs: 500 },
+      attack: { clip: 'missing', loop: false, durationMs: 500 },
+    });
+    expect([...(rig?.clips.keys() ?? [])]).toEqual(['walk', 'idle']);
+  });
+
+  it('carries something held in the hand along with its bone', () => {
+    const { scene, upper } = post();
+    const torch = triangle('sky_timber', [1, 1, 1]);
+    torch.position.set(0, 1, 0);
+    upper.add(torch);
+    const rig = convertRig(scene, [], {});
+    expect(rig).not.toBeNull();
+    if (rig === null) return;
+    expect(rig.geometry.getAttribute('position').count).toBe(7);
+    // Its first point rests one above the upper bone, which itself rests at one.
+    expect(numbers(rig.geometry, 'position').slice(12, 15)).toEqual([0, 2, 0]);
+    expect(numbers(rig.geometry, 'skin').slice(16, 20)).toEqual([1, 1, 1, 0]);
+    expect(rig.height).toBeCloseTo(3, 5);
+  });
+
+  it('says so when a model has no skeleton', () => {
+    const scene = new Group();
+    scene.add(triangle('sky_unit', [1, 1, 1]));
+    expect(convertRig(scene, [], {})).toBeNull();
+  });
+});

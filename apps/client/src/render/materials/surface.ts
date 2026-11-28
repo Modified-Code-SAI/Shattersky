@@ -22,6 +22,7 @@ import {
   float,
   int,
   luminance,
+  max,
   mix,
   normalGeometry,
   normalWorldGeometry,
@@ -145,12 +146,15 @@ export class SurfaceLibrary {
       place.xz.mul(0.23).add(place.y.mul(0.17)).add(facing.xz.mul(0.31)),
     );
     let colour: Vec3Node = wash(tint, strokes.r, strokes.b).mul(grain);
-    colour = mix(colour, this.teamColour.rgb.mul(luminance(grain)), team);
+    // Cloth in the owner's colour is modelled in grey: its light and dark shade the colour.
+    const shade = max(tint.r, max(tint.g, tint.b));
+    colour = mix(colour, this.teamColour.rgb.mul(luminance(grain)).mul(shade), team);
     // Dirt gathers where a building meets the ground, and height bleaches a little.
+    // Buildings stand on the island's level top, so height above it is the world's.
     if (!inWorld) {
       colour = colour
-        .mul(mix(float(0.76), float(1), smoothstep(0, 0.6, positionGeometry.y)))
-        .mul(mix(float(1), float(1.07), smoothstep(1.5, 5, positionGeometry.y)));
+        .mul(mix(float(0.76), float(1), smoothstep(0, 0.6, positionWorld.y)))
+        .mul(mix(float(1), float(1.07), smoothstep(1.5, 5, positionWorld.y)));
     }
 
     // A struck building flashes pale for an instant. Single buildings keep

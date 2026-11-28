@@ -29,6 +29,7 @@ import {
   floor,
   fract,
   int,
+  max,
   ivec2,
   mix,
   normalGeometry,
@@ -52,6 +53,7 @@ import {
   type Ray,
   type Vector3,
 } from 'three/webgpu';
+import type { ModelLibrary } from '../assets/models.ts';
 import { toFloat } from '../coords.ts';
 import { TEAM_COLOURS } from '../materials/surface.ts';
 import type { Atmosphere } from '../sky/atmosphere.ts';
@@ -137,6 +139,8 @@ class Kind {
     readonly attack: Clip;
     readonly stunned: Clip;
     readonly airborne: Clip;
+    /** Past the rim and on the way down. Stand-ins flail the same way as when thrown. */
+    readonly falling: Clip;
     readonly die: Clip;
     readonly land: Clip;
   };
@@ -148,13 +152,18 @@ class Kind {
   #anim!: InstancedBufferAttribute;
   #look!: InstancedBufferAttribute;
 
+  /** Whether the skeleton was made here, or belongs to the model library. */
+  readonly #ownsRig: boolean;
+
   constructor(
     name: string,
     rig: Rig,
+    ownsRig: boolean,
     stats: { radius: number; windup: number; cooldown: number; speed: number; formScale: number },
     atmosphere: Atmosphere,
   ) {
     this.rig = rig;
+    this.#ownsRig = ownsRig;
     this.radius = stats.radius;
     this.windup = stats.windup;
     this.cooldown = stats.cooldown;
@@ -171,6 +180,7 @@ class Kind {
       attack: clip('attack'),
       stunned: clip('stunned'),
       airborne: clip('airborne'),
+      falling: rig.clips.get('falling') ?? clip('airborne'),
       die: clip('die'),
       land: clip('land'),
     };
@@ -219,6 +229,7 @@ class Kind {
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
     this.#material.dispose();
+    if (!this.#ownsRig) return;
     this.rig.geometry.dispose();
     this.rig.poses.dispose();
   }
@@ -312,9 +323,9 @@ function troopMaterial(rig: Rig, atmosphere: Atmosphere): MeshStandardNodeMateri
   // The fragment stage needs these from each soldier, so they ride along.
   const team = varying(look.xyz);
   const flash = varying(anim.z);
-  let colour: Vec3Node = mix(tint, team, paint.x);
-  // Feet and hems are a little darker, as if dusty.
-  colour = colour.mul(mix(float(0.8), float(1), positionGeometry.y.div(rig.height).saturate()));
+  // Cloth in the owner's colour is modelled in grey: its light and dark shade the colour.
+  const shade = max(tint.r, max(tint.g, tint.b));
+  let colour: Vec3Node = mix(tint, team.mul(shade), paint.x);
   colour = mix(colour, vec3(1.0, 0.95, 0.85), flash.mul(0.55));
   material.colorNode = colour;
   material.roughnessNode = mix(float(0.82), float(0.45), paint.z);
@@ -332,6 +343,7 @@ export class Crowd {
 
   readonly #data: DataIndex;
   readonly #atmosphere: Atmosphere;
+  readonly #models: ModelLibrary;
   readonly #island: number;
   readonly #kinds = new Map<string, Kind>();
   readonly #actors = new Map<number, Actor>();
@@ -339,9 +351,10 @@ export class Crowd {
   readonly #landed = new Set<number>();
   #frame = 0;
 
-  constructor(data: DataIndex, atmosphere: Atmosphere, island: number) {
+  constructor(data: DataIndex, atmosphere: Atmosphere, models: ModelLibrary, island: number) {
     this.#data = data;
     this.#atmosphere = atmosphere;
+    this.#models = models;
     this.#island = island;
     this.group.name = 'troops';
   }
@@ -546,13 +559,17 @@ export class Crowd {
     if (kind !== undefined) return kind;
     const def = this.#data.unit(type) ?? this.#data.paragon(type);
     if (def === undefined) return null;
-    const rig = buildStandInRig({
-      ...(TROOP_LOOKS[type] ?? DEFAULT_TROOP_LOOK),
-      height: def.heightMilli / 1000,
-    });
+    const loaded = this.#models.rig(type);
+    const rig =
+      loaded ??
+      buildStandInRig({
+        ...(TROOP_LOOKS[type] ?? DEFAULT_TROOP_LOOK),
+        height: def.heightMilli / 1000,
+      });
     kind = new Kind(
       type,
       rig,
+      loaded === null,
       {
         radius: def.radiusMilli / 1000,
         // A unit with no attack, such as a healer, never plays the attack clip.
@@ -599,9 +616,14 @@ export class Crowd {
     const busy = !actor.clip.loop && actor.at < actor.clip.seconds;
     if (state === 'stunned') {
       this.#play(actor, clips.stunned, 1);
-    } else if (state === 'airborne' || state === 'falling') {
+    } else if (state === 'airborne') {
       this.#play(actor, clips.airborne, 1);
-    } else if ((was === 'airborne' || was === 'falling') && actor.clip === clips.airborne) {
+    } else if (state === 'falling') {
+      this.#play(actor, clips.falling, 1);
+    } else if (
+      (was === 'airborne' || was === 'falling') &&
+      (actor.clip === clips.airborne || actor.clip === clips.falling)
+    ) {
       // Back on its feet: it lands in a crouch first.
       this.#play(actor, clips.land, 1.4);
     } else if (state === 'moving') {

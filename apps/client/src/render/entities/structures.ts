@@ -21,12 +21,14 @@ import {
   type BufferGeometry,
   type Ray,
 } from 'three/webgpu';
+import type { ModelLibrary } from '../assets/models.ts';
 import { toFloat } from '../coords.ts';
 import type { SurfaceLibrary } from '../materials/surface.ts';
 import type { Footprint } from '../terrain/grass.ts';
 import {
   buildStandIn,
   buildWallPieces,
+  rubbleHeap,
   type ModelPart,
   type StructureModel,
   type WallPieces,
@@ -42,7 +44,12 @@ interface Building {
   readonly def: StructureDef;
   readonly root: Group;
   readonly body: Mesh;
-  readonly parts: readonly { readonly mesh: Mesh; readonly part: ModelPart }[];
+  readonly parts: readonly {
+    readonly mesh: Mesh;
+    readonly part: ModelPart;
+    /** For a part that shows a store filling: its place in the row, from 1. 0 otherwise. */
+    readonly step: number;
+  }[];
   readonly rubble: Mesh;
   readonly box: Box3;
   flash: number;
@@ -53,6 +60,8 @@ interface Building {
   topple: number | null;
   /** Where the moving part is turned to, and where it wants to be. */
   aim: number;
+  /** How many parts show its store filling. */
+  readonly steps: number;
 }
 
 interface WallTile {
@@ -162,7 +171,10 @@ export class StructureLayer {
   readonly #data: DataIndex;
   readonly #library: SurfaceLibrary;
   readonly #island: number;
+  readonly #loaded: ModelLibrary;
   readonly #models = new Map<string, StructureModel>();
+  /** The shapes this layer made itself. Loaded models belong to the library and outlive it. */
+  readonly #own: BufferGeometry[] = [];
   readonly #buildings = new Map<number, Building>();
   readonly #walls = new Map<number, WallTile>();
   readonly #wallPieces: WallPieces;
@@ -174,12 +186,21 @@ export class StructureLayer {
   /** Which seat is watching. Hidden structures show only to their owner. */
   viewer = 0;
 
-  constructor(data: DataIndex, library: SurfaceLibrary, island: number) {
+  constructor(data: DataIndex, library: SurfaceLibrary, models: ModelLibrary, island: number) {
     this.#data = data;
     this.#library = library;
+    this.#loaded = models;
     this.#island = island;
     this.group.name = 'structures';
-    this.#wallPieces = buildWallPieces();
+    if (models.wall === null) {
+      const pieces = buildWallPieces();
+      this.#wallPieces = pieces;
+      this.#own.push(pieces.post, pieces.arm, pieces.gate, pieces.rubble);
+    } else {
+      const rubble = rubbleHeap(1, 1, 3);
+      this.#own.push(rubble);
+      this.#wallPieces = { ...models.wall, rubble };
+    }
     this.#posts = new Batch(this.group, library, this.#wallPieces.post, 'wall posts');
     this.#arms = new Batch(this.group, library, this.#wallPieces.arm, 'wall spans');
     this.#gates = new Batch(this.group, library, this.#wallPieces.gate, 'gates');
@@ -342,14 +363,10 @@ export class StructureLayer {
     for (const building of this.#buildings.values()) building.root.removeFromParent();
     this.#buildings.clear();
     this.#walls.clear();
-    for (const model of this.#models.values()) {
-      model.body.dispose();
-      model.rubble.dispose();
-      for (const part of model.parts) part.geometry.dispose();
-    }
     this.#models.clear();
     for (const batch of [this.#posts, this.#arms, this.#gates, this.#wallRubble]) batch.dispose();
-    for (const piece of Object.values(this.#wallPieces)) (piece as BufferGeometry).dispose();
+    for (const shape of this.#own) shape.dispose();
+    this.#own.length = 0;
     this.group.removeFromParent();
   }
 
@@ -357,13 +374,22 @@ export class StructureLayer {
     const key = `${def.id}:${width}x${depth}`;
     let model = this.#models.get(key);
     if (model === undefined) {
-      model = buildStandIn({
-        type: def.id,
-        category: def.category,
-        width,
-        depth,
-        height: def.heightMilli / 1000,
-      });
+      const loaded = this.#loaded.structure(def.id);
+      if (loaded === null) {
+        model = buildStandIn({
+          type: def.id,
+          category: def.category,
+          width,
+          depth,
+          height: def.heightMilli / 1000,
+        });
+        this.#own.push(model.body, model.rubble, ...model.parts.map((part) => part.geometry));
+      } else {
+        // A loaded model has no ruin of its own: a heap of stones the size of its plot serves.
+        const rubble = rubbleHeap(width, depth, 11 + def.id.length * 7);
+        this.#own.push(rubble);
+        model = { body: loaded.body, parts: loaded.parts, rubble };
+      }
       this.#models.set(key, model);
     }
     return model;
@@ -392,11 +418,13 @@ export class StructureLayer {
       return made;
     };
     const body = mesh(model.body);
+    let shown = 0;
     const parts = model.parts.map((part) => {
       const made = mesh(part.geometry);
       made.position.set(part.pivot[0], part.pivot[1], part.pivot[2]);
       body.add(made);
-      return { mesh: made, part };
+      // Parts that show a store filling are numbered in the order the model lists them.
+      return { mesh: made, part, step: part.motion === 'show' ? ++shown : 0 };
     });
     const rubble = mesh(model.rubble);
     rubble.visible = false;
@@ -421,6 +449,7 @@ export class StructureLayer {
       fallen: false,
       topple: null,
       aim: 0,
+      steps: shown,
     };
   }
 
@@ -476,12 +505,16 @@ export class StructureLayer {
     }
     body.scale.set(1, built, 1);
 
-    for (const { mesh, part } of building.parts) {
+    const full = building.steps > 0 ? storeFill(building.def, structure, world) : 0;
+    for (const { mesh, part, step } of building.parts) {
       if (part.motion === 'bob') {
         mesh.position.y = part.pivot[1] + Math.sin(time * 1.3 + building.id) * 0.09;
         mesh.rotation.y = time * 0.45 + building.id;
       } else if (part.motion === 'spin') {
         mesh.rotation.y = time * 1.6;
+      } else if (part.motion === 'show') {
+        // The first heap shows as soon as anything is stored, the last when nearly full.
+        mesh.visible = full > (step - 1) / building.steps + 0.02;
       } else {
         // Turn to face the target, the short way round, and not instantly.
         const target = structure.target === null ? null : findUnit(world, structure.target);
@@ -555,6 +588,23 @@ export class StructureLayer {
     this.#arms.flash.needsUpdate = true;
     this.#gates.flash.needsUpdate = true;
   }
+}
+
+const RESOURCES = ['skystone', 'aether', 'starshards'] as const;
+
+/** How full the owner's stores of whatever this building holds are, from 0 to 1. */
+function storeFill(def: StructureDef, structure: StructureView, world: WorldView): number {
+  const level = def.levels[Math.min(def.levels.length, Math.max(1, structure.level)) - 1];
+  const owner = world.players.find((player) => player.id === structure.owner);
+  if (level?.storage === undefined || owner === undefined) return 0;
+  let held = 0;
+  let room = 0;
+  for (const resource of RESOURCES) {
+    if ((level.storage[resource] ?? 0) <= 0) continue;
+    held += owner.resources[resource];
+    room += owner.storage[resource];
+  }
+  return room > 0 ? Math.min(1, held / room) : 0;
 }
 
 function findUnit(world: WorldView, id: number): WorldView['units'][number] | null {

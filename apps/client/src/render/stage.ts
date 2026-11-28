@@ -26,6 +26,7 @@ import {
   loadMaterialLayers,
   type MaterialLayers,
 } from './assets/textures.ts';
+import { loadModels, type ModelLibrary } from './assets/models.ts';
 import { toFloat } from './coords.ts';
 import { Crowd } from './entities/crowd.ts';
 import { Flight } from './entities/flight.ts';
@@ -125,6 +126,7 @@ export class Stage {
   readonly #post: PostPipeline;
   readonly #textures: IslandTextures;
   readonly #surfaces: MaterialLayers;
+  readonly #models: ModelLibrary;
   readonly #governor = new QualityGovernor();
   readonly #raycaster = new Raycaster();
   readonly #ground = new Plane(new Vector3(0, 1, 0), 0);
@@ -160,6 +162,7 @@ export class Stage {
     auto: boolean,
     textures: IslandTextures,
     surfaces: MaterialLayers,
+    models: ModelLibrary,
   ) {
     this.#renderer = renderer;
     this.backend = backend;
@@ -168,6 +171,7 @@ export class Stage {
     this.#quality = QUALITY[quality];
     this.#textures = textures;
     this.#surfaces = surfaces;
+    this.#models = models;
     this.#library = new SurfaceLibrary(surfaces, this.#atmosphere, textures.noise);
     this.stats = { frameMs: 16.7, workMs: 0, drawCalls: 0, triangles: 0, quality, auto };
 
@@ -261,10 +265,10 @@ export class Stage {
     this.#library.teamColour.value.setHex(
       TEAM_COLOURS[island.owner % TEAM_COLOURS.length] ?? 0xffffff,
     );
-    this.#structures = new StructureLayer(this.#data, this.#library, island.id);
+    this.#structures = new StructureLayer(this.#data, this.#library, this.#models, island.id);
     this.#structures.viewer = this.#viewer;
     this.scene.add(this.#structures.group);
-    this.#crowd = new Crowd(this.#data, this.#atmosphere, island.id);
+    this.#crowd = new Crowd(this.#data, this.#atmosphere, this.#models, island.id);
     this.scene.add(this.#crowd.group);
     this.#flight = new Flight(island.id, this.#particles);
     this.scene.add(this.#flight.group);
@@ -421,6 +425,7 @@ export class Stage {
     this.#flight?.dispose();
     this.#particles.dispose();
     this.#library.dispose();
+    this.#models.dispose();
     this.#post.dispose();
     this.#sky.dispose();
     this.#cloudSea.dispose();
@@ -479,9 +484,11 @@ export async function createStage(options: StageOptions): Promise<Stage> {
   const asked = options.quality ?? 'auto';
   const quality = asked === 'auto' ? startingQuality(gpu.hints) : asked;
   const anisotropy = QUALITY[quality].anisotropy;
-  const [layers, surfaces] = await Promise.all([
+  const [layers, surfaces, models] = await Promise.all([
     loadMaterialLayers('terrain', TEXTURE_SIZE, anisotropy),
     loadMaterialLayers('surfaces', TEXTURE_SIZE, anisotropy),
+    // The models are loaded once, at the detail the starting quality calls for.
+    loadModels({ quality }),
   ]);
   const noise = createNoiseTexture();
   const pixels = noise.image.data as Uint8Array;
@@ -498,5 +505,6 @@ export async function createStage(options: StageOptions): Promise<Stage> {
     asked === 'auto',
     textures,
     surfaces,
+    models,
   );
 }
