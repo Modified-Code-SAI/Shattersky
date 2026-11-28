@@ -20,7 +20,7 @@ import type {
   TilePos,
   WorldView,
 } from '@shattersky/protocol';
-import { nextPiece, type Blueprint } from '../blueprint.ts';
+import { nextStep, type Blueprint } from '../blueprint.ts';
 import {
   anchorTile,
   footprintOf,
@@ -379,33 +379,21 @@ export class BuildTool implements Tool {
     return sent;
   }
 
-  /** Places the next piece of a blueprint that is not standing yet. */
+  /**
+   * Takes the next step toward a blueprint: builds the next piece the game
+   * would take, or moves it into place. When the game would take none, it
+   * says why the first one is refused.
+   */
   buildNext(blueprint: Blueprint): boolean {
-    const { session, data, island } = this.#host;
-    const world = session.sim.world;
-    const piece = nextPiece(blueprint, world, island.id);
-    if (piece === null) {
+    const { session, island } = this.#host;
+    const step = nextStep(blueprint, session.sim.world, island.id, (command) =>
+      session.check(command),
+    );
+    if (step === null) {
       this.#host.say('Your blueprint is fully built.');
       return false;
     }
-    const def = data.structure(piece.type);
-    // There is only ever one Starheart, so the blueprint's one is a move.
-    const core =
-      def?.category === 'core'
-        ? world.structures.find(
-            (structure) => structure.island === island.id && structure.type === piece.type,
-          )
-        : undefined;
-    const sent = this.#send(
-      core !== undefined
-        ? { type: 'moveStructure', structure: core.id, tile: piece.tile, facing: piece.facing }
-        : {
-            type: 'placeStructure',
-            structureType: piece.type,
-            tile: piece.tile,
-            facing: piece.facing,
-          },
-    );
+    const sent = this.#send(step.command);
     this.#host.changed();
     return sent;
   }

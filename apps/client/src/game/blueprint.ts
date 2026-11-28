@@ -5,7 +5,13 @@
  * to the cloud later, in the same shape: a tier and a list of structures.
  */
 import type { DataIndex } from '@shattersky/data';
-import type { Facing, StructureSetup, WorldView } from '@shattersky/protocol';
+import type {
+  Command,
+  Facing,
+  RejectReason,
+  StructureSetup,
+  WorldView,
+} from '@shattersky/protocol';
 import { createSim } from '@shattersky/sim';
 import { builderScenario } from './scenarios.ts';
 import type { KeyValueStore } from './settings.ts';
@@ -101,24 +107,85 @@ export function saveBlueprint(store: KeyValueStore | null, blueprint: Blueprint)
   }
 }
 
+/** One step toward a blueprint: a piece that is not standing where the blueprint has it. */
+export interface BlueprintStep {
+  readonly piece: StructureSetup;
+  /**
+   * The command that puts it there. A piece is built, unless the Warden
+   * already has all they may have of it: then one that stands somewhere the
+   * blueprint does not have it is moved.
+   */
+  readonly command: Extract<Command, { type: 'placeStructure' | 'moveStructure' }>;
+  /** Why the game would refuse that command right now. Null when it would take it. */
+  readonly refusal: RejectReason | null;
+}
+
+/** How many missing pieces "Build next" looks through for one the game would take. */
+const LOOK_AHEAD = 60;
+
 /**
- * The next piece of a blueprint that is not standing yet: the first entry
- * with no structure of its type on its tile. Null when the blueprint is built.
+ * The next step toward a blueprint that the game would take right now: the
+ * first piece not standing yet that can be built, or moved into place. In a
+ * match that skips what the Warden cannot pay for or has not unlocked, so
+ * "Build next" keeps building what it can.
+ *
+ * When the game would take none of them, the answer is the first piece not
+ * standing, with the game's reason. Null when the blueprint is built.
  */
-export function nextPiece(
+export function nextStep(
   blueprint: Blueprint,
   world: WorldView,
   island: number,
-): StructureSetup | null {
+  check: (command: Command) => RejectReason | null,
+): BlueprintStep | null {
+  const standing = world.structures.filter((structure) => structure.island === island);
+  const wanted = (type: string, tx: number, ty: number): boolean =>
+    blueprint.layout.some(
+      (piece) => piece.type === type && piece.tile.tx === tx && piece.tile.ty === ty,
+    );
+  // Structures that stand where the blueprint has none of their kind.
+  const strays = standing.filter(
+    (structure) => !wanted(structure.type, structure.tile.tx, structure.tile.ty),
+  );
+
+  let first: BlueprintStep | null = null;
+  let looked = 0;
   for (const piece of blueprint.layout) {
-    const standing = world.structures.some(
+    const built = standing.some(
       (structure) =>
-        structure.island === island &&
         structure.type === piece.type &&
         structure.tile.tx === piece.tile.tx &&
         structure.tile.ty === piece.tile.ty,
     );
-    if (!standing) return piece;
+    if (built) continue;
+
+    let step: BlueprintStep = {
+      piece,
+      command: {
+        type: 'placeStructure',
+        structureType: piece.type,
+        tile: piece.tile,
+        facing: piece.facing,
+      },
+      refusal: null,
+    };
+    step = { ...step, refusal: check(step.command) };
+    if (step.refusal === 'limitReached') {
+      const stray = strays.find((structure) => structure.type === piece.type);
+      if (stray !== undefined) {
+        const command = {
+          type: 'moveStructure',
+          structure: stray.id,
+          tile: piece.tile,
+          facing: piece.facing,
+        } as const;
+        step = { piece, command, refusal: check(command) };
+      }
+    }
+    if (step.refusal === null) return step;
+    first ??= step;
+    looked += 1;
+    if (looked >= LOOK_AHEAD) break;
   }
-  return null;
+  return first;
 }

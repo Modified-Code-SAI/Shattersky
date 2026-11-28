@@ -290,7 +290,6 @@ describe('the build drawer', () => {
     selected: null,
     canRemove: false,
     blueprint: null,
-    blueprintNext: null,
     bindings,
     sandbox: true,
     check: () => null,
@@ -456,15 +455,57 @@ describe('the build drawer', () => {
     ).toBeNull();
   });
 
-  it('names the next piece of the blueprint', () => {
+  it('names the next piece of the blueprint, with its key', () => {
+    const { world, player } = builder();
+    const blueprint = {
+      tier: 1,
+      layout: [
+        ...EMPTY_LAYOUT,
+        { type: 'boltTurret', tile: { tx: 14, ty: 14 }, facing: 0 as const, level: 1 },
+      ],
+    };
+    const model = buildBuildModel(world, data, player, { ...NOTHING, blueprint });
+    expect(model.hasBlueprint).toBe(true);
+    // The builder has no economy, so the piece has no price.
+    expect(model.buildNext).toEqual({
+      name: 'Bolt Turret',
+      moves: false,
+      price: [],
+      ready: true,
+      blocked: null,
+      key: 'N',
+    });
+  });
+
+  it('says why the next piece of the blueprint cannot be built', () => {
+    const { world, player } = builder();
+    const blueprint = {
+      tier: 1,
+      layout: [
+        ...EMPTY_LAYOUT,
+        { type: 'boltTurret', tile: { tx: 14, ty: 14 }, facing: 0 as const, level: 1 },
+      ],
+    };
+    const model = buildBuildModel(world, data, player, {
+      ...NOTHING,
+      blueprint,
+      check: () => 'locked',
+    });
+    expect(model.buildNext).toMatchObject({
+      name: 'Bolt Turret',
+      ready: false,
+      blocked: 'Your Ascension tier does not unlock that yet.',
+    });
+  });
+
+  it('has no next piece once the blueprint is built', () => {
     const { world, player } = builder();
     const model = buildBuildModel(world, data, player, {
       ...NOTHING,
       blueprint: { tier: 1, layout: EMPTY_LAYOUT },
-      blueprintNext: 'Bolt Turret',
     });
     expect(model.hasBlueprint).toBe(true);
-    expect(model.buildNext).toBe('Bolt Turret');
+    expect(model.buildNext).toBeNull();
   });
 });
 

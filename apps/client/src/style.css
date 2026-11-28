@@ -992,7 +992,8 @@ button.quiet:hover:not(:disabled) {
   font-weight: 700;
 }
 
-.call .key {
+.call .key,
+.plan .next .key {
   padding: 0 0.4rem;
   border: 1px solid var(--edge);
   border-bottom-width: 2px;
@@ -1221,6 +1222,33 @@ button.quiet:hover:not(:disabled) {
 
 .plan .service h4 {
   font-size: 1rem;
+}
+
+/* In a match: the next step toward the saved blueprint, under the count of buildings. */
+.plan .next {
+  width: 100%;
+  margin-top: 0.5rem;
+  padding: 0.45rem 0.7rem;
+  text-align: left;
+}
+
+.plan .next .what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem 0.5rem;
+}
+
+.plan .next .price {
+  margin-left: auto;
+}
+
+.plan .next small {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--ink-dim);
 }
 
 /*

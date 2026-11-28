@@ -142,7 +142,6 @@ describe('the sky chart', () => {
       selected: null,
       canRemove: false,
       blueprint: null,
-      blueprintNext: null,
       bindings: defaultBindings(),
     };
     const model = buildBuildModel(builder.session.sim.world, data, builder.player(), {

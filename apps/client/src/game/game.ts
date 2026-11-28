@@ -37,7 +37,6 @@ import {
   isBuildable,
   layoutOf,
   loadBlueprint,
-  nextPiece,
   saveBlueprint,
   type Blueprint,
 } from './blueprint.ts';
@@ -957,6 +956,9 @@ export class Game implements UiActions {
       case 'swapView':
         this.#swapView();
         break;
+      case 'buildNext':
+        this.buildNext();
+        break;
       case 'jumpToAlert':
         // Away while the stronghold is raided, the key is the way home.
         if (this.#calledHome()) {
@@ -1015,10 +1017,6 @@ export class Game implements UiActions {
     }
 
     const buildTool = this.#buildTool;
-    const next =
-      this.#blueprint === null || buildTool === null
-        ? null
-        : nextPiece(this.#blueprint, world, this.#island.id);
 
     return {
       screen: this.#screen,
@@ -1043,8 +1041,6 @@ export class Game implements UiActions {
               selected: buildTool.selected?.id ?? null,
               canRemove: buildTool.canRemoveSelected,
               blueprint: this.#blueprint,
-              blueprintNext:
-                next === null ? null : (this.#data.structure(next.type)?.name ?? next.type),
               bindings,
               sandbox: this.#scenario.kind === 'builder',
               check: (command) => this.#session.check(command),
@@ -1250,7 +1246,8 @@ export class Game implements UiActions {
   }
 
   buildNext(): void {
-    if (this.#scenario.kind !== 'builder') return;
+    // In the builder and in a match alike: the blueprint is followed wherever there is building.
+    if (this.#screen !== 'build') return;
     if (this.#blueprint !== null) this.#buildTool?.buildNext(this.#blueprint);
   }
 
