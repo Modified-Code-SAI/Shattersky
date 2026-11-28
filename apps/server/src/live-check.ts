@@ -5,9 +5,10 @@
  * This is the proof that the server people really play on is up, runs the
  * same build as this code, and keeps two players in step over real
  * WebSockets: one player makes a match, the other joins it by its code, they
- * play, one of them loses the line and comes back, and both leave. Each
- * player runs its own copy of the simulation and compares it with the
- * server's checksums, as the game does.
+ * play, one of them loses the line and comes back, and both leave. Then one
+ * player starts a match alone, against a bot. Each player runs its own copy
+ * of the simulation and compares it with the server's checksums, as the game
+ * does.
  *
  * It needs no secret. The server is public, and this only plays on it.
  * `check-live.ts` runs it from the command line.
@@ -32,6 +33,11 @@ export interface LiveCheckOptions {
   waitMs?: number;
   /** How long any one step of the match may take, in milliseconds. */
   stepTimeoutMs?: number;
+  /**
+   * False leaves out the match against a bot, for a server that was started
+   * with no bots. The live server has them.
+   */
+  bots?: boolean;
   /** The game data this code plays with. The game's own when left out. */
   data?: GameData;
   /** Is given a line for each thing that happens. */
@@ -43,6 +49,8 @@ export interface ServerStatus {
   name: string;
   protocolVersion: number;
   contentVersion: number;
+  /** The older builds the server still plays. Not there on a server from before it kept any. */
+  alsoPlays?: number[];
   matches: number;
   players: number;
 }
@@ -57,6 +65,8 @@ export interface LiveReport {
   code: string | null;
   /** The tick the match reached. */
   ticks: number;
+  /** True once a match alone against a bot was played too. */
+  playedBot: boolean;
   /** How many of the server's checksums a player's own copy agreed with. */
   checksumsAgreed: number;
   /** How many times a player's own copy differed from the server's. */
@@ -196,6 +206,7 @@ export async function checkLiveServer(options: LiveCheckOptions): Promise<LiveRe
     status: null,
     code: null,
     ticks: 0,
+    playedBot: false,
     checksumsAgreed: 0,
     checksumsDiffered: 0,
     ticksPerSecond: null,
@@ -236,14 +247,13 @@ export async function checkLiveServer(options: LiveCheckOptions): Promise<LiveRe
         problem = answer;
       } else {
         report.status = answer;
-        if (
-          answer.protocolVersion === PROTOCOL_VERSION &&
-          answer.contentVersion === data.contentVersion
-        ) {
+        // The server's own build, or an older one it still keeps, will do.
+        const plays = [answer.contentVersion, ...(answer.alsoPlays ?? [])];
+        if (answer.protocolVersion === PROTOCOL_VERSION && plays.includes(data.contentVersion)) {
           break;
         }
         problem =
-          `The server runs content version ${answer.contentVersion} and protocol ` +
+          `The server plays content version ${plays.join(', ')} and protocol ` +
           `${answer.protocolVersion}. This code is content version ${data.contentVersion} and ` +
           `protocol ${PROTOCOL_VERSION}, so the game would be turned away.`;
       }
@@ -251,9 +261,11 @@ export async function checkLiveServer(options: LiveCheckOptions): Promise<LiveRe
       say(`${problem} Asking again in ${ASK_AGAIN_MS / 1000} seconds.`);
       await sleep(ASK_AGAIN_MS);
     }
+    const older = report.status?.alsoPlays ?? [];
     say(
-      `The server is up: content version ${report.status?.contentVersion}, ` +
-        `${report.status?.matches} matches and ${report.status?.players} players on it.`,
+      `The server is up: content version ${report.status?.contentVersion}` +
+        (older.length > 0 ? `, and it still plays ${older.join(', ')}` : '') +
+        `. ${report.status?.matches} matches and ${report.status?.players} players are on it.`,
     );
 
     // 2. Two players find each other by a code.
@@ -305,8 +317,34 @@ export async function checkLiveServer(options: LiveCheckOptions): Promise<LiveRe
     await until('checksums have gone round', () => first.agreed >= 4 && again.agreed >= 2);
     say(`The second player dropped at tick ${missed} and is back in step.`);
 
-    // 5. What was measured, and goodbye.
     report.ticks = Math.max(first.player.tick, again.player.tick);
+    first.player.say({ type: 'leave' });
+    again.player.say({ type: 'leave' });
+
+    // 5. One player starts a match alone, and the server plays the other seat.
+    if (options.bots !== false) {
+      const alone = await open(url);
+      alone.player.create('Live check C', 'duel', 2);
+      await until('the lone player has a seat', () => alone.player.lobby !== null);
+      alone.player.start();
+      try {
+        await until('the match against a bot begins', () => alone.player.sim !== null);
+      } catch (error) {
+        if (alone.player.errors[0] !== 'needsPlayers') throw error;
+        throw new Error('The server has no bots: it would not start a match with one player.', {
+          cause: error,
+        });
+      }
+      if (alone.player.lobby?.seats[1]?.kind !== 'bot') {
+        throw new Error('The seat nobody took was not given to a bot.');
+      }
+      await until('two seconds are played against the bot', () => alone.agreed >= 2);
+      alone.player.say({ type: 'leave' });
+      report.playedBot = true;
+      say('A player alone was given a bot for a rival, and they played in step.');
+    }
+
+    // 6. What was measured.
     for (const line of lines) {
       report.checksumsAgreed += line.agreed;
       report.checksumsDiffered += line.differed + line.player.desyncs;
@@ -318,8 +356,6 @@ export async function checkLiveServer(options: LiveCheckOptions): Promise<LiveRe
       }
     }
     report.roundTripMs = first.roundTripMs;
-    first.player.say({ type: 'leave' });
-    again.player.say({ type: 'leave' });
     if (report.checksumsDiffered > 0) {
       throw new Error(
         `A player's copy of the match differed from the server's ${report.checksumsDiffered} times.`,

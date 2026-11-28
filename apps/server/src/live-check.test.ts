@@ -4,6 +4,7 @@
  */
 import { GAME_DATA } from '@shattersky/data';
 import { afterEach, describe, expect, it } from 'vitest';
+import { wardenBots } from './bots.ts';
 import { checkLiveServer, socketAddress } from './live-check.ts';
 import { startServer, type RunningServer } from './server.ts';
 
@@ -16,7 +17,7 @@ afterEach(async () => {
 
 describe('the check of a live match server', () => {
   it('plays a match with a drop and a return, and reports what it measured', async () => {
-    server = await startServer({ port: 0, tickMs: 2 });
+    server = await startServer({ port: 0, tickMs: 2, createBot: wardenBots() });
     const said: string[] = [];
     const report = await checkLiveServer({
       address: `http://127.0.0.1:${server.port}`,
@@ -27,13 +28,25 @@ describe('the check of a live match server', () => {
     expect(report.ok).toBe(true);
     expect(report.code).toMatch(/^[A-Z]{5}$/);
     expect(report.ticks).toBeGreaterThan(100);
-    expect(report.checksumsAgreed).toBeGreaterThanOrEqual(6);
+    expect(report.playedBot).toBe(true);
+    expect(report.checksumsAgreed).toBeGreaterThanOrEqual(8);
     expect(report.checksumsDiffered).toBe(0);
     expect(report.ticksPerSecond).toBeGreaterThan(20);
     expect(report.roundTripMs).not.toBeNull();
     expect(said.some((line) => line.includes('back in step'))).toBe(true);
     // Both players said goodbye, so the server holds nobody.
     expect(server.host.players).toBe(0);
+  });
+
+  it('says so when the server has no bots, and can leave that match out', async () => {
+    server = await startServer({ port: 0, tickMs: 2 });
+    const address = `http://127.0.0.1:${server.port}`;
+    const report = await checkLiveServer({ address, stepTimeoutMs: 5000 });
+    expect(report.ok).toBe(false);
+    expect(report.problem).toContain('no bots');
+    const without = await checkLiveServer({ address, stepTimeoutMs: 5000, bots: false });
+    expect(without.problem).toBeNull();
+    expect(without.playedBot).toBe(false);
   });
 
   it('says so when the server is another build of the game', async () => {

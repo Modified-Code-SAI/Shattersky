@@ -68,6 +68,11 @@ function randomCode(): string {
   return code;
 }
 
+/**
+ * Every room of the server. The server keeps the hosts of older versions of
+ * the game too, bundled from main's history by this class's name (see
+ * older-builds.ts), so keep the name, and keep `new MatchHost({ log, createBot })`.
+ */
 export class MatchHost {
   readonly #rooms = new Map<string, Room>();
   readonly #data: GameData;
