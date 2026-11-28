@@ -19,12 +19,45 @@ export const STRUCTURES: readonly StructureDef[] = [
     hiddenFromRaiders: false,
     maxCount: [1, 1, 1, 1, 1],
     stores: ['skystone', 'aether', 'starshards'],
+    // The slow trickle of Starshards.
+    produces: 'starshards',
+    // One level for each Ascension tier. What Ascension costs and how long it
+    // takes is in the ascension list, not here.
     levels: [
       {
         hp: 2400,
         cost: {},
         buildMs: 0,
+        producedPerMinute: 3,
         storage: { skystone: 500, aether: 500, starshards: 50 },
+      },
+      {
+        hp: 3000,
+        cost: {},
+        buildMs: 0,
+        producedPerMinute: 3,
+        storage: { skystone: 800, aether: 800, starshards: 60 },
+      },
+      {
+        hp: 3600,
+        cost: {},
+        buildMs: 0,
+        producedPerMinute: 4,
+        storage: { skystone: 1200, aether: 1200, starshards: 80 },
+      },
+      {
+        hp: 4300,
+        cost: {},
+        buildMs: 0,
+        producedPerMinute: 4,
+        storage: { skystone: 1600, aether: 1600, starshards: 100 },
+      },
+      {
+        hp: 5000,
+        cost: {},
+        buildMs: 0,
+        producedPerMinute: 5,
+        storage: { skystone: 2000, aether: 2000, starshards: 120 },
       },
     ],
   },
@@ -137,6 +170,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     countsForDestruction: true,
     hiddenFromRaiders: false,
     maxCount: [1, 1, 1, 1, 1],
+    role: 'trainsSquads',
     levels: [{ hp: 700, cost: { skystone: 150 }, buildMs: 12_000 }],
   },
 ];

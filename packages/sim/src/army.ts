@@ -1,0 +1,163 @@
+/**
+ * The army at home: squads trained at the War Hall, and survivors of a raid
+ * flying home to heal.
+ *
+ * A squad takes its army capacity from the moment it is queued for training
+ * until it is lost. Squads away on a raid keep their place, and when the raid
+ * ends only the ones that come home still take theirs.
+ */
+import type { DataIndex } from '@shattersky/data';
+import { ticksFromMs, type RejectReason, type TrainSquadCommand } from '@shattersky/protocol';
+import { canPay, pay } from './checks.ts';
+import { hasEconomy, inTheFight, works, type Ctx } from './context.ts';
+import type { SimPlayer, SimRaid, SimSquadStock } from './state.ts';
+
+/** Counts the army capacity a Warden uses again: squads ready, away, in training and healing. */
+export function countArmy(index: DataIndex, player: SimPlayer): void {
+  const capacity = (unitType: string): number => index.unit(unitType)?.capacity ?? 0;
+  let used = 0;
+  for (const stock of player.squads) {
+    used += (stock.count + stock.away) * capacity(stock.unitType);
+  }
+  for (const squad of player.training) used += capacity(squad.unitType);
+  for (const squads of player.healing) used += squads.count * capacity(squads.unitType);
+  player.armyUsed = used;
+}
+
+/** A Warden's squads of one unit type. Starts the entry when they have had none yet. */
+export function stockOf(player: SimPlayer, unitType: string): SimSquadStock {
+  let stock = player.squads.find((entry) => entry.unitType === unitType);
+  if (stock === undefined) {
+    stock = { unitType, count: 0, away: 0, spare: 0 };
+    player.squads.push(stock);
+  }
+  return stock;
+}
+
+/** True while a Warden has a building that trains squads, standing and at work. */
+function canTrain(ctx: Ctx, player: SimPlayer): boolean {
+  const { state, index } = ctx;
+  for (const structure of state.structures) {
+    if (structure.owner !== player.id || !works(structure)) continue;
+    if (index.structure(structure.type)?.role === 'trainsSquads') return true;
+  }
+  return false;
+}
+
+export function checkTrain(
+  ctx: Ctx,
+  player: SimPlayer,
+  command: TrainSquadCommand,
+): RejectReason | null {
+  const { state, index } = ctx;
+  if (typeof command.unitType !== 'string') return 'malformed';
+  const def = index.unit(command.unitType);
+  const level = def?.levels[0];
+  if (def === undefined || level === undefined) return 'unknownType';
+  if (def.unlockTier > player.tier) return 'locked';
+  // Siege units wait for the Sky Dock, which has no rules yet.
+  if (def.slot === 'siege') return 'notImplemented';
+  if (hasEconomy(state) && !canTrain(ctx, player)) return 'needsStructure';
+  if (player.armyUsed + def.capacity > player.armyCapacity) return 'armyFull';
+  if (hasEconomy(state) && !canPay(player, level.cost)) return 'notEnoughResources';
+  return null;
+}
+
+export function applyTrain(ctx: Ctx, player: SimPlayer, command: TrainSquadCommand): void {
+  const { state, index, events } = ctx;
+  const def = index.unit(command.unitType);
+  const level = def?.levels[0];
+  if (def === undefined || level === undefined) return;
+  if (hasEconomy(state)) {
+    pay(player, level.cost);
+    player.training.push({ unitType: def.id, ticksLeft: Math.max(1, ticksFromMs(def.trainMs)) });
+  } else {
+    // Outside a match a squad is free and stands ready at once.
+    stockOf(player, def.id).count += 1;
+    events.push({ tick: state.tick, type: 'squadTrained', player: player.id, unitType: def.id });
+  }
+  countArmy(index, player);
+}
+
+/** Runs every Warden's army at home for one tick: healing, and the training queue. */
+export function advanceArmy(ctx: Ctx): void {
+  const { state, events } = ctx;
+  for (const player of state.players) {
+    // Healed squads stand ready again. The list is in the order they heal.
+    let healed = 0;
+    for (const squads of player.healing) {
+      if (state.tick < squads.readyTick) break;
+      stockOf(player, squads.unitType).count += squads.count;
+      healed += 1;
+    }
+    if (healed > 0) player.healing.splice(0, healed);
+
+    // Squads are trained one after another, and only while a War Hall works.
+    const first = player.training[0];
+    if (first === undefined || !canTrain(ctx, player)) continue;
+    first.ticksLeft -= 1;
+    if (first.ticksLeft > 0) continue;
+    player.training.shift();
+    stockOf(player, first.unitType).count += 1;
+    events.push({
+      tick: state.tick,
+      type: 'squadTrained',
+      player: player.id,
+      unitType: first.unitType,
+    });
+  }
+}
+
+/**
+ * The raiders' squads go home as a raid ends. Call it before the raiders
+ * leave the island.
+ *
+ * A squad still falling as a comet goes straight back on the skyship. Of the
+ * squads that landed, the units still alive fly home, and every full squad's
+ * worth of one unit type heals and stands ready again later. Survivors that
+ * do not fill a squad wait at home and join the survivors of the next raid.
+ */
+export function squadsComeHome(ctx: Ctx, raid: SimRaid): void {
+  const { state, index, events } = ctx;
+  const alive = new Map<string, number>();
+  for (const unit of state.units) {
+    if (unit.island !== raid.island || unit.kind !== 'raider' || !inTheFight(unit)) continue;
+    const key = `${unit.owner}:${unit.type}`;
+    alive.set(key, (alive.get(key) ?? 0) + 1);
+  }
+  for (const landing of state.landings) {
+    if (landing.island !== raid.island || landing.passenger !== null) continue;
+    const owner = state.players[landing.owner];
+    if (owner === undefined) continue;
+    const stock = stockOf(owner, landing.unitType);
+    stock.count += 1;
+    stock.away = Math.max(0, stock.away - 1);
+  }
+
+  const readyTick = state.tick + ticksFromMs(index.data.rules.raid.survivorHealMs);
+  for (const seat of raid.attackers) {
+    const player = state.players[seat];
+    if (player === undefined) continue;
+    for (const stock of player.squads) {
+      const def = index.unit(stock.unitType);
+      if (def === undefined) continue;
+      const pool = stock.spare + (alive.get(`${seat}:${stock.unitType}`) ?? 0);
+      // No more squads come home than went out.
+      const count = Math.min(stock.away, Math.floor(pool / def.squadSize));
+      stock.away = 0;
+      stock.spare = pool % def.squadSize;
+      if (count === 0) continue;
+      player.healing.push({ unitType: stock.unitType, count, readyTick });
+      events.push({
+        tick: state.tick,
+        type: 'squadsReturned',
+        player: seat,
+        raid: raid.id,
+        unitType: stock.unitType,
+        count,
+        readyTick,
+      });
+    }
+    countArmy(index, player);
+  }
+}

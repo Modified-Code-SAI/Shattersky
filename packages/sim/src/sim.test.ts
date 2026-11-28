@@ -190,13 +190,17 @@ describe('the trivial raid', () => {
     sim.step([from(0, landKindling(22_000, 41_000))]);
     for (let i = 0; i < 40; i++) sim.step([]);
     sim.step([from(0, landKindling(22_000, 3_000))]);
-    expect(sim.world.players[0]).toMatchObject({ armyUsed: 0 });
+    // Squads that are away keep their place in the army.
+    expect(sim.world.players[0]).toMatchObject({ armyUsed: 10 });
+    expect(sim.world.players[0]!.squads[0]!.count).toBe(0);
     const events = sim.step([from(0, { type: 'retreat' })]);
     expect(ofType(events, 'raidEnded')).toMatchObject([{ reason: 'retreat' }]);
     expect(sim.world.units).toHaveLength(0);
     expect(sim.world.landings).toHaveLength(0);
-    expect(sim.world.players[0]).toMatchObject({ armyUsed: 5, raid: null });
+    // The squad in the air is ready at once. The one that landed heals first.
+    expect(sim.world.players[0]).toMatchObject({ armyUsed: 10, raid: null });
     expect(sim.world.players[0]!.squads[0]!.count).toBe(1);
+    expect(sim.world.players[0]!.healing).toMatchObject([{ unitType: 'kindling', count: 1 }]);
   });
 });
 
@@ -270,7 +274,7 @@ describe('commands', () => {
 
   it('answers commands it does not carry out yet with notImplemented', () => {
     const sim = createSim(raidSetup([at('quarry', 20, 20)]));
-    expect(rejection(sim, from(0, { type: 'trainSquad', unitType: 'kindling' }))).toBe(
+    expect(rejection(sim, from(0, { type: 'prepareInvocation', invocation: 'starstrike' }))).toBe(
       'notImplemented',
     );
     expect(rejection(sim, from(0, { type: 'rearmTraps' }))).toBe('notImplemented');

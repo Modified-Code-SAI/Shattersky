@@ -203,6 +203,95 @@ export function createShowcaseScript(): readonly TimedCommand[] {
   return [...squads, ...orders].sort((a, b) => a.tick - b.tick);
 }
 
+/**
+ * The skirmish: a quick duel played for Renown, with the whole economy in it.
+ * Seat 0 starts with a bare Starheart and the means to build, and seat 1 with
+ * the Proving ground's stronghold. Nobody is raiding: the Founding truce
+ * comes first.
+ */
+export function createSkirmishSetup(seed: number): MatchSetup {
+  return {
+    seed,
+    mode: 'duel',
+    length: 'quick',
+    players: [
+      {
+        team: 0,
+        tier: 1,
+        resources: { skystone: 900, aether: 500, starshards: 0 },
+        layout: [at('starheart', 20, 20)],
+        squads: [],
+        paragon: null,
+      },
+      DEFENDER,
+    ],
+    openingRaids: [],
+  };
+}
+
+/**
+ * The ids the skirmish script aims at. Seat 0's Starheart is 1 and seat 1's
+ * structures are 2 to 13, as in the showcase, and what seat 0 builds comes
+ * after them.
+ */
+const SKIRMISH = { home: 1, starheart: 2, boltTurret: 3, watchspire: 4 } as const;
+
+/**
+ * The skirmish, played by script from both seats. Seat 0 builds a Quarry, a
+ * War Hall, a Stone Vault and a Bolt Turret, ascends to tier II, trains an
+ * army and raids seat 1 as soon as the truce is over. Seat 1 trains one squad
+ * and raids back.
+ */
+export function createSkirmishScript(): readonly TimedCommand[] {
+  const place = (structureType: string, tx: number, ty: number): Command => ({
+    type: 'placeStructure',
+    structureType,
+    tile: { tx, ty },
+    facing: 0,
+  });
+  const train = (unitType: string): Command => ({ type: 'trainSquad', unitType });
+  const land = (unitType: string, x: number, y: number, structure: number | null): Command => ({
+    type: 'landSquad',
+    unitType,
+    at: spot(x, y),
+    firstTarget: structure === null ? null : { kind: 'structure', structure },
+  });
+  const moves: readonly (readonly [number, number, Command])[] = [
+    // tick, seat, command
+    [1, 0, place('quarry', 25, 24)],
+    [1, 0, place('warHall', 20, 13)],
+    [2, 0, place('wall', 18, 28)],
+    [2, 0, place('wall', 19, 28)],
+    [2, 0, place('gate', 20, 28)],
+    [10, 1, train('kindling')],
+    // The Quarry is done on tick 161, so a Wisp is free again.
+    [170, 0, place('stoneVault', 14, 17)],
+    // The War Hall is done on tick 241.
+    [250, 0, train('kindling')],
+    [250, 0, train('kindling')],
+    [250, 0, train('glintshot')],
+    [260, 0, { type: 'upgradeStructure', structure: SKIRMISH.home }],
+    [400, 0, place('boltTurret', 16, 25)],
+    [420, 0, train('kindling')],
+    // Tier II is reached on tick 860, and with it the Cragback.
+    [870, 0, train('cragback')],
+    // The truce ends on tick 1200.
+    [1201, 0, { type: 'startRaid', target: 1 }],
+    [1300, 1, { type: 'startRaid', target: 0 }],
+    // The scout takes 300 ticks.
+    [1505, 0, land('cragback', 4_000, 30_000, SKIRMISH.boltTurret)],
+    [1520, 0, land('kindling', 22_000, 41_500, null)],
+    [1560, 0, land('glintshot', 38_000, 10_000, SKIRMISH.watchspire)],
+    [1600, 0, land('kindling', 41_000, 26_000, null)],
+    [1640, 0, land('kindling', 6_000, 12_000, SKIRMISH.starheart)],
+    [1650, 1, land('kindling', 22_000, 41_500, null)],
+  ];
+  return moves.map(([tick, player, command], i) => ({
+    tick,
+    command: { player, seq: i + 1, command },
+  }));
+}
+
 /** The commands of a script that run on one tick. */
 export function commandsForTick(script: readonly TimedCommand[], tick: number): PlayerCommand[] {
   const commands: PlayerCommand[] = [];
@@ -223,7 +312,7 @@ export function commandsForTick(script: readonly TimedCommand[], tick: number): 
 export const DEMO_REFERENCE = {
   seed: 20261128,
   ticks: 800,
-  checksum: 3776303107,
+  checksum: 821371784,
 } as const;
 
 /** Runs the reference raid and returns its final checksum. */

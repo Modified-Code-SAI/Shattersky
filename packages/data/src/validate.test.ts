@@ -138,6 +138,33 @@ describe('validateGameData', () => {
     );
   });
 
+  it('rejects a Starfall that stops the clocks, and a rebuild that takes no time', () => {
+    const rules = {
+      ...GAME_DATA.rules,
+      starfall: { timersPermille: 0 },
+      rebuild: { minMs: 0, maxMs: 40_000 },
+    };
+    const issues = validateGameData({ ...GAME_DATA, rules });
+    expect(issues.map((issue) => issue.path)).toEqual(
+      expect.arrayContaining(['rules.starfall.timersPermille', 'rules.rebuild.minMs']),
+    );
+  });
+
+  it('rejects a structure role that no rule knows', () => {
+    const structures = GAME_DATA.structures.map((def) =>
+      def.id === 'warHall' ? { ...def, role: 'bakesBread' as 'trainsSquads' } : def,
+    );
+    const issues = validateGameData({ ...GAME_DATA, structures });
+    expect(issues.map((issue) => issue.path)).toEqual(['structures[7].role']);
+  });
+
+  it('gives the Starheart a level for every tier, and a War Hall to train at', () => {
+    const index = indexGameData(GAME_DATA);
+    expect(index.core.levels).toHaveLength(GAME_DATA.ascension.length);
+    expect(index.core.produces).toBe('starshards');
+    expect(index.structure('warHall')?.role).toBe('trainsSquads');
+  });
+
   it('lists every problem when asked to assert', () => {
     const broken = withUnit((unit) => ({ ...unit, mass: 0.5, squadSize: 0 }));
     expect(() => {
