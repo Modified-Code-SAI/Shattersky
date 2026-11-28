@@ -65,6 +65,7 @@ import {
 } from './services.ts';
 import { homeParagonOf, type HomeParagonModel } from './home-paragon.ts';
 import type { MatchOverModel } from './match-over.ts';
+import type { SeatNames } from './names.ts';
 import type { OnlineModel } from './online.ts';
 import { keyOf, paragonPowerCards, wouldTake, type PowerCardModel } from './powers.ts';
 import type { ReplayModel } from './replay.ts';
@@ -752,6 +753,8 @@ export interface UiModel {
   /** The replay of a raid, while one plays. */
   readonly replay: ReplayModel | null;
   readonly log: readonly string[];
+  /** The words of the voice line being spoken. Null when nobody speaks, or with subtitles off. */
+  readonly caption: string | null;
   readonly readout: ReadoutModel;
   readonly settings: SettingsModel;
   /** True when a blueprint is saved, for the main menu. */
@@ -769,4 +772,6 @@ export interface UiModel {
   readonly homeCall: HomeCallModel | null;
   /** Playing online: the name, the code and the lobby, for the "Play online" window. */
   readonly online: OnlineModel;
+  /** The Wardens' names by seat, in a match with other people. Null against the computer. */
+  readonly names: SeatNames;
 }

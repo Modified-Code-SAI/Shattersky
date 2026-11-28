@@ -2,6 +2,7 @@
  * The main menu, the pause menu and the "how to play" page.
  */
 import { Fragment, type ComponentChildren } from 'preact';
+import { useContext } from 'preact/hooks';
 import {
   ACTIONS,
   keyLabel,
@@ -17,6 +18,7 @@ import type { UiActions } from './actions.ts';
 import { amount } from './format.ts';
 import { RoleSignIcon, SeatEmblem } from './Icons.tsx';
 import type { AwardKind, MatchOverModel } from './match-over.ts';
+import { Names, seatName, type SeatNames } from './names.ts';
 import { bestRaidInWords } from './replay.ts';
 import { ROLE_SIGNS, SIGN_MEANINGS } from './signs.ts';
 
@@ -202,6 +204,11 @@ export function CreditsPanel({ actions }: { actions: UiActions }) {
           Every sound and every note is made by the game itself as it plays, from our own recipes
           and our own score. Nothing is recorded and nothing is borrowed.
         </p>
+        <p data-testid="credits-voices">
+          The voices of the announcer and of Orrin Vale are machine generated. Their words are our
+          own. They were spoken by Kokoro, an open voice model, in voices blended for this game. No
+          person's voice was recorded or copied.
+        </p>
         <h3>Everything else</h3>
         <p>
           The rules, the names, the interface and the effects are our own work. The full list, with
@@ -243,17 +250,18 @@ const TEAM_OUTCOMES: Record<MatchOverModel['outcome'], string> = {
   drawn: 'Neither team pulled ahead.',
 };
 
-function wardenName(entry: {
-  readonly seat: number;
-  readonly local: boolean;
-  readonly partner?: boolean;
-}): string {
+function wardenName(
+  entry: { readonly seat: number; readonly local: boolean; readonly partner?: boolean },
+  names: SeatNames,
+): string {
   if (entry.local) return 'You';
-  return entry.partner === true ? 'Your partner' : `Warden ${entry.seat + 1}`;
+  if (entry.partner !== true) return seatName(entry.seat, names);
+  // In a match with other people the partner is a person with a name.
+  return names === null ? 'Your partner' : `${seatName(entry.seat, names)}, your partner`;
 }
 
 /** The sentence under the title: who came out ahead. */
-function outcomeLine(model: MatchOverModel): string {
+function outcomeLine(model: MatchOverModel, names: SeatNames): string {
   const leader = model.standings[0];
   if (model.outcome !== 'lost' || leader === undefined) {
     return model.teams ? TEAM_OUTCOMES[model.outcome] : OUTCOMES[model.outcome][1];
@@ -261,11 +269,12 @@ function outcomeLine(model: MatchOverModel): string {
   // Whoever won has a name: a team by its Wardens, one among several by theirs.
   const winners = model.standings.slice(0, Math.max(1, leader.teamRows));
   if (winners.length > 1) {
-    return `${winners.map(wardenName).join(' and ')} hold the most Renown between them.`;
+    return `${winners.map((entry) => wardenName(entry, names)).join(' and ')} hold the most Renown between them.`;
   }
   if (model.teams) return TEAM_OUTCOMES.lost;
-  return model.standings.length > 2
-    ? `${wardenName(leader)} holds the most Renown.`
+  // In a duel against the computer the one other Warden is just "your rival".
+  return model.standings.length > 2 || names !== null
+    ? `${wardenName(leader, names)} holds the most Renown.`
     : OUTCOMES.lost[1];
 }
 
@@ -288,7 +297,8 @@ function standingClass(
 /** How a match ended: the scoreboard, the awards and the way on. */
 export function MatchOver({ model, actions }: { model: MatchOverModel; actions: UiActions }) {
   const [title] = OUTCOMES[model.outcome];
-  const line = outcomeLine(model);
+  const names = useContext(Names);
+  const line = outcomeLine(model, names);
   return (
     <Modal title={title} testid="match-over">
       <p data-testid="match-outcome">{line}</p>
@@ -343,7 +353,7 @@ export function MatchOver({ model, actions }: { model: MatchOverModel; actions: 
               <th scope="row" class="who">
                 <span>
                   <SeatEmblem seat={entry.seat} />
-                  {wardenName(entry)}
+                  {wardenName(entry, names)}
                 </span>
               </th>
               {entry.teamRows === 0 ? null : (
@@ -376,7 +386,7 @@ export function MatchOver({ model, actions }: { model: MatchOverModel; actions: 
               </span>
               <strong>{AWARD_NAMES[award.kind]}</strong>
               <span class="dim">
-                {wardenName(award)}, with {amount(award.amount)}
+                {wardenName(award, names)}, with {amount(award.amount)}
               </span>
             </li>
           ))}
@@ -384,7 +394,7 @@ export function MatchOver({ model, actions }: { model: MatchOverModel; actions: 
       )}
       {model.bestRaid === null ? null : (
         <p class="dim best" data-testid="best-raid">
-          The best raid: {bestRaidInWords(model.bestRaid)}
+          The best raid: {bestRaidInWords(model.bestRaid, names)}
         </p>
       )}
       <div class="row">

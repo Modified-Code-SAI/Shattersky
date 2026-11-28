@@ -13,20 +13,27 @@
 import type { DataIndex } from '@shattersky/data';
 import type { SimEvent, WorldView } from '@shattersky/protocol';
 import { Vector3, type Camera } from 'three';
+import { Ambience, type Air } from './ambience.ts';
 import { cuesFor, type Place } from './cues.ts';
 import { SoundEngine, type SoundReport } from './engine.ts';
+import type { LineId } from './lines.ts';
 import { MusicPlayer } from './music.ts';
 import type { Mood } from './score.ts';
 import type { SoundName } from './sounds.ts';
+import { linesFor } from './speech.ts';
+import { VoicePlayer, type Caption } from './voice.ts';
 
 export type { SoundReport } from './engine.ts';
+export type { LineId } from './lines.ts';
 export type { SoundName } from './sounds.ts';
+export type { Caption } from './voice.ts';
 
 /** The part of the player's settings that is about sound. Each volume runs from 0 to 1. */
 export interface SoundSettings {
   readonly volume: number;
   readonly musicVolume: number;
   readonly effectsVolume: number;
+  readonly voiceVolume: number;
   readonly muted: boolean;
 }
 
@@ -82,6 +89,26 @@ export function moodOf(scene: Pick<Scene, 'world' | 'localPlayer' | 'island' | '
   return 'calm';
 }
 
+/** How much wind each kind of moment has. A battle is loud enough without it. */
+const WIND: Readonly<Record<Mood, number>> = {
+  menu: 0.55,
+  calm: 1,
+  tense: 0.85,
+  assault: 0.5,
+  starfall: 0.6,
+};
+/** The camera's height, in tiles, at which the wind is at its fullest. Lower down there is shelter. */
+const WINDY_HEIGHT = 50;
+
+/**
+ * The air for a moment of play: the wind rises with the camera and falls
+ * back under a battle, and the birds sing only while the island is at peace.
+ */
+export function airOf(mood: Mood, cameraHeight: number): Air {
+  const height = Math.max(0, Math.min(1, (cameraHeight - 10) / (WINDY_HEIGHT - 10)));
+  return { wind: WIND[mood] * (0.7 + 0.3 * height), life: mood === 'calm' };
+}
+
 /** The sound a click on a part of the interface makes. Null for a part that makes none. */
 export function clickSound(element: {
   readonly tagName: string;
@@ -100,9 +127,17 @@ export function clickSound(element: {
 export class GameAudio implements GameSounds {
   readonly #engine: SoundEngine;
   readonly #music: MusicPlayer;
+  readonly #ambience: Ambience;
+  readonly #voice: VoicePlayer;
   readonly #data: DataIndex;
   readonly #spot = new Vector3();
-  #settings: SoundSettings = { volume: 0.8, musicVolume: 0.6, effectsVolume: 0.8, muted: false };
+  #settings: SoundSettings = {
+    volume: 0.8,
+    musicVolume: 0.6,
+    effectsVolume: 0.8,
+    voiceVolume: 0.9,
+    muted: false,
+  };
   #panel: string | null = null;
   #seenPanel = false;
 
@@ -110,6 +145,13 @@ export class GameAudio implements GameSounds {
     this.#data = data;
     this.#engine = engine;
     this.#music = new MusicPlayer(engine);
+    this.#ambience = new Ambience(engine);
+    this.#voice = new VoicePlayer(engine);
+  }
+
+  /** Told the words of each voice line as it starts, and `null` when it ends. */
+  set onCaption(listener: ((caption: Caption | null) => void) | null) {
+    this.#voice.onCaption = listener;
   }
 
   /**
@@ -152,8 +194,14 @@ export class GameAudio implements GameSounds {
       master: settings.volume,
       music: settings.musicVolume,
       effects: settings.effectsVolume,
+      voice: settings.voiceVolume,
       muted: settings.muted,
     });
+  }
+
+  /** Speaks one voice line, as if the game had called for it. For tests and for trying a line out. */
+  say(line: LineId): void {
+    this.#voice.say({ lines: [line], weight: 3 });
   }
 
   /** Plays one of the interface's own sounds. */
@@ -163,12 +211,18 @@ export class GameAudio implements GameSounds {
 
   onEvent(event: SimEvent, scene: Scene): void {
     try {
-      const cues = cuesFor(event, {
+      const hearer = {
         world: scene.world,
         localPlayer: scene.localPlayer,
         island: scene.island,
         data: this.#data,
-      });
+      };
+      // The raid behind the main menu is nobody's own: no one speaks of it.
+      if (scene.screen !== 'menu') {
+        const spoken = linesFor(event, hearer);
+        if (spoken !== null) this.#voice.say(spoken);
+      }
+      const cues = cuesFor(event, hearer);
       if (cues.length === 0) return;
       const duck = scene.screen === 'menu' ? MENU_DUCK : 1;
       for (const cue of cues) {
@@ -191,9 +245,12 @@ export class GameAudio implements GameSounds {
       }
       this.#panel = scene.panel;
       this.#seenPanel = true;
+      const mood = moodOf(scene);
       const silent = this.#settings.muted || this.#settings.musicVolume <= 0;
-      this.#music.setMood(silent ? null : moodOf(scene));
+      this.#music.setMood(silent ? null : mood);
       this.#music.frame();
+      this.#ambience.frame(airOf(mood, scene.camera.position.y));
+      this.#voice.frame();
       // One thing is built a frame, so that no frame is held up: the instruments first.
       if (!this.#music.building) this.#engine.warm();
     } catch {
@@ -202,7 +259,14 @@ export class GameAudio implements GameSounds {
   }
 
   report(): SoundReport {
-    return { ...this.#engine.report(), notes: this.#music.notes, mood: this.#music.mood };
+    return {
+      ...this.#engine.report(),
+      notes: this.#music.notes,
+      mood: this.#music.mood,
+      wind: this.#ambience.running,
+      voices: this.#voice.ready,
+      spoken: this.#voice.said,
+    };
   }
 
   /** How loud and how far to one side a place on the island is heard, from where the camera is. */

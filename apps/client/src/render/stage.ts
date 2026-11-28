@@ -34,6 +34,7 @@ import { Flight } from './entities/flight.ts';
 import { Skyship } from './entities/skyship.ts';
 import { StructureLayer } from './entities/structures.ts';
 import { Aegis } from './fx/aegis.ts';
+import { Arcs } from './fx/arcs.ts';
 import { EffectDirector } from './fx/director.ts';
 import { mendReaches, powerFacts, pulseReaches, type PowerFacts } from './fx/powers.ts';
 import { feltFrom, Shake, type Turn } from './fx/shake.ts';
@@ -142,6 +143,50 @@ function asksForLessMotion(): boolean {
   );
 }
 
+/** One island's ground: what does not change while a match is played on it. */
+interface Ground {
+  readonly shape: IslandShape;
+  readonly island: Island;
+  readonly grass: Grass;
+  readonly woods: Woods;
+  readonly brook: Brook;
+  /** The far view laid out round this island. Null when the preset draws none. */
+  backdrop: Backdrop | null;
+  /** The preset the grass was last planted for, and how finely the far view was last cut. */
+  planted: QualityName;
+  farView: QualitySettings['farView'];
+}
+
+/** A match has at most four islands. */
+const GROUNDS_KEPT = 4;
+
+/** An island's shape as the terrain is built from it. */
+function shapeOf(island: IslandView): IslandShape {
+  return {
+    centreX: toFloat(island.centre.x),
+    centreZ: toFloat(island.centre.y),
+    buildRadius: toFloat(island.buildRadius),
+    rimRadius: toFloat(island.rimRadius),
+    // Each seat's island gets its own coastline, the same on every machine.
+    seed: 1009 + island.id * 7919,
+  };
+}
+
+/** Two islands with the same key have the same ground. */
+function keyOf(shape: IslandShape): string {
+  return [shape.centreX, shape.centreZ, shape.buildRadius, shape.rimRadius, shape.seed].join();
+}
+
+function disposeGround(ground: Ground): void {
+  ground.island.group.removeFromParent();
+  ground.island.dispose();
+  ground.grass.group.removeFromParent();
+  ground.grass.dispose();
+  ground.woods.dispose();
+  ground.brook.dispose();
+  ground.backdrop?.dispose();
+}
+
 export class Stage {
   readonly backend: BackendName;
   /**
@@ -193,13 +238,19 @@ export class Stage {
 
   #quality: QualitySettings;
   readonly #hints: MachineHints;
+  /**
+   * The ground of every island shown lately, by its shape. A player turns
+   * between their own island and the one they raid many times a match, and
+   * building an island's ground takes a few tenths of a second, so each is
+   * built once and kept.
+   */
+  readonly #grounds = new Map<string, Ground>();
+  /** The ground on screen. Its parts are also held below, each on its own. */
+  #terrain: Ground | null = null;
   #island: Island | null = null;
   #grass: Grass | null = null;
-  #woods: Woods | null = null;
   #brook: Brook | null = null;
-  #backdrop: Backdrop | null = null;
-  /** The island the far view is laid out round, and how finely it was last cut. */
-  #home: IslandShape | null = null;
+  /** How finely the far view on screen is cut. */
   #farView: QualitySettings['farView'] = 'none';
   #structures: StructureLayer | null = null;
   #crowd: Crowd | null = null;
@@ -211,6 +262,8 @@ export class Stage {
   #shaken = false;
   readonly #library: SurfaceLibrary;
   readonly #particles: Particles;
+  /** Lightning and beams: the strokes of light of the defenses that chain. */
+  readonly #arcs = new Arcs();
   readonly #debris: Debris;
   /** The dome of light over a stronghold that cannot be raided. */
   readonly #aegis: Aegis;
@@ -267,6 +320,7 @@ export class Stage {
     this.#sun = new SunRig(this.scene, this.#quality);
     this.#particles = new Particles(this.#atmosphere, textures.noise);
     this.scene.add(this.#particles.group);
+    this.scene.add(this.#arcs.group);
     this.#debris = new Debris(this.#library, this.#quality.maxDebris);
     this.scene.add(this.#debris.group);
     this.#aegis = new Aegis(textures.noise);
@@ -318,58 +372,45 @@ export class Stage {
     this.#crowd?.dispose();
     this.#flight?.dispose();
     this.#particles.clear();
+    this.#arcs.clear();
 
-    const centreX = toFloat(island.centre.x);
-    const centreZ = toFloat(island.centre.y);
-    const rimRadius = toFloat(island.rimRadius);
-    const shape: IslandShape = {
-      centreX,
-      centreZ,
-      buildRadius: toFloat(island.buildRadius),
-      rimRadius,
-      // Each seat's island gets its own coastline, the same on every machine.
-      seed: 1009 + island.id * 7919,
-    };
+    const shape = shapeOf(island);
+    const shapeKey = keyOf(shape);
+    const { centreX, centreZ, rimRadius } = shape;
     // A new match on the same island keeps its ground: only what stands on it goes.
-    const shapeKey = [centreX, centreZ, shape.buildRadius, rimRadius, shape.seed].join();
     const sameGround = this.#island !== null && shapeKey === this.#shapeKey;
     this.#shapeKey = shapeKey;
     if (!sameGround) {
-      this.#island?.group.removeFromParent();
-      this.#island?.dispose();
-      this.#grass?.group.removeFromParent();
-      this.#grass?.dispose();
-      this.#woods?.dispose();
-      const scatter = scatterShoulders(shape);
-      this.#woods = new Woods(
-        shape,
-        scatter,
-        this.#textures.noise,
-        this.#billow,
-        this.#atmosphere,
-        this.#models,
-      );
-      this.scene.add(this.#woods.group);
-      this.#brook?.dispose();
-      this.#brook = new Brook(shape, this.#textures.noise, this.#atmosphere);
-      this.scene.add(this.#brook.group);
-      this.#home = shape;
+      this.#putAwayGround();
+      let ground = this.#grounds.get(shapeKey);
+      if (ground === undefined) {
+        ground = this.#buildGround(shape);
+      } else {
+        // An island seen before in this match: its ground was kept, and comes
+        // back as a newly built one would, with no grid and no ring lit.
+        this.#grounds.delete(shapeKey);
+        ground.island.gridOpacity.value = 0;
+        ground.island.ringGlow.value = 0;
+        if (ground.planted !== this.#quality.name) {
+          ground.grass.setQuality(this.#textures.noiseField, this.#quality);
+          ground.planted = this.#quality.name;
+        }
+      }
+      // The one shown last is kept longest.
+      this.#grounds.set(shapeKey, ground);
+      this.scene.add(ground.woods.group, ground.brook.group, ground.island.group);
+      this.scene.add(ground.grass.group);
+      this.#terrain = ground;
+      this.#island = ground.island;
+      this.#grass = ground.grass;
+      this.#brook = ground.brook;
       this.#showFarView();
-      this.#island = new Island(
-        shape,
-        scatter,
-        this.#textures,
-        this.#quality.name === 'low' ? ISLAND_DETAIL.reduced : ISLAND_DETAIL.full,
-      );
-      this.scene.add(this.#island.group);
-      this.#grass = new Grass(
-        shape,
-        this.#textures.noiseField,
-        this.#textures.noise,
-        this.#atmosphere,
-        this.#quality,
-      );
-      this.scene.add(this.#grass.group);
+      for (const [key, old] of this.#grounds) {
+        if (this.#grounds.size <= GROUNDS_KEPT) break;
+        if (old === ground) continue;
+        this.#grounds.delete(key);
+        disposeGround(old);
+      }
     }
     clothColour(
       TEAM_COLOURS[island.owner % TEAM_COLOURS.length] ?? 0xffffff,
@@ -410,6 +451,7 @@ export class Stage {
         const eye = this.camera.position;
         this.#shake.jolt(amount * feltFrom(Math.hypot(eye.x - x, eye.y, eye.z - z)));
       },
+      this.#arcs,
     );
 
     // The shadow must hold the whole island and its tallest building.
@@ -427,6 +469,25 @@ export class Stage {
       planBackdrop(shape).filter((floating) => floating.kind === 'island'),
     );
     this.#standingSeen = -1;
+  }
+
+  /**
+   * Builds the ground of islands that will be shown later in the match, so
+   * that the first turn to each does not make the picture wait. It takes a
+   * few tenths of a second an island: call it where a wait is not seen, such
+   * as behind a loading screen. Islands whose ground is already built cost
+   * nothing. At most four are kept.
+   */
+  prepareIslands(islands: readonly IslandView[]): void {
+    for (const island of islands) {
+      if (this.#grounds.size >= GROUNDS_KEPT) return;
+      const shape = shapeOf(island);
+      const key = keyOf(shape);
+      if (this.#grounds.has(key)) continue;
+      const ground = this.#buildGround(shape);
+      this.#cutFarView(ground);
+      this.#grounds.set(key, ground);
+    }
   }
 
   /** Remembers where everything stands. Call just before each simulation step. */
@@ -517,6 +578,7 @@ export class Stage {
     this.#director?.update(seconds);
     this.#shaken = this.#shake.update(seconds, this.#turn);
     this.#particles.update(seconds, this.camera);
+    this.#arcs.update(seconds);
     if (this.#grass !== null) {
       this.#grass.setOccupied(this.#structures?.footprints ?? []);
       this.#grass.update(this.camera);
@@ -615,15 +677,13 @@ export class Stage {
   dispose(): void {
     this.#disposed = true;
     this.#observer.disconnect();
-    this.#island?.dispose();
-    this.#grass?.dispose();
-    this.#woods?.dispose();
-    this.#brook?.dispose();
-    this.#backdrop?.dispose();
+    for (const ground of this.#grounds.values()) disposeGround(ground);
+    this.#grounds.clear();
     this.#structures?.dispose();
     this.#crowd?.dispose();
     this.#flight?.dispose();
     this.#particles.dispose();
+    this.#arcs.dispose();
     this.#debris.dispose();
     this.#aegis.dispose();
     this.#skyship.dispose();
@@ -652,17 +712,73 @@ export class Stage {
 
   /** Builds the islands in the distance afresh, as finely as the preset asks, or leaves them out. */
   #showFarView(): void {
-    this.#backdrop?.dispose();
-    this.#backdrop = null;
+    const ground = this.#terrain;
     this.#farView = this.#quality.farView;
-    if (this.#home === null || this.#farView === 'none') return;
-    this.#backdrop = new Backdrop(
-      this.#home,
-      FAR_DETAIL[this.#farView],
+    if (ground === null) return;
+    this.#cutFarView(ground);
+    if (ground.backdrop !== null) this.scene.add(ground.backdrop.group);
+  }
+
+  /** Gives a ground the far view the preset asks for. One cut for another preset is cut again. */
+  #cutFarView(ground: Ground): void {
+    const farView = this.#quality.farView;
+    if (ground.farView !== farView) {
+      ground.backdrop?.dispose();
+      ground.backdrop = null;
+      ground.farView = farView;
+    }
+    if (farView === 'none') return;
+    ground.backdrop ??= new Backdrop(
+      ground.shape,
+      FAR_DETAIL[farView],
       this.#textures.noise,
       this.#atmosphere,
     );
-    this.scene.add(this.#backdrop.group);
+  }
+
+  /** Builds an island's ground. Nothing of it is in the picture until it is shown. */
+  #buildGround(shape: IslandShape): Ground {
+    const scatter = scatterShoulders(shape);
+    return {
+      shape,
+      woods: new Woods(
+        shape,
+        scatter,
+        this.#textures.noise,
+        this.#billow,
+        this.#atmosphere,
+        this.#models,
+      ),
+      brook: new Brook(shape, this.#textures.noise, this.#atmosphere),
+      island: new Island(
+        shape,
+        scatter,
+        this.#textures,
+        this.#quality.name === 'low' ? ISLAND_DETAIL.reduced : ISLAND_DETAIL.full,
+      ),
+      grass: new Grass(
+        shape,
+        this.#textures.noiseField,
+        this.#textures.noise,
+        this.#atmosphere,
+        this.#quality,
+      ),
+      backdrop: null,
+      planted: this.#quality.name,
+      farView: 'none',
+    };
+  }
+
+  /** Takes the ground on screen out of the picture. It is kept for when its island is shown again. */
+  #putAwayGround(): void {
+    const ground = this.#terrain;
+    if (ground === null) return;
+    ground.island.group.removeFromParent();
+    ground.grass.group.removeFromParent();
+    ground.woods.group.removeFromParent();
+    ground.brook.group.removeFromParent();
+    ground.backdrop?.group.removeFromParent();
+    this.#terrain = null;
   }
 
   #applyQuality(name: QualityName): void {
@@ -673,6 +789,7 @@ export class Stage {
     this.#sun.setQuality(this.#quality);
     this.#post.setQuality(this.#quality);
     this.#grass?.setQuality(this.#textures.noiseField, this.#quality);
+    if (this.#terrain !== null) this.#terrain.planted = this.#quality.name;
     this.#cloudSea.setQuality(this.#quality);
     if (this.#quality.farView !== this.#farView) this.#showFarView();
     if (this.#crowd !== null) this.#crowd.occlusion = name === 'ultra';

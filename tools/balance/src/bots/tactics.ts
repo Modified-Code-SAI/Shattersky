@@ -183,6 +183,18 @@ function bestAim(
 // The raider
 // ---------------------------------------------------------------------------
 
+/**
+ * The Invocations a bot knows how to cast, by the rule each follows. One it
+ * does not know stays out of its kit: a slot it would never use is a slot
+ * wasted.
+ */
+export const CAST_BY_BOTS: readonly string[] = ['starstrike', 'mendingLight'];
+
+/** True for an Invocation the raiding bot can cast. */
+export function castByBots(def: AbilityDef): boolean {
+  return CAST_BY_BOTS.includes(def.behaviour);
+}
+
 export interface RaidTacticsOptions {
   readonly seat: number;
   readonly index: DataIndex;

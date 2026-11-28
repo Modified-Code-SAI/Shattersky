@@ -10,7 +10,8 @@
  * How the sound flows:
  *
  *   effects ─┐
- *   music ───┼─► master ─► limiter ─► speakers
+ *   music ───┤
+ *   voice ───┼─► master ─► limiter ─► speakers
  *   echo ────┘   (a little of the effects and the music goes round the echo)
  */
 import { dice } from './dsp.ts';
@@ -21,6 +22,7 @@ export interface Levels {
   readonly master: number;
   readonly music: number;
   readonly effects: number;
+  readonly voice: number;
   readonly muted: boolean;
 }
 
@@ -46,12 +48,21 @@ export interface SoundReport {
   /** Music notes started since the page opened. */
   readonly notes: number;
   readonly mood: string | null;
+  /** True once the wind over the island is blowing. */
+  readonly wind: boolean;
+  /** Voice lines fetched and ready to be spoken. */
+  readonly voices: number;
+  /** Voice lines spoken since the page opened. */
+  readonly spoken: number;
 }
 
 /** The most sounds at once. Past this, the quiet ones are left out. */
 const MAX_VOICES = 28;
 /** How much of the effects goes round the echo. */
 const EFFECTS_ECHO = 0.1;
+/** While a voice speaks, the music and the effects step back to this share of themselves. */
+const MUSIC_UNDER_VOICE = 0.5;
+const EFFECTS_UNDER_VOICE = 0.8;
 
 type ContextMaker = () => AudioContext | null;
 
@@ -91,8 +102,10 @@ export class SoundEngine {
   #master: GainNode | null = null;
   #effects: GainNode | null = null;
   #music: GainNode | null = null;
+  #voice: GainNode | null = null;
   #echo: AudioNode | null = null;
-  #levels: Levels = { master: 0.8, music: 0.6, effects: 0.8, muted: false };
+  #levels: Levels = { master: 0.8, music: 0.6, effects: 0.8, voice: 0.9, muted: false };
+  #ducked = false;
   #voices = 0;
   #played = 0;
   #dropped = 0;
@@ -111,9 +124,19 @@ export class SoundEngine {
     return this.#context;
   }
 
+  /** Where sound effects play into. Null until the audio has started. */
+  get effectsBus(): GainNode | null {
+    return this.#effects;
+  }
+
   /** Where the music plays into. Null until the audio has started. */
   get musicBus(): GainNode | null {
     return this.#music;
+  }
+
+  /** Where the voices speak into. Null until the audio has started. */
+  get voiceBus(): GainNode | null {
+    return this.#voice;
   }
 
   /** Where anything that wants an echo sends a share of itself. */
@@ -161,6 +184,13 @@ export class SoundEngine {
   setLevels(levels: Levels): void {
     this.#levels = levels;
     this.#applyLevels();
+  }
+
+  /** Makes room for a voice: the music and the effects step back while `on`, and come back after. */
+  duck(on: boolean): void {
+    if (this.#ducked === on) return;
+    this.#ducked = on;
+    this.#applyLevels(0.12);
   }
 
   /** Plays a sound effect. Safe to call at any time, as often as the game likes. */
@@ -282,8 +312,10 @@ export class SoundEngine {
 
     const effects = context.createGain();
     const music = context.createGain();
+    const voice = context.createGain();
     effects.connect(master);
     music.connect(master);
+    voice.connect(master);
 
     const echo = context.createConvolver();
     echo.buffer = echoOf(context);
@@ -302,22 +334,24 @@ export class SoundEngine {
     this.#master = master;
     this.#effects = effects;
     this.#music = music;
+    this.#voice = voice;
     this.#echo = echoIn;
     this.#applyLevels();
   }
 
-  #applyLevels(): void {
+  #applyLevels(glide = 0.03): void {
     const context = this.#context;
     if (context === null) return;
     const levels = this.#levels;
     const now = context.currentTime;
     // A short glide, so that dragging a slider does not click.
     const set = (node: GainNode | null, value: number): void => {
-      node?.gain.setTargetAtTime(value, now, 0.03);
+      node?.gain.setTargetAtTime(value, now, glide);
     };
     // The ear hears loudness in steps, not in a line: half a slider should sound half as loud.
     set(this.#master, levels.muted ? 0 : levels.master ** 2);
-    set(this.#effects, levels.effects ** 2);
-    set(this.#music, levels.music ** 2);
+    set(this.#effects, levels.effects ** 2 * (this.#ducked ? EFFECTS_UNDER_VOICE : 1));
+    set(this.#music, levels.music ** 2 * (this.#ducked ? MUSIC_UNDER_VOICE : 1));
+    set(this.#voice, levels.voice ** 2);
   }
 }

@@ -2,11 +2,13 @@ import { GAME_DATA, indexGameData } from '@shattersky/data';
 import { EVENT_TYPES, fixedFromFloat, type SimEvent, type WorldView } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
 import {
+  CHAIN_SOUNDS,
   CONE_SOUNDS,
   cuesFor,
   IMPACT_SOUNDS,
   PULSE_SOUNDS,
   SHOT_SOUNDS,
+  WINDUP_SOUNDS,
   type Hearer,
 } from './cues.ts';
 import { SOUND_NAMES } from './sounds.ts';
@@ -32,7 +34,14 @@ function sounds(event: object, who: Hearer = hearer()): string[] {
 
 describe('which sound goes with which event', () => {
   it('names only sounds that exist', () => {
-    for (const table of [SHOT_SOUNDS, IMPACT_SOUNDS, CONE_SOUNDS, PULSE_SOUNDS]) {
+    for (const table of [
+      SHOT_SOUNDS,
+      IMPACT_SOUNDS,
+      CONE_SOUNDS,
+      PULSE_SOUNDS,
+      WINDUP_SOUNDS,
+      CHAIN_SOUNDS,
+    ]) {
       for (const sound of Object.values(table)) expect(SOUND_NAMES).toContain(sound);
     }
   });
@@ -175,6 +184,76 @@ describe('which sound goes with which event', () => {
     );
     expect(cue?.sound).toBe('powerSlam');
     expect(cue?.delay).toBeGreaterThan(0.3);
+  });
+
+  it('lets a defense be heard getting ready, when it takes long enough to hear', () => {
+    const windup = (structureType: string, ticks: number): string[] =>
+      sounds({
+        type: 'structureWindup',
+        structure: 40,
+        structureType,
+        island: 1,
+        target: 3,
+        strikeTick: 1 + ticks,
+      });
+    expect(windup('galeHorn', 10)).toEqual(['windupBreath']);
+    expect(windup('repulsorPylon', 8)).toEqual(['windupCharge']);
+    expect(windup('cometcaster', 10)).toEqual(['windupLoad']);
+    // A Bolt Turret takes aim in a tenth of a second: its shot speaks for it.
+    expect(windup('boltTurret', 2)).toEqual([]);
+    // A defense nobody has named yet still gets a sound.
+    expect(windup('somethingNew', 10)).toEqual(['windupLoad']);
+    expect(windup('galeHorn', 10).length).toBe(1);
+    expect(
+      cuesFor(
+        {
+          type: 'structureWindup',
+          tick: 1,
+          structure: 40,
+          structureType: 'galeHorn',
+          island: 2,
+          target: 3,
+          strikeTick: 11,
+        },
+        hearer(),
+      ),
+    ).toEqual([]);
+  });
+
+  it('gives lightning that leaps its crackle, and a hidden defense the sound of its rising', () => {
+    const chain = (visual: string): string[] =>
+      sounds({
+        type: 'chainStruck',
+        visual,
+        island: 1,
+        source: 40,
+        links: [{ unit: 3, from: up, at: up }],
+      });
+    expect(chain('coilLightning')).toEqual(['chainArc']);
+    expect(chain('prismBeam')).toEqual(['chainBeam']);
+    expect(chain('somethingNew')).toEqual(['chainArc']);
+    const woke = { type: 'structureWoke', structure: 40, structureType: 'ambushCoil', island: 1 };
+    expect(sounds(woke)).toEqual(['woke']);
+    expect(sounds({ ...woke, island: 2 })).toEqual([]);
+  });
+
+  it('tells a player of their own squads coming and going, and nobody else', () => {
+    const home = {
+      type: 'squadsReturned',
+      player: 0,
+      raid: 5,
+      unitType: 'kindling',
+      count: 2,
+      readyTick: 90,
+    };
+    expect(sounds(home)).toEqual(['returned']);
+    expect(sounds(home, hearer({ localPlayer: 1 }))).toEqual([]);
+    const lodged = { type: 'squadGarrisoned', player: 2, host: 0, unitType: 'kindling' };
+    expect(sounds(lodged)).toEqual(['garrisoned']);
+    expect(sounds({ ...lodged, type: 'squadLoaded' }, hearer({ localPlayer: 2 }))).toEqual([
+      'garrisoned',
+    ]);
+    expect(sounds(lodged, hearer({ localPlayer: 1 }))).toEqual([]);
   });
 
   it('says no only to the player who was refused', () => {

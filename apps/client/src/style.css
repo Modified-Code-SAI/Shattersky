@@ -529,6 +529,23 @@ button.quiet:hover:not(:disabled) {
   color: var(--ink);
 }
 
+/* The words of a voice line: one line, low in the middle, over everything but a menu. */
+.caption {
+  position: absolute;
+  left: 50%;
+  bottom: 24%;
+  transform: translateX(-50%);
+  max-width: min(44rem, 80vw);
+  margin: 0;
+  padding: 0.35rem 0.9rem;
+  border-radius: 0.4rem;
+  background: rgb(8 12 20 / 72%);
+  color: var(--ink);
+  font-size: 1.05rem;
+  text-align: center;
+  pointer-events: none;
+}
+
 .readout {
   font-size: 0.85rem;
   pointer-events: none;

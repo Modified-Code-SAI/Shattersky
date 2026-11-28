@@ -162,6 +162,13 @@ function choir(rate: number, notes: readonly number[], seconds: number): Clip {
   return out.swell(seconds * 0.35, seconds * 0.4);
 }
 
+/** One note of birdsong: a whistle that slides from one pitch to another. */
+function tweet(rate: number, seconds: number, from: number, to: number): Clip {
+  return tone(rate, seconds, from, to)
+    .add(tone(rate, seconds, from * 2, to * 2), 0, 0.1)
+    .swell(seconds * 0.3, seconds * 0.5);
+}
+
 // Middle C is 60. D4 is 62, A4 is 69, D5 is 74.
 const SOUND_LIST = {
   // -------------------------------------------------------------------------
@@ -1188,6 +1195,184 @@ const SOUND_LIST = {
     gap: 1,
     vary: 0,
     long: true,
+  },
+  // -------------------------------------------------------------------------
+  // A defense about to strike
+  // -------------------------------------------------------------------------
+
+  /** A Gale Horn draws breath. */
+  windupBreath: {
+    make: (r) =>
+      mix(r, 0.5, [
+        whoosh(r, 0.5, 280, 1500, 140, 1.1).swell(0.42, 0.05).gain(1.2),
+        noise(r, 0.5, 141).bandpass(2400, 4200, 3).swell(0.44, 0.04).gain(0.25),
+      ]),
+    level: 0.3,
+    gap: 0.3,
+    vary: 0.05,
+  },
+  /** A weapon gathers its charge: a hum that climbs. */
+  windupCharge: {
+    make: (r) =>
+      mix(r, 0.4, [
+        tone(r, 0.4, 180, 720, 'triangle').swell(0.34, 0.04).gain(0.5),
+        tone(r, 0.4, 362, 1450).tremolo(38, 0.5).swell(0.36, 0.03).gain(0.35),
+        noise(r, 0.4, 142).bandpass(1800, 5200, 5).swell(0.36, 0.03).gain(0.25),
+      ]),
+    level: 0.2,
+    gap: 0.25,
+    vary: 0.05,
+  },
+  /** A heavy weapon is drawn back: a ratchet that quickens. */
+  windupLoad: {
+    make: (r) => {
+      const out = mix(r, 0.5, [
+        noise(r, 0.45, 143).bandpass(260, 420, 2).swell(0.38, 0.05).gain(0.5),
+      ]);
+      // The clicks come closer together, and higher, as the arm comes back.
+      let at = 0;
+      for (let i = 0; i < 9; i += 1) {
+        const tick = noise(r, 0.03, 144 + i)
+          .bandpass(1100 + i * 110, 900 + i * 110, 3)
+          .decay(0.0005, 0.006);
+        out.add(tick.gain(1.6 + i * 0.15), at);
+        at += 0.075 - i * 0.005;
+      }
+      return out;
+    },
+    level: 0.3,
+    gap: 0.3,
+    vary: 0.06,
+  },
+
+  /** Lightning leaps from one raider to the next. */
+  chainArc: {
+    make: (r) =>
+      mix(r, 0.5, [
+        // The crack, and the sizzle of each leap after it.
+        noise(r, 0.06, 170).highpass(1800).decay(0.0005, 0.012).gain(1.1),
+        scatter(
+          r,
+          0.4,
+          7,
+          171,
+          (roll, index) =>
+            noise(r, 0.05, 172 + index)
+              .bandpass(1500 + roll() * 2500, 900 + roll() * 900, 2.5)
+              .decay(0.0005, 0.006 + roll() * 0.012)
+              .gain(0.5 + roll() * 0.5),
+          0.3,
+        ),
+        tone(r, 0.3, 240, 120, 'saw').tremolo(57, 0.9).decay(0.002, 0.07).gain(0.35),
+      ]).lowpass(7500),
+    level: 0.55,
+    gap: 0.1,
+    vary: 0.08,
+  },
+  /** A split beam strikes several raiders at once. */
+  chainBeam: {
+    make: (r) =>
+      mix(r, 0.45, [
+        tone(r, 0.4, 1320, 990).tremolo(31, 0.5).swell(0.01, 0.3).gain(0.4),
+        tone(r, 0.4, 663, 496, 'triangle').swell(0.01, 0.3).gain(0.4),
+        noise(r, 0.4, 175).bandpass(3000, 1800, 3).swell(0.005, 0.32).gain(0.35),
+        click(r, 2200, 176).gain(0.5),
+      ]),
+    level: 0.22,
+    gap: 0.1,
+    vary: 0.06,
+  },
+  /** A defense that lay in wait rises out of the ground. */
+  woke: {
+    make: (r) =>
+      mix(r, 0.9, [
+        // Stone grinding as it comes up, and a ring as it locks.
+        noise(r, 0.6, 177).bandpass(340, 620, 1.4).tremolo(23, 0.6).swell(0.12, 0.15).gain(1.2),
+        cracks(r, 0.5, 6, 178).gain(0.4),
+        [thump(r, 170, 80, 0.05).gain(0.5), 0.55],
+        [bell(r, n(69), 0.14, 1.4).gain(0.35), 0.56],
+      ]),
+    level: 0.5,
+    gap: 0.2,
+    vary: 0.05,
+  },
+
+  // -------------------------------------------------------------------------
+  // Coming and going
+  // -------------------------------------------------------------------------
+
+  /** A squad goes into a Garrison Hall, or aboard a siege unit. */
+  garrisoned: {
+    make: (r) =>
+      mix(r, 0.6, [
+        // Three steps on boards, then the door.
+        noise(r, 0.06, 160).bandpass(700, 420, 2).decay(0.001, 0.012).gain(1.2),
+        [noise(r, 0.06, 161).bandpass(820, 480, 2).decay(0.001, 0.012).gain(1), 0.11],
+        [noise(r, 0.06, 162).bandpass(640, 400, 2).decay(0.001, 0.012).gain(1.1), 0.22],
+        [thump(r, 210, 110, 0.04).gain(0.25), 0.34],
+        [noise(r, 0.14, 163).bandpass(1100, 500, 1.6).decay(0.002, 0.035).gain(1.2), 0.34],
+      ]),
+    level: 0.3,
+    gap: 0.3,
+    vary: 0.05,
+  },
+  /** The survivors of a raid come home. */
+  returned: {
+    make: (r) =>
+      mix(r, 1.5, [
+        whoosh(r, 0.7, 1800, 380, 164).swell(0.15, 0.5).gain(1.3),
+        [chime(r, [74, 69, 66], 0.13, 0.28).gain(0.6), 0.35],
+      ]),
+    level: 0.3,
+    gap: 1,
+    vary: 0.02,
+  },
+
+  // -------------------------------------------------------------------------
+  // The island's own life. `ambience.ts` plays these now and then, far off.
+  // -------------------------------------------------------------------------
+
+  /** A small bird: three quick rising notes. */
+  birdChirp: {
+    make: (r) =>
+      mix(r, 0.4, [
+        tweet(r, 0.07, 3100, 4300),
+        [tweet(r, 0.07, 3200, 4500), 0.11],
+        [tweet(r, 0.09, 3300, 4700), 0.22],
+      ]).lowpass(6500),
+    level: 0.075,
+    gap: 0.4,
+    vary: 0.12,
+  },
+  /** A bird that trills: many short notes, falling a little. */
+  birdTrill: {
+    make: (r) => {
+      const out = mix(r, 0.55, []);
+      for (let i = 0; i < 9; i += 1) {
+        out.add(tweet(r, 0.035, 5300 - i * 90, 4700 - i * 90).gain(0.6 + 0.04 * i), i * 0.052);
+      }
+      return out.lowpass(7000);
+    },
+    level: 0.06,
+    gap: 0.4,
+    vary: 0.1,
+  },
+  /** A bird with a song: a few long notes, then a flourish. */
+  birdSong: {
+    make: (r) => {
+      const out = mix(r, 1.1, [
+        tweet(r, 0.14, 2500, 3300),
+        [tweet(r, 0.09, 3600, 3500), 0.19],
+        [tweet(r, 0.17, 3250, 2350), 0.32],
+      ]);
+      for (let i = 0; i < 5; i += 1) {
+        out.add(tweet(r, 0.045, 3900 + i * 60, 3300 + i * 60).gain(0.7), 0.58 + i * 0.07);
+      }
+      return out.lowpass(6000);
+    },
+    level: 0.07,
+    gap: 0.6,
+    vary: 0.1,
   },
 } as const satisfies Record<string, SoundDef>;
 

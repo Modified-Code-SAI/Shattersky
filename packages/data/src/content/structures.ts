@@ -203,10 +203,11 @@ export const STRUCTURES: readonly StructureDef[] = [
   {
     // A horn that does not turn: it blows the way it faces, so it is aimed
     // when it is built. Its wind does no harm and shoves whatever is light
-    // enough: a Kindling flies 7 tiles a second, a Thunder Manta is pushed
-    // off its bombing run, and a Cragback, a Skywhale or a Colossus hardly
-    // feels it. Near the rim it blows troops off the island. The numbers are
-    // placeholders for the balance thread.
+    // enough: a Kindling flies 10 tiles a second and lands 5 tiles away, a
+    // Thunder Manta is nudged off its line, and a Cragback, a Skywhale or a
+    // Colossus hardly feels it. Near the rim it blows troops off the island.
+    // It costs light swarms a raid now and then and tips no other: see
+    // docs/balance.md.
     id: 'galeHorn',
     name: 'Gale Horn',
     category: 'defense',
@@ -223,18 +224,19 @@ export const STRUCTURES: readonly StructureDef[] = [
       // Counted from the side it faces: with the half of its own base, the
       // wind reaches 6 tiles from its middle, and is 4 wide there.
       rangeMilli: 5000,
-      cooldownMs: 4000,
+      cooldownMs: 3000,
       windupMs: 500,
       delivery: { kind: 'cone', widthMilli: 4000, fixed: true, visual: 'galeWind' },
-      knockback: 300_000,
+      // Under 450,000, where a Skywhale (mass 900) would begin to move.
+      knockback: 420_000,
     },
     levels: grown({ hp: 520, cost: { skystone: 260 }, buildMs: 20_000, damage: 0 }),
   },
   {
     // A burst of shrapnel in a cone, at the nearest raider on the ground or
     // in the air. It goes through whoever stands in front, so a tank does not
-    // shield the squad behind it. The numbers are placeholders for the
-    // balance thread.
+    // shield the squad behind it. With two of these and two Gale Horns a
+    // tier V stronghold gives up 1.5 Sigils to the average army.
     id: 'shardScatterer',
     name: 'Shard Scatterer',
     category: 'defense',
@@ -259,8 +261,9 @@ export const STRUCTURES: readonly StructureDef[] = [
     // A ring drops down the pylon and a shockwave goes out all round it:
     // everyone on the ground within its reach is thrown straight away from
     // it, and off the island where the rim is near. It harms little. A flyer
-    // passes over it, and what is heavy enough stands. The numbers are
-    // placeholders for the balance thread.
+    // passes over it, and what is heavy enough stands. It costs a swarm that
+    // fights hand to hand a raid now and then and tips no other: see
+    // docs/balance.md.
     id: 'repulsorPylon',
     name: 'Repulsor Pylon',
     category: 'defense',

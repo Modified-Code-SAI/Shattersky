@@ -9,6 +9,7 @@
 import { indexGameData, type DataIndex, type GameData, type UnitDef } from '@shattersky/data';
 import type { InvocationStockView, SquadStockView } from '@shattersky/protocol';
 import type { Difficulty } from '../bots/raid-bot.ts';
+import { castByBots } from '../bots/tactics.ts';
 import { PATTERN_IDS, kitFor, type PatternId } from '../layouts/patterns.ts';
 
 /** An army: the squads one Warden brings to a raid. */
@@ -130,7 +131,8 @@ export function invocationSlots(data: GameData, tier: number): number {
  * The powers in play in one raid of the field. The seed picks each side's
  * Paragon, so every Paragon in the data meets every other, and `paragons`
  * says which sides have theirs in this raid. The raider's Invocation slots
- * are shared out evenly among the Invocations its tier has unlocked.
+ * are shared out evenly among the Invocations its tier has unlocked and the
+ * bots know how to cast.
  */
 export function powerKitFor(
   data: GameData,
@@ -141,7 +143,7 @@ export function powerKitFor(
   const paragons = data.paragons;
   const pick = (n: number): string | null =>
     paragons.length === 0 ? null : paragons[n % paragons.length]!.id;
-  const unlocked = data.invocations.filter((def) => def.unlockTier <= tier);
+  const unlocked = data.invocations.filter((def) => def.unlockTier <= tier && castByBots(def));
   const invocations: InvocationStockView[] = [];
   if (unlocked.length > 0) {
     const slots = invocationSlots(data, tier);

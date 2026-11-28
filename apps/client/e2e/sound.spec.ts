@@ -7,6 +7,9 @@ interface SoundReport {
   dropped: number;
   notes: number;
   mood: string | null;
+  wind: boolean;
+  voices: number;
+  spoken: number;
 }
 
 function sound(page: Page): Promise<SoundReport> {
@@ -45,6 +48,20 @@ test('is silent until the first click, then plays the click and the music', asyn
     // The menu's music.
     await expect.poll(async () => (await sound(page)).notes).toBeGreaterThan(4);
     expect((await sound(page)).mood).toBe('menu');
+    // And the wind over the island.
+    await expect.poll(async () => (await sound(page)).wind).toBe(true);
+    // The voice lines are fetched and made ready: all 29 of them.
+    await expect.poll(async () => (await sound(page)).voices, { timeout: 30_000 }).toBe(29);
+    // A line that is spoken has its words on screen while it lasts, and no longer.
+    await page.evaluate("window.shattersky.say('assault')");
+    await expect(page.getByTestId('caption')).toHaveText('The assault begins.');
+    await expect.poll(async () => (await sound(page)).spoken).toBe(1);
+    await expect(page.getByTestId('caption')).toBeHidden({ timeout: 15_000 });
+    // With the words turned off, the line is spoken and nothing is shown.
+    await page.getByTestId('setting-subtitles').uncheck();
+    await page.evaluate("window.shattersky.say('openWar')");
+    await expect.poll(async () => (await sound(page)).spoken).toBe(2);
+    await expect(page.getByTestId('caption')).toBeHidden();
   }
   expect(errors).toEqual([]);
 });
@@ -75,6 +92,24 @@ test('keeps the volume and the mute where the player put them', async ({ page, b
     await page.getByTestId('setting-muted').uncheck();
     await expect.poll(async () => (await sound(page)).notes).toBeGreaterThan(resting);
   }
+  expect(errors).toEqual([]);
+});
+
+test('turns the sound off and back on with a key', async ({ page }) => {
+  const errors = watchForErrors(page);
+  await page.goto('./?auto=0');
+  // A key pressed before the game has started would reach nothing.
+  await expect(page.getByTestId('backend')).toBeAttached();
+  const muted = async (): Promise<unknown> => {
+    const kept = await page.evaluate<string | null>(
+      "window.localStorage.getItem('shattersky.settings.v1')",
+    );
+    return (JSON.parse(kept ?? '{}') as { muted?: unknown }).muted;
+  };
+  await page.keyboard.press('KeyM');
+  await expect.poll(muted).toBe(true);
+  await page.keyboard.press('KeyM');
+  await expect.poll(muted).toBe(false);
   expect(errors).toEqual([]);
 });
 
