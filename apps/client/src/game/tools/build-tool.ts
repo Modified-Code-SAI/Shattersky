@@ -24,6 +24,7 @@ import { nextStep, type Blueprint } from '../blueprint.ts';
 import {
   anchorTile,
   footprintOf,
+  fixedReachOf,
   frontOf,
   sameTile,
   structureAt,
@@ -33,6 +34,7 @@ import {
 } from '../ground.ts';
 import {
   NO_OVERLAY,
+  type ConeMark,
   type FrontMark,
   type GhostMark,
   type HighlightMark,
@@ -136,14 +138,16 @@ export function cardsOfTab<Card extends { readonly category: StructureCategory }
 
 /**
  * What the front of a piece means to the player, for a piece whose front
- * matters: a trap that throws raiders the way it faces, or a hall whose
- * garrison comes out of its door. Null for every other piece.
+ * matters: a trap that throws raiders the way it faces, a hall whose garrison
+ * comes out of its door, or a defense whose weapon never turns and blows the
+ * way it was built to face. Null for every other piece.
  */
-export type FrontMeaning = 'throws' | 'door';
+export type FrontMeaning = 'throws' | 'door' | 'blows';
 
 export function frontMeaningOf(def: StructureDef): FrontMeaning | null {
   if (def.trap?.effect.kind === 'launch') return 'throws';
   if (def.role === 'holdsGarrison') return 'door';
+  if (def.weapon?.delivery.kind === 'cone' && def.weapon.delivery.fixed === true) return 'blows';
   return null;
 }
 
@@ -626,6 +630,7 @@ export class BuildTool implements Tool {
     const ghosts: GhostMark[] = [];
     const highlights: HighlightMark[] = [];
     const fronts: FrontMark[] = [];
+    const cones: ConeMark[] = [];
     const { session, data } = this.#host;
     const power = this.#powerDef();
     if (power !== undefined) return this.#aimOverlay(power);
@@ -634,10 +639,15 @@ export class BuildTool implements Tool {
       const rings = this.#hover === null ? [] : powerRings(this.#host, heroPower, this.#hover);
       return { ...NO_OVERLAY, rings, showGrid: false };
     }
-    /** An arrow at the front of a piece whose front matters, wherever the piece is shown. */
+    /**
+     * An arrow at the front of a piece whose front matters, wherever the piece
+     * is shown. A weapon that never turns also shows all the ground it reaches.
+     */
     const front = (def: StructureDef, tile: TilePos, facing: Facing, tone: FrontMark['tone']) => {
       if (frontMeaningOf(def) !== null)
         fronts.push({ ...frontOf(def, tile, facing), facing, tone });
+      const reach = fixedReachOf(def, tile, facing);
+      if (reach !== null) cones.push({ ...reach, facing, tone });
     };
 
     if (this.#paint !== null && this.#piece !== null) {
@@ -679,7 +689,7 @@ export class BuildTool implements Tool {
     }
 
     // The grid is for building, and nothing is built while a raid is on.
-    return { ...NO_OVERLAY, ghosts, highlights, fronts, showGrid: !this.defending };
+    return { ...NO_OVERLAY, ghosts, highlights, fronts, cones, showGrid: !this.defending };
   }
 
   // -------------------------------------------------------------------------

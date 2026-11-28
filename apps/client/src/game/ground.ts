@@ -98,6 +98,35 @@ export function frontOf(def: StructureDef, tile: TilePos, facing: Facing): Groun
   return { x: centre.x, z: tile.ty };
 }
 
+/** The ground a weapon that never turns can reach, as a wedge from the structure's middle. */
+export interface FixedReach {
+  readonly x: number;
+  readonly z: number;
+  /** From the middle to the far end, and the width there, in tiles. */
+  readonly length: number;
+  readonly width: number;
+}
+
+/**
+ * Where a weapon reaches that is fixed to the way its structure faces, such
+ * as a Gale Horn's wind: a wedge from the structure's middle, with the
+ * weapon's range counted from the side the structure faces, as the simulation
+ * counts it. Null for every other piece: its weapon turns, or it has none.
+ */
+export function fixedReachOf(def: StructureDef, tile: TilePos, facing: Facing): FixedReach | null {
+  const weapon = def.weapon;
+  if (weapon?.delivery.kind !== 'cone' || weapon.delivery.fixed !== true) return null;
+  const size = footprintOf(def, facing);
+  const centre = footprintCentre(tile, size);
+  const across = facing % 2 === 0 ? size.w : size.h;
+  return {
+    x: centre.x,
+    z: centre.z,
+    length: across / 2 + weapon.rangeMilli / 1000,
+    width: weapon.delivery.widthMilli / 1000,
+  };
+}
+
 /**
  * The tiles from one tile to another, each sharing an edge with the next, so
  * a wall painted along them has no gaps at the corners.
