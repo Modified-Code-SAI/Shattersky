@@ -96,6 +96,19 @@ function squadToSend(dice: Dice, player: PlayerView | undefined): string {
   return nameFrom(dice, known ? ready.map((stock) => stock.unitType) : UNIT_TYPES);
 }
 
+/**
+ * The unit of a squad a Warden trains. Mostly one their tier has unlocked, for
+ * the same reason: picked from every unit in the game, a command names one
+ * they may train less often with each unit that is added for a higher tier.
+ * Otherwise any unit in the game, or a name that is not a unit at all.
+ */
+function unitToTrain(dice: Dice, player: PlayerView | undefined): string {
+  const tier = player?.tier ?? 0;
+  const unlocked = GAME_DATA.units.filter((unit) => unit.unlockTier <= tier);
+  const known = unlocked.length > 0 && dice.chance(700);
+  return nameFrom(dice, known ? unlocked.map((unit) => unit.id) : UNIT_TYPES);
+}
+
 /** A spot on or near an island: on the landing ring, in the build area, or anywhere at all. */
 function pointOn(
   dice: Dice,
@@ -172,7 +185,7 @@ function sensible(dice: Dice, world: WorldView, seat: number, weights: Weights):
     case 'rearmTraps':
       return { type };
     case 'trainSquad':
-      return { type, unitType: nameFrom(dice, UNIT_TYPES) };
+      return { type, unitType: unitToTrain(dice, player) };
     case 'prepareInvocation':
       return { type, invocation: nameFrom(dice, INVOCATIONS) };
     case 'startResearch':

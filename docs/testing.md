@@ -89,11 +89,14 @@ It makes up commands of every type in the protocol. A new command type fails the
 check until the soak has a way to make one, in `tools/quality/src/soak/commands.ts`.
 Add it in the pull request that adds the command.
 
-A command that sends a squad somewhere (to land, into a hall, aboard a siege unit)
-mostly names a unit the Warden has a squad of ready, through `squadToSend` in
-`commands.ts`. Picked from every unit in the game, such a command would name a squad
-the Warden has less often with each unit that is added, and the raids would thin out
-as the game grows. A new command that sends a squad uses `squadToSend` too.
+The commands lean to what a Warden can do. One that sends a squad somewhere (to land,
+into a hall, aboard a siege unit) mostly names a unit the Warden has a squad of ready,
+through `squadToSend` in `commands.ts`. One that trains a squad mostly names a unit
+their tier has unlocked, through `unitToTrain`. Picked from every unit in the game,
+such a command is refused more often with each unit that is added, and the raids thin
+out as the game grows: 633 squads landed in a hundred raids when the game had eight
+units, and 422 when it had thirteen. A new command that names a unit leans the same
+way.
 
 A command the soak can make is not yet a rule the soak reaches. A rule that needs a
 building, a level or a kind of match that none of the six has is refused every time
