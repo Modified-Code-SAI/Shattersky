@@ -267,12 +267,11 @@ Its owner's units and a partner's walk through it, and to raiders it is a wall.
 
 **Sizes follow the art.** A tile is about one doorway tall. Heights and body radii
 in tiles: Kindling 0.52 and 0.25, Glintshot 0.85 and 0.25, Cragback 1.18 and 0.40,
-Orrin Vale 1.35 and 0.50. A wall's `heightMilli` is 1500 (the top of its
-battlements) and a gate's is 1750. Nobody sees over a wall, so the Glintshot's shot
-is an arc. The heights of the buildings that have a model are measured from it:
-Starheart 4.8, Watchspire 6.9, Quarry 3.5, Stone Vault 3.3, Bolt Turret 2.9. The
-Aether Well, the Aether Cistern and the Shard Reliquary have no model yet, and
-their heights are guesses for the art thread to replace.
+Orrin Vale 1.35 and 0.50. Nobody sees over a wall, so the Glintshot's shot is an
+arc. Every structure's `heightMilli` is measured from its model: Starheart 4.8,
+Watchspire 6.9, Shard Reliquary 4.2, Quarry 3.5 (the tip of its derrick), Aether
+Well 3.5, War Hall 3.5, Aether Cistern 3.45, Stone Vault 3.35, Bolt Turret 2.9,
+gate 2.05, and wall 1.55 (the top of its battlements; its posts reach 2.0).
 
 **`rules.raid.engageMilli`** is how near an enemy unit must come before a unit
 that guards the island goes for it, and how far a raider follows a unit that

@@ -73,7 +73,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     unlockTier: 1,
     footprint: { w: 1, h: 1 },
     // To the top of the battlements.
-    heightMilli: 1500,
+    heightMilli: 1550,
     topples: false,
     countsForDestruction: false,
     hiddenFromRaiders: false,
@@ -88,7 +88,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     unlockTier: 1,
     footprint: { w: 1, h: 1 },
     // To the top of the gate pillars.
-    heightMilli: 1750,
+    heightMilli: 2050,
     topples: false,
     countsForDestruction: false,
     hiddenFromRaiders: false,
@@ -157,7 +157,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     unlockTier: 1,
     footprint: { w: 3, h: 3 },
     // No model yet. The art thread sets this when there is one.
-    heightMilli: 3000,
+    heightMilli: 3500,
     topples: false,
     countsForDestruction: true,
     hiddenFromRaiders: false,
@@ -171,7 +171,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     category: 'resource',
     unlockTier: 1,
     footprint: { w: 3, h: 3 },
-    heightMilli: 3300,
+    heightMilli: 3350,
     topples: false,
     countsForDestruction: true,
     hiddenFromRaiders: false,
@@ -186,7 +186,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     unlockTier: 1,
     footprint: { w: 3, h: 3 },
     // No model yet. The art thread sets this when there is one.
-    heightMilli: 3000,
+    heightMilli: 3450,
     topples: false,
     countsForDestruction: true,
     hiddenFromRaiders: false,
@@ -202,7 +202,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     unlockTier: 2,
     footprint: { w: 2, h: 2 },
     // No model yet. The art thread sets this when there is one.
-    heightMilli: 3500,
+    heightMilli: 4200,
     topples: false,
     countsForDestruction: true,
     hiddenFromRaiders: false,
