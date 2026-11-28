@@ -30,8 +30,8 @@ export class Sky {
   /** The dome to add to the scene. */
   readonly dome: Mesh;
 
-  readonly #renderer: WebGPURenderer;
-  readonly #pmrem: PMREMGenerator;
+  #renderer: WebGPURenderer;
+  #pmrem: PMREMGenerator;
   readonly #lightScene = new Scene();
   #target: CubeRenderTarget | null = null;
   #size = 0;
@@ -100,6 +100,19 @@ export class Sky {
       renderTarget: this.#target,
     });
     return this.#target.texture;
+  }
+
+  /**
+   * Moves the sky to a new renderer, after the graphics card was lost and
+   * found again. What the old one photographed is gone with it: call `bake`
+   * afresh.
+   */
+  rebind(renderer: WebGPURenderer): void {
+    this.#target?.dispose();
+    this.#target = null;
+    this.#pmrem.dispose();
+    this.#renderer = renderer;
+    this.#pmrem = new PMREMGenerator(renderer);
   }
 
   /** The renderer this sky draws with. */

@@ -40,7 +40,7 @@ import { mendReaches, powerFacts, pulseReaches, type PowerFacts } from './fx/pow
 import { feltFrom, Shake, type Turn } from './fx/shake.ts';
 import { Debris } from './fx/debris.ts';
 import { Particles } from './fx/particles.ts';
-import { createGpu, type BackendName } from './gpu.ts';
+import { createGpu, restartGpu, type BackendName } from './gpu.ts';
 import { LAYER_FINE } from './layers.ts';
 import { clothColour, SurfaceLibrary, TEAM_COLOURS } from './materials/surface.ts';
 import { SunRig } from './light/sun.ts';
@@ -143,6 +143,20 @@ function asksForLessMotion(): boolean {
   );
 }
 
+/**
+ * What became of the graphics card: `lost` when it stops answering and the
+ * picture stands still, `restored` when the picture is back, and `gone` when
+ * it could not be brought back and only loading the page again will help.
+ */
+export type DeviceState = 'lost' | 'restored' | 'gone';
+
+/**
+ * How long to wait before each try at starting the graphics again, in
+ * thousandths of a second. A card that was reset by its driver is usually
+ * back within a second or two.
+ */
+const RECOVERY_WAITS = [0, 400, 1000, 2000, 4000, 8000] as const;
+
 /** One island's ground: what does not change while a match is played on it. */
 interface Ground {
   readonly shape: IslandShape;
@@ -210,7 +224,7 @@ export class Stage {
    */
   dayTime = 0.3;
 
-  readonly #renderer: WebGPURenderer;
+  #renderer: WebGPURenderer;
   readonly #data: DataIndex;
   /** What each power's show needs to know, read once from the game data. */
   readonly #powers: ReadonlyMap<string, PowerFacts>;
@@ -279,6 +293,14 @@ export class Stage {
   #bakedAt = -1;
   #bakedDayTime = -1;
   #disposed = false;
+  /** True from the moment the graphics card stops answering until the picture is back. */
+  #lost = false;
+  /**
+   * Told when the graphics card stops answering, and what became of it. The
+   * stage starts the graphics again by itself: a page only needs this to say
+   * so while the picture stands still, or to ask for a reload when it is `gone`.
+   */
+  onDevice: ((state: DeviceState) => void) | null = null;
   /** The shape of the island whose ground is built, so the same one is not built twice. */
   #shapeKey = '';
 
@@ -351,16 +373,25 @@ export class Stage {
     this.#observer = new ResizeObserver(() => this.resize());
     this.#observer.observe(renderer.domElement);
     this.resize();
+    this.#watchDevice(renderer);
   }
 
-  /** The canvas being drawn on. It can differ from the one given, if WebGPU would not start on that one. */
   /** Which of the art pipeline's models are being drawn. Anything not named here is a stand-in. */
   get models(): ModelSummary {
     return this.#models.summary();
   }
 
+  /** The canvas being drawn on. It can differ from the one given, if WebGPU would not start on that one. */
   get canvas(): HTMLCanvasElement {
     return this.#renderer.domElement;
+  }
+
+  /**
+   * True while the graphics card is not answering. Nothing is drawn then, and
+   * the match goes on unseen. The stage is bringing the picture back.
+   */
+  get lost(): boolean {
+    return this.#lost;
   }
 
   /**
@@ -497,6 +528,9 @@ export class Stage {
 
   /** Reacts to something that happened in the simulation. */
   onEvent(event: SimEvent): void {
+    // With no picture there is nobody to show it to. What stands where is
+    // read from the world again when the picture is back.
+    if (this.#lost) return;
     // The effects go first: they ask where things are, before those things react.
     this.#director?.onEvent(event);
     this.#structures?.onEvent(event);
@@ -518,7 +552,7 @@ export class Stage {
    * frame.
    */
   frame(world: WorldView, blend: number, seconds: number): void {
-    if (this.#disposed) return;
+    if (this.#disposed || this.#lost) return;
     const startedAt = performance.now();
     if (this.#lastFrameAt !== null) {
       const between = startedAt - this.#lastFrameAt;
@@ -708,6 +742,75 @@ export class Stage {
     );
     this.camera.updateMatrixWorld();
     this.#raycaster.setFromCamera(this.#pointer, this.camera);
+  }
+
+  /**
+   * Listens for the graphics card going away under a renderer. It happens
+   * when a driver resets, when a laptop changes cards, or when the browser's
+   * graphics process falls over. three.js then stops drawing for good, so the
+   * stage starts the graphics again with a new renderer.
+   */
+  #watchDevice(renderer: WebGPURenderer): void {
+    const report = renderer.onDeviceLost.bind(renderer);
+    renderer.onDeviceLost = (info) => {
+      // three.js writes it to the console and stops drawing with this renderer.
+      report(info);
+      if (renderer !== this.#renderer || this.#disposed || this.#lost) return;
+      this.#lost = true;
+      this.onDevice?.('lost');
+      void this.#recover(renderer, 0);
+    };
+  }
+
+  /**
+   * Starts the graphics again on the same canvas and moves the stage over to
+   * them. Everything in the scene is kept: the new renderer sends it to the
+   * card afresh as it is drawn. Only what held on to the old renderer is
+   * built again: the post-processing chain and the sky's photograph.
+   */
+  async #recover(old: WebGPURenderer, attempt: number): Promise<void> {
+    await new Promise((done) => window.setTimeout(done, RECOVERY_WAITS[attempt] ?? 0));
+    if (this.#disposed) return;
+    try {
+      if (attempt === 0) {
+        // The old renderer lets go of everything first, so that nothing it
+        // does while going can reach the new one. Its card is gone, so some
+        // of it may fail: that is expected.
+        await old.dispose().catch(() => undefined);
+      }
+      const canvas = old.domElement;
+      if (this.backend === 'WebGL 2' && canvas.getContext('webgl2')?.isContextLost() !== false) {
+        throw new Error('The browser has not given the graphics back yet.');
+      }
+      const gpu = await restartGpu(canvas, this.backend);
+      if (this.#disposed) {
+        void gpu.renderer.dispose();
+        return;
+      }
+      // A card that went away again while it was starting is tried once more.
+      if ((gpu.renderer as { _isDeviceLost?: boolean })._isDeviceLost === true) {
+        void gpu.renderer.dispose().catch(() => undefined);
+        throw new Error('The graphics card went away again as it started.');
+      }
+      this.#renderer = gpu.renderer;
+      this.#watchDevice(gpu.renderer);
+      this.#sky.rebind(gpu.renderer);
+      this.#post.rebind(gpu.renderer);
+      // The sky's light on the world is photographed again on the next frame.
+      this.#bakedAt = -1;
+      this.resize();
+      // The wait was not a slow frame: the quality governor must not count it.
+      this.#lastFrameAt = null;
+      this.#lost = false;
+      this.onDevice?.('restored');
+    } catch (error) {
+      if (attempt + 1 < RECOVERY_WAITS.length) {
+        void this.#recover(old, attempt + 1);
+        return;
+      }
+      console.error('The graphics could not be started again.', error);
+      this.onDevice?.('gone');
+    }
   }
 
   /** Builds the islands in the distance afresh, as finely as the preset asks, or leaves them out. */
