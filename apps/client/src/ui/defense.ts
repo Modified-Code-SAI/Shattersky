@@ -134,3 +134,43 @@ export function defenseOf(
     hint: defenseHint(raid.phase, armed),
   };
 }
+
+/**
+ * The call home: shown at the edge of the screen while the player looks at
+ * another island and their own stronghold is raided.
+ */
+export interface HomeCallModel {
+  readonly phase: 'scout' | 'assault';
+  /** What is happening at home, in a few words. */
+  readonly title: string;
+  /** Seconds left in that phase of the raid. */
+  readonly secondsLeft: number;
+  readonly destroyed: number;
+  readonly destructible: number;
+  /** The key that brings the player home. Empty when it has none. */
+  readonly key: string;
+}
+
+const CALL_TITLES: Record<HomeCallModel['phase'], string> = {
+  scout: 'A rival is scouting your stronghold',
+  assault: 'Your stronghold is under raid',
+};
+
+/** The call home for a seat that is looking elsewhere. Null while its stronghold is at peace. */
+export function homeCallOf(
+  world: WorldView,
+  player: PlayerView,
+  bindings: Bindings,
+): HomeCallModel | null {
+  const raid = raidOn(world, player.id);
+  if (raid === undefined || raid.phase === 'ended') return null;
+  const key = keysOf(bindings, 'jumpToAlert')[0];
+  return {
+    phase: raid.phase,
+    title: CALL_TITLES[raid.phase],
+    secondsLeft: secondsUntil(world, raid.phaseEndsTick),
+    destroyed: raid.destroyed,
+    destructible: raid.destructible,
+    key: key === undefined ? '' : keyLabel(key),
+  };
+}

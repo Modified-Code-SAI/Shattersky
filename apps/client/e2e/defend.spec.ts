@@ -3,6 +3,7 @@ import {
   MIDDLE,
   clickOnGround,
   holdClock,
+  openTab,
   screenOf,
   skipTicks,
   test,
@@ -88,6 +89,57 @@ test('defends the stronghold with the Warden powers while the rival raids it', a
   await expect(defend).toBeHidden();
   await expect(page.getByTestId('tab-economy')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('piece-quarry')).toBeVisible();
+
+  expect(errors).toEqual([]);
+});
+
+test('calls the player home from their own raid when the rival comes', async ({ page }) => {
+  const errors = watchForErrors(page);
+  const log = page.getByTestId('log');
+  const call = page.getByTestId('home-call');
+  const defend = page.getByTestId('defend');
+
+  // An army first: a War Hall, and one squad to raid with.
+  await openTab(page, 'army');
+  await page.getByTestId('piece-warHall').click();
+  await clickOnGround(page, MIDDLE - 7.5, MIDDLE - 3.5);
+  await expect(page.getByTestId('piece-warHall')).toContainText('1/1');
+  await skipTicks(page, seconds(12) + 2);
+  await page.getByTestId('train-kindling').click();
+  await skipTicks(page, seconds(5) + 2);
+  await expect(page.getByTestId('ready-kindling')).toHaveText('×1');
+
+  // The skyship leaves as the truce ends, a few seconds before the rival's comes.
+  await skipTicks(page, seconds(44));
+  await expect(page.getByTestId('phase')).toHaveText('Open war');
+  await page.getByTestId('launch').click();
+  await expect(page.getByTestId('clock')).toHaveText(/^Scout \d:\d\d$/);
+  await expect(call).toBeHidden();
+
+  // The rival scouts the stronghold. Away on a raid, the player is told at the screen's edge.
+  await skipTicks(page, seconds(5));
+  await expect(log).toContainText('A rival skyship is scouting your stronghold.');
+  await expect(call).toBeVisible();
+  await expect(call).toContainText('A rival is scouting your stronghold');
+  await expect(call).toContainText('Space');
+  await expect(page.getByTestId('home-call-clock')).toHaveText(/^Assault in \d:\d\d$/);
+
+  // Its key brings the player home, to the defense.
+  await page.keyboard.press('Space');
+  await expect(defend).toBeVisible();
+  await expect(call).toBeHidden();
+  await expect(page.getByTestId('defend-clock')).toContainText('Scouting');
+
+  // Back over the rival, the call is there again. A click on it does the same.
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('clock')).toBeVisible();
+  await expect(call).toBeVisible();
+  await skipTicks(page, seconds(15));
+  await expect(call).toContainText('Your stronghold is under raid');
+  await expect(page.getByTestId('home-call-clock')).toContainText('buildings fallen');
+  await call.click();
+  await expect(defend).toBeVisible();
+  await expect(page.getByTestId('defend-clock')).toContainText('Under raid');
 
   expect(errors).toEqual([]);
 });
