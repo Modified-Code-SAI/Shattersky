@@ -126,6 +126,46 @@ describe('placing a piece', () => {
     expect(tool.overlay().ghosts[0]?.facing).not.toBe(before);
   });
 
+  it('draws an arrow at the front of a piece that throws the way it faces', () => {
+    const { tool } = workshop(EMPTY_LAYOUT, 2);
+    tool.pick('launchPlate');
+    tool.hover(at(12.5, 12.5));
+    // One tile, at (12, 12). Facing 0 looks along x: the front is its far side.
+    expect(tool.overlay().fronts).toEqual([{ x: 13, z: 12.5, facing: 0, tone: 'good' }]);
+    tool.act('rotatePiece');
+    expect(tool.overlay().fronts).toEqual([{ x: 12.5, z: 13, facing: 1, tone: 'good' }]);
+    tool.act('rotatePiece');
+    expect(tool.overlay().fronts).toEqual([{ x: 12, z: 12.5, facing: 2, tone: 'good' }]);
+    tool.act('rotatePiece');
+    expect(tool.overlay().fronts).toEqual([{ x: 12.5, z: 12, facing: 3, tone: 'good' }]);
+    // Where it cannot stand, the arrow is as red as the piece.
+    tool.hover(at(21.5, 21.5));
+    expect(tool.overlay().fronts.map((front) => front.tone)).toEqual(['bad']);
+  });
+
+  it('draws the arrow at the door of a Garrison Hall, and none for a piece with no front', () => {
+    const { tool } = workshop(EMPTY_LAYOUT, 3);
+    tool.pick('garrisonHall');
+    tool.hover(at(12.5, 12.5));
+    // Three tiles a side, from (11, 11). The door is in the middle of the side it faces.
+    expect(tool.overlay().fronts).toEqual([{ x: 14, z: 12.5, facing: 0, tone: 'good' }]);
+    tool.pick('boltTurret');
+    tool.hover(at(12, 12));
+    expect(tool.overlay().fronts).toEqual([]);
+  });
+
+  it('places a Launch Plate the way it was turned', () => {
+    const { tool, session, clickAt } = workshop(EMPTY_LAYOUT, 2);
+    tool.pick('launchPlate');
+    tool.hover(at(12.5, 12.5));
+    tool.act('rotatePiece');
+    tool.act('rotatePiece');
+    tool.act('rotatePiece');
+    clickAt({ x: 12.5, z: 12.5 });
+    const plate = session.sim.world.structures.find((entry) => entry.type === 'launchPlate');
+    expect(plate).toMatchObject({ tile: { tx: 12, ty: 12 }, facing: 3 });
+  });
+
   it('picks pieces with the number keys', () => {
     const { tool } = workshop();
     expect(tool.act('slot1')).toBe(true);
@@ -288,6 +328,41 @@ describe('selecting and moving', () => {
     tick();
     const after = session.sim.world.structures.find((entry) => entry.type === 'boltTurret');
     expect(after?.facing).not.toBe(before);
+  });
+});
+
+describe('turning a structure that stands', () => {
+  const PLATE: StructureSetup = {
+    type: 'launchPlate',
+    tile: { tx: 12, ty: 12 },
+    facing: 0,
+    level: 1,
+  };
+
+  it('shows which way the selected piece faces, and turns it with the turn key', () => {
+    const { tool, session, tick, clickAt } = workshop([...EMPTY_LAYOUT, PLATE], 2);
+    // Nothing is picked out yet, so the turn key is not listening.
+    expect(tool.placing).toBe(false);
+    expect(tool.act('rotatePiece')).toBe(false);
+
+    clickAt({ x: 12.5, z: 12.5 });
+    expect(tool.selected?.type).toBe('launchPlate');
+    expect(tool.placing).toBe(true);
+    expect(tool.overlay().fronts).toEqual([{ x: 13, z: 12.5, facing: 0, tone: 'selected' }]);
+
+    expect(tool.act('rotatePiece')).toBe(true);
+    tick();
+    const plate = session.sim.world.structures.find((entry) => entry.type === 'launchPlate');
+    expect(plate?.facing).toBe(1);
+    expect(tool.overlay().fronts).toEqual([{ x: 12.5, z: 13, facing: 1, tone: 'selected' }]);
+  });
+
+  it('carries the arrow along with a piece that is being moved', () => {
+    const { tool } = workshop([...EMPTY_LAYOUT, PLATE], 2);
+    tool.press(at(12.5, 12.5));
+    tool.drag(at(15.5, 12.5));
+    // One arrow, where the piece would land, and none where it still stands.
+    expect(tool.overlay().fronts).toEqual([{ x: 16, z: 12.5, facing: 0, tone: 'good' }]);
   });
 });
 

@@ -4,11 +4,15 @@
  * or, in a match, the Wisps at work, the army and the skyship.
  */
 import type { StructureCategory } from '@shattersky/data';
+import type { FrontMeaning } from '../game/tools/build-tool.ts';
 import type { UiActions } from './actions.ts';
+import { Bar } from './Bar.tsx';
 import type { ArmyModel, LaunchModel, WorkModel } from './economy.ts';
 import { clock, roman } from './format.ts';
 import type { BuildModel, DrawerCardModel, SelectionModel } from './model.ts';
 import { Price, priceInWords, secondsInWords } from './Price.tsx';
+import type { MakingModel } from './services.ts';
+import { Forge, Garrison, Rearm, Research } from './Services.tsx';
 
 const CATEGORY_NAMES: Record<StructureCategory, string> = {
   core: 'Starheart',
@@ -39,14 +43,11 @@ const WORK_NAMES: Record<WorkModel['kind'], string> = {
   rebuilding: 'Rebuilding',
 };
 
-/** A thin bar that fills from left to right. `share` runs from 0 to 1. */
-function Bar({ share }: { share: number }) {
-  return (
-    <span class="bar" aria-hidden="true">
-      <span style={{ width: `${Math.round(share * 100)}%` }} />
-    </span>
-  );
-}
+/** What the arrow at the front of a standing piece tells the player. */
+const FRONT_NOTES: Record<FrontMeaning, string> = {
+  throws: 'It throws raiders the way the arrow points. Turn it to aim.',
+  door: 'The arrow marks its door, where the garrison comes out.',
+};
 
 function PieceCard({ card, actions }: { card: DrawerCardModel; actions: UiActions }) {
   const locked = card.lockedUntilTier !== null;
@@ -102,12 +103,20 @@ function Selection({ selection, actions }: { selection: SelectionModel; actions:
           <Bar share={work.progress} />
         </p>
       )}
+      {selection.sprung ? (
+        <p class="work" data-testid="selection-sprung">
+          It has gone off. Re-arm it to set it again.
+        </p>
+      ) : null}
       <div class="row">
         <button
           type="button"
           onClick={() => actions.rotateSelected()}
           data-testid="rotate"
-          title={`Turn the ${selection.name} a quarter where it stands`}
+          title={
+            `Turn the ${selection.name} a quarter where it stands` +
+            (selection.turnKey === '' ? '' : ` (${selection.turnKey})`)
+          }
         >
           Turn
         </button>
@@ -125,6 +134,11 @@ function Selection({ selection, actions }: { selection: SelectionModel; actions:
           Remove
         </button>
       </div>
+      {selection.front === null ? null : (
+        <p class="dim note" data-testid="selection-front">
+          {FRONT_NOTES[selection.front]}
+        </p>
+      )}
       {upgrade === null ? null : (
         <>
           <button
@@ -148,13 +162,23 @@ function Selection({ selection, actions }: { selection: SelectionModel; actions:
           )}
         </>
       )}
+      {selection.forge === null ? null : <Forge forge={selection.forge} actions={actions} />}
+      {selection.research === null ? null : (
+        <Research research={selection.research} actions={actions} />
+      )}
+      {selection.garrison === null ? null : (
+        <Garrison garrison={selection.garrison} actions={actions} />
+      )}
     </div>
   );
 }
 
-/** Everything a Wisp or the Starheart is busy with, soonest done first. */
-function Works({ works }: { works: readonly WorkModel[] }) {
-  if (works.length === 0) return null;
+/**
+ * Everything a Wisp or the Starheart is busy with, soonest done first, and
+ * after it what the Forge and the Spire are making.
+ */
+function Works({ works, making }: { works: readonly WorkModel[]; making: readonly MakingModel[] }) {
+  if (works.length === 0 && making.length === 0) return null;
   return (
     <ul class="works" data-testid="works" aria-label="Work under way">
       {works.map((work) => (
@@ -163,6 +187,12 @@ function Works({ works }: { works: readonly WorkModel[] }) {
             {WORK_NAMES[work.kind]} the {work.name}
           </span>
           <span class="time">{clock(work.secondsLeft)}</span>
+        </li>
+      ))}
+      {making.map((entry) => (
+        <li key={entry.kind} data-testid={`making-${entry.kind}`}>
+          <span>{entry.label}</span>
+          <span class="time">{clock(entry.secondsLeft)}</span>
         </li>
       ))}
     </ul>
@@ -302,7 +332,8 @@ export function BuildHud({ model, actions }: { model: BuildModel; actions: UiAct
         </p>
         {/* The middle scrolls when it is long, so the buttons under it never leave the screen. */}
         <div class="plan-body">
-          {model.sandbox ? null : <Works works={model.works} />}
+          {model.sandbox ? null : <Works works={model.works} making={model.making} />}
+          {model.rearm === null ? null : <Rearm rearm={model.rearm} actions={actions} />}
           {selection === null ? null : <Selection selection={selection} actions={actions} />}
           {model.army === null ? null : <Army army={model.army} actions={actions} />}
         </div>

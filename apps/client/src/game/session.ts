@@ -16,6 +16,7 @@ import {
   type SimEvent,
   type Simulation,
 } from '@shattersky/protocol';
+import type { GameData } from '@shattersky/data';
 import { commandsForTick, createSim, type TimedCommand } from '@shattersky/sim';
 
 export interface SessionListener {
@@ -33,6 +34,8 @@ export interface SessionOptions {
   readonly autoplay: boolean;
   /** Commands from the other seats, which play whatever the local player does. */
   readonly rivals?: readonly TimedCommand[];
+  /** Game data other than the game's own. For tests that need content the game does not ship yet. */
+  readonly data?: GameData;
 }
 
 /**
@@ -59,7 +62,7 @@ export class Session {
   #owed = 0;
 
   constructor(options: SessionOptions, listener: SessionListener) {
-    this.sim = createSim(options.setup);
+    this.sim = createSim(options.setup, options.data);
     this.localPlayer = options.localPlayer;
     this.autoplay = options.autoplay;
     this.#script = options.script;

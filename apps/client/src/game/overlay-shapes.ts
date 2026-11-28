@@ -23,7 +23,7 @@ import {
   type Object3D,
   type Scene,
 } from 'three/webgpu';
-import type { HighlightTone, OverlayState, OverlayView, RingMark } from './overlay.ts';
+import type { FrontMark, HighlightTone, OverlayState, OverlayView, RingMark } from './overlay.ts';
 
 const GOOD = new Color(0xffe9ad);
 const BAD = new Color(0xff5a48);
@@ -39,7 +39,17 @@ const RINGS: Record<RingMark['tone'], Color> = {
   blocked: BAD,
 };
 
+const FRONTS: Record<FrontMark['tone'], Color> = {
+  good: GHOST_GOOD,
+  bad: BAD,
+  selected: HIGHLIGHTS.selected,
+};
+
 const LANDING_RADIUS = 1.6;
+/** The arrow at a structure's front: how far from the wall it starts, and how long it is. */
+const FRONT_GAP = 0.12;
+const FRONT_SHAFT = 0.8;
+const FRONT_HEAD = 0.65;
 
 const FLAT_RING = new RingGeometry(0.84, 1, 64);
 const THIN_RING = new RingGeometry(0.97, 1, 96);
@@ -107,6 +117,13 @@ interface Ghost {
   readonly edges: LineSegments<EdgesGeometry, LineBasicMaterial>;
 }
 
+/** An arrow lying on the ground. It points along its own x, from its origin. */
+interface FrontArrow {
+  readonly group: Group;
+  readonly shaft: Mesh<PlaneGeometry, MeshBasicMaterial>;
+  readonly head: Mesh<CircleGeometry, MeshBasicMaterial>;
+}
+
 interface Frame {
   readonly group: Group;
   readonly fill: Mesh<PlaneGeometry, MeshBasicMaterial>;
@@ -119,6 +136,8 @@ export class OverlayShapes implements OverlayView {
   readonly #rings: Pool<Mesh<RingGeometry, MeshBasicMaterial>>;
   readonly #ghosts: Pool<Group>;
   readonly #frames: Pool<Group>;
+  readonly #fronts: Pool<Group>;
+  readonly #frontParts = new Map<Group, FrontArrow>();
   readonly #ghostParts = new Map<Group, Ghost>();
   readonly #frameParts = new Map<Group, Frame>();
   readonly #shaft: Mesh<PlaneGeometry, MeshBasicMaterial>;
@@ -154,6 +173,20 @@ export class OverlayShapes implements OverlayView {
       );
       group.add(fill, edges);
       this.#frameParts.set(group, { group, fill, edges });
+      return group;
+    });
+
+    this.#fronts = new Pool(this.#root, () => {
+      const group = flat(new Group());
+      const shaft = new Mesh(FLAT_SQUARE, glow(0.9));
+      shaft.position.x = FRONT_GAP + FRONT_SHAFT / 2;
+      shaft.scale.set(FRONT_SHAFT, 0.26, 1);
+      const head = new Mesh(TRIANGLE, glow(0.95));
+      // The triangle's middle is a third of the way from its back to its point.
+      head.position.x = FRONT_GAP + FRONT_SHAFT + FRONT_HEAD / 3;
+      head.scale.setScalar(FRONT_HEAD / 1.5);
+      group.add(shaft, head);
+      this.#frontParts.set(group, { group, shaft, head });
       return group;
     });
 
@@ -228,6 +261,20 @@ export class OverlayShapes implements OverlayView {
       parts.edges.material.color.copy(colour);
     }
     this.#frames.end();
+
+    this.#fronts.begin();
+    for (const mark of state.fronts) {
+      const parts = this.#frontParts.get(this.#fronts.next());
+      if (parts === undefined) continue;
+      parts.group.position.set(mark.x, 0.08, mark.z);
+      // Lying flat, a turn about the group's own z is a turn about the vertical.
+      // Facing 0 looks along x, and each step is a quarter turn towards z.
+      parts.group.rotation.set(-Math.PI / 2, 0, (-mark.facing * Math.PI) / 2);
+      const colour = FRONTS[mark.tone];
+      parts.shaft.material.color.copy(colour);
+      parts.head.material.color.copy(colour);
+    }
+    this.#fronts.end();
 
     const arrow = state.arrow;
     const length =

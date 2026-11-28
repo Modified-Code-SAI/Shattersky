@@ -20,7 +20,8 @@ export type ActionGroup =
 
 /**
  * When an action listens. A `placing` action only listens while a piece is in
- * hand, and then it wins over an `always` action on the same key.
+ * hand or a building is selected, and then it wins over an `always` action on
+ * the same key.
  */
 export type ActionScope = 'always' | 'placing';
 
@@ -69,7 +70,9 @@ export const ACTIONS = [
     action(`slot${i + 1}`, `Pick card ${i + 1}`, 'Picking', [`Digit${i + 1}`]),
   ),
   action('cancel', 'Put down, or open the menu', 'Picking', ['Escape']),
-  action('rotatePiece', 'Turn the piece in hand', 'Building', ['KeyR'], { scope: 'placing' }),
+  action('rotatePiece', 'Turn the piece in hand, or the selected building', 'Building', ['KeyR'], {
+    scope: 'placing',
+  }),
   action('removePiece', 'Remove the selected building', 'Building', ['Delete', 'Backspace']),
   action('paragonPower1', 'First power', 'Paragon', ['KeyF']),
   action('paragonPower2', 'Second power', 'Paragon', ['KeyG']),

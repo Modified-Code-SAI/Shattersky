@@ -251,6 +251,14 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
           {keysText(bindings, 'swapView')} swaps between your stronghold and your raid. Whoever
           holds the most Renown when the clock runs out wins.
         </p>
+        <p>
+          Traps stay hidden until a raider steps on them. One that has gone off waits for you to
+          re-arm it, for a little Skystone, once the raid is over. A Launch Plate throws raiders the
+          way its arrow points: {keysText(bindings, 'rotatePiece')} turns it. From tier II, click
+          your Invocation Forge to prepare Invocations for your next raid, and your Research Spire
+          to raise your troops and Invocations a level. From tier III, click your Garrison Hall to
+          send ready squads inside: they stay to defend, and come out when raiders come close.
+        </p>
         <h3>Mouse</h3>
         <dl class="keys">
           {MOUSE.map(([input, meaning]) => (

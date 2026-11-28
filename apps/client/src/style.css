@@ -61,6 +61,8 @@
   --gap: 0.6rem;
   /* Where the panels under the top bar begin. */
   --under-bar: 4.5rem;
+  /* How wide the stronghold panel beside the build drawer is. */
+  --plan-width: 16.5rem;
   --shadow: 0 0.5rem 1.6rem rgb(0 0 0 / 38%);
   --blur: blur(9px) saturate(1.15);
 
@@ -165,7 +167,8 @@ body {
 }
 
 /* How long a rebuild takes in all is not known, so it shows its clock alone. */
-.work-label[data-kind='rebuilding'] .bar {
+.work-label[data-kind='rebuilding'] .bar,
+.work-label[data-kind='sprung'] .bar {
   display: none;
 }
 
@@ -173,6 +176,14 @@ body {
   width: auto;
   margin-left: -1.3rem;
   color: var(--ink-dim);
+}
+
+/* A trap that has gone off: words alone, in the colour of something that wants attention. */
+.work-label[data-kind='sprung'] {
+  width: auto;
+  margin-left: -2rem;
+  white-space: nowrap;
+  color: var(--accent-bright);
 }
 
 .fatal {
@@ -847,6 +858,16 @@ button.quiet:hover:not(:disabled) {
    Building: the drawer of pieces and the stronghold panel
    ------------------------------------------------------------------------ */
 
+/*
+ * The drawer keeps clear of the stronghold panel on its right. A new tier
+ * opens new pieces and the drawer grows a row, and a selected building's
+ * panel can be long: this way neither ever covers the other.
+ */
+.drawer {
+  right: calc(var(--plan-width) + 2 * var(--gap));
+  max-width: calc(100vw - var(--plan-width) - 3 * var(--gap));
+}
+
 .drawer .group {
   display: flex;
   flex: 0 1 auto;
@@ -873,7 +894,7 @@ button.quiet:hover:not(:disabled) {
 .plan {
   top: var(--under-bar);
   right: var(--gap);
-  width: 16.5rem;
+  width: var(--plan-width);
 }
 
 .plan .tiers {
@@ -916,13 +937,15 @@ button.quiet:hover:not(:disabled) {
 }
 
 /*
- * In a match the panel holds a good deal. It stops short of the drawer, and
- * its middle scrolls while the title above and the buttons below stay put.
+ * In a match the panel holds a good deal. It has the right edge to itself,
+ * from under the top bar to the bottom, and the drawer keeps clear of it: see
+ * `.drawer`. Its middle scrolls when it must, while the title above and the
+ * buttons below stay put.
  */
 .plan {
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - var(--under-bar) - 11rem);
+  max-height: calc(100vh - var(--under-bar) - var(--gap));
 }
 
 .plan > * {
@@ -992,7 +1015,7 @@ button.quiet:hover:not(:disabled) {
   font-size: 0.84rem;
 }
 
-.plan .selection .upgrade {
+.plan .upgrade {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -1008,14 +1031,41 @@ button.quiet:hover:not(:disabled) {
   margin: 0.7rem 0 0;
 }
 
-.plan .army h3 {
+/* What a selected building does for its Warden, under the building's own buttons. */
+.plan .service {
+  margin: 0.6rem 0 0;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--edge);
+}
+
+.plan .army h3,
+.plan .service h4 {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   margin: 0 0 0.35rem;
 }
 
-.plan .army h3 .dim {
+.plan .service h4 {
+  font-size: 1rem;
+}
+
+/* Traps that have gone off: a line that says so, and the button that sets them again. */
+.plan .rearm {
+  margin: 0.5rem 0 0;
+}
+
+.plan .rearm .note {
+  margin: 0;
+  color: var(--accent-bright);
+}
+
+.plan .rearm .upgrade {
+  margin-top: 0.3rem;
+}
+
+.plan .army h3 .dim,
+.plan .service h4 .dim {
   font-family: var(--font);
   font-size: 0.85rem;
   font-weight: 400;
@@ -1028,6 +1078,17 @@ button.quiet:hover:not(:disabled) {
   /* Two equal halves, whatever the names in them would like to take. */
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.3rem;
+}
+
+/* In a building's own panel the cards go one to a row: its names are longer. */
+.plan .train.wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.plan .train.wide .train-card {
+  grid-template-areas:
+    'name count'
+    'role count';
 }
 
 /* One kind of squad: its name, what one more costs, and how many stand ready. */
