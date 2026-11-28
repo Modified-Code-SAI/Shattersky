@@ -4,10 +4,21 @@
  * squads are trained at the War Hall, and the skyship raids the rival.
  *
  * Time is passed with `skipTicks`, twenty ticks to a second, so nothing here
- * waits for a build time or for the truce to end.
+ * waits for a build time or for the truce to end. The match clock is held
+ * (`holdClock`), so that is the only way time passes: a test that counted
+ * ticks while the wall clock ran too failed on a busy build server, where
+ * seconds went by between two of its steps.
  */
 import { expect, type Page } from '@playwright/test';
-import { MIDDLE, clickOnGround, openTab, skipTicks, test, watchForErrors } from './helpers.ts';
+import {
+  MIDDLE,
+  clickOnGround,
+  holdClock,
+  openTab,
+  skipTicks,
+  test,
+  watchForErrors,
+} from './helpers.ts';
 
 /** How many Wisps are free to build, of how many there are. */
 async function expectWisps(page: Page, free: number, total: number): Promise<void> {
@@ -22,6 +33,8 @@ const seconds = (count: number): number => count * 20;
 
 test.beforeEach(async ({ page }) => {
   await page.goto('./');
+  // Time is counted in ticks here, so the wall clock is kept out of the match.
+  await holdClock(page);
   await page.getByTestId('menu-skirmish').click();
   // A match opens its drawer at the economy: a Quarry is the first thing to build.
   await expect(page.getByTestId('tab-economy')).toHaveAttribute('aria-selected', 'true');
@@ -145,6 +158,8 @@ test('trains a squad, raids the rival when the truce ends, and flies home', asyn
   await squad.click();
   await clickOnGround(page, MIDDLE, MIDDLE + 19.5);
   await expect(squad).toContainText('×0');
+  // It comes down as a comet, which takes a second.
+  await skipTicks(page, seconds(2));
   await expect(log).toContainText('A Kindling squad landed.');
 
   // Retreat, and the only way on is home.
@@ -153,11 +168,16 @@ test('trains a squad, raids the rival when the truce ends, and flies home', asyn
   await expect(result).toBeVisible();
   await page.getByTestId('go-home').click();
   await expect(result).toBeHidden();
-  await expect(page.getByTestId('piece-wall')).toBeVisible();
   await expect(page.getByTestId('structure-count')).toHaveText('5 of 18 buildings');
   // The skyship needs a rest before it flies again.
   await expect(launch).toBeDisabled();
   await expect(page.getByTestId('launch-why')).not.toBeEmpty();
+
+  // The rival raids the stronghold meanwhile, and the defense has the drawer's
+  // place until that is over. Then the drawer is back at the walls, as it was left.
+  await skipTicks(page, seconds(130));
+  await expect(page.getByTestId('defend')).toBeHidden();
+  await expect(page.getByTestId('piece-wall')).toBeVisible();
 
   expect(errors).toEqual([]);
 });
@@ -169,7 +189,8 @@ test('tells the player when the rival raids, and ends the match with the standin
   // The rival's skyship comes five seconds into open war.
   await skipTicks(page, seconds(66));
   await expect(log).toContainText('A rival skyship is scouting your stronghold.');
-  await skipTicks(page, seconds(60));
+  // Left alone, its squad needs about ninety seconds to bring down the four buildings.
+  await skipTicks(page, seconds(100));
   await expect(log).toContainText('The raid on your stronghold is over.');
 
   // Founding, open war and Starfall are twelve minutes in all.

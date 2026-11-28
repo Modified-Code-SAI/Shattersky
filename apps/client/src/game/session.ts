@@ -102,6 +102,17 @@ export class Session {
   }
 
   /**
+   * What a held clock does in place of `advance`: no time passes by itself.
+   * A command that is waiting still gets the one tick that takes it, so a
+   * click has its answer at once. Returns the blend, which is always zero.
+   */
+  settle(): number {
+    this.#owed = 0;
+    if (!this.paused && this.#queue.length > 0) this.#step();
+    return 0;
+  }
+
+  /**
    * Runs so many ticks at once, with no waiting. For tests and scripts, which
    * have no patience for a truce.
    */
