@@ -189,15 +189,15 @@ const commands = bot.act(sim.world); // Command[] for seat 3
 It is four bots at one seat: the builder, the raiding bot, the defending bot, and a
 general that does what lies between.
 
-|                 | A veteran or a master                                                                                 | A novice                                  |
-| --------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| Troops          | The mix that does well at its tier in the balance runs (`ARMY_MIX`): a tank, ranged troops, a healer. | Whatever its tier has, in no order.       |
-| Research        | The troop it fields most, when it has Aether to spare.                                                | None.                                     |
-| Invocations     | One Starstrike and one Mending Light, when it has Aether to spare.                                    | None.                                     |
-| When it raids   | With nine tenths of its army ready, as soon as the truce is over and the skyship is home.             | With half an army.                        |
-| Whom it raids   | Whoever leads in Renown and can be raided now. Never its own team.                                    | Anyone who is not on its team.            |
-| Before it lands | It plays three plans (a master eight) out in its head, a few ticks in every call.                     | Nothing: it picks a side and trickles in. |
-| The next tier   | Past half an army, it leaves the Aether the next tier costs alone until the builder has ascended.     | The same.                                 |
+|                 | A veteran or a master                                                                                 | A novice                                     |
+| --------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Troops          | The mix that does well at its tier in the balance runs (`ARMY_MIX`): a tank, ranged troops, a healer. | Whatever its tier has, in no order.          |
+| Research        | The troop it fields most, when it has Aether to spare.                                                | None.                                        |
+| Invocations     | One Starstrike and one Mending Light, when it has Aether to spare.                                    | None.                                        |
+| When it raids   | With nine tenths of its army ready and the skyship home. A veteran waits 20 seconds after the truce.  | With half an army, a minute after the truce. |
+| Whom it raids   | Whoever leads in Renown and can be raided now. Among equals the dice choose. Never its own team.      | Anyone who is not on its team.               |
+| Before it lands | It plays three plans (a master eight) out in its head, a few ticks in every call.                     | Nothing: it picks a side and trickles in.    |
+| The next tier   | Past half an army, it leaves the Aether the next tier costs alone until the builder has ascended.     | The same.                                    |
 
 Two of them play a whole standard match against each other in about six seconds,
 raid each other about a dozen times and reach tier IV. Hardly anything they send is
@@ -414,6 +414,10 @@ Content version 17 holds the fourth tuned set. It keeps the third (content
 version 14: walls that are worth breaking, and first tuned numbers for the six units
 that came after the reference corner) and adds what answers a flyer: the
 Stormpiercer and the Skyburst Mine, with first tuned numbers for the three flyers.
+Content version 19 gave every unit and structure its levels 2 to 5 by one rule,
+content version 20 brought the Ambush Coil and the Prism Tower with first guesses,
+and content version 21 has the Gale Horn's first tuned numbers: see the sections on
+them below.
 
 |                     | Hit points   | Damage                                                              |
 | ------------------- | ------------ | ------------------------------------------------------------------- |
@@ -662,14 +666,63 @@ outskirts instead, it earned 1.2. So a pattern is judged with a bot that knows t
 well-known plans, and a finding about patterns is checked with `--bot master`
 before a number is changed for it.
 
+### The Gale Horn, the Shard Scatterer and the Repulsor Pylon
+
+These three came into the data after the fourth set with first guesses for numbers.
+None can be judged in a duel of defenses, so each was read by playing the same
+strongholds against the same armies twice: once as it is, and once silenced with
+`--set` (its knockback and its damage at nothing).
+
+| Reading                                                   | Sigils, every army |
+| --------------------------------------------------------- | ------------------ |
+| Tier III, one Gale Horn silenced                          | 1.49               |
+| Tier III, the first guess (300,000 every 4 seconds)       | 1.49               |
+| Tier III, far stronger (440,000 every 2.5 seconds, wider) | 1.48               |
+| Tier IV, one Repulsor Pylon silenced                      | 1.32               |
+| Tier IV, the first guess (400,000 every 5 seconds)        | 1.31               |
+| Tier V before the horns and the scatterers                | 1.65               |
+| Tier V with two aimed horns and two Shard Scatterers      | 1.49               |
+
+What they show:
+
+- **A knockback defense tips no raid by itself.** What it does is cost a swarm of
+  light troops a raid now and then. Ten Kindling squads earn 1.50 Sigils against a
+  silent horn and 1.33 against the strong one; fourteen earn 1.33 against a silent
+  pylon and 1.17 against a working one, and Tuskrams 1.42 and 1.17. Everything
+  heavier reads the same either way.
+- **So the Gale Horn is made stronger** than its first guess, inside what was read:
+  420,000 every 3 seconds, where it was 300,000 every 4. A Kindling now lands 5
+  tiles away instead of 3. Its reach and width stay. It stays under 450,000, where a
+  Skywhale would begin to move, and a Thunder Manta (mass 200) is only nudged: a horn
+  that pushes Mantas off their run would need a lighter Manta, and the Manta is
+  balanced where it is.
+- **The Repulsor Pylon keeps its numbers.** They do the job they were written for.
+- **The Shard Scatterer keeps its numbers.** With it tier V comes down to the level
+  the other tiers are tuned to. The Colossus and the Flarecaster read 58% there with
+  ten points of doubt either way, which wants a longer run before a number moves.
+
+### A whole match between bots
+
+Since the Warden bot, a number can also be read from whole matches:
+`playBotMatch` with two or four of them. First readings, standard matches:
+
+- **No seat has an edge.** Two veterans with the same pattern earn 62 and 60 Renown
+  over six matches.
+- **The pattern matters more than anything else a bot chooses.** A veteran that builds
+  `twin` out-earns one that builds `outposts` by 80 Renown to 55.
+- **Building comes before the next tier.** A bot that ascends the moment it can pay,
+  before its tier's buildings stand, reaches each tier two or three minutes sooner
+  and earns less: 78 Renown to 108 over eight duels.
+- **A match moves more slowly than the design expects.** The design's usual times for
+  tiers II to V are 2:30, 6:00, 10:00 and 14:00. A veteran reaches them at about
+  4:45, 12:00 and 17:00, and tier V hardly ever. In a quick match the
+  bots end at tier II or III. Raids are why: a raided stronghold collects nothing for
+  two minutes. With half as much income again (Quarry 360 a minute, Aether Well 300,
+  five Starshards) the times are about 4:45, 8:30, 12:45 and 17:30. Austin was asked
+  on 28 November 2026 and chose to keep today's pace, so income stays as it is.
+
 ### What is not tuned yet
 
-- **The Gale Horn and the Shard Scatterer.** They came into the data as this set
-  was finished, with first guesses for numbers, and the readings above were made
-  just before them. A first reading with both in, the horns aimed: at tier III
-  one Gale Horn changes next to nothing (1.67 Sigils for the better half), and at
-  tier V two of each take 0.16 of a Sigil from every army, with the Colossus and
-  the Flarecaster at 58% and the Thunder Manta at 46%.
 - **Flyers in good hands.** The raiding bot lands flyers with everyone else. A
   plan that takes the Stormpiercers down first is still to be written, and the
   flyers' numbers want another look once it is.
@@ -698,13 +751,14 @@ before a number is changed for it.
   the same level goes much as the readings here say, which are all at level 1.
   What does not grow yet: the Paragon, the Invocations, the Warden powers and
   what a knockback throws. No reading has been made above level 1.
-- **The later defenses and the economy** (what things cost and how fast
-  resources come in) still hold first guesses or are missing.
+- **The later defenses and the economy.** The Ambush Coil, the Prism Tower and the
+  Invocations after the first two hold first guesses. So does the economy: what
+  things cost and how fast resources come in. Its pace is Austin's choice: see the
+  match readings above.
 - **The newer buildings** (Muster Field, Sky Dock, Paragon Sanctum, Wisp Lodge,
   Invocation Forge, Research Spire, Garrison Hall) have hit points in line with
   the others and nothing more. A Garrison Hall stands empty in the bots'
   strongholds: no bot garrisons troops yet.
 
-Next for the balance thread: a bot that plays a whole match, the Gale Horn's,
-the Shard Scatterer's and the Repulsor Pylon's numbers, the stronghold patterns,
-then the campaign strongholds.
+Next for the balance thread: the stronghold patterns with a master bot, the campaign
+strongholds, then teaching the bots the Siege Tortoise and the later Invocations.
