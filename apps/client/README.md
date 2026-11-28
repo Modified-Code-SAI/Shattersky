@@ -32,6 +32,8 @@ and turns the player's hands into commands.
 | `src/ui/`                    | The interface, in Preact. It draws a model and calls actions            |
 | `src/ui/economy.ts`          | What the interface shows of the economy: prices, work, army, skyship    |
 | `src/ui/sky-chart.ts`        | The sky chart: every rival, and what a raid there would find            |
+| `src/ui/guide.ts`            | The guide: its steps, each ticked off by what the match shows           |
+| `src/ui/names.ts`            | The Wardens' names in a match with other people, for every panel        |
 | `src/ui/home-paragon.ts`     | The player's own Paragon in the stronghold panel                        |
 | `src/ui/powers.ts`           | A Paragon's powers as cards, for the raid deck and the defense          |
 | `src/ui/portraits.ts`        | The pictures of the troops on their cards. The files are beside it      |
@@ -385,10 +387,15 @@ does, by whether the unit has an attack.
 
 ### The drawer's tabs
 
-The drawer shows one tab of pieces at a time: Defenses, Walls and traps, Economy, Army.
-`DRAWER_TABS` in `src/game/tools/build-tool.ts` says which categories of the game data
-are under which tab. A new category must be put under a tab there, and a test fails
-until it is.
+The drawer shows one tab of pieces at a time: Defenses, Later defenses, Walls and
+traps, Economy, Army. `DRAWER_TABS` in `src/game/tools/build-tool.ts` says which
+categories of the game data are under which tab. A new category must be put under a
+tab there, and a test fails until it is.
+
+The defenses have two tabs, because they are too many for one row and for the nine
+number keys: "Defenses" holds the ones that unlock at tiers I to III, and "Later
+defenses" the ones of tiers IV and V (`tiers` on a tab). A new defense goes under its
+tier's tab by itself. A test fails when a tab holds more than nine cards.
 
 - The number keys count along the open tab, so every piece has a key. `[` and `]`
   step through the tabs (`prevDrawerTab` and `nextDrawerTab` in the bindings).
@@ -443,6 +450,24 @@ Paragon with its own powers.
   raid deck's. No card is lit while the Paragon is not on the island.
 
 Using a power on a partner's island is told under "The team match".
+
+## The guide
+
+Every match has a guide in its corner, above the log, while the setting `guide` is on
+(it is at first). It says one step at a time, with how to take it in a sentence or two:
+build a Quarry, an Aether Well and a War Hall, train two squads, build a defense, send
+the skyship on a raid, bring down a building there, and raise the Starheart to tier II.
+
+- The steps are in `src/ui/guide.ts`. Each has a `done` that reads only the readable
+  state, so nothing on the guide is clicked: placing the Quarry ticks the Quarry off.
+  A step taken out of turn is ticked all the same, and the guide stays at the first
+  step still to do. It works the same in a match on the match server.
+- "Hide the guide" turns the setting off, and the switch in Settings turns it on again.
+  The log says so. Austin asked on 2026-11-28 for the guide in every match, not only
+  the first, with that switch.
+- The browser tests start with the guide put away, beside the scripted rivals in
+  `e2e/helpers.ts`, since its panel sits over a corner of the island. `e2e/guide.spec.ts`
+  switches it on.
 
 ## A live match
 
@@ -521,23 +546,33 @@ seat is still kept, and the window offers "Go back to match" for as long as the 
 lives, after a reload too. The seat is forgotten when the server says the match is
 gone (`noSuchMatch`, `badToken`, `matchOver`).
 
-**Names.** The log calls the other Wardens by the names they gave in the lobby, and
-says when one of them loses the line or comes back. The sky chart, the top bar and
-the scoreboard still say "Warden 2": that is owed.
+**Names.** The other Wardens go by the names they gave in the lobby: in the log, which
+also says when one of them loses the line or comes back, on the sky chart, in the
+top bar, on the scoreboard and in the replay. Two Wardens who gave the same name, or
+none, are told apart by their seats: "Warden 1" and "Warden 2" (`distinctNames` in
+`src/ui/names.ts`). The game puts the names in `UiModel.names`, `App` hands them to
+every panel through the `Names` context, and a panel names a seat with `seatName`.
+Against the computer there are no names, and a Warden is "Warden 2".
 
 `createLoopbackLobby` in `src/game/loopback-lobby.ts` is the server's lobby in
-miniature, in the page. A Warden called Brindle fills the other seats, and has made
-every match the player joins. `?server=loopback` uses it, and `e2e/online.spec.ts`
+miniature, in the page. A Warden called Brindle takes one seat of a match the player
+makes, and has made every match the player joins. As on the real server, the seats
+still open at the start go to the server's own players ("Rival 3"), who here only
+keep their seats. `?server=loopback` uses it, and `e2e/online.spec.ts`
 plays the window through it. It has no match to come back to, so a seat with it is
 never written down.
 
 ## The pictures on the cards
 
 Every card for a troop shows the troop itself: on the raid deck, in the army list, at
-the Garrison Hall and beside the siege unit. The Paragon's cards show the Paragon.
+the Garrison Hall and beside the siege unit. The Paragon's cards show the Paragon. Every
+card in the build drawer shows its building, defense, trap or wall, as it is first built
+(Austin asked for these on 28 November 2026).
 
 - **The picture** is a small file in `src/ui/portraits/`, named by the id in the game
-  data (`kindling.webp`). The folder is the list: `portraitOf` in `src/ui/portraits.ts`
+  data (`kindling.webp`). A building's is in `src/ui/buildings/` (`quarry.webp`): its
+  model is our own work, where a troop's body shape is machine generated, so the two
+  folders have a licence row each. The folder is the list: `portraitOf` in `src/ui/portraits.ts`
   finds whatever is there, and a troop with no file shows its sign alone.
 - **The sign** over the picture's corner says what the troop does: a swarm, a shot, a
   wall breaker, a flyer and so on. `signOf` in `src/ui/signs.ts` works it out from the
@@ -546,14 +581,18 @@ the Garrison Hall and beside the siege unit. The Paragon's cards show the Parago
 - **The key** that picks a card sits on the picture's other corner.
 
 `pnpm portraits` draws the pictures again, from the models in `public/models/`. Run it
-when the art pipeline adds or changes a troop, and commit the files it writes. It opens
+when the art pipeline adds or changes a troop or a building, and commit the files it
+writes. A unit test fails when a troop, Paragon or building that has a model has no
+picture. It opens
 the portrait studio (`portraits.html`, `src/portraits/studio.ts`) in a browser out of
 sight. The studio is a workshop page, not part of the published game. Open
 `http://localhost:5173/portraits.html` while `pnpm dev` runs to see every picture on
 one sheet, and add `?poses` to see each model in several stances. The stance each one
 is drawn in is in `POSES` in the studio: mostly the moment of its own attack that
 shows best what it does. The light is plain studio light, not the renderer's, so that
-a picture reads at the size of a button, and cloth is in the first seat's colour.
+a picture reads at the size of a button, and cloth is in the first seat's colour. A
+building is seen from higher up than a troop, as on the island, and a trap from higher
+still; a wall is drawn as a straight run of it.
 
 ## Sound and music
 
@@ -676,6 +715,9 @@ Every colour, corner, shadow and font is a named value in the first block of
   twenty to a second, so a test does not sit through a build time or the truce, and
   `holdClock()` leaves `skip` as the only way time passes (see below).
   `e2e/helpers.ts` wraps them (`skipTicks` and `holdClock` for the last two).
+  `device('lost' | 'restored' | 'gone')` acts as if the graphics card did that: the
+  stage brings the picture back by itself when the card is lost (`stage.onDevice`),
+  and the notice under the top bar says so, or offers a reload when it cannot.
 - Settings are saved under `shattersky.settings.v1` and the blueprint under
   `shattersky.blueprint.v1`, in the browser's local storage.
 - The controls must not depend on the frame rate. A drag ends where the button comes

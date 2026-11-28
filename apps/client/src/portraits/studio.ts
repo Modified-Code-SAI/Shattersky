@@ -1,10 +1,11 @@
 /**
- * The portrait studio: a workshop page that draws one troop or Paragon
- * alone, on a clear background, for the pictures on the squad cards.
+ * The portrait studio: a workshop page that draws one troop, Paragon or
+ * building alone, on a clear background, for the pictures on the cards.
  *
  * It is not part of the game and is not published with it. `pnpm portraits`
  * opens it in a browser out of sight and saves what it draws as the files in
- * `src/ui/portraits/`. Opened by hand at `portraits.html` while `pnpm dev`
+ * `src/ui/portraits/` (troops and Paragons) and `src/ui/buildings/`
+ * (buildings, defenses, traps and walls). Opened by hand at `portraits.html` while `pnpm dev`
  * runs, it shows every picture on a card-coloured sheet, to judge them.
  * `portraits.html?poses` shows each model in several stances, to choose one.
  *
@@ -60,15 +61,45 @@ interface ClipEntry {
   readonly hitMs?: number;
 }
 
+/** A part of a building that moves or shows by itself. See `PartEntry` in the renderer. */
+interface PartEntry {
+  readonly node: string;
+  readonly motion: string;
+  /** For a part that shows from a building level up, such as bronze trim from level 3. */
+  readonly fromLevel?: number;
+}
+
 interface ModelEntry {
-  readonly lods: readonly string[];
+  readonly lods?: readonly string[];
   readonly clips?: Readonly<Record<string, ClipEntry>>;
+  readonly parts?: Readonly<Record<string, PartEntry>>;
+  /** A wall is made of pieces: a post, arms, a straight run and a gate. */
+  readonly pieces?: Readonly<Record<string, { readonly lods: readonly string[] }>>;
+  /** Tiles across and along, for a building. */
+  readonly footprint?: readonly number[];
+  /** Tiles high, for a building. */
+  readonly height?: number;
 }
 
 interface Manifest {
   readonly units?: Readonly<Record<string, ModelEntry>>;
   readonly paragons?: Readonly<Record<string, ModelEntry>>;
+  readonly structures?: Readonly<Record<string, ModelEntry>>;
 }
+
+/** The file a model is drawn from: its finest one, or for a wall, a straight run of it. */
+function fileOf(entry: ModelEntry | undefined): string | undefined {
+  return entry?.lods?.[0] ?? entry?.pieces?.straight?.lods[0];
+}
+
+/** The name of a node as the model file has it, which three.js may have tidied. */
+function sameName(node: Object3D, wanted: string): boolean {
+  const plain = (text: string): string => text.replace(/[^A-Za-z0-9_]/g, '');
+  return node.name === wanted || plain(node.name) === plain(wanted);
+}
+
+/** A building lower than this, in tiles, lies flat on the ground: a trap. It is seen from higher up. */
+const FLAT = 0.5;
 
 /**
  * The stance each one is drawn in: the moment of its own attack that shows
@@ -124,8 +155,10 @@ function isMesh(object: Object3D): object is Mesh {
 }
 
 export interface Studio {
-  /** Every troop and Paragon the model list holds, by its id in the game data. */
+  /** Every troop, Paragon and building the model list holds, by its id in the game data. */
   readonly ids: readonly string[];
+  /** Those of them that are buildings, whose pictures go in a folder of their own. */
+  readonly buildings: readonly string[];
   /** The stance a model is drawn in when none is asked for. */
   poseOf(id: string): Pose;
   /** The moments of a model worth looking at when choosing its stance. */
@@ -136,7 +169,9 @@ export interface Studio {
 
 export async function createStudio(): Promise<Studio> {
   const manifest = (await (await fetch('models/manifest.json')).json()) as Manifest;
-  const entries: Record<string, ModelEntry> = { ...manifest.units, ...manifest.paragons };
+  const figures: Record<string, ModelEntry> = { ...manifest.units, ...manifest.paragons };
+  const buildings: Record<string, ModelEntry> = { ...manifest.structures };
+  const entries: Record<string, ModelEntry> = { ...buildings, ...figures };
 
   const canvas = document.createElement('canvas');
   const side = PORTRAIT_SIZE * OVERSAMPLE;
@@ -189,13 +224,22 @@ export async function createStudio(): Promise<Studio> {
   };
 
   const draw = async (id: string, pose: Pose = poseOf(id)): Promise<string> => {
-    const file = entries[id]?.lods[0];
+    const entry = entries[id];
+    const file = fileOf(entry);
     if (file === undefined) throw new Error(`The model list has no ${id}.`);
+    const building = id in buildings && !(id in figures);
     const gltf = await loader.loadAsync(`models/${file}`);
     const figure = gltf.scene;
+    // A building is drawn as it is first built: what it gains at higher levels is left out.
+    for (const part of Object.values(entry?.parts ?? {})) {
+      if (part.motion !== 'show' || (part.fromLevel ?? 1) <= 1) continue;
+      figure.traverse((node) => {
+        if (sameName(node, part.node)) node.visible = false;
+      });
+    }
     const made = new Map<string, Material>();
     const meshes: Mesh[] = [];
-    figure.traverse((object) => {
+    figure.traverseVisible((object) => {
       if (!isMesh(object)) return;
       meshes.push(object);
       // A figure striking a pose can reach outside the box it was given at rest.
@@ -221,8 +265,12 @@ export async function createStudio(): Promise<Studio> {
     scene.add(figure);
     figure.updateMatrixWorld(true);
 
-    // Where every point of the posed figure falls in the camera's view.
-    const from = new Vector3(0, 0.36, 1).normalize().multiplyScalar(60);
+    // Where every point of the posed figure falls in the camera's view. A
+    // building is seen from higher up, as the player sees it on the island,
+    // and a trap that lies flat from higher still.
+    const lying = building && (entry?.height ?? 1) < FLAT;
+    const rise = !building ? 0.36 : lying ? 1.4 : 0.62;
+    const from = new Vector3(0, rise, 1).normalize().multiplyScalar(60);
     camera.position.copy(from);
     camera.lookAt(0, 0, 0);
     camera.updateMatrixWorld(true);
@@ -246,7 +294,8 @@ export async function createStudio(): Promise<Studio> {
     }
     const width = right - left;
     const height = top - bottom;
-    const keep = pose.keep ?? (height > width * TALL ? KNEES_UP : 1);
+    // A tall tower is drawn whole: its top is what it is known by.
+    const keep = pose.keep ?? (!building && height > width * TALL ? KNEES_UP : 1);
     let midX = (left + right) / 2;
     let midY = (bottom + top) / 2;
     let size = Math.max(width, height);
@@ -296,7 +345,13 @@ export async function createStudio(): Promise<Studio> {
     return small.toDataURL('image/webp', 0.9);
   };
 
-  return { ids: Object.keys(entries), poseOf, candidates, draw };
+  return {
+    ids: Object.keys(entries),
+    buildings: Object.keys(buildings).filter((id) => !(id in figures)),
+    poseOf,
+    candidates,
+    draw,
+  };
 }
 
 async function main(): Promise<void> {

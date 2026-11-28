@@ -2,7 +2,8 @@ import { expect } from '@playwright/test';
 import { test, watchForErrors } from './helpers.ts';
 
 // The "Play online" window, with a stand-in for the match server inside the
-// page (`?server=loopback`): a Warden called Brindle fills the other seats.
+// page (`?server=loopback`): a Warden called Brindle takes a seat, and the
+// stand-in plays the seats still open once the match starts, as the server does.
 
 test('makes a match, shows its lobby and starts it', async ({ page }) => {
   const errors = watchForErrors(page);
@@ -42,6 +43,10 @@ test('makes a match, shows its lobby and starts it', async ({ page }) => {
 
   // Walking out leads to the menu, and no seat is kept to come back to.
   await page.getByTestId('pause').click();
+  // Nobody can hold a match with other people in it, or start it again.
+  await expect(page.getByTestId('pause-live')).toBeVisible();
+  await expect(page.getByTestId('pause-restart')).toHaveCount(0);
+  await expect(page.getByTestId('pause-quit')).toContainText('Leave the match');
   await page.getByTestId('pause-quit').click();
   await page.getByTestId('menu-online').click();
   await expect(page.getByTestId('online-name')).toHaveValue('Ash of the Vale');
@@ -81,12 +86,17 @@ test('says why a code led nowhere, changes sides in a team match, and leaves', a
   await expect(code).toHaveValue('NOONE');
   await code.press('Enter');
   await expect(page.getByTestId('online-error')).toHaveText(
-    'There is no match with that code. Check the code and try again.',
+    'There is no match with that code. Check the code. If it is right, both of you reload the page and make the match again.',
   );
 
   // A team match: the seats stand on their two sides, and an open one can be taken.
   await page.getByTestId('online-create-teams').click();
   await expect(page.getByTestId('online-kind')).toHaveText('Team match, two against two');
+  // Brindle takes one seat. The other two stay open, for the server to play.
+  await expect(page.getByTestId('online-seat-1')).toContainText('Brindle');
+  await expect(page.getByTestId('online-waiting')).toHaveText(
+    'Give the code to the Wardens you want to play. 2 seats are open: start now and the match server plays them.',
+  );
   await page.getByTestId('online-take-3').click();
   await expect(page.getByTestId('online-seat-3')).toContainText('you');
   await expect(page.getByTestId('online-seat-0')).not.toContainText('you');
@@ -109,5 +119,6 @@ test('says so when it has no match server to call, and can show the lobby all th
   await expect(page.getByTestId('online-stand-in')).toBeVisible();
   await page.getByTestId('online-create-freeForAll3').click();
   await expect(page.getByTestId('online-kind')).toHaveText('Free-for-all, 3 Wardens');
-  await expect(page.getByTestId('online-seat-2')).toContainText('Brindle');
+  await expect(page.getByTestId('online-seat-1')).toContainText('Brindle');
+  await expect(page.getByTestId('online-waiting')).toContainText('One seat is open');
 });

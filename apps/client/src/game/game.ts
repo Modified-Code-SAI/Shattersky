@@ -24,6 +24,7 @@ import type { Account } from '../account/account.ts';
 import type { UiActions } from '../ui/actions.ts';
 import { aidOf, homeCallOf } from '../ui/defense.ts';
 import { carryRoomOf, hasEconomy, resourcesInWords, worksOf } from '../ui/economy.ts';
+import { guideOf } from '../ui/guide.ts';
 import { matchOverOf } from '../ui/match-over.ts';
 import { distinctNames, seatName } from '../ui/names.ts';
 import { bestRaidOf, nextReplaySpeed, replayOf, type ReplaySpeed } from '../ui/replay.ts';
@@ -34,6 +35,7 @@ import {
   buildBuildModel,
   buildRaidModel,
   buildTopBar,
+  type Graphics,
   type Panel,
   type Screen,
   type UiModel,
@@ -90,7 +92,7 @@ import {
   type KeyValueStore,
   type Settings,
 } from './settings.ts';
-import type { GroundPoint, Stage } from './stage.ts';
+import type { DeviceState, GroundPoint, Stage } from './stage.ts';
 import { AidTool } from './tools/aid-tool.ts';
 import { BuildTool, type DrawerTab } from './tools/build-tool.ts';
 import { RaidTool } from './tools/raid-tool.ts';
@@ -217,6 +219,8 @@ export interface TestHooks {
    * between two steps.
    */
   holdClock(): void;
+  /** Acts as if the graphics card did this, so that a test can see what the player is told. */
+  device(state: DeviceState): void;
 }
 
 export class Game implements UiActions {
@@ -268,6 +272,8 @@ export class Game implements UiActions {
   #log: string[] = [];
   /** The words of the voice line being spoken. */
   #caption: string | null = null;
+  /** What became of the graphics card, while the picture is not there. */
+  #graphics: Graphics = null;
   #alert: GroundPoint | null = null;
   /** Where the raiders last did something at the stronghold while the player looked elsewhere. */
   #homeAlert: GroundPoint | null = null;
@@ -289,6 +295,9 @@ export class Game implements UiActions {
 
   constructor(options: GameOptions) {
     this.#stage = options.stage;
+    // The stage brings the picture back by itself when the graphics card is
+    // lost. Meanwhile the player is told why it stands still, or to reload.
+    this.#stage.onDevice = (state) => this.#onDevice(state);
     this.#data = options.data;
     this.#store = options.store;
     this.#present = options.present;
@@ -369,7 +378,10 @@ export class Game implements UiActions {
     });
     this.#enter(direct ? 'raid' : 'menu');
     // An address that asks to join a match, or a seat still held in one, opens the window for it.
-    if (!direct && (this.#online.asked || this.#online.hasSeat)) this.#panel = 'online';
+    if (!direct && (this.#online.asked || this.#online.hasSeat)) {
+      this.#panel = 'online';
+      this.#online.wake();
+    }
 
     this.#keyboard = new Keyboard({
       bindings: () => this.#settings.bindings,
@@ -457,7 +469,13 @@ export class Game implements UiActions {
       holdClock: () => {
         this.#clockHeld = true;
       },
+      device: (state) => this.#onDevice(state),
     };
+  }
+
+  #onDevice(state: DeviceState): void {
+    this.#graphics = state === 'restored' ? null : state;
+    this.#dirty = true;
   }
 
   /** Where a point of the world is in the window. Null when it is behind the camera. */
@@ -859,7 +877,8 @@ export class Game implements UiActions {
       // A replay tells its own story as it plays.
     } else if (this.#scenario.kind === 'skirmish') {
       // Coming back from a replay to a match that is over, there is nothing to say.
-      if (this.#session.sim.world.match.phase === 'founding') {
+      // The guide of a first match says the same, a step at a time.
+      if (this.#session.sim.world.match.phase === 'founding' && !this.#settings.guide) {
         this.#say('Founding is a truce. Build a Quarry and a War Hall, then train an army.');
       }
     } else if (this.#scenario.kind !== 'builder') {
@@ -1408,6 +1427,7 @@ export class Game implements UiActions {
           : replayOf(world, watching.raid, this.#session.localPlayer, watching),
       log: this.#log,
       caption: this.#settings.subtitles ? this.#caption : null,
+      graphics: this.#graphics,
       readout: {
         visible: this.#settings.showReadout,
         backend: this.#stage.backend,
@@ -1421,6 +1441,7 @@ export class Game implements UiActions {
       hasBlueprint: this.#blueprint !== null,
       account: this.#account.model(),
       match: this.#scenario.kind === 'skirmish' && inMatch,
+      live: this.#scenario.live === true && inMatch,
       matchOver:
         this.#scenario.kind === 'skirmish' && inMatch && watching === null
           ? matchOverOf(world, player)
@@ -1429,7 +1450,26 @@ export class Game implements UiActions {
         inMatch && this.#calledHome() ? homeCallOf(world, player, this.#settings.bindings) : null,
       online: this.#online.model(),
       names: this.#names() ?? null,
+      guide:
+        this.#guided() && player !== undefined
+          ? guideOf(world, this.#data, player, {
+              check: (command) => this.#session.check(command),
+              view: this.#screen === 'raid' ? 'raid' : this.#screen === 'aid' ? 'aid' : 'home',
+              names: this.#names() ?? null,
+            })
+          : null,
     };
+  }
+
+  /** True while the guide has something to say: in a match, not over, not a replay. */
+  #guided(): boolean {
+    return (
+      this.#settings.guide &&
+      this.#scenario.kind === 'skirmish' &&
+      this.#screen !== 'menu' &&
+      this.#watching === null &&
+      this.#session.sim.world.match.phase !== 'ended'
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -1566,6 +1606,8 @@ export class Game implements UiActions {
   }
 
   openPanel(panel: Panel): void {
+    // The window asks the match server how it is, which also wakes it.
+    if (panel === 'online') this.#online.wake();
     if (panel === 'account') this.#account.clearNotice();
     this.#panel = panel;
     this.#capture = null;
@@ -1611,9 +1653,10 @@ export class Game implements UiActions {
   }
 
   restart(): void {
-    // A live match is made in the lobby, not here: the way to another one is the menu.
+    // A live match is made in the lobby, not here: the way to another one is the window it came from.
     if (this.#scenario.live === true) {
       this.toMenu();
+      this.openPanel('online');
       return;
     }
     if (this.#scenario.kind === 'skirmish') {
@@ -1848,6 +1891,11 @@ export class Game implements UiActions {
     saveBlueprint(this.#store, blueprint);
     this.#account.blueprintSaved(blueprint);
     this.raidBlueprint();
+  }
+
+  hideGuide(): void {
+    this.changeSetting('guide', false);
+    this.#say('The guide is put away. Settings brings it back.');
   }
 
   signIn(): void {

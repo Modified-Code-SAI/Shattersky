@@ -30,6 +30,11 @@ export interface Settings {
   muted: boolean;
   /** How well the computer's Wardens play in a match on this machine. */
   rivals: RivalLevel;
+  /**
+   * Show the guide in every match: what to do next, step by step. On at
+   * first. The player may hide it, and Settings brings it back.
+   */
+  guide: boolean;
 }
 
 /**
@@ -70,6 +75,7 @@ export function defaultSettings(): Settings {
     subtitles: true,
     muted: false,
     rivals: 'novice',
+    guide: true,
   };
 }
 
@@ -101,6 +107,7 @@ export function sanitiseSettings(saved: unknown): Settings {
   if (typeof record.muted === 'boolean') settings.muted = record.muted;
   const rivals = RIVAL_LEVELS.find((level) => level === record.rivals);
   if (rivals !== undefined) settings.rivals = rivals;
+  if (typeof record.guide === 'boolean') settings.guide = record.guide;
   return settings;
 }
 

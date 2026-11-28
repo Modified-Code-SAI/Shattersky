@@ -4,6 +4,8 @@
  */
 import { MATCH_CODE_LENGTH, type LobbyView, type SeatKind } from '@shattersky/protocol';
 import type { LobbyState } from '../game/lobby.ts';
+import { reasonInWords } from '../game/reasons.ts';
+import type { ServerStatus } from '../game/server-status.ts';
 
 /** One seat of the lobby. */
 export interface OnlineSeatModel {
@@ -53,6 +55,37 @@ export interface OnlineModel {
   readonly lobby: OnlineLobbyModel | null;
   /** The code of a match the player holds a seat in and can go back to. Null with none. */
   readonly comeBack: string | null;
+  /**
+   * How the match server is, in a sentence, before a match is made. `bad` is
+   * true when no match can be made as things are. Null when there is nothing
+   * to say.
+   */
+  readonly server: { readonly text: string; readonly bad: boolean } | null;
+}
+
+/** What is known of the match server, as the window says it. */
+export function serverLine(status: ServerStatus): OnlineModel['server'] {
+  switch (status.state) {
+    case 'unknown':
+      return null;
+    case 'asking':
+      return { text: 'Waking the match server. That takes a few seconds.', bad: false };
+    case 'updating':
+      return { text: reasonInWords('wrongVersion'), bad: true };
+    case 'silent':
+      return {
+        text: 'The match server has not answered yet. Making a match tries again.',
+        bad: false,
+      };
+    case 'up': {
+      if (status.players === 0) {
+        return { text: 'The match server is awake. Nobody is playing right now.', bad: false };
+      }
+      const wardens = status.players === 1 ? '1 Warden is' : `${status.players} Wardens are`;
+      const matches = status.matches === 1 ? '1 match' : `${status.matches} matches`;
+      return { text: `The match server is awake. ${wardens} playing, in ${matches}.`, bad: false };
+    }
+  }
 }
 
 /** The kind of match a lobby is for, in words. */
@@ -73,9 +106,10 @@ export function waitingLine(lobby: LobbyView, seat: number): string {
   const open = lobby.seats.filter((entry) => entry.kind === 'open').length;
   if (lobby.host === seat) {
     if (open === 0) return 'Everyone is here. Start the match when you are ready.';
+    // The match server plays a seat nobody took, so the match can start at any time.
     return open === 1
-      ? 'Give the code to the Warden you want to play. One seat is open.'
-      : `Give the code to the Wardens you want to play. ${open} seats are open.`;
+      ? 'Give the code to the Warden you want to play. One seat is open: start now and the match server plays it.'
+      : `Give the code to the Wardens you want to play. ${open} seats are open: start now and the match server plays them.`;
   }
   const host = lobby.seats.find((entry) => entry.seat === lobby.host);
   const name = host === undefined ? 'the host' : seatName(host.kind, host.name);
@@ -91,6 +125,8 @@ export interface OnlineExtras {
   readonly linkFor: ((code: string) => string) | null;
   /** The code of a match the player holds a seat in. */
   readonly saved: string | null;
+  /** What is known of the match server. */
+  readonly server: ServerStatus;
 }
 
 /** The window's model, from where the lobby stands. */
@@ -128,5 +164,7 @@ export function onlineOf(state: LobbyState, extras: OnlineExtras): OnlineModel {
     lobby,
     // In the lobby the seat on offer is the one the player sits in.
     comeBack: state.stage === 'idle' ? extras.saved : null,
+    // Said at the door only: in a lobby the server has plainly answered.
+    server: state.stage === 'idle' ? serverLine(extras.server) : null,
   };
 }

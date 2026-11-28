@@ -101,7 +101,11 @@ export interface LobbyListener {
 /** Said when no line to the match server can be opened. */
 export const UNREACHABLE = 'The match server could not be reached. Try again in a minute.';
 
-const VERSIONS = { protocolVersion: PROTOCOL_VERSION, contentVersion: GAME_DATA.contentVersion };
+/** The versions this page speaks. A match server must have the same ones. */
+export const VERSIONS = {
+  protocolVersion: PROTOCOL_VERSION,
+  contentVersion: GAME_DATA.contentVersion,
+};
 
 export class Lobby {
   readonly #open: () => Promise<MatchLink>;

@@ -111,6 +111,9 @@ export interface UiActions {
   /** Raids the stronghold as it stands in the builder. */
   raidThis(): void;
 
+  /** Puts the guide away. Settings brings it back. */
+  hideGuide(): void;
+
   // The account
   /** Opens the sign-in window. */
   signIn(): void;

@@ -212,7 +212,8 @@ describe('the lobby of a live match', () => {
     joined.end.link.onMessage({ type: 'error', reason: 'noSuchMatch' });
     expect(joined.lobby.state).toEqual({
       stage: 'idle',
-      error: 'There is no match with that code. Check the code and try again.',
+      error:
+        'There is no match with that code. Check the code. If it is right, both of you reload the page and make the match again.',
       reason: 'noSuchMatch',
     });
     expect(joined.end.closed()).toBe(true);

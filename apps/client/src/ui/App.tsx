@@ -9,9 +9,10 @@ import type { UiActions } from './actions.ts';
 import { AidHud } from './AidHud.tsx';
 import { BuildHud } from './BuildHud.tsx';
 import { hex } from './format.ts';
+import { Guide } from './Guide.tsx';
 import { HomeCall } from './HomeCall.tsx';
 import { CreditsPanel, HelpPanel, MainMenu, MatchOver, PauseMenu } from './Menus.tsx';
-import type { ReadoutModel, UiModel } from './model.ts';
+import { GRAPHICS_WORDS, type ReadoutModel, type UiModel } from './model.ts';
 import { Names } from './names.ts';
 import { OnlinePanel } from './Online.tsx';
 import { RaidHud } from './RaidHud.tsx';
@@ -42,6 +43,25 @@ function Caption({ text }: { text: string }) {
     <p class="caption" role="status" data-testid="caption">
       {text}
     </p>
+  );
+}
+
+/** Why the picture stands still, while the graphics card is away. */
+function GraphicsNotice({ state }: { state: 'lost' | 'gone' }) {
+  return (
+    <div
+      class="panel graphics-notice"
+      role="alert"
+      data-testid="graphics-notice"
+      data-state={state}
+    >
+      <p>{GRAPHICS_WORDS[state]}</p>
+      {state === 'gone' ? (
+        <button type="button" class="primary" onClick={() => window.location.reload()}>
+          Reload the page
+        </button>
+      ) : null}
+    </div>
   );
 }
 
@@ -87,7 +107,11 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
       {model.replay === null ? null : <ReplayHud model={model.replay} actions={actions} />}
       {model.homeCall === null ? null : <HomeCall call={model.homeCall} actions={actions} />}
       {model.caption === null ? null : <Caption text={model.caption} />}
+      {model.graphics === null ? null : <GraphicsNotice state={model.graphics} />}
       <div class="corner">
+        {model.guide !== null && model.panel === null ? (
+          <Guide model={model.guide} actions={actions} />
+        ) : null}
         {inMatch ? <Log lines={model.log} /> : null}
         <Readout model={model.readout} />
       </div>
@@ -101,12 +125,13 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
         />
       ) : null}
       {model.matchOver !== null && model.panel === null ? (
-        <MatchOver model={model.matchOver} actions={actions} />
+        <MatchOver model={model.matchOver} live={model.live} actions={actions} />
       ) : null}
       {model.panel === 'pause' ? (
         <PauseMenu
           building={model.screen === 'build'}
           match={model.match}
+          live={model.live}
           replay={model.screen === 'replay'}
           actions={actions}
         />
