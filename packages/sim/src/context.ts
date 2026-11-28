@@ -127,6 +127,15 @@ export function holds(structure: SimStructure): boolean {
 }
 
 /**
+ * True for a trap. A trap is never harmed or aimed at: it waits, hidden, and
+ * goes off. One that has gone off is `destroyed` until its Warden re-arms it,
+ * and the Starheart does not rebuild it.
+ */
+export function isTrap(index: DataIndex, structure: SimStructure): boolean {
+  return index.structure(structure.type)?.category === 'trap';
+}
+
+/**
  * True in a match that is played for Renown, where everything is paid for and
  * takes time. In the Proving ground and the campaign, building, upgrading and
  * training are free and done at once, and nothing is produced.

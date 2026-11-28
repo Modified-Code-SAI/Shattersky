@@ -224,4 +224,76 @@ export const STRUCTURES: readonly StructureDef[] = [
     role: 'trainsSquads',
     levels: [{ hp: 700, cost: { skystone: 150 }, buildMs: 12_000 }],
   },
+  {
+    // Prepares Invocations. Its level says how many its Warden may carry, from
+    // 2 when it is first built at tier II up to 5 at tier V. Every number but
+    // the slots is a placeholder for the balance thread.
+    id: 'invocationForge',
+    name: 'Invocation Forge',
+    category: 'army',
+    unlockTier: 2,
+    footprint: { w: 3, h: 3 },
+    // Measured from its model.
+    heightMilli: 3370,
+    topples: false,
+    countsForDestruction: true,
+    hiddenFromRaiders: false,
+    maxCount: [0, 1, 1, 1, 1],
+    role: 'preparesInvocations',
+    levels: [
+      { hp: 800, cost: { skystone: 200, aether: 100 }, buildMs: 15_000, invocationSlots: 2 },
+      { hp: 800, cost: { skystone: 200, aether: 100 }, buildMs: 15_000, invocationSlots: 2 },
+      { hp: 1000, cost: { skystone: 350, aether: 200 }, buildMs: 20_000, invocationSlots: 3 },
+      { hp: 1200, cost: { skystone: 500, aether: 350 }, buildMs: 25_000, invocationSlots: 4 },
+      { hp: 1400, cost: { skystone: 700, aether: 500 }, buildMs: 30_000, invocationSlots: 5 },
+    ],
+  },
+  {
+    // A small blast against ground troops. Raiders cannot see it until one of
+    // them steps close. The numbers are placeholders for the balance thread.
+    id: 'snapmine',
+    name: 'Snapmine',
+    category: 'trap',
+    unlockTier: 1,
+    footprint: { w: 1, h: 1 },
+    // Flat to the ground.
+    heightMilli: 100,
+    topples: false,
+    countsForDestruction: false,
+    hiddenFromRaiders: true,
+    maxCount: [2, 3, 4, 5, 6],
+    trap: {
+      hits: 'ground',
+      triggerRadiusMilli: 1000,
+      fuseMs: 300,
+      radiusMilli: 1500,
+      effect: { kind: 'blast', knockback: 100_000 },
+      rearmCost: { skystone: 15 },
+    },
+    levels: [{ hp: 1, cost: { skystone: 40 }, buildMs: 0, damage: 120 }],
+  },
+  {
+    // Flings light troops the way it faces. Near the rim it throws them off
+    // the island. The numbers are placeholders for the balance thread.
+    id: 'launchPlate',
+    name: 'Launch Plate',
+    category: 'trap',
+    unlockTier: 2,
+    footprint: { w: 1, h: 1 },
+    // Flat to the ground.
+    heightMilli: 100,
+    topples: false,
+    countsForDestruction: false,
+    hiddenFromRaiders: true,
+    maxCount: [0, 2, 2, 3, 4],
+    trap: {
+      hits: 'ground',
+      triggerRadiusMilli: 700,
+      fuseMs: 150,
+      radiusMilli: 1000,
+      effect: { kind: 'launch', push: 500_000 },
+      rearmCost: { skystone: 20 },
+    },
+    levels: [{ hp: 1, cost: { skystone: 80 }, buildMs: 0 }],
+  },
 ];

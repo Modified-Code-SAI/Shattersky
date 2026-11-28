@@ -27,6 +27,7 @@ import { newCache, type Ctx } from './context.ts';
 import { createState } from './create.ts';
 import { advanceDefenses } from './defenses.ts';
 import { advanceEconomy } from './economy.ts';
+import { advanceForges } from './forge.ts';
 import { hashState } from './hash.ts';
 import { advanceParagons } from './paragons.ts';
 import { advancePhysics } from './physics.ts';
@@ -34,6 +35,7 @@ import { advanceZones } from './powers.ts';
 import { advanceProjectiles, aimProjectiles } from './projectiles.ts';
 import { endRaid, settleRaids } from './raids.ts';
 import type { SimState, SimUnit } from './state.ts';
+import { advanceTraps } from './traps.ts';
 import { advanceLandings, advanceUnits } from './units.ts';
 
 /** A full, separate copy of a piece of plain data. */
@@ -162,6 +164,7 @@ class Sim implements Simulation {
       advanceMatch(ctx);
       advanceEconomy(ctx);
       advanceArmy(ctx);
+      advanceForges(ctx);
       advanceParagons(ctx);
       advanceLandings(ctx);
       gatherUnits(ctx);
@@ -169,6 +172,7 @@ class Sim implements Simulation {
       advanceProjectiles(ctx);
       advanceTopples(ctx);
       advanceZones(ctx);
+      advanceTraps(ctx);
       advanceDefenses(ctx);
       advanceUnits(ctx);
       advancePhysics(ctx);

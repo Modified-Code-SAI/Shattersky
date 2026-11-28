@@ -8,7 +8,16 @@
  * machines fails the build.
  */
 import { GAME_DATA } from '@shattersky/data';
-import type { PlayerCommand, SimEvent, Simulation } from '@shattersky/protocol';
+import {
+  fixedFromMilli,
+  type Command,
+  type MatchSetup,
+  type PlayerCommand,
+  type SimEvent,
+  type Simulation,
+  type StructureSetup,
+  type StructureView,
+} from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
 import {
   DEMO_REFERENCE,
@@ -73,7 +82,7 @@ describe('determinism', () => {
     // accident. Find out which before updating the number in demo.ts.
     expect(checksums[TICKS - 1]).toBe(DEMO_REFERENCE.checksum);
     expect(runDemoReference()).toBe(DEMO_REFERENCE.checksum);
-    expect(checksums[99]).toMatchInlineSnapshot(`4180429696`);
+    expect(checksums[99]).toMatchInlineSnapshot(`3762289720`);
     // The raid in this run is over well before the end, so the number covers
     // landing, walking, fighting, Sigils and the end of a raid.
     expect(sim.world.raids[0]).toMatchObject({ phase: 'ended', endReason: 'ruin' });
@@ -152,7 +161,7 @@ describe('determinism', () => {
       }
     }
     expect([...seen]).toEqual(expect.arrayContaining(['unitKnockedBack', 'slain', 'fell']));
-    expect(sim.checksum()).toMatchInlineSnapshot(`2119377212`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`3770751428`);
   });
 
   it('is not changed by taking a snapshot or a checksum', () => {
@@ -239,7 +248,7 @@ describe('the showcase raid', () => {
     expect(sim.world.units).toHaveLength(2);
     expect(raider).toMatchObject({ kind: 'paragon', owner: 0, island: 0 });
     expect(defender).toMatchObject({ kind: 'paragon', owner: 1, island: 1 });
-    expect(sim.checksum()).toMatchInlineSnapshot(`200480543`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`1488120760`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {
@@ -333,7 +342,7 @@ describe('the skirmish', () => {
     // Both strongholds are whole again.
     expect(sim.world.raids.map((raid) => raid.phase)).toEqual(['ended', 'ended']);
     expect(sim.world.structures.every((structure) => structure.state === 'active')).toBe(true);
-    expect(sim.checksum()).toMatchInlineSnapshot(`696624511`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`2805440099`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {
@@ -378,6 +387,180 @@ describe('the skirmish', () => {
         }
       }
       if (tick % 25 !== 0) continue;
+      expect(JSON.parse(JSON.stringify(sim.world))).toEqual(sim.world);
+      for (const value of values(sim.world)) {
+        if (typeof value !== 'number') continue;
+        expect(Number.isSafeInteger(value)).toBe(true);
+        expect(Object.is(value, -0)).toBe(false);
+      }
+    }
+  });
+});
+
+describe('the trapped raid', () => {
+  // None of the matches above has a trap or an Invocation Forge in it. This
+  // one is a quick duel in which seat 0 prepares both Invocations at its Forge
+  // while its squads walk into seat 1's Launch Plate and Snapmine, and seat 1
+  // re-arms them when the raid is over. So the same promises are checked for
+  // traps, the throw off the rim, the Forge's queue and re-arming.
+  const seed = DEMO_REFERENCE.seed;
+  const LENGTH = 2500;
+  const RAIDERS_STARHEART = 1;
+  const STARHEART = 3;
+
+  const at = (type: string, tx: number, ty: number, facing: 0 | 1 | 2 | 3 = 0): StructureSetup => ({
+    type,
+    tile: { tx, ty },
+    facing,
+    level: 1,
+  });
+
+  function setup(): MatchSetup {
+    return {
+      seed,
+      mode: 'duel',
+      length: 'quick',
+      players: [
+        {
+          team: 0,
+          tier: 2,
+          resources: { skystone: 0, aether: 600, starshards: 0 },
+          layout: [at('starheart', 20, 20), at('invocationForge', 26, 20)],
+          squads: [
+            { unitType: 'kindling', count: 2 },
+            { unitType: 'glintshot', count: 1 },
+            { unitType: 'cragback', count: 1 },
+          ],
+          paragon: null,
+        },
+        {
+          team: 1,
+          tier: 2,
+          resources: { skystone: 200, aether: 0, starshards: 0 },
+          layout: [
+            at('starheart', 20, 20),
+            at('quarry', 26, 26),
+            // South of the Starheart, on the way in from the southern rim.
+            at('snapmine', 22, 9),
+            // On the western edge of the build area, facing west, out over the rim.
+            at('launchPlate', 6, 22, 2),
+          ],
+          squads: [],
+          paragon: null,
+        },
+      ],
+      openingRaids: [{ attacker: 0, defender: 1 }],
+    };
+  }
+
+  const land = (unitType: string, x: number, y: number): Command => ({
+    type: 'landSquad',
+    unitType,
+    at: { x: fixedFromMilli(x), y: fixedFromMilli(y) },
+    firstTarget: { kind: 'structure', structure: STARHEART },
+  });
+  const cast = (invocation: string, x: number, y: number): Command => ({
+    type: 'castInvocation',
+    invocation,
+    at: { x: fixedFromMilli(x), y: fixedFromMilli(y) },
+    direction: null,
+  });
+  const moves: readonly (readonly [number, number, Command])[] = [
+    // tick, seat, command
+    [1, 0, { type: 'prepareInvocation', invocation: 'starstrike' }],
+    [1, 0, { type: 'prepareInvocation', invocation: 'mendingLight' }],
+    // From the west, over the Launch Plate.
+    [5, 0, land('kindling', 3_000, 22_500)],
+    // From the south, over the Snapmine.
+    [5, 0, land('cragback', 22_500, 3_000)],
+    [30, 0, land('glintshot', 22_500, 2_500)],
+    [60, 0, land('kindling', 22_500, 2_500)],
+    // Each Invocation takes ten seconds at the Forge, one after the other.
+    [210, 0, cast('starstrike', 27_000, 27_000)],
+    [410, 0, cast('mendingLight', 22_500, 18_000)],
+    // The assault lasts 2400 ticks at the most.
+    [2450, 1, { type: 'rearmTraps' }],
+  ];
+  const script: readonly TimedCommand[] = moves.map(([tick, player, command], i) => ({
+    tick,
+    command: { player, seq: i + 1, command },
+  }));
+
+  /** True for a trap that a raider has set off and that has yet to go off. */
+  const fuseLit = (structure: StructureView): boolean =>
+    GAME_DATA.structures.find((def) => def.id === structure.type)?.trap !== undefined &&
+    structure.state === 'active' &&
+    !structure.hidden;
+
+  it('springs both traps, prepares and casts, and re-arms, to a pinned checksum', () => {
+    const sim = createSim(setup());
+    const seen = new Set<string>();
+    const sprung: string[] = [];
+    const fell: number[] = [];
+    for (let tick = 1; tick <= LENGTH; tick++) {
+      for (const event of sim.step(commandsForTick(script, tick))) {
+        seen.add(event.type);
+        if (event.type === 'trapSprung') sprung.push(event.structureType);
+        if (event.type === 'unitDied' && event.cause === 'fell') fell.push(event.unit);
+      }
+    }
+    expect(seen.has('commandRejected')).toBe(false);
+    expect([...seen]).toEqual(
+      expect.arrayContaining([
+        'invocationPrepared',
+        'invocationCast',
+        'unitKnockedBack',
+        'raidEnded',
+        'trapsRearmed',
+      ]),
+    );
+    expect(sprung.sort()).toEqual(['launchPlate', 'snapmine']);
+    // The Launch Plate threw at least one Kindling off the western rim.
+    expect(fell.length).toBeGreaterThan(0);
+
+    const [raider] = sim.world.players;
+    expect(raider).toMatchObject({ preparing: [], raid: null });
+    expect(raider!.invocations.map((stock) => stock.count)).toEqual([0, 0]);
+    // Both traps wait again, hidden, and nothing else of seat 1's waits on a Warden.
+    const traps = sim.world.structures.filter((structure) => structure.owner === 1).slice(2);
+    expect(traps).toHaveLength(2);
+    for (const trap of traps) expect(trap).toMatchObject({ state: 'active', hidden: true });
+    expect(sim.world.structures[RAIDERS_STARHEART - 1]!.state).toBe('active');
+    expect(sim.checksum()).toMatchInlineSnapshot(`256859231`);
+  });
+
+  it('carries on from a snapshot taken in the middle of anything', () => {
+    // The Forge's queue half done, squads on their way in, and each trap in the
+    // moment between being set off and going off.
+    const stops = [3, 100, 205, 300, 2449];
+    const lit = new Set<number>();
+    const original = createSim(setup());
+    const copies: Simulation[] = [];
+    for (let tick = 1; tick <= LENGTH; tick++) {
+      const commands = commandsForTick(script, tick);
+      const events = original.step(commands);
+      for (const copy of copies) expect(copy.step(commands)).toEqual(events);
+      const justLit = original.world.structures.filter(
+        (structure) => fuseLit(structure) && !lit.has(structure.id),
+      );
+      for (const structure of justLit) lit.add(structure.id);
+      if (stops.includes(tick) || justLit.length > 0) {
+        const snapshot = original.snapshot();
+        const copy = restoreSim(JSON.parse(JSON.stringify(snapshot)) as typeof snapshot);
+        expect(copy.world).toEqual(original.world);
+        copies.push(copy);
+      }
+    }
+    expect(lit.size).toBe(2);
+    expect(copies.length).toBeGreaterThanOrEqual(stops.length + 1);
+    for (const copy of copies) expect(copy.checksum()).toBe(original.checksum());
+  });
+
+  it('keeps the whole state as plain whole-number data', () => {
+    const sim = createSim(setup());
+    for (let tick = 1; tick <= LENGTH; tick++) {
+      sim.step(commandsForTick(script, tick));
+      if (tick % 25 !== 0 && !sim.world.structures.some(fuseLit)) continue;
       expect(JSON.parse(JSON.stringify(sim.world))).toEqual(sim.world);
       for (const value of values(sim.world)) {
         if (typeof value !== 'number') continue;
