@@ -1,0 +1,22 @@
+{
+  "name": "@shattersky/balance",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The headless raid runner and the bots.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "raid": "node src/run-raid.ts"
+  },
+  "dependencies": {
+    "@shattersky/data": "workspace:*",
+    "@shattersky/protocol": "workspace:*",
+    "@shattersky/sim": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0"
+  }
+}

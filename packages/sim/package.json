@@ -1,0 +1,18 @@
+{
+  "name": "@shattersky/sim",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The deterministic simulation. No graphics and no networking.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@shattersky/data": "workspace:*",
+    "@shattersky/protocol": "workspace:*"
+  },
+  "devDependencies": {}
+}

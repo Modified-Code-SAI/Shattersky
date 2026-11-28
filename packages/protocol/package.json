@@ -1,0 +1,17 @@
+{
+  "name": "@shattersky/protocol",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The shared interfaces: commands, readable state, events and message formats.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@shattersky/data": "workspace:*"
+  },
+  "devDependencies": {}
+}

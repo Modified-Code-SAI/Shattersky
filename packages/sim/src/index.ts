@@ -1,0 +1,19 @@
+/**
+ * @shattersky/sim: the deterministic simulation.
+ *
+ * Start a match with `createSim`, feed it the commands of each tick with
+ * `step`, and read `world` and the returned events. Everything else here is
+ * for tools and tests.
+ */
+export { createSim, restoreSim } from './sim.ts';
+export {
+  DEMO_REFERENCE,
+  commandsForTick,
+  createDemoScript,
+  createDemoSetup,
+  runDemoReference,
+  type TimedCommand,
+} from './demo.ts';
+export { hashState } from './hash.ts';
+export * as fx from './fx.ts';
+export { nextInt, nextRange, nextU32, seedRng, type RngState } from './rng.ts';

@@ -1,0 +1,35 @@
+{
+  "name": "shattersky",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Shattersky: a live base-building and raiding game for 1 to 4 players, played in a desktop browser.",
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @shattersky/client dev",
+    "build": "pnpm --filter @shattersky/client build",
+    "preview": "pnpm --filter @shattersky/client preview",
+    "typecheck": "tsc --noEmit && pnpm -r --parallel typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "pnpm --filter @shattersky/client test:e2e",
+    "raid": "pnpm --filter @shattersky/balance raid",
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.19.0",
+    "eslint": "^10.16.0",
+    "globals": "^17.14.0",
+    "prettier": "^3.10.1",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

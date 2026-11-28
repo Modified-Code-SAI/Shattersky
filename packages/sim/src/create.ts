@@ -1,0 +1,253 @@
+/**
+ * Building the state a match starts from.
+ */
+import type { DataIndex } from '@shattersky/data';
+import {
+  MAX_PLAYERS,
+  fixedFromMilli,
+  ticksFromMs,
+  type MatchSetup,
+  type PlayerId,
+  type RaidPhase,
+} from '@shattersky/protocol';
+import { findById, fullAmounts, newEntityId } from './context.ts';
+import { footprintOf, inBuildArea, tilesOverlap } from './geometry.ts';
+import { seedRng } from './rng.ts';
+import type { SimIsland, SimPlayer, SimRaid, SimState, SimStructure } from './state.ts';
+
+function fail(message: string): never {
+  throw new Error(`Bad match setup: ${message}`);
+}
+
+function isCount(value: number): boolean {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
+/** How much a player's standing structures can hold. */
+export function storageOf(state: SimState, index: DataIndex, player: PlayerId) {
+  const total = { skystone: 0, aether: 0, starshards: 0 };
+  for (const structure of state.structures) {
+    if (structure.owner !== player || structure.state === 'destroyed') continue;
+    const level = index.structure(structure.type)?.levels[structure.level - 1];
+    if (level?.storage === undefined) continue;
+    const storage = fullAmounts(level.storage);
+    total.skystone += storage.skystone;
+    total.aether += storage.aether;
+    total.starshards += storage.starshards;
+  }
+  return total;
+}
+
+/** True when a footprint is free of every other structure on the island. */
+export function tilesFree(
+  state: SimState,
+  index: DataIndex,
+  island: number,
+  tile: { tx: number; ty: number },
+  size: { w: number; h: number },
+  ignore: number | null,
+): boolean {
+  for (const other of state.structures) {
+    if (other.island !== island || other.id === ignore) continue;
+    const def = index.structure(other.type);
+    if (def === undefined) continue;
+    if (tilesOverlap(tile, size, other.tile, footprintOf(def, other.facing))) return false;
+  }
+  return true;
+}
+
+/**
+ * Starts a raid and links it to its players. The caller has already checked
+ * that the raid is allowed.
+ */
+export function openRaid(
+  state: SimState,
+  index: DataIndex,
+  attacker: PlayerId,
+  defender: PlayerId,
+  phase: Exclude<RaidPhase, 'ended'>,
+): SimRaid {
+  const rules = index.data.rules.raid;
+  let destructible = 0;
+  for (const structure of state.structures) {
+    if (structure.island !== defender || structure.state === 'destroyed') continue;
+    if (index.structure(structure.type)?.countsForDestruction === true) destructible += 1;
+  }
+  const raid: SimRaid = {
+    id: state.nextRaidId,
+    attackers: [attacker],
+    defender,
+    island: defender,
+    phase,
+    phaseEndsTick: state.tick + ticksFromMs(phase === 'scout' ? rules.scoutMs : rules.assaultMs),
+    sigils: [],
+    destroyed: 0,
+    destructible,
+    loot: { skystone: 0, aether: 0, starshards: 0 },
+    endReason: null,
+  };
+  state.nextRaidId += 1;
+  state.raids.push(raid);
+  const attackingPlayer = state.players[attacker];
+  const defendingPlayer = state.players[defender];
+  if (attackingPlayer !== undefined) attackingPlayer.raid = raid.id;
+  if (defendingPlayer !== undefined) defendingPlayer.raidedBy = raid.id;
+  return raid;
+}
+
+/** Builds the state of a match at tick 0. Throws when the setup makes no sense. */
+export function createState(setup: MatchSetup, index: DataIndex): SimState {
+  const rules = index.data.rules;
+  if (!Number.isSafeInteger(setup.seed) || setup.seed < 0 || setup.seed > 4294967295) {
+    fail(`the seed must be a whole number from 0 to 4294967295, got ${setup.seed}`);
+  }
+  if (setup.players.length < 1 || setup.players.length > MAX_PLAYERS) {
+    fail(`a match has 1 to ${MAX_PLAYERS} players, got ${setup.players.length}`);
+  }
+
+  const timed = setup.mode !== 'provingGround' && setup.mode !== 'campaign';
+  const state: SimState = {
+    tick: 0,
+    match: {
+      mode: setup.mode,
+      length: setup.length,
+      // The Proving ground and the campaign have no match clock: raids are always open.
+      phase: timed ? 'founding' : 'openWar',
+      phaseEndsTick: timed ? ticksFromMs(rules.match[setup.length].foundingMs) : null,
+    },
+    players: [],
+    islands: [],
+    structures: [],
+    units: [],
+    landings: [],
+    projectiles: [],
+    zones: [],
+    raids: [],
+    rng: seedRng(setup.seed),
+    nextEntityId: 1,
+    nextRaidId: 1,
+  };
+
+  setup.players.forEach((player, seat) => {
+    const tier = index.tier(player.tier);
+    if (tier === undefined) fail(`seat ${seat} has tier ${player.tier}`);
+    if (!Number.isSafeInteger(player.team) || player.team < 0) fail(`seat ${seat} has a bad team`);
+    const resources = player.resources;
+    if (![resources.skystone, resources.aether, resources.starshards].every(isCount)) {
+      fail(`seat ${seat} has resources that are not whole numbers`);
+    }
+
+    const island: SimIsland = {
+      id: seat,
+      owner: seat,
+      sizeTiles: rules.island.sizeTiles,
+      centre: {
+        x: fixedFromMilli(rules.island.sizeTiles * 500),
+        y: fixedFromMilli(rules.island.sizeTiles * 500),
+      },
+      buildRadius: fixedFromMilli(rules.island.buildRadiusMilli),
+      rimRadius: fixedFromMilli(rules.island.rimRadiusMilli),
+    };
+    state.islands.push(island);
+
+    for (const entry of player.layout) {
+      const def = index.structure(entry.type);
+      if (def === undefined) fail(`seat ${seat} has an unknown structure "${entry.type}"`);
+      const level = def.levels[entry.level - 1];
+      if (level === undefined) fail(`seat ${seat} has ${def.id} at level ${entry.level}`);
+      if (![0, 1, 2, 3].includes(entry.facing)) fail(`seat ${seat} has ${def.id} facing nowhere`);
+      if (!Number.isSafeInteger(entry.tile.tx) || !Number.isSafeInteger(entry.tile.ty)) {
+        fail(`seat ${seat} has ${def.id} on a tile that is not a whole number`);
+      }
+      const size = footprintOf(def, entry.facing);
+      const where = `${def.id} at (${entry.tile.tx}, ${entry.tile.ty})`;
+      if (!inBuildArea(island, entry.tile, size)) {
+        fail(`seat ${seat} has ${where}, outside the build area`);
+      }
+      if (!tilesFree(state, index, seat, entry.tile, size, null)) {
+        fail(`seat ${seat} has ${where}, on top of another structure`);
+      }
+      const structure: SimStructure = {
+        id: newEntityId(state),
+        type: def.id,
+        owner: seat,
+        island: seat,
+        tile: { tx: entry.tile.tx, ty: entry.tile.ty },
+        facing: entry.facing,
+        level: entry.level,
+        hp: level.hp,
+        maxHp: level.hp,
+        state: 'active',
+        stateEndsTick: null,
+        hidden: def.hiddenFromRaiders,
+        target: null,
+      };
+      state.structures.push(structure);
+    }
+
+    let armyUsed = 0;
+    const seen = new Set<string>();
+    const squads = player.squads.map((stock) => {
+      const def = index.unit(stock.unitType);
+      if (def === undefined) fail(`seat ${seat} has squads of an unknown unit "${stock.unitType}"`);
+      if (!isCount(stock.count)) fail(`seat ${seat} has a bad number of ${def.id} squads`);
+      if (seen.has(def.id)) fail(`seat ${seat} lists ${def.id} squads twice`);
+      seen.add(def.id);
+      armyUsed += stock.count * def.capacity;
+      return { unitType: def.id, count: stock.count };
+    });
+    if (armyUsed > tier.armyCapacity) {
+      fail(`seat ${seat} has an army of ${armyUsed}, over its capacity of ${tier.armyCapacity}`);
+    }
+
+    if (player.paragon !== null && index.paragon(player.paragon) === undefined) {
+      fail(`seat ${seat} has an unknown Paragon "${player.paragon}"`);
+    }
+
+    const simPlayer: SimPlayer = {
+      id: seat,
+      team: player.team,
+      renown: 0,
+      tier: player.tier,
+      resources: {
+        skystone: resources.skystone,
+        aether: resources.aether,
+        starshards: resources.starshards,
+      },
+      storage: storageOf(state, index, seat),
+      armyCapacity: tier.armyCapacity,
+      armyUsed,
+      squads,
+      invocations: [],
+      paragon:
+        player.paragon === null
+          ? null
+          : { type: player.paragon, unit: null, revivesTick: null, powerReadyTicks: [0, 0, 0] },
+      wisps: tier.wisps,
+      wispsBusy: 0,
+      shieldEndsTick: null,
+      skyshipReadyTick: 0,
+      raid: null,
+      raidedBy: null,
+    };
+    state.players.push(simPlayer);
+  });
+
+  for (const opening of setup.openingRaids) {
+    const attacker = state.players[opening.attacker];
+    const defender = state.players[opening.defender];
+    if (attacker === undefined || defender === undefined || attacker === defender) {
+      fail(`an opening raid names seats ${opening.attacker} and ${opening.defender}`);
+    }
+    if (attacker.raid !== null) fail(`seat ${attacker.id} starts in two raids`);
+    if (defender.raidedBy !== null) fail(`seat ${defender.id} starts under two raids`);
+    openRaid(state, index, attacker.id, defender.id, 'assault');
+  }
+
+  // Looked up once more so a broken list order is caught at the start, not mid-match.
+  for (const structure of state.structures) {
+    if (findById(state.structures, structure.id) !== structure)
+      fail('structure ids are out of order');
+  }
+  return state;
+}

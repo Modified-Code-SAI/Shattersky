@@ -1,0 +1,6 @@
+{
+  // The client has two kinds of code: what runs in the browser (tsconfig.app.json)
+  // and what Node runs to build and test it (tsconfig.node.json).
+  "files": [],
+  "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" }]
+}

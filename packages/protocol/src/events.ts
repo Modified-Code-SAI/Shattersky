@@ -1,0 +1,432 @@
+/**
+ * Events: interface 3 of the three shared interfaces.
+ *
+ * An event says that something happened during a tick: a squad landed, a blow
+ * struck, a tower collapsed, a Sigil was earned. The renderer and the audio
+ * react to events with effects, sounds and camera shake. The interface uses
+ * them for alerts and the raid log.
+ *
+ * Events are the simulation's output only. They never feed back into it, and
+ * they are not part of the state or its checksum. They are still the same on
+ * every machine, in the same order.
+ *
+ * Every event carries what a listener needs without looking anything up, since
+ * the thing it is about may already be gone: a type, an owner, an island and a
+ * position.
+ *
+ * To add or change an event, follow "Changing an interface" in
+ * docs/interfaces.md.
+ */
+import type { CommandType, RejectReason } from './commands.ts';
+import type { Fixed } from './fixed.ts';
+import type {
+  AbilityId,
+  EntityId,
+  InvocationTypeId,
+  IslandId,
+  ParagonTypeId,
+  PlayerId,
+  RaidId,
+  Resource,
+  StructureTypeId,
+  UnitTypeId,
+  WardenPowerId,
+} from './ids.ts';
+import type { Angle, Facing, TilePos, Vec2, Vec3 } from './space.ts';
+import type { MatchPhase, RaidEndReason, ResourcesView, Sigil } from './state.ts';
+
+interface EventBase {
+  /** The tick during which it happened. */
+  readonly tick: number;
+}
+
+// ---------------------------------------------------------------------------
+// Commands
+// ---------------------------------------------------------------------------
+
+/** A command was refused. Only the sender needs to hear of it. */
+export interface CommandRejectedEvent extends EventBase {
+  readonly type: 'commandRejected';
+  readonly player: PlayerId;
+  /** The `seq` of the refused command. */
+  readonly seq: number;
+  readonly command: CommandType;
+  readonly reason: RejectReason;
+}
+
+// ---------------------------------------------------------------------------
+// The match
+// ---------------------------------------------------------------------------
+
+/** The match moved to its next phase: Open war began, Starfall began, the match ended. */
+export interface MatchPhaseChangedEvent extends EventBase {
+  readonly type: 'matchPhaseChanged';
+  readonly phase: MatchPhase;
+}
+
+/** Why a seat's Renown changed. */
+export type RenownReason = 'sigil' | 'cleanDefense' | 'leaderBonus';
+
+export interface RenownChangedEvent extends EventBase {
+  readonly type: 'renownChanged';
+  readonly player: PlayerId;
+  readonly change: number;
+  readonly renown: number;
+  readonly reason: RenownReason;
+}
+
+// ---------------------------------------------------------------------------
+// The stronghold
+// ---------------------------------------------------------------------------
+
+/** A structure was placed. It may still be under construction. */
+export interface StructurePlacedEvent extends EventBase {
+  readonly type: 'structurePlaced';
+  readonly structure: EntityId;
+  readonly structureType: StructureTypeId;
+  readonly owner: PlayerId;
+  readonly island: IslandId;
+  readonly tile: TilePos;
+  readonly facing: Facing;
+}
+
+export interface StructureMovedEvent extends EventBase {
+  readonly type: 'structureMoved';
+  readonly structure: EntityId;
+  readonly island: IslandId;
+  readonly from: TilePos;
+  readonly tile: TilePos;
+  readonly facing: Facing;
+}
+
+/** A Wisp finished building or upgrading a structure. */
+export interface StructureCompletedEvent extends EventBase {
+  readonly type: 'structureCompleted';
+  readonly structure: EntityId;
+  readonly structureType: StructureTypeId;
+  readonly island: IslandId;
+  readonly level: number;
+}
+
+/** A Warden's Starheart reached a new Ascension tier. */
+export interface AscendedEvent extends EventBase {
+  readonly type: 'ascended';
+  readonly player: PlayerId;
+  readonly tier: number;
+}
+
+/** A structure took damage. `hp` is what it has left. */
+export interface StructureDamagedEvent extends EventBase {
+  readonly type: 'structureDamaged';
+  readonly structure: EntityId;
+  readonly island: IslandId;
+  readonly amount: number;
+  readonly hp: number;
+  /** The unit, structure or ability behind the damage. Null when there is none. */
+  readonly source: EntityId | null;
+}
+
+/**
+ * A structure was destroyed: the collapse. For a structure that topples,
+ * `toppleDirection` is the way it falls. Null for one that crumbles in place.
+ */
+export interface StructureDestroyedEvent extends EventBase {
+  readonly type: 'structureDestroyed';
+  readonly structure: EntityId;
+  readonly structureType: StructureTypeId;
+  readonly owner: PlayerId;
+  readonly island: IslandId;
+  readonly tile: TilePos;
+  readonly toppleDirection: Angle | null;
+}
+
+/** The Starheart knitted a destroyed structure back together. */
+export interface StructureRebuiltEvent extends EventBase {
+  readonly type: 'structureRebuilt';
+  readonly structure: EntityId;
+  readonly structureType: StructureTypeId;
+  readonly island: IslandId;
+}
+
+/** A hidden trap went off. */
+export interface TrapSprungEvent extends EventBase {
+  readonly type: 'trapSprung';
+  readonly structure: EntityId;
+  readonly structureType: StructureTypeId;
+  readonly island: IslandId;
+  readonly at: Vec2;
+}
+
+// ---------------------------------------------------------------------------
+// Raids
+// ---------------------------------------------------------------------------
+
+/** A raid began with its scout: the horn the defender hears. */
+export interface RaidStartedEvent extends EventBase {
+  readonly type: 'raidStarted';
+  readonly raid: RaidId;
+  readonly attackers: readonly PlayerId[];
+  readonly defender: PlayerId;
+  readonly island: IslandId;
+}
+
+/** The scout ended and squads may land. */
+export interface RaidAssaultStartedEvent extends EventBase {
+  readonly type: 'raidAssaultStarted';
+  readonly raid: RaidId;
+  readonly island: IslandId;
+}
+
+export interface SigilEarnedEvent extends EventBase {
+  readonly type: 'sigilEarned';
+  readonly raid: RaidId;
+  readonly island: IslandId;
+  readonly sigil: Sigil;
+}
+
+/** A store fell and gave up its share. */
+export interface LootTakenEvent extends EventBase {
+  readonly type: 'lootTaken';
+  readonly raid: RaidId;
+  readonly island: IslandId;
+  readonly structure: EntityId;
+  readonly resource: Resource;
+  readonly amount: number;
+}
+
+export interface RaidEndedEvent extends EventBase {
+  readonly type: 'raidEnded';
+  readonly raid: RaidId;
+  readonly attackers: readonly PlayerId[];
+  readonly defender: PlayerId;
+  readonly island: IslandId;
+  readonly reason: RaidEndReason;
+  readonly sigils: readonly Sigil[];
+  readonly loot: ResourcesView;
+}
+
+/** A stronghold gained its Aegis shield. */
+export interface ShieldRaisedEvent extends EventBase {
+  readonly type: 'shieldRaised';
+  readonly player: PlayerId;
+  readonly endsTick: number;
+}
+
+// ---------------------------------------------------------------------------
+// Squads and units
+// ---------------------------------------------------------------------------
+
+/** A squad left the skyship as a comet. It lands at `at` on `landTick`. */
+export interface SquadLaunchedEvent extends EventBase {
+  readonly type: 'squadLaunched';
+  readonly squad: EntityId;
+  readonly unitType: UnitTypeId;
+  readonly owner: PlayerId;
+  readonly island: IslandId;
+  readonly at: Vec2;
+  readonly landTick: number;
+}
+
+/** The comet hit the ground and its units stand up: the landing. */
+export interface SquadLandedEvent extends EventBase {
+  readonly type: 'squadLanded';
+  readonly squad: EntityId;
+  readonly unitType: UnitTypeId;
+  readonly owner: PlayerId;
+  readonly island: IslandId;
+  readonly at: Vec2;
+  readonly units: readonly EntityId[];
+}
+
+/** A unit began an attack: the start of its swing or shot. */
+export interface UnitAttackedEvent extends EventBase {
+  readonly type: 'unitAttacked';
+  readonly unit: EntityId;
+  readonly unitType: UnitTypeId | ParagonTypeId;
+  readonly island: IslandId;
+  readonly at: Vec2;
+  readonly target: EntityId;
+}
+
+/** A unit took damage: the hit. `hp` is what it has left. */
+export interface UnitDamagedEvent extends EventBase {
+  readonly type: 'unitDamaged';
+  readonly unit: EntityId;
+  readonly island: IslandId;
+  readonly at: Vec2;
+  readonly amount: number;
+  readonly hp: number;
+  readonly source: EntityId | null;
+}
+
+/** A unit was thrown by a blast, a shockwave or a Launch Plate. */
+export interface UnitKnockedBackEvent extends EventBase {
+  readonly type: 'unitKnockedBack';
+  readonly unit: EntityId;
+  readonly island: IslandId;
+  readonly at: Vec2;
+  /** The way it was thrown. */
+  readonly direction: Angle;
+  /** How fast, in tiles a second. */
+  readonly speed: Fixed;
+}
+
+/** How a unit left the fight. */
+export type UnitDeathCause = 'slain' | 'fell' | 'crushed' | 'retreated';
+
+/**
+ * A unit left the fight. `fell` means it went over the rim, `crushed` that a
+ * toppling structure landed on it, `retreated` that it flew home alive.
+ */
+export interface UnitDiedEvent extends EventBase {
+  readonly type: 'unitDied';
+  readonly unit: EntityId;
+  readonly unitType: UnitTypeId | ParagonTypeId;
+  readonly owner: PlayerId;
+  readonly island: IslandId;
+  readonly at: Vec2;
+  readonly cause: UnitDeathCause;
+}
+
+/** A unit or a defense let fly a shot. It reaches `to` on `landTick`. */
+export interface ProjectileFiredEvent extends EventBase {
+  readonly type: 'projectileFired';
+  readonly projectile: EntityId;
+  readonly visual: string;
+  readonly island: IslandId;
+  /** The unit or structure that fired. */
+  readonly source: EntityId;
+  readonly from: Vec3;
+  readonly to: Vec3;
+  readonly landTick: number;
+}
+
+/** A shot arrived. */
+export interface ProjectileLandedEvent extends EventBase {
+  readonly type: 'projectileLanded';
+  readonly projectile: EntityId;
+  readonly visual: string;
+  readonly island: IslandId;
+  readonly at: Vec3;
+}
+
+// ---------------------------------------------------------------------------
+// Powers
+// ---------------------------------------------------------------------------
+
+export interface InvocationCastEvent extends EventBase {
+  readonly type: 'invocationCast';
+  readonly player: PlayerId;
+  readonly invocation: InvocationTypeId;
+  readonly island: IslandId;
+  readonly at: Vec2;
+  readonly direction: Angle | null;
+}
+
+export interface ParagonPowerUsedEvent extends EventBase {
+  readonly type: 'paragonPowerUsed';
+  readonly player: PlayerId;
+  readonly paragon: ParagonTypeId;
+  readonly unit: EntityId;
+  readonly power: AbilityId;
+  readonly slot: 0 | 1 | 2;
+  readonly island: IslandId;
+  /** Where the Paragon stood. */
+  readonly from: Vec2;
+  /** Where it aimed. Null for powers with no aim. */
+  readonly at: Vec2 | null;
+}
+
+export interface WardenPowerUsedEvent extends EventBase {
+  readonly type: 'wardenPowerUsed';
+  readonly player: PlayerId;
+  readonly power: WardenPowerId;
+  readonly island: IslandId;
+  readonly at: Vec2 | null;
+  readonly structure: EntityId | null;
+}
+
+/** A fallen Paragon came back at its Sanctum. */
+export interface ParagonRevivedEvent extends EventBase {
+  readonly type: 'paragonRevived';
+  readonly player: PlayerId;
+  readonly paragon: ParagonTypeId;
+  readonly unit: EntityId;
+  readonly island: IslandId;
+  readonly at: Vec2;
+}
+
+// ---------------------------------------------------------------------------
+// The full set
+// ---------------------------------------------------------------------------
+
+/** Everything the simulation can report. */
+export type SimEvent =
+  | CommandRejectedEvent
+  | MatchPhaseChangedEvent
+  | RenownChangedEvent
+  | StructurePlacedEvent
+  | StructureMovedEvent
+  | StructureCompletedEvent
+  | AscendedEvent
+  | StructureDamagedEvent
+  | StructureDestroyedEvent
+  | StructureRebuiltEvent
+  | TrapSprungEvent
+  | RaidStartedEvent
+  | RaidAssaultStartedEvent
+  | SigilEarnedEvent
+  | LootTakenEvent
+  | RaidEndedEvent
+  | ShieldRaisedEvent
+  | SquadLaunchedEvent
+  | SquadLandedEvent
+  | UnitAttackedEvent
+  | UnitDamagedEvent
+  | UnitKnockedBackEvent
+  | UnitDiedEvent
+  | ProjectileFiredEvent
+  | ProjectileLandedEvent
+  | InvocationCastEvent
+  | ParagonPowerUsedEvent
+  | WardenPowerUsedEvent
+  | ParagonRevivedEvent;
+
+/** The name of an event, for example `squadLanded`. */
+export type SimEventType = SimEvent['type'];
+
+/** The event with a given name. */
+export type SimEventOf<T extends SimEventType> = Extract<SimEvent, { readonly type: T }>;
+
+/** Every event name, in a fixed order. */
+export const EVENT_TYPES = [
+  'commandRejected',
+  'matchPhaseChanged',
+  'renownChanged',
+  'structurePlaced',
+  'structureMoved',
+  'structureCompleted',
+  'ascended',
+  'structureDamaged',
+  'structureDestroyed',
+  'structureRebuilt',
+  'trapSprung',
+  'raidStarted',
+  'raidAssaultStarted',
+  'sigilEarned',
+  'lootTaken',
+  'raidEnded',
+  'shieldRaised',
+  'squadLaunched',
+  'squadLanded',
+  'unitAttacked',
+  'unitDamaged',
+  'unitKnockedBack',
+  'unitDied',
+  'projectileFired',
+  'projectileLanded',
+  'invocationCast',
+  'paragonPowerUsed',
+  'wardenPowerUsed',
+  'paragonRevived',
+] as const satisfies readonly SimEventType[];

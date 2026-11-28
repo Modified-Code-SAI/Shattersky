@@ -1,0 +1,8 @@
+{
+  // Covers the config files in this folder. Each package has its own tsconfig.json.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["vitest.config.ts"]
+}

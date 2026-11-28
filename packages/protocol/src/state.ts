@@ -1,0 +1,320 @@
+/**
+ * Readable state: the second half of interface 1.
+ *
+ * These types describe everything the renderer, the interface, the audio, the
+ * bots and the server may read from the simulation. They are read-only views.
+ * Nothing outside the simulation may change the state. The only way in is a
+ * command.
+ *
+ * Three promises hold for every view:
+ *
+ * - It is plain data, safe to turn into JSON. Nothing is ever `undefined`:
+ *   a missing value is `null`.
+ * - Every number is a whole number. Positions and distances are `Fixed`.
+ * - Every list is in a fixed order (by seat, or by rising id), the same on
+ *   every machine.
+ *
+ * The view is live: the simulation updates the same objects each tick. Read
+ * what you need each tick and do not keep references between ticks. To blend
+ * movement between ticks, copy the previous positions yourself.
+ *
+ * To add or change a field, follow "Changing an interface" in
+ * docs/interfaces.md.
+ */
+import type { Fixed } from './fixed.ts';
+import type {
+  EntityId,
+  InvocationTypeId,
+  IslandId,
+  ParagonTypeId,
+  PlayerId,
+  RaidId,
+  StructureTypeId,
+  TeamId,
+  UnitTypeId,
+} from './ids.ts';
+import type { Angle, Facing, TilePos, Vec2, Vec3 } from './space.ts';
+
+// ---------------------------------------------------------------------------
+// The match
+// ---------------------------------------------------------------------------
+
+/**
+ * The rules a match is played under. Skirmish is not a mode of its own: it is
+ * any of these with bots in some seats.
+ */
+export type MatchMode = 'freeForAll' | 'duel' | 'teams' | 'campaign' | 'provingGround';
+
+/** A standard match lasts 20 minutes, a quick one 12. */
+export type MatchLength = 'standard' | 'quick';
+
+/** Founding is the truce, Open war allows raids, Starfall is the finale. */
+export type MatchPhase = 'founding' | 'openWar' | 'starfall' | 'ended';
+
+export interface MatchView {
+  readonly mode: MatchMode;
+  readonly length: MatchLength;
+  readonly phase: MatchPhase;
+  /** The tick on which this phase ends. Null when the phase has no clock. */
+  readonly phaseEndsTick: number | null;
+}
+
+// ---------------------------------------------------------------------------
+// Players
+// ---------------------------------------------------------------------------
+
+/** An amount of each of the three resources. */
+export interface ResourcesView {
+  readonly skystone: number;
+  readonly aether: number;
+  readonly starshards: number;
+}
+
+/** Trained squads of one unit type, standing ready to land. */
+export interface SquadStockView {
+  readonly unitType: UnitTypeId;
+  readonly count: number;
+}
+
+/** Prepared Invocations of one type, ready to cast. */
+export interface InvocationStockView {
+  readonly invocation: InvocationTypeId;
+  readonly count: number;
+}
+
+/** A Warden's Paragon. */
+export interface ParagonView {
+  readonly type: ParagonTypeId;
+  /** The Paragon's unit while it is alive and on an island. Null otherwise. */
+  readonly unit: EntityId | null;
+  /** The tick on which a fallen Paragon revives. Null while it is alive. */
+  readonly revivesTick: number | null;
+  /** For each of the three powers, the first tick on which it can be used again. */
+  readonly powerReadyTicks: readonly number[];
+}
+
+export interface PlayerView {
+  readonly id: PlayerId;
+  readonly team: TeamId;
+  /** The match score. */
+  readonly renown: number;
+  /** Ascension tier, 1 to 5. */
+  readonly tier: number;
+  readonly resources: ResourcesView;
+  /** How much of each resource the stronghold can hold. */
+  readonly storage: ResourcesView;
+  readonly armyCapacity: number;
+  /** Army capacity taken by trained squads. */
+  readonly armyUsed: number;
+  readonly squads: readonly SquadStockView[];
+  readonly invocations: readonly InvocationStockView[];
+  /** Null when the Warden brought no Paragon. */
+  readonly paragon: ParagonView | null;
+  /** Builder Wisps: how many the Warden has, and how many are busy. */
+  readonly wisps: number;
+  readonly wispsBusy: number;
+  /** The tick on which the Aegis shield drops. Null when there is no shield. */
+  readonly shieldEndsTick: number | null;
+  /** The first tick on which the skyship can launch again. */
+  readonly skyshipReadyTick: number;
+  /** The raid this player is attacking in. Null when not raiding. */
+  readonly raid: RaidId | null;
+  /** The raid on this player's own stronghold. Null when not under raid. */
+  readonly raidedBy: RaidId | null;
+}
+
+// ---------------------------------------------------------------------------
+// Islands and structures
+// ---------------------------------------------------------------------------
+
+export interface IslandView {
+  /** Equal to the owner's seat. */
+  readonly id: IslandId;
+  readonly owner: PlayerId;
+  /** The island fits in a square of this many tiles. */
+  readonly sizeTiles: number;
+  readonly centre: Vec2;
+  /** Structures may stand within this distance of the centre. */
+  readonly buildRadius: Fixed;
+  /** The rim. Between the build radius and the rim lies the landing ring. */
+  readonly rimRadius: Fixed;
+}
+
+/**
+ * `building` and `upgrading` end on `stateEndsTick`. A `destroyed` structure
+ * stays in the list as rubble until the Starheart rebuilds it.
+ */
+export type StructureState = 'building' | 'active' | 'upgrading' | 'destroyed';
+
+export interface StructureView {
+  readonly id: EntityId;
+  readonly type: StructureTypeId;
+  readonly owner: PlayerId;
+  readonly island: IslandId;
+  /** The tile under the south-west corner. */
+  readonly tile: TilePos;
+  readonly facing: Facing;
+  /** 1 to 5. */
+  readonly level: number;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly state: StructureState;
+  /** The tick on which building, upgrading or rebuilding finishes. Null otherwise. */
+  readonly stateEndsTick: number | null;
+  /**
+   * True while raiders must not be shown this structure: an unsprung trap or a
+   * sleeping Ambush Coil. Its owner and the owner's partner always see it.
+   */
+  readonly hidden: boolean;
+  /** What its weapon is aimed at. Null when it has no target or no weapon. */
+  readonly target: EntityId | null;
+}
+
+// ---------------------------------------------------------------------------
+// Units
+// ---------------------------------------------------------------------------
+
+/** A raider attacks the island it stands on. A defender protects it. */
+export type UnitKind = 'raider' | 'defender' | 'paragon';
+
+/**
+ * `airborne` is a unit thrown or leaping through the air. `falling` is a unit
+ * past the rim, on its way out of the fight. A unit that dies leaves the list
+ * on the same tick, and a `unitDied` event says where and how.
+ */
+export type UnitState = 'idle' | 'moving' | 'attacking' | 'stunned' | 'airborne' | 'falling';
+
+export interface UnitView {
+  readonly id: EntityId;
+  readonly kind: UnitKind;
+  /** A unit type, or a Paragon type when `kind` is `paragon`. */
+  readonly type: UnitTypeId | ParagonTypeId;
+  /** 1 to 5. */
+  readonly level: number;
+  readonly owner: PlayerId;
+  /** The island it stands on, which for a raider is not its owner's. */
+  readonly island: IslandId;
+  /** The squad it landed with. Null for Paragons and garrison defenders. */
+  readonly squad: EntityId | null;
+  readonly pos: Vec2;
+  /** Height above the ground. Zero for a unit on its feet. */
+  readonly height: Fixed;
+  readonly facing: Angle;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly state: UnitState;
+  /** What it is walking to or attacking. Null when it has nothing to do. */
+  readonly target: EntityId | null;
+}
+
+/** A squad on its way down as a comet. It leaves the list when it lands. */
+export interface LandingView {
+  /** The squad's id. The units that land carry it in `squad`. */
+  readonly id: EntityId;
+  readonly owner: PlayerId;
+  readonly island: IslandId;
+  readonly unitType: UnitTypeId;
+  readonly at: Vec2;
+  readonly launchTick: number;
+  readonly landTick: number;
+}
+
+// ---------------------------------------------------------------------------
+// Shots and zones
+// ---------------------------------------------------------------------------
+
+/**
+ * A shot in flight. It travels from `from` to `to` between `launchTick` and
+ * `landTick`. With an `apex` above zero it follows an arc that rises that much
+ * above the straight line at its midpoint.
+ */
+export interface ProjectileView {
+  readonly id: EntityId;
+  /** Names the look and sound of the shot. Comes from the game data. */
+  readonly visual: string;
+  readonly owner: PlayerId;
+  readonly island: IslandId;
+  readonly from: Vec3;
+  readonly to: Vec3;
+  readonly launchTick: number;
+  readonly landTick: number;
+  readonly apex: Fixed;
+}
+
+/** A lasting area effect on the ground: a Mending Light, a Stasis field. */
+export interface ZoneView {
+  readonly id: EntityId;
+  /** The ability that made it. */
+  readonly ability: string;
+  readonly owner: PlayerId;
+  readonly island: IslandId;
+  readonly at: Vec2;
+  readonly radius: Fixed;
+  /** The way it points, for aimed zones such as Gust. Null otherwise. */
+  readonly direction: Angle | null;
+  readonly startTick: number;
+  readonly endTick: number;
+}
+
+// ---------------------------------------------------------------------------
+// Raids
+// ---------------------------------------------------------------------------
+
+export type RaidPhase = 'scout' | 'assault' | 'ended';
+
+/** Breach: half destroyed. Heartfall: the Starheart destroyed. Ruin: everything destroyed. */
+export type Sigil = 'breach' | 'heartfall' | 'ruin';
+
+/** Every Sigil, in a fixed order. */
+export const SIGILS: readonly Sigil[] = ['breach', 'heartfall', 'ruin'];
+
+/** How a raid ended. */
+export type RaidEndReason = 'timeUp' | 'ruin' | 'noRaiders' | 'retreat';
+
+export interface RaidView {
+  readonly id: RaidId;
+  /** One seat, or two partners in a team match. */
+  readonly attackers: readonly PlayerId[];
+  readonly defender: PlayerId;
+  /** The island being raided, which is the defender's. */
+  readonly island: IslandId;
+  readonly phase: RaidPhase;
+  /** The tick on which this phase ends at the latest. Null once the raid has ended. */
+  readonly phaseEndsTick: number | null;
+  /** Sigils earned so far, in the order they were earned. */
+  readonly sigils: readonly Sigil[];
+  /** Structures destroyed, out of `destructible`. Walls and traps do not count. */
+  readonly destroyed: number;
+  readonly destructible: number;
+  /** Loot banked so far. */
+  readonly loot: ResourcesView;
+  /** Null until the raid ends. */
+  readonly endReason: RaidEndReason | null;
+}
+
+// ---------------------------------------------------------------------------
+// The whole world
+// ---------------------------------------------------------------------------
+
+/** Everything there is to read, as of the end of the latest tick. */
+export interface WorldView {
+  /** How many ticks have run. Starts at 0. */
+  readonly tick: number;
+  readonly match: MatchView;
+  /** By seat. */
+  readonly players: readonly PlayerView[];
+  /** By seat. */
+  readonly islands: readonly IslandView[];
+  /** By rising id. */
+  readonly structures: readonly StructureView[];
+  /** By rising id. */
+  readonly units: readonly UnitView[];
+  /** By rising id. */
+  readonly landings: readonly LandingView[];
+  /** By rising id. */
+  readonly projectiles: readonly ProjectileView[];
+  /** By rising id. */
+  readonly zones: readonly ZoneView[];
+  /** Every raid of the match in the order they started, finished ones included. */
+  readonly raids: readonly RaidView[];
+}

@@ -1,0 +1,303 @@
+/**
+ * Commands: the first half of interface 1.
+ *
+ * A command is one thing a player (or a bot) asks the simulation to do. It is
+ * the only way anything outside the simulation can change the game. Commands
+ * are small plain objects, safe to send as JSON, and a replay is nothing more
+ * than the list of commands with the tick each one ran on.
+ *
+ * The simulation checks every command when it runs. A command that is not
+ * allowed changes nothing and produces a `commandRejected` event.
+ *
+ * To add or change a command, follow "Changing an interface" in
+ * docs/interfaces.md.
+ */
+import type {
+  EntityId,
+  InvocationTypeId,
+  PlayerId,
+  StructureTypeId,
+  UnitTypeId,
+  WardenPowerId,
+} from './ids.ts';
+import type { Angle, Facing, TilePos, Vec2 } from './space.ts';
+
+// ---------------------------------------------------------------------------
+// Building the stronghold
+// ---------------------------------------------------------------------------
+
+/** Place a new structure on your own island. Walls are placed one tile at a time. */
+export interface PlaceStructureCommand {
+  readonly type: 'placeStructure';
+  readonly structureType: StructureTypeId;
+  /** The tile under the structure's south-west corner. */
+  readonly tile: TilePos;
+  readonly facing: Facing;
+}
+
+/** Move one of your structures to another spot. */
+export interface MoveStructureCommand {
+  readonly type: 'moveStructure';
+  readonly structure: EntityId;
+  readonly tile: TilePos;
+  readonly facing: Facing;
+}
+
+/** Raise a structure one level. On the Starheart this is Ascension. */
+export interface UpgradeStructureCommand {
+  readonly type: 'upgradeStructure';
+  readonly structure: EntityId;
+}
+
+/** Switch a structure between its modes, for example the Sunlance's single and split beams. */
+export interface SetStructureModeCommand {
+  readonly type: 'setStructureMode';
+  readonly structure: EntityId;
+  readonly mode: string;
+}
+
+/** Re-arm every sprung trap you can afford. */
+export interface RearmTrapsCommand {
+  readonly type: 'rearmTraps';
+}
+
+// ---------------------------------------------------------------------------
+// Raising the army
+// ---------------------------------------------------------------------------
+
+/** Train one squad at the War Hall. */
+export interface TrainSquadCommand {
+  readonly type: 'trainSquad';
+  readonly unitType: UnitTypeId;
+}
+
+/** Prepare one Invocation at the Invocation Forge. */
+export interface PrepareInvocationCommand {
+  readonly type: 'prepareInvocation';
+  readonly invocation: InvocationTypeId;
+}
+
+/** Start researching the next level of a unit type or an Invocation. */
+export interface StartResearchCommand {
+  readonly type: 'startResearch';
+  readonly subject: UnitTypeId | InvocationTypeId;
+}
+
+/** Send one ready squad to a Garrison Hall: your own, or your partner's. */
+export interface GarrisonSquadCommand {
+  readonly type: 'garrisonSquad';
+  readonly unitType: UnitTypeId;
+  /** The seat whose Garrison Hall receives the squad. */
+  readonly host: PlayerId;
+}
+
+// ---------------------------------------------------------------------------
+// Raiding
+// ---------------------------------------------------------------------------
+
+/**
+ * Launch the skyship at a rival. Scouting starts at once, the target's layout
+ * locks, and the assault follows. In a team match, naming the rival your
+ * partner is already raiding joins that raid.
+ */
+export interface StartRaidCommand {
+  readonly type: 'startRaid';
+  readonly target: PlayerId;
+}
+
+/** What a squad should hit first: a structure, or a spot to walk to. */
+export type SquadTarget =
+  | { readonly kind: 'structure'; readonly structure: EntityId }
+  | { readonly kind: 'point'; readonly at: Vec2 };
+
+/**
+ * Land one ready squad in the landing ring of the island you are raiding. It
+ * falls as a comet and arrives a moment later.
+ */
+export interface LandSquadCommand {
+  readonly type: 'landSquad';
+  readonly unitType: UnitTypeId;
+  /** Where the squad lands. Must be inside the landing ring. */
+  readonly at: Vec2;
+  /** The squad's first target. Null lets the squad choose for itself. */
+  readonly firstTarget: SquadTarget | null;
+}
+
+/** Land your Paragon in the landing ring of the island you are raiding. */
+export interface LandParagonCommand {
+  readonly type: 'landParagon';
+  readonly at: Vec2;
+}
+
+/** Cast one prepared Invocation on the island you are raiding. */
+export interface CastInvocationCommand {
+  readonly type: 'castInvocation';
+  readonly invocation: InvocationTypeId;
+  readonly at: Vec2;
+  /** The aim, for Invocations with a direction such as Gust. Null otherwise. */
+  readonly direction: Angle | null;
+}
+
+/** An order for your Paragon: walk somewhere, or attack something. */
+export type ParagonOrder =
+  | { readonly kind: 'move'; readonly to: Vec2 }
+  | { readonly kind: 'attack'; readonly target: EntityId };
+
+/** Steer your Paragon, at home or on a raid. */
+export interface OrderParagonCommand {
+  readonly type: 'orderParagon';
+  readonly order: ParagonOrder;
+}
+
+/** Use one of your Paragon's three powers. */
+export interface UseParagonPowerCommand {
+  readonly type: 'useParagonPower';
+  /** 0 is the first power, 1 the second, 2 the ultimate. */
+  readonly slot: 0 | 1 | 2;
+  /** The spot aimed at. Null for powers that need no aim. */
+  readonly at: Vec2 | null;
+  /** The thing aimed at. Null for powers that need no target. */
+  readonly target: EntityId | null;
+}
+
+/** Sound the retreat: end your raid now and bring the survivors home. */
+export interface RetreatCommand {
+  readonly type: 'retreat';
+}
+
+// ---------------------------------------------------------------------------
+// Defending
+// ---------------------------------------------------------------------------
+
+/** Use a Warden power on your own stronghold, or on your partner's. */
+export interface UseWardenPowerCommand {
+  readonly type: 'useWardenPower';
+  readonly power: WardenPowerId;
+  /** The seat whose stronghold it is used on. */
+  readonly island: PlayerId;
+  /** The spot aimed at. Null for powers aimed at a structure. */
+  readonly at: Vec2 | null;
+  /** The structure aimed at. Null for powers aimed at a spot. */
+  readonly structure: EntityId | null;
+}
+
+// ---------------------------------------------------------------------------
+// The full set
+// ---------------------------------------------------------------------------
+
+/** Everything a player can ask the simulation to do. */
+export type Command =
+  | PlaceStructureCommand
+  | MoveStructureCommand
+  | UpgradeStructureCommand
+  | SetStructureModeCommand
+  | RearmTrapsCommand
+  | TrainSquadCommand
+  | PrepareInvocationCommand
+  | StartResearchCommand
+  | GarrisonSquadCommand
+  | StartRaidCommand
+  | LandSquadCommand
+  | LandParagonCommand
+  | CastInvocationCommand
+  | OrderParagonCommand
+  | UseParagonPowerCommand
+  | RetreatCommand
+  | UseWardenPowerCommand;
+
+/** The name of a command, for example `landSquad`. */
+export type CommandType = Command['type'];
+
+/** Every command name, in a fixed order. */
+export const COMMAND_TYPES = [
+  'placeStructure',
+  'moveStructure',
+  'upgradeStructure',
+  'setStructureMode',
+  'rearmTraps',
+  'trainSquad',
+  'prepareInvocation',
+  'startResearch',
+  'garrisonSquad',
+  'startRaid',
+  'landSquad',
+  'landParagon',
+  'castInvocation',
+  'orderParagon',
+  'useParagonPower',
+  'retreat',
+  'useWardenPower',
+] as const satisfies readonly CommandType[];
+
+/** A command together with who sent it. */
+export interface PlayerCommand {
+  /** The seat that sent it. The server fills this in; a client cannot choose it. */
+  readonly player: PlayerId;
+  /**
+   * The sender's own running count, starting at 1. A `commandRejected` event
+   * carries it back so the sender knows which request failed.
+   */
+  readonly seq: number;
+  readonly command: Command;
+}
+
+/** Why the simulation refused a command. */
+export type RejectReason =
+  /** The simulation does not carry out this command yet. */
+  | 'notImplemented'
+  /** The command is not well formed, for example a position that is not a whole number. */
+  | 'malformed'
+  /** The match is over. */
+  | 'matchEnded'
+  /** The seat, type or target named in the command does not exist. */
+  | 'unknownPlayer'
+  | 'unknownType'
+  | 'unknownTarget'
+  /** The thing named belongs to someone else. */
+  | 'notYours'
+  /** Founding is a truce: nobody can raid yet. */
+  | 'truce'
+  /** You are already on a raid. */
+  | 'alreadyRaiding'
+  /** Someone outside your team is already raiding that stronghold. */
+  | 'targetUnderRaid'
+  /** That stronghold is behind its Aegis shield. */
+  | 'targetShielded'
+  /** You are not raiding, or the raid is not in its assault. */
+  | 'notRaiding'
+  /** Building and moving are locked while your stronghold is raided. */
+  | 'underRaid'
+  | 'outsideLandingRing'
+  | 'outsideBuildArea'
+  | 'tileOccupied'
+  | 'noSquadReady'
+  | 'notEnoughResources'
+  | 'onCooldown'
+  | 'limitReached'
+  /** Your Ascension tier does not unlock it yet. */
+  | 'locked';
+
+/** Every reason, in a fixed order. */
+export const REJECT_REASONS = [
+  'notImplemented',
+  'malformed',
+  'matchEnded',
+  'unknownPlayer',
+  'unknownType',
+  'unknownTarget',
+  'notYours',
+  'truce',
+  'alreadyRaiding',
+  'targetUnderRaid',
+  'targetShielded',
+  'notRaiding',
+  'underRaid',
+  'outsideLandingRing',
+  'outsideBuildArea',
+  'tileOccupied',
+  'noSquadReady',
+  'notEnoughResources',
+  'onCooldown',
+  'limitReached',
+  'locked',
+] as const satisfies readonly RejectReason[];

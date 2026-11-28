@@ -1,0 +1,466 @@
+/**
+ * The game data format: interface 2 of the three shared interfaces.
+ *
+ * Every unit, building and power in Shattersky is described by plain data in
+ * this format. The simulation reads it, the client shows it, and the balance
+ * tools tune it. See docs/interfaces.md.
+ *
+ * Rules that keep the simulation deterministic:
+ *
+ * - Every number is an integer. There are no fractions anywhere in game data.
+ * - Distances are in millitiles: 1000 = one tile = one metre. Field names end
+ *   in `Milli`.
+ * - Durations are in milliseconds and must be a multiple of one simulation
+ *   tick (50 ms). Field names end in `Ms`.
+ * - Shares and multipliers are in permille: 1000 = 100%. Field names end in
+ *   `Permille`.
+ * - Lists are ordered. The order of a list is part of the data, because the
+ *   simulation processes things in list order.
+ */
+
+/** Bumped when the shape of the format changes in a way old data cannot satisfy. */
+export const DATA_FORMAT_VERSION = 1;
+
+/** One simulation tick in milliseconds. Every `Ms` value is a multiple of this. */
+export const DATA_TICK_MS = 50;
+
+// ---------------------------------------------------------------------------
+// Identifiers
+// ---------------------------------------------------------------------------
+
+/** Identifier of a unit type, for example `kindling`. Lower camel case. */
+export type UnitTypeId = string;
+/** Identifier of a structure type, for example `boltTurret`. Lower camel case. */
+export type StructureTypeId = string;
+/** Identifier of a Paragon, for example `orrinVale`. Lower camel case. */
+export type ParagonTypeId = string;
+/** Identifier of an Invocation, for example `starstrike`. Lower camel case. */
+export type InvocationTypeId = string;
+/** Identifier of a Warden power, for example `mend`. Lower camel case. */
+export type WardenPowerId = string;
+/** Identifier of any ability: a Paragon power, an Invocation or a Warden power. */
+export type AbilityId = string;
+
+// ---------------------------------------------------------------------------
+// Shared vocabulary
+// ---------------------------------------------------------------------------
+
+/** The three resources of the economy. */
+export type Resource = 'skystone' | 'aether' | 'starshards';
+
+/** All resources, in the order the simulation processes them. */
+export const RESOURCES: readonly Resource[] = ['skystone', 'aether', 'starshards'];
+
+/** An amount of each resource. A missing resource means zero. */
+export interface ResourceAmounts {
+  readonly skystone?: number;
+  readonly aether?: number;
+  readonly starshards?: number;
+}
+
+/** Ascension tier, I to V. */
+export type AscensionTier = 1 | 2 | 3 | 4 | 5;
+
+/** The highest Ascension tier, which is also the highest unit and structure level. */
+export const MAX_TIER = 5;
+
+/** Whether something moves on the ground or in the air. */
+export type MovementLayer = 'ground' | 'air';
+
+/** Which movement layers an attack can hit. Structures count as ground. */
+export type TargetLayers = 'ground' | 'air' | 'both';
+
+/**
+ * What a structure is for. Troops choose targets by category, and Sigils count
+ * only some categories.
+ */
+export type StructureCategory =
+  /** The Starheart. */
+  | 'core'
+  /** Collectors and stores: what looters seek. */
+  | 'resource'
+  /** War Hall, Muster Field, Sky Dock and the other army and utility buildings. */
+  | 'army'
+  /** Anything that fights back. */
+  | 'defense'
+  /** Hidden until sprung. */
+  | 'trap'
+  /** Walls and gates. */
+  | 'wall';
+
+/** All structure categories, in a fixed order. */
+export const STRUCTURE_CATEGORIES: readonly StructureCategory[] = [
+  'core',
+  'resource',
+  'army',
+  'defense',
+  'trap',
+  'wall',
+];
+
+/** What a unit walks toward when it has no order. */
+export type TargetPreference =
+  /** The nearest structure of any kind that counts for destruction. */
+  | 'nearest'
+  | 'defenses'
+  | 'resources'
+  | 'walls'
+  /** The Starheart. */
+  | 'core'
+  /** Wounded ground allies. Used by healers. */
+  | 'woundedAllies';
+
+// ---------------------------------------------------------------------------
+// Attacks
+// ---------------------------------------------------------------------------
+
+/** How an attack reaches its target. */
+export type AttackDelivery =
+  /** A blow at arm's length. Lands at the end of the wind-up. */
+  | { readonly kind: 'melee' }
+  /** A bolt or beam that arrives the moment it is fired. */
+  | { readonly kind: 'instant'; readonly visual: string }
+  /**
+   * A shot that takes time to arrive. With `arc` it flies a ballistic arc to a
+   * point on the ground and can miss a target that moved.
+   */
+  | {
+      readonly kind: 'projectile';
+      readonly speedMilliPerSec: number;
+      readonly arc: boolean;
+      /** Names the look and sound of the shot, for the renderer and audio. */
+      readonly visual: string;
+    };
+
+/** The attack of a unit, a Paragon or a defense. Damage is per level. */
+export interface AttackDef {
+  readonly hits: TargetLayers;
+  /** Reach, measured from the attacker's edge to the target's edge. */
+  readonly rangeMilli: number;
+  /** A blind spot: targets closer than this cannot be attacked. */
+  readonly minRangeMilli?: number;
+  /** Time from the start of one attack to the start of the next. */
+  readonly cooldownMs: number;
+  /**
+   * Time from the start of the attack to the blow or the launch. The attack
+   * animation is made to land its hit at this moment, so keep the two together:
+   * the hit time of each clip is in the models' `manifest.json`.
+   */
+  readonly windupMs: number;
+  readonly delivery: AttackDelivery;
+  /** Everything within this distance of the impact is hit. */
+  readonly splashRadiusMilli?: number;
+  /**
+   * Push applied to units that are hit. A unit's speed change is this value
+   * divided by its mass, in millitiles per second.
+   */
+  readonly knockback?: number;
+  /** Damage multipliers against structure categories. 2000 means double damage. */
+  readonly bonusAgainst?: readonly {
+    readonly category: StructureCategory;
+    readonly permille: number;
+  }[];
+}
+
+// ---------------------------------------------------------------------------
+// Units
+// ---------------------------------------------------------------------------
+
+/**
+ * A special rule of a unit. Each kind names one behaviour rule in the
+ * simulation. A new unit is a data entry plus, at most, one new kind here.
+ */
+export type UnitTrait =
+  /** Takes only part of any knockback. 1000 means immune. */
+  | { readonly kind: 'knockbackResist'; readonly permille: number }
+  /** Launch Plates do not throw it. */
+  | { readonly kind: 'immuneToLaunch' }
+  /** Jumps over walls instead of going around or through. */
+  | { readonly kind: 'leapsWalls' }
+  /** Passes through walls without breaking them. */
+  | { readonly kind: 'blinksThroughWalls' }
+  /** Breaks every wall it walks into. */
+  | { readonly kind: 'walksThroughWalls' };
+
+/** The numbers of a unit that change with its level. */
+export interface UnitLevel {
+  readonly hp: number;
+  /** Damage of one attack. Zero for units that do not attack. */
+  readonly damage: number;
+  /** Cost to train one squad at this level. */
+  readonly cost: ResourceAmounts;
+}
+
+export interface UnitDef {
+  readonly id: UnitTypeId;
+  /** Display name. */
+  readonly name: string;
+  /** A short label for the interface, for example "Melee swarm". */
+  readonly role: string;
+  /** The Ascension tier that unlocks it. */
+  readonly unlockTier: AscensionTier;
+  /** How many units one squad holds. */
+  readonly squadSize: number;
+  /** Army capacity one squad takes. Zero for siege units, which use the siege slot. */
+  readonly capacity: number;
+  readonly slot: 'army' | 'siege';
+  readonly layer: MovementLayer;
+  readonly seeks: TargetPreference;
+  readonly speedMilliPerSec: number;
+  /** Units are discs: this is the radius of the disc. */
+  readonly radiusMilli: number;
+  /** How tall the unit is, for shots and for the renderer. */
+  readonly heightMilli: number;
+  /** Mass decides how far knockback throws it. */
+  readonly mass: number;
+  /** Absent for units that do not attack. */
+  readonly attack?: AttackDef;
+  readonly traits: readonly UnitTrait[];
+  /** Time to train one squad. */
+  readonly trainMs: number;
+  /** Index 0 is level 1. At least one level, at most five. */
+  readonly levels: readonly UnitLevel[];
+}
+
+// ---------------------------------------------------------------------------
+// Structures
+// ---------------------------------------------------------------------------
+
+/** The numbers of a structure that change with its level. */
+export interface StructureLevel {
+  readonly hp: number;
+  /** Cost to build at level 1, or to upgrade to this level. */
+  readonly cost: ResourceAmounts;
+  /** Time one Wisp is busy building or upgrading to this level. */
+  readonly buildMs: number;
+  /** Damage of one attack. Required when the structure has a weapon. */
+  readonly damage?: number;
+  /** Amount produced each minute. Required when the structure produces. */
+  readonly producedPerMinute?: number;
+  /** How much it stores. Required when the structure stores anything. */
+  readonly storage?: ResourceAmounts;
+}
+
+export interface StructureDef {
+  readonly id: StructureTypeId;
+  /** Display name. */
+  readonly name: string;
+  readonly category: StructureCategory;
+  /** The Ascension tier that unlocks it. */
+  readonly unlockTier: AscensionTier;
+  /** Size on the grid, in tiles. */
+  readonly footprint: { readonly w: number; readonly h: number };
+  /** How tall it is, for shots, toppling and the renderer. */
+  readonly heightMilli: number;
+  /** Tall structures fall over when destroyed and crush what they land on. */
+  readonly topples: boolean;
+  /** Whether it counts toward the destruction percentage. False for walls and traps. */
+  readonly countsForDestruction: boolean;
+  /** Raiders cannot see it until it acts. True for traps. */
+  readonly hiddenFromRaiders: boolean;
+  /** How many a Warden may own at each Ascension tier. Index 0 is tier I. Five entries. */
+  readonly maxCount: readonly number[];
+  /** Present on defenses. */
+  readonly weapon?: AttackDef;
+  /** Present on collectors. */
+  readonly produces?: Resource;
+  /** Present on stores and on the Starheart. */
+  readonly stores?: readonly Resource[];
+  /** Index 0 is level 1. At least one level, at most five. */
+  readonly levels: readonly StructureLevel[];
+}
+
+// ---------------------------------------------------------------------------
+// Abilities: Paragon powers, Invocations and Warden powers
+// ---------------------------------------------------------------------------
+
+/** What the player points at when using an ability. */
+export type AbilityTargeting =
+  /** Nothing: it happens around the caster. */
+  | 'none'
+  /** A spot on the island. */
+  | 'point'
+  /** A spot and a direction from it. */
+  | 'direction'
+  | 'structure'
+  | 'unit';
+
+/**
+ * A power. The shape of its effect lives in the simulation, in the rule named
+ * by `behaviour`. The numbers that rule reads live here, in `params`.
+ */
+export interface AbilityDef {
+  readonly id: AbilityId;
+  /** Display name. */
+  readonly name: string;
+  readonly targeting: AbilityTargeting;
+  readonly cooldownMs: number;
+  /**
+   * Time from the start of the cast to the moment the effect happens, for a
+   * power that has a cast animation. Absent means it happens at once.
+   */
+  readonly windupMs?: number;
+  readonly cost: ResourceAmounts;
+  /** How far from the caster it can be aimed. Absent means anywhere. */
+  readonly rangeMilli?: number;
+  /** Size of the affected area. */
+  readonly radiusMilli?: number;
+  /** How long the effect lasts. */
+  readonly durationMs?: number;
+  /** Names the rule in the simulation that carries this ability out. */
+  readonly behaviour: string;
+  /** Integer tuning values read by that rule. Keys are sorted when processed. */
+  readonly params: Readonly<Record<string, number>>;
+}
+
+/** An Invocation: a spell the Warden casts during a raid. */
+export interface InvocationDef extends AbilityDef {
+  readonly id: InvocationTypeId;
+  readonly unlockTier: AscensionTier;
+}
+
+/** A Warden power: used while defending. */
+export interface WardenPowerDef extends AbilityDef {
+  readonly id: WardenPowerId;
+}
+
+/** One of a Paragon's three powers. */
+export interface ParagonPowerDef extends AbilityDef {
+  /** 0 is the first power, 1 the second, 2 the ultimate. */
+  readonly slot: 0 | 1 | 2;
+  /** The Ascension tier that unlocks it: I, II and III. */
+  readonly unlockTier: AscensionTier;
+}
+
+/** The numbers of a Paragon that change with its level. */
+export interface ParagonLevel {
+  readonly hp: number;
+  readonly damage: number;
+}
+
+export interface ParagonDef {
+  readonly id: ParagonTypeId;
+  /** Display name, for example "Orrin Vale". */
+  readonly name: string;
+  /** Epithet, for example "the Mountain". */
+  readonly title: string;
+  /** A short label for the interface, for example "Titan bruiser". */
+  readonly archetype: string;
+  readonly layer: MovementLayer;
+  readonly speedMilliPerSec: number;
+  readonly radiusMilli: number;
+  readonly heightMilli: number;
+  readonly mass: number;
+  readonly attack: AttackDef;
+  readonly traits: readonly UnitTrait[];
+  /** Exactly three, one per slot, in slot order. */
+  readonly powers: readonly ParagonPowerDef[];
+  /** Index 0 is level 1. At least one level, at most five. */
+  readonly levels: readonly ParagonLevel[];
+}
+
+// ---------------------------------------------------------------------------
+// Ascension and match rules
+// ---------------------------------------------------------------------------
+
+/** What one Ascension tier grants. */
+export interface AscensionTierDef {
+  readonly tier: AscensionTier;
+  readonly armyCapacity: number;
+  /**
+   * How many structures a Warden may own. Walls and traps do not count here:
+   * each has its own limit in `maxCount`.
+   */
+  readonly structureLimit: number;
+  /** How many builder Wisps the Warden has. */
+  readonly wisps: number;
+  /** Cost to reach this tier. Empty for tier I. */
+  readonly ascendCost: ResourceAmounts;
+  /** Time the Starheart takes to reach this tier. Zero for tier I. */
+  readonly ascendMs: number;
+}
+
+/** The lengths of the three phases of a match. */
+export interface MatchLengthDef {
+  readonly foundingMs: number;
+  readonly openWarMs: number;
+  readonly starfallMs: number;
+}
+
+/** The rules of a match that are numbers. Starting values, tuned in playtests. */
+export interface MatchRules {
+  readonly match: {
+    readonly standard: MatchLengthDef;
+    readonly quick: MatchLengthDef;
+  };
+  readonly island: {
+    /** The island fits in a square of this many tiles. */
+    readonly sizeTiles: number;
+    /** Distance from the centre to the rim. Past it, units fall. */
+    readonly rimRadiusMilli: number;
+    /** Distance from the centre to the edge of the buildable ground. */
+    readonly buildRadiusMilli: number;
+  };
+  readonly raid: {
+    readonly scoutMs: number;
+    readonly assaultMs: number;
+    /** Time a squad takes to fall as a comet. */
+    readonly cometFallMs: number;
+    readonly skyshipRechargeMs: number;
+    readonly survivorHealMs: number;
+  };
+  readonly sigils: {
+    /** Share of structures destroyed that earns the Breach Sigil. */
+    readonly breachPermille: number;
+  };
+  readonly loot: {
+    /** Share of the target's holdings a raid takes if every store falls. */
+    readonly skystonePermille: number;
+    readonly aetherPermille: number;
+    readonly starshardsPermille: number;
+  };
+  readonly shield: {
+    readonly perSigilMs: number;
+    readonly minimumMs: number;
+  };
+  readonly rebuild: {
+    readonly minMs: number;
+    readonly maxMs: number;
+  };
+  readonly renown: {
+    readonly perSigil: number;
+    readonly cleanDefense: number;
+    readonly leaderBonus: number;
+    /** Sigils needed against the leader to earn the leader bonus. */
+    readonly leaderBonusMinSigils: number;
+    /** Renown multiplier during Starfall, in permille. */
+    readonly starfallPermille: number;
+  };
+  readonly paragon: {
+    readonly reviveMs: number;
+  };
+  readonly disconnect: {
+    /** Time before a bot takes over a disconnected seat. */
+    readonly botTakeoverMs: number;
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The whole data set
+// ---------------------------------------------------------------------------
+
+/** Everything the simulation needs to know about the game's content. */
+export interface GameData {
+  /** Must equal `DATA_FORMAT_VERSION`. */
+  readonly formatVersion: number;
+  /** Bumped whenever any value changes, so two machines can check they agree. */
+  readonly contentVersion: number;
+  readonly rules: MatchRules;
+  /** Five entries, tier I to V, in order. */
+  readonly ascension: readonly AscensionTierDef[];
+  readonly units: readonly UnitDef[];
+  readonly structures: readonly StructureDef[];
+  readonly paragons: readonly ParagonDef[];
+  readonly invocations: readonly InvocationDef[];
+  readonly wardenPowers: readonly WardenPowerDef[];
+}

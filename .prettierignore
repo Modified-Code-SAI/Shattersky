@@ -1,0 +1,15 @@
+node_modules
+dist
+coverage
+pnpm-lock.yaml
+playwright-report
+test-results
+
+# Exported from the design document. Kept exactly as exported.
+docs/design
+
+# Generated lookup tables.
+packages/sim/src/trig-tables.ts
+
+# Models, textures and their manifest, written by the asset pipeline.
+apps/client/public/models
