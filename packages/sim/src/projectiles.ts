@@ -155,13 +155,26 @@ export function launch(ctx: Ctx, shot: Launch): void {
   else state.projectiles.push(projectile);
 }
 
+/** A cone about to be let go: what a shot has, less a target. */
+export type Breath = Pick<
+  Shot,
+  'attack' | 'damage' | 'island' | 'source' | 'fromDefender' | 'from' | 'edge'
+>;
+
+/**
+ * How far a cone reaches from where it starts: the attack's range, counted
+ * from the attacker's edge, and a little to spare.
+ */
+export function coneLength(attack: AttackDef, edge: Fixed): Fixed {
+  return fx.add(fx.add(edge, fixedFromMilli(attack.rangeMilli)), CONE_SLACK);
+}
+
 /**
  * Lets a cone go: towards a unit, or towards the nearest part of a structure,
  * and from right above a structure towards its middle.
  */
-function fan(ctx: Ctx, shot: Shot, widthMilli: number, visual: string): void {
-  const { state, events } = ctx;
-  const { attack, aim, from } = shot;
+function fan(ctx: Ctx, shot: Shot): void {
+  const { aim, from } = shot;
   let to: { readonly x: Fixed; readonly y: Fixed } = aim.kind === 'unit' ? aim.unit.pos : from;
   if (aim.kind === 'structure') {
     const rect = rectOf(aim.def, aim.structure.tile, aim.structure.facing);
@@ -170,29 +183,38 @@ function fan(ctx: Ctx, shot: Shot, widthMilli: number, visual: string): void {
   }
   const dx = fx.sub(to.x, from.x);
   const dy = fx.sub(to.y, from.y);
-  const direction = dx === 0 && dy === 0 ? (shot.facing ?? 0) : fx.atan2(dy, dx);
-  const reach = fx.add(shot.edge ?? fx.ZERO, fixedFromMilli(attack.rangeMilli));
-  const length = fx.add(reach, CONE_SLACK);
-  const width = fixedFromMilli(widthMilli);
+  breathe(ctx, shot, dx === 0 && dy === 0 ? (shot.facing ?? 0) : fx.atan2(dy, dx));
+}
+
+/**
+ * A cone goes one way and strikes everything in it, now. Nothing happens for
+ * an attack that is no cone.
+ */
+export function breathe(ctx: Ctx, breath: Breath, direction: Angle): void {
+  const { state, events } = ctx;
+  const { attack, from } = breath;
+  if (attack.delivery.kind !== 'cone') return;
+  const length = coneLength(attack, breath.edge ?? fx.ZERO);
+  const width = fixedFromMilli(attack.delivery.widthMilli);
   events.push({
     tick: state.tick,
     type: 'coneStruck',
-    visual,
-    island: shot.island,
-    source: shot.source,
+    visual: attack.delivery.visual,
+    island: breath.island,
+    source: breath.source,
     from: { x: from.x, y: from.y, z: from.z },
     direction,
     length,
     width,
   });
   const blow: Blow = {
-    damage: shot.damage,
+    damage: breath.damage,
     bonus: attack.bonusAgainst ?? [],
     knockback: attack.knockback ?? 0,
-    source: shot.source === 0 ? null : shot.source,
+    source: breath.source === 0 ? null : breath.source,
   };
   const cone = coneFrom(from, direction, length, width);
-  strikeCone(ctx, shot.island, cone, attack.hits, blow, shot.fromDefender, direction);
+  strikeCone(ctx, breath.island, cone, attack.hits, blow, breath.fromDefender, direction);
 }
 
 /** Carries out an attack that is not a blow at arm's length. */
@@ -200,7 +222,7 @@ export function fire(ctx: Ctx, shot: Shot): void {
   const { attack, aim } = shot;
   if (attack.delivery.kind === 'melee') return;
   if (attack.delivery.kind === 'cone') {
-    fan(ctx, shot, attack.delivery.widthMilli, attack.delivery.visual);
+    fan(ctx, shot);
     return;
   }
   const arc = attack.delivery.kind === 'projectile' && attack.delivery.arc;

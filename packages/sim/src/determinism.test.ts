@@ -145,11 +145,12 @@ describe('determinism', () => {
     // The shipped defenses throw nobody yet, so this raid gives both of them
     // a blast that does. It puts thrown units, falls from the rim and the
     // trigonometry behind them under the same check on the build server.
+    // A weapon that is a cone can have no blast, and none stands in this raid.
     const blast = { splashRadiusMilli: 1200, knockback: 900_000 };
     const data = dataWith({
       structures: Object.fromEntries(
         GAME_DATA.structures
-          .filter((def) => def.weapon !== undefined)
+          .filter((def) => def.weapon !== undefined && def.weapon.delivery.kind !== 'cone')
           .map((def) => [def.id, { weapon: { ...def.weapon!, ...blast } }]),
       ),
     });

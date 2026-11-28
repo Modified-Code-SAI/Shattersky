@@ -169,6 +169,61 @@ export const STRUCTURES: readonly StructureDef[] = [
     levels: [{ hp: 740, cost: { skystone: 240 }, buildMs: 20_000, damage: 35 }],
   },
   {
+    // A horn that does not turn: it blows the way it faces, so it is aimed
+    // when it is built. Its wind does no harm and shoves whatever is light
+    // enough: a Kindling flies 7 tiles a second, a Thunder Manta is pushed
+    // off its bombing run, and a Cragback, a Skywhale or a Colossus hardly
+    // feels it. Near the rim it blows troops off the island. The numbers are
+    // placeholders for the balance thread.
+    id: 'galeHorn',
+    name: 'Gale Horn',
+    category: 'defense',
+    unlockTier: 3,
+    footprint: { w: 2, h: 2 },
+    // Measured from its model.
+    heightMilli: 2510,
+    topples: false,
+    countsForDestruction: true,
+    hiddenFromRaiders: false,
+    maxCount: [0, 0, 1, 2, 2],
+    weapon: {
+      hits: 'both',
+      // Counted from the side it faces: with the half of its own base, the
+      // wind reaches 6 tiles from its middle, and is 4 wide there.
+      rangeMilli: 5000,
+      cooldownMs: 4000,
+      windupMs: 500,
+      delivery: { kind: 'cone', widthMilli: 4000, fixed: true, visual: 'galeWind' },
+      knockback: 300_000,
+    },
+    levels: [{ hp: 520, cost: { skystone: 260 }, buildMs: 20_000, damage: 0 }],
+  },
+  {
+    // A burst of shrapnel in a cone, at the nearest raider on the ground or
+    // in the air. It goes through whoever stands in front, so a tank does not
+    // shield the squad behind it. The numbers are placeholders for the
+    // balance thread.
+    id: 'shardScatterer',
+    name: 'Shard Scatterer',
+    category: 'defense',
+    unlockTier: 5,
+    footprint: { w: 2, h: 2 },
+    // Measured from its model.
+    heightMilli: 2400,
+    topples: false,
+    countsForDestruction: true,
+    hiddenFromRaiders: false,
+    maxCount: [0, 0, 0, 0, 2],
+    weapon: {
+      hits: 'both',
+      rangeMilli: 4500,
+      cooldownMs: 2200,
+      windupMs: 300,
+      delivery: { kind: 'cone', widthMilli: 3500, visual: 'shardBurst' },
+    },
+    levels: [{ hp: 700, cost: { skystone: 420, aether: 120 }, buildMs: 30_000, damage: 55 }],
+  },
+  {
     id: 'quarry',
     name: 'Quarry',
     category: 'resource',
