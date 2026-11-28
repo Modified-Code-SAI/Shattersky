@@ -189,15 +189,15 @@ const commands = bot.act(sim.world); // Command[] for seat 3
 It is four bots at one seat: the builder, the raiding bot, the defending bot, and a
 general that does what lies between.
 
-|                 | A veteran or a master                                                                                 | A novice                                  |
-| --------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| Troops          | The mix that does well at its tier in the balance runs (`ARMY_MIX`): a tank, ranged troops, a healer. | Whatever its tier has, in no order.       |
-| Research        | The troop it fields most, when it has Aether to spare.                                                | None.                                     |
-| Invocations     | One Starstrike and one Mending Light, when it has Aether to spare.                                    | None.                                     |
-| When it raids   | With nine tenths of its army ready, as soon as the truce is over and the skyship is home.             | With half an army.                        |
-| Whom it raids   | Whoever leads in Renown and can be raided now. Never its own team.                                    | Anyone who is not on its team.            |
-| Before it lands | It plays three plans (a master eight) out in its head, a few ticks in every call.                     | Nothing: it picks a side and trickles in. |
-| The next tier   | Past half an army, it leaves the Aether the next tier costs alone until the builder has ascended.     | The same.                                 |
+|                 | A veteran or a master                                                                                 | A novice                                     |
+| --------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Troops          | The mix that does well at its tier in the balance runs (`ARMY_MIX`): a tank, ranged troops, a healer. | Whatever its tier has, in no order.          |
+| Research        | The troop it fields most, when it has Aether to spare.                                                | None.                                        |
+| Invocations     | One Starstrike and one Mending Light, when it has Aether to spare.                                    | None.                                        |
+| When it raids   | With nine tenths of its army ready and the skyship home. A veteran waits 20 seconds after the truce.  | With half an army, a minute after the truce. |
+| Whom it raids   | Whoever leads in Renown and can be raided now. Among equals the dice choose. Never its own team.      | Anyone who is not on its team.               |
+| Before it lands | It plays three plans (a master eight) out in its head, a few ticks in every call.                     | Nothing: it picks a side and trickles in.    |
+| The next tier   | Past half an army, it leaves the Aether the next tier costs alone until the builder has ascended.     | The same.                                    |
 
 Two of them play a whole standard match against each other in about six seconds,
 raid each other about a dozen times and reach tier IV. Hardly anything they send is
