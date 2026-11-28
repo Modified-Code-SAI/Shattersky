@@ -279,6 +279,25 @@ The stronghold panel has the right edge of the screen to itself and the build dr
 keeps clear of it (`--plan-width` in `src/style.css`), so a long panel and the drawer
 never cover each other.
 
+### The army list
+
+The stronghold panel lists the troops under "Army" (`Army` in `src/ui/BuildHud.tsx`).
+
+- A troop the Warden can train at this tier has a whole card, one to a row: its
+  picture, its name, its price and how many squads stand ready. So has any troop with
+  a squad standing ready, whatever its tier (`inReach` in `src/ui/economy.ts`).
+- Under the cards come the lines of what is going on: why nothing can be trained, the
+  Paragon, the squad in training, the squads healing, the siege unit.
+- Last come the troops of later tiers, small: a row for each tier with a picture for
+  each troop (`laterTiers`, shown under "Later tiers"). The name, what the troop does
+  and its price are under the pointer. A whole card for each of them pushed the
+  training and the healing off the panel, which scrolls.
+- When the Warden reaches a tier, its troops move up among the whole cards and its row
+  goes. At tier V the block is gone.
+
+A troop keeps the test id `train-<unit>` in both places, and a tier's row is
+`later-tier-<tier>`.
+
 ### The siege unit and its squad
 
 A siege unit, such as the Siege Tortoise, is trained at the War Hall like any squad,
@@ -303,6 +322,22 @@ its own. So its panel is part of the army's, in the stronghold panel
 
 The Siege Tortoise needs Ascension tier V, which a browser test of a skirmish does not
 reach. So its panel is tested against the simulation, in `src/ui/economy.test.ts`.
+
+### Troops that only mend
+
+A troop with no attack, such as the Mendwing, heals its own side and harms nobody.
+`fights` in `src/game/tools/raid-tool.ts` tells the two kinds apart as the simulation
+does, by whether the unit has an attack.
+
+- The only order it takes is to go to a spot. A drag from its landing spot gives it
+  that spot and lights no building, even when the drag ends on one.
+- Its card on the raid deck says in its tooltip that it fights nothing, and the hint
+  while it is in hand speaks of a spot (`LAND_A_MENDER` in `src/ui/model.ts`).
+- The simulation ends a raid as soon as nobody who fights is left on the island, on the
+  way down or still to land. So the Raid button stays dim while every ready squad only
+  mends and no Paragon can come along (`NO_FIGHTER_TO_RAID` and `NO_FIGHTER_YET` in
+  `src/ui/economy.ts`). Joining a raid a partner flies is left open: there a healer has
+  the partner's troops to tend.
 
 ### The drawer's tabs
 
@@ -388,6 +423,16 @@ one sheet, and add `?poses` to see each model in several stances. The stance eac
 is drawn in is in `POSES` in the studio: mostly the moment of its own attack that
 shows best what it does. The light is plain studio light, not the renderer's, so that
 a picture reads at the size of a button, and cloth is in the first seat's colour.
+
+## The credits
+
+"Credits" on the main menu opens a window that says what the game is made with
+(`CreditsPanel` in `src/ui/Menus.tsx`). Two of its sentences are there because a licence
+asks for them wherever the public sees the game: that the bodies of the troops and of
+the Paragon are machine generated, and that the maker of the tool has no part in the
+game. The terms are in `docs/licences.md`, under "Tencent Hunyuan3D-2". A browser test
+keeps both sentences in the window. When an asset from a new source goes into the game,
+give it a line here as well as its row in the licence log.
 
 ## Changing the look of the interface
 

@@ -116,9 +116,10 @@ What follows from that:
   the United Kingdom or South Korea who opens the link is shown the models, which
   section 5(c) does not allow. The decision above accepts that for now. It is on the
   1.0 list in [release.md](release.md).
-- **To do when the models land:** the game must say, where players can see it, that
-  the character models are machine generated and that Tencent has no part in the
-  game. Until the game has a credits screen, the README says it.
+- **The game says, where players can see it,** that the character models are machine
+  generated and that Tencent has no part in the game: in the Credits window on the
+  main menu (`CreditsPanel` in `apps/client/src/ui/Menus.tsx`). A browser test in
+  `apps/client/e2e/menus.spec.ts` keeps both sentences there. The README says it too.
 - The models are never used to train or tune another AI model.
 
 ## How the log is checked

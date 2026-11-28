@@ -269,6 +269,9 @@ export function RaidHud({ model, actions }: { model: RaidModel; actions: UiActio
                   title={
                     `${squad.name}: ${squad.role}. ${SIGN_MEANINGS[squad.sign]}. ` +
                     `${squad.squadSize} to a squad.` +
+                    (squad.fights
+                      ? ''
+                      : ' It fights nothing: the raid is over once nobody who fights is left.') +
                     (squad.carrying === null
                       ? ''
                       : ` A ${squad.carrying} squad rides in it, and comes out to fight where it falls.`)

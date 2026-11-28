@@ -738,20 +738,68 @@ describe('attacks that are a cone', () => {
     ]);
   });
 
-  it('lets no structure have a cone for its weapon', () => {
+  /** A copy of the real data in which the first defense's weapon is this cone. */
+  const defended = (delivery: object): GameData => {
     const defense = GAME_DATA.structures.findIndex((def) => def.weapon !== undefined);
     const structures = GAME_DATA.structures.map((def, i) => {
       if (i !== defense) return def;
       const { splashRadiusMilli: _splash, ...weapon } = def.weapon!;
-      const delivery = { kind: 'cone', widthMilli: 2500, visual: 'testBreath' } as const;
-      return { ...def, weapon: { ...weapon, delivery } };
+      return { ...def, weapon: { ...weapon, delivery } as AttackDef };
     });
-    expect(validateGameData({ ...GAME_DATA, structures })).toEqual([
-      {
-        path: `structures[${defense}].weapon.delivery`,
-        message: 'cannot be a cone: only a unit or a Paragon has one',
-      },
+    return { ...GAME_DATA, structures };
+  };
+
+  it("takes a cone as a structure's weapon, turning or fixed to the way it faces", () => {
+    const cone = { kind: 'cone', widthMilli: 2500, visual: 'testBreath' };
+    expect(validateGameData(defended(cone))).toEqual([]);
+    expect(validateGameData(defended({ ...cone, fixed: true }))).toEqual([]);
+    expect(paths(defended({ ...cone, widthMilli: 0 }))).toEqual([
+      expect.stringMatching(/^structures\[\d+\]\.weapon\.delivery\.widthMilli$/),
     ]);
+  });
+
+  it('lets no unit and no Paragon have a cone that is fixed', () => {
+    expect(validateGameData(breathing({ fixed: true }))).toEqual([
+      { path: 'units[0].attack.delivery.fixed', message: "is only for a structure's weapon" },
+    ]);
+    // Said to be off is still said: the field has no meaning for a unit.
+    expect(paths(breathing({ fixed: false }))).toEqual(['units[0].attack.delivery.fixed']);
+    const [first, ...rest] = GAME_DATA.paragons;
+    const delivery = { kind: 'cone', widthMilli: 2500, fixed: true, visual: 'testBreath' };
+    const paragons = [{ ...first!, attack: { ...first!.attack, delivery } as AttackDef }, ...rest];
+    expect(paths({ ...GAME_DATA, paragons })).toEqual(['paragons[0].attack.delivery.fixed']);
+  });
+
+  it('ships the Gale Horn and the Shard Scatterer as the design has them', () => {
+    const index = indexGameData(GAME_DATA);
+    const horn = index.structure('galeHorn');
+    expect(horn).toMatchObject({ category: 'defense', unlockTier: 3, footprint: { w: 2, h: 2 } });
+    // A wind cone aimed when it is built, for the air and the ground.
+    expect(horn?.weapon).toMatchObject({ hits: 'both', delivery: { kind: 'cone', fixed: true } });
+    // It shoves and does no harm. What is light flies, and what is heavy stays.
+    const push = horn!.weapon!.knockback!;
+    const least = GAME_DATA.rules.physics.knockbackMinMilliPerSec;
+    const thrown = (id: string): boolean => {
+      const unit = index.unit(id)!;
+      const resist = unit.traits.find((trait) => trait.kind === 'knockbackResist');
+      const kept = 1000 - (resist?.kind === 'knockbackResist' ? resist.permille : 0);
+      const speed = Math.trunc((push * kept) / (unit.mass * 1000));
+      return speed > 0 && speed >= least;
+    };
+    for (const level of horn!.levels) expect(level.damage).toBe(0);
+    expect(['kindling', 'glintshot', 'thunderManta', 'mendwing'].filter(thrown)).toHaveLength(4);
+    expect(['cragback', 'colossus', 'skywhale', 'siegeTortoise'].filter(thrown)).toEqual([]);
+
+    const scatterer = index.structure('shardScatterer');
+    expect(scatterer).toMatchObject({
+      category: 'defense',
+      unlockTier: 5,
+      footprint: { w: 2, h: 2 },
+    });
+    // A cone burst at a target, for the ground and the air.
+    expect(scatterer?.weapon).toMatchObject({ hits: 'both', delivery: { kind: 'cone' } });
+    expect(scatterer?.weapon?.delivery).not.toHaveProperty('fixed');
+    for (const level of scatterer!.levels) expect(level.damage).toBeGreaterThan(0);
   });
 });
 

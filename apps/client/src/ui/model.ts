@@ -33,7 +33,7 @@ import {
   type DrawerTab,
   type FrontMeaning,
 } from '../game/tools/build-tool.ts';
-import { paragonStatus, type Armed, type ParagonStatus } from '../game/tools/raid-tool.ts';
+import { fights, paragonStatus, type Armed, type ParagonStatus } from '../game/tools/raid-tool.ts';
 import { rejectionText } from '../game/tools/tool.ts';
 import { defenseOf, type AidModel, type DefenseModel, type HomeCallModel } from './defense.ts';
 import {
@@ -77,7 +77,7 @@ export { keyOf, secondsUntil, type PowerCardModel, type PriceModel };
  * a raid after the match.
  */
 export type Screen = 'menu' | 'raid' | 'build' | 'aid' | 'replay';
-export type Panel = 'settings' | 'help' | 'pause';
+export type Panel = 'settings' | 'help' | 'pause' | 'credits';
 
 /** The three marks a raid can earn, as the design names them. */
 export const SIGIL_NAMES: Record<Sigil, string> = {
@@ -195,6 +195,11 @@ export interface SquadCardModel {
   /** How many units one squad holds. */
   readonly squadSize: number;
   /**
+   * False for a troop that harms nobody, such as a healer. It goes to a spot
+   * and never at a building, and it cannot keep a raid going by itself.
+   */
+  readonly fights: boolean;
+  /**
    * The squad a siege unit takes along when it lands, by its name: the first
    * aboard that fits. Null for any other unit, and for an empty siege unit.
    */
@@ -261,6 +266,14 @@ export interface RaidExtras {
   check(command: Command): RejectReason | null;
 }
 
+/** Said while a squad that fights is in hand on a raid. */
+export const LAND_A_SQUAD =
+  'Click the sandy ring to land the squad. Drag to a building to send it there first. Hold Shift and drag for a line.';
+
+/** Said while a squad that only mends is in hand: it has no use for a building. */
+export const LAND_A_MENDER =
+  'Click the sandy ring to land the squad. It fights nothing and keeps by your wounded troops. Drag to a spot to send it there first.';
+
 function raidHint(
   raid: RaidView,
   squads: readonly SquadCardModel[],
@@ -277,7 +290,8 @@ function raidHint(
   }
   const armed = extras.armed;
   if (armed?.kind === 'squad') {
-    return 'Click the sandy ring to land the squad. Drag to a building to send it there first. Hold Shift and drag for a line.';
+    const card = squads.find((squad) => squad.unitType === armed.unitType);
+    return card?.fights === false ? LAND_A_MENDER : LAND_A_SQUAD;
   }
   if (armed?.kind === 'paragon') return 'Click the sandy ring to land your Paragon.';
   if (armed !== null) return 'Click where the power should strike. Right click puts it away.';
@@ -315,6 +329,7 @@ export function buildRaidModel(
       sign: signOf(def),
       count: stock.count,
       squadSize: def?.squadSize ?? 1,
+      fights: fights(def),
       carrying:
         room === 0 || aboard === undefined
           ? null

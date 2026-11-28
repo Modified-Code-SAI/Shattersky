@@ -10,7 +10,15 @@ import type { FrontMeaning } from '../game/tools/build-tool.ts';
 import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
 import type { DefenseModel, DefenseParagonModel, WardenCardModel } from './defense.ts';
-import { aboardInWords, type ArmyModel, type SiegeModel, type WorkModel } from './economy.ts';
+import {
+  aboardInWords,
+  inReach,
+  laterTiers,
+  type ArmyModel,
+  type SiegeModel,
+  type TrainCardModel,
+  type WorkModel,
+} from './economy.ts';
 import { clock, roman } from './format.ts';
 import type { HomeParagonModel } from './home-paragon.ts';
 import type {
@@ -215,6 +223,22 @@ function Works({ works, making }: { works: readonly WorkModel[]; making: readonl
 }
 
 /** Training at the War Hall, and the squads at home. */
+/** What a troop does and what a squad of it takes, as the words under the pointer. */
+function trainTitle(card: TrainCardModel): string {
+  return (
+    `${card.lockedUntilTier === null ? `Train a ${card.name} squad` : card.name}: ` +
+    `${card.role}. ${SIGN_MEANINGS[card.sign]}. ${card.squadSize} to a squad, ` +
+    (card.slot === 'siege'
+      ? 'the siege slot and no army capacity.'
+      : `${card.capacity} army capacity.`) +
+    (card.carries > 0
+      ? ' It takes one squad along, which comes out to fight where it falls.'
+      : '') +
+    (card.price.length > 0 ? ` Costs ${priceInWords(card.price)}.` : '') +
+    (card.blocked === null ? '' : ` ${card.blocked}`)
+  );
+}
+
 function Army({
   army,
   paragon,
@@ -225,8 +249,11 @@ function Army({
   actions: UiActions;
 }) {
   const first = army.queue[0];
+  // A whole card for every troop the Warden can use now. The rest wait below, small.
+  const cards = army.cards.filter(inReach);
+  const later = laterTiers(army.cards);
   // What stops every squad alike, such as no War Hall, is said once under the cards.
-  const open = army.cards.filter((card) => card.lockedUntilTier === null);
+  const open = cards.filter((card) => card.lockedUntilTier === null);
   const shared =
     open.length > 0 && open.every((card) => card.blocked === open[0]?.blocked)
       ? (open[0]?.blocked ?? null)
@@ -241,7 +268,7 @@ function Army({
       </h3>
       {/* One to a row: a picture and a whole name tell the troops apart at a glance. */}
       <div class="train wide">
-        {army.cards.map((card) => (
+        {cards.map((card) => (
           <button
             type="button"
             key={card.unitType}
@@ -249,18 +276,7 @@ function Army({
             disabled={!card.ready}
             onClick={() => actions.trainSquad(card.unitType)}
             data-testid={`train-${card.unitType}`}
-            title={
-              `Train a ${card.name} squad: ${card.role}. ${SIGN_MEANINGS[card.sign]}. ` +
-              `${card.squadSize} to a squad, ` +
-              (card.slot === 'siege'
-                ? 'the siege slot and no army capacity.'
-                : `${card.capacity} army capacity.`) +
-              (card.carries > 0
-                ? ' It takes one squad along, which comes out to fight where it falls.'
-                : '') +
-              (card.price.length > 0 ? ` Costs ${priceInWords(card.price)}.` : '') +
-              (card.blocked === null ? '' : ` ${card.blocked}`)
-            }
+            title={trainTitle(card)}
           >
             <Portrait id={card.unitType} sign={card.sign} />
             <span class="name">{card.name}</span>
@@ -308,6 +324,34 @@ function Army({
         </p>
       ))}
       {army.siege === null ? null : <Siege siege={army.siege} actions={actions} />}
+      {later.length === 0 ? null : (
+        <section class="later" aria-label="Troops of later tiers" data-testid="later-troops">
+          <h4 title="Raise your Starheart to a higher Ascension tier to train these.">
+            Later tiers
+          </h4>
+          <div class="later-rows">
+            {later.map((row) => (
+              <div class="later-row" key={row.tier} data-testid={`later-tier-${row.tier}`}>
+                <span class="dim">Tier {roman(row.tier)}</span>
+                {row.cards.map((card) => (
+                  // Small, and all of it under the pointer: the name, what it does, its price.
+                  <button
+                    type="button"
+                    key={card.unitType}
+                    class="later-troop"
+                    disabled
+                    data-testid={`train-${card.unitType}`}
+                    aria-label={`${card.name}. Unlocks at tier ${roman(row.tier)}.`}
+                    title={trainTitle(card)}
+                  >
+                    <Portrait id={card.unitType} sign={card.sign} />
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </section>
   );
 }

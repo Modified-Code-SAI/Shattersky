@@ -367,7 +367,7 @@ simulation refuses to start on data that fails it.
 
 **What is in it today**: Kindling, Glintshot, Cragback, Tuskram, the Thunder
 Manta, Vaulter, the Mendwing, Phasewalker, the Skywhale, the Siege Tortoise, the Starheart, walls, a
-gate, the Bolt Turret, the Watchspire, the Quarry, the Aether Well, the Stone Vault,
+gate, the Bolt Turret, the Watchspire, the Gale Horn, the Shard Scatterer, the Quarry, the Aether Well, the Stone Vault,
 the Aether Cistern, the Shard Reliquary, the War Hall, the Muster Field, the Sky
 Dock, the Paragon Sanctum, the Wisp Lodge, the Invocation Forge, the Garrison
 Hall, the Research Spire, the Snapmine, the Launch Plate, Orrin Vale, two
@@ -376,7 +376,7 @@ from the design. The hit points and damage of units and structures are set by th
 balance runs: see [balance.md](balance.md). Every other number is still a
 placeholder for the balance thread, and so is every number of the Forge, the
 Garrison Hall, the Research Spire, the Muster Field, the Sky Dock, the Paragon
-Sanctum, the Wisp Lodge, the two traps, the Tuskram, the Thunder Manta, the
+Sanctum, the Wisp Lodge, the two traps, the Gale Horn, the Shard Scatterer, the Tuskram, the Thunder Manta, the
 Vaulter, the Mendwing, the Phasewalker, the Skywhale and the Siege Tortoise.
 
 **A unit's special rule is a trait.** `knockbackResist` and `immuneToLaunch` are
@@ -419,10 +419,19 @@ the mend at 607 ms, so its numbers are 1500 and 600.
 everything in the cone is struck at once. The cone starts at the attacker's
 middle, is as long as the attack's `rangeMilli` counted from the attacker's own
 edge, and is `widthMilli` wide at its far end. It harms what the attack `hits`,
-like a blast. The data check wants a width of at least 1, refuses a
-`splashRadiusMilli` beside it, and refuses a cone as a structure's `weapon`:
-only a unit or a Paragon can have one today. The Skywhale's clip is 1667 ms long
-with the breath at 867 ms, so its wind-up is 850.
+like a blast. The data check wants a width of at least 1 and refuses a
+`splashRadiusMilli` beside it. The Skywhale's clip is 1667 ms long with the
+breath at 867 ms, so its wind-up is 850.
+
+**A structure's `weapon` can be a cone** as well. It starts at the structure's
+middle and its range is counted from the structure's side, as for any weapon:
+from the point of its footprint nearest the raider. With `fixed: true` in the
+delivery the cone never turns. It goes the way the structure was built to face
+(`facing`), its range is counted from the side it faces, and it goes off only
+when a raider it can hit is in that cone. `fixed` is for a structure's weapon
+only: the data check refuses it on a unit or a Paragon, set to anything at all.
+The Shard Scatterer's cone turns and the Gale Horn's is fixed. A weapon's
+`damage` may be 0: the Gale Horn does no harm, and its `knockback` does the work.
 
 **A gate** is the structure type `gate`: a wall piece with `passableByOwner: true`.
 Its owner's units and a partner's walk through it, and to raiders it is a wall.
@@ -436,7 +445,7 @@ Watchspire 6.9, Shard Reliquary 4.2, Quarry 3.5 (the tip of its derrick), Aether
 Well 3.5, War Hall 3.5, Aether Cistern 3.45, Stone Vault 3.35, Bolt Turret 2.9,
 gate 2.05, and wall 1.55 (the top of its battlements; its posts reach 2.0). The
 Sky Dock is 3.58, the Paragon Sanctum 3.22, the Muster Field 2.38 and the Wisp
-Lodge 2.25.
+Lodge 2.25. The Gale Horn is 2.51 and the Shard Scatterer 2.40.
 
 **`rules.raid.engageMilli`** is how near an enemy unit must come before a unit
 that guards the island goes for it, and how far a raider follows a unit that
@@ -609,6 +618,15 @@ What it harmed follows as `unitDamaged` and `structureDamaged` on the same tick.
 A breath that a stun or a throw cut short, or whose target was gone by the end
 of the wind-up, gives no `coneStruck`.
 
+A defense's cone gives the same event, with the structure as its `source` and
+`from` at the structure's middle, four fifths of the way up it, where its
+shots leave from. A Shard Scatterer whose target fell or got away during the
+wind-up gives none. A Gale Horn that still stands gives one at the end of its
+wind-up, even when the raider that set it off is gone and nobody is left in
+its wind: the horn has blown. Its `direction` is always the way it faces: 0
+for east, and a quarter turn more for south, west and north. Whom it shoved
+follows as `unitKnockedBack` on the same tick.
+
 A `unitDied` event gives the cause: `slain`, `fell` (off the rim), `crushed` (under a
 falling tower) or `retreated` (alive when the raid ended: a raider flying home, or
 a defender going back into its Garrison Hall). An instant bolt or beam
@@ -666,8 +684,9 @@ research and the garrison.
 - **Choosing a target.** A raider goes for the structure the player pointed at
   first, then stays on its goal until it falls, then picks the nearest structure
   its type `seeks`. Pointing at a spot that a structure stands on means that
-  structure. A unit's `target` is what it is dealing with right now, which is a
-  wall when one stands in its way.
+  structure, but for a unit that cannot fight, such as a Mendwing, which keeps
+  the spot and flies there. A unit's `target` is what it is dealing with right
+  now, which is a wall when one stands in its way.
 - **Fighting.** An attack starts, lands its blow or lets its shot fly after
   `windupMs`, and can start again after `cooldownMs`. Melee blows need the unit
   within reach of the structure's edge. Ranged units shoot over walls.
@@ -711,6 +730,23 @@ research and the garrison.
   a trap or to its own side. Right above a building, the breath goes towards
   that building's middle. A stun or a throw loses it, and so does a target that
   fell during the wind-up.
+- **Defenses whose weapon is a cone.** The Shard Scatterer turns to the nearest
+  raider within 4.5 tiles of its side, on the ground or in the air. 0.3 seconds
+  later it bursts: every raider whose body reaches into the cone is struck at
+  once, on both layers, so a squad behind its tank is hit with the tank. The
+  cone starts at the scatterer's middle and is 3.5 tiles wide at its far end.
+  It bursts again every 2.2 seconds, and holds its burst when its target is
+  gone by the end of the wind-up. The Gale Horn never turns. Its cone goes the
+  way the horn was built to face, 5 tiles from the side it faces and 4 wide at
+  the end, and the horn waits until a raider is in it. Half a second later it
+  blows on whoever is in the cone then, on the ground and in the air, and
+  again every 4 seconds while anyone is there. It does no harm. It shoves each
+  unit away from the horn's middle, as hard as the unit is light: a Kindling,
+  a Glintshot, a Mendwing or a Thunder Manta is thrown back, and one on foot
+  goes off the island if the rim is near. A Cragback, a Colossus, a Skywhale
+  or a Siege Tortoise does not move. A horn is turned by moving it (`moveStructure` with a new
+  `facing`). Neither harms a building, a trap or its own side, and neither
+  works in ruins or while it is being built.
 - **Units that mend.** A Mendwing has no weapon. It flies to the nearest wounded
   ally on the ground, and of two as near to the one with the lower id. Within
   3 tiles of it, it mends: 0.6 seconds later the ally it tends and every wounded
@@ -1079,9 +1115,27 @@ These were left for the thread that owns them to settle. Each is marked in the c
   shot visual is `whaleBreath`. It flies at 3.4 tiles, above the Thunder Manta,
   so that the two do not fly through each other. Every number of it is a
   placeholder for the balance thread.
-- **A cone is for units and Paragons.** A structure's weapon cannot be one yet.
-  The Gale Horn's wind is a cone too, but it is aimed when it is built and not
-  at a target, so it gets its own rule when it is added.
+- **The Gale Horn's wind.** The design says "a wind cone aimed when built.
+  Shoves units back", against "air and light ground units". Read as: the cone
+  is fixed to the horn's `facing`, and a Warden aims it by placing or moving
+  the horn. It hits both layers and does no harm at all. What makes it a
+  defense against light units is the push alone: how far a unit goes depends
+  on its mass and its `knockbackResist`, as for every push, so nothing in the
+  data names who is light. A heavy unit in the cone still sets the horn off,
+  and does not move. The push goes away from the horn's middle, so it fans out
+  a little, like the cone. The horn blows at the end of its wind-up on whoever
+  is in the cone then, not on the raider that set it off. The design also says
+  that Gale Horns "bend projectiles". That is not built: a shot flies through
+  the wind as if it were not there. The shot visual is `galeWind`. Every
+  number of the horn is a placeholder for the balance thread.
+- **The Shard Scatterer's burst.** The design says "a cone burst of shrapnel",
+  against ground and air, strong against "groups hiding behind a tank". Read
+  as: a cone like the Skywhale's, from the scatterer's middle towards its
+  target, that strikes once at the end of the wind-up and gives each raider in
+  it the level's `damage` once, whoever stands in front of whom. Its range is
+  counted from the scatterer's side, and the cone is that long from the side
+  and a tenth of a tile more. The shot visual is `shardBurst`. Every number of
+  it is a placeholder for the balance thread.
 - **Whom a Mendwing tends.** The design says "flying healer" and that it seeks
   wounded allies. Read as: the nearest wounded ally, not the weakest, so that it
   does not cross the island for one unit while the squad under it bleeds. It

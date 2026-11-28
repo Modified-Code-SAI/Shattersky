@@ -325,6 +325,37 @@ export interface TrainCardModel {
   readonly lockedUntilTier: number | null;
 }
 
+/** The troops one later tier unlocks. */
+export interface LaterTierModel {
+  readonly tier: number;
+  readonly cards: readonly TrainCardModel[];
+}
+
+/**
+ * True for a troop the army list shows as a whole card: one the Warden can
+ * train at this tier, or one with squads standing ready whatever the tier.
+ */
+export function inReach(card: TrainCardModel): boolean {
+  return card.lockedUntilTier === null || card.count > 0;
+}
+
+/**
+ * The troops that are still out of reach, by the tier that unlocks them,
+ * lowest tier first. The army list shows these small, under everything the
+ * Warden can use now, so that they do not push the training out of sight.
+ */
+export function laterTiers(cards: readonly TrainCardModel[]): LaterTierModel[] {
+  const tiers: { tier: number; cards: TrainCardModel[] }[] = [];
+  for (const card of cards) {
+    const tier = card.lockedUntilTier;
+    if (tier === null || inReach(card)) continue;
+    const row = tiers.find((entry) => entry.tier === tier);
+    if (row === undefined) tiers.push({ tier, cards: [card] });
+    else row.cards.push(card);
+  }
+  return tiers.sort((a, b) => a.tier - b.tier);
+}
+
 export interface QueuedSquadModel {
   readonly unitType: string;
   readonly name: string;
@@ -592,8 +623,20 @@ export const NO_SQUAD_TO_RAID = 'Train a squad at the War Hall first.';
 /** Said when the skyship would go out empty while the Warden's Paragon is fallen. */
 export const NOBODY_TO_RAID = 'Train a squad at the War Hall first, or wait for your Paragon.';
 
+/**
+ * Said when every squad that stands ready only mends, and the Warden has no
+ * Paragon to send: such a raid is over the moment its assault begins.
+ */
+export const NO_FIGHTER_TO_RAID =
+  'Your squads only mend. Train a squad that fights first: without one the raid is over at once.';
+
+/** The same while the Warden's Paragon is fallen. */
+export const NO_FIGHTER_YET =
+  'Your squads only mend. Train a squad that fights first, or wait for your Paragon.';
+
 export function buildLaunch(
   world: WorldView,
+  data: DataIndex,
   player: PlayerView,
   target: number,
   check: Check,
@@ -627,10 +670,21 @@ export function buildLaunch(
     blocked = NO_SKY_DOCK;
   } else if (reason !== null) {
     blocked = rejectionText(reason);
-  } else if (!player.squads.some((stock) => stock.count > 0)) {
-    // The game would let the skyship go out empty. There is nothing to gain by it.
-    if (player.paragon === null) blocked = NO_SQUAD_TO_RAID;
-    else if (player.paragon.revivesTick !== null) blocked = NOBODY_TO_RAID;
+  } else {
+    // The game would let the skyship go out empty, or with nobody aboard who can
+    // fight. There is nothing to gain by it: such a raid is over as its assault begins.
+    const ready = player.squads.filter((stock) => stock.count > 0);
+    const fighters = ready.some((stock) => data.unit(stock.unitType)?.attack !== undefined);
+    const paragon =
+      player.paragon === null ? 'none' : player.paragon.revivesTick !== null ? 'fallen' : 'ready';
+    if (ready.length === 0) {
+      if (paragon === 'none') blocked = NO_SQUAD_TO_RAID;
+      else if (paragon === 'fallen') blocked = NOBODY_TO_RAID;
+    } else if (!fighters && !joins) {
+      // In a raid that a partner already flies, a healer has the partner's troops to tend.
+      if (paragon === 'none') blocked = NO_FIGHTER_TO_RAID;
+      else if (paragon === 'fallen') blocked = NO_FIGHTER_YET;
+    }
   }
   return { target, raiding: false, ready: blocked === null, blocked, joins };
 }

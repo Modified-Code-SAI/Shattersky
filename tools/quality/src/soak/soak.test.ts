@@ -80,6 +80,7 @@ describe('the determinism soak', () => {
     const events: Record<string, number> = {};
     const refused: Record<string, number> = {};
     const landed: Record<string, number> = {};
+    const cones: Record<string, number> = {};
     const add = (to: Record<string, number>, from: Readonly<Record<string, number>>): void => {
       for (const [key, count] of Object.entries(from)) to[key] = (to[key] ?? 0) + count;
     };
@@ -89,10 +90,11 @@ describe('the determinism soak', () => {
       add(events, report.events);
       add(refused, report.refused);
       add(landed, report.landed);
+      add(cones, report.cones);
     }
 
     // The walls round every Starheart, and the Vaulters and Phasewalkers the
-    // armies have: they leap and blink past them. Measured: 32, and 26.
+    // armies have: they leap and blink past them. Measured: 33, and 25.
     expect(events.unitCrossedWall).toBeGreaterThan(3);
 
     // The Siege Tortoises: the Wardens at home send squads aboard, and a
@@ -106,16 +108,38 @@ describe('the determinism soak', () => {
 
     // The flyers every army of the match has. Thunder Mantas fly over the
     // walls, and Mendwings heal the squads that have to break them. Measured:
-    // 15 and 13 landed, and 76 mends. The weakest twelve: 14, 13 and 67.
+    // 15 and 13 landed, and 76 mends. The weakest twelve: 13, 13 and 63.
     expect(landed.thunderManta).toBeGreaterThan(3);
     expect(landed.mendwing).toBeGreaterThan(3);
     expect(events.unitMended).toBeGreaterThan(3);
 
     // The Skywhale, whose breath is a cone: it takes the place of squads in
     // these armies, because it is as large as four of them. Measured: 14
-    // landed and 99 breaths. The weakest twelve: 8 and 51.
+    // landed and 99 breaths. The weakest twelve: 8 and 56.
     expect(landed.skywhale).toBeGreaterThan(3);
-    expect(events.coneStruck).toBeGreaterThan(3);
+    expect(cones.whaleBreath).toBeGreaterThan(3);
+  });
+
+  it('reaches the defenses whose weapon is a cone in the garrison match', PLAYS_RAIDS, () => {
+    // Counted over twelve raids of that match alone, like the test above, and
+    // by what a cone looks like: a raider that raises its Starheart far enough
+    // can train a Skywhale here, and its breath is the same kind of event.
+    const cones: Record<string, number> = {};
+    for (const seed of seedsThatPlay('garrison', 12)) {
+      const report = runSoak({ firstSeed: seed, raids: 1 });
+      expect(report.failures).toEqual([]);
+      for (const [visual, count] of Object.entries(report.cones)) {
+        cones[visual] = (cones[visual] ?? 0) + count;
+      }
+    }
+
+    // The two Gale Horns, whose wind is fixed to the way they face, and the
+    // Shard Scatterer, whose burst turns to its target. Measured: the horns
+    // blow 47 times and the scatterer bursts 102 times. The weakest twelve in
+    // a row among the first 36 raids of the match: 47 and 72. A stronghold
+    // without them has neither in any of the 36.
+    expect(cones.galeWind).toBeGreaterThan(3);
+    expect(cones.shardBurst).toBeGreaterThan(3);
   });
 
   it('trains squads and starts raids in the matches on the clock', PLAYS_RAIDS, () => {

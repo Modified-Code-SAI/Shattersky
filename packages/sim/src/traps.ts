@@ -13,7 +13,6 @@
  */
 import type { StructureDef, TrapDef } from '@shattersky/data';
 import {
-  ANGLE_TURN,
   fixedFromMilli,
   ticksFromMs,
   type Angle,
@@ -25,7 +24,7 @@ import { canPay, pay } from './checks.ts';
 import { knockBack, strikeUnit } from './combat.ts';
 import { defendsIsland, hasEconomy, inTheFight, levelOf, works, type Ctx } from './context.ts';
 import * as fx from './fx.ts';
-import { rectCentre, rectOf } from './geometry.ts';
+import { angleOfFacing, rectCentre, rectOf } from './geometry.ts';
 import type { SimPlayer, SimStructure, SimUnit } from './state.ts';
 
 /** The middle of a trap's tile: where it listens from, and where it goes off. */
@@ -35,7 +34,7 @@ function middleOf(structure: SimStructure, def: StructureDef): { x: Fixed; y: Fi
 
 /** The way a trap faces, as an angle. */
 function facingOf(structure: SimStructure): Angle {
-  return structure.facing * (ANGLE_TURN / 4);
+  return angleOfFacing(structure.facing);
 }
 
 /**

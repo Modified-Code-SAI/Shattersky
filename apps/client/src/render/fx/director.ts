@@ -14,7 +14,7 @@ import { TEAM_COLOURS } from '../materials/surface.ts';
 import type { Debris } from './debris.ts';
 import type { Particles } from './particles.ts';
 import { showPower, showPowerLanding, type PowerFacts, type ShowTools } from './powers.ts';
-import { flash, puffs, ring, sparks } from './strokes.ts';
+import { flash, motes, puffs, ring, sparks } from './strokes.ts';
 
 /** Where things are, for effects that happen on something rather than at a spot. */
 export interface EffectLookup {
@@ -29,6 +29,8 @@ export interface EffectLookup {
   walksHome(id: number): boolean;
   /** Whether a unit can finish what it began: on its feet, and not thrown, stunned or gone. */
   steady(id: number): boolean;
+  /** How far a unit of this type's mend reaches from the ally it tends, in tiles. Null if it does not mend. */
+  mendReach(unitType: string): number | null;
 }
 
 /** Shudders the camera for something heavy at a spot. `amount` is how heavy, from 0 to 1. */
@@ -40,6 +42,8 @@ const DUST = 0xb9a98a;
 const STONE_DUST = 0xc9bfae;
 /** The pale violet of a Phasewalker's step through a wall. */
 const BLINK = 0xc4b5ff;
+/** The soft green of anything that heals, the same as the mending powers. */
+const MENDING = 0xb6f08a;
 /** The simulation runs this many steps a second. */
 const TICKS_PER_SECOND = 20;
 const _at = new Vector3();
@@ -107,6 +111,25 @@ export class EffectDirector {
         if (busy) break;
         const at = this.#lookup.unit(event.unit, _at);
         if (at !== null) this.#sparks(at.x, at.y, at.z, 3, 0xffe2b0, 2.2, 0.1);
+        break;
+      }
+      case 'unitMended': {
+        // A mend comes down on the mender's friends: a soft ring as wide as
+        // the mend, a glow at the mender, and motes rising from everyone it
+        // put right.
+        const x = toFloat(event.at.x);
+        const z = toFloat(event.at.y);
+        const reach = this.#lookup.mendReach(event.unitType) ?? 1.5;
+        this.#ring(x, z, reach / 0.9, MENDING, 0.55);
+        const mender = this.#lookup.unit(event.unit, _at);
+        if (mender !== null) {
+          flash(this.#particles, mender.x, mender.y, mender.z, 0.9, MENDING, 2.4, 0.25);
+        }
+        if (busy) break;
+        for (const id of event.units) {
+          const at = this.#lookup.unit(id, _at);
+          if (at !== null) motes(this.#particles, at.x, at.z, 0.3, 3, MENDING, 0.7);
+        }
         break;
       }
       case 'unitDied': {

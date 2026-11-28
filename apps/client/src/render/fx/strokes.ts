@@ -211,3 +211,132 @@ export function flash(
     alpha: 0.5,
   });
 }
+
+/** How a breath or a wind that fans out over the ground is painted. */
+export interface FanLook {
+  /** The colour of the mist or dust that rolls out. */
+  readonly colour: number;
+  /** How many puffs of it there are, and how see-through they are. */
+  readonly puffs: number;
+  readonly alpha: number;
+  /** How wide a puff has spread by the time it fades, in tiles. */
+  readonly spread: number;
+  /** How long the fan takes to cross its ground, in seconds. */
+  readonly life: number;
+  /** Bright flecks carried along in it: how many, and their colour. */
+  readonly flecks: number;
+  readonly fleckColour: number;
+  /** How brightly the struck ground is lit for a moment. 0 leaves it unlit. */
+  readonly wash: number;
+}
+
+/**
+ * A place inside a fan, measured from its point: `along` the way it goes and
+ * `across` it, in tiles. `far` is how far out, from 0 at the point to 1 at
+ * the far end, and `side` is where between its two edges, from -1 to 1.
+ */
+export function fanPlace(
+  far: number,
+  side: number,
+  length: number,
+  width: number,
+): { along: number; across: number } {
+  // The fan is a point at its start and `width` wide at its far end.
+  return { along: far * length, across: side * far * width * 0.5 };
+}
+
+/** How fast something slowed by `drag` must set off to cover `distance` in `life` seconds. */
+function speedToCover(distance: number, life: number, drag: number): number {
+  return (distance * drag) / (1 - Math.exp(-drag * life));
+}
+
+/**
+ * A breath that leaves a point and rolls out over the ground in a fan. The
+ * point may be up in the air, as a flyer's mouth is: the fan on the ground
+ * starts right under it. Every puff is sent to a place of its own in the
+ * fan, so the whole of the ground that was struck is covered for a moment
+ * and nothing beyond it is.
+ *
+ * `angle` is the way it goes, in radians from east toward north. `busy`
+ * leaves out the flecks, when the screen is already full.
+ */
+export function fan(
+  particles: Particles,
+  x: number,
+  y: number,
+  z: number,
+  angle: number,
+  length: number,
+  width: number,
+  look: FanLook,
+  busy = false,
+): void {
+  const random = particles.random;
+  const ahead = { x: Math.cos(angle), z: Math.sin(angle) };
+  const aside = { x: -ahead.z, z: ahead.x };
+  const drag = 3;
+  const send = (far: number, side: number, height: number): [number, number, number] => {
+    const place = fanPlace(far, side, length, width);
+    const k = speedToCover(1, look.life, drag);
+    return [
+      (ahead.x * place.along + aside.x * place.across) * k,
+      (height - y) * k,
+      (ahead.z * place.along + aside.z * place.across) * k,
+    ];
+  };
+  for (let i = 0; i < look.puffs; i++) {
+    // The square root spreads them evenly over the fan's ground, not bunched at its point.
+    const far = Math.sqrt((i + 0.3 + random() * 0.7) / look.puffs);
+    const [vx, vy, vz] = send(far, random() * 2 - 1, 0.3);
+    particles.dust({
+      x,
+      y,
+      z,
+      vx,
+      vy,
+      vz,
+      size: look.spread * 0.3,
+      grow: look.spread * (0.8 + random() * 0.4),
+      life: look.life * (1.1 + random() * 0.5),
+      colour: look.colour,
+      alpha: look.alpha,
+      drag,
+    });
+  }
+  if (look.wash > 0) {
+    // The ground it struck lights up from the point outward.
+    for (const far of [0.4, 0.7, 0.95]) {
+      const place = fanPlace(far, 0, length, width);
+      particles.light({
+        x: x + ahead.x * place.along,
+        y: 0.08,
+        z: z + ahead.z * place.along,
+        size: far * width * 0.2,
+        grow: far * width * 0.55,
+        life: look.life * (0.5 + far * 0.6),
+        colour: look.fleckColour,
+        bright: look.wash,
+        alpha: 0.55,
+        flat: true,
+      });
+    }
+  }
+  if (busy) return;
+  for (let i = 0; i < look.flecks; i++) {
+    const far = Math.sqrt(0.2 + 0.8 * random());
+    const [vx, vy, vz] = send(far, random() * 2 - 1, 0.15 + random() * 0.5);
+    particles.light({
+      x,
+      y,
+      z,
+      vx,
+      vy,
+      vz,
+      size: 0.09 + random() * 0.08,
+      life: look.life * (0.7 + random() * 0.5),
+      colour: look.fleckColour,
+      bright: 2.6,
+      drag,
+    });
+  }
+}

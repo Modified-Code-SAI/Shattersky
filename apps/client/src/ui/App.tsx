@@ -9,7 +9,7 @@ import { AidHud } from './AidHud.tsx';
 import { BuildHud } from './BuildHud.tsx';
 import { hex } from './format.ts';
 import { HomeCall } from './HomeCall.tsx';
-import { HelpPanel, MainMenu, MatchOver, PauseMenu } from './Menus.tsx';
+import { CreditsPanel, HelpPanel, MainMenu, MatchOver, PauseMenu } from './Menus.tsx';
 import type { ReadoutModel, UiModel } from './model.ts';
 import { RaidHud } from './RaidHud.tsx';
 import { ReplayHud } from './ReplayHud.tsx';
@@ -99,6 +99,7 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
       {model.panel === 'help' ? (
         <HelpPanel bindings={model.settings.values.bindings} actions={actions} />
       ) : null}
+      {model.panel === 'credits' ? <CreditsPanel actions={actions} /> : null}
     </>
   );
 }

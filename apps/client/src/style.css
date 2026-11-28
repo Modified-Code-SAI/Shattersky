@@ -1719,6 +1719,61 @@ button.quiet:hover:not(:disabled) {
   color: var(--accent-bright);
 }
 
+/*
+ * The troops of later tiers, under everything the Warden can use now: a small
+ * picture each, by the tier that unlocks them. Whole cards for all of them
+ * pushed the training and the healing off the panel.
+ */
+.plan .later {
+  margin: 0.6rem 0 0;
+  /* Room under the last row for the signs, which hang over their pictures' corners. */
+  padding: 0.5rem 0 0.35rem;
+  border-top: 1px solid var(--edge);
+}
+
+.plan .later h4 {
+  margin: 0 0 0.3rem;
+  font-size: 0.9rem;
+  color: var(--ink-dim);
+}
+
+/* A tier to a row: its name, then its troops, each column in line with the one above. */
+.plan .later .later-rows {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.plan .later .later-row {
+  display: grid;
+  grid-template-columns: 3.1rem repeat(auto-fill, 2rem);
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.84rem;
+}
+
+/* Not a button to press yet: only the picture, a little dimmed. */
+.plan .later .later-troop {
+  width: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  opacity: 0.7;
+}
+
+.later-troop .portrait {
+  width: 2rem;
+  height: 2rem;
+}
+
+.later-troop .portrait .sign {
+  right: -0.3rem;
+  bottom: -0.3rem;
+  width: 0.95rem;
+  height: 0.95rem;
+  font-size: 0.58rem;
+}
+
 /* ---------------------------------------------------------------------------
    Menus and windows
    ------------------------------------------------------------------------ */

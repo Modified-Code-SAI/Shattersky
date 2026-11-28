@@ -50,6 +50,20 @@ export function powerFacts(data: GameData): Map<string, PowerFacts> {
   return facts;
 }
 
+/**
+ * How far each mending unit's mend reaches from the ally it tends, in tiles,
+ * by the unit's type. A unit that does not mend is not in it.
+ */
+export function mendReaches(data: GameData): Map<string, number> {
+  const reaches = new Map<string, number>();
+  for (const unit of data.units) {
+    for (const trait of unit.traits) {
+      if (trait.kind === 'mendsAllies') reaches.set(unit.id, trait.radiusMilli / 1000);
+    }
+  }
+  return reaches;
+}
+
 /** One use of a power, as the show needs it. */
 export interface Cast {
   readonly facts: PowerFacts;

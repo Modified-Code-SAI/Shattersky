@@ -6,6 +6,7 @@ import {
   SHARPNESS,
   SHARPNESS_NAMES,
   STANDARD_SHARPNESS,
+  holdsBrush,
 } from './sharpness.ts';
 
 const levels = SHARPNESS_NAMES.map((name) => SHARPNESS[name]);
@@ -41,10 +42,17 @@ describe('the sharpness levels', () => {
     for (const name of SHARPNESS_NAMES) expect(SHARPNESS[name].name).toBe(name);
   });
 
-  it('draw the game with the brush still in hand', () => {
-    const standard = SHARPNESS[STANDARD_SHARPNESS];
-    expect(standard.reach).toBeGreaterThan(0);
-    expect(standard.amount).toBeGreaterThan(0.5);
+  it('draw the game at the sharpest of them, which is the one Austin chose', () => {
+    expect(STANDARD_SHARPNESS).toBe('sharp');
+    expect(SHARPNESS[STANDARD_SHARPNESS].edges).toBeGreaterThan(0);
+  });
+
+  it('paint with the brush, all but the sharpest, which puts it down', () => {
+    expect(SHARPNESS_NAMES.filter((name) => holdsBrush(SHARPNESS[name]))).toEqual([
+      'soft',
+      'clear',
+      'crisp',
+    ]);
   });
 
   it('make the brush finer over a stretch of distance, not at a line', () => {

@@ -79,6 +79,12 @@ export interface SoakReport {
    * that says so when the rule is about how it moves.
    */
   readonly landed: Readonly<Record<string, number>>;
+  /**
+   * How many attacks that are a cone struck, by the name of what they look
+   * like. Tells a Skywhale's breath from a Gale Horn's wind and a Shard
+   * Scatterer's burst, which are one kind of event.
+   */
+  readonly cones: Readonly<Record<string, number>>;
   readonly failureCount: number;
   /** The first few failures, each with the seed that brings it back. */
   readonly failures: readonly SoakFailure[];
@@ -166,6 +172,7 @@ interface Tally {
   losses: Map<string, number>;
   sprung: Map<string, number>;
   landed: Map<string, number>;
+  cones: Map<string, number>;
 }
 
 function count(map: Map<string, number>, key: string): void {
@@ -236,6 +243,8 @@ function playRaid(
         count(tally.endings, event.reason);
       } else if (event.type === 'squadLanded') {
         count(tally.landed, event.unitType);
+      } else if (event.type === 'coneStruck') {
+        count(tally.cones, event.visual);
       }
     }
     tally.accepted += commands.length - refusedNow;
@@ -298,6 +307,7 @@ export function runSoak(options: SoakOptions, engine: SoakEngine = REAL_ENGINE):
     losses: new Map(),
     sprung: new Map(),
     landed: new Map(),
+    cones: new Map(),
   };
   const failures: SoakFailure[] = [];
   let failureCount = 0;
@@ -334,6 +344,7 @@ export function runSoak(options: SoakOptions, engine: SoakEngine = REAL_ENGINE):
     losses: sorted(tally.losses),
     sprung: sorted(tally.sprung),
     landed: sorted(tally.landed),
+    cones: sorted(tally.cones),
     failureCount,
     failures,
   };

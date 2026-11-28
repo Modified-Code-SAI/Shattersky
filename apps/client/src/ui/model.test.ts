@@ -1,5 +1,11 @@
 import { GAME_DATA, indexGameData } from '@shattersky/data';
-import { TICK_MS, type Command, type RaidView, type WorldView } from '@shattersky/protocol';
+import {
+  TICK_MS,
+  type Command,
+  type PlayerView,
+  type RaidView,
+  type WorldView,
+} from '@shattersky/protocol';
 import { createDemoSetup, createSim } from '@shattersky/sim';
 import { describe, expect, it } from 'vitest';
 import { defaultBindings } from '../game/input/bindings.ts';
@@ -12,6 +18,8 @@ import {
 import { Session } from '../game/session.ts';
 import { amount, clock, hex, roman } from './format.ts';
 import {
+  LAND_A_MENDER,
+  LAND_A_SQUAD,
   buildBuildModel,
   buildRaidModel,
   buildTopBar,
@@ -190,6 +198,28 @@ describe('the raid deck', () => {
     expect(model.destroyed).toBe(0);
     expect(model.destructible).toBe(raid.destructible);
     expect(model.sigils).toEqual([]);
+  });
+
+  it('knows a troop that only mends, and says how to land it', () => {
+    const { world, player, raid } = demo();
+    // As if a Mendwing squad had come along.
+    const withMender: PlayerView = {
+      ...player,
+      squads: [...player.squads, { unitType: 'mendwing', count: 1 }],
+    };
+    const deck = (armed: RaidExtras['armed']) =>
+      buildRaidModel(world, data, withMender, raid, { ...WATCHING, armed });
+    expect(deck(null).squads.map((card) => [card.unitType, card.fights])).toEqual([
+      ['kindling', true],
+      ['glintshot', true],
+      ['cragback', true],
+      ['mendwing', false],
+    ]);
+    expect(deck(null).squads[3]).toMatchObject({ sign: 'mender', role: 'Flying healer' });
+    // A squad that fights is sent at a building. A healer has no use for one.
+    expect(deck({ kind: 'squad', unitType: 'kindling' }).hint).toBe(LAND_A_SQUAD);
+    expect(deck({ kind: 'squad', unitType: 'mendwing' }).hint).toBe(LAND_A_MENDER);
+    expect(LAND_A_MENDER).not.toContain('building');
   });
 
   it('tells the player what to do next', () => {

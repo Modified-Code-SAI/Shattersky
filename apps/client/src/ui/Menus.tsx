@@ -100,11 +100,64 @@ export function MainMenu({ hasBlueprint, actions }: { hasBlueprint: boolean; act
         >
           Settings
         </button>
+        <button
+          type="button"
+          onClick={() => actions.openPanel('credits')}
+          data-testid="menu-credits"
+        >
+          Credits
+        </button>
       </div>
       <p class="dim small">
         An early build. Live matches, bots and the campaign arrive in later milestones.
       </p>
     </nav>
+  );
+}
+
+/**
+ * Who and what the game is made with. The licence of the tool that shaped the
+ * characters asks that what it made is said to be machine generated wherever
+ * the public sees it, and that no link with its maker is implied. The whole
+ * list, with every licence, is `docs/licences.md`.
+ */
+export function CreditsPanel({ actions }: { actions: UiActions }) {
+  return (
+    <Modal title="Credits" testid="credits" wide>
+      <div class="scroll">
+        <h3>The characters</h3>
+        <p data-testid="credits-characters">
+          The bodies of the troops and of the Paragon are machine generated. They were made with
+          Tencent Hunyuan3D-2 from our own concept images, which were made with Stable Diffusion XL,
+          and then cleaned, painted, rigged and animated by our own tools. The pictures on the cards
+          are drawn from the same models.
+        </p>
+        <p data-testid="credits-no-link">
+          Neither Tencent nor Stability AI has any part in this game, and neither endorses it.
+        </p>
+        <h3>The world</h3>
+        <p>
+          The islands, the buildings and the walls are built by our own tools. The grain of the
+          ground, the stone, the timber and the roofs comes from public domain (CC0) textures by
+          Poly Haven and ambientCG.
+        </p>
+        <h3>Everything else</h3>
+        <p>
+          The rules, the names, the interface and the effects are our own work. The full list, with
+          every licence, is kept with the game's source in docs/licences.md.
+        </p>
+      </div>
+      <div class="row">
+        <button
+          type="button"
+          class="primary"
+          onClick={() => actions.closePanel()}
+          data-testid="close-panel"
+        >
+          Done
+        </button>
+      </div>
+    </Modal>
   );
 }
 
@@ -393,6 +446,9 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
           Pick a squad card, then click the sandy ring around the island to drop it. The squad falls
           as a comet and fights on its own: each kind of troop goes for what it is best against. To
           steer a landing, drag from the landing spot to a building, and the squad goes there first.
+          A troop that only mends, such as the Mendwing, fights nothing: it keeps by your wounded
+          troops, takes a spot and not a building as its first target, and cannot keep a raid going
+          by itself.
         </p>
         <p>
           Every card shows its troop. The small sign on the corner of the picture says what that

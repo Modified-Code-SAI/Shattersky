@@ -12,19 +12,25 @@ import {
   SKIRMISH_RIVAL,
   builderScenario,
   skirmishScenario,
+  teamScenario,
   type Scenario,
 } from '../game/scenarios.ts';
 import { Session } from '../game/session.ts';
 import { rejectionText } from '../game/tools/tool.ts';
 import {
+  NO_FIGHTER_TO_RAID,
+  NO_FIGHTER_YET,
   NO_MUSTER_FIELD,
   NO_SKY_DOCK,
+  NO_SQUAD_TO_RAID,
   NO_WAR_HALL,
   NOBODY_TO_RAID,
   aboardInWords,
   buildArmy,
   buildLaunch,
   hasEconomy,
+  inReach,
+  laterTiers,
   resourcesInWords,
   siegeOf,
   upgradeOf,
@@ -390,6 +396,38 @@ describe('the army at home', () => {
     expect(kindling()).toMatchObject({ ready: true, blocked: null });
   });
 
+  it('sorts the troops of later tiers by the tier that unlocks them', () => {
+    const match = skirmish();
+    const army = buildArmy(match.world, data, match.player(), match.check);
+    // At tier I a Warden trains the first two. Every other troop waits for its tier.
+    expect(army.cards.filter(inReach).map((card) => card.unitType)).toEqual([
+      'kindling',
+      'glintshot',
+    ]);
+    const later = laterTiers(army.cards);
+    expect(later.map((row) => row.tier)).toEqual([2, 3, 4, 5]);
+    expect(later[0]?.cards.map((card) => card.unitType)).toContain('cragback');
+    expect(later[3]?.cards.map((card) => card.unitType)).toContain('siegeTortoise');
+    // Every troop is in one place or the other, and in one only.
+    const small = later.flatMap((row) => row.cards);
+    expect(small.length + army.cards.filter(inReach).length).toBe(army.cards.length);
+    expect(small.every((card) => !inReach(card))).toBe(true);
+  });
+
+  it('keeps a troop with squads ready as a whole card, whatever its tier', () => {
+    const match = skirmish();
+    const army = buildArmy(match.world, data, match.player(), match.check);
+    const cards = army.cards.map((card) =>
+      card.unitType === 'cragback' ? { ...card, count: 1 } : card,
+    );
+    expect(cards.filter(inReach).map((card) => card.unitType)).toContain('cragback');
+    expect(
+      laterTiers(cards)
+        .flatMap((row) => row.cards)
+        .map((card) => card.unitType),
+    ).not.toContain('cragback');
+  });
+
   it('is left out of the builder, which has no army', () => {
     expect(builder().model().army).toBeNull();
     expect(skirmish().model().army).not.toBeNull();
@@ -580,7 +618,8 @@ describe('the siege unit and its squad', () => {
 describe('the skyship', () => {
   it('waits for the truce, then for a squad, then goes', () => {
     const match = skirmishWithoutParagons();
-    const launch = () => buildLaunch(match.world, match.player(), SKIRMISH_RIVAL, match.check);
+    const launch = () =>
+      buildLaunch(match.world, data, match.player(), SKIRMISH_RIVAL, match.check);
     expect(launch()).toEqual({
       target: SKIRMISH_RIVAL,
       raiding: false,
@@ -615,7 +654,9 @@ describe('the skyship', () => {
     const match = skirmish();
     match.session.skip(1200);
     expect(match.player().squads.some((stock) => stock.count > 0)).toBe(false);
-    expect(buildLaunch(match.world, match.player(), SKIRMISH_RIVAL, match.check)).toMatchObject({
+    expect(
+      buildLaunch(match.world, data, match.player(), SKIRMISH_RIVAL, match.check),
+    ).toMatchObject({
       ready: true,
       blocked: null,
     });
@@ -625,7 +666,7 @@ describe('the skyship', () => {
     const match = skirmish();
     match.session.skip(1200);
     const launch = (player: PlayerView) =>
-      buildLaunch(match.world, player, SKIRMISH_RIVAL, match.check);
+      buildLaunch(match.world, data, player, SKIRMISH_RIVAL, match.check);
     // No squad was trained, and the Paragon is enough.
     expect(launch(match.player())).toMatchObject({ ready: true, blocked: null });
 
@@ -639,11 +680,79 @@ describe('the skyship', () => {
     expect(launch(fallen)).toMatchObject({ ready: false, blocked: NOBODY_TO_RAID });
   });
 
+  it('does not go with squads that only mend, unless the Paragon can come', () => {
+    const match = skirmish();
+    match.session.skip(1200);
+    const launch = (player: PlayerView) =>
+      buildLaunch(match.world, data, player, SKIRMISH_RIVAL, match.check);
+    const own = match.player().paragon;
+    if (own === null) throw new Error('The player has no Paragon.');
+    // As if the only squad that stands ready were a Mendwing.
+    const menders: PlayerView = {
+      ...match.player(),
+      squads: [{ unitType: 'mendwing', count: 1 }],
+    };
+    // The Paragon fights, so the raid has someone to keep it going.
+    expect(launch(menders)).toMatchObject({ ready: true, blocked: null });
+    // With no Paragon, or a fallen one, the raid would be over as its assault begins.
+    expect(launch({ ...menders, paragon: null })).toMatchObject({
+      ready: false,
+      blocked: NO_FIGHTER_TO_RAID,
+    });
+    const fallen = { ...own, unit: null, revivesTick: match.world.tick + 600 };
+    expect(launch({ ...menders, paragon: fallen })).toMatchObject({
+      ready: false,
+      blocked: NO_FIGHTER_YET,
+    });
+    // One squad that fights beside the healer is enough.
+    const mixed: PlayerView = {
+      ...menders,
+      paragon: null,
+      squads: [...menders.squads, { unitType: 'kindling', count: 1 }],
+    };
+    expect(launch(mixed)).toMatchObject({ ready: true, blocked: null });
+  });
+
+  it('lets a healer join the raid a partner flies, where it has troops to tend', () => {
+    const session = new Session(
+      { ...teamScenario(1), autoplay: false },
+      { beforeStep: () => undefined, onEvent: () => undefined },
+    );
+    // The partner's skyship is over the first rival from tick 1300.
+    session.skip(1310);
+    const world = session.sim.world;
+    const player = world.players[0];
+    if (player === undefined) throw new Error('The team match has no player.');
+    const menders: PlayerView = {
+      ...player,
+      paragon: null,
+      squads: [{ unitType: 'mendwing', count: 1 }],
+    };
+    const check = (command: Command) => session.check(command);
+    expect(buildLaunch(world, data, menders, 2, check)).toMatchObject({
+      ready: true,
+      blocked: null,
+      joins: true,
+    });
+    // Alone at the other rival it would have nobody to tend.
+    expect(buildLaunch(world, data, menders, 3, check)).toMatchObject({
+      ready: false,
+      blocked: NO_FIGHTER_TO_RAID,
+      joins: false,
+    });
+    // An empty skyship joins nothing either.
+    expect(buildLaunch(world, data, { ...menders, squads: [] }, 2, check)).toMatchObject({
+      ready: false,
+      blocked: NO_SQUAD_TO_RAID,
+    });
+  });
+
   it('says that a raid needs a Sky Dock while none stands', () => {
     const match = skirmishWithoutParagons();
     match.session.skip(1200);
     expect(match.world.match.phase).toBe('openWar');
-    const launch = () => buildLaunch(match.world, match.player(), SKIRMISH_RIVAL, match.check);
+    const launch = () =>
+      buildLaunch(match.world, data, match.player(), SKIRMISH_RIVAL, match.check);
     // With a Sky Dock, all that is missing is a squad.
     expect(launch()).toMatchObject({ blocked: 'Train a squad at the War Hall first.' });
 

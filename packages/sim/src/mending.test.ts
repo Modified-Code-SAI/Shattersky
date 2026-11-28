@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { canFight, healOf, mendingOf } from './bodies.ts';
 import { createSim } from './sim.ts';
 import type { SimUnit } from './state.ts';
-import { at, dataWith, duel, from, land, ofType, raiderIn, runTicks } from './testing.ts';
+import { at, dataWith, duel, from, land, ofType, raiderIn, runTicks, stateOf } from './testing.ts';
 
 const unitDef = (id: string) => GAME_DATA.units.find((def) => def.id === id)!;
 const MENDWING = unitDef('mendwing');
@@ -292,6 +292,40 @@ describe('a unit that mends', () => {
     const later = runUntil(sim, 'unitMended');
     expect(ofType(later, 'unitMended')).toMatchObject([{ units: [cragback.id] }]);
     expect(mendwing.order).toBeNull();
+  });
+
+  it('lands with the spot it was sent to, even one that a building stands on', () => {
+    const sim = createSim(
+      duel(
+        {
+          tier: MENDWING.unlockTier,
+          squads: [
+            { unitType: 'mendwing', count: 1 },
+            { unitType: 'kindling', count: 2 },
+          ],
+        },
+        { layout: [at('starheart', 20, 20)] },
+      ),
+    );
+    // The middle of the Starheart. A squad that fights takes that to mean the
+    // Starheart itself. A healer cannot attack it, and flies to the spot.
+    const spot = { x: fixedFromMilli(22_000), y: fixedFromMilli(22_000) };
+    const starheart = sim.world.structures.find((structure) => structure.type === 'starheart')!;
+    const to = { kind: 'point', at: spot } as const;
+    sim.step([
+      from(0, { ...land('mendwing', 22_000, 39_500), firstTarget: to }),
+      from(0, { ...land('kindling', 20_000, 39_500), firstTarget: to }),
+    ]);
+    runTicks(sim, FALL);
+    const mendwing = stateOf(sim).units.find((unit) => unit.type === 'mendwing')!;
+    const kindling = stateOf(sim).units.find((unit) => unit.type === 'kindling')!;
+    expect(mendwing.order).toEqual(to);
+    expect(kindling.order).toEqual({ kind: 'structure', structure: starheart.id });
+    // It flies there, and gives the order up when it arrives.
+    runTicks(sim, 240);
+    expect(mendwing.order).toBeNull();
+    expect(Math.abs(mendwing.pos.x - spot.x)).toBeLessThan(fixedFromMilli(1500));
+    expect(Math.abs(mendwing.pos.y - spot.y)).toBeLessThan(fixedFromMilli(1500));
   });
 
   it('drops an order to attack something, which it could never follow', () => {

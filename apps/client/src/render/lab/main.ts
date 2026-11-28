@@ -328,10 +328,14 @@ async function main(): Promise<void> {
       const size = stage.pictureSize();
       const rate = `${(1000 / stats.frameMs).toFixed(0)} frames a second`;
       const preset = `${stats.quality}${stats.auto ? ' (automatic)' : ''}`;
-      // What to read out when asked how the picture is being drawn.
+      // What to read out when asked how the picture is being drawn. A picture
+      // drawn with fewer pixels than the screen shows it with is stretched to
+      // fit, which softens it however it was drawn.
+      const scale = window.devicePixelRatio;
+      const onScreen = `${Math.round(stage.canvas.clientWidth * scale)} × ${Math.round(stage.canvas.clientHeight * scale)}`;
       facts.textContent = [
         `${stage.backend}, ${preset} quality`,
-        `${size.width} × ${size.height} pixels`,
+        `${size.width} × ${size.height} pixels drawn, ${onScreen} on screen`,
         rate,
         ...(stage.card === '' ? [] : [stage.card]),
       ].join(' · ');
