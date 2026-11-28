@@ -7,8 +7,9 @@
  * green, as in the painting the game's look follows. Everything is made from
  * the island's seed, so every player sees the same wood.
  *
- * The trees here are stand-ins: soft pads of leaves on a leaning trunk. The
- * art pipeline's tree models replace them when they arrive.
+ * The trees and bushes built here are stand-ins: soft pads of leaves on a
+ * leaning trunk. Where the art pipeline's models are given, those are planted
+ * in the same places.
  */
 import { BufferAttribute, BufferGeometry, Color } from 'three/webgpu';
 import { noise3, seededRandom, smoothstep } from '../noise.ts';
@@ -44,6 +45,15 @@ export interface Scatter {
   readonly boulders: readonly Boulder[];
   readonly bushes: readonly Bush[];
   readonly trees: readonly Tree[];
+  /** Low grassy humps. Only drawn when the art pipeline's models are there. */
+  readonly mounds: readonly Bush[];
+}
+
+/** The art pipeline's scenery, by kind. A kind with no models keeps its stand-ins. */
+export interface SceneryModels {
+  readonly trees: readonly BufferGeometry[];
+  readonly bushes: readonly BufferGeometry[];
+  readonly mounds: readonly BufferGeometry[];
 }
 
 /** The nearest a tree's trunk stands to the rim, in tiles. */
@@ -148,7 +158,23 @@ export function scatterShoulders(shape: IslandShape): Scatter {
     shrubs.push({ x, z, reach: size });
     bushes.push({ x, y: landHeight(shape, x, z), z, size });
   }
-  return { boulders, bushes, trees };
+
+  // Grassy humps lie in drifts over the open ground between the groves.
+  const mounds: Bush[] = [];
+  const humps: Spot[] = [];
+  for (let i = 0; i < 240; i++) {
+    const angle = random() * Math.PI * 2;
+    const width = widthAt(angle);
+    if (width < 2.4) continue;
+    const size = 0.3 + random() * 0.4;
+    const { x, z } = at(angle, 1.25 + size + (width - 2.3) * random());
+    const drift = noise3(x * 0.38, 5.1, z * 0.38, shape.seed + 101) * 0.5 + 0.5;
+    if (random() > smoothstep(0.35, 0.6, drift)) continue;
+    if (!clear(humps, x, z, size, 0.8) || !clear(stones, x, z, size, 0.9)) continue;
+    humps.push({ x, z, reach: size });
+    mounds.push({ x, y: landHeight(shape, x, z), z, size });
+  }
+  return { boulders, bushes, trees, mounds };
 }
 
 /** Collects points and triangles from many shapes into one mesh. */
@@ -438,14 +464,118 @@ function limb(
 }
 
 /**
+ * Stands one model in the wood: turned, sized and put in its place. `sway` is
+ * how far the wind moves its top. Lower points move less, and its foot not at all.
+ */
+function plant(
+  gather: Gather,
+  model: BufferGeometry,
+  spot: { x: number; y: number; z: number },
+  turn: number,
+  size: number,
+  sway: number,
+  tone: number,
+): void {
+  const position = model.getAttribute('position');
+  const normal = model.getAttribute('normal');
+  const colour = model.getAttribute('color');
+  const index = model.getIndex();
+  if (model.boundingBox === null) model.computeBoundingBox();
+  const top = Math.max(0.01, model.boundingBox?.max.y ?? 1);
+  const c = Math.cos(turn);
+  const s = Math.sin(turn);
+  const first = gather.count;
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i);
+    const y = position.getY(i);
+    const z = position.getZ(i);
+    gather.positions.push(
+      spot.x + (x * c + z * s) * size,
+      spot.y + y * size,
+      spot.z + (z * c - x * s) * size,
+    );
+    const nx = normal.getX(i);
+    const nz = normal.getZ(i);
+    gather.normals.push(nx * c + nz * s, normal.getY(i), nz * c - nx * s);
+    gather.colours.push(colour.getX(i) * tone, colour.getY(i) * tone, colour.getZ(i) * tone);
+    const up = Math.min(1, Math.max(0, y / top));
+    gather.sways.push(sway * up * Math.sqrt(up));
+  }
+  if (index === null) {
+    for (let i = 0; i < position.count; i++) gather.indices.push(first + i);
+  } else {
+    for (let i = 0; i < index.count; i++) gather.indices.push(first + index.getX(i));
+  }
+}
+
+/** How wide a model is from its middle, at its widest. */
+function reachOf(model: BufferGeometry): number {
+  if (model.boundingBox === null) model.computeBoundingBox();
+  const box = model.boundingBox;
+  if (box === null) return 1;
+  return Math.max(0.01, box.max.x, -box.min.x, box.max.z, -box.min.z);
+}
+
+/** The widest a planted tree's crown may reach from its trunk, so none hangs over the play ground. */
+const CROWN_REACH = TREE_CLEARANCE - 0.3;
+
+const NO_MODELS: SceneryModels = { trees: [], bushes: [], mounds: [] };
+
+/**
  * Every tree and bush of an island as one mesh. Each point carries its
  * colour, and how far the wind moves it (the `sway` attribute, 0 for a root).
+ * A kind of scenery that has models is planted from them. The rest is built
+ * here as stand-ins.
  */
-export function buildFoliageGeometry(scatter: Scatter, seed: number): BufferGeometry {
+export function buildFoliageGeometry(
+  scatter: Scatter,
+  seed: number,
+  models: SceneryModels = NO_MODELS,
+): BufferGeometry {
   const gather = new Gather();
   const random = seededRandom(seed + 4513);
+  // Models are chosen and turned by numbers of their own, so the stand-ins never change.
+  const pick = seededRandom(seed + 4519);
+  const chosen = (list: readonly BufferGeometry[]): BufferGeometry | undefined =>
+    list[Math.floor(pick() * list.length)];
 
-  scatter.bushes.forEach((bush, index) => {
+  for (const mound of scatter.mounds) {
+    const model = chosen(models.mounds);
+    if (model === undefined) break;
+    const size = mound.size / reachOf(model);
+    plant(
+      gather,
+      model,
+      { ...mound, y: mound.y - 0.03 },
+      pick() * Math.PI * 2,
+      size,
+      0,
+      0.9 + pick() * 0.2,
+    );
+  }
+  for (const bush of models.bushes.length > 0 ? scatter.bushes : []) {
+    const model = chosen(models.bushes);
+    if (model === undefined) break;
+    const size = (bush.size * 1.25) / reachOf(model);
+    plant(
+      gather,
+      model,
+      { ...bush, y: bush.y - 0.04 },
+      pick() * Math.PI * 2,
+      size,
+      0.25,
+      0.88 + pick() * 0.24,
+    );
+  }
+  for (const tree of models.trees.length > 0 ? scatter.trees : []) {
+    const model = chosen(models.trees);
+    if (model === undefined) break;
+    // Taller spots get larger trees, but never a crown that reaches the play ground.
+    const size = Math.min(0.95 + (tree.height - 2.3) * 0.38, CROWN_REACH / reachOf(model));
+    plant(gather, model, tree, pick() * Math.PI * 2, size, 1, 0.9 + pick() * 0.2);
+  }
+
+  (models.bushes.length > 0 ? [] : scatter.bushes).forEach((bush, index) => {
     const warmth = random();
     const pads = 1 + Math.floor(random() * 2.4);
     for (let p = 0; p < pads; p++) {
@@ -470,7 +600,7 @@ export function buildFoliageGeometry(scatter: Scatter, seed: number): BufferGeom
     }
   });
 
-  scatter.trees.forEach((tree, index) => {
+  (models.trees.length > 0 ? [] : scatter.trees).forEach((tree, index) => {
     const warmth = random();
     const lean = random() * Math.PI * 2;
     const tilt = tree.height * (0.08 + random() * 0.16);

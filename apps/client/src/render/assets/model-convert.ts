@@ -56,6 +56,16 @@ const ROLES: Readonly<Record<string, Role>> = {
 };
 const PLAIN: Role = { surface: 'masonry', team: 0, glow: 0, metal: 0 };
 
+/**
+ * The pipeline paints every model the colour it should have on screen in
+ * sunlight. The renderer then lights it, and its sun and sky together make a
+ * sunlit surface about two thirds brighter than its paint. So the paint is
+ * toned down by that much on the way in, and the two meet at the colour the
+ * artist chose. Glowing surfaces and cloth in the owner's colour are not lit
+ * colours, and are left alone.
+ */
+export const MODEL_TONE = 0.6;
+
 /** The role a material name stands for. Blender may add `.001` to a name: that is ignored. */
 export function roleOf(materialName: string): Role {
   return ROLES[materialName.replace(/\.\d+$/, '')] ?? PLAIN;
@@ -117,6 +127,7 @@ class Merge {
     const normal = geometry.getAttribute('normal') as BufferAttribute | undefined;
     const colour = geometry.getAttribute('color') as BufferAttribute | undefined;
     const role = roleOf(materialName(mesh));
+    const tone = role.team > 0 || role.glow > 0 ? 1 : MODEL_TONE;
     const surface = SURFACE_NAMES.indexOf(role.surface);
     const turn = new Matrix3().getNormalMatrix(place);
     const first = this.count;
@@ -129,8 +140,8 @@ class Merge {
       else point.fromBufferAttribute(normal, i).applyMatrix3(turn).normalize();
       this.normals.push(point.x, point.y, point.z);
       // The pipeline bakes the finished colour into each point. One without it is left white.
-      if (colour === undefined) this.colours.push(1, 1, 1);
-      else this.colours.push(colour.getX(i), colour.getY(i), colour.getZ(i));
+      if (colour === undefined) this.colours.push(tone, tone, tone);
+      else this.colours.push(colour.getX(i) * tone, colour.getY(i) * tone, colour.getZ(i) * tone);
       this.surfaces.push(surface);
       this.paints.push(role.team, role.glow, role.metal);
       if (skin !== null) {

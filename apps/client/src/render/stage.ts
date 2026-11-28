@@ -244,7 +244,7 @@ export class Stage {
       this.#grass?.dispose();
       this.#woods?.dispose();
       const scatter = scatterShoulders(shape);
-      this.#woods = new Woods(shape, scatter, this.#textures.noise, this.#atmosphere);
+      this.#woods = new Woods(shape, scatter, this.#textures.noise, this.#atmosphere, this.#models);
       this.scene.add(this.#woods.group);
       this.#island = new Island(
         shape,
