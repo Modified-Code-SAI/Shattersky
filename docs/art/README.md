@@ -140,6 +140,10 @@ Traps are one tile and lie flat, about a tenth of a tile high, so a raider can o
 them. The Snapmine is a bronze dish of teeth round an Aether core. The Launch Plate is a
 sprung timber plate in a stone frame; its chevrons point to the front, which is the way
 it throws.
+The Skyburst Mine is a bronze star round a lens that looks straight up. The Great
+Charge is the iron-bound lid of a buried powder cask. The Whirlwind Snare is a bronze
+spiral winding in to a small crystal. The Phantom Cage is a stone-framed pit under an
+iron grate, with a cold light rising through the bars.
 
 ## Characters
 
@@ -163,7 +167,7 @@ clear cloth area each.
 
 Measured with `tools/assets/model_stats.py` on the files in the repository:
 
-- All 124 model files together are 7.9 MB, with no textures. The budget for the first
+- All 136 model files together are 8.0 MB, with no textures. The budget for the first
   download is 60 MB.
 - The reference corner (six structures, the wall ring, the island with 43 trees and
   its bushes, mounds and rocks, and a raiding party of 41) is about 643,000 triangles
