@@ -32,6 +32,7 @@ import { Crowd } from './entities/crowd.ts';
 import { Flight } from './entities/flight.ts';
 import { StructureLayer } from './entities/structures.ts';
 import { EffectDirector } from './fx/director.ts';
+import { Debris } from './fx/debris.ts';
 import { Particles } from './fx/particles.ts';
 import { createGpu, type BackendName } from './gpu.ts';
 import { LAYER_FINE } from './layers.ts';
@@ -154,6 +155,9 @@ export class Stage {
   #director: EffectDirector | null = null;
   readonly #library: SurfaceLibrary;
   readonly #particles: Particles;
+  readonly #debris: Debris;
+  /** The structure layer's list of what stands, as last passed to the rubble. */
+  #standingSeen = -1;
   /** The seat whose eyes the picture is seen through. It decides which hidden things show. */
   #viewer = 0;
   #time = 0;
@@ -194,6 +198,8 @@ export class Stage {
     this.#sun = new SunRig(this.scene, this.#quality);
     this.#particles = new Particles(this.#atmosphere, textures.noise);
     this.scene.add(this.#particles.group);
+    this.#debris = new Debris(this.#library, this.#quality.maxDebris);
+    this.scene.add(this.#debris.group);
 
     // Distance fades everything toward the colour of the sky behind it.
     const toSurface = positionWorld.sub(cameraPosition);
@@ -303,6 +309,7 @@ export class Stage {
     const crowd = this.#crowd;
     this.#director = new EffectDirector(
       this.#particles,
+      this.#debris,
       {
         structure: (id, out) => structures.sizeOf(id, out),
         unit: (id, out) => crowd.centreOf(id, out),
@@ -315,6 +322,8 @@ export class Stage {
     const reach = Math.hypot(rimRadius + SHOULDER_REACH + 1, ISLAND_DEPTH * 0.5 + 6);
     this.#sun.cover(new Vector3(centreX, -ISLAND_DEPTH * 0.5 + 6, centreZ), reach);
     this.#cloudSea.setShadow(new Vector3(centreX, -6, centreZ), rimRadius);
+    this.#debris.setGround(centreX, centreZ, rimRadius);
+    this.#standingSeen = -1;
   }
 
   /** Remembers where everything stands. Call just before each simulation step. */
@@ -378,6 +387,13 @@ export class Stage {
     this.#crowd?.sync(world, blend, seconds);
     this.#flight?.sync(world, blend, this.#time);
     this.#brook?.update(seconds, this.#particles);
+    // Rubble bounces off whatever stands. The list is passed on only when it changes.
+    const structures = this.#structures;
+    if (structures !== null && structures.standingRevision !== this.#standingSeen) {
+      this.#standingSeen = structures.standingRevision;
+      this.#debris.setObstacles(structures.standing);
+    }
+    this.#debris.update(seconds);
     this.#particles.update(seconds, this.camera);
     if (this.#grass !== null) {
       this.#grass.setOccupied(this.#structures?.footprints ?? []);
@@ -455,6 +471,7 @@ export class Stage {
     this.#crowd?.dispose();
     this.#flight?.dispose();
     this.#particles.dispose();
+    this.#debris.dispose();
     this.#library.dispose();
     this.#models.dispose();
     this.#post.dispose();
@@ -488,6 +505,7 @@ export class Stage {
     this.#grass?.setQuality(this.#textures.noiseField, this.#quality);
     this.#cloudSea.setQuality(this.#quality);
     if (this.#crowd !== null) this.#crowd.occlusion = name === 'ultra';
+    this.#debris.most = this.#quality.maxDebris;
     this.#bakedAt = -1;
     this.resize();
   }

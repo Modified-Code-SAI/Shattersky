@@ -23,6 +23,7 @@ import {
 } from 'three/webgpu';
 import type { ModelLibrary } from '../assets/models.ts';
 import { toFloat } from '../coords.ts';
+import type { Obstacle } from '../fx/debris-world.ts';
 import type { Particles } from '../fx/particles.ts';
 import type { SurfaceLibrary } from '../materials/surface.ts';
 import type { Footprint } from '../terrain/grass.ts';
@@ -34,6 +35,7 @@ import {
   type StructureModel,
   type WallPieces,
 } from './stand-ins.ts';
+import { toppleAxis } from './topple.ts';
 import { WHOLE, workShown } from './work.ts';
 
 /** How long a building takes to come down, in seconds. */
@@ -181,6 +183,13 @@ export class StructureLayer {
   readonly group = new Group();
   /** The tiles that are built on, for the grass. Refreshed by `sync`. */
   readonly footprints: Footprint[] = [];
+  /**
+   * Every building and piece of wall that stands, for rubble to bounce off.
+   * Ruins and traps are left out. `standingRevision` goes up when it changes.
+   */
+  readonly standing: Obstacle[] = [];
+  standingRevision = 0;
+  #standingKey = 0;
 
   readonly #data: DataIndex;
   readonly #library: SurfaceLibrary;
@@ -257,6 +266,7 @@ export class StructureLayer {
     const seen = new Set<number>();
     this.footprints.length = 0;
     let wallKey = '';
+    let standingKey = 1;
 
     for (const structure of world.structures) {
       if (structure.island !== this.#island) continue;
@@ -268,6 +278,9 @@ export class StructureLayer {
       const width = turned ? def.footprint.h : def.footprint.w;
       const depth = turned ? def.footprint.w : def.footprint.h;
       this.footprints.push({ x: structure.tile.tx, z: structure.tile.ty, width, depth });
+      if (structure.state !== 'destroyed' && def.category !== 'trap') {
+        standingKey = (Math.imul(standingKey, 31) + structure.id) | 0;
+      }
 
       if (def.category === 'wall') {
         const fallen = structure.state === 'destroyed';
@@ -334,6 +347,31 @@ export class StructureLayer {
       this.#rebuildWalls();
     }
     this.#flashWalls(seconds);
+    if (standingKey !== this.#standingKey) {
+      this.#standingKey = standingKey;
+      this.#listStanding(world);
+    }
+  }
+
+  /** Lists afresh what stands on the island. Called only when something rose or fell. */
+  #listStanding(world: WorldView): void {
+    this.standing.length = 0;
+    this.standingRevision += 1;
+    for (const structure of world.structures) {
+      if (structure.island !== this.#island || structure.state === 'destroyed') continue;
+      const def = this.#data.structure(structure.type);
+      if (def === undefined || def.category === 'trap') continue;
+      const turned = structure.facing === 1 || structure.facing === 3;
+      const width = turned ? def.footprint.h : def.footprint.w;
+      const depth = turned ? def.footprint.w : def.footprint.h;
+      this.standing.push({
+        x: structure.tile.tx + width / 2,
+        z: structure.tile.ty + depth / 2,
+        width,
+        depth,
+        height: def.heightMilli / 1000,
+      });
+    }
   }
 
   /** The structure a ray strikes first, by its drawn size. */
@@ -369,7 +407,10 @@ export class StructureLayer {
    * Where a structure stands on the ground and how big it is, for effects
    * that cover it. Null if it is not drawn.
    */
-  sizeOf(id: number, out: Vector3): { width: number; depth: number; height: number } | null {
+  sizeOf(
+    id: number,
+    out: Vector3,
+  ): { width: number; depth: number; height: number; wall: boolean } | null {
     const building = this.#buildings.get(id);
     if (building !== undefined) {
       out.copy(building.root.position).setY(0);
@@ -377,12 +418,13 @@ export class StructureLayer {
         width: building.box.max.x - building.box.min.x,
         depth: building.box.max.z - building.box.min.z,
         height: building.def.heightMilli / 1000,
+        wall: false,
       };
     }
     const wall = this.#walls.get(id);
     if (wall === undefined) return null;
     out.set(wall.x + 0.5, 0, wall.z + 0.5);
-    return { width: 1, depth: 1, height: wall.height };
+    return { width: 1, depth: 1, height: wall.height, wall: true };
   }
 
   dispose(): void {
@@ -508,9 +550,8 @@ export class StructureLayer {
       if (building.topple !== null) {
         // A tall building falls over like a felled tree, slowly at first.
         const lean = t * t * (Math.PI / 2) * 0.96;
-        const way = building.topple - building.root.rotation.y;
         body.rotation.set(0, 0, 0);
-        body.rotateOnAxis(_position.set(Math.sin(way), 0, Math.cos(way)).normalize(), lean);
+        body.rotateOnAxis(toppleAxis(building.topple, building.root.rotation.y, _position), lean);
       } else {
         // Anything else crumples into its own footprint.
         body.position.y = -t * t * (building.def.heightMilli / 1000) * 0.7;

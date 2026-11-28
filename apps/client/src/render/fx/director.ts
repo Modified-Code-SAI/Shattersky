@@ -6,17 +6,21 @@
  * sparks. It keeps to a budget, so a battle of hundreds does not bury the
  * picture, or the graphics card, in effects.
  */
-import type { SimEvent } from '@shattersky/protocol';
+import { angleToRadians, type SimEvent } from '@shattersky/protocol';
 import { Vector3 } from 'three/webgpu';
 import { toFloat } from '../coords.ts';
 import { SHOT_LOOKS } from '../entities/flight.ts';
 import { TEAM_COLOURS } from '../materials/surface.ts';
+import type { Debris } from './debris.ts';
 import type { Particles } from './particles.ts';
 
 /** Where things are, for effects that happen on something rather than at a spot. */
 export interface EffectLookup {
-  /** The middle of a structure and how big it is. Null if it is not drawn. */
-  structure(id: number, out: Vector3): { width: number; depth: number; height: number } | null;
+  /** The middle of a structure, how big it is and whether it is a piece of wall. Null if it is not drawn. */
+  structure(
+    id: number,
+    out: Vector3,
+  ): { width: number; depth: number; height: number; wall: boolean } | null;
   /** The middle of a unit. Null if it is not drawn. */
   unit(id: number, out: Vector3): Vector3 | null;
   /** Whether a unit walks home when a raid ends: a garrison troop. The rest fly. */
@@ -31,11 +35,13 @@ const _at = new Vector3();
 
 export class EffectDirector {
   readonly #particles: Particles;
+  readonly #debris: Debris;
   readonly #lookup: EffectLookup;
   readonly #island: number;
 
-  constructor(particles: Particles, lookup: EffectLookup, island: number) {
+  constructor(particles: Particles, debris: Debris, lookup: EffectLookup, island: number) {
     this.#particles = particles;
+    this.#debris = debris;
     this.#lookup = lookup;
     this.#island = island;
   }
@@ -80,6 +86,16 @@ export class EffectDirector {
         const size = this.#lookup.structure(event.structure, _at);
         if (size === null) break;
         this.#collapse(_at.x, _at.z, size.width, size.depth, size.height);
+        // Blocks and beams fly out as it comes down, where the machine can afford them.
+        this.#debris.fall({
+          x: _at.x,
+          z: _at.z,
+          width: size.width,
+          depth: size.depth,
+          height: size.height,
+          topple: event.toppleDirection === null ? null : angleToRadians(event.toppleDirection),
+          wall: size.wall,
+        });
         break;
       }
       case 'structureCompleted':

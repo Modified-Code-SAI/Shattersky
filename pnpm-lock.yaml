@@ -35,6 +35,9 @@ importers:
 
   apps/client:
     dependencies:
+      '@dimforge/rapier3d-compat':
+        specifier: 0.12.0
+        version: 0.12.0
       '@shattersky/data':
         specifier: workspace:*
         version: link:../../packages/data

@@ -47,6 +47,8 @@ export const SHOT_LOOKS: Readonly<Record<string, ShotLook>> = {
   spireShot: { colour: 0xb8a6ff, bright: 4.5, length: 0.55, width: 0.2, halo: 0.6 },
   // Orrin Vale's thrown boulder: a lump of pale rock, not a light.
   boulderHurl: { colour: 0xa8977e, bright: 0.9, length: 0.9, width: 0.8, halo: 0 },
+  // The Cometcaster's shot: a slow boulder lobbed high, glowing like an ember.
+  cometShot: { colour: 0xffa45c, bright: 2.4, length: 1.0, width: 0.62, halo: 1.1 },
   // The Starstrike Invocation: a falling star.
   starstrike: { colour: 0xfff0c0, bright: 7, length: 2.2, width: 0.45, halo: 2.4 },
 };
