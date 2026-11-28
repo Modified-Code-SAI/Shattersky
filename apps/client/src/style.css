@@ -583,19 +583,26 @@ button.quiet:hover:not(:disabled) {
   pointer-events: none;
 }
 
+/*
+ * A deck never hides a card. When the window is too narrow for one row, its
+ * groups move to a second row, and a group too wide for a row of its own
+ * wraps inside itself.
+ */
 .cards {
   display: flex;
-  gap: 0.6rem;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.6rem;
+  justify-content: center;
   align-items: stretch;
-  overflow-x: auto;
-  scrollbar-width: thin;
 }
 
 .squads,
 .powers {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   gap: 0.45rem;
+  min-width: 0;
 }
 
 .card {
@@ -682,8 +689,10 @@ button.quiet:hover:not(:disabled) {
 
 .paragon {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   gap: 0.45rem;
+  min-width: 0;
   padding-left: 0.6rem;
   border-left: 1px solid var(--edge);
 }
@@ -711,14 +720,6 @@ button.quiet:hover:not(:disabled) {
   display: block;
   height: 100%;
   background: var(--good);
-}
-
-/* The raid deck never hides a card: on a narrow window its groups wrap. */
-.deck:not(.drawer) .cards {
-  flex-wrap: wrap;
-  justify-content: center;
-  row-gap: 0.4rem;
-  overflow: visible;
 }
 
 /* Laptop widths: the same cards, packed closer, so the deck stays one row. */
@@ -779,9 +780,10 @@ button.quiet:hover:not(:disabled) {
 
 .drawer .group {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
   flex-direction: column;
   gap: 0.25rem;
+  min-width: 0;
 }
 
 .drawer .group-name {
