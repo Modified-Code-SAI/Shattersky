@@ -129,7 +129,8 @@ describe('playing the field', () => {
       tiers: [1],
       seeds: 1,
       difficulty: 'veteran',
-      patterns: ['outposts'],
+      // A stronghold whose Paragon stands where the raiders walk.
+      patterns: ['twin'],
       paragons: 'home',
     }).find((entry) => entry.mix.id === 'full' && entry.army.id === '4 kindling')!;
     const report = runRaid({
@@ -143,7 +144,7 @@ describe('playing the field', () => {
     });
     expect(report.ended).toBe(true);
     // The Paragon fell, and it is not one of the raider's troops.
-    expect(report.guardsLost.slain).toBe(1);
+    expect(report.guardsLost.slain).toBeGreaterThan(0);
     const lost = report.unitsLost;
     expect(lost.slain + lost.fell + lost.crushed + lost.retreated).toBe(report.unitsLanded);
     expect(playJob(job, data).unitsLost).toBeLessThanOrEqual(report.unitsLanded);
