@@ -41,6 +41,15 @@ import {
 } from '../overlay.ts';
 import type { GroundPoint } from '../stage.ts';
 import {
+  paragonNameOf,
+  paragonOrderAt,
+  paragonPowerCommand,
+  paragonPowerOf,
+  paragonUnitOf,
+  powerRings,
+  type PowerSlot,
+} from './paragon.ts';
+import {
   localPlayerOf,
   rejectionText,
   type PointerInfo,
@@ -221,6 +230,8 @@ export class BuildTool implements Tool {
   #hover: GroundPoint | null = null;
   /** The Warden power in hand, waiting to be aimed. */
   #power: string | null = null;
+  /** The Paragon's power in hand, waiting to be aimed. */
+  #heroPower: PowerSlot | null = null;
 
   constructor(host: ToolHost, tab: DrawerTab = 'defense') {
     this.#host = host;
@@ -264,6 +275,7 @@ export class BuildTool implements Tool {
     this.#grab = null;
     this.#selected = null;
     this.#power = null;
+    this.#heroPower = null;
     this.#piece = this.#piece === type ? null : type;
     this.#host.changed();
   }
@@ -311,6 +323,53 @@ export class BuildTool implements Tool {
     return true;
   }
 
+  /** The Paragon's power in hand. Null when there is none, and whenever no raid is on. */
+  get heroPower(): PowerSlot | null {
+    return this.#heroPower !== null && this.defending ? this.#heroPower : null;
+  }
+
+  /**
+   * Readies one of the Paragon's powers to defend the stronghold with, or puts
+   * it back if it is already in hand. A power with nothing to aim goes off at
+   * once. One that cannot be used just now says why and is not picked up.
+   * Returns false when there is no such power, or no raid to use it in.
+   */
+  pickHeroPower(slot: PowerSlot): boolean {
+    const def = paragonPowerOf(this.#host, slot);
+    // At peace the keys stay quiet: a power is not spent on an island with no raiders.
+    if (def === undefined || !this.defending) return false;
+    if (this.#heroPower === slot) {
+      this.#heroPower = null;
+      this.#host.changed();
+      return true;
+    }
+    const unit = paragonUnitOf(this.#host);
+    if (unit === null) {
+      const name = paragonNameOf(this.#host);
+      const fallen = localPlayerOf(this.#host)?.paragon?.revivesTick != null;
+      this.#host.say(fallen ? `${name} has fallen.` : `${name} is away on your raid.`);
+    } else if (def.targeting === 'none') {
+      this.#send({ type: 'useParagonPower', slot, at: null, target: null });
+    } else {
+      // Asked as if aimed at the Paragon's own feet: is the power itself ready?
+      const reason = this.#host.session.check({
+        type: 'useParagonPower',
+        slot,
+        at: unit.pos,
+        target: null,
+      });
+      if (reason === 'locked' || reason === 'onCooldown' || reason === 'notEnoughResources') {
+        this.#host.say(rejectionText(reason));
+      } else {
+        this.putAway();
+        this.#selected = null;
+        this.#heroPower = slot;
+      }
+    }
+    this.#host.changed();
+    return true;
+  }
+
   /**
    * Puts down whatever is in hand: a piece, a wall half painted, a structure
    * being carried, a power. The game calls it when a raid on the stronghold
@@ -318,11 +377,16 @@ export class BuildTool implements Tool {
    */
   putAway(): void {
     const had =
-      this.#piece !== null || this.#paint !== null || this.#grab !== null || this.#power !== null;
+      this.#piece !== null ||
+      this.#paint !== null ||
+      this.#grab !== null ||
+      this.#power !== null ||
+      this.#heroPower !== null;
     this.#piece = null;
     this.#paint = null;
     this.#grab = null;
     this.#power = null;
+    this.#heroPower = null;
     if (had) this.#host.changed();
   }
 
@@ -399,7 +463,7 @@ export class BuildTool implements Tool {
   }
 
   wantsPress(info: PointerInfo): boolean {
-    if (this.#piece !== null || this.power !== null) return true;
+    if (this.#piece !== null || this.power !== null || this.heroPower !== null) return true;
     return info.ground !== null && this.#ownStructureAt(info.ground) !== null;
   }
 
@@ -415,7 +479,7 @@ export class BuildTool implements Tool {
     this.#hover = info.ground;
     if (info.ground === null) return;
     // A power is used where the button comes up, so the press itself does nothing.
-    if (this.power !== null) return;
+    if (this.power !== null || this.heroPower !== null) return;
     if (this.#piece !== null) {
       if (this.#isPainted(this.#piece)) this.#paint = [tileAt(info.ground)];
       return;
@@ -446,6 +510,15 @@ export class BuildTool implements Tool {
       this.#host.changed();
       return;
     }
+    const heroPower = this.heroPower;
+    if (heroPower !== null) {
+      // It stays in hand when the game would not take it, to be aimed again.
+      const command =
+        info.ground === null ? null : paragonPowerCommand(this.#host, heroPower, info.ground);
+      if (command !== null && this.#send(command)) this.#heroPower = null;
+      this.#host.changed();
+      return;
+    }
     // Where the button came up is where the stroke or the carry ends, whether
     // or not a drag was ever reported there.
     if (info.ground !== null) this.#follow(info.ground);
@@ -469,19 +542,25 @@ export class BuildTool implements Tool {
     }
   }
 
-  secondary(): void {
-    this.cancel();
+  secondary(info: PointerInfo): void {
+    if (this.cancel()) return;
+    // With nothing in hand, a right click during a raid orders the Paragon, as on a raid.
+    if (!this.defending || info.ground === null) return;
+    const command = paragonOrderAt(this.#host, info.ground);
+    if (command !== null) this.#send(command);
   }
 
   cancel(): boolean {
     const had =
       this.#power !== null ||
+      this.#heroPower !== null ||
       this.#paint !== null ||
       this.#grab !== null ||
       this.#piece !== null ||
       this.#selected !== null;
-    if (this.#power !== null) {
+    if (this.#power !== null || this.#heroPower !== null) {
       this.#power = null;
+      this.#heroPower = null;
     } else if (this.#paint !== null) {
       // Only the stroke is dropped. The piece stays in hand for another go.
       this.#paint = null;
@@ -527,6 +606,8 @@ export class BuildTool implements Tool {
       this.armPower(def.id);
       return true;
     }
+    const hero = /^paragonPower([1-3])$/.exec(action);
+    if (hero !== null) return this.pickHeroPower((Number(hero[1]) - 1) as PowerSlot);
     const slot = /^slot([1-9])$/.exec(action);
     if (slot !== null) {
       const player = localPlayerOf(this.#host);
@@ -550,6 +631,11 @@ export class BuildTool implements Tool {
     const { session, data } = this.#host;
     const power = this.#powerDef();
     if (power !== undefined) return this.#aimOverlay(power);
+    const heroPower = this.heroPower;
+    if (heroPower !== null) {
+      const rings = this.#hover === null ? [] : powerRings(this.#host, heroPower, this.#hover);
+      return { ...NO_OVERLAY, rings, showGrid: false };
+    }
     /** An arrow at the front of a piece whose front matters, wherever the piece is shown. */
     const front = (def: StructureDef, tile: TilePos, facing: Facing, tone: FrontMark['tone']) => {
       if (frontMeaningOf(def) !== null)

@@ -397,7 +397,9 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
           {keysText(bindings, 'wardenPower1')} is Mend, which repairs a building.{' '}
           {keysText(bindings, 'wardenPower2')} is Ward, which keeps a building from harm for a
           moment. {keysText(bindings, 'wardenPower3')} is Thunderclap, which stuns the raiders in a
-          small circle. Pick one, then click the building or the spot. If you are away on a raid of
+          small circle. Pick one, then click the building or the spot. Your Paragon fights beside
+          them if it is at home: right click a raider to send it there, or open ground to move it,
+          and aim its powers with their cards or keys, as on a raid. If you are away on a raid of
           your own when the rival comes, a marker at the edge of the screen says so:{' '}
           {keysText(bindings, 'jumpToAlert')} or a click on it brings you home.
         </p>

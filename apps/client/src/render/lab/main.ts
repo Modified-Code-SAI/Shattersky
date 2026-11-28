@@ -5,7 +5,7 @@
  * the camera.
  *
  * Open it at `lab.html`. Everything can also be set from the address:
- * `?quality=high&time=0.6&view=corner&webgl&raid=0&still&skip=200&hold&works&garrison&parade&defenses&powers&viewer=1`.
+ * `?quality=high&time=0.6&view=corner&webgl&raid=0&still&skip=200&hold&works&garrison&parade&defenses&powers&viewer=1&shake=0`.
  * `?corner` alone is the reference corner.
  * `?webgpu` tries WebGPU in a browser where the game would otherwise use WebGL 2.
  */
@@ -92,6 +92,9 @@ async function main(): Promise<void> {
     forceWebGL: query.has('webgl'),
     anyWebGPU: query.has('webgpu'),
     quality,
+    // `?shake=0` keeps the camera still at heavy moments. `?shake=1` shakes it
+    // even where the system asks for less motion.
+    ...(query.has('shake') ? { shake: Number(query.get('shake')) || 0 } : {}),
   });
 
   const seed = Number(query.get('seed') ?? 1) || 1;

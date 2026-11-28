@@ -1,6 +1,7 @@
 import { GAME_DATA, indexGameData } from '@shattersky/data';
 import type { Command, PlayerView, RejectReason, WorldView } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
+import { toVec2 } from '../game/ground.ts';
 import { defaultBindings } from '../game/input/bindings.ts';
 import { EMPTY_LAYOUT, builderScenario, skirmishScenario } from '../game/scenarios.ts';
 import { Session } from '../game/session.ts';
@@ -33,7 +34,12 @@ function match() {
     if (found === undefined) throw new Error('The match has no local player.');
     return found;
   };
-  const extras: DefenseExtras = { power: null, bindings: defaultBindings(), check };
+  const extras: DefenseExtras = {
+    power: null,
+    heroPower: null,
+    bindings: defaultBindings(),
+    check,
+  };
   return {
     session,
     player,
@@ -99,6 +105,7 @@ describe('the defense of the stronghold', () => {
       piece: null,
       tab: 'defense',
       power: null,
+      heroPower: null,
       selected: null,
       canRemove: false,
       blueprint: null,
@@ -157,10 +164,17 @@ describe('the defense of the stronghold', () => {
   });
 
   it('tells the Warden what to do next, by the phase and the power in hand', () => {
-    const { defense, session } = match();
+    const { defense, session, extras } = match();
     session.skip(ASSAULTED);
     expect(defense()).toMatchObject({
       phase: 'assault',
+      hint: 'Your stronghold is under raid. Pick a power, then click where to use it. Right click sends Orrin Vale at a raider.',
+    });
+    // A Warden with no Paragon at home is told of the Warden powers only.
+    const alone = session.sim.world.players[session.localPlayer];
+    if (alone === undefined) throw new Error('The match has no local player.');
+    expect(defenseOf(session.sim.world, data, { ...alone, paragon: null }, extras)).toMatchObject({
+      paragon: null,
       hint: 'Your stronghold is under raid. Pick a Warden power, then click where to use it.',
     });
     const mending = defense({ power: 'mend' });
@@ -218,6 +232,90 @@ describe('the defense of the stronghold', () => {
       NOTHING_STANDS,
       null,
     ]);
+  });
+
+  it('shows the Paragon that guards the island, with its powers as on a raid', () => {
+    const { defense, session } = match();
+    session.skip(ASSAULTED);
+    const model = defense();
+    expect(model?.paragon).toMatchObject({
+      name: 'Orrin Vale',
+      state: 'home',
+      hp: 800,
+      maxHp: 800,
+      line: 'Defending your stronghold.',
+    });
+    expect(model?.paragon?.powers).toEqual([
+      {
+        id: 'boulderHurl',
+        name: 'Boulder Hurl',
+        key: 'F',
+        selected: false,
+        ready: true,
+        cooldown: 0,
+        count: null,
+        price: [],
+        lockedUntilTier: null,
+      },
+      {
+        id: 'groundSlam',
+        name: 'Ground Slam',
+        key: 'G',
+        selected: false,
+        ready: false,
+        cooldown: 0,
+        count: null,
+        price: [],
+        lockedUntilTier: 2,
+      },
+      {
+        id: 'titanform',
+        name: 'Titanform',
+        key: 'R',
+        selected: false,
+        ready: false,
+        cooldown: 0,
+        count: null,
+        price: [{ resource: 'starshards', amount: 10, affordable: false }],
+        lockedUntilTier: 3,
+      },
+    ]);
+  });
+
+  it('marks the Paragon’s power in hand and says how to aim it', () => {
+    const { defense, session } = match();
+    session.skip(ASSAULTED);
+    const aiming = defense({ heroPower: 0 });
+    expect(aiming?.paragon?.powers.map((power) => power.selected)).toEqual([true, false, false]);
+    expect(aiming?.hint).toBe('Click where Boulder Hurl should strike. Right click puts it away.');
+  });
+
+  it('counts the Paragon’s used power down, as the raid deck does', () => {
+    const { defense, session, player } = match();
+    session.skip(ASSAULTED);
+    const own = player().paragon;
+    const unit = session.sim.world.units.find((entry) => entry.id === own?.unit);
+    if (unit === undefined) throw new Error('The Paragon is not at home.');
+    session.send({ type: 'useParagonPower', slot: 0, at: unit.pos, target: null });
+    session.skip(1);
+    expect(defense()?.paragon?.powers[0]).toMatchObject({ ready: false, cooldown: 12 });
+  });
+
+  it('lights no power while the Paragon is away on the player’s own raid', () => {
+    const { defense, session } = match();
+    session.skip(1200);
+    session.send({ type: 'startRaid', target: 1 });
+    session.skip(302);
+    session.send({ type: 'landParagon', at: toVec2({ x: 22, z: 41.5 }) });
+    session.skip(60);
+    const model = defense();
+    expect(model?.paragon).toMatchObject({ state: 'away', line: 'Away on your raid.' });
+    expect(model?.paragon?.powers.map((power) => power.ready)).toEqual([false, false, false]);
+    session.skip(ASSAULTED - session.sim.world.tick);
+    // With nobody at home to steer, the hint speaks of the Warden powers only.
+    expect(defense()?.hint).toBe(
+      'Your stronghold is under raid. Pick a Warden power, then click where to use it.',
+    );
   });
 
   it('takes the place of the build hint while the raid lasts', () => {

@@ -92,10 +92,26 @@ Add it in the pull request that adds the command.
 A command the soak can make is not yet a rule the soak reaches. A rule that needs a
 building, a level or a kind of match that none of the six has is refused every time
 and never runs. When you add such a rule, add what it needs to a match in
-`scenarios.ts`, or add a match, and name one of its events in the first test of
-`soak.test.ts`. That test fails if a short run stops producing the events it names.
-`pnpm soak` prints how many of each event the run produced, which shows what it
-reached.
+`scenarios.ts`, or add a match, and name one of its events in `soak.test.ts`. A test
+there fails if its raids stop producing the events it names. `pnpm soak` prints how
+many of each event the run produced, which shows what it reached.
+
+Count an event over raids of the match that makes it. The first test plays fifteen
+raids of every kind mixed, so it holds only a couple of any one match, and a count
+that hangs on those few moves when a new unit changes the roll of the dice. A test
+that plays one match alone, as "trains squads and starts raids in the matches on the
+clock" does with `seedsThatPlay`, can play enough of them to stand well clear of its
+limit. When a count falls to its limit, play more raids before you lower the limit: a
+limit is only worth having while it is above what a broken rule would still produce.
+
+A new match on the clock gives its Wardens the three buildings every Warden starts
+with, through `withMatchStart` in `scenarios.ts`. Without the Muster Field nobody
+there has room for an army, and without the Sky Dock nobody raids. Leave a seat
+without them only on purpose, as the quick match does, to keep those refusals reached.
+
+An army a match makes up has to fit its tier's capacity on every roll of the dice, or
+the setup is refused. Work out the largest it can be. A short run can miss the one
+roll that overflows, and the nightly run, with thousands of raids, will find it.
 
 ```
 pnpm soak                          300 raids from seed 1
@@ -142,6 +158,17 @@ warnings with the second each came, whether the game started in the end, and the
 words that were on the page. That comes from the tests' own `test` in
 `apps/client/e2e/helpers.ts`, so a new test file should take `test` from there and
 not straight from Playwright.
+
+A test that expects no errors must not leave a page that is still loading. Going to
+the page a second time, or reloading it, while it is still fetching models cuts those
+downloads off. Chrome says nothing about that. Firefox and Safari's engine report
+every one as an error ("Failed to read data from the ReadableStream" in Firefox,
+"due to access control checks" in Safari's engine), and `watchForErrors` collects
+them. A pull request's own check plays its tests in Chrome only, so such a test
+passes there and first fails in the nightly run, or on the next pull request that
+runs it. To put something in the browser's storage before the game starts, use
+`page.addInitScript` and load the page once. That the game has appeared does not
+show that its downloads have finished.
 
 To run the same tests against a published copy, give its address, ending in a
 slash:

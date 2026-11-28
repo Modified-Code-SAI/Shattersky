@@ -14,7 +14,6 @@ import {
   angleFromRadians,
   type Command,
   type IslandId,
-  type ParagonOrder,
   type PlayerView,
   type SquadTarget,
   type UnitView,
@@ -25,15 +24,22 @@ import {
   distance,
   footprintCentre,
   footprintOf,
-  fromVec2,
   landingLine,
   shapeOf,
   structureAt,
   toVec2,
-  unitAt,
 } from '../ground.ts';
 import { NO_OVERLAY, type OverlayState, type RingMark } from '../overlay.ts';
 import type { GroundPoint } from '../stage.ts';
+import {
+  TARGET_REACH,
+  paragonNameOf,
+  paragonOrderAt,
+  paragonPowerCommand,
+  paragonPowerOf,
+  paragonUnitOf,
+  powerRings,
+} from './paragon.ts';
 import {
   localPlayerOf,
   rejectionText,
@@ -83,8 +89,6 @@ interface Aim {
 
 /** A drag shorter than this, in tiles, is still a plain click. */
 const AIM_THRESHOLD = 1;
-/** How close to a building the pointer must be to mean that building, in tiles. */
-const TARGET_REACH = 0.5;
 
 export function sameArmed(a: Armed | null, b: Armed | null): boolean {
   if (a === null || b === null) return a === b;
@@ -326,21 +330,13 @@ export class RaidTool implements Tool {
       armed.kind === 'invocation'
         ? this.#host.data.invocation(armed.invocation)
         : this.#powerDef(armed.slot);
-    const radius = (def?.radiusMilli ?? 1000) / 1000;
     const far = aim !== null && distance(aim.start, aim.current) >= AIM_THRESHOLD;
-    const rings: RingMark[] = [];
-    let strike = spot;
-    if (armed.kind === 'power') {
-      // A power reaches only so far from the Paragon. Show how far, and where
-      // a click beyond that will really strike.
-      const unit = this.#paragonUnit();
-      if (unit !== null && def?.rangeMilli !== undefined) {
-        const from = fromVec2(unit.pos);
-        rings.push({ x: from.x, z: from.z, radius: def.rangeMilli / 1000, tone: 'range' });
-      }
-      strike = this.#withinRange(def, spot);
-    }
-    rings.push({ x: strike.x, z: strike.z, radius, tone: 'cast' });
+    // A power reaches only so far from the Paragon: its rings show how far,
+    // and where a click beyond that will really strike.
+    const rings: RingMark[] =
+      armed.kind === 'power'
+        ? powerRings(this.#host, armed.slot, spot)
+        : [{ x: spot.x, z: spot.z, radius: (def?.radiusMilli ?? 1000) / 1000, tone: 'cast' }];
     return {
       ...NO_OVERLAY,
       rings,
@@ -435,26 +431,7 @@ export class RaidTool implements Tool {
   // -------------------------------------------------------------------------
 
   #powerDef(slot: 0 | 1 | 2): AbilityDef | undefined {
-    const paragon = localPlayerOf(this.#host)?.paragon;
-    if (paragon == null) return undefined;
-    return this.#host.data.paragon(paragon.type)?.powers[slot];
-  }
-
-  /**
-   * Where a power aimed at `spot` will strike: no further from the Paragon
-   * than the power reaches. The simulation brings a far click back the same way.
-   */
-  #withinRange(def: AbilityDef | undefined, spot: GroundPoint): GroundPoint {
-    const unit = this.#paragonUnit();
-    if (def?.rangeMilli === undefined || unit === null) return spot;
-    const from = fromVec2(unit.pos);
-    const range = def.rangeMilli / 1000;
-    const away = distance(from, spot);
-    if (away <= range) return spot;
-    return {
-      x: from.x + ((spot.x - from.x) / away) * range,
-      z: from.z + ((spot.z - from.z) / away) * range,
-    };
+    return paragonPowerOf(this.#host, slot);
   }
 
   /** The way a drag points, as the simulation writes directions. */
@@ -482,28 +459,8 @@ export class RaidTool implements Tool {
   }
 
   #usePower(slot: 0 | 1 | 2, aim: Aim): void {
-    const def = this.#powerDef(slot);
-    if (def === undefined) return;
-    const { session, data, island } = this.#host;
-    let target: number | null = null;
-    if (def.targeting === 'structure') {
-      target =
-        structureAt(session.sim.world, data, island.id, aim.start, {
-          viewer: session.localPlayer,
-          standingOnly: true,
-          reach: TARGET_REACH,
-        })?.id ?? null;
-    } else if (def.targeting === 'unit') {
-      target = unitAt(session.sim.world, data, island.id, aim.start, TARGET_REACH)?.id ?? null;
-    }
-    const aimed = def.targeting === 'point' || def.targeting === 'direction';
-    const sent = this.#send({
-      type: 'useParagonPower',
-      slot,
-      at: aimed ? toVec2(this.#withinRange(def, aim.start)) : null,
-      target,
-    });
-    if (sent) this.#armed = null;
+    const command = paragonPowerCommand(this.#host, slot, aim.start);
+    if (command !== null && this.#send(command)) this.#armed = null;
   }
 
   // -------------------------------------------------------------------------
@@ -511,9 +468,7 @@ export class RaidTool implements Tool {
   // -------------------------------------------------------------------------
 
   #paragonName(): string {
-    const type = localPlayerOf(this.#host)?.paragon?.type;
-    const def = type === undefined ? undefined : this.#host.data.paragon(type);
-    return def?.name ?? 'Your Paragon';
+    return paragonNameOf(this.#host);
   }
 
   #paragonStatus(): ParagonStatus | null {
@@ -523,35 +478,13 @@ export class RaidTool implements Tool {
   }
 
   #paragonUnit(): UnitView | null {
-    const world = this.#host.session.sim.world;
-    const id = localPlayerOf(this.#host)?.paragon?.unit ?? null;
-    if (id === null) return null;
-    const unit = world.units.find((entry) => entry.id === id);
-    return unit?.island === this.#host.island.id ? unit : null;
+    return paragonUnitOf(this.#host);
   }
 
   #orderParagon(info: PointerInfo): void {
-    if (info.ground === null || this.#paragonUnit() === null) return;
-    const { session, data, island } = this.#host;
-    const world = session.sim.world;
-    const team = world.players[session.localPlayer]?.team;
-    const isRival = (owner: number): boolean => world.players[owner]?.team !== team;
-
-    let order: ParagonOrder | null = null;
-    const unit = unitAt(world, data, island.id, info.ground, TARGET_REACH);
-    if (unit !== null && isRival(unit.owner)) order = { kind: 'attack', target: unit.id };
-    if (order === null) {
-      const structure = structureAt(world, data, island.id, info.ground, {
-        viewer: session.localPlayer,
-        standingOnly: true,
-        reach: 0,
-      });
-      if (structure !== null && isRival(structure.owner)) {
-        order = { kind: 'attack', target: structure.id };
-      }
-    }
-    order ??= { kind: 'move', to: toVec2(clampToIsland(shapeOf(island), info.ground)) };
-    this.#send({ type: 'orderParagon', order });
+    if (info.ground === null) return;
+    const command = paragonOrderAt(this.#host, info.ground);
+    if (command !== null) this.#send(command);
   }
 
   /** Sends a command if the simulation would take it. Says why when it would not. */

@@ -2,6 +2,7 @@ import { GAME_DATA, STRUCTURE_CATEGORIES, indexGameData } from '@shattersky/data
 import { TICK_MS, type SimEvent, type StructureSetup } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
 import { EMPTY_LAYOUT, builderScenario, skirmishScenario } from '../scenarios.ts';
+import { fromVec2, toVec2 } from '../ground.ts';
 import { Session } from '../session.ts';
 import type { GroundPoint } from '../stage.ts';
 import {
@@ -228,7 +229,7 @@ describe('placing a piece', () => {
   it('puts the piece away on a right click', () => {
     const { tool } = workshop();
     tool.pick('wall');
-    tool.secondary();
+    tool.secondary(at(30, 30));
     expect(tool.piece).toBeNull();
     expect(tool.cancel()).toBe(false);
   });
@@ -335,7 +336,7 @@ describe('selecting and moving', () => {
     const { tool, clickAt } = workshop();
     tool.pick('boltTurret');
     clickAt({ x: 16.5, z: 18.5 });
-    tool.secondary();
+    tool.secondary(at(30, 30));
     expect(tool.piece).toBeNull();
 
     expect(tool.wantsPress(at(17, 19))).toBe(true);
@@ -358,7 +359,7 @@ describe('selecting and moving', () => {
     tool.press(at(12, 12));
     tool.release(at(12, 12));
     tick();
-    tool.secondary();
+    tool.secondary(at(30, 30));
     const turret = session.sim.world.structures.find((entry) => entry.type === 'boltTurret');
     expect(turret?.tile).toEqual({ tx: 11, ty: 11 });
 
@@ -378,7 +379,7 @@ describe('selecting and moving', () => {
     const { tool, session, tick, clickAt } = workshop();
     tool.pick('boltTurret');
     clickAt({ x: 12, z: 12 });
-    tool.secondary();
+    tool.secondary(at(30, 30));
 
     tool.press(at(12, 12));
     tool.release(at(30, 14));
@@ -394,7 +395,7 @@ describe('selecting and moving', () => {
     tool.press(at(12, 12));
     tool.release(at(12, 12));
     tick();
-    tool.secondary();
+    tool.secondary(at(30, 30));
     tool.press(at(12.4, 12.4));
     // The game reports the pointer every frame, moved or not.
     tool.drag(at(12.4, 12.4));
@@ -409,7 +410,7 @@ describe('selecting and moving', () => {
     const { tool, session, tick, clickAt } = workshop();
     tool.pick('boltTurret');
     clickAt({ x: 12, z: 12 });
-    tool.secondary();
+    tool.secondary(at(30, 30));
     clickAt({ x: 12, z: 12 });
     const before = tool.selected?.facing;
     tool.rotateSelected();
@@ -716,6 +717,155 @@ describe('defending with the Warden powers', () => {
     expect(tool.act('slot1')).toBe(false);
     expect(tool.piece).toBeNull();
     expect(tool.overlay().showGrid).toBe(false);
+  });
+});
+
+describe('steering the Paragon at home', () => {
+  /** A tick at which the rival's squad has landed on the player's island. */
+  const RAIDED = 1720;
+
+  /** The orders the player has given their Paragon so far. */
+  function ordersOf(session: Session) {
+    return session.record
+      .map((entry) => entry.command)
+      .filter((entry) => entry.player === session.localPlayer)
+      .map((entry) => entry.command)
+      .filter((command) => command.type === 'orderParagon')
+      .map((command) => command.order);
+  }
+
+  /** Where the player's Paragon stands, in tiles. */
+  function paragonSpot(session: Session): GroundPoint {
+    const world = session.sim.world;
+    const id = world.players[session.localPlayer]?.paragon?.unit ?? null;
+    const unit = world.units.find((entry) => entry.id === id);
+    if (unit === undefined) throw new Error('The Paragon is not on an island.');
+    return fromVec2(unit.pos);
+  }
+
+  it('leaves the Paragon alone while the stronghold is at peace', () => {
+    const { tool, session, said } = stronghold();
+    expect(tool.act('paragonPower1')).toBe(false);
+    expect(tool.heroPower).toBeNull();
+    tool.secondary(at(OPEN_GROUND.x, OPEN_GROUND.z));
+    session.skip(1);
+    expect(ordersOf(session)).toEqual([]);
+    expect(said).toEqual([]);
+  });
+
+  it('takes Boulder Hurl in hand with its key during a raid, and puts it back the same way', () => {
+    const { tool, session, said } = stronghold();
+    session.skip(SCOUTED);
+    expect(tool.act('paragonPower1')).toBe(true);
+    expect(tool.heroPower).toBe(0);
+    // Every press now belongs to the power, wherever it falls.
+    expect(tool.wantsPress(at(OPEN_GROUND.x, OPEN_GROUND.z))).toBe(true);
+    expect(tool.overlay().showGrid).toBe(false);
+    tool.act('paragonPower1');
+    expect(tool.heroPower).toBeNull();
+    expect(said).toEqual([]);
+  });
+
+  it('shows how far the power reaches, and brings a far aim back within reach', () => {
+    const { tool, session } = stronghold();
+    session.skip(SCOUTED);
+    const from = paragonSpot(session);
+    tool.pickHeroPower(0);
+    const near = { x: from.x - 3, z: from.z + 4 };
+    tool.hover({ ground: near, shift: false });
+    expect(tool.overlay().rings).toEqual([
+      { x: from.x, z: from.z, radius: 9, tone: 'range' },
+      { x: near.x, z: near.z, radius: 1.2, tone: 'cast' },
+    ]);
+    // Thirty tiles away along the island: the boulder falls nine tiles out.
+    tool.hover({ ground: { x: from.x, z: from.z + 30 }, shift: false });
+    const strike = tool.overlay().rings[1];
+    expect(strike?.x).toBeCloseTo(from.x, 5);
+    expect(strike?.z).toBeCloseTo(from.z + 9, 5);
+  });
+
+  it('hurls the boulder where the click falls, and then the power waits', () => {
+    const { tool, session, said, events, clickAt } = stronghold();
+    session.skip(SCOUTED);
+    const from = paragonSpot(session);
+    tool.pickHeroPower(0);
+    clickAt({ x: from.x - 3, z: from.z + 4 });
+    expect(events.filter((event) => event.type === 'paragonPowerUsed')).toMatchObject([
+      { player: session.localPlayer, slot: 0 },
+    ]);
+    expect(tool.heroPower).toBeNull();
+
+    expect(tool.pickHeroPower(0)).toBe(true);
+    expect(tool.heroPower).toBeNull();
+    expect(said).toEqual(['That is not ready yet.']);
+  });
+
+  it('says why a power the Ascension tier has not unlocked stays put', () => {
+    const { tool, session, said, events } = stronghold();
+    session.skip(SCOUTED);
+    expect(tool.act('paragonPower2')).toBe(true);
+    session.skip(1);
+    expect(tool.heroPower).toBeNull();
+    expect(events.filter((event) => event.type === 'paragonPowerUsed')).toEqual([]);
+    expect(said).toEqual(['Your Ascension tier does not unlock that yet.']);
+  });
+
+  it('holds one power at a time: a Warden power and the Paragon’s give way to each other', () => {
+    const { tool, session } = stronghold();
+    session.skip(SCOUTED);
+    tool.armPower('mend');
+    tool.pickHeroPower(0);
+    expect(tool.power).toBeNull();
+    expect(tool.heroPower).toBe(0);
+    tool.armPower('mend');
+    expect(tool.power).toBe('mend');
+    expect(tool.heroPower).toBeNull();
+  });
+
+  it('sends the Paragon at the raider that is right-clicked, and else to the spot', () => {
+    const { tool, session, said } = stronghold();
+    session.skip(RAIDED);
+    const world = session.sim.world;
+    const raider = world.units.find(
+      (unit) => unit.island === session.localPlayer && unit.owner !== session.localPlayer,
+    );
+    if (raider === undefined) throw new Error('No raider has landed.');
+    tool.secondary({ ground: fromVec2(raider.pos), shift: false });
+    session.skip(1);
+    expect(ordersOf(session)).toEqual([{ kind: 'attack', target: raider.id }]);
+
+    tool.secondary(at(OPEN_GROUND.x, OPEN_GROUND.z));
+    session.skip(1);
+    expect(ordersOf(session)[1]).toEqual({ kind: 'move', to: toVec2(OPEN_GROUND) });
+    expect(said).toEqual([]);
+  });
+
+  it('puts away what is in hand before a right click orders anything', () => {
+    const { tool, session } = stronghold();
+    session.skip(RAIDED);
+    tool.pickHeroPower(0);
+    tool.secondary(at(OPEN_GROUND.x, OPEN_GROUND.z));
+    session.skip(1);
+    expect(tool.heroPower).toBeNull();
+    expect(ordersOf(session)).toEqual([]);
+  });
+
+  it('says where the Paragon is when it is away on the player’s own raid', () => {
+    const { tool, session, said } = stronghold();
+    session.skip(1200);
+    session.send({ type: 'startRaid', target: 1 });
+    session.skip(302);
+    session.send({ type: 'landParagon', at: toVec2({ x: 22, z: 41.5 }) });
+    session.skip(60);
+    // The rival is scouting the player's stronghold by now, and its Paragon is not there.
+    expect(tool.defending).toBe(true);
+    expect(tool.pickHeroPower(0)).toBe(true);
+    expect(tool.heroPower).toBeNull();
+    expect(said).toEqual(['Orrin Vale is away on your raid.']);
+    // And a right click at home orders nobody.
+    tool.secondary(at(OPEN_GROUND.x, OPEN_GROUND.z));
+    session.skip(1);
+    expect(ordersOf(session)).toEqual([]);
   });
 });
 

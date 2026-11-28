@@ -305,6 +305,7 @@ describe('the build drawer', () => {
     piece: null,
     tab: 'defense' as const,
     power: null,
+    heroPower: null,
     selected: null,
     canRemove: false,
     blueprint: null,

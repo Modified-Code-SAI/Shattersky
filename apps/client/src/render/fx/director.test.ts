@@ -7,7 +7,10 @@ import type { Particles, Spawn } from './particles.ts';
 import { powerFacts } from './powers.ts';
 
 /** A director whose particles are only written down, so a test can read where they were put. */
-function director() {
+function director(
+  structure: EffectLookup['structure'] = () => null,
+  debris: Debris = {} as Debris,
+) {
   const lights: Spawn[] = [];
   const dust: Spawn[] = [];
   const particles = {
@@ -17,13 +20,21 @@ function director() {
     dust: (spawn: Spawn) => dust.push(spawn),
   } as unknown as Particles;
   const lookup: EffectLookup = {
-    structure: () => null,
+    structure,
     unit: () => null,
     walksHome: () => false,
     steady: () => true,
   };
-  const effects = new EffectDirector(particles, {} as Debris, lookup, 1, powerFacts(GAME_DATA));
-  return { effects, lights, dust };
+  const jolts: { x: number; z: number; amount: number }[] = [];
+  const effects = new EffectDirector(
+    particles,
+    debris,
+    lookup,
+    1,
+    powerFacts(GAME_DATA),
+    (x, z, amount) => jolts.push({ x, z, amount }),
+  );
+  return { effects, lights, dust, jolts };
 }
 
 function crossing(way: 'leap' | 'blink', island = 1): SimEvent {
@@ -163,5 +174,80 @@ describe('a power being used', () => {
     bolt.effects.onEvent(landed('bolt'));
     expect(bolt.dust).toEqual([]);
     expect(bolt.lights.length).toBeGreaterThan(0);
+  });
+});
+
+describe('the camera’s shudder', () => {
+  const fell = (structure: number): SimEvent => ({
+    tick: 400,
+    type: 'structureDestroyed',
+    structure,
+    structureType: 'watchspire',
+    owner: 0,
+    island: 1,
+    tile: { tx: 12, ty: 20 },
+    toppleDirection: null,
+  });
+  /** A stage where structure 1 is a piece of wall and structure 2 a tall tower, both at (12, 20). */
+  const standing = () =>
+    director(
+      (id, out) => {
+        out.set(12, 0, 20);
+        return id === 1
+          ? { width: 1, depth: 1, height: 1.2, wall: true }
+          : { width: 2, depth: 2, height: 5, wall: false };
+      },
+      { fall: () => undefined } as unknown as Debris,
+    );
+
+  it('is felt where a squad’s comet lands', () => {
+    const { effects, jolts } = director();
+    effects.onEvent({
+      tick: 60,
+      type: 'squadLanded',
+      squad: 3,
+      unitType: 'kindling',
+      owner: 1,
+      island: 1,
+      at: { x: fixedFromFloat(10), y: fixedFromFloat(20) },
+      units: [],
+    });
+    expect(jolts).toHaveLength(1);
+    expect(jolts[0]).toMatchObject({ x: 10, z: 20 });
+  });
+
+  it('is a thud for a piece of wall and much more for a tower', () => {
+    const wall = standing();
+    wall.effects.onEvent(fell(1));
+    const tower = standing();
+    tower.effects.onEvent(fell(2));
+    const amount = (jolts: { amount: number }[]): number => jolts[0]?.amount ?? 0;
+    expect(amount(wall.jolts)).toBeGreaterThan(0);
+    expect(amount(tower.jolts)).toBeGreaterThan(amount(wall.jolts) * 2);
+    expect(amount(tower.jolts)).toBeLessThanOrEqual(0.85);
+    expect(tower.jolts[0]).toMatchObject({ x: 12, z: 20 });
+  });
+
+  it('is not stirred by blows, shots or anything on another island', () => {
+    const { effects, jolts } = director();
+    effects.onEvent({
+      tick: 61,
+      type: 'projectileLanded',
+      projectile: 9,
+      visual: 'bolt',
+      island: 1,
+      at: { x: fixedFromFloat(10), y: fixedFromFloat(20), z: fixedFromFloat(0) },
+    });
+    effects.onEvent({
+      tick: 62,
+      type: 'squadLanded',
+      squad: 4,
+      unitType: 'kindling',
+      owner: 1,
+      island: 2,
+      at: { x: fixedFromFloat(10), y: fixedFromFloat(20) },
+      units: [],
+    });
+    expect(jolts).toEqual([]);
   });
 });
