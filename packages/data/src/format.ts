@@ -232,10 +232,51 @@ export interface UnitDef {
  */
 export type StructureRole =
   /** The War Hall: squads are trained while one stands and works. */
-  'trainsSquads';
+  | 'trainsSquads'
+  /**
+   * The Invocation Forge: Invocations are prepared while one stands and works,
+   * and its level says how many its Warden may carry.
+   */
+  | 'preparesInvocations';
 
 /** Every structure role, in a fixed order. */
-export const STRUCTURE_ROLES: readonly StructureRole[] = ['trainsSquads'];
+export const STRUCTURE_ROLES: readonly StructureRole[] = ['trainsSquads', 'preparesInvocations'];
+
+/**
+ * What a trap does when it goes off. Each kind names one rule in the
+ * simulation, the way a unit trait does.
+ */
+export type TrapEffect =
+  /**
+   * A blast: the level's `damage` to every raider it reaches, and a push
+   * straight away from the trap.
+   */
+  | { readonly kind: 'blast'; readonly knockback?: number }
+  /**
+   * Flings every raider it reaches the way the trap faces, and does no damage.
+   * A unit's speed is the push divided by its mass, as with knockback, so
+   * light troops fly far and heavy ones hardly move. A unit with the trait
+   * `immuneToLaunch` is not thrown at all.
+   */
+  | { readonly kind: 'launch'; readonly push: number };
+
+/** The hidden part of a trap: what sets it off and what it does. */
+export interface TrapDef {
+  /** Which raiders set it off, and which it reaches when it goes off. */
+  readonly hits: TargetLayers;
+  /** A raider whose middle comes this close to the trap's middle sets it off. */
+  readonly triggerRadiusMilli: number;
+  /**
+   * Time from being set off to going off. The trap can be seen from the moment
+   * it is set off. Zero means it goes off at once.
+   */
+  readonly fuseMs: number;
+  /** It reaches every raider whose edge is within this distance of its middle. */
+  readonly radiusMilli: number;
+  readonly effect: TrapEffect;
+  /** What it costs to re-arm after it has gone off. */
+  readonly rearmCost: ResourceAmounts;
+}
 
 /** The numbers of a structure that change with its level. */
 export interface StructureLevel {
@@ -244,8 +285,16 @@ export interface StructureLevel {
   readonly cost: ResourceAmounts;
   /** Time one Wisp is busy building or upgrading to this level. */
   readonly buildMs: number;
-  /** Damage of one attack. Required when the structure has a weapon. */
+  /**
+   * Damage of one attack, or of a trap's blast. Required when the structure
+   * has a weapon or is a trap that blasts.
+   */
   readonly damage?: number;
+  /**
+   * How many Invocations its Warden may carry. Required when the structure's
+   * role is `preparesInvocations`.
+   */
+  readonly invocationSlots?: number;
   /** Amount produced each minute. Required when the structure produces. */
   readonly producedPerMinute?: number;
   /** How much it stores. Required when the structure stores anything. */
@@ -278,6 +327,8 @@ export interface StructureDef {
   readonly maxCount: readonly number[];
   /** Present on defenses. */
   readonly weapon?: AttackDef;
+  /** Present on traps, and only on them. */
+  readonly trap?: TrapDef;
   /** Present on buildings that a rule of their own depends on, such as the War Hall. */
   readonly role?: StructureRole;
   /**
@@ -341,10 +392,15 @@ export interface AbilityDef {
   readonly params: Readonly<Record<string, number>>;
 }
 
-/** An Invocation: a spell the Warden casts during a raid. */
+/**
+ * An Invocation: a spell the Warden casts during a raid. Its `cost` is what
+ * preparing one costs at the Invocation Forge.
+ */
 export interface InvocationDef extends AbilityDef {
   readonly id: InvocationTypeId;
   readonly unlockTier: AscensionTier;
+  /** Time the Invocation Forge takes to prepare one. */
+  readonly prepareMs: number;
 }
 
 /** A Warden power: used while defending. */

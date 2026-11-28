@@ -55,14 +55,59 @@ describe('playing the field', () => {
   it('says who did the damage', () => {
     const job = smallField().find((entry) => entry.army.squads.length === 2)!;
     const entry = playJob(job);
-    // Only the unit types that were brought can have done damage, and only defenses shoot back.
-    for (const type of Object.keys(entry.damageByUnit))
-      expect(job.army.shares).toHaveProperty(type);
+    // Only what was brought can have done damage: the army's unit types and the Paragon.
+    const brought = [...Object.keys(job.army.shares), setupFor(job).players[0]!.paragon];
+    for (const type of Object.keys(entry.damageByUnit)) expect(brought).toContain(type);
+    // And only defenses shoot back.
     for (const type of Object.keys(entry.damageByDefense)) {
       expect(entry.defenses).toHaveProperty(type);
     }
     const dealt = Object.values(entry.damageByUnit).reduce((sum, amount) => sum + amount, 0);
     expect(dealt).toBeGreaterThan(0);
+  });
+
+  it('plays the whole game: both Paragons, the Invocations and the Warden powers', () => {
+    const job = buildField(GAME_DATA, {
+      tiers: [2],
+      seeds: 1,
+      difficulty: 'veteran',
+      patterns: ['bastions'],
+    }).find((entry) => entry.mix.id === 'full' && entry.army.squads.length === 3)!;
+    expect(job.powers).toBe(true);
+    const setup = setupFor(job);
+    expect(setup.players[0]?.paragon).toBe('orrinVale');
+    expect(setup.players[1]?.paragon).toBe('orrinVale');
+    expect(setup.players[0]?.invocations).toEqual([
+      { invocation: 'starstrike', count: 1 },
+      { invocation: 'mendingLight', count: 1 },
+    ]);
+    // Aether for the Warden powers.
+    expect(setup.players[1]?.resources.aether).toBeGreaterThan(0);
+
+    const entry = playJob(job);
+    expect(entry.powers).toBe(true);
+    expect(entry.rejected).toBe(0);
+    const used = Object.keys(entry.powersUsed);
+    // Something of the Paragon's, something of the Warden's.
+    expect(used).toContain('boulderHurl');
+    expect(used.some((id) => GAME_DATA.wardenPowers.some((power) => power.id === id))).toBe(true);
+  });
+
+  it('leaves the powers out when the field says troops only', () => {
+    const job = buildField(GAME_DATA, {
+      tiers: [2],
+      seeds: 1,
+      difficulty: 'novice',
+      patterns: ['bastions'],
+      powers: false,
+    })[0]!;
+    const setup = setupFor(job);
+    expect(setup.players.map((player) => player.paragon)).toEqual([null, null]);
+    expect(setup.players[0]?.invocations ?? []).toEqual([]);
+    const entry = playJob(job);
+    expect(entry.powers).toBe(false);
+    expect(entry.powersUsed).toEqual({});
+    expect(entry.rejected).toBe(0);
   });
 
   it('sets attacker and defender at the same tier, with loot to take', () => {

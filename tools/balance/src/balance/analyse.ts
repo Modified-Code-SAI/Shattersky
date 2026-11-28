@@ -346,6 +346,12 @@ export interface BalanceReport {
   readonly damagePerCapacity: Readonly<Record<string, number>>;
   /** Damage done to raiders for each Skystone the defense cost, by defense type. */
   readonly damagePerSkystone: Readonly<Record<string, number>>;
+  /**
+   * How many times a raid saw each power used, on average, by the power's id:
+   * Paragon powers of both sides, Invocations and Warden powers. It counts
+   * only the raids that had powers in play, and is empty when none did.
+   */
+  readonly powersPerRaid: Readonly<Record<string, number>>;
   readonly findings: readonly Finding[];
 }
 
@@ -427,6 +433,19 @@ export function analyse(
         .map((id) => [id, top[id]! / bottom[id]!]),
     );
 
+  const withPowers = records.filter((record) => record.powers);
+  const uses: Record<string, number> = {};
+  for (const record of withPowers) {
+    for (const [id, count] of Object.entries(record.powersUsed)) {
+      uses[id] = (uses[id] ?? 0) + count;
+    }
+  }
+  const powersPerRaid = Object.fromEntries(
+    Object.keys(uses)
+      .sort()
+      .map((id) => [id, uses[id]! / withPowers.length]),
+  );
+
   const units = unitWinRates(records);
   const defenses = defenseWinRates(records);
   const patterns = patternWinRates(records);
@@ -441,6 +460,7 @@ export function analyse(
     patterns,
     damagePerCapacity: per(damage, capacity),
     damagePerSkystone: per(hurt, spent),
+    powersPerRaid,
     findings: [
       ...findingsIn('unit', units),
       ...findingsIn('defense', defenses),

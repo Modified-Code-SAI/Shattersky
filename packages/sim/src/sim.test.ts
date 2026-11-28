@@ -286,10 +286,12 @@ describe('commands', () => {
 
   it('answers commands it does not carry out yet with notImplemented', () => {
     const sim = createSim(raidSetup([at('quarry', 20, 20)]));
-    expect(rejection(sim, from(0, { type: 'prepareInvocation', invocation: 'starstrike' }))).toBe(
+    expect(rejection(sim, from(0, { type: 'startResearch', subject: 'kindling' }))).toBe(
       'notImplemented',
     );
-    expect(rejection(sim, from(0, { type: 'rearmTraps' }))).toBe('notImplemented');
+    expect(rejection(sim, from(0, { type: 'garrisonSquad', unitType: 'kindling', host: 0 }))).toBe(
+      'notImplemented',
+    );
     expect(rejection(sim, from(9, { type: 'retreat' }))).toBe('unknownPlayer');
   });
 
