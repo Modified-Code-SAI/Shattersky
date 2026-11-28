@@ -60,12 +60,13 @@ const WEIGHTS: Record<CommandType, number> = {
   useWardenPower: 12,
 };
 
-const TOTAL_WEIGHT = COMMAND_TYPES.reduce((sum, type) => sum + WEIGHTS[type], 0);
+/** The weights of one match: the usual ones, but for the commands it leans to or from. */
+export type Weights = Readonly<Record<CommandType, number>>;
 
-function pickType(dice: Dice): CommandType {
-  let roll = dice.below(TOTAL_WEIGHT);
+function pickType(dice: Dice, weights: Weights): CommandType {
+  let roll = dice.below(COMMAND_TYPES.reduce((sum, type) => sum + weights[type], 0));
   for (const type of COMMAND_TYPES) {
-    roll -= WEIGHTS[type];
+    roll -= weights[type];
     if (roll < 0) return type;
   }
   return 'landSquad';
@@ -117,13 +118,13 @@ function idFrom(dice: Dice, things: readonly { readonly id: EntityId }[]): Entit
 }
 
 /** One command that is well formed. The simulation may still refuse it as not allowed. */
-function sensible(dice: Dice, world: WorldView, seat: number): Command {
+function sensible(dice: Dice, world: WorldView, seat: number, weights: Weights): Command {
   const player = world.players[seat];
   const raid = world.raids.find((entry) => entry.id === player?.raid && entry.phase !== 'ended');
   const home = world.islands[seat];
   // The island this seat is raiding, or any island when it is not raiding.
   const away = world.islands[raid?.island ?? dice.below(world.islands.length)];
-  const type = pickType(dice);
+  const type = pickType(dice, weights);
 
   switch (type) {
     case 'placeStructure':
@@ -158,8 +159,17 @@ function sensible(dice: Dice, world: WorldView, seat: number): Command {
       return { type, invocation: nameFrom(dice, INVOCATIONS) };
     case 'startResearch':
       return { type, subject: nameFrom(dice, [...UNIT_TYPES, ...INVOCATIONS]) };
-    case 'garrisonSquad':
-      return { type, unitType: nameFrom(dice, UNIT_TYPES), host: dice.between(-1, 4) };
+    case 'garrisonSquad': {
+      // Mostly a squad they have ready, sent to their own hall. Otherwise any
+      // unit, and any seat, at the table or not.
+      const ready = (player?.squads ?? []).filter((stock) => stock.count > 0);
+      const known = ready.length > 0 && dice.chance(700);
+      return {
+        type,
+        unitType: nameFrom(dice, known ? ready.map((stock) => stock.unitType) : UNIT_TYPES),
+        host: dice.chance(500) ? seat : dice.between(-1, world.players.length),
+      };
+    }
     case 'startRaid':
       return { type, target: dice.between(-1, world.players.length) };
     case 'landSquad': {
@@ -338,15 +348,23 @@ export interface CommandSource {
 
 export function createCommandSource(
   dice: Dice,
+  /** Commands that come up more or less often than usual: the weight of each. */
+  lean: Partial<Weights> = {},
   options: CommandSourceOptions = DEFAULT_SOURCE,
 ): CommandSource {
+  const weights: Weights = { ...WEIGHTS, ...lean };
   let seq = 0;
   const one = (world: WorldView): PlayerCommand => {
     // Now and then a seat that is not at the table.
     const seat = dice.chance(30)
       ? dice.pick([-1, world.players.length, 99])
       : dice.below(world.players.length);
-    const command = sensible(dice, world, Math.max(0, Math.min(seat, world.players.length - 1)));
+    const command = sensible(
+      dice,
+      world,
+      Math.max(0, Math.min(seat, world.players.length - 1)),
+      weights,
+    );
     seq += 1;
     if (!dice.chance(options.hostilePermille)) return { player: seat, seq, command };
     const body = structuredClone(command) as unknown as Record<string, unknown>;

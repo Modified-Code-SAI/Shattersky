@@ -480,6 +480,33 @@ describe('the match clock and raids', () => {
     expect(sim.world.players[1]!.shieldEndsTick).toBeNull();
   });
 
+  it('checks a command as of the tick it would run on', () => {
+    // A command that is sent now runs on the coming tick. A wait that ends on
+    // that tick is over for it, so `check` must not still call it too early.
+    const sim = match();
+    while (sim.world.match.phase === 'founding') sim.step([]);
+    sim.step([from(0, { type: 'startRaid', target: 1 })]);
+    while (sim.world.raids[0]!.phase === 'scout') sim.step([]);
+    sim.step([from(0, { type: 'retreat' })]);
+    const ready = sim.world.players[0]!.skyshipReadyTick;
+    while (sim.world.tick < ready - 2) sim.step([]);
+
+    // Sent two ticks early, it runs one tick early and is refused.
+    const early = from(0, { type: 'startRaid', target: 1 });
+    expect(sim.check(early)).toBe('onCooldown');
+    expect(ofType(sim.step([early]), 'commandRejected')).toMatchObject([{ reason: 'onCooldown' }]);
+
+    // Sent one tick early, it runs on the tick the skyship is ready.
+    expect(sim.world.tick).toBe(ready - 1);
+    const onTime = from(0, { type: 'startRaid', target: 1 });
+    expect(sim.check(onTime)).toBeNull();
+    const checksum = sim.checksum();
+    expect(sim.check(onTime)).toBeNull();
+    expect(sim.checksum()).toBe(checksum);
+    expect(sim.world.tick).toBe(ready - 1);
+    expect(ofType(sim.step([onTime]), 'raidStarted')).toHaveLength(1);
+  });
+
   it('runs through Starfall to the end, after which every command is refused', () => {
     const sim = match();
     const phases: string[] = [];
