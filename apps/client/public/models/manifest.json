@@ -146,8 +146,148 @@
       "note": "post: tile centre. arm: one per neighbouring wall tile, built pointing +X. straight: a tile with exactly two opposite neighbours, built along X. gate: wall along X, units pass along Z."
     }
   },
-  "units": {},
-  "paragons": {},
+  "units": {
+    "kindling": {
+      "lods": [
+        "units/kindling.glb",
+        "units/kindling_lod1.glb",
+        "units/kindling_lod2.glb"
+      ],
+      "clips": {
+        "idle": {
+          "clip": "idle",
+          "loop": true,
+          "durationMs": 2042
+        },
+        "move": {
+          "clip": "move",
+          "loop": true,
+          "durationMs": 542
+        },
+        "attack": {
+          "clip": "attack",
+          "loop": false,
+          "durationMs": 833,
+          "hitMs": 433
+        },
+        "death": {
+          "clip": "death",
+          "loop": false,
+          "durationMs": 917
+        }
+      }
+    },
+    "glintshot": {
+      "lods": [
+        "units/glintshot.glb",
+        "units/glintshot_lod1.glb",
+        "units/glintshot_lod2.glb"
+      ],
+      "clips": {
+        "idle": {
+          "clip": "idle",
+          "loop": true,
+          "durationMs": 2042
+        },
+        "move": {
+          "clip": "move",
+          "loop": true,
+          "durationMs": 875
+        },
+        "attack": {
+          "clip": "attack",
+          "loop": false,
+          "durationMs": 1083,
+          "hitMs": 542
+        },
+        "death": {
+          "clip": "death",
+          "loop": false,
+          "durationMs": 917
+        }
+      }
+    },
+    "cragback": {
+      "lods": [
+        "units/cragback.glb",
+        "units/cragback_lod1.glb",
+        "units/cragback_lod2.glb"
+      ],
+      "clips": {
+        "idle": {
+          "clip": "idle",
+          "loop": true,
+          "durationMs": 2042
+        },
+        "move": {
+          "clip": "move",
+          "loop": true,
+          "durationMs": 1292
+        },
+        "attack": {
+          "clip": "attack",
+          "loop": false,
+          "durationMs": 1417,
+          "hitMs": 793
+        },
+        "death": {
+          "clip": "death",
+          "loop": false,
+          "durationMs": 917
+        }
+      }
+    }
+  },
+  "paragons": {
+    "orrinVale": {
+      "lods": [
+        "units/orrin.glb",
+        "units/orrin_lod1.glb",
+        "units/orrin_lod2.glb"
+      ],
+      "clips": {
+        "idle": {
+          "clip": "idle",
+          "loop": true,
+          "durationMs": 2042
+        },
+        "move": {
+          "clip": "move",
+          "loop": true,
+          "durationMs": 1125
+        },
+        "attack": {
+          "clip": "attack",
+          "loop": false,
+          "durationMs": 1167,
+          "hitMs": 583
+        },
+        "death": {
+          "clip": "death",
+          "loop": false,
+          "durationMs": 917
+        },
+        "boulderHurl": {
+          "clip": "boulder_hurl",
+          "loop": false,
+          "durationMs": 1667,
+          "hitMs": 1267
+        },
+        "groundSlam": {
+          "clip": "ground_slam",
+          "loop": false,
+          "durationMs": 1417,
+          "hitMs": 765
+        },
+        "titanform": {
+          "clip": "titanform",
+          "loop": false,
+          "durationMs": 1833,
+          "hitMs": 1027
+        }
+      }
+    }
+  },
   "terrain": {
     "bush_0": {
       "lods": [
@@ -269,6 +409,6 @@
       ]
     }
   },
-  "files": 71,
-  "bytes": 2668200
+  "files": 83,
+  "bytes": 6802912
 }
