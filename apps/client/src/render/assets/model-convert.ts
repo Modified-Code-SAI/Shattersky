@@ -192,6 +192,41 @@ export interface PartEntry {
    * of a store's heaps.
    */
   readonly fromLevel?: number;
+  /**
+   * For a part with the motion `rise` or `drop`: how far it travels along the
+   * model's up axis, in tiles, down from its place in the file. A `rise` part
+   * is modelled where it stands once risen, and a `drop` part where it rests.
+   */
+  readonly travel?: number;
+  /**
+   * For a part with the motion `spin`: the line it turns about, in the
+   * model's space, for a ring that is tilted. Left out, it turns about the
+   * up axis.
+   */
+  readonly axis?: readonly number[];
+  /** For a `spin` part: radians a second. Negative turns the other way. Left out, the usual speed. */
+  readonly speed?: number;
+}
+
+/** The motions the renderer knows. A part with any other is drawn where it is and left still. */
+const MOTIONS: readonly PartMotion[] = ['bob', 'spin', 'yaw', 'show', 'rise', 'drop'];
+
+/** What the list says about how a part moves, with anything that makes no sense left out. */
+function movementOf(entry: PartEntry): Pick<ModelPart, 'travel' | 'axis' | 'speed'> {
+  const moves: { travel?: number; axis?: [number, number, number]; speed?: number } = {};
+  const straight = entry.motion === 'rise' || entry.motion === 'drop';
+  if (straight && entry.travel !== undefined && Number.isFinite(entry.travel)) {
+    moves.travel = Math.max(0, entry.travel);
+  }
+  if (entry.motion === 'spin') {
+    const [x, y, z] = entry.axis ?? [];
+    const long = Math.hypot(x ?? Number.NaN, y ?? Number.NaN, z ?? Number.NaN);
+    if (entry.axis?.length === 3 && Number.isFinite(long) && long > 1e-6) {
+      moves.axis = [(x ?? 0) / long, (y ?? 0) / long, (z ?? 0) / long];
+    }
+    if (entry.speed !== undefined && Number.isFinite(entry.speed)) moves.speed = entry.speed;
+  }
+  return moves;
 }
 
 /** The level a `show` part appears at, or 0 when it is not tied to the level. */
@@ -214,6 +249,8 @@ export function convertStructure(
   scene.updateMatrixWorld(true);
   const partNodes = new Map<Object3D, { name: string; entry: PartEntry }>();
   for (const [name, entry] of Object.entries(partEntries)) {
+    // A way of moving that this version does not know: the part stays in the body, still.
+    if (!MOTIONS.includes(entry.motion)) continue;
     let found: Object3D | null = null;
     scene.traverse((node) => {
       if (found === null && sameName(node, entry.node)) found = node;
@@ -243,6 +280,7 @@ export function convertStructure(
           geometry: own.build(false),
           pivot: [pivot.x, pivot.y, pivot.z],
           fromLevel: fromLevelOf(part.entry),
+          ...movementOf(part.entry),
         });
       }
       return;

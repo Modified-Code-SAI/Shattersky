@@ -10,7 +10,14 @@
  * wherever the budget is nothing, buildings fall as they always did: in dust,
  * with a heap of rubble left behind.
  */
-import { Group, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three/webgpu';
+import {
+  type BufferGeometry,
+  Group,
+  InstancedMesh,
+  Matrix4,
+  Quaternion,
+  Vector3,
+} from 'three/webgpu';
 import { ShapeBuilder, type Style } from '../entities/shapes.ts';
 import { WHOLE } from '../entities/work.ts';
 import { LAYER_FINE, LAYER_SHADOW } from '../layers.ts';
@@ -26,6 +33,23 @@ const STYLES: Record<PieceKind, Style> = {
   beam: { surface: 'timber', tint: 0x5a4330 },
   tile: { surface: 'roof', tint: 0xc27560 },
 };
+
+/**
+ * The shape of one kind of piece: a tile across each way, with its middle at
+ * its own middle. Each piece stretches it to its own size.
+ */
+function shapeOf(kind: PieceKind): BufferGeometry {
+  const builder = new ShapeBuilder();
+  if (kind === 'stone') {
+    // A worn stone with no square corner on it: widest at its waist.
+    builder
+      .drum([0, -0.5, 0], 0.36, 0.5, 0.45, 6, STYLES.stone)
+      .drum([0, -0.05, 0], 0.5, 0.3, 0.55, 6, STYLES.stone);
+  } else {
+    builder.box([0, -0.5, 0], [1, 1, 1], STYLES[kind], { taper: kind === 'tile' ? 1 : 0.86 });
+  }
+  return builder.build();
+}
 
 /** A piece waiting for its moment to break loose. */
 interface Waiting {
@@ -193,11 +217,7 @@ export class Debris {
     this.#world = world;
 
     for (const kind of PIECE_KINDS) {
-      // One block, a tile across each way, with its middle at its own middle.
-      // Each piece stretches it to its own size.
-      const shape = new ShapeBuilder()
-        .box([0, -0.5, 0], [1, 1, 1], STYLES[kind], { taper: kind === 'tile' ? 1 : 0.86 })
-        .build();
+      const shape = shapeOf(kind);
       const material = this.#library.material({ space: 'object' });
       const mesh = new InstancedMesh(shape, material, this.#most);
       mesh.name = `rubble ${kind}`;

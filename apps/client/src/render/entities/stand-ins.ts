@@ -14,8 +14,10 @@ import { ShapeBuilder, type Style } from './shapes.ts';
  * How a separate part of a building behaves. `bob` floats and turns slowly,
  * `spin` turns steadily, `yaw` turns to face what the building aims at, and
  * `show` parts appear one after another as the building's store fills.
+ * `rise` comes up out of the ground when a hidden building wakes, and `drop`
+ * falls and climbs back each time the building fires (see `part-motion.ts`).
  */
-export type PartMotion = 'bob' | 'spin' | 'yaw' | 'show';
+export type PartMotion = 'bob' | 'spin' | 'yaw' | 'show' | 'rise' | 'drop';
 
 export interface ModelPart {
   readonly name: string;
@@ -28,6 +30,15 @@ export interface ModelPart {
    * out, when the part does not depend on the level.
    */
   readonly fromLevel?: number;
+  /** For a `rise` or a `drop` part: how far it travels, straight up and down, in tiles. */
+  readonly travel?: number;
+  /**
+   * For a `spin` part: the line it turns about, in the model's space, one
+   * tile long. Left out, it turns about the vertical.
+   */
+  readonly axis?: readonly [number, number, number];
+  /** For a `spin` part: how fast it turns, in radians a second. Negative turns the other way. */
+  readonly speed?: number;
 }
 
 export interface StructureModel {
