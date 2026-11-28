@@ -88,6 +88,11 @@ export interface SimStructure extends Mutable<StructureView> {
    */
   work: 'building' | 'upgrading' | null;
   workEndsTick: number | null;
+  /**
+   * The tick on which a trap that a raider has set off goes off. Null for a
+   * trap that waits, for one that has gone off, and for everything else.
+   */
+  fuseTick: number | null;
 }
 
 /**

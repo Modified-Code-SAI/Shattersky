@@ -171,6 +171,7 @@ export function newStructure(
     wardedUntilTick: 0,
     work: null,
     workEndsTick: null,
+    fuseTick: null,
   };
 }
 
@@ -305,6 +306,7 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       training: [],
       healing: [],
       invocations,
+      preparing: [],
       paragon:
         player.paragon === null
           ? null

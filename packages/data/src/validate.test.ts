@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_DATA } from './content/index.ts';
-import type { GameData, UnitDef } from './format.ts';
+import type { GameData, StructureDef, UnitDef } from './format.ts';
 import { indexGameData } from './lookup.ts';
 import { assertValidGameData, validateGameData } from './validate.ts';
 
@@ -170,5 +170,87 @@ describe('validateGameData', () => {
     expect(() => {
       assertValidGameData(broken);
     }).toThrow(/units\[0\]\.mass[\s\S]*units\[0\]\.squadSize/);
+  });
+});
+
+describe('traps and the Invocation Forge', () => {
+  /** A copy of the real data with one structure changed, and where that structure is in the list. */
+  function withStructure(id: string, change: Partial<StructureDef>): [GameData, string] {
+    const at = GAME_DATA.structures.findIndex((def) => def.id === id);
+    const structures = GAME_DATA.structures.map((def) =>
+      def.id === id ? { ...def, ...change } : def,
+    );
+    return [{ ...GAME_DATA, structures }, `structures[${at}]`];
+  }
+  const paths = (data: GameData): string[] => validateGameData(data).map((issue) => issue.path);
+
+  it('ships the Snapmine, the Launch Plate and a Forge that carries 2 to 5', () => {
+    const index = indexGameData(GAME_DATA);
+    expect(index.structure('snapmine')?.trap).toMatchObject({
+      hits: 'ground',
+      effect: { kind: 'blast' },
+    });
+    expect(index.structure('launchPlate')?.trap?.effect.kind).toBe('launch');
+    const forge = index.structure('invocationForge');
+    expect(forge).toMatchObject({
+      role: 'preparesInvocations',
+      unlockTier: 2,
+      footprint: { w: 3, h: 3 },
+    });
+    expect(forge?.levels.map((level) => level.invocationSlots)).toEqual([2, 2, 3, 4, 5]);
+  });
+
+  it('wants trap rules on a trap, and on nothing else', () => {
+    const plate = GAME_DATA.structures.find((def) => def.id === 'launchPlate')!;
+    const [bare, mine] = withStructure('snapmine', { trap: undefined });
+    expect(paths(bare)).toEqual([`${mine}.trap`]);
+    const [armed, quarry] = withStructure('quarry', { trap: plate.trap });
+    expect(paths(armed)).toEqual([`${quarry}.trap`]);
+  });
+
+  it('keeps a trap hidden, out of the destruction count and flat', () => {
+    const [data, mine] = withStructure('snapmine', {
+      hiddenFromRaiders: false,
+      countsForDestruction: true,
+      topples: true,
+    });
+    expect(paths(data)).toEqual([
+      `${mine}.hiddenFromRaiders`,
+      `${mine}.countsForDestruction`,
+      `${mine}.topples`,
+    ]);
+  });
+
+  it('rejects a trap that hears nothing, reaches nothing or pushes nothing', () => {
+    const plate = GAME_DATA.structures.find((def) => def.id === 'launchPlate')!;
+    const [data, at] = withStructure('launchPlate', {
+      trap: {
+        ...plate.trap!,
+        triggerRadiusMilli: 0,
+        radiusMilli: 0,
+        effect: { kind: 'launch', push: 0 },
+      },
+    });
+    expect(paths(data)).toEqual([
+      `${at}.trap.triggerRadiusMilli`,
+      `${at}.trap.radiusMilli`,
+      `${at}.trap.effect.push`,
+    ]);
+    const [late, same] = withStructure('launchPlate', { trap: { ...plate.trap!, fuseMs: 120 } });
+    expect(paths(late)).toEqual([`${same}.trap.fuseMs`]);
+  });
+
+  it('rejects a trap that blasts with no damage, and a Forge level with no slots', () => {
+    const snapmine = GAME_DATA.structures.find((def) => def.id === 'snapmine')!;
+    const [quiet, mine] = withStructure('snapmine', {
+      levels: snapmine.levels.map(({ damage: _, ...level }) => level),
+    });
+    expect(paths(quiet)).toEqual([`${mine}.levels[0].damage`]);
+
+    const forge = GAME_DATA.structures.find((def) => def.id === 'invocationForge')!;
+    const [empty, at] = withStructure('invocationForge', {
+      levels: forge.levels.map((level, i) => (i === 2 ? { ...level, invocationSlots: 0 } : level)),
+    });
+    expect(paths(empty)).toEqual([`${at}.levels[2].invocationSlots`]);
   });
 });

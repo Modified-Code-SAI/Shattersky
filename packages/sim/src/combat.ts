@@ -185,6 +185,8 @@ export function damageStructure(
   toppleToward: Angle,
 ): void {
   if (structure.state === 'destroyed' || amount <= 0) return;
+  // A trap is never harmed: it goes off, or it waits.
+  if (def.category === 'trap') return;
   const { state, events } = ctx;
   // A Ward lets nothing through.
   if (state.tick < structure.wardedUntilTick) return;
