@@ -69,6 +69,8 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
 
   const http = createServer((request, response) => {
     const path = (request.url ?? '/').split('?')[0];
+    // Ask at `/`. `/healthz` also answers on a developer's machine, but never on
+    // Google Cloud Run, which keeps that path for itself and answers 404.
     if (request.method !== 'GET' || (path !== '/' && path !== '/healthz')) {
       response.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
       return;

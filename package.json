@@ -13,6 +13,7 @@
     "build": "pnpm --filter @shattersky/client build",
     "preview": "pnpm --filter @shattersky/client preview",
     "server": "pnpm --filter @shattersky/server start",
+    "server:check": "pnpm --filter @shattersky/server live-check",
     "typecheck": "tsc --noEmit && pnpm -r --parallel typecheck",
     "lint": "eslint .",
     "format": "prettier --write .",

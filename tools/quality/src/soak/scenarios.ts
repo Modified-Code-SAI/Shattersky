@@ -249,6 +249,50 @@ function withAreaDefenses(seat: PlayerSetup): PlayerSetup {
   };
 }
 
+// ---------------------------------------------------------------------------
+// The defenses whose weapon is a chain: lightning that leaps, a beam that splits
+// ---------------------------------------------------------------------------
+
+function chainDefense(fork: boolean): StructureDef {
+  const def = GAME_DATA.structures.find((structure) => {
+    const delivery = structure.weapon?.delivery;
+    return delivery?.kind === 'chain' && (delivery.fork === true) === fork;
+  });
+  if (def === undefined) {
+    const sort = fork ? 'that splits' : 'that leaps on';
+    throw new Error(
+      `The game data has no defense with a chain ${sort}. Update the soak scenarios.`,
+    );
+  }
+  return def;
+}
+
+/** The Ambush Coil: it lies hidden until a raider comes close, and its lightning leaps. */
+const COIL = chainDefense(false);
+/** The Prism Tower: its beam splits at the raider it strikes. */
+const PRISM = chainDefense(true);
+/** The lowest tier that may have one of each. */
+const CHAIN_TIER = Math.max(tierFor(COIL, 1), tierFor(PRISM, 1));
+
+/**
+ * Two more free spots in the Proving ground's stronghold, each two tiles
+ * square. The coil lies north-west of the Starheart, between the Stone Vault
+ * and the northern horn, where raiders pass on their way to either. The
+ * tower stands south of the Starheart, between the southern horn and the
+ * scatterer.
+ */
+const COIL_TILE = { tx: 18, ty: 17 };
+const PRISM_TILE = { tx: 21, ty: 25 };
+
+/** A stronghold with an Ambush Coil and a Prism Tower added to it. */
+function withChainDefenses(seat: PlayerSetup): PlayerSetup {
+  return {
+    ...seat,
+    tier: Math.max(seat.tier, CHAIN_TIER),
+    layout: [...seat.layout, at(COIL, COIL_TILE), at(PRISM, PRISM_TILE)],
+  };
+}
+
 /** A Paragon for a Warden of a match on the clock, if the game has one. */
 const PARAGON = GAME_DATA.paragons[0]?.id ?? null;
 
@@ -494,28 +538,31 @@ function withWallsAndSiege(seat: PlayerSetup, dice: Dice, aboard: boolean): Play
 // ---------------------------------------------------------------------------
 
 /**
- * The trap of one kind that troops on foot set off. The raiders of the match
- * with traps walk, so a trap that only goes off under a flyer would lie there
- * for the whole match. The order of the game data must not decide which trap
- * this is.
+ * The trap of one kind that only troops on one layer set off: those on foot,
+ * or those that fly. The order of the game data must not decide which trap
+ * this is. The match's Snapmines and Launch Plates are for troops on foot,
+ * and a trap for flyers would lie under them for the whole match.
  */
-function trapThat(kind: 'blast' | 'launch'): StructureDef {
+function trapThat(kind: 'blast' | 'launch', under: 'ground' | 'air'): StructureDef {
   const def = GAME_DATA.structures.find(
-    (structure) => structure.trap?.effect.kind === kind && structure.trap.hits !== 'air',
+    (structure) => structure.trap?.effect.kind === kind && structure.trap.hits === under,
   );
   if (def === undefined) {
     const does = kind === 'blast' ? 'blasts' : 'throws what stands on it';
+    const whom = under === 'ground' ? 'troops on foot' : 'flyers';
     throw new Error(
-      `The game data has no trap for troops on foot that ${does}. Update the soak scenarios.`,
+      `The game data has no trap for ${whom} that ${does}. Update the soak scenarios.`,
     );
   }
   return def;
 }
 
 /** The Snapmine: it blasts whoever is near when it goes off. */
-const MINE = trapThat('blast');
+const MINE = trapThat('blast', 'ground');
 /** The Launch Plate: it throws whoever stands on it the way it faces. */
-const PLATE = trapThat('launch');
+const PLATE = trapThat('launch', 'ground');
+/** The Skyburst Mine: it blasts the flyers over it, and nothing on foot sets it off. */
+const SKY_MINE = trapThat('blast', 'air');
 
 /**
  * Where the mines go in the Proving ground's stronghold with the three
@@ -550,28 +597,101 @@ const PLATES_BY_THE_RIM: readonly StructureSetup[] = [
 
 /**
  * Plates in the gaps between buildings, where raiders walk from one building
- * to the next. A Colossus crosses these tiles more than any others.
+ * to the next. A Colossus crosses these tiles more than any others, with the
+ * Stormpiercer standing: it goes for whatever is nearest, so a building that
+ * is added moves the ways it takes, and the count has to be made again.
  */
 const PLATES_IN_THE_GAPS: readonly StructureSetup[] = [
-  { ...at(PLATE, { tx: 24, ty: 15 }), facing: 3 },
-  { ...at(PLATE, { tx: 19, ty: 24 }), facing: 1 },
-  { ...at(PLATE, { tx: 15, ty: 27 }), facing: 1 },
-  { ...at(PLATE, { tx: 12, ty: 20 }), facing: 2 },
+  { ...at(PLATE, { tx: 13, ty: 15 }), facing: 2 },
+  { ...at(PLATE, { tx: 25, ty: 25 }), facing: 2 },
+  { ...at(PLATE, { tx: 29, ty: 27 }), facing: 0 },
+  { ...at(PLATE, { tx: 29, ty: 15 }), facing: 0 },
 ];
+
+/** The defense that shoots at flyers and at nothing else: the Stormpiercer. */
+function defenseAgainstFlyers(): StructureDef {
+  const def = GAME_DATA.structures.find((structure) => structure.weapon?.hits === 'air');
+  if (def === undefined) {
+    throw new Error(
+      'The game data has no defense that shoots only at flyers. Update the soak scenarios.',
+    );
+  }
+  return def;
+}
+
+const PIERCER = defenseAgainstFlyers();
+/** It stands on the ground the Quarry is taken from. */
+const PIERCER_TILE = { tx: 26, ty: 24 };
+
+/**
+ * Skyburst Mines beside the three defenses, because a flyer that drops things
+ * has to hang right over the defense it goes for. Each is on the tile beside
+ * its defense that flyers came near in the most raids: north-east of the
+ * Watchspire, east of the Bolt Turret and south-east of the Stormpiercer.
+ *
+ * Chosen by counting, over 72 raids with no Skyburst Mine laid, in how many a
+ * flyer's middle came as near to each tile's middle as sets the mine off.
+ * These three: 22, 22 and 18 raids. If the defenses move, count again.
+ */
+const SKY_MINES: readonly StructureSetup[] = [
+  at(SKY_MINE, { tx: 28, ty: 16 }),
+  at(SKY_MINE, { tx: 18, ty: 26 }),
+  at(SKY_MINE, { tx: 28, ty: 26 }),
+];
+
+/**
+ * A stronghold with a Stormpiercer and the Skyburst Mines as well, at a tier
+ * that may have them. They are built last, so they are the last to be
+ * re-armed, after every trap for troops on foot.
+ */
+function withSkyDefenses(seat: PlayerSetup): PlayerSetup {
+  return {
+    ...seat,
+    tier: Math.max(
+      seat.tier,
+      PIERCER.unlockTier,
+      SKY_MINE.unlockTier,
+      tierFor(PIERCER, 1),
+      tierFor(SKY_MINE, SKY_MINES.length),
+    ),
+    layout: [...seat.layout, at(PIERCER, PIERCER_TILE), ...SKY_MINES],
+  };
+}
+
+/**
+ * The flyer that goes for the defenses, the smallest there is: the Thunder
+ * Manta. A Stormpiercer shoots at it, and a Skyburst Mine beside a defense
+ * goes off under it.
+ */
+const BOMBER = AIR_UNITS.filter((unit) => unit.seeks === 'defenses').sort(
+  (a, b) => a.capacity - b.capacity || (a.id < b.id ? -1 : 1),
+)[0];
+/**
+ * How many squads of it go along with the second raider. With one, three
+ * raids in five set off no Skyburst Mine. With three, one raid in three. Not
+ * more: each takes a landing that a Colossus would have had.
+ */
+const BOMBER_SQUADS = 3;
+const BOMBER_ROOM = BOMBER_SQUADS * (BOMBER?.capacity ?? 0);
+
+/** An army with the bombers as well. `withUnthrown` has kept room for them. */
+function withBombers(seat: PlayerSetup): PlayerSetup {
+  if (BOMBER === undefined) {
+    throw new Error(
+      'The game data has no flyer that goes for the defenses. Update the soak scenarios.',
+    );
+  }
+  return {
+    ...seat,
+    tier: Math.max(seat.tier, BOMBER.unlockTier),
+    squads: [...seat.squads, { unitType: BOMBER.id, count: BOMBER_SQUADS }],
+  };
+}
 
 /** The structures that produce Skystone. */
 const QUARRIES = new Set(
   GAME_DATA.structures.filter((def) => def.produces === 'skystone').map((def) => def.id),
 );
-
-/** The lowest tier whose Warden may have that many of a structure. */
-function tierWith(def: StructureDef, count: number): number {
-  const tier = 1 + def.maxCount.findIndex((most) => most >= count);
-  if (tier === 0) {
-    throw new Error(`No tier may have ${count} of ${def.id}. Update the soak scenarios.`);
-  }
-  return tier;
-}
 
 /**
  * A stronghold with these plates and the mines, at the lowest tier that may
@@ -584,7 +704,7 @@ function tierWith(def: StructureDef, count: number): number {
 function withTraps(seat: PlayerSetup, dice: Dice, plates: readonly StructureSetup[]): PlayerSetup {
   return {
     ...seat,
-    tier: Math.max(seat.tier, tierWith(MINE, MINES.length), tierWith(PLATE, plates.length)),
+    tier: Math.max(seat.tier, tierFor(MINE, MINES.length), tierFor(PLATE, plates.length)),
     layout: [...seat.layout.filter((piece) => !QUARRIES.has(piece.type)), ...plates, ...MINES],
     resources: { ...seat.resources, skystone: 10 * dice.below(8) },
   };
@@ -604,8 +724,10 @@ const UNTHROWN = GAME_DATA.units.filter(
  * takes to fit. A plate throws those. Without, the army is these units
  * alone: beside faster squads a plate has always gone off by the time one of
  * them reaches it, and alone they are the first to step on it.
+ *
+ * `spare` is army capacity left free, for squads the match adds afterwards.
  */
-function withUnthrown(seat: PlayerSetup, dice: Dice, beside: boolean): PlayerSetup {
+function withUnthrown(seat: PlayerSetup, dice: Dice, beside: boolean, spare = 0): PlayerSetup {
   if (UNTHROWN.length === 0) {
     throw new Error(
       'The game data has no unit that a Launch Plate does not throw. Update the soak scenarios.',
@@ -614,7 +736,7 @@ function withUnthrown(seat: PlayerSetup, dice: Dice, beside: boolean): PlayerSet
   const tier = Math.max(seat.tier, ...UNTHROWN.map((unit) => unit.unlockTier));
   const capacity = GAME_DATA.ascension.find((entry) => entry.tier === tier)?.armyCapacity ?? 0;
   const sure = beside ? 1 : 2;
-  let always = 0;
+  let always = spare;
   for (const unit of UNTHROWN) always += sure * unit.capacity;
   // Nothing of this depends on the dice: units that have outgrown the tier
   // between them stop every setup, and not only a few of them.
@@ -712,7 +834,9 @@ export const SCENARIOS: readonly Scenario[] = [
     // come out to meet the raiders, and with the defenses whose weapon strikes
     // an area of its own: two Gale Horns, which blow raiders back from the
     // defenses they face, a Shard Scatterer, and a Repulsor Pylon, whose wave
-    // throws raiders on foot outward. Played with the game's own numbers.
+    // throws raiders on foot outward. And with the two whose weapon is a
+    // chain: an Ambush Coil, which lies hidden until a raider comes close, and
+    // a Prism Tower. Played with the game's own numbers.
     name: 'garrison',
     ticks: 900,
     setup: (seed, dice) => {
@@ -722,7 +846,9 @@ export const SCENARIOS: readonly Scenario[] = [
       if (raider === undefined || defender === undefined) {
         throw new Error('The showcase setup has changed shape. Update the soak scenarios.');
       }
-      const stronghold = withAreaDefenses(withHallAndSpire(defender, dice, HALL_ROOM));
+      const stronghold = withChainDefenses(
+        withAreaDefenses(withHallAndSpire(defender, dice, HALL_ROOM)),
+      );
       return { ...showcase, players: [raider, stronghold] };
     },
   },
@@ -767,12 +893,14 @@ export const SCENARIOS: readonly Scenario[] = [
     // Two raids at once on two strongholds that have Snapmines and Launch
     // Plates, in a match on the clock. The first raider has the showcase
     // army with a Colossus beside it, and the plates there are by the rim:
-    // they throw the light squads off the island. The second has Colossi
-    // alone, which no plate throws, and the plates there are where a
-    // Colossus walks. Each raided Warden has little Skystone and a trap
-    // costs some to re-arm, so once the raid is over some traps are armed
-    // again and some are not. The match makes raids short, so that each one
-    // is over in time for that.
+    // they throw the light squads off the island. The second has nothing on
+    // foot but Colossi, which no plate throws, and the plates there are
+    // where a Colossus walks. Thunder Mantas fly over them, and that
+    // stronghold has what is only for flyers: a Stormpiercer, and Skyburst
+    // Mines beside its defenses. Each raided Warden has little Skystone and
+    // a trap costs some to re-arm, so once the raid is over some traps are
+    // armed again and some are not. The match makes raids short, so that
+    // each one is over in time for that.
     name: 'traps',
     ticks: 1200,
     data: DATA_WITH_SHORT_RAIDS,
@@ -788,8 +916,9 @@ export const SCENARIOS: readonly Scenario[] = [
         withUnthrown(raider, dice, true),
         withTraps(defender, dice, PLATES_BY_THE_RIM),
         // No Paragon here: it would reach a plate before a Colossus does.
-        { ...withUnthrown(raider, dice, false), paragon: null },
-        withTraps(defender, dice, PLATES_IN_THE_GAPS),
+        // The Thunder Mantas fly, so no plate goes off under them.
+        withBombers({ ...withUnthrown(raider, dice, false, BOMBER_ROOM), paragon: null }),
+        withSkyDefenses(withTraps(defender, dice, PLATES_IN_THE_GAPS)),
       ];
       return {
         ...showcase,

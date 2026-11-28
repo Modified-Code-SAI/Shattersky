@@ -11,6 +11,8 @@ import {
 } from '../game/input/bindings.ts';
 import type { AccountModel } from '../account/account.ts';
 import { keepingInShort } from './account-words.ts';
+import { RIVAL_NAMES } from '../game/rivals.ts';
+import { RIVAL_LEVELS, type RivalLevel } from '../game/settings.ts';
 import type { UiActions } from './actions.ts';
 import { amount } from './format.ts';
 import { RoleSignIcon, SeatEmblem } from './Icons.tsx';
@@ -46,12 +48,41 @@ export function Modal({
   );
 }
 
+/** How well the computer's Wardens play, picked on the main menu for the matches under it. */
+function RivalPicker({ rivals, actions }: { rivals: RivalLevel; actions: UiActions }) {
+  return (
+    <div class="rivals">
+      <div role="group" aria-label="How well the computer's Wardens play">
+        <span class="dim">Rivals</span>
+        {RIVAL_LEVELS.map((level) => (
+          <button
+            key={level}
+            type="button"
+            class={level === rivals ? 'on' : undefined}
+            aria-pressed={level === rivals}
+            onClick={() => actions.changeSetting('rivals', level)}
+            data-testid={`menu-rivals-${level}`}
+          >
+            {RIVAL_NAMES[level].name}
+          </button>
+        ))}
+      </div>
+      <p class="dim small" data-testid="menu-rivals-note">
+        {RIVAL_NAMES[rivals].note}
+      </p>
+    </div>
+  );
+}
+
 export function MainMenu({
   hasBlueprint,
+  rivals,
   account,
   actions,
 }: {
   hasBlueprint: boolean;
+  /** How well the computer's Wardens play in the matches of this machine. */
+  rivals: RivalLevel;
   account: AccountModel;
   actions: UiActions;
 }) {
@@ -81,6 +112,10 @@ export function MainMenu({
           Raid the Proving ground
           <small>Land your squads on a sample stronghold</small>
         </button>
+        <button type="button" onClick={() => actions.openPanel('online')} data-testid="menu-online">
+          Play online
+          <small>Make a match or join one with its code</small>
+        </button>
         <button type="button" onClick={() => actions.playSkirmish()} data-testid="menu-skirmish">
           Play a skirmish
           <small>Gather, build, train an army and raid a rival</small>
@@ -97,6 +132,7 @@ export function MainMenu({
           Play a team match
           <small>Two against two, with a partner at your side</small>
         </button>
+        <RivalPicker rivals={rivals} actions={actions} />
         <button type="button" onClick={() => actions.openBuilder()} data-testid="menu-build">
           Build a stronghold
           <small>Place buildings, paint walls, save a blueprint</small>
@@ -130,9 +166,7 @@ export function MainMenu({
           Credits
         </button>
       </div>
-      <p class="dim small">
-        An early build. Live matches, bots and the campaign arrive in later milestones.
-      </p>
+      <p class="dim small">An early build. The campaign arrives in a later milestone.</p>
     </nav>
   );
 }
@@ -162,6 +196,11 @@ export function CreditsPanel({ actions }: { actions: UiActions }) {
           The islands, the buildings and the walls are built by our own tools. The grain of the
           ground, the stone, the timber and the roofs comes from public domain (CC0) textures by
           Poly Haven and ambientCG.
+        </p>
+        <h3>The sound and the music</h3>
+        <p data-testid="credits-sound">
+          Every sound and every note is made by the game itself as it plays, from our own recipes
+          and our own score. Nothing is recorded and nothing is borrowed.
         </p>
         <h3>Everything else</h3>
         <p>

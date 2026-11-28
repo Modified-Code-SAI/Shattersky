@@ -21,7 +21,7 @@ import type {
   SquadStockView,
 } from '@shattersky/protocol';
 import { seedRng, type TimedCommand } from '@shattersky/sim';
-import { runRaid, type RaidReport } from '../raid.ts';
+import { runRaid, stepRaid, type RaidReport, type RaidRun } from '../raid.ts';
 import type { PlannedParagon, RaidPlan } from './plan.ts';
 import { toVec, type Scouted } from './scout.ts';
 import { createDefenseTactics, createRaidTactics } from './tactics.ts';
@@ -146,6 +146,23 @@ export interface Imagined {
 
 /** Plays a plan out in the bot's head and reports how it went. */
 export function imagine(imagined: Imagined): RaidReport {
+  return runRaid(imaginedRun(imagined));
+}
+
+/**
+ * The same, a few ticks at a time: it stops after every `ticksAStep` ticks of
+ * the imagined raid, so a bot in a live match can think a little on every tick
+ * instead of holding the match up for a whole raid.
+ */
+export function imagineInSteps(
+  imagined: Imagined,
+  ticksAStep: number,
+): Generator<void, RaidReport, void> {
+  return stepRaid(imaginedRun(imagined), ticksAStep);
+}
+
+/** The imagined raid, ready for the raid runner. */
+function imaginedRun(imagined: Imagined): RaidRun {
   const { scouted, army, kit, plan, data, seed } = imagined;
   const paragon = kit.paragon === null ? null : imagined.paragon;
   const index = indexGameData(data);
@@ -156,7 +173,7 @@ export function imagine(imagined: Imagined): RaidReport {
   let opened: number | null = null;
   // Numbered after the squads' own commands.
   let seq = plan.length;
-  return runRaid({
+  return {
     setup: imaginedSetup(scouted, army, seed, kit),
     script: imaginedScript(scouted, plan),
     data,
@@ -175,7 +192,7 @@ export function imagine(imagined: Imagined): RaidReport {
       }
       return commands;
     },
-  });
+  };
 }
 
 /**

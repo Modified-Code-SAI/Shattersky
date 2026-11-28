@@ -287,6 +287,66 @@ export const STRUCTURES: readonly StructureDef[] = [
     levels: grown({ hp: 800, cost: { skystone: 380 }, buildMs: 25_000, damage: 12 }),
   },
   {
+    // It lies sunk in the ground, where raiders cannot see it and walk right
+    // over it. When one comes close it rises in half a second, and then its
+    // lightning strikes the nearest raider and leaps on to three more. A
+    // squad that walks in bunched up pays for it. A cheap scout sent ahead
+    // wakes it early. The numbers are placeholders for the balance thread.
+    id: 'ambushCoil',
+    name: 'Ambush Coil',
+    category: 'defense',
+    unlockTier: 3,
+    footprint: { w: 2, h: 2 },
+    // Measured from its model, risen.
+    heightMilli: 2340,
+    topples: false,
+    countsForDestruction: true,
+    hiddenFromRaiders: true,
+    maxCount: [0, 0, 1, 2, 2],
+    weapon: {
+      hits: 'both',
+      rangeMilli: 5000,
+      cooldownMs: 1800,
+      windupMs: 200,
+      delivery: { kind: 'chain', jumps: 3, jumpRangeMilli: 2500, visual: 'coilLightning' },
+    },
+    // It wakes well inside its reach, so whoever woke it is already in it.
+    ambush: { wakeRangeMilli: 3000, riseMs: 500 },
+    levels: grown({ hp: 600, cost: { skystone: 280, aether: 60 }, buildMs: 20_000, damage: 40 }),
+  },
+  {
+    // A beam at the nearest raider that splits there, to the four raiders
+    // nearest that one within two tiles of it, on the ground and in the air.
+    // It strikes lightly and twice a second, so a swarm in a huddle melts.
+    // Its reach is short: a Glintshot or a Flarecaster shoots it from outside.
+    // The numbers are placeholders for the balance thread.
+    id: 'prismTower',
+    name: 'Prism Tower',
+    category: 'defense',
+    unlockTier: 3,
+    footprint: { w: 2, h: 2 },
+    // Measured from its model. It falls as the Watchspire does.
+    heightMilli: 5200,
+    topples: true,
+    countsForDestruction: true,
+    hiddenFromRaiders: false,
+    maxCount: [0, 0, 1, 1, 2],
+    weapon: {
+      hits: 'both',
+      rangeMilli: 3500,
+      cooldownMs: 500,
+      windupMs: 100,
+      delivery: {
+        kind: 'chain',
+        jumps: 4,
+        jumpRangeMilli: 2000,
+        fork: true,
+        visual: 'prismBeam',
+      },
+    },
+    levels: grown({ hp: 620, cost: { skystone: 300, aether: 80 }, buildMs: 22_000, damage: 9 }),
+  },
+  {
     id: 'quarry',
     name: 'Quarry',
     category: 'resource',

@@ -1,0 +1,219 @@
+/**
+ * The game's sound and music, behind one small door.
+ *
+ * The game tells this file three things: what happened (`onEvent`), what the
+ * player is looking at (`frame`), and how loud they want it (`setLevels`).
+ * Everything else is in here: which sound goes with which event (`cues.ts`),
+ * the sounds themselves (`sounds.ts`), the music (`score.ts`, `music.ts`) and
+ * the browser's audio (`engine.ts`).
+ *
+ * Nothing in here can stop the game. With no audio, before the first click,
+ * or with the page hidden, every call does nothing and returns.
+ */
+import type { DataIndex } from '@shattersky/data';
+import type { SimEvent, WorldView } from '@shattersky/protocol';
+import { Vector3, type Camera } from 'three';
+import { cuesFor, type Place } from './cues.ts';
+import { SoundEngine, type SoundReport } from './engine.ts';
+import { MusicPlayer } from './music.ts';
+import type { Mood } from './score.ts';
+import type { SoundName } from './sounds.ts';
+
+export type { SoundReport } from './engine.ts';
+export type { SoundName } from './sounds.ts';
+
+/** The part of the player's settings that is about sound. Each volume runs from 0 to 1. */
+export interface SoundSettings {
+  readonly volume: number;
+  readonly musicVolume: number;
+  readonly effectsVolume: number;
+  readonly muted: boolean;
+}
+
+/** What the player is looking at this frame. */
+export interface Scene {
+  readonly world: WorldView;
+  /** The seat of the player at this screen. */
+  readonly localPlayer: number;
+  /** The island on screen. */
+  readonly island: number;
+  readonly screen: 'menu' | 'raid' | 'build' | 'aid' | 'replay';
+  /** The window that is open over the game. Null when there is none. */
+  readonly panel: string | null;
+  readonly camera: Camera;
+}
+
+/** What the game asks of its sound. The game holds this, never the engine behind it. */
+export interface GameSounds {
+  setLevels(settings: SoundSettings): void;
+  onEvent(event: SimEvent, scene: Scene): void;
+  frame(scene: Scene): void;
+}
+
+/** At this distance from the camera, in tiles, a sound is at its full level. Further off it fades. */
+const NEAR = 24;
+/** However far the camera pulls back, the island is never quieter than this. */
+const FAR_FLOOR = 0.32;
+/** How far to one side a sound at the edge of the screen is heard. 1 would be one speaker only. */
+const PAN_WIDTH = 0.6;
+/** The raid that plays behind the main menu is heard from a distance. */
+const MENU_DUCK = 0.3;
+
+/**
+ * The music for a moment of play: calm at home, tense while a scout is over
+ * an island the player cares about, full during an assault, and Starfall for
+ * the last minutes of a match.
+ */
+export function moodOf(scene: Pick<Scene, 'world' | 'localPlayer' | 'island' | 'screen'>): Mood {
+  if (scene.screen === 'menu') return 'menu';
+  const { world, localPlayer } = scene;
+  let scouting = false;
+  let fighting = false;
+  for (const raid of world.raids) {
+    if (raid.phase === 'ended') continue;
+    const mine = raid.defender === localPlayer || raid.attackers.includes(localPlayer);
+    if (!mine && raid.island !== scene.island) continue;
+    if (raid.phase === 'assault') fighting = true;
+    else scouting = true;
+  }
+  if (world.match.phase === 'starfall') return 'starfall';
+  if (fighting) return 'assault';
+  if (scouting) return 'tense';
+  return 'calm';
+}
+
+/** The sound a click on a part of the interface makes. Null for a part that makes none. */
+export function clickSound(element: {
+  readonly tagName: string;
+  readonly className: string;
+  getAttribute(name: string): string | null;
+}): SoundName | null {
+  const tag = element.tagName.toLowerCase();
+  if (tag === 'select' || tag === 'input') return null; // They speak when their value changes.
+  if (element.getAttribute('role') === 'tab' || element.getAttribute('aria-pressed') !== null) {
+    return 'uiSelect';
+  }
+  if (/\bprimary\b/.test(element.className)) return 'uiConfirm';
+  return 'uiClick';
+}
+
+export class GameAudio implements GameSounds {
+  readonly #engine: SoundEngine;
+  readonly #music: MusicPlayer;
+  readonly #data: DataIndex;
+  readonly #spot = new Vector3();
+  #settings: SoundSettings = { volume: 0.8, musicVolume: 0.6, effectsVolume: 0.8, muted: false };
+  #panel: string | null = null;
+  #seenPanel = false;
+
+  constructor(data: DataIndex, engine: SoundEngine = new SoundEngine()) {
+    this.#data = data;
+    this.#engine = engine;
+    this.#music = new MusicPlayer(engine);
+  }
+
+  /**
+   * Starts listening for the player's first click or key, which is when a
+   * browser lets sound begin, and for the page being hidden.
+   */
+  attach(page: Window): void {
+    const gestures = ['pointerdown', 'keydown', 'touchend', 'click'] as const;
+    const unlock = (): void => {
+      this.#engine.unlock();
+      if (!this.#engine.running) return;
+      for (const gesture of gestures) page.removeEventListener(gesture, unlock, true);
+    };
+    for (const gesture of gestures) page.addEventListener(gesture, unlock, true);
+    page.document.addEventListener('visibilitychange', () => {
+      this.#engine.setHidden(page.document.hidden);
+    });
+  }
+
+  /** Gives the interface its clicks: every button, tab and choice under `root`. */
+  attachInterface(root: HTMLElement): void {
+    root.addEventListener('click', (event) => {
+      if (!(event.target instanceof Element)) return;
+      const element = event.target.closest('button, [role="tab"], select, input, a');
+      if (element === null) return;
+      const sound = clickSound(element);
+      if (sound !== null) this.ui(sound);
+    });
+    // A slider let go, a box ticked, a choice made from a list.
+    root.addEventListener('change', (event) => {
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) {
+        this.ui('uiSelect');
+      }
+    });
+  }
+
+  setLevels(settings: SoundSettings): void {
+    this.#settings = settings;
+    this.#engine.setLevels({
+      master: settings.volume,
+      music: settings.musicVolume,
+      effects: settings.effectsVolume,
+      muted: settings.muted,
+    });
+  }
+
+  /** Plays one of the interface's own sounds. */
+  ui(sound: SoundName): void {
+    this.#engine.play(sound);
+  }
+
+  onEvent(event: SimEvent, scene: Scene): void {
+    try {
+      const cues = cuesFor(event, {
+        world: scene.world,
+        localPlayer: scene.localPlayer,
+        island: scene.island,
+        data: this.#data,
+      });
+      if (cues.length === 0) return;
+      const duck = scene.screen === 'menu' ? MENU_DUCK : 1;
+      for (const cue of cues) {
+        const heard = cue.at === null ? null : this.#hear(cue.at, scene.camera);
+        this.#engine.play(cue.sound, {
+          gain: cue.gain * duck * (heard?.gain ?? 1),
+          pan: heard?.pan ?? 0,
+          delay: cue.delay,
+        });
+      }
+    } catch {
+      // A sound that cannot be worked out is left out. The game plays on.
+    }
+  }
+
+  frame(scene: Scene): void {
+    try {
+      if (this.#seenPanel && scene.panel !== this.#panel) {
+        this.ui(scene.panel === null ? 'uiClose' : 'uiOpen');
+      }
+      this.#panel = scene.panel;
+      this.#seenPanel = true;
+      const silent = this.#settings.muted || this.#settings.musicVolume <= 0;
+      this.#music.setMood(silent ? null : moodOf(scene));
+      this.#music.frame();
+      // One thing is built a frame, so that no frame is held up: the instruments first.
+      if (!this.#music.building) this.#engine.warm();
+    } catch {
+      // As above.
+    }
+  }
+
+  report(): SoundReport {
+    return { ...this.#engine.report(), notes: this.#music.notes, mood: this.#music.mood };
+  }
+
+  /** How loud and how far to one side a place on the island is heard, from where the camera is. */
+  #hear(place: Place, camera: Camera): { gain: number; pan: number } {
+    const spot = this.#spot.set(place.x, place.y, place.z);
+    const distance = camera.position.distanceTo(spot);
+    spot.project(camera);
+    // Behind the camera, or far off to one side: still heard, from that side, and a little softer.
+    const across = Number.isFinite(spot.x) ? Math.max(-1.3, Math.min(1.3, spot.x)) : 0;
+    const off = Math.abs(across) > 1 || Math.abs(spot.y) > 1 || spot.z > 1;
+    const near = Math.max(FAR_FLOOR, Math.min(1, NEAR / Math.max(NEAR, distance)));
+    return { gain: near * (off ? 0.7 : 1), pan: (across / 1.3) * PAN_WIDTH };
+  }
+}

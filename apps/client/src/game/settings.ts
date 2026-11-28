@@ -1,5 +1,5 @@
 /**
- * The player's own settings: keys, camera feel, interface size. They live in
+ * The player's own settings: keys, camera feel, interface size, sound. They live in
  * the browser's local storage, so they survive closing the tab but stay on
  * this machine. Account-wide settings come with accounts.
  */
@@ -19,10 +19,26 @@ export interface Settings {
   quality: QualityName;
   /** Show the technical readout: renderer, tick, checksum. */
   showReadout: boolean;
+  /** How loud everything is, the music, and the sound effects. 0 is silent, 1 is full. */
+  volume: number;
+  musicVolume: number;
+  effectsVolume: number;
+  /** Silences everything, and keeps the volumes as they were. */
+  muted: boolean;
+  /** How well the computer's Wardens play in a match on this machine. */
+  rivals: RivalLevel;
 }
+
+/**
+ * How well the computer's Wardens play. `practice` is a rival that follows a
+ * script. The other three are the levels of the bots in `@shattersky/balance`.
+ */
+export const RIVAL_LEVELS = ['practice', 'novice', 'veteran', 'master'] as const;
+export type RivalLevel = (typeof RIVAL_LEVELS)[number];
 
 export const SPEED_RANGE = { min: 0.4, max: 2.5, step: 0.1 } as const;
 export const UI_SCALE_RANGE = { min: 0.8, max: 1.6, step: 0.05 } as const;
+export const VOLUME_RANGE = { min: 0, max: 1, step: 0.05 } as const;
 
 const STORAGE_KEY = 'shattersky.settings.v1';
 const QUALITIES: readonly string[] = ['auto', 'ultra', 'high', 'medium', 'low'];
@@ -44,6 +60,11 @@ export function defaultSettings(): Settings {
     uiScale: 1,
     quality: 'auto',
     showReadout: false,
+    volume: 0.8,
+    musicVolume: 0.6,
+    effectsVolume: 0.8,
+    muted: false,
+    rivals: 'novice',
   };
 }
 
@@ -67,6 +88,12 @@ export function sanitiseSettings(saved: unknown): Settings {
     settings.quality = record.quality as QualityName;
   }
   if (typeof record.showReadout === 'boolean') settings.showReadout = record.showReadout;
+  settings.volume = numberIn(record.volume, VOLUME_RANGE, settings.volume);
+  settings.musicVolume = numberIn(record.musicVolume, VOLUME_RANGE, settings.musicVolume);
+  settings.effectsVolume = numberIn(record.effectsVolume, VOLUME_RANGE, settings.effectsVolume);
+  if (typeof record.muted === 'boolean') settings.muted = record.muted;
+  const rivals = RIVAL_LEVELS.find((level) => level === record.rivals);
+  if (rivals !== undefined) settings.rivals = rivals;
   return settings;
 }
 
@@ -94,6 +121,15 @@ export function saveSettings(store: KeyValueStore | null, settings: Settings): v
 export function browserStore(): KeyValueStore | null {
   try {
     return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** The storage that lasts as long as the tab does, or null where it is switched off. */
+export function tabStore(): KeyValueStore | null {
+  try {
+    return window.sessionStorage;
   } catch {
     return null;
   }

@@ -12,6 +12,7 @@
  * - `ScriptedPlayer` is a player for such a script: it runs its own copy of
  *   the simulation, the way a browser does.
  */
+export { DEFAULT_DIFFICULTY, wardenBots } from './bots.ts';
 export { MatchHost, type HostOptions, type Line } from './host.ts';
 export {
   CHECKSUM_EVERY,

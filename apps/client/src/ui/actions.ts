@@ -2,6 +2,7 @@
  * Everything the interface can ask the game to do. The interface calls these
  * and nothing else: it never touches the simulation or the controls directly.
  */
+import type { OnlineKind } from '../game/lobby.ts';
 import type { Settings } from '../game/settings.ts';
 import type { DrawerTab } from '../game/tools/build-tool.ts';
 import type { Panel } from './model.ts';
@@ -20,6 +21,24 @@ export interface UiActions {
   toMenu(): void;
   openPanel(panel: Panel): void;
   closePanel(): void;
+
+  // Playing online
+  /** Sets the name the other Wardens see. */
+  setOnlineName(name: string): void;
+  /** Sets the code of the match to join, as it is typed. */
+  setOnlineCode(code: string): void;
+  /** Makes a match on the match server and takes its first seat. */
+  createOnline(kind: OnlineKind): void;
+  /** Joins the match whose code has been typed. */
+  joinOnline(): void;
+  /** Starts the match. Only the Warden who made it can. */
+  startOnline(): void;
+  /** Moves to an open seat of the lobby, which in a team match changes sides. */
+  takeOnlineSeat(seat: number): void;
+  /** Goes back to the match the player still holds a seat in. */
+  comeBackOnline(): void;
+  /** With no match server to call: shows the lobby with a stand-in inside the page. */
+  tryOnlineStandIn(): void;
 
   // Raiding
   armSquad(unitType: string): void;

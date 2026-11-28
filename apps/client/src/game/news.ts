@@ -19,15 +19,22 @@ export interface Cast {
   readonly seats: number;
   /** The seats on the player's own team, other than the player's own. */
   readonly partners: readonly number[];
+  /**
+   * The Wardens' names by seat, in a match played with other people. Null for
+   * a seat nobody gave a name to. Left out in a match against the computer.
+   */
+  readonly names?: readonly (string | null)[] | undefined;
 }
 
 /** The cast of a match as one of its seats sees it. */
 export function castOf(
   players: readonly { readonly id: number; readonly team: number }[],
   local: number,
+  names?: readonly (string | null)[],
 ): Cast {
   const team = players.find((player) => player.id === local)?.team;
   return {
+    names,
     seats: players.length,
     partners: players
       .filter((player) => player.id !== local && player.team === team)
@@ -35,15 +42,22 @@ export function castOf(
   };
 }
 
+/** True in a duel against the computer, where the one other Warden is just "the rival". */
+function nameless(cast: Cast): boolean {
+  return cast.seats <= 2 && cast.names === undefined;
+}
+
 /** Another Warden as the log names them. */
 export function wardenName(seat: number, cast: Cast): string {
   if (cast.partners.includes(seat)) return 'your partner';
+  const name = cast.names?.[seat];
+  if (name !== undefined && name !== null && name !== '') return name;
   return cast.seats <= 2 ? 'the rival' : `Warden ${seat + 1}`;
 }
 
 /** The Wardens who fly a raid together, named as one. */
 function raidersName(attackers: readonly number[], cast: Cast): string {
-  if (cast.seats <= 2) return 'the rival';
+  if (nameless(cast)) return 'the rival';
   return attackers.map((seat) => wardenName(seat, cast)).join(' and ');
 }
 
@@ -108,12 +122,12 @@ export const JOIN_FROM_CHART = 'You can join the raid from the sky chart.';
 export function raidStartedLine(event: RaidStartedEvent, local: number, cast: Cast): string {
   const target = wardenName(event.defender, cast);
   if (event.attackers.includes(local)) {
-    return cast.seats <= 2
+    return nameless(cast)
       ? 'Your skyship is over the rival. Scouting before the assault.'
       : `Your skyship is over ${target}'s stronghold. Scouting before the assault.`;
   }
   if (event.defender === local) {
-    return cast.seats <= 2
+    return nameless(cast)
       ? 'A rival skyship is scouting your stronghold.'
       : `${capital(raidersName(event.attackers, cast))}'s skyship is scouting your stronghold.`;
   }
