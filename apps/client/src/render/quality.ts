@@ -1,0 +1,212 @@
+/**
+ * Quality presets: how much the renderer does on a given machine.
+ *
+ * The four names match the table in the design's technical plan. Everything
+ * that costs frame time reads its number from here, so a new effect gets a
+ * line in this table and nowhere else decides how heavy it is.
+ */
+
+export type QualityName = 'ultra' | 'high' | 'medium' | 'low';
+
+export const QUALITY_NAMES: readonly QualityName[] = ['ultra', 'high', 'medium', 'low'];
+
+/** How edges are smoothed. `temporal` is the best and needs the most. */
+export type AntiAliasing = 'temporal' | 'smaa' | 'fxaa' | 'none';
+
+export interface QualitySettings {
+  readonly name: QualityName;
+  /** The most screen pixels drawn per CSS pixel. */
+  readonly maxPixelRatio: number;
+  /** The 3D scene is drawn at this share of the output size, then scaled up. */
+  readonly renderScale: number;
+  /** How many shadow maps the sun uses, near to far. 0 turns sun shadows off. */
+  readonly shadowCascades: number;
+  /** Width of each shadow map in pixels. */
+  readonly shadowMapSize: number;
+  /** How far from the camera shadows reach, in metres. */
+  readonly shadowDistance: number;
+  /** Soft darkening where surfaces meet. */
+  readonly ambientOcclusion: boolean;
+  /** Share of the screen size the ambient occlusion is worked out at. */
+  readonly ambientOcclusionScale: number;
+  /** The glow around bright things. */
+  readonly bloom: boolean;
+  readonly antiAliasing: AntiAliasing;
+  /** Size of one face of the sky's reflection map. */
+  readonly environmentSize: number;
+  /** Tufts of grass planted on each tile of meadow. 0 leaves the ground bare of blades. */
+  readonly grassDensity: number;
+  /** The camera distance, in tiles, by which the grass has thinned to a third. */
+  readonly grassDistance: number;
+  /** How many times the cloud sea's billows are refined for depth. 0 draws them flat. */
+  readonly cloudDepthSteps: number;
+  /** The most particles alive at once. */
+  readonly maxParticles: number;
+  /** The most pieces of rubble simulated at once. */
+  readonly maxDebris: number;
+  /** Texture sharpness at grazing angles. */
+  readonly anisotropy: number;
+  /** Whether water shows the scene bent through it and reflected on it. */
+  readonly waterRefraction: boolean;
+  /**
+   * How far the painterly brush reaches, as a share of the picture's height.
+   * 0 leaves the brush out. See post/painterly.ts.
+   */
+  readonly brush: number;
+}
+
+export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
+  ultra: {
+    name: 'ultra',
+    maxPixelRatio: 2,
+    renderScale: 1,
+    shadowCascades: 4,
+    shadowMapSize: 2048,
+    shadowDistance: 220,
+    ambientOcclusion: true,
+    ambientOcclusionScale: 1,
+    bloom: true,
+    antiAliasing: 'temporal',
+    environmentSize: 256,
+    grassDensity: 22,
+    grassDistance: 130,
+    cloudDepthSteps: 2,
+    maxParticles: 24_000,
+    maxDebris: 600,
+    anisotropy: 16,
+    waterRefraction: true,
+    brush: 0.0038,
+  },
+  high: {
+    name: 'high',
+    maxPixelRatio: 1.5,
+    renderScale: 1,
+    shadowCascades: 3,
+    shadowMapSize: 2048,
+    shadowDistance: 180,
+    ambientOcclusion: true,
+    ambientOcclusionScale: 0.5,
+    bloom: true,
+    antiAliasing: 'temporal',
+    environmentSize: 256,
+    grassDensity: 15,
+    grassDistance: 110,
+    cloudDepthSteps: 1,
+    maxParticles: 16_000,
+    maxDebris: 400,
+    anisotropy: 8,
+    waterRefraction: true,
+    brush: 0.0038,
+  },
+  medium: {
+    name: 'medium',
+    maxPixelRatio: 1,
+    renderScale: 1,
+    shadowCascades: 2,
+    shadowMapSize: 1536,
+    shadowDistance: 130,
+    ambientOcclusion: false,
+    ambientOcclusionScale: 0.5,
+    bloom: true,
+    antiAliasing: 'fxaa',
+    environmentSize: 128,
+    grassDensity: 8,
+    grassDistance: 90,
+    cloudDepthSteps: 1,
+    maxParticles: 8_000,
+    maxDebris: 200,
+    anisotropy: 4,
+    waterRefraction: false,
+    brush: 0.0034,
+  },
+  low: {
+    name: 'low',
+    maxPixelRatio: 1,
+    renderScale: 0.75,
+    shadowCascades: 1,
+    shadowMapSize: 1024,
+    shadowDistance: 90,
+    ambientOcclusion: false,
+    ambientOcclusionScale: 0.5,
+    bloom: false,
+    antiAliasing: 'fxaa',
+    environmentSize: 64,
+    grassDensity: 0,
+    grassDistance: 60,
+    cloudDepthSteps: 0,
+    maxParticles: 3_000,
+    maxDebris: 80,
+    anisotropy: 2,
+    waterRefraction: false,
+    brush: 0,
+  },
+};
+
+export function isQualityName(value: unknown): value is QualityName {
+  return typeof value === 'string' && (QUALITY_NAMES as readonly string[]).includes(value);
+}
+
+/** What the renderer learned about the machine when it started. */
+export interface MachineHints {
+  /** True when drawing with WebGPU, false on the WebGL 2 fallback. */
+  readonly webgpu: boolean;
+  /** True when the graphics are worked out on the processor, with no graphics card. */
+  readonly software: boolean;
+}
+
+/**
+ * The preset to start on before any frame has been timed. WebGPU machines
+ * start on High. The WebGL 2 fallback starts on Medium, and a machine with no
+ * graphics card at all starts on Low.
+ */
+export function startingQuality(hints: MachineHints): QualityName {
+  if (hints.software) return 'low';
+  return hints.webgpu ? 'high' : 'medium';
+}
+
+/**
+ * Watches frame times and says when the preset should move down or up.
+ *
+ * It only acts on steady evidence: about three seconds of slow frames to step
+ * down, and a long run of fast ones to step back up. After stepping down it
+ * will not step up past where it struggled, so it cannot flip back and forth.
+ */
+export class QualityGovernor {
+  /** Frames slower than this many milliseconds on average ask for less. */
+  static readonly SLOW_MS = 22;
+  /** Frames faster than this on average leave room for more. */
+  static readonly FAST_MS = 9;
+
+  #average = 16;
+  #slowFor = 0;
+  #fastFor = 0;
+  #ceiling = 0;
+
+  /**
+   * Call once per frame with the time the frame took and the preset in use.
+   * Returns the preset to switch to, or null to stay.
+   */
+  update(frameMs: number, current: QualityName): QualityName | null {
+    // A stall such as a hidden tab says nothing about the machine.
+    if (frameMs > 250) return null;
+    this.#average += (frameMs - this.#average) * 0.05;
+    const seconds = frameMs / 1000;
+    this.#slowFor = this.#average > QualityGovernor.SLOW_MS ? this.#slowFor + seconds : 0;
+    this.#fastFor = this.#average < QualityGovernor.FAST_MS ? this.#fastFor + seconds : 0;
+
+    const index = QUALITY_NAMES.indexOf(current);
+    if (this.#slowFor > 3 && index < QUALITY_NAMES.length - 1) {
+      this.#slowFor = 0;
+      this.#fastFor = 0;
+      this.#ceiling = index + 1;
+      this.#average = 16;
+      return QUALITY_NAMES[index + 1] ?? null;
+    }
+    if (this.#fastFor > 20 && index > this.#ceiling) {
+      this.#fastFor = 0;
+      this.#average = 16;
+      return QUALITY_NAMES[index - 1] ?? null;
+    }
+    return null;
+  }
+}
