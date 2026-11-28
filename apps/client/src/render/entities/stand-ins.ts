@@ -23,6 +23,11 @@ export interface ModelPart {
   readonly geometry: BufferGeometry;
   /** Where the part sits, and the point it turns about. */
   readonly pivot: readonly [number, number, number];
+  /**
+   * For a `show` part: the building level from which it is drawn. 0, or left
+   * out, when the part does not depend on the level.
+   */
+  readonly fromLevel?: number;
 }
 
 export interface StructureModel {

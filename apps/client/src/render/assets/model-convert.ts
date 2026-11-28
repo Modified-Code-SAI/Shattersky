@@ -181,6 +181,24 @@ export interface PartEntry {
   /** The node's name in the model file. */
   readonly node: string;
   readonly motion: PartMotion;
+  /**
+   * The point the part turns about, in the model's own space. Lists written
+   * before version 3 leave it out, and the part's node is used instead.
+   */
+  readonly pivot?: readonly number[];
+  /**
+   * For a part with the motion `show`: the building level from which it is
+   * drawn, such as bronze trim from level 3. Without it, a `show` part is one
+   * of a store's heaps.
+   */
+  readonly fromLevel?: number;
+}
+
+/** The level a `show` part appears at, or 0 when it is not tied to the level. */
+function fromLevelOf(entry: PartEntry): number {
+  const level = entry.fromLevel;
+  if (entry.motion !== 'show' || level === undefined || !Number.isFinite(level)) return 0;
+  return Math.max(1, Math.floor(level));
 }
 
 export interface ConvertedStructure {
@@ -208,8 +226,13 @@ export function convertStructure(
   const walk = (node: Object3D, into: Merge, origin: Matrix4): void => {
     const part = partNodes.get(node);
     if (part !== undefined && into === body) {
-      // A part turns about its own node, so its points are kept from there.
+      // A part turns about its joint, so its points are kept from there. The
+      // list gives the joint. Without one, it is where the part's node sits.
       const pivot = new Vector3().setFromMatrixPosition(node.matrixWorld);
+      const given = part.entry.pivot;
+      if (given?.length === 3 && given.every((each) => Number.isFinite(each))) {
+        pivot.set(given[0] ?? 0, given[1] ?? 0, given[2] ?? 0);
+      }
       const own = new Merge();
       const fromPivot = new Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z);
       walk(node, own, fromPivot);
@@ -219,6 +242,7 @@ export function convertStructure(
           motion: part.entry.motion,
           geometry: own.build(false),
           pivot: [pivot.x, pivot.y, pivot.z],
+          fromLevel: fromLevelOf(part.entry),
         });
       }
       return;

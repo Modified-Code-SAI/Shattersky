@@ -123,6 +123,46 @@ describe('a building from a model', () => {
     expect(parts.map((part) => part.name)).toEqual(['first', 'second', 'third']);
   });
 
+  it('turns a part about the joint the model list gives, not about its node', () => {
+    const scene = new Group();
+    const head = named(new Group(), 'tower.head');
+    // The node sits at the middle of the part, and the joint is lower down.
+    head.position.set(0, 3, 0);
+    head.add(triangle('sky_metal', [1, 1, 1]));
+    scene.add(head);
+
+    const { parts } = convertStructure(scene, {
+      head: { node: 'tower.head', motion: 'yaw', pivot: [0.5, 2, 0] },
+    });
+    const part = parts[0];
+    expect(part?.pivot).toEqual([0.5, 2, 0]);
+    if (part === undefined) return;
+    // The points are where they were in the model, measured from the joint.
+    expect(numbers(part.geometry, 'position')).toEqual([-0.5, 1, 0, 0.5, 1, 0, -0.5, 2, 0]);
+
+    // A joint that is not three numbers is not trusted: the node is used.
+    const wrong = convertStructure(scene, {
+      head: { node: 'tower.head', motion: 'yaw', pivot: [0.5, Number.NaN, 0] },
+    });
+    expect(wrong.parts[0]?.pivot).toEqual([0, 3, 0]);
+  });
+
+  it('remembers the level from which a piece of dressing is drawn', () => {
+    const scene = new Group();
+    for (const name of ['hall.level_3', 'hall.fill_1', 'hall.rings']) {
+      const node = named(new Group(), name);
+      node.add(triangle('sky_metal', [1, 1, 1]));
+      scene.add(node);
+    }
+    const { parts } = convertStructure(scene, {
+      trim: { node: 'hall.level_3', motion: 'show', fromLevel: 3 },
+      heap: { node: 'hall.fill_1', motion: 'show' },
+      // A level means nothing on a part that moves.
+      rings: { node: 'hall.rings', motion: 'spin', fromLevel: 4 },
+    });
+    expect(parts.map((part) => part.fromLevel)).toEqual([3, 0, 0]);
+  });
+
   it('leaves a part that the file does not have out, and still builds the rest', () => {
     const scene = new Group();
     scene.add(triangle('sky_stone', [1, 1, 1]));

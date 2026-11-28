@@ -447,7 +447,9 @@ export class StructureLayer {
       made.position.set(part.pivot[0], part.pivot[1], part.pivot[2]);
       body.add(made);
       // Parts that show a store filling are numbered in the order the model lists them.
-      return { mesh: made, part, step: part.motion === 'show' ? ++shown : 0 };
+      // A part that comes with a level is not one of them.
+      const heap = part.motion === 'show' && (part.fromLevel ?? 0) === 0;
+      return { mesh: made, part, step: heap ? ++shown : 0 };
     });
     const rubble = mesh(model.rubble);
     rubble.visible = false;
@@ -557,6 +559,9 @@ export class StructureLayer {
         mesh.rotation.y = time * 0.45 + building.id;
       } else if (part.motion === 'spin') {
         mesh.rotation.y = time * 1.6;
+      } else if (part.motion === 'show' && step === 0) {
+        // Dressing a building earns with its level, such as bronze trim from level 3.
+        mesh.visible = structure.level >= (part.fromLevel ?? 0);
       } else if (part.motion === 'show') {
         // The first heap shows as soon as anything is stored, the last when nearly full.
         mesh.visible = full > (step - 1) / building.steps + 0.02;

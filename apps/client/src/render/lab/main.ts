@@ -184,6 +184,7 @@ async function main(): Promise<void> {
       const page = window as unknown as Record<string, unknown>;
       page.__stageStats = { ...stats, frames };
       page.__stageModels = stage.models;
+      page.__stage = stage;
     }
     requestAnimationFrame(frame);
   };
