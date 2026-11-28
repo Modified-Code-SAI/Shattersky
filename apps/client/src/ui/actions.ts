@@ -27,6 +27,8 @@ export interface UiActions {
   // Building
   pickPiece(type: string): void;
   rotateSelected(): void;
+  /** Takes the selected building off the island. */
+  removeSelected(): void;
   saveBlueprint(): void;
   buildNext(): void;
   /** Clears the island back to a lone Starheart. */

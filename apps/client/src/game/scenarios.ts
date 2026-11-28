@@ -1,13 +1,20 @@
 /**
  * The matches a player can start on their own machine, with no server.
  *
- * - The Proving ground raid: seat 0 raids a sample stronghold.
+ * - The Proving ground raid: seat 0 raids a sample stronghold, with seven
+ *   squads, the Paragon Orrin Vale and two Invocations.
  * - The builder: one seat, one island, and all the time in the world.
- * - A raid on your own blueprint: the Proving ground with your layout as the
+ * - A raid on your own blueprint: the same raiders, with your layout as the
  *   target.
  */
-import type { MatchSetup, PlayerSetup, SquadStockView, StructureSetup } from '@shattersky/protocol';
-import { createDemoScript, createDemoSetup, type TimedCommand } from '@shattersky/sim';
+import type {
+  InvocationStockView,
+  MatchSetup,
+  PlayerSetup,
+  SquadStockView,
+  StructureSetup,
+} from '@shattersky/protocol';
+import { createShowcaseScript, createShowcaseSetup, type TimedCommand } from '@shattersky/sim';
 
 export type ScenarioKind = 'provingGround' | 'ownRaid' | 'builder';
 
@@ -29,6 +36,12 @@ const RAID_ARMY: readonly SquadStockView[] = [
   { unitType: 'cragback', count: 2 },
 ];
 
+/** The Invocations a Proving ground raider has prepared. */
+const RAID_INVOCATIONS: readonly InvocationStockView[] = [
+  { invocation: 'starstrike', count: 1 },
+  { invocation: 'mendingLight', count: 1 },
+];
+
 /** A lone Starheart in the middle: the least a stronghold can be. */
 export const EMPTY_LAYOUT: readonly StructureSetup[] = [
   { type: 'starheart', tile: { tx: 20, ty: 20 }, facing: 0, level: 1 },
@@ -36,25 +49,31 @@ export const EMPTY_LAYOUT: readonly StructureSetup[] = [
 
 const NOTHING = { skystone: 0, aether: 0, starshards: 0 } as const;
 
-/** The sample raid from the foundations build, script and all. */
+/**
+ * The simulation's showcase raid, script and all: squads, a Paragon and its
+ * powers, and Invocations against a sample stronghold with a Paragon of its own.
+ */
 export function provingGroundScenario(seed: number): Scenario {
   return {
     kind: 'provingGround',
-    setup: createDemoSetup(seed),
+    setup: createShowcaseSetup(seed),
     localPlayer: 0,
     viewIsland: 1,
-    script: createDemoScript(),
+    script: createShowcaseScript(),
   };
 }
 
+/** The same raiders the Proving ground has, for a raid on the player's own layout. */
 function raider(): PlayerSetup {
   return {
     team: 0,
-    tier: 2,
-    resources: NOTHING,
+    // Tier III unlocks all three of Orrin Vale's powers, and Titanform costs Starshards.
+    tier: 3,
+    resources: { skystone: 0, aether: 0, starshards: 10 },
     layout: EMPTY_LAYOUT,
     squads: RAID_ARMY,
-    paragon: null,
+    paragon: 'orrinVale',
+    invocations: RAID_INVOCATIONS,
   };
 }
 
