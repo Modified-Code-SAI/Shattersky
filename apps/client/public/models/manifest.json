@@ -1,6 +1,6 @@
 {
   "version": 5,
-  "note": "Written by tools/assets/make_manifest.py. One tile is one metre, the origin is the centre of the footprint on the ground and the front faces +Z. No model has a texture: colour is in COLOR_0, with the style B grade baked in. Material names say what the surface is: sky_stone, sky_timber, sky_roof, sky_foliage, sky_base, sky_team (grey, multiply by the player colour), sky_glow, sky_metal, sky_crystal, sky_water, sky_cloud, sky_unit, sky_unit_team (grey, multiply by the player colour). Units are at game size and skinned to at most two bones a vertex. A structure's height and size (width along X, depth along Z) are measured from the model, in tiles. A part's pivot is its joint in the model's space; the optimiser moves the part's node to the part's middle, so turn the part about the pivot, not about the node. A show part with fromLevel is a look the building gains at that level; a show part without it is a store heap. A rise part is in its risen place in the file: draw it travel tiles lower while the structure hides. A drop part is in its raised place: move it down by travel to fire. A spin part may carry an axis (left out means up) and a speed in radians a second. A structure's points are places the game aims from, in the model's space.",
+  "note": "Written by tools/assets/make_manifest.py. One tile is one metre, the origin is the centre of the footprint on the ground and the front faces +Z. No model has a texture: colour is in COLOR_0, with the style B grade baked in. Material names say what the surface is: sky_stone, sky_timber, sky_roof, sky_foliage, sky_base, sky_team (grey, multiply by the player colour), sky_glow, sky_metal, sky_crystal, sky_water, sky_cloud, sky_unit, sky_unit_team (grey, multiply by the player colour). Units are at game size and skinned to at most two bones a vertex. Every clip starts at time 0. A walk or a charge gives strideTiles, the ground one cycle covers, so the clip can be paced by the unit's speed; a leap gives landMs, the moment the feet touch. A structure's height and size (width along X, depth along Z) are measured from the model, in tiles. A part's pivot is its joint in the model's space; the optimiser moves the part's node to the part's middle, so turn the part about the pivot, not about the node. A show part with fromLevel is a look the building gains at that level; a show part without it is a store heap. A rise part is in its risen place in the file: draw it travel tiles lower while the structure hides. A drop part is in its raised place: move it down by travel to fire. A spin part may carry an axis (left out means up) and a speed in radians a second. A structure's points are places the game aims from, in the model's space.",
   "structures": {
     "starheart": {
       "lods": [
@@ -1215,12 +1215,13 @@
         "idle": {
           "clip": "idle",
           "loop": true,
-          "durationMs": 2042
+          "durationMs": 2000
         },
         "walk": {
           "clip": "walk",
           "loop": true,
-          "durationMs": 542
+          "durationMs": 500,
+          "strideTiles": 0.33
         },
         "attack": {
           "clip": "attack",
@@ -1241,17 +1242,17 @@
         "stunned": {
           "clip": "stunned",
           "loop": true,
-          "durationMs": 1042
+          "durationMs": 1000
         },
         "airborne": {
           "clip": "airborne",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         },
         "falling": {
           "clip": "falling",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         }
       }
     },
@@ -1265,12 +1266,13 @@
         "idle": {
           "clip": "idle",
           "loop": true,
-          "durationMs": 2042
+          "durationMs": 2000
         },
         "walk": {
           "clip": "walk",
           "loop": true,
-          "durationMs": 875
+          "durationMs": 833,
+          "strideTiles": 0.41
         },
         "attack": {
           "clip": "attack",
@@ -1291,17 +1293,17 @@
         "stunned": {
           "clip": "stunned",
           "loop": true,
-          "durationMs": 1042
+          "durationMs": 1000
         },
         "airborne": {
           "clip": "airborne",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         },
         "falling": {
           "clip": "falling",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         }
       }
     },
@@ -1315,12 +1317,13 @@
         "idle": {
           "clip": "idle",
           "loop": true,
-          "durationMs": 2042
+          "durationMs": 2000
         },
         "walk": {
           "clip": "walk",
           "loop": true,
-          "durationMs": 1292
+          "durationMs": 1250,
+          "strideTiles": 0.64
         },
         "attack": {
           "clip": "attack",
@@ -1341,17 +1344,17 @@
         "stunned": {
           "clip": "stunned",
           "loop": true,
-          "durationMs": 1042
+          "durationMs": 1000
         },
         "airborne": {
           "clip": "airborne",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         },
         "falling": {
           "clip": "falling",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         }
       }
     },
@@ -1365,12 +1368,13 @@
         "idle": {
           "clip": "idle",
           "loop": true,
-          "durationMs": 2042
+          "durationMs": 2000
         },
         "walk": {
           "clip": "walk",
           "loop": true,
-          "durationMs": 458
+          "durationMs": 417,
+          "strideTiles": 0.66
         },
         "attack": {
           "clip": "attack",
@@ -1391,17 +1395,17 @@
         "stunned": {
           "clip": "stunned",
           "loop": true,
-          "durationMs": 1042
+          "durationMs": 1000
         },
         "airborne": {
           "clip": "airborne",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         },
         "falling": {
           "clip": "falling",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         }
       }
     },
@@ -1415,12 +1419,13 @@
         "idle": {
           "clip": "idle",
           "loop": true,
-          "durationMs": 2042
+          "durationMs": 2000
         },
         "walk": {
           "clip": "walk",
           "loop": true,
-          "durationMs": 958
+          "durationMs": 917,
+          "strideTiles": 0.53
         },
         "attack": {
           "clip": "attack",
@@ -1441,17 +1446,17 @@
         "stunned": {
           "clip": "stunned",
           "loop": true,
-          "durationMs": 1042
+          "durationMs": 1000
         },
         "airborne": {
           "clip": "airborne",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         },
         "falling": {
           "clip": "falling",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         }
       }
     },
@@ -1465,12 +1470,13 @@
         "idle": {
           "clip": "idle",
           "loop": true,
-          "durationMs": 2042
+          "durationMs": 2000
         },
         "walk": {
           "clip": "walk",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667,
+          "strideTiles": 1.01
         },
         "attack": {
           "clip": "attack",
@@ -1491,17 +1497,23 @@
         "stunned": {
           "clip": "stunned",
           "loop": true,
-          "durationMs": 1042
+          "durationMs": 1000
         },
         "airborne": {
           "clip": "airborne",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         },
         "falling": {
           "clip": "falling",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
+        },
+        "leap": {
+          "clip": "leap",
+          "loop": false,
+          "durationMs": 1208,
+          "landMs": 955
         }
       }
     },
@@ -1515,12 +1527,13 @@
         "idle": {
           "clip": "idle",
           "loop": true,
-          "durationMs": 2042
+          "durationMs": 2000
         },
         "walk": {
           "clip": "walk",
           "loop": true,
-          "durationMs": 875
+          "durationMs": 833,
+          "strideTiles": 0.67
         },
         "attack": {
           "clip": "attack",
@@ -1541,17 +1554,22 @@
         "stunned": {
           "clip": "stunned",
           "loop": true,
-          "durationMs": 1042
+          "durationMs": 1000
         },
         "airborne": {
           "clip": "airborne",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         },
         "falling": {
           "clip": "falling",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
+        },
+        "blink": {
+          "clip": "blink",
+          "loop": false,
+          "durationMs": 417
         }
       }
     },
@@ -1565,12 +1583,13 @@
         "idle": {
           "clip": "idle",
           "loop": true,
-          "durationMs": 2042
+          "durationMs": 2000
         },
         "walk": {
           "clip": "walk",
           "loop": true,
-          "durationMs": 1708
+          "durationMs": 1667,
+          "strideTiles": 1.32
         },
         "attack": {
           "clip": "attack",
@@ -1591,17 +1610,17 @@
         "stunned": {
           "clip": "stunned",
           "loop": true,
-          "durationMs": 1042
+          "durationMs": 1000
         },
         "airborne": {
           "clip": "airborne",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         },
         "falling": {
           "clip": "falling",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         }
       }
     },
@@ -1615,12 +1634,13 @@
         "idle": {
           "clip": "idle",
           "loop": true,
-          "durationMs": 2042
+          "durationMs": 2000
         },
         "walk": {
           "clip": "walk",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667,
+          "strideTiles": 0.68
         },
         "attack": {
           "clip": "attack",
@@ -1641,17 +1661,23 @@
         "stunned": {
           "clip": "stunned",
           "loop": true,
-          "durationMs": 1042
+          "durationMs": 1000
         },
         "airborne": {
           "clip": "airborne",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         },
         "falling": {
           "clip": "falling",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
+        },
+        "charge": {
+          "clip": "charge",
+          "loop": true,
+          "durationMs": 500,
+          "strideTiles": 1.68
         }
       }
     },
@@ -1665,12 +1691,13 @@
         "idle": {
           "clip": "idle",
           "loop": true,
-          "durationMs": 2042
+          "durationMs": 2000
         },
         "walk": {
           "clip": "walk",
           "loop": true,
-          "durationMs": 1875
+          "durationMs": 1833,
+          "strideTiles": 0.33
         },
         "attack": {
           "clip": "attack",
@@ -1691,17 +1718,17 @@
         "stunned": {
           "clip": "stunned",
           "loop": true,
-          "durationMs": 1042
+          "durationMs": 1000
         },
         "airborne": {
           "clip": "airborne",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         },
         "falling": {
           "clip": "falling",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         }
       }
     },
@@ -1715,12 +1742,12 @@
         "idle": {
           "clip": "idle",
           "loop": true,
-          "durationMs": 2042
+          "durationMs": 2000
         },
         "walk": {
           "clip": "walk",
           "loop": true,
-          "durationMs": 1542
+          "durationMs": 1500
         },
         "attack": {
           "clip": "attack",
@@ -1741,17 +1768,17 @@
         "stunned": {
           "clip": "stunned",
           "loop": true,
-          "durationMs": 1042
+          "durationMs": 1000
         },
         "airborne": {
           "clip": "airborne",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         },
         "falling": {
           "clip": "falling",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         }
       }
     },
@@ -1765,12 +1792,12 @@
         "idle": {
           "clip": "idle",
           "loop": true,
-          "durationMs": 2042
+          "durationMs": 2000
         },
         "walk": {
           "clip": "walk",
           "loop": true,
-          "durationMs": 1042
+          "durationMs": 1000
         },
         "attack": {
           "clip": "attack",
@@ -1791,17 +1818,17 @@
         "stunned": {
           "clip": "stunned",
           "loop": true,
-          "durationMs": 1042
+          "durationMs": 1000
         },
         "airborne": {
           "clip": "airborne",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         },
         "falling": {
           "clip": "falling",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         }
       }
     },
@@ -1815,12 +1842,12 @@
         "idle": {
           "clip": "idle",
           "loop": true,
-          "durationMs": 2042
+          "durationMs": 2000
         },
         "walk": {
           "clip": "walk",
           "loop": true,
-          "durationMs": 2042
+          "durationMs": 2000
         },
         "attack": {
           "clip": "attack",
@@ -1841,17 +1868,17 @@
         "stunned": {
           "clip": "stunned",
           "loop": true,
-          "durationMs": 1042
+          "durationMs": 1000
         },
         "airborne": {
           "clip": "airborne",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         },
         "falling": {
           "clip": "falling",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         }
       }
     }
@@ -1867,12 +1894,13 @@
         "idle": {
           "clip": "idle",
           "loop": true,
-          "durationMs": 2042
+          "durationMs": 2000
         },
         "walk": {
           "clip": "walk",
           "loop": true,
-          "durationMs": 1125
+          "durationMs": 1083,
+          "strideTiles": 0.88
         },
         "attack": {
           "clip": "attack",
@@ -1893,17 +1921,17 @@
         "stunned": {
           "clip": "stunned",
           "loop": true,
-          "durationMs": 1042
+          "durationMs": 1000
         },
         "airborne": {
           "clip": "airborne",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         },
         "falling": {
           "clip": "falling",
           "loop": true,
-          "durationMs": 708
+          "durationMs": 667
         },
         "boulderHurl": {
           "clip": "boulder_hurl",
@@ -2063,5 +2091,5 @@
     }
   },
   "files": 196,
-  "bytes": 15192368
+  "bytes": 15299604
 }

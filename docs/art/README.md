@@ -202,6 +202,21 @@ Each character is skinned to at most two bones a vertex and has these clips: `id
 `falling`. Orrin Vale also has `boulder_hurl`, `ground_slam` and `titanform`. The
 files are at game size already, so they need no scaling.
 
+Three units have a special move of their own:
+
+- **Vaulter, `leap`.** A short plant of the pole, a tucked forward somersault and a
+  landing crouch, played in place: the simulation carries the body up and over. The
+  manifest gives `landMs`, the moment the feet touch, so the game can stretch the clip
+  to meet the real landing.
+- **Phasewalker, `blink`.** The pose it arrives in: folded small, snapping open and
+  settling in 417 ms, the nearest whole frames to the 400 ms in which it cannot attack.
+- **Tuskram, `charge`.** A low gallop with the head down, 500 ms a cycle.
+
+Every clip starts at time 0 and lasts a whole number of frames at 24 a second. A walk
+or a charge also gives `strideTiles`: the ground one cycle covers, measured from the
+soles of the skinned feet while the clip is baked. The game paces the clip by the
+unit's real speed over that distance, so the feet do not slide. Flyers have no stride.
+
 The second batch of troops follows the same recipe: the Magpie is a bird-headed thief
 with a loot sack and a hooked blade, the Flarecaster a stout fire mage with a caged flame
 on a staff, the Vaulter a lean athlete with a pole taller than itself, and the
@@ -255,7 +270,7 @@ clear cloth area each.
 
 Measured with `tools/assets/model_stats.py` on the files in the repository:
 
-- All 196 model files together are 14.5 MB, with no textures. The budget for the first
+- All 196 model files together are 14.6 MB, with no textures. The budget for the first
   download is 60 MB.
 - The reference corner (six structures, the wall ring, the island with 43 trees and
   its bushes, mounds and rocks, and a raiding party of 41) is about 643,000 triangles
