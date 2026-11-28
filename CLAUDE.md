@@ -40,18 +40,17 @@ The genre's mechanics are the only thing we share with other games.
 
 ## Layout
 
-| Folder              | Contents                                                             |
-| ------------------- | -------------------------------------------------------------------- |
-| `packages/sim`      | The deterministic simulation. No graphics and no networking.         |
-| `packages/data`     | Every unit, building and power as data, with validation.             |
-| `packages/protocol` | Commands, readable state, events and network messages.               |
-| `apps/client`       | Renderer, interface, audio and input.                                |
-| `apps/server`       | Lobby, match rooms, accounts and database. Built at milestone 3.     |
-| `tools/assets`      | Blender scripts and the export pipeline.                             |
-| `tools/balance`     | The headless raid runner, the bots and the balance runs.             |
-| `tools/quality`     | The soak, the release checks and the browser checks.                 |
-| `docs/`             | The design, the interfaces and the licence log.                      |
-| `firestore.rules`   | Who may read and write what in the database. See `docs/accounts.md`. |
+| Folder              | Contents                                                         |
+| ------------------- | ---------------------------------------------------------------- |
+| `packages/sim`      | The deterministic simulation. No graphics and no networking.     |
+| `packages/data`     | Every unit, building and power as data, with validation.         |
+| `packages/protocol` | Commands, readable state, events and network messages.           |
+| `apps/client`       | Renderer, interface, audio and input.                            |
+| `apps/server`       | Lobby, match rooms, accounts and database. Built at milestone 3. |
+| `tools/assets`      | Blender scripts and the export pipeline.                         |
+| `tools/balance`     | The headless raid runner, the bots and the balance runs.         |
+| `tools/quality`     | The soak, the release checks and the browser checks.             |
+| `docs/`             | The design, the interfaces and the licence log.                  |
 
 `packages/sim` depends on `data` and `protocol` only. Nothing in `packages/` may
 depend on `apps/` or on three.js, the browser or Node.
@@ -60,20 +59,20 @@ depend on `apps/` or on three.js, the browser or Node.
 
 Use Node 22 and pnpm 10. Run everything from the repository root.
 
-| Command          | What it does                                                                                  |
-| ---------------- | --------------------------------------------------------------------------------------------- |
-| `pnpm install`   | Installs everything                                                                           |
-| `pnpm dev`       | Runs the client at http://localhost:5173 and reloads as you edit                              |
-| `pnpm check`     | Type check, lint, format check and unit tests. Run it before you push                         |
-| `pnpm test`      | Unit tests only. `pnpm exec vitest run packages/sim` runs one package                         |
-| `pnpm build`     | Builds the client into `apps/client/dist`                                                     |
-| `pnpm test:e2e`  | Browser tests against the built client. Run `pnpm build` first                                |
-| `pnpm balance`   | Plays hundreds of raids between bots and prints who wins too often                            |
-| `pnpm raid`      | Runs a raid with no graphics and prints what happened. `pnpm raid 42` picks the seed          |
-| `pnpm soak`      | Plays hundreds of raids with random and hostile commands, to prove determinism                |
-| `pnpm format`    | Formats every file                                                                            |
-| `pnpm portraits` | Draws the troops' pictures for their cards again, from the models. Commit what it writes      |
-| `pnpm rules`     | Tests the database's security rules and the sign-in code on the Firebase emulator. Needs Java |
+| Command          | What it does                                                                             |
+| ---------------- | ---------------------------------------------------------------------------------------- |
+| `pnpm install`   | Installs everything                                                                      |
+| `pnpm dev`       | Runs the client at http://localhost:5173 and reloads as you edit                         |
+| `pnpm check`     | Type check, lint, format check and unit tests. Run it before you push                    |
+| `pnpm test`      | Unit tests only. `pnpm exec vitest run packages/sim` runs one package                    |
+| `pnpm build`     | Builds the client into `apps/client/dist`                                                |
+| `pnpm test:e2e`  | Browser tests against the built client. Run `pnpm build` first                           |
+| `pnpm balance`   | Plays hundreds of raids between bots and prints who wins too often                       |
+| `pnpm raid`      | Runs a raid with no graphics and prints what happened. `pnpm raid 42` picks the seed     |
+| `pnpm soak`      | Plays hundreds of raids with random and hostile commands, to prove determinism           |
+| `pnpm format`    | Formats every file                                                                       |
+| `pnpm portraits` | Draws the troops' pictures for their cards again, from the models. Commit what it writes |
+| `pnpm rules`     | Tests the database's security rules on the Firebase emulator. Needs Java                 |
 
 ## Determinism
 

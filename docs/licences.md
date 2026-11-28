@@ -44,12 +44,12 @@ Tools used to make them, which place no obligation on what they produce: Blender
 The game's code libraries are listed in each `package.json`, and their licences
 come with them in `node_modules`. The ones that ship to players are:
 
-| Library  | Used for                             | Licence    |
-| -------- | ------------------------------------ | ---------- |
-| three.js | Drawing the 3D world                 | MIT        |
-| Preact   | The interface                        | MIT        |
-| Rapier   | Tumbling the rubble                  | Apache-2.0 |
-| Firebase | Signing in, and saving to an account | Apache-2.0 |
+| Library  | Used for             | Licence    |
+| -------- | -------------------- | ---------- |
+| three.js | Drawing the 3D world | MIT        |
+| Preact   | The interface        | MIT        |
+| Rapier   | Tumbling the rubble  | Apache-2.0 |
+| Firebase | Accounts and sign-in | Apache-2.0 |
 
 One step of the picture's finish follows a published method and is written out in
 our own code: the firming of edges in `apps/client/src/render/post/sharpen.ts` is
