@@ -29,7 +29,14 @@ import {
   type Body,
 } from './bodies.ts';
 import { damageStructure, standing, strikeArea, strikeStructure, strikeUnit } from './combat.ts';
-import { defendsIsland, findById, inTheFight, type Ctx } from './context.ts';
+import {
+  defendsIsland,
+  findById,
+  inTheFight,
+  researchLevel,
+  unitLevelOf,
+  type Ctx,
+} from './context.ts';
 import * as fx from './fx.ts';
 import { closestPointOnRect, distanceSqToRect, rectCentre, rectOf, type Rect } from './geometry.ts';
 import { findRoute, gridOf, tileAt, type Goal, type Mover, type NavGrid } from './nav.ts';
@@ -80,8 +87,11 @@ function landSquad(ctx: Ctx, landing: SimLanding): void {
   const { state, index, events } = ctx;
   const def = index.unit(landing.unitType);
   const island = state.islands[landing.island];
-  const level = def?.levels[0];
-  if (def === undefined || island === undefined || level === undefined) return;
+  if (def === undefined || island === undefined) return;
+  // A squad lands at the level its Warden has researched.
+  const rank = Math.min(researchLevel(state.players[landing.owner], def.id), def.levels.length);
+  const level = unitLevelOf(def, rank);
+  if (level === undefined) return;
 
   const radius = fixedFromMilli(def.radiusMilli);
   const spread = fx.scale(radius, 5, 2);
@@ -118,7 +128,7 @@ function landSquad(ctx: Ctx, landing: SimLanding): void {
     const unit = newUnit(state, {
       kind: 'raider',
       type: def.id,
-      level: 1,
+      level: rank,
       owner: landing.owner,
       island: landing.island,
       squad: landing.id,

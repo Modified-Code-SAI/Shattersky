@@ -23,8 +23,9 @@ export const RULES: MatchRules = {
     cometFallMs: 1_000,
     skyshipRechargeMs: 60_000,
     survivorHealMs: 30_000,
-    // A placeholder for the balance thread.
+    // Placeholders for the balance thread.
     engageMilli: 6000,
+    sallyMilli: 6000,
   },
   // The Starshards for a Sigil are a placeholder for the balance thread.
   sigils: { breachPermille: 500, starshards: 2 },
