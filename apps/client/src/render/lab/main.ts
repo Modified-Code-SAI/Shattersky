@@ -5,7 +5,7 @@
  * the camera.
  *
  * Open it at `lab.html`. Everything can also be set from the address:
- * `?quality=high&time=0.6&view=corner&webgl&raid=0&still&skip=200&works`.
+ * `?quality=high&time=0.6&view=corner&webgl&raid=0&still&skip=200&works&garrison`.
  * `?webgpu` tries WebGPU in a browser where the game would otherwise use WebGL 2.
  */
 import { GAME_DATA, indexGameData } from '@shattersky/data';
@@ -13,6 +13,7 @@ import { TICK_MS, type WorldView } from '@shattersky/protocol';
 import { commandsForTick, createDemoScript, createDemoSetup, createSim } from '@shattersky/sim';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createStage, isQualityName, type Stage } from '../index.ts';
+import { createGarrisonShow } from './garrison-show.ts';
 
 /** The island shown: the defender's, the one the demo raid lands on. */
 const SHOWN_ISLAND = 1;
@@ -63,8 +64,11 @@ async function main(): Promise<void> {
   // to judge how building work looks. The raid itself is not changed.
   const works = query.has('works');
   const WORK_TICKS = 240;
+  // `?garrison` shows a garrison coming out of its hall and walking home again,
+  // over and over. See garrison-show.ts.
+  const garrison = query.has('garrison') ? createGarrisonShow(data, sim.world, island.id) : null;
   const shown = (): WorldView => {
-    const world = sim.world;
+    const world = garrison === null ? sim.world : garrison.view(sim.world);
     if (!works) return world;
     const began = Math.floor(world.tick / WORK_TICKS) * WORK_TICKS;
     let found = 0;
@@ -137,11 +141,16 @@ async function main(): Promise<void> {
 
   // `?skip=200` runs the raid forward that many steps before the first picture.
   const skip = Math.max(0, Math.floor(Number(query.get('skip') ?? 0) || 0));
-  for (let i = 0; i < skip; i++) {
-    stage.capture(sim.world);
+  /** Moves the raid on by one step, and tells the stage what happened in it. */
+  const step = (): void => {
+    stage.capture(shown());
     for (const event of sim.step(commandsForTick(script, sim.world.tick + 1))) {
       stage.onEvent(event);
     }
+    for (const event of garrison?.events(sim.world.tick) ?? []) stage.onEvent(event);
+  };
+  for (let i = 0; i < skip; i++) {
+    step();
     // The stage sees each step, so that what has fallen by then has fallen in the picture.
     if (i % 4 === 0 || i === skip - 1) stage.prepare(shown(), 0.2);
   }
@@ -160,10 +169,7 @@ async function main(): Promise<void> {
       owed = Math.min(owed + elapsed, TICK_MS * 5);
       while (owed >= TICK_MS) {
         owed -= TICK_MS;
-        stage.capture(sim.world);
-        for (const event of sim.step(commandsForTick(script, sim.world.tick + 1))) {
-          stage.onEvent(event);
-        }
+        step();
       }
     }
 

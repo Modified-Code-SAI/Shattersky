@@ -306,6 +306,7 @@ export class Stage {
       {
         structure: (id, out) => structures.sizeOf(id, out),
         unit: (id, out) => crowd.centreOf(id, out),
+        walksHome: (id) => crowd.walksHome(id),
       },
       island.id,
     );
