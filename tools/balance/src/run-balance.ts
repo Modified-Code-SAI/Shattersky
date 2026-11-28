@@ -11,6 +11,7 @@
  *   pnpm balance --paragons home    every raid with the stronghold's Paragon only
  *                                   (or both, raider, neither). The default is an
  *                                   even share of all four
+ *   pnpm balance --no-traps         strongholds without their Snapmines and Launch Plates
  *   pnpm balance --set units.glintshot.levels.0.hp=40
  *                                   try a number without editing the data
  *   pnpm balance --json             the whole report as JSON and nothing else
@@ -72,6 +73,7 @@ if (!DIFFICULTIES.includes(difficulty)) fail(`--bot takes one of: ${DIFFICULTIES
 const asJson = args.includes('--json');
 const gate = args.includes('--gate');
 const powers = !args.includes('--troops-only');
+const traps = !args.includes('--no-traps');
 const paragons = valuesOf('--paragons').at(-1) as ParagonSides | undefined;
 if (paragons !== undefined && !PARAGON_SIDES.includes(paragons)) {
   fail(`--paragons takes one of: ${PARAGON_SIDES.join(', ')}.`);
@@ -136,6 +138,7 @@ const jobs = buildField(data, {
   powers,
   patterns,
   paragons,
+  traps,
 });
 const records = await play(jobs);
 const costs: Record<string, number> = {};
@@ -153,6 +156,7 @@ if (asJson) {
       ? ''
       : `\nOnly these patterns: ${patterns.join(', ')}`) +
     (powers ? '' : '\nTroops only: no Paragons, no Invocations and no Warden powers') +
+    (traps ? '' : '\nNo traps in any stronghold') +
     (paragons === undefined
       ? ''
       : `\nEvery raid with a Paragon on ${PARAGON_SIDES_NAMES[paragons]}`) +

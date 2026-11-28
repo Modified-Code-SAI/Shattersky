@@ -311,6 +311,8 @@ describe('after the raid', () => {
     const sim = createSim(duel({}, { layout: [...HOME, at('snapmine', 28, 20)] }));
     const mine = stateOf(sim).structures[1]!;
     const first = held(sim, 'kindling', TRAP_X, TRAP_Y);
+    // Already wounded, so that the blast is sure to finish it whatever a Snapmine does.
+    first.hp = 1;
     runTicks(sim, 2 + MINE_FUSE);
     // Its only raider is gone, so the raid is over.
     expect(first.hp).toBe(0);

@@ -33,41 +33,42 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId('phase')).toHaveText('Founding');
 });
 
-test('re-arms a trap that the rival set off, for a little Skystone', async ({ page }) => {
+test('re-arms the traps that the rival set off, for a little Skystone', async ({ page }) => {
   const errors = watchForErrors(page);
   const log = page.getByTestId('log');
   const skystone = page.getByTestId('resource-skystone');
 
-  // A Snapmine on the way from where the rival lands to the Starheart.
+  // Both Snapmines, one behind the other, on the way from where the rival
+  // lands to the Starheart. One hurts a squad of Kindlings and the next ends it.
   await openTab(page, 'walls');
   await page.getByTestId('piece-snapmine').click();
   await clickOnGround(page, MIDDLE - 0.5, MIDDLE + 8.5);
   await expect(page.getByTestId('piece-snapmine')).toContainText('1/2');
-  // One is enough. The other goes back in the drawer.
-  await clickOnGround(page, MIDDLE - 0.5, MIDDLE + 8.5, 'right');
-  await expect(skystone).toContainText('860');
+  await clickOnGround(page, MIDDLE - 0.5, MIDDLE + 7.5);
+  await expect(page.getByTestId('piece-snapmine')).toContainText('2/2');
+  await expect(skystone).toContainText('820');
   await expect(page.getByTestId('rearm')).toBeHidden();
 
-  // The rival lands 82 seconds in and walks into it. With its squad gone, the raid is over.
+  // The rival lands 82 seconds in and walks into them. With its squad gone, the raid is over.
   await skipTicks(page, seconds(88));
   await expect(log).toContainText('Your Snapmine went off.');
   await expect(log).toContainText('The raid on your stronghold is over.');
-  await expect(page.getByTestId('sprung-count')).toHaveText('1 trap has gone off.');
-  await expect(page.getByTestId('sprung-snapmine')).toHaveText('Gone off');
+  await expect(page.getByTestId('sprung-count')).toHaveText('2 traps have gone off.');
+  await expect(page.getByTestId('sprung-snapmine')).toHaveText(['Gone off', 'Gone off']);
 
-  // Clicked, the trap says the same.
+  // Clicked, a trap says the same.
   await clickOnGround(page, MIDDLE - 0.5, MIDDLE + 8.5);
   await expect(page.getByTestId('selection')).toContainText('Snapmine');
   await expect(page.getByTestId('selection-sprung')).toBeVisible();
 
   const rearm = page.getByTestId('rearm-traps');
-  await expect(rearm).toContainText('Re-arm it');
-  await expect(rearm).toContainText('15');
+  await expect(rearm).toContainText('Re-arm all 2');
+  await expect(rearm).toContainText('30');
   await rearm.click();
-  await expect(log).toContainText('1 trap re-armed for 15 Skystone.');
-  await expect(skystone).toContainText('845');
+  await expect(log).toContainText('2 traps re-armed for 30 Skystone.');
+  await expect(skystone).toContainText('790');
   await expect(page.getByTestId('rearm')).toBeHidden();
-  await expect(page.getByTestId('sprung-snapmine')).toBeHidden();
+  await expect(page.getByTestId('sprung-snapmine')).toHaveCount(0);
   await expect(page.getByTestId('selection-sprung')).toBeHidden();
 
   expect(errors).toEqual([]);

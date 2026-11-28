@@ -16,6 +16,7 @@ pnpm balance --seeds 12       more variations of each stronghold, for a steadier
 pnpm balance --bot master     the strongest raider (several minutes)
 pnpm balance --troops-only    no Paragons, Invocations or Warden powers
 pnpm balance --paragons home  every raid with a Paragon at the stronghold only
+pnpm balance --no-traps       strongholds without their Snapmines and Launch Plates
 pnpm balance --set units.glintshot.levels.0.hp=40
                               try a number without editing the data
 pnpm balance --gate           exit with an error when the 55% rule is surely broken
@@ -52,6 +53,11 @@ do for everyone.
 see, with dice of its own. So a bot knows nothing a careful player could not work
 out. It does not see hidden traps, and the real raid does not unfold exactly as the
 imagined one did.
+
+When it weighs how dangerous a defense is, a shot that bursts counts as hitting
+several troops of a squad: one more for every half tile of its burst. So a
+Cometcaster, whose boulders are few and weak one by one, is read as the threat to
+a squad that it is.
 
 **Its Paragon and its Invocations.** If the bot's Paragon is at home when the raid
 is planned, it comes along, and the bot casts whatever Invocations it carries. The
@@ -126,6 +132,21 @@ differently. The result is always legal for the tier.
 | `corner`   | The whole stronghold packed against one edge of the island.                    |
 | `twin`     | Two clusters far apart: the Starheart in one, the stores in the other.         |
 
+Two things are the same in every pattern, because any careful Warden would do them:
+
+- **The Paragon Sanctum and the Garrison Hall stand close to the Starheart.** A
+  Paragon at home starts at its Sanctum's door and a garrison comes out of its
+  hall, so where those two stand decides where the stronghold's own fighters meet
+  the raid.
+- **Traps.** Once the buildings and walls stand, `layTraps` hides every trap the
+  tier allows. A Snapmine goes on open ground right beside a building that
+  raiders can walk to, the outermost buildings first, since raiders reach those
+  first and bunch up to attack them. A Launch Plate goes at the edge of the
+  build area, on the way in to an outer building, and faces whichever way throws
+  light troops over the rim. No two traps lie within three tiles of each other.
+  Laying traps moves no building: `buildStronghold({ ..., traps: false })` gives
+  the same stronghold without them.
+
 `checkLayout(layout, tier)` lists everything about a layout that the game would not
 let a Warden of that tier build: a piece off the build area or on top of another,
 too many of one structure, more structures than the tier's limit (walls and traps
@@ -151,6 +172,9 @@ at the same tier, and each is played by a bot of the same level.
   three Bolt Turrets against two Watchspires, are built into otherwise identical
   strongholds and raided by the same armies. These raids give the defense win rates.
 
+- **Traps.** Every stronghold has the traps its tier allows, laid as described
+  under "Stronghold patterns". `--no-traps` leaves them out, and the difference
+  between the two runs is what the traps are worth.
 - **Powers.** Both sides play what their tier has. The raider carries as many
   Invocations as its Invocation Forge holds, shared out evenly among those its tier
   unlocks: at tier II, one Starstrike and one Mending Light. The defender has 300
@@ -240,101 +264,122 @@ simulation thread owns the format and adds new entries with placeholder numbers.
    `packages/sim/src/demo.ts` are different: each tells a story (the Proving ground
    raid ends in Ruin, the skirmish's builder wins its raid and brings troops home),
    and a big enough change can break the story. Then the script, or the number of
-   ticks it runs for, has to change with the numbers.
+   ticks it runs for, has to change with the numbers. The browser tests play the
+   same matches, so run `pnpm build` and `pnpm test:e2e` as well: `pnpm check` does
+   not.
 5. Attack cooldowns and wind-ups are tied to animation clips. Tell the art thread
    before changing one by more than a quarter.
 
 ## Where the numbers stand
 
-Content version 5 holds the first tuned set: hit points and damage for the three
-units, the two defenses and every building.
+Content version 9 holds the second tuned set. It is the first that was tuned with
+the whole game in the raids: Paragons, Invocations, Warden powers, traps, and the
+four buildings every stronghold now has.
 
-|                   | Hit points   | Damage   |
-| ----------------- | ------------ | -------- |
-| Kindling          | 60 to 80     | 12 to 13 |
-| Glintshot         | 45 to 30     | 14 to 9  |
-| Cragback          | 900 to 750   | 60 to 42 |
-| Bolt Turret       | 500 to 700   | 18       |
-| Watchspire        | 420 to 800   | 40 to 54 |
-| Starheart, tier I | 2400 to 2700 |          |
-| Quarry            | 400 to 450   |          |
+|                      | Hit points   | Damage                          |
+| -------------------- | ------------ | ------------------------------- |
+| Kindling             | 80           | 13 to 15                        |
+| Glintshot            | 30 to 36     | 9 to 11                         |
+| Cragback             | 750          | 42 to 45                        |
+| Orrin Vale           | 1400 to 800  | 70 to 50                        |
+| Bolt Turret          | 700 to 580   | 18                              |
+| Watchspire           | 800 to 660   | 54                              |
+| Cometcaster (new)    | 740          | 35 to everyone within 1.5 tiles |
+| Starheart, tier I    | 2700         |                                 |
+| Every other building | a fifth less |                                 |
+| Snapmine             |              | 120 to 60                       |
+| Starstrike           |              | 300 to 350                      |
 
-The Stone Vault (600) and the War Hall (700) kept their hit points. The three
-buildings that are new in this version have 450 (Aether Well), 600 (Aether Cistern)
-and 500 (Shard Reliquary).
+What changed, and why:
 
-These numbers were tuned with squads against buildings alone, before the bots
-could use powers. Nothing has been tuned since: Orrin Vale, the Invocations and
-the Warden powers still have their first-guess numbers, and so do the buildings
-that came after version 5 (the Invocation Forge and the Research Spire, which the
-patterns build at tier II, the Garrison Hall of tier III, and the two traps, which
-no pattern lays yet).
+- **Orrin Vale is "a strong edge".** Austin decided that a Paragon on a raid should
+  be worth about one Sigil. At 1,400 hit points he was worth 1.7: he had as many hit
+  points as a whole tier I army, and the defenses spent the first half minute on
+  him. At 800 and 50 he is worth about one (see below). His powers kept their
+  numbers.
+- **The Cometcaster** is the splash defense of tier II. It lobs a boulder every
+  3.5 seconds at ground troops between 3 and 8 tiles away, and the boulder lands
+  where its target stood. So it punishes a packed squad that stands still to fight,
+  and misses one that is walking. Its first numbers (range 10, damage 40, every 3
+  seconds) took nearly half a Sigil off every tier II raid and won 55 to 58% of its
+  comparisons. A second one comes at tier III.
+- **Traps are in the strongholds**, so they are in the numbers. They cost a
+  raider 0.1 Sigils at tier I and 0.15 at tier II. A tier II stronghold has three
+  Snapmines and two Launch Plates. In a raid on it about one mine goes off, and a
+  plate in every second raid. The mines fell about one Glintshot and the plates
+  throw one troop, most often a Kindling, off the rim, of 26 that landed. A
+  Snapmine at 120 could fell a whole squad of Glintshots or Kindlings at a touch,
+  which let a thing nobody can see decide a raid. At 60 it fells Glintshots and
+  leaves Kindlings standing, so it takes two to stop a squad of those.
+- **The general level.** With traps, the Cometcaster and a Paragon that no longer
+  soaks up a stronghold's fire, a raid earned 1.1 Sigils at tier I and 0.8 at tier
+  II. Buildings a fifth weaker and troops that hit a little harder bring both to
+  1.35. One number at a time moves the level very little: 15% more hit points for
+  every troop is 0.1 Sigils, 20% more damage is 0.15, and a Starheart with a tenth
+  less is nothing.
+- **Heights.** Six buildings whose height was a guess now have the height of their
+  model, so a tall building that topples falls as far as it looks.
 
-Both readings below are of `--seeds 12` on content version 7: 1,944 raids, veteran
+Both readings below are of `--seeds 12` on content version 9: 2,520 raids, veteran
 bots, tiers I and II.
 
-### The whole game: Paragons, Invocations and Warden powers
+### The whole game: Paragons, Invocations, Warden powers and traps
 
 This is what a match is, so this is the reading that counts.
 
-- **Over the whole field an equal raid is a fair fight.** The veteran averages 1.52
-  Sigils at tier I and 1.53 at tier II, against a target of 1.5. But that average
-  hides four very different fights:
+- **An equal raid earns a little under the target.** The veteran averages 1.34
+  Sigils at tier I and 1.37 at tier II, against a target of 1.5. A quarter of raids
+  earn nothing, and one in ten at tier I and one in six at tier II ends in total
+  ruin. The four fights behind the average:
 
   | Who has a Paragon in the raid | Sigils, tier I | Sigils, tier II |
   | ----------------------------- | -------------- | --------------- |
-  | Both sides                    | 1.76           | 1.33            |
-  | The raider only               | 2.90           | 2.80            |
-  | The stronghold only           | 0.46           | 0.77            |
-  | Neither side                  | 0.94           | 1.24            |
+  | Both sides                    | 1.46           | 1.22            |
+  | The raider only               | 2.21           | 2.44            |
+  | The stronghold only           | 0.64           | 0.60            |
+  | Neither side                  | 1.06           | 1.21            |
 
-- **A Paragon decides too much.** Orrin Vale on a raid adds about 1.7 Sigils. With
-  the stronghold's own Paragon away, nine such raids in ten at tier I and eight in
-  ten at tier II end in total ruin, whatever the army and whatever the layout, and
-  more than half the raider's troops come home. At home he takes away about half a
-  Sigil. The design calls sending a Paragon raiding "the central risk decision of
-  every match". With these numbers it is not a decision: the raid gains more than
-  three times what the stronghold loses.
-- **Why.** Sigils follow the size of the army steeply: a tier II army with 14%
-  more capacity earns half a Sigil more. Orrin Vale has as many hit points as most
-  tier I armies, so the defenses spend the first half minute on him. Tried with
-  `--paragons raider` on content version 6, with Boulder Hurl at 70 damage: 1,000
-  hit points and 50 damage still give 2.3 and 2.4 Sigils, 800 and 40 give 2.0 and
-  2.2, 600 and 30 give 1.8 and 2.0. His toughness counts for far more than his
-  damage, and Boulder Hurl's damage for hardly anything.
-- **At home it is not his hit points**, because he is hardly ever hurt: raiders
-  turn on him only when he has hit them and they lived. It is the boulder on a
-  huddle of Kindlings, often held still by a Thunderclap first, his knockback, and
-  the raiders he draws off the buildings. At tier I even a Paragon that does no
-  damage at all costs the raider a fifth of a Sigil.
-- **The three units are within the rule.** Kindling 54%, Glintshot 47%, Cragback
-  49%, with margins of 4 to 6. Each has its fight: Glintshots win 58% when a
-  Paragon is at home and 38% when neither side has one, and Kindlings the other
-  way round. That is what the design asks of units, and it gives a scouting raider
-  something to decide.
-- **The defenses are close.** Bolt Turret 45%, Watchspire 55%, with margins of 6.
-- **Packed strongholds still hold too well.** `keep` wins 69% of its comparisons,
-  `corner` 61% and `sprawl` 58%, against 30% for `outposts` and 34% for `twin`.
-- **A defender's powers are worth the Aether.** With no Paragon on either side a
-  tier I raid earns 0.94 Sigils against 1.53 with nobody watching: the defender's
-  300 Aether of Warden powers has no answer at tier I, where a raider has no
-  Invocations yet. At tier II the raider's two Invocations cancel it (1.24 against
-  1.25).
+- **What a Paragon is worth.** On a raid, 1.2 Sigils against a stronghold whose
+  own Paragon is away, and 0.6 to 0.8 against one whose Paragon is at home: about
+  one. At home he takes 0.4 to 0.6 off the raider. That is the "central risk
+  decision" the design asks for. Sending him is worth more than keeping him, but a
+  Warden raided by a Paragon while their own is away is ruined outright in four
+  raids in ten at tier I and six in ten at tier II.
+- **The three units are within the rule.** Cragback 55%, Glintshot 49%, Kindling
+  47%, with margins of 4 to 6. Each has its fight: Glintshots win 57% when only the
+  stronghold has a Paragon and 38% when only the raider has one, and Kindlings the
+  other way round.
+- **The three defenses are within the rule.** Bolt Turret 49%, Cometcaster 50%,
+  Watchspire 53%, with margins of 3 to 6.
+- **Mixed armies win.** At tier II the best armies are five or six squads of
+  Glintshots behind two or three Cragbacks (67 to 69% standing). The worst are seven
+  Cragbacks alone (28%) and Glintshots with no Cragback in front of them (32 to
+  37%).
+- **Packed strongholds still hold too well.** `keep` wins 70% of its comparisons,
+  `bastions` 58% and `corner` 57%, against 25% for `outposts` and 36% for `twin`.
+  A `keep` at tier I gives up 0.83 Sigils and `outposts` 1.75.
 - **Every power gets used.** A raid sees about three boulders and one Ground Slam,
   both Invocations in most raids at tier II, and each Warden power about once.
 
 So `pnpm balance --gate` fails today, on `keep`.
 
-### Squads against buildings (`--troops-only`)
+### The same raids without traps, and without powers
 
-For comparison, the same raids with no powers on either side:
+For comparison, two more readings of the same strongholds.
 
-- 1.53 Sigils at tier I and 1.25 at tier II.
-- Kindling 57%, Glintshot 46%, Cragback 46%, with margins of 3. With nobody
-  watching, a huddle of Kindlings is the quickest way through a building.
-- Bolt Turret 50%, Watchspire 50%.
-- `keep` 80%, `corner` 80%, `outposts` 8%. Blasts do pull the packed patterns
-  down, but not far enough yet.
+With `--no-traps`: 1.44 Sigils at tier I and 1.53 at tier II. The units and the
+defenses stand where they stand with traps, to within a point, and the patterns to
+within five. So traps make every raid a little harder and favour nobody.
+
+With `--troops-only`, which leaves out every power on both sides:
+
+- 1.61 Sigils at tier I and 0.89 at tier II. At tier II a raider's Paragon and two
+  Invocations count for more than a defender's Paragon and Warden powers. At tier
+  I, where a raider has no Invocations, it is the other way round.
+- Cragback 50%, Glintshot 48%, Kindling 52%, with margins of 4.
+- Bolt Turret 48%, Cometcaster 52%, Watchspire 52%.
+- `keep` 84%, `corner` 69%, `outposts` 9%. Blasts and Paragons do pull the packed
+  patterns down, but not far enough yet.
 
 ### What the bot's skill does to the patterns
 
@@ -345,11 +390,20 @@ outskirts instead, it earned 1.2. So a pattern is judged with a bot that knows t
 well-known plans, and a finding about patterns is checked with `--bot master`
 before a number is changed for it.
 
-Part of the lead is real all the same. On content version 5 a master earned 1.4
-Sigils from a `keep` or a `corner` at tier II, and 2.2 from `outposts`.
+### What is not tuned yet
 
-Next for the balance thread: bring Orrin Vale down to what a Paragon should be
-worth (that is a design choice, and it has been put to Austin), then give the
-powers, the traps and the newer buildings their first tuned numbers and add the
-Cometcaster, the splash defense of tier II. The packed patterns are judged again
-after that: what is left of their lead is for the blasts to answer.
+- **Tier II has no answer to the Cometcaster yet.** The design gives it two: fast
+  troops and anything that gets close. The Magpie is the first, and it is the next
+  unit in. Until then a tier II raid is a little harder than it should be.
+- **The Stormpiercer** waits for the first flyer: an anti-air defense cannot be
+  judged with nothing in the air.
+- **Levels 2 to 5** of everything, research costs and times, and the economy
+  (what things cost and how fast resources come in) still hold first guesses.
+- **The newer buildings** (Muster Field, Sky Dock, Paragon Sanctum, Wisp Lodge,
+  Invocation Forge, Research Spire, Garrison Hall) have hit points in line with
+  the others and nothing more. A Garrison Hall stands empty in the bots'
+  strongholds: no bot garrisons troops yet.
+
+Next for the balance thread: the Magpie, the Flarecaster and the Colossus as data
+entries, numbers for the Tuskram, the Vaulter and the Phasewalker when the
+simulation has them, then the packed patterns again with a master bot.

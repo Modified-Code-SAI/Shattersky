@@ -62,6 +62,7 @@ export function setupFor(job: Job, data: GameData = GAME_DATA): MatchSetup {
     tier: job.tier,
     seed: job.seed,
     defenses: job.mix.counts,
+    traps: job.traps,
     data,
   });
   const kit = job.powers ? powerKitFor(data, job.tier, job.seed, job.paragons) : null;

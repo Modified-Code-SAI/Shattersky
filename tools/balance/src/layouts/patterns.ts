@@ -14,6 +14,7 @@ import { ANGLE_TURN, FIXED_ONE, type Angle, type StructureSetup } from '@shatter
 import { fx, nextInt, seedRng, type RngState } from '@shattersky/sim';
 import { assertLegalLayout, mirrorLayout, turnLayout, type Layout } from './layout.ts';
 import { boxAround, createPlot, type Plot } from './plot.ts';
+import { layTraps } from './traps.ts';
 
 export const PATTERN_IDS = ['keep', 'bastions', 'sprawl', 'outposts', 'corner', 'twin'] as const;
 
@@ -41,12 +42,23 @@ export interface StrongholdOrder {
    * The balance runs use it to compare defenses at equal cost.
    */
   readonly defenses?: Readonly<Record<string, number>>;
+  /**
+   * False leaves the traps out. The buildings and walls are the same either
+   * way, which is how the balance runs measure what the traps are worth.
+   */
+  readonly traps?: boolean;
   readonly data?: GameData;
 }
 
 /** The buildings a pattern has to find room for, besides the Starheart and walls. */
 interface Kit {
   readonly defenses: readonly string[];
+  /**
+   * The buildings whose defenders come out to fight: the Paragon Sanctum and
+   * the Garrison Hall. They stand close to the Starheart, so that the Paragon
+   * and the garrison meet raiders where it matters most.
+   */
+  readonly guards: readonly string[];
   readonly others: readonly string[];
 }
 
@@ -94,6 +106,21 @@ function wallIn(plot: Plot, group: readonly StructureSetup[], gates: number): vo
   plot.wallRing(plot.boxOf(group[0]!), 0, gates);
 }
 
+/**
+ * Builds the guard buildings as near as they will go to the first structure
+ * built, which is the Starheart, just outside whatever walls it in.
+ */
+function nearCore(plot: Plot, guards: readonly string[]): void {
+  const core = plot.entries[0];
+  if (core === undefined) return;
+  const box = plot.boxOf(core);
+  const cx = Math.floor((box.x0 + box.x1) / 2);
+  const cy = Math.floor((box.y0 + box.y1) / 2);
+  for (const type of guards) {
+    if (plot.placeNear(type, cx, cy, 1) === null) plot.placeNear(type, cx, cy, 0);
+  }
+}
+
 type Pattern = (plot: Plot, kit: Kit, rng: RngState) => void;
 
 const PATTERNS: Readonly<Record<PatternId, Pattern>> = {
@@ -104,6 +131,7 @@ const PATTERNS: Readonly<Record<PatternId, Pattern>> = {
     // Hard against the Starheart's sides, so that one ring of walls holds them all.
     const core = [plot.entries[0]!, ...around(plot, kit.defenses, middle, middle, 3000, start, 0)];
     wallIn(plot, core, 2);
+    nearCore(plot, kit.guards);
     around(plot, kit.others, middle, middle, 11_000, start + ANGLE_TURN / 8, 1);
   },
 
@@ -120,6 +148,7 @@ const PATTERNS: Readonly<Record<PatternId, Pattern>> = {
         (plot.index.structure(a.type)?.heightMilli ?? 0),
     );
     for (const fort of byHeight) plot.wallRing(plot.boxOf(fort), 0, 0);
+    nearCore(plot, kit.guards);
     around(plot, kit.others, middle, middle, 12_500, start + ANGLE_TURN / 8, 1);
   },
 
@@ -129,6 +158,7 @@ const PATTERNS: Readonly<Record<PatternId, Pattern>> = {
     plot.place('starheart', middle - 2, middle - 2);
     plot.wallRing(plot.boxOf(plot.entries[0]!), 1, 2);
     around(plot, kit.defenses, middle, middle, 7000, start, 2);
+    nearCore(plot, kit.guards);
     around(plot, kit.others, middle, middle, 12_500, start + ANGLE_TURN / 8, 2);
   },
 
@@ -138,6 +168,7 @@ const PATTERNS: Readonly<Record<PatternId, Pattern>> = {
     plot.place('starheart', middle - 2, middle - 2);
     plot.wallRing(plot.boxOf(plot.entries[0]!), 0, 1);
     around(plot, kit.defenses, middle, middle, 12_500, start, 1);
+    nearCore(plot, kit.guards);
     around(plot, kit.others, middle, middle, 7500, start + ANGLE_TURN / 8, 1);
   },
 
@@ -163,6 +194,7 @@ const PATTERNS: Readonly<Record<PatternId, Pattern>> = {
       ),
     ];
     wallIn(plot, core, 1);
+    nearCore(plot, kit.guards);
     around(
       plot,
       kit.others,
@@ -186,10 +218,14 @@ const PATTERNS: Readonly<Record<PatternId, Pattern>> = {
     const away = kit.defenses.filter((_, i) => i % 2 === 1);
     const core = [plot.entries[0]!, ...around(plot, home, west, middle, 4600, start, 0)];
     wallIn(plot, core, 1);
+    nearCore(plot, kit.guards);
     around(plot, kit.others, east, middle, 3600, start, 1);
     around(plot, away, east, middle, 6800, start + ANGLE_TURN / 8, 1);
   },
 };
+
+/** Mixed into a stronghold's seed for the generator that lays its traps. */
+const TRAP_SEED = 0x7a95;
 
 /** Shuffles a list in place with the seeded generator. */
 function shuffle<T>(list: T[], rng: RngState): T[] {
@@ -213,7 +249,7 @@ export function kitFor(
   tier: number,
   defenses?: Readonly<Record<string, number>>,
 ): Kit {
-  const kit = { defenses: [] as string[], others: [] as string[] };
+  const kit = { defenses: [] as string[], guards: [] as string[], others: [] as string[] };
   for (const def of data.structures) {
     if (def.unlockTier > tier) continue;
     if (def.category === 'core' || def.category === 'wall' || def.category === 'trap') continue;
@@ -221,14 +257,17 @@ export function kitFor(
     if (def.category === 'defense') {
       const count = Math.min(allowed, defenses === undefined ? allowed : (defenses[def.id] ?? 0));
       for (let i = 0; i < count; i++) kit.defenses.push(def.id);
+    } else if (def.role === 'homesParagon' || def.role === 'holdsGarrison') {
+      for (let i = 0; i < allowed; i++) kit.guards.push(def.id);
     } else {
       for (let i = 0; i < allowed; i++) kit.others.push(def.id);
     }
   }
   // The Starheart takes one place of the limit.
   const limit = (data.ascension.find((entry) => entry.tier === tier)?.structureLimit ?? 1) - 1;
-  for (const list of [kit.others, kit.defenses]) {
-    while (kit.defenses.length + kit.others.length > limit && list.length > 0) {
+  const size = (): number => kit.defenses.length + kit.guards.length + kit.others.length;
+  for (const list of [kit.others, kit.guards, kit.defenses]) {
+    while (size() > limit && list.length > 0) {
       const counts = new Map<string, number>();
       for (const type of list) counts.set(type, (counts.get(type) ?? 0) + 1);
       let most = list[0]!;
@@ -254,18 +293,22 @@ export function buildStronghold(order: StrongholdOrder): Layout {
   const side = (type: string): number => plot.index.structure(type)?.footprint.w ?? 0;
   const shuffled: Kit = {
     defenses: shuffle([...kit.defenses], rng),
+    guards: kit.guards,
     others: shuffle([...kit.others], rng).sort((a, b) => side(b) - side(a)),
   };
   PATTERNS[order.pattern](plot, shuffled, rng);
+  // Traps take their chances from a generator of their own, so that laying
+  // them moves no building.
+  if (order.traps !== false) layTraps(plot, seedRng((order.seed ^ TRAP_SEED) >>> 0));
 
   let layout = turnLayout(plot.layout(), nextInt(rng, 4), data);
   if (nextInt(rng, 2) === 1) layout = mirrorLayout(layout, data);
   assertLegalLayout(layout, order.tier, data, `The ${order.pattern} stronghold`);
   const built = layout.filter((entry) => {
     const category = plot.index.structure(entry.type)?.category;
-    return category !== 'wall' && category !== 'core';
+    return category !== 'wall' && category !== 'core' && category !== 'trap';
   }).length;
-  if (built !== kit.defenses.length + kit.others.length) {
+  if (built !== kit.defenses.length + kit.guards.length + kit.others.length) {
     throw new Error(`The ${order.pattern} stronghold found no room for some of its buildings`);
   }
   return layout;

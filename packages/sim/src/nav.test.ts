@@ -1,3 +1,4 @@
+import { GAME_DATA } from '@shattersky/data';
 import { fixedFromMilli, type Fixed, type StructureSetup } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
 import { bodyOf, moverOf } from './bodies.ts';
@@ -17,9 +18,10 @@ import {
   type NavGrid,
 } from './nav.ts';
 import type { SimUnit } from './state.ts';
-import { at, ctxFor, raidSetup, raiderAt, ring } from './testing.ts';
+import { at, ctxFor, dataWith, raidSetup, raiderAt, ring } from './testing.ts';
 
 const tiles = (value: number): Fixed => fixedFromMilli(Math.round(value * 1000));
+const WALL = GAME_DATA.structures.find((def) => def.id === 'wall')!;
 
 function gridFor(ctx: Ctx): NavGrid {
   const grid = gridOf(ctx, 1);
@@ -176,7 +178,14 @@ describe('routes', () => {
     const pieces = ring('wall', 20, 20, 22, 22).filter(
       (piece) => !(piece.tile.tx === 21 && piece.tile.ty === 23),
     );
-    const ctx = ctxFor(raidSetup([at('quarry', 20, 20), ...pieces]));
+    // Walls three times as tough as the real ones, so that whatever the numbers
+    // are, a squad is far longer breaking one than walking round.
+    const tough = dataWith({
+      structures: {
+        wall: { levels: WALL.levels.map((level) => ({ ...level, hp: level.hp * 3 })) },
+      },
+    });
+    const ctx = ctxFor(raidSetup([at('quarry', 20, 20), ...pieces]), tough);
     const unit = raiderAt(ctx, 'kindling', 21_500, 12_500);
     expect(walkRoute(ctx, unit, goalOf(ctx, 1))).toBe(0);
     expect(unit.pos.y).toBeGreaterThan(tiles(23));

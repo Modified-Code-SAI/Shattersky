@@ -59,6 +59,8 @@ export interface Job {
   readonly powers: boolean;
   /** Whose Paragon is in the raid. Always `neither` when `powers` is false. */
   readonly paragons: ParagonSides;
+  /** False builds the stronghold without its traps. */
+  readonly traps: boolean;
 }
 
 export interface FieldOptions {
@@ -81,6 +83,11 @@ export interface FieldOptions {
    * so four variations play each once.
    */
   readonly paragons?: ParagonSides;
+  /**
+   * False leaves the traps out of every stronghold, to see what they are
+   * worth. Defaults to true.
+   */
+  readonly traps?: boolean;
 }
 
 /** What a Warden brings to a raid besides squads, on either side of it. */
@@ -312,6 +319,7 @@ export function buildField(data: GameData, options: FieldOptions): Job[] {
   const patterns = options.patterns ?? PATTERN_IDS;
   const firstSeed = options.firstSeed ?? 1;
   const powers = options.powers ?? true;
+  const traps = options.traps ?? true;
   const { difficulty } = options;
   for (const tier of options.tiers) {
     const full = fullMix(data, tier);
@@ -330,11 +338,11 @@ export function buildField(data: GameData, options: FieldOptions): Job[] {
           ? (options.paragons ?? PARAGON_SIDES[s % PARAGON_SIDES.length]!)
           : 'neither';
         for (const army of armies) {
-          jobs.push({ tier, pattern, mix: full, army, seed, difficulty, powers, paragons });
+          jobs.push({ tier, pattern, mix: full, army, seed, difficulty, powers, paragons, traps });
         }
         for (const mix of duelMixes) {
           for (const army of duelArmies) {
-            jobs.push({ tier, pattern, mix, army, seed, difficulty, powers, paragons });
+            jobs.push({ tier, pattern, mix, army, seed, difficulty, powers, paragons, traps });
           }
         }
       }

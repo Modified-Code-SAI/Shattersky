@@ -75,20 +75,50 @@ describe('stronghold patterns', () => {
       ),
     });
     const full = kitFor(GAME_DATA, 2);
-    // Room for the Starheart, the defenses and four more.
-    const tight = kitFor(limitedTo(1 + full.defenses.length + 4), 2);
+    // Room for the Starheart, the defenses, the Paragon's home and four more.
+    const tight = kitFor(limitedTo(1 + full.defenses.length + full.guards.length + 4), 2);
     expect(tight.defenses).toEqual(full.defenses);
+    expect(tight.guards).toEqual(['paragonSanctum']);
     expect(tight.others).toHaveLength(4);
     // It thins evenly: one of each kind is still there, not four of the first.
     expect(new Set(tight.others).size).toBe(4);
     // With no room for anything else, defenses go too.
     const bare = kitFor(limitedTo(3), 2);
     expect(bare.others).toEqual([]);
+    expect(bare.guards).toEqual([]);
     expect(bare.defenses).toHaveLength(2);
     // And a stronghold built from a thinned kit is still a legal one.
     const data = limitedTo(12);
     const layout = buildStronghold({ pattern: 'keep', tier: 2, seed: 1, data });
     expect(checkLayout(layout, 2, data)).toEqual([]);
+  });
+
+  it('stands the Paragon Sanctum and the Garrison Hall close to the Starheart', () => {
+    const index = indexGameData(GAME_DATA);
+    for (const pattern of PATTERN_IDS) {
+      for (const tier of [1, 3]) {
+        for (let seed = 1; seed <= 6; seed++) {
+          const layout = buildStronghold({ pattern, tier, seed });
+          const core = layout.find((entry) => entry.type === 'starheart')!;
+          const coreSize = index.structure('starheart')!.footprint.w;
+          const guards = layout.filter(
+            (entry) => entry.type === 'paragonSanctum' || entry.type === 'garrisonHall',
+          );
+          expect(guards, `${pattern}, tier ${tier}`).toHaveLength(tier === 1 ? 1 : 2);
+          for (const guard of guards) {
+            const size = index.structure(guard.type)!.footprint.w;
+            // The bare ground between the two buildings, in tiles.
+            const gap = Math.max(
+              core.tile.tx - (guard.tile.tx + size),
+              guard.tile.tx - (core.tile.tx + coreSize),
+              core.tile.ty - (guard.tile.ty + size),
+              guard.tile.ty - (core.tile.ty + coreSize),
+            );
+            expect(gap, `${guard.type} in ${pattern}, tier ${tier}, seed ${seed}`).toBeLessThan(8);
+          }
+        }
+      }
+    }
   });
 
   it('has a sentence about every pattern', () => {

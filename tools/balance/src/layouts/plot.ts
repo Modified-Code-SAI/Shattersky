@@ -13,6 +13,7 @@ import { footprint, insideBuildArea, type Layout } from './layout.ts';
 const EMPTY = 0;
 const BUILDING = 1;
 const WALL = 2;
+const TRAP = 3;
 
 /** A rectangle of whole tiles, from (x0, y0) to (x1, y1), both included. */
 export interface TileBox {
@@ -38,9 +39,21 @@ export interface Plot {
    * tile: the tier allows another, the ground is free and inside the build
    * area, and no building stands within `gap` tiles of it.
    */
-  fits(type: string, tx: number, ty: number, gap?: number): boolean;
-  /** Builds a structure if it fits. Returns whether it did. */
-  place(type: string, tx: number, ty: number, gap?: number): boolean;
+  fits(type: string, tx: number, ty: number, gap?: number, facing?: Facing): boolean;
+  /**
+   * Builds a structure if it fits. Returns whether it did. Everything faces
+   * east unless a facing is given, which matters to a Launch Plate: it throws
+   * raiders the way it faces.
+   */
+  place(type: string, tx: number, ty: number, gap?: number, facing?: Facing): boolean;
+  /** True when nothing stands on a tile of the island. */
+  bare(tx: number, ty: number): boolean;
+  /**
+   * The ground a raider can walk to from the landing ring without breaking
+   * anything: one entry a tile, row by row, 1 for open ground. Walls and
+   * buildings close it off. A trap does not.
+   */
+  openGround(): Uint8Array;
   /**
    * Builds a structure as near as it can to a spot, given as the tile its
    * middle should be on. Returns the tile it went on, or null when the tier
@@ -103,10 +116,10 @@ export function createPlot(data: GameData, tier: number): Plot {
   const at = (tx: number, ty: number): number =>
     tx < 0 || ty < 0 || tx >= size || ty >= size ? EMPTY : taken[ty * size + tx]!;
 
-  const fits = (type: string, tx: number, ty: number, gap = 0): boolean => {
+  const fits = (type: string, tx: number, ty: number, gap = 0, faces: Facing = facing): boolean => {
     const def = index.structure(type);
     if (def === undefined || left(type) < 1) return false;
-    const { w, h } = footprint(def, facing);
+    const { w, h } = footprint(def, faces);
     if (!insideBuildArea(data, tx, ty, w, h)) return false;
     for (let y = ty - gap; y < ty + h + gap; y++) {
       for (let x = tx - gap; x < tx + w + gap; x++) {
@@ -119,18 +132,59 @@ export function createPlot(data: GameData, tier: number): Plot {
     return true;
   };
 
-  const place = (type: string, tx: number, ty: number, gap = 0): boolean => {
+  const place = (
+    type: string,
+    tx: number,
+    ty: number,
+    gap = 0,
+    faces: Facing = facing,
+  ): boolean => {
     const def = index.structure(type);
-    if (def === undefined || !fits(type, tx, ty, gap)) return false;
-    const { w, h } = footprint(def, facing);
-    const mark = def.category === 'wall' ? WALL : BUILDING;
+    if (def === undefined || !fits(type, tx, ty, gap, faces)) return false;
+    const { w, h } = footprint(def, faces);
+    // A trap lies flat: raiders walk over it, and it is in nobody's way.
+    const mark = def.category === 'wall' ? WALL : def.category === 'trap' ? TRAP : BUILDING;
     for (let y = ty; y < ty + h; y++) {
       for (let x = tx; x < tx + w; x++) taken[y * size + x] = mark;
     }
     counts.set(type, (counts.get(type) ?? 0) + 1);
     if (limited(def)) counted += 1;
-    entries.push({ type, tile: { tx, ty }, facing, level: 1 });
+    entries.push({ type, tile: { tx, ty }, facing: faces, level: 1 });
     return true;
+  };
+
+  const bare = (tx: number, ty: number): boolean =>
+    tx >= 0 && ty >= 0 && tx < size && ty < size && taken[ty * size + tx] === EMPTY;
+
+  const openGround = (): Uint8Array => {
+    const open = new Uint8Array(size * size);
+    const walkable = (tx: number, ty: number): boolean => {
+      const what = taken[ty * size + tx]!;
+      return what === EMPTY || what === TRAP;
+    };
+    // Flood in from the border of the grid, which is always outside the build area.
+    const queue: number[] = [];
+    const visit = (tx: number, ty: number): void => {
+      if (tx < 0 || ty < 0 || tx >= size || ty >= size) return;
+      if (open[ty * size + tx] === 1 || !walkable(tx, ty)) return;
+      open[ty * size + tx] = 1;
+      queue.push(tx, ty);
+    };
+    for (let i = 0; i < size; i++) {
+      visit(i, 0);
+      visit(i, size - 1);
+      visit(0, i);
+      visit(size - 1, i);
+    }
+    for (let next = 0; next < queue.length; next += 2) {
+      const tx = queue[next]!;
+      const ty = queue[next + 1]!;
+      visit(tx + 1, ty);
+      visit(tx - 1, ty);
+      visit(tx, ty + 1);
+      visit(tx, ty - 1);
+    }
+    return open;
   };
 
   const placeNear = (type: string, cx: number, cy: number, gap = 0): TilePos | null => {
@@ -219,6 +273,8 @@ export function createPlot(data: GameData, tier: number): Plot {
     left,
     fits,
     place,
+    bare,
+    openGround,
     placeNear,
     boxOf,
     wallRing,

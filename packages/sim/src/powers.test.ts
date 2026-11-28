@@ -254,8 +254,12 @@ describe('Titanform', () => {
     expect(ofType(events, 'unitAttacked').some((event) => wallIds.has(event.target))).toBe(false);
     const blows = ofType(events, 'structureDamaged').filter((event) => event.structure === 1);
     expect(blows.length).toBeGreaterThan(0);
-    expect(blows[0]).toMatchObject({ amount: 140, source: orrin.id });
-    expect(ofType(events, 'structureDestroyed').at(-1)).toMatchObject({ structureType: 'quarry' });
+    const blow = Math.trunc((ORRIN.levels[0]!.damage * TITAN.params.damagePermille!) / 1000);
+    expect(blow).toBe(ORRIN.levels[0]!.damage * 2);
+    expect(blows[0]).toMatchObject({ amount: blow, source: orrin.id });
+    // Given time, the quarry behind the walls comes down too.
+    const fallen = ofType([...events, ...runTicks(sim, 200)], 'structureDestroyed');
+    expect(fallen.at(-1)).toMatchObject({ structureType: 'quarry' });
   });
 
   it('wears off, and without it he has to break the wall like anyone else', () => {
@@ -264,7 +268,7 @@ describe('Titanform', () => {
     // In his usual form he stops at the wall and breaks a piece of it.
     const events = runTicks(sim, 160);
     const first = ofType(events, 'structureDamaged')[0]!;
-    expect(first).toMatchObject({ amount: 70, source: orrin.id });
+    expect(first).toMatchObject({ amount: ORRIN.levels[0]!.damage, source: orrin.id });
     expect(
       stateOf(sim).structures.find((structure) => structure.id === first.structure)!.type,
     ).toBe('wall');
@@ -296,13 +300,14 @@ describe('Starstrike', () => {
     const fall = runTicks(sim, ticksFromMs(STARSTRIKE.params.fallMs!) - 1);
     expect(ofType(fall, 'structureDamaged')).toHaveLength(0);
     const impact = runTicks(sim, 1);
+    const blast = STARSTRIKE.params.damage!;
     // The turret and the Starheart are both within two and a half tiles. So is he.
     expect(ofType(impact, 'structureDamaged')).toMatchObject([
-      { structure: 1, amount: 300, source: null },
-      { structure: 2, amount: 300, source: null },
+      { structure: 1, amount: blast, source: null },
+      { structure: 2, amount: blast, source: null },
     ]);
     expect(ofType(impact, 'unitDamaged')).toMatchObject([
-      { unit: orrin.id, amount: 300, source: null },
+      { unit: orrin.id, amount: blast, source: null },
     ]);
     expect(ofType(impact, 'unitKnockedBack')).toMatchObject([{ unit: orrin.id }]);
   });
