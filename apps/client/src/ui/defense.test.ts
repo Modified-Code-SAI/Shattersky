@@ -105,7 +105,6 @@ describe('the defense of the stronghold', () => {
       blueprintNext: null,
       bindings: defaultBindings(),
       sandbox: true,
-      rival: null,
       check: (command) => builder.check(command),
     });
     expect(model.defense).toBeNull();
@@ -234,7 +233,6 @@ describe('the defense of the stronghold', () => {
         blueprint: null,
         blueprintNext: null,
         sandbox: false,
-        rival: 1,
       });
     expect(build().defense).toBeNull();
     expect(build().hint).toBe('Pick a piece from the drawer, or click a structure to move it.');

@@ -1,0 +1,83 @@
+/**
+ * The sky chart: every rival of a seat, with what a raid there would find and
+ * whether the skyship can go.
+ *
+ * Like the rest of the model this is plain data and arithmetic. Whether the
+ * skyship may fly is never worked out here: the simulation is asked, with
+ * `check`.
+ */
+import type { DataIndex } from '@shattersky/data';
+import type { PlayerView, ResourcesView, WorldView } from '@shattersky/protocol';
+import { buildLaunch, secondsUntil, type Check, type LaunchModel } from './economy.ts';
+
+/** One rival on the sky chart. */
+export interface RivalModel {
+  readonly seat: number;
+  readonly renown: number;
+  /** Ascension tier, 1 to 5. */
+  readonly tier: number;
+  /** Seconds its Aegis shield still holds. Zero when it has none. */
+  readonly shield: number;
+  /** What a raid would carry home if every store there fell. */
+  readonly loot: ResourcesView;
+  /**
+   * Squads that stand ready: the army it could raid with. While its skyship
+   * is out they are aboard, until they land.
+   */
+  readonly squads: number;
+  /** True while its skyship is out on a raid of its own, and its army with it. */
+  readonly away: boolean;
+  /** True while that raid is on the player's own stronghold. */
+  readonly raidingYou: boolean;
+  /** Whether the player's skyship can go there now, and why not. */
+  readonly launch: LaunchModel;
+}
+
+export interface SkyChartModel {
+  /** In seat order. */
+  readonly rivals: readonly RivalModel[];
+}
+
+/**
+ * What a raid would take from a Warden who holds so much, if every store
+ * fell: the share the game's rules give, rounded down as the game rounds it.
+ */
+export function lootOnOffer(data: DataIndex, held: ResourcesView): ResourcesView {
+  const share = data.data.rules.loot;
+  return {
+    skystone: Math.trunc((held.skystone * share.skystonePermille) / 1000),
+    aether: Math.trunc((held.aether * share.aetherPermille) / 1000),
+    starshards: Math.trunc((held.starshards * share.starshardsPermille) / 1000),
+  };
+}
+
+/**
+ * The sky chart of a seat: every Warden of another team. Null when there is
+ * nobody to raid.
+ */
+export function skyChartOf(
+  world: WorldView,
+  data: DataIndex,
+  player: PlayerView,
+  check: Check,
+): SkyChartModel | null {
+  const rivals = world.players.filter((other) => other.team !== player.team);
+  if (rivals.length === 0) return null;
+  return {
+    rivals: rivals.map((rival): RivalModel => {
+      const theirs =
+        rival.raid === null ? undefined : world.raids.find((raid) => raid.id === rival.raid);
+      return {
+        seat: rival.id,
+        renown: rival.renown,
+        tier: rival.tier,
+        shield: secondsUntil(world, rival.shieldEndsTick),
+        loot: lootOnOffer(data, rival.resources),
+        squads: rival.squads.reduce((sum, stock) => sum + stock.count, 0),
+        away: theirs !== undefined,
+        raidingYou: theirs?.defender === player.id,
+        launch: buildLaunch(world, player, rival.id, check),
+      };
+    }),
+  };
+}

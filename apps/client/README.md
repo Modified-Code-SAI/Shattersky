@@ -22,6 +22,7 @@ and turns the player's hands into commands.
 | `src/game/settings.ts`    | The player's settings, kept in the browser                              |
 | `src/ui/`                 | The interface, in Preact. It draws a model and calls actions            |
 | `src/ui/economy.ts`       | What the interface shows of the economy: prices, work, army, skyship    |
+| `src/ui/sky-chart.ts`     | The sky chart: every rival, and what a raid there would find            |
 | `src/ui/services.ts`      | The Forge, the Research Spire, the Garrison Hall and re-arming traps    |
 | `src/style.css`           | The interface's look                                                    |
 | `src/render/`             | The renderer. It belongs to the renderer's own work                     |
@@ -58,6 +59,22 @@ to `session.check`: a card is dim because `placeStructure` would be refused, Asc
 dim because `upgradeStructure` would be, and the sentence under it is that refusal in
 words (`REJECTIONS` in `src/game/tools/tool.ts`). Nothing in the client keeps count of
 Skystone, Wisps or build times by itself.
+
+### The sky chart
+
+Under the army, the stronghold panel has the sky chart: one card for each rival, with
+its Renown and tier, its Aegis shield while it has one, the squads it has ready, and the
+loot a raid there would carry home if every store fell. The button on a card sends the
+skyship to that rival, or leads to the raid when the skyship is already there.
+
+- `skyChartOf` in `src/ui/sky-chart.ts` works it out, for every Warden of another team,
+  so it is ready for matches with more than two seats. `src/ui/SkyChart.tsx` draws it.
+- The loot on offer is the share in the game data's rules of what the rival holds now
+  (`lootOnOffer`), which is how the simulation fixes it when a raid begins.
+- Whether the skyship may go is the simulation's answer to `startRaid` for that seat
+  (`buildLaunch` in `src/ui/economy.ts`), and the sentence on the button is its refusal.
+- The test ids carry the seat: `rival-1`, `scout-1` and `scout-why-1` for the rival of
+  the skirmish.
 
 ### Buildings with a panel of their own, and traps
 

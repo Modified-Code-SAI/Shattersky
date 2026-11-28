@@ -112,7 +112,7 @@ test('calls the player home from their own raid when the rival comes', async ({ 
   // The skyship leaves as the truce ends, a few seconds before the rival's comes.
   await skipTicks(page, seconds(44));
   await expect(page.getByTestId('phase')).toHaveText('Open war');
-  await page.getByTestId('launch').click();
+  await page.getByTestId('scout-1').click();
   await expect(page.getByTestId('clock')).toHaveText(/^Scout \d:\d\d$/);
   await expect(call).toBeHidden();
 

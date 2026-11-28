@@ -1223,6 +1223,81 @@ button.quiet:hover:not(:disabled) {
   font-size: 1rem;
 }
 
+/*
+ * The sky chart: one card for each rival, under the stronghold's own things.
+ * It stays put while the middle of the panel scrolls.
+ */
+.plan .chart {
+  margin: 0.7rem 0 0;
+}
+
+.plan .chart h3 {
+  margin: 0 0 0.35rem;
+}
+
+.plan .rival {
+  padding: 0.5rem 0.6rem 0.6rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-small);
+  background: var(--surface-sunken);
+}
+
+.plan .rival + .rival {
+  margin-top: 0.45rem;
+}
+
+.plan .rival header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.plan .rival .who {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-right: auto;
+  font-weight: 700;
+}
+
+.plan .rival .renown {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan .rival p {
+  margin: 0.25rem 0 0;
+  font-size: 0.88rem;
+}
+
+.plan .rival .loot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.5rem;
+}
+
+.plan .rival .shield {
+  color: var(--accent-bright);
+  font-variant-numeric: tabular-nums;
+}
+
+.plan .rival button {
+  width: 100%;
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.8rem;
+  text-align: left;
+}
+
+.plan .rival button small {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
 /* Traps that have gone off: a line that says so, and the button that sets them again. */
 .plan .rearm {
   margin: 0.5rem 0 0;
