@@ -684,8 +684,9 @@ research and the garrison.
 - **Choosing a target.** A raider goes for the structure the player pointed at
   first, then stays on its goal until it falls, then picks the nearest structure
   its type `seeks`. Pointing at a spot that a structure stands on means that
-  structure. A unit's `target` is what it is dealing with right now, which is a
-  wall when one stands in its way.
+  structure, but for a unit that cannot fight, such as a Mendwing, which keeps
+  the spot and flies there. A unit's `target` is what it is dealing with right
+  now, which is a wall when one stands in its way.
 - **Fighting.** An attack starts, lands its blow or lets its shot fly after
   `windupMs`, and can start again after `cooldownMs`. Melee blows need the unit
   within reach of the structure's edge. Ranged units shoot over walls.
