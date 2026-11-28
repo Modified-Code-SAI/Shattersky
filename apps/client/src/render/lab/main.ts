@@ -6,6 +6,7 @@
  *
  * Open it at `lab.html`. Everything can also be set from the address:
  * `?quality=high&time=0.6&view=corner&webgl&raid=0&still&skip=200&works`.
+ * `?webgpu` tries WebGPU in a browser where the game would otherwise use WebGL 2.
  */
 import { GAME_DATA, indexGameData } from '@shattersky/data';
 import { TICK_MS, type WorldView } from '@shattersky/protocol';
@@ -46,6 +47,7 @@ async function main(): Promise<void> {
     canvas: must<HTMLCanvasElement>('#scene'),
     data,
     forceWebGL: query.has('webgl'),
+    anyWebGPU: query.has('webgpu'),
     quality,
   });
 

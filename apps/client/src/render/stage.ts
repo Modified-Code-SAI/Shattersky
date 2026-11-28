@@ -42,7 +42,9 @@ import { PostPipeline } from './post/pipeline.ts';
 import {
   QUALITY,
   QualityGovernor,
+  settingsFor,
   startingQuality,
+  type MachineHints,
   type QualityName,
   type QualitySettings,
 } from './quality.ts';
@@ -66,6 +68,11 @@ export interface StageOptions {
   readonly data: DataIndex;
   /** Use WebGL 2 even when WebGPU is there. For testing the fallback. */
   readonly forceWebGL?: boolean;
+  /**
+   * Try WebGPU even in a browser where the game does not trust it yet (see
+   * gpu.ts). For testing such a browser.
+   */
+  readonly anyWebGPU?: boolean;
   /** A fixed preset, or `auto` to pick one and adjust it to the machine. */
   readonly quality?: QualityName | 'auto';
   readonly look?: Look;
@@ -135,6 +142,7 @@ export class Stage {
   readonly #observer: ResizeObserver;
 
   #quality: QualitySettings;
+  readonly #hints: MachineHints;
   #island: Island | null = null;
   #grass: Grass | null = null;
   #woods: Woods | null = null;
@@ -160,6 +168,7 @@ export class Stage {
     options: StageOptions,
     quality: QualityName,
     auto: boolean,
+    hints: MachineHints,
     textures: IslandTextures,
     surfaces: MaterialLayers,
     models: ModelLibrary,
@@ -168,7 +177,8 @@ export class Stage {
     this.backend = backend;
     this.#data = options.data;
     this.#look = options.look ?? HIGHMEADOW;
-    this.#quality = QUALITY[quality];
+    this.#hints = hints;
+    this.#quality = settingsFor(quality, auto, hints);
     this.#textures = textures;
     this.#surfaces = surfaces;
     this.#models = models;
@@ -280,6 +290,7 @@ export class Stage {
     this.#structures.viewer = this.#viewer;
     this.scene.add(this.#structures.group);
     this.#crowd = new Crowd(this.#data, this.#atmosphere, this.#models, island.id);
+    this.#crowd.occlusion = this.#quality.name === 'ultra';
     this.scene.add(this.#crowd.group);
     this.#flight = new Flight(island.id, this.#particles);
     this.scene.add(this.#flight.group);
@@ -412,7 +423,8 @@ export class Stage {
   /** Sets a preset, or `auto` to let the stage follow the machine's speed. */
   setQuality(quality: QualityName | 'auto'): void {
     this.stats.auto = quality === 'auto';
-    if (quality !== 'auto') this.#applyQuality(quality);
+    // Going over to `auto` keeps the preset in use, as this machine draws it.
+    this.#applyQuality(quality === 'auto' ? this.#quality.name : quality);
   }
 
   /** How strongly the build grid shows on the ground, from 0 to 1. */
@@ -459,13 +471,15 @@ export class Stage {
   }
 
   #applyQuality(name: QualityName): void {
-    if (name === this.#quality.name) return;
-    this.#quality = QUALITY[name];
+    const settings = settingsFor(name, this.stats.auto, this.#hints);
+    if (settings === this.#quality) return;
+    this.#quality = settings;
     this.stats.quality = name;
     this.#sun.setQuality(this.#quality);
     this.#post.setQuality(this.#quality);
     this.#grass?.setQuality(this.#textures.noiseField, this.#quality);
     this.#cloudSea.setQuality(this.#quality);
+    if (this.#crowd !== null) this.#crowd.occlusion = name === 'ultra';
     this.#bakedAt = -1;
     this.resize();
   }
@@ -491,7 +505,11 @@ export class Stage {
 
 /** Starts the graphics, loads what the stage needs and returns it ready to draw. */
 export async function createStage(options: StageOptions): Promise<Stage> {
-  const gpu = await createGpu(options.canvas, options.forceWebGL === true);
+  const gpu = await createGpu(
+    options.canvas,
+    options.forceWebGL === true,
+    options.anyWebGPU === true,
+  );
   const asked = options.quality ?? 'auto';
   const quality = asked === 'auto' ? startingQuality(gpu.hints) : asked;
   const anisotropy = QUALITY[quality].anisotropy;
@@ -514,6 +532,7 @@ export async function createStage(options: StageOptions): Promise<Stage> {
     options,
     quality,
     asked === 'auto',
+    gpu.hints,
     textures,
     surfaces,
     models,
