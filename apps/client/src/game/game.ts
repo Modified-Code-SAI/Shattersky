@@ -730,7 +730,19 @@ export class Game implements UiActions {
         break;
       case 'wardenPowerUsed': {
         const power = data.data.wardenPowers.find((entry) => entry.id === event.power);
-        this.#say(`The defending Warden used ${power?.name ?? event.power}.`);
+        const name = power?.name ?? event.power;
+        if (event.player !== local) {
+          this.#say(`The defending Warden used ${name}.`);
+          break;
+        }
+        const on =
+          event.structure === null
+            ? undefined
+            : this.#session.sim.world.structures.find((entry) => entry.id === event.structure);
+        const building = on === undefined ? undefined : data.structure(on.type)?.name;
+        this.#say(
+          building === undefined ? `You used ${name}.` : `You used ${name} on your ${building}.`,
+        );
         break;
       }
       case 'structureDestroyed': {
@@ -764,12 +776,15 @@ export class Game implements UiActions {
           this.#turnTo = { island: event.island, screen: 'raid' };
         } else if (event.defender === local) {
           this.#say('A rival skyship is scouting your stronghold.');
+          // Nothing is built from here to the raid's end: the hand is emptied for the powers.
+          this.#buildTool?.putAway();
         }
         break;
       case 'raidAssaultStarted':
         if (this.#scenario.kind !== 'skirmish') break;
-        if (atHome) this.#say('Your stronghold is under raid. Building waits until it is over.');
-        else if (this.#player()?.raid === event.raid) this.#say('The assault begins.');
+        if (atHome) {
+          this.#say('Your stronghold is under raid. Defend it with your Warden powers.');
+        } else if (this.#player()?.raid === event.raid) this.#say('The assault begins.');
         break;
       case 'raidEnded': {
         const loot = resourcesInWords(event.loot);
@@ -779,6 +794,7 @@ export class Game implements UiActions {
               loot === '' ? 'The rival took nothing.' : `The rival took ${loot}.`
             } What fell will be rebuilt.`,
           );
+          this.#buildTool?.putAway();
           break;
         }
         const mine = this.#scenario.kind === 'skirmish' && event.attackers.includes(local);
@@ -983,6 +999,7 @@ export class Game implements UiActions {
         this.#screen === 'build' && player !== undefined && buildTool !== null
           ? buildBuildModel(world, this.#data, player, {
               piece: buildTool.piece,
+              power: buildTool.power,
               tab: buildTool.tab,
               selected: buildTool.selected?.id ?? null,
               canRemove: buildTool.canRemoveSelected,
@@ -1130,6 +1147,10 @@ export class Game implements UiActions {
 
   openDrawerTab(tab: DrawerTab): void {
     this.#buildTool?.openTab(tab);
+  }
+
+  armWardenPower(power: string): void {
+    this.#buildTool?.armPower(power);
   }
 
   rotateSelected(): void {

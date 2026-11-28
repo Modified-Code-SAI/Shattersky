@@ -153,11 +153,16 @@ test('trains a squad, raids the rival when the truce ends, and flies home', asyn
   await expect(result).toBeVisible();
   await page.getByTestId('go-home').click();
   await expect(result).toBeHidden();
-  await expect(page.getByTestId('piece-wall')).toBeVisible();
   await expect(page.getByTestId('structure-count')).toHaveText('5 of 18 buildings');
   // The skyship needs a rest before it flies again.
   await expect(launch).toBeDisabled();
   await expect(page.getByTestId('launch-why')).not.toBeEmpty();
+
+  // The rival raids the stronghold meanwhile, and the defense has the drawer's
+  // place until that is over. Then the drawer is back at the walls, as it was left.
+  await skipTicks(page, seconds(130));
+  await expect(page.getByTestId('defend')).toBeHidden();
+  await expect(page.getByTestId('piece-wall')).toBeVisible();
 
   expect(errors).toEqual([]);
 });
@@ -169,7 +174,8 @@ test('tells the player when the rival raids, and ends the match with the standin
   // The rival's skyship comes five seconds into open war.
   await skipTicks(page, seconds(66));
   await expect(log).toContainText('A rival skyship is scouting your stronghold.');
-  await skipTicks(page, seconds(60));
+  // Left alone, its squad needs about ninety seconds to bring down the four buildings.
+  await skipTicks(page, seconds(100));
   await expect(log).toContainText('The raid on your stronghold is over.');
 
   // Founding, open war and Starfall are twelve minutes in all.

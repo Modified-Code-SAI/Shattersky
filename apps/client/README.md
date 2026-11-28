@@ -105,6 +105,30 @@ until it is.
 - A browser test that picks a piece opens its tab first, with `openTab` from
   `e2e/helpers.ts`.
 
+### Defending the stronghold
+
+While the player's own island is raided, from the rival's scouting to the raid's end,
+the simulation refuses every build command. The build screen then shows the defense in
+the drawer's place: how the raid is going, and the three Warden powers as cards (Mend,
+Ward and Thunderclap, on `wardenPower1` to `3` in the bindings).
+
+- `src/game/tools/warden.ts` is the plain part: which raid is on (`raidOn`), the
+  `useWardenPower` command, and the sentence for a refusal. `src/ui/defense.ts` works
+  the cards out, and `Defend` in `src/ui/BuildHud.tsx` draws them.
+- The build tool aims a power, because it already owns the pointer on this screen. A
+  power is taken in hand, then used where the button comes up: on one of the player's
+  buildings for Mend and Ward, on a spot for Thunderclap. A click that misses leaves the
+  power in hand. The overlay marks the building under the pointer, or draws the circle.
+- A card is lit when `session.check` would take the power at a spot that is surely
+  good (`wardenProbe`), so only the price and the cooldown can dim it. What a power
+  does is said with the numbers of the game data (`wardenDoes`).
+- The game empties the build tool's hand when a raid on the stronghold begins and when
+  it ends (`putAway`), and the number keys pick no piece while it lasts.
+- The simulation would take a Warden power at any time. The client offers them only
+  during a raid, as the design does.
+
+Not built yet: steering the Paragon at home, and using a power on a partner's island.
+
 ## Changing the look of the interface
 
 Every colour, corner, shadow and font is a named value in the first block of
