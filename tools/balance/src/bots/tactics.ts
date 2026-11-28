@@ -1,0 +1,652 @@
+/**
+ * Tactics: what a bot does while a raid is on, besides landing its squads.
+ *
+ * A raider lands its Paragon, points it at the defenses, uses its powers and
+ * casts its Invocations. A defender uses the three Warden powers and the
+ * powers of its own Paragon. Both look at the same readable state a player's
+ * screen is drawn from, and both follow rules a player would recognise: a
+ * blast goes where it does the most harm, a heal goes where the most troops
+ * are hurt, and a structure is warded when it is about to fall.
+ *
+ * Each rule is chosen by the `behaviour` of the power in the game data, so a
+ * power with new numbers needs nothing here, and a power with a new behaviour
+ * is left unused until it gets a rule.
+ */
+import type { AbilityDef, DataIndex, ResourceAmounts } from '@shattersky/data';
+import {
+  TICK_RATE,
+  ticksFromMs,
+  type Command,
+  type PlayerView,
+  type UnitView,
+  type WorldView,
+} from '@shattersky/protocol';
+import { nextInt, type RngState } from '@shattersky/sim';
+import type { PlannedParagon } from './plan.ts';
+import {
+  distance,
+  distanceTo,
+  scout,
+  toTiles,
+  toVec,
+  type Point,
+  type Scouted,
+  type SeenStructure,
+} from './scout.ts';
+
+/** How often a skilled bot looks the fight over, in ticks: four times a second. */
+const SKILLED_EVERY = 5;
+/** A beginner looks every two seconds. */
+const UNSKILLED_EVERY = 40;
+
+function param(def: AbilityDef, key: string): number {
+  return def.params[key] ?? 0;
+}
+
+function tilesOf(milli: number | undefined): number {
+  return (milli ?? 0) / 1000;
+}
+
+function at(unit: UnitView): Point {
+  return { x: toTiles(unit.pos.x), y: toTiles(unit.pos.y) };
+}
+
+/** True when a unit is on its feet and can be told to do something. */
+function upright(unit: UnitView): boolean {
+  return (
+    unit.hp > 0 && unit.state !== 'falling' && unit.state !== 'airborne' && unit.state !== 'stunned'
+  );
+}
+
+/** True when a unit can still be hit or healed. */
+function inTheFight(unit: UnitView): boolean {
+  return unit.hp > 0 && unit.state !== 'falling';
+}
+
+function paragonOf(world: WorldView, player: PlayerView): UnitView | undefined {
+  const id = player.paragon?.unit ?? null;
+  return id === null ? undefined : world.units.find((unit) => unit.id === id);
+}
+
+function canPay(player: PlayerView, cost: ResourceAmounts, spent: ResourceAmounts = {}): boolean {
+  return (
+    player.resources.skystone - (spent.skystone ?? 0) >= (cost.skystone ?? 0) &&
+    player.resources.aether - (spent.aether ?? 0) >= (cost.aether ?? 0) &&
+    player.resources.starshards - (spent.starshards ?? 0) >= (cost.starshards ?? 0)
+  );
+}
+
+/** The distance from a point to the nearest point of a line from `a` to `b`. */
+function distanceToLine(point: Point, a: Point, b: Point): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lengthSq = dx * dx + dy * dy;
+  const along =
+    lengthSq === 0
+      ? 0
+      : Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSq));
+  return distance(point, { x: a.x + dx * along, y: a.y + dy * along });
+}
+
+// ---------------------------------------------------------------------------
+// Where a raider's blast does the most harm
+// ---------------------------------------------------------------------------
+
+/** A blast a raider can aim: a Starstrike, a boulder, a shockwave. */
+interface Blast {
+  readonly radius: number;
+  readonly damage: number;
+  /** What it does to walls, in thousandths of its damage. */
+  readonly wallPermille: number;
+  /**
+   * The line the raiders mean to walk. Walls on it are worth breaking, and
+   * walls anywhere else are not. Null for a blast that is not for walls.
+   */
+  readonly way: { readonly from: Point; readonly to: Point } | null;
+}
+
+/** How much a hit on a structure is worth to a raider, for each point of damage. */
+function worthOfHit(structure: SeenStructure, blast: Blast): number {
+  if (structure.def.category === 'wall') {
+    if (blast.way === null) return 0;
+    const centre = { x: structure.cx, y: structure.cy };
+    return distanceToLine(centre, blast.way.from, blast.way.to) <= 1.5 ? 1 : 0;
+  }
+  if (structure.dps > 0) return 2;
+  return structure.def.countsForDestruction ? 1 : 0;
+}
+
+/** The harm a blast would do at a spot: damage dealt, weighed by what it lands on. */
+function harmAt(scouted: Scouted, guards: readonly UnitView[], spot: Point, blast: Blast): number {
+  let total = 0;
+  for (const structure of scouted.structures) {
+    if (distanceTo(structure, spot) > blast.radius) continue;
+    const wall = structure.def.category === 'wall';
+    const dealt = Math.min(
+      structure.hp,
+      wall ? (blast.damage * blast.wallPermille) / 1000 : blast.damage,
+    );
+    const worth = worthOfHit(structure, blast);
+    total += dealt * worth;
+    // Bringing a building down is worth more than wounding it.
+    if (!wall && dealt >= structure.hp) total += 100 * worth;
+  }
+  for (const guard of guards) {
+    if (distance(at(guard), spot) <= blast.radius + 0.4) total += Math.min(guard.hp, blast.damage);
+  }
+  return total;
+}
+
+/**
+ * The spots worth aiming a blast at: the middle of every structure, and the
+ * point half way between any two buildings near enough to be caught together.
+ */
+function blastSpots(scouted: Scouted, radius: number): Point[] {
+  const spots: Point[] = scouted.structures.map((structure) => ({
+    x: structure.cx,
+    y: structure.cy,
+  }));
+  const buildings = scouted.structures.filter((structure) => structure.def.category !== 'wall');
+  for (let i = 0; i < buildings.length; i++) {
+    for (let j = i + 1; j < buildings.length; j++) {
+      const a = buildings[i]!;
+      const b = buildings[j]!;
+      if (distance({ x: a.cx, y: a.cy }, { x: b.cx, y: b.cy }) > 2 * radius + 4) continue;
+      spots.push({ x: (a.cx + b.cx) / 2, y: (a.cy + b.cy) / 2 });
+    }
+  }
+  return spots;
+}
+
+interface Aim {
+  readonly spot: Point;
+  readonly harm: number;
+}
+
+/** The best spot for a blast, out of those `allowed` lets through. */
+function bestAim(
+  scouted: Scouted,
+  guards: readonly UnitView[],
+  blast: Blast,
+  allowed: (spot: Point) => boolean = () => true,
+): Aim | undefined {
+  let best: Aim | undefined;
+  for (const spot of blastSpots(scouted, blast.radius)) {
+    if (!allowed(spot)) continue;
+    const harm = harmAt(scouted, guards, spot, blast);
+    if (harm > (best?.harm ?? 0)) best = { spot, harm };
+  }
+  return best;
+}
+
+// ---------------------------------------------------------------------------
+// The raider
+// ---------------------------------------------------------------------------
+
+export interface RaidTacticsOptions {
+  readonly seat: number;
+  readonly index: DataIndex;
+  /**
+   * A skilled bot aims its blasts, holds its heal until troops are hurt and
+   * steers its Paragon. An unskilled one uses whatever is ready on whatever
+   * is in front of it.
+   */
+  readonly skilled: boolean;
+  /** Only an unskilled bot rolls dice. */
+  readonly rng: RngState;
+}
+
+export interface RaidTactics {
+  /**
+   * Call once on every tick of the assault. `sinceOpen` is how many ticks ago
+   * the assault opened. `paragon` says when and where the Paragon lands, or
+   * is null when it stays at home.
+   */
+  act(
+    world: WorldView,
+    island: number,
+    sinceOpen: number,
+    paragon: PlannedParagon | null,
+  ): Command[];
+}
+
+/** The tactics of one seat's raid. Make a new one for each raid. */
+export function createRaidTactics(options: RaidTacticsOptions): RaidTactics {
+  const { seat, index, skilled, rng } = options;
+  const every = skilled ? SKILLED_EVERY : UNSKILLED_EVERY;
+  let landingSent = false;
+  /** The defense the Paragon was last pointed at. */
+  let ordered: number | null = null;
+  /** The Paragon is in the middle of a power until this tick. */
+  let busyUntil = 0;
+  /** No Invocation before this tick, so that the last one is seen to land first. */
+  let nextCast = 0;
+
+  /** The raid's own units on the island: the squads and the Paragon. */
+  const troopsOn = (world: WorldView, island: number): UnitView[] =>
+    world.units.filter((unit) => unit.island === island && unit.owner === seat && inTheFight(unit));
+
+  /** Units that guard the island: a Paragon at home, a defending squad. */
+  const guardsOn = (world: WorldView, island: number, team: number): UnitView[] =>
+    world.units.filter(
+      (unit) =>
+        unit.island === island && world.players[unit.owner]?.team !== team && inTheFight(unit),
+    );
+
+  const usePowers = (
+    world: WorldView,
+    player: PlayerView,
+    unit: UnitView,
+    scouted: Scouted,
+    guards: readonly UnitView[],
+  ): Command | undefined => {
+    const def = index.paragon(unit.type);
+    const view = player.paragon;
+    if (def === undefined || view === null) return undefined;
+    const here = at(unit);
+    const goal =
+      scouted.structures.find((structure) => structure.id === (ordered ?? unit.target)) ??
+      scouted.core;
+    // The ultimate first, then the others in the order of their slots.
+    for (const slot of [2, 0, 1] as const) {
+      const power = def.powers[slot];
+      if (power === undefined || power.unlockTier > player.tier) continue;
+      if (world.tick < (view.powerReadyTicks[slot] ?? 0) || !canPay(player, power.cost)) continue;
+      const use = (spot: Point | null): Command => {
+        busyUntil = world.tick + 2 + ticksFromMs(power.windupMs ?? 0);
+        return {
+          type: 'useParagonPower',
+          slot,
+          at: spot === null ? null : toVec(spot),
+          target: null,
+        };
+      };
+      switch (power.behaviour) {
+        case 'boulderHurl': {
+          const range = tilesOf(power.rangeMilli);
+          const blast: Blast = {
+            radius: tilesOf(power.radiusMilli),
+            damage: param(power, 'damage'),
+            wallPermille: param(power, 'wallDamagePermille'),
+            way: goal === undefined ? null : { from: here, to: { x: goal.cx, y: goal.cy } },
+          };
+          const inRange = (spot: Point): boolean => distance(here, spot) <= range;
+          if (!skilled) {
+            // At whatever it is walking to, as soon as that is in range.
+            if (goal !== undefined && inRange({ x: goal.cx, y: goal.cy })) {
+              return use({ x: goal.cx, y: goal.cy });
+            }
+            break;
+          }
+          const aim = bestAim(scouted, guards, blast, inRange);
+          // Worth a throw: most of its damage on a defense, or a way through a wall.
+          if (aim !== undefined && aim.harm >= blast.damage * 1.5) return use(aim.spot);
+          break;
+        }
+        case 'groundSlam': {
+          const blast: Blast = {
+            radius: tilesOf(power.radiusMilli),
+            damage: param(power, 'damage'),
+            wallPermille: 1000,
+            way: null,
+          };
+          const harm = harmAt(scouted, guards, here, blast);
+          // Two buildings at least, or a defense and something else.
+          if (harm >= blast.damage * (skilled ? 3 : 1)) return use(null);
+          break;
+        }
+        case 'titanform': {
+          // Kept for the fight: when a defense is close.
+          const near = scouted.defenses.some((defense) => distanceTo(defense, here) <= 5);
+          if (near || (scouted.defenses.length === 0 && scouted.structures.length > 0)) {
+            return use(null);
+          }
+          break;
+        }
+        default:
+          break;
+      }
+    }
+    return undefined;
+  };
+
+  const castInvocation = (
+    world: WorldView,
+    player: PlayerView,
+    scouted: Scouted,
+    troops: readonly UnitView[],
+    guards: readonly UnitView[],
+  ): Command | undefined => {
+    for (const stock of player.invocations) {
+      if (stock.count < 1) continue;
+      const def = index.invocation(stock.invocation);
+      if (def === undefined || def.unlockTier > player.tier) continue;
+      const cast = (spot: Point, wait: number): Command => {
+        nextCast = world.tick + wait;
+        return { type: 'castInvocation', invocation: def.id, at: toVec(spot), direction: null };
+      };
+      switch (def.behaviour) {
+        case 'starstrike': {
+          const blast: Blast = {
+            radius: tilesOf(def.radiusMilli),
+            damage: param(def, 'damage'),
+            wallPermille: 1000,
+            way: null,
+          };
+          const wait = ticksFromMs(param(def, 'fallMs')) + 2 * every;
+          if (!skilled) {
+            // On any building at all, at some point in the first half minute.
+            if (scouted.structures.length === 0 || nextInt(rng, 15) !== 0) break;
+            const any = scouted.structures[nextInt(rng, scouted.structures.length)]!;
+            return cast({ x: any.cx, y: any.cy }, wait);
+          }
+          const aim = bestAim(scouted, guards, blast);
+          // Its whole damage on a defense, or on two other buildings.
+          if (aim !== undefined && aim.harm >= blast.damage * 2) return cast(aim.spot, wait);
+          break;
+        }
+        case 'mendingLight': {
+          const radius = tilesOf(def.radiusMilli);
+          const most = param(def, 'healPerSecond') * ((def.durationMs ?? 0) / 1000);
+          let whole = 0;
+          for (const unit of troops) whole += unit.maxHp;
+          let best: { spot: Point; hurt: number; count: number } | undefined;
+          for (const centre of troops) {
+            let hurt = 0;
+            let count = 0;
+            for (const unit of troops) {
+              if (distance(at(centre), at(unit)) > radius) continue;
+              count += 1;
+              hurt += Math.min(unit.maxHp - unit.hp, most);
+            }
+            if (hurt > (best?.hurt ?? 0)) best = { spot: at(centre), hurt, count };
+          }
+          if (best === undefined) break;
+          // A beginner heals the first scratch. A veteran waits for a real wound
+          // on a group worth healing.
+          const enough = skilled ? Math.min(300, whole * 0.15) : 1;
+          if (best.hurt >= enough && (best.count >= 3 || !skilled)) {
+            return cast(best.spot, ticksFromMs(def.durationMs ?? 0));
+          }
+          break;
+        }
+        default:
+          break;
+      }
+    }
+    return undefined;
+  };
+
+  return {
+    act(world, island, sinceOpen, paragon) {
+      const player = world.players[seat];
+      if (player === undefined) return [];
+      const commands: Command[] = [];
+      const unit = paragonOf(world, player);
+
+      // The Paragon comes down on the tick the plan names.
+      if (paragon !== null && !landingSent && sinceOpen >= paragon.afterTicks) {
+        landingSent = true;
+        if (unit?.island === seat && upright(unit)) {
+          commands.push({ type: 'landParagon', at: toVec(paragon.at) });
+          return commands;
+        }
+      }
+      if (world.tick % every !== 0) return commands;
+
+      const scouted = scout(world, island, index);
+      const guards = guardsOn(world, island, player.team);
+      if (unit?.island === island && upright(unit)) {
+        // Pointed at the nearest defense, and at the next when that one falls.
+        if (skilled && paragon?.focus === 'defenses') {
+          const here = at(unit);
+          const standing = scouted.defenses.some((defense) => defense.id === ordered);
+          if (!standing) {
+            let nearest: SeenStructure | undefined;
+            for (const defense of scouted.defenses) {
+              if (nearest === undefined || distanceTo(defense, here) < distanceTo(nearest, here)) {
+                nearest = defense;
+              }
+            }
+            ordered = nearest?.id ?? null;
+            if (nearest !== undefined) {
+              commands.push({
+                type: 'orderParagon',
+                order: { kind: 'attack', target: nearest.id },
+              });
+            }
+          }
+        }
+        if (world.tick >= busyUntil) {
+          const power = usePowers(world, player, unit, scouted, guards);
+          if (power !== undefined) commands.push(power);
+        }
+      }
+      if (world.tick >= nextCast) {
+        const cast = castInvocation(world, player, scouted, troopsOn(world, island), guards);
+        if (cast !== undefined) commands.push(cast);
+      }
+      return commands;
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The defender
+// ---------------------------------------------------------------------------
+
+export interface DefenseTacticsOptions {
+  readonly seat: number;
+  readonly index: DataIndex;
+  /**
+   * A skilled defender uses all three Warden powers and its Paragon's powers
+   * at the right moment. An unskilled one only mends, and late.
+   */
+  readonly skilled: boolean;
+}
+
+export interface DefenseTactics {
+  /** Call once on every tick. It does nothing unless the seat is under assault. */
+  act(world: WorldView): Command[];
+}
+
+/** How much of the fight one raider is: a Paragon counts for a squad and a tank for several. */
+function weightOf(unit: UnitView, index: DataIndex): number {
+  if (unit.kind === 'paragon') return 5;
+  const def = index.unit(unit.type);
+  return def === undefined ? 1 : def.capacity / Math.max(1, def.squadSize);
+}
+
+/** The tactics of one seat's defense. It keeps to the seat's own island. */
+export function createDefenseTactics(options: DefenseTacticsOptions): DefenseTactics {
+  const { seat, index, skilled } = options;
+  const every = skilled ? SKILLED_EVERY : UNSKILLED_EVERY;
+  /** Each structure's hit points at the last look, to tell what is under attack. */
+  let before = new Map<number, number>();
+  /** The tick each structure was last seen to have lost hit points. */
+  let lastHurt = new Map<number, number>();
+  let busyUntil = 0;
+
+  /**
+   * The spot where a blast of a radius catches the most raiders, by weight.
+   * A raider on the move counts for less: it will not be there when a slow
+   * blast lands.
+   */
+  const thickest = (
+    raiders: readonly UnitView[],
+    radius: number,
+    worth: (unit: UnitView) => number,
+    allowed: (spot: Point) => boolean = () => true,
+  ): { spot: Point; worth: number } | undefined => {
+    let best: { spot: Point; worth: number } | undefined;
+    for (const centre of raiders) {
+      const spot = at(centre);
+      if (!allowed(spot)) continue;
+      let total = 0;
+      for (const unit of raiders) {
+        if (distance(spot, at(unit)) <= radius + 0.3) total += worth(unit);
+      }
+      if (total > (best?.worth ?? 0)) best = { spot, worth: total };
+    }
+    return best;
+  };
+
+  const wardenPowers = (
+    world: WorldView,
+    player: PlayerView,
+    scouted: Scouted,
+    raiders: readonly UnitView[],
+  ): Command[] => {
+    const commands: Command[] = [];
+    const spent = { aether: 0, skystone: 0, starshards: 0 };
+    /** The first power with a behaviour that is off its cooldown and can be paid for. */
+    const ready = (behaviour: string): AbilityDef | undefined => {
+      const slot = index.data.wardenPowers.findIndex((def) => def.behaviour === behaviour);
+      const def = index.data.wardenPowers[slot];
+      if (def === undefined || world.tick < (player.wardenPowerReadyTicks[slot] ?? 0)) {
+        return undefined;
+      }
+      return canPay(player, def.cost, spent) ? def : undefined;
+    };
+    const use = (def: AbilityDef, spot: Point | null, structure: number | null): void => {
+      spent.aether += def.cost.aether ?? 0;
+      spent.skystone += def.cost.skystone ?? 0;
+      spent.starshards += def.cost.starshards ?? 0;
+      commands.push({
+        type: 'useWardenPower',
+        power: def.id,
+        island: seat,
+        at: spot === null ? null : toVec(spot),
+        structure,
+      });
+    };
+    /** What is worth saving: the defenses and the Starheart, the most dangerous first. */
+    const guarded = scouted.structures
+      .filter((structure) => structure.dps > 0 || structure.def.category === 'core')
+      .sort((a, b) => b.dps - a.dps || a.id - b.id);
+    const share = (structure: SeenStructure): number =>
+      structure.hp / Math.max(1, structure.def.levels[structure.level - 1]?.hp ?? structure.hp);
+    /** True when a structure lost hit points in the last two seconds. */
+    const pressed = (structure: SeenStructure): boolean =>
+      world.tick - (lastHurt.get(structure.id) ?? -Infinity) <= 2 * TICK_RATE;
+    let warded: number | null = null;
+
+    // A ward first: whatever is under attack and half gone cannot be harmed
+    // for a few seconds.
+    const ward = skilled ? ready('ward') : undefined;
+    if (ward !== undefined) {
+      const target = guarded.find((structure) => pressed(structure) && share(structure) <= 0.5);
+      if (target !== undefined) {
+        warded = target.id;
+        use(ward, null, target.id);
+      }
+    }
+    // Then a mend. The structure that was just warded mends in peace.
+    // Otherwise the most dangerous one that is hurt.
+    const mend = ready('mend');
+    if (mend !== undefined) {
+      const hurt = guarded.filter((structure) => share(structure) <= (skilled ? 0.6 : 0.3));
+      const target = hurt.find((structure) => structure.id === warded) ?? hurt[0];
+      if (target !== undefined) use(mend, null, target.id);
+    }
+    // And a stun where the raiders are thickest under the guns.
+    const clap = skilled ? ready('thunderclap') : undefined;
+    if (clap !== undefined) {
+      const radius = tilesOf(clap.radiusMilli);
+      // Only raiders some defense can shoot are worth stunning.
+      const covered = (spot: Point): boolean =>
+        scouted.defenses.some((defense) => distanceTo(defense, spot) <= defense.range);
+      const awake = raiders.filter((unit) => unit.state !== 'stunned');
+      let whole = 0;
+      for (const unit of awake) whole += weightOf(unit, index);
+      const aim = thickest(awake, radius, (unit) => weightOf(unit, index), covered);
+      if (aim !== undefined && aim.worth >= Math.max(4, whole * 0.25)) use(clap, aim.spot, null);
+    }
+    return commands;
+  };
+
+  const paragonPowers = (
+    world: WorldView,
+    player: PlayerView,
+    unit: UnitView,
+    raiders: readonly UnitView[],
+  ): Command | undefined => {
+    const def = index.paragon(unit.type);
+    const view = player.paragon;
+    if (def === undefined || view === null) return undefined;
+    const here = at(unit);
+    // A raider standing still to fight will be there when the blow lands.
+    const still = (target: UnitView): number => (target.state === 'attacking' ? 1 : 0.35);
+    for (const slot of [0, 1] as const) {
+      const power = def.powers[slot];
+      if (power === undefined || power.unlockTier > player.tier) continue;
+      if (world.tick < (view.powerReadyTicks[slot] ?? 0) || !canPay(player, power.cost)) continue;
+      const damage = param(power, 'damage');
+      const use = (spot: Point | null): Command => {
+        busyUntil = world.tick + 2 + ticksFromMs(power.windupMs ?? 0);
+        return {
+          type: 'useParagonPower',
+          slot,
+          at: spot === null ? null : toVec(spot),
+          target: null,
+        };
+      };
+      if (power.behaviour === 'boulderHurl') {
+        const range = tilesOf(power.rangeMilli);
+        const aim = thickest(
+          raiders,
+          tilesOf(power.radiusMilli),
+          (target) => Math.min(target.hp, damage) * still(target),
+          (spot) => distance(here, spot) <= range,
+        );
+        // Most of its damage twice over: three Kindlings, or a tank and a friend.
+        if (aim !== undefined && aim.worth >= damage * 0.8) return use(aim.spot);
+      } else if (power.behaviour === 'groundSlam') {
+        const radius = tilesOf(power.radiusMilli);
+        let harm = 0;
+        for (const target of raiders) {
+          if (distance(here, at(target)) <= radius) harm += Math.min(target.hp, damage);
+        }
+        if (harm >= damage * 2.5) return use(null);
+      }
+    }
+    return undefined;
+  };
+
+  return {
+    act(world) {
+      const player = world.players[seat];
+      const raid =
+        player === undefined || player.raidedBy === null
+          ? undefined
+          : world.raids.find((entry) => entry.id === player.raidedBy);
+      if (player === undefined || raid?.phase !== 'assault') {
+        before = new Map();
+        lastHurt = new Map();
+        return [];
+      }
+      if (world.tick % every !== 0) return [];
+
+      const scouted = scout(world, seat, index);
+      for (const structure of scouted.structures) {
+        if (structure.hp < (before.get(structure.id) ?? structure.hp)) {
+          lastHurt.set(structure.id, world.tick);
+        }
+      }
+      const raiders = world.units.filter(
+        (unit) =>
+          unit.island === seat &&
+          world.players[unit.owner]?.team !== player.team &&
+          inTheFight(unit),
+      );
+      const commands = wardenPowers(world, player, scouted, raiders);
+      const unit = paragonOf(world, player);
+      if (skilled && unit?.island === seat && upright(unit) && world.tick >= busyUntil) {
+        const power = paragonPowers(world, player, unit, raiders);
+        if (power !== undefined) commands.push(power);
+      }
+      before = new Map(scouted.structures.map((structure) => [structure.id, structure.hp]));
+      return commands;
+    },
+  };
+}

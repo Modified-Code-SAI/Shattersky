@@ -78,8 +78,17 @@ const LOG_LINES = 6;
 /** How long a finished raid stays on screen before the next one, when nobody is playing. */
 const REPLAY_DELAY_MS = 7000;
 const MAX_SEED = 4294967296;
-/** The most time one frame may stand for, so a long stall is not played back in one jump. */
+/**
+ * The most time one frame may move what is drawn: the camera, the marks on
+ * the ground and the stage's own motion. A stall is not played back in one jump.
+ */
 const MAX_FRAME_MS = 250;
+/**
+ * The most time one frame may move the match on. The match keeps real time
+ * however slowly the machine draws: a frame that took two seconds is followed
+ * by two seconds of ticks. Only a stall longer than this is cut short.
+ */
+const MAX_CATCH_UP_MS = 5000;
 
 /** The closest and the furthest the camera goes, in tiles. */
 const MIN_DISTANCE = 8;
@@ -258,6 +267,10 @@ export class Game implements UiActions {
     window.addEventListener('blur', () => {
       this.#edge.inside = false;
     });
+    // A hidden page draws no frames. The match waits, and does not make up the time after.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.#lastTime = null;
+    });
     const fit = (): void => this.#stage.resize(window.innerWidth, window.innerHeight);
     window.addEventListener('resize', fit);
     fit();
@@ -287,13 +300,13 @@ export class Game implements UiActions {
 
   /** Runs one frame. `time` is the browser's clock in milliseconds. */
   frame(time: number): void {
-    const elapsed = this.#lastTime === null ? 0 : Math.min(MAX_FRAME_MS, time - this.#lastTime);
+    const passed = this.#lastTime === null ? 0 : Math.max(0, time - this.#lastTime);
     this.#lastTime = time;
-    const seconds = elapsed / 1000;
+    const seconds = Math.min(MAX_FRAME_MS, passed) / 1000;
 
     // A solo match waits while a panel is open. The raid behind the menu plays on.
     this.#session.paused = this.#panel !== null && this.#screen !== 'menu';
-    const blend = this.#session.advance(elapsed);
+    const blend = this.#session.advance(Math.min(MAX_CATCH_UP_MS, passed));
     const world = this.#session.sim.world;
     if (world.tick !== this.#lastTick) {
       this.#lastTick = world.tick;

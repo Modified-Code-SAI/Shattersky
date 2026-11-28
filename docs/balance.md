@@ -14,6 +14,7 @@ what that means here, how to run those raids, and how to read the answer.
 pnpm balance                  play the field and print who wins too often
 pnpm balance --seeds 12       more variations of each stronghold, for a steadier answer
 pnpm balance --bot master     the strongest raider (several minutes)
+pnpm balance --troops-only    no Paragons, Invocations or Warden powers
 pnpm balance --set units.glintshot.levels.0.hp=40
                               try a number without editing the data
 pnpm balance --gate           exit with an error when the 55% rule is surely broken
@@ -26,7 +27,7 @@ The same options always print the same report, on any machine.
 | Piece               | Where                                 | What it is                                                             |
 | ------------------- | ------------------------------------- | ---------------------------------------------------------------------- |
 | Raid runner         | `src/raid.ts`                         | Plays a raid with no graphics and reports what happened                |
-| Raiding bot         | `src/bots/`                           | A computer Warden's attack, at three levels                            |
+| The bots            | `src/bots/`                           | A computer Warden's attack and its defense, at three levels            |
 | Stronghold patterns | `src/layouts/`                        | Six ways to lay out a stronghold, and the check that a layout is legal |
 | The field           | `src/balance/field.ts`                | Every raid a balance run plays                                         |
 | The reading         | `src/balance/analyse.ts`, `report.ts` | Win rates, findings and the printed report                             |
@@ -40,16 +41,36 @@ where each squad lands and what it goes for first, and sends the same `landSquad
 commands a player's clicks would. After that the troops fight on their own, as they
 do for everyone.
 
-| Level   | How it plays                                                                                                                                                                                          |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Novice  | Picks a side at random and trickles its squads in one at a time, in no order, with no targets.                                                                                                        |
-| Veteran | Comes from the side that looks cheapest, tanks first, the rest in a tight group, one squad round the back. Then it plays that plan and three other well-known ones out in its head and uses the best. |
-| Master  | The same with 24 plans, the last of them fine-tuning the best: the timing, the spacing, who leads.                                                                                                    |
+| Level   | How it plays                                                                                                                                                                                                                                                                                                                  |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Novice  | Picks a side at random and trickles its squads in one at a time, in no order, with no targets.                                                                                                                                                                                                                                |
+| Veteran | Comes from the side that looks cheapest for reaching the Starheart, tanks first, the rest in a tight group, one squad round the back. Then it plays that plan and three others out in its head and uses the best: taking the outskirts from the side where half the buildings are easiest, and storming from two other sides. |
+| Master  | The same with 24 plans, the later ones fine-tuning the best: who goes round the back, the spacing, the timing, who leads.                                                                                                                                                                                                     |
 
 "In its head" means on a copy of the stronghold built only from what a raider can
 see, with dice of its own. So a bot knows nothing a careful player could not work
 out. It does not see hidden traps, and the real raid does not unfold exactly as the
 imagined one did.
+
+**Its Paragon and its Invocations.** If the bot's Paragon is at home when the raid
+is planned, it comes along, and the bot casts whatever Invocations it carries. The
+rules are in `src/bots/tactics.ts`, and each is chosen by the `behaviour` of the
+power in the game data, so a power with new numbers needs no new code.
+
+|                     | A veteran or a master                                                                                             | A novice                                                      |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Landing the Paragon | Ahead of the squads, to take the defenses' first shots. In its head it also tries it behind the tanks.            | At once, on the side its squads come from.                    |
+| Steering it         | At the nearest defense, and at the next one when that falls.                                                      | Not at all: it fights like any raider.                        |
+| Boulder Hurl        | Where it does the most harm within reach: on a defense, or on the walls between the Paragon and what it is after. | At whatever it is walking to, once in reach.                  |
+| Ground Slam         | When the shockwave catches a defense and something else, or three buildings.                                      | When it catches anything.                                     |
+| Titanform           | When a defense is within five tiles, or none is left standing.                                                    | The same.                                                     |
+| Starstrike          | Where its whole damage lands on a defense, or on two other buildings.                                             | On a building picked at random, at a moment picked at random. |
+| Mending Light       | On three troops or more, once they have lost a fair share of their hit points.                                    | At the first scratch.                                         |
+
+The copy in the bot's head plays these too, and it plays the defender's side: it
+takes the defender to be watching, with Aether to spend, and with its Paragon
+fighting if that Paragon was seen at home. Pass `expectDefender: false` to plan
+for a stronghold nobody is watching.
 
 To seat one:
 
@@ -62,15 +83,31 @@ const commands = bot.act(sim.world); // Command[] for seat 2
 ```
 
 - A bot only acts while its seat has a raid going. Something else must send
-  `startRaid`. Choosing when to raid, and whom, comes with the economy.
+  `startRaid`. Choosing when to raid, and whom, comes with the match-level bot.
 - A bot thinks during the 15 seconds of scouting. In a game, pass `trialsPerAct: 1`
   so that it plays out one plan a tick and never stalls a frame. The balance tools
   let it think all at once.
 - The same seed and the same raid give the same play on every machine. The bot's
   own sums use only whole-number maths and the simulation's `fx` functions.
 - `driveBots([bot, ...])` numbers the commands of several bots for `runRaid`.
+- A bot never sends a command the simulation refuses. The tests and every balance
+  run count refusals, and one is a mistake in the bot.
 
-Bots do not yet land a Paragon or cast Invocations. That is the next step for them.
+## The defending bot
+
+The buildings shoot on their own. What a watching Warden adds is the three Warden
+powers, paid for in Aether, and the powers of a Paragon that stayed at home.
+`createDefenseBot({ seat, difficulty })` plays them, and does nothing unless its
+island is under assault.
+
+|                     | A veteran or a master                                                                            | A novice                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| Ward                | On a defense, or the Starheart, that is under attack and down to half.                           | Never.                                      |
+| Mend                | On the structure it just warded. Otherwise on the most dangerous one that is down to six tenths. | Only on one that is down to three tenths.   |
+| Thunderclap         | Where the most raiders stand within reach of a defense: a quarter of the attack, or a Paragon.   | Never.                                      |
+| Its Paragon's blows | Boulder Hurl at the thickest group in reach, Ground Slam when raiders crowd round it.            | Never. The Paragon still fights on its own. |
+
+It rolls no dice, so the same raid always meets the same defense.
 
 ## Stronghold patterns
 
@@ -99,7 +136,7 @@ stronghold should check it here first. `drawLayout` prints one as text.
 
 **The field.** For each Ascension tier, a run builds every pattern in a number of
 variations and raids each with a spread of armies. Attacker and defender are always
-at the same tier.
+at the same tier, and each is played by a bot of the same level.
 
 - **Armies.** With up to three unit types the spread is every mix in quarter steps:
   all of one unit, three quarters and a quarter, half and half, and so on. With
@@ -113,8 +150,16 @@ at the same tier.
   three Bolt Turrets against two Watchspires, are built into otherwise identical
   strongholds and raided by the same armies. These raids give the defense win rates.
 
-The field is built from the game data alone. A new unit or defense joins it the
-moment it is added to the data.
+- **Powers.** Both sides play everything their tier has. The raider lands a
+  Paragon and carries as many Invocations as its Invocation Forge holds, shared
+  out evenly among those its tier unlocks: at tier II, one Starstrike and one
+  Mending Light. The defender has a Paragon at home and 300
+  Aether, which pays for each Warden power once. With more than one Paragon in the
+  data, the variation picks who meets whom. `--troops-only` leaves all of it out,
+  to see what the squads and the buildings do on their own.
+
+The field is built from the game data alone. A new unit, defense, Paragon or
+Invocation joins it the moment it is added to the data.
 
 **Winning.** Two things of the same kind are put in the same situation: the same
 opposition, the same budget, the same seed. The one whose raid goes better for its
@@ -154,6 +199,8 @@ wide. Use `--seeds 12` or more before believing a close call.
   - `weak`: under 45%. Not against the rule, but nobody would choose it.
   - "Damage per capacity point" and "damage per Skystone" show what a unit or a
     defense did for what it cost.
+- **Powers.** How many times a raid sees each power used. A power that is hardly
+  ever used is one whose rule or whose numbers never make it worth using.
 - **Findings.** The same verdicts as sentences.
 
 `--gate` makes the command fail when something is `TOO STRONG`, or when a bot sent
@@ -202,30 +249,66 @@ The Stone Vault (600) and the War Hall (700) kept their hit points. The three
 buildings that are new in this version have 450 (Aether Well), 600 (Aether Cistern)
 and 500 (Shard Reliquary).
 
-A run on these numbers (`pnpm balance --seeds 12`: 1,944 raids, veteran bot, tiers
-I and II) says:
+These numbers were tuned with squads against buildings alone, before the bots
+could use powers, and against a veteran bot that only knew how to storm the
+Starheart. Both readings below are of `--seeds 12`: 1,944 raids, veteran bots,
+tiers I and II, with the veteran as it plays now. They were taken on content
+version 5. Version 6 has since added the Invocation Forge, which the patterns now
+build at tier II, and two traps, which no pattern lays yet. The next tuning
+measures with both.
 
-- **An equal raid is a fair fight.** The veteran bot averages 1.47 Sigils at tier
-  I and 1.27 at tier II, and takes all three in about one raid in forty. Raids
-  last about 80 seconds of the 120. That is a little under the target of 1.5 on
-  purpose: the bots do not use a Paragon or Invocations yet, and those will add
-  to every attack.
-- **The units are even.** Cragback 48%, Glintshot 50%, Kindling 51%, each within
-  its margin of 50%. Their best armies are mixed ones: five squads of Glintshots
-  behind three Cragbacks does best at tier II, and seven Cragbacks alone does
-  worst.
-- **At tier I alone the Glintshot leads the Kindling**, 58% to 42% with a margin
-  of 8 either way. There is no tank at tier I, so Kindlings have nobody to walk
-  behind. A Paragon is that tank, so this is measured again when the bots land
-  one.
+### The whole game: Paragons, Invocations and Warden powers
+
+This is what a match is, so this is the reading that counts. The powers and the
+Paragon still have their first-guess numbers, and it shows.
+
+- **An equal raid is a fair fight.** The veteran averages 1.56 Sigils at tier I
+  and 1.43 at tier II, against a target of 1.5. It takes all three in one raid in
+  ten, and none in one in ten. About 70% of a stronghold falls, in 80 seconds of
+  the 120.
+- **The Glintshot is a little too strong and the Kindling a little too weak.**
+  Glintshot 58%, Kindling 43%, Cragback 48%, with margins of 4. At tier I alone,
+  where there is no Cragback to hide behind, it is 66% to 34%. A watching defender
+  is hard on troops that fight in a huddle at arm's length: the Paragon at home,
+  its Ground Slam and the Thunderclap all land on Kindlings, and Glintshots shoot
+  from outside all three.
 - **The defenses are even.** Bolt Turret 49%, Watchspire 51% for their Skystone.
-- **Packed strongholds still hold far too well.** `corner` wins 87% of its
-  comparisons and `keep` 80%, against 10% for `outposts`. A veteran earns half a
-  Sigil from a `keep` and two from `outposts`. No change to these numbers mends
-  that. Packing is meant to be punished by blasts (Starstrike, Boulder Hurl, the
-  Cometcaster), and no bot throws one yet. So `pnpm balance --gate` fails today,
-  on the patterns only.
+- **Packed strongholds still hold too well.** `keep` wins 76% of its comparisons
+  and `corner` 67%, against 20% for `outposts`. A veteran earns one Sigil from a
+  `keep` and two from `outposts`.
+- **Every power gets used.** In a raid at tier II the two Paragons throw about
+  seven boulders and slam the ground two or three times between them, the raider
+  casts both its Invocations in nearly every raid, and the defender uses each
+  Warden power about once, which is all its 300 Aether pays for.
 
-Next for the balance thread: bots that land a Paragon, use its powers and cast
-Invocations, and a defending bot that uses the Warden powers. Then the patterns
-are judged again, and the numbers are tuned again with everything in play.
+So `pnpm balance --gate` fails today, on the patterns.
+
+### Squads against buildings (`--troops-only`)
+
+For comparison, the same raids with no powers on either side:
+
+- 1.53 Sigils at tier I and 1.38 at tier II.
+- Kindling 58%, Glintshot 43%, Cragback 48%, with margins of 4: the other way
+  round. With nobody watching, a huddle of Kindlings is the quickest way through
+  a building. So it is the defender's powers that tip the units, and they are
+  the first thing to tune.
+- Bolt Turret 51%, Watchspire 49%.
+- `keep` 87%, `corner` 82%, `outposts` 9%. Blasts do pull the packed patterns
+  down, but not far enough yet.
+
+### What the bot's skill does to the patterns
+
+How well a pattern holds depends on who attacks it. The veteran that only stormed
+the Starheart earned half a Sigil from a `corner` stronghold, because the shortest
+way to that Starheart is through its walled side. Once it learned to take the
+outskirts instead, it earned 1.2. So a pattern is judged with a bot that knows the
+well-known plans, and a finding about patterns is checked with `--bot master`
+before a number is changed for it.
+
+Part of the lead is real all the same. A master earns 1.4 Sigils from a `keep` or
+a `corner` at tier II, and 2.2 from `outposts`.
+
+Next for the balance thread: give the Paragon and the powers their first tuned
+numbers, starting with what the defender's powers do to Kindlings, and tune the
+units again with everything in play. Then the packed patterns are judged again:
+what is left of their lead after that is for the blasts to answer.

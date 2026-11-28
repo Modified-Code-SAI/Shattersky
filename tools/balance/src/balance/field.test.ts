@@ -1,7 +1,15 @@
 import { GAME_DATA, indexGameData } from '@shattersky/data';
 import { describe, expect, it } from 'vitest';
 import { PATTERN_IDS } from '../layouts/patterns.ts';
-import { armiesFor, buildField, coreArmiesFor, defenseDuelsFor, fullMix } from './field.ts';
+import {
+  armiesFor,
+  buildField,
+  coreArmiesFor,
+  defenseDuelsFor,
+  fullMix,
+  invocationSlots,
+  powerKitFor,
+} from './field.ts';
 
 const index = indexGameData(GAME_DATA);
 
@@ -113,5 +121,64 @@ describe('the field', () => {
     const narrow = buildField(GAME_DATA, { ...options, firstSeed: 40, patterns: ['keep'] });
     expect(narrow.every((job) => job.pattern === 'keep' && job.seed === 40)).toBe(true);
     expect(narrow.length).toBeLessThan(buildField(GAME_DATA, options).length);
+  });
+
+  it('plays with powers unless it is told to leave them out', () => {
+    const options = { tiers: [1], seeds: 1, difficulty: 'novice' } as const;
+    expect(buildField(GAME_DATA, options).every((job) => job.powers)).toBe(true);
+    const plain = buildField(GAME_DATA, { ...options, powers: false });
+    expect(plain.every((job) => !job.powers)).toBe(true);
+    expect(plain).toHaveLength(buildField(GAME_DATA, options).length);
+  });
+});
+
+describe('the powers of the field', () => {
+  it('gives a Warden as many Invocations as its Forge holds at its tier', () => {
+    // The design: none before the Forge at tier II, then 2, 3, 4 and 5.
+    expect([1, 2, 3, 4, 5].map((tier) => invocationSlots(GAME_DATA, tier))).toEqual([
+      0, 2, 3, 4, 5,
+    ]);
+    // It is read from the data, so a Forge that holds more gives more.
+    const roomy = {
+      ...GAME_DATA,
+      structures: GAME_DATA.structures.map((def) => ({
+        ...def,
+        levels: def.levels.map((level) =>
+          level.invocationSlots === undefined ? level : { ...level, invocationSlots: 6 },
+        ),
+      })),
+    };
+    expect(invocationSlots(roomy, 2)).toBe(6);
+    expect(invocationSlots(roomy, 1)).toBe(0);
+  });
+
+  it('gives each side a Paragon, and the raider the Invocations of its tier', () => {
+    const paragons = GAME_DATA.paragons.map((def) => def.id);
+    for (const tier of [1, 2, 3, 4, 5]) {
+      for (const seed of [1, 2, 3, 50]) {
+        const kit = powerKitFor(GAME_DATA, tier, seed);
+        expect(paragons).toContain(kit.raider);
+        expect(paragons).toContain(kit.guard);
+        const carried = kit.invocations.reduce((sum, stock) => sum + stock.count, 0);
+        const unlocked = GAME_DATA.invocations.filter((def) => def.unlockTier <= tier);
+        expect(carried, `tier ${tier}`).toBe(
+          unlocked.length === 0 ? 0 : invocationSlots(GAME_DATA, tier),
+        );
+        for (const stock of kit.invocations) {
+          expect(index.invocation(stock.invocation)!.unlockTier).toBeLessThanOrEqual(tier);
+          expect(stock.count).toBeGreaterThan(0);
+        }
+      }
+    }
+    // Tier II today: one of each of its two Invocations.
+    expect(powerKitFor(GAME_DATA, 2, 1).invocations).toEqual([
+      { invocation: 'starstrike', count: 1 },
+      { invocation: 'mendingLight', count: 1 },
+    ]);
+  });
+
+  it('has nothing to give when the data holds no Paragons or Invocations', () => {
+    const bare = { ...GAME_DATA, paragons: [], invocations: [] };
+    expect(powerKitFor(bare, 3, 1)).toEqual({ raider: null, guard: null, invocations: [] });
   });
 });

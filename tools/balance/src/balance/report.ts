@@ -135,6 +135,18 @@ export function writeReport(report: BalanceReport, title: string): string {
     ),
   );
 
+  const powers = Object.entries(report.powersPerRaid);
+  if (powers.length > 0) {
+    lines.push('', 'POWERS');
+    lines.push('How many times a raid sees each power used, on either side.');
+    lines.push(
+      ...table(
+        ['Power', 'Uses a raid'],
+        powers.map(([id, uses]) => [id, uses.toFixed(2)]),
+      ),
+    );
+  }
+
   lines.push('', 'FINDINGS');
   if (report.rejected > 0) {
     lines.push(`  ${report.rejected} commands were refused. A bot has a mistake in it.`);
