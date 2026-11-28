@@ -212,10 +212,38 @@ Three units have a special move of their own:
   settling in 417 ms, the nearest whole frames to the 400 ms in which it cannot attack.
 - **Tuskram, `charge`.** A low gallop with the head down, 500 ms a cycle.
 
-Every clip starts at time 0 and lasts a whole number of frames at 24 a second. A walk
-or a charge also gives `strideTiles`: the ground one cycle covers, measured from the
-soles of the skinned feet while the clip is baked. The game paces the clip by the
+Every clip starts at time 0 and lasts a whole number of frames at 24 a second. A walk,
+a run or a charge also gives `strideTiles`: the ground one cycle covers, measured from
+the soles of the skinned feet while the clip is baked. The game paces the clip by the
 unit's real speed over that distance, so the feet do not slide. Flyers have no stride.
+
+**Every walking unit has a `run`, and it is what the game plays when the unit moves.**
+A unit has one speed in the game data, and the walks cover only a half to a quarter of
+the ground the troops really cross, so with walks alone their feet slid. Each run is
+timed to its unit's speed: the ground one cycle covers, divided by the cycle's length,
+is that speed to within a hundredth or two, so the clip plays at its own pace.
+
+| Unit           | Speed in tiles a second | Run cycle | Ground a cycle |
+| -------------- | ----------------------- | --------- | -------------- |
+| Kindling       | 3.0                     | 250 ms    | 0.75           |
+| Glintshot      | 2.2                     | 417 ms    | 0.92           |
+| Cragback       | 1.4                     | 583 ms    | 0.81           |
+| Magpie         | 4.5                     | 333 ms    | 1.50           |
+| Flarecaster    | 2.0                     | 417 ms    | 0.83           |
+| Vaulter        | 2.6                     | 417 ms    | 1.08           |
+| Phasewalker    | 2.8                     | 417 ms    | 1.16           |
+| Colossus       | 1.1                     | 1,250 ms  | 1.38           |
+| Tuskram        | 3.4                     | 500 ms    | 1.70           |
+| Siege Tortoise | 1.4                     | 583 ms    | 0.82           |
+| Orrin Vale     | 2.4                     | 500 ms    | 1.20           |
+
+The Tuskram's run is its `charge`. The Colossus's run is its walk played quicker,
+because its long tread already covers the ground. In a run a foot is on the ground for
+a few frames and the leg sweeps back at an even rate in that time; the speeds and each
+run's settings are the `SPEED` and `RUN` tables in `tools/assets/blender/unit_animate.py`.
+If a speed changes in the game data, change it there, tune the swing until the script
+prints the same speed for the run, and export the unit again. The walks stay in the
+files; nothing in the rules uses them now.
 
 The second batch of troops follows the same recipe: the Magpie is a bird-headed thief
 with a loot sack and a hooked blade, the Flarecaster a stout fire mage with a caged flame
@@ -270,7 +298,7 @@ clear cloth area each.
 
 Measured with `tools/assets/model_stats.py` on the files in the repository:
 
-- All 196 model files together are 14.6 MB, with no textures. The budget for the first
+- All 196 model files together are 15.0 MB, with no textures. The budget for the first
   download is 60 MB.
 - The reference corner (six structures, the wall ring, the island with 43 trees and
   its bushes, mounds and rocks, and a raiding party of 41) is about 643,000 triangles

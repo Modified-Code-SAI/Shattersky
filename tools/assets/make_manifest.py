@@ -68,8 +68,10 @@ CLIPS = {"idle": "idle", "walk": "walk", "attack": "attack", "die": "die", "land
          "airborne": "airborne", "falling": "falling",
          # special moves: the Vaulter's leap, the Phasewalker's arrival out of a blink, the Tuskram's charging run
          "leap": "leap", "blink": "blink", "charge": "charge",
+         # a unit has one speed in the game, and "run" is the cycle timed to it; the Tuskram's is its "charge"
+         "run": "run",
          "boulderHurl": "boulder_hurl", "groundSlam": "ground_slam", "titanform": "titanform"}
-LOOPS = {"idle", "walk", "stunned", "airborne", "falling", "charge"}
+LOOPS = {"idle", "walk", "stunned", "airborne", "falling", "charge", "run"}
 # fraction of the clip at which the blow lands or the power takes effect
 HIT = {
     ("kindling", "attack"): 0.52, ("glintshot", "attack"): 0.50, ("cragback", "attack"): 0.56, ("orrin", "attack"): 0.50,
@@ -259,7 +261,7 @@ def main():
                 "sky_roof, sky_foliage, sky_base, sky_team (grey, multiply by the player colour), sky_glow, "
                 "sky_metal, sky_crystal, sky_water, sky_cloud, sky_unit, sky_unit_team (grey, multiply by the "
                 "player colour). Units are at game size and skinned to at most two bones a vertex. Every clip "
-                "starts at time 0. A walk or a charge gives strideTiles, the ground one cycle covers, so the "
+                "starts at time 0. A walk, a run or a charge gives strideTiles, the ground one cycle covers, so the "
                 "clip can be paced by the unit's speed; a leap gives landMs, the moment the feet touch. A structure's "
                 "height and size (width along X, depth along Z) are measured from the model, in tiles. A part's "
                 "pivot is its joint in the model's space; the optimiser moves the part's node to the part's middle, "

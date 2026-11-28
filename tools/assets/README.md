@@ -124,6 +124,10 @@ and `landMs`, the moment a leap's feet touch down. The stride is measured while 
 clip is baked, from the lowest vertices that the foot bones hold. Clips start at time 0:
 keys run from frame 0 to the clip's last frame.
 
+Each walking unit's `run` is timed to its speed in the game data. `SPEED` and `RUN` in
+`unit_animate.py` hold the speeds and the gaits, and the script prints every stride it
+measures as a pace beside the unit's speed, so a run that no longer fits shows at once.
+
 Nothing is edited by hand, so every model can be rebuilt from these scripts. Generated
 bodies will differ slightly each time they are generated again; the ones in the
 repository are the set shown to Austin.
