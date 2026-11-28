@@ -1,0 +1,319 @@
+import {
+  DATA_FORMAT_VERSION,
+  DATA_TICK_MS,
+  MAX_TIER,
+  RESOURCES,
+  STRUCTURE_CATEGORIES,
+  type AbilityDef,
+  type AttackDef,
+  type GameData,
+  type ResourceAmounts,
+} from './format.ts';
+
+/** One thing wrong with a data set: where it is and what is wrong. */
+export interface DataIssue {
+  /** Path to the value, for example `units[2].attack.cooldownMs`. */
+  readonly path: string;
+  readonly message: string;
+}
+
+const ID_PATTERN = /^[a-z][a-zA-Z0-9]*$/;
+
+/**
+ * Checks a data set against the rules of the format. Returns every problem
+ * found. An empty list means the data is valid.
+ */
+export function validateGameData(data: GameData): DataIssue[] {
+  const issues: DataIssue[] = [];
+  const report = (path: string, message: string): void => {
+    issues.push({ path, message });
+  };
+
+  checkNumbers(data, '', report);
+
+  if (data.formatVersion !== DATA_FORMAT_VERSION) {
+    report('formatVersion', `must be ${DATA_FORMAT_VERSION}`);
+  }
+  if (!(data.contentVersion >= 1)) report('contentVersion', 'must be at least 1');
+
+  const ids = new Set<string>();
+  const checkId = (path: string, id: string): void => {
+    if (!ID_PATTERN.test(id)) report(path, `"${id}" must be lower camel case`);
+    if (ids.has(id)) report(path, `"${id}" is used more than once`);
+    ids.add(id);
+  };
+
+  checkRules(data, report);
+  checkAscension(data, report);
+
+  data.units.forEach((unit, i) => {
+    const path = `units[${i}]`;
+    checkId(`${path}.id`, unit.id);
+    checkTier(`${path}.unlockTier`, unit.unlockTier, report);
+    if (unit.squadSize < 1) report(`${path}.squadSize`, 'must be at least 1');
+    if (unit.slot === 'siege' && unit.capacity !== 0) {
+      report(`${path}.capacity`, 'must be 0 for a siege unit');
+    }
+    if (unit.slot === 'army' && unit.capacity < 1) {
+      report(`${path}.capacity`, 'must be at least 1');
+    }
+    checkBody(path, unit, report);
+    checkLevels(`${path}.levels`, unit.levels, report);
+    unit.levels.forEach((level, l) => {
+      if (level.hp < 1) report(`${path}.levels[${l}].hp`, 'must be at least 1');
+      if (unit.attack === undefined && level.damage !== 0) {
+        report(`${path}.levels[${l}].damage`, 'must be 0 for a unit with no attack');
+      }
+      checkAmounts(`${path}.levels[${l}].cost`, level.cost, report);
+    });
+    if (unit.attack !== undefined) checkAttack(`${path}.attack`, unit.attack, report);
+    checkTraits(`${path}.traits`, unit.traits, report);
+  });
+
+  let cores = 0;
+  data.structures.forEach((structure, i) => {
+    const path = `structures[${i}]`;
+    checkId(`${path}.id`, structure.id);
+    checkTier(`${path}.unlockTier`, structure.unlockTier, report);
+    if (!STRUCTURE_CATEGORIES.includes(structure.category)) {
+      report(`${path}.category`, `"${String(structure.category)}" is not a structure category`);
+    }
+    if (structure.footprint.w < 1 || structure.footprint.h < 1) {
+      report(`${path}.footprint`, 'must be at least 1 by 1');
+    }
+    if (structure.maxCount.length !== MAX_TIER) {
+      report(`${path}.maxCount`, `must have ${MAX_TIER} entries, one per Ascension tier`);
+    }
+    if (structure.category === 'core') {
+      cores += 1;
+      if (structure.maxCount.some((count) => count !== 1)) {
+        report(`${path}.maxCount`, 'the core structure must be limited to exactly 1');
+      }
+    }
+    checkLevels(`${path}.levels`, structure.levels, report);
+    structure.levels.forEach((level, l) => {
+      const levelPath = `${path}.levels[${l}]`;
+      if (level.hp < 1) report(`${levelPath}.hp`, 'must be at least 1');
+      checkAmounts(`${levelPath}.cost`, level.cost, report);
+      if (structure.weapon !== undefined && level.damage === undefined) {
+        report(`${levelPath}.damage`, 'is required because the structure has a weapon');
+      }
+      if (structure.produces !== undefined && level.producedPerMinute === undefined) {
+        report(`${levelPath}.producedPerMinute`, 'is required because the structure produces');
+      }
+      if (structure.stores !== undefined) {
+        for (const resource of structure.stores) {
+          if (level.storage?.[resource] === undefined) {
+            report(
+              `${levelPath}.storage.${resource}`,
+              'is required because the structure stores it',
+            );
+          }
+        }
+      }
+      if (level.storage !== undefined) checkAmounts(`${levelPath}.storage`, level.storage, report);
+    });
+    if (structure.weapon !== undefined) checkAttack(`${path}.weapon`, structure.weapon, report);
+  });
+  if (cores !== 1) report('structures', `must hold exactly one core structure, found ${cores}`);
+
+  data.paragons.forEach((paragon, i) => {
+    const path = `paragons[${i}]`;
+    checkId(`${path}.id`, paragon.id);
+    checkBody(path, paragon, report);
+    checkAttack(`${path}.attack`, paragon.attack, report);
+    checkTraits(`${path}.traits`, paragon.traits, report);
+    checkLevels(`${path}.levels`, paragon.levels, report);
+    paragon.levels.forEach((level, l) => {
+      if (level.hp < 1) report(`${path}.levels[${l}].hp`, 'must be at least 1');
+    });
+    if (paragon.powers.length !== 3) report(`${path}.powers`, 'must hold exactly 3 powers');
+    paragon.powers.forEach((power, p) => {
+      const powerPath = `${path}.powers[${p}]`;
+      checkId(`${powerPath}.id`, power.id);
+      if (power.slot !== p)
+        report(`${powerPath}.slot`, `must be ${p}, the powers go in slot order`);
+      checkTier(`${powerPath}.unlockTier`, power.unlockTier, report);
+      checkAbility(powerPath, power, report);
+    });
+  });
+
+  data.invocations.forEach((invocation, i) => {
+    const path = `invocations[${i}]`;
+    checkId(`${path}.id`, invocation.id);
+    checkTier(`${path}.unlockTier`, invocation.unlockTier, report);
+    checkAbility(path, invocation, report);
+  });
+
+  data.wardenPowers.forEach((power, i) => {
+    const path = `wardenPowers[${i}]`;
+    checkId(`${path}.id`, power.id);
+    checkAbility(path, power, report);
+  });
+
+  return issues;
+}
+
+/** Throws with a readable list when the data is not valid. */
+export function assertValidGameData(data: GameData): void {
+  const issues = validateGameData(data);
+  if (issues.length > 0) {
+    const lines = issues.map((issue) => `  ${issue.path}: ${issue.message}`);
+    throw new Error(`Game data is not valid:\n${lines.join('\n')}`);
+  }
+}
+
+type Report = (path: string, message: string) => void;
+
+/**
+ * Walks the whole tree. Every number must be a whole number that is not
+ * negative, every `Ms` value must fall on a tick, and `params` values follow
+ * the suffix rules by their own key names.
+ */
+function checkNumbers(value: unknown, path: string, report: Report): void {
+  if (typeof value === 'number') {
+    if (!Number.isSafeInteger(value)) {
+      report(path, `must be a whole number, found ${value}`);
+      return;
+    }
+    if (value < 0) report(path, `must not be negative, found ${value}`);
+    if (path.endsWith('Ms') && value % DATA_TICK_MS !== 0) {
+      report(path, `must be a multiple of ${DATA_TICK_MS} ms, found ${value}`);
+    }
+    return;
+  }
+  if (Array.isArray(value)) {
+    value.forEach((item, i) => {
+      checkNumbers(item, `${path}[${i}]`, report);
+    });
+    return;
+  }
+  if (typeof value === 'object' && value !== null) {
+    for (const [key, child] of Object.entries(value)) {
+      checkNumbers(child, path === '' ? key : `${path}.${key}`, report);
+    }
+  }
+}
+
+function checkTier(path: string, tier: number, report: Report): void {
+  if (tier < 1 || tier > MAX_TIER) report(path, `must be between 1 and ${MAX_TIER}`);
+}
+
+function checkLevels(path: string, levels: readonly unknown[], report: Report): void {
+  if (levels.length < 1 || levels.length > MAX_TIER) {
+    report(path, `must hold between 1 and ${MAX_TIER} levels`);
+  }
+}
+
+function checkAmounts(path: string, amounts: ResourceAmounts, report: Report): void {
+  for (const key of Object.keys(amounts)) {
+    if (!(RESOURCES as readonly string[]).includes(key)) {
+      report(`${path}.${key}`, 'is not a resource');
+    }
+  }
+}
+
+function checkBody(
+  path: string,
+  body: { speedMilliPerSec: number; radiusMilli: number; heightMilli: number; mass: number },
+  report: Report,
+): void {
+  if (body.speedMilliPerSec < 1) report(`${path}.speedMilliPerSec`, 'must be at least 1');
+  if (body.radiusMilli < 1) report(`${path}.radiusMilli`, 'must be at least 1');
+  if (body.heightMilli < 1) report(`${path}.heightMilli`, 'must be at least 1');
+  if (body.mass < 1) report(`${path}.mass`, 'must be at least 1');
+}
+
+function checkAttack(path: string, attack: AttackDef, report: Report): void {
+  if (attack.rangeMilli < 1) report(`${path}.rangeMilli`, 'must be at least 1');
+  if (attack.cooldownMs < DATA_TICK_MS) {
+    report(`${path}.cooldownMs`, `must be at least one tick (${DATA_TICK_MS} ms)`);
+  }
+  if (attack.windupMs > attack.cooldownMs) {
+    report(`${path}.windupMs`, 'must not be longer than the cooldown');
+  }
+  if (attack.minRangeMilli !== undefined && attack.minRangeMilli >= attack.rangeMilli) {
+    report(`${path}.minRangeMilli`, 'must be shorter than the range');
+  }
+  if (attack.delivery.kind === 'projectile' && attack.delivery.speedMilliPerSec < 1) {
+    report(`${path}.delivery.speedMilliPerSec`, 'must be at least 1');
+  }
+  if (attack.delivery.kind !== 'melee' && attack.delivery.visual === '') {
+    report(`${path}.delivery.visual`, 'must name a visual');
+  }
+  attack.bonusAgainst?.forEach((bonus, i) => {
+    if (!STRUCTURE_CATEGORIES.includes(bonus.category)) {
+      report(`${path}.bonusAgainst[${i}].category`, 'is not a structure category');
+    }
+  });
+}
+
+function checkTraits(
+  path: string,
+  traits: readonly { kind: string; permille?: number }[],
+  report: Report,
+): void {
+  const seen = new Set<string>();
+  traits.forEach((trait, i) => {
+    if (seen.has(trait.kind)) report(`${path}[${i}]`, `"${trait.kind}" appears more than once`);
+    seen.add(trait.kind);
+    if (trait.permille !== undefined && trait.permille > 1000) {
+      report(`${path}[${i}].permille`, 'must not be more than 1000');
+    }
+  });
+}
+
+function checkAbility(path: string, ability: AbilityDef, report: Report): void {
+  if (ability.name === '') report(`${path}.name`, 'must not be empty');
+  if (!ID_PATTERN.test(ability.behaviour)) {
+    report(`${path}.behaviour`, 'must name a simulation rule in lower camel case');
+  }
+  checkAmounts(`${path}.cost`, ability.cost, report);
+}
+
+function checkRules(data: GameData, report: Report): void {
+  const { island, raid, sigils, loot, rebuild, match } = data.rules;
+  if (island.sizeTiles < 1) report('rules.island.sizeTiles', 'must be at least 1');
+  if (island.rimRadiusMilli * 2 > island.sizeTiles * 1000) {
+    report('rules.island.rimRadiusMilli', 'the rim must fit inside the island square');
+  }
+  if (island.buildRadiusMilli >= island.rimRadiusMilli) {
+    report('rules.island.buildRadiusMilli', 'must leave room for the landing ring');
+  }
+  if (raid.cometFallMs < DATA_TICK_MS)
+    report('rules.raid.cometFallMs', 'must be at least one tick');
+  if (raid.assaultMs < DATA_TICK_MS) report('rules.raid.assaultMs', 'must be at least one tick');
+  if (sigils.breachPermille < 1 || sigils.breachPermille > 1000) {
+    report('rules.sigils.breachPermille', 'must be between 1 and 1000');
+  }
+  for (const key of ['skystonePermille', 'aetherPermille', 'starshardsPermille'] as const) {
+    if (loot[key] > 1000) report(`rules.loot.${key}`, 'must not be more than 1000');
+  }
+  if (rebuild.minMs > rebuild.maxMs) report('rules.rebuild.minMs', 'must not be more than maxMs');
+  for (const length of ['standard', 'quick'] as const) {
+    if (match[length].openWarMs < DATA_TICK_MS) {
+      report(`rules.match.${length}.openWarMs`, 'must be at least one tick');
+    }
+  }
+}
+
+function checkAscension(data: GameData, report: Report): void {
+  if (data.ascension.length !== MAX_TIER) {
+    report('ascension', `must hold ${MAX_TIER} tiers`);
+  }
+  data.ascension.forEach((tier, i) => {
+    const path = `ascension[${i}]`;
+    if (tier.tier !== i + 1) report(`${path}.tier`, `must be ${i + 1}, the tiers go in order`);
+    if (tier.wisps < 1) report(`${path}.wisps`, 'must be at least 1');
+    checkAmounts(`${path}.ascendCost`, tier.ascendCost, report);
+    const previous = data.ascension[i - 1];
+    if (previous !== undefined) {
+      if (tier.armyCapacity < previous.armyCapacity) {
+        report(`${path}.armyCapacity`, 'must not shrink from the tier before');
+      }
+      if (tier.structureLimit < previous.structureLimit) {
+        report(`${path}.structureLimit`, 'must not shrink from the tier before');
+      }
+    }
+  });
+}

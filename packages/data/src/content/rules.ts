@@ -1,0 +1,80 @@
+import type { AscensionTierDef, MatchRules } from '../format.ts';
+
+/**
+ * Match rules. Every value is the starting value from the Game design tab and
+ * will be tuned in playtests.
+ */
+export const RULES: MatchRules = {
+  match: {
+    // 20 minutes: Founding to 2:00, Open war to 16:00, Starfall to 20:00.
+    standard: { foundingMs: 120_000, openWarMs: 840_000, starfallMs: 240_000 },
+    // 12 minutes: Founding to 1:00, Open war to 9:30, Starfall to 12:00.
+    quick: { foundingMs: 60_000, openWarMs: 510_000, starfallMs: 150_000 },
+  },
+  island: {
+    sizeTiles: 44,
+    rimRadiusMilli: 22_000,
+    // The outer five tiles are the landing ring, where nothing can be built.
+    buildRadiusMilli: 17_000,
+  },
+  raid: {
+    scoutMs: 15_000,
+    assaultMs: 120_000,
+    cometFallMs: 1_000,
+    skyshipRechargeMs: 60_000,
+    survivorHealMs: 30_000,
+  },
+  sigils: { breachPermille: 500 },
+  loot: { skystonePermille: 200, aetherPermille: 200, starshardsPermille: 100 },
+  shield: { perSigilMs: 30_000, minimumMs: 20_000 },
+  rebuild: { minMs: 20_000, maxMs: 40_000 },
+  renown: {
+    perSigil: 1,
+    cleanDefense: 1,
+    leaderBonus: 1,
+    leaderBonusMinSigils: 2,
+    starfallPermille: 2000,
+  },
+  paragon: { reviveMs: 45_000 },
+  disconnect: { botTakeoverMs: 20_000 },
+};
+
+/**
+ * The five Ascension tiers. Capacity, structure limit and Wisps come from the
+ * Game design tab. Costs and times are placeholders for the balance thread.
+ */
+export const ASCENSION: readonly AscensionTierDef[] = [
+  { tier: 1, armyCapacity: 20, structureLimit: 18, wisps: 2, ascendCost: {}, ascendMs: 0 },
+  {
+    tier: 2,
+    armyCapacity: 35,
+    structureLimit: 28,
+    wisps: 3,
+    ascendCost: { skystone: 300, aether: 200 },
+    ascendMs: 30_000,
+  },
+  {
+    tier: 3,
+    armyCapacity: 50,
+    structureLimit: 38,
+    wisps: 3,
+    ascendCost: { skystone: 600, aether: 400 },
+    ascendMs: 40_000,
+  },
+  {
+    tier: 4,
+    armyCapacity: 70,
+    structureLimit: 48,
+    wisps: 4,
+    ascendCost: { skystone: 1000, aether: 700, starshards: 20 },
+    ascendMs: 50_000,
+  },
+  {
+    tier: 5,
+    armyCapacity: 90,
+    structureLimit: 58,
+    wisps: 4,
+    ascendCost: { skystone: 1500, aether: 1000, starshards: 40 },
+    ascendMs: 60_000,
+  },
+];
