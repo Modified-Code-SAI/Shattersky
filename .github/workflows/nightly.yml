@@ -84,7 +84,10 @@ jobs:
   compare:
     name: Every machine agrees
     needs: soak
-    if: always()
+    # Also when a machine's soak failed, so the digests that did arrive are
+    # still shown. Not when the run was stopped to make way for a newer one:
+    # then some machines never reported, and that is not a disagreement.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
