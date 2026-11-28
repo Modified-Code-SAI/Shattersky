@@ -1,0 +1,291 @@
+:root {
+  color-scheme: dark;
+  --ink: #f4f1e8;
+  --dim: #b9c3d6;
+  --panel: rgb(16 26 48 / 78%);
+  --edge: rgb(255 255 255 / 14%);
+  --gold: #ffd66b;
+  font-family:
+    'Segoe UI',
+    system-ui,
+    -apple-system,
+    'Helvetica Neue',
+    Arial,
+    sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #15233f;
+  color: var(--ink);
+}
+
+#scene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.panel {
+  position: absolute;
+  pointer-events: auto;
+  padding: 10px 14px;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  backdrop-filter: blur(6px);
+}
+
+.title {
+  top: 14px;
+  left: 14px;
+  max-width: 280px;
+}
+
+.title h1 {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.title p {
+  margin: 2px 0 0;
+  color: var(--dim);
+  font-size: 12px;
+}
+
+.raid {
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  min-width: 230px;
+}
+
+.clock {
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.progress {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  align-items: center;
+  color: var(--dim);
+}
+
+.sigil {
+  font-size: 18px;
+  color: rgb(255 255 255 / 22%);
+  margin-left: 2px;
+}
+
+.sigil.earned {
+  color: var(--gold);
+  text-shadow: 0 0 10px rgb(255 214 107 / 80%);
+}
+
+.debug {
+  top: 14px;
+  right: 14px;
+  font-size: 12px;
+}
+
+.debug dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 2px 12px;
+}
+
+.debug dt {
+  color: var(--dim);
+}
+
+.debug dd {
+  margin: 0;
+  text-align: right;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.debug dd[data-ok='true'] {
+  color: #8fe3a2;
+}
+
+.debug dd[data-ok='false'] {
+  color: #ff8f8f;
+  font-weight: 700;
+}
+
+.log {
+  left: 14px;
+  bottom: 14px;
+  width: 290px;
+  min-height: 40px;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.log ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.log li:last-child {
+  color: var(--ink);
+}
+
+.tray {
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  text-align: center;
+}
+
+.hint {
+  margin: 0 0 8px;
+}
+
+.controls {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.squads {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+button {
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.squad {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0 10px;
+  align-items: center;
+  text-align: left;
+  min-width: 132px;
+  padding: 8px 12px;
+  background: rgb(255 255 255 / 8%);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+}
+
+.squad:hover:not(:disabled),
+.squad:focus-visible {
+  background: rgb(255 255 255 / 16%);
+  outline: none;
+}
+
+.squad.selected {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px rgb(255 214 107 / 45%);
+}
+
+.squad:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.squad .key {
+  grid-row: span 2;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 35%);
+  text-align: center;
+  font-size: 12px;
+  line-height: 22px;
+  color: var(--dim);
+}
+
+.squad .name {
+  font-weight: 700;
+}
+
+.squad .role {
+  grid-column: 2;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.squad .count {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--gold);
+}
+
+.result {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  padding: 22px 34px;
+}
+
+.result h2 {
+  margin: 0 0 4px;
+  font-size: 30px;
+  color: var(--gold);
+}
+
+.result p {
+  margin: 0 0 14px;
+}
+
+.result button {
+  padding: 9px 22px;
+  background: var(--gold);
+  color: #1b2238;
+  font-weight: 700;
+  border: 0;
+  border-radius: 10px;
+}
+
+.fatal {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  font-size: 16px;
+}
+
+@media (max-width: 900px) {
+  .log {
+    display: none;
+  }
+}
