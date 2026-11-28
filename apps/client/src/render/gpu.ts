@@ -4,7 +4,7 @@
  * graphics card is behind it.
  */
 import { NoToneMapping, PCFShadowMap, SRGBColorSpace, WebGPURenderer } from 'three/webgpu';
-import type { MachineHints } from './quality.ts';
+import { isStrongCard, type MachineHints } from './quality.ts';
 
 export type BackendName = 'WebGPU' | 'WebGL 2';
 
@@ -85,7 +85,11 @@ async function start(canvas: HTMLCanvasElement, forceWebGL: boolean): Promise<Gp
   return {
     renderer,
     backend: webgpu ? 'WebGPU' : 'WebGL 2',
-    hints: { webgpu, software: card.fallback || SOFTWARE.test(card.name) },
+    hints: {
+      webgpu,
+      software: card.fallback || SOFTWARE.test(card.name),
+      strong: !card.fallback && isStrongCard(card.name),
+    },
     card: card.name,
   };
 }
