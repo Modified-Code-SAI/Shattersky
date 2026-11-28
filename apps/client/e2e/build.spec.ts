@@ -167,6 +167,33 @@ test('builds with the limits of the tier that is picked', async ({ page }) => {
   await expect(page.getByTestId('log')).toContainText('The island is clear.');
 });
 
+test('aims a Gale Horn, whose wind never turns', async ({ page }) => {
+  const errors = watchForErrors(page);
+  const hint = page.getByTestId('hint');
+  await page.getByTestId('tier-3').click();
+  const horn = page.getByTestId('piece-galeHorn');
+  await expect(horn).toContainText('0/1');
+
+  // In hand, the hint says what the arrow and the wedge on the ground are for.
+  await horn.click();
+  await expect(hint).toContainText('It blows raiders back the way the arrow points');
+  await expect(hint).toContainText('R to turn it');
+  await page.keyboard.press('KeyR');
+  await clickOnGround(page, MIDDLE - 6, MIDDLE + 5);
+  // The only one of this tier: it stands, and the piece is put away.
+  await expect(horn).toContainText('1/1');
+
+  // Standing, it says the same, and can still be turned.
+  await clickOnGround(page, MIDDLE - 6, MIDDLE + 5);
+  await expect(page.getByTestId('selection')).toContainText('Gale Horn');
+  await expect(page.getByTestId('selection-front')).toContainText('never turns. Turn it to aim.');
+  await page.getByTestId('rotate').click();
+  await page.keyboard.press('KeyR');
+  await expect(page.getByTestId('selection')).toContainText('Gale Horn');
+
+  expect(errors).toEqual([]);
+});
+
 test('keeps the drawer to one tab of pieces, opened by a click or a key', async ({ page }) => {
   /** Exactly one tab is open, and it is this one. */
   const expectOpen = async (tab: DrawerTab): Promise<void> => {

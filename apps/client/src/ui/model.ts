@@ -550,6 +550,7 @@ export interface BuildExtras {
 const FRONT_HINTS: Record<FrontMeaning, string> = {
   throws: 'It throws raiders the way the arrow points.',
   door: 'The arrow marks its door, where the garrison comes out.',
+  blows: 'It blows raiders back the way the arrow points, and never turns: aim it now.',
 };
 
 /** One line telling the builder what to do next. `selected` is the data of the structure picked out. */

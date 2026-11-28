@@ -51,7 +51,8 @@ export interface GhostMark {
 
 /**
  * An arrow on the ground at the front of a structure whose front matters: the
- * way a Launch Plate throws, or the side a Garrison Hall's door is on.
+ * way a Launch Plate throws, the side a Garrison Hall's door is on, or the way
+ * a Gale Horn blows.
  */
 export interface FrontMark {
   /** The middle of the side the structure faces, in tiles. */
@@ -59,6 +60,23 @@ export interface FrontMark {
   readonly z: number;
   /** The way out from that side. */
   readonly facing: Facing;
+  /** A piece in hand that fits, one that does not, or a structure that stands. */
+  readonly tone: 'good' | 'bad' | 'selected';
+}
+
+/**
+ * A wedge on the ground: all that a weapon which never turns can reach, such
+ * as a Gale Horn's wind. It starts as a point and widens to its far end.
+ */
+export interface ConeMark {
+  /** The point it starts from, in tiles: the middle of the structure. */
+  readonly x: number;
+  readonly z: number;
+  /** The way it goes. */
+  readonly facing: Facing;
+  /** How far it goes from that point, and how wide it is at its far end, in tiles. */
+  readonly length: number;
+  readonly width: number;
   /** A piece in hand that fits, one that does not, or a structure that stands. */
   readonly tone: 'good' | 'bad' | 'selected';
 }
@@ -77,6 +95,7 @@ export interface OverlayState {
   readonly highlights: readonly HighlightMark[];
   readonly ghosts: readonly GhostMark[];
   readonly fronts: readonly FrontMark[];
+  readonly cones: readonly ConeMark[];
   readonly rings: readonly RingMark[];
   /** True while building, when the tile grid should stand out. */
   readonly showGrid: boolean;
@@ -88,6 +107,7 @@ export const NO_OVERLAY: OverlayState = {
   highlights: [],
   ghosts: [],
   fronts: [],
+  cones: [],
   rings: [],
   showGrid: false,
 };
