@@ -111,6 +111,9 @@ export interface UiActions {
   /** Raids the stronghold as it stands in the builder. */
   raidThis(): void;
 
+  /** Puts the guide of a first match away. Settings brings it back. */
+  hideGuide(): void;
+
   // Settings
   changeSetting<K extends keyof Settings>(key: K, value: Settings[K]): void;
   beginRebind(action: string, place: number): void;

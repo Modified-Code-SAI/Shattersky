@@ -64,6 +64,7 @@ import {
 } from './services.ts';
 import { homeParagonOf, type HomeParagonModel } from './home-paragon.ts';
 import type { MatchOverModel } from './match-over.ts';
+import type { GuideModel } from './guide.ts';
 import type { SeatNames } from './names.ts';
 import type { OnlineModel } from './online.ts';
 import { keyOf, paragonPowerCards, wouldTake, type PowerCardModel } from './powers.ts';
@@ -769,4 +770,6 @@ export interface UiModel {
   readonly online: OnlineModel;
   /** The Wardens' names by seat, in a match with other people. Null against the computer. */
   readonly names: SeatNames;
+  /** The guide of a first match. Null once it is done or hidden, and outside a match. */
+  readonly guide: GuideModel | null;
 }

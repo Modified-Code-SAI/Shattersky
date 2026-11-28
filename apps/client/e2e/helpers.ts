@@ -24,14 +24,16 @@ export const test = base.extend<{
   // with the rivals that follow a script: the `practice` level. A player's
   // own first visit has rivals that think. A test of those picks a level on
   // the main menu, which is kept, since this only fills in settings that are
-  // not there yet.
+  // not there yet. The guide of a first match is put away as well: its panel
+  // sits over a corner of the island, where a test may want to click. The
+  // guide's own test switches it on in Settings.
   scriptedRivals: [
     async ({ page }, use) => {
       await page.addInitScript(`{
         try {
           const key = 'shattersky.settings.v1';
           if (window.localStorage.getItem(key) === null) {
-            window.localStorage.setItem(key, JSON.stringify({ rivals: 'practice' }));
+            window.localStorage.setItem(key, JSON.stringify({ rivals: 'practice', guide: false }));
           }
         } catch {
           // A page with no storage, such as a blank one, has no settings to fill in.

@@ -66,7 +66,7 @@ function Toggle({
   values,
   actions,
 }: {
-  name: 'edgePan' | 'showReadout' | 'muted';
+  name: 'edgePan' | 'showReadout' | 'muted' | 'guide';
   label: string;
   values: Settings;
   actions: UiActions;
@@ -228,6 +228,12 @@ export function SettingsPanel({ model, actions }: { model: SettingsModel; action
           </select>
           <output />
         </label>
+        <Toggle
+          name="guide"
+          label="Show the guide of a first match, step by step"
+          values={values}
+          actions={actions}
+        />
         <Toggle
           name="showReadout"
           label="Show the technical readout: renderer, tick and checksum"

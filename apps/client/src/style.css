@@ -508,6 +508,66 @@ button.quiet:hover:not(:disabled) {
   position: static;
 }
 
+/* The guide of a first match: the step in hand, above the log. */
+.guide {
+  padding: 0.55rem 0.8rem 0.5rem;
+  font-size: 0.9rem;
+}
+
+.guide .head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.guide h3 {
+  margin: 0.15rem 0 0.2rem;
+  color: var(--accent-bright);
+}
+
+.guide p {
+  margin: 0;
+}
+
+.guide .foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-top: 0.45rem;
+}
+
+.guide .pips {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guide .pips li {
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 1px solid var(--edge-strong);
+  border-radius: 50%;
+}
+
+.guide .pips li.done {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.guide .pips li.now {
+  border-color: var(--accent-bright);
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 12%);
+}
+
+.guide button.quiet {
+  padding: 0.1rem 0.5rem;
+  font-size: 0.82rem;
+}
+
 .log {
   padding: 0.5rem 0.8rem;
   font-size: 0.88rem;

@@ -23,6 +23,7 @@ import { Vector3 } from 'three/webgpu';
 import type { UiActions } from '../ui/actions.ts';
 import { aidOf, homeCallOf } from '../ui/defense.ts';
 import { carryRoomOf, hasEconomy, resourcesInWords, worksOf } from '../ui/economy.ts';
+import { guideOf } from '../ui/guide.ts';
 import { matchOverOf } from '../ui/match-over.ts';
 import { distinctNames, seatName } from '../ui/names.ts';
 import { bestRaidOf, nextReplaySpeed, replayOf, type ReplaySpeed } from '../ui/replay.ts';
@@ -699,6 +700,7 @@ export class Game implements UiActions {
         if (this.#quiet) return;
         // What the tick before this one left: a partner may have joined a raid in it.
         this.#noteJoins();
+        this.#retireGuide();
         this.#stage.capture(sim.world);
       },
       onEvent: (event) => {
@@ -841,7 +843,8 @@ export class Game implements UiActions {
       // A replay tells its own story as it plays.
     } else if (this.#scenario.kind === 'skirmish') {
       // Coming back from a replay to a match that is over, there is nothing to say.
-      if (this.#session.sim.world.match.phase === 'founding') {
+      // The guide of a first match says the same, a step at a time.
+      if (this.#session.sim.world.match.phase === 'founding' && !this.#settings.guide) {
         this.#say('Founding is a truce. Build a Quarry and a War Hall, then train an army.');
       }
     } else if (this.#scenario.kind !== 'builder') {
@@ -1397,7 +1400,30 @@ export class Game implements UiActions {
         inMatch && this.#calledHome() ? homeCallOf(world, player, this.#settings.bindings) : null,
       online: this.#online.model(),
       names: this.#names() ?? null,
+      guide: this.#guided() && player !== undefined ? guideOf(world, this.#data, player) : null,
     };
+  }
+
+  /** True while the guide of a first match has something to say: in a match, not over, not a replay. */
+  #guided(): boolean {
+    return (
+      this.#settings.guide &&
+      this.#scenario.kind === 'skirmish' &&
+      this.#screen !== 'menu' &&
+      this.#watching === null &&
+      this.#session.sim.world.match.phase !== 'ended'
+    );
+  }
+
+  /** Puts the guide away for good once the match shows its last step done. */
+  #retireGuide(): void {
+    const world = this.#session.sim.world;
+    // Once a second is soon enough, and spares the count on the other ticks.
+    if (world.tick % 20 !== 0 || !this.#guided()) return;
+    const player = this.#player();
+    if (player === undefined || guideOf(world, this.#data, player).next !== null) return;
+    this.changeSetting('guide', false);
+    this.#say('That was every step of the guide. It is put away now, and Settings brings it back.');
   }
 
   // -------------------------------------------------------------------------
@@ -1813,6 +1839,11 @@ export class Game implements UiActions {
     this.#blueprint = blueprint;
     saveBlueprint(this.#store, blueprint);
     this.raidBlueprint();
+  }
+
+  hideGuide(): void {
+    this.changeSetting('guide', false);
+    this.#say('The guide is put away. Settings brings it back.');
   }
 
   changeSetting<K extends keyof Settings>(key: K, value: Settings[K]): void {

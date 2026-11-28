@@ -8,6 +8,7 @@ import type { UiActions } from './actions.ts';
 import { AidHud } from './AidHud.tsx';
 import { BuildHud } from './BuildHud.tsx';
 import { hex } from './format.ts';
+import { Guide } from './Guide.tsx';
 import { HomeCall } from './HomeCall.tsx';
 import { CreditsPanel, HelpPanel, MainMenu, MatchOver, PauseMenu } from './Menus.tsx';
 import type { ReadoutModel, UiModel } from './model.ts';
@@ -77,6 +78,9 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
       {model.replay === null ? null : <ReplayHud model={model.replay} actions={actions} />}
       {model.homeCall === null ? null : <HomeCall call={model.homeCall} actions={actions} />}
       <div class="corner">
+        {model.guide !== null && model.panel === null ? (
+          <Guide model={model.guide} actions={actions} />
+        ) : null}
         {inMatch ? <Log lines={model.log} /> : null}
         <Readout model={model.readout} />
       </div>
