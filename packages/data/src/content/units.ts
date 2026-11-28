@@ -3,12 +3,13 @@ import type { UnitDef } from '../format.ts';
 /**
  * The units in the game so far: the three of the reference corner, the three
  * that deal with walls in a way of their own, the Thunder Manta, which flies
- * over them, and the Siege Tortoise. Roles, squad sizes and capacity come
- * from the Game design tab. Hit points and damage are set by the balance
- * runs: see docs/balance.md. Attack timings are tied to the animation clips.
- * Costs and training times wait for the economy and are still first guesses.
- * So is every number of the Tuskram, the Vaulter, the Phasewalker, the
- * Thunder Manta and the Siege Tortoise, which no balance run has played yet.
+ * over them, the Mendwing, which heals, and the Siege Tortoise. Roles, squad
+ * sizes and capacity come from the Game design tab. Hit points and damage are
+ * set by the balance runs: see docs/balance.md. Attack timings are tied to
+ * the animation clips. Costs and training times wait for the economy and are
+ * still first guesses. So is every number of the Tuskram, the Vaulter, the
+ * Phasewalker, the Thunder Manta, the Mendwing and the Siege Tortoise, which
+ * no balance run has played yet.
  *
  * Sizes follow the art: a tile is about one doorway tall, and a Kindling
  * stands 0.52 of a tile high, a Glintshot 0.85 and a Cragback 1.18. Nobody
@@ -175,6 +176,39 @@ export const UNITS: readonly UnitDef[] = [
     traits: [{ kind: 'leapsWalls', leapMs: 1000 }],
     trainMs: 8000,
     levels: [{ hp: 380, damage: 55, cost: { aether: 110 } }],
+  },
+  {
+    // A healer that flies. It keeps by whoever on the ground is wounded and
+    // mends them, a few at a time, and it cannot fight at all. What shoots at
+    // the air brings it down quickly.
+    id: 'mendwing',
+    name: 'Mendwing',
+    role: 'Flying healer',
+    unlockTier: 4,
+    squadSize: 1,
+    capacity: 10,
+    slot: 'army',
+    layer: 'air',
+    seeks: 'woundedAllies',
+    speedMilliPerSec: 2600,
+    radiusMilli: 400,
+    // Measured from its model.
+    heightMilli: 890,
+    // A little under the Thunder Manta, nearer the troops it tends.
+    flyHeightMilli: 2600,
+    mass: 100,
+    traits: [
+      {
+        kind: 'mendsAllies',
+        rangeMilli: 3000,
+        radiusMilli: 1500,
+        // Tied to its clip, which is 1167 ms long with the mend at 607 ms.
+        cooldownMs: 1500,
+        windupMs: 600,
+      },
+    ],
+    trainMs: 15_000,
+    levels: [{ hp: 300, damage: 0, heal: 45, cost: { aether: 250 } }],
   },
   {
     id: 'phasewalker',

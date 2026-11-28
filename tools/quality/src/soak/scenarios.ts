@@ -42,6 +42,19 @@ export interface Scenario {
  * the capacity that setup was made for. A match that adds squads to it raises
  * the tier to make room for them, as `withWallsAndSiege` does.
  */
+/** The army capacity these squads take up. */
+function armyCapacityOf(squads: readonly SquadStockView[]): number {
+  let total = 0;
+  for (const stock of squads) {
+    total +=
+      stock.count * (GAME_DATA.units.find((unit) => unit.id === stock.unitType)?.capacity ?? 0);
+  }
+  return total;
+}
+
+/** The capacity of the Proving ground's whole army: the most a seat of `fourSeats` can have. */
+const WHOLE_ARMY = armyCapacityOf(createDemoSetup(1).players[0]?.squads ?? []);
+
 function fourSeats(seed: number, dice: Dice): readonly PlayerSetup[] {
   const demo = createDemoSetup(seed);
   const attacker = demo.players[0];
@@ -192,6 +205,8 @@ function dataWithLevels(): GameData {
         levels.push({
           hp: raised(first.hp, level),
           damage: raised(first.damage, level),
+          // A unit that heals does more of that, and no other has the number.
+          ...(first.heal === undefined ? {} : { heal: raised(first.heal, level) }),
           cost: first.cost,
           ...step(level),
         });
@@ -248,7 +263,7 @@ const WALL_UNITS = GAME_DATA.units.filter((unit) =>
 const AIR_UNITS = GAME_DATA.units.filter((unit) => unit.layer === 'air' && unit.slot === 'army');
 /** The siege units, which take a siege slot each and none of the army's capacity. */
 const SIEGE_UNITS = GAME_DATA.units.filter((unit) => unit.slot === 'siege');
-/** A tier that may have all of them, with room for three squads of each wall unit. */
+/** A tier that may have all of them, with room for two squads of each wall unit at least. */
 const WALL_UNITS_TIER = Math.max(
   5,
   ...WALL_UNITS.map((unit) => unit.unlockTier),
@@ -325,8 +340,9 @@ const RING = { west: 12, east: 29, north: 11, south: 28 };
 /**
  * A stronghold with a ring of walls all round it, and an army with two or
  * three squads of every unit that has its own way with walls, and one or two
- * of every unit that flies. Whatever lands outside the ring has to get past
- * it: most units break it, and these do not.
+ * of every unit that flies, as far as the army's capacity goes. Whatever
+ * lands outside the ring has to get past it: most units break it, and these
+ * do not.
  * The ring runs along the short wall the Proving ground's stronghold has
  * already, and leaves those pieces as they are.
  *
@@ -355,8 +371,28 @@ function withWallsAndSiege(seat: PlayerSetup, dice: Dice, aboard: boolean): Play
     add(RING.east, ty);
   }
   const tier = Math.max(seat.tier, WALL_UNITS_TIER);
-  const wallUnits = WALL_UNITS.map((unit) => ({ unitType: unit.id, count: 2 + dice.below(2) }));
-  const airUnits = AIR_UNITS.map((unit) => ({ unitType: unit.id, count: 1 + dice.below(2) }));
+  // Two squads of every wall unit and one of every flyer always go along.
+  // The dice add one more of each for as long as the tier has room for it.
+  const capacity = GAME_DATA.ascension.find((entry) => entry.tier === tier)?.armyCapacity ?? 0;
+  let always = 0;
+  for (const unit of WALL_UNITS) always += 2 * unit.capacity;
+  for (const unit of AIR_UNITS) always += unit.capacity;
+  // Measured against the whole army of the Proving ground, and not against
+  // what the dice left this seat of it: an army that has outgrown its tier
+  // then stops every setup, and not only the few that rolled the whole army.
+  if (WHOLE_ARMY + always > capacity) {
+    throw new Error(
+      'The army of the match with two raids is over its capacity. Update the soak scenarios.',
+    );
+  }
+  let room = capacity - always - armyCapacityOf(seat.squads);
+  const oneMore = (unit: UnitDef): number => {
+    if (dice.below(2) === 0 || unit.capacity > room) return 0;
+    room -= unit.capacity;
+    return 1;
+  };
+  const wallUnits = WALL_UNITS.map((unit) => ({ unitType: unit.id, count: 2 + oneMore(unit) }));
+  const airUnits = AIR_UNITS.map((unit) => ({ unitType: unit.id, count: 1 + oneMore(unit) }));
   const siege = siegeUnits(dice, tier, aboard);
   return {
     ...seat,
@@ -389,14 +425,17 @@ export const SCENARIOS: readonly Scenario[] = [
     // Two raids at once on two islands, with the defenders free to raid back.
     // Every stronghold has a ring of walls round it, and every army has
     // Tuskrams to charge the walls, Vaulters to leap them, Phasewalkers to
-    // blink through them and Thunder Mantas to fly over them. Every Warden
-    // has a Siege Tortoise as well. The two who raid have a squad aboard,
-    // which comes out where the Tortoise falls: the match makes siege units
-    // frail, so that one does fall. The two at home send squads aboard theirs.
+    // blink through them, Thunder Mantas to fly over them and Mendwings to
+    // heal whoever has to break them. Every Warden has a Siege Tortoise as
+    // well. The two who raid have a squad aboard, which comes out where the
+    // Tortoise falls: the match makes siege units frail, so that one does
+    // fall. The two at home send squads aboard theirs. The match leans hard
+    // towards that command, because only a second squad sent to a Tortoise
+    // finds it full.
     name: 'twoRaids',
     ticks: 900,
     data: DATA_WITH_FRAIL_SIEGE,
-    lean: { loadSquad: 24 },
+    lean: { loadSquad: 48 },
     setup: (seed, dice) => ({
       ...createDemoSetup(seed),
       // Seats 0 and 2 raid from the start.

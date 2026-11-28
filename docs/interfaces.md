@@ -366,7 +366,7 @@ no damage, a missing Starheart. A test runs it on the shipped content, and the
 simulation refuses to start on data that fails it.
 
 **What is in it today**: Kindling, Glintshot, Cragback, Tuskram, the Thunder
-Manta, Vaulter, Phasewalker, the Siege Tortoise, the Starheart, walls, a
+Manta, Vaulter, the Mendwing, Phasewalker, the Siege Tortoise, the Starheart, walls, a
 gate, the Bolt Turret, the Watchspire, the Quarry, the Aether Well, the Stone Vault,
 the Aether Cistern, the Shard Reliquary, the War Hall, the Muster Field, the Sky
 Dock, the Paragon Sanctum, the Wisp Lodge, the Invocation Forge, the Garrison
@@ -377,7 +377,7 @@ balance runs: see [balance.md](balance.md). Every other number is still a
 placeholder for the balance thread, and so is every number of the Forge, the
 Garrison Hall, the Research Spire, the Muster Field, the Sky Dock, the Paragon
 Sanctum, the Wisp Lodge, the two traps, the Tuskram, the Thunder Manta, the
-Vaulter, the Phasewalker and the Siege Tortoise.
+Vaulter, the Mendwing, the Phasewalker and the Siege Tortoise.
 
 **A unit's special rule is a trait.** `knockbackResist` and `immuneToLaunch` are
 about being thrown. Four are about walls: `chargesBlows` (each tile run since the
@@ -404,12 +404,23 @@ The Thunder Manta flies at 3 tiles, which is above every wall and gate and above
 the top of a Vaulter's leap. An attack's `hits` (`ground`, `air` or `both`) says
 what it can aim at, and also what its blast can harm: see "Shots" below.
 
+**A unit that mends** has the trait `mendsAllies`, seeks `woundedAllies` and has
+no `attack`. The trait holds what an attack would: `rangeMilli` is how near the
+ally it tends it has to be, `radiusMilli` is how far round that ally the mend
+spreads, and `cooldownMs` and `windupMs` are the rhythm, tied to its clip like an
+attack's. How much it gives back is `heal` on each of its levels, which research
+raises like `damage`. The data check wants all of that together: a healer with a
+weapon, a fighter that seeks the wounded, a `heal` on a unit that fights, or a
+Paragon with the trait are all refused. The Mendwing's clip is 1167 ms long with
+the mend at 607 ms, so its numbers are 1500 and 600.
+
 **A gate** is the structure type `gate`: a wall piece with `passableByOwner: true`.
 Its owner's units and a partner's walk through it, and to raiders it is a wall.
 
 **Sizes follow the art.** A tile is about one doorway tall. Heights and body radii
 in tiles: Kindling 0.52 and 0.25, Glintshot 0.85 and 0.25, Cragback 1.18 and 0.40,
-Orrin Vale 1.35 and 0.50, Thunder Manta 0.84 and 0.60 (it is 1.6 across). Nobody
+Orrin Vale 1.35 and 0.50, Thunder Manta 0.84 and 0.60 (it is 1.6 across),
+Mendwing 0.89 and 0.40. Nobody
 sees over a wall, so the Glintshot's shot is an arc. Every structure's `heightMilli` is measured from its model: Starheart 4.8,
 Watchspire 6.9, Shard Reliquary 4.2, Quarry 3.5 (the tip of its derrick), Aether
 Well 3.5, War Hall 3.5, Aether Cistern 3.45, Stone Vault 3.35, Bolt Turret 2.9,
@@ -512,7 +523,7 @@ looking anything up, because the thing it is about may already be gone.
 | The army at home | `squadTrained`, `squadsReturned`, `invocationPrepared`, `researchCompleted`, `squadGarrisoned`, `squadLoaded` | Yes             |
 | Raids            | `raidStarted`, `raidAssaultStarted`, `sigilEarned`, `lootTaken`, `raidEnded`, `shieldRaised`                  | Yes             |
 | Squads and units | `squadLaunched`, `squadLanded`, `unitAttacked`, `unitDied`, `projectileFired`, `projectileLanded`             | Yes             |
-|                  | `unitDamaged`, `unitKnockedBack`, `unitCrossedWall`, `garrisonSallied`, `squadReleased`                       | Yes             |
+|                  | `unitDamaged`, `unitKnockedBack`, `unitCrossedWall`, `garrisonSallied`, `squadReleased`, `unitMended`         | Yes             |
 | Powers           | `invocationCast`, `paragonPowerUsed`, `wardenPowerUsed`, `paragonRevived`                                     | Yes             |
 
 The moments that most need a good effect and sound are `squadLanded` (the comet
@@ -567,6 +578,15 @@ a thrown unit, and it is on the ground at `to` on `landTick`. There is no
 `unitKnockedBack` for it. A blink is over at once: the unit is at `to` on the
 event's own tick, which is also its `landTick`, so the two spots are where the
 effects go.
+
+A healer's turn gives two events. `unitAttacked` marks the start, as for a
+blow, so its `attack` clip can play: its `target` is the ally it tends. A
+wind-up later `unitMended` says what came of it: the `unit` and its `unitType`,
+the `island`, the `target` it tended, the spot `at` where that ally stood, and
+the ids of the `units` that got hit points back, in rising order. A mend that
+healed nobody gives no `unitMended`: the ally got clear, or the healer was
+stunned or thrown first. How much each got back is not in the event: read
+`hp` from `units`.
 
 A `unitDied` event gives the cause: `slain`, `fell` (off the rim), `crushed` (under a
 falling tower) or `retreated` (alive when the raid ended: a raider flying home, or
@@ -658,6 +678,18 @@ research and the garrison.
   Manta is the first flyer: slow, alone in its squad, and it goes for defenses.
   It hovers all but over its target and drops eggs that burst on everything on
   the ground within 1.2 tiles, walls included. It cannot fight another flyer.
+- **Units that mend.** A Mendwing has no weapon. It flies to the nearest wounded
+  ally on the ground, and of two as near to the one with the lower id. Within
+  3 tiles of it, it mends: 0.6 seconds later the ally it tends and every wounded
+  ally on the ground within 1.5 tiles of that one get hit points back, up to
+  full strength and no further, and it mends again every 1.5 seconds. It heals
+  its own side's units and a partner's, Paragons among them, and never a flyer,
+  a structure or the other side. The mend misses when the ally it tends got out
+  of reach in the meantime, and a stun or a throw loses it. With nobody
+  wounded it keeps by the nearest ally on the ground, and with no ally on the
+  ground it stays where it is. An order to go to a spot is the only one it
+  takes: it flies there first, and an order to attack something is dropped.
+  A Mendwing that comes out of a Garrison Hall tends the defenders the same way.
 - **Units with their own way with walls.** A Tuskram's blow grows with its
   run-up: each tile it has run since its last blow adds a quarter, up to three
   times the blow after eight tiles. A blow spends the run, and so does a stun or
@@ -683,7 +715,9 @@ research and the garrison.
   Each store that falls gives up its part of that, and it is banked at once, split
   between partners and limited by the raiders' own storage.
 - **The raid and the match.** Sigils and Renown are awarded, and the raid ends by
-  Ruin, by time, by retreat or when no raiders are left. The match clock runs
+  Ruin, by time, by retreat or when no raiders are left. Raiders that cannot
+  fight do not keep a raid going: with only healers left on the island and
+  among the squads still to land, it is over, and the healers fly home. The match clock runs
   Founding, Open war and Starfall. Building, moving and removing structures are
   checked against the grid, the build area and the limits. A match played for
   Renown also has an economy, described further down. The Proving ground and
@@ -1002,6 +1036,20 @@ These were left for the thread that owns them to settle. Each is marked in the c
   fall for about half a second and burst on the ground, with the shot visual
   `blastEgg`. Its weapon has a range of half a tile, so it has to be all
   but over what it bombs. Its numbers are placeholders for the balance thread.
+- **Whom a Mendwing tends.** The design says "flying healer" and that it seeks
+  wounded allies. Read as: the nearest wounded ally, not the weakest, so that it
+  does not cross the island for one unit while the squad under it bleeds. It
+  heals units on the ground only, so two Mendwings cannot keep each other alive
+  for ever, and a Thunder Manta has to look after itself.
+- **A mend is a small area, not a beam.** It heals the ally it tends and the
+  wounded within `radiusMilli` of it, each by the level's `heal`. One Mendwing
+  over a squad of five Kindlings would otherwise be worth a fifth of one over a
+  Cragback. The numbers (45 hit points every 1.5 seconds, within 1.5 tiles) are
+  placeholders for the balance thread.
+- **A raid with only healers left is over.** Nothing they do can earn a Sigil,
+  and a Warden could otherwise hold a raid open to its last second, and keep
+  the defender's Wisps and shield waiting, with one Mendwing in a corner. A
+  Paragon at home still to be sent keeps the raid open, as before.
 - **Where a Paragon lives.** A Paragon's home is the doorstep of its Warden's
   Paragon Sanctum: half a tile out from the middle of the side the Sanctum faces,
   facing the same way. That is where it starts, comes home to and revives, also

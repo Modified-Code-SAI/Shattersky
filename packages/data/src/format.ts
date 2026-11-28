@@ -207,13 +207,34 @@ export type UnitTrait =
    * `capacity` of army capacity. Only a unit that lands alone can carry: one
    * with a squad size of 1.
    */
-  | { readonly kind: 'carriesSquad'; readonly capacity: number };
+  | { readonly kind: 'carriesSquad'; readonly capacity: number }
+  /**
+   * Heals its own side instead of attacking, so the unit has no `attack`. It
+   * keeps by the nearest wounded ally on the ground. When it is within
+   * `rangeMilli` of that ally, edge to edge, it starts to mend: `windupMs`
+   * later every wounded ally on the ground within `radiusMilli` of the one it
+   * tends gets back as many hit points as the unit level's `heal`. It can
+   * start again `cooldownMs` after it started. It never heals a unit that
+   * flies, or a structure.
+   */
+  | {
+      readonly kind: 'mendsAllies';
+      readonly rangeMilli: number;
+      readonly radiusMilli: number;
+      readonly cooldownMs: number;
+      readonly windupMs: number;
+    };
 
 /** The numbers of a unit that change with its level. */
 export interface UnitLevel {
   readonly hp: number;
   /** Damage of one attack. Zero for units that do not attack. */
   readonly damage: number;
+  /**
+   * Hit points each ally gets back when the unit mends. Required for a unit
+   * with the `mendsAllies` trait, and absent for any other.
+   */
+  readonly heal?: number;
   /** Cost to train one squad at this level. */
   readonly cost: ResourceAmounts;
   /**
