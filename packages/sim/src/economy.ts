@@ -10,7 +10,7 @@
 import { RESOURCES, type ResourceAmounts, type StructureDef } from '@shattersky/data';
 import { ticksFromMs, type RejectReason, type UpgradeStructureCommand } from '@shattersky/protocol';
 import { canPay, isWhole, pay } from './checks.ts';
-import { findById, hasEconomy, levelOf, touchRoutes, works, type Ctx } from './context.ts';
+import { findById, hasEconomy, isTrap, levelOf, touchRoutes, works, type Ctx } from './context.ts';
 import { storageOf } from './create.ts';
 import type { SimPlayer, SimState, SimStructure } from './state.ts';
 
@@ -236,7 +236,8 @@ export function rebuildSoon(ctx: Ctx, structure: SimStructure): void {
 /**
  * The aftermath of a raid on an island. What still stands is whole again at
  * once. What fell is rebuilt free: the Starheart first, then the others one
- * by one in id order, evenly spaced up to the longest rebuild time.
+ * by one in id order, evenly spaced up to the longest rebuild time. A trap
+ * that went off is left as it is, for its Warden to re-arm.
  */
 export function restoreAfterRaid(ctx: Ctx, islandId: number): void {
   const { state, index } = ctx;
@@ -253,7 +254,8 @@ export function restoreAfterRaid(ctx: Ctx, islandId: number): void {
       structure.hp = structure.maxHp;
     } else if (
       structure.stateEndsTick === null &&
-      index.structure(structure.type)?.category !== 'core'
+      index.structure(structure.type)?.category !== 'core' &&
+      !isTrap(index, structure)
     ) {
       others += 1;
     }
@@ -264,7 +266,7 @@ export function restoreAfterRaid(ctx: Ctx, islandId: number): void {
   for (const structure of state.structures) {
     if (structure.island !== islandId || structure.state !== 'destroyed') continue;
     // One that fell outside a raid has its time already.
-    if (structure.stateEndsTick !== null) continue;
+    if (structure.stateEndsTick !== null || isTrap(index, structure)) continue;
     let ticks = first;
     if (index.structure(structure.type)?.category !== 'core') {
       place += 1;

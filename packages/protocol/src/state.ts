@@ -101,6 +101,17 @@ export interface InvocationStockView {
 }
 
 /**
+ * One Invocation in the Invocation Forge's queue. Invocations are prepared one
+ * after another, so only the first one's clock runs, and only while an
+ * Invocation Forge stands and works.
+ */
+export interface InvocationPreparingView {
+  readonly invocation: InvocationTypeId;
+  /** Ticks of preparing it still needs. */
+  readonly ticksLeft: number;
+}
+
+/**
  * A Warden's Paragon. It stands at home from the first tick. While it falls
  * to a raid as a comet it is on no island: `unit` is null and so is
  * `revivesTick`, and the comet is in the world's `landings`.
@@ -138,7 +149,10 @@ export interface PlayerView {
   readonly training: readonly SquadTrainingView[];
   /** Survivors of your raids, healing at home, in the order they will be ready. */
   readonly healing: readonly SquadHealingView[];
+  /** Prepared Invocations, ready to cast on a raid. */
   readonly invocations: readonly InvocationStockView[];
+  /** The Invocation Forge's queue, first in line first. */
+  readonly preparing: readonly InvocationPreparingView[];
   /** Null when the Warden brought no Paragon. */
   readonly paragon: ParagonView | null;
   /**
@@ -185,6 +199,9 @@ export interface IslandView {
  * on `stateEndsTick`. Only an `active` structure works: a defense that is
  * being built or upgraded does not fire, and a collector does not produce. A
  * store keeps what it holds while it is upgraded.
+ *
+ * A trap that has gone off is `destroyed` too, with `stateEndsTick` null: the
+ * Starheart does not rebuild it. It stays so until its Warden re-arms it.
  */
 export type StructureState = 'building' | 'active' | 'upgrading' | 'destroyed';
 
@@ -205,7 +222,9 @@ export interface StructureView {
   readonly stateEndsTick: number | null;
   /**
    * True while raiders must not be shown this structure: an unsprung trap or a
-   * sleeping Ambush Coil. Its owner and the owner's partner always see it.
+   * sleeping Ambush Coil. Its owner and the owner's partner always see it. A
+   * trap stops being hidden the moment a raider sets it off, a moment before
+   * it goes off, and is hidden again when it is re-armed.
    */
   readonly hidden: boolean;
   /** What its weapon is aimed at. Null when it has no target or no weapon. */

@@ -24,6 +24,7 @@ import {
   findById,
   inTheFight,
   insertById,
+  isTrap,
   newEntityId,
   raidOf,
   type Ctx,
@@ -331,6 +332,8 @@ export function checkOrderParagon(
   if (structure === undefined || defending) return 'unknownTarget';
   if (structure.island !== unit.island) return 'unknownTarget';
   if (structure.state === 'destroyed' || structure.hidden) return 'unknownTarget';
+  // Nothing can be aimed at a trap, even one that has just been set off.
+  if (isTrap(ctx.index, structure)) return 'unknownTarget';
   return null;
 }
 

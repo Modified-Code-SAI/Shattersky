@@ -9,6 +9,7 @@ import {
   type AttackDef,
   type GameData,
   type ResourceAmounts,
+  type TrapDef,
 } from './format.ts';
 
 /** One thing wrong with a data set: where it is and what is wrong. */
@@ -91,6 +92,19 @@ export function validateGameData(data: GameData): DataIssue[] {
     if (structure.passableByOwner === true && structure.category !== 'wall') {
       report(`${path}.passableByOwner`, 'only a wall piece can be a gate');
     }
+    if ((structure.category === 'trap') !== (structure.trap !== undefined)) {
+      report(`${path}.trap`, 'a trap, and only a trap, has trap rules');
+    }
+    if (structure.category === 'trap') {
+      if (!structure.hiddenFromRaiders) {
+        report(`${path}.hiddenFromRaiders`, 'must be true for a trap');
+      }
+      if (structure.countsForDestruction) {
+        report(`${path}.countsForDestruction`, 'must be false for a trap');
+      }
+      if (structure.topples) report(`${path}.topples`, 'must be false for a trap');
+    }
+    if (structure.trap !== undefined) checkTrap(`${path}.trap`, structure.trap, report);
     if (structure.category === 'core') {
       cores += 1;
       if (structure.maxCount.some((count) => count !== 1)) {
@@ -104,6 +118,15 @@ export function validateGameData(data: GameData): DataIssue[] {
       checkAmounts(`${levelPath}.cost`, level.cost, report);
       if (structure.weapon !== undefined && level.damage === undefined) {
         report(`${levelPath}.damage`, 'is required because the structure has a weapon');
+      }
+      if (structure.trap?.effect.kind === 'blast' && level.damage === undefined) {
+        report(`${levelPath}.damage`, 'is required because the trap blasts');
+      }
+      if (structure.role === 'preparesInvocations' && !((level.invocationSlots ?? 0) >= 1)) {
+        report(
+          `${levelPath}.invocationSlots`,
+          'must be at least 1 because the structure prepares Invocations',
+        );
       }
       if (structure.produces !== undefined && level.producedPerMinute === undefined) {
         report(`${levelPath}.producedPerMinute`, 'is required because the structure produces');
@@ -253,6 +276,15 @@ function checkAttack(path: string, attack: AttackDef, report: Report): void {
       report(`${path}.bonusAgainst[${i}].category`, 'is not a structure category');
     }
   });
+}
+
+function checkTrap(path: string, trap: TrapDef, report: Report): void {
+  if (trap.triggerRadiusMilli < 1) report(`${path}.triggerRadiusMilli`, 'must be at least 1');
+  if (trap.radiusMilli < 1) report(`${path}.radiusMilli`, 'must be at least 1');
+  if (trap.effect.kind === 'launch' && trap.effect.push < 1) {
+    report(`${path}.effect.push`, 'must be at least 1');
+  }
+  checkAmounts(`${path}.rearmCost`, trap.rearmCost, report);
 }
 
 function checkTraits(
