@@ -57,6 +57,8 @@ console.log(`  ${report.ticks} ticks, each played twice, in ${seconds.toFixed(1)
 console.log(`  ${report.commands} commands sent, ${report.accepted} carried out`);
 table('Commands refused, by reason:', report.refused);
 table('How the raids ended:', report.endings);
+table('Units lost, by cause:', report.losses);
+table('Traps sprung, by trap:', report.sprung);
 table('Squads landed, by unit:', report.landed);
 table('Cones struck, by what they look like:', report.cones);
 table('Events:', report.events);

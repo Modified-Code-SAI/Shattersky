@@ -66,6 +66,14 @@ export interface SoakReport {
   /** How the raids ended, by reason. Shows the soak reaches the end of a raid. */
   readonly endings: Readonly<Record<string, number>>;
   /**
+   * How many units were lost, by cause. Tells one that fell past the rim or
+   * was crushed under a falling structure from one that was slain: all are
+   * one kind of event.
+   */
+  readonly losses: Readonly<Record<string, number>>;
+  /** How many traps went off, by structure type. */
+  readonly sprung: Readonly<Record<string, number>>;
+  /**
    * How many squads landed, by unit type, Paragons among them. Shows which
    * units the raids had in them: a unit with a rule of its own has no event
    * that says so when the rule is about how it moves.
@@ -161,6 +169,8 @@ interface Tally {
   refused: Map<string, number>;
   events: Map<string, number>;
   endings: Map<string, number>;
+  losses: Map<string, number>;
+  sprung: Map<string, number>;
   landed: Map<string, number>;
   cones: Map<string, number>;
 }
@@ -225,6 +235,10 @@ function playRaid(
             `check said ${verdict ?? 'the command was fine'} but step refused it as ${event.reason}`,
           );
         }
+      } else if (event.type === 'unitDied') {
+        count(tally.losses, event.cause);
+      } else if (event.type === 'trapSprung') {
+        count(tally.sprung, event.structureType);
       } else if (event.type === 'raidEnded') {
         count(tally.endings, event.reason);
       } else if (event.type === 'squadLanded') {
@@ -290,6 +304,8 @@ export function runSoak(options: SoakOptions, engine: SoakEngine = REAL_ENGINE):
     refused: new Map(),
     events: new Map(),
     endings: new Map(),
+    losses: new Map(),
+    sprung: new Map(),
     landed: new Map(),
     cones: new Map(),
   };
@@ -325,6 +341,8 @@ export function runSoak(options: SoakOptions, engine: SoakEngine = REAL_ENGINE):
     refused: sorted(tally.refused),
     events: sorted(tally.events),
     endings: sorted(tally.endings),
+    losses: sorted(tally.losses),
+    sprung: sorted(tally.sprung),
     landed: sorted(tally.landed),
     cones: sorted(tally.cones),
     failureCount,

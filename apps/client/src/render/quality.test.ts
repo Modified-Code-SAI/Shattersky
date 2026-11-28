@@ -1,15 +1,59 @@
 import { describe, expect, it } from 'vitest';
-import { QUALITY, SOFTWARE_QUALITY, settingsFor, startingQuality } from './quality.ts';
+import {
+  QUALITY,
+  SOFTWARE_QUALITY,
+  isStrongCard,
+  settingsFor,
+  startingQuality,
+} from './quality.ts';
 
-const CARD = { webgpu: true, software: false };
-const OLD_CARD = { webgpu: false, software: false };
-const NO_CARD = { webgpu: false, software: true };
+const CARD = { webgpu: true, software: false, strong: false };
+const STRONG_CARD = { webgpu: true, software: false, strong: true };
+const OLD_CARD = { webgpu: false, software: false, strong: false };
+const NO_CARD = { webgpu: false, software: true, strong: false };
 
 describe('the preset a machine starts on', () => {
   it('goes by what is doing the drawing', () => {
+    expect(startingQuality(STRONG_CARD)).toBe('ultra');
     expect(startingQuality(CARD)).toBe('high');
     expect(startingQuality(OLD_CARD)).toBe('medium');
     expect(startingQuality(NO_CARD)).toBe('low');
+  });
+
+  it('is never the top one without WebGPU, however strong the card', () => {
+    expect(startingQuality({ webgpu: false, software: false, strong: true })).toBe('medium');
+    expect(startingQuality({ webgpu: true, software: true, strong: true })).toBe('low');
+  });
+});
+
+describe('a strong graphics card', () => {
+  it('is known by the name the browser gives for it', () => {
+    for (const name of [
+      'NVIDIA GeForce RTX 4090 Laptop GPU nvidia lovelace',
+      'nvidia ampere',
+      'ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 (0x00002484) Direct3D11 vs_5_0 ps_5_0, D3D11)',
+      'NVIDIA RTX A4000',
+      'AMD Radeon RX 7800 XT amd rdna-3',
+      'Intel(R) Arc(TM) A770 Graphics',
+      'ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Max, Unspecified Version)',
+    ]) {
+      expect(isStrongCard(name), name).toBe(true);
+    }
+  });
+
+  it('is not one the list leaves out, which then starts a preset lower and loses nothing else', () => {
+    for (const name of [
+      '',
+      'intel gen-12lp',
+      'Intel(R) Iris(R) Xe Graphics',
+      'NVIDIA GeForce GTX 1650 nvidia turing',
+      'AMD Radeon(TM) 680M amd rdna-2',
+      'AMD Radeon RX 6400',
+      'ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)',
+      'Google SwiftShader',
+    ]) {
+      expect(isStrongCard(name), name).toBe(false);
+    }
   });
 });
 

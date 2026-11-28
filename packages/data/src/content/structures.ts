@@ -256,6 +256,37 @@ export const STRUCTURES: readonly StructureDef[] = [
     levels: grown({ hp: 700, cost: { skystone: 420, aether: 120 }, buildMs: 30_000, damage: 55 }),
   },
   {
+    // A ring drops down the pylon and a shockwave goes out all round it:
+    // everyone on the ground within its reach is thrown straight away from
+    // it, and off the island where the rim is near. It harms little. A flyer
+    // passes over it, and what is heavy enough stands. The numbers are
+    // placeholders for the balance thread.
+    id: 'repulsorPylon',
+    name: 'Repulsor Pylon',
+    category: 'defense',
+    unlockTier: 4,
+    footprint: { w: 2, h: 2 },
+    // Measured from its model.
+    heightMilli: 3460,
+    topples: false,
+    countsForDestruction: true,
+    hiddenFromRaiders: false,
+    maxCount: [0, 0, 0, 1, 2],
+    weapon: {
+      hits: 'ground',
+      // Counted from its side: the wave reaches 3.5 tiles from its middle.
+      rangeMilli: 2500,
+      // Its ring starts to drop the moment a raider is in reach, and the wave
+      // goes when it lands. The next comes 5 seconds after the last began.
+      cooldownMs: 5000,
+      windupMs: 400,
+      delivery: { kind: 'pulse', visual: 'repulsorWave' },
+      // Sends a Kindling (mass 40) off at 10 tiles a second.
+      knockback: 400_000,
+    },
+    levels: grown({ hp: 800, cost: { skystone: 380 }, buildMs: 25_000, damage: 12 }),
+  },
+  {
     id: 'quarry',
     name: 'Quarry',
     category: 'resource',
