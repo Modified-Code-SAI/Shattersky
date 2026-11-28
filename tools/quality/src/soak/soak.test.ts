@@ -210,13 +210,14 @@ describe('the determinism soak', () => {
     // Counted over twenty-four raids of that match alone. It takes that many
     // because two of these things are rare: a squad is thrown off an island
     // in about one raid in three, and a Warden re-arms some traps but not
-    // all in about as many. No other match has a trap, so every count here
-    // is nothing without this one. Each is given as measured over these
-    // twenty-four, and over the weakest twenty-four in a row among the first
-    // 72 raids of the match.
+    // all in about as many. No other match has a trap, or a weapon that is
+    // for flyers alone, so every count here is nothing without this one.
+    // Each is given as measured over these twenty-four, and over the weakest
+    // twenty-four in a row among the first 72 raids of the match.
     const events: Record<string, number> = {};
     const losses: Record<string, number> = {};
     const sprung: Record<string, number> = {};
+    const shots: Record<string, number> = {};
     const add = (to: Record<string, number>, from: Readonly<Record<string, number>>): void => {
       for (const [key, count] of Object.entries(from)) to[key] = (to[key] ?? 0) + count;
     };
@@ -277,30 +278,42 @@ describe('the determinism soak', () => {
       add(events, report.events);
       add(losses, report.losses);
       add(sprung, report.sprung);
+      add(shots, report.shots);
     }
 
     // The Snapmines and the Launch Plates on both raided islands go off.
-    // Measured: 55 mines and 32 plates. The weakest twenty-four: 55 and 30.
+    // Measured: 41 mines and 27 plates. The weakest twenty-four: 41 and 22.
     expect(sprung.snapmine).toBeGreaterThan(3);
     expect(sprung.launchPlate).toBeGreaterThan(3);
 
     // The plates by the rim throw light squads off the first island, and a
-    // unit that comes down past the rim falls. Measured: 26 units fell, in 7
-    // of the raids. The weakest twenty-four: 12, in 4.
+    // unit that comes down past the rim falls. Measured: 27 units fell, in 7
+    // of the raids. The weakest twenty-four: 13, in 5.
     expect(losses.fell).toBeGreaterThan(0);
 
-    // The Colossi, which are alone on the second island, are the first to
-    // step on its plates, and a plate does not throw them. Measured: 22 plates
-    // went off with one standing on it. The weakest twenty-four: 19.
+    // The Colossi, the only troops on foot on the second island, are the
+    // first to step on its plates, and a plate does not throw them. Measured:
+    // 17 plates went off with one standing on it. The weakest twenty-four: 10.
     expect(stoodOnPlate).toBeGreaterThan(3);
 
+    // Thunder Mantas fly over those Colossi, and the second island has what
+    // is there for flyers alone. A Skyburst Mine goes off under a flyer and
+    // under nothing on foot. Measured: 18 went off. The weakest twenty-four:
+    // 15. With no flyer in the raid none does.
+    expect(sprung.skyburstMine).toBeGreaterThan(3);
+
+    // The Stormpiercer shoots at flyers and at nothing else, and no other
+    // weapon in the game has its bolt. Measured: 47 shots. The weakest
+    // twenty-four: 43. With no flyer in the raid it never shoots.
+    expect(shots.stormBolt).toBeGreaterThan(3);
+
     // Each raid is over in time for the raided Warden to re-arm what went
-    // off. Measured: 24 times. The weakest twenty-four: 24.
+    // off. Measured: 26 times. The weakest twenty-four: 25.
     expect(events.trapsRearmed).toBeGreaterThan(3);
 
     // A trap costs Skystone to re-arm in a match on the clock, and these
-    // Wardens have little. Measured: 6 times some traps were re-armed and
-    // the rest were not. The weakest twenty-four: 6.
+    // Wardens have little. Measured: 9 times some traps were re-armed and
+    // the rest were not. The weakest twenty-four: 8.
     expect(armedInPart).toBeGreaterThan(0);
   });
 
