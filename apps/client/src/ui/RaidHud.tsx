@@ -241,11 +241,18 @@ export function RaidHud({ model, actions }: { model: RaidModel; actions: UiActio
                   disabled={squad.count === 0}
                   onClick={() => actions.armSquad(squad.unitType)}
                   data-testid={`squad-${squad.unitType}`}
-                  title={`${squad.name}: ${squad.role}. ${squad.squadSize} to a squad.`}
+                  title={
+                    `${squad.name}: ${squad.role}. ${squad.squadSize} to a squad.` +
+                    (squad.carrying === null
+                      ? ''
+                      : ` A ${squad.carrying} squad rides in it, and comes out to fight where it falls.`)
+                  }
                 >
                   {squad.key === '' ? null : <span class="key">{squad.key}</span>}
                   <span class="name">{squad.name}</span>
-                  <span class="role">{squad.role}</span>
+                  <span class="role" data-testid={`role-${squad.unitType}`}>
+                    {squad.carrying === null ? squad.role : `With ${squad.carrying}`}
+                  </span>
                   <span class="count">×{squad.count}</span>
                 </button>
               ))}

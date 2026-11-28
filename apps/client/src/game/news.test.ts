@@ -1,10 +1,12 @@
-import type { RaidEndedEvent, RaidStartedEvent } from '@shattersky/protocol';
+import type { RaidEndedEvent, RaidStartedEvent, SquadLoadedEvent } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
 import {
   homeRaidEndedLine,
   otherRaidEndedLine,
   raidStartedLine,
   sigilLostLine,
+  squadLoadedLine,
+  squadReleasedLine,
   wardenName,
 } from './news.ts';
 
@@ -81,6 +83,31 @@ describe('the log among several Wardens', () => {
     );
     expect(otherRaidEndedLine(ended([1, 2], 3, 2), 4)).toBe(
       "Warden 2 and Warden 3's raid on Warden 4 is over: 2 Sigils.",
+    );
+  });
+});
+
+describe('the log of a siege unit', () => {
+  function loaded(player: number, host: number): SquadLoadedEvent {
+    return { type: 'squadLoaded', tick: 900, player, host, unitType: 'kindling' };
+  }
+
+  it('tells of a squad that went aboard, and whose siege unit it is', () => {
+    expect(squadLoadedLine(loaded(0, 0), 0, 'Kindling', 'Siege Tortoise')).toBe(
+      'A Kindling squad went aboard your Siege Tortoise. It rides along on your next raid.',
+    );
+    // Between partners: the player's squad in a partner's, and a partner's in the player's.
+    expect(squadLoadedLine(loaded(0, 2), 0, 'Kindling', 'Siege Tortoise')).toBe(
+      "Your Kindling squad went aboard Warden 3's Siege Tortoise.",
+    );
+    expect(squadLoadedLine(loaded(2, 0), 0, 'Kindling', 'Siege Tortoise')).toBe(
+      'Warden 3 sent a Kindling squad aboard your Siege Tortoise.',
+    );
+  });
+
+  it('tells of the squad that came out where the siege unit died', () => {
+    expect(squadReleasedLine('Siege Tortoise', 'Kindling')).toBe(
+      'The Siege Tortoise has fallen, and its Kindling squad came out to fight.',
     );
   });
 });

@@ -117,6 +117,13 @@ test('trains a squad, raids the rival when the truce ends, and flies home', asyn
   // No War Hall, no army. And Founding is a truce.
   await expect(train).toBeDisabled();
   await expect(page.getByTestId('army-why')).toContainText('War Hall');
+  // The Siege Tortoise waits for tier V. It takes the siege slot, and its panel
+  // comes with the first one that stands ready.
+  const tortoise = page.getByTestId('train-siegeTortoise');
+  await expect(tortoise).toBeDisabled();
+  await expect(tortoise).toContainText('Tier V');
+  await expect(tortoise).toHaveAttribute('title', /the siege slot and no army capacity/);
+  await expect(page.getByTestId('siege')).toBeHidden();
   await expect(launch).toBeDisabled();
   await expect(page.getByTestId('scout-why-1')).toContainText('Founding is a truce');
   // The sky chart shows the rival, and what a raid there would carry home.

@@ -67,6 +67,8 @@ export interface UiActions {
   startResearch(subject: string): void;
   /** Sends one ready squad into the player's own Garrison Hall, to defend. */
   garrisonSquad(unitType: string): void;
+  /** Sends one ready squad aboard the player's own siege unit, to ride along on its next raid. */
+  loadSquad(unitType: string): void;
   saveBlueprint(): void;
   buildNext(): void;
   /** Clears the island back to a lone Starheart. */

@@ -38,6 +38,7 @@ import { rejectionText } from '../game/tools/tool.ts';
 import { defenseOf, type DefenseModel, type HomeCallModel } from './defense.ts';
 import {
   buildArmy,
+  carryRoomOf,
   hasEconomy,
   placeCostOf,
   priceOf,
@@ -159,6 +160,11 @@ export interface SquadCardModel {
   readonly count: number;
   /** How many units one squad holds. */
   readonly squadSize: number;
+  /**
+   * The squad a siege unit takes along when it lands, by its name: the first
+   * aboard that fits. Null for any other unit, and for an empty siege unit.
+   */
+  readonly carrying: string | null;
   readonly selected: boolean;
   /** The key that picks it, as shown on the card. Empty when it has none. */
   readonly key: string;
@@ -278,12 +284,21 @@ export function buildRaidModel(
   const { armed, bindings } = extras;
   const squads: SquadCardModel[] = player.squads.map((stock, i) => {
     const def = data.unit(stock.unitType);
+    // A siege unit takes along the first squad aboard that it has room for.
+    const room = stock.count === 0 ? 0 : carryRoomOf(def);
+    const aboard = player.carried.find(
+      (entry) => entry.count > 0 && (data.unit(entry.unitType)?.capacity ?? 0) <= room,
+    );
     return {
       unitType: stock.unitType,
       name: def?.name ?? stock.unitType,
       role: def?.role ?? '',
       count: stock.count,
       squadSize: def?.squadSize ?? 1,
+      carrying:
+        room === 0 || aboard === undefined
+          ? null
+          : (data.unit(aboard.unitType)?.name ?? aboard.unitType),
       selected: armed?.kind === 'squad' && armed.unitType === stock.unitType,
       key: keyOf(bindings, `slot${i + 1}`),
     };

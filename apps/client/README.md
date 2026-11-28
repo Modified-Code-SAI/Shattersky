@@ -178,6 +178,31 @@ The stronghold panel has the right edge of the screen to itself and the build dr
 keeps clear of it (`--plan-width` in `src/style.css`), so a long panel and the drawer
 never cover each other.
 
+### The siege unit and its squad
+
+A siege unit, such as the Siege Tortoise, is trained at the War Hall like any squad,
+but it takes the siege slot and none of the army's capacity, and it has no building of
+its own. So its panel is part of the army's, in the stronghold panel
+(`siegeOf` in `src/ui/economy.ts`, `Siege` in `src/ui/BuildHud.tsx`):
+
+- The panel appears once a siege unit that carries stands ready at home. It says what
+  is aboard, and offers every kind of squad that stands ready and fits. "Send" is
+  `loadSquad` with the player's own seat as the host. One squad goes to a siege unit,
+  so once it is aboard no other is offered.
+- A squad whose siege unit did not come home stays aboard for the next one, and the
+  panel says that it waits.
+- On a raid, the siege unit's card on the deck says who rides in it ("With Kindling"):
+  the first squad aboard that fits, which is the one the simulation takes along.
+- The log tells of a squad that went aboard, and of the squad that came out where the
+  siege unit died (`squadLoadedLine` and `squadReleasedLine` in `src/game/news.ts`).
+- Only the player's own `carried` is ever read. A rival must not be shown what rides in
+  a siege unit, and the log says nothing of a squad that neither came from the player
+  nor went aboard the player's own siege unit.
+- A partner's siege unit waits for matches with teams, like a partner's Garrison Hall.
+
+The Siege Tortoise needs Ascension tier V, which a browser test of a skirmish does not
+reach. So its panel is tested against the simulation, in `src/ui/economy.test.ts`.
+
 ### The drawer's tabs
 
 The drawer shows one tab of pieces at a time: Defenses, Walls and traps, Economy, Army.

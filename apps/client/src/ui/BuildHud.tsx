@@ -9,7 +9,7 @@ import type { FrontMeaning } from '../game/tools/build-tool.ts';
 import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
 import type { DefenseModel, WardenCardModel } from './defense.ts';
-import type { ArmyModel, WorkModel } from './economy.ts';
+import { aboardInWords, type ArmyModel, type SiegeModel, type WorkModel } from './economy.ts';
 import { clock, roman } from './format.ts';
 import type {
   BuildModel,
@@ -231,13 +231,18 @@ function Army({ army, actions }: { army: ArmyModel; actions: UiActions }) {
           <button
             type="button"
             key={card.unitType}
-            class="train-card"
+            class={card.slot === 'siege' ? 'train-card whole-row' : 'train-card'}
             disabled={!card.ready}
             onClick={() => actions.trainSquad(card.unitType)}
             data-testid={`train-${card.unitType}`}
             title={
               `Train a ${card.name} squad: ${card.role}. ${card.squadSize} to a squad, ` +
-              `${card.capacity} army capacity.` +
+              (card.slot === 'siege'
+                ? 'the siege slot and no army capacity.'
+                : `${card.capacity} army capacity.`) +
+              (card.carries > 0
+                ? ' It takes one squad along, which comes out to fight where it falls.'
+                : '') +
               (card.price.length > 0 ? ` Costs ${priceInWords(card.price)}.` : '') +
               (card.blocked === null ? '' : ` ${card.blocked}`)
             }
@@ -274,6 +279,50 @@ function Army({ army, actions }: { army: ArmyModel; actions: UiActions }) {
           {clock(entry.secondsLeft)}
         </p>
       ))}
+      {army.siege === null ? null : <Siege siege={army.siege} actions={actions} />}
+    </section>
+  );
+}
+
+/** The siege unit at home: the squad aboard, and the ready squads that could go. */
+function Siege({ siege, actions }: { siege: SiegeModel; actions: UiActions }) {
+  return (
+    <section class="service" aria-label={siege.name} data-testid="siege">
+      <h4>
+        {siege.name}
+        <span class="dim" data-testid="siege-aboard">
+          {aboardInWords(siege.aboard)}
+        </span>
+      </h4>
+      {siege.cards.length === 0 ? null : (
+        <div class="train">
+          {siege.cards.map((card) => (
+            <button
+              type="button"
+              key={card.unitType}
+              class="train-card"
+              disabled={!card.canSend}
+              onClick={() => actions.loadSquad(card.unitType)}
+              data-testid={`load-${card.unitType}`}
+              title={
+                `Send a ${card.name} squad aboard the ${siege.name}. It leaves your army for ` +
+                `good, rides along on the next raid and comes out to fight where the ` +
+                `${siege.name} falls.` +
+                (card.blocked === null ? '' : ` ${card.blocked}`)
+              }
+            >
+              <span class="name">{card.name}</span>
+              <span class="role">{card.ready} ready</span>
+              <span class="count">Send</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {siege.note === null ? null : (
+        <p class={siege.cards.length > 0 ? 'why' : 'dim note'} data-testid="siege-note">
+          {siege.note}
+        </p>
+      )}
     </section>
   );
 }
