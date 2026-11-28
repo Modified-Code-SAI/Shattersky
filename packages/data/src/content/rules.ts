@@ -23,6 +23,8 @@ export const RULES: MatchRules = {
     cometFallMs: 1_000,
     skyshipRechargeMs: 60_000,
     survivorHealMs: 30_000,
+    // A placeholder for the balance thread.
+    engageMilli: 6000,
   },
   sigils: { breachPermille: 500 },
   loot: { skystonePermille: 200, aetherPermille: 200, starshardsPermille: 100 },

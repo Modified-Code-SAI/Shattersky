@@ -91,6 +91,7 @@ nothing and produces a `commandRejected` event with a `RejectReason`.
 | ------------------- | --------------------------------------------------------------- | --------------------------------- |
 | `placeStructure`    | Place a new structure on your island                            | Yes, at once and for free         |
 | `moveStructure`     | Move one of your structures                                     | Yes                               |
+| `removeStructure`   | Take one of your structures off the island                      | Yes, for anything but a Starheart |
 | `upgradeStructure`  | Raise a structure one level. On the Starheart this is Ascension | Not yet                           |
 | `setStructureMode`  | Switch a structure's mode                                       | Not yet                           |
 | `rearmTraps`        | Re-arm sprung traps                                             | Not yet                           |
@@ -100,12 +101,12 @@ nothing and produces a `commandRejected` event with a `RejectReason`.
 | `garrisonSquad`     | Send a squad to a Garrison Hall                                 | Not yet                           |
 | `startRaid`         | Launch the skyship at a rival: scout, then assault              | Yes                               |
 | `landSquad`         | Land a squad in the landing ring, with an optional first target | Yes                               |
-| `landParagon`       | Land your Paragon                                               | Not yet                           |
-| `castInvocation`    | Cast a prepared Invocation at a spot                            | Not yet                           |
-| `orderParagon`      | Tell your Paragon to move or attack                             | Not yet                           |
-| `useParagonPower`   | Use one of your Paragon's three powers                          | Not yet                           |
+| `landParagon`       | Land your Paragon in the landing ring of the island you raid    | Yes                               |
+| `castInvocation`    | Cast a prepared Invocation at a spot                            | Yes, from the stock in the setup  |
+| `orderParagon`      | Tell your Paragon to move or attack, at home or on a raid       | Yes                               |
+| `useParagonPower`   | Use one of your Paragon's three powers                          | Yes                               |
 | `retreat`           | End your raid now                                               | Yes, for a raid with one attacker |
-| `useWardenPower`    | Use a Warden power while defending                              | Not yet                           |
+| `useWardenPower`    | Use a Warden power on your stronghold or a partner's            | Yes                               |
 
 "Not yet" means the command is fully typed and the simulation answers it with the
 reason `notImplemented`. Its shape is agreed, so the interface thread can already
@@ -115,6 +116,19 @@ build the button for it.
 you choose where the squad comes down and, if you like, what it goes for first.
 `firstTarget` is a structure, a spot to walk to, or `null` to let the squad choose
 for itself. After that the squad fights on its own, by its unit type's `seeks` rule.
+
+**Steering a Paragon.** `orderParagon` takes a spot to walk to, or the id of
+something to attack: an enemy unit, or on a raid one of the structures there. An
+order comes before everything else the Paragon would do, and a move order ends
+when it arrives. `useParagonPower` names the power by its slot, with `at` for a
+power that is aimed. A spot beyond the power's range is brought back to the edge
+of the range, so the button never fails for being a step too far.
+
+**The reasons a power is refused** are the ones a button can explain: `locked`
+(the tier is too low), `onCooldown` (still recharging, or the Paragon is fallen,
+in the air, stunned or busy with another power), `notEnoughResources`,
+`noInvocationReady` (none of that Invocation is prepared), `notRaiding`,
+`outsideLandingRing`, `unknownTarget` and `notYours`.
 
 **Nothing in a command is trusted.** A command's contents come from a player's
 machine. The simulation checks every value before using it, and refuses anything
@@ -126,18 +140,18 @@ that a message has the right shape before it builds a `PlayerCommand`.
 `Simulation.world` is a `WorldView`: everything there is to read, as of the end of
 the latest tick.
 
-| Part          | What it holds                                                                                             |
-| ------------- | --------------------------------------------------------------------------------------------------------- |
-| `tick`        | How many ticks have run                                                                                   |
-| `match`       | Mode, length, phase (Founding, Open war, Starfall, ended) and when the phase ends                         |
-| `players`     | By seat: team, Renown, tier, resources, army, squads ready, Paragon, Wisps, shield, skyship, current raid |
-| `islands`     | By seat: size, centre, build radius, rim radius                                                           |
-| `structures`  | Type, owner, tile, facing, level, hit points, state, whether raiders may see it                           |
-| `units`       | Kind, type, owner, island, squad, position, height, facing, hit points, state, target                     |
-| `landings`    | Squads on their way down as comets, with launch and landing ticks                                         |
-| `projectiles` | Shots in flight: from, to, launch and landing ticks, arc height, and what it is aimed at                  |
-| `zones`       | Lasting area effects such as a Mending Light                                                              |
-| `raids`       | Every raid of the match: attackers, defender, phase, Sigils, destruction, loot, how it ended              |
+| Part          | What it holds                                                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------------- |
+| `tick`        | How many ticks have run                                                                                 |
+| `match`       | Mode, length, phase (Founding, Open war, Starfall, ended) and when the phase ends                       |
+| `players`     | By seat: team, Renown, tier, resources, army, squads ready, Paragon, power clocks, shield, current raid |
+| `islands`     | By seat: size, centre, build radius, rim radius                                                         |
+| `structures`  | Type, owner, tile, facing, level, hit points, state, whether raiders may see it                         |
+| `units`       | Kind, type, owner, island, squad, position, height, facing, hit points, state, target                   |
+| `landings`    | Squads and Paragons on their way down as comets, with launch and landing ticks                          |
+| `projectiles` | Shots in flight: from, to, launch and landing ticks, arc height, and what it is aimed at                |
+| `zones`       | Lasting effects: a Mending Light on the ground, a Mend or a Ward on a structure                         |
+| `raids`       | Every raid of the match: attackers, defender, phase, Sigils, destruction, loot, how it ended            |
 
 Three things to know when reading it:
 
@@ -153,6 +167,21 @@ Three things to know when reading it:
   lands. One that comes down past the rim has the state `falling`: it keeps moving
   outward, its `height` goes below zero, and after one second it leaves the list
   with a `unitDied` event whose cause is `fell`. Nothing can aim at it meanwhile.
+- **A Paragon** is a unit of the kind `paragon`, and `players[seat].paragon.unit`
+  is its id. It stands on its own island from the first tick. While it falls to a
+  raid as a comet it is in `landings` and in no island: `unit` is `null`, and so is
+  `revivesTick`. It lands as the same unit, and is home again as the same unit the
+  moment the raid ends. A Paragon that falls in battle leaves the list with a
+  `unitDied` event, `revivesTick` says when it returns, and it returns as a new
+  unit with a new id.
+- **A Paragon using a power** has the state `attacking` from the
+  `paragonPowerUsed` event until the power takes effect. In its Titan form,
+  `formEndsTick` is above the current tick: draw it larger by the power's
+  `sizePermille`.
+- **A stunned unit** has the state `stunned` and does nothing until it ends.
+- **Power clocks.** `paragon.powerReadyTicks` has one entry for each of the three
+  powers, and `wardenPowerReadyTicks` one for each Warden power in the order of
+  the game data's `wardenPowers`: the first tick the power can be used again.
 - **A shot** is drawn from its own numbers. It is at `from` on `launchTick` and at
   `to` on `landTick`, and with an `apex` above zero it rises that far above the
   straight line at the midpoint, as a thrown thing does. A shot with a unit as its
@@ -207,6 +236,18 @@ Orrin Vale 1.35 and 0.50. A wall's `heightMilli` is 1500 (the top of its
 battlements) and a gate's is 1750. Nobody sees over a wall, so the Glintshot's shot
 is an arc.
 
+**`rules.raid.engageMilli`** is how near an enemy unit must come before a unit
+that guards the island goes for it, and how far a raider follows a unit that
+attacked it before it lets go. `rules.raid.survivorHealMs` is also the time a
+Paragon at home takes to heal from nothing to full.
+
+**A power's numbers** are in its `params`, and the rule named by `behaviour`
+says which it reads. `boulderHurl`: `damage`, `knockback`, `speedMilliPerSec`,
+`wallDamagePermille`. `groundSlam`: `damage`, `knockback`. `titanform`:
+`sizePermille`, `damagePermille`. `starstrike`: `damage`, `knockback`, `fallMs`.
+`mendingLight`: `healPerSecond`. `mend`: `repairPermille`. `thunderclap`:
+`stunMs`. `ward` reads only its `durationMs`.
+
 **`rules.physics`** holds the numbers for thrown units and falling towers: gravity,
 how steeply a knockback lifts, the slowest throw worth making, how long a fall from
 the rim takes, how long a tower takes to come down and how hard it lands.
@@ -228,18 +269,27 @@ looking anything up, because the thing it is about may already be gone.
 | ---------------- | ------------------------------------------------------------------------------------------------- | --------------- |
 | Commands         | `commandRejected`                                                                                 | Yes             |
 | The match        | `matchPhaseChanged`, `renownChanged`                                                              | Yes             |
-| The stronghold   | `structurePlaced`, `structureMoved`, `structureDamaged`, `structureDestroyed`                     | Yes             |
+| The stronghold   | `structurePlaced`, `structureMoved`, `structureRemoved`, `structureDamaged`, `structureDestroyed` | Yes             |
 |                  | `structureCompleted`, `ascended`, `structureRebuilt`, `trapSprung`                                | Not yet         |
 | Raids            | `raidStarted`, `raidAssaultStarted`, `sigilEarned`, `lootTaken`, `raidEnded`, `shieldRaised`      | Yes             |
 | Squads and units | `squadLaunched`, `squadLanded`, `unitAttacked`, `unitDied`, `projectileFired`, `projectileLanded` | Yes             |
 |                  | `unitDamaged`, `unitKnockedBack`                                                                  | Yes             |
-| Powers           | `invocationCast`, `paragonPowerUsed`, `wardenPowerUsed`, `paragonRevived`                         | Not yet         |
+| Powers           | `invocationCast`, `paragonPowerUsed`, `wardenPowerUsed`, `paragonRevived`                         | Yes             |
 
 The moments that most need a good effect and sound are `squadLanded` (the comet
 hits), `unitAttacked` and `structureDamaged` (the swing and the hit),
 `unitKnockedBack` (a unit sent flying, with its direction and speed),
 `structureDestroyed` (the collapse, with the way a tall structure topples) and
 `sigilEarned`.
+
+A Paragon's comet gives `squadLaunched` and `squadLanded` like any other, with the
+Paragon's type as the `unitType` and the Paragon as the one unit that lands.
+`paragonPowerUsed` marks the start of the cast, so the animation can play through
+the wind-up: the rock, the shockwave or the change of form follows `windupMs`
+later, unless the Paragon is thrown or stunned first. A Boulder Hurl and a
+Starstrike are shots like any other, with `projectileFired` and
+`projectileLanded`, and their `visual` is the power's id. A Starstrike has no
+unit or structure behind it, so its `source` is 0.
 
 A `unitDied` event gives the cause: `slain`, `fell` (off the rim), `crushed` (under a
 falling tower) or `retreated` (alive when the raid ended). An instant bolt or beam
@@ -265,6 +315,12 @@ that, not on the insides of `packages/sim`.
 `createDemoSetup` and `createDemoScript` give the Proving ground: seat 0 raids seat
 1's small stronghold. The placeholder client, `pnpm raid` and the determinism test
 all use it.
+
+`createShowcaseSetup` and `createShowcaseScript` give the same raid with
+everything in it: Orrin Vale on each side, two Invocations for the raider and the
+Aether for all three Warden powers, played by script from both seats. Use it to
+see every power at work. `PlayerSetup.paragon` gives a seat its Paragon, and
+`PlayerSetup.invocations` the Invocations it starts with.
 
 ## What the simulation does today
 
@@ -305,11 +361,41 @@ It runs a whole raid, from the first comet to the last Sigil.
   between partners and limited by the raiders' own storage.
 - **The raid and the match.** Sigils and Renown are awarded, and the raid ends by
   Ruin, by time, by retreat or when no raiders are left. The match clock runs
-  Founding, Open war and Starfall. Building and moving structures are checked
-  against the grid, the build area and the limits.
+  Founding, Open war and Starfall. Building, moving and removing structures are
+  checked against the grid, the build area and the limits.
+- **Paragons.** Each Warden's Paragon stands just south of its Starheart from the
+  first tick. At home it guards: it goes for the nearest raider that comes within
+  `engageMilli` and stays on it. Its owner can steer it at any time. Sent on a
+  raid it comes down as a comet and, left to itself, fights like a raider that
+  seeks the nearest structure. When the raid ends it is home at once with the hit
+  points it has left, and with no raid on its island it heals. A Paragon that
+  falls is back at home, at full strength, after `reviveMs`. A raid does not end
+  for want of raiders while the attacker's Paragon is alive at home and could
+  still be sent.
+- **Units fight units.** A unit struck by an enemy unit turns on it, and stays on
+  it until it falls or gets further away than `engageMilli`. That is how a
+  Paragon or a defending squad draws raiders off a building. A Paragon told to
+  attack a structure keeps at it whatever hits it. A blow at a unit that has
+  stepped out of reach during the wind-up misses.
+- **Paragon powers.** A power is paid for and starts to recharge when the cast
+  begins. The Paragon stands still for the wind-up, and a throw or a stun in that
+  time loses the power. Boulder Hurl throws a rock on a true arc that hurts
+  everything of the other side where it lands, and walls four times as much.
+  Ground Slam hurts and throws everything of the other side around the Paragon.
+  Titanform makes it three times the size and twice as strong for twelve
+  seconds, and on a raid every wall it touches comes down.
+- **Invocations.** Cast anywhere on the island being raided, during the assault,
+  from the caster's stock. Starstrike falls for a second and then hurts and throws
+  the defender's structures and units around the impact. Mending Light heals the
+  caster's side inside its circle, a little every tick.
+- **Warden powers.** Used on your own stronghold or a partner's, at any time, at
+  the cost of the one who uses them, each on its own clock for each Warden. Mend
+  repairs a structure by a share of its full hit points, spread over its
+  duration. Ward lets nothing harm a structure while it lasts. Thunderclap stuns
+  the raiders in its circle, and a stun stops whatever they were doing.
 
-It does not yet have: Paragons, Invocations, Warden powers, defending squads,
-stuns, traps, the economy (costs, Wisps, build times, training), rebuilding,
+It does not yet have: preparing Invocations, defending squads from a Garrison
+Hall, traps, the economy (costs, Wisps, build times, training), rebuilding,
 survivors returning home, or team raids beyond joining one. Those commands still
 answer `notImplemented`. The simulation thread builds them behind the same three
 interfaces.
@@ -320,6 +406,7 @@ interfaces.
 pnpm raid              the Proving ground raid with seed 1, told as text
 pnpm raid 42 --map     also draws the island as text every five seconds
 pnpm raid 42 --json    the whole report as JSON
+pnpm raid --showcase   the raid with Paragons, Invocations and Warden powers
 ```
 
 `@shattersky/balance` exports the same thing for tools and bots: `runRaid` takes a
@@ -372,6 +459,20 @@ These were left for the thread that owns them to settle. Each is marked in the c
 - **How high a flying unit flies.** The game data has no flying units yet and no
   field for their height. A flying unit moves and is aimed at correctly, but its
   `height` stays at zero. The field arrives with the first flying unit.
+- **Where a Paragon lives.** Until the Paragon Sanctum is in the game data, a
+  Paragon's home is the spot just south of its Starheart, and that is where it
+  revives. At home it stays where it was last sent or where its last fight left
+  it: nothing walks it back to its post.
+- **A Paragon heals at home** at the rate of raid survivors (`survivorHealMs` from
+  nothing to full), whenever no raid is on its island. The design gives no number
+  for this, so it is a reading for Austin and the balance thread to confirm.
+- **Warden powers work outside a raid too**, so a Mend can patch up a stronghold
+  between raids for its Aether. The design calls them defending powers. If they
+  should need a raid in progress, it is one line in the simulation.
+- **A guard does not answer what it cannot reach.** A Paragon at home that is shot
+  from further away than `engageMilli` stands and takes it until it is steered.
+- **Orrin Vale fells a Kindling in one blow**, so his knockback shows only on
+  heavier units. The numbers are placeholders for the balance thread.
 - **Crowds.** Units push each other apart but do not plan around each other, so a
   heavy unit is slowed when it shoulders through a squad at a corner. The balance
   thread should watch for places where that looks wrong.

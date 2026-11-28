@@ -14,6 +14,7 @@ import {
 } from '@shattersky/protocol';
 import { findById, fullAmounts, newEntityId } from './context.ts';
 import { footprintOf, inBuildArea, tilesOverlap } from './geometry.ts';
+import { placeParagons } from './paragons.ts';
 import { seedRng } from './rng.ts';
 import type { SimIsland, SimPlayer, SimRaid, SimState, SimStructure } from './state.ts';
 
@@ -138,6 +139,7 @@ export function newStructure(
     target: null,
     attackReadyTick: 0,
     strikeTick: null,
+    wardedUntilTick: 0,
   };
 }
 
@@ -237,6 +239,18 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       fail(`seat ${seat} has an unknown Paragon "${player.paragon}"`);
     }
 
+    const prepared = new Set<string>();
+    const invocations = (player.invocations ?? []).map((stock) => {
+      const def = index.invocation(stock.invocation);
+      if (def === undefined) {
+        fail(`seat ${seat} has an unknown Invocation "${stock.invocation}"`);
+      }
+      if (!isCount(stock.count)) fail(`seat ${seat} has a bad number of ${def.id} Invocations`);
+      if (prepared.has(def.id)) fail(`seat ${seat} lists the Invocation ${def.id} twice`);
+      prepared.add(def.id);
+      return { invocation: def.id, count: stock.count };
+    });
+
     const simPlayer: SimPlayer = {
       id: seat,
       team: player.team,
@@ -251,11 +265,12 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       armyCapacity: tier.armyCapacity,
       armyUsed,
       squads,
-      invocations: [],
+      invocations,
       paragon:
         player.paragon === null
           ? null
           : { type: player.paragon, unit: null, revivesTick: null, powerReadyTicks: [0, 0, 0] },
+      wardenPowerReadyTicks: index.data.wardenPowers.map(() => 0),
       wisps: tier.wisps,
       wispsBusy: 0,
       shieldEndsTick: null,
@@ -265,6 +280,9 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
     };
     state.players.push(simPlayer);
   });
+
+  // Every Paragon starts at home, beside its Starheart.
+  placeParagons(state, index);
 
   for (const opening of setup.openingRaids) {
     const attacker = state.players[opening.attacker];

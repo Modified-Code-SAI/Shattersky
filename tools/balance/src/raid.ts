@@ -20,7 +20,7 @@ import { commandsForTick, createSim, type TimedCommand } from '@shattersky/sim';
 /** What to run. */
 export interface RaidRun {
   readonly setup: MatchSetup;
-  /** The attackers' commands with the ticks they run on. */
+  /** The commands of every seat, with the ticks they run on. */
   readonly script: readonly TimedCommand[];
   /** The game data to play with. Defaults to the game's own. */
   readonly data?: GameData;
@@ -72,12 +72,22 @@ export interface RaidReport {
   readonly story: readonly RaidMoment[];
 }
 
-function describe(event: SimEvent): string | null {
+function describe(event: SimEvent, paragons: ReadonlySet<string>): string | null {
   switch (event.type) {
     case 'commandRejected':
       return `seat ${event.player}: ${event.command} refused (${event.reason})`;
     case 'squadLanded':
-      return `${event.unitType} squad landed (${event.units.length})`;
+      return paragons.has(event.unitType)
+        ? `Paragon ${event.unitType} landed`
+        : `${event.unitType} squad landed (${event.units.length})`;
+    case 'paragonPowerUsed':
+      return `seat ${event.player}: ${event.paragon} uses ${event.power}`;
+    case 'invocationCast':
+      return `seat ${event.player}: casts ${event.invocation}`;
+    case 'wardenPowerUsed':
+      return `seat ${event.player}: Warden power ${event.power}`;
+    case 'paragonRevived':
+      return `seat ${event.player}: ${event.paragon} is back on its feet`;
     case 'structureDestroyed':
       return event.toppleDirection === null
         ? `${event.structureType} destroyed`
@@ -95,7 +105,9 @@ function describe(event: SimEvent): string | null {
 
 /** Runs a raid from start to finish and reports on it. */
 export function runRaid(run: RaidRun): RaidReport {
-  const sim = createSim(run.setup, run.data ?? GAME_DATA);
+  const data = run.data ?? GAME_DATA;
+  const sim = createSim(run.setup, data);
+  const paragons = new Set(data.paragons.map((def) => def.id));
   const maxTicks = run.maxTicks ?? 5 * 60 * TICK_RATE;
   const eventCounts: Record<string, number> = {};
   const squadsLanded: Record<string, number> = {};
@@ -121,7 +133,10 @@ export function runRaid(run: RaidRun): RaidReport {
       eventCounts[event.type] = (eventCounts[event.type] ?? 0) + 1;
       if (event.type === 'unitDied') {
         unitsLost[event.cause] += 1;
-        if (event.cause !== 'retreated') {
+        if (paragons.has(event.unitType)) {
+          tellDeaths();
+          story.push({ tick: event.tick, text: `Paragon ${event.unitType} lost (${event.cause})` });
+        } else if (event.cause !== 'retreated') {
           if (died > 0 && diedTick !== event.tick) tellDeaths();
           died += 1;
           diedTick = event.tick;
@@ -138,7 +153,7 @@ export function runRaid(run: RaidRun): RaidReport {
       } else if (event.type === 'commandRejected') {
         rejected.push({ tick: event.tick, command: event.command, reason: event.reason });
       }
-      const text = describe(event);
+      const text = describe(event, paragons);
       if (text !== null) {
         tellDeaths();
         story.push({ tick: event.tick, text });

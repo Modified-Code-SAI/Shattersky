@@ -7,15 +7,34 @@
  * looks for. Its `target` is what it is dealing with right now. That is the
  * goal itself, unless the cheapest way there runs through a wall, in which
  * case it is the wall.
+ *
+ * Units fight each other too. A unit that guards the island, which is a
+ * Paragon at home or a defending squad, goes for raiders that come near. A
+ * raider leaves buildings alone for as long as a unit that attacked it is
+ * close, and fights that instead: its `foe`.
+ *
+ * A Paragon does all of this on its own, on whichever side it is, until its
+ * Warden gives it an order. An order comes first.
  */
-import type { StructureDef, TargetPreference } from '@shattersky/data';
+import type { AttackDef, StructureDef, TargetPreference } from '@shattersky/data';
 import { ANGLE_TURN, fixedFromMilli, ticksFromMs, type Fixed } from '@shattersky/protocol';
-import { bodyOf, damageOf, moverOf, radiusOf, stepOf, type Body } from './bodies.ts';
-import { standing, strikeArea, strikeStructure } from './combat.ts';
-import { defendsIsland, findById, newEntityId, type Ctx } from './context.ts';
+import {
+  bodyOf,
+  crushesWalls,
+  damageOf,
+  moverOf,
+  newUnit,
+  radiusOf,
+  stepOf,
+  type Body,
+} from './bodies.ts';
+import { damageStructure, standing, strikeArea, strikeStructure, strikeUnit } from './combat.ts';
+import { defendsIsland, findById, inTheFight, type Ctx } from './context.ts';
 import * as fx from './fx.ts';
 import { closestPointOnRect, distanceSqToRect, rectCentre, rectOf, type Rect } from './geometry.ts';
 import { findRoute, gridOf, tileAt, type Goal, type Mover, type NavGrid } from './nav.ts';
+import { landParagon } from './paragons.ts';
+import { finishCast } from './powers.ts';
 import { fire } from './projectiles.ts';
 import { nextRange } from './rng.ts';
 import type { SimLanding, SimStructure, SimUnit } from './state.ts';
@@ -24,6 +43,8 @@ import type { SimLanding, SimStructure, SimUnit } from './state.ts';
 const NEAR = 64 as Fixed;
 /** How near a spot a unit has to come, beyond its own radius, to have reached it. */
 const SPOT_REACH = fixedFromMilli(500);
+/** How far past its reach a blow still lands on a unit that moved during the wind-up. */
+const BLOW_SLACK = fixedFromMilli(500);
 
 // ---------------------------------------------------------------------------
 // Landing
@@ -36,6 +57,7 @@ export function advanceLandings(ctx: Ctx): void {
   const stillFalling: SimLanding[] = [];
   for (const landing of state.landings) {
     if (state.tick < landing.landTick) stillFalling.push(landing);
+    else if (landing.passenger !== null) landParagon(ctx, landing);
     else landSquad(ctx, landing);
   }
   state.landings = stillFalling;
@@ -93,37 +115,25 @@ function landSquad(ctx: Ctx, landing: SimLanding): void {
       y = fx.add(island.centre.y, fx.scale(fromCentreY, edge, fromCentre));
     }
 
-    const unit: SimUnit = {
-      id: newEntityId(state),
+    const unit = newUnit(state, {
       kind: 'raider',
       type: def.id,
       level: 1,
       owner: landing.owner,
       island: landing.island,
       squad: landing.id,
-      pos: { x, y },
-      height: fx.ZERO,
+      x,
+      y,
       // Facing the middle of the island.
       facing: fx.atan2(fx.sub(island.centre.y, y), fx.sub(island.centre.x, x)),
       hp: level.hp,
-      maxHp: level.hp,
-      state: 'idle',
-      target: null,
-      order:
-        first === null
-          ? null
-          : first.kind === 'structure'
-            ? { kind: 'structure', structure: first.structure }
-            : { kind: 'point', at: { x: first.at.x, y: first.at.y } },
-      goal: null,
-      attackReadyTick: state.tick,
-      strikeTick: null,
-      strikeTarget: null,
-      vel: { x: fx.ZERO, y: fx.ZERO },
-      climb: fx.ZERO,
-      stunnedUntilTick: 0,
-      goneTick: null,
-    };
+    });
+    unit.order =
+      first === null
+        ? null
+        : first.kind === 'structure'
+          ? { kind: 'structure', structure: first.structure }
+          : { kind: 'point', at: { x: first.at.x, y: first.at.y } };
     state.units.push(unit);
     ids.push(unit.id);
   }
@@ -221,17 +231,29 @@ function inReach(unit: SimUnit, rect: Rect, reach: Fixed): boolean {
   return distanceSqToRect(rect, unit.pos) <= limit * limit;
 }
 
-/** Attacks a structure in reach: starts the next swing or shot as soon as the last is over. */
-function attack(ctx: Ctx, unit: SimUnit, body: Body, target: SimStructure, rect: Rect): void {
+function distanceSq(a: SimUnit, b: SimUnit): number {
+  return fx.lengthSq(fx.sub(b.pos.x, a.pos.x), fx.sub(b.pos.y, a.pos.y));
+}
+
+/**
+ * Attacks something in reach, a structure or a unit: starts the next swing or
+ * shot as soon as the last is over. `at` is where the target is.
+ */
+function attack(
+  ctx: Ctx,
+  unit: SimUnit,
+  body: Body,
+  target: number,
+  at: { readonly x: Fixed; readonly y: Fixed },
+): void {
   const { state, events } = ctx;
-  unit.target = target.id;
+  unit.target = target;
   unit.state = 'attacking';
   const weapon = body.attack;
   if (weapon === undefined || state.tick < unit.attackReadyTick) return;
-  const centre = rectCentre(rect);
-  unit.facing = fx.atan2(fx.sub(centre.y, unit.pos.y), fx.sub(centre.x, unit.pos.x));
+  unit.facing = fx.atan2(fx.sub(at.y, unit.pos.y), fx.sub(at.x, unit.pos.x));
   unit.attackReadyTick = state.tick + ticksFromMs(weapon.cooldownMs);
-  unit.strikeTarget = target.id;
+  unit.strikeTarget = target;
   events.push({
     tick: state.tick,
     type: 'unitAttacked',
@@ -239,7 +261,7 @@ function attack(ctx: Ctx, unit: SimUnit, body: Body, target: SimStructure, rect:
     unitType: unit.type,
     island: unit.island,
     at: { x: unit.pos.x, y: unit.pos.y },
-    target: target.id,
+    target,
   });
   const windup = ticksFromMs(weapon.windupMs);
   if (windup === 0) strike(ctx, unit, body);
@@ -250,11 +272,17 @@ function attack(ctx: Ctx, unit: SimUnit, body: Body, target: SimStructure, rect:
 function strike(ctx: Ctx, unit: SimUnit, body: Body): void {
   const { state, index } = ctx;
   const weapon = body.attack;
-  const target =
-    unit.strikeTarget === null ? undefined : findById(state.structures, unit.strikeTarget);
+  const id = unit.strikeTarget;
   unit.strikeTick = null;
   unit.strikeTarget = null;
-  if (weapon === undefined || !standing(target)) return;
+  if (weapon === undefined || id === null) return;
+  const foe = findById(state.units, id);
+  if (foe !== undefined) {
+    strikeFoe(ctx, unit, body, weapon, foe);
+    return;
+  }
+  const target = findById(state.structures, id);
+  if (!standing(target)) return;
   const def = index.structure(target.type);
   if (def === undefined) return;
   const damage = damageOf(body, unit.level);
@@ -268,11 +296,7 @@ function strike(ctx: Ctx, unit: SimUnit, body: Body): void {
       island: unit.island,
       source: unit.id,
       fromDefender,
-      from: {
-        x: unit.pos.x,
-        y: unit.pos.y,
-        z: fx.add(unit.height, fx.scale(fixedFromMilli(body.heightMilli), 3, 4)),
-      },
+      from: muzzleOf(unit, body),
       aim: { kind: 'structure', structure: target, def },
     });
     return;
@@ -294,6 +318,60 @@ function strike(ctx: Ctx, unit: SimUnit, body: Body): void {
     const at = closestPointOnRect(rect, unit.pos);
     const radius = fixedFromMilli(weapon.splashRadiusMilli);
     strikeArea(ctx, unit.island, at, radius, blow, fromDefender, heading);
+  }
+}
+
+/** Where a unit's shots leave from: three quarters of the way up its body. */
+function muzzleOf(unit: SimUnit, body: Body): { x: Fixed; y: Fixed; z: Fixed } {
+  return {
+    x: unit.pos.x,
+    y: unit.pos.y,
+    z: fx.add(unit.height, fx.scale(fixedFromMilli(body.heightMilli), 3, 4)),
+  };
+}
+
+/** An attack on a unit lands: a shot leaves for it, or a blow strikes it if it is still near. */
+function strikeFoe(ctx: Ctx, unit: SimUnit, body: Body, weapon: AttackDef, foe: SimUnit): void {
+  const { state } = ctx;
+  const foeBody = bodyOf(ctx, foe);
+  if (foeBody === undefined || !inTheFight(foe) || foe.island !== unit.island) return;
+  const damage = damageOf(body, unit.level);
+  const fromDefender = defendsIsland(state, unit);
+
+  if (weapon.delivery.kind !== 'melee') {
+    fire(ctx, {
+      attack: weapon,
+      damage,
+      owner: unit.owner,
+      island: unit.island,
+      source: unit.id,
+      fromDefender,
+      from: muzzleOf(unit, body),
+      aim: { kind: 'unit', unit: foe, body: foeBody },
+    });
+    return;
+  }
+
+  // A blow misses a unit that got clear of it during the wind-up.
+  const reach = radiusOf(body) + fixedFromMilli(weapon.rangeMilli) + radiusOf(foeBody) + BLOW_SLACK;
+  if (distanceSq(unit, foe) > reach * reach) return;
+  const dx = fx.sub(foe.pos.x, unit.pos.x);
+  const dy = fx.sub(foe.pos.y, unit.pos.y);
+  const heading = dx === 0 && dy === 0 ? unit.facing : fx.atan2(dy, dx);
+  const blow = { damage, bonus: [], knockback: weapon.knockback ?? 0, source: unit.id };
+  if (weapon.splashRadiusMilli === undefined) {
+    strikeUnit(ctx, foe, blow, heading);
+  } else {
+    const at = { x: foe.pos.x, y: foe.pos.y };
+    strikeArea(
+      ctx,
+      unit.island,
+      at,
+      fixedFromMilli(weapon.splashRadiusMilli),
+      blow,
+      fromDefender,
+      heading,
+    );
   }
 }
 
@@ -330,8 +408,10 @@ function advance(
     const def = obstacle === undefined ? undefined : index.structure(obstacle.type);
     if (standing(obstacle) && def !== undefined) {
       const rect = rectOf(def, obstacle.tile, obstacle.facing);
-      if (inReach(unit, rect, mover.reach)) {
-        attack(ctx, unit, body, obstacle, rect);
+      // A wall falls of itself in front of a unit that walks through walls.
+      const crushed = mover.crushesWalls && def.category === 'wall';
+      if (!crushed && inReach(unit, rect, mover.reach)) {
+        attack(ctx, unit, body, obstacle.id, rectCentre(rect));
         return;
       }
       unit.target = obstacle.id;
@@ -349,29 +429,132 @@ function advance(
   walkToward(unit, fallback.x, fallback.y, step);
 }
 
-function raiderTurn(ctx: Ctx, unit: SimUnit, body: Body): void {
-  const { index } = ctx;
-  const grid = gridOf(ctx, unit.island);
-  if (grid === undefined) return;
-  const mover = moverOf(ctx, unit, body);
+/** Everything a unit's turn works with. */
+interface Turn {
+  readonly unit: SimUnit;
+  readonly body: Body;
+  readonly grid: NavGrid;
+  readonly mover: Mover;
+}
 
-  // A spot the player sent the squad to comes before anything else.
-  if (unit.order?.kind === 'point') {
-    const spot = unit.order.at;
-    const reach = radiusOf(body) + SPOT_REACH;
-    const dx = fx.sub(spot.x, unit.pos.x);
-    const dy = fx.sub(spot.y, unit.pos.y);
-    if (fx.lengthSq(dx, dy) <= reach * reach) {
-      unit.order = null;
-    } else {
-      unit.target = null;
-      const goal: Goal = {
-        kind: 'spot',
-        key: `p${tileAt(grid, spot.x, spot.y)}`,
-        x: spot.x,
-        y: spot.y,
-      };
-      advance(ctx, unit, body, grid, mover, goal, spot);
+/**
+ * Walks to the spot the player sent the unit to, which comes before anything
+ * else. True while it is still on its way.
+ */
+function headForSpot(ctx: Ctx, turn: Turn): boolean {
+  const { unit, body, grid, mover } = turn;
+  if (unit.order?.kind !== 'point') return false;
+  const spot = unit.order.at;
+  const reach = radiusOf(body) + SPOT_REACH;
+  const dx = fx.sub(spot.x, unit.pos.x);
+  const dy = fx.sub(spot.y, unit.pos.y);
+  if (fx.lengthSq(dx, dy) <= reach * reach) {
+    unit.order = null;
+    return false;
+  }
+  unit.target = null;
+  const goal: Goal = {
+    kind: 'spot',
+    key: `p${tileAt(grid, spot.x, spot.y)}`,
+    x: spot.x,
+    y: spot.y,
+  };
+  advance(ctx, unit, body, grid, mover, goal, spot);
+  return true;
+}
+
+/** The enemy unit with this id, if `unit` can still fight it. */
+function enemyOf(ctx: Ctx, unit: SimUnit, body: Body, id: number): SimUnit | undefined {
+  const { state } = ctx;
+  const foe = findById(state.units, id);
+  if (foe === undefined || !inTheFight(foe) || foe.island !== unit.island) return undefined;
+  if (defendsIsland(state, foe) === defendsIsland(state, unit)) return undefined;
+  const weapon = body.attack;
+  const layer = bodyOf(ctx, foe)?.layer;
+  if (weapon === undefined || layer === undefined) return undefined;
+  return weapon.hits === 'both' || weapon.hits === layer ? foe : undefined;
+}
+
+/** The foe a unit is fighting, for as long as it stays near. Further off, it is let go. */
+function heldFoe(ctx: Ctx, unit: SimUnit, body: Body): SimUnit | undefined {
+  if (unit.foe === null) return undefined;
+  const foe = enemyOf(ctx, unit, body, unit.foe);
+  const limit = fixedFromMilli(ctx.index.data.rules.raid.engageMilli);
+  if (foe !== undefined && distanceSq(unit, foe) <= limit * limit) return foe;
+  unit.foe = null;
+  return undefined;
+}
+
+/** The nearest enemy unit that is near enough to go for. Equal distances go to the lower id. */
+function nearestEnemy(ctx: Ctx, unit: SimUnit, body: Body): SimUnit | undefined {
+  const limit = fixedFromMilli(ctx.index.data.rules.raid.engageMilli);
+  let best: SimUnit | undefined;
+  let bestDistance = limit * limit;
+  for (const other of ctx.unitsOn[unit.island] ?? []) {
+    if (other === unit) continue;
+    const distance = distanceSq(unit, other);
+    if (distance > bestDistance || (best !== undefined && distance === bestDistance)) continue;
+    if (enemyOf(ctx, unit, body, other.id) === undefined) continue;
+    best = other;
+    bestDistance = distance;
+  }
+  return best;
+}
+
+/** Goes for an enemy unit: attacks it when it is in reach, and closes in on it otherwise. */
+function fight(ctx: Ctx, turn: Turn, foe: SimUnit): void {
+  const { unit, body, grid, mover } = turn;
+  const foeBody = bodyOf(ctx, foe);
+  const reach = mover.reach + (foeBody === undefined ? 0 : radiusOf(foeBody)) + NEAR;
+  if (distanceSq(unit, foe) <= reach * reach) {
+    attack(ctx, unit, body, foe.id, foe.pos);
+    return;
+  }
+  unit.target = foe.id;
+  const goal: Goal = {
+    kind: 'spot',
+    key: `p${tileAt(grid, foe.pos.x, foe.pos.y)}`,
+    x: foe.pos.x,
+    y: foe.pos.y,
+  };
+  advance(ctx, unit, body, grid, mover, goal, foe.pos);
+}
+
+/** Carries on with an order to attack a unit. True while that unit is still there to fight. */
+function obeyAttackOrder(ctx: Ctx, turn: Turn): boolean {
+  const { unit, body } = turn;
+  if (unit.order?.kind !== 'unit') return false;
+  const ordered = enemyOf(ctx, unit, body, unit.order.unit);
+  if (ordered === undefined) {
+    unit.order = null;
+    return false;
+  }
+  fight(ctx, turn, ordered);
+  return true;
+}
+
+function standDown(unit: SimUnit): void {
+  unit.state = 'idle';
+  unit.goal = null;
+  unit.target = null;
+}
+
+/** The turn of a unit that attacks the island it stands on: a raider, or a Paragon on a raid. */
+function raiderTurn(ctx: Ctx, turn: Turn): void {
+  const { state, index } = ctx;
+  const { unit, body, grid, mover } = turn;
+  if (headForSpot(ctx, turn) || obeyAttackOrder(ctx, turn)) return;
+
+  // A Paragon told to attack a structure keeps at it whatever attacks it.
+  // Anything else turns on a unit that attacked it for as long as it is near.
+  const told =
+    unit.kind === 'paragon' &&
+    unit.order?.kind === 'structure' &&
+    standing(findById(state.structures, unit.order.structure));
+  if (!told) {
+    const foe = heldFoe(ctx, unit, body);
+    if (foe !== undefined) {
+      fight(ctx, turn, foe);
       return;
     }
   }
@@ -379,15 +562,13 @@ function raiderTurn(ctx: Ctx, unit: SimUnit, body: Body): void {
   const goal = chooseGoal(ctx, unit, body);
   const def = goal === undefined ? undefined : index.structure(goal.type);
   if (goal === undefined || def === undefined || body.attack === undefined) {
-    unit.state = 'idle';
-    unit.goal = null;
-    unit.target = null;
+    standDown(unit);
     return;
   }
   unit.goal = goal.id;
   const rect = rectOf(def, goal.tile, goal.facing);
   if (inReach(unit, rect, mover.reach)) {
-    attack(ctx, unit, body, goal, rect);
+    attack(ctx, unit, body, goal.id, rectCentre(rect));
     return;
   }
   unit.target = goal.id;
@@ -402,28 +583,76 @@ function raiderTurn(ctx: Ctx, unit: SimUnit, body: Body): void {
   );
 }
 
+/**
+ * The turn of a unit that guards the island it stands on: a Paragon at home,
+ * or a defending squad. It goes for the nearest raider that comes near and
+ * stays on it until it falls or gets away.
+ */
+function guardTurn(ctx: Ctx, turn: Turn): void {
+  const { unit, body } = turn;
+  if (headForSpot(ctx, turn) || obeyAttackOrder(ctx, turn)) return;
+  // There is nothing on its own island to be told to break.
+  unit.order = null;
+  const foe = heldFoe(ctx, unit, body) ?? nearestEnemy(ctx, unit, body);
+  if (foe === undefined) {
+    standDown(unit);
+    return;
+  }
+  unit.foe = foe.id;
+  fight(ctx, turn, foe);
+}
+
+/** Every wall that a unit which walks through walls has walked into comes down. */
+function crushWalls(ctx: Ctx, unit: SimUnit, body: Body): void {
+  const { state, index } = ctx;
+  const radius = radiusOf(body);
+  for (const structure of state.structures) {
+    if (structure.island !== unit.island || structure.state === 'destroyed') continue;
+    const def = index.structure(structure.type);
+    if (def?.category !== 'wall') continue;
+    const rect = rectOf(def, structure.tile, structure.facing);
+    if (distanceSqToRect(rect, unit.pos) > radius * radius) continue;
+    damageStructure(ctx, structure, def, structure.hp, unit.id, unit.facing);
+  }
+}
+
 function updateUnit(ctx: Ctx, unit: SimUnit): void {
   const { state } = ctx;
   // Gone this tick, or in the air: nothing to decide.
   if (unit.hp <= 0 || unit.state === 'airborne' || unit.state === 'falling') return;
-  const body = bodyOf(ctx, unit);
-  if (body === undefined) return;
   if (state.tick < unit.stunnedUntilTick) {
     unit.state = 'stunned';
     unit.strikeTick = null;
     unit.strikeTarget = null;
+    unit.cast = null;
     return;
   }
 
-  // An attack that has started holds the unit in place until it lands.
+  // A power that has been started holds the Paragon in place until it takes effect.
+  if (unit.cast !== null) {
+    if (state.tick < unit.cast.tick) {
+      unit.state = 'attacking';
+      return;
+    }
+    finishCast(ctx, unit);
+  }
+  const body = bodyOf(ctx, unit);
+  if (body === undefined) return;
+
+  // So does an attack that has started, until it lands.
   if (unit.strikeTick !== null) {
     if (state.tick < unit.strikeTick) return;
     strike(ctx, unit, body);
   }
 
-  // Paragons and defending squads get their turn with the next step of the build.
-  if (unit.kind === 'raider') raiderTurn(ctx, unit, body);
-  else unit.state = 'idle';
+  const grid = gridOf(ctx, unit.island);
+  if (grid === undefined) return;
+  const defending = defendsIsland(state, unit);
+  // The island's own side leaves its own walls standing.
+  if (!defending && crushesWalls(body)) crushWalls(ctx, unit, body);
+  const turn: Turn = { unit, body, grid, mover: moverOf(ctx, unit, body) };
+  if (defending) guardTurn(ctx, turn);
+  else raiderTurn(ctx, turn);
 }
 
 /** Gives every unit its turn, in rising id order. */

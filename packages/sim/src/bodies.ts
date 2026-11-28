@@ -3,17 +3,64 @@
  * fighting read. Units and Paragons share it.
  */
 import type { ParagonDef, UnitDef } from '@shattersky/data';
-import { TICK_RATE, fixedFromMilli, type Fixed } from '@shattersky/protocol';
-import { defendsIsland, type Ctx } from './context.ts';
+import {
+  TICK_RATE,
+  fixedFromMilli,
+  type Angle,
+  type EntityId,
+  type Fixed,
+  type IslandId,
+  type PlayerId,
+  type UnitKind,
+} from '@shattersky/protocol';
+import { defendsIsland, newEntityId, type Ctx } from './context.ts';
 import * as fx from './fx.ts';
 import { MAX_BODY, type Mover } from './nav.ts';
-import type { SimUnit } from './state.ts';
+import type { SimState, SimUnit } from './state.ts';
 
 /** The data entry behind a unit: a unit type, or a Paragon. */
 export type Body = UnitDef | ParagonDef;
 
+/** The rule name of the power that changes a Paragon's form. */
+const FORM_RULE = 'titanform';
+
+/**
+ * A Paragon in its changed form, as a body of its own: bigger, harder hitting,
+ * and through walls instead of round them. Worked out once for each Paragon
+ * type from its power's numbers.
+ */
+function formOf(ctx: Ctx, def: ParagonDef): ParagonDef {
+  let form = ctx.cache.forms.get(def.id);
+  if (form === undefined) {
+    const params = def.powers.find((power) => power.behaviour === FORM_RULE)?.params;
+    const size = params?.sizePermille ?? 1000;
+    const damage = params?.damagePermille ?? 1000;
+    form = {
+      ...def,
+      radiusMilli: Math.trunc((def.radiusMilli * size) / 1000),
+      heightMilli: Math.trunc((def.heightMilli * size) / 1000),
+      traits: def.traits.some((trait) => trait.kind === 'walksThroughWalls')
+        ? def.traits
+        : [...def.traits, { kind: 'walksThroughWalls' }],
+      levels: def.levels.map((level) => ({
+        ...level,
+        damage: Math.trunc((level.damage * damage) / 1000),
+      })),
+    };
+    ctx.cache.forms.set(def.id, form);
+  }
+  return form;
+}
+
+/** True while a Paragon is in its changed form. */
+export function inForm(state: SimState, unit: SimUnit): boolean {
+  return unit.kind === 'paragon' && state.tick < unit.formEndsTick;
+}
+
 export function bodyOf(ctx: Ctx, unit: SimUnit): Body | undefined {
-  return unit.kind === 'paragon' ? ctx.index.paragon(unit.type) : ctx.index.unit(unit.type);
+  if (unit.kind !== 'paragon') return ctx.index.unit(unit.type);
+  const def = ctx.index.paragon(unit.type);
+  return def !== undefined && inForm(ctx.state, unit) ? formOf(ctx, def) : def;
 }
 
 /** The damage of one attack at the unit's level. */
@@ -38,10 +85,16 @@ export function knockbackResistOf(body: Body): number {
   return 0;
 }
 
+/** True for a unit that breaks every wall it walks into. */
+export function crushesWalls(body: Body): boolean {
+  return body.traits.some((trait) => trait.kind === 'walksThroughWalls');
+}
+
 /** The way a unit finds routes. Units of one type and level on one side share it. */
 export function moverOf(ctx: Ctx, unit: SimUnit, body: Body): Mover {
   const side = defendsIsland(ctx.state, unit) ? 'defender' : 'raider';
-  const key = `${unit.kind}:${unit.type}:${unit.level}:${side}`;
+  const form = inForm(ctx.state, unit) ? 'form' : 'usual';
+  const key = `${unit.kind}:${unit.type}:${unit.level}:${side}:${form}`;
   let mover = ctx.cache.movers.get(key);
   if (mover === undefined) {
     const attack = body.attack;
@@ -54,8 +107,55 @@ export function moverOf(ctx: Ctx, unit: SimUnit, body: Body): Mover {
       squadSize: 'squadSize' in body ? body.squadSize : 1,
       reach: fixedFromMilli(body.radiusMilli + (attack?.rangeMilli ?? 0)),
       width: fx.min(radiusOf(body), MAX_BODY),
+      crushesWalls: crushesWalls(body),
     };
     ctx.cache.movers.set(key, mover);
   }
   return mover;
+}
+
+/** What a new unit starts with. Everything else starts empty. */
+export interface UnitSpec {
+  readonly kind: UnitKind;
+  readonly type: string;
+  readonly level: number;
+  readonly owner: PlayerId;
+  readonly island: IslandId;
+  readonly squad: EntityId | null;
+  readonly x: Fixed;
+  readonly y: Fixed;
+  readonly facing: Angle;
+  readonly hp: number;
+}
+
+/** A new unit, on its feet and at full strength. The caller adds it to the list. */
+export function newUnit(state: SimState, spec: UnitSpec): SimUnit {
+  return {
+    id: newEntityId(state),
+    kind: spec.kind,
+    type: spec.type,
+    level: spec.level,
+    owner: spec.owner,
+    island: spec.island,
+    squad: spec.squad,
+    pos: { x: spec.x, y: spec.y },
+    height: fx.ZERO,
+    facing: spec.facing,
+    hp: spec.hp,
+    maxHp: spec.hp,
+    state: 'idle',
+    target: null,
+    order: null,
+    goal: null,
+    foe: null,
+    attackReadyTick: state.tick,
+    strikeTick: null,
+    strikeTarget: null,
+    vel: { x: fx.ZERO, y: fx.ZERO },
+    climb: fx.ZERO,
+    stunnedUntilTick: 0,
+    goneTick: null,
+    cast: null,
+    formEndsTick: 0,
+  };
 }
