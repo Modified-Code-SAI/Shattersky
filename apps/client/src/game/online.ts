@@ -11,11 +11,23 @@ import { onlineOf, type OnlineModel } from '../ui/online.ts';
 import type { MatchLink, Welcome } from './live-session.ts';
 import { Lobby, tidyCode, type OnlineKind, type SavedSeat } from './lobby.ts';
 import { createLoopbackLobby } from './loopback-lobby.ts';
-import { webSocketLink } from './match-link.ts';
+import { webSocketLink, type SocketLike } from './match-link.ts';
 import type { KeyValueStore } from './settings.ts';
 
 const NAME_KEY = 'shattersky.name.v1';
 const SEAT_KEY = 'shattersky.seat.v1';
+
+/**
+ * The match server of the published game, with its path. A build can name
+ * another with `VITE_MATCH_SERVER`, and an address with `?server=`.
+ */
+export const MATCH_SERVER = 'wss://shattersky-match-1042613800890.us-east1.run.app/match';
+
+/**
+ * How long a line may take to open, in milliseconds. The server sleeps when
+ * nobody plays, and the first call after a quiet spell waits while it wakes.
+ */
+export const OPEN_TIMEOUT_MS = 15000;
 
 /** The word that stands for the stand-in lobby inside the page, in `?server=`. */
 export const LOOPBACK_SERVER = 'loopback';
@@ -32,7 +44,7 @@ const SEAT_GONE: readonly NetErrorReason[] = ['noSuchMatch', 'badToken', 'matchO
 /**
  * Where the match server is: `?server=` in the address bar, or else the
  * address the game was built with. Null when there is neither, or when the
- * address is not one a line can be opened to.
+ * address is not one a line can be opened to, such as `?server=off`.
  */
 export function serverAddress(query: URLSearchParams, built: string | undefined): string | null {
   const asked = query.get('server');
@@ -95,6 +107,8 @@ export interface OnlineOptions {
   onGaveUp(): void;
   /** For tests: opens a line. The default is a WebSocket, or the stand-in. */
   readonly open?: () => Promise<MatchLink>;
+  /** For tests: makes the socket of a line. The default is the browser's own. */
+  readonly socket?: (url: string) => SocketLike;
   /** For tests: runs `callback` later. The default is the page's own timer. */
   readonly later?: (callback: () => void, milliseconds: number) => void;
 }
@@ -238,12 +252,28 @@ export class Online {
   #open(): Promise<MatchLink> {
     const server = this.#server;
     if (server === null) return Promise.reject(new Error('There is no match server to call.'));
-    try {
-      return webSocketLink(server);
-    } catch (error) {
-      // An address the browser will not open a line to, such as a plain one from a secure page.
-      return Promise.reject(error instanceof Error ? error : new Error('No line could be opened.'));
-    }
+    return new Promise((resolve, reject) => {
+      let waiting = true;
+      // A line that takes too long is given up, and closed if it opens after all.
+      this.#later(() => {
+        if (!waiting) return;
+        waiting = false;
+        reject(new Error('The match server took too long to answer.'));
+      }, OPEN_TIMEOUT_MS);
+      webSocketLink(server, this.#options.socket).then(
+        (link) => {
+          if (waiting) resolve(link);
+          else link.close();
+          waiting = false;
+        },
+        (error: unknown) => {
+          // Also an address the browser will not open a line to, such as a plain one from a secure page.
+          if (waiting)
+            reject(error instanceof Error ? error : new Error('No line could be opened.'));
+          waiting = false;
+        },
+      );
+    });
   }
 
   #createLobby(): Lobby {

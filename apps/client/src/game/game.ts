@@ -83,7 +83,7 @@ import {
 } from './scenarios.ts';
 import { LiveSession, type LinkStatus, type MatchLink, type Welcome } from './live-session.ts';
 import type { OnlineKind } from './lobby.ts';
-import { Online } from './online.ts';
+import { MATCH_SERVER, Online } from './online.ts';
 import { Session, type MatchSession, type SessionListener } from './session.ts';
 import {
   defaultSettings,
@@ -290,7 +290,7 @@ export class Game implements UiActions {
 
     this.#online = new Online({
       query: options.query,
-      built: import.meta.env.VITE_MATCH_SERVER as string | undefined,
+      built: (import.meta.env.VITE_MATCH_SERVER as string | undefined) ?? MATCH_SERVER,
       store: options.store,
       tabStore: options.tabStore ?? null,
       page: `${window.location.origin}${window.location.pathname}`,

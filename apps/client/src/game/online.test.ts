@@ -2,7 +2,8 @@ import type { ClientMessage, LobbyView, ServerMessage } from '@shattersky/protoc
 import { createSkirmishSetup } from '@shattersky/sim';
 import { describe, expect, it } from 'vitest';
 import type { MatchLink, Welcome } from './live-session.ts';
-import { Online, serverAddress, type OnlineOptions } from './online.ts';
+import { UNREACHABLE } from './lobby.ts';
+import { OPEN_TIMEOUT_MS, Online, serverAddress, type OnlineOptions } from './online.ts';
 import type { KeyValueStore } from './settings.ts';
 
 function memory(first: Record<string, string> = {}): KeyValueStore & { all: Map<string, string> } {
@@ -262,6 +263,45 @@ describe('playing online', () => {
     expect(refused.gaveUp()).toBe(1);
     expect(refused.waits).toEqual([]);
     expect(refused.made.hasSeat).toBe(false);
+  });
+
+  it('gives a line a while to open, and lets go of one that opens too late', async () => {
+    const waits: { run: () => void; ms: number }[] = [];
+    const opened: (() => void)[] = [];
+    let closed = 0;
+    const made = new Online({
+      query: new URLSearchParams(''),
+      built: 'wss://play.example.test/match',
+      store: null,
+      tabStore: null,
+      page: null,
+      changed: () => undefined,
+      onWelcome: () => undefined,
+      onGaveUp: () => undefined,
+      later: (run, ms) => waits.push({ run, ms }),
+      // A server that is slow to wake: the socket opens when the test says.
+      socket: () => ({
+        readyState: 0,
+        send: () => undefined,
+        close: () => {
+          closed += 1;
+        },
+        addEventListener: (type: string, handler: (event: never) => void) => {
+          if (type === 'open') opened.push(handler as () => void);
+        },
+      }),
+    });
+    made.create('duel');
+    expect(made.model().busy).toBe(true);
+    expect(waits.map((wait) => wait.ms)).toEqual([OPEN_TIMEOUT_MS]);
+    waits[0]?.run();
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+    expect(made.model()).toMatchObject({ busy: false, error: UNREACHABLE });
+    // The line opens after all: nobody is waiting for it, so it is closed.
+    opened[0]?.();
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+    expect(closed).toBe(1);
+    expect(made.model().lobby).toBeNull();
   });
 
   it('stops trying when the player leaves, and has nothing to come back to with no seat', async () => {

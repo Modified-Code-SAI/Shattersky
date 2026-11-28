@@ -93,10 +93,11 @@ test('says why a code led nowhere, changes sides in a team match, and leaves', a
   await expect(page.getByTestId('menu')).toBeVisible();
 });
 
-test('says so when the build has no match server, and can show the lobby all the same', async ({
+test('says so when it has no match server to call, and can show the lobby all the same', async ({
   page,
 }) => {
-  await page.goto('./');
+  // `?server=off` is no address, which is how a build with no match server looks.
+  await page.goto('./?server=off');
   await page.getByTestId('menu-online').click();
   await expect(page.getByTestId('online-off')).toBeVisible();
   await expect(page.getByTestId('online-name')).toHaveCount(0);

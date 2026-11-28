@@ -484,10 +484,13 @@ files, each of which can be tested with no browser and no server.
   type check until it has its sentence.
 
 **Where the server is.** `?server=wss://…` in the address bar, or else the address the
-game was built with (`VITE_MATCH_SERVER` at build time). Both hold the whole address
-with its path. With neither, the window says that the match server is not switched on,
-and offers the lobby with a stand-in. The link the lobby shows for a friend is the
-page's own address with `?join=CODE`, which opens the window with the code filled in.
+game was built with: `VITE_MATCH_SERVER` at build time, or else `MATCH_SERVER` in
+`src/game/online.ts`, which is the published game's own server. Each holds the whole
+address with its path. With an address that is none, such as `?server=off`, the window
+says that there is no match server to call, and offers the lobby with a stand-in. A
+line gets 15 seconds to open, since the server sleeps when nobody plays and takes a
+few seconds to wake. The link the lobby shows for a friend is the page's own address
+with `?join=CODE`, which opens the window with the code filled in.
 
 **Leaving and coming back.** Leaving the lobby, or walking out of a running match to
 the menu, sends `leave`: the seat is given up for good and forgotten. A line that

@@ -205,14 +205,14 @@ export function OnlinePanel({ model, actions }: { model: OnlineModel; actions: U
         )}
         {model.busy ? (
           <p class="dim" aria-live="polite" data-testid="online-busy">
-            Calling the match server.
+            Calling the match server. After a quiet spell it takes a few seconds to wake.
           </p>
         ) : null}
         {!model.available ? (
           <>
             <p data-testid="online-off">
-              The match server is not switched on for this build yet. Matches with other people
-              start here as soon as it is.
+              This game has no match server to call. Matches with other people start here when it
+              has one.
             </p>
             <div class="row">
               <button
