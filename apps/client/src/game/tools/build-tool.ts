@@ -6,8 +6,11 @@
  * nothing in hand, click a structure to select it and drag it to move it.
  * The piece in hand shows green where it may stand and red where it may not,
  * and the simulation is the one that decides which.
+ *
+ * While the stronghold is raided nothing can be built, and the same pointer
+ * aims the Warden's powers instead: pick one, then click a building or a spot.
  */
-import type { DataIndex, StructureCategory, StructureDef } from '@shattersky/data';
+import type { DataIndex, StructureCategory, StructureDef, WardenPowerDef } from '@shattersky/data';
 import type {
   Command,
   EntityId,
@@ -26,6 +29,7 @@ import {
   structureAt,
   tileAt,
   tileLine,
+  toVec2,
 } from '../ground.ts';
 import {
   NO_OVERLAY,
@@ -33,6 +37,7 @@ import {
   type GhostMark,
   type HighlightMark,
   type OverlayState,
+  type RingMark,
 } from '../overlay.ts';
 import type { GroundPoint } from '../stage.ts';
 import {
@@ -42,6 +47,15 @@ import {
   type Tool,
   type ToolHost,
 } from './tool.ts';
+import {
+  AT_PEACE,
+  canBeWarded,
+  raidOn,
+  wardenCommand,
+  wardenProbe,
+  wardenRefusal,
+  type WardenTarget,
+} from './warden.ts';
 
 /** One piece on offer in the build drawer. */
 export interface DrawerCard {
@@ -145,6 +159,9 @@ interface Grab {
 /** The longest wall one drag may paint. */
 const MAX_PAINT = 160;
 
+/** How near a building a click still counts as on it when a power is aimed, in tiles. */
+const POWER_REACH = 0.6;
+
 function nextFacing(facing: Facing): Facing {
   return ((facing + 1) % 4) as Facing;
 }
@@ -202,6 +219,8 @@ export class BuildTool implements Tool {
   #selected: EntityId | null = null;
   #grab: Grab | null = null;
   #hover: GroundPoint | null = null;
+  /** The Warden power in hand, waiting to be aimed. */
+  #power: string | null = null;
 
   constructor(host: ToolHost, tab: DrawerTab = 'defense') {
     this.#host = host;
@@ -244,8 +263,67 @@ export class BuildTool implements Tool {
     this.#paint = null;
     this.#grab = null;
     this.#selected = null;
+    this.#power = null;
     this.#piece = this.#piece === type ? null : type;
     this.#host.changed();
+  }
+
+  /** True while the island on screen is raided: scouted, or under assault. */
+  get defending(): boolean {
+    return raidOn(this.#host.session.sim.world, this.#host.island.id) !== undefined;
+  }
+
+  /** The Warden power in hand. Null when there is none, and whenever no raid is on. */
+  get power(): string | null {
+    return this.#power !== null && this.defending ? this.#power : null;
+  }
+
+  /**
+   * Takes a Warden power in hand, to be aimed with the next click, or puts it
+   * back if it is already there. Says why when it is not ready or not paid
+   * for. Returns true when the power in hand changed.
+   */
+  armPower(id: string): boolean {
+    const { session, data, island } = this.#host;
+    const def = data.data.wardenPowers.find((entry) => entry.id === id);
+    const player = localPlayerOf(this.#host);
+    if (def === undefined || player === undefined) return false;
+    if (!this.defending) {
+      this.#host.say(AT_PEACE);
+      return false;
+    }
+    if (this.#power === id) {
+      this.#power = null;
+      this.#host.changed();
+      return true;
+    }
+    const world = session.sim.world;
+    const probe = wardenProbe(world, def, island.id);
+    const reason = probe === null ? 'unknownTarget' : session.check(probe);
+    if (reason !== null) {
+      this.#host.say(wardenRefusal(world, data, player, def, reason));
+      return false;
+    }
+    this.putAway();
+    this.#selected = null;
+    this.#power = id;
+    this.#host.changed();
+    return true;
+  }
+
+  /**
+   * Puts down whatever is in hand: a piece, a wall half painted, a structure
+   * being carried, a power. The game calls it when a raid on the stronghold
+   * begins and ends, because what the hand may hold changes then.
+   */
+  putAway(): void {
+    const had =
+      this.#piece !== null || this.#paint !== null || this.#grab !== null || this.#power !== null;
+    this.#piece = null;
+    this.#paint = null;
+    this.#grab = null;
+    this.#power = null;
+    if (had) this.#host.changed();
   }
 
   /** Turns the selected structure a quarter turn where it stands. */
@@ -333,7 +411,7 @@ export class BuildTool implements Tool {
   }
 
   wantsPress(info: PointerInfo): boolean {
-    if (this.#piece !== null) return true;
+    if (this.#piece !== null || this.power !== null) return true;
     return info.ground !== null && this.#ownStructureAt(info.ground) !== null;
   }
 
@@ -348,6 +426,8 @@ export class BuildTool implements Tool {
   press(info: PointerInfo): void {
     this.#hover = info.ground;
     if (info.ground === null) return;
+    // A power is used where the button comes up, so the press itself does nothing.
+    if (this.power !== null) return;
     if (this.#piece !== null) {
       if (this.#isPainted(this.#piece)) this.#paint = [tileAt(info.ground)];
       return;
@@ -373,6 +453,11 @@ export class BuildTool implements Tool {
 
   release(info: PointerInfo): void {
     this.#hover = info.ground;
+    if (this.power !== null) {
+      if (info.ground !== null) this.#usePower(this.power, info.ground);
+      this.#host.changed();
+      return;
+    }
     // Where the button came up is where the stroke or the carry ends, whether
     // or not a drag was ever reported there.
     if (info.ground !== null) this.#follow(info.ground);
@@ -402,11 +487,14 @@ export class BuildTool implements Tool {
 
   cancel(): boolean {
     const had =
+      this.#power !== null ||
       this.#paint !== null ||
       this.#grab !== null ||
       this.#piece !== null ||
       this.#selected !== null;
-    if (this.#paint !== null) {
+    if (this.#power !== null) {
+      this.#power = null;
+    } else if (this.#paint !== null) {
       // Only the stroke is dropped. The piece stays in hand for another go.
       this.#paint = null;
     } else if (this.#grab !== null) {
@@ -444,10 +532,18 @@ export class BuildTool implements Tool {
       this.openTab(neighbourTab(this.#tab, action === 'nextDrawerTab' ? 1 : -1));
       return true;
     }
+    const warden = /^wardenPower([1-9])$/.exec(action);
+    if (warden !== null) {
+      const def = this.#host.data.data.wardenPowers[Number(warden[1]) - 1];
+      if (def === undefined) return false;
+      this.armPower(def.id);
+      return true;
+    }
     const slot = /^slot([1-9])$/.exec(action);
     if (slot !== null) {
       const player = localPlayerOf(this.#host);
-      if (player === undefined) return false;
+      // Nothing is built during a raid, and the drawer's cards are off the screen.
+      if (player === undefined || this.defending) return false;
       const { session, data } = this.#host;
       // The keys count along the open tab, as the cards on screen do.
       const cards = cardsOfTab(buildDrawer(session.sim.world, data, player), this.#tab);
@@ -464,6 +560,8 @@ export class BuildTool implements Tool {
     const highlights: HighlightMark[] = [];
     const fronts: FrontMark[] = [];
     const { session, data } = this.#host;
+    const power = this.#powerDef();
+    if (power !== undefined) return this.#aimOverlay(power);
     /** An arrow at the front of a piece whose front matters, wherever the piece is shown. */
     const front = (def: StructureDef, tile: TilePos, facing: Facing, tone: FrontMark['tone']) => {
       if (frontMeaningOf(def) !== null)
@@ -508,10 +606,79 @@ export class BuildTool implements Tool {
       }
     }
 
-    return { ...NO_OVERLAY, ghosts, highlights, fronts, showGrid: true };
+    // The grid is for building, and nothing is built while a raid is on.
+    return { ...NO_OVERLAY, ghosts, highlights, fronts, showGrid: !this.defending };
   }
 
   // -------------------------------------------------------------------------
+
+  /** The data of the power in hand. */
+  #powerDef(): WardenPowerDef | undefined {
+    const id = this.power;
+    return id === null
+      ? undefined
+      : this.#host.data.data.wardenPowers.find((entry) => entry.id === id);
+  }
+
+  /** The building of the player's own that a power would be used on from a spot. */
+  #wardable(point: GroundPoint): StructureView | null {
+    const { session, data, island } = this.#host;
+    const structure = structureAt(session.sim.world, data, island.id, point, {
+      viewer: session.localPlayer,
+      standingOnly: true,
+      reach: POWER_REACH,
+    });
+    return structure?.owner === session.localPlayer && canBeWarded(structure) ? structure : null;
+  }
+
+  /** What a power is aimed at from a spot. Null when a power for buildings has none under it. */
+  #aim(def: WardenPowerDef, point: GroundPoint): WardenTarget | null {
+    if (def.targeting !== 'structure') return { at: toVec2(point) };
+    const structure = this.#wardable(point);
+    return structure === null ? null : { structure: structure.id };
+  }
+
+  /** The marks while a power is aimed: the building it would fall on, or the circle it would fill. */
+  #aimOverlay(def: WardenPowerDef): OverlayState {
+    const highlights: HighlightMark[] = [];
+    const rings: RingMark[] = [];
+    const { session, island } = this.#host;
+    if (this.#hover !== null) {
+      if (def.targeting === 'structure') {
+        const under = this.#wardable(this.#hover);
+        if (under !== null) highlights.push(this.#highlight(under, 'target'));
+      } else {
+        const command = wardenCommand(def, island.id, { at: toVec2(this.#hover) });
+        rings.push({
+          x: this.#hover.x,
+          z: this.#hover.z,
+          radius: (def.radiusMilli ?? 0) / 1000,
+          tone: session.check(command) === null ? 'cast' : 'blocked',
+        });
+      }
+    }
+    return { ...NO_OVERLAY, highlights, rings, showGrid: false };
+  }
+
+  /** Uses the power in hand where the player clicked. It stays in hand when the click missed. */
+  #usePower(id: string, point: GroundPoint): void {
+    const { session, data, island } = this.#host;
+    const def = data.data.wardenPowers.find((entry) => entry.id === id);
+    const player = localPlayerOf(this.#host);
+    if (def === undefined || player === undefined) return;
+    const world = session.sim.world;
+    const target = this.#aim(def, point);
+    const reason =
+      target === null ? 'unknownTarget' : session.check(wardenCommand(def, island.id, target));
+    if (target === null || reason !== null) {
+      this.#host.say(wardenRefusal(world, data, player, def, reason ?? 'unknownTarget'));
+      // Out of Aether or still waking: there is nothing left to aim.
+      if (reason !== 'unknownTarget') this.#power = null;
+      return;
+    }
+    session.send(wardenCommand(def, island.id, target));
+    this.#power = null;
+  }
 
   /** Brings the wall being painted, or the structure being carried, to where the pointer is. */
   #follow(ground: GroundPoint): void {

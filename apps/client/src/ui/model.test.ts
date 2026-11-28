@@ -286,6 +286,7 @@ describe('the build drawer', () => {
   const NOTHING = {
     piece: null,
     tab: 'defense' as const,
+    power: null,
     selected: null,
     canRemove: false,
     blueprint: null,
