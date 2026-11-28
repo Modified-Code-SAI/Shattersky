@@ -151,8 +151,9 @@ at the same tier, and each is played by a bot of the same level.
   strongholds and raided by the same armies. These raids give the defense win rates.
 
 - **Powers.** Both sides play everything their tier has. The raider lands a
-  Paragon and carries the Invocations its tier unlocks: two at tier II, one of
-  each, and one more a tier after that. The defender has a Paragon at home and 300
+  Paragon and carries as many Invocations as its Invocation Forge holds, shared
+  out evenly among those its tier unlocks: at tier II, one Starstrike and one
+  Mending Light. The defender has a Paragon at home and 300
   Aether, which pays for each Warden power once. With more than one Paragon in the
   data, the variation picks who meets whom. `--troops-only` leaves all of it out,
   to see what the squads and the buildings do on their own.
@@ -251,7 +252,10 @@ and 500 (Shard Reliquary).
 These numbers were tuned with squads against buildings alone, before the bots
 could use powers, and against a veteran bot that only knew how to storm the
 Starheart. Both readings below are of `--seeds 12`: 1,944 raids, veteran bots,
-tiers I and II, with the veteran as it plays now.
+tiers I and II, with the veteran as it plays now. They were taken on content
+version 5. Version 6 has since added the Invocation Forge, which the patterns now
+build at tier II, and two traps, which no pattern lays yet. The next tuning
+measures with both.
 
 ### The whole game: Paragons, Invocations and Warden powers
 

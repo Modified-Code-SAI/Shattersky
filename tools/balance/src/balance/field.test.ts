@@ -133,8 +133,23 @@ describe('the field', () => {
 });
 
 describe('the powers of the field', () => {
-  it('gives a Warden two Invocations at tier II and one more each tier, up to five', () => {
-    expect([1, 2, 3, 4, 5].map(invocationSlots)).toEqual([0, 2, 3, 4, 5]);
+  it('gives a Warden as many Invocations as its Forge holds at its tier', () => {
+    // The design: none before the Forge at tier II, then 2, 3, 4 and 5.
+    expect([1, 2, 3, 4, 5].map((tier) => invocationSlots(GAME_DATA, tier))).toEqual([
+      0, 2, 3, 4, 5,
+    ]);
+    // It is read from the data, so a Forge that holds more gives more.
+    const roomy = {
+      ...GAME_DATA,
+      structures: GAME_DATA.structures.map((def) => ({
+        ...def,
+        levels: def.levels.map((level) =>
+          level.invocationSlots === undefined ? level : { ...level, invocationSlots: 6 },
+        ),
+      })),
+    };
+    expect(invocationSlots(roomy, 2)).toBe(6);
+    expect(invocationSlots(roomy, 1)).toBe(0);
   });
 
   it('gives each side a Paragon, and the raider the Invocations of its tier', () => {
@@ -146,7 +161,9 @@ describe('the powers of the field', () => {
         expect(paragons).toContain(kit.guard);
         const carried = kit.invocations.reduce((sum, stock) => sum + stock.count, 0);
         const unlocked = GAME_DATA.invocations.filter((def) => def.unlockTier <= tier);
-        expect(carried, `tier ${tier}`).toBe(unlocked.length === 0 ? 0 : invocationSlots(tier));
+        expect(carried, `tier ${tier}`).toBe(
+          unlocked.length === 0 ? 0 : invocationSlots(GAME_DATA, tier),
+        );
         for (const stock of kit.invocations) {
           expect(index.invocation(stock.invocation)!.unlockTier).toBeLessThanOrEqual(tier);
           expect(stock.count).toBeGreaterThan(0);

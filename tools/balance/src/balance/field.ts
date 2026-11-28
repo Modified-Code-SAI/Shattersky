@@ -76,11 +76,19 @@ export interface PowerKit {
 }
 
 /**
- * How many Invocations a Warden of a tier carries. The design gives 2 to 5
- * by the level of the Invocation Forge, which arrives at tier II.
+ * How many Invocations a Warden of a tier carries: what its Invocation Forge
+ * holds, with the Forge raised as far as the tier allows. None before the
+ * tier that unlocks a Forge.
  */
-export function invocationSlots(tier: number): number {
-  return tier < 2 ? 0 : Math.min(5, tier);
+export function invocationSlots(data: GameData, tier: number): number {
+  let most = 0;
+  for (const def of data.structures) {
+    if (def.unlockTier > tier || (def.maxCount[tier - 1] ?? 0) < 1) continue;
+    // A structure's level goes no higher than its Warden's tier.
+    const level = def.levels[Math.min(tier, def.levels.length) - 1];
+    most = Math.max(most, level?.invocationSlots ?? 0);
+  }
+  return most;
 }
 
 /**
@@ -96,7 +104,7 @@ export function powerKitFor(data: GameData, tier: number, seed: number): PowerKi
   const unlocked = data.invocations.filter((def) => def.unlockTier <= tier);
   const invocations: InvocationStockView[] = [];
   if (unlocked.length > 0) {
-    const slots = invocationSlots(tier);
+    const slots = invocationSlots(data, tier);
     unlocked.forEach((def, i) => {
       // The first ones in the list take what is left over.
       const count = Math.floor(slots / unlocked.length) + (i < slots % unlocked.length ? 1 : 0);
