@@ -28,6 +28,8 @@ function fell(ctx: Ctx, id: number): void {
 
 describe('loot', () => {
   const HELD: ResourcesView = { skystone: 400, aether: 300, starshards: 10 };
+  /** Every Sigil brings the raider a few Starshards of its own, on top of the loot. */
+  const SHARDS = GAME_DATA.rules.sigils.starshards;
 
   /**
    * Seat 0, with a Starheart to bank loot in, raids seat 1, who holds `HELD`
@@ -78,14 +80,15 @@ describe('loot', () => {
     expect(ofType(ctx.events, 'lootTaken')).toEqual([
       expect.objectContaining({ structure: 2, resource: 'skystone', amount: 60 }),
     ]);
-    expect(raider!.resources).toEqual({ skystone: 60, aether: 0, starshards: 0 });
+    // Half the structures are down, which is the Breach Sigil.
+    expect(raider!.resources).toEqual({ skystone: 60, aether: 0, starshards: SHARDS });
     expect(target!.resources).toEqual({ skystone: 340, aether: 300, starshards: 10 });
     expect(target!.storage).toEqual({ skystone: 500, aether: 500, starshards: 50 });
 
     // The Starheart is all the rest.
     fell(ctx, 3);
     expect(ctx.state.raids[0]!.loot).toEqual({ skystone: 80, aether: 60, starshards: 1 });
-    expect(raider!.resources).toEqual({ skystone: 80, aether: 60, starshards: 1 });
+    expect(raider!.resources).toEqual({ skystone: 80, aether: 60, starshards: 1 + 3 * SHARDS });
     expect(target!.resources).toEqual({ skystone: 320, aether: 240, starshards: 9 });
     expect(ofType(ctx.events, 'lootTaken').map((event) => [event.resource, event.amount])).toEqual([
       ['skystone', 60],
@@ -123,8 +126,17 @@ describe('loot', () => {
     ctx.state.players[2]!.storage = { skystone: 500, aether: 500, starshards: 50 };
     fell(ctx, 2);
     fell(ctx, 3);
-    expect(ctx.state.players[0]!.resources).toEqual({ skystone: 40, aether: 30, starshards: 1 });
-    expect(ctx.state.players[2]!.resources).toEqual({ skystone: 40, aether: 30, starshards: 0 });
+    const sigils = 3 * SHARDS;
+    expect(ctx.state.players[0]!.resources).toEqual({
+      skystone: 40,
+      aether: 30,
+      starshards: 1 + sigils,
+    });
+    expect(ctx.state.players[2]!.resources).toEqual({
+      skystone: 40,
+      aether: 30,
+      starshards: sigils,
+    });
   });
 
   it('gives nothing for a structure that falls with no raid on', () => {
@@ -154,7 +166,11 @@ describe('loot', () => {
       sigils: ['breach', 'heartfall', 'ruin'],
       loot: { skystone: 80, aether: 60, starshards: 1 },
     });
-    expect(sim.world.players[0]!.resources).toEqual({ skystone: 80, aether: 60, starshards: 1 });
+    expect(sim.world.players[0]!.resources).toEqual({
+      skystone: 80,
+      aether: 60,
+      starshards: 1 + 3 * SHARDS,
+    });
   });
 });
 

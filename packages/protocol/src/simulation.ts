@@ -35,7 +35,10 @@ export interface StructureSetup {
   /** The tile under the south-west corner. */
   readonly tile: TilePos;
   readonly facing: Facing;
-  /** 1 to 5. */
+  /**
+   * 1 to 5, and no higher than the seat's tier. A Starheart's level is always
+   * its Warden's tier, whatever is given here.
+   */
   readonly level: number;
 }
 

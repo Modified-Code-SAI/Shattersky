@@ -79,7 +79,10 @@ export interface RenownChangedEvent extends EventBase {
 // The stronghold
 // ---------------------------------------------------------------------------
 
-/** A structure was placed. It may still be under construction. */
+/**
+ * A structure was placed. In a match it may still be under construction: see
+ * its `state`, and `structureCompleted` follows when it is finished.
+ */
 export interface StructurePlacedEvent extends EventBase {
   readonly type: 'structurePlaced';
   readonly structure: EntityId;
@@ -112,7 +115,23 @@ export interface StructureRemovedEvent extends EventBase {
   readonly tile: TilePos;
 }
 
-/** A Wisp finished building or upgrading a structure. */
+/**
+ * A Wisp set to work raising a structure one level. `level` is the level it
+ * will have on `endsTick`. For a Starheart this is the start of Ascension.
+ */
+export interface StructureUpgradeStartedEvent extends EventBase {
+  readonly type: 'structureUpgradeStarted';
+  readonly structure: EntityId;
+  readonly structureType: StructureTypeId;
+  readonly island: IslandId;
+  readonly level: number;
+  readonly endsTick: number;
+}
+
+/**
+ * A Wisp finished building or upgrading a structure. `level` is the level it
+ * has now. For a Starheart this comes together with `ascended`.
+ */
 export interface StructureCompletedEvent extends EventBase {
   readonly type: 'structureCompleted';
   readonly structure: EntityId;
@@ -153,7 +172,10 @@ export interface StructureDestroyedEvent extends EventBase {
   readonly toppleDirection: Angle | null;
 }
 
-/** The Starheart knitted a destroyed structure back together. */
+/**
+ * The Starheart knitted a destroyed structure back together, some time after
+ * the raid that broke it. The Starheart itself comes back first.
+ */
 export interface StructureRebuiltEvent extends EventBase {
   readonly type: 'structureRebuilt';
   readonly structure: EntityId;
@@ -223,6 +245,31 @@ export interface ShieldRaisedEvent extends EventBase {
   readonly type: 'shieldRaised';
   readonly player: PlayerId;
   readonly endsTick: number;
+}
+
+// ---------------------------------------------------------------------------
+// The army at home
+// ---------------------------------------------------------------------------
+
+/** A squad finished training and stands ready to land. */
+export interface SquadTrainedEvent extends EventBase {
+  readonly type: 'squadTrained';
+  readonly player: PlayerId;
+  readonly unitType: UnitTypeId;
+}
+
+/**
+ * Survivors of a raid flew home: so many squads of one unit type, which heal
+ * and stand ready again on `readyTick`. One event for each unit type that
+ * came home, as the raid ends.
+ */
+export interface SquadsReturnedEvent extends EventBase {
+  readonly type: 'squadsReturned';
+  readonly player: PlayerId;
+  readonly raid: RaidId;
+  readonly unitType: UnitTypeId;
+  readonly count: number;
+  readonly readyTick: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -391,6 +438,7 @@ export type SimEvent =
   | StructurePlacedEvent
   | StructureMovedEvent
   | StructureRemovedEvent
+  | StructureUpgradeStartedEvent
   | StructureCompletedEvent
   | AscendedEvent
   | StructureDamagedEvent
@@ -403,6 +451,8 @@ export type SimEvent =
   | LootTakenEvent
   | RaidEndedEvent
   | ShieldRaisedEvent
+  | SquadTrainedEvent
+  | SquadsReturnedEvent
   | SquadLaunchedEvent
   | SquadLandedEvent
   | UnitAttackedEvent
@@ -430,6 +480,7 @@ export const EVENT_TYPES = [
   'structurePlaced',
   'structureMoved',
   'structureRemoved',
+  'structureUpgradeStarted',
   'structureCompleted',
   'ascended',
   'structureDamaged',
@@ -442,6 +493,8 @@ export const EVENT_TYPES = [
   'lootTaken',
   'raidEnded',
   'shieldRaised',
+  'squadTrained',
+  'squadsReturned',
   'squadLaunched',
   'squadLanded',
   'unitAttacked',

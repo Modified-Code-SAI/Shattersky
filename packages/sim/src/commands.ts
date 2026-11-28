@@ -1,11 +1,12 @@
 /**
  * Commands: checking each one, then carrying it out.
  *
- * Building (`placeStructure`, `moveStructure`, `removeStructure`), raiding
- * (`startRaid`, `landSquad`, `landParagon`, `castInvocation`, `retreat`), the
- * Paragon (`orderParagon`, `useParagonPower`) and defending (`useWardenPower`)
- * are carried out. Every other command is refused with `notImplemented` until
- * its rules are built.
+ * Building (`placeStructure`, `moveStructure`, `removeStructure`,
+ * `upgradeStructure`), the army (`trainSquad`), raiding (`startRaid`,
+ * `landSquad`, `landParagon`, `castInvocation`, `retreat`), the Paragon
+ * (`orderParagon`, `useParagonPower`) and defending (`useWardenPower`) are
+ * carried out. Every other command is refused with `notImplemented` until its
+ * rules are built.
  *
  * A command's contents come from a player, so nothing in them is trusted.
  * Every value is checked before it is used, and only whole numbers ever reach
@@ -25,9 +26,17 @@ import {
   type StartRaidCommand,
   type TilePos,
 } from '@shattersky/protocol';
+import { applyTrain, checkTrain } from './army.ts';
 import { isFacing, isPoint, isSquadTarget, isTile, isWhole } from './checks.ts';
 import { activeRaidOn, findById, newEntityId, raidOf, touchRoutes, type Ctx } from './context.ts';
 import { newStructure, openRaid, storageOf, tilesFree } from './create.ts';
+import {
+  applyUpgrade,
+  checkBuildCost,
+  checkUpgrade,
+  countWisps,
+  startBuilding,
+} from './economy.ts';
 import { distanceSqToCentre, footprintOf, inBuildArea, inLandingRing } from './geometry.ts';
 import {
   applyLandParagon,
@@ -89,6 +98,8 @@ function checkPlace(ctx: Ctx, player: SimPlayer, command: PlaceStructureCommand)
   const limited = def.category !== 'wall' && def.category !== 'trap';
   if (limited && counted >= tier.structureLimit) return 'limitReached';
 
+  const cost = checkBuildCost(ctx, player, def);
+  if (cost !== null) return cost;
   return checkFootprint(ctx, island, def, command.tile, command.facing, null);
 }
 
@@ -96,11 +107,12 @@ function applyPlace(ctx: Ctx, player: SimPlayer, command: PlaceStructureCommand)
   const { state, index, events } = ctx;
   const def = index.structure(command.structureType);
   if (def === undefined) return;
-  // For now a structure is built at once and for free. Costs, Wisps and build
-  // times come with the economy.
   const structure = newStructure(state, def, player.id, command.tile, command.facing, 1);
   state.structures.push(structure);
+  // It is in the way from the moment it is placed, built or not.
   touchRoutes(state.islands[player.id]);
+  // In a match it is paid for here, and a Wisp starts on it.
+  startBuilding(ctx, player, structure, def);
   player.storage = storageOf(state, index, player.id);
   events.push({
     tick: state.tick,
@@ -168,6 +180,8 @@ function applyRemove(ctx: Ctx, player: SimPlayer, command: RemoveStructureComman
   state.zones = state.zones.filter((zone) => zone.structure !== structure.id);
   touchRoutes(state.islands[structure.island]);
   player.storage = storageOf(state, index, player.id);
+  // A Wisp that was at work on it is free again. Nothing is paid back.
+  countWisps(state, player);
   events.push({
     tick: state.tick,
     type: 'structureRemoved',
@@ -197,7 +211,12 @@ function checkStartRaid(ctx: Ctx, player: SimPlayer, command: StartRaidCommand) 
   if (raid !== undefined) {
     // A partner may join the raid of their own team.
     const sameTeam = raid.attackers.every((seat) => state.players[seat]?.team === player.team);
-    if (!sameTeam) return 'targetUnderRaid';
+    return sameTeam ? null : 'targetUnderRaid';
+  }
+  // A stronghold is left alone until the Starheart has put it back together.
+  // Otherwise a raid on the few structures already rebuilt would be an easy Ruin.
+  for (const structure of state.structures) {
+    if (structure.island === target.id && structure.state === 'destroyed') return 'targetInRuins';
   }
   return null;
 }
@@ -255,8 +274,9 @@ function applyLandSquad(ctx: Ctx, player: SimPlayer, command: LandSquadCommand):
   const raid = raidOf(state, player);
   const stock = player.squads.find((entry) => entry.unitType === command.unitType);
   if (def === undefined || raid === undefined || stock === undefined) return;
+  // The squad keeps its place in the army until the raid ends.
   stock.count -= 1;
-  player.armyUsed -= def.capacity;
+  stock.away += 1;
 
   const first = command.firstTarget;
   const landTick = state.tick + ticksFromMs(index.data.rules.raid.cometFallMs);
@@ -314,6 +334,10 @@ export function checkCommand(ctx: Ctx, playerCommand: PlayerCommand): RejectReas
       return checkMove(ctx, player, command);
     case 'removeStructure':
       return checkRemove(ctx, player, command);
+    case 'upgradeStructure':
+      return checkUpgrade(ctx, player, command);
+    case 'trainSquad':
+      return checkTrain(ctx, player, command);
     case 'startRaid':
       return checkStartRaid(ctx, player, command);
     case 'landSquad':
@@ -349,6 +373,12 @@ export function applyCommand(ctx: Ctx, playerCommand: PlayerCommand): void {
       break;
     case 'removeStructure':
       applyRemove(ctx, player, command);
+      break;
+    case 'upgradeStructure':
+      applyUpgrade(ctx, player, command);
+      break;
+    case 'trainSquad':
+      applyTrain(ctx, player, command);
       break;
     case 'startRaid':
       applyStartRaid(ctx, player, command);

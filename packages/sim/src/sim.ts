@@ -20,11 +20,13 @@ import {
   type Snapshot,
   type WorldView,
 } from '@shattersky/protocol';
+import { advanceArmy } from './army.ts';
 import { advanceTopples } from './combat.ts';
 import { applyCommand, checkCommand } from './commands.ts';
 import { newCache, type Ctx } from './context.ts';
 import { createState } from './create.ts';
 import { advanceDefenses } from './defenses.ts';
+import { advanceEconomy } from './economy.ts';
 import { hashState } from './hash.ts';
 import { advanceParagons } from './paragons.ts';
 import { advancePhysics } from './physics.ts';
@@ -158,6 +160,8 @@ class Sim implements Simulation {
 
     if (state.match.phase !== 'ended') {
       advanceMatch(ctx);
+      advanceEconomy(ctx);
+      advanceArmy(ctx);
       advanceParagons(ctx);
       advanceLandings(ctx);
       gatherUnits(ctx);

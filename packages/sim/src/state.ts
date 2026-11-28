@@ -25,6 +25,7 @@ import type {
   ProjectileView,
   RaidView,
   ResourcesView,
+  SquadStockView,
   SquadTarget,
   StructureView,
   UnitView,
@@ -40,8 +41,28 @@ export type Mutable<T> = T extends number | string | boolean | null
     : { -readonly [Key in keyof T]: Mutable<T[Key]> };
 
 export type SimMatch = Mutable<MatchView>;
-export type SimPlayer = Mutable<PlayerView>;
 export type SimResources = Mutable<ResourcesView>;
+
+/** A player's squads of one unit type: the ones ready to land, and what is known only here. */
+export interface SimSquadStock extends Mutable<SquadStockView> {
+  /** Squads of this type that left on the raid the player is in. */
+  away: number;
+  /**
+   * Survivors of earlier raids that did not make up a whole squad. They wait
+   * at home, take no army capacity, and join the survivors of the next raid.
+   */
+  spare: number;
+}
+
+export interface SimPlayer extends Omit<Mutable<PlayerView>, 'squads'> {
+  squads: SimSquadStock[];
+  /**
+   * What the collectors have made that is not a whole unit of a resource yet.
+   * Counted in 1200ths of a unit, since a collector's rate is per minute and
+   * a minute has 1200 ticks.
+   */
+  produced: SimResources;
+}
 
 export interface SimIsland extends Mutable<IslandView> {
   /**
@@ -60,6 +81,13 @@ export interface SimStructure extends Mutable<StructureView> {
   strikeTick: number | null;
   /** Nothing harms it before this tick: a Ward is on it. Zero when there is none. */
   wardedUntilTick: number;
+  /**
+   * What a Wisp is doing to it, and the tick on which that is done. The work
+   * goes on while the structure lies in ruins, so these say what `state` and
+   * `stateEndsTick` cannot say then. Both null when no Wisp is at work on it.
+   */
+  work: 'building' | 'upgrading' | null;
+  workEndsTick: number | null;
 }
 
 /**
@@ -173,6 +201,11 @@ export interface SimRaid extends Mutable<RaidView> {
   /** Storage that stood when the raid began, by resource, and how much of it has fallen. */
   storeCapacity: SimResources;
   storeFallen: SimResources;
+  /**
+   * True when the target's team led the match in Renown as the raid began, and
+   * was ahead of the raiders' team. Such a raid can earn the leader bonus.
+   */
+  againstLeader: boolean;
 }
 
 export interface SimState {

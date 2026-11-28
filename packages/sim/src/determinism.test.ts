@@ -17,10 +17,13 @@ import {
   createDemoSetup,
   createShowcaseScript,
   createShowcaseSetup,
+  createSkirmishScript,
+  createSkirmishSetup,
   runDemoReference,
   type TimedCommand,
 } from './demo.ts';
 import { createSim, restoreSim } from './sim.ts';
+import { matchStandings } from './standings.ts';
 import { dataWith } from './testing.ts';
 
 const TICKS: number = DEMO_REFERENCE.ticks;
@@ -70,7 +73,7 @@ describe('determinism', () => {
     // accident. Find out which before updating the number in demo.ts.
     expect(checksums[TICKS - 1]).toBe(DEMO_REFERENCE.checksum);
     expect(runDemoReference()).toBe(DEMO_REFERENCE.checksum);
-    expect(checksums[99]).toMatchInlineSnapshot(`3540243714`);
+    expect(checksums[99]).toMatchInlineSnapshot(`801956359`);
     // The raid in this run is over well before the end, so the number covers
     // landing, walking, fighting, Sigils and the end of a raid.
     expect(sim.world.raids[0]).toMatchObject({ phase: 'ended', endReason: 'ruin' });
@@ -149,7 +152,7 @@ describe('determinism', () => {
       }
     }
     expect([...seen]).toEqual(expect.arrayContaining(['unitKnockedBack', 'slain', 'fell']));
-    expect(sim.checksum()).toMatchInlineSnapshot(`1250472221`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`1175851824`);
   });
 
   it('is not changed by taking a snapshot or a checksum', () => {
@@ -236,7 +239,7 @@ describe('the showcase raid', () => {
     expect(sim.world.units).toHaveLength(2);
     expect(raider).toMatchObject({ kind: 'paragon', owner: 0, island: 0 });
     expect(defender).toMatchObject({ kind: 'paragon', owner: 1, island: 1 });
-    expect(sim.checksum()).toMatchInlineSnapshot(`3209634001`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`4051095034`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {
@@ -281,6 +284,100 @@ describe('the showcase raid', () => {
         }
       }
       if (tick % 10 !== 0) continue;
+      expect(JSON.parse(JSON.stringify(sim.world))).toEqual(sim.world);
+      for (const value of values(sim.world)) {
+        if (typeof value !== 'number') continue;
+        expect(Number.isSafeInteger(value)).toBe(true);
+        expect(Object.is(value, -0)).toBe(false);
+      }
+    }
+  });
+});
+
+describe('the skirmish', () => {
+  // The two raids above are fought in the Proving ground, where nothing costs
+  // anything. This is a quick duel for Renown: seat 0 builds, ascends, trains
+  // an army and raids, and seat 1 raids back. So the same promises are checked
+  // for collectors, Wisps, the training queue, survivors and rebuilding.
+  const script = createSkirmishScript();
+  const seed = DEMO_REFERENCE.seed;
+  // Long enough for both raids to end and for everything they broke to be rebuilt.
+  const LENGTH = 4200;
+
+  it('builds, ascends, trains and raids, with no command refused, to a pinned checksum', () => {
+    const sim = createSim(createSkirmishSetup(seed));
+    const seen = new Set<string>();
+    for (let tick = 1; tick <= LENGTH; tick++) {
+      for (const event of sim.step(commandsForTick(script, tick))) seen.add(event.type);
+    }
+    expect(seen.has('commandRejected')).toBe(false);
+    expect([...seen]).toEqual(
+      expect.arrayContaining([
+        'structurePlaced',
+        'structureUpgradeStarted',
+        'structureCompleted',
+        'ascended',
+        'squadTrained',
+        'raidStarted',
+        'sigilEarned',
+        'lootTaken',
+        'squadsReturned',
+        'shieldRaised',
+        'structureRebuilt',
+      ]),
+    );
+    const [builder, rival] = sim.world.players;
+    expect(builder).toMatchObject({ tier: 2, wispsBusy: 0, raid: null, training: [], healing: [] });
+    expect(builder!.renown).toBeGreaterThan(rival!.renown);
+    expect(matchStandings(sim.world).map((standing) => standing.team)).toEqual([0, 1]);
+    // Both strongholds are whole again.
+    expect(sim.world.raids.map((raid) => raid.phase)).toEqual(['ended', 'ended']);
+    expect(sim.world.structures.every((structure) => structure.state === 'active')).toBe(true);
+    expect(sim.checksum()).toMatchInlineSnapshot(`2944787999`);
+  });
+
+  it('carries on from a snapshot taken in the middle of anything', () => {
+    // Wisps at work, a squad half trained and the Starheart ascending, a scout
+    // under way, both raids at once, ruins being rebuilt and survivors healing.
+    const stops = [100, 300, 700, 1250, 1700, 2300, 2700, 3500];
+    const original = createSim(createSkirmishSetup(seed));
+    const copies: Simulation[] = [];
+    for (let tick = 1; tick <= LENGTH; tick++) {
+      const commands = commandsForTick(script, tick);
+      const events = original.step(commands);
+      for (const copy of copies) expect(copy.step(commands)).toEqual(events);
+      if (stops.includes(tick)) {
+        const snapshot = original.snapshot();
+        const copy = restoreSim(JSON.parse(JSON.stringify(snapshot)) as typeof snapshot);
+        expect(copy.world).toEqual(original.world);
+        copies.push(copy);
+      }
+    }
+    expect(copies).toHaveLength(stops.length);
+    for (const copy of copies) expect(copy.checksum()).toBe(original.checksum());
+  });
+
+  it('gives the same match whether or not it keeps its route maps', () => {
+    const kept = createSim(createSkirmishSetup(seed));
+    const fresh = createSim(createSkirmishSetup(seed), GAME_DATA, { keepRoutes: false });
+    for (let tick = 1; tick <= LENGTH; tick++) {
+      const commands = commandsForTick(script, tick);
+      expect(fresh.step(commands)).toEqual(kept.step(commands));
+    }
+    expect(fresh.checksum()).toBe(kept.checksum());
+  });
+
+  it('keeps the whole state as plain whole-number data in rising id order', () => {
+    const sim = createSim(createSkirmishSetup(seed));
+    for (let tick = 1; tick <= LENGTH; tick++) {
+      sim.step(commandsForTick(script, tick));
+      const { structures, units, landings, projectiles, zones, raids } = sim.world;
+      for (const list of [structures, units, landings, projectiles, zones, raids]) {
+        for (let i = 1; i < list.length; i++) {
+          expect(list[i]!.id).toBeGreaterThan(list[i - 1]!.id);
+        }
+      }
+      if (tick % 25 !== 0) continue;
       expect(JSON.parse(JSON.stringify(sim.world))).toEqual(sim.world);
       for (const value of values(sim.world)) {
         if (typeof value !== 'number') continue;

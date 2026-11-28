@@ -13,9 +13,12 @@ export {
   createDemoSetup,
   createShowcaseScript,
   createShowcaseSetup,
+  createSkirmishScript,
+  createSkirmishSetup,
   runDemoReference,
   type TimedCommand,
 } from './demo.ts';
 export { hashState } from './hash.ts';
+export { matchStandings, type TeamStanding } from './standings.ts';
 export * as fx from './fx.ts';
 export { nextInt, nextRange, nextU32, seedRng, type RngState } from './rng.ts';

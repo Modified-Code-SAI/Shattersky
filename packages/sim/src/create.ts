@@ -12,7 +12,7 @@ import {
   type RaidPhase,
   type TilePos,
 } from '@shattersky/protocol';
-import { findById, fullAmounts, newEntityId } from './context.ts';
+import { findById, fullAmounts, holds, levelOf, newEntityId } from './context.ts';
 import { footprintOf, inBuildArea, tilesOverlap } from './geometry.ts';
 import { placeParagons } from './paragons.ts';
 import { seedRng } from './rng.ts';
@@ -26,12 +26,16 @@ function isCount(value: number): boolean {
   return Number.isSafeInteger(value) && value >= 0;
 }
 
-/** How much a player's standing structures can hold. */
+/**
+ * How much a player's structures can hold. One that lies in ruins or is still
+ * being built holds nothing.
+ */
 export function storageOf(state: SimState, index: DataIndex, player: PlayerId) {
   const total = { skystone: 0, aether: 0, starshards: 0 };
   for (const structure of state.structures) {
-    if (structure.owner !== player || structure.state === 'destroyed') continue;
-    const level = index.structure(structure.type)?.levels[structure.level - 1];
+    if (structure.owner !== player || !holds(structure)) continue;
+    const def = index.structure(structure.type);
+    const level = def === undefined ? undefined : levelOf(def, structure.level);
     if (level?.storage === undefined) continue;
     const storage = fullAmounts(level.storage);
     total.skystone += storage.skystone;
@@ -59,6 +63,28 @@ export function tilesFree(
   return true;
 }
 
+/** The Renown of a team: partners share theirs. */
+export function teamRenown(state: SimState, team: number): number {
+  let renown = 0;
+  for (const player of state.players) {
+    if (player.team === team) renown += player.renown;
+  }
+  return renown;
+}
+
+/**
+ * True when no team has more Renown than a seat's team, and the team of the
+ * seat that asks has less. Two teams level at the top both lead.
+ */
+function leads(state: SimState, seat: PlayerId, asking: PlayerId): boolean {
+  const team = state.players[seat]?.team;
+  const askingTeam = state.players[asking]?.team;
+  if (team === undefined || askingTeam === undefined) return false;
+  const renown = teamRenown(state, team);
+  if (renown <= teamRenown(state, askingTeam)) return false;
+  return state.players.every((player) => teamRenown(state, player.team) <= renown);
+}
+
 /**
  * Starts a raid and links it to its players. The caller has already checked
  * that the raid is allowed.
@@ -77,8 +103,10 @@ export function openRaid(
   for (const structure of state.structures) {
     if (structure.island !== defender || structure.state === 'destroyed') continue;
     const def = index.structure(structure.type);
-    if (def?.countsForDestruction === true) destructible += 1;
-    const storage = def?.levels[structure.level - 1]?.storage;
+    if (def === undefined) continue;
+    if (def.countsForDestruction) destructible += 1;
+    // A store that is still being built holds nothing to take.
+    const storage = holds(structure) ? levelOf(def, structure.level)?.storage : undefined;
     if (storage === undefined) continue;
     for (const resource of RESOURCES) storeCapacity[resource] += storage[resource] ?? 0;
   }
@@ -103,6 +131,7 @@ export function openRaid(
     },
     storeCapacity,
     storeFallen: { skystone: 0, aether: 0, starshards: 0 },
+    againstLeader: leads(state, defender, attacker),
   };
   state.nextRaidId += 1;
   state.raids.push(raid);
@@ -122,7 +151,7 @@ export function newStructure(
   facing: Facing,
   level: number,
 ): SimStructure {
-  const hp = def.levels[level - 1]?.hp ?? 1;
+  const hp = levelOf(def, level)?.hp ?? 1;
   return {
     id: newEntityId(state),
     type: def.id,
@@ -140,6 +169,8 @@ export function newStructure(
     attackReadyTick: 0,
     strikeTick: null,
     wardedUntilTick: 0,
+    work: null,
+    workEndsTick: null,
   };
 }
 
@@ -203,8 +234,14 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
     for (const entry of player.layout) {
       const def = index.structure(entry.type);
       if (def === undefined) fail(`seat ${seat} has an unknown structure "${entry.type}"`);
-      const level = def.levels[entry.level - 1];
-      if (level === undefined) fail(`seat ${seat} has ${def.id} at level ${entry.level}`);
+      // A Starheart's level is its Warden's tier, whatever the layout says.
+      const level = def.category === 'core' ? player.tier : entry.level;
+      if (def.levels[entry.level - 1] === undefined) {
+        fail(`seat ${seat} has ${def.id} at level ${entry.level}`);
+      }
+      if (level > player.tier) {
+        fail(`seat ${seat} has ${def.id} at level ${level}, above its tier ${player.tier}`);
+      }
       if (![0, 1, 2, 3].includes(entry.facing)) fail(`seat ${seat} has ${def.id} facing nowhere`);
       if (!Number.isSafeInteger(entry.tile.tx) || !Number.isSafeInteger(entry.tile.ty)) {
         fail(`seat ${seat} has ${def.id} on a tile that is not a whole number`);
@@ -217,7 +254,7 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       if (!tilesFree(state, index, seat, entry.tile, size, null)) {
         fail(`seat ${seat} has ${where}, on top of another structure`);
       }
-      state.structures.push(newStructure(state, def, seat, entry.tile, entry.facing, entry.level));
+      state.structures.push(newStructure(state, def, seat, entry.tile, entry.facing, level));
     }
 
     let armyUsed = 0;
@@ -229,7 +266,7 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       if (seen.has(def.id)) fail(`seat ${seat} lists ${def.id} squads twice`);
       seen.add(def.id);
       armyUsed += stock.count * def.capacity;
-      return { unitType: def.id, count: stock.count };
+      return { unitType: def.id, count: stock.count, away: 0, spare: 0 };
     });
     if (armyUsed > tier.armyCapacity) {
       fail(`seat ${seat} has an army of ${armyUsed}, over its capacity of ${tier.armyCapacity}`);
@@ -265,6 +302,8 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       armyCapacity: tier.armyCapacity,
       armyUsed,
       squads,
+      training: [],
+      healing: [],
       invocations,
       paragon:
         player.paragon === null
@@ -277,6 +316,7 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       skyshipReadyTick: 0,
       raid: null,
       raidedBy: null,
+      produced: { skystone: 0, aether: 0, starshards: 0 },
     };
     state.players.push(simPlayer);
   });
