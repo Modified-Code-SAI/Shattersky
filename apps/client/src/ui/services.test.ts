@@ -244,13 +244,17 @@ describe('the Invocation Forge', () => {
     const forge = play(skirmishScenario(1)).forge();
     expect(forge.slots).toBe(0);
     expect(forge.carried).toBe(0);
+    const numerals = ['I', 'II', 'III', 'IV', 'V'];
     for (const card of forge.cards) {
+      // Each says the tier that unlocks it: II for the first two, later for the rest.
+      const tier = GAME_DATA.invocations.find((def) => def.id === card.invocation)!.unlockTier;
       expect(card).toMatchObject({
         ready: false,
-        lockedUntilTier: 2,
-        blocked: 'Unlocks at tier II.',
+        lockedUntilTier: tier,
+        blocked: `Unlocks at tier ${numerals[tier - 1]}.`,
       });
     }
+    expect(cardOf(forge.cards, 'invocation', 'starstrike').lockedUntilTier).toBe(2);
   });
 
   it('has a panel once it is built, and none while a Wisp still builds it', () => {
@@ -299,8 +303,11 @@ describe('the Invocation Forge', () => {
     // Only the first in line comes along.
     expect(forge.queue[1]?.progress).toBe(0);
     expect(match.model().making[0]?.label).toBe('Preparing Starstrike, and 1 more');
-    // Two is all this Forge lets a Warden carry, ready or not.
-    for (const card of forge.cards) {
+    // Two is all this Forge lets a Warden carry, ready or not. An Invocation
+    // of a later tier says that it is locked instead.
+    const unlocked = forge.cards.filter((card) => card.lockedUntilTier === null);
+    expect(unlocked.map((card) => card.invocation)).toEqual(['starstrike', 'mendingLight']);
+    for (const card of unlocked) {
       expect(card.ready).toBe(false);
       expect(card.blocked).toBe(rejectionText('invocationsFull'));
     }

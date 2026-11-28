@@ -6,22 +6,24 @@ these checks serve are listed in "Testing and quality gates" in
 
 ## The checks at a glance
 
-| Check            | Command                          | What it proves                                                                                                                             | When it runs                         |
-| ---------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
-| Unit tests       | `pnpm test`                      | The rules, the data, the pinned checksum, and a short soak                                                                                 | Every pull request                   |
-| Live match tests | (part of `pnpm test`)            | Several players in one match on the match server stay in step, on real sockets                                                             | Every pull request                   |
-| Live server      | `pnpm server:check`              | Two players find each other on the live match server, stay in step, and one comes back after a dropped line. A player alone is given a bot | Every change to `main`               |
-| Headless raid    | `pnpm raid`                      | A raid runs from start to end with no graphics                                                                                             | Every pull request                   |
-| Determinism soak | `pnpm soak`                      | Random and hostile commands cannot break or desync the simulation                                                                          | Every pull request, longer nightly   |
-| Release checks   | `pnpm release:check`             | Every asset is in the licence log, no secrets in the files or the build, the build is inside its size                                      | Every pull request                   |
-| Browser tests    | `pnpm test:e2e`                  | The built game loads, plays, and works from the folder GitHub Pages gives it                                                               | Every pull request                   |
-| Published game   | (part of CI on `main`)           | The play link serves the build just merged, and it works there                                                                             | After every merge to `main`          |
-| Engine check     | `pnpm engines`                   | Chrome, Firefox and Safari's engines play every raid exactly as Node does                                                                  | Nightly                              |
-| Other browsers   | `E2E_BROWSERS=all pnpm test:e2e` | The game itself runs in Firefox and in Safari's engine, on Linux and on macOS                                                              | Nightly                              |
-| WebGPU           | `E2E_GPU=1 pnpm test:e2e`        | The WebGPU renderer runs on a real graphics card                                                                                           | Nightly, on a macOS build server     |
-| Performance      | `pnpm perf`                      | Draw calls, triangles and frame time against the design's budgets                                                                          | Nightly, and on the owner's PC       |
-| Visual review    | `pnpm visual`                    | The game still looks like the approved reference pictures                                                                                  | On the owner's PC, at each look gate |
-| Release          | (the Release workflow)           | Everything above, then a frozen copy of the game. See [release.md](release.md)                                                             | Each milestone                       |
+| Check            | Command                          | What it proves                                                                                                                             | When it runs                                                                          |
+| ---------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| Unit tests       | `pnpm test`                      | The rules, the data, the pinned checksum, and a short soak                                                                                 | Every pull request                                                                    |
+| Live match tests | (part of `pnpm test`)            | Several players in one match on the match server stay in step, on real sockets                                                             | Every pull request                                                                    |
+| Live server      | `pnpm server:check`              | Two players find each other on the live match server, stay in step, and one comes back after a dropped line. A player alone is given a bot | Every pull request, on the container. On the live server after every change to `main` |
+| Headless raid    | `pnpm raid`                      | A raid runs from start to end with no graphics                                                                                             | Every pull request                                                                    |
+| Determinism soak | `pnpm soak`                      | Random and hostile commands cannot break or desync the simulation                                                                          | Every pull request, longer nightly                                                    |
+| Live match soak  | `pnpm soak:live`                 | Players who drop out, come back, leave and send nonsense stay in step with the match server and its bots                                   | Every pull request                                                                    |
+| Server container | (part of CI)                     | The container Cloud Run builds from the `Dockerfile` builds, starts, answers and plays a match                                             | Every pull request                                                                    |
+| Release checks   | `pnpm release:check`             | Every asset is in the licence log, no secrets in the files or the build, the build is inside its size                                      | Every pull request                                                                    |
+| Browser tests    | `pnpm test:e2e`                  | The built game loads, plays, and works from the folder GitHub Pages gives it                                                               | Every pull request                                                                    |
+| Published game   | (part of CI on `main`)           | The play link serves the build just merged, and it works there                                                                             | After every merge to `main`                                                           |
+| Engine check     | `pnpm engines`                   | Chrome, Firefox and Safari's engines play every raid exactly as Node does                                                                  | Nightly                                                                               |
+| Other browsers   | `E2E_BROWSERS=all pnpm test:e2e` | The game itself runs in Firefox and in Safari's engine, on Linux and on macOS                                                              | Nightly                                                                               |
+| WebGPU           | `E2E_GPU=1 pnpm test:e2e`        | The WebGPU renderer runs on a real graphics card                                                                                           | Nightly, on a macOS build server                                                      |
+| Performance      | `pnpm perf`                      | Draw calls, triangles and frame time against the design's budgets                                                                          | Nightly, and on the owner's PC                                                        |
+| Visual review    | `pnpm visual`                    | The game still looks like the approved reference pictures                                                                                  | On the owner's PC, at each look gate                                                  |
+| Release          | (the Release workflow)           | Everything above, then a frozen copy of the game. See [release.md](release.md)                                                             | Each milestone                                                                        |
 
 `pnpm check` runs the type check, the lint, the format check and the unit tests.
 Run it before you push. Run `pnpm build` before any command that opens a browser:
@@ -248,6 +250,81 @@ simulation or in the data: fix the cause. Do not change the soak to make it pass
 
 The digest is not pinned anywhere, so changing the rules does not mean updating a
 number. Only `DEMO_REFERENCE.checksum` is pinned.
+
+## The soak of a live match
+
+`pnpm soak:live` plays whole matches on the match server, with no sockets and no
+clock. It uses the server's own `MatchHost` with the bots the live server has
+(`wardenBots`), and a `ScriptedPlayer` for every seat somebody takes, which keeps its
+own copy of the match the way a browser does. The determinism soak proves that one
+simulation is the same on every machine. This one proves that the server's and every
+player's stay the same while a match is played over a network that misbehaves.
+
+The modes take turns: a duel, a team match, a free-for-all with two to four seats.
+Between one player and all of them come, and a bot of the server plays every seat
+nobody took. In every match the players send made-up commands, some of them damaged,
+from the same generator the determinism soak uses. Now and then one loses the
+connection and takes the seat back a while later, one sends a wrong checksum, time
+stands still or jumps, and often everyone is away at once. In six matches of ten one
+player leaves for good. In a match of two or more, one player twice stays away for
+long enough that a bot stands in. The soak fails a match when:
+
+- anything stops with an error, on the server or in a player;
+- a connected player is not on the server's tick, or is there with another state;
+- a player who sent no wrong checksum is told it fell out of step;
+- a player who did is not found out within five seconds;
+- the lobby shows fewer bots than seats were left open;
+- a seat with no player, open from the start or left, is not played by a bot on a tick;
+- a player has been away for as long as the rules allow (`rules.disconnect.botTakeoverMs`)
+  and no bot stands in on the next tick, or one still plays once the player is back;
+- a command a bot made is not sent to the players;
+- a bot breaks, or the server gives the match up.
+
+It also counts what the matches held: commands put into a tick, structures built,
+squads trained, raids, seats taken back, wrong checksums found out, seats a bot
+played, players who left and stand-ins. The test in
+`tools/quality/src/soak/live.test.ts` plays twelve matches and fails if those counts
+fall away, for the same reason the determinism soak names its events: a check that
+nothing went wrong is worth little in a match where nothing happened.
+
+The soak wraps each bot to see on which tick the server asks it and what it answers.
+It expects every command a bot returns to be in the tick the players are sent. If the
+server ever caps or filters a bot's commands, change that check with it.
+
+A live match starts every Warden with a bare stronghold and no army, so the commands
+lean to building, training and raiding (`LIVE_LEAN` in `live.ts`). With the usual
+weights most of them land squads that nobody has.
+
+Everything comes from the soak's own dice, the match code and the seat tokens too, so
+a seed plays the same match again:
+
+```
+pnpm soak:live                          100 matches from seed 1
+pnpm soak:live --matches 1000           a long run
+pnpm soak:live --seed 42 --matches 1    play one match again, to look into a failure
+```
+
+When you change what the server and a browser say to each other, run it. When you add
+a message, give `ScriptedPlayer` a way to send or take it, and the soak a moment that
+uses it.
+
+## The match server's container
+
+Google Cloud Run builds the `Dockerfile` at the top of the repository after every merge
+to `main`, and nothing else builds it before then. So the build server builds it on
+every pull request, in the job "Match server container", starts it, asks it how it
+is, and plays a short match on it with `pnpm server:check http://localhost:8080`: two
+players over real WebSockets, one of whom loses the line and comes back. A change that
+breaks the container fails its own pull request, and not the live server after the
+merge.
+
+To try what the container runs without Docker, build the one file it holds and start
+it. `http://localhost:8080/` then answers with a line that names the server:
+
+```
+pnpm --filter @shattersky/server bundle
+node apps/server/dist/server.mjs
+```
 
 ## Browser tests
 

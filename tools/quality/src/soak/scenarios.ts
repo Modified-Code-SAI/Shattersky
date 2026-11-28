@@ -293,6 +293,39 @@ function withChainDefenses(seat: PlayerSetup): PlayerSetup {
   };
 }
 
+// ---------------------------------------------------------------------------
+// The Invocations of the later tiers
+// ---------------------------------------------------------------------------
+
+/** The Invocations a Warden unlocks after Ascension II: zones, quakes and the like. */
+const LATER_INVOCATIONS = GAME_DATA.invocations.filter((invocation) => invocation.unlockTier > 2);
+
+/** How many of each a raider is given. More than one, so that two zones can overlap. */
+const LATER_STOCK = 2;
+
+/**
+ * A raider with every later Invocation ready to cast, at the tier that
+ * unlocks the last of them, on top of what it carries already.
+ */
+function withLaterInvocations(seat: PlayerSetup): PlayerSetup {
+  if (LATER_INVOCATIONS.length === 0) {
+    throw new Error(
+      'The game data has no Invocation after Ascension II. Update the soak scenarios.',
+    );
+  }
+  const carried = seat.invocations ?? [];
+  return {
+    ...seat,
+    tier: Math.max(seat.tier, ...LATER_INVOCATIONS.map((invocation) => invocation.unlockTier)),
+    invocations: [
+      ...carried,
+      ...LATER_INVOCATIONS.filter(
+        (invocation) => !carried.some((stock) => stock.invocation === invocation.id),
+      ).map((invocation) => ({ invocation: invocation.id, count: LATER_STOCK })),
+    ],
+  };
+}
+
 /** A Paragon for a Warden of a match on the clock, if the game has one. */
 const PARAGON = GAME_DATA.paragons[0]?.id ?? null;
 
@@ -839,6 +872,8 @@ export const SCENARIOS: readonly Scenario[] = [
     // a Prism Tower. Played with the game's own numbers.
     name: 'garrison',
     ticks: 900,
+    // Its raider carries every later Invocation, and casts more often than most.
+    lean: { castInvocation: 240 },
     setup: (seed, dice) => {
       const showcase = createShowcaseSetup(seed);
       const raider = showcase.players[0];
@@ -849,7 +884,7 @@ export const SCENARIOS: readonly Scenario[] = [
       const stronghold = withChainDefenses(
         withAreaDefenses(withHallAndSpire(defender, dice, HALL_ROOM)),
       );
-      return { ...showcase, players: [raider, stronghold] };
+      return { ...showcase, players: [withLaterInvocations(raider), stronghold] };
     },
   },
   {

@@ -231,7 +231,7 @@ the latest tick.
 | `units`       | Kind, type, owner, island, squad, position, height, facing, hit points, state, target                                                 |
 | `landings`    | Squads and Paragons on their way down as comets, with launch and landing ticks                                                        |
 | `projectiles` | Shots in flight: from, to, launch and landing ticks, arc height, and what it is aimed at                                              |
-| `zones`       | Lasting effects: a Mending Light on the ground, a Mend or a Ward on a structure                                                       |
+| `zones`       | Lasting effects: an Invocation that lies on the ground (a Gust has a `direction`), a Mend or a Ward on a structure                    |
 | `raids`       | Every raid of the match: attackers, defender, phase, Sigils, destruction, loot, how it ended                                          |
 
 Three things to know when reading it:
@@ -378,8 +378,8 @@ Manta, Vaulter, the Mendwing, Phasewalker, the Skywhale, the Siege Tortoise, the
 gate, the Bolt Turret, the Watchspire, the Gale Horn, the Shard Scatterer, the Repulsor Pylon, the Ambush Coil, the Prism Tower, the Quarry, the Aether Well, the Stone Vault,
 the Aether Cistern, the Shard Reliquary, the War Hall, the Muster Field, the Sky
 Dock, the Paragon Sanctum, the Wisp Lodge, the Invocation Forge, the Garrison
-Hall, the Research Spire, the Snapmine, the Launch Plate, Orrin Vale, two
-Invocations and the three Warden powers. Names, roles, squad sizes, capacities, footprints and the match rules come
+Hall, the Research Spire, the Snapmine, the Launch Plate, Orrin Vale, eight
+Invocations (Starstrike, Mending Light, Battle Hymn, Lightstep, Stasis, Tremor, Gust and Veil) and the three Warden powers. Names, roles, squad sizes, capacities, footprints and the match rules come
 from the design. The hit points and damage of units and structures are set by the
 balance runs: see [balance.md](balance.md). Every other number is still a
 placeholder for the balance thread, and so is every number of the Forge, the
@@ -501,7 +501,13 @@ Paragon at home takes to heal from nothing to full.
 says which it reads. `boulderHurl`: `damage`, `knockback`, `speedMilliPerSec`,
 `wallDamagePermille`. `groundSlam`: `damage`, `knockback`. `titanform`:
 `sizePermille`, `damagePermille`. `starstrike`: `damage`, `knockback`, `fallMs`.
-`mendingLight`: `healPerSecond`. `mend`: `repairPermille`. `thunderclap`:
+`mendingLight`: `healPerSecond`. `battleHymn`: `damagePermille`, `speedPermille`
+(1300 is three tenths more). `tremor`: `sharePermille`, `wallSharePermille`
+(thousandths of a structure's full hit points). `stasis` reads only its
+`radiusMilli` and `durationMs`, and so does `veil`. `lightstep`: `leapMs` (how
+long a bound over a wall takes). `gust`: `push` (as a weapon's `knockback`)
+and `everyMs` (the time from one beat of the wind to the next). `mend`:
+`repairPermille`. `thunderclap`:
 `stunMs`. `ward` reads only its `durationMs`.
 
 **Levels.** A structure's `levels` list its numbers at each level, and a level's
@@ -942,6 +948,51 @@ research and the garrison.
   from the caster's stock. Starstrike falls for a second and then hurts and throws
   the defender's structures and units around the impact. Mending Light heals the
   caster's side inside its circle, a little every tick.
+- **Battle Hymn, Stasis and Tremor.** A Battle Hymn and a Stasis are zones, in
+  `zones` with the Invocation's id as `ability`, from the tick they are cast
+  until `endTick`. They give no event beyond `invocationCast`: read the zone.
+  - **Battle Hymn** raises the damage and the speed of the caster's side in
+    its circle, on the ground and in the air: every blow struck and every shot
+    fired by a unit whose body reaches into the circle, and every step it takes
+    there. A shot keeps the damage it left with. Two hymns do not add up: the
+    stronger counts. It is read at the level its Warden has researched, for as
+    long as it lasts.
+  - **Stasis** holds still every structure with a weapon whose footprint
+    reaches into its circle: it has no target, begins no wind-up, loses the one
+    it had begun, and a defense that lies in wait does not wake. Its cooldown
+    runs on, so it takes aim again on the tick the zone ends. Shots already in
+    the air land. Traps, the Garrison Hall and troops are not held.
+  - **Tremor** is over on the tick it is cast. Every structure of the island
+    whose footprint reaches into its circle loses `sharePermille` of its full
+    hit points, and a piece of wall or a gate `wallSharePermille`, as
+    `structureDamaged` with no source. One that falls topples away from the
+    middle. What lies hidden is not harmed, and a Ward holds. It harms no unit.
+- **Lightstep, Veil and Gust.** All three are zones, in `zones` with the
+  Invocation's id as `ability`, from the tick they are cast until `endTick`.
+  A unit stands in one when its body reaches into the circle. Lightstep and
+  Veil are for the side that cast them only.
+  - **Lightstep** carries the caster's ground troops over walls. A unit in it
+    whose way runs into a wall walks to the middle of the last open tile and
+    bounds over to the first open tile beyond, in `leapMs`, as a Vaulter leaps:
+    the same `unitCrossedWall` event with `way: 'leap'`, and the same arc. It
+    sets off only when the zone covers where it stands and where it comes
+    down, and lies there until it is down again. In the air no wall stops it.
+    A unit with a way of its own past walls (a Vaulter, a Phasewalker) keeps
+    it, and a unit that walls fall before walks on. The bound is as long as
+    the caster's Warden has researched.
+  - **Veil** hides the caster's troops from every defense. No structure takes
+    aim at a veiled unit, lets a breath or a wave go off for it, or wakes for
+    it, and lightning does not leap to it. A wind-up at a unit that steps
+    under a Veil is lost. What is already in the air still lands, and a blast,
+    a breath or a wave that goes off for another unit harms a veiled one too.
+    Traps still spring, and the troops that guard an island still see it.
+  - **Gust** blows the way it was cast: `direction` on the zone and on
+    `invocationCast`, and a cast with no direction is refused as `malformed`.
+    It blows in beats: on the tick it is cast and every `everyMs` after, for
+    as long as it lasts. Each beat throws every unit in it along the wind,
+    whichever side it is on, on the ground and in the air, as a knockback of
+    `push` does: `unitKnockedBack`, light units far, heavy ones not at all.
+    It does not bend shots yet.
 - **Warden powers.** Used on your own stronghold or a partner's, at any time, at
   the cost of the one who uses them, each on its own clock for each Warden. Mend
   repairs a structure by a share of its full hit points, spread over its
@@ -1369,8 +1420,34 @@ These were left for the thread that owns them to settle. Each is marked in the c
   it is one wall or three. The design says only "leaps walls". If thick walls
   should stop a Vaulter, that is one number in the data and one line here.
 - **A unit in the air can be shot**, a leaping Vaulter like a thrown Kindling.
-- **Lightstep** (ground troops bound over walls in a zone) is not built yet. It
-  can use the Vaulter's leap as it is.
+- **Lightstep.** The design says "a low-gravity zone in which ground troops
+  bound over walls". My reading: the caster's ground troops only, and only
+  over a wall that their way runs into: a unit whose shortest way is round the
+  walls still walks round. The bound takes a second, whatever the unit.
+- **Veil.** The design says "hides troops in a zone from defenses". My reading:
+  the caster's troops, from structures only. Traps still spring under them,
+  guards and a Paragon at home still see them, and a blast aimed at a unit in
+  the open still harms the veiled beside it.
+- **Gust.** The design says "a wind you aim. It pushes troops along and
+  deflects projectiles." What is built pushes troops, of both sides, in beats
+  that throw them as a knockback does, so a heavy unit stands through it.
+  Deflecting projectiles is not built yet. If the wind should carry troops
+  smoothly instead of in throws, or spare the caster's own, that is a change
+  to one rule.
+- **Battle Hymn.** The design says "a zone that raises damage and speed". My
+  reading: the caster's side only, flyers too, by one share for damage and one
+  for speed, and hymns that overlap do not add up. A healer's mending is not
+  raised, nor a Paragon's powers, only its blows.
+- **Stasis.** The design says "freezes defenses in a zone for 4 seconds". My
+  reading: everything with a weapon, the Starheart's too once it has one, and
+  nothing else. A frozen defense can still be harmed. Its cooldown is not
+  frozen with it, which keeps the rule to one line: say so if a defense should
+  come out of a Stasis as it went in.
+- **Tremor.** The design says "damages structures by a share of their health
+  and cracks walls". My reading: a share of the full hit points, not of what is
+  left, so several Tremors bring a structure down by themselves (four at a
+  quarter each, and two for a wall at six tenths). If that is too much, a share
+  of what is left is a one-word change.
 - **The War Hall's level does not yet set which units can be trained.** The design
   says it does. Today a unit is unlocked by its Warden's tier alone.
 - **A Paragon heals at home** at the rate of raid survivors (`survivorHealMs` from

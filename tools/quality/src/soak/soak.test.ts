@@ -121,7 +121,7 @@ describe('the determinism soak', () => {
   });
 
   it(
-    'reaches the defenses that strike a cone, a ring or a chain in the garrison match',
+    'reaches the defenses that strike a cone, a ring or a chain, and the later Invocations, in the garrison match',
     PLAYS_RAIDS,
     () => {
       // Counted over twelve raids of that match alone, like the test above. Cones
@@ -129,8 +129,10 @@ describe('the determinism soak', () => {
       // far enough can train a Skywhale here, and its breath is the same kind of
       // event. Chains are counted the same way, to tell the coil's from the
       // tower's. A shockwave has one source in the game, so its event is enough.
+      // Invocations are counted by which one was cast.
       const cones: Record<string, number> = {};
       const chains: Record<string, number> = {};
+      const casts: Record<string, number> = {};
       let waves = 0;
       let woke = 0;
       for (const seed of seedsThatPlay('garrison', 12)) {
@@ -142,31 +144,53 @@ describe('the determinism soak', () => {
         for (const [visual, count] of Object.entries(report.chains)) {
           chains[visual] = (chains[visual] ?? 0) + count;
         }
+        for (const [invocation, count] of Object.entries(report.casts)) {
+          casts[invocation] = (casts[invocation] ?? 0) + count;
+        }
         waves += report.events.pulseStruck ?? 0;
         woke += report.events.structureWoke ?? 0;
       }
 
       // The two Gale Horns, whose wind is fixed to the way they face, and the
       // Shard Scatterer, whose burst turns to its target. Measured: the horns
-      // blow 40 times and the scatterer bursts 79 times. The weakest twelve in
-      // a row among the first 36 raids of the match: 40 and 54. A stronghold
+      // blow 82 times and the scatterer bursts 74 times. The weakest twelve in
+      // a row among the first 36 raids of the match: 54 and 55. A stronghold
       // without them has neither in any of the 36.
       expect(cones.galeWind).toBeGreaterThan(3);
       expect(cones.shardBurst).toBeGreaterThan(3);
 
       // The Repulsor Pylon, whose shockwave goes out all round it. Measured: 20
-      // waves, and 19 in the weakest twelve. Nothing else in the game gives the
+      // waves, and 18 in the weakest twelve. Nothing else in the game gives the
       // event, so a stronghold without the pylon has none.
       expect(waves).toBeGreaterThan(3);
 
       // The Ambush Coil, which lies hidden until a raider comes close. Measured:
-      // it wakes 12 times, and 11 times in the weakest twelve. Its lightning
-      // strikes 94 times, and 70 times in the weakest twelve. The Prism Tower's
-      // beam strikes 231 times, and 117 in the weakest twelve. Nothing else in
+      // it wakes 11 times, and 8 times in the weakest twelve. Its lightning
+      // strikes 69 times, and 45 times in the weakest twelve. The Prism Tower's
+      // beam strikes 153 times, and 125 in the weakest twelve. Nothing else in
       // the game wakes or has a chain, so a stronghold without the two has none.
       expect(woke).toBeGreaterThan(3);
       expect(chains.coilLightning).toBeGreaterThan(3);
       expect(chains.prismBeam).toBeGreaterThan(3);
+
+      // The Invocations of the later tiers. The match's raider carries two of
+      // each and casts often. A Tremor does its harm on the tick it is cast. A
+      // Battle Hymn and a Stasis lie on the island and change what the troops
+      // and the defenses there do, with no event of their own. Measured: 20
+      // hymns, 12 Stasis and 22 Tremors. The weakest twelve: 17, 12 and 15. In
+      // the other matches a Warden has to prepare one at a forge first.
+      expect(casts.battleHymn).toBeGreaterThan(3);
+      expect(casts.stasis).toBeGreaterThan(3);
+      expect(casts.tremor).toBeGreaterThan(3);
+
+      // A Lightstep carries troops over walls, a Veil hides them from the
+      // defenses, and a Gust throws whatever stands in it along. A Gust has
+      // to be aimed, and half the casts the soak makes have no heading, so it
+      // is cast less often. Measured: 17 Lightsteps, 19 Veils and 12 Gusts.
+      // The weakest twelve: 14, 16 and 12.
+      expect(casts.lightstep).toBeGreaterThan(3);
+      expect(casts.veil).toBeGreaterThan(3);
+      expect(casts.gust).toBeGreaterThan(3);
     },
   );
 

@@ -96,6 +96,8 @@ export interface SoakReport {
    * like. Tells an Ambush Coil's lightning from a Prism Tower's beam.
    */
   readonly chains: Readonly<Record<string, number>>;
+  /** How many Invocations were cast, by Invocation. */
+  readonly casts: Readonly<Record<string, number>>;
   readonly failureCount: number;
   /** The first few failures, each with the seed that brings it back. */
   readonly failures: readonly SoakFailure[];
@@ -186,6 +188,7 @@ interface Tally {
   shots: Map<string, number>;
   cones: Map<string, number>;
   chains: Map<string, number>;
+  casts: Map<string, number>;
 }
 
 function count(map: Map<string, number>, key: string): void {
@@ -262,6 +265,8 @@ function playRaid(
         count(tally.cones, event.visual);
       } else if (event.type === 'chainStruck') {
         count(tally.chains, event.visual);
+      } else if (event.type === 'invocationCast') {
+        count(tally.casts, event.invocation);
       }
     }
     tally.accepted += commands.length - refusedNow;
@@ -327,6 +332,7 @@ export function runSoak(options: SoakOptions, engine: SoakEngine = REAL_ENGINE):
     shots: new Map(),
     cones: new Map(),
     chains: new Map(),
+    casts: new Map(),
   };
   const failures: SoakFailure[] = [];
   let failureCount = 0;
@@ -366,6 +372,7 @@ export function runSoak(options: SoakOptions, engine: SoakEngine = REAL_ENGINE):
     shots: sorted(tally.shots),
     cones: sorted(tally.cones),
     chains: sorted(tally.chains),
+    casts: sorted(tally.casts),
     failureCount,
     failures,
   };
