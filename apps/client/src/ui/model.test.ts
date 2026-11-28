@@ -1,9 +1,10 @@
 import { GAME_DATA, indexGameData } from '@shattersky/data';
-import type { RaidView, WorldView } from '@shattersky/protocol';
+import { TICK_MS, type Command, type RaidView, type WorldView } from '@shattersky/protocol';
 import { createDemoSetup, createSim } from '@shattersky/sim';
 import { describe, expect, it } from 'vitest';
 import { defaultBindings } from '../game/input/bindings.ts';
-import { EMPTY_LAYOUT, builderScenario } from '../game/scenarios.ts';
+import { EMPTY_LAYOUT, builderScenario, provingGroundScenario } from '../game/scenarios.ts';
+import { Session } from '../game/session.ts';
 import { amount, clock, hex, roman } from './format.ts';
 import {
   buildBuildModel,
@@ -25,7 +26,13 @@ function demo() {
   return { world, player, raid };
 }
 
-const WATCHING: RaidExtras = { kind: 'provingGround', armed: null, autoplay: false, bindings };
+const WATCHING: RaidExtras = {
+  kind: 'provingGround',
+  armed: null,
+  autoplay: false,
+  bindings,
+  check: () => null,
+};
 
 describe('writing numbers', () => {
   it('writes a clock as minutes and seconds', () => {
@@ -164,6 +171,111 @@ describe('the raid deck', () => {
   });
 });
 
+describe('the Paragon and the powers in the raid deck', () => {
+  /** The Proving ground with the real simulation deciding what is allowed. */
+  function showcase() {
+    const scenario = provingGroundScenario(1);
+    const session = new Session(
+      { setup: scenario.setup, localPlayer: 0, script: [], autoplay: false },
+      { beforeStep: () => undefined, onEvent: () => undefined },
+    );
+    const model = () => {
+      const world = session.sim.world;
+      const player = world.players[0];
+      const raid = world.raids[0];
+      if (player === undefined || raid === undefined) throw new Error('No raid.');
+      return buildRaidModel(world, data, player, raid, {
+        ...WATCHING,
+        check: (command) => session.check(command),
+      });
+    };
+    const send = (command: Command): void => {
+      session.send(command);
+      session.advance(TICK_MS);
+    };
+    const wait = (ticks: number): void => {
+      for (let i = 0; i < ticks; i++) session.advance(TICK_MS);
+    };
+    return { session, model, send, wait };
+  }
+  const RING = { type: 'landParagon', at: { x: 22 * 65536, y: 41 * 65536 } } as Command;
+
+  it('shows the Paragon waiting, with its key after the squads’ and its powers dark', () => {
+    const { model } = showcase();
+    const paragon = model().paragon;
+    expect(paragon).toMatchObject({ name: 'Orrin Vale', state: 'ready', key: '4', hp: 0 });
+    expect(paragon?.powers.map((power) => [power.name, power.key, power.ready])).toEqual([
+      ['Boulder Hurl', 'F', false],
+      ['Ground Slam', 'G', false],
+      ['Titanform', 'R', false],
+    ]);
+  });
+
+  it('follows the Paragon down to the island and lights its powers', () => {
+    const { model, send, wait } = showcase();
+    send(RING);
+    expect(model().paragon?.state).toBe('landing');
+    wait(120);
+    const paragon = model().paragon;
+    expect(paragon?.state).toBe('fighting');
+    expect(paragon?.hp).toBeGreaterThan(0);
+    expect(paragon?.maxHp).toBe(1400);
+    expect(paragon?.powers.map((power) => power.ready)).toEqual([true, true, true]);
+  });
+
+  it('shows what a power costs, and its clock once it is used', () => {
+    const { model, send, wait } = showcase();
+    send(RING);
+    wait(120);
+    expect(model().paragon?.powers[2]?.price).toEqual([
+      { resource: 'starshards', amount: 10, affordable: true },
+    ]);
+    expect(model().paragon?.powers[0]?.price).toEqual([]);
+
+    send({ type: 'useParagonPower', slot: 2, at: null, target: null });
+    const titanform = model().paragon?.powers[2];
+    expect(titanform?.ready).toBe(false);
+    expect(titanform?.cooldown).toBe(60);
+    // The Starshards are spent, so the price reads as out of reach.
+    expect(titanform?.price[0]?.affordable).toBe(false);
+  });
+
+  it('marks a power the tier has not unlocked', () => {
+    const scenario = provingGroundScenario(1);
+    const [raider, ...others] = scenario.setup.players;
+    if (raider === undefined) throw new Error('No raider.');
+    const world = createSim({
+      ...scenario.setup,
+      players: [{ ...raider, tier: 2 }, ...others],
+    }).world;
+    const player = world.players[0];
+    const raid = world.raids[0];
+    if (player === undefined || raid === undefined) throw new Error('No raid.');
+    const powers = buildRaidModel(world, data, player, raid, WATCHING).paragon?.powers;
+    expect(powers?.map((power) => power.lockedUntilTier)).toEqual([null, null, 3]);
+  });
+
+  it('lists the Invocations with their keys and how many are prepared', () => {
+    const { model, send } = showcase();
+    expect(
+      model().invocations.map((card) => [card.name, card.key, card.count, card.ready]),
+    ).toEqual([
+      ['Starstrike', 'Z', 1, true],
+      ['Mending Light', 'X', 1, true],
+    ]);
+    send({
+      type: 'castInvocation',
+      invocation: 'starstrike',
+      at: { x: 22 * 65536, y: 22 * 65536 },
+      direction: null,
+    } as Command);
+    expect(model().invocations.map((card) => [card.count, card.ready])).toEqual([
+      [0, false],
+      [1, true],
+    ]);
+  });
+});
+
 describe('the build drawer', () => {
   function builder() {
     const world = createSim(builderScenario(1, 1, EMPTY_LAYOUT).setup).world;
@@ -174,6 +286,7 @@ describe('the build drawer', () => {
   const NOTHING = {
     piece: null,
     selected: null,
+    canRemove: false,
     blueprint: null,
     blueprintNext: null,
     bindings,
@@ -214,7 +327,37 @@ describe('the build drawer', () => {
       hp: starheart.hp,
       maxHp: starheart.maxHp,
     });
-    expect(model.hint).toContain('Drag it');
+    expect(model.selection).toMatchObject({ canRemove: false, removeKey: 'Delete' });
+    expect(model.hint).toBe('Drag it to move it. Click open ground to let go.');
+  });
+
+  it('says which key removes a selected structure that can be removed', () => {
+    const layout = [
+      ...EMPTY_LAYOUT,
+      { type: 'boltTurret', tile: { tx: 12, ty: 12 }, facing: 0, level: 1 },
+    ] as const;
+    const world = createSim(builderScenario(1, 1, layout).setup).world;
+    const player = world.players[0];
+    const turret = world.structures.find((structure) => structure.type === 'boltTurret');
+    if (player === undefined || turret === undefined) throw new Error('No turret.');
+    const model = buildBuildModel(world, data, player, {
+      ...NOTHING,
+      selected: turret.id,
+      canRemove: true,
+    });
+    expect(model.selection).toMatchObject({ name: 'Bolt Turret', canRemove: true });
+    expect(model.hint).toBe(
+      'Drag it to move it, Delete to remove it. Click open ground to let go.',
+    );
+    // With no key bound, the hint leaves the key out.
+    const unbound = buildBuildModel(world, data, player, {
+      ...NOTHING,
+      selected: turret.id,
+      canRemove: true,
+      bindings: { ...bindings, removePiece: [] },
+    });
+    expect(unbound.hint).toBe('Drag it to move it. Click open ground to let go.');
+    expect(unbound.selection?.removeKey).toBe('');
   });
 
   it('forgets a selection that is no longer standing', () => {

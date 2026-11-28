@@ -46,7 +46,10 @@ test('lets the player land a squad on the landing ring', async ({ page }) => {
   await page.locator('#scene').click({ position: { x: 640, y: 612 } });
   await expect(kindling).toContainText('×2');
   await expect(page.getByTestId('log')).toContainText('A Kindling squad landed.');
-  await expect.poll(async () => Number(await page.getByTestId('units').textContent())).toBe(5);
+  // Five Kindlings to a squad. The defender's Paragon is on the island too.
+  await expect
+    .poll(async () => Number(await page.getByTestId('units').textContent()))
+    .toBeGreaterThanOrEqual(5);
 
   // A click in the middle of the island is not on the ring, so nothing lands.
   await page.locator('#scene').click({ position: { x: 640, y: 430 } });

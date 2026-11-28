@@ -169,6 +169,34 @@ export class BuildTool implements Tool {
     this.#host.changed();
   }
 
+  /**
+   * True when the selected structure can be taken off the island. The
+   * Starheart cannot: a stronghold always has one.
+   */
+  get canRemoveSelected(): boolean {
+    const structure = this.selected;
+    if (structure === null) return false;
+    return this.#host.data.structure(structure.type)?.category !== 'core';
+  }
+
+  /** Takes the selected structure off the island. Returns true when it was sent. */
+  removeSelected(): boolean {
+    const structure = this.selected;
+    if (structure === null) return false;
+    if (!this.canRemoveSelected) {
+      const name = this.#host.data.structure(structure.type)?.name ?? 'That';
+      this.#host.say(`The ${name} cannot be removed. Drag it to move it.`);
+      return false;
+    }
+    const sent = this.#send({ type: 'removeStructure', structure: structure.id });
+    if (sent) {
+      this.#grab = null;
+      this.#selected = null;
+    }
+    this.#host.changed();
+    return sent;
+  }
+
   /** Places the next piece of a blueprint that is not standing yet. */
   buildNext(blueprint: Blueprint): boolean {
     const { session, data, island } = this.#host;
@@ -299,6 +327,12 @@ export class BuildTool implements Tool {
       else if (this.#piece !== null) this.#facing = nextFacing(this.#facing);
       else return false;
       this.#host.changed();
+      return true;
+    }
+    if (action === 'removePiece') {
+      // Not in the middle of a carry: the key means the piece that is standing.
+      if (this.#grab !== null || this.#selected === null) return false;
+      this.removeSelected();
       return true;
     }
     const slot = /^slot([1-9])$/.exec(action);
