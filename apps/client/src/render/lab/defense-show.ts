@@ -3,12 +3,13 @@
  * outside the walls, each doing what it does. `?defenses` turns it on.
  *
  * The Ambush Coil lies hidden, wakes and rises, over and over. The Repulsor
- * Pylon fires every few seconds, so that its ring drops and climbs back. The
+ * Pylon winds up and pulses every few seconds, as it does in a match: its
+ * ring drops over the wind-up and its wave goes out as the ring lands. The
  * Star Orrery's rings turn, each about its own slant.
  *
- * None of it is in the simulation. These defenses are not in the game data
- * yet, so the show brings stand-in entries for them: enough for the stage to
- * draw them, and nothing a match could use.
+ * None of it is in the simulation. For any of these defenses that the game
+ * data does not hold yet, the show brings a stand-in entry: enough for the
+ * stage to draw it, and nothing a match could use.
  */
 import type { GameData, StructureDef } from '@shattersky/data';
 import {
@@ -49,6 +50,9 @@ const DEFENSES: readonly Shown[] = [
 const ROUND = 200;
 const COIL_WAKES = 80;
 const PYLON_FIRES = [40, 140] as const;
+/** The pylon's wind-up in steps, and how far its wave reaches from its middle: the game data's own. */
+const PYLON_WINDUP = 8;
+const PYLON_REACH = 3.5;
 /** The gap left between one defense and the next, in tiles. */
 const GAP = 1.6;
 /** How far out from the island's middle they stand, as a step past where building stops. */
@@ -133,28 +137,39 @@ export function createDefenseShow(
 
     events(tick: number): SimEvent[] {
       const moment = tick % ROUND;
-      if (!PYLON_FIRES.some((fires) => fires === moment)) return [];
       const pylon = stands.find((stand) => stand.shown.type === 'repulsorPylon');
       if (pylon === undefined) return [];
-      // A shot that goes nowhere: only the firing is wanted.
-      const top = {
-        x: fixedFromFloat(pylon.tx + pylon.shown.size / 2),
-        y: fixedFromFloat(pylon.tz + pylon.shown.size / 2),
-        z: fixedFromFloat(pylon.shown.height),
-      };
-      return [
-        {
-          tick,
-          type: 'projectileFired',
-          projectile: FIRST_ID + 500 + Math.floor(tick / 10),
-          visual: 'none',
-          island: islandId,
-          source: pylon.id,
-          from: top,
-          to: top,
-          landTick: tick + 1,
-        },
-      ];
+      if (PYLON_FIRES.some((fires) => fires === moment)) {
+        return [
+          {
+            tick,
+            type: 'structureWindup',
+            structure: pylon.id,
+            structureType: pylon.shown.type,
+            island: islandId,
+            // Nobody is there to set it off: only the wind-up is wanted.
+            target: 0,
+            strikeTick: tick + PYLON_WINDUP,
+          },
+        ];
+      }
+      if (PYLON_FIRES.some((fires) => fires + PYLON_WINDUP === moment)) {
+        return [
+          {
+            tick,
+            type: 'pulseStruck',
+            visual: 'repulsorWave',
+            island: islandId,
+            source: pylon.id,
+            at: {
+              x: fixedFromFloat(pylon.tx + pylon.shown.size / 2),
+              y: fixedFromFloat(pylon.tz + pylon.shown.size / 2),
+            },
+            radius: fixedFromFloat(PYLON_REACH),
+          },
+        ];
+      }
+      return [];
     },
   };
 }

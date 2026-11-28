@@ -5,9 +5,10 @@ import type { Debris } from './debris.ts';
 import { EffectDirector, type EffectLookup } from './director.ts';
 import { FAN_LOOKS } from './fans.ts';
 import type { Particles, Spawn } from './particles.ts';
-import { mendReaches, powerFacts } from './powers.ts';
+import { mendReaches, powerFacts, pulseReaches } from './powers.ts';
 
 const MENDS = mendReaches(GAME_DATA);
+const PULSES = pulseReaches(GAME_DATA);
 
 /** A director whose particles are only written down, so a test can read where they were put. */
 function director(
@@ -31,6 +32,7 @@ function director(
     steady: () => true,
     mendReach: (type) => MENDS.get(type) ?? null,
     ship,
+    pulseReach: (type) => PULSES.get(type) ?? null,
   };
   const jolts: { x: number; z: number; amount: number }[] = [];
   const tick = (seconds: number): void => effects.update(seconds);
@@ -540,5 +542,64 @@ describe('the smaller moments of a match', () => {
     const none = director(hall);
     none.effects.onEvent(sigil());
     expect(none.lights).toEqual([]);
+  });
+});
+
+describe('a defense whose weapon is a wave', () => {
+  /** A pylon two tiles wide standing at (10, 20). */
+  const pylon: EffectLookup['structure'] = (_, out) => {
+    out.set(10, 1.7, 20);
+    return { width: 2, depth: 2, height: 3.4, wall: false };
+  };
+  const windup = (structureType: string): SimEvent => ({
+    tick: 100,
+    type: 'structureWindup',
+    structure: 5,
+    structureType,
+    island: 1,
+    target: 7,
+    strikeTick: 108,
+  });
+
+  it('knows how far the Repulsor Pylon reaches from its middle', () => {
+    expect(PULSES.get('repulsorPylon')).toBe(3.5);
+    expect(PULSES.has('boltTurret')).toBe(false);
+  });
+
+  it('gathers light toward the pylon for as long as its ring takes to fall', () => {
+    const { effects, lights } = director(pylon);
+    effects.onEvent(windup('repulsorPylon'));
+    expect(lights).toHaveLength(1);
+    expect(lights[0]?.life).toBeCloseTo(0.4, 6);
+    expect([lights[0]?.x, lights[0]?.z]).toEqual([10, 20]);
+  });
+
+  it('shows nothing for the wind-up of a defense that shoots', () => {
+    const { effects, lights, dust } = director(pylon);
+    effects.onEvent(windup('boltTurret'));
+    expect(lights).toEqual([]);
+    expect(dust).toEqual([]);
+  });
+
+  it('sends a ring and a crown of dust out to the edge of the wave, and is felt', () => {
+    const { effects, lights, dust, jolts } = director(pylon);
+    effects.onEvent({
+      tick: 108,
+      type: 'pulseStruck',
+      visual: 'repulsorWave',
+      island: 1,
+      source: 5,
+      at: { x: fixedFromFloat(10), y: fixedFromFloat(20) },
+      radius: fixedFromFloat(3.5),
+    });
+    expect(lights.length).toBeGreaterThan(0);
+    expect(dust.length).toBeGreaterThan(0);
+    // The dust is driven straight away from the pylon.
+    for (const puff of dust) {
+      const outX = puff.x - 10;
+      const outZ = puff.z - 20;
+      expect(outX * (puff.vx ?? 0) + outZ * (puff.vz ?? 0)).toBeGreaterThan(0);
+    }
+    expect(jolts).toHaveLength(1);
   });
 });
