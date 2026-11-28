@@ -210,6 +210,27 @@ const ROLE_SHAPES: Record<RoleSign, ComponentChildren> = {
   ),
   // A cross.
   mender: <path d="M6.2 1.8h3.6v4.4h4.4v3.6H9.8v4.4H6.2V9.8H1.8V6.2h4.4z" />,
+  // A tied sack.
+  looter: (
+    <>
+      <path d="M5.2 1.4h5.6L9.7 4.4c2.9 1.1 4.5 3.4 4.5 6 0 2.7-2.3 4.2-6.2 4.2s-6.2-1.5-6.2-4.2c0-2.6 1.6-4.9 4.5-6z" />
+      <path d="M5.7 4.6h4.6" fill="none" stroke="var(--icon-cut)" stroke-width="1.2" />
+      <path d="M8 7.2 10 9.6 8 12 6 9.6z" fill="var(--icon-cut)" />
+    </>
+  ),
+  // A burst with eight points.
+  burst: (
+    <path d="M8 .6 9.5 4.4 13.2 2.8 11.6 6.5 15.4 8 11.6 9.5 13.2 13.2 9.5 11.6 8 15.4 6.5 11.6 2.8 13.2 4.4 9.5.6 8 4.4 6.5 2.8 2.8 6.5 4.4z" />
+  ),
+  // One figure towering over another.
+  giant: (
+    <>
+      <circle cx="6.2" cy="3.4" r="2.5" />
+      <path d="M1.2 14.6V10c0-2 1.6-3.4 3.4-3.4h3.2c1.8 0 3.4 1.4 3.4 3.4v4.6z" />
+      <circle cx="13.6" cy="10.4" r="1.2" />
+      <path d="M12.2 14.6v-1.4c0-.8.6-1.3 1.4-1.3s1.4.5 1.4 1.3v1.4z" />
+    </>
+  ),
 };
 
 /** The sign of what a troop does. */

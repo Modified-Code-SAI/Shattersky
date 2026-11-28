@@ -36,8 +36,28 @@ describe('the sign of what a troop does', () => {
     expect(signOf({ ...blade, seeks: 'woundedAllies' })).toBe('mender');
     expect(signOf({ ...blade, layer: 'air' })).toBe('flyer');
     expect(signOf({ ...blade, seeks: 'walls' })).toBe('breaker');
-    expect(signOf({ ...blade, traits: [{ kind: 'immuneToLaunch' }] })).toBe('bulwark');
     expect(signOf(undefined)).toBe('blade');
+  });
+
+  it('knows the looter, the caster whose shot bursts and the giant before they arrive', () => {
+    const blade = unit('kindling');
+    const archer = unit('glintshot');
+    const tank = unit('cragback');
+    if (archer.attack === undefined) throw new Error('The Glintshot has no attack.');
+    // A looter fights hand to hand, but the stores are what it is after.
+    expect(signOf({ ...blade, squadSize: 4, seeks: 'resources' })).toBe('looter');
+    // A shot that hurts everything around its mark is not the Glintshot's single bolt.
+    expect(signOf({ ...archer, attack: { ...archer.attack, splashRadiusMilli: 1200 } })).toBe(
+      'burst',
+    );
+    expect(signOf(archer)).toBe('shot');
+    // Hard to push is a bulwark. Impossible to throw is a giant.
+    const giant = { ...tank, traits: [...tank.traits, { kind: 'immuneToLaunch' as const }] };
+    expect(signOf(giant)).toBe('giant');
+    expect(signOf(tank)).toBe('bulwark');
+    // What a troop does to walls, and flying, still come first.
+    expect(signOf({ ...giant, layer: 'air' })).toBe('flyer');
+    expect(signOf({ ...giant, seeks: 'walls' })).toBe('breaker');
   });
 
   it('says in words what every sign means', () => {

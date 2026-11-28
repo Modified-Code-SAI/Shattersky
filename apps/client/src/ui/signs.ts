@@ -18,6 +18,9 @@ export const ROLE_SIGNS = [
   'carrier',
   'flyer',
   'mender',
+  'looter',
+  'burst',
+  'giant',
 ] as const;
 export type RoleSign = (typeof ROLE_SIGNS)[number];
 
@@ -33,6 +36,9 @@ export const SIGN_MEANINGS: Record<RoleSign, string> = {
   carrier: 'Carries a squad inside',
   flyer: 'Flies over walls',
   mender: 'Mends its allies',
+  looter: 'Runs for the stores and the loot',
+  burst: 'Its shot bursts over everything around',
+  giant: 'A giant that nothing pushes or throws',
 };
 
 /** A squad of at least this many is a swarm. */
@@ -53,7 +59,12 @@ export function signOf(def: UnitDef | undefined): RoleSign {
   if (has('blinksThroughWalls')) return 'phaser';
   if (def.seeks === 'walls' || has('chargesBlows') || has('walksThroughWalls')) return 'breaker';
   if (def.layer === 'air') return 'flyer';
-  if (def.attack.delivery.kind !== 'melee') return 'shot';
-  if (has('knockbackResist') || has('immuneToLaunch')) return 'bulwark';
+  if (def.seeks === 'resources') return 'looter';
+  if (def.attack.delivery.kind !== 'melee') {
+    return (def.attack.splashRadiusMilli ?? 0) > 0 ? 'burst' : 'shot';
+  }
+  // What nothing can throw is in a class of its own. What is only hard to push holds the line.
+  if (has('immuneToLaunch')) return 'giant';
+  if (has('knockbackResist')) return 'bulwark';
   return def.squadSize >= SWARM ? 'swarm' : 'blade';
 }
