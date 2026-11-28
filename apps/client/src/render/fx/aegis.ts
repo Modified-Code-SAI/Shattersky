@@ -186,6 +186,17 @@ export class Aegis {
     this.#time.value = time;
   }
 
+  /**
+   * Draws the dome wholly clear in the next picture, when it is not up, so
+   * that the graphics card has its program ready before the first shield.
+   * The next `update` hides it again.
+   */
+  prime(): void {
+    if (this.mesh.visible) return;
+    this.#shown.value = 0;
+    this.mesh.visible = true;
+  }
+
   dispose(): void {
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();

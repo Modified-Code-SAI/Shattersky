@@ -330,6 +330,23 @@ export class Arcs {
     }
   }
 
+  /**
+   * Draws one bar too small to see in the next picture, when none is alight,
+   * so that the graphics card has its program ready before the first real
+   * stroke and that stroke does not make the picture wait. The next `update`
+   * puts it out again.
+   */
+  prime(): void {
+    if (this.#count > 0) return;
+    _matrix.makeScale(1e-6, 1e-6, 1e-6).setPosition(0, -1000, 0);
+    this.#bars.setMatrixAt(0, _matrix);
+    this.#tint.setXYZ(0, 0, 0, 0);
+    this.#bars.count = 1;
+    this.#bars.visible = true;
+    this.#bars.instanceMatrix.needsUpdate = true;
+    this.#tint.needsUpdate = true;
+  }
+
   /** Puts every stroke out at once. */
   clear(): void {
     this.#count = 0;
