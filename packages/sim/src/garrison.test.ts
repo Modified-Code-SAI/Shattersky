@@ -489,7 +489,7 @@ describe('when the raid is over', () => {
     expect(unfinished.world.players[1]!.garrison).toMatchObject([{ count: 1 }]);
   });
 
-  it('the squads of a hall in ruins stay in until the next assault, then come out at once', () => {
+  it('the squads that went back into a hall in ruins stay in once the raid is over', () => {
     const sim = garrisoned(1);
     const state = stateOf(sim);
     held(sim, 'cragback', 8_000, 21_500);

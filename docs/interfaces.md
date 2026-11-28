@@ -87,26 +87,26 @@ tick each one ran on.
 The simulation checks every command when it runs. One that is not allowed changes
 nothing and produces a `commandRejected` event with a `RejectReason`.
 
-| Command             | What it asks for                                                | In the skeleton                   |
-| ------------------- | --------------------------------------------------------------- | --------------------------------- |
-| `placeStructure`    | Place a new structure on your island                            | Yes                               |
-| `moveStructure`     | Move one of your structures                                     | Yes                               |
-| `removeStructure`   | Take one of your structures off the island                      | Yes, for anything but a Starheart |
-| `upgradeStructure`  | Raise a structure one level. On the Starheart this is Ascension | Yes                               |
-| `setStructureMode`  | Switch a structure's mode                                       | Not yet                           |
-| `rearmTraps`        | Re-arm every sprung trap you can afford                         | Yes                               |
-| `trainSquad`        | Train one squad                                                 | Yes                               |
-| `prepareInvocation` | Prepare one Invocation at the Invocation Forge                  | Yes                               |
-| `startResearch`     | Research the next level of a unit or Invocation                 | Not yet                           |
-| `garrisonSquad`     | Send a squad to a Garrison Hall                                 | Not yet                           |
-| `startRaid`         | Launch the skyship at a rival: scout, then assault              | Yes                               |
-| `landSquad`         | Land a squad in the landing ring, with an optional first target | Yes                               |
-| `landParagon`       | Land your Paragon in the landing ring of the island you raid    | Yes                               |
-| `castInvocation`    | Cast a prepared Invocation at a spot                            | Yes                               |
-| `orderParagon`      | Tell your Paragon to move or attack, at home or on a raid       | Yes                               |
-| `useParagonPower`   | Use one of your Paragon's three powers                          | Yes                               |
-| `retreat`           | End your raid now                                               | Yes, for a raid with one attacker |
-| `useWardenPower`    | Use a Warden power on your stronghold or a partner's            | Yes                               |
+| Command             | What it asks for                                                | In the skeleton                    |
+| ------------------- | --------------------------------------------------------------- | ---------------------------------- |
+| `placeStructure`    | Place a new structure on your island                            | Yes                                |
+| `moveStructure`     | Move one of your structures                                     | Yes                                |
+| `removeStructure`   | Take one of your structures off the island                      | Yes, for anything but a Starheart  |
+| `upgradeStructure`  | Raise a structure one level. On the Starheart this is Ascension | Yes                                |
+| `setStructureMode`  | Switch a structure's mode                                       | Not yet                            |
+| `rearmTraps`        | Re-arm every sprung trap you can afford                         | Yes                                |
+| `trainSquad`        | Train one squad                                                 | Yes                                |
+| `prepareInvocation` | Prepare one Invocation at the Invocation Forge                  | Yes                                |
+| `startResearch`     | Research the next level of a unit or Invocation                 | Yes                                |
+| `garrisonSquad`     | Send a squad to a Garrison Hall                                 | Yes, for anything but a siege unit |
+| `startRaid`         | Launch the skyship at a rival: scout, then assault              | Yes                                |
+| `landSquad`         | Land a squad in the landing ring, with an optional first target | Yes                                |
+| `landParagon`       | Land your Paragon in the landing ring of the island you raid    | Yes                                |
+| `castInvocation`    | Cast a prepared Invocation at a spot                            | Yes                                |
+| `orderParagon`      | Tell your Paragon to move or attack, at home or on a raid       | Yes                                |
+| `useParagonPower`   | Use one of your Paragon's three powers                          | Yes                                |
+| `retreat`           | End your raid now                                               | Yes, for a raid with one attacker  |
+| `useWardenPower`    | Use a Warden power on your stronghold or a partner's            | Yes                                |
 
 "Not yet" means the command is fully typed and the simulation answers it with the
 reason `notImplemented`. Its shape is agreed, so the interface thread can already
@@ -150,7 +150,25 @@ stands and works), `invocationsFull` (the Warden already carries as many as the
 Forge's level allows, counting the queue) or `notEnoughResources`. `needsStructure`
 is one reason for every building a command may need, and the `command` of the
 `commandRejected` event says which: a War Hall for `trainSquad`, an Invocation
-Forge for `prepareInvocation`.
+Forge for `prepareInvocation`, a Research Spire for `startResearch`, a Garrison
+Hall for `garrisonSquad`.
+
+**Research** raises a unit type or an Invocation one level. `startResearch` names
+it in `subject`. In a match it is paid for at once and takes a while, and a Warden
+researches one thing at a time. It is refused with `unknownType`, `locked` (the
+Warden's tier is below the tier that unlocks the subject, or the next level is
+above the tier), `needsStructure` (no Research Spire stands and works),
+`alreadyResearching`, `limitReached` (the game data has no higher level) or
+`notEnoughResources`. In the Proving ground and the campaign it is free, done at
+once and needs no Spire.
+
+**Sending a squad to a Garrison Hall** takes one ready squad out of the sender's
+army for good. `garrisonSquad` names the unit type and, in `host`, the seat whose
+hall it goes to: the sender's own or a partner's. It is refused with `unknownType`,
+`unknownPlayer`, `notYours` (the host is a rival), `noSquadReady`, `needsStructure`
+(the host has no hall that stands), `underRaid` (the host's stronghold is being
+scouted or raided) or `garrisonFull`. A siege unit answers `notImplemented` until
+the Sky Dock is built.
 
 **Re-arming traps** is one command for all of them. `rearmTraps` re-arms every
 sprung trap the Warden can pay for, in the order of their ids, at once and with no
@@ -170,18 +188,18 @@ that a message has the right shape before it builds a `PlayerCommand`.
 `Simulation.world` is a `WorldView`: everything there is to read, as of the end of
 the latest tick.
 
-| Part          | What it holds                                                                                       |
-| ------------- | --------------------------------------------------------------------------------------------------- |
-| `tick`        | How many ticks have run                                                                             |
-| `match`       | Mode, length, phase (Founding, Open war, Starfall, ended) and when the phase ends                   |
-| `players`     | By seat: team, Renown, tier, resources, storage, army, Invocations, Wisps, Paragon, clocks, shields |
-| `islands`     | By seat: size, centre, build radius, rim radius                                                     |
-| `structures`  | Type, owner, tile, facing, level, hit points, state, whether raiders may see it                     |
-| `units`       | Kind, type, owner, island, squad, position, height, facing, hit points, state, target               |
-| `landings`    | Squads and Paragons on their way down as comets, with launch and landing ticks                      |
-| `projectiles` | Shots in flight: from, to, launch and landing ticks, arc height, and what it is aimed at            |
-| `zones`       | Lasting effects: a Mending Light on the ground, a Mend or a Ward on a structure                     |
-| `raids`       | Every raid of the match: attackers, defender, phase, Sigils, destruction, loot, how it ended        |
+| Part          | What it holds                                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------------------ |
+| `tick`        | How many ticks have run                                                                                |
+| `match`       | Mode, length, phase (Founding, Open war, Starfall, ended) and when the phase ends                      |
+| `players`     | By seat: team, Renown, tier, resources, storage, army, garrison, research, Invocations, Wisps, Paragon |
+| `islands`     | By seat: size, centre, build radius, rim radius                                                        |
+| `structures`  | Type, owner, tile, facing, level, hit points, state, whether raiders may see it                        |
+| `units`       | Kind, type, owner, island, squad, position, height, facing, hit points, state, target                  |
+| `landings`    | Squads and Paragons on their way down as comets, with launch and landing ticks                         |
+| `projectiles` | Shots in flight: from, to, launch and landing ticks, arc height, and what it is aimed at               |
+| `zones`       | Lasting effects: a Mending Light on the ground, a Mend or a Ward on a structure                        |
+| `raids`       | Every raid of the match: attackers, defender, phase, Sigils, destruction, loot, how it ended           |
 
 Three things to know when reading it:
 
@@ -208,6 +226,18 @@ Three things to know when reading it:
   queue at the Invocation Forge, first in line first, and only the first one's
   `ticksLeft` runs down. A Warden carries both, up to the `invocationSlots` of the
   Forge's level.
+- **Research.** `research` lists what a Warden has raised above level 1, as
+  `{ subject, level }`. Anything not in the list is at level 1. `researching` is
+  the one thing under way, with the level it leads to and its `ticksLeft`, or
+  `null`. The clock stands still while the Research Spire is being upgraded or
+  lies in ruins.
+- **The garrison.** `garrison` lists the squads waiting inside a Warden's Garrison
+  Hall, as `{ owner, unitType, count }`: `owner` is the Warden who sent them, the
+  host or a partner. The room they take is `count` times the unit's `capacity`,
+  added up, against the `garrisonCapacity` of the hall's level in the game data.
+  While they are out fighting, `count` is 0 and they are in `units` with the kind
+  `defender`, the `owner` who sent them and `squad` `null`. Raiders must not be
+  shown a rival's `garrison`: like traps, it is a surprise.
 - **A trap** has `hidden: true` while it waits. The moment a raider sets it off it
   is no longer hidden, and after its fuse it goes off with a `trapSprung` event.
   From then on its state is `destroyed` with `stateEndsTick` null, for as long as
@@ -281,12 +311,12 @@ simulation refuses to start on data that fails it.
 **What is in it today**: Kindling, Glintshot, Cragback, the Starheart, walls, a
 gate, the Bolt Turret, the Watchspire, the Quarry, the Aether Well, the Stone Vault,
 the Aether Cistern, the Shard Reliquary, the War Hall, the Invocation Forge, the
-Snapmine, the Launch Plate, Orrin Vale, two Invocations and the three Warden
-powers. Names, roles, squad sizes, capacities, footprints and the match rules come
+Garrison Hall, the Research Spire, the Snapmine, the Launch Plate, Orrin Vale, two
+Invocations and the three Warden powers. Names, roles, squad sizes, capacities, footprints and the match rules come
 from the design. The hit points and damage of units and structures are set by the
 balance runs: see [balance.md](balance.md). Every other number is still a
-placeholder for the balance thread, and so is every number of the Forge and the
-two traps.
+placeholder for the balance thread, and so is every number of the Forge, the
+Garrison Hall, the Research Spire and the two traps.
 
 **A gate** is the structure type `gate`: a wall piece with `passableByOwner: true`.
 Its owner's units and a partner's walk through it, and to raiders it is a wall.
@@ -301,7 +331,8 @@ gate 2.05, and wall 1.55 (the top of its battlements; its posts reach 2.0).
 
 **`rules.raid.engageMilli`** is how near an enemy unit must come before a unit
 that guards the island goes for it, and how far a raider follows a unit that
-attacked it before it lets go. `rules.raid.survivorHealMs` is also the time a
+attacked it before it lets go. `rules.raid.sallyMilli` is how near a raider must
+come to a Garrison Hall, measured to its edge, before the squads inside come out. `rules.raid.survivorHealMs` is also the time a
 Paragon at home takes to heal from nothing to full.
 
 **A power's numbers** are in its `params`, and the rule named by `behaviour`
@@ -320,10 +351,24 @@ list (`ascendCost`, `ascendMs`), and its `levels` give its hit points, storage a
 trickle of Starshards at each tier. Every other structure and every unit has one
 level so far. Levels 2 to 5 are numbers for the balance thread to add.
 
+**Research levels.** A unit's `levels` list its hit points, damage and squad cost
+at each level. Every level but the first also needs `researchCost` and
+`researchMs`: what researching that level costs and how long it takes. The first
+level must have neither. An Invocation has its first level in the entry itself,
+and its higher levels in `upgrades`, at most four, where index 0 is level 2. An
+upgrade holds `researchCost`, `researchMs` and the numbers that level changes:
+`params` that take the place of the Invocation's own of the same name, and
+optionally `radiusMilli` and `durationMs`. Each level states its own numbers in
+full: a level 3 does not build on level 2. A level can be researched only while
+its Warden's tier is at least that level, as with structures.
+
 **A structure's `role`** names the rule a building has of its own, the way a unit
 trait does. `trainsSquads` is the War Hall. `preparesInvocations` is the Invocation
 Forge, and each of its levels says in `invocationSlots` how many Invocations its
-Warden may carry. A collector is any structure with `produces`, and its
+Warden may carry. `holdsGarrison` is the Garrison Hall, and each of its levels says
+in `garrisonCapacity` how much army capacity of defending squads it holds.
+`researches` is the Research Spire, which has no numbers of its own beyond a
+building's. A collector is any structure with `produces`, and its
 `producedPerMinute` goes straight into its Warden's stores.
 
 **A trap** is a structure of the category `trap` with a `trap` entry: which layer
@@ -369,10 +414,10 @@ looking anything up, because the thing it is about may already be gone.
 | The stronghold   | `structurePlaced`, `structureMoved`, `structureRemoved`, `structureDamaged`, `structureDestroyed` | Yes             |
 |                  | `structureUpgradeStarted`, `structureCompleted`, `ascended`, `structureRebuilt`                   | Yes             |
 |                  | `trapSprung`, `trapsRearmed`                                                                      | Yes             |
-| The army at home | `squadTrained`, `squadsReturned`, `invocationPrepared`                                            | Yes             |
+| The army at home | `squadTrained`, `squadsReturned`, `invocationPrepared`, `researchCompleted`, `squadGarrisoned`    | Yes             |
 | Raids            | `raidStarted`, `raidAssaultStarted`, `sigilEarned`, `lootTaken`, `raidEnded`, `shieldRaised`      | Yes             |
 | Squads and units | `squadLaunched`, `squadLanded`, `unitAttacked`, `unitDied`, `projectileFired`, `projectileLanded` | Yes             |
-|                  | `unitDamaged`, `unitKnockedBack`                                                                  | Yes             |
+|                  | `unitDamaged`, `unitKnockedBack`, `garrisonSallied`                                               | Yes             |
 | Powers           | `invocationCast`, `paragonPowerUsed`, `wardenPowerUsed`, `paragonRevived`                         | Yes             |
 
 The moments that most need a good effect and sound are `squadLanded` (the comet
@@ -403,8 +448,16 @@ structure. What the trap did follows as `unitDamaged` and `unitKnockedBack`, wit
 the trap as the `source` of the damage. `trapsRearmed` lists the traps a Warden
 re-armed and what it cost in all.
 
+`researchCompleted` gives the Warden, the `subject` and the level it reached.
+`squadGarrisoned` gives who sent a squad, of which type, and the `host` whose hall
+took it. `garrisonSallied` is the moment a hall's doors open: it names the hall,
+the island, the spot `at` which the squads gather in front of the door and the ids
+of the `units` that came out, which are in `units` from that tick on. Nothing is
+said when they go back in beyond each one's `unitDied`.
+
 A `unitDied` event gives the cause: `slain`, `fell` (off the rim), `crushed` (under a
-falling tower) or `retreated` (alive when the raid ended). An instant bolt or beam
+falling tower) or `retreated` (alive when the raid ended: a raider flying home, or
+a defender going back into its Garrison Hall). An instant bolt or beam
 gives `projectileFired` and `projectileLanded` on the same tick and never appears in
 `projectiles`.
 
@@ -446,7 +499,8 @@ for the top bar, the sky chart's crown and the end of the match.
 ## What the simulation does today
 
 It runs a whole raid, from the first comet to the last Sigil, and around it the
-match that the raid is part of: building, upgrading, Ascension and training.
+match that the raid is part of: building, upgrading, Ascension, training,
+research and the garrison.
 
 - **Finding the way.** A standing structure is solid on every tile of its footprint.
   There is one routing rule for every unit: take the route that costs the least
@@ -568,14 +622,34 @@ match that the raid is part of: building, upgrading, Ascension and training.
   prepared is kept from raid to raid until it is cast. In the Proving ground and
   the campaign preparing is free, done at once and needs no Forge, and a Warden
   carries what a Forge of their tier would allow.
+- **Research.** A Warden with a Research Spire that stands and works raises one
+  unit type or Invocation at a time, one level at a time, no higher than their
+  tier. It is paid for when it starts, and its clock waits while the Spire is
+  being upgraded or lies in ruins. A level counts from the moment it is done: a
+  squad lands, and comes out of a Garrison Hall, at the level its own Warden has
+  researched by then, a new squad costs what that level costs, and an Invocation
+  is cast with the numbers of its level. Units already on an island keep the
+  level they landed with.
+- **The garrison.** A Warden sends ready squads into their own Garrison Hall or a
+  partner's, up to the capacity of the hall's level. A squad that goes in leaves
+  its Warden's army for good and frees its army capacity. Nothing goes in once
+  the scout of a raid has begun. During the assault, every squad in the hall
+  comes out the moment a raider comes within `sallyMilli` of the hall, or the hall
+  falls with them inside. They gather in front of the side the hall faces and
+  from then on guard the island as a Paragon at home does: each goes for the
+  nearest raider within `engageMilli`, and a raider they hit turns on them. The
+  island's own traps and defenses leave them alone. When the raid ends, whoever
+  is alive goes back in: every full squad's worth of one Warden's units of one
+  type is a squad again, whole and healed, and the few left over wait inside and
+  join the survivors of the next raid.
 - **Renown and Starfall.** A raid that earns two Sigils against the team that led
   in Renown when the raid began, and was ahead of the raiders, earns the leader
   bonus. During Starfall every gain of Renown is doubled, there are no shields,
   and rebuilding and the skyship's recharge take half as long.
 
-It does not yet have: defending squads from a Garrison Hall, research, siege units
-and the Sky Dock, the other four traps, or team raids beyond joining one. Those
-commands still answer `notImplemented`. The simulation thread builds them behind the same three
+It does not yet have: siege units and the Sky Dock, the Muster Field, the Wisp
+Lodge, the Paragon Sanctum, a structure's modes, the other four traps, or team
+raids beyond joining one. The simulation thread builds them behind the same three
 interfaces.
 
 ## Running a raid without the game
@@ -662,6 +736,38 @@ These were left for the thread that owns them to settle. Each is marked in the c
   carry 2, and a new Forge at tier II is not behind one raised to level 2.
 - **Invocations in the queue count as carried**, so a Warden cannot queue more
   than they may hold. Preparing is allowed while raiding and while under raid.
+- **A garrisoned squad cannot be taken back.** The design says squads are held in
+  the hall, and names no way out but the fight. So sending one in is for good: it
+  leaves the army, and its army capacity is free for a new squad. A command to
+  call a squad back would be an addition.
+- **The whole garrison comes out at once**, at the first raider within
+  `sallyMilli` (6 tiles, a placeholder for the balance thread), out of the side
+  the hall faces. The design says "sally out when raiders approach". Facing the
+  hall is therefore a choice that matters, and the interface should show which
+  side the door is on.
+- **A garrison heals between raids.** Survivors go back in as whole squads at
+  full strength, and the odd ones wait for the next raid, the same way a raider's
+  survivors do. Nothing replaces the fallen but sending new squads.
+- **A hall that is gone keeps its squads waiting.** If a Warden removes the hall,
+  the squads in it wait until there is a hall again, and nothing more goes in
+  meanwhile. They do not come out of a hall that is still being built.
+- **A garrison is not hidden by the simulation.** Like traps, `garrison` is in
+  every browser's memory, and the interface must not show a rival's.
+- **The Research Spire comes with tier II.** The design does not say which tier
+  unlocks it. Nothing can be researched at tier I, since a level can be no higher
+  than the tier, so tier II is the first tier it is of use.
+- **Research is paid for at the start and is one at a time**, with no queue and no
+  way to stop it. The design says only that each level costs resources and time.
+- **A level counts when a squad lands or comes out**, not when it was trained. So
+  finishing a level makes every squad waiting at home stronger at once, and
+  squads trained before it cost the old price. The design does not speak of it.
+- **The game data has only level 1 of everything so far**, so in the game as it
+  ships `startResearch` answers `limitReached` until the balance thread adds
+  levels 2 to 5 of the units and the upgrades of the Invocations.
+- **Setups can start with a garrison and with research.** `PlayerSetup.garrison`
+  puts a seat's own squads in its hall, and `PlayerSetup.research` starts a seat
+  with levels already researched. Both are optional, for the Proving ground, the
+  bots and tests.
 - **Wisps work through a raid.** Nothing new can be started while a stronghold is
   raided, but work already under way carries on, and finishes even on rubble.
 - **The leader is judged when a raid begins**, by team Renown. A team level with
