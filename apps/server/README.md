@@ -110,8 +110,9 @@ an error if the match could not be played.
 machine. `--wait 15` waits up to 15 minutes for the server to run this code's
 build, and `--tries 2` plays a second match if the first fails.
 
-The workflow `.github/workflows/match-server.yml` runs it after every change to
-`main`, once Cloud Run has swapped the new build in. It needs no secret.
+The workflow `.github/workflows/match-server.yml` runs it on a build server, which
+can reach the live server from outside. It is started by hand for now (Actions,
+"Match server", "Run workflow"), and needs no secret.
 
 ## What it does not do yet
 
