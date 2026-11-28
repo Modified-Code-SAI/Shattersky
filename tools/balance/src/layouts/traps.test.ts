@@ -69,6 +69,34 @@ describe('laying traps', () => {
     for (const mine of mines) expect(mine.tile.ty).toBeGreaterThanOrEqual(21);
   });
 
+  it('hides a trap against flyers beside a defense, behind a wall or not', () => {
+    for (const pattern of PATTERN_IDS) {
+      for (const tier of [3, 4, 5] as const) {
+        const plot = createPlot(GAME_DATA, tier);
+        const layout = buildStronghold({ pattern, tier, seed: 3 });
+        const defenses = layout.filter(
+          (entry) => index.structure(entry.type)?.category === 'defense',
+        );
+        const mines = layout.filter((entry) => entry.type === 'skyburstMine');
+        expect(mines.length, `${pattern}, tier ${tier}`).toBeGreaterThan(0);
+        for (const mine of mines) {
+          const beside = defenses.some((defense) => {
+            const box = plot.boxOf(defense);
+            return (
+              mine.tile.tx >= box.x0 - 1 &&
+              mine.tile.tx <= box.x1 + 1 &&
+              mine.tile.ty >= box.y0 - 1 &&
+              mine.tile.ty <= box.y1 + 1
+            );
+          });
+          expect(beside, `${pattern}, tier ${tier}, mine at ${mine.tile.tx},${mine.tile.ty}`).toBe(
+            true,
+          );
+        }
+      }
+    }
+  });
+
   it('keeps traps apart', () => {
     for (const pattern of PATTERN_IDS) {
       const traps = buildStronghold({ pattern, tier: 5, seed: 2 }).filter((entry) =>
