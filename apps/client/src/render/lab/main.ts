@@ -5,7 +5,7 @@
  * the camera.
  *
  * Open it at `lab.html`. Everything can also be set from the address:
- * `?quality=high&time=0.6&view=corner&webgl&raid=0&still&skip=200&hold&works&garrison&parade&defenses&viewer=1`.
+ * `?quality=high&time=0.6&view=corner&webgl&raid=0&still&skip=200&hold&works&garrison&parade&defenses&powers&viewer=1`.
  * `?corner` alone is the reference corner.
  * `?webgpu` tries WebGPU in a browser where the game would otherwise use WebGL 2.
  */
@@ -17,6 +17,7 @@ import { createStage, isQualityName, type Stage } from '../index.ts';
 import { createDefenseShow, defenseData } from './defense-show.ts';
 import { createGarrisonShow } from './garrison-show.ts';
 import { CORNER_COMPANY, createParadeShow, paradeData, type AttackTimes } from './parade-show.ts';
+import { createPowerShow } from './power-show.ts';
 
 /** The island shown: the defender's, the one the demo raid lands on. */
 const SHOWN_ISLAND = 1;
@@ -35,6 +36,8 @@ const VIEWS: Record<string, View> = {
   top: { from: [0.01, 78, 0.02], at: [0, 0, 0] },
   // Where the reference corner is judged from. See `?corner`.
   reference: { from: [1.2, 4.8, 20], at: [-1.3, 1.5, 8] },
+  // Over the meadow before the gate, where `?powers` uses every power.
+  powers: { from: [0, 13, 28], at: [0, 0, 11] },
 };
 
 /**
@@ -113,11 +116,14 @@ async function main(): Promise<void> {
     : null;
   const stood = ((Number(query.get('defenses')) || 135) * Math.PI) / 180;
   const defenses = defending ? createDefenseShow(sim.world, island.id, stood) : null;
+  // `?powers` uses every power in the game in turn on the meadow. See power-show.ts.
+  const powers = query.has('powers') ? createPowerShow(sim.world, island.id, data) : null;
   // `?viewer=1` looks through that player's eyes: a rival is not shown what lies hidden.
   if (query.has('viewer')) stage.setViewer(Number(query.get('viewer')) || 0);
   // With the raid off, the shows still need the steps to go by. `?hold` stops
   // them after the steps `?skip` asks for, to look at one moment for as long as it takes.
-  const running = (raid || parade !== null || defenses !== null) && !query.has('hold');
+  const running =
+    (raid || parade !== null || defenses !== null || powers !== null) && !query.has('hold');
   let idleSteps = 0;
   const shown = (): WorldView => {
     const tick = sim.world.tick + idleSteps;
@@ -125,6 +131,7 @@ async function main(): Promise<void> {
     if (garrison !== null) world = garrison.view(world);
     if (parade !== null) world = parade.view(world, tick);
     if (defenses !== null) world = defenses.view(world, tick);
+    if (powers !== null) world = powers.view(world, tick);
     if (!works) return world;
     const began = Math.floor(world.tick / WORK_TICKS) * WORK_TICKS;
     let found = 0;
@@ -174,7 +181,8 @@ async function main(): Promise<void> {
     const value = qualityBox.value;
     stage.setQuality(isQualityName(value) ? value : 'auto');
   });
-  viewBox.value = query.get('view') ?? (corner ? 'reference' : 'wide');
+  viewBox.value =
+    query.get('view') ?? (corner ? 'reference' : query.has('powers') ? 'powers' : 'wide');
   viewBox.addEventListener('change', () => setView(viewBox.value));
   setView(viewBox.value);
   // `?from=8,5,12&at=0,1,0` puts the camera anywhere, measured from the island's middle.
@@ -234,11 +242,19 @@ async function main(): Promise<void> {
     for (const event of garrison?.events(tick) ?? []) stage.onEvent(event);
     for (const event of parade?.events(tick) ?? []) stage.onEvent(event);
     for (const event of defenses?.events(tick) ?? []) stage.onEvent(event);
+    for (const event of powers?.events(tick) ?? []) stage.onEvent(event);
   };
+  let unseen = 0;
   for (let i = 0; i < skip; i++) {
     step();
-    // The stage sees each step, so that what has fallen by then has fallen in the picture.
-    if (i % 4 === 0 || i === skip - 1) stage.prepare(shown(), 0.2);
+    unseen += 1;
+    // The stage sees each step, so that what has fallen by then has fallen in
+    // the picture, and is told how long went by, so that an effect which began
+    // on the last step is still in its first moment.
+    if (i % 4 === 0 || i === skip - 1) {
+      stage.prepare(shown(), (unseen * TICK_MS) / 1000);
+      unseen = 0;
+    }
   }
 
   let last: number | null = null;

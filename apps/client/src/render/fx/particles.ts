@@ -11,10 +11,17 @@
  */
 import {
   attribute,
+  cameraPosition,
+  clamp,
+  float,
   length,
+  max,
+  min,
   mix,
+  normalize,
   positionGeometry,
   smoothstep,
+  step,
   texture,
   uniform,
   vec2,
@@ -71,6 +78,17 @@ export interface Spawn {
   /** True for a ring instead of a soft dot. */
   readonly ring?: boolean;
 }
+
+/** How far above the island's top the lower edge of a puff or a glow is kept, in tiles. */
+const GROUND_CLEARANCE = 0.04;
+/**
+ * How far a light is brought toward the eye, in tiles. It stays exactly where
+ * it was in the picture and only counts as nearer, which puts a ring that lies
+ * on the ground over the grass growing through it and not under it.
+ */
+const OVER_THE_GRASS = 0.45;
+/** How wide the line of a ring is drawn, in tiles, counting the glow that trails inside it. */
+const RING_LINE = 0.5;
 
 const QUAD = new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]);
 const QUAD_INDEX = new Uint16Array([0, 1, 2, 0, 2, 3]);
@@ -362,13 +380,35 @@ export class Particles {
     const corner: Vec2Node = positionGeometry.xy;
 
     const facing: Vec3Node = this.#right.mul(corner.x).add(this.#up.mul(corner.y));
-    const lying: Vec3Node = vec3(corner.x, 0, corner.y);
-    material.positionNode = place.xyz.add(mix(facing, lying, shape.x).mul(place.w));
+    // Turned so that its face looks up: one lying the other way up would be
+    // seen from under the island and not from above it.
+    const lying: Vec3Node = vec3(corner.x, 0, corner.y.negate());
+    const placed: Vec3Node = place.xyz.add(mix(facing, lying, shape.x).mul(place.w));
+    // A puff or a glow that hangs over the island's top never dips under it.
+    // Its lower corners stop at the ground, where its edge has already faded
+    // to nothing, so the ground cannot cut a hard line through it. One below
+    // the top, such as the mist of the waterfall, is left as it is.
+    const overTheTop = step(0, place.y);
+    const kept = mix(placed.y, max(placed.y, GROUND_CLEARANCE), overTheTop);
+    const grounded: Vec3Node = vec3(placed.x, kept, placed.z);
+    if (dusty) {
+      // Dust sits down among the blades of grass, as dust does.
+      material.positionNode = grounded;
+    } else {
+      const toEye: Vec3Node = normalize(cameraPosition.sub(grounded));
+      material.positionNode = grounded.add(toEye.mul(OVER_THE_GRASS));
+    }
 
     const fromMiddle = length(corner);
     const soft = smoothstep(1, 0, fromMiddle);
     const dot = soft.mul(soft);
-    const ring = smoothstep(0.6, 0.86, fromMiddle).mul(smoothstep(1, 0.9, fromMiddle));
+    // A ring is a fine line of light with a soft glow trailing inside it. It is
+    // brightest at nine tenths of its size. The line is about as wide on the
+    // ground whatever the ring's size, so a wide ring is not a fat one.
+    const fine = clamp(float(RING_LINE).div(max(place.w, 0.01)), 0.08, 0.4);
+    const trail = smoothstep(float(0.9).sub(fine), 0.9, fromMiddle);
+    const outside = smoothstep(min(float(0.9).add(fine.mul(0.5)), 1), 0.9, fromMiddle);
+    const ring = trail.mul(trail).mul(trail).mul(outside);
     let alpha: Node<'float'> = mix(dot, ring, shape.y);
 
     if (dusty) {

@@ -1,0 +1,325 @@
+/**
+ * What the eye sees when a power is used: a Paragon's three powers, the
+ * Warden's Invocations in a raid, and the Warden's powers in defence.
+ *
+ * A show belongs to a rule of the simulation (the power's `behaviour` in the
+ * game data), not to one power, so a new power that reuses a rule is drawn
+ * without a line of code here. Its timing and its size are read from the game
+ * data too: a shockwave leaves when the wind-up ends and stops at the edge of
+ * the area that was hit, whatever the balance thread makes those numbers.
+ *
+ * Every show is built from the few strokes in `strokes.ts`, so it costs
+ * particles and nothing else.
+ */
+import type { AbilityDef, GameData } from '@shattersky/data';
+import type { Particles } from './particles.ts';
+import { closingRing, dustCrown, flash, motes, puffs, ring, sparks } from './strokes.ts';
+
+/** What a show needs to know of a power, in seconds and tiles. */
+export interface PowerFacts {
+  /** The rule of the simulation that carries the power out. It names the show. */
+  readonly behaviour: string;
+  /** From the start of the cast to the moment the effect happens. */
+  readonly windup: number;
+  /** How far the effect reaches. 0 for a power with no area. */
+  readonly radius: number;
+  /** How long the effect lasts. 0 for one that is over at once. */
+  readonly duration: number;
+  /** How long the thing it drops takes to fall, for a power that drops one. */
+  readonly fall: number;
+  /** How many times its size the caster becomes. 1 for a power that does not change it. */
+  readonly grows: number;
+}
+
+/** The facts of every power in the game data, by the power's id. */
+export function powerFacts(data: GameData): Map<string, PowerFacts> {
+  const facts = new Map<string, PowerFacts>();
+  const add = (def: AbilityDef): void => {
+    facts.set(def.id, {
+      behaviour: def.behaviour,
+      windup: (def.windupMs ?? 0) / 1000,
+      radius: (def.radiusMilli ?? 0) / 1000,
+      duration: (def.durationMs ?? 0) / 1000,
+      fall: (def.params.fallMs ?? 0) / 1000,
+      grows: (def.params.sizePermille ?? 1000) / 1000,
+    });
+  };
+  for (const paragon of data.paragons) for (const power of paragon.powers) add(power);
+  for (const invocation of data.invocations) add(invocation);
+  for (const power of data.wardenPowers) add(power);
+  return facts;
+}
+
+/** One use of a power, as the show needs it. */
+export interface Cast {
+  readonly facts: PowerFacts;
+  /** The colour of the seat that used it. */
+  readonly colour: number;
+  /** Where the caster stands, or the middle of the building the power is used on. */
+  readonly x: number;
+  readonly z: number;
+  /** Where it is aimed. The same spot for a power with no aim. */
+  readonly aimX: number;
+  readonly aimZ: number;
+  /** How wide and how tall the caster or the building is, in tiles. */
+  readonly size: number;
+  readonly height: number;
+  /**
+   * Asked at the moment a wound-up effect is due. False if the caster was
+   * thrown, stunned or felled first, and then the effect is not shown, because
+   * it did not happen.
+   */
+  readonly holds: () => boolean;
+}
+
+/** Shows something after a wait, in seconds. */
+export type Later = (wait: number, show: () => void) => void;
+
+const DUST = 0xb9a98a;
+const STONE_DUST = 0xc9bfae;
+/** The pale flash of struck rock. */
+const STONE_FLASH = 0xffe9c8;
+/** Orrin Vale's Titanform: old gold. */
+const TITAN = 0xffd27a;
+/** A falling star, as the shot itself is drawn. */
+const STAR = 0xfff0c0;
+const EMBER = 0xffb060;
+/** Mending: the same soft green as the area drawn on the ground. */
+const MENDING = 0xb6f08a;
+/** A ward: the same pale blue as the area drawn on the ground. */
+const WARD = 0x9fd0ff;
+/** Thunder: white with a breath of violet. */
+const THUNDER = 0xe6dcff;
+
+/** The band of a ring sits a little inside its size. This puts it on the edge of an area. */
+const TO_EDGE = 1.12;
+/** How high a Thunderclap's bolt starts, in tiles, and how many lights it is strung from. */
+const BOLT_HEIGHT = 10;
+const BOLT_LINKS = 30;
+
+/**
+ * Starts the show for a power that was just used. Returns false if the power's
+ * rule has no show of its own, so the caller can fall back on a plain ring.
+ */
+export function showPower(particles: Particles, later: Later, cast: Cast, busy: boolean): boolean {
+  const { facts, x, z } = cast;
+  switch (facts.behaviour) {
+    case 'boulderHurl':
+      // He heaves the rock up: dust at his feet, and grit flying as it leaves
+      // his hands. The rock itself is a shot, and its landing has its own show.
+      puffs(particles, x, 0.1, z, 4, 0.5, DUST, 0.5);
+      later(facts.windup, () => {
+        if (!cast.holds()) return;
+        sparks(particles, x, cast.height, z, 6, STONE_FLASH, 2.6, 0.08);
+        puffs(particles, x, cast.height * 0.8, z, 2, 0.45, STONE_DUST, 0.4);
+      });
+      return true;
+
+    case 'groundSlam': {
+      const reach = Math.max(1, facts.radius);
+      // The ground draws breath: a ring closes on him while he winds up.
+      closingRing(particles, x, z, reach * 0.7, STONE_FLASH, Math.max(0.2, facts.windup));
+      later(facts.windup, () => {
+        if (!cast.holds()) return;
+        shockwave(particles, later, x, z, reach, busy);
+      });
+      return true;
+    }
+
+    case 'titanform': {
+      const around = Math.max(0.6, cast.size);
+      // What he becomes: so many times as wide and as tall.
+      const grown = Math.max(1, facts.grows);
+      // Gold gathers round him and climbs for as long as the change takes.
+      closingRing(particles, x, z, around * 2.4, TITAN, Math.max(0.2, facts.windup));
+      for (let wait = 0; wait < facts.windup; wait += 0.2) {
+        later(wait, () => {
+          if (cast.holds()) motes(particles, x, z, around * 1.4, 5, TITAN, cast.height, 0.6);
+        });
+      }
+      later(facts.windup, () => {
+        if (!cast.holds()) return;
+        // And bursts off him as he stands up: a glow about his head as big as
+        // he now is, a ring thrown out from his feet, and sparks from his shoulders.
+        const tall = cast.height * grown;
+        flash(particles, x, tall, z, around * grown * 1.7, TITAN, 4, 0.35);
+        ring(particles, x, z, around * grown * 2.2, TITAN, 0.6);
+        if (!busy) sparks(particles, x, tall * 0.8, z, 16, TITAN, 4.5, 0.14);
+        puffs(particles, x, 0.15, z, 6, 0.6 * grown, DUST, 0.5);
+      });
+      return true;
+    }
+
+    case 'starstrike': {
+      const reach = Math.max(1, facts.radius);
+      // The ground is marked where the star will fall, and the mark closes as it nears.
+      closingRing(particles, cast.aimX, cast.aimZ, reach * TO_EDGE, cast.colour, facts.fall);
+      ring(particles, cast.aimX, cast.aimZ, reach * 0.5, STAR, 0.3);
+      return true;
+    }
+
+    case 'mendingLight': {
+      const reach = Math.max(1, facts.radius);
+      // Light wells up where it is cast, and motes keep rising while it lasts.
+      particles.light({
+        x: cast.aimX,
+        y: 0.5,
+        z: cast.aimZ,
+        size: reach * 0.3,
+        grow: reach * 0.9,
+        life: 0.7,
+        colour: MENDING,
+        bright: 1.4,
+        alpha: 0.5,
+      });
+      ring(particles, cast.aimX, cast.aimZ, reach * TO_EDGE, MENDING, 0.6);
+      steadily(later, facts.duration, 0.3, () =>
+        motes(particles, cast.aimX, cast.aimZ, reach * 0.9, busy ? 2 : 5, MENDING),
+      );
+      return true;
+    }
+
+    case 'mend': {
+      // Just outside its walls, which would hide a mote that rose within them.
+      const around = Math.max(0.8, cast.size * 0.7);
+      const climbs = Math.max(0.6, cast.height * 0.7);
+      // The building is put right: light climbs its walls for as long as the mending takes.
+      ring(particles, x, z, around * 1.6, MENDING, 0.5);
+      steadily(later, facts.duration, 0.3, () =>
+        motes(particles, x, z, around, busy ? 2 : 5, MENDING, climbs, 0.85),
+      );
+      return true;
+    }
+
+    case 'ward': {
+      const around = Math.max(0.9, cast.size * 0.75);
+      // A ward snaps shut round the building, and pulses until it lets go.
+      particles.light({
+        x,
+        y: cast.height * 0.5,
+        z,
+        size: around * 1.8,
+        grow: around * 1.2,
+        life: 0.35,
+        colour: WARD,
+        bright: 1.8,
+        alpha: 0.6,
+      });
+      closingRing(particles, x, z, around * 2.2, WARD, 0.3);
+      steadily(later, facts.duration, 0.7, () => {
+        ring(particles, x, z, around * 1.5, WARD, 0.65);
+        if (!busy) motes(particles, x, z, around, 3, WARD, Math.max(0.6, cast.height), 0.85);
+      });
+      return true;
+    }
+
+    case 'thunderclap': {
+      const reach = Math.max(1, facts.radius);
+      thunder(particles, later, cast.aimX, cast.aimZ, reach, busy);
+      return true;
+    }
+
+    default:
+      return false;
+  }
+}
+
+/**
+ * The show for a power's shot coming down: the thrown boulder, the falling
+ * star. Returns false for a shot that is no power's, which keeps its plain sparks.
+ */
+export function showPowerLanding(
+  particles: Particles,
+  later: Later,
+  facts: PowerFacts,
+  x: number,
+  z: number,
+  busy: boolean,
+): boolean {
+  const reach = Math.max(1, facts.radius);
+  switch (facts.behaviour) {
+    case 'boulderHurl':
+      // Rock on rock: a pale flash, chips, and a low wall of dust thrown outward.
+      flash(particles, x, 0.5, z, reach * 1.4, STONE_FLASH, 3.5, 0.2);
+      ring(particles, x, z, reach * TO_EDGE, STONE_FLASH, 0.4);
+      dustCrown(particles, x, z, 0.3, reach * 2.2, busy ? 6 : 12, STONE_DUST);
+      sparks(particles, x, 0.3, z, busy ? 6 : 14, STONE_FLASH, 5, 0.12);
+      return true;
+
+    case 'starstrike':
+      // A star hits the island: white light, two rings, dust, and embers that hang in the air.
+      flash(particles, x, 0.8, z, reach * 1.6, STAR, 7, 0.32);
+      ring(particles, x, z, reach * TO_EDGE, STAR, 0.45);
+      later(0.08, () => ring(particles, x, z, reach * TO_EDGE * 1.5, EMBER, 0.7));
+      dustCrown(particles, x, z, 0.5, reach * 2.4, busy ? 8 : 16, DUST);
+      sparks(particles, x, 0.4, z, busy ? 10 : 24, STAR, 7, 0.16);
+      if (!busy) {
+        later(0.15, () => motes(particles, x, z, reach * 0.8, 10, EMBER, 1.4));
+        later(0.45, () => motes(particles, x, z, reach * 0.6, 6, EMBER, 1.0));
+      }
+      return true;
+
+    default:
+      return false;
+  }
+}
+
+/** A blow on the ground that runs outward to the edge of what it hit. */
+function shockwave(
+  particles: Particles,
+  later: Later,
+  x: number,
+  z: number,
+  reach: number,
+  busy: boolean,
+): void {
+  flash(particles, x, 0.4, z, reach * 0.9, STONE_FLASH, 4, 0.22);
+  ring(particles, x, z, reach * TO_EDGE, STONE_FLASH, 0.4);
+  // A second, slower ring makes the first read as a wave and not a flash.
+  later(0.1, () => ring(particles, x, z, reach * TO_EDGE * 0.8, DUST, 0.6));
+  dustCrown(particles, x, z, 0.6, reach * 2.6, busy ? 8 : 18, DUST);
+  if (!busy) sparks(particles, x, 0.3, z, 12, STONE_FLASH, 4.5, 0.11);
+}
+
+/** A bolt out of the sky, a flash, and crackles running out to the edge of the stun. */
+function thunder(
+  particles: Particles,
+  later: Later,
+  x: number,
+  z: number,
+  reach: number,
+  busy: boolean,
+): void {
+  // The bolt: a jagged string of lights from high above, gone in an instant.
+  const random = particles.random;
+  const links = busy ? BOLT_LINKS / 2 : BOLT_LINKS;
+  const apart = BOLT_HEIGHT / links;
+  let boltX = x;
+  let boltZ = z;
+  for (let i = 0; i < links; i++) {
+    particles.light({
+      x: boltX,
+      y: 0.4 + i * apart,
+      z: boltZ,
+      size: apart,
+      grow: apart * 0.8,
+      life: 0.12 + i * 0.003,
+      colour: THUNDER,
+      bright: 5,
+    });
+    boltX += (random() - 0.5) * apart;
+    boltZ += (random() - 0.5) * apart;
+  }
+  flash(particles, x, 0.5, z, reach * 1.5, THUNDER, 6, 0.18);
+  ring(particles, x, z, reach * TO_EDGE, THUNDER, 0.28);
+  sparks(particles, x, 0.4, z, busy ? 6 : 16, THUNDER, 6, 0.1);
+  // The air goes on crackling over the stunned for a moment.
+  later(0.18, () => ring(particles, x, z, reach * TO_EDGE * 0.7, THUNDER, 0.3));
+  if (!busy) later(0.4, () => sparks(particles, x, 0.5, z, 6, THUNDER, 2.5, 0.07));
+}
+
+/** Calls `show` now and then every `every` seconds, for as long as `duration`. */
+function steadily(later: Later, duration: number, every: number, show: () => void): void {
+  show();
+  for (let wait = every; wait < duration; wait += every) later(wait, show);
+}
