@@ -25,7 +25,8 @@ STRUCTURES = {"starheart": "starheart", "warHall": "war_hall", "stoneVault": "st
               "phantomCage": "phantom_cage", "cometcaster": "cometcaster", "stormpiercer": "stormpiercer",
               "prismTower": "prism_tower"}
 WALL_PIECES = {"post": "wall_post", "arm": "wall_arm", "straight": "wall_straight", "gate": "wall_gate"}
-UNITS = {"kindling": "kindling", "glintshot": "glintshot", "cragback": "cragback"}
+UNITS = {"kindling": "kindling", "glintshot": "glintshot", "cragback": "cragback",
+         "magpie": "magpie", "flarecaster": "flarecaster", "vaulter": "vaulter", "phasewalker": "phasewalker"}
 PARAGONS = {"orrinVale": "orrin"}
 # data id of the part -> (node name, how the game moves it)
 PARTS = {
@@ -56,6 +57,7 @@ LOOPS = {"idle", "walk", "stunned", "airborne", "falling"}
 # fraction of the clip at which the blow lands or the power takes effect
 HIT = {
     ("kindling", "attack"): 0.52, ("glintshot", "attack"): 0.50, ("cragback", "attack"): 0.56, ("orrin", "attack"): 0.50,
+    ("magpie", "attack"): 0.46, ("flarecaster", "attack"): 0.58, ("vaulter", "attack"): 0.50, ("phasewalker", "attack"): 0.46,
     ("orrin", "boulder_hurl"): 0.76, ("orrin", "ground_slam"): 0.54, ("orrin", "titanform"): 0.56,
 }
 
