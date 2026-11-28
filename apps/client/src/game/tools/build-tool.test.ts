@@ -166,6 +166,29 @@ describe('placing a piece', () => {
     expect(tool.overlay().fronts).toEqual([]);
   });
 
+  it('shows where a Gale Horn blows, and turns the wedge with the piece', () => {
+    const { tool } = workshop(EMPTY_LAYOUT, 3);
+    tool.pick('galeHorn');
+    tool.hover(at(12, 12));
+    // Two tiles a side, from (11, 11). The arrow is at its front, and the wedge
+    // runs from its middle: a tile to its side, then the 5 tiles of its range.
+    expect(tool.overlay().fronts).toEqual([{ x: 13, z: 12, facing: 0, tone: 'good' }]);
+    expect(tool.overlay().cones).toEqual([
+      { x: 12, z: 12, facing: 0, length: 6, width: 4, tone: 'good' },
+    ]);
+    tool.act('rotatePiece');
+    expect(tool.overlay().cones).toEqual([
+      { x: 12, z: 12, facing: 1, length: 6, width: 4, tone: 'good' },
+    ]);
+    // Where it cannot stand, the wedge is as red as the piece.
+    tool.hover(at(21.5, 21.5));
+    expect(tool.overlay().cones.map((cone) => cone.tone)).toEqual(['bad']);
+    // A weapon that turns by itself has no wedge.
+    tool.pick('boltTurret');
+    tool.hover(at(12, 12));
+    expect(tool.overlay().cones).toEqual([]);
+  });
+
   it('places a Launch Plate the way it was turned', () => {
     const { tool, session, clickAt } = workshop(EMPTY_LAYOUT, 2);
     tool.pick('launchPlate');

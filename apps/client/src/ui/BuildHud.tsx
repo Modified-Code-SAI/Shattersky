@@ -70,6 +70,7 @@ const WORK_NAMES: Record<WorkModel['kind'], string> = {
 const FRONT_NOTES: Record<FrontMeaning, string> = {
   throws: 'It throws raiders the way the arrow points. Turn it to aim.',
   door: 'The arrow marks its door, where the garrison comes out.',
+  blows: 'It blows raiders back the way the arrow points, and never turns. Turn it to aim.',
 };
 
 function PieceCard({ card, actions }: { card: DrawerCardModel; actions: UiActions }) {
