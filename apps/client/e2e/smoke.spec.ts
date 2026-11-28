@@ -20,20 +20,43 @@ const MB = 1024 * 1024;
 /** "First download: under 60 MB to reach the main menu", from the design's budgets. */
 const FIRST_DOWNLOAD_BUDGET = 60 * MB;
 
+/** How long the page must ask for nothing before it counts as having loaded. */
+const QUIET_MS = 750;
+/** How long to wait for that before saying what is still on its way. */
+const SETTLE_LIMIT_MS = 30_000;
+
 interface Watch {
   /** Errors the page reported, and requests that failed or came back with an error. */
   readonly problems: string[];
-  readonly requests: Request[];
+  /** Requests that have come back whole. */
+  readonly finished: Request[];
+  /** Requests still on their way. */
+  readonly pending: Set<Request>;
+  /** Milliseconds since the page last asked for something or had something arrive. */
+  quietFor(): number;
 }
 
 function watch(page: Page): Watch {
   const problems: string[] = [];
-  const requests: Request[] = [];
+  const finished: Request[] = [];
+  const pending = new Set<Request>();
+  let last = Date.now();
   page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
   page.on('console', (message) => {
     if (message.type() === 'error') problems.push(`console error: ${message.text()}`);
   });
+  page.on('request', (request) => {
+    pending.add(request);
+    last = Date.now();
+  });
+  page.on('requestfinished', (request) => {
+    pending.delete(request);
+    finished.push(request);
+    last = Date.now();
+  });
   page.on('requestfailed', (request) => {
+    pending.delete(request);
+    last = Date.now();
     problems.push(`request failed: ${request.url()} (${request.failure()?.errorText ?? '?'})`);
   });
   page.on('response', (response) => {
@@ -47,8 +70,38 @@ function watch(page: Page): Watch {
       problems.push(`${url} came back as a web page, so the file is missing`);
     }
   });
-  page.on('request', (request) => requests.push(request));
-  return { problems, requests };
+  return { problems, finished, pending, quietFor: () => Date.now() - last };
+}
+
+/**
+ * Waits until everything the page asked for has arrived, and it has asked for
+ * nothing more for a moment.
+ *
+ * The page's own icon is left out of the wait. A browser fetches it on its
+ * own account, and Firefox does not always say when it has arrived. It is
+ * still counted and still checked when it does arrive.
+ */
+async function settled(page: Page, seen: Watch): Promise<void> {
+  const icons = new Set(
+    await page.evaluate<string[]>(
+      'Array.from(document.querySelectorAll(\'link[rel~="icon"]\'), (link) => link.href)',
+    ),
+  );
+  const onTheirWay = (): string[] =>
+    [...seen.pending].map((request) => request.url()).filter((url) => !icons.has(url));
+  const limit = Date.now() + SETTLE_LIMIT_MS;
+  while (onTheirWay().length > 0 || seen.quietFor() < QUIET_MS) {
+    if (Date.now() > limit) {
+      const waiting = onTheirWay();
+      throw new Error(
+        `The page was still loading after ${SETTLE_LIMIT_MS / 1000} seconds. ` +
+          (waiting.length > 0
+            ? `Still on their way:\n${waiting.join('\n')}`
+            : 'Nothing was on its way, but it kept asking for more.'),
+      );
+    }
+    await page.waitForTimeout(100);
+  }
 }
 
 /** What each page has said so far, kept so that a failure can show it. */
@@ -88,7 +141,7 @@ test('loads everything it asks for, with no errors', async ({ page }) => {
   const seen = watch(page);
   await page.goto('./?seed=1');
   await ready(page);
-  await page.waitForLoadState('networkidle');
+  await settled(page, seen);
   expect(seen.problems).toEqual([]);
 });
 
@@ -120,16 +173,16 @@ test('downloads less than the first-download budget', async ({ page }, testInfo)
   const seen = watch(page);
   await page.goto('./?seed=1');
   await ready(page);
-  await page.waitForLoadState('networkidle');
+  await settled(page, seen);
 
   let bytes = 0;
-  for (const request of seen.requests) {
+  for (const request of seen.finished) {
     const sizes = await request.sizes().catch(() => null);
     bytes += sizes?.responseBodySize ?? 0;
   }
   testInfo.annotations.push({
     type: 'first download',
-    description: `${(bytes / MB).toFixed(2)} MB in ${seen.requests.length} requests`,
+    description: `${(bytes / MB).toFixed(2)} MB in ${seen.finished.length} requests`,
   });
   expect(bytes).toBeGreaterThan(0);
   expect(bytes).toBeLessThan(FIRST_DOWNLOAD_BUDGET);
@@ -186,7 +239,7 @@ test('works from inside a folder, as on GitHub Pages', async ({ page, baseURL })
   // Checked first, so that a wrong address is named instead of a bare timeout.
   expect(outside, 'files asked for from outside the game folder').toEqual([]);
   await ready(page);
-  await page.waitForLoadState('networkidle');
+  await settled(page, seen);
   expect(outside, 'files asked for from outside the game folder').toEqual([]);
   expect(seen.problems).toEqual([]);
 });
