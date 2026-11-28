@@ -293,6 +293,12 @@ export class Stage {
   #bakedAt = -1;
   #bakedDayTime = -1;
   #disposed = false;
+  /**
+   * False until the effects that are hidden most of the time have been drawn
+   * once, unseen, so that the first lightning, shot or shield of a match does
+   * not wait for the graphics card to get its programs ready.
+   */
+  #primed = false;
   /** True from the moment the graphics card stops answering until the picture is back. */
   #lost = false;
   /**
@@ -399,6 +405,8 @@ export class Stage {
    * drawn so far is dropped, so it is safe to call again for a new match.
    */
   showIsland(island: IslandView): void {
+    // The shots of this island are drawn with a new layer: it is readied unseen too.
+    this.#primed = false;
     this.#structures?.dispose();
     this.#crowd?.dispose();
     this.#flight?.dispose();
@@ -566,6 +574,12 @@ export class Stage {
     this.#time += seconds;
 
     this.prepare(world, seconds, blend);
+    if (!this.#primed) {
+      this.#primed = true;
+      this.#arcs.prime();
+      this.#flight?.prime();
+      this.#aegis.prime();
+    }
 
     const info = this.#renderer.info;
     info.reset();
@@ -798,6 +812,8 @@ export class Stage {
       this.#post.rebind(gpu.renderer);
       // The sky's light on the world is photographed again on the next frame.
       this.#bakedAt = -1;
+      // A new card has none of the old one's programs: they are readied again.
+      this.#primed = false;
       this.resize();
       // The wait was not a slow frame: the quality governor must not count it.
       this.#lastFrameAt = null;

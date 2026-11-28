@@ -163,6 +163,22 @@ export class Flight {
     this.#zones(world, now, time);
   }
 
+  /**
+   * Draws one shot too small to see in the next picture, when none is in the
+   * air, so that the graphics card has its program ready before the first
+   * real shot. The next `sync` puts it away again.
+   */
+  prime(): void {
+    if (this.#bolts.count > 0) return;
+    _matrix.makeScale(1e-6, 1e-6, 1e-6).setPosition(0, -1000, 0);
+    this.#bolts.setMatrixAt(0, _matrix);
+    this.#tint.setXYZ(0, 0, 0, 0);
+    this.#bolts.count = 1;
+    this.#bolts.visible = true;
+    this.#bolts.instanceMatrix.needsUpdate = true;
+    this.#tint.needsUpdate = true;
+  }
+
   dispose(): void {
     this.group.removeFromParent();
     this.#bolts.geometry.dispose();
