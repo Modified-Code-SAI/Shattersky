@@ -99,6 +99,43 @@ scenario kind `skirmish`, so everything a match has works in it as it is.
 - The sky chart's cards are small when it has more than one, so that three of them leave
   the stronghold panel room for the army.
 
+### The team match
+
+"Play a team match" is the same match two against two (`teamScenario` in
+`src/game/scenarios.ts`): the player in seat 0 with a partner in seat 1, against seats 2
+and 3. It has the scenario kind `skirmish` too, and the simulation's mode `teams`.
+
+- The partner and the rivals follow a written plan, as in the free-for-all
+  (`teamTarget`). The partner raids one rival and then the other, so that the player can
+  join a raid of their own team. The rivals take a stronghold each in the first two
+  rounds, the player's and the partner's by turns, and fly together in the last.
+- **Renown is the team's.** The top bar has one number for each side, with both
+  partners' emblems beside it (`renownRow` in `src/ui/model.ts`), and the scoreboard gives
+  the two partners one place and one Renown between them (`teamRenown` and `teamRows`
+  in `src/ui/match-over.ts`). What each Warden did is still told row by row.
+- **The sky chart** lists the partner first, on a card with nothing to press: at home,
+  raiding, or under raid and by whom (`PartnerModel` in `src/ui/sky-chart.ts`). While a
+  partner is over a rival, that rival's button reads "Join the raid" (`joins` on the
+  launch, in `src/ui/economy.ts`). The simulation takes the same `startRaid` and adds
+  the player to the raid that is under way.
+- **A shared raid** says so under its loot, and its Retreat button is dim: the
+  simulation refuses a retreat while two fly the raid, so it ends for both together
+  (`partners` on the raid's model).
+- **The log** names the partner as "your partner" and tells of a raid that was joined.
+  The simulation sends no event for a second skyship, so `Game` watches the raids' crews
+  each tick (`#noteJoins` in `src/game/game.ts`) and `src/game/news.ts` puts it in words.
+
+- **Names.** Wherever a Warden is named, the one on the player's own team is "your
+  partner": in the log, on the scoreboard, in the awards and in the line about the best
+  raid (`partner` on a `SeatName` in `src/ui/replay.ts`).
+- The test ids: `menu-team`, `partner-1` and `partner-doing-1` on the sky chart,
+  `renown-0` and `renown-2` for the two sides in the top bar, `raid-together` on a
+  shared raid, and `standing-renown-0` for a team's Renown on the scoreboard.
+  `e2e/team.spec.ts` plays one match through.
+
+Still to come for teams: looking at a partner's stronghold while it is raided, and
+helping to defend it.
+
 ### The blueprint in a match
 
 A blueprint saved in the builder is followed in a match too. Under the count of

@@ -586,6 +586,7 @@ describe('the skyship', () => {
       raiding: false,
       ready: false,
       blocked: 'Founding is a truce. Raids open in 1:00.',
+      joins: false,
     });
 
     match.place('warHall', 20, 13);
@@ -606,6 +607,7 @@ describe('the skyship', () => {
       raiding: true,
       ready: false,
       blocked: null,
+      joins: false,
     });
   });
 

@@ -3,7 +3,12 @@ import { TICK_MS, type Command, type RaidView, type WorldView } from '@shattersk
 import { createDemoSetup, createSim } from '@shattersky/sim';
 import { describe, expect, it } from 'vitest';
 import { defaultBindings } from '../game/input/bindings.ts';
-import { EMPTY_LAYOUT, builderScenario, provingGroundScenario } from '../game/scenarios.ts';
+import {
+  EMPTY_LAYOUT,
+  builderScenario,
+  provingGroundScenario,
+  teamScenario,
+} from '../game/scenarios.ts';
 import { Session } from '../game/session.ts';
 import { amount, clock, hex, roman } from './format.ts';
 import {
@@ -91,6 +96,31 @@ describe('the top bar', () => {
     expect(bar.players.find((seat) => seat.local)?.seat).toBe(player.id);
   });
 
+  it('gives partners one number between them, where Wardens fight in teams', () => {
+    const team = createSim(teamScenario(1).setup).world;
+    const scored: WorldView = {
+      ...team,
+      players: team.players.map((seat, i) => ({ ...seat, renown: [3, 4, 2, 0][i] ?? 0 })),
+    };
+    const [you, partner, rival] = scored.players;
+    if (you === undefined || partner === undefined || rival === undefined) {
+      throw new Error('The team match has four seats.');
+    }
+    expect(buildTopBar(scored, you, 'skirmish').players).toEqual([
+      { seat: 0, seats: [0, 1], renown: 7, local: true },
+      { seat: 2, seats: [2, 3], renown: 2, local: false },
+    ]);
+    // The same row from the other seats: the partner's is the same side, a rival's the other.
+    expect(buildTopBar(scored, partner, 'skirmish').players.map((side) => side.local)).toEqual([
+      true,
+      false,
+    ]);
+    expect(buildTopBar(scored, rival, 'skirmish').players.map((side) => side.local)).toEqual([
+      false,
+      true,
+    ]);
+  });
+
   it('names the solo mode when the match has no clock, and the phase when it has', () => {
     const { world, player } = demo();
     expect(buildTopBar(world, player, 'builder')).toMatchObject({
@@ -124,6 +154,14 @@ describe('the raid deck', () => {
     expect(model.squads[0]?.squadSize).toBeGreaterThan(1);
     expect(model.paragon).toBeNull();
     expect(model.invocations).toEqual([]);
+  });
+
+  it('names the partners who fly the raid too', () => {
+    const { world, player, raid } = demo();
+    // A raid flown alone has none.
+    expect(buildRaidModel(world, data, player, raid, WATCHING).partners).toEqual([]);
+    const shared: RaidView = { ...raid, attackers: [player.id, 2] };
+    expect(buildRaidModel(world, data, player, shared, WATCHING).partners).toEqual([2]);
   });
 
   it('marks the card in hand', () => {

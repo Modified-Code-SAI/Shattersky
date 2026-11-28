@@ -71,6 +71,10 @@ export function MainMenu({ hasBlueprint, actions }: { hasBlueprint: boolean; act
           Play a free-for-all
           <small>Four Wardens, and everyone raids everyone</small>
         </button>
+        <button type="button" onClick={() => actions.playTeamMatch()} data-testid="menu-team">
+          Play a team match
+          <small>Two against two, with a partner at your side</small>
+        </button>
         <button type="button" onClick={() => actions.openBuilder()} data-testid="menu-build">
           Build a stronghold
           <small>Place buildings, paint walls, save a blueprint</small>
@@ -118,19 +122,59 @@ const AWARD_NAMES: Record<AwardKind, string> = {
   cleanDefenses: 'Most clean defenses',
 };
 
-function wardenName(entry: { readonly seat: number; readonly local: boolean }): string {
-  return entry.local ? 'You' : `Warden ${entry.seat + 1}`;
+/** The same for a match in teams, where a side is two Wardens. */
+const TEAM_OUTCOMES: Record<MatchOverModel['outcome'], string> = {
+  won: 'Your team holds the most Renown. The sky is yours.',
+  lost: 'The other team holds the most Renown.',
+  drawn: 'Neither team pulled ahead.',
+};
+
+function wardenName(entry: {
+  readonly seat: number;
+  readonly local: boolean;
+  readonly partner?: boolean;
+}): string {
+  if (entry.local) return 'You';
+  return entry.partner === true ? 'Your partner' : `Warden ${entry.seat + 1}`;
+}
+
+/** The sentence under the title: who came out ahead. */
+function outcomeLine(model: MatchOverModel): string {
+  const leader = model.standings[0];
+  if (model.outcome !== 'lost' || leader === undefined) {
+    return model.teams ? TEAM_OUTCOMES[model.outcome] : OUTCOMES[model.outcome][1];
+  }
+  // Whoever won has a name: a team by its Wardens, one among several by theirs.
+  const winners = model.standings.slice(0, Math.max(1, leader.teamRows));
+  if (winners.length > 1) {
+    return `${winners.map(wardenName).join(' and ')} hold the most Renown between them.`;
+  }
+  if (model.teams) return TEAM_OUTCOMES.lost;
+  return model.standings.length > 2
+    ? `${wardenName(leader)} holds the most Renown.`
+    : OUTCOMES.lost[1];
+}
+
+/** A row of the scoreboard: the player's own stands out, and a team's rows hold together. */
+function standingClass(
+  entry: MatchOverModel['standings'][number],
+  teams: boolean,
+): string | undefined {
+  // Where Wardens fight alone the player's row is lit. In teams it is their team's two rows.
+  if (!teams) return entry.local ? 'local' : undefined;
+  const names = [
+    entry.local || entry.partner ? 'own-team' : '',
+    entry.local ? 'you' : '',
+    entry.teamRows > 1 ? 'team-first' : '',
+    entry.teamRows === 0 ? 'team-next' : '',
+  ].filter((name) => name !== '');
+  return names.length === 0 ? undefined : names.join(' ');
 }
 
 /** How a match ended: the scoreboard, the awards and the way on. */
 export function MatchOver({ model, actions }: { model: MatchOverModel; actions: UiActions }) {
-  const [title, duelLine] = OUTCOMES[model.outcome];
-  // Among several Wardens the one who won has a name.
-  const leader = model.standings[0];
-  const line =
-    model.outcome === 'lost' && model.standings.length > 2 && leader !== undefined
-      ? `${wardenName(leader)} holds the most Renown.`
-      : duelLine;
+  const [title] = OUTCOMES[model.outcome];
+  const line = outcomeLine(model);
   return (
     <Modal title={title} testid="match-over">
       <p data-testid="match-outcome">{line}</p>
@@ -140,7 +184,14 @@ export function MatchOver({ model, actions }: { model: MatchOverModel; actions: 
             <th scope="col" class="who" colSpan={2}>
               Warden
             </th>
-            <th scope="col" title="The match score">
+            <th
+              scope="col"
+              title={
+                model.teams
+                  ? 'The match score. Partners share theirs: the number is what their team holds.'
+                  : 'The match score'
+              }
+            >
               Renown
             </th>
             <th scope="col" title="Raids their skyship flew">
@@ -167,17 +218,32 @@ export function MatchOver({ model, actions }: { model: MatchOverModel; actions: 
           {model.standings.map((entry) => (
             <tr
               key={entry.seat}
-              class={entry.local ? 'local' : undefined}
+              class={standingClass(entry, model.teams)}
               data-testid={`standing-${entry.seat}`}
             >
-              <td class="place">{entry.place}</td>
+              {entry.teamRows === 0 ? null : (
+                <td class="place" rowSpan={entry.teamRows}>
+                  {entry.place}
+                </td>
+              )}
               <th scope="row" class="who">
                 <span>
                   <SeatEmblem seat={entry.seat} />
                   {wardenName(entry)}
                 </span>
               </th>
-              <td class="renown">{entry.renown}</td>
+              {entry.teamRows === 0 ? null : (
+                <td
+                  class="renown"
+                  rowSpan={entry.teamRows}
+                  title={
+                    entry.teamRows > 1 ? 'What the two partners earned, added together' : undefined
+                  }
+                  data-testid={`standing-renown-${entry.seat}`}
+                >
+                  {entry.teamRenown}
+                </td>
+              )}
               <td>{entry.raids}</td>
               <td>{entry.sigils}</td>
               <td>{entry.destroyed}</td>
@@ -394,6 +460,14 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
           A free-for-all is the same match among four Wardens, each for themselves. The sky chart
           has a card for each of the others, and your skyship goes to whichever you choose. A
           stronghold can be under one raid at a time, and the log tells you who raids whom.
+        </p>
+        <p>
+          A team match is two against two. You and your partner share your Renown: the top bar and
+          the scoreboard show one number for each team. The sky chart has a card for your partner
+          that says what they are doing. While your partner is raiding a rival, the button on that
+          rival's card reads Join: your skyship lands on the same stronghold, the loot is split
+          evenly and each Sigil counts for both of you. A raid you share ends for both of you
+          together, so Retreat is dim while you are in one.
         </p>
         <p>
           Traps stay hidden until a raider steps on them. One that has gone off waits for you to

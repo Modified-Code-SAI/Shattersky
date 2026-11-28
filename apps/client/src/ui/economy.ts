@@ -558,6 +558,11 @@ export interface LaunchModel {
   readonly ready: boolean;
   /** Why not, as a sentence. Null when it is ready, or already there. */
   readonly blocked: string | null;
+  /**
+   * True when the skyship would join a raid that a partner has under way
+   * there: partners fly one raid together, and share what it takes.
+   */
+  readonly joins: boolean;
 }
 
 /** Said of every other rival while the skyship is over one of them. */
@@ -577,10 +582,18 @@ export function buildLaunch(
 ): LaunchModel {
   const out =
     player.raid === null ? undefined : world.raids.find((raid) => raid.id === player.raid);
+  // A raid on the target that someone of the player's own team already flies.
+  const joins = world.raids.some(
+    (raid) =>
+      raid.defender === target &&
+      raid.phase !== 'ended' &&
+      !raid.attackers.includes(player.id) &&
+      raid.attackers.some((seat) => world.players[seat]?.team === player.team),
+  );
   if (out !== undefined) {
     return out.defender === target
-      ? { target, raiding: true, ready: false, blocked: null }
-      : { target, raiding: false, ready: false, blocked: SKYSHIP_OUT };
+      ? { target, raiding: true, ready: false, blocked: null, joins: false }
+      : { target, raiding: false, ready: false, blocked: SKYSHIP_OUT, joins };
   }
   const reason = check({ type: 'startRaid', target });
   let blocked: string | null = null;
@@ -601,5 +614,5 @@ export function buildLaunch(
     if (player.paragon === null) blocked = NO_SQUAD_TO_RAID;
     else if (player.paragon.revivesTick !== null) blocked = NOBODY_TO_RAID;
   }
-  return { target, raiding: false, ready: blocked === null, blocked };
+  return { target, raiding: false, ready: blocked === null, blocked, joins };
 }
