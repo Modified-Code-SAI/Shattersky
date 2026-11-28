@@ -77,13 +77,25 @@ that:
 - `check` agrees with what `step` then does, and changes nothing;
 - the state stays plain whole-number data, with every list in id order.
 
-It plays four kinds of match: the Proving ground raid, the same raid with Paragons,
-Invocations and Warden powers, two raids at once on four islands, and a quick match
-on the clock. It makes up commands of every type in the
-protocol, so new rules are covered as soon as they exist. A new command type fails
-the type check until the soak has a way to make one, in
-`tools/quality/src/soak/commands.ts`. Add it in the pull request that adds the
-command.
+It plays six kinds of match, listed in `tools/quality/src/soak/scenarios.ts`: the
+Proving ground raid; the same raid with Paragons, Invocations and Warden powers; two
+raids at once on four islands; a quick match on the clock; a raid on a stronghold
+whose Garrison Hall has squads inside; and two teams of two that research, send squads
+to their own hall and their partner's, and raid with what they have researched. The
+game data has no second level of anything yet, so that last match brings game data of
+its own with levels to research.
+
+It makes up commands of every type in the protocol. A new command type fails the type
+check until the soak has a way to make one, in `tools/quality/src/soak/commands.ts`.
+Add it in the pull request that adds the command.
+
+A command the soak can make is not yet a rule the soak reaches. A rule that needs a
+building, a level or a kind of match that none of the six has is refused every time
+and never runs. When you add such a rule, add what it needs to a match in
+`scenarios.ts`, or add a match, and name one of its events in the first test of
+`soak.test.ts`. That test fails if a short run stops producing the events it names.
+`pnpm soak` prints how many of each event the run produced, which shows what it
+reached.
 
 ```
 pnpm soak                          300 raids from seed 1

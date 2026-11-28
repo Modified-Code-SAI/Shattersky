@@ -19,26 +19,20 @@
  *
  * Nothing here uses Node or the browser, so the same code runs in both.
  */
-import { GAME_DATA } from '@shattersky/data';
+import { GAME_DATA, type GameData } from '@shattersky/data';
 import {
   PROTOCOL_VERSION,
   type MatchSetup,
   type PlayerCommand,
-  type PlayerSetup,
   type SimEvent,
   type Simulation,
   type Snapshot,
   type WorldView,
 } from '@shattersky/protocol';
-import {
-  createDemoSetup,
-  createShowcaseSetup,
-  createSim,
-  hashState,
-  restoreSim,
-} from '@shattersky/sim';
+import { createSim, hashState, restoreSim } from '@shattersky/sim';
 import { createCommandSource } from './commands.ts';
-import { createDice, fold, type Dice } from './dice.ts';
+import { createDice, fold } from './dice.ts';
+import { scenarioFor, type Scenario } from './scenarios.ts';
 
 export interface SoakOptions {
   /** The first raid's seed. Each raid after it uses the next number. */
@@ -82,102 +76,15 @@ export interface SoakReport {
  * notices.
  */
 export interface SoakEngine {
-  create(setup: MatchSetup): Simulation;
-  restore(snapshot: Snapshot): Simulation;
+  /** The game data is the game's own, or the match's own where it brings one. */
+  create(setup: MatchSetup, data: GameData): Simulation;
+  restore(snapshot: Snapshot, data: GameData): Simulation;
 }
 
 const REAL_ENGINE: SoakEngine = {
-  create: (setup) => createSim(setup),
-  restore: (snapshot) => restoreSim(snapshot),
+  create: (setup, data) => createSim(setup, data),
+  restore: (snapshot, data) => restoreSim(snapshot, data),
 };
-
-// ---------------------------------------------------------------------------
-// The matches the soak plays
-// ---------------------------------------------------------------------------
-
-interface Scenario {
-  readonly name: string;
-  readonly ticks: number;
-  setup(seed: number, dice: Dice): MatchSetup;
-}
-
-/**
- * Four strongholds, each a copy of the Proving ground's, each with an army of
- * its own. An army is never larger than the Proving ground's, so it always
- * fits the capacity that setup was made for.
- */
-function fourSeats(seed: number, dice: Dice): readonly PlayerSetup[] {
-  const demo = createDemoSetup(seed);
-  const attacker = demo.players[0];
-  const defender = demo.players[1];
-  if (attacker === undefined || defender === undefined) {
-    throw new Error('The Proving ground setup has changed shape. Update the soak scenarios.');
-  }
-  return [0, 1, 2, 3].map((team) => ({
-    ...defender,
-    team,
-    tier: attacker.tier,
-    squads: attacker.squads.map((stock) => ({
-      unitType: stock.unitType,
-      count: Math.max(0, stock.count - dice.below(3)),
-    })),
-  }));
-}
-
-const SCENARIOS: readonly Scenario[] = [
-  {
-    // The raid the game's placeholder scene shows.
-    name: 'provingGround',
-    ticks: 700,
-    setup: (seed) => createDemoSetup(seed),
-  },
-  {
-    // The same raid with everything it leaves out: a Paragon on each side,
-    // Invocations ready to cast, and the Aether for the Warden powers.
-    name: 'showcase',
-    ticks: 900,
-    setup: (seed) => createShowcaseSetup(seed),
-  },
-  {
-    // Two raids at once on two islands, with the defenders free to raid back.
-    name: 'twoRaids',
-    ticks: 900,
-    setup: (seed, dice) => ({
-      ...createDemoSetup(seed),
-      players: fourSeats(seed, dice),
-      openingRaids: [
-        { attacker: 0, defender: 1 },
-        { attacker: 2, defender: 3 },
-      ],
-    }),
-  },
-  {
-    // A quick match on the clock: the truce, then Open war, with raids the
-    // commands start themselves.
-    name: 'quickMatch',
-    ticks: 2400,
-    setup: (seed, dice) => ({
-      ...createDemoSetup(seed),
-      mode: 'freeForAll',
-      length: 'quick',
-      players: fourSeats(seed, dice),
-      openingRaids: [],
-    }),
-  },
-];
-
-/** The scenarios in the order the seeds take them, by their place in the list above. */
-const ROTA: readonly number[] = [0, 1, 0, 2, 3];
-
-/**
- * Which scenario a raid plays. It goes by the seed alone, so a failed raid can
- * be played again on its own from nothing but its seed.
- */
-function scenarioFor(seed: number): Scenario {
-  const scenario = SCENARIOS[ROTA[seed % ROTA.length] ?? 0];
-  if (scenario === undefined) throw new Error('The soak has no scenario for this raid.');
-  return scenario;
-}
 
 // ---------------------------------------------------------------------------
 // Checks on one moment of one raid
@@ -260,11 +167,12 @@ function playRaid(
   // setup can be built again for the replay.
   const setupSeed = fold(seed, 0x5e7);
   const dice = createDice(fold(seed, 0xc0de));
-  const source = createCommandSource(dice);
+  const source = createCommandSource(dice, scenario.lean);
   const branchTick = 1 + dice.below(scenario.ticks - 1);
+  const data = scenario.data ?? GAME_DATA;
 
   // First play: make up the commands as the raid goes, and write them down.
-  const live = engine.create(scenario.setup(seed, createDice(setupSeed)));
+  const live = engine.create(scenario.setup(seed, createDice(setupSeed)), data);
   const script: PlayerCommand[][] = [];
   const checksums: number[] = [];
   let digest = fold(seed, live.checksum());
@@ -318,7 +226,7 @@ function playRaid(
 
   // Second play: the same commands again, from the start. From one tick on, a
   // third simulation restored from a snapshot plays alongside.
-  const replay = engine.create(scenario.setup(seed, createDice(setupSeed)));
+  const replay = engine.create(scenario.setup(seed, createDice(setupSeed)), data);
   let restored: Simulation | null = null;
   let compared = 0;
   for (let tick = 1; tick <= scenario.ticks; tick++) {
@@ -337,7 +245,7 @@ function playRaid(
     if (tick === branchTick) {
       // Through JSON and back, as it would travel to a player who rejoins.
       const snapshot = JSON.parse(JSON.stringify(replay.snapshot())) as Snapshot;
-      restored = engine.restore(snapshot);
+      restored = engine.restore(snapshot, data);
       if (restored.checksum() !== replay.checksum()) throw new Wrong('the snapshot does not match');
     }
   }
