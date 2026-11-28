@@ -335,8 +335,22 @@ def paint_from_texture(ob):
     corners that share a vertex and a material are averaged, which gives soft painted edges between colour areas.
     Team parts are grey in the texture and stay grey here: the game multiplies them by the team colour.
     """
+    import bmesh
     import numpy as np
     me = ob.data
+    # The file stores one vertex per UV corner, and the generator's texture layout is cut into many small pieces,
+    # so the body arrives with about twice the vertices it needs. Weld them back before painting: the colours then
+    # blend across the old seams, the file is smaller, and the lighter levels of detail can actually simplify.
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    before = len(bm.verts)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    welded = before - len(bm.verts)
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    if welded:
+        print(f"WELDED {ob.name}: {welded} duplicate vertices of {before}")
     attr = me.color_attributes.get("Col") or me.color_attributes.get("Color")
     uv = me.uv_layers.active
     if attr is None or uv is None or attr.domain != 'CORNER':
