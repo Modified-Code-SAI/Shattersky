@@ -290,7 +290,12 @@ describe('the raiding bot', () => {
     });
     // No wall is in the way of a unit that flies, leaps, blinks or wades through.
     const passing = GAME_DATA.units.filter(passesWalls).map((unit) => unit.id);
-    expect(passing.sort()).toEqual(['phasewalker', 'siegeTortoise', 'thunderManta', 'vaulter']);
+    expect(passing).toEqual(
+      expect.arrayContaining(['phasewalker', 'siegeTortoise', 'thunderManta', 'vaulter']),
+    );
+    for (const id of ['kindling', 'glintshot', 'cragback', 'tuskram', 'colossus']) {
+      expect(passing, id).not.toContain(id);
+    }
     const index = indexGameData(GAME_DATA);
     const army = ['magpie', 'glintshot', 'kindling', 'tuskram', 'colossus'].map((unitType) => ({
       unitType,

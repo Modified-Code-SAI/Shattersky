@@ -247,9 +247,18 @@ export function armiesFor(data: GameData, tier: number): Army[] {
     // One that leaves more than a tenth of it empty is an army nobody would
     // bring, and comparing it with a full one would say nothing about its units.
     if (army.capacity * 10 < capacity * 9) continue;
+    if (!fights(army, index)) continue;
     if (army.squads.length > 0 && !armies.some((other) => other.id === army.id)) armies.push(army);
   }
   return armies;
+}
+
+/**
+ * True when an army holds a squad that can attack. A raid is over the moment
+ * nobody is left who can, so an army of healers alone is no army.
+ */
+function fights(army: Army, index: DataIndex): boolean {
+  return army.squads.some((stock) => index.unit(stock.unitType)?.attack !== undefined);
 }
 
 /** The armies of one unit type, and the even mix: the ones the defense duels are fought with. */
@@ -274,7 +283,10 @@ export function coreArmiesFor(data: GameData, tier: number): Army[] {
     );
   }
   return armies.filter(
-    (army, i) => army.squads.length > 0 && armies.findIndex((a) => a.id === army.id) === i,
+    (army, i) =>
+      army.squads.length > 0 &&
+      fights(army, index) &&
+      armies.findIndex((a) => a.id === army.id) === i,
   );
 }
 

@@ -185,7 +185,8 @@ at the same tier, and each is played by a bot of the same level.
   steps (three to one, even, one to three), and one even mix of everything. Each
   army fills the tier's capacity as nearly as it can. Squads come in whole numbers,
   so some mixes cannot fill it. A mix that leaves more than a tenth of the capacity
-  empty is left out: nobody would bring it.
+  empty is left out: nobody would bring it. So is an army with no squad that can
+  attack, such as healers alone: its raid is over the moment it lands.
 - **Full strongholds.** Every army raids every pattern with everything the tier
   allows built. These raids give the unit and pattern win rates.
 - **Defense duels.** Two sets of one defense each that cost the same Skystone, say
@@ -312,7 +313,7 @@ simulation thread owns the format and adds new entries with placeholder numbers.
 
 ## Where the numbers stand
 
-Content version 13 holds the third tuned set. It keeps the second set (content
+Content version 14 holds the third tuned set. It keeps the second set (content
 version 10: the whole game in the raids, Orrin Vale as "a strong edge", the
 Cometcaster, traps in every stronghold) and adds two things: walls that are worth
 breaking, and first tuned numbers for the six units that came after the reference
@@ -339,9 +340,10 @@ corner.
 | Snapmine          |            | 60                                                 |
 | Starstrike        |            | 350                                                |
 
-The Thunder Manta and the Siege Tortoise hold the simulation thread's first
-guesses. With them the Manta is far too strong, for a reason that its numbers alone
-will not mend (see "Tiers III to V" below). No bot fields a Siege Tortoise yet.
+The Thunder Manta, the Mendwing and the Siege Tortoise hold the simulation thread's
+first guesses. With them the Manta is far too strong, for a reason that its numbers
+alone will not mend (see "Tiers III to V" below). No bot fields a Siege Tortoise
+yet.
 
 **Movement speeds are settled.** The art times each unit's running clip to its
 speed, so a changed speed makes feet slide. Units are tuned with hit points,
@@ -465,7 +467,8 @@ something that shoots back. So the next pull request brings the Stormpiercer, th
 anti-air defense of tier II, and tunes the two together.
 
 Until then the other units are read with the Manta left out of every army
-(`--without thunderManta`), four variations of each stronghold:
+(`--without thunderManta`), four variations of each stronghold. The readings were
+made just before the Mendwing came into the data, so no army in them holds one:
 
 |                         | Tier III   | Tier IV    | Tier V     |
 | ----------------------- | ---------- | ---------- | ---------- |
@@ -508,7 +511,11 @@ before a number is changed for it.
 
 ### What is not tuned yet
 
-- **The Thunder Manta and the Stormpiercer**, as said above. Next.
+- **The Thunder Manta, the Mendwing and the Stormpiercer.** The Manta is as said
+  above. The Mendwing, the flying healer of tier IV, came into the data as this set
+  was finished and has not been read properly yet. Like the Manta it can only be
+  shot at by a Watchspire, and the bots land it with the melee squads for want of
+  a better plan. All three are next.
 - **The Magpie has no job yet.** Every pattern but one leaves its stores outside
   the walls, so every army takes two thirds of the loot and a Magpie takes hardly
   more: it takes more loot than the army beside it in 53% of comparisons at tier
@@ -519,8 +526,7 @@ before a number is changed for it.
   II `keep` and `bastions` hold too well and `outposts` and `twin` too badly. From
   tier III up `keep` falls and `bastions` holds. This comes after the Manta, with
   stores inside the walls in some patterns and with a master bot.
-- **The Siege Tortoise.** No bot fields one yet. Nor the Mendwing, the healer that
-  the simulation thread is adding.
+- **The Siege Tortoise.** No bot fields one yet.
 - **Levels 2 to 5** of everything, the seven later defenses, research costs and
   times, and the economy (what things cost and how fast resources come in) still
   hold first guesses or are missing.
@@ -529,5 +535,5 @@ before a number is changed for it.
   the others and nothing more. A Garrison Hall stands empty in the bots'
   strongholds: no bot garrisons troops yet.
 
-Next for the balance thread: the Stormpiercer and the Thunder Manta, then the
-stronghold patterns, then the campaign strongholds.
+Next for the balance thread: the Stormpiercer with the Thunder Manta and the
+Mendwing, then the stronghold patterns, then the campaign strongholds.

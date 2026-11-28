@@ -53,6 +53,25 @@ describe('the armies of the field', () => {
     expect(ids.some((id) => id.includes('giant'))).toBe(true);
   });
 
+  it('holds no army that cannot fight', () => {
+    const healers = GAME_DATA.units.filter((unit) => unit.attack === undefined);
+    expect(healers.map((unit) => unit.id)).toContain('mendwing');
+    for (const tier of [4, 5]) {
+      for (const armies of [armiesFor(GAME_DATA, tier), coreArmiesFor(GAME_DATA, tier)]) {
+        for (const army of armies) {
+          const fighters = army.squads.filter(
+            (stock) => index.unit(stock.unitType)!.attack !== undefined,
+          );
+          expect(fighters.length, army.id).toBeGreaterThan(0);
+        }
+      }
+      // A healer is brought beside those who fight.
+      expect(armiesFor(GAME_DATA, tier).some((army) => army.shares.mendwing !== undefined)).toBe(
+        true,
+      );
+    }
+  });
+
   it('holds only units the tier has unlocked, and no army twice', () => {
     const tierOne = armiesFor(GAME_DATA, 1);
     expect(tierOne.every((army) => army.shares.cragback === undefined)).toBe(true);
