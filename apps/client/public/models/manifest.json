@@ -1,6 +1,6 @@
 {
-  "version": 2,
-  "note": "Written by tools/assets/make_manifest.py. One tile is one metre, the origin is the centre of the footprint on the ground and the front faces +Z. No model has a texture: colour is in COLOR_0, with the style B grade baked in. Material names say what the surface is: sky_stone, sky_timber, sky_roof, sky_foliage, sky_base, sky_team (grey, multiply by the player colour), sky_glow, sky_metal, sky_crystal, sky_water, sky_cloud, sky_unit, sky_unit_team (grey, multiply by the player colour). Units are at game size and skinned to at most two bones a vertex.",
+  "version": 3,
+  "note": "Written by tools/assets/make_manifest.py. One tile is one metre, the origin is the centre of the footprint on the ground and the front faces +Z. No model has a texture: colour is in COLOR_0, with the style B grade baked in. Material names say what the surface is: sky_stone, sky_timber, sky_roof, sky_foliage, sky_base, sky_team (grey, multiply by the player colour), sky_glow, sky_metal, sky_crystal, sky_water, sky_cloud, sky_unit, sky_unit_team (grey, multiply by the player colour). Units are at game size and skinned to at most two bones a vertex. A structure's height and size (width along X, depth along Z) are measured from the model, in tiles. A part's pivot is its joint in the model's space; the optimiser moves the part's node to the part's middle, so turn the part about the pivot, not about the node.",
   "structures": {
     "starheart": {
       "lods": [
@@ -12,14 +12,29 @@
         4,
         4
       ],
+      "height": 4.82,
+      "size": [
+        3.91,
+        3.88
+      ],
       "parts": {
         "crystal": {
           "node": "starheart.crystal",
-          "motion": "bob"
+          "motion": "bob",
+          "pivot": [
+            0,
+            2.75,
+            0
+          ]
         },
         "rings": {
           "node": "starheart.rings",
-          "motion": "spin"
+          "motion": "spin",
+          "pivot": [
+            0,
+            2.75,
+            0
+          ]
         }
       }
     },
@@ -32,6 +47,11 @@
       "footprint": [
         3,
         3
+      ],
+      "height": 3.32,
+      "size": [
+        2.95,
+        3.01
       ]
     },
     "stoneVault": {
@@ -44,18 +64,38 @@
         3,
         3
       ],
+      "height": 3.24,
+      "size": [
+        3.02,
+        2.93
+      ],
       "parts": {
         "fill1": {
           "node": "stone_vault.fill_1",
-          "motion": "show"
+          "motion": "show",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
         },
         "fill2": {
           "node": "stone_vault.fill_2",
-          "motion": "show"
+          "motion": "show",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
         },
         "fill3": {
           "node": "stone_vault.fill_3",
-          "motion": "show"
+          "motion": "show",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
         }
       }
     },
@@ -69,10 +109,20 @@
         3,
         3
       ],
+      "height": 3.53,
+      "size": [
+        3.0,
+        2.83
+      ],
       "parts": {
         "float": {
           "node": "quarry.float",
-          "motion": "bob"
+          "motion": "bob",
+          "pivot": [
+            0,
+            1.72,
+            0
+          ]
         }
       }
     },
@@ -86,10 +136,20 @@
         2,
         2
       ],
+      "height": 6.89,
+      "size": [
+        1.99,
+        2.01
+      ],
       "parts": {
         "head": {
           "node": "watchspire.head",
-          "motion": "yaw"
+          "motion": "yaw",
+          "pivot": [
+            0.055,
+            4.48,
+            -0.018
+          ]
         }
       }
     },
@@ -103,10 +163,20 @@
         2,
         2
       ],
+      "height": 2.9,
+      "size": [
+        2.0,
+        1.98
+      ],
       "parts": {
         "head": {
           "node": "bolt_turret.head",
-          "motion": "yaw"
+          "motion": "yaw",
+          "pivot": [
+            0,
+            1.39,
+            0
+          ]
         }
       }
     },
@@ -119,6 +189,11 @@
       "footprint": [
         1,
         1
+      ],
+      "height": 2.05,
+      "size": [
+        1.07,
+        0.64
       ]
     },
     "aetherWell": {
@@ -131,10 +206,20 @@
         3,
         3
       ],
+      "height": 3.48,
+      "size": [
+        2.93,
+        2.67
+      ],
       "parts": {
         "float": {
           "node": "aether_well.float",
-          "motion": "bob"
+          "motion": "bob",
+          "pivot": [
+            0,
+            1.08,
+            0
+          ]
         }
       }
     },
@@ -148,18 +233,38 @@
         3,
         3
       ],
+      "height": 3.45,
+      "size": [
+        2.94,
+        2.92
+      ],
       "parts": {
         "fill1": {
           "node": "aether_cistern.fill_1",
-          "motion": "show"
+          "motion": "show",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
         },
         "fill2": {
           "node": "aether_cistern.fill_2",
-          "motion": "show"
+          "motion": "show",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
         },
         "fill3": {
           "node": "aether_cistern.fill_3",
-          "motion": "show"
+          "motion": "show",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
         }
       }
     },
@@ -173,22 +278,201 @@
         2,
         2
       ],
+      "height": 4.2,
+      "size": [
+        2.01,
+        2.01
+      ],
       "parts": {
         "crystal": {
           "node": "shard_reliquary.crystal",
-          "motion": "bob"
+          "motion": "bob",
+          "pivot": [
+            0,
+            1.36,
+            0
+          ]
         },
         "fill1": {
           "node": "shard_reliquary.fill_1",
-          "motion": "show"
+          "motion": "show",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
         },
         "fill2": {
           "node": "shard_reliquary.fill_2",
-          "motion": "show"
+          "motion": "show",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
         },
         "fill3": {
           "node": "shard_reliquary.fill_3",
-          "motion": "show"
+          "motion": "show",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "invocationForge": {
+      "lods": [
+        "structures/invocation_forge.glb",
+        "structures/invocation_forge_lod1.glb",
+        "structures/invocation_forge_lod2.glb"
+      ],
+      "footprint": [
+        3,
+        3
+      ],
+      "height": 3.37,
+      "size": [
+        2.69,
+        2.59
+      ],
+      "parts": {
+        "float": {
+          "node": "invocation_forge.float",
+          "motion": "bob",
+          "pivot": [
+            0.92,
+            3.12,
+            -0.86
+          ]
+        }
+      }
+    },
+    "paragonSanctum": {
+      "lods": [
+        "structures/paragon_sanctum.glb",
+        "structures/paragon_sanctum_lod1.glb",
+        "structures/paragon_sanctum_lod2.glb"
+      ],
+      "footprint": [
+        3,
+        3
+      ],
+      "height": 3.22,
+      "size": [
+        2.61,
+        2.57
+      ]
+    },
+    "garrisonHall": {
+      "lods": [
+        "structures/garrison_hall.glb",
+        "structures/garrison_hall_lod1.glb",
+        "structures/garrison_hall_lod2.glb"
+      ],
+      "footprint": [
+        3,
+        3
+      ],
+      "height": 3.05,
+      "size": [
+        2.8,
+        2.78
+      ]
+    },
+    "musterField": {
+      "lods": [
+        "structures/muster_field.glb",
+        "structures/muster_field_lod1.glb",
+        "structures/muster_field_lod2.glb"
+      ],
+      "footprint": [
+        4,
+        4
+      ],
+      "height": 2.38,
+      "size": [
+        3.88,
+        3.88
+      ]
+    },
+    "skyDock": {
+      "lods": [
+        "structures/sky_dock.glb",
+        "structures/sky_dock_lod1.glb",
+        "structures/sky_dock_lod2.glb"
+      ],
+      "footprint": [
+        4,
+        4
+      ],
+      "height": 3.58,
+      "size": [
+        3.71,
+        3.74
+      ]
+    },
+    "researchSpire": {
+      "lods": [
+        "structures/research_spire.glb",
+        "structures/research_spire_lod1.glb",
+        "structures/research_spire_lod2.glb"
+      ],
+      "footprint": [
+        3,
+        3
+      ],
+      "height": 6.96,
+      "size": [
+        2.44,
+        2.45
+      ],
+      "parts": {
+        "rings": {
+          "node": "research_spire.rings",
+          "motion": "spin",
+          "pivot": [
+            0.048,
+            6.12,
+            -0.024
+          ]
+        },
+        "crystal": {
+          "node": "research_spire.crystal",
+          "motion": "bob",
+          "pivot": [
+            0.048,
+            6.12,
+            -0.024
+          ]
+        }
+      }
+    },
+    "wispLodge": {
+      "lods": [
+        "structures/wisp_lodge.glb",
+        "structures/wisp_lodge_lod1.glb",
+        "structures/wisp_lodge_lod2.glb"
+      ],
+      "footprint": [
+        2,
+        2
+      ],
+      "height": 2.25,
+      "size": [
+        1.88,
+        1.88
+      ],
+      "parts": {
+        "float": {
+          "node": "wisp_lodge.float",
+          "motion": "bob",
+          "pivot": [
+            0,
+            1.05,
+            0
+          ]
         }
       }
     },
@@ -207,7 +491,9 @@
         },
         "arm": {
           "lods": [
-            "structures/wall_arm.glb"
+            "structures/wall_arm.glb",
+            "structures/wall_arm_lod1.glb",
+            "structures/wall_arm_lod2.glb"
           ]
         },
         "straight": {
@@ -586,6 +872,6 @@
       ]
     }
   },
-  "files": 95,
-  "bytes": 5955496
+  "files": 118,
+  "bytes": 7179660
 }

@@ -701,6 +701,10 @@ class Asset:
             if name != "root":
                 ob.parent = root
                 ob.location = self.pivots[name]
+                # the web optimiser moves a part's node to the middle of the part, so the joint is also written
+                # down as data (Blender axes, in tiles); make_manifest.py passes it on to the game
+                pv = self.pivots[name]
+                ob["sky_pivot"] = [round(pv.x, 4), round(pv.y, 4), round(pv.z, 4)]
         root["sky_kind"] = self.kind
         root["sky_footprint"] = list(self.footprint)
         for k, v in self.meta.items():
