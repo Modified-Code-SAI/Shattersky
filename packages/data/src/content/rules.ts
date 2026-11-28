@@ -26,7 +26,8 @@ export const RULES: MatchRules = {
     // A placeholder for the balance thread.
     engageMilli: 6000,
   },
-  sigils: { breachPermille: 500 },
+  // The Starshards for a Sigil are a placeholder for the balance thread.
+  sigils: { breachPermille: 500, starshards: 2 },
   loot: { skystonePermille: 200, aetherPermille: 200, starshardsPermille: 100 },
   shield: { perSigilMs: 30_000, minimumMs: 20_000 },
   rebuild: { minMs: 20_000, maxMs: 40_000 },
@@ -37,6 +38,8 @@ export const RULES: MatchRules = {
     leaderBonusMinSigils: 2,
     starfallPermille: 2000,
   },
+  // Rebuild time and skyship recharge are halved during Starfall.
+  starfall: { timersPermille: 500 },
   paragon: { reviveMs: 45_000 },
   // Placeholders for the balance thread. With this gravity a unit thrown at
   // 8 tiles a second lands 3.2 tiles away, and one thrown at 12 lands 7.2 away.

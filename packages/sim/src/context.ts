@@ -2,10 +2,16 @@
  * What every rule of the simulation works with: the state, the game data, and
  * the list of events of the tick being run.
  */
-import type { DataIndex, ParagonDef, ResourceAmounts } from '@shattersky/data';
+import type {
+  DataIndex,
+  ParagonDef,
+  ResourceAmounts,
+  StructureDef,
+  StructureLevel,
+} from '@shattersky/data';
 import type { ResourcesView, SimEvent } from '@shattersky/protocol';
 import type { Mover, NavGrid } from './nav.ts';
-import type { SimIsland, SimPlayer, SimRaid, SimState, SimUnit } from './state.ts';
+import type { SimIsland, SimPlayer, SimRaid, SimState, SimStructure, SimUnit } from './state.ts';
 
 export interface Ctx {
   readonly state: SimState;
@@ -93,6 +99,40 @@ export function fullAmounts(amounts: ResourceAmounts): ResourcesView {
     aether: amounts.aether ?? 0,
     starshards: amounts.starshards ?? 0,
   };
+}
+
+/**
+ * The numbers of a structure at a level. A level past the last one in the
+ * game data uses the last one, so a structure never stands without numbers.
+ */
+export function levelOf(def: StructureDef, level: number): StructureLevel | undefined {
+  return def.levels[Math.min(level, def.levels.length) - 1];
+}
+
+/**
+ * True for a structure that does its job: it stands, and no Wisp is building
+ * or upgrading it. Only such a defense fires, collector produces and War Hall
+ * trains.
+ */
+export function works(structure: SimStructure): boolean {
+  return structure.state === 'active';
+}
+
+/**
+ * True for a structure that holds what it stores: it stands and has been
+ * built. A store keeps what it holds while it is upgraded.
+ */
+export function holds(structure: SimStructure): boolean {
+  return structure.state === 'active' || structure.state === 'upgrading';
+}
+
+/**
+ * True in a match that is played for Renown, where everything is paid for and
+ * takes time. In the Proving ground and the campaign, building, upgrading and
+ * training are free and done at once, and nothing is produced.
+ */
+export function hasEconomy(state: SimState): boolean {
+  return state.match.mode !== 'provingGround' && state.match.mode !== 'campaign';
 }
 
 /**

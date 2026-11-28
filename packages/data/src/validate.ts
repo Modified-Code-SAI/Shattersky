@@ -4,6 +4,7 @@ import {
   MAX_TIER,
   RESOURCES,
   STRUCTURE_CATEGORIES,
+  STRUCTURE_ROLES,
   type AbilityDef,
   type AttackDef,
   type GameData,
@@ -83,6 +84,9 @@ export function validateGameData(data: GameData): DataIssue[] {
     }
     if (structure.maxCount.length !== MAX_TIER) {
       report(`${path}.maxCount`, `must have ${MAX_TIER} entries, one per Ascension tier`);
+    }
+    if (structure.role !== undefined && !STRUCTURE_ROLES.includes(structure.role)) {
+      report(`${path}.role`, `"${String(structure.role)}" is not a structure role`);
     }
     if (structure.passableByOwner === true && structure.category !== 'wall') {
       report(`${path}.passableByOwner`, 'only a wall piece can be a gate');
@@ -275,7 +279,7 @@ function checkAbility(path: string, ability: AbilityDef, report: Report): void {
 }
 
 function checkRules(data: GameData, report: Report): void {
-  const { island, raid, sigils, loot, rebuild, match, physics } = data.rules;
+  const { island, raid, sigils, loot, rebuild, match, physics, starfall } = data.rules;
   if (physics.gravityMilliPerSec2 < 1) {
     report('rules.physics.gravityMilliPerSec2', 'must be at least 1');
   }
@@ -303,6 +307,10 @@ function checkRules(data: GameData, report: Report): void {
     if (loot[key] > 1000) report(`rules.loot.${key}`, 'must not be more than 1000');
   }
   if (rebuild.minMs > rebuild.maxMs) report('rules.rebuild.minMs', 'must not be more than maxMs');
+  if (rebuild.minMs < DATA_TICK_MS) report('rules.rebuild.minMs', 'must be at least one tick');
+  if (starfall.timersPermille < 1 || starfall.timersPermille > 1000) {
+    report('rules.starfall.timersPermille', 'must be between 1 and 1000');
+  }
   for (const length of ['standard', 'quick'] as const) {
     if (match[length].openWarMs < DATA_TICK_MS) {
       report(`rules.match.${length}.openWarMs`, 'must be at least one tick');

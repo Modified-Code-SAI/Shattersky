@@ -226,6 +226,17 @@ export interface UnitDef {
 // Structures
 // ---------------------------------------------------------------------------
 
+/**
+ * What an army or utility building is for. Each role names one rule in the
+ * simulation, the way a unit trait does.
+ */
+export type StructureRole =
+  /** The War Hall: squads are trained while one stands and works. */
+  'trainsSquads';
+
+/** Every structure role, in a fixed order. */
+export const STRUCTURE_ROLES: readonly StructureRole[] = ['trainsSquads'];
+
 /** The numbers of a structure that change with its level. */
 export interface StructureLevel {
   readonly hp: number;
@@ -267,11 +278,23 @@ export interface StructureDef {
   readonly maxCount: readonly number[];
   /** Present on defenses. */
   readonly weapon?: AttackDef;
-  /** Present on collectors. */
+  /** Present on buildings that a rule of their own depends on, such as the War Hall. */
+  readonly role?: StructureRole;
+  /**
+   * Present on collectors, and on a Starheart that gives a trickle of
+   * Starshards. What is produced goes straight into the Warden's stores, and
+   * is lost when they are full.
+   */
   readonly produces?: Resource;
   /** Present on stores and on the Starheart. */
   readonly stores?: readonly Resource[];
-  /** Index 0 is level 1. At least one level, at most five. */
+  /**
+   * Index 0 is level 1. At least one level, at most five. A structure can be
+   * raised to a level only while the Warden's tier is at least that level. A
+   * Starheart's level is the Warden's tier: the cost and time of Ascension are
+   * in the `ascension` list, and a tier with no level of its own here uses the
+   * numbers of the last level there is.
+   */
   readonly levels: readonly StructureLevel[];
 }
 
@@ -424,6 +447,8 @@ export interface MatchRules {
   readonly sigils: {
     /** Share of structures destroyed that earns the Breach Sigil. */
     readonly breachPermille: number;
+    /** Starshards each raider gains for every Sigil earned, as far as they have room. */
+    readonly starshards: number;
   };
   readonly loot: {
     /** Share of the target's holdings a raid takes if every store falls. */
@@ -435,6 +460,11 @@ export interface MatchRules {
     readonly perSigilMs: number;
     readonly minimumMs: number;
   };
+  /**
+   * Destroyed structures rebuild free after the raid that broke them. The
+   * Starheart is back after `minMs`, and the others follow one by one, the
+   * last after `maxMs`.
+   */
   readonly rebuild: {
     readonly minMs: number;
     readonly maxMs: number;
@@ -447,6 +477,11 @@ export interface MatchRules {
     readonly leaderBonusMinSigils: number;
     /** Renown multiplier during Starfall, in permille. */
     readonly starfallPermille: number;
+  };
+  /** How Starfall changes the clocks. */
+  readonly starfall: {
+    /** Rebuild times and the skyship's recharge during Starfall, as a share of the usual. */
+    readonly timersPermille: number;
   };
   readonly paragon: {
     readonly reviveMs: number;
