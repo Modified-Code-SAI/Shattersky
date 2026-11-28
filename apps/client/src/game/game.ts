@@ -267,6 +267,8 @@ export class Game implements UiActions {
   /** True once a test has asked for a clock that only it moves. See `TestHooks.holdClock`. */
   #clockHeld = false;
   #log: string[] = [];
+  /** The words of the voice line being spoken. */
+  #caption: string | null = null;
   #alert: GroundPoint | null = null;
   /** Where the raiders last did something at the stronghold while the player looked elsewhere. */
   #homeAlert: GroundPoint | null = null;
@@ -1385,6 +1387,7 @@ export class Game implements UiActions {
           ? null
           : replayOf(world, watching.raid, this.#session.localPlayer, watching),
       log: this.#log,
+      caption: this.#settings.subtitles ? this.#caption : null,
       readout: {
         visible: this.#settings.showReadout,
         backend: this.#stage.backend,
@@ -1820,6 +1823,13 @@ export class Game implements UiActions {
     this.#blueprint = blueprint;
     saveBlueprint(this.#store, blueprint);
     this.raidBlueprint();
+  }
+
+  /** Shows the words of a voice line while it is spoken. Null takes them away. */
+  showCaption(text: string | null): void {
+    if (text === this.#caption) return;
+    this.#caption = text;
+    this.#dirty = true;
   }
 
   changeSetting<K extends keyof Settings>(key: K, value: Settings[K]): void {

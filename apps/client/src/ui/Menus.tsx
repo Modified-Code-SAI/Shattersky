@@ -186,6 +186,11 @@ export function CreditsPanel({ actions }: { actions: UiActions }) {
           Every sound and every note is made by the game itself as it plays, from our own recipes
           and our own score. Nothing is recorded and nothing is borrowed.
         </p>
+        <p data-testid="credits-voices">
+          The voices of the announcer and of Orrin Vale are machine generated. Their words are our
+          own. They were spoken by Kokoro, an open voice model, in voices blended for this game. No
+          person's voice was recorded or copied.
+        </p>
         <h3>Everything else</h3>
         <p>
           The rules, the names, the interface and the effects are our own work. The full list, with

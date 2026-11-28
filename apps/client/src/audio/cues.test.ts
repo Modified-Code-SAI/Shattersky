@@ -2,6 +2,7 @@ import { GAME_DATA, indexGameData } from '@shattersky/data';
 import { EVENT_TYPES, fixedFromFloat, type SimEvent, type WorldView } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
 import {
+  CHAIN_SOUNDS,
   CONE_SOUNDS,
   cuesFor,
   IMPACT_SOUNDS,
@@ -33,7 +34,14 @@ function sounds(event: object, who: Hearer = hearer()): string[] {
 
 describe('which sound goes with which event', () => {
   it('names only sounds that exist', () => {
-    for (const table of [SHOT_SOUNDS, IMPACT_SOUNDS, CONE_SOUNDS, PULSE_SOUNDS, WINDUP_SOUNDS]) {
+    for (const table of [
+      SHOT_SOUNDS,
+      IMPACT_SOUNDS,
+      CONE_SOUNDS,
+      PULSE_SOUNDS,
+      WINDUP_SOUNDS,
+      CHAIN_SOUNDS,
+    ]) {
       for (const sound of Object.values(table)) expect(SOUND_NAMES).toContain(sound);
     }
   });
@@ -210,6 +218,23 @@ describe('which sound goes with which event', () => {
         hearer(),
       ),
     ).toEqual([]);
+  });
+
+  it('gives lightning that leaps its crackle, and a hidden defense the sound of its rising', () => {
+    const chain = (visual: string): string[] =>
+      sounds({
+        type: 'chainStruck',
+        visual,
+        island: 1,
+        source: 40,
+        links: [{ unit: 3, from: up, at: up }],
+      });
+    expect(chain('coilLightning')).toEqual(['chainArc']);
+    expect(chain('prismBeam')).toEqual(['chainBeam']);
+    expect(chain('somethingNew')).toEqual(['chainArc']);
+    const woke = { type: 'structureWoke', structure: 40, structureType: 'ambushCoil', island: 1 };
+    expect(sounds(woke)).toEqual(['woke']);
+    expect(sounds({ ...woke, island: 2 })).toEqual([]);
   });
 
   it('tells a player of their own squads coming and going, and nobody else', () => {
