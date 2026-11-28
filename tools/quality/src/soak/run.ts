@@ -58,6 +58,7 @@ console.log(`  ${report.commands} commands sent, ${report.accepted} carried out`
 table('Commands refused, by reason:', report.refused);
 table('How the raids ended:', report.endings);
 table('Squads landed, by unit:', report.landed);
+table('Cones struck, by what they look like:', report.cones);
 table('Events:', report.events);
 console.log('');
 

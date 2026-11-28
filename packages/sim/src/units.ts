@@ -21,6 +21,7 @@ import { fixedFromMilli, ticksFromMs, type Fixed } from '@shattersky/protocol';
 import {
   blowDamage,
   bodyOf,
+  canFight,
   chargeOf,
   crushesWalls,
   healOf,
@@ -115,9 +116,11 @@ function landSquad(ctx: Ctx, landing: SimLanding): void {
 
   const ids: number[] = [];
 
-  // Pointing at a spot that a structure stands on means: go for that structure.
+  // Pointing at a spot that a structure stands on means: go for that
+  // structure. A unit that cannot fight has no use for one and keeps the spot:
+  // a healer flies there.
   let first = landing.firstTarget;
-  if (first?.kind === 'point') {
+  if (first?.kind === 'point' && canFight(def)) {
     const pointedAt = structureAt(ctx, landing.island, first.at);
     if (pointedAt !== undefined) first = { kind: 'structure', structure: pointedAt.id };
   }

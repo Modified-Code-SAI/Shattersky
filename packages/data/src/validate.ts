@@ -98,7 +98,10 @@ export function validateGameData(data: GameData): DataIssue[] {
         checkAmounts(`${path}.levels[${l}].researchCost`, level.researchCost, report);
       }
     });
-    if (unit.attack !== undefined) checkAttack(`${path}.attack`, unit.attack, report);
+    if (unit.attack !== undefined) {
+      checkAttack(`${path}.attack`, unit.attack, report);
+      checkTurns(`${path}.attack`, unit.attack, report);
+    }
     checkTraits(`${path}.traits`, unit.traits, report);
     // The squad aboard belongs to the one unit that landed with it.
     if (unit.squadSize !== 1 && unit.traits.some((trait) => trait.kind === 'carriesSquad')) {
@@ -189,13 +192,7 @@ export function validateGameData(data: GameData): DataIssue[] {
       }
       if (level.storage !== undefined) checkAmounts(`${levelPath}.storage`, level.storage, report);
     });
-    if (structure.weapon !== undefined) {
-      checkAttack(`${path}.weapon`, structure.weapon, report);
-      // A cone is counted from a body's own edge, and a structure has no rule for one yet.
-      if (structure.weapon.delivery.kind === 'cone') {
-        report(`${path}.weapon.delivery`, 'cannot be a cone: only a unit or a Paragon has one');
-      }
-    }
+    if (structure.weapon !== undefined) checkAttack(`${path}.weapon`, structure.weapon, report);
   });
   if (cores !== 1) report('structures', `must hold exactly one core structure, found ${cores}`);
 
@@ -204,6 +201,7 @@ export function validateGameData(data: GameData): DataIssue[] {
     checkId(`${path}.id`, paragon.id);
     checkBody(path, paragon, report);
     checkAttack(`${path}.attack`, paragon.attack, report);
+    checkTurns(`${path}.attack`, paragon.attack, report);
     checkTraits(`${path}.traits`, paragon.traits, report);
     if (paragon.traits.some((trait) => trait.kind === 'carriesSquad')) {
       report(`${path}.traits`, 'a Paragon cannot carry a squad');
@@ -337,6 +335,13 @@ function checkBody(
   }
   if (body.layer !== 'air' && body.flyHeightMilli !== undefined) {
     report(`${path}.flyHeightMilli`, 'is only for a unit whose layer is air');
+  }
+}
+
+/** A unit or a Paragon turns to what it attacks, so its cone cannot be fixed to its facing. */
+function checkTurns(path: string, attack: AttackDef, report: Report): void {
+  if (attack.delivery.kind === 'cone' && attack.delivery.fixed !== undefined) {
+    report(`${path}.delivery.fixed`, "is only for a structure's weapon");
   }
 }
 

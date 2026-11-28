@@ -22,6 +22,11 @@ export interface Rect {
   readonly y1: Fixed;
 }
 
+/** The way a structure faces, as an angle: a quarter turn for each step of its facing. */
+export function angleOfFacing(facing: Facing): Angle {
+  return facing * (ANGLE_TURN / 4);
+}
+
 /** A structure's size on the grid. Facing north or south turns it a quarter turn. */
 export function footprintOf(def: StructureDef, facing: Facing): { w: number; h: number } {
   const { w, h } = def.footprint;
