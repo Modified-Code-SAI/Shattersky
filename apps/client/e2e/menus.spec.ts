@@ -39,6 +39,20 @@ test('explains the controls', async ({ page }) => {
   await expect(page.getByTestId('menu')).toBeVisible();
 });
 
+test('says in its credits that the characters are machine generated', async ({ page }) => {
+  await page.goto('./');
+  await page.getByTestId('menu-credits').click();
+  const credits = page.getByTestId('credits');
+  await expect(credits).toBeVisible();
+  // The licence of the tool that shaped them asks for both of these, where players see them.
+  await expect(page.getByTestId('credits-characters')).toContainText('machine generated');
+  await expect(page.getByTestId('credits-characters')).toContainText('Tencent Hunyuan3D-2');
+  await expect(page.getByTestId('credits-no-link')).toContainText('has any part in this game');
+  await page.getByTestId('close-panel').click();
+  await expect(credits).toBeHidden();
+  await expect(page.getByTestId('menu')).toBeVisible();
+});
+
 test('pauses a raid, and Escape puts a card down before it opens the menu', async ({ page }) => {
   await page.goto('./?auto=0');
   const kindling = page.getByTestId('squad-kindling');

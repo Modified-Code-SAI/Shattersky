@@ -85,9 +85,11 @@ checksum.
 
 ## Credits and notices
 
-The bodies of the four character models (Kindling, Glintshot, Cragback and Orrin Vale)
-are machine generated. They were made with Tencent Hunyuan3D-2 from our own concept
-images, then painted, rigged and animated by our own scripts. Tencent has no part in
-this game and does not endorse it. Everything else in the game is made by our own
-scripts or comes from public domain (CC0) sources. The full list is in
-[docs/licences.md](docs/licences.md).
+The bodies of the character models (every troop, and Orrin Vale) are machine
+generated. They were made with Tencent Hunyuan3D-2 from our own concept images, which
+were made with Stable Diffusion XL, then painted, rigged and animated by our own
+scripts. Neither Tencent nor Stability AI has any part in this game, and neither
+endorses it. Everything else in the game is made by our own scripts or comes from
+public domain (CC0) sources. The full list is in [docs/licences.md](docs/licences.md).
+
+The game says the same to its players, in the Credits window on the main menu.

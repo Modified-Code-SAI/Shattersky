@@ -77,7 +77,7 @@ export { keyOf, secondsUntil, type PowerCardModel, type PriceModel };
  * a raid after the match.
  */
 export type Screen = 'menu' | 'raid' | 'build' | 'aid' | 'replay';
-export type Panel = 'settings' | 'help' | 'pause';
+export type Panel = 'settings' | 'help' | 'pause' | 'credits';
 
 /** The three marks a raid can earn, as the design names them. */
 export const SIGIL_NAMES: Record<Sigil, string> = {
