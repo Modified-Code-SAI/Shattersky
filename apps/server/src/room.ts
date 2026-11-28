@@ -58,8 +58,15 @@ export interface SeatBot {
   act(world: WorldView): Command[];
 }
 
-/** Makes the bot for a seat that is still open when the match starts. */
-export type BotMaker = (seat: number, seed: number) => SeatBot;
+/**
+ * Makes the bot that plays a seat: one that is still open when the match
+ * starts, or one whose Warden left a match under way.
+ *
+ * `standsIn` is true for a bot that only keeps the seat for a Warden whose
+ * connection dropped and who may come back. It should fight and defend, and
+ * change nothing the Warden would have to undo.
+ */
+export type BotMaker = (seat: number, seed: number, standsIn: boolean) => SeatBot;
 
 /** A line for the server's log. No names and nothing else a player typed goes in it. */
 export type Log = (event: string, details: Readonly<Record<string, string | number>>) => void;
@@ -104,8 +111,11 @@ export interface Member {
 
 interface Seat {
   member: Member | null;
+  /** Plays the seat for good: it was open at the start, or its Warden left. */
   bot: SeatBot | null;
-  /** The running count of the bot's commands. */
+  /** Plays the seat while its Warden's connection is down. Gone when they are back. */
+  standIn: SeatBot | null;
+  /** The running count of the bots' commands. */
   botSeq: number;
 }
 
@@ -134,6 +144,7 @@ export class Room {
     this.#seats = Array.from({ length: options.seats }, () => ({
       member: null,
       bot: null,
+      standIn: null,
       botSeq: 0,
     }));
   }
@@ -171,7 +182,9 @@ export class Room {
       seats: this.#seats.map((seat, index) => {
         const team = teamOf(this.#options.mode, index);
         if (seat.bot !== null) {
-          return { seat: index, team, kind: 'bot', name: `Rival ${index + 1}`, connected: true };
+          // A bot that took the seat of a Warden who left keeps their name.
+          const name = seat.member?.name ?? `Rival ${index + 1}`;
+          return { seat: index, team, kind: 'bot', name, connected: true };
         }
         if (seat.member === null) {
           return { seat: index, team, kind: 'open', name: null, connected: false };
@@ -229,6 +242,11 @@ export class Room {
     member.peer = peer;
     member.droppedAt = null;
     member.lastSeq = 0;
+    const seat = this.#seats[member.seat];
+    if (seat?.standIn != null) {
+      seat.standIn = null;
+      this.#options.log('standInEnded', { code: this.code, seat: member.seat });
+    }
     this.#quietSince = null;
     if (this.#sim === null || this.#setup === null) {
       peer.send({ type: 'seated', player: member.seat, token: member.token, lobby: this.view() });
@@ -316,10 +334,18 @@ export class Room {
     member.gone = true;
     member.peer = null;
     member.waiting = [];
+    const seat = this.#seats[member.seat];
     if (this.#state === 'lobby') {
-      const seat = this.#seats[member.seat];
       if (seat !== undefined) seat.member = null;
       if (this.#host === member) this.#host = this.#members()[0] ?? null;
+    } else if (this.#state === 'running' && seat !== undefined) {
+      // The Warden is gone for good, so a bot plays the seat from here on.
+      const { createBot, seed } = this.#options;
+      seat.standIn = null;
+      if (createBot !== null) {
+        seat.bot = createBot(member.seat, seed, false);
+        this.#options.log('botTookSeat', { code: this.code, seat: member.seat });
+      }
     }
     this.#tellLobby(null);
     peer?.close('You left the match.');
@@ -341,7 +367,7 @@ export class Room {
     }
     this.#seats.forEach((seat, index) => {
       if (seat.member !== null) seat.member.seat = index;
-      else if (createBot !== null) seat.bot = createBot(index, seed);
+      else if (createBot !== null) seat.bot = createBot(index, seed, false);
     });
 
     this.#setup = createOnlineSetup({ mode, seats: this.#seats.length, length, seed });
@@ -402,7 +428,8 @@ export class Room {
 
     const commands: PlayerCommand[] = [];
     this.#seats.forEach((seat, index) => {
-      if (seat.bot !== null) {
+      this.#standInIfAway(seat, index, now);
+      if (seat.bot !== null || seat.standIn !== null) {
         for (const command of this.#askBot(seat, index, sim.world)) {
           seat.botSeq += 1;
           commands.push({ player: index, seq: seat.botSeq, command });
@@ -440,12 +467,27 @@ export class Room {
     if (sim.world.match.phase === 'ended') this.#end(now);
   }
 
+  /**
+   * Puts a stand-in on the seat of a Warden whose connection has been down
+   * for as long as the game's rules allow. It plays until they come back.
+   */
+  #standInIfAway(seat: Seat, index: number, now: number): void {
+    const { createBot, seed, data } = this.#options;
+    const member = seat.member;
+    if (createBot === null || member === null || seat.bot !== null || seat.standIn !== null) return;
+    if (member.gone || member.peer !== null || member.droppedAt === null) return;
+    if (now - member.droppedAt < data.rules.disconnect.botTakeoverMs) return;
+    seat.standIn = createBot(index, seed, true);
+    this.#options.log('standInBegan', { code: this.code, seat: index });
+  }
+
   #askBot(seat: Seat, index: number, world: WorldView): Command[] {
     try {
-      return seat.bot?.act(world) ?? [];
+      return (seat.bot ?? seat.standIn)?.act(world) ?? [];
     } catch (error) {
       // A bot that breaks stops playing. The match goes on without it.
-      seat.bot = { act: () => [] };
+      if (seat.bot !== null) seat.bot = { act: () => [] };
+      else seat.standIn = { act: () => [] };
       this.#options.log('botFailed', {
         code: this.code,
         seat: index,

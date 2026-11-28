@@ -1,8 +1,9 @@
 /**
- * The Wardens the server plays: the balance thread's bot, one for every seat
- * that is still open when a match starts. A bot gets the world before every
- * tick, like a player who never looks away, and its commands run through the
- * same door as anyone's.
+ * The Wardens the server plays: the balance thread's bot, for every seat that
+ * is still open when a match starts, for the seat of a Warden who left, and
+ * as a stand-in while a Warden's connection is down. A bot gets the world
+ * before every tick, like a player who never looks away, and its commands run
+ * through the same door as anyone's.
  */
 import { createWardenBot, type Difficulty } from '@shattersky/balance';
 import type { BotMaker } from './room.ts';
@@ -15,6 +16,12 @@ export const DEFAULT_DIFFICULTY: Difficulty = 'veteran';
  * from the match's seed, so that no two bots of a match build and play alike.
  */
 export function wardenBots(difficulty: Difficulty = DEFAULT_DIFFICULTY): BotMaker {
-  return (seat, seed) =>
-    createWardenBot({ seat, difficulty, seed: (seed + (seat + 1) * 2654435761) % 0x1_0000_0000 });
+  return (seat, seed, standsIn) =>
+    createWardenBot({
+      seat,
+      difficulty,
+      seed: (seed + (seat + 1) * 2654435761) % 0x1_0000_0000,
+      // A stand-in trains, raids and defends, and leaves the stronghold as it found it.
+      builds: !standsIn,
+    });
 }

@@ -29,6 +29,35 @@ describe('a match with Wardens the server plays', () => {
     expect(anna.ran.some((each) => each.command.type === 'startRaid')).toBe(true);
   }, 60_000);
 
+  it('stands in for a Warden whose line is down without building on their stronghold', () => {
+    let now = 0;
+    const host = new MatchHost({ createBot: wardenBots(), random: { seed: () => 5 } });
+    const anna = ScriptedPlayer.at(host, () => now);
+    const ben = ScriptedPlayer.at(host, () => now);
+    anna.create('Anna', 'duel', 2);
+    ben.join('Ben', anna.lobby!.code);
+    anna.start();
+    // Ben builds the hall that trains troops, then his line goes dead.
+    ben.command({
+      type: 'placeStructure',
+      structureType: 'warHall',
+      tile: { tx: 20, ty: 13 },
+      facing: 0,
+    });
+    for (let tick = 0; tick < 600; tick++) host.advance((now += TICK_MS));
+    ben.disconnect();
+    for (let tick = 0; tick < 4000; tick++) host.advance((now += TICK_MS));
+
+    const room = host.room(anna.lobby!.code)!;
+    expect(anna.sim!.checksum()).toBe(room.checksum());
+    const bens = anna.ran.filter((each) => each.player === 1).map((each) => each.command.type);
+    // The stand-in trained an army for him and raided with it.
+    expect(bens).toContain('trainSquad');
+    expect(bens).toContain('startRaid');
+    // The only building command from his seat is the one he gave himself.
+    expect(bens.filter((type) => type.includes('Structure'))).toEqual(['placeStructure']);
+  }, 60_000);
+
   it('gives the two bots of a team match seeds of their own', () => {
     let now = 0;
     const host = new MatchHost({ createBot: wardenBots('novice'), random: { seed: () => 3 } });

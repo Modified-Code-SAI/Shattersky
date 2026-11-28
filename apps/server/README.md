@@ -61,6 +61,17 @@ same door as a player's. `MatchHost` only has bots when it is given `createBot`:
 without it a duel needs two people, a team match four, and a free-for-all is
 played by those who came.
 
+A bot also takes a seat that a person held:
+
+- **A Warden who leaves a match under way** (`leave`) is gone for good. A bot
+  plays the seat from then on. The lobby shows the seat as `kind: 'bot'`, still
+  under the Warden's name.
+- **A Warden whose connection drops** may come back. The lobby keeps showing
+  `kind: 'human'` with `connected: false`. After the time the game's rules give
+  (`rules.disconnect.botTakeoverMs`, 20 seconds) a stand-in plays the seat: it
+  trains, raids and defends, and builds, moves and upgrades nothing. It stops the
+  moment the Warden says `hello` again.
+
 ## Running it
 
 | Command                                   | What it does                                   |

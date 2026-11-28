@@ -44,7 +44,10 @@ export const MAX_NAME_LENGTH = 16;
 
 /**
  * Who sits in a seat. A person, a Warden the server plays, or nobody yet. A
- * seat that is still open when the match starts is played by the server.
+ * seat that is still open when the match starts is played by the server. So
+ * is the seat of a person who leaves a match under way: it turns into `bot`
+ * and keeps their name. A person whose connection only dropped stays `human`,
+ * with `connected` false, and may come back.
  */
 export type SeatKind = 'human' | 'bot' | 'open';
 
