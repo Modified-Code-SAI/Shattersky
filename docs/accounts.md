@@ -133,8 +133,14 @@ which are public by design: every browser that opens the game is sent them.
   tab, paste the file, Publish. Publish it again whenever the file changes. Until it
   is published a signed-in player keeps playing, saved in the browser, and the window
   says the account could not take the save.
-- In the Google Cloud console the web key should be restricted to the game's
-  addresses.
+- The web key is restricted to the game's addresses in the Google Cloud console
+  (APIs and services, Credentials, "Browser key (auto created by Firebase)"), since
+  2026-11-28. Websites: `https://modified-code-sai.github.io/*`,
+  `https://shattersky-5e4a6.firebaseapp.com/*` (the Google sign-in window runs there)
+  and `http://localhost:5173/*`. Its list of services is the one Firebase gave it.
+  A request with the key from any other site is refused. A new address the game is
+  played from, such as its own domain one day, has to be added to that list and to
+  the authorised domains in Firebase Authentication.
 - With `FIREBASE_SETTINGS` set to `null` the game has no online service, and keeps
   everything in the browser.
 
