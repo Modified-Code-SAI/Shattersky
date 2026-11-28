@@ -15,6 +15,7 @@ and turns the player's hands into commands.
 | `src/game/match-link.ts`     | The line to the match server: a WebSocket                               |
 | `src/game/lobby.ts`          | Making a match or joining one by its code, the seats, and starting      |
 | `src/game/online.ts`         | Where the match server is, the name, and the seat kept for coming back  |
+| `src/game/rivals.ts`         | The computer's Wardens: a bot at every other seat, at the level picked  |
 | `src/game/loopback.ts`       | A match server in miniature, in the page, for tests of the live path    |
 | `src/game/loopback-lobby.ts` | The server's lobby in miniature, for tests of the "Play online" window  |
 | `src/game/stage.ts`          | Everything the client asks of the renderer, in one place                |
@@ -65,10 +66,27 @@ Three rules keep the parts apart:
 on the simulation's quick clock (`createSkirmishSetup`). The player has seat 0 and
 starts with a Starheart and the three buildings every Warden has from the start: a
 Muster Field, which gives the army its room, a Sky Dock, which raids are launched
-from, and a Paragon Sanctum, where a Paragon lives. Seat 1 is the rival, whose moves
-come from the simulation's own script (`createSkirmishScript`): it trains a squad and
-raids once, with its Paragon. A rival that thinks for itself takes its place when the
-bots can play a whole match.
+from, and a Paragon Sanctum, where a Paragon lives. Seat 1 is the rival.
+
+**The rivals.** The main menu has a row, "Rivals", for how well the computer's
+Wardens play in the three matches above it. It is a setting (`rivals`), so it is kept.
+
+- **Novice** (a first visit starts here), **Veteran** and **Master** seat a Warden bot
+  of `@shattersky/balance` (`createWardenBot`) at every computer seat. A bot plays the
+  whole match as a person does: it builds, ascends, trains, raids whom it chooses and
+  defends. Each starts as the player starts, with the same four buildings and the same
+  stores, so the match is an even one. `withRivals` in `src/game/rivals.ts` turns a
+  scenario into that match, and the session asks every bot once a tick what its seat
+  does (`SessionOptions.bots`). What a bot did goes into the match's record like any
+  command, so the replay of the best raid plays it back with no bot at the table. In a
+  team match the partner is a bot as well.
+- **Practice** is the rival that follows a script, as before. In the duel its moves
+  come from the simulation's own script (`createSkirmishScript`): it has a stronghold
+  from the start, trains a squad and raids once, with its Paragon. The browser tests
+  count on what that rival does and when, so `e2e/helpers.ts` starts every test page
+  at this level. `e2e/rivals.spec.ts` picks another.
+
+A match on the match server seats no bot here: there the server plays the open seats.
 
 Both Wardens have a Paragon, and it is the same hero. So:
 

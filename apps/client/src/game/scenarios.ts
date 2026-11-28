@@ -30,6 +30,7 @@ import {
   createSkirmishSetup,
   type TimedCommand,
 } from '@shattersky/sim';
+import type { SeatBot } from './session.ts';
 
 export type ScenarioKind = 'provingGround' | 'ownRaid' | 'builder' | 'skirmish';
 
@@ -52,6 +53,8 @@ export interface Scenario {
    * for a match on this machine.
    */
   readonly live?: boolean;
+  /** Computer players, one for each seat that has one. Left out where a script plays the rivals. */
+  readonly bots?: readonly SeatBot[];
 }
 
 /**

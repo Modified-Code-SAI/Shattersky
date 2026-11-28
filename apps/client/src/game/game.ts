@@ -85,6 +85,7 @@ import type { GameSounds, Scene } from '../audio/index.ts';
 import { LiveSession, type LinkStatus, type MatchLink, type Welcome } from './live-session.ts';
 import type { OnlineKind } from './lobby.ts';
 import { MATCH_SERVER, Online } from './online.ts';
+import { withRivals } from './rivals.ts';
 import { Session, type MatchSession, type SessionListener } from './session.ts';
 import {
   defaultSettings,
@@ -684,6 +685,7 @@ export class Game implements UiActions {
         script: scenario.script,
         autoplay: autoplay && scenario.script.length > 0,
         rivals: scenario.rivals,
+        bots: scenario.bots ?? [],
       },
       this.#listener(),
     );
@@ -739,15 +741,19 @@ export class Game implements UiActions {
     const local = this.#session.localPlayer;
     for (const seat of lobby.seats) {
       const was = before.seats.find((entry) => entry.seat === seat.seat);
-      if (seat.seat === local || seat.kind !== 'human' || was?.kind !== 'human') continue;
-      if (was.connected === seat.connected) continue;
-      const name = seat.name ?? `Warden ${seat.seat + 1}`;
-      // The server does not say whether a Warden walked out or only lost the line.
-      this.#say(
-        seat.connected
-          ? `${name} is back in the match.`
-          : `${name} is no longer connected to the match.`,
-      );
+      if (seat.seat === local || was?.kind !== 'human') continue;
+      const name = seat.name ?? was.name ?? `Warden ${seat.seat + 1}`;
+      // A seat the server plays where a person sat: that person left for good.
+      if (seat.kind === 'bot') {
+        this.#say(`${name} has left the match. The match server plays that seat from here.`);
+      } else if (seat.kind === 'human' && was.connected !== seat.connected) {
+        // A line that is down may come back: the seat is still that Warden's.
+        this.#say(
+          seat.connected
+            ? `${name} is back in the match.`
+            : `${name} is no longer connected to the match.`,
+        );
+      }
     }
   }
 
@@ -756,7 +762,8 @@ export class Game implements UiActions {
     const wardens = this.#wardens;
     if (wardens === null) return undefined;
     const names: (string | null)[] = [];
-    for (const seat of wardens.seats) names[seat.seat] = seat.kind === 'human' ? seat.name : null;
+    // A seat the server plays keeps the name of a Warden who left it, and has none otherwise.
+    for (const seat of wardens.seats) names[seat.seat] = seat.name;
     return names;
   }
 
@@ -1403,19 +1410,23 @@ export class Game implements UiActions {
     this.#seed = (this.#seed + 1) % MAX_SEED;
     // A match opens the drawer at what the first Wisp should build: a Quarry.
     this.#openDrawerAt('economy');
-    this.#start(skirmishScenario(this.#seed), 'build', false);
+    this.#start(withRivals(skirmishScenario(this.#seed), this.#settings.rivals), 'build', false);
   }
 
   playFreeForAll(): void {
     this.#seed = (this.#seed + 1) % MAX_SEED;
     this.#openDrawerAt('economy');
-    this.#start(freeForAllScenario(this.#seed, 4), 'build', false);
+    this.#start(
+      withRivals(freeForAllScenario(this.#seed, 4), this.#settings.rivals),
+      'build',
+      false,
+    );
   }
 
   playTeamMatch(): void {
     this.#seed = (this.#seed + 1) % MAX_SEED;
     this.#openDrawerAt('economy');
-    this.#start(teamScenario(this.#seed), 'build', false);
+    this.#start(withRivals(teamScenario(this.#seed), this.#settings.rivals), 'build', false);
   }
 
   openBuilder(): void {
@@ -1653,7 +1664,8 @@ export class Game implements UiActions {
 
     this.#quiet = true;
     const replay = this.#createSession(
-      { ...this.#scenario, script: [], rivals: match.record },
+      // The record holds what the computer's Wardens did as well: nobody plays them again.
+      { ...this.#scenario, script: [], rivals: match.record, bots: [] },
       false,
     );
     for (;;) {
