@@ -92,6 +92,10 @@ Stone Vault 3.25, War Hall 3.3, Invocation Forge 3.35, Aether Cistern 3.45, Aeth
 Reliquary 4.2, Starheart 4.8, Prism Tower 5.2, Watchspire 6.9 and Research Spire 7.0. The manifest
 records each one's height and extent, measured from the file.
 
+The later defenses: Ambush Coil 2.34 risen and 0.14 while it hides, Shard Scatterer 2.4,
+Gale Horn 2.5, Aether Repeater 3.05, Repulsor Pylon 3.45, Star Orrery 4.85 and Sunlance
+6.1.
+
 **Every structure stays inside its footprint**, roofs included, because the simulation
 treats the footprint as the whole building. `make_manifest.py` fails if one does not.
 
@@ -141,7 +145,44 @@ step.
 
 The dressing stays inside the footprint and below the building's own top, so the
 measured sizes do not change with level. `_dress` in
-`tools/assets/blender/sky_buildings.py` builds it. Walls and traps have no level looks.
+`tools/assets/blender/sky_buildings.py` builds it. Walls and traps have no level looks,
+and nor does the Ambush Coil: anything standing at its corners would give the hatch away.
+
+## The later defenses
+
+![The seven later defenses outside the walls](defenses-2.jpg)
+
+Back row, left to right: the Aether Repeater, the Sunlance and the Star Orrery. Front
+row: an Ambush Coil while it hides, an Ambush Coil risen, the Gale Horn, the Repulsor
+Pylon and the Shard Scatterer.
+
+- **Ambush Coil.** While it hides, all that shows is a ring of flagstones round a bronze
+  lid, no more than 0.15 of a tile high. The lid is the top of a lightning coil. The
+  file holds the coil risen; the part's motion is `rise`, and the game draws it `travel`
+  tiles lower while the building hides, which leaves the lid flush in the ring.
+- **Gale Horn.** A great horn on a timber trestle, fed by a bellows at the back. It
+  never turns: the player aims it by the way the building faces.
+- **Aether Repeater.** Three long bronze barrels in a bundle on a turning cradle, fed
+  from a glowing drum and a tall hopper.
+- **Repulsor Pylon.** A stone pylon with a heavy bronze ring hung round it. The ring's
+  motion is `drop`: to fire, the game moves it down by `travel` onto the iron striking
+  plate and lets it climb back.
+- **Sunlance.** A tall tower. A bronze fork on its turning head holds a great amber lens
+  with a mirror dish behind it. Amber is kept for this one weapon and for Orrin Vale's
+  gauntlets; every other light in the game is Aether teal.
+- **Shard Scatterer.** A squat bronze bell packed with Starshards, on a turning cradle.
+- **Star Orrery.** Three bronze rings at different slants round a great Starshard, each
+  carrying an orb. Each ring is a spin part about its own slanted `axis`, with its own
+  `speed`, so its orb travels round it like a planet.
+
+Where the game needs a place to aim from, the manifest gives it as a point: the coil's
+`tip`, the horn's `mouth`, a gun's `muzzle`, the Sunlance's `lens`.
+
+**A barrel must lean toward the front.** In the build scripts, turning an upright part
+about the side-to-side axis by a positive angle tips it toward the front of the model
+and a negative angle tips it backward. The Cometcaster and the Stormpiercer were first
+built with their barrels leaning backward because of that sign. Check a new weapon by
+measuring where its muzzle is, not by looking at one render.
 
 ## Traps
 
@@ -229,7 +270,7 @@ clear cloth area each.
 
 Measured with `tools/assets/model_stats.py` on the files in the repository:
 
-- All 175 model files together are 12.9 MB, with no textures. The budget for the first
+- All 196 model files together are 14.5 MB, with no textures. The budget for the first
   download is 60 MB.
 - The reference corner (six structures, the wall ring, the island with 43 trees and
   its bushes, mounds and rocks, and a raiding party of 41) is about 643,000 triangles

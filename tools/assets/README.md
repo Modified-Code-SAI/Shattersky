@@ -54,8 +54,9 @@ Each model comes at three levels of detail: `name.glb`, `name_lod1.glb` and
 The set so far is the reference corner for milestone 1 (one Highmeadow island, the
 Starheart, five structures, four wall pieces, three units and one Paragon) and the ten
 economy and army buildings that followed, all in style B. After them came the traps,
-three more defenses, four more troops and six creatures (the Colossus, the Tuskram, the
-Siege Tortoise, the Thunder Manta, the Mendwing and the Skywhale).
+three more defenses, four more troops, six creatures (the Colossus, the Tuskram, the
+Siege Tortoise, the Thunder Manta, the Mendwing and the Skywhale) and the seven later
+defenses.
 The look and the rules behind it are in [docs/art/README.md](../../docs/art/README.md).
 
 | File                                                                                                | What it does                                                                                                                                |
@@ -137,6 +138,15 @@ the model's own space. The optimiser moves a part's node to the middle of the pa
 the game must turn a part about the pivot, not about the node. The script fails if a
 structure does not fit inside its footprint, because the simulation treats the
 footprint as the whole building.
+
+Two more kinds of motion move a part straight up or down. A `rise` part is in its risen
+place in the file, and the game draws it `travel` tiles lower while the structure hides.
+A `drop` part is in its raised place, and the game moves it down by `travel` to fire. A
+`spin` part may carry an `axis` (left out means the up axis) and a `speed` in radians a
+second. A structure may also list `points`: places the game aims from, such as a muzzle
+or a lens. The build scripts write all of these into the model with `Asset.extra` and
+`Asset.point` in `blender/sky_kit.py`, so the manifest reads them from the file like the
+pivots.
 
 ## Checking the look
 
