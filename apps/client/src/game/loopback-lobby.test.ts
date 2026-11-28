@@ -36,7 +36,7 @@ async function standIn() {
 }
 
 describe('the stand-in lobby inside the page', () => {
-  it('seats whoever makes a match, fills the other seats, and starts when told', async () => {
+  it('seats whoever makes a match, and Brindle, and plays the open seat from the start', async () => {
     const game = await standIn();
     game.link.send({
       type: 'createMatch',
@@ -54,22 +54,28 @@ describe('the stand-in lobby inside the page', () => {
       started: false,
     });
 
-    // With a seat still open the match will not start.
-    game.link.send({ type: 'startMatch' });
-    expect(game.last()).toEqual({ type: 'error', reason: 'needsPlayers' });
-
+    // Brindle takes one seat, and only one: the last stays open.
     game.wait();
     game.wait();
     const filled = game.last();
     expect(filled?.type === 'lobby' ? filled.lobby.seats.map((entry) => entry.name) : null).toEqual(
-      ['Ash', LOOPBACK_GUEST, LOOPBACK_GUEST],
+      ['Ash', LOOPBACK_GUEST, null],
     );
 
+    // As on the real server, the match starts with a seat open, and the server plays it.
     game.link.send({ type: 'startMatch' });
     const welcome = game.last();
     expect(welcome).toMatchObject({ type: 'welcome', player: 0, snapshot: null });
     expect(welcome?.type === 'welcome' ? welcome.setup.players : []).toHaveLength(3);
-    expect(game.said.at(-2)).toMatchObject({ type: 'lobby', lobby: { started: true } });
+    const started = game.said.at(-2);
+    expect(started).toMatchObject({ type: 'lobby', lobby: { started: true } });
+    expect(started?.type === 'lobby' ? started.lobby.seats[2] : null).toEqual({
+      seat: 2,
+      team: 2,
+      kind: 'bot',
+      name: 'Rival 3',
+      connected: true,
+    });
 
     // From here the line is the match's: a tick comes for every tick.
     game.tick();

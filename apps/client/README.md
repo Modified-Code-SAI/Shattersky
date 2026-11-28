@@ -554,8 +554,10 @@ every panel through the `Names` context, and a panel names a seat with `seatName
 Against the computer there are no names, and a Warden is "Warden 2".
 
 `createLoopbackLobby` in `src/game/loopback-lobby.ts` is the server's lobby in
-miniature, in the page. A Warden called Brindle fills the other seats, and has made
-every match the player joins. `?server=loopback` uses it, and `e2e/online.spec.ts`
+miniature, in the page. A Warden called Brindle takes one seat of a match the player
+makes, and has made every match the player joins. As on the real server, the seats
+still open at the start go to the server's own players ("Rival 3"), who here only
+keep their seats. `?server=loopback` uses it, and `e2e/online.spec.ts`
 plays the window through it. It has no match to come back to, so a seat with it is
 never written down.
 

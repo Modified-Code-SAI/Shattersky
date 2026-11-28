@@ -3,8 +3,9 @@
  * "Play online" screens and for trying them with no server (`?server=loopback`).
  * It answers the lobby's messages the way the real server does. Since no
  * second person can reach a server inside one page, a made-up Warden called
- * Brindle fills in: Brindle joins a match the player makes, and has made
- * every match the player joins.
+ * Brindle fills in: Brindle takes one seat of a match the player makes, and has
+ * made every match the player joins. As on the real server, a seat still open
+ * when the match starts is played by the server (here it only keeps the seat).
  */
 import {
   TICK_MS,
@@ -22,7 +23,7 @@ import { freeForAllScenario, skirmishScenario, teamScenario } from './scenarios.
 export const LOOPBACK_CODE = 'SKYAB';
 /** A code the loopback has no match for. */
 export const LOOPBACK_NO_MATCH = 'NOONE';
-/** The Warden who fills the other seats. */
+/** The Warden who takes a seat of the player's match. */
 export const LOOPBACK_GUEST = 'Brindle';
 
 export interface LoopbackLobbyOptions {
@@ -83,23 +84,33 @@ export function createLoopbackLobby(options: LoopbackLobbyOptions = {}): () => P
       toMatch = (message) => {
         if (message.type === 'command') joined.link.send(message);
       };
-      view = { ...view, started: true };
+      view = { ...view, started: true, seats: toBots(view.seats) };
       say({ type: 'lobby', lobby: view });
       say(joined.welcome);
       if (options.onStart !== undefined) options.onStart(() => server.tick());
       else window.setInterval(() => server.tick(), TICK_MS);
     };
 
-    /** Brindle takes the open seats, one after another. */
+    /**
+     * Brindle takes the first open seat, a moment after the match is made. The
+     * other seats stay open for the player to move to, and the server plays
+     * them once the match starts.
+     */
     const fill = (): void => {
       later(() => {
         if (!open || view === null || view.started) return;
         const empty = view.seats.find((entry) => entry.kind === 'open');
         if (empty === undefined) return;
         show({ ...view, seats: sit(view.seats, empty.seat, LOOPBACK_GUEST) });
-        fill();
       }, wait);
     };
+    /** The seats still open when the match starts, as the server's own players. */
+    const toBots = (seats: readonly SeatView[]): SeatView[] =>
+      seats.map((entry) =>
+        entry.kind === 'open'
+          ? { ...entry, kind: 'bot' as const, name: `Rival ${entry.seat + 1}`, connected: true }
+          : entry,
+      );
 
     const link: MatchLink = {
       send: (message) => {
@@ -176,9 +187,7 @@ export function createLoopbackLobby(options: LoopbackLobbyOptions = {}): () => P
           case 'startMatch':
             if (view === null) break;
             if (view.host !== seat) say({ type: 'error', reason: 'notHost' });
-            else if (view.seats.some((entry) => entry.kind === 'open')) {
-              say({ type: 'error', reason: 'needsPlayers' });
-            } else start();
+            else start();
             break;
           case 'leave':
             open = false;
