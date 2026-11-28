@@ -2,6 +2,7 @@
 *.glb binary
 *.ktx2 binary
 *.png binary
+*.webp binary
 *.jpg binary
 *.ogg binary
 *.mp3 binary

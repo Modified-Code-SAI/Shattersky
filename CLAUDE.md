@@ -149,6 +149,10 @@ are multiples of 50 (`Ms`), shares in thousandths (`Permille`).
   sources only, or is recorded by Austin.
 - **Every asset goes in [docs/licences.md](docs/licences.md)**, in the same pull
   request that adds it.
+- Web-ready models go in `apps/client/public/models/`, with a `manifest.json` that
+  ties them to the ids in the game data. The scripts that build them go in
+  `tools/assets/`. See [tools/assets/README.md](tools/assets/README.md). Do not use
+  Git LFS: GitHub Pages cannot serve it.
 - This repository is public. Keep personal details out of it: no email addresses, no
   machine names, no account details. Notes about Austin's PC and its art pipeline
   live in the project's memory and in the pipeline's own folder, not here.

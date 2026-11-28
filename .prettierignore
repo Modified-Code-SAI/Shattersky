@@ -10,3 +10,6 @@ docs/design
 
 # Generated lookup tables.
 packages/sim/src/trig-tables.ts
+
+# Models, textures and their manifest, written by the asset pipeline.
+apps/client/public/models
