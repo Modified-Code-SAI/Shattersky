@@ -30,6 +30,11 @@ Each model comes at three levels of detail: `name.glb`, `name_lod1.glb` and
   have ids in `packages/data`, in lower camel case, such as `boltTurret` and
   `orrinVale`. The manifest says which files, moving parts and animation clips
   belong to each id, so file names are free to follow the pipeline's own style.
+- **An attack clip lands its hit when the game data says.** In `packages/data`,
+  an attack's `windupMs` is the time from its start to the blow, and `cooldownMs`
+  is the whole cycle. Make each attack and power clip to those numbers and record
+  its hit time in the manifest. The renderer adjusts the playing speed to close a
+  small gap. A large gap means the clip or the data should change.
 - **Every asset is logged** in [docs/licences.md](../../docs/licences.md), in the
   same pull request that adds it.
 - The formatter leaves `apps/client/public/models/` alone.

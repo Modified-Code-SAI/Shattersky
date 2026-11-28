@@ -171,6 +171,14 @@ new rule in the simulation and one new name here: a `UnitTrait` kind, or an
 ability's `behaviour`. An ability's shape lives in the simulation rule named by
 `behaviour`, and the numbers that rule reads live in the data, in `params`.
 
+**Attack timing follows the animation.** In an attack, `cooldownMs` is the whole
+cycle and `windupMs` is the moment in it when the blow lands or the shot leaves. The
+attack clips are made to these numbers, and the models' `manifest.json` records the
+hit time of each clip. The data decides the outcome: the renderer plays a clip a
+little faster or slower so that its hit lands at `windupMs`. A power with a cast
+animation can carry a `windupMs` of its own. If one of these values needs to move by
+more than about a quarter, tell the art thread so that the clip can be retimed.
+
 **The data is checked.** `validateGameData` lists everything wrong with a data set:
 a fraction, a duration that does not fall on a tick, a repeated id, a defense with
 no damage, a missing Starheart. A test runs it on the shipped content, and the

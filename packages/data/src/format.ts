@@ -141,7 +141,11 @@ export interface AttackDef {
   readonly minRangeMilli?: number;
   /** Time from the start of one attack to the start of the next. */
   readonly cooldownMs: number;
-  /** Time from the start of the attack to the blow or the launch. */
+  /**
+   * Time from the start of the attack to the blow or the launch. The attack
+   * animation is made to land its hit at this moment, so keep the two together:
+   * the hit time of each clip is in the models' `manifest.json`.
+   */
   readonly windupMs: number;
   readonly delivery: AttackDelivery;
   /** Everything within this distance of the impact is hit. */
@@ -291,6 +295,11 @@ export interface AbilityDef {
   readonly name: string;
   readonly targeting: AbilityTargeting;
   readonly cooldownMs: number;
+  /**
+   * Time from the start of the cast to the moment the effect happens, for a
+   * power that has a cast animation. Absent means it happens at once.
+   */
+  readonly windupMs?: number;
   readonly cost: ResourceAmounts;
   /** How far from the caster it can be aimed. Absent means anywhere. */
   readonly rangeMilli?: number;
