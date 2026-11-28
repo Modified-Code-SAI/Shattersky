@@ -8,6 +8,7 @@ import { GAME_DATA, type GameData } from '@shattersky/data';
 import {
   TICK_RATE,
   type MatchSetup,
+  type PlayerCommand,
   type RaidEndReason,
   type ResourcesView,
   type Sigil,
@@ -22,6 +23,12 @@ export interface RaidRun {
   readonly setup: MatchSetup;
   /** The commands of every seat, with the ticks they run on. */
   readonly script: readonly TimedCommand[];
+  /**
+   * Called before every tick with the simulation as it stands. What it
+   * returns runs on that tick, along with the script's commands. This is how
+   * a bot plays a raid: it looks, then it sends its commands.
+   */
+  readonly drive?: (sim: Simulation) => readonly PlayerCommand[];
   /** The game data to play with. Defaults to the game's own. */
   readonly data?: GameData;
   /** Stops a raid that never ends. Defaults to five minutes of game time. */
@@ -130,7 +137,9 @@ export function runRaid(run: RaidRun): RaidReport {
   };
 
   while (sim.world.tick < maxTicks && sim.world.raids.some((raid) => raid.phase !== 'ended')) {
-    const events = sim.step(commandsForTick(run.script, sim.world.tick + 1));
+    const commands = commandsForTick(run.script, sim.world.tick + 1);
+    if (run.drive !== undefined) commands.push(...run.drive(sim));
+    const events = sim.step(commands);
     for (const event of events) {
       eventCounts[event.type] = (eventCounts[event.type] ?? 0) + 1;
       if (event.type === 'unitDied') {

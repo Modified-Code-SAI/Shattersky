@@ -1,0 +1,82 @@
+/**
+ * The marks the controls draw on the world: where a squad will land, what it
+ * will go for, where a building will stand.
+ *
+ * The controls describe them afresh every frame as one plain object, and
+ * something else draws that object. Today `overlay-shapes.ts` draws it with
+ * simple glowing shapes. The renderer thread plans to draw the same object in
+ * the game's real look, at which point the stand-in is deleted and nothing
+ * here changes.
+ */
+import type { EntityId, Facing, StructureTypeId, TilePos } from '@shattersky/protocol';
+
+/** A ring on the ground where a squad or a Paragon will come down. */
+export interface LandingMark {
+  readonly x: number;
+  readonly z: number;
+  /** False when nothing can land there. */
+  readonly valid: boolean;
+}
+
+/** An arrow along the ground, from a landing spot to its first target. */
+export interface ArrowMark {
+  readonly fromX: number;
+  readonly fromZ: number;
+  readonly toX: number;
+  readonly toZ: number;
+}
+
+/** Why a structure is picked out. */
+export type HighlightTone = 'hover' | 'selected' | 'target';
+
+export interface HighlightMark {
+  readonly structure: EntityId;
+  /** The ground it covers, so a simple drawing needs no lookup. */
+  readonly tile: TilePos;
+  readonly size: { readonly w: number; readonly h: number };
+  readonly tone: HighlightTone;
+}
+
+/** A structure that is not there yet: a piece in hand, or one tile of wall being painted. */
+export interface GhostMark {
+  readonly structureType: StructureTypeId;
+  readonly tile: TilePos;
+  readonly facing: Facing;
+  readonly size: { readonly w: number; readonly h: number };
+  /** How tall the real thing is, in tiles. */
+  readonly height: number;
+  /** False when it cannot stand there. */
+  readonly valid: boolean;
+}
+
+/** A circle on the ground: the reach of a power or of a defense. */
+export interface RingMark {
+  readonly x: number;
+  readonly z: number;
+  readonly radius: number;
+  readonly tone: 'cast' | 'range' | 'blocked';
+}
+
+export interface OverlayState {
+  readonly landings: readonly LandingMark[];
+  readonly arrow: ArrowMark | null;
+  readonly highlights: readonly HighlightMark[];
+  readonly ghosts: readonly GhostMark[];
+  readonly rings: readonly RingMark[];
+  /** True while building, when the tile grid should stand out. */
+  readonly showGrid: boolean;
+}
+
+export const NO_OVERLAY: OverlayState = {
+  landings: [],
+  arrow: null,
+  highlights: [],
+  ghosts: [],
+  rings: [],
+  showGrid: false,
+};
+
+/** Something that can draw an `OverlayState`. */
+export interface OverlayView {
+  show(state: OverlayState, seconds: number): void;
+}

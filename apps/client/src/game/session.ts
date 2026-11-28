@@ -1,23 +1,22 @@
 /**
- * One Proving ground raid: the simulation, the fixed 20-ticks-a-second clock
- * that drives it, and the commands waiting to go in.
+ * One match running in this browser: the simulation, the fixed
+ * 20-ticks-a-second clock that drives it, and the commands waiting to go in.
  *
- * In a real match the commands will go to the server and come back confirmed.
- * Here there is no server, so they go straight into the next tick.
+ * This is the solo path, with no server: a command goes straight into the next
+ * tick. A live match will use the same shape with the server in the middle,
+ * so the controls and the interface only ever talk to a `Session`.
  */
 import {
   TICK_MS,
   type Command,
+  type MatchSetup,
   type PlayerCommand,
+  type PlayerId,
+  type RejectReason,
   type SimEvent,
   type Simulation,
 } from '@shattersky/protocol';
-import { commandsForTick, createDemoScript, createDemoSetup, createSim } from '@shattersky/sim';
-
-/** The seat the person at the keyboard plays. */
-export const LOCAL_PLAYER = 0;
-/** The seat whose island is under raid, and on screen. */
-export const DEFENDER = 1;
+import { commandsForTick, createSim, type TimedCommand } from '@shattersky/sim';
 
 export interface SessionListener {
   /** Called just before the simulation steps, while the old positions still stand. */
@@ -25,30 +24,55 @@ export interface SessionListener {
   onEvent(event: SimEvent): void;
 }
 
-export class Session {
-  readonly seed: number;
-  readonly sim: Simulation;
-  /** While true, the raid plays itself by script. A command from the player turns it off. */
-  autoplay: boolean;
+export interface SessionOptions {
+  readonly setup: MatchSetup;
+  /** The seat the person at the keyboard plays. */
+  readonly localPlayer: PlayerId;
+  /** Commands that play by themselves while `autoplay` is on. */
+  readonly script: readonly TimedCommand[];
+  readonly autoplay: boolean;
+}
 
-  readonly #script = createDemoScript();
+/** The most ticks one frame may run, so a long pause is not replayed in a burst. */
+const MAX_CATCH_UP_TICKS = 5;
+
+export class Session {
+  readonly sim: Simulation;
+  readonly localPlayer: PlayerId;
+  /** While true, the script plays. A command from the player turns it off. */
+  autoplay: boolean;
+  /** While true, time stands still. */
+  paused = false;
+
+  readonly #script: readonly TimedCommand[];
   readonly #listener: SessionListener;
   #queue: PlayerCommand[] = [];
+  // The player's own commands count from here, clear of any script's numbers.
   #seq = 1000;
   #owed = 0;
 
-  constructor(seed: number, autoplay: boolean, listener: SessionListener) {
-    this.seed = seed;
-    this.autoplay = autoplay;
-    this.sim = createSim(createDemoSetup(seed));
+  constructor(options: SessionOptions, listener: SessionListener) {
+    this.sim = createSim(options.setup);
+    this.localPlayer = options.localPlayer;
+    this.autoplay = options.autoplay;
+    this.#script = options.script;
     this.#listener = listener;
   }
 
-  /** Queues a command from the local player for the next tick. */
-  send(command: Command): void {
+  /** Queues a command from the local player for the next tick. Returns its number. */
+  send(command: Command): number {
     this.autoplay = false;
     this.#seq += 1;
-    this.#queue.push({ player: LOCAL_PLAYER, seq: this.#seq, command });
+    this.#queue.push({ player: this.localPlayer, seq: this.#seq, command });
+    return this.#seq;
+  }
+
+  /**
+   * Says whether a command from the local player would be accepted right now.
+   * Null means yes. For showing what is allowed before the player commits.
+   */
+  check(command: Command): RejectReason | null {
+    return this.sim.check({ player: this.localPlayer, seq: this.#seq + 1, command });
   }
 
   /**
@@ -57,8 +81,9 @@ export class Session {
    * from 0 to 1, for blending movement.
    */
   advance(milliseconds: number): number {
+    if (this.paused) return this.#owed / TICK_MS;
     // After a long pause, such as a hidden tab, do not try to catch up.
-    this.#owed = Math.min(this.#owed + milliseconds, TICK_MS * 5);
+    this.#owed = Math.min(this.#owed + milliseconds, TICK_MS * MAX_CATCH_UP_TICKS);
     while (this.#owed >= TICK_MS) {
       this.#owed -= TICK_MS;
       this.#step();

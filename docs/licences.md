@@ -32,3 +32,9 @@ come with them in `node_modules`. The ones that ship to players are:
 | -------- | -------------------- | ------- |
 | three.js | Drawing the 3D world | MIT     |
 | Preact   | The interface        | MIT     |
+
+## The interface
+
+The interface ships no image or font files. Its icons are simple shapes of our own,
+drawn in code in `apps/client/src/ui/Icons.tsx`, and its text uses the fonts already
+on the player's machine.

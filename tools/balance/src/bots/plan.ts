@@ -1,0 +1,255 @@
+/**
+ * Raid plans: which squad lands where, when, and what it goes for first.
+ *
+ * A plan is drafted from a handful of choices (`PlanChoices`): which side to
+ * come from, how long the tanks lead, how quickly the squads follow one
+ * another, what the main force aims at and how many squads are sent round
+ * the back. The three difficulty levels differ only in how they make those
+ * choices. A beginner guesses, a veteran reads the stronghold, and a master
+ * tries several plans out in its head first.
+ */
+import type { DataIndex, UnitDef } from '@shattersky/data';
+import { ANGLE_TURN, type Angle, type SquadStockView } from '@shattersky/protocol';
+import { nextInt, type RngState } from '@shattersky/sim';
+import {
+  angleOf,
+  dangerAlong,
+  dangerAt,
+  distanceTo,
+  firstChoice,
+  landingRadius,
+  onRing,
+  wallsAlong,
+  type Point,
+  type Scouted,
+  type SeenStructure,
+} from './scout.ts';
+
+/** One squad's part in a plan. */
+export interface PlannedLanding {
+  /** Ticks after the assault opens. */
+  readonly afterTicks: number;
+  readonly unitType: string;
+  readonly at: Point;
+  /** The structure to go for first. Null lets the squad choose for itself. */
+  readonly firstTarget: number | null;
+}
+
+/** A whole raid, squad by squad, in the order they land. */
+export type RaidPlan = readonly PlannedLanding[];
+
+/** What the main force is pointed at as it lands. */
+export type Focus = 'none' | 'defenses' | 'core';
+
+/** The choices a plan is drafted from. */
+export interface PlanChoices {
+  /** The side the main force lands on. */
+  readonly mainAngle: Angle;
+  /** Ticks the tanks land ahead of everyone else, to draw the defenses' fire. */
+  readonly tankLeadTicks: number;
+  /** Ticks between one landing and the next. */
+  readonly cadenceTicks: number;
+  readonly focus: Focus;
+  /** Squads sent away from the main force, at buildings no defense covers. */
+  readonly raiders: number;
+  /** False lands the squads in whatever order they come to hand. */
+  readonly inOrder: boolean;
+  /** How far apart along the ring the squads of the main force land, in tiles. */
+  readonly spacing: number;
+}
+
+/** The part a unit type plays in a landing, read from its data. */
+export type Part = 'tank' | 'melee' | 'ranged';
+
+export function partOf(unit: UnitDef): Part {
+  if (unit.seeks === 'defenses') return 'tank';
+  if ((unit.attack?.rangeMilli ?? 0) >= 2000) return 'ranged';
+  return 'melee';
+}
+
+/** The squads of an army one by one, tanks first, then melee, then ranged. */
+export function musterOrder(army: readonly SquadStockView[], index: DataIndex): UnitDef[] {
+  const order: Part[] = ['tank', 'melee', 'ranged'];
+  const squads: UnitDef[] = [];
+  for (const part of order) {
+    for (const stock of army) {
+      const unit = index.unit(stock.unitType);
+      if (unit === undefined || partOf(unit) !== part) continue;
+      for (let i = 0; i < stock.count; i++) squads.push(unit);
+    }
+  }
+  return squads;
+}
+
+/** The directions a bot considers landing from: `count` of them, evenly spaced. */
+export function compass(count: number): Angle[] {
+  const angles: Angle[] = [];
+  for (let i = 0; i < count; i++) angles.push(Math.trunc((ANGLE_TURN * i) / count));
+  return angles;
+}
+
+/**
+ * How costly it looks to reach the Starheart from one side: the walk, the
+ * walls in the way and the fire taken on the way in, as rough seconds.
+ */
+export function approachCost(scouted: Scouted, angle: Angle, unit: UnitDef): number {
+  const from = onRing(scouted, angle, landingRadius(scouted));
+  const goal = scouted.core ?? firstChoice(scouted, from, unit);
+  if (goal === undefined) return 0;
+  const to = { x: goal.cx, y: goal.cy };
+  const speed = unit.speedMilliPerSec / 1000;
+  const walk = distanceTo(goal, from) / speed;
+  const squadDps =
+    ((unit.levels[0]?.damage ?? 0) * unit.squadSize * 1000) / (unit.attack?.cooldownMs ?? 1000);
+  const breaking = wallsAlong(scouted, from, to) / Math.max(1, squadDps);
+  // Fire taken is weighed against the squad's own hit points.
+  const squadHp = (unit.levels[0]?.hp ?? 1) * unit.squadSize;
+  const hurt = (dangerAlong(scouted, from, to, unit) / squadHp) * 10;
+  return walk + breaking + hurt;
+}
+
+/** The side that looks cheapest to attack from, out of `count` directions. */
+export function bestApproach(scouted: Scouted, unit: UnitDef, count = 16): Angle {
+  let best: Angle = 0;
+  let bestCost = Infinity;
+  for (const angle of compass(count)) {
+    const cost = approachCost(scouted, angle, unit);
+    if (cost < bestCost) {
+      best = angle;
+      bestCost = cost;
+    }
+  }
+  return best;
+}
+
+/** Defenses in the order they threaten a squad that lands at a point: the nearest first. */
+function defensesNear(scouted: Scouted, from: Point): SeenStructure[] {
+  return [...scouted.defenses].sort(
+    (a, b) => distanceTo(a, from) - distanceTo(b, from) || a.id - b.id,
+  );
+}
+
+/**
+ * Buildings that count for destruction and that no defense covers, each with
+ * the spot on the ring nearest to it. The furthest from the main landing
+ * come first, since those are the ones the main force is slowest to reach.
+ */
+function looseBuildings(
+  scouted: Scouted,
+  unit: UnitDef,
+  mainAngle: Angle,
+): { structure: SeenStructure; at: Point }[] {
+  const radius = landingRadius(scouted);
+  const main = onRing(scouted, mainAngle, radius);
+  return scouted.structures
+    .filter((structure) => structure.def.countsForDestruction && structure.dps === 0)
+    .map((structure) => {
+      const at = onRing(scouted, angleOf(scouted, { x: structure.cx, y: structure.cy }), radius);
+      // Judged at the edge a squad would stand at to attack it.
+      const stand = {
+        x: structure.cx + ((at.x - structure.cx) * 2) / Math.max(1, distanceTo(structure, at) + 2),
+        y: structure.cy + ((at.y - structure.cy) * 2) / Math.max(1, distanceTo(structure, at) + 2),
+      };
+      return { structure, at, danger: dangerAt(scouted, stand, unit) };
+    })
+    .filter((entry) => entry.danger === 0)
+    .sort(
+      (a, b) =>
+        distanceTo(b.structure, main) - distanceTo(a.structure, main) ||
+        a.structure.id - b.structure.id,
+    );
+}
+
+/** Drafts a plan from a set of choices. `rng` is only used when `inOrder` is false. */
+export function draftPlan(
+  scouted: Scouted,
+  army: readonly SquadStockView[],
+  index: DataIndex,
+  choices: PlanChoices,
+  rng: RngState,
+): RaidPlan {
+  const squads = musterOrder(army, index);
+  if (!choices.inOrder) {
+    for (let i = squads.length - 1; i > 0; i--) {
+      const j = nextInt(rng, i + 1);
+      const held = squads[i]!;
+      squads[i] = squads[j]!;
+      squads[j] = held;
+    }
+  }
+  const radius = landingRadius(scouted);
+  const plan: PlannedLanding[] = [];
+
+  // Squads sent round the back come off the end of the melee and ranged
+  // squads, so the tanks always stay with the main force.
+  const spare = squads.filter((unit) => partOf(unit) !== 'tank');
+  const sample = spare[0];
+  const loose = sample === undefined ? [] : looseBuildings(scouted, sample, choices.mainAngle);
+  const sent = Math.min(choices.raiders, loose.length, Math.max(0, spare.length - 1));
+  const away = new Set<number>();
+  for (let i = 0; i < sent; i++) {
+    // The last of the melee squads first, then whatever is left.
+    let pick = -1;
+    for (let s = squads.length - 1; s >= 0; s--) {
+      if (away.has(s) || partOf(squads[s]!) === 'tank') continue;
+      if (pick < 0) pick = s;
+      if (partOf(squads[s]!) === 'melee') {
+        pick = s;
+        break;
+      }
+    }
+    if (pick < 0) break;
+    away.add(pick);
+    const target = loose[i]!;
+    plan.push({
+      afterTicks: i * choices.cadenceTicks,
+      unitType: squads[pick]!.id,
+      at: target.at,
+      firstTarget: target.structure.id,
+    });
+  }
+
+  const main = onRing(scouted, choices.mainAngle, radius);
+  const threats = defensesNear(scouted, main);
+  // One step along the ring, as an angle.
+  const step = Math.trunc((choices.spacing / radius) * (ANGLE_TURN / 6.283185307179586));
+  let tanks = 0;
+  let followers = 0;
+  let slot = 0;
+  squads.forEach((unit, s) => {
+    if (away.has(s)) return;
+    const part = partOf(unit);
+    // Alternating left and right of the main spot: 0, +1, -1, +2, -2 and so on.
+    const side = slot === 0 ? 0 : slot % 2 === 1 ? (slot + 1) / 2 : -slot / 2;
+    slot += 1;
+    const at = onRing(scouted, choices.mainAngle + side * step, radius);
+
+    let firstTarget: number | null = null;
+    if (choices.focus !== 'none') {
+      if (part === 'tank') {
+        // Each tank takes a defense of its own, the nearest first.
+        firstTarget = threats.length === 0 ? null : threats[tanks % threats.length]!.id;
+      } else if (choices.focus === 'core') {
+        firstTarget = scouted.core?.id ?? null;
+      } else {
+        firstTarget = defensesNear(scouted, at)[0]?.id ?? null;
+      }
+    }
+
+    let afterTicks: number;
+    if (!choices.inOrder) {
+      afterTicks = (tanks + followers) * choices.cadenceTicks;
+      followers += 1;
+    } else if (part === 'tank') {
+      afterTicks = tanks * choices.cadenceTicks;
+      tanks += 1;
+    } else {
+      const lead = tanks > 0 ? choices.tankLeadTicks : 0;
+      afterTicks = lead + followers * choices.cadenceTicks;
+      followers += 1;
+    }
+    plan.push({ afterTicks, unitType: unit.id, at, firstTarget });
+  });
+
+  return plan.sort((a, b) => a.afterTicks - b.afterTicks);
+}

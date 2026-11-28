@@ -9,7 +9,8 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "raid": "node src/run-raid.ts"
+    "raid": "node src/run-raid.ts",
+    "balance": "node src/run-balance.ts"
   },
   "dependencies": {
     "@shattersky/data": "workspace:*",
