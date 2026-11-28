@@ -14,6 +14,7 @@ import { QUALITY_NAMES as PRESETS, type QualityName as Preset } from '../render/
 export { createStage } from '../render/index.ts';
 export type {
   BackendName,
+  DeviceState,
   GroundPoint,
   Picked,
   Stage,

@@ -35,6 +35,7 @@ import {
   buildBuildModel,
   buildRaidModel,
   buildTopBar,
+  type Graphics,
   type Panel,
   type Screen,
   type UiModel,
@@ -91,7 +92,7 @@ import {
   type KeyValueStore,
   type Settings,
 } from './settings.ts';
-import type { GroundPoint, Stage } from './stage.ts';
+import type { DeviceState, GroundPoint, Stage } from './stage.ts';
 import { AidTool } from './tools/aid-tool.ts';
 import { BuildTool, type DrawerTab } from './tools/build-tool.ts';
 import { RaidTool } from './tools/raid-tool.ts';
@@ -218,6 +219,8 @@ export interface TestHooks {
    * between two steps.
    */
   holdClock(): void;
+  /** Acts as if the graphics card did this, so that a test can see what the player is told. */
+  device(state: DeviceState): void;
 }
 
 export class Game implements UiActions {
@@ -269,6 +272,8 @@ export class Game implements UiActions {
   #log: string[] = [];
   /** The words of the voice line being spoken. */
   #caption: string | null = null;
+  /** What became of the graphics card, while the picture is not there. */
+  #graphics: Graphics = null;
   #alert: GroundPoint | null = null;
   /** Where the raiders last did something at the stronghold while the player looked elsewhere. */
   #homeAlert: GroundPoint | null = null;
@@ -290,6 +295,9 @@ export class Game implements UiActions {
 
   constructor(options: GameOptions) {
     this.#stage = options.stage;
+    // The stage brings the picture back by itself when the graphics card is
+    // lost. Meanwhile the player is told why it stands still, or to reload.
+    this.#stage.onDevice = (state) => this.#onDevice(state);
     this.#data = options.data;
     this.#store = options.store;
     this.#present = options.present;
@@ -460,7 +468,13 @@ export class Game implements UiActions {
       holdClock: () => {
         this.#clockHeld = true;
       },
+      device: (state) => this.#onDevice(state),
     };
+  }
+
+  #onDevice(state: DeviceState): void {
+    this.#graphics = state === 'restored' ? null : state;
+    this.#dirty = true;
   }
 
   /** Where a point of the world is in the window. Null when it is behind the camera. */
@@ -1412,6 +1426,7 @@ export class Game implements UiActions {
           : replayOf(world, watching.raid, this.#session.localPlayer, watching),
       log: this.#log,
       caption: this.#settings.subtitles ? this.#caption : null,
+      graphics: this.#graphics,
       readout: {
         visible: this.#settings.showReadout,
         backend: this.#stage.backend,

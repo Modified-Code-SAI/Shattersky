@@ -755,6 +755,18 @@ export interface SettingsModel {
   readonly notice: string | null;
 }
 
+/**
+ * The graphics card, when it has gone: `lost` while the picture stands still
+ * and comes back by itself, `gone` when only reloading the page brings it back.
+ */
+export type Graphics = 'lost' | 'gone' | null;
+
+/** What the player is told while the picture is not there. */
+export const GRAPHICS_WORDS = {
+  lost: 'The picture stopped for a moment. It comes back by itself in a few seconds.',
+  gone: 'The picture could not come back. Reload the page to go on.',
+} as const;
+
 export interface UiModel {
   readonly screen: Screen;
   readonly panel: Panel | null;
@@ -768,6 +780,8 @@ export interface UiModel {
   readonly log: readonly string[];
   /** The words of the voice line being spoken. Null when nobody speaks, or with subtitles off. */
   readonly caption: string | null;
+  /** What became of the graphics card while the picture is not there. Null while all is well. */
+  readonly graphics: Graphics;
   readonly readout: ReadoutModel;
   readonly settings: SettingsModel;
   /** True when a blueprint is saved, for the main menu. */

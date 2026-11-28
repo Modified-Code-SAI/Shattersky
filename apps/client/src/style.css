@@ -615,6 +615,24 @@ button.quiet:hover:not(:disabled) {
   pointer-events: none;
 }
 
+/* Said while the graphics card is away: under the top bar, above everything on the island. */
+.graphics-notice {
+  position: absolute;
+  top: 5.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  max-width: min(40rem, 90vw);
+  padding: 0.7rem 1rem;
+  z-index: 5;
+}
+
+.graphics-notice p {
+  margin: 0;
+}
+
 .readout {
   font-size: 0.85rem;
   pointer-events: none;

@@ -707,6 +707,9 @@ Every colour, corner, shadow and font is a named value in the first block of
   twenty to a second, so a test does not sit through a build time or the truce, and
   `holdClock()` leaves `skip` as the only way time passes (see below).
   `e2e/helpers.ts` wraps them (`skipTicks` and `holdClock` for the last two).
+  `device('lost' | 'restored' | 'gone')` acts as if the graphics card did that: the
+  stage brings the picture back by itself when the card is lost (`stage.onDevice`),
+  and the notice under the top bar says so, or offers a reload when it cannot.
 - Settings are saved under `shattersky.settings.v1` and the blueprint under
   `shattersky.blueprint.v1`, in the browser's local storage.
 - The controls must not depend on the frame rate. A drag ends where the button comes
