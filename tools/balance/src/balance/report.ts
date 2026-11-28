@@ -1,0 +1,157 @@
+/**
+ * A balance run written out as text, for reading in a terminal or pasting
+ * into a pull request.
+ */
+import { WIN_RATE_LIMIT, type BalanceReport, type RaidSummary, type WinRate } from './analyse.ts';
+
+function percent(share: number): string {
+  return Number.isNaN(share) ? '  -' : `${Math.round(share * 100)}%`.padStart(4);
+}
+
+function table(head: readonly string[], rows: readonly (readonly string[])[]): string[] {
+  const widths = head.map((title, column) =>
+    Math.max(title.length, ...rows.map((row) => row[column]?.length ?? 0)),
+  );
+  const line = (cells: readonly string[]): string =>
+    cells
+      .map((cell, column) => cell.padEnd(widths[column] ?? 0))
+      .join('  ')
+      .trimEnd();
+  return [line(head), ...rows.map(line)];
+}
+
+const SUMMARY_HEAD = [
+  'Raids',
+  'Sigils',
+  'none',
+  'one',
+  'two',
+  'three',
+  'Destroyed',
+  'Length',
+  'Troops lost',
+];
+
+function summaryCells(summary: RaidSummary): string[] {
+  return [
+    String(summary.raids),
+    summary.meanSigils.toFixed(2),
+    percent(summary.sigilShares[0]),
+    percent(summary.sigilShares[1]),
+    percent(summary.sigilShares[2]),
+    percent(summary.sigilShares[3]),
+    percent(summary.meanDestruction),
+    `${Math.round(summary.meanSeconds)} s`,
+    percent(summary.lostShare),
+  ];
+}
+
+function verdictOf(rate: WinRate): string {
+  if (Number.isNaN(rate.rate)) return 'nothing to compare';
+  if (rate.rate > WIN_RATE_LIMIT) {
+    return rate.rate - rate.margin > WIN_RATE_LIMIT ? 'TOO STRONG' : 'over the limit, not surely';
+  }
+  if (rate.rate < 1 - WIN_RATE_LIMIT) {
+    return rate.rate + rate.margin < 1 - WIN_RATE_LIMIT ? 'weak' : 'weak, not surely';
+  }
+  return 'ok';
+}
+
+function rateRows(rates: readonly WinRate[], extra: Readonly<Record<string, number>>): string[][] {
+  return rates.map((rate) => {
+    const more = extra[rate.id];
+    return [
+      rate.id,
+      percent(rate.rate),
+      Number.isNaN(rate.rate) ? '' : `+/- ${Math.round(rate.margin * 100)}`,
+      more === undefined ? '' : more.toFixed(more < 10 ? 2 : 0),
+      verdictOf(rate),
+    ];
+  });
+}
+
+/** The whole report as lines of text. */
+export function writeReport(report: BalanceReport, title: string): string {
+  const limit = Math.round(WIN_RATE_LIMIT * 100);
+  const lines: string[] = [title, ''];
+
+  lines.push('HOW RAIDS GO');
+  lines.push('Full strongholds, attacker and defender at the same Ascension tier.');
+  lines.push(
+    ...table(
+      ['Tier', ...SUMMARY_HEAD],
+      report.byTier.map((entry) => [String(entry.tier), ...summaryCells(entry.summary)]),
+    ),
+  );
+
+  lines.push('', 'ARMIES');
+  lines.push('Standing: how often the army does better than another army of its tier.');
+  lines.push(
+    ...table(
+      ['Tier', 'Army', 'Standing', ...SUMMARY_HEAD],
+      report.byArmy.map((entry) => [
+        String(entry.tier),
+        entry.army,
+        percent(entry.standing),
+        ...summaryCells(entry.summary),
+      ]),
+    ),
+  );
+
+  lines.push('', 'UNITS');
+  lines.push('Win rate: armies with more of the unit against armies with less, same stronghold.');
+  lines.push(
+    ...table(
+      ['Unit', 'Wins', '', 'Damage per capacity point', 'Verdict'],
+      rateRows(report.units, report.damagePerCapacity),
+    ),
+  );
+
+  lines.push('', 'DEFENSES');
+  lines.push('Win rate: a stronghold with one defense against the same Skystone of another.');
+  if (report.defenses.length === 0) {
+    lines.push('No two defenses can be bought for the same Skystone at these tiers.');
+  } else {
+    lines.push(
+      ...table(
+        ['Defense', 'Wins', '', 'Damage per Skystone', 'Verdict'],
+        rateRows(report.defenses, report.damagePerSkystone),
+      ),
+    );
+  }
+
+  lines.push('', 'LAYOUT PATTERNS');
+  lines.push('Win rate: the same buildings in one pattern against another, same army.');
+  lines.push(...table(['Pattern', 'Wins', '', '', 'Verdict'], rateRows(report.patterns, {})));
+  lines.push('');
+  lines.push(
+    ...table(
+      ['Tier', 'Pattern', ...SUMMARY_HEAD],
+      report.byPattern.map((entry) => [
+        String(entry.tier),
+        entry.pattern,
+        ...summaryCells(entry.summary),
+      ]),
+    ),
+  );
+
+  lines.push('', 'FINDINGS');
+  if (report.rejected > 0) {
+    lines.push(`  ${report.rejected} commands were refused. A bot has a mistake in it.`);
+  }
+  if (report.findings.length === 0) {
+    lines.push(`  Nothing wins more than ${limit}% or less than ${100 - limit}%.`);
+  }
+  for (const finding of report.findings) {
+    const rate = Math.round(finding.rate * 100);
+    const margin = Math.round(finding.margin * 100);
+    const what = `The ${finding.kind} ${finding.id}`;
+    const unsure = finding.sure ? '' : ' Chance could explain it: play more variations to be sure.';
+    lines.push(
+      finding.verdict === 'strong'
+        ? `  ${what} wins ${rate}% (+/- ${margin}). The limit is ${limit}%.${unsure}`
+        : `  ${what} wins only ${rate}% (+/- ${margin}). It is seldom worth choosing.${unsure}`,
+    );
+  }
+  return lines.join('\n');
+}
