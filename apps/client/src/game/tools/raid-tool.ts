@@ -13,22 +13,26 @@ import type { AbilityDef } from '@shattersky/data';
 import {
   angleFromRadians,
   type Command,
+  type IslandId,
   type ParagonOrder,
+  type PlayerView,
   type SquadTarget,
   type UnitView,
+  type WorldView,
 } from '@shattersky/protocol';
 import {
   clampToIsland,
   distance,
   footprintCentre,
   footprintOf,
+  fromVec2,
   landingLine,
   shapeOf,
   structureAt,
   toVec2,
   unitAt,
 } from '../ground.ts';
-import { NO_OVERLAY, type OverlayState } from '../overlay.ts';
+import { NO_OVERLAY, type OverlayState, type RingMark } from '../overlay.ts';
 import type { GroundPoint } from '../stage.ts';
 import {
   localPlayerOf,
@@ -44,6 +48,30 @@ export type Armed =
   | { readonly kind: 'paragon' }
   | { readonly kind: 'invocation'; readonly invocation: string }
   | { readonly kind: 'power'; readonly slot: 0 | 1 | 2 };
+
+/** Where a raider's Paragon is: still to be sent down, on its way, in the fight, or fallen. */
+export type ParagonStatus = 'ready' | 'landing' | 'fighting' | 'fallen';
+
+/**
+ * Where a seat's Paragon is, for a raid on `island`. It waits at home until it
+ * is sent, falls as a comet like a squad, and then fights on the island. Null
+ * when the seat brought no Paragon.
+ */
+export function paragonStatus(
+  world: WorldView,
+  player: PlayerView,
+  island: IslandId,
+): ParagonStatus | null {
+  const own = player.paragon;
+  if (own === null) return null;
+  if (own.revivesTick !== null) return 'fallen';
+  const falling = world.landings.some(
+    (landing) => landing.owner === player.id && landing.unitType === own.type,
+  );
+  if (falling) return 'landing';
+  const unit = own.unit === null ? undefined : world.units.find((entry) => entry.id === own.unit);
+  return unit?.island === island ? 'fighting' : 'ready';
+}
 
 /** A press on the ground that has not been let go yet. */
 interface Aim {
@@ -97,7 +125,7 @@ export class RaidTool implements Tool {
     this.#host.changed();
   }
 
-  /** The cards the number keys pick, in order: squads that are left, then the Paragon. */
+  /** The cards the number keys pick, in order: the squads, then the Paragon. */
   deck(): Armed[] {
     const player = localPlayerOf(this.#host);
     if (player === undefined) return [];
@@ -198,6 +226,8 @@ export class RaidTool implements Tool {
       const card = this.deck()[Number(slot[1]) - 1];
       if (card === undefined) return false;
       if (card.kind === 'squad' && this.#stockOf(card.unitType) < 1) return false;
+      // A Paragon that is already down, or fallen, cannot be sent again.
+      if (card.kind === 'paragon' && this.#paragonStatus() !== 'ready') return false;
       this.arm(card);
       return true;
     }
@@ -215,17 +245,43 @@ export class RaidTool implements Tool {
 
   /**
    * Readies one of the Paragon's powers. A power with nothing to aim goes off
-   * at once. Returns false when there is no such power to use.
+   * at once. One that cannot be used just now says why and is not picked up.
+   * Returns false when there is no such power at all.
    */
   pickPower(slot: 0 | 1 | 2): boolean {
     const def = this.#powerDef(slot);
     if (def === undefined) return false;
-    if (def.targeting === 'none') {
-      this.#send({ type: 'useParagonPower', slot, at: null, target: null });
-      this.#host.changed();
-    } else {
-      this.arm({ kind: 'power', slot });
+    const armed = this.#armed;
+    if (armed?.kind === 'power' && armed.slot === slot) {
+      // The same key again puts it down.
+      this.arm(armed);
+      return true;
     }
+    const unit = this.#paragonUnit();
+    if (unit === null) {
+      const name = this.#paragonName();
+      this.#host.say(
+        this.#paragonStatus() === 'fallen'
+          ? `${name} has fallen.`
+          : `${name} is not on the island yet.`,
+      );
+    } else if (def.targeting === 'none') {
+      this.#send({ type: 'useParagonPower', slot, at: null, target: null });
+    } else {
+      // Asked as if aimed at the Paragon's own feet: is the power itself ready?
+      const reason = this.#host.session.check({
+        type: 'useParagonPower',
+        slot,
+        at: unit.pos,
+        target: null,
+      });
+      if (reason === 'locked' || reason === 'onCooldown' || reason === 'notEnoughResources') {
+        this.#host.say(rejectionText(reason));
+      } else {
+        this.arm({ kind: 'power', slot });
+      }
+    }
+    this.#host.changed();
     return true;
   }
 
@@ -272,9 +328,22 @@ export class RaidTool implements Tool {
         : this.#powerDef(armed.slot);
     const radius = (def?.radiusMilli ?? 1000) / 1000;
     const far = aim !== null && distance(aim.start, aim.current) >= AIM_THRESHOLD;
+    const rings: RingMark[] = [];
+    let strike = spot;
+    if (armed.kind === 'power') {
+      // A power reaches only so far from the Paragon. Show how far, and where
+      // a click beyond that will really strike.
+      const unit = this.#paragonUnit();
+      if (unit !== null && def?.rangeMilli !== undefined) {
+        const from = fromVec2(unit.pos);
+        rings.push({ x: from.x, z: from.z, radius: def.rangeMilli / 1000, tone: 'range' });
+      }
+      strike = this.#withinRange(def, spot);
+    }
+    rings.push({ x: strike.x, z: strike.z, radius, tone: 'cast' });
     return {
       ...NO_OVERLAY,
-      rings: [{ x: spot.x, z: spot.z, radius, tone: 'cast' }],
+      rings,
       arrow:
         aim !== null && far && def?.targeting === 'direction'
           ? { fromX: aim.start.x, fromZ: aim.start.z, toX: aim.current.x, toZ: aim.current.z }
@@ -371,6 +440,23 @@ export class RaidTool implements Tool {
     return this.#host.data.paragon(paragon.type)?.powers[slot];
   }
 
+  /**
+   * Where a power aimed at `spot` will strike: no further from the Paragon
+   * than the power reaches. The simulation brings a far click back the same way.
+   */
+  #withinRange(def: AbilityDef | undefined, spot: GroundPoint): GroundPoint {
+    const unit = this.#paragonUnit();
+    if (def?.rangeMilli === undefined || unit === null) return spot;
+    const from = fromVec2(unit.pos);
+    const range = def.rangeMilli / 1000;
+    const away = distance(from, spot);
+    if (away <= range) return spot;
+    return {
+      x: from.x + ((spot.x - from.x) / away) * range,
+      z: from.z + ((spot.z - from.z) / away) * range,
+    };
+  }
+
   /** The way a drag points, as the simulation writes directions. */
   #directionOf(aim: Aim, far: boolean): number {
     const shape = shapeOf(this.#host.island);
@@ -414,7 +500,7 @@ export class RaidTool implements Tool {
     const sent = this.#send({
       type: 'useParagonPower',
       slot,
-      at: aimed ? toVec2(aim.start) : null,
+      at: aimed ? toVec2(this.#withinRange(def, aim.start)) : null,
       target,
     });
     if (sent) this.#armed = null;
@@ -423,6 +509,18 @@ export class RaidTool implements Tool {
   // -------------------------------------------------------------------------
   // The Paragon
   // -------------------------------------------------------------------------
+
+  #paragonName(): string {
+    const type = localPlayerOf(this.#host)?.paragon?.type;
+    const def = type === undefined ? undefined : this.#host.data.paragon(type);
+    return def?.name ?? 'Your Paragon';
+  }
+
+  #paragonStatus(): ParagonStatus | null {
+    const player = localPlayerOf(this.#host);
+    if (player === undefined) return null;
+    return paragonStatus(this.#host.session.sim.world, player, this.#host.island.id);
+  }
 
   #paragonUnit(): UnitView | null {
     const world = this.#host.session.sim.world;

@@ -70,6 +70,7 @@ export const ACTIONS = [
   ),
   action('cancel', 'Put down, or open the menu', 'Picking', ['Escape']),
   action('rotatePiece', 'Turn the piece in hand', 'Building', ['KeyR'], { scope: 'placing' }),
+  action('removePiece', 'Remove the selected building', 'Building', ['Delete', 'Backspace']),
   action('paragonPower1', 'First power', 'Paragon', ['KeyF']),
   action('paragonPower2', 'Second power', 'Paragon', ['KeyG']),
   action('paragonPower3', 'Ultimate', 'Paragon', ['KeyR']),

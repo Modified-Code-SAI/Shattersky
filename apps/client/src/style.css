@@ -525,6 +525,14 @@ button.quiet:hover:not(:disabled) {
   margin-top: 0.3rem;
 }
 
+.raid .retreat {
+  margin-top: 0.4rem;
+  padding: 0.15rem 0.9rem;
+  border-color: rgb(226 118 111 / 40%);
+  font-size: 0.85rem;
+  color: #f1b9b4;
+}
+
 .result {
   left: 50%;
   top: 50%;
@@ -651,8 +659,21 @@ button.quiet:hover:not(:disabled) {
 }
 
 .card.power {
-  grid-template-areas: 'key name count';
   min-width: 6rem;
+}
+
+/* What a power costs. It turns red when the player cannot pay. */
+.card .price {
+  display: inline-flex;
+  gap: 0.5rem;
+}
+
+.card .price .icon {
+  font-size: 0.95rem;
+}
+
+.card .price .short {
+  color: var(--bad);
 }
 
 .card.power .count {
@@ -692,12 +713,64 @@ button.quiet:hover:not(:disabled) {
   background: var(--good);
 }
 
-.card.retreat {
-  grid-template-areas: 'name';
-  grid-template-columns: auto;
-  margin-left: 0.4rem;
-  border-color: rgb(226 118 111 / 40%);
-  color: #f1b9b4;
+/* The raid deck never hides a card: on a narrow window its groups wrap. */
+.deck:not(.drawer) .cards {
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 0.4rem;
+  overflow: visible;
+}
+
+/* Laptop widths: the same cards, packed closer, so the deck stays one row. */
+@media (max-width: 1500px) {
+  .deck {
+    padding: 0.5rem 0.55rem;
+  }
+
+  .cards {
+    gap: 0.4rem;
+  }
+
+  .squads,
+  .powers,
+  .paragon {
+    gap: 0.3rem;
+  }
+
+  .paragon {
+    padding-left: 0.4rem;
+  }
+
+  .card {
+    column-gap: 0.4rem;
+    padding: 0.4rem 0.5rem 0.4rem 0.4rem;
+  }
+
+  .card.squad,
+  .card.power {
+    min-width: 0;
+  }
+
+  .card.hero {
+    min-width: 8.2rem;
+  }
+
+  .card .key {
+    min-width: 1.4rem;
+    padding: 0 0.2rem;
+  }
+
+  .card .name {
+    font-size: 0.95rem;
+  }
+
+  .card .role {
+    font-size: 0.78rem;
+  }
+
+  .card .count {
+    font-size: 1.05rem;
+  }
 }
 
 /* ---------------------------------------------------------------------------
@@ -760,6 +833,11 @@ button.quiet:hover:not(:disabled) {
 
 .plan .selection h3 {
   margin: 0;
+}
+
+.plan .selection .row {
+  justify-content: flex-start;
+  margin-top: 0.5rem;
 }
 
 .plan .stack {

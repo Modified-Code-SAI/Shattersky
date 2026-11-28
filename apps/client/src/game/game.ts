@@ -533,10 +533,39 @@ export class Game implements UiActions {
     const data = this.#data;
     const onView = 'island' in event && event.island === this.#island.id;
     switch (event.type) {
-      case 'squadLanded':
-        this.#say(`A ${data.unit(event.unitType)?.name ?? event.unitType} squad landed.`);
+      case 'squadLanded': {
+        // A Paragon comes down as a comet of its own, under its own name.
+        const hero = data.paragon(event.unitType);
+        this.#say(
+          hero !== undefined
+            ? `${hero.name} landed.`
+            : `A ${data.unit(event.unitType)?.name ?? event.unitType} squad landed.`,
+        );
         if (onView) this.#alert = { x: fixedToFloat(event.at.x), z: fixedToFloat(event.at.y) };
         break;
+      }
+      case 'unitDied': {
+        const hero = data.paragon(event.unitType);
+        if (hero !== undefined && event.cause !== 'retreated') {
+          this.#say(`${hero.name} has fallen.`);
+          if (onView) this.#alert = { x: fixedToFloat(event.at.x), z: fixedToFloat(event.at.y) };
+        }
+        break;
+      }
+      case 'paragonPowerUsed': {
+        const hero = data.paragon(event.paragon);
+        const power = hero?.powers[event.slot];
+        this.#say(`${hero?.name ?? event.paragon} used ${power?.name ?? event.power}.`);
+        break;
+      }
+      case 'invocationCast':
+        this.#say(`${data.invocation(event.invocation)?.name ?? event.invocation} was cast.`);
+        break;
+      case 'wardenPowerUsed': {
+        const power = data.data.wardenPowers.find((entry) => entry.id === event.power);
+        this.#say(`The defending Warden used ${power?.name ?? event.power}.`);
+        break;
+      }
       case 'structureDestroyed': {
         const def = data.structure(event.structureType);
         this.#say(`The ${def?.name ?? event.structureType} fell.`);
@@ -548,6 +577,12 @@ export class Game implements UiActions {
         }
         break;
       }
+      case 'structureRemoved':
+        if (event.owner === this.#session.localPlayer) {
+          const def = data.structure(event.structureType);
+          this.#say(`The ${def?.name ?? event.structureType} was removed.`);
+        }
+        break;
       case 'sigilEarned':
         this.#say(`Sigil earned: ${SIGIL_NAMES[event.sigil]}.`);
         break;
@@ -663,6 +698,7 @@ export class Game implements UiActions {
               armed: this.#raidTool?.armed ?? null,
               autoplay: this.#session.autoplay,
               bindings,
+              check: (command) => this.#session.check(command),
             })
           : null,
       build:
@@ -670,6 +706,7 @@ export class Game implements UiActions {
           ? buildBuildModel(world, this.#data, player, {
               piece: buildTool.piece,
               selected: buildTool.selected?.id ?? null,
+              canRemove: buildTool.canRemoveSelected,
               blueprint: this.#blueprint,
               blueprintNext:
                 next === null ? null : (this.#data.structure(next.type)?.name ?? next.type),
@@ -778,6 +815,10 @@ export class Game implements UiActions {
 
   rotateSelected(): void {
     this.#buildTool?.rotateSelected();
+  }
+
+  removeSelected(): void {
+    this.#buildTool?.removeSelected();
   }
 
   saveBlueprint(): void {

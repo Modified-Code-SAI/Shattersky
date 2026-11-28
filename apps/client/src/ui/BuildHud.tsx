@@ -104,9 +104,29 @@ export function BuildHud({ model, actions }: { model: BuildModel; actions: UiAct
             <p class="dim">
               Level {selection.level} · {selection.hp} of {selection.maxHp} hit points
             </p>
-            <button type="button" onClick={() => actions.rotateSelected()} data-testid="rotate">
-              Turn a quarter
-            </button>
+            <div class="row">
+              <button
+                type="button"
+                onClick={() => actions.rotateSelected()}
+                data-testid="rotate"
+                title={`Turn the ${selection.name} a quarter where it stands`}
+              >
+                Turn
+              </button>
+              <button
+                type="button"
+                disabled={!selection.canRemove}
+                onClick={() => actions.removeSelected()}
+                data-testid="remove"
+                title={
+                  selection.canRemove
+                    ? `Take the ${selection.name} off the island${selection.removeKey === '' ? '' : ` (${selection.removeKey})`}`
+                    : `The ${selection.name} can be moved, but never removed`
+                }
+              >
+                Remove
+              </button>
+            </div>
           </div>
         )}
 
