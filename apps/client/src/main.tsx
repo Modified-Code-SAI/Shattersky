@@ -45,6 +45,7 @@ async function main(): Promise<void> {
     data,
     query,
     store,
+    labels: document.querySelector<HTMLElement>('#labels'),
     present: (model) => {
       // The interface's size is one number that every measurement in the style sheet follows.
       document.documentElement.style.setProperty(

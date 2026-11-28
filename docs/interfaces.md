@@ -785,7 +785,8 @@ These were left for the thread that owns them to settle. Each is marked in the c
   `height` stays at zero. The field arrives with the first flying unit.
 - **Where a Paragon lives.** Until the Paragon Sanctum is in the game data, a
   Paragon's home is the spot just south of its Starheart, and that is where it
-  revives. At home it stays where it was last sent or where its last fight left
+  revives. When something is built on that spot, it stands on the nearest free
+  ground instead, which may be outside its own walls. At home it stays where it was last sent or where its last fight left
   it: nothing walks it back to its post.
 - **A Paragon heals at home** at the rate of raid survivors (`survivorHealMs` from
   nothing to full), whenever no raid is on its island. The design gives no number

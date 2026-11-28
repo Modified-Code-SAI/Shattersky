@@ -7,7 +7,7 @@
 import type { UiActions } from './actions.ts';
 import { BuildHud } from './BuildHud.tsx';
 import { hex } from './format.ts';
-import { HelpPanel, MainMenu, PauseMenu } from './Menus.tsx';
+import { HelpPanel, MainMenu, MatchOver, PauseMenu } from './Menus.tsx';
 import type { ReadoutModel, UiModel } from './model.ts';
 import { RaidHud } from './RaidHud.tsx';
 import { SettingsPanel } from './Settings.tsx';
@@ -76,8 +76,11 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
       {model.screen === 'menu' && model.panel === null ? (
         <MainMenu hasBlueprint={model.hasBlueprint} actions={actions} />
       ) : null}
+      {model.matchOver !== null && model.panel === null ? (
+        <MatchOver model={model.matchOver} actions={actions} />
+      ) : null}
       {model.panel === 'pause' ? (
-        <PauseMenu building={model.screen === 'build'} actions={actions} />
+        <PauseMenu building={model.screen === 'build'} match={model.match} actions={actions} />
       ) : null}
       {model.panel === 'settings' ? (
         <SettingsPanel model={model.settings} actions={actions} />

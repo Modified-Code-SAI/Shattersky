@@ -73,13 +73,132 @@ export function edgeRadius(shape: IslandShape, angle: number): number {
 }
 
 /**
- * How far below the play ground the land lies at a spot beyond the rim.
- * `beyond` is the distance past the rim in tiles. The land is level for the
- * first stride, steps down to the shoulder where there is one, tips gently
- * outward, and rolls over at the coast.
+ * Where an island's brook runs. It rises in a pool at the foot of the step,
+ * winds across the island's widest shoulder, and falls from the coast.
  */
-export function shoulderDrop(shape: IslandShape, angle: number, beyond: number): number {
-  if (beyond <= 0) return 0;
+export interface BrookCourse {
+  /** The direction from the island's middle to where the brook falls, in radians. */
+  readonly angle: number;
+  /** How far past the rim the pool begins. */
+  readonly from: number;
+  /** How far past the rim the coast is, where the water falls. */
+  readonly to: number;
+  /** Shifts the brook's bends, so that no two islands' brooks wind alike. */
+  readonly phase: number;
+}
+
+/** A brook needs a shoulder at least this wide, in tiles, and still this wide a little to each side. */
+const BROOK_NEEDS = 4.4;
+/** How far the pool reaches along the brook, and half its width at its widest. */
+const POOL_LENGTH = 1.3;
+const POOL_HALF_WIDTH = 1.5;
+/** How deep the dell is that the brook runs in. */
+const DELL_DEPTH = 0.26;
+
+const _courses = new WeakMap<IslandShape, BrookCourse | null>();
+
+/** The course of an island's brook, or null when no shoulder is wide enough for one. */
+export function brookCourse(shape: IslandShape): BrookCourse | null {
+  const known = _courses.get(shape);
+  if (known !== undefined) return known;
+  const steps = 240;
+  let best = 0;
+  let bestAngle = 0;
+  for (let i = 0; i < steps; i++) {
+    const angle = (i / steps) * Math.PI * 2;
+    const width = Math.min(
+      shoulderWidth(shape, angle - 0.06),
+      shoulderWidth(shape, angle),
+      shoulderWidth(shape, angle + 0.06),
+    );
+    if (width > best) {
+      best = width;
+      bestAngle = angle;
+    }
+  }
+  const course: BrookCourse | null =
+    best < BROOK_NEEDS
+      ? null
+      : {
+          angle: bestAngle,
+          // Clear of the boulders that lie at the foot of the step.
+          from: 2.2,
+          to: edgeRadius(shape, bestAngle) - shape.rimRadius,
+          phase: noise3(shape.seed * 0.137, 4.4, 8.1, shape.seed + 113) * Math.PI * 2,
+        };
+  _courses.set(shape, course);
+  return course;
+}
+
+/** How far to one side of a straight line the brook has wandered, `beyond` the rim. */
+function brookBend(course: BrookCourse, beyond: number): number {
+  // It leaves the pool straight and meets the coast straight.
+  const ease =
+    smoothstep(course.from + 0.8, course.from + 2.2, beyond) *
+    (1 - smoothstep(course.to - 1.6, course.to - 0.3, beyond));
+  return Math.sin((beyond - course.from) * 1.05 + course.phase) * 0.6 * ease;
+}
+
+/**
+ * Half the width of the brook's water, `beyond` the rim: a round pool first,
+ * then a stream that widens a little toward the coast. 0 before the pool.
+ */
+export function brookHalfWidth(course: BrookCourse, beyond: number): number {
+  if (beyond <= course.from) return 0;
+  const along = Math.min(beyond, course.to);
+  const stream = 0.6 + 0.22 * smoothstep(course.to - 2, course.to, along);
+  const middle = course.from + POOL_LENGTH;
+  if (along < middle) {
+    const t = (middle - along) / POOL_LENGTH;
+    return POOL_HALF_WIDTH * Math.sqrt(Math.max(0, 1 - t * t));
+  }
+  return stream + (POOL_HALF_WIDTH - stream) * (1 - smoothstep(0, 1.8, along - middle));
+}
+
+/**
+ * How far a spot lies to the side of the middle of the brook, in tiles, with a
+ * sign for which side. Infinity when the island has no brook or the spot is
+ * nowhere near it.
+ */
+export function brookSide(shape: IslandShape, angle: number, beyond: number): number {
+  const course = brookCourse(shape);
+  if (course === null) return Infinity;
+  let turn = (angle - course.angle) % (Math.PI * 2);
+  if (turn > Math.PI) turn -= Math.PI * 2;
+  if (turn < -Math.PI) turn += Math.PI * 2;
+  if (Math.abs(turn) > 0.6) return Infinity;
+  return turn * (shape.rimRadius + beyond) - brookBend(course, beyond);
+}
+
+/** The direction, from the island's middle, of a spot a given way to the side of the brook. */
+export function brookAngle(
+  shape: IslandShape,
+  course: BrookCourse,
+  beyond: number,
+  side: number,
+): number {
+  return course.angle + (brookBend(course, beyond) + side) / (shape.rimRadius + beyond);
+}
+
+/**
+ * How much a spot belongs to the brook's dell: 1 in the water and at its
+ * edge, fading to 0 a few strides up the bank.
+ */
+function brookNear(shape: IslandShape, course: BrookCourse, angle: number, beyond: number): number {
+  const side = Math.abs(brookSide(shape, angle, beyond));
+  if (!(side < 5)) return 0;
+  const half = brookHalfWidth(course, Math.max(beyond, course.from + POOL_LENGTH * 0.5));
+  const near = 1 - smoothstep(half + 0.25, half + 1.8, side);
+  return near * smoothstep(course.from - 1.0, course.from + 0.2, beyond);
+}
+
+/**
+ * How far below the play ground the land would lie at a spot beyond the rim
+ * if no brook ran there. `beyond` is the distance past the rim in tiles. The
+ * land is level for the first stride, steps down to the shoulder where there
+ * is one, tips gently outward, and rolls over at the coast.
+ */
+function plainDrop(shape: IslandShape, angle: number, beyond: number): number {
   const x = Math.cos(angle);
   const z = Math.sin(angle);
   const width = edgeRadius(shape, angle) - shape.rimRadius;
@@ -92,6 +211,24 @@ export function shoulderDrop(shape: IslandShape, angle: number, beyond: number):
   const tip = Math.max(0, beyond - 1.3) * 0.05;
   const lip = smoothstep(Math.max(0.15, width - 0.7), width, beyond) * 0.2;
   return room * step * (level + roll + tip) + lip;
+}
+
+/**
+ * How far below the play ground the land lies at a spot beyond the rim.
+ *
+ * Where the brook runs, the land is a dell: level from one edge of the water
+ * to the other, so the water lies flat in it, and rising up the banks to meet
+ * the land around.
+ */
+export function shoulderDrop(shape: IslandShape, angle: number, beyond: number): number {
+  if (beyond <= 0) return 0;
+  const plain = plainDrop(shape, angle, beyond);
+  const course = brookCourse(shape);
+  if (course === null) return plain;
+  const near = brookNear(shape, course, angle, beyond);
+  if (near <= 0) return plain;
+  const bed = plainDrop(shape, brookAngle(shape, course, beyond, 0), beyond) + DELL_DEPTH;
+  return plain + (bed - plain) * near;
 }
 
 /** How high the land stands at a spot in three.js space. 0 everywhere inside the rim. */

@@ -6,18 +6,17 @@
  * to Preact. Everything in this file is plain data and arithmetic, so it is
  * tested without a browser.
  */
-import type { DataIndex, ResourceAmounts, StructureCategory } from '@shattersky/data';
-import {
-  TICK_RATE,
-  type Command,
-  type MatchPhase,
-  type PlayerView,
-  type RaidEndReason,
-  type RaidView,
-  type RejectReason,
-  type ResourcesView,
-  type Sigil,
-  type WorldView,
+import type { DataIndex, StructureCategory } from '@shattersky/data';
+import type {
+  Command,
+  MatchPhase,
+  PlayerView,
+  RaidEndReason,
+  RaidView,
+  RejectReason,
+  Sigil,
+  StructureState,
+  WorldView,
 } from '@shattersky/protocol';
 import type { Blueprint } from '../game/blueprint.ts';
 import { keyLabel, keysOf, type Bindings } from '../game/input/bindings.ts';
@@ -25,6 +24,26 @@ import type { ScenarioKind } from '../game/scenarios.ts';
 import type { Settings } from '../game/settings.ts';
 import { buildDrawer, countedStructures, type DrawerCard } from '../game/tools/build-tool.ts';
 import { paragonStatus, type Armed, type ParagonStatus } from '../game/tools/raid-tool.ts';
+import {
+  buildArmy,
+  buildLaunch,
+  hasEconomy,
+  placeCostOf,
+  priceOf,
+  secondsUntil,
+  upgradeOf,
+  worksOf,
+  type ArmyModel,
+  type Check,
+  type LaunchModel,
+  type MatchOverModel,
+  type PlaceCostModel,
+  type PriceModel,
+  type UpgradeModel,
+  type WorkModel,
+} from './economy.ts';
+
+export { secondsUntil, type PriceModel };
 
 export type Screen = 'menu' | 'raid' | 'build';
 export type Panel = 'settings' | 'help' | 'pause';
@@ -58,6 +77,8 @@ export interface TopBarModel {
   /** Ascension tier, 1 to 5. */
   readonly tier: number;
   readonly army: { readonly used: number; readonly capacity: number };
+  /** Builder Wisps, in a match where building takes one. Null where it does not. */
+  readonly wisps: { readonly free: number; readonly total: number } | null;
   /** The name of the match phase, or of the solo mode when there is no clock. */
   readonly phase: string;
   /** Seconds left in the phase. Null when the phase has no clock. */
@@ -76,11 +97,8 @@ const SOLO_NAMES: Record<ScenarioKind, string> = {
   provingGround: 'Proving ground',
   ownRaid: 'Proving ground',
   builder: 'Stronghold builder',
+  skirmish: 'Skirmish',
 };
-
-export function secondsUntil(world: WorldView, tick: number | null): number {
-  return tick === null ? 0 : Math.ceil(Math.max(0, tick - world.tick) / TICK_RATE);
-}
 
 export function buildTopBar(world: WorldView, player: PlayerView, kind: ScenarioKind): TopBarModel {
   const clocked = world.match.phaseEndsTick !== null;
@@ -90,6 +108,9 @@ export function buildTopBar(world: WorldView, player: PlayerView, kind: Scenario
     starshards: { amount: player.resources.starshards, capacity: player.storage.starshards },
     tier: player.tier,
     army: { used: player.armyUsed, capacity: player.armyCapacity },
+    wisps: hasEconomy(world)
+      ? { free: Math.max(0, player.wisps - player.wispsBusy), total: player.wisps }
+      : null,
     phase: clocked ? PHASE_NAMES[world.match.phase] : SOLO_NAMES[kind],
     secondsLeft: clocked ? secondsUntil(world, world.match.phaseEndsTick) : null,
     players: world.players.map((entry) => ({
@@ -115,14 +136,6 @@ export interface SquadCardModel {
   readonly selected: boolean;
   /** The key that picks it, as shown on the card. Empty when it has none. */
   readonly key: string;
-}
-
-/** One part of what a power costs. */
-export interface PriceModel {
-  readonly resource: keyof ResourcesView;
-  readonly amount: number;
-  /** False when the player does not hold that much. */
-  readonly affordable: boolean;
 }
 
 export interface PowerCardModel {
@@ -189,18 +202,6 @@ export interface RaidExtras {
    * now. Null means yes. A card is lit exactly when the game would act on it.
    */
   check(command: Command): RejectReason | null;
-}
-
-const RESOURCES = ['skystone', 'aether', 'starshards'] as const;
-
-/** What a power costs, part by part, and whether the player can pay each part. */
-function priceOf(cost: ResourceAmounts, held: ResourcesView): PriceModel[] {
-  const price: PriceModel[] = [];
-  for (const resource of RESOURCES) {
-    const amount = cost[resource] ?? 0;
-    if (amount > 0) price.push({ resource, amount, affordable: held[resource] >= amount });
-  }
-  return price;
 }
 
 /** Refusals that only mean the card still has to be aimed. Any other reason greys the card. */
@@ -350,7 +351,7 @@ export function buildRaidModel(
 // The build drawer
 // ---------------------------------------------------------------------------
 
-export interface DrawerCardModel extends DrawerCard {
+export interface DrawerCardModel extends DrawerCard, PlaceCostModel {
   readonly selected: boolean;
   readonly key: string;
 }
@@ -367,6 +368,12 @@ export interface SelectionModel {
   readonly canRemove: boolean;
   /** The key that removes it. Empty when it has none. */
   readonly removeKey: string;
+  /** Standing and working, or being built, upgraded or rebuilt. */
+  readonly state: StructureState;
+  /** The work going on there. Null while it stands and works. */
+  readonly work: WorkModel | null;
+  /** Its next level, or the next tier for the Starheart. Null when there is none to reach now. */
+  readonly upgrade: UpgradeModel | null;
 }
 
 export interface BuildModel {
@@ -380,6 +387,18 @@ export interface BuildModel {
   /** The name of the next blueprint piece not yet built. Null when there is none. */
   readonly buildNext: string | null;
   readonly hint: string;
+  /**
+   * True in the builder, where everything is free: the tier is picked by hand
+   * and the layout is saved as a blueprint. False in a match, where the tier
+   * is earned and the stronghold is the real one.
+   */
+  readonly sandbox: boolean;
+  /** Everything being built, upgraded or rebuilt on the island, soonest done first. */
+  readonly works: readonly WorkModel[];
+  /** Training and the squads at home. Null in the builder, which has no army. */
+  readonly army: ArmyModel | null;
+  /** The skyship. Null when there is nobody to raid. */
+  readonly launch: LaunchModel | null;
 }
 
 export interface BuildExtras {
@@ -390,6 +409,15 @@ export interface BuildExtras {
   readonly blueprint: Blueprint | null;
   readonly blueprintNext: string | null;
   readonly bindings: Bindings;
+  /** True in the builder. See `BuildModel.sandbox`. */
+  readonly sandbox: boolean;
+  /** The seat of the rival the skyship can go to. Null when there is nobody to raid. */
+  readonly rival: number | null;
+  /**
+   * Asks the simulation whether it would take a command from the player right
+   * now. Null means yes.
+   */
+  readonly check: Check;
 }
 
 function buildHint(data: DataIndex, extras: BuildExtras): string {
@@ -413,11 +441,22 @@ export function buildBuildModel(
   player: PlayerView,
   extras: BuildExtras,
 ): BuildModel {
-  const cards = buildDrawer(world, data, player).map((card, i) => ({
-    ...card,
-    selected: card.type === extras.piece,
-    key: i < 9 ? keyOf(extras.bindings, `slot${i + 1}`) : '',
-  }));
+  const cards = buildDrawer(world, data, player).map((card, i) => {
+    const def = data.structure(card.type);
+    const cost: PlaceCostModel =
+      def === undefined
+        ? { price: [], buildSeconds: 0, blocked: null }
+        : placeCostOf(world, player, def, extras.check);
+    return {
+      ...card,
+      ...cost,
+      // Lit exactly when one more could be placed somewhere right now.
+      available: card.available && cost.blocked === null,
+      selected: card.type === extras.piece,
+      key: i < 9 ? keyOf(extras.bindings, `slot${i + 1}`) : '',
+    };
+  });
+  const works = worksOf(world, data, player.id);
 
   let selection: SelectionModel | null = null;
   const structure =
@@ -435,6 +474,9 @@ export function buildBuildModel(
       canRotate: def.footprint.w !== def.footprint.h || def.weapon !== undefined,
       canRemove: extras.canRemove,
       removeKey: keyOf(extras.bindings, 'removePiece'),
+      state: structure.state,
+      work: works.find((work) => work.structure === structure.id) ?? null,
+      upgrade: upgradeOf(world, data, player, structure, extras.check),
     };
   }
 
@@ -449,6 +491,10 @@ export function buildBuildModel(
     hasBlueprint: extras.blueprint !== null,
     buildNext: extras.blueprintNext,
     hint: buildHint(data, extras),
+    sandbox: extras.sandbox,
+    works,
+    army: extras.sandbox ? null : buildArmy(world, data, player, extras.check),
+    launch: extras.rival === null ? null : buildLaunch(world, player, extras.rival, extras.check),
   };
 }
 
@@ -487,4 +533,8 @@ export interface UiModel {
   readonly settings: SettingsModel;
   /** True when a blueprint is saved, for the main menu. */
   readonly hasBlueprint: boolean;
+  /** True in a match played for Renown, such as a skirmish. */
+  readonly match: boolean;
+  /** How the match ended. Null while it is being played, and in a mode with no end. */
+  readonly matchOver: MatchOverModel | null;
 }

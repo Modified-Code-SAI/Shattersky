@@ -6,23 +6,25 @@ and turns the player's hands into commands.
 
 ## How it is put together
 
-| Folder or file           | What it is for                                                         |
-| ------------------------ | ---------------------------------------------------------------------- |
-| `src/main.tsx`           | Starts everything. Short on purpose                                    |
-| `src/game/game.ts`       | The centre: owns the match, the camera, the controls and the interface |
-| `src/game/session.ts`    | One match running in this browser, at 20 ticks a second                |
-| `src/game/stage.ts`      | Everything the client asks of the renderer, in one place               |
-| `src/game/camera-rig.ts` | Where the camera is and how it glides. Plain arithmetic                |
-| `src/game/input/`        | Keys that can be rebound, the pointer, panning at the screen edges     |
-| `src/game/tools/`        | The raid controls and the build controls                               |
-| `src/game/overlay.ts`    | The marks the controls draw on the world: rings, arrows, ghosts        |
-| `src/game/scenarios.ts`  | The matches a player can start alone: Proving ground, builder          |
-| `src/game/blueprint.ts`  | Saved stronghold layouts                                               |
-| `src/game/settings.ts`   | The player's settings, kept in the browser                             |
-| `src/ui/`                | The interface, in Preact. It draws a model and calls actions           |
-| `src/style.css`          | The interface's look                                                   |
-| `src/render/`            | The renderer. It belongs to the renderer's own work                    |
-| `e2e/`                   | Browser tests                                                          |
+| Folder or file            | What it is for                                                          |
+| ------------------------- | ----------------------------------------------------------------------- |
+| `src/main.tsx`            | Starts everything. Short on purpose                                     |
+| `src/game/game.ts`        | The centre: owns the match, the camera, the controls and the interface  |
+| `src/game/session.ts`     | One match running in this browser, at 20 ticks a second                 |
+| `src/game/stage.ts`       | Everything the client asks of the renderer, in one place                |
+| `src/game/camera-rig.ts`  | Where the camera is and how it glides. Plain arithmetic                 |
+| `src/game/input/`         | Keys that can be rebound, the pointer, panning at the screen edges      |
+| `src/game/tools/`         | The raid controls and the build controls                                |
+| `src/game/overlay.ts`     | The marks the controls draw on the world: rings, arrows, ghosts         |
+| `src/game/scenarios.ts`   | The matches a player can start alone: Proving ground, builder, skirmish |
+| `src/game/work-labels.ts` | The bars that float over buildings a Wisp is at work on                 |
+| `src/game/blueprint.ts`   | Saved stronghold layouts                                                |
+| `src/game/settings.ts`    | The player's settings, kept in the browser                              |
+| `src/ui/`                 | The interface, in Preact. It draws a model and calls actions            |
+| `src/ui/economy.ts`       | What the interface shows of the economy: prices, work, army, skyship    |
+| `src/style.css`           | The interface's look                                                    |
+| `src/render/`             | The renderer. It belongs to the renderer's own work                     |
+| `e2e/`                    | Browser tests                                                           |
 
 Three rules keep the parts apart:
 
@@ -38,6 +40,21 @@ Three rules keep the parts apart:
    `src/game/stage.ts` is the whole list of what the client needs: a camera to place,
    the island to show, the state and events to draw, and the spot on the ground under
    the pointer.
+
+## The skirmish
+
+"Play a skirmish" on the menu is a whole match with the economy, played alone: a duel
+on the simulation's quick clock (`createSkirmishSetup`). The player has seat 0 and a
+bare Starheart. Seat 1 is the rival, whose moves come from the simulation's own script
+(`createSkirmishScript`): it trains a squad and raids once. A rival that thinks for
+itself takes its place when the bots can play a whole match.
+
+Everything the player is shown about the economy is worked out in `src/ui/economy.ts`
+from the readable state, and whether a button is lit is always the simulation's answer
+to `session.check`: a card is dim because `placeStructure` would be refused, Ascend is
+dim because `upgradeStructure` would be, and the sentence under it is that refusal in
+words (`REJECTIONS` in `src/game/tools/tool.ts`). Nothing in the client keeps count of
+Skystone, Wisps or build times by itself.
 
 ## Changing the look of the interface
 
@@ -63,7 +80,9 @@ Every colour, corner, shadow and font is a named value in the first block of
 - `window.shattersky` answers three questions (`TestHooks` in `src/game/game.ts`):
   `screenOf(x, z)` gives the window position of a spot on the ground in tiles,
   `cameraView()` gives where the camera is, and `screen()` names the screen.
-  `e2e/helpers.ts` wraps them.
+  It also takes one order: `skip(ticks)` runs the match on by so many ticks at once,
+  twenty to a second, so a test does not sit through a build time or the truce.
+  `e2e/helpers.ts` wraps them (`skipTicks` for the last).
 - Settings are saved under `shattersky.settings.v1` and the blueprint under
   `shattersky.blueprint.v1`, in the browser's local storage.
 - The controls must not depend on the frame rate. A drag ends where the button comes

@@ -75,15 +75,17 @@ Nothing is perfectly straight: towers lean, timbers bow, walls bulge a little.
 Everything is sized against the characters. One tile is one metre in the files.
 
 - A normal person is about 0.85 of a tile tall, and a doorway about one tile.
-- Kindling 0.5, Glintshot 0.85, Cragback 1.2 and Orrin Vale 1.35 tiles tall.
+- Kindling 0.5, Magpie 0.6, Glintshot 0.85, Flarecaster 0.95, Phasewalker 0.95, Vaulter
+  1.0, Cragback 1.2 and Orrin Vale 1.35 tiles tall. Staffs and poles reach higher.
 - Walls are about 1.3 tiles to the walkway and 1.5 to the top of the battlements.
   A gate is about 1.75.
 
-Measured heights of the structures, in tiles: Wisp Lodge 2.25, Muster Field 2.4, Bolt
-Turret 2.9, Garrison Hall 3.05, Paragon Sanctum 3.2, Stone Vault 3.25, War Hall 3.3,
-Invocation Forge 3.35, Aether Cistern 3.45, Aether Well 3.5, Quarry 3.5 (the tip of its
-derrick), Sky Dock 3.6, Shard Reliquary 4.2, Starheart 4.8, Watchspire 6.9 and Research
-Spire 7.0. The manifest records each one's height and extent, measured from the file.
+Measured heights of the structures, in tiles: Cometcaster 2.2, Wisp Lodge 2.25, Muster
+Field 2.4, Bolt Turret 2.9, Garrison Hall 3.05, Paragon Sanctum 3.2,
+Stone Vault 3.25, War Hall 3.3, Invocation Forge 3.35, Aether Cistern 3.45, Aether Well
+3.5, Quarry 3.5 (the tip of its derrick), Stormpiercer 3.55, Sky Dock 3.6, Shard
+Reliquary 4.2, Starheart 4.8, Prism Tower 5.2, Watchspire 6.9 and Research Spire 7.0. The manifest
+records each one's height and extent, measured from the file.
 
 **Every structure stays inside its footprint**, roofs included, because the simulation
 treats the footprint as the whole building. `make_manifest.py` fails if one does not.
@@ -119,6 +121,8 @@ a part about the pivot, not about the node.
 
 ## Looks by level
 
+![The same base at level 1, level 3 and level 5](levels-1-3-5.png)
+
 A building's look grows at level 3 and at level 5. The dressing is two add-on nodes in
 the same file, `level_3` and `level_5`, listed in the manifest as parts with the motion
 `show` and a `fromLevel` number. The game draws a node once the building's level is at
@@ -140,6 +144,10 @@ Traps are one tile and lie flat, about a tenth of a tile high, so a raider can o
 them. The Snapmine is a bronze dish of teeth round an Aether core. The Launch Plate is a
 sprung timber plate in a stone frame; its chevrons point to the front, which is the way
 it throws.
+The Skyburst Mine is a bronze star round a lens that looks straight up. The Great
+Charge is the iron-bound lid of a buried powder cask. The Whirlwind Snare is a bronze
+spiral winding in to a small crystal. The Phantom Cage is a stone-framed pit under an
+iron grate, with a cold light rising through the bars.
 
 ## Characters
 
@@ -147,6 +155,12 @@ Each character is skinned to at most two bones a vertex and has these clips: `id
 `walk`, `attack`, `die`, `land` (the comet landing), `stunned`, `airborne` and
 `falling`. Orrin Vale also has `boulder_hurl`, `ground_slam` and `titanform`. The
 files are at game size already, so they need no scaling.
+
+The second batch of troops follows the same recipe: the Magpie is a bird-headed thief
+with a loot sack and a hooked blade, the Flarecaster a stout fire mage with a caged flame
+on a staff, the Vaulter a lean athlete with a pole taller than itself, and the
+Phasewalker a masked mystic with a pair of phase blades. On the Flarecaster the team
+colour takes the hat, robe and cape; on the others it is the cape, the bands or the sash.
 
 The character bodies are machine generated (Tencent Hunyuan3D-2, from our own concept
 images). See [the licence log](../licences.md).
@@ -163,7 +177,7 @@ clear cloth area each.
 
 Measured with `tools/assets/model_stats.py` on the files in the repository:
 
-- All 124 model files together are 7.9 MB, with no textures. The budget for the first
+- All 157 model files together are 10.5 MB, with no textures. The budget for the first
   download is 60 MB.
 - The reference corner (six structures, the wall ring, the island with 43 trees and
   its bushes, mounds and rocks, and a raiding party of 41) is about 643,000 triangles

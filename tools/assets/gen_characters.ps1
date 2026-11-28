@@ -25,6 +25,11 @@ $picks = [ordered]@{
     glintshot = 'glintshot_v4_s33.png'
     cragback  = 'cragback_v4_s33.png'
     orrin     = 'orrin_v4_s11.png'
+    # Round v5: the next four troops.
+    magpie      = 'magpie_v5_s33.png'
+    flarecaster = 'flarecaster_v5_s22.png'
+    vaulter     = 'vaulter_v5_s22.png'
+    phasewalker = 'phasewalker_v5_s44.png'
 }
 & (Join-Path $tools 'gpu-stop.ps1')
 $names = if ($Only.Count) { $Only } else { @($picks.Keys) }

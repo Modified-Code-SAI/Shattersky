@@ -678,6 +678,181 @@
         0.95
       ]
     },
+    "skyburstMine": {
+      "lods": [
+        "structures/skyburst_mine.glb",
+        "structures/skyburst_mine_lod1.glb",
+        "structures/skyburst_mine_lod2.glb"
+      ],
+      "footprint": [
+        1,
+        1
+      ],
+      "height": 0.11,
+      "size": [
+        0.88,
+        0.86
+      ]
+    },
+    "greatCharge": {
+      "lods": [
+        "structures/great_charge.glb",
+        "structures/great_charge_lod1.glb",
+        "structures/great_charge_lod2.glb"
+      ],
+      "footprint": [
+        1,
+        1
+      ],
+      "height": 0.15,
+      "size": [
+        0.94,
+        0.94
+      ]
+    },
+    "whirlwindSnare": {
+      "lods": [
+        "structures/whirlwind_snare.glb",
+        "structures/whirlwind_snare_lod1.glb",
+        "structures/whirlwind_snare_lod2.glb"
+      ],
+      "footprint": [
+        1,
+        1
+      ],
+      "height": 0.14,
+      "size": [
+        0.92,
+        0.92
+      ]
+    },
+    "phantomCage": {
+      "lods": [
+        "structures/phantom_cage.glb",
+        "structures/phantom_cage_lod1.glb",
+        "structures/phantom_cage_lod2.glb"
+      ],
+      "footprint": [
+        1,
+        1
+      ],
+      "height": 0.14,
+      "size": [
+        0.95,
+        0.95
+      ]
+    },
+    "cometcaster": {
+      "lods": [
+        "structures/cometcaster.glb",
+        "structures/cometcaster_lod1.glb",
+        "structures/cometcaster_lod2.glb"
+      ],
+      "footprint": [
+        3,
+        3
+      ],
+      "height": 2.21,
+      "size": [
+        2.96,
+        2.96
+      ],
+      "parts": {
+        "head": {
+          "node": "cometcaster.head",
+          "motion": "yaw",
+          "pivot": [
+            0,
+            0.76,
+            0
+          ]
+        },
+        "level3": {
+          "node": "cometcaster.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "cometcaster.level_5",
+          "motion": "show",
+          "fromLevel": 5
+        }
+      }
+    },
+    "stormpiercer": {
+      "lods": [
+        "structures/stormpiercer.glb",
+        "structures/stormpiercer_lod1.glb",
+        "structures/stormpiercer_lod2.glb"
+      ],
+      "footprint": [
+        2,
+        2
+      ],
+      "height": 3.53,
+      "size": [
+        1.96,
+        1.96
+      ],
+      "parts": {
+        "head": {
+          "node": "stormpiercer.head",
+          "motion": "yaw",
+          "pivot": [
+            0,
+            1.64,
+            0
+          ]
+        },
+        "level3": {
+          "node": "stormpiercer.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "stormpiercer.level_5",
+          "motion": "show",
+          "fromLevel": 5
+        }
+      }
+    },
+    "prismTower": {
+      "lods": [
+        "structures/prism_tower.glb",
+        "structures/prism_tower_lod1.glb",
+        "structures/prism_tower_lod2.glb"
+      ],
+      "footprint": [
+        2,
+        2
+      ],
+      "height": 5.2,
+      "size": [
+        1.96,
+        1.96
+      ],
+      "parts": {
+        "head": {
+          "node": "prism_tower.head",
+          "motion": "yaw",
+          "pivot": [
+            0,
+            4.58,
+            0
+          ]
+        },
+        "level3": {
+          "node": "prism_tower.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "prism_tower.level_5",
+          "motion": "show",
+          "fromLevel": 5
+        }
+      }
+    },
     "wall": {
       "footprint": [
         1,
@@ -839,6 +1014,206 @@
           "loop": false,
           "durationMs": 1417,
           "hitMs": 793
+        },
+        "die": {
+          "clip": "die",
+          "loop": false,
+          "durationMs": 917
+        },
+        "land": {
+          "clip": "land",
+          "loop": false,
+          "durationMs": 583
+        },
+        "stunned": {
+          "clip": "stunned",
+          "loop": true,
+          "durationMs": 1042
+        },
+        "airborne": {
+          "clip": "airborne",
+          "loop": true,
+          "durationMs": 708
+        },
+        "falling": {
+          "clip": "falling",
+          "loop": true,
+          "durationMs": 708
+        }
+      }
+    },
+    "magpie": {
+      "lods": [
+        "units/magpie.glb",
+        "units/magpie_lod1.glb",
+        "units/magpie_lod2.glb"
+      ],
+      "clips": {
+        "idle": {
+          "clip": "idle",
+          "loop": true,
+          "durationMs": 2042
+        },
+        "walk": {
+          "clip": "walk",
+          "loop": true,
+          "durationMs": 458
+        },
+        "attack": {
+          "clip": "attack",
+          "loop": false,
+          "durationMs": 667,
+          "hitMs": 307
+        },
+        "die": {
+          "clip": "die",
+          "loop": false,
+          "durationMs": 917
+        },
+        "land": {
+          "clip": "land",
+          "loop": false,
+          "durationMs": 583
+        },
+        "stunned": {
+          "clip": "stunned",
+          "loop": true,
+          "durationMs": 1042
+        },
+        "airborne": {
+          "clip": "airborne",
+          "loop": true,
+          "durationMs": 708
+        },
+        "falling": {
+          "clip": "falling",
+          "loop": true,
+          "durationMs": 708
+        }
+      }
+    },
+    "flarecaster": {
+      "lods": [
+        "units/flarecaster.glb",
+        "units/flarecaster_lod1.glb",
+        "units/flarecaster_lod2.glb"
+      ],
+      "clips": {
+        "idle": {
+          "clip": "idle",
+          "loop": true,
+          "durationMs": 2042
+        },
+        "walk": {
+          "clip": "walk",
+          "loop": true,
+          "durationMs": 958
+        },
+        "attack": {
+          "clip": "attack",
+          "loop": false,
+          "durationMs": 1250,
+          "hitMs": 725
+        },
+        "die": {
+          "clip": "die",
+          "loop": false,
+          "durationMs": 917
+        },
+        "land": {
+          "clip": "land",
+          "loop": false,
+          "durationMs": 583
+        },
+        "stunned": {
+          "clip": "stunned",
+          "loop": true,
+          "durationMs": 1042
+        },
+        "airborne": {
+          "clip": "airborne",
+          "loop": true,
+          "durationMs": 708
+        },
+        "falling": {
+          "clip": "falling",
+          "loop": true,
+          "durationMs": 708
+        }
+      }
+    },
+    "vaulter": {
+      "lods": [
+        "units/vaulter.glb",
+        "units/vaulter_lod1.glb",
+        "units/vaulter_lod2.glb"
+      ],
+      "clips": {
+        "idle": {
+          "clip": "idle",
+          "loop": true,
+          "durationMs": 2042
+        },
+        "walk": {
+          "clip": "walk",
+          "loop": true,
+          "durationMs": 708
+        },
+        "attack": {
+          "clip": "attack",
+          "loop": false,
+          "durationMs": 917,
+          "hitMs": 458
+        },
+        "die": {
+          "clip": "die",
+          "loop": false,
+          "durationMs": 917
+        },
+        "land": {
+          "clip": "land",
+          "loop": false,
+          "durationMs": 583
+        },
+        "stunned": {
+          "clip": "stunned",
+          "loop": true,
+          "durationMs": 1042
+        },
+        "airborne": {
+          "clip": "airborne",
+          "loop": true,
+          "durationMs": 708
+        },
+        "falling": {
+          "clip": "falling",
+          "loop": true,
+          "durationMs": 708
+        }
+      }
+    },
+    "phasewalker": {
+      "lods": [
+        "units/phasewalker.glb",
+        "units/phasewalker_lod1.glb",
+        "units/phasewalker_lod2.glb"
+      ],
+      "clips": {
+        "idle": {
+          "clip": "idle",
+          "loop": true,
+          "durationMs": 2042
+        },
+        "walk": {
+          "clip": "walk",
+          "loop": true,
+          "durationMs": 875
+        },
+        "attack": {
+          "clip": "attack",
+          "loop": false,
+          "durationMs": 833,
+          "hitMs": 383
         },
         "die": {
           "clip": "die",
@@ -1074,6 +1449,6 @@
       ]
     }
   },
-  "files": 124,
-  "bytes": 8235072
+  "files": 157,
+  "bytes": 11009568
 }

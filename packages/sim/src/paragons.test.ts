@@ -65,6 +65,59 @@ describe('a Paragon at home', () => {
     expect(without.world.players[1]!.paragon).toBeNull();
   });
 
+  it('stands on the nearest free ground when its place is built on', () => {
+    // A Bolt Turret on the tiles (20, 18) to (21, 19) and a Watchspire on
+    // (22, 18) to (23, 19): its place is on the seam between them, with the
+    // Starheart behind it. South of both is the nearest ground with room.
+    const keep = [...HEART, at('boltTurret', 20, 18), at('watchspire', 22, 18)];
+    const sim = createSim(
+      duel(
+        { squads: [{ unitType: 'kindling', count: 1 }], paragon: 'orrinVale', layout: keep },
+        { paragon: 'orrinVale', layout: keep },
+      ),
+    );
+    const free = spot(22_000, 17_500);
+    const orrin = paragonOf(sim, 1)!;
+    expect(orrin.pos).toEqual(free);
+    // The physics has no cause to move it, so it stands where it was put.
+    runTicks(sim, 20);
+    expect(orrin).toMatchObject({ pos: free, state: 'idle' });
+
+    // From there it can fight: a squad lands to the south and it goes for it.
+    sim.step([from(0, land('kindling', 22_500, 3_000))]);
+    let fought = false;
+    for (let tick = 0; tick < 400 && !fought; tick++) {
+      sim.step([]);
+      fought = paragonOf(sim, 1)?.state === 'attacking';
+    }
+    expect(fought).toBe(true);
+
+    // The raider's own Paragon comes home from the raid to free ground too.
+    expect(paragonOf(sim, 0)).toMatchObject({ island: 0, pos: free });
+    sim.step([from(0, landParagon(22_500, 3_000))]);
+    runTicks(sim, FALL_TICKS + 5);
+    expect(paragonOf(sim, 0)).toMatchObject({ island: 1 });
+    sim.step([from(0, { type: 'retreat' })]);
+    expect(paragonOf(sim, 0)).toMatchObject({ island: 0, pos: free });
+  });
+
+  it('looks for room inside the rim, and keeps its place when a gate or a trap is there', () => {
+    // Its own gate and its own trap are no obstacle to it.
+    const open = createSim(
+      duel(
+        {},
+        { paragon: 'orrinVale', layout: [...HEART, at('gate', 22, 19), at('snapmine', 21, 18)] },
+      ),
+    );
+    expect(paragonOf(open, 1)!.pos).toEqual(spot(22_000, 19_000));
+
+    // A wall is. Walled in on its own tile row, it stands just beyond the wall.
+    const walls = [20, 21, 22, 23].map((tx) => at('wall', tx, 19));
+    const walled = createSim(duel({}, { paragon: 'orrinVale', layout: [...HEART, ...walls] }));
+    const pos = paragonOf(walled, 1)!.pos;
+    expect(pos).toEqual(spot(22_000, 18_500));
+  });
+
   it('goes for raiders that come near, and they do not last', () => {
     const sim = createSim(
       duel(

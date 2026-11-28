@@ -10,21 +10,9 @@ import {
   SIGIL_NAMES,
   type ParagonCardModel,
   type PowerCardModel,
-  type PriceModel,
   type RaidModel,
 } from './model.ts';
-
-const RESOURCE_NAMES: Record<PriceModel['resource'], string> = {
-  skystone: 'Skystone',
-  aether: 'Aether',
-  starshards: 'Starshards',
-};
-
-function ResourceIcon({ resource }: { resource: PriceModel['resource'] }) {
-  if (resource === 'skystone') return <SkystoneIcon />;
-  if (resource === 'aether') return <AetherIcon />;
-  return <StarshardIcon />;
-}
+import { Price, priceInWords } from './Price.tsx';
 
 const SIGIL_MEANINGS: Record<Sigil, string> = {
   breach: 'Breach: half the structures destroyed',
@@ -77,12 +65,11 @@ function PowerCard({
   onPick: () => void;
   testid: string;
 }) {
-  const costs = power.price.map((part) => `${part.amount} ${RESOURCE_NAMES[part.resource]}`);
   const title =
     power.lockedUntilTier !== null
       ? `${power.name}. Unlocks at Ascension tier ${roman(power.lockedUntilTier)}.`
-      : costs.length > 0
-        ? `${power.name}. Costs ${costs.join(' and ')}.`
+      : power.price.length > 0
+        ? `${power.name}. Costs ${priceInWords(power.price)}.`
         : power.name;
   return (
     <button
@@ -97,18 +84,9 @@ function PowerCard({
       <span class="name">{power.name}</span>
       {power.lockedUntilTier !== null ? (
         <span class="role">Tier {roman(power.lockedUntilTier)}</span>
-      ) : power.price.length > 0 ? (
-        <span class="role price">
-          {power.price.map((part) => (
-            <span
-              key={part.resource}
-              class={`resource ${part.resource}${part.affordable ? '' : ' short'}`}
-            >
-              <ResourceIcon resource={part.resource} /> {amount(part.amount)}
-            </span>
-          ))}
-        </span>
-      ) : null}
+      ) : (
+        <Price price={power.price} class="role" />
+      )}
       {power.cooldown > 0 ? (
         <span class="count">{power.cooldown}s</span>
       ) : power.count === null ? null : (
@@ -208,24 +186,42 @@ export function RaidHud({ model, actions }: { model: RaidModel; actions: UiActio
           <p class="dim">
             {model.destroyed} of {model.destructible} structures destroyed.
           </p>
-          <div class="row">
-            <button
-              type="button"
-              class="primary"
-              onClick={() => actions.restart()}
-              data-testid="restart"
-            >
-              Raid again
-            </button>
-            {model.kind === 'ownRaid' ? (
-              <button type="button" onClick={() => actions.openBuilder()} data-testid="to-builder">
-                Back to the builder
+          {model.kind === 'skirmish' ? (
+            // In a match the raid is one of many. The survivors are already flying home.
+            <div class="row">
+              <button
+                type="button"
+                class="primary"
+                onClick={() => actions.goHome()}
+                data-testid="go-home"
+              >
+                Back to your stronghold
               </button>
-            ) : null}
-            <button type="button" onClick={() => actions.toMenu()} data-testid="to-menu">
-              Main menu
-            </button>
-          </div>
+            </div>
+          ) : (
+            <div class="row">
+              <button
+                type="button"
+                class="primary"
+                onClick={() => actions.restart()}
+                data-testid="restart"
+              >
+                Raid again
+              </button>
+              {model.kind === 'ownRaid' ? (
+                <button
+                  type="button"
+                  onClick={() => actions.openBuilder()}
+                  data-testid="to-builder"
+                >
+                  Back to the builder
+                </button>
+              ) : null}
+              <button type="button" onClick={() => actions.toMenu()} data-testid="to-menu">
+                Main menu
+              </button>
+            </div>
+          )}
         </section>
       ) : (
         <section class="panel deck" aria-label="Your raid deck">

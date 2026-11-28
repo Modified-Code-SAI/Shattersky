@@ -1,0 +1,104 @@
+{
+  "comment": "Magpie, 1.20 m at authoring size. Blender space: Z up, faces -Y, left side +X. Read from the ortho render on 2026-11-28.",
+  "bones": [
+    {
+      "name": "root",
+      "parent": null,
+      "head": [0, 0, 0],
+      "tail": [0, 0.2, 0],
+      "deform": false
+    },
+    {
+      "name": "pelvis",
+      "parent": "root",
+      "head": [0, -0.03, 0.52],
+      "tail": [0, -0.03, 0.62]
+    },
+    {
+      "name": "spine_01",
+      "parent": "pelvis",
+      "head": [0, -0.03, 0.62],
+      "tail": [0, -0.03, 0.72]
+    },
+    {
+      "name": "spine_02",
+      "parent": "spine_01",
+      "head": [0, -0.03, 0.72],
+      "tail": [0, -0.04, 0.82]
+    },
+    {
+      "name": "spine_03",
+      "parent": "spine_02",
+      "head": [0, -0.04, 0.82],
+      "tail": [0, -0.05, 0.93]
+    },
+    {
+      "name": "neck",
+      "parent": "spine_03",
+      "head": [0, -0.05, 0.93],
+      "tail": [0, -0.07, 1.0]
+    },
+    {
+      "name": "head",
+      "parent": "neck",
+      "head": [0, -0.07, 1.0],
+      "tail": [0, -0.1, 1.19]
+    },
+    {
+      "name": "clavicle.L",
+      "parent": "spine_03",
+      "head": [0.06, -0.04, 0.9],
+      "tail": [0.2, -0.04, 0.89],
+      "mirror": true
+    },
+    {
+      "name": "upperarm.L",
+      "parent": "clavicle.L",
+      "head": [0.2, -0.04, 0.89],
+      "tail": [0.3, -0.05, 0.765],
+      "mirror": true
+    },
+    {
+      "name": "forearm.L",
+      "parent": "upperarm.L",
+      "head": [0.3, -0.05, 0.765],
+      "tail": [0.35, -0.07, 0.675],
+      "mirror": true
+    },
+    {
+      "name": "hand.L",
+      "parent": "forearm.L",
+      "head": [0.35, -0.07, 0.675],
+      "tail": [0.375, -0.08, 0.58],
+      "mirror": true
+    },
+    {
+      "name": "thigh.L",
+      "parent": "pelvis",
+      "head": [0.1, -0.03, 0.52],
+      "tail": [0.15, -0.04, 0.3],
+      "mirror": true
+    },
+    {
+      "name": "shin.L",
+      "parent": "thigh.L",
+      "head": [0.15, -0.04, 0.3],
+      "tail": [0.165, -0.02, 0.08],
+      "mirror": true
+    },
+    {
+      "name": "foot.L",
+      "parent": "shin.L",
+      "head": [0.165, -0.02, 0.08],
+      "tail": [0.17, -0.1, 0.03],
+      "mirror": true
+    },
+    {
+      "name": "toe.L",
+      "parent": "foot.L",
+      "head": [0.17, -0.1, 0.03],
+      "tail": [0.17, -0.15, 0.03],
+      "mirror": true
+    }
+  ]
+}

@@ -8,6 +8,7 @@
  */
 import type { DataIndex } from '@shattersky/data';
 import {
+  TICK_RATE,
   fixedToFloat,
   type Command,
   type IslandView,
@@ -18,6 +19,8 @@ import {
 import { DEMO_REFERENCE, runDemoReference } from '@shattersky/sim';
 import { Vector3 } from 'three/webgpu';
 import type { UiActions } from '../ui/actions.ts';
+import { hasEconomy, matchOverOf, resourcesInWords, worksOf } from '../ui/economy.ts';
+import { roman } from '../ui/format.ts';
 import {
   SIGIL_NAMES,
   buildBuildModel,
@@ -36,7 +39,7 @@ import {
   type Blueprint,
 } from './blueprint.ts';
 import { CameraRig, overviewOf, type CameraLimits, type CameraView } from './camera-rig.ts';
-import { shapeOf } from './ground.ts';
+import { footprintOf, shapeOf } from './ground.ts';
 import { actionDef, isBindable, keyLabel, rebind, unbind } from './input/bindings.ts';
 import { edgePan } from './input/edge-pan.ts';
 import { Keyboard } from './input/keyboard.ts';
@@ -45,9 +48,11 @@ import { OverlayShapes } from './overlay-shapes.ts';
 import { NO_OVERLAY } from './overlay.ts';
 import {
   EMPTY_LAYOUT,
+  SKIRMISH_RIVAL,
   builderScenario,
   ownRaidScenario,
   provingGroundScenario,
+  skirmishScenario,
   type Scenario,
 } from './scenarios.ts';
 import { Session } from './session.ts';
@@ -62,6 +67,7 @@ import type { GroundPoint, Stage } from './stage.ts';
 import { BuildTool } from './tools/build-tool.ts';
 import { RaidTool } from './tools/raid-tool.ts';
 import { rejectionText, type PointerInfo, type Tool, type ToolHost } from './tools/tool.ts';
+import { WorkLabels, type WorkLabel } from './work-labels.ts';
 
 export interface GameOptions {
   readonly stage: Stage;
@@ -72,6 +78,8 @@ export interface GameOptions {
   readonly store: KeyValueStore | null;
   /** Shows a new model in the interface. */
   readonly present: (model: UiModel) => void;
+  /** Where the labels that float over the island are drawn. Null to do without them. */
+  readonly labels?: HTMLElement | null;
 }
 
 const LOG_LINES = 6;
@@ -109,6 +117,8 @@ const ZOOM_PER_PINCH_PIXEL = 0.01;
 const MENU_SPIN = 0.07;
 /** How close the camera comes when it jumps to an alert, in tiles. */
 const ALERT_DISTANCE = 30;
+/** How far above a structure's roof its label floats, in tiles. */
+const LABEL_LIFT = 0.8;
 
 /** What the page offers scripts and browser tests: where things are on screen. */
 export interface TestHooks {
@@ -116,6 +126,11 @@ export interface TestHooks {
   screenOf(x: number, z: number): { x: number; y: number } | null;
   cameraView(): CameraView;
   screen(): Screen;
+  /**
+   * Runs the match on by so many ticks at once, with nothing drawn in between.
+   * A test has no patience for a truce or a build time.
+   */
+  skip(ticks: number): void;
 }
 
 export class Game implements UiActions {
@@ -128,6 +143,7 @@ export class Game implements UiActions {
   readonly #pointer: Pointer;
   readonly #overlay: OverlayShapes;
   readonly #rig: CameraRig;
+  readonly #labels: WorkLabels | null;
   readonly #projected = new Vector3();
 
   #settings: Settings;
@@ -140,6 +156,10 @@ export class Game implements UiActions {
   #raidTool: RaidTool | null = null;
   #buildTool: BuildTool | null = null;
   #seed: number;
+  /** The island and screen to turn to once the tick that asked for it is over. */
+  #turnTo: { island: number; screen: Screen } | null = null;
+  /** Where the camera was over each island of the match, to come back to. */
+  #views = new Map<number, CameraView>();
 
   #log: string[] = [];
   #alert: GroundPoint | null = null;
@@ -167,6 +187,10 @@ export class Game implements UiActions {
     this.#settings = loadSettings(options.store);
     this.#blueprint = loadBlueprint(options.store, options.data);
     this.#stage.setQuality(this.#settings.quality);
+    this.#labels =
+      options.labels === undefined || options.labels === null
+        ? null
+        : new WorkLabels(options.labels);
 
     const seedText = options.query.get('seed');
     const firstSeed = seedText === null ? Number.NaN : Number(seedText);
@@ -281,16 +305,25 @@ export class Game implements UiActions {
     return {
       screenOf: (x, z) => {
         this.#stage.camera.updateMatrixWorld();
-        this.#projected.set(x, 0, z).project(this.#stage.camera);
-        if (this.#projected.z > 1) return null;
-        const box = this.#stage.canvas.getBoundingClientRect();
-        return {
-          x: box.left + ((this.#projected.x + 1) / 2) * box.width,
-          y: box.top + ((1 - this.#projected.y) / 2) * box.height,
-        };
+        return this.#project(x, 0, z);
       },
       cameraView: () => this.#rig.view,
       screen: () => this.#screen,
+      skip: (ticks) => {
+        this.#session.skip(Math.max(0, Math.floor(ticks)));
+        this.#dirty = true;
+      },
+    };
+  }
+
+  /** Where a point of the world is in the window. Null when it is behind the camera. */
+  #project(x: number, y: number, z: number): { x: number; y: number } | null {
+    this.#projected.set(x, y, z).project(this.#stage.camera);
+    if (this.#projected.z > 1) return null;
+    const box = this.#stage.canvas.getBoundingClientRect();
+    return {
+      x: box.left + ((this.#projected.x + 1) / 2) * box.width,
+      y: box.top + ((1 - this.#projected.y) / 2) * box.height,
     };
   }
 
@@ -312,6 +345,12 @@ export class Game implements UiActions {
       this.#lastTick = world.tick;
       this.#dirty = true;
     }
+    // Something in those ticks asked for another island, such as a raid setting out.
+    if (this.#turnTo !== null) {
+      const { island, screen } = this.#turnTo;
+      this.#turnTo = null;
+      this.#goTo(island, screen);
+    }
 
     const raid = this.#raid();
     if (raid?.phase === 'ended') {
@@ -323,6 +362,7 @@ export class Game implements UiActions {
     this.#feedPointer();
     this.#overlay.show(this.#playing ? (this.#tool?.overlay() ?? NO_OVERLAY) : NO_OVERLAY, seconds);
     this.#stage.frame(world, blend, seconds);
+    this.#labels?.show(this.#workLabels());
 
     this.#frames += 1;
     if (time - this.#framesSince >= 1000) {
@@ -442,6 +482,31 @@ export class Game implements UiActions {
   // Matches
   // -------------------------------------------------------------------------
 
+  /**
+   * The labels over what is being built, upgraded or rebuilt on the island in
+   * view, each with its place in the window. Only a match with an economy has
+   * any.
+   */
+  #workLabels(): WorkLabel[] {
+    const world = this.#session.sim.world;
+    if (this.#screen === 'menu' || !hasEconomy(world)) return [];
+    const labels: WorkLabel[] = [];
+    this.#stage.camera.updateMatrixWorld();
+    for (const work of worksOf(world, this.#data, this.#island.owner)) {
+      const structure = world.structures.find((entry) => entry.id === work.structure);
+      const def = structure === undefined ? undefined : this.#data.structure(structure.type);
+      if (structure === undefined || def === undefined) continue;
+      const size = footprintOf(def, structure.facing);
+      const spot = this.#project(
+        structure.tile.tx + size.w / 2,
+        def.heightMilli / 1000 + LABEL_LIFT,
+        structure.tile.ty + size.h / 2,
+      );
+      if (spot !== null) labels.push({ ...work, x: spot.x, y: spot.y });
+    }
+    return labels;
+  }
+
   #createSession(scenario: Scenario, autoplay: boolean): Session {
     return new Session(
       {
@@ -449,6 +514,7 @@ export class Game implements UiActions {
         localPlayer: scenario.localPlayer,
         script: scenario.script,
         autoplay: autoplay && scenario.script.length > 0,
+        rivals: scenario.rivals,
       },
       {
         beforeStep: (sim) => this.#stage.capture(sim.world),
@@ -496,12 +562,10 @@ export class Game implements UiActions {
     this.#alert = null;
     this.#endedAt = null;
     this.#lastTick = -1;
+    this.#turnTo = null;
+    this.#views.clear();
     this.#stage.showIsland(this.#island);
-
-    this.#raidTool = null;
-    this.#buildTool = null;
-    if (this.#scenario.kind === 'builder') this.#buildTool = new BuildTool(this.#host);
-    else this.#raidTool = new RaidTool(this.#host);
+    this.#equip(screen);
 
     this.#rig.spin = screen === 'menu' ? MENU_SPIN : 0;
     // Coming in from the menu, the view keeps turning from where it was and settles.
@@ -511,8 +575,53 @@ export class Game implements UiActions {
     );
     if (screen === 'menu' || !wasMenu) this.#rig.snap();
 
-    if (this.#scenario.kind !== 'builder') this.#say('The assault begins.');
+    if (this.#scenario.kind === 'skirmish') {
+      this.#say('Founding is a truce. Build a Quarry and a War Hall, then train an army.');
+    } else if (this.#scenario.kind !== 'builder') {
+      this.#say('The assault begins.');
+    }
     this.#dirty = true;
+  }
+
+  /** Hands the player the controls that go with a screen: building at home, raiding away. */
+  #equip(screen: Screen): void {
+    this.#raidTool = null;
+    this.#buildTool = null;
+    if (screen === 'build') this.#buildTool = new BuildTool(this.#host);
+    else this.#raidTool = new RaidTool(this.#host);
+  }
+
+  /**
+   * Turns to another island of the match in progress, with the controls that
+   * go with it. The camera comes back to where it last was over that island.
+   */
+  #goTo(island: number, screen: Screen): void {
+    const next = this.#session.sim.world.islands[island];
+    if (next === undefined) return;
+    if (next.id === this.#island.id && screen === this.#screen) return;
+    this.#tool?.abandon();
+    this.#views.set(this.#island.id, this.#rig.goal);
+    this.#island = next;
+    this.#screen = screen;
+    this.#alert = null;
+    this.#rig.setLimits(this.#limitsOf(next));
+    this.#stage.showIsland(next);
+    this.#equip(screen);
+    this.#rig.flyTo(this.#views.get(next.id) ?? overviewOf(this.#rig.limits));
+    this.#rig.snap();
+    this.#dirty = true;
+  }
+
+  /** In a match: between the player's stronghold and the island their skyship is at. */
+  #swapView(): void {
+    if (this.#scenario.kind !== 'skirmish') return;
+    if (this.#screen === 'raid') {
+      this.goHome();
+      return;
+    }
+    const raid = this.#player()?.raid === null ? null : this.#raid();
+    if (raid === null) this.#say('Your skyship is at home.');
+    else this.#goTo(raid.island, 'raid');
   }
 
   /** The next raid of the same kind, for a raid that is playing itself. */
@@ -547,16 +656,17 @@ export class Game implements UiActions {
 
   #describe(event: SimEvent): void {
     const data = this.#data;
+    const local = this.#session.localPlayer;
     const onView = 'island' in event && event.island === this.#island.id;
+    // In a match the player has a stronghold of their own, and news from it reads differently.
+    const atHome =
+      this.#scenario.kind === 'skirmish' && 'island' in event && event.island === local;
     switch (event.type) {
       case 'squadLanded': {
         // A Paragon comes down as a comet of its own, under its own name.
         const hero = data.paragon(event.unitType);
-        this.#say(
-          hero !== undefined
-            ? `${hero.name} landed.`
-            : `A ${data.unit(event.unitType)?.name ?? event.unitType} squad landed.`,
-        );
+        const name = hero?.name ?? `A ${data.unit(event.unitType)?.name ?? event.unitType} squad`;
+        this.#say(atHome ? `${name} landed on your stronghold.` : `${name} landed.`);
         if (onView) this.#alert = { x: fixedToFloat(event.at.x), z: fixedToFloat(event.at.y) };
         break;
       }
@@ -584,7 +694,7 @@ export class Game implements UiActions {
       }
       case 'structureDestroyed': {
         const def = data.structure(event.structureType);
-        this.#say(`The ${def?.name ?? event.structureType} fell.`);
+        this.#say(`${atHome ? 'Your' : 'The'} ${def?.name ?? event.structureType} fell.`);
         if (onView) {
           this.#alert = {
             x: event.tile.tx + (def?.footprint.w ?? 1) / 2,
@@ -600,11 +710,77 @@ export class Game implements UiActions {
         }
         break;
       case 'sigilEarned':
-        this.#say(`Sigil earned: ${SIGIL_NAMES[event.sigil]}.`);
+        this.#say(
+          atHome
+            ? `The rival earned the ${SIGIL_NAMES[event.sigil]} Sigil.`
+            : `Sigil earned: ${SIGIL_NAMES[event.sigil]}.`,
+        );
         break;
-      case 'raidEnded':
-        this.#say('The raid is over.');
+      case 'raidStarted':
+        if (this.#scenario.kind !== 'skirmish') break;
+        if (event.attackers.includes(local)) {
+          this.#say('Your skyship is over the rival. Scouting before the assault.');
+          this.#turnTo = { island: event.island, screen: 'raid' };
+        } else if (event.defender === local) {
+          this.#say('A rival skyship is scouting your stronghold.');
+        }
+        break;
+      case 'raidAssaultStarted':
+        if (this.#scenario.kind !== 'skirmish') break;
+        if (atHome) this.#say('Your stronghold is under raid. Building waits until it is over.');
+        else if (this.#player()?.raid === event.raid) this.#say('The assault begins.');
+        break;
+      case 'raidEnded': {
+        const loot = resourcesInWords(event.loot);
+        if (atHome) {
+          this.#say(
+            `The raid on your stronghold is over. ${
+              loot === '' ? 'The rival took nothing.' : `The rival took ${loot}.`
+            } What fell will be rebuilt.`,
+          );
+          break;
+        }
+        const mine = this.#scenario.kind === 'skirmish' && event.attackers.includes(local);
+        this.#say(
+          mine && loot !== '' ? `The raid is over. You took ${loot}.` : 'The raid is over.',
+        );
         this.#raidTool?.cancel();
+        break;
+      }
+      case 'matchPhaseChanged':
+        if (event.phase === 'openWar') this.#say('Open war. Raids are open.');
+        else if (event.phase === 'starfall')
+          this.#say('Starfall. Every gain of Renown is doubled.');
+        else if (event.phase === 'ended') this.#say('The match is over.');
+        break;
+      case 'structureCompleted': {
+        if (!atHome) break;
+        const def = data.structure(event.structureType);
+        // A Starheart's new level is a new tier, which has a line of its own.
+        if (def === undefined || def.category === 'core') break;
+        this.#say(
+          event.level <= 1
+            ? `The ${def.name} is finished.`
+            : `The ${def.name} reached level ${event.level}.`,
+        );
+        break;
+      }
+      case 'ascended':
+        if (event.player === local) this.#say(`You reached Ascension tier ${roman(event.tier)}.`);
+        break;
+      case 'squadTrained':
+        if (event.player === local) {
+          this.#say(`A ${data.unit(event.unitType)?.name ?? event.unitType} squad is ready.`);
+        }
+        break;
+      case 'squadsReturned':
+        if (event.player === local) {
+          const name = data.unit(event.unitType)?.name ?? event.unitType;
+          const wait = Math.ceil(Math.max(0, event.readyTick - event.tick) / TICK_RATE);
+          this.#say(
+            `${event.count} ${name} ${event.count === 1 ? 'squad' : 'squads'} flew home. Ready again in ${wait} seconds.`,
+          );
+        }
         break;
       case 'commandRejected':
         if (event.player === this.#session.localPlayer) this.#say(rejectionText(event.reason));
@@ -642,6 +818,9 @@ export class Game implements UiActions {
         break;
       case 'resetCamera':
         this.#rig.flyTo({ ...overviewOf(this.#rig.limits), yaw: this.#rig.goal.yaw });
+        break;
+      case 'swapView':
+        this.#swapView();
         break;
       case 'jumpToAlert':
         if (this.#alert !== null) {
@@ -727,6 +906,9 @@ export class Game implements UiActions {
               blueprintNext:
                 next === null ? null : (this.#data.structure(next.type)?.name ?? next.type),
               bindings,
+              sandbox: this.#scenario.kind === 'builder',
+              rival: this.#scenario.kind === 'skirmish' ? SKIRMISH_RIVAL : null,
+              check: (command) => this.#session.check(command),
             })
           : null,
       log: this.#log,
@@ -741,6 +923,8 @@ export class Game implements UiActions {
       },
       settings: { values: this.#settings, capture: this.#capture, notice: this.#notice },
       hasBlueprint: this.#blueprint !== null,
+      match: this.#scenario.kind === 'skirmish' && inMatch,
+      matchOver: this.#scenario.kind === 'skirmish' && inMatch ? matchOverOf(world, player) : null,
     };
   }
 
@@ -751,6 +935,11 @@ export class Game implements UiActions {
   playProvingGround(): void {
     this.#seed = (this.#seed + 1) % MAX_SEED;
     this.#start(provingGroundScenario(this.#seed), 'raid', false);
+  }
+
+  playSkirmish(): void {
+    this.#seed = (this.#seed + 1) % MAX_SEED;
+    this.#start(skirmishScenario(this.#seed), 'build', false);
   }
 
   openBuilder(): void {
@@ -814,6 +1003,10 @@ export class Game implements UiActions {
   }
 
   restart(): void {
+    if (this.#scenario.kind === 'skirmish') {
+      this.playSkirmish();
+      return;
+    }
     if (this.#scenario.kind === 'ownRaid') {
       const defender = this.#scenario.setup.players[1];
       if (defender !== undefined) {
@@ -823,6 +1016,18 @@ export class Game implements UiActions {
       }
     }
     this.playProvingGround();
+  }
+
+  startRaid(): void {
+    if (this.#scenario.kind !== 'skirmish') return;
+    // With the skyship already out, the button leads to the raid.
+    if (this.#player()?.raid !== null) this.#swapView();
+    else this.#send({ type: 'startRaid', target: SKIRMISH_RIVAL });
+  }
+
+  goHome(): void {
+    if (this.#scenario.kind !== 'skirmish') return;
+    this.#goTo(this.#session.localPlayer, 'build');
   }
 
   pickPiece(type: string): void {
@@ -837,7 +1042,16 @@ export class Game implements UiActions {
     this.#buildTool?.removeSelected();
   }
 
+  upgradeSelected(): void {
+    this.#buildTool?.upgradeSelected();
+  }
+
+  trainSquad(unitType: string): void {
+    this.#send({ type: 'trainSquad', unitType });
+  }
+
   saveBlueprint(): void {
+    if (this.#scenario.kind !== 'builder') return;
     const blueprint = this.#standingBlueprint();
     if (blueprint === null) return;
     this.#blueprint = blueprint;
@@ -849,16 +1063,19 @@ export class Game implements UiActions {
   }
 
   buildNext(): void {
+    if (this.#scenario.kind !== 'builder') return;
     if (this.#blueprint !== null) this.#buildTool?.buildNext(this.#blueprint);
   }
 
   startOver(): void {
+    if (this.#scenario.kind !== 'builder') return;
     const tier = this.#player()?.tier ?? 1;
     this.#start(builderScenario(this.#seed, tier, EMPTY_LAYOUT), 'build', false);
     this.#say('The island is clear.');
   }
 
   setTier(tier: number): void {
+    if (this.#scenario.kind !== 'builder') return;
     if (this.#buildTool === null || this.#data.tier(tier) === undefined) return;
     const layout = layoutOf(this.#session.sim.world, this.#island.id);
     const view = this.#rig.goal;
@@ -869,6 +1086,7 @@ export class Game implements UiActions {
   }
 
   raidThis(): void {
+    if (this.#scenario.kind !== 'builder') return;
     const blueprint = this.#standingBlueprint();
     if (blueprint === null) return;
     // What is raided is also what the builder comes back to.

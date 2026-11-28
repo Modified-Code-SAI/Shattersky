@@ -20,6 +20,11 @@ UNITS = {
     "glintshot": dict(height=1.70, tris=7000, team_hue="0.95,0.03", sat_min=0.72, val_min=0.50, min_island=60, tex=512),
     "cragback": dict(height=2.35, tris=10000, team_hue="0.95,0.03", sat_min=0.99, val_min=0.99, min_island=9999, tex=1024),
     "orrin": dict(height=2.70, tris=14000, team_hue="0.90,0.025", sat_min=0.62, val_min=0.22, min_island=80, tex=1024),
+    # the next four troops: 0.6, 0.95, 1.0 and 0.95 tiles tall in the game, modelled at twice that
+    "magpie": dict(height=1.20, tris=6000, team_hue="0.93,0.03", sat_min=0.60, val_min=0.22, min_island=60, tex=512),
+    "flarecaster": dict(height=1.90, tris=7000, team_hue="0.955,0.075", sat_min=0.50, val_min=0.30, min_island=40, tex=512),
+    "vaulter": dict(height=2.00, tris=7000, team_hue="0.95,0.03", sat_min=0.66, val_min=0.40, min_island=16, tex=512),
+    "phasewalker": dict(height=1.90, tris=7000, team_hue="0.92,0.03", sat_min=0.50, val_min=0.22, min_island=40, tex=512),
 }
 
 
@@ -141,4 +146,87 @@ def orrin_parts(J):
     return parts
 
 
-ATTACH = {"kindling": kindling_parts, "glintshot": glintshot_parts, "cragback": cragback_parts, "orrin": orrin_parts}
+def _fist(J, side="R", k=0.75):
+    h0, h1 = Vector(J["hand." + side][0]), Vector(J["hand." + side][1])
+    return h0 + (h1 - h0) * k
+
+
+def magpie_parts(J):
+    """A short hooked blade in the right hand and a bulging loot sack on the back."""
+    parts = []
+    fist = _fist(J)
+    tip = fist + Vector((0.0, -0.34, 0.10))
+    blade = sweep([fist + Vector((0, 0.04, -0.02)), fist + Vector((0, -0.16, 0.02)), tip], sec_rect(0.012, 0.06, 0.004),
+                  scale=lambda t: 1.0 - 0.75 * t, up=(1, 0, 0), color=P["iron"])
+    parts.append((blade, "metal", "hand.R", 40))
+    guard = box(0.10, 0.03, 0.03, bevel=0.008, seg=1, color=P["bronze"])
+    transform(guard, T(fist.x, fist.y - 0.03, fist.z - 0.012))
+    parts.append((guard, "metal", "hand.R", 35))
+    back = Vector(J["spine_03"][0]) + Vector((0.0, 0.20, 0.02))
+    sack = icosphere(1.0, 2)
+    for v in sack.verts:
+        v.co = Vector((v.co.x * 0.20, v.co.y * 0.16, v.co.z * 0.24 * (1.0 + 0.25 * (v.co.z < 0))))
+    grad_z(sack, P["cloth_lo"], P["cloth"])
+    transform(sack, T(back.x, back.y, back.z))
+    parts.append((sack, "base", "spine_03", 60))
+    tie = torus(0.07, 0.016, n=10, m=4, color=P["rope"])
+    transform(tie, T(back.x, back.y, back.z + 0.20))
+    parts.append((tie, "base", "spine_03", 60))
+    return parts
+
+
+def flarecaster_parts(J):
+    """A tall staff in the right hand with a bronze cage holding a ball of fire."""
+    parts = []
+    fist = _fist(J)
+    foot = fist + Vector((0.0, -0.04, -0.62))
+    top = fist + Vector((0.0, -0.10, 0.86))
+    parts.append((_timber(beam(foot, top, 0.04, 0.04, 0.008)), "base", "hand.R", 40))
+    d = (top - foot).normalized()
+    Q = d.to_track_quat('Z', 'X').to_matrix().to_4x4()
+    for k in (0.0, 0.10):
+        ring = torus(0.085 - 0.2 * k, 0.014, n=12, m=5, color=P["bronze"])
+        transform(ring, T(top.x, top.y, top.z + k) @ Q)
+        parts.append((ring, "metal", "hand.R", 60))
+    flame = lathe([(0.0, -0.06), (0.075, 0.0), (0.05, 0.10), (0.0, 0.22)], sides=8, cap_top=False, cap_bottom=False)
+    grad_z(flame, P["aether_dk"], P["aether_core"])
+    transform(flame, T(top.x, top.y, top.z + 0.04))
+    parts.append((flame, "glow", "hand.R", 60))
+    return parts
+
+
+def vaulter_parts(J):
+    """The vaulting pole: taller than its owner, bronze capped, carried upright in the right hand."""
+    parts = []
+    fist = _fist(J)
+    foot = fist + Vector((0.0, -0.02, -0.80))
+    top = fist + Vector((0.0, -0.06, 1.55))
+    pole = _timber(beam(foot, top, 0.035, 0.035, 0.008))
+    parts.append((pole, "base", "hand.R", 40))
+    for p, r in ((foot, 0.03), (top, 0.03)):
+        cap = lathe([(r, -0.05), (r + 0.008, 0.0), (r, 0.05)], sides=8, color=P["bronze"])
+        transform(cap, T(p.x, p.y, p.z))
+        parts.append((cap, "metal", "hand.R", 45))
+    wrap = lathe([(0.026, -0.10), (0.03, 0.0), (0.026, 0.10)], sides=8, color=P["cloth"])
+    transform(wrap, T(fist.x, fist.y - 0.035, fist.z + 0.02))
+    parts.append((wrap, "base", "hand.R", 45))
+    return parts
+
+
+def phasewalker_parts(J):
+    """A pair of phase blades: slim shards of Aether, one in each hand."""
+    parts = []
+    for side in ("R", "L"):
+        fist = _fist(J, side)
+        blade = crystal(0.035, 0.46, sides=4, tip=0.5, base_tip=0.12, seed=7, color_lo=P["aether_dk"], color_hi=P["aether_core"])
+        d = Vector((0.0, -0.80, -0.60)).normalized()
+        transform(blade, T(fist.x, fist.y, fist.z) @ d.to_track_quat('Z', 'X').to_matrix().to_4x4() @ T(0, 0, -0.04))
+        parts.append((blade, "glow", "hand." + side, None))
+        grip = torus(0.03, 0.01, n=8, m=4, color=P["bronze_hi"])
+        transform(grip, T(fist.x, fist.y, fist.z))
+        parts.append((grip, "metal", "hand." + side, 60))
+    return parts
+
+
+ATTACH = {"kindling": kindling_parts, "glintshot": glintshot_parts, "cragback": cragback_parts, "orrin": orrin_parts,
+          "magpie": magpie_parts, "flarecaster": flarecaster_parts, "vaulter": vaulter_parts, "phasewalker": phasewalker_parts}

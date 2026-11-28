@@ -8,6 +8,8 @@ import type { Panel } from './model.ts';
 export interface UiActions {
   // Getting around
   playProvingGround(): void;
+  /** Starts a quick match against one rival, with resources, building times and training. */
+  playSkirmish(): void;
   openBuilder(): void;
   /** Raids the saved blueprint. */
   raidBlueprint(): void;
@@ -23,12 +25,20 @@ export interface UiActions {
   retreat(): void;
   /** Starts the same kind of raid again. */
   restart(): void;
+  /** In a match: sends the skyship at the rival, or goes to the raid when it is already out. */
+  startRaid(): void;
+  /** In a match: turns the view back to the player's own stronghold. */
+  goHome(): void;
 
   // Building
   pickPiece(type: string): void;
   rotateSelected(): void;
   /** Takes the selected building off the island. */
   removeSelected(): void;
+  /** Raises the selected building one level. On the Starheart this is Ascension. */
+  upgradeSelected(): void;
+  /** Puts one squad into training at the War Hall. */
+  trainSquad(unitType: string): void;
   saveBlueprint(): void;
   buildNext(): void;
   /** Clears the island back to a lone Starheart. */

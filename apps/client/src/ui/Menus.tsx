@@ -10,6 +10,8 @@ import {
   type Bindings,
 } from '../game/input/bindings.ts';
 import type { UiActions } from './actions.ts';
+import type { MatchOverModel } from './economy.ts';
+import { SeatEmblem } from './Icons.tsx';
 
 /** A window that sits over the game and takes the keyboard. */
 export function Modal({
@@ -54,6 +56,10 @@ export function MainMenu({ hasBlueprint, actions }: { hasBlueprint: boolean; act
           Raid the Proving ground
           <small>Land your squads on a sample stronghold</small>
         </button>
+        <button type="button" onClick={() => actions.playSkirmish()} data-testid="menu-skirmish">
+          Play a skirmish
+          <small>Gather, build, train an army and raid a rival</small>
+        </button>
         <button type="button" onClick={() => actions.openBuilder()} data-testid="menu-build">
           Build a stronghold
           <small>Place buildings, paint walls, save a blueprint</small>
@@ -87,7 +93,56 @@ export function MainMenu({ hasBlueprint, actions }: { hasBlueprint: boolean; act
   );
 }
 
-export function PauseMenu({ building, actions }: { building: boolean; actions: UiActions }) {
+const OUTCOMES: Record<MatchOverModel['outcome'], readonly [string, string]> = {
+  won: ['Victory', 'You hold the most Renown. The sky is yours.'],
+  lost: ['Defeat', 'Your rival holds the most Renown.'],
+  drawn: ['A draw', 'Nobody pulled ahead.'],
+};
+
+/** How a match ended, with the standings and the way on. */
+export function MatchOver({ model, actions }: { model: MatchOverModel; actions: UiActions }) {
+  const [title, line] = OUTCOMES[model.outcome];
+  return (
+    <Modal title={title} testid="match-over">
+      <p>{line}</p>
+      <ol class="standings">
+        {model.standings.map((entry) => (
+          <li key={entry.seat} class={entry.local ? 'local' : undefined}>
+            <span class="place">{entry.place}</span>
+            <SeatEmblem seat={entry.seat} />
+            <span class="who">{entry.local ? 'You' : `Warden ${entry.seat + 1}`}</span>
+            <span class="renown">{entry.renown} Renown</span>
+          </li>
+        ))}
+      </ol>
+      <div class="row">
+        <button
+          type="button"
+          class="primary"
+          onClick={() => actions.restart()}
+          data-testid="match-again"
+        >
+          Play again
+        </button>
+        <button type="button" onClick={() => actions.toMenu()} data-testid="match-menu">
+          Main menu
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+export function PauseMenu({
+  building,
+  match,
+  actions,
+}: {
+  /** True on the build screen. */
+  building: boolean;
+  /** True in a match, which is started again as a whole. */
+  match: boolean;
+  actions: UiActions;
+}) {
   return (
     <Modal title="Paused" testid="pause-menu">
       <div class="stack">
@@ -99,7 +154,11 @@ export function PauseMenu({ building, actions }: { building: boolean; actions: U
         >
           Back to the game
         </button>
-        {building ? null : (
+        {match ? (
+          <button type="button" onClick={() => actions.restart()} data-testid="pause-restart">
+            Start the match again
+          </button>
+        ) : building ? null : (
           <button type="button" onClick={() => actions.restart()} data-testid="pause-restart">
             Start the raid again
           </button>
@@ -176,6 +235,21 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
           Pick a piece from the drawer and click the grid to place it. Walls are painted: press and
           drag. Click a structure to select it, drag it to move it, and use Remove to take it off
           the island. Save the layout as a blueprint, then raid it yourself to find its weak side.
+        </p>
+        <h3>The skirmish</h3>
+        <p>
+          A skirmish is a short match against one rival, played for Renown. Everything costs
+          Skystone or Aether, shown on its card, and a building takes one of your Wisps until it is
+          finished. A Quarry gathers Skystone and an Aether Well gathers Aether, and a Stone Vault
+          or an Aether Cistern lets you hold more. Click the Starheart and choose Ascend to reach
+          the next tier, which brings a bigger army, more buildings and new troops.
+        </p>
+        <p>
+          Build a War Hall, then train squads from the Army list. When the Founding truce ends, Raid
+          the rival sends your skyship: it scouts first, then your squads can land. Every Sigil a
+          raid earns is one Renown. Survivors fly home and are ready again after a rest.{' '}
+          {keysText(bindings, 'swapView')} swaps between your stronghold and your raid. Whoever
+          holds the most Renown when the clock runs out wins.
         </p>
         <h3>Mouse</h3>
         <dl class="keys">
