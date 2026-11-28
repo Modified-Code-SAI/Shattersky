@@ -34,6 +34,7 @@ import { Flight } from './entities/flight.ts';
 import { Skyship } from './entities/skyship.ts';
 import { StructureLayer } from './entities/structures.ts';
 import { Aegis } from './fx/aegis.ts';
+import { Arcs } from './fx/arcs.ts';
 import { EffectDirector } from './fx/director.ts';
 import { mendReaches, powerFacts, pulseReaches, type PowerFacts } from './fx/powers.ts';
 import { feltFrom, Shake, type Turn } from './fx/shake.ts';
@@ -261,6 +262,8 @@ export class Stage {
   #shaken = false;
   readonly #library: SurfaceLibrary;
   readonly #particles: Particles;
+  /** Lightning and beams: the strokes of light of the defenses that chain. */
+  readonly #arcs = new Arcs();
   readonly #debris: Debris;
   /** The dome of light over a stronghold that cannot be raided. */
   readonly #aegis: Aegis;
@@ -317,6 +320,7 @@ export class Stage {
     this.#sun = new SunRig(this.scene, this.#quality);
     this.#particles = new Particles(this.#atmosphere, textures.noise);
     this.scene.add(this.#particles.group);
+    this.scene.add(this.#arcs.group);
     this.#debris = new Debris(this.#library, this.#quality.maxDebris);
     this.scene.add(this.#debris.group);
     this.#aegis = new Aegis(textures.noise);
@@ -368,6 +372,7 @@ export class Stage {
     this.#crowd?.dispose();
     this.#flight?.dispose();
     this.#particles.clear();
+    this.#arcs.clear();
 
     const shape = shapeOf(island);
     const shapeKey = keyOf(shape);
@@ -446,6 +451,7 @@ export class Stage {
         const eye = this.camera.position;
         this.#shake.jolt(amount * feltFrom(Math.hypot(eye.x - x, eye.y, eye.z - z)));
       },
+      this.#arcs,
     );
 
     // The shadow must hold the whole island and its tallest building.
@@ -572,6 +578,7 @@ export class Stage {
     this.#director?.update(seconds);
     this.#shaken = this.#shake.update(seconds, this.#turn);
     this.#particles.update(seconds, this.camera);
+    this.#arcs.update(seconds);
     if (this.#grass !== null) {
       this.#grass.setOccupied(this.#structures?.footprints ?? []);
       this.#grass.update(this.camera);
@@ -676,6 +683,7 @@ export class Stage {
     this.#crowd?.dispose();
     this.#flight?.dispose();
     this.#particles.dispose();
+    this.#arcs.dispose();
     this.#debris.dispose();
     this.#aegis.dispose();
     this.#skyship.dispose();
