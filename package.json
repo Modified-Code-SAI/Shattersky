@@ -20,6 +20,13 @@
     "test:watch": "vitest",
     "test:e2e": "pnpm --filter @shattersky/client test:e2e",
     "raid": "pnpm --filter @shattersky/balance raid",
+    "soak": "pnpm --filter @shattersky/quality soak",
+    "soak:compare": "pnpm --filter @shattersky/quality soak:compare",
+    "engines": "pnpm --filter @shattersky/quality engines",
+    "perf": "pnpm --filter @shattersky/quality perf",
+    "visual": "pnpm --filter @shattersky/quality visual",
+    "visual:approve": "pnpm --filter @shattersky/quality visual:approve",
+    "release:check": "pnpm --filter @shattersky/quality release:check",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test"
   },
   "devDependencies": {

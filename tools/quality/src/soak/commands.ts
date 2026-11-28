@@ -1,0 +1,364 @@
+/**
+ * Makes up the commands the soak feeds the simulation.
+ *
+ * Most are sensible: a squad landed on the landing ring, a structure placed on
+ * a free tile. Some are hostile on purpose: a fraction where a whole number
+ * belongs, a missing field, a name like `constructor`. A player's browser can
+ * send anything, so the simulation has to refuse all of it without falling
+ * over and without letting a single bad value into the state.
+ *
+ * Everything here is decided by the dice, so the same seed always gives the
+ * same commands, on every machine and in every browser.
+ */
+import { GAME_DATA } from '@shattersky/data';
+import {
+  ANGLE_TURN,
+  COMMAND_TYPES,
+  FIXED_ONE,
+  type Command,
+  type CommandType,
+  type EntityId,
+  type Facing,
+  type IslandView,
+  type PlayerCommand,
+  type SquadTarget,
+  type TilePos,
+  type Vec2,
+  type WorldView,
+} from '@shattersky/protocol';
+import type { Dice } from './dice.ts';
+
+/** Names that are not in the game data. Some are there to trip a careless lookup. */
+const BAD_NAMES = ['', 'nope', 'constructor', '__proto__', 'toString', 'hasOwnProperty', 'length'];
+
+const UNIT_TYPES = GAME_DATA.units.map((unit) => unit.id);
+const STRUCTURE_TYPES = GAME_DATA.structures.map((structure) => structure.id);
+const INVOCATIONS = GAME_DATA.invocations.map((invocation) => invocation.id);
+const WARDEN_POWERS = GAME_DATA.wardenPowers.map((power) => power.id);
+
+/** How often each command comes up, out of the total of all the weights. */
+const WEIGHTS: Record<CommandType, number> = {
+  landSquad: 160,
+  placeStructure: 40,
+  moveStructure: 40,
+  startRaid: 24,
+  // Rare, because a retreat ends the raid and there is then little left to test.
+  retreat: 1,
+  upgradeStructure: 12,
+  setStructureMode: 8,
+  rearmTraps: 8,
+  trainSquad: 16,
+  prepareInvocation: 12,
+  startResearch: 8,
+  garrisonSquad: 8,
+  landParagon: 12,
+  castInvocation: 16,
+  orderParagon: 12,
+  useParagonPower: 12,
+  useWardenPower: 12,
+};
+
+const TOTAL_WEIGHT = COMMAND_TYPES.reduce((sum, type) => sum + WEIGHTS[type], 0);
+
+function pickType(dice: Dice): CommandType {
+  let roll = dice.below(TOTAL_WEIGHT);
+  for (const type of COMMAND_TYPES) {
+    roll -= WEIGHTS[type];
+    if (roll < 0) return type;
+  }
+  return 'landSquad';
+}
+
+/** A name from the game data, or now and then one that is not. */
+function nameFrom(dice: Dice, names: readonly string[]): string {
+  if (names.length === 0 || dice.chance(60)) return dice.pick(BAD_NAMES);
+  return dice.pick(names);
+}
+
+/** A spot on or near an island: on the landing ring, in the build area, or anywhere at all. */
+function pointOn(
+  dice: Dice,
+  island: IslandView | undefined,
+  where: 'ring' | 'inside' | 'any',
+): Vec2 {
+  if (island === undefined) return { x: FIXED_ONE, y: FIXED_ONE };
+  const rim: number = island.rimRadius;
+  const build: number = island.buildRadius;
+  // Try a few spots in the square around the island and keep the first that fits.
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const dx = dice.between(-rim, rim);
+    const dy = dice.between(-rim, rim);
+    const distanceSq = dx * dx + dy * dy;
+    const inRing = distanceSq > build * build && distanceSq < rim * rim;
+    const inside = distanceSq < build * build;
+    if (where === 'any' || (where === 'ring' && inRing) || (where === 'inside' && inside)) {
+      return { x: island.centre.x + dx, y: island.centre.y + dy } as Vec2;
+    }
+  }
+  return { x: island.centre.x, y: island.centre.y };
+}
+
+function tileOn(dice: Dice, island: IslandView | undefined): TilePos {
+  const size = island?.sizeTiles ?? 44;
+  // Mostly on the island, sometimes just off its edge.
+  return { tx: dice.between(-2, size + 1), ty: dice.between(-2, size + 1) };
+}
+
+function facing(dice: Dice): Facing {
+  return dice.below(4) as Facing;
+}
+
+/** The id of something that exists, or now and then of something that does not. */
+function idFrom(dice: Dice, things: readonly { readonly id: EntityId }[]): EntityId {
+  if (things.length === 0 || dice.chance(80)) return dice.between(-3, 400);
+  return dice.pick(things).id;
+}
+
+/** One command that is well formed. The simulation may still refuse it as not allowed. */
+function sensible(dice: Dice, world: WorldView, seat: number): Command {
+  const player = world.players[seat];
+  const raid = world.raids.find((entry) => entry.id === player?.raid && entry.phase !== 'ended');
+  const home = world.islands[seat];
+  // The island this seat is raiding, or any island when it is not raiding.
+  const away = world.islands[raid?.island ?? dice.below(world.islands.length)];
+  const type = pickType(dice);
+
+  switch (type) {
+    case 'placeStructure':
+      return {
+        type,
+        structureType: nameFrom(dice, STRUCTURE_TYPES),
+        tile: tileOn(dice, home),
+        facing: facing(dice),
+      };
+    case 'moveStructure':
+      return {
+        type,
+        structure: idFrom(dice, world.structures),
+        tile: tileOn(dice, home),
+        facing: facing(dice),
+      };
+    case 'upgradeStructure':
+      return { type, structure: idFrom(dice, world.structures) };
+    case 'setStructureMode':
+      return {
+        type,
+        structure: idFrom(dice, world.structures),
+        mode: dice.pick(['single', 'split', ...BAD_NAMES]),
+      };
+    case 'rearmTraps':
+      return { type };
+    case 'trainSquad':
+      return { type, unitType: nameFrom(dice, UNIT_TYPES) };
+    case 'prepareInvocation':
+      return { type, invocation: nameFrom(dice, INVOCATIONS) };
+    case 'startResearch':
+      return { type, subject: nameFrom(dice, [...UNIT_TYPES, ...INVOCATIONS]) };
+    case 'garrisonSquad':
+      return { type, unitType: nameFrom(dice, UNIT_TYPES), host: dice.between(-1, 4) };
+    case 'startRaid':
+      return { type, target: dice.between(-1, world.players.length) };
+    case 'landSquad': {
+      let firstTarget: SquadTarget | null = null;
+      const roll = dice.below(10);
+      if (roll < 3) {
+        firstTarget = { kind: 'structure', structure: idFrom(dice, world.structures) };
+      } else if (roll < 5) {
+        firstTarget = {
+          kind: 'point',
+          at: pointOn(dice, away, dice.chance(800) ? 'inside' : 'any'),
+        };
+      }
+      return {
+        type,
+        unitType: nameFrom(dice, UNIT_TYPES),
+        at: pointOn(dice, away, dice.chance(850) ? 'ring' : 'any'),
+        firstTarget,
+      };
+    }
+    case 'landParagon':
+      return { type, at: pointOn(dice, away, dice.chance(850) ? 'ring' : 'any') };
+    case 'castInvocation':
+      return {
+        type,
+        invocation: nameFrom(dice, INVOCATIONS),
+        at: pointOn(dice, away, 'any'),
+        direction: dice.chance(500) ? dice.below(ANGLE_TURN) : null,
+      };
+    case 'orderParagon':
+      return {
+        type,
+        order: dice.chance(500)
+          ? { kind: 'move', to: pointOn(dice, away, 'any') }
+          : { kind: 'attack', target: idFrom(dice, [...world.structures, ...world.units]) },
+      };
+    case 'useParagonPower':
+      return {
+        type,
+        slot: dice.below(3) as 0 | 1 | 2,
+        at: dice.chance(500) ? pointOn(dice, away, 'any') : null,
+        target: dice.chance(500) ? idFrom(dice, [...world.structures, ...world.units]) : null,
+      };
+    case 'retreat':
+      return { type };
+    case 'useWardenPower':
+      return {
+        type,
+        power: nameFrom(dice, WARDEN_POWERS),
+        island: dice.between(-1, world.players.length),
+        at: dice.chance(500) ? pointOn(dice, home, 'any') : null,
+        structure: dice.chance(500) ? idFrom(dice, world.structures) : null,
+      };
+  }
+}
+
+/** A value that does not belong wherever it is put. A fresh one each time. */
+function hostileValue(dice: Dice): unknown {
+  switch (dice.below(28)) {
+    case 0:
+      return null;
+    case 1:
+      return undefined;
+    case 2:
+      return Number.NaN;
+    case 3:
+      return Number.POSITIVE_INFINITY;
+    case 4:
+      return Number.NEGATIVE_INFINITY;
+    case 5:
+      return -0;
+    case 6:
+      return 0.5;
+    case 7:
+      return -1;
+    case 8:
+      return 2147483648;
+    case 9:
+      return 9007199254740992;
+    case 10:
+      return -9007199254740992;
+    case 11:
+      return 1e308;
+    case 12:
+      return 4294967296 * 65536 + 0.25;
+    case 13:
+      return '';
+    case 14:
+      return '0';
+    case 15:
+      return dice.pick(BAD_NAMES);
+    case 16:
+      return true;
+    case 17:
+      return false;
+    case 18:
+      return [];
+    case 19:
+      return [1, 2];
+    case 20:
+      return {};
+    case 21:
+      return { x: 0.5, y: 0 };
+    case 22:
+      return { x: 'east', y: null };
+    case 23:
+      return { tx: 1.5, ty: Number.NaN };
+    case 24:
+      return { kind: 'structure' };
+    case 25:
+      return { kind: 'point', at: { x: 1e300, y: -1e300 } };
+    case 26:
+      return { kind: 'nonsense', structure: 1, at: { x: 0, y: 0 } };
+    default:
+      return 'x'.repeat(dice.between(1, 300));
+  }
+}
+
+interface Slot {
+  readonly holder: Record<string, unknown>;
+  readonly key: string;
+}
+
+/** Every field of a command, at any depth, except the name of the command itself. */
+function slotsOf(holder: Record<string, unknown>, top: boolean, slots: Slot[]): void {
+  for (const key of Object.keys(holder)) {
+    if (top && key === 'type') continue;
+    slots.push({ holder, key });
+    const value = holder[key];
+    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+      slotsOf(value as Record<string, unknown>, false, slots);
+    }
+  }
+}
+
+/** Damages a well-formed command in one or two places. */
+function corrupt(dice: Dice, body: Record<string, unknown>): void {
+  const times = dice.chance(250) ? 2 : 1;
+  for (let i = 0; i < times; i++) {
+    const slots: Slot[] = [];
+    slotsOf(body, true, slots);
+    const roll = dice.below(10);
+    if (slots.length === 0 || roll === 0) {
+      // A field the command does not have.
+      body[dice.pick(['extra', 'player', 'seq', 'at', 'structure'])] = hostileValue(dice);
+      continue;
+    }
+    const slot = dice.pick(slots);
+    if (roll === 1) {
+      delete slot.holder[slot.key];
+    } else {
+      slot.holder[slot.key] = hostileValue(dice);
+    }
+  }
+}
+
+export interface CommandSourceOptions {
+  /** How many ticks in a thousand bring one command. */
+  readonly busyPermille: number;
+  /** How many ticks in a thousand bring a burst of several commands at once. */
+  readonly burstPermille: number;
+  /** How many commands in a thousand are damaged on purpose. */
+  readonly hostilePermille: number;
+}
+
+export const DEFAULT_SOURCE: CommandSourceOptions = {
+  busyPermille: 130,
+  burstPermille: 15,
+  hostilePermille: 250,
+};
+
+export interface CommandSource {
+  /** The commands for the coming tick, given the world as it stands. Often none. */
+  next(world: WorldView): PlayerCommand[];
+}
+
+export function createCommandSource(
+  dice: Dice,
+  options: CommandSourceOptions = DEFAULT_SOURCE,
+): CommandSource {
+  let seq = 0;
+  const one = (world: WorldView): PlayerCommand => {
+    // Now and then a seat that is not at the table.
+    const seat = dice.chance(30)
+      ? dice.pick([-1, world.players.length, 99])
+      : dice.below(world.players.length);
+    const command = sensible(dice, world, Math.max(0, Math.min(seat, world.players.length - 1)));
+    seq += 1;
+    if (!dice.chance(options.hostilePermille)) return { player: seat, seq, command };
+    const body = structuredClone(command) as unknown as Record<string, unknown>;
+    corrupt(dice, body);
+    return { player: seat, seq, command: body as unknown as Command };
+  };
+  return {
+    next(world) {
+      const roll = dice.below(1000);
+      if (roll < options.burstPermille) {
+        const commands: PlayerCommand[] = [];
+        const count = dice.between(2, 6);
+        for (let i = 0; i < count; i++) commands.push(one(world));
+        return commands;
+      }
+      return roll < options.burstPermille + options.busyPermille ? [one(world)] : [];
+    },
+  };
+}
