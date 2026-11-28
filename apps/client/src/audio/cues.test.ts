@@ -1,7 +1,14 @@
 import { GAME_DATA, indexGameData } from '@shattersky/data';
 import { EVENT_TYPES, fixedFromFloat, type SimEvent, type WorldView } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
-import { CONE_SOUNDS, cuesFor, IMPACT_SOUNDS, SHOT_SOUNDS, type Hearer } from './cues.ts';
+import {
+  CONE_SOUNDS,
+  cuesFor,
+  IMPACT_SOUNDS,
+  PULSE_SOUNDS,
+  SHOT_SOUNDS,
+  type Hearer,
+} from './cues.ts';
 import { SOUND_NAMES } from './sounds.ts';
 
 const data = indexGameData(GAME_DATA);
@@ -25,7 +32,7 @@ function sounds(event: object, who: Hearer = hearer()): string[] {
 
 describe('which sound goes with which event', () => {
   it('names only sounds that exist', () => {
-    for (const table of [SHOT_SOUNDS, IMPACT_SOUNDS, CONE_SOUNDS]) {
+    for (const table of [SHOT_SOUNDS, IMPACT_SOUNDS, CONE_SOUNDS, PULSE_SOUNDS]) {
       for (const sound of Object.values(table)) expect(SOUND_NAMES).toContain(sound);
     }
   });
@@ -59,6 +66,9 @@ describe('which sound goes with which event', () => {
     expect(
       sounds({ type: 'coneStruck', visual: 'galeWind', island: 1, from: up, direction: 0 }),
     ).toEqual(['coneGale']);
+    expect(
+      sounds({ type: 'pulseStruck', visual: 'repulsorWave', island: 1, source: 40, at, radius: 0 }),
+    ).toEqual(['pulseWave']);
   });
 
   it('plays the fight only for the island on screen', () => {

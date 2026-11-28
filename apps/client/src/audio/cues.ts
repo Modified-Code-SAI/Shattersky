@@ -86,6 +86,11 @@ export const CONE_SOUNDS: Readonly<Record<string, SoundName>> = {
   whaleBreath: 'coneBreath',
 };
 
+/** The voice of each shockwave that goes out all round. */
+export const PULSE_SOUNDS: Readonly<Record<string, SoundName>> = {
+  repulsorWave: 'pulseWave',
+};
+
 const INVOCATION_SOUNDS: Readonly<Record<string, SoundName>> = {
   starstrike: 'castStarstrike',
   mendingLight: 'castMending',
@@ -319,6 +324,10 @@ export function cuesFor(event: SimEvent, hearer: Hearer): Cue[] {
       break;
     case 'coneStruck':
       if (seen(event.island)) play(pick(CONE_SOUNDS, event.visual, 'coneGale'), air(event.from));
+      break;
+
+    case 'pulseStruck':
+      if (seen(event.island)) play(pick(PULSE_SOUNDS, event.visual, 'pulseWave'), ground(event.at));
       break;
 
     case 'invocationCast':
