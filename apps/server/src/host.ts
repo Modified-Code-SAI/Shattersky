@@ -1,0 +1,248 @@
+/**
+ * Every room of this server, and the way a new connection finds its room.
+ *
+ * Like a room, the host knows nothing about sockets or clocks. A connection
+ * is a `Peer` to send through and a `Line` to feed what arrived, and time is
+ * whatever number `advance` is given. The real server (server.ts) plugs in
+ * WebSockets and the machine's clock. Tests and scripts plug in their own.
+ */
+import { randomBytes, randomInt } from 'node:crypto';
+import { GAME_DATA, type GameData } from '@shattersky/data';
+import {
+  MATCH_CODE_LENGTH,
+  PROTOCOL_VERSION,
+  TICK_MS,
+  type ClientMessage,
+  type NetErrorReason,
+} from '@shattersky/protocol';
+import { cleanCode, cleanName, parseClientMessage } from './parse.ts';
+import { Room, type BotMaker, type Log, type Member, type Peer } from './room.ts';
+import { seatsAllowed } from './setup.ts';
+
+/**
+ * The letters of a match code. No vowels, so a code never spells a word, and
+ * no letters that look alike when read out or typed from a phone.
+ */
+const CODE_LETTERS = 'BCDFGHJKMNPQRSTVWXZ';
+
+/** The most ticks a room runs in one go when the server has fallen behind. */
+const MAX_CATCH_UP_TICKS = 5;
+/** A room further behind than this many ticks stops trying to catch up and runs late. */
+const MAX_LAG_TICKS = 10;
+/** How often rooms are tidied, in milliseconds. */
+const SWEEP_EVERY_MS = 1000;
+/** A connection that sends this many messages nobody understands is closed. */
+const MAX_BAD_MESSAGES = 8;
+
+export interface HostOptions {
+  /** The game data matches are played with. The game's own by default. */
+  readonly data?: GameData;
+  /** Makes the bot for a seat left open. Leave it out and every seat needs a person. */
+  readonly createBot?: BotMaker | null;
+  /** How long a tick lasts on the caller's clock. 50 ms by default: 20 ticks a second. */
+  readonly tickMs?: number;
+  /** The most rooms at one time. */
+  readonly maxRooms?: number;
+  readonly log?: Log;
+  /** For tests: the match code, the token and the seed to use instead of random ones. */
+  readonly random?: {
+    readonly code?: () => string;
+    readonly token?: () => string;
+    readonly seed?: () => number;
+  };
+}
+
+/** The server's end of one connection. Feed it what arrives. */
+export interface Line {
+  /** One text frame from the browser. `now` is the caller's clock, in milliseconds. */
+  receive(text: string, now: number): void;
+  /** The connection is gone. */
+  closed(now: number): void;
+}
+
+function randomCode(): string {
+  let code = '';
+  for (let i = 0; i < MATCH_CODE_LENGTH; i++) {
+    code += CODE_LETTERS.charAt(randomInt(CODE_LETTERS.length));
+  }
+  return code;
+}
+
+export class MatchHost {
+  readonly #rooms = new Map<string, Room>();
+  readonly #data: GameData;
+  readonly #createBot: BotMaker | null;
+  readonly #tickMs: number;
+  readonly #maxRooms: number;
+  readonly #log: Log;
+  readonly #newCode: () => string;
+  readonly #newToken: () => string;
+  readonly #newSeed: () => number;
+  #nextSweepAt = 0;
+
+  constructor(options: HostOptions = {}) {
+    this.#data = options.data ?? GAME_DATA;
+    this.#createBot = options.createBot ?? null;
+    this.#tickMs = options.tickMs ?? TICK_MS;
+    this.#maxRooms = options.maxRooms ?? 200;
+    this.#log = options.log ?? (() => undefined);
+    this.#newCode = options.random?.code ?? randomCode;
+    this.#newToken = options.random?.token ?? (() => randomBytes(18).toString('base64url'));
+    this.#newSeed = options.random?.seed ?? (() => randomInt(0x1_0000_0000));
+  }
+
+  /** How many rooms there are: lobbies, matches under way and ones just ended. */
+  get rooms(): number {
+    return this.#rooms.size;
+  }
+
+  /** How many people are connected to a room. */
+  get players(): number {
+    let players = 0;
+    for (const room of this.#rooms.values()) players += room.connected;
+    return players;
+  }
+
+  /** The room with this code, for tests and tools. */
+  room(code: string): Room | undefined {
+    return this.#rooms.get(cleanCode(code));
+  }
+
+  /** Takes a new connection. Feed what arrives on it to the line that comes back. */
+  connect(peer: Peer): Line {
+    let room: Room | null = null;
+    let member: Member | null = null;
+    let badMessages = 0;
+
+    const refuse = (reason: NetErrorReason): void => peer.send({ type: 'error', reason });
+
+    const versionsMatch = (message: { protocolVersion: number; contentVersion: number }) =>
+      message.protocolVersion === PROTOCOL_VERSION &&
+      message.contentVersion === this.#data.contentVersion;
+
+    const seat = (found: Room, result: Member | NetErrorReason): void => {
+      if (typeof result === 'string') return refuse(result);
+      room = found;
+      member = result;
+    };
+
+    const first = (message: ClientMessage): void => {
+      switch (message.type) {
+        case 'ping':
+          peer.send({ type: 'pong', sentAt: message.sentAt });
+          return;
+        case 'createMatch': {
+          if (!versionsMatch(message)) return refuse('wrongVersion');
+          if (!seatsAllowed(message.mode, message.seats)) return refuse('badMessage');
+          const code = this.#freeCode();
+          if (code === null) return refuse('serverBusy');
+          const created = new Room({
+            code,
+            mode: message.mode,
+            seats: message.seats,
+            length: message.length,
+            seed: this.#newSeed(),
+            data: this.#data,
+            newToken: this.#newToken,
+            createBot: this.#createBot,
+            tickMs: this.#tickMs,
+            log: this.#log,
+          });
+          this.#rooms.set(code, created);
+          this.#log('matchCreated', { code, mode: message.mode, seats: message.seats });
+          seat(created, created.join(cleanName(message.name), peer));
+          return;
+        }
+        case 'joinMatch': {
+          if (!versionsMatch(message)) return refuse('wrongVersion');
+          const found = this.#rooms.get(cleanCode(message.code));
+          if (found === undefined) return refuse('noSuchMatch');
+          seat(found, found.join(cleanName(message.name), peer));
+          return;
+        }
+        case 'hello': {
+          if (!versionsMatch(message)) return refuse('wrongVersion');
+          const found = this.#rooms.get(cleanCode(message.matchId));
+          if (found === undefined) return refuse('noSuchMatch');
+          seat(found, found.rejoin(message.token, peer));
+          return;
+        }
+        default:
+          // Everything else needs a seat first.
+          refuse('badMessage');
+      }
+    };
+
+    return {
+      receive: (text, now) => {
+        const message = parseClientMessage(text);
+        if (message === null) {
+          badMessages += 1;
+          if (badMessages > MAX_BAD_MESSAGES) peer.close('Too many messages that make no sense.');
+          else refuse('badMessage');
+          return;
+        }
+        // A member who left, or whose seat another connection took, starts over.
+        if (member !== null && (member.gone || member.peer !== peer)) {
+          room = null;
+          member = null;
+        }
+        if (room === null || member === null) first(message);
+        else room.handle(member, message, now);
+      },
+      closed: (now) => {
+        if (room !== null && member !== null) room.drop(member, peer, now);
+        room = null;
+        member = null;
+      },
+    };
+  }
+
+  /**
+   * Moves time on. Runs every tick that has come due in every match, and now
+   * and then tidies the rooms. Call it often: several times a tick.
+   */
+  advance(now: number): void {
+    for (const room of this.#rooms.values()) {
+      if (room.state !== 'running') continue;
+      // Nobody is watching: the match waits for someone to come back.
+      if (room.connected === 0) {
+        room.nextTickAt = now + this.#tickMs;
+        continue;
+      }
+      let ran = 0;
+      while (now >= room.nextTickAt && ran < MAX_CATCH_UP_TICKS && room.state === 'running') {
+        room.tick(now);
+        room.nextTickAt += this.#tickMs;
+        ran += 1;
+      }
+      // Too far behind to catch up in bursts: let the match run late instead.
+      if (now - room.nextTickAt > this.#tickMs * MAX_LAG_TICKS) room.nextTickAt = now;
+    }
+
+    if (now < this.#nextSweepAt) return;
+    this.#nextSweepAt = now + SWEEP_EVERY_MS;
+    for (const [code, room] of this.#rooms) {
+      if (room.sweep(now)) {
+        this.#rooms.delete(code);
+        this.#log('roomClosed', { code });
+      }
+    }
+  }
+
+  /** Closes every room, for when the server shuts down. */
+  closeAll(reason: string): void {
+    for (const room of this.#rooms.values()) room.close(reason);
+    this.#rooms.clear();
+  }
+
+  /** A code no room has, or null when the server is full. */
+  #freeCode(): string | null {
+    if (this.#rooms.size >= this.#maxRooms) return null;
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const code = cleanCode(this.#newCode());
+      if (code !== '' && !this.#rooms.has(code)) return code;
+    }
+    return null;
+  }
+}

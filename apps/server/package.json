@@ -2,20 +2,25 @@
   "name": "@shattersky/server",
   "version": "0.0.0",
   "private": true,
-  "description": "Lobby, match rooms, accounts and database. Built at milestone 3.",
+  "description": "The match server: lobbies, match codes and live matches over WebSocket.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "start": "node src/main.ts",
+    "bundle": "esbuild src/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/server.mjs --banner:js=\"import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);\""
   },
   "dependencies": {
     "@shattersky/data": "workspace:*",
     "@shattersky/protocol": "workspace:*",
-    "@shattersky/sim": "workspace:*"
+    "@shattersky/sim": "workspace:*",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
-    "@types/node": "^22.19.0"
+    "@types/node": "^22.19.0",
+    "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2"
   }
 }

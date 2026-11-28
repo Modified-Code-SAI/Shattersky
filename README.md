@@ -73,7 +73,7 @@ pnpm raid       # a raid with no graphics, printed as text
 | `packages/data`     | Every unit, building and power as data |
 | `packages/protocol` | Commands, readable state and events    |
 | `apps/client`       | Renderer, interface, audio and input   |
-| `apps/server`       | The match server, built later          |
+| `apps/server`       | The match server, for live matches     |
 | `tools/assets`      | The asset pipeline                     |
 | `tools/balance`     | The headless raid runner and the bots  |
 | `tools/quality`     | The soak and the release checks        |

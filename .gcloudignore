@@ -1,0 +1,18 @@
+# What is left out when the match server is sent to Google Cloud by hand
+# (gcloud run deploy --source .). The same list as .dockerignore.
+.git
+.github
+**/node_modules
+**/dist
+**/coverage
+**/test-results
+**/playwright-report
+docs
+apps/client/public
+apps/client/e2e
+tools/assets
+tools/quality/reports
+tools/quality/visual-reference
+.env
+.env.*
+*.local
