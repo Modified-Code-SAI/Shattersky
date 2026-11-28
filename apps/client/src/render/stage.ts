@@ -141,6 +141,8 @@ export class Stage {
   #bakedAt = -1;
   #bakedDayTime = -1;
   #disposed = false;
+  /** The shape of the island whose ground is built, so the same one is not built twice. */
+  #shapeKey = '';
 
   constructor(
     renderer: WebGPURenderer,
@@ -203,10 +205,6 @@ export class Stage {
    * drawn so far is dropped, so it is safe to call again for a new match.
    */
   showIsland(island: IslandView): void {
-    this.#island?.group.removeFromParent();
-    this.#island?.dispose();
-    this.#grass?.group.removeFromParent();
-    this.#grass?.dispose();
     this.#structures?.dispose();
     this.#crowd?.dispose();
     this.#flight?.dispose();
@@ -223,20 +221,30 @@ export class Stage {
       // Each seat's island gets its own coastline, the same on every machine.
       seed: 1009 + island.id * 7919,
     };
-    this.#island = new Island(
-      shape,
-      this.#textures,
-      this.#quality.name === 'low' ? ISLAND_DETAIL.reduced : ISLAND_DETAIL.full,
-    );
-    this.scene.add(this.#island.group);
-    this.#grass = new Grass(
-      shape,
-      this.#textures.noiseField,
-      this.#textures.noise,
-      this.#atmosphere,
-      this.#quality,
-    );
-    this.scene.add(this.#grass.group);
+    // A new match on the same island keeps its ground: only what stands on it goes.
+    const shapeKey = [centreX, centreZ, shape.buildRadius, rimRadius, shape.seed].join();
+    const sameGround = this.#island !== null && shapeKey === this.#shapeKey;
+    this.#shapeKey = shapeKey;
+    if (!sameGround) {
+      this.#island?.group.removeFromParent();
+      this.#island?.dispose();
+      this.#grass?.group.removeFromParent();
+      this.#grass?.dispose();
+      this.#island = new Island(
+        shape,
+        this.#textures,
+        this.#quality.name === 'low' ? ISLAND_DETAIL.reduced : ISLAND_DETAIL.full,
+      );
+      this.scene.add(this.#island.group);
+      this.#grass = new Grass(
+        shape,
+        this.#textures.noiseField,
+        this.#textures.noise,
+        this.#atmosphere,
+        this.#quality,
+      );
+      this.scene.add(this.#grass.group);
+    }
     this.#library.teamColour.value.setHex(
       TEAM_COLOURS[island.owner % TEAM_COLOURS.length] ?? 0xffffff,
     );
@@ -333,14 +341,18 @@ export class Stage {
     this.#cloudSea.follow(this.camera);
   }
 
-  /** Fits the picture to the canvas's size on the page. Called by itself when the size changes. */
-  resize(): void {
+  /**
+   * Fits the picture to a size in page pixels, or to the canvas's own size on
+   * the page when none is given. The stage also calls it by itself whenever
+   * the canvas changes size.
+   */
+  resize(width?: number, height?: number): void {
     const canvas = this.#renderer.domElement;
-    const width = Math.max(1, canvas.clientWidth || window.innerWidth);
-    const height = Math.max(1, canvas.clientHeight || window.innerHeight);
+    const wide = Math.max(1, Math.round(width ?? (canvas.clientWidth || window.innerWidth)));
+    const high = Math.max(1, Math.round(height ?? (canvas.clientHeight || window.innerHeight)));
     this.#renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.#quality.maxPixelRatio));
-    this.#renderer.setSize(width, height, false);
-    this.camera.aspect = width / height;
+    this.#renderer.setSize(wide, high, false);
+    this.camera.aspect = wide / high;
     this.camera.updateProjectionMatrix();
   }
 
