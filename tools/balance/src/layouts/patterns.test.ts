@@ -67,6 +67,30 @@ describe('stronghold patterns', () => {
     expect(kit.defenses).toEqual(['boltTurret', 'boltTurret']);
   });
 
+  it('keeps to the structure limit by leaving out other buildings before defenses', () => {
+    const limitedTo = (structureLimit: number) => ({
+      ...GAME_DATA,
+      ascension: GAME_DATA.ascension.map((entry) =>
+        entry.tier === 2 ? { ...entry, structureLimit } : entry,
+      ),
+    });
+    const full = kitFor(GAME_DATA, 2);
+    // Room for the Starheart, the defenses and four more.
+    const tight = kitFor(limitedTo(1 + full.defenses.length + 4), 2);
+    expect(tight.defenses).toEqual(full.defenses);
+    expect(tight.others).toHaveLength(4);
+    // It thins evenly: one of each kind is still there, not four of the first.
+    expect(new Set(tight.others).size).toBe(4);
+    // With no room for anything else, defenses go too.
+    const bare = kitFor(limitedTo(3), 2);
+    expect(bare.others).toEqual([]);
+    expect(bare.defenses).toHaveLength(2);
+    // And a stronghold built from a thinned kit is still a legal one.
+    const data = limitedTo(12);
+    const layout = buildStronghold({ pattern: 'keep', tier: 2, seed: 1, data });
+    expect(checkLayout(layout, 2, data)).toEqual([]);
+  });
+
   it('has a sentence about every pattern', () => {
     for (const pattern of PATTERN_IDS) expect(PATTERN_NOTES[pattern].length).toBeGreaterThan(20);
   });

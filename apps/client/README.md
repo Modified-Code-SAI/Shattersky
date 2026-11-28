@@ -72,6 +72,13 @@ Every colour, corner, shadow and font is a named value in the first block of
   slowly: `SHATTERSKY_FRAME_MS=400 pnpm test:e2e` draws one frame every 400
   milliseconds while the mouse and keys arrive as fast as ever, which is how a busy
   build server behaves.
+- The controls must not trust the time a frame is told either. A browser that has
+  fallen behind tells a frame a time that is already old, so a key can seem to go down
+  and come up between two frames drawn one after the other. Time a key by its own
+  presses and releases, never by the time between two frames.
+  `SHATTERSKY_FRAME_LATE_MS=3000 pnpm test:e2e` tells every frame a time three seconds
+  old. The build server does this now and then, and that is how it once counted 17 of
+  the 400 milliseconds a key was held.
 - A command goes into the simulation with the next tick. A test that acts on the
   result of one waits for it first, with `commandsTaken` from `e2e/helpers.ts` or by
   waiting for something on the page to change.

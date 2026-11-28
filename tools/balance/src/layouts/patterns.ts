@@ -77,7 +77,12 @@ function around(
   const steps = sweep === ANGLE_TURN ? types.length : Math.max(1, types.length - 1);
   types.forEach((type, i) => {
     const at = spot(cx, cy, radiusMilli, start + Math.trunc((sweep * i) / steps));
-    if (plot.placeNear(type, at.x, at.y, gap) !== null) built.push(plot.entries.at(-1)!);
+    // On a crowded island the buildings stand closer together than the pattern would like.
+    for (let room = gap; room >= 0; room--) {
+      if (plot.placeNear(type, at.x, at.y, room) === null) continue;
+      built.push(plot.entries.at(-1)!);
+      break;
+    }
   });
   return built;
 }
@@ -197,7 +202,12 @@ function shuffle<T>(list: T[], rng: RngState): T[] {
   return list;
 }
 
-/** What a Warden of this tier builds besides the Starheart and walls, at full count. */
+/**
+ * What a Warden of this tier builds besides the Starheart and walls: as many
+ * of everything as the tier allows. When that is more than the tier's
+ * structure limit, the defenses stay and the other buildings are thinned out,
+ * one at a time from whichever type there is most of.
+ */
 export function kitFor(
   data: GameData,
   tier: number,
@@ -213,6 +223,19 @@ export function kitFor(
       for (let i = 0; i < count; i++) kit.defenses.push(def.id);
     } else {
       for (let i = 0; i < allowed; i++) kit.others.push(def.id);
+    }
+  }
+  // The Starheart takes one place of the limit.
+  const limit = (data.ascension.find((entry) => entry.tier === tier)?.structureLimit ?? 1) - 1;
+  for (const list of [kit.others, kit.defenses]) {
+    while (kit.defenses.length + kit.others.length > limit && list.length > 0) {
+      const counts = new Map<string, number>();
+      for (const type of list) counts.set(type, (counts.get(type) ?? 0) + 1);
+      let most = list[0]!;
+      for (const [type, count] of counts) {
+        if (count >= (counts.get(most) ?? 0)) most = type;
+      }
+      list.splice(list.lastIndexOf(most), 1);
     }
   }
   return kit;
