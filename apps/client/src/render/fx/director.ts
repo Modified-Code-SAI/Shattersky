@@ -15,7 +15,7 @@ import type { Debris } from './debris.ts';
 import { DEFAULT_FAN, FAN_LOOKS } from './fans.ts';
 import type { Particles } from './particles.ts';
 import { showPower, showPowerLanding, type PowerFacts, type ShowTools } from './powers.ts';
-import { closingRing, fan, flash, motes, puffs, ring, sparks } from './strokes.ts';
+import { closingRing, dustCrown, fan, flash, motes, puffs, ring, sparks } from './strokes.ts';
 
 /** Where things are, for effects that happen on something rather than at a spot. */
 export interface EffectLookup {
@@ -34,6 +34,8 @@ export interface EffectLookup {
   mendReach(unitType: string): number | null;
   /** The middle of the raider's skyship, when one waits over the island. Null when none does. */
   ship?(out: Vector3): Vector3 | null;
+  /** How far the wave of a structure of this type reaches from its middle, in tiles. Null if it does not pulse. */
+  pulseReach?(structureType: string): number | null;
 }
 
 /** Shudders the camera for something heavy at a spot. `amount` is how heavy, from 0 to 1. */
@@ -57,6 +59,9 @@ const LOOT_COLOURS: Readonly<Record<string, number>> = {
 };
 /** A signal flare bursts this far above the skyship that fires it. */
 const FLARE_HEIGHT = 7;
+/** The cold blue-white of a wave that throws and does not burn. */
+const PULSE_COLOURS: Readonly<Record<string, number>> = { repulsorWave: 0xa8d4ff };
+const DEFAULT_PULSE = 0xd8e6ff;
 /** The simulation runs this many steps a second. */
 const TICKS_PER_SECOND = 20;
 const _at = new Vector3();
@@ -227,6 +232,39 @@ export class EffectDirector {
         if (event.type === 'structureCompleted' && event.structureType === 'starheart') {
           this.#ascend(_at.x, _at.z, reach, size.height);
         }
+        break;
+      }
+      case 'structureWindup': {
+        // Only a structure that pulses shows its wind-up: light gathers in
+        // toward it from the edge of its reach, for as long as its ring takes
+        // to come down. A raider sees how far the wave will go.
+        const reach = this.#lookup.pulseReach?.(event.structureType) ?? null;
+        if (reach === null) break;
+        const size = this.#lookup.structure(event.structure, _at);
+        if (size === null) break;
+        const seconds = Math.max(0.1, (event.strikeTick - event.tick) / TICKS_PER_SECOND);
+        closingRing(
+          this.#particles,
+          _at.x,
+          _at.z,
+          reach / 0.9,
+          PULSE_COLOURS.repulsorWave ?? 0,
+          seconds,
+        );
+        break;
+      }
+      case 'pulseStruck': {
+        // The wave: a ring of light racing out to the edge of its reach, a
+        // flash at its heart, and the dust it drives before it.
+        const x = toFloat(event.at.x);
+        const z = toFloat(event.at.y);
+        const radius = toFloat(event.radius);
+        const colour = PULSE_COLOURS[event.visual] ?? DEFAULT_PULSE;
+        // The line of a ring is at nine tenths of its size.
+        this.#ring(x, z, radius / 0.9, colour, 0.4);
+        flash(this.#particles, x, 0.9, z, radius * 0.9, colour, 3.5, 0.22);
+        if (!busy) dustCrown(this.#particles, x, z, 0.8, radius * 2.2, 14, DUST);
+        this.#jolt(x, z, 0.3);
         break;
       }
       case 'unitKnockedBack': {

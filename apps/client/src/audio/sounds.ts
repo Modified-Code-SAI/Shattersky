@@ -1,0 +1,1221 @@
+/**
+ * Every sound effect in the game, as a recipe.
+ *
+ * Nothing here is recorded and nothing is taken from anywhere: each sound is
+ * built from tones and noise by the maths in `dsp.ts`, the first time it is
+ * played. So the game ships no sound files, and every sound is our own.
+ *
+ * To add a sound: add a recipe to `SOUNDS`, then name it in `cues.ts` for the
+ * event it belongs to. `sounds.test.ts` builds every recipe and checks that
+ * it is neither silent nor too loud.
+ *
+ * What the numbers beside a recipe mean:
+ * - `level`: how loud it plays, where 1 is as loud as anything gets.
+ * - `gap`: the shortest time, in seconds, between two starts of it. A wall
+ *   of twenty Glintshots must not play twenty bow strings on one tick.
+ * - `vary`: how far its pitch may wander each time, so that a sound heard
+ *   often does not sound stamped out. 0.06 is six parts in a hundred.
+ */
+import {
+  bell,
+  type Clip,
+  drum,
+  horn,
+  mix,
+  noise,
+  noteHz as n,
+  ping,
+  pluck,
+  scatter,
+  tone,
+  wobble,
+} from './dsp.ts';
+
+export interface SoundDef {
+  readonly make: (rate: number) => Clip;
+  readonly level: number;
+  readonly gap: number;
+  readonly vary: number;
+  /** True for the interface's own sounds, which come from no place on the island. */
+  readonly flat?: boolean;
+  /**
+   * True for a long, mellow sound: bells, horns, voices. It is built at half
+   * the usual detail, which nobody can hear in such a sound and which takes
+   * half as long. The browser plays it back at the right pitch all the same.
+   */
+  readonly long?: boolean;
+}
+
+/**
+ * A dull blow: a low note that drops as it dies. A knock two octaves up and
+ * some roughness ride on it, because small speakers cannot play the low note
+ * and would otherwise play nothing.
+ */
+function thump(rate: number, from: number, to: number, tau: number): Clip {
+  const seconds = tau * 5 + 0.03;
+  return tone(rate, seconds, from, to)
+    .decay(0.002, tau)
+    .add(tone(rate, seconds, from * 2, to * 2, 'triangle').decay(0.002, tau * 0.6), 0, 0.5)
+    .add(tone(rate, seconds, from * 4.3, to * 3.1, 'triangle').decay(0.001, tau * 0.3), 0, 0.4)
+    .drive(2.2);
+}
+
+/** A rush of air that slides from one pitch to another. */
+function whoosh(
+  rate: number,
+  seconds: number,
+  from: number,
+  to: number,
+  seed: number,
+  q = 1.4,
+): Clip {
+  return noise(rate, seconds, seed).bandpass(from, to, q);
+}
+
+/** A short hard tick. */
+function click(rate: number, hz: number, seed: number): Clip {
+  return noise(rate, 0.03, seed).highpass(hz).decay(0.0005, 0.005);
+}
+
+/** Stones cracking and settling: short bursts, scattered. */
+function cracks(rate: number, seconds: number, count: number, seed: number): Clip {
+  return scatter(
+    rate,
+    seconds,
+    count,
+    seed,
+    (roll, index) =>
+      noise(rate, 0.09, seed + 17 * index)
+        .bandpass(500 + roll() * 1900, 300 + roll() * 600, 1.6)
+        .decay(0.001, 0.012 + roll() * 0.02)
+        .gain(0.5 + roll() * 0.5),
+    seconds * 0.6,
+  );
+}
+
+/** A burst: the crack, the boom under it and the roar that follows. */
+function blast(rate: number, size: number, seed: number): Clip {
+  const tau = 0.14 + size * 0.12;
+  const seconds = tau * 5;
+  return mix(rate, seconds, [
+    tone(rate, seconds, 130 - size * 30, 34)
+      .decay(0.003, tau)
+      .gain(0.55),
+    // The roar: wide at first, closing down to a rumble.
+    noise(rate, seconds, seed)
+      .lowpass(5200, 220)
+      .decay(0.002, tau * 0.8)
+      .gain(1.5),
+    // The body of it, where every speaker can play.
+    noise(rate, seconds, seed + 3)
+      .bandpass(700, 240, 0.8)
+      .decay(0.002, tau * 0.7)
+      .gain(1.3),
+    noise(rate, 0.08, seed + 1)
+      .highpass(1500)
+      .decay(0.0005, 0.016)
+      .gain(1),
+    noise(rate, seconds, seed + 2)
+      .lowpass(420)
+      .tremolo(11, 0.5)
+      .decay(0.05, tau * 1.6)
+      .gain(0.7),
+  ]).drive(2);
+}
+
+/** Notes played one after another, each ringing on over the next. */
+function chime(
+  rate: number,
+  notes: readonly number[],
+  step: number,
+  tau: number,
+  voice: (rate: number, hz: number, tau: number) => Clip = ping,
+): Clip {
+  const out = mix(rate, step * notes.length + tau * 5, []);
+  notes.forEach((note, index) => out.add(voice(rate, n(note), tau), index * step));
+  return out;
+}
+
+/** A horn call: notes as `[note, start, length]`. */
+function call(
+  rate: number,
+  notes: readonly (readonly [number, number, number])[],
+  bright: number,
+): Clip {
+  const end = Math.max(...notes.map(([, start, length]) => start + length));
+  const out = mix(rate, end + 0.05, []);
+  for (const [note, start, length] of notes) out.add(horn(rate, n(note), length, bright), start);
+  return out.lowpass(5200);
+}
+
+/** Voices holding a chord on an open "aah": bright waves through the bands of a sung vowel. */
+function choir(rate: number, notes: readonly number[], seconds: number): Clip {
+  const out = mix(rate, seconds, []);
+  for (const [index, note] of notes.entries()) {
+    const voice = wobble(rate, seconds, n(note), 4.6 + index * 0.4, 0.006, 'saw').add(
+      wobble(rate, seconds, n(note) * 1.006, 5.1, 0.005, 'saw'),
+    );
+    out.add(voice.bandpass(760, 760, 4).gain(1));
+    const upper = wobble(rate, seconds, n(note) * 0.997, 4.3, 0.006, 'saw');
+    out.add(upper.bandpass(1150, 1150, 5).gain(0.5));
+  }
+  return out.swell(seconds * 0.35, seconds * 0.4);
+}
+
+// Middle C is 60. D4 is 62, A4 is 69, D5 is 74.
+const SOUND_LIST = {
+  // -------------------------------------------------------------------------
+  // The interface
+  // -------------------------------------------------------------------------
+
+  /** Any button. */
+  uiClick: {
+    make: (r) =>
+      mix(r, 0.07, [tone(r, 0.07, 1250, 820).decay(0.001, 0.012), click(r, 3000, 1).gain(0.25)]),
+    level: 0.22,
+    gap: 0.03,
+    vary: 0.03,
+    flat: true,
+  },
+  /** A tab, a card, a choice among several. */
+  uiSelect: {
+    make: (r) =>
+      mix(r, 0.12, [
+        tone(r, 0.1, 620, 560).decay(0.002, 0.02),
+        tone(r, 0.1, 930, 900).decay(0.002, 0.03).gain(0.4),
+      ]),
+    level: 0.22,
+    gap: 0.03,
+    vary: 0.03,
+    flat: true,
+  },
+  /** Starting something: a match, a raid. */
+  uiConfirm: {
+    make: (r) => chime(r, [74, 81], 0.085, 0.14),
+    level: 0.3,
+    gap: 0.1,
+    vary: 0,
+    flat: true,
+  },
+  /** A window opens. */
+  uiOpen: {
+    make: (r) => whoosh(r, 0.14, 500, 2200, 2).swell(0.05, 0.08),
+    level: 0.16,
+    gap: 0.05,
+    vary: 0.04,
+    flat: true,
+  },
+  /** A window closes. */
+  uiClose: {
+    make: (r) => whoosh(r, 0.12, 1800, 450, 3).swell(0.03, 0.08),
+    level: 0.14,
+    gap: 0.05,
+    vary: 0.04,
+    flat: true,
+  },
+  /** The game said no: not enough Skystone, no room, not yet. */
+  uiDenied: {
+    make: (r) => {
+      const buzz = (): Clip => tone(r, 0.09, 196, 175, 'saw').lowpass(1100).swell(0.008, 0.03);
+      return mix(r, 0.24, [buzz(), [buzz().gain(0.8), 0.12]]);
+    },
+    level: 0.17,
+    gap: 0.25,
+    vary: 0,
+    flat: true,
+  },
+
+  // -------------------------------------------------------------------------
+  // Building
+  // -------------------------------------------------------------------------
+
+  /** A building is set down. */
+  place: {
+    make: (r) =>
+      mix(r, 0.4, [
+        thump(r, 150, 52, 0.07).gain(0.6),
+        noise(r, 0.15, 4).bandpass(900, 500, 1).decay(0.002, 0.035).gain(1.1),
+        tone(r, 0.06, 430, 300).decay(0.001, 0.012).gain(0.5),
+      ]),
+    level: 0.6,
+    gap: 0.06,
+    vary: 0.05,
+  },
+  /** A piece of wall is set down. Walls are painted in runs, so it is light. */
+  placeWall: {
+    make: (r) =>
+      mix(r, 0.2, [
+        thump(r, 230, 95, 0.035),
+        noise(r, 0.06, 5).bandpass(1700, 1100, 1.2).decay(0.001, 0.014).gain(0.45),
+      ]),
+    level: 0.42,
+    gap: 0.045,
+    vary: 0.09,
+  },
+  /** A building is moved to a new place. */
+  move: {
+    make: (r) =>
+      mix(r, 0.4, [
+        whoosh(r, 0.2, 380, 1300, 6).swell(0.08, 0.1).gain(0.5),
+        [thump(r, 170, 70, 0.05), 0.15],
+      ]),
+    level: 0.5,
+    gap: 0.06,
+    vary: 0.05,
+  },
+  /** A building is taken off the island. */
+  remove: {
+    make: (r) =>
+      mix(r, 0.36, [
+        whoosh(r, 0.34, 2600, 420, 7).decay(0.02, 0.09),
+        tone(r, 0.3, 520, 190).decay(0.01, 0.07).gain(0.4),
+      ]),
+    level: 0.4,
+    gap: 0.06,
+    vary: 0.05,
+  },
+  /** A Wisp sets to work: two taps of a hammer. */
+  buildStart: {
+    make: (r) => {
+      const tap = (hz: number): Clip =>
+        mix(r, 0.3, [
+          bell(r, hz, 0.05, 1.3).gain(0.5),
+          thump(r, 260, 150, 0.02),
+          click(r, 2500, 8),
+        ]);
+      return mix(r, 0.5, [tap(1750), [tap(2050).gain(0.8), 0.17]]);
+    },
+    level: 0.4,
+    gap: 0.12,
+    vary: 0.05,
+  },
+  /** A building is finished. */
+  complete: {
+    make: (r) =>
+      chime(r, [74, 78, 81, 86], 0.075, 0.3, (rate, hz, tau) => bell(rate, hz, tau, 0.5)),
+    level: 0.36,
+    gap: 0.2,
+    vary: 0.02,
+    long: true,
+  },
+  /** The Starheart reaches a new tier. */
+  ascended: {
+    make: (r) =>
+      mix(r, 3.2, [
+        thump(r, 110, 40, 0.3).gain(0.9),
+        call(
+          r,
+          [
+            [50, 0, 2.1],
+            [57, 0.05, 2.05],
+            [62, 0.1, 2.0],
+            [66, 0.3, 1.8],
+          ],
+          4,
+        ).gain(0.3),
+        [chime(r, [74, 81, 86, 90], 0.14, 0.7, bell).gain(0.5), 0.25],
+      ]),
+    level: 0.6,
+    gap: 1,
+    vary: 0,
+    long: true,
+  },
+  /** The Starheart knits a broken building back together. */
+  rebuilt: {
+    make: (r) =>
+      mix(r, 1, [
+        chime(r, [81, 86, 90], 0.06, 0.18).gain(0.8),
+        noise(r, 0.4, 9).highpass(5000).swell(0.15, 0.25).gain(0.12),
+      ]),
+    level: 0.3,
+    gap: 0.15,
+    vary: 0.04,
+  },
+  /** A squad has finished training. */
+  trained: {
+    make: (r) => mix(r, 0.6, [drum(r, 110, 0.05, 10), [drum(r, 130, 0.06, 11), 0.12]]),
+    level: 0.4,
+    gap: 0.2,
+    vary: 0.03,
+  },
+  /** An Invocation is ready at the Forge. */
+  prepared: {
+    make: (r) => chime(r, [88, 93], 0.1, 0.35).tremolo(9, 0.25),
+    level: 0.28,
+    gap: 0.2,
+    vary: 0,
+    long: true,
+  },
+  /** The Research Spire has finished. */
+  research: {
+    make: (r) => chime(r, [86, 88, 93, 98], 0.07, 0.25),
+    level: 0.28,
+    gap: 0.2,
+    vary: 0,
+    long: true,
+  },
+  /** Traps are wound up again. */
+  rearm: {
+    make: (r) => {
+      const out = mix(r, 0.4, []);
+      for (let i = 0; i < 4; i += 1) out.add(click(r, 1800 + i * 500, 12 + i).gain(0.7), i * 0.05);
+      return out.add(thump(r, 320, 200, 0.02), 0.21).add(bell(r, 1400, 0.04).gain(0.3), 0.21);
+    },
+    level: 0.4,
+    gap: 0.2,
+    vary: 0.03,
+  },
+
+  // -------------------------------------------------------------------------
+  // Signals
+  // -------------------------------------------------------------------------
+
+  /** The horn of warning: a rival's scout is over your stronghold. */
+  hornScouted: {
+    make: (r) =>
+      call(
+        r,
+        [
+          [53, 0, 0.55],
+          [50, 0.5, 1.2],
+          [38, 0.5, 1.2],
+        ],
+        4,
+      ).highpass(90),
+    level: 0.5,
+    gap: 2,
+    vary: 0,
+    long: true,
+    flat: true,
+  },
+  /** The horn of the raid: your own skyship is over a rival. */
+  hornRaid: {
+    make: (r) =>
+      call(
+        r,
+        [
+          [50, 0, 0.26],
+          [57, 0.24, 0.26],
+          [62, 0.48, 0.9],
+        ],
+        6,
+      ),
+    level: 0.45,
+    gap: 2,
+    vary: 0,
+    long: true,
+    flat: true,
+  },
+  /** The scout is over: squads may land. */
+  assault: {
+    make: (r) =>
+      mix(r, 1.6, [
+        drum(r, 62, 0.16, 20).gain(0.8),
+        [drum(r, 62, 0.16, 21).gain(0.85), 0.24],
+        [drum(r, 55, 0.24, 22), 0.48],
+      ]),
+    level: 0.7,
+    gap: 1,
+    vary: 0,
+    flat: true,
+  },
+  /** The first Sigil of a raid: Breach. */
+  sigil1: {
+    make: (r) => chime(r, [81, 88], 0.11, 0.6, bell),
+    level: 0.42,
+    gap: 0.3,
+    vary: 0,
+    long: true,
+    flat: true,
+  },
+  /** The second: Heartfall. */
+  sigil2: {
+    make: (r) => chime(r, [81, 85, 88], 0.11, 0.7, bell),
+    level: 0.44,
+    gap: 0.3,
+    vary: 0,
+    long: true,
+    flat: true,
+  },
+  /** The third: Ruin. */
+  sigil3: {
+    make: (r) =>
+      mix(r, 4, [
+        chime(r, [81, 85, 88, 93], 0.11, 0.8, bell),
+        bell(r, n(45), 0.8, 1.4).gain(0.6),
+        call(r, [[57, 0.3, 1.2]], 4).gain(0.25),
+      ]),
+    level: 0.48,
+    gap: 0.3,
+    vary: 0,
+    long: true,
+    flat: true,
+  },
+  /** A raid that went your way is over. */
+  victory: {
+    make: (r) =>
+      mix(r, 2.6, [
+        call(
+          r,
+          [
+            [62, 0, 0.18],
+            [66, 0.16, 0.18],
+            [69, 0.32, 0.18],
+            [74, 0.48, 1.3],
+            [66, 0.48, 1.3],
+            [57, 0.48, 1.3],
+          ],
+          6,
+        ).gain(0.5),
+        [drum(r, 60, 0.2, 23).gain(0.7), 0.48],
+      ]),
+    level: 0.5,
+    gap: 2,
+    vary: 0,
+    long: true,
+    flat: true,
+  },
+  /** A raid that went against you is over. */
+  raidOver: {
+    make: (r) =>
+      mix(r, 2.4, [
+        drum(r, 50, 0.3, 24),
+        call(
+          r,
+          [
+            [57, 0.05, 0.5],
+            [53, 0.5, 0.5],
+            [50, 0.95, 1.2],
+          ],
+          2.5,
+        ).gain(0.5),
+      ]),
+    level: 0.45,
+    gap: 2,
+    vary: 0,
+    long: true,
+    flat: true,
+  },
+  /** A store gives up its share. */
+  loot: {
+    make: (r) =>
+      scatter(
+        r,
+        0.5,
+        6,
+        25,
+        (roll) => ping(r, 2400 + roll() * 2400, 0.04).gain(0.5 + roll() * 0.5),
+        0.22,
+      ),
+    level: 0.3,
+    gap: 0.12,
+    vary: 0.06,
+  },
+  /** The Aegis shield closes over a stronghold. */
+  shield: {
+    make: (r) =>
+      mix(r, 1.6, [
+        tone(r, 1.5, 290, 880)
+          .add(tone(r, 1.5, 293, 886))
+          .swell(0.5, 0.9)
+          .gain(0.4),
+        noise(r, 1.5, 26).bandpass(3000, 7000, 3).swell(0.6, 0.8).gain(0.25),
+        [bell(r, n(86), 0.5, 0.6).gain(0.5), 0.5],
+      ]),
+    level: 0.4,
+    gap: 1,
+    vary: 0,
+  },
+  /** Open war: the truce is over. */
+  phaseWar: {
+    make: (r) =>
+      mix(r, 2.8, [
+        call(
+          r,
+          [
+            [50, 0, 0.5],
+            [57, 0.45, 1.6],
+            [45, 0.45, 1.6],
+          ],
+          5,
+        ).gain(0.6),
+        [drum(r, 58, 0.22, 27), 0.45],
+        [drum(r, 58, 0.22, 28).gain(0.7), 0.85],
+      ]),
+    level: 0.55,
+    gap: 3,
+    vary: 0,
+    long: true,
+    flat: true,
+  },
+  /** Starfall: the last minutes of the match. */
+  phaseStarfall: {
+    make: (r) =>
+      mix(r, 3.6, [
+        choir(r, [50, 57, 62, 65], 3.4).normalise(0.5),
+        drum(r, 52, 0.3, 29),
+        [drum(r, 52, 0.3, 30), 0.6],
+        [bell(r, n(74), 1, 0.8).gain(0.4), 0.6],
+      ]),
+    level: 0.6,
+    gap: 3,
+    vary: 0,
+    long: true,
+    flat: true,
+  },
+  /** The match is over. */
+  matchEnd: {
+    make: (r) =>
+      mix(r, 3.6, [
+        call(
+          r,
+          [
+            [50, 0, 2.8],
+            [57, 0, 2.8],
+            [62, 0.05, 2.75],
+            [66, 0.1, 2.7],
+            [69, 0.15, 2.65],
+          ],
+          4.5,
+        ).gain(0.4),
+        drum(r, 50, 0.35, 31),
+        [bell(r, n(74), 1.1, 0.7).gain(0.4), 0.1],
+      ]),
+    level: 0.55,
+    gap: 3,
+    vary: 0,
+    long: true,
+    flat: true,
+  },
+
+  // -------------------------------------------------------------------------
+  // Squads and their blows
+  // -------------------------------------------------------------------------
+
+  /** A squad leaves the skyship as a comet. */
+  launch: {
+    make: (r) =>
+      mix(r, 0.6, [
+        whoosh(r, 0.55, 3200, 500, 40, 2).swell(0.3, 0.15),
+        tone(r, 0.55, 900, 240).swell(0.3, 0.2).gain(0.12),
+      ]),
+    level: 0.34,
+    gap: 0.08,
+    vary: 0.08,
+  },
+  /** The comet hits the ground. */
+  landing: {
+    make: (r) =>
+      mix(r, 1, [
+        thump(r, 125, 38, 0.16).gain(0.6),
+        noise(r, 0.6, 41).lowpass(3000, 240).decay(0.002, 0.11).gain(2),
+        cracks(r, 0.5, 6, 42).gain(1),
+      ]).drive(1.5),
+    level: 0.72,
+    gap: 0.07,
+    vary: 0.07,
+  },
+  /** A Paragon lands: the same, and more of it. */
+  landingParagon: {
+    make: (r) =>
+      mix(r, 1.8, [
+        blast(r, 1, 43),
+        bell(r, n(50), 0.5, 1.2).gain(0.3),
+        cracks(r, 0.8, 8, 44).gain(0.3),
+      ]),
+    level: 0.85,
+    gap: 0.2,
+    vary: 0.03,
+  },
+  /** A small or quick troop swings. */
+  swingLight: {
+    make: (r) => whoosh(r, 0.09, 1400, 4200, 45, 1.2).swell(0.03, 0.05),
+    level: 0.2,
+    gap: 0.06,
+    vary: 0.12,
+  },
+  /** A big troop swings. */
+  swingHeavy: {
+    make: (r) =>
+      mix(r, 0.2, [
+        whoosh(r, 0.18, 320, 1250, 46, 1.1).swell(0.07, 0.09).gain(1.6),
+        tone(r, 0.16, 95, 70).swell(0.05, 0.08).gain(0.15),
+      ]),
+    level: 0.34,
+    gap: 0.08,
+    vary: 0.1,
+  },
+  /** A troop is struck. */
+  hitUnit: {
+    make: (r) =>
+      mix(r, 0.14, [
+        thump(r, 230, 115, 0.02),
+        noise(r, 0.05, 47).bandpass(1100, 800, 1).decay(0.001, 0.012).gain(0.5),
+      ]),
+    level: 0.3,
+    gap: 0.07,
+    vary: 0.14,
+  },
+  /** A building is struck: stone takes the blow. */
+  hitStone: {
+    make: (r) =>
+      mix(r, 0.2, [
+        thump(r, 170, 88, 0.03),
+        noise(r, 0.06, 48).bandpass(2300, 1500, 2).decay(0.0008, 0.01).gain(0.7),
+        tone(r, 0.04, 3100, 2700).decay(0.0005, 0.006).gain(0.15),
+      ]),
+    level: 0.34,
+    gap: 0.08,
+    vary: 0.16,
+  },
+  /** A troop falls. */
+  death: {
+    make: (r) =>
+      mix(r, 0.3, [
+        whoosh(r, 0.22, 800, 260, 49).decay(0.004, 0.05),
+        tone(r, 0.1, 310, 130).decay(0.002, 0.03).gain(0.5),
+      ]),
+    level: 0.3,
+    gap: 0.07,
+    vary: 0.15,
+  },
+  /** A troop goes over the rim of the island. */
+  fall: {
+    make: (r) =>
+      tone(r, 0.7, 950, 230)
+        .swell(0.04, 0.5)
+        .gain(0.6)
+        .add(whoosh(r, 0.7, 2000, 500, 50).swell(0.1, 0.5).gain(0.2)),
+    level: 0.12,
+    gap: 0.12,
+    vary: 0.12,
+  },
+  /** A toppling building lands on a troop. */
+  crushed: {
+    make: (r) =>
+      mix(r, 0.4, [
+        thump(r, 140, 50, 0.06).gain(0.6),
+        noise(r, 0.14, 51).lowpass(1800, 500).decay(0.001, 0.04).gain(1.2),
+      ]),
+    level: 0.45,
+    gap: 0.08,
+    vary: 0.1,
+  },
+  /** A troop is thrown through the air. */
+  knockback: {
+    make: (r) => whoosh(r, 0.2, 450, 1900, 52).swell(0.05, 0.13),
+    level: 0.24,
+    gap: 0.09,
+    vary: 0.12,
+  },
+  /** A Vaulter goes over a wall. */
+  leap: {
+    make: (r) => whoosh(r, 0.24, 650, 2700, 53, 1.8).swell(0.1, 0.12),
+    level: 0.24,
+    gap: 0.08,
+    vary: 0.1,
+  },
+  /** A Phasewalker steps through a wall. */
+  blink: {
+    make: (r) =>
+      mix(r, 0.3, [
+        tone(r, 0.24, 2500, 1150).tremolo(42, 0.8).decay(0.03, 0.06),
+        noise(r, 0.2, 54).highpass(4000).decay(0.04, 0.04).gain(0.2),
+      ]),
+    level: 0.24,
+    gap: 0.08,
+    vary: 0.08,
+  },
+  /** A Mendwing's mend takes hold. */
+  mend: {
+    make: (r) =>
+      mix(r, 1.2, [
+        ping(r, n(81), 0.22).swell(0.03, 0.4),
+        [ping(r, n(88), 0.25).gain(0.7), 0.06],
+        noise(r, 0.5, 55).highpass(6000).swell(0.2, 0.3).gain(0.06),
+      ]),
+    level: 0.2,
+    gap: 0.25,
+    vary: 0.05,
+  },
+  /** A Garrison Hall's squads come out to fight. */
+  sally: {
+    make: (r) => {
+      const out = mix(r, 1.3, []);
+      [0, 0.14, 0.26, 0.36, 0.44].forEach((at, i) =>
+        out.add(drum(r, 120, 0.04, 56 + i).gain(0.5 + i * 0.1), at),
+      );
+      return out.add(call(r, [[62, 0.44, 0.5]], 5).gain(0.4));
+    },
+    level: 0.5,
+    gap: 1,
+    vary: 0,
+  },
+  /** A siege unit breaks open and the squad inside comes out. */
+  release: {
+    make: (r) => mix(r, 0.6, [cracks(r, 0.3, 5, 61).gain(1.6), thump(r, 160, 60, 0.06).gain(0.5)]),
+    level: 0.5,
+    gap: 0.2,
+    vary: 0.06,
+  },
+
+  // -------------------------------------------------------------------------
+  // Shots. Each defense has a voice of its own, so that it can be told by ear.
+  // -------------------------------------------------------------------------
+
+  /** The Bolt Turret: a heavy crossbow. */
+  shotBolt: {
+    make: (r) =>
+      mix(r, 0.25, [
+        click(r, 2200, 70),
+        pluck(r, 196, 0.2, 0.9, 71).decay(0.001, 0.05).gain(0.8),
+        thump(r, 135, 80, 0.025).gain(0.7),
+      ]),
+    level: 0.5,
+    gap: 0.06,
+    vary: 0.06,
+  },
+  /** The Watchspire: a bolt of light. */
+  shotSpire: {
+    make: (r) =>
+      mix(r, 0.3, [
+        tone(r, 0.2, 1900, 520).tremolo(64, 0.5).decay(0.004, 0.05),
+        ping(r, 2600, 0.03).gain(0.3),
+      ]),
+    level: 0.26,
+    gap: 0.06,
+    vary: 0.07,
+  },
+  /** The Stormpiercer: lightning that reaches the sky. */
+  shotStorm: {
+    make: (r) =>
+      mix(r, 0.4, [
+        noise(r, 0.26, 72).highpass(1500).tremolo(87, 0.95).decay(0.001, 0.07),
+        tone(r, 0.14, 950, 120, 'square').lowpass(2400).decay(0.001, 0.03).gain(0.35),
+        thump(r, 110, 50, 0.05).gain(0.6),
+      ]),
+    level: 0.5,
+    gap: 0.07,
+    vary: 0.07,
+  },
+  /** The Cometcaster: a great arm throws a boulder. */
+  shotComet: {
+    make: (r) =>
+      mix(r, 0.7, [
+        thump(r, 96, 44, 0.11).gain(0.5),
+        tone(r, 0.12, 92, 120, 'saw').bandpass(620, 840, 3).swell(0.02, 0.06).gain(0.9),
+        [whoosh(r, 0.4, 380, 950, 73).swell(0.1, 0.28).gain(1.1), 0.06],
+      ]),
+    level: 0.55,
+    gap: 0.1,
+    vary: 0.05,
+  },
+  /** A Glintshot's bow. */
+  shotGlint: {
+    make: (r) =>
+      mix(r, 0.2, [
+        pluck(r, 392, 0.16, 0.8, 74).decay(0.001, 0.035),
+        [whoosh(r, 0.07, 3000, 5200, 75).swell(0.02, 0.04).gain(0.25), 0.01],
+      ]),
+    level: 0.34,
+    gap: 0.05,
+    vary: 0.1,
+  },
+  /** A Flarecaster's fire. */
+  shotFlare: {
+    make: (r) =>
+      mix(r, 0.45, [
+        noise(r, 0.4, 76).lowpass(700, 2600).tremolo(23, 0.4).swell(0.05, 0.3),
+        thump(r, 190, 90, 0.03).gain(0.5),
+      ]),
+    level: 0.34,
+    gap: 0.08,
+    vary: 0.08,
+  },
+  /** A Thunder Manta lets its blast egg fall. */
+  shotEgg: {
+    make: (r) =>
+      tone(r, 0.42, 1250, 480)
+        .swell(0.05, 0.3)
+        .gain(0.5)
+        .add(click(r, 1500, 77).gain(0.4)),
+    level: 0.11,
+    gap: 0.08,
+    vary: 0.1,
+  },
+  /** Any shot the game has no voice for yet. */
+  shotPlain: {
+    make: (r) =>
+      mix(r, 0.14, [
+        whoosh(r, 0.08, 1500, 3200, 78).swell(0.01, 0.06),
+        tone(r, 0.08, 520, 300).decay(0.002, 0.02).gain(0.5),
+      ]),
+    level: 0.26,
+    gap: 0.06,
+    vary: 0.1,
+  },
+  /** A small shot arrives. */
+  impact: {
+    make: (r) =>
+      mix(r, 0.12, [
+        noise(r, 0.05, 79).bandpass(1900, 1200, 1.4).decay(0.0006, 0.01),
+        thump(r, 185, 100, 0.018).gain(0.7),
+      ]),
+    level: 0.24,
+    gap: 0.06,
+    vary: 0.14,
+  },
+  /** A bolt of light arrives. */
+  impactSpark: {
+    make: (r) =>
+      scatter(r, 0.25, 4, 80, (roll) => ping(r, 2000 + roll() * 3200, 0.025).gain(0.6), 0.05).add(
+        noise(r, 0.08, 81).highpass(3500).decay(0.001, 0.015).gain(0.3),
+      ),
+    level: 0.22,
+    gap: 0.06,
+    vary: 0.12,
+  },
+  /** A boulder, a mine or a blast egg goes off. */
+  explosion: {
+    make: (r) => blast(r, 0.7, 82),
+    level: 0.8,
+    gap: 0.09,
+    vary: 0.08,
+  },
+  /** Fire bursts where a flare lands. */
+  explosionFire: {
+    make: (r) =>
+      mix(r, 0.6, [
+        noise(r, 0.55, 83).lowpass(4200, 380).decay(0.003, 0.1).gain(1.6),
+        thump(r, 150, 55, 0.07).gain(0.45),
+      ]),
+    level: 0.5,
+    gap: 0.08,
+    vary: 0.1,
+  },
+  /** The Gale Horn: a wall of wind. */
+  coneGale: {
+    make: (r) => {
+      const up = whoosh(r, 0.4, 280, 1150, 84, 1.2);
+      const down = whoosh(r, 0.5, 1150, 380, 85, 1.2);
+      return mix(r, 0.9, [
+        mix(r, 0.9, [up, [down, 0.4]]).swell(0.16, 0.5),
+        call(r, [[50, 0, 0.6]], 3).gain(0.12),
+        noise(r, 0.9, 86).bandpass(1900, 2300, 9).swell(0.2, 0.5).gain(0.2),
+      ]).highpass(120);
+    },
+    level: 0.55,
+    gap: 0.12,
+    vary: 0.05,
+  },
+  /** The Shard Scatterer: a spray of crystal. */
+  coneShard: {
+    make: (r) =>
+      mix(r, 0.5, [
+        scatter(
+          r,
+          0.5,
+          14,
+          87,
+          (roll) => ping(r, 1900 + roll() * 3300, 0.03).gain(0.4 + roll() * 0.6),
+          0.16,
+        ),
+        noise(r, 0.1, 88).highpass(4000).decay(0.001, 0.025).gain(0.5),
+        thump(r, 210, 110, 0.025).gain(0.5),
+      ]),
+    level: 0.4,
+    gap: 0.1,
+    vary: 0.07,
+  },
+  /** The Skywhale's breath. */
+  coneBreath: {
+    make: (r) =>
+      mix(r, 1, [
+        noise(r, 0.95, 89).lowpass(520, 900).tremolo(31, 0.5).swell(0.12, 0.5),
+        tone(r, 0.95, 62, 74, 'saw').lowpass(900).swell(0.12, 0.5).gain(0.35),
+        whoosh(r, 0.95, 700, 1700, 90, 0.8).swell(0.2, 0.5).gain(1.1),
+      ]),
+    level: 0.5,
+    gap: 0.15,
+    vary: 0.05,
+  },
+
+  /** The Repulsor Pylon: a shockwave all round it. */
+  pulseWave: {
+    make: (r) =>
+      mix(r, 0.8, [
+        thump(r, 115, 42, 0.13).gain(0.6),
+        whoosh(r, 0.4, 300, 1900, 91, 1).swell(0.02, 0.32).gain(1.3),
+        tone(r, 0.3, 190, 92, 'square').lowpass(900).decay(0.004, 0.09).gain(0.4),
+      ]),
+    level: 0.55,
+    gap: 0.1,
+    vary: 0.05,
+  },
+
+  // -------------------------------------------------------------------------
+  // Collapse
+  // -------------------------------------------------------------------------
+
+  /** A building comes down. */
+  collapse: {
+    make: (r) =>
+      mix(r, 1.6, [
+        thump(r, 95, 34, 0.2).gain(0.6),
+        noise(r, 1.5, 100).lowpass(520).tremolo(7, 0.6).decay(0.03, 0.4).gain(1.2),
+        cracks(r, 1.1, 12, 101).gain(1.2),
+        noise(r, 0.8, 102).lowpass(3200, 500).decay(0.002, 0.16).gain(1.2),
+      ]).drive(1.6),
+    level: 0.75,
+    gap: 0.1,
+    vary: 0.1,
+  },
+  /** A piece of wall comes down. */
+  collapseWall: {
+    make: (r) =>
+      mix(r, 0.6, [
+        thump(r, 145, 66, 0.06).gain(0.6),
+        cracks(r, 0.4, 5, 103).gain(1.1),
+        noise(r, 0.4, 104).lowpass(1600, 400).decay(0.002, 0.09).gain(1.1),
+      ]),
+    level: 0.5,
+    gap: 0.07,
+    vary: 0.14,
+  },
+  /** The Starheart breaks. */
+  collapseHeart: {
+    make: (r) =>
+      mix(r, 3, [
+        blast(r, 1, 105),
+        scatter(
+          r,
+          1.6,
+          22,
+          106,
+          (roll) =>
+            bell(r, 1400 + roll() * 4600, 0.12 + roll() * 0.2, 0.8).gain(0.25 + roll() * 0.4),
+          0.55,
+        ),
+        tone(r, 1.4, 620, 70).swell(0.02, 1.2).gain(0.25),
+      ]),
+    level: 0.9,
+    gap: 1,
+    vary: 0,
+  },
+
+  // -------------------------------------------------------------------------
+  // Traps
+  // -------------------------------------------------------------------------
+
+  /** Any trap goes off: the catch lets go. */
+  trapSnap: {
+    make: (r) =>
+      mix(r, 0.4, [
+        click(r, 2500, 110),
+        bell(r, 1120, 0.06, 1.6).gain(0.6),
+        thump(r, 260, 115, 0.03),
+      ]),
+    level: 0.5,
+    gap: 0.08,
+    vary: 0.06,
+  },
+  /** The Launch Plate throws what stood on it. */
+  spring: {
+    make: (r) =>
+      mix(r, 0.6, [
+        wobble(r, 0.5, 430, 26, 0.35).decay(0.002, 0.11),
+        tone(r, 0.14, 300, 950).decay(0.003, 0.04).gain(0.6),
+        bell(r, 760, 0.1, 1.5).gain(0.4),
+      ]),
+    level: 0.45,
+    gap: 0.1,
+    vary: 0.06,
+  },
+
+  // -------------------------------------------------------------------------
+  // Powers
+  // -------------------------------------------------------------------------
+
+  /** Starstrike is called down. */
+  castStarstrike: {
+    make: (r) =>
+      mix(r, 1.2, [
+        tone(r, 0.7, 380, 1700)
+          .add(tone(r, 0.7, 384, 1716))
+          .swell(0.4, 0.2)
+          .gain(0.3),
+        scatter(r, 0.9, 9, 120, (roll) => ping(r, 2200 + roll() * 3000, 0.08).gain(0.5), 0.6),
+      ]),
+    level: 0.4,
+    gap: 0.3,
+    vary: 0.03,
+  },
+  /** Mending Light. */
+  castMending: {
+    make: (r) =>
+      mix(r, 1.8, [
+        chime(r, [69, 73, 76], 0.05, 0.4).swell(0.12, 0.8),
+        noise(r, 1, 121).highpass(6000).swell(0.4, 0.5).gain(0.06),
+        [bell(r, n(88), 0.4, 0.4).gain(0.3), 0.2],
+      ]),
+    level: 0.36,
+    gap: 0.3,
+    vary: 0.03,
+    long: true,
+  },
+  /** Any Invocation the game has no voice for yet. */
+  cast: {
+    make: (r) =>
+      mix(r, 1, [
+        tone(r, 0.5, 440, 1320).swell(0.25, 0.2).gain(0.35),
+        [bell(r, n(81), 0.3, 0.6).gain(0.5), 0.3],
+      ]),
+    level: 0.36,
+    gap: 0.3,
+    vary: 0.03,
+  },
+  /** Orrin Vale hurls a boulder. */
+  powerHurl: {
+    make: (r) =>
+      mix(r, 0.6, [
+        whoosh(r, 0.42, 190, 900, 122, 1).swell(0.2, 0.18).gain(1.4),
+        tone(r, 0.3, 74, 112, 'saw').lowpass(700).swell(0.1, 0.15).gain(0.35),
+      ]),
+    level: 0.55,
+    gap: 0.2,
+    vary: 0.04,
+  },
+  /** Orrin Vale slams the ground. */
+  powerSlam: {
+    make: (r) =>
+      mix(r, 2.2, [
+        blast(r, 1, 123),
+        noise(r, 2, 124).lowpass(180).tremolo(9, 0.6).decay(0.05, 0.55).gain(0.8),
+        cracks(r, 1.2, 10, 125).gain(0.35),
+      ]),
+    level: 0.95,
+    gap: 0.3,
+    vary: 0.03,
+  },
+  /** Orrin Vale grows to Titanform. */
+  powerTitan: {
+    make: (r) =>
+      mix(r, 1.5, [
+        tone(r, 1.1, 82, 164, 'saw')
+          .add(tone(r, 1.1, 123, 246, 'saw'), 0, 0.6)
+          .lowpass(400, 3600, 2)
+          .swell(0.5, 0.3)
+          .gain(0.6),
+        tone(r, 1.1, 41, 82).swell(0.5, 0.3).gain(0.25),
+        [bell(r, n(50), 0.4, 1.4).gain(0.5), 0.95],
+        [drum(r, 60, 0.2, 126), 0.95],
+      ]),
+    level: 0.6,
+    gap: 0.5,
+    vary: 0,
+  },
+  /** Any Paragon power the game has no voice for yet. */
+  power: {
+    make: (r) =>
+      mix(r, 0.9, [
+        whoosh(r, 0.5, 300, 2200, 127).swell(0.3, 0.15).gain(1.4),
+        [thump(r, 120, 45, 0.12).gain(0.6), 0.4],
+      ]),
+    level: 0.5,
+    gap: 0.2,
+    vary: 0.04,
+  },
+  /** A Warden mends a building from afar. */
+  wardenMend: {
+    make: (r) =>
+      mix(r, 1, [
+        chime(r, [78, 81, 86], 0.06, 0.2),
+        bell(r, 1750, 0.05, 1.3).gain(0.3),
+        [bell(r, 2050, 0.05, 1.3).gain(0.25), 0.16],
+      ]),
+    level: 0.34,
+    gap: 0.2,
+    vary: 0.03,
+  },
+  /** A Warden wards a building. */
+  wardenWard: {
+    make: (r) =>
+      mix(r, 1, [
+        tone(r, 0.9, 220, 440)
+          .add(tone(r, 0.9, 331, 662), 0, 0.5)
+          .swell(0.3, 0.5)
+          .gain(0.4),
+        noise(r, 0.9, 128).bandpass(2500, 5000, 4).swell(0.35, 0.45).gain(0.2),
+        [ping(r, n(86), 0.3).gain(0.4), 0.3],
+      ]),
+    level: 0.4,
+    gap: 0.2,
+    vary: 0.03,
+  },
+  /** A Warden's Thunderclap. */
+  thunderclap: {
+    make: (r) =>
+      mix(r, 2.4, [
+        // The crack, the tearing sound after it, and the roll that follows.
+        noise(r, 0.2, 129).highpass(700).decay(0.0005, 0.035).gain(1.3),
+        noise(r, 1.2, 132).lowpass(3600, 260).decay(0.003, 0.22).gain(1.5),
+        thump(r, 90, 38, 0.26).gain(0.5),
+        noise(r, 2.3, 130).bandpass(420, 150, 0.7).tremolo(6, 0.7).decay(0.02, 0.6).gain(1.6),
+      ]).drive(2),
+    level: 0.9,
+    gap: 0.3,
+    vary: 0.05,
+  },
+  /** Any Warden power the game has no voice for yet. */
+  wardenPower: {
+    make: (r) =>
+      mix(r, 0.8, [whoosh(r, 0.4, 400, 2400, 131).swell(0.2, 0.15), [ping(r, n(81), 0.25), 0.25]]),
+    level: 0.36,
+    gap: 0.2,
+    vary: 0.03,
+  },
+  /** A fallen Paragon stands again at its Sanctum. */
+  revive: {
+    make: (r) =>
+      mix(r, 2.2, [
+        chime(r, [62, 69, 74, 81], 0.12, 0.5, bell).gain(0.6),
+        tone(r, 1.2, 147, 294)
+          .add(tone(r, 1.2, 220, 440), 0, 0.6)
+          .swell(0.6, 0.5)
+          .gain(0.25),
+      ]),
+    level: 0.42,
+    gap: 1,
+    vary: 0,
+    long: true,
+  },
+} as const satisfies Record<string, SoundDef>;
+
+export type SoundName = keyof typeof SOUND_LIST;
+
+export const SOUNDS: Readonly<Record<SoundName, SoundDef>> = SOUND_LIST;
+
+export const SOUND_NAMES = Object.keys(SOUND_LIST) as SoundName[];
+
+/**
+ * Builds one sound, with its loudest moment just under full. `rate` is how
+ * many samples a second the result has: see `rateFor`.
+ */
+export function buildSound(name: SoundName, rate: number): Float32Array {
+  return SOUNDS[name].make(rate).tail(0.005).normalise(0.92).data;
+}
+
+/** The sample rate to build a sound at, for a browser that plays at `rate`. */
+export function rateFor(name: SoundName, rate: number): number {
+  return SOUNDS[name].long === true ? Math.round(rate / 2) : rate;
+}
+
+/**
+ * The order to build the sounds in ahead of time: the short ones a player
+ * hears in the first seconds come first, the long rare ones last.
+ */
+export function warmOrder(): SoundName[] {
+  const long = SOUND_NAMES.filter((name) => SOUNDS[name].long === true);
+  const short = SOUND_NAMES.filter((name) => SOUNDS[name].long !== true);
+  return [...short, ...long];
+}

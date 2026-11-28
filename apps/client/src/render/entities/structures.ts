@@ -38,6 +38,7 @@ import {
 import {
   dropDepth,
   fireParts,
+  windParts,
   restingParts,
   riseDepth,
   spinAngle,
@@ -46,6 +47,9 @@ import {
 } from './part-motion.ts';
 import { toppleAxis } from './topple.ts';
 import { WHOLE, workShown } from './work.ts';
+
+/** The simulation runs this many steps a second. */
+const TICKS_PER_SECOND = 20;
 
 /** How long a building takes to come down, in seconds. */
 const COLLAPSE_SECONDS = 0.9;
@@ -259,9 +263,18 @@ export class StructureLayer {
         break;
       }
       case 'projectileFired': {
-        // A part that drops when its building fires, such as the Repulsor Pylon's ring.
+        // A part that drops when its building fires.
         const building = this.#buildings.get(event.source);
         if (building !== undefined) fireParts(building.moving);
+        break;
+      }
+      case 'structureWindup': {
+        // A part that drops ahead of an attack and lands with it, such as the
+        // Repulsor Pylon's ring. A building with no such part does not react.
+        const building = this.#buildings.get(event.structure);
+        if (building !== undefined) {
+          windParts(building.moving, (event.strikeTick - event.tick) / TICKS_PER_SECOND);
+        }
         break;
       }
       case 'structureDestroyed': {

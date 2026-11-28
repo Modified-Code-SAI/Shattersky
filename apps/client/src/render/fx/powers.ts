@@ -64,6 +64,22 @@ export function mendReaches(data: GameData): Map<string, number> {
   return reaches;
 }
 
+/**
+ * How far the wave of each structure that pulses reaches from its middle, in
+ * tiles, by the structure's type. A weapon's range is counted from the
+ * structure's side, so half its footprint is added.
+ */
+export function pulseReaches(data: GameData): Map<string, number> {
+  const reaches = new Map<string, number>();
+  for (const structure of data.structures) {
+    const weapon = structure.weapon;
+    if (weapon?.delivery.kind !== 'pulse') continue;
+    const half = Math.min(structure.footprint.w, structure.footprint.h) / 2;
+    reaches.set(structure.id, weapon.rangeMilli / 1000 + half);
+  }
+  return reaches;
+}
+
 /** One use of a power, as the show needs it. */
 export interface Cast {
   readonly facts: PowerFacts;

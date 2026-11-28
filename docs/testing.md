@@ -139,8 +139,9 @@ raids at once on four islands; a quick match on the clock; a raid on a stronghol
 whose Garrison Hall has squads inside; two teams of two that research, send squads
 to their own hall and their partner's, and raid with what they have researched; and
 two raids on strongholds with Snapmines and Launch Plates, one of them by Colossi
-alone. The Invocations have no second level yet, so the research match brings game
-data of its own with levels of them to research.
+with Thunder Mantas flying over them, on a stronghold that also has a Stormpiercer and
+Skyburst Mines. The Invocations have no second level yet, so the research match brings
+game data of its own with levels of them to research.
 
 It makes up commands of every type in the protocol. A new command type fails the type
 check until the soak has a way to make one, in `tools/quality/src/soak/commands.ts`.
@@ -213,6 +214,15 @@ it after a faster one has set it off. The traps in `scenarios.ts` stand where a 
 of raiders over each tile, across 72 raids, was highest. To count again, hand
 `runSoak` an engine that wraps `step` and reads `sim.world.units` after it, as the
 test "springs and re-arms the traps of the match that has them" does.
+
+Adding to a match moves what the match already counted, so measure all of its counts
+again and not only the new one. Two things did that when the match with traps got its
+flyers. A building that is added draws the raiders that go for whatever is nearest:
+with a Stormpiercer on the island the Colossi took other ways, and the plates had to
+be counted and laid again. And a second kind of unit in an army takes landings from
+the first, because a command that lands a squad picks among the kinds that are ready:
+with three squads of Thunder Mantas in the second army, about a fifth fewer Colossi
+landed in the match.
 
 That test also shows what to do for a rule that has no event of its own. Nothing says
 that a Launch Plate left a Colossus where it stood, or that a Warden could pay for

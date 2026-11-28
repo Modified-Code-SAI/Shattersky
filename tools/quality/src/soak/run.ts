@@ -60,6 +60,7 @@ table('How the raids ended:', report.endings);
 table('Units lost, by cause:', report.losses);
 table('Traps sprung, by trap:', report.sprung);
 table('Squads landed, by unit:', report.landed);
+table('Shots let fly, by what they look like:', report.shots);
 table('Cones struck, by what they look like:', report.cones);
 table('Events:', report.events);
 console.log('');

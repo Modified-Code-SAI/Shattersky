@@ -1,6 +1,6 @@
 /**
- * The settings window: how the camera feels, how big the interface is, the
- * graphics preset, and which key does what.
+ * The settings window: how loud the game is, how the camera feels, how big the
+ * interface is, the graphics preset, and which key does what.
  */
 import { Fragment } from 'preact';
 import {
@@ -10,7 +10,7 @@ import {
   keysOf,
   type ActionGroup,
 } from '../game/input/bindings.ts';
-import { SPEED_RANGE, UI_SCALE_RANGE, type Settings } from '../game/settings.ts';
+import { SPEED_RANGE, UI_SCALE_RANGE, VOLUME_RANGE, type Settings } from '../game/settings.ts';
 import { QUALITY_NAMES, type QualityName } from '../game/stage.ts';
 import type { UiActions } from './actions.ts';
 import { ACTION_GROUPS, Modal } from './Menus.tsx';
@@ -26,7 +26,8 @@ const QUALITY_LABELS: Record<QualityName, string> = {
 
 const PLACES = Array.from({ length: KEYS_PER_ACTION }, (_, place) => place);
 
-type SliderKey = 'panSpeed' | 'rotateSpeed' | 'zoomSpeed' | 'uiScale';
+type SliderKey =
+  'panSpeed' | 'rotateSpeed' | 'zoomSpeed' | 'uiScale' | 'volume' | 'musicVolume' | 'effectsVolume';
 
 function Slider({
   name,
@@ -65,7 +66,7 @@ function Toggle({
   values,
   actions,
 }: {
-  name: 'edgePan' | 'showReadout';
+  name: 'edgePan' | 'showReadout' | 'muted';
   label: string;
   values: Settings;
   actions: UiActions;
@@ -148,6 +149,30 @@ export function SettingsPanel({ model, actions }: { model: SettingsModel; action
   return (
     <Modal title="Settings" testid="settings" wide>
       <div class="scroll">
+        <h3>Sound</h3>
+        <Slider
+          name="volume"
+          label="Volume"
+          range={VOLUME_RANGE}
+          values={values}
+          actions={actions}
+        />
+        <Slider
+          name="musicVolume"
+          label="Music"
+          range={VOLUME_RANGE}
+          values={values}
+          actions={actions}
+        />
+        <Slider
+          name="effectsVolume"
+          label="Sound effects"
+          range={VOLUME_RANGE}
+          values={values}
+          actions={actions}
+        />
+        <Toggle name="muted" label="Mute all sound" values={values} actions={actions} />
+
         <h3>Camera</h3>
         <Slider
           name="panSpeed"

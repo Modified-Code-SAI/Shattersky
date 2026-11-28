@@ -4,6 +4,7 @@
  */
 import { GAME_DATA, indexGameData } from '@shattersky/data';
 import { render } from 'preact';
+import { GameAudio, type SoundReport } from './audio/index.ts';
 import { Game, type TestHooks } from './game/game.ts';
 import { browserStore, loadSettings } from './game/settings.ts';
 import { createStage } from './game/stage.ts';
@@ -13,7 +14,10 @@ import { App } from './ui/App.tsx';
 declare global {
   interface Window {
     /** Where things are on screen, for browser tests and scripts. */
-    shattersky?: TestHooks;
+    shattersky?: TestHooks & {
+      /** What the sound has been doing: whether it has started, and how much it has played. */
+      sound(): SoundReport;
+    };
   }
 }
 
@@ -40,11 +44,17 @@ async function main(): Promise<void> {
     quality: loadSettings(store).quality,
   });
 
+  // Sound starts with the player's first click or key. Until then it is silent and costs nothing.
+  const audio = new GameAudio(data);
+  audio.attach(window);
+  audio.attachInterface(hudRoot);
+
   const game = new Game({
     stage,
     data,
     query,
     store,
+    sounds: audio,
     labels: document.querySelector<HTMLElement>('#labels'),
     present: (model) => {
       // The interface's size is one number that every measurement in the style sheet follows.
@@ -57,7 +67,7 @@ async function main(): Promise<void> {
     },
   });
   game.attach();
-  window.shattersky = game.hooks();
+  window.shattersky = { ...game.hooks(), sound: () => audio.report() };
 
   // A button that was clicked keeps the keyboard, so the next press of Space or
   // Enter would click it again instead of reaching the game. Give the keyboard back.
