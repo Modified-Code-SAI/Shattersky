@@ -8,6 +8,8 @@ import type {
   ResourceAmounts,
   StructureDef,
   StructureLevel,
+  UnitDef,
+  UnitLevel,
 } from '@shattersky/data';
 import type { ResourcesView, SimEvent } from '@shattersky/protocol';
 import type { Mover, NavGrid } from './nav.ts';
@@ -106,6 +108,22 @@ export function fullAmounts(amounts: ResourceAmounts): ResourcesView {
  * game data uses the last one, so a structure never stands without numbers.
  */
 export function levelOf(def: StructureDef, level: number): StructureLevel | undefined {
+  return def.levels[Math.min(level, def.levels.length) - 1];
+}
+
+/**
+ * The level a Warden has researched a unit type or an Invocation to. Anything
+ * they have not researched is at level 1.
+ */
+export function researchLevel(player: SimPlayer | undefined, subject: string): number {
+  return player?.research.find((entry) => entry.subject === subject)?.level ?? 1;
+}
+
+/**
+ * The numbers of a unit type at a level. A level past the last one in the game
+ * data uses the last one.
+ */
+export function unitLevelOf(def: UnitDef, level: number): UnitLevel | undefined {
   return def.levels[Math.min(level, def.levels.length) - 1];
 }
 

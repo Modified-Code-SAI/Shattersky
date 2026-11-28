@@ -14,6 +14,7 @@ import type {
   InvocationStockView,
   MatchLength,
   MatchMode,
+  ResearchLevelView,
   ResourcesView,
   SquadStockView,
   WorldView,
@@ -56,6 +57,16 @@ export interface PlayerSetup {
   readonly paragon: ParagonTypeId | null;
   /** Invocations that are already prepared. Leave it out for none. */
   readonly invocations?: readonly InvocationStockView[];
+  /**
+   * The Warden's own squads that already stand in their Garrison Hall. They
+   * are on top of the army in `squads`. Leave it out for none.
+   */
+  readonly garrison?: readonly SquadStockView[];
+  /**
+   * What the Warden has already researched past level 1. No level may be above
+   * the seat's tier. Leave it out for none.
+   */
+  readonly research?: readonly ResearchLevelView[];
 }
 
 /** A raid that is already in its assault when the match starts. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_DATA } from './content/index.ts';
-import type { GameData, StructureDef, UnitDef } from './format.ts';
+import type { GameData, InvocationDef, StructureDef, UnitDef } from './format.ts';
 import { indexGameData } from './lookup.ts';
 import { assertValidGameData, validateGameData } from './validate.ts';
 
@@ -253,5 +253,101 @@ describe('traps and the Invocation Forge', () => {
       levels: forge.levels.map((level, i) => (i === 2 ? { ...level, invocationSlots: 0 } : level)),
     });
     expect(paths(empty)).toEqual([`${at}.levels[2].invocationSlots`]);
+  });
+});
+
+describe('the Garrison Hall and research', () => {
+  const paths = (data: GameData): string[] => validateGameData(data).map((issue) => issue.path);
+
+  /** A copy of the real data with its first Invocation changed. */
+  function withInvocation(change: (invocation: InvocationDef) => InvocationDef): GameData {
+    const [first, ...rest] = GAME_DATA.invocations;
+    if (first === undefined) throw new Error('no Invocations');
+    return { ...GAME_DATA, invocations: [change(first), ...rest] };
+  }
+
+  it('ships a Garrison Hall that holds squads and a Research Spire that topples', () => {
+    const index = indexGameData(GAME_DATA);
+    const hall = index.structure('garrisonHall');
+    expect(hall).toMatchObject({ role: 'holdsGarrison', unlockTier: 3, footprint: { w: 3, h: 3 } });
+    expect(hall?.levels[0]?.garrisonCapacity).toBeGreaterThan(0);
+    expect(index.structure('researchSpire')).toMatchObject({
+      role: 'researches',
+      unlockTier: 2,
+      topples: true,
+    });
+    expect(GAME_DATA.rules.raid.sallyMilli).toBeGreaterThan(0);
+  });
+
+  it('wants a research cost and time on every unit level but the first', () => {
+    const second = withUnit((unit) => ({ ...unit, levels: [unit.levels[0]!, unit.levels[0]!] }));
+    expect(paths(second)).toEqual(['units[0].levels[1].researchCost']);
+
+    const first = withUnit((unit) => ({
+      ...unit,
+      levels: [{ ...unit.levels[0]!, researchCost: { aether: 50 }, researchMs: 5000 }],
+    }));
+    expect(paths(first)).toEqual(['units[0].levels[0].researchCost']);
+
+    const good = withUnit((unit) => ({
+      ...unit,
+      levels: [
+        unit.levels[0]!,
+        { ...unit.levels[0]!, researchCost: { aether: 50 }, researchMs: 5000 },
+      ],
+    }));
+    expect(paths(good)).toEqual([]);
+
+    const odd = withUnit((unit) => ({
+      ...unit,
+      levels: [
+        unit.levels[0]!,
+        { ...unit.levels[0]!, researchCost: { aether: 0.5 }, researchMs: 5020 },
+      ],
+    }));
+    expect(paths(odd)).toEqual(
+      expect.arrayContaining([
+        'units[0].levels[1].researchCost.aether',
+        'units[0].levels[1].researchMs',
+      ]),
+    );
+  });
+
+  it('rejects a Garrison Hall level that holds nothing', () => {
+    const at = GAME_DATA.structures.findIndex((def) => def.id === 'garrisonHall');
+    const structures = GAME_DATA.structures.map((def) =>
+      def.id === 'garrisonHall'
+        ? { ...def, levels: def.levels.map(({ garrisonCapacity: _, ...level }) => level) }
+        : def,
+    );
+    expect(paths({ ...GAME_DATA, structures })).toEqual([
+      `structures[${at}].levels[0].garrisonCapacity`,
+    ]);
+  });
+
+  it('keeps an Invocation to four upgrades, each of numbers it already has', () => {
+    const upgrade = { params: {}, researchCost: { aether: 100 }, researchMs: 10_000 };
+    const fine = withInvocation((invocation) => ({
+      ...invocation,
+      upgrades: [upgrade, upgrade, upgrade, upgrade],
+    }));
+    expect(paths(fine)).toEqual([]);
+
+    const many = withInvocation((invocation) => ({
+      ...invocation,
+      upgrades: [upgrade, upgrade, upgrade, upgrade, upgrade],
+    }));
+    expect(paths(many)).toEqual(['invocations[0].upgrades']);
+
+    const strange = withInvocation((invocation) => ({
+      ...invocation,
+      upgrades: [{ ...upgrade, params: { sparkle: 3 } }],
+    }));
+    expect(paths(strange)).toEqual(['invocations[0].upgrades[0].params.sparkle']);
+  });
+
+  it('rejects a garrison that never comes out', () => {
+    const rules = { ...GAME_DATA.rules, raid: { ...GAME_DATA.rules.raid, sallyMilli: 0 } };
+    expect(paths({ ...GAME_DATA, rules })).toEqual(['rules.raid.sallyMilli']);
   });
 });

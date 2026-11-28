@@ -9,7 +9,7 @@
 import type { DataIndex } from '@shattersky/data';
 import { ticksFromMs, type RejectReason, type TrainSquadCommand } from '@shattersky/protocol';
 import { canPay, pay } from './checks.ts';
-import { hasEconomy, inTheFight, works, type Ctx } from './context.ts';
+import { hasEconomy, inTheFight, researchLevel, unitLevelOf, works, type Ctx } from './context.ts';
 import type { SimPlayer, SimRaid, SimSquadStock } from './state.ts';
 
 /** Counts the army capacity a Warden uses again: squads ready, away, in training and healing. */
@@ -52,7 +52,8 @@ export function checkTrain(
   const { state, index } = ctx;
   if (typeof command.unitType !== 'string') return 'malformed';
   const def = index.unit(command.unitType);
-  const level = def?.levels[0];
+  // A squad costs what the level its Warden has researched costs.
+  const level = def === undefined ? undefined : unitLevelOf(def, researchLevel(player, def.id));
   if (def === undefined || level === undefined) return 'unknownType';
   if (def.unlockTier > player.tier) return 'locked';
   // Siege units wait for the Sky Dock, which has no rules yet.
@@ -66,7 +67,7 @@ export function checkTrain(
 export function applyTrain(ctx: Ctx, player: SimPlayer, command: TrainSquadCommand): void {
   const { state, index, events } = ctx;
   const def = index.unit(command.unitType);
-  const level = def?.levels[0];
+  const level = def === undefined ? undefined : unitLevelOf(def, researchLevel(player, def.id));
   if (def === undefined || level === undefined) return;
   if (hasEconomy(state)) {
     pay(player, level.cost);

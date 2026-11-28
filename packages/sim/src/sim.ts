@@ -28,12 +28,14 @@ import { createState } from './create.ts';
 import { advanceDefenses } from './defenses.ts';
 import { advanceEconomy } from './economy.ts';
 import { advanceForges } from './forge.ts';
+import { advanceGarrisons } from './garrison.ts';
 import { hashState } from './hash.ts';
 import { advanceParagons } from './paragons.ts';
 import { advancePhysics } from './physics.ts';
 import { advanceZones } from './powers.ts';
 import { advanceProjectiles, aimProjectiles } from './projectiles.ts';
 import { endRaid, settleRaids } from './raids.ts';
+import { advanceResearch } from './research.ts';
 import type { SimState, SimUnit } from './state.ts';
 import { advanceTraps } from './traps.ts';
 import { advanceLandings, advanceUnits } from './units.ts';
@@ -165,8 +167,11 @@ class Sim implements Simulation {
       advanceEconomy(ctx);
       advanceArmy(ctx);
       advanceForges(ctx);
+      advanceResearch(ctx);
       advanceParagons(ctx);
       advanceLandings(ctx);
+      // Before the units are sorted, so that squads that come out fight this tick.
+      advanceGarrisons(ctx);
       gatherUnits(ctx);
       // Harm first, so that what happens next sees who is still standing.
       advanceProjectiles(ctx);

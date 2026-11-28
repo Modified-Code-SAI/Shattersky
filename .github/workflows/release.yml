@@ -1,0 +1,114 @@
+# Makes a release: a named, frozen copy of the game at one commit.
+#
+# The play link always shows the latest build of main. A release is for
+# keeping: the built game as a zip file, with notes on what changed since the
+# release before, on the repository's Releases page.
+#
+# It is started by hand (Actions, Release, Run workflow) on main. The version
+# comes from package.json. With "publish" off, it only checks and builds, and
+# leaves the zip file on the run's own page. See docs/release.md.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the release. Leave off to only check and build.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Check, build and release
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Read the version
+        id: version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          # Versions before 1.0 are milestone builds, not the finished game.
+          case "$version" in 0.*) echo "early=true" >> "$GITHUB_OUTPUT" ;; *) echo "early=false" >> "$GITHUB_OUTPUT" ;; esac
+
+      - name: A release is made from main, once per version
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Releases are published from main, not from $GITHUB_REF."
+            exit 1
+          fi
+          if gh release view "${{ steps.version.outputs.tag }}" > /dev/null 2>&1; then
+            echo "::error::Release ${{ steps.version.outputs.tag }} already exists. Raise the version in package.json first."
+            exit 1
+          fi
+
+      - name: Type check, lint, format check and unit tests
+        run: pnpm check
+
+      - name: Determinism soak
+        run: pnpm soak --raids 500
+
+      - name: Build the client
+        run: pnpm build
+
+      - name: Release checks
+        run: pnpm release:check --built
+
+      - name: Install the test browser
+        run: pnpm --filter @shattersky/client exec playwright install --with-deps chromium
+
+      - name: Browser tests
+        run: pnpm test:e2e
+
+      - name: Performance budgets
+        run: pnpm perf
+
+      - name: Pack the game
+        run: |
+          cp docs/licences.md apps/client/dist/LICENCES.md
+          cd apps/client/dist
+          zip -r -q "$GITHUB_WORKSPACE/shattersky-${{ steps.version.outputs.version }}.zip" .
+
+      - name: Keep the packed game with this run
+        uses: actions/upload-artifact@v7
+        with:
+          name: shattersky-${{ steps.version.outputs.version }}
+          path: shattersky-${{ steps.version.outputs.version }}.zip
+          retention-days: 30
+
+      - name: Publish the release
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.version.outputs.tag }}" \
+            "shattersky-${{ steps.version.outputs.version }}.zip" \
+            --target "$GITHUB_SHA" \
+            --title "Shattersky ${{ steps.version.outputs.version }}" \
+            --generate-notes \
+            ${{ steps.version.outputs.early == 'true' && '--prerelease' || '' }}
