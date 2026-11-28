@@ -11,7 +11,7 @@
  *   pnpm balance --paragons home    every raid with the stronghold's Paragon only
  *                                   (or both, raider, neither). The default is an
  *                                   even share of all four
- *   pnpm balance --no-traps         strongholds without their Snapmines and Launch Plates
+ *   pnpm balance --no-traps         strongholds without any traps
  *   pnpm balance --no-duels         leave out the defense duels: quicker, and enough
  *                                   to judge units and patterns
  *   pnpm balance --without thunderManta

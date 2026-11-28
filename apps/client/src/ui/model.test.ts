@@ -432,6 +432,7 @@ describe('the build drawer', () => {
       ['gate', '2'],
       ['snapmine', '3'],
       ['launchPlate', '4'],
+      ['skyburstMine', '5'],
     ]);
   });
 

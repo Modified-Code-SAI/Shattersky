@@ -101,10 +101,13 @@ export interface RaidBotOptions {
 /** How many directions a bot considers landing from. */
 const DIRECTIONS = 16;
 
-/** True for the squads that walk in behind the tanks: everything but a tank and a looter. */
+/**
+ * True for the squads that walk in behind the tanks and fight: everything
+ * but a tank, a looter and a healer.
+ */
 function follows(unit: UnitDef): boolean {
   const part = partOf(unit);
-  return part !== 'tank' && part !== 'looter';
+  return part !== 'tank' && part !== 'looter' && part !== 'healer';
 }
 
 /**

@@ -1,6 +1,7 @@
 /**
- * Laying traps: where a careful Warden hides the Snapmines and Launch Plates
- * the tier allows, once the buildings and walls of a stronghold stand.
+ * Laying traps: where a careful Warden hides the Snapmines, Launch Plates and
+ * Skyburst Mines the tier allows, once the buildings and walls of a stronghold
+ * stand.
  *
  * Raiders land on the ring around the stronghold and walk in to the nearest
  * building, so the first buildings they reach are the ones farthest out. A
@@ -43,6 +44,13 @@ function distance(dx: number, dy: number): number {
 const TRAPS_APART = 3;
 
 /**
+ * What a spot beside a defense is worth to a trap against flyers, over a spot
+ * beside any other building. More than any island is wide, so that every such
+ * spot comes first.
+ */
+const BESIDE_A_DEFENSE = 100;
+
+/**
  * How far a trap's push throws one kind of unit, in tiles: nothing when the
  * unit flies, cannot be launched, or is too heavy to be moved. The same sums
  * as the simulation's knockback: the speed is the push over the mass, part of
@@ -71,8 +79,12 @@ export function throwDistances(data: GameData, push: number): number[] {
     .sort((a, b) => b - a);
 }
 
-/** Every bare tile beside a building that raiders can walk to from the landing ring. */
-function spotsBesideBuildings(plot: Plot): TrapSpot[] {
+/**
+ * Every bare tile beside a building. With `onFoot`, only those that raiders
+ * can walk to from the landing ring: a trap for troops on foot is wasted
+ * behind a wall, and a trap for flyers is not.
+ */
+function spotsBesideBuildings(plot: Plot, onFoot: boolean): TrapSpot[] {
   const open = plot.openGround();
   const middle = plot.size / 2;
   const spots: TrapSpot[] = [];
@@ -90,7 +102,7 @@ function spotsBesideBuildings(plot: Plot): TrapSpot[] {
     }
     for (const { tx, ty } of ring) {
       const key = ty * plot.size + tx;
-      if (seen.has(key) || !plot.bare(tx, ty) || open[key] !== 1) continue;
+      if (seen.has(key) || !plot.bare(tx, ty) || (onFoot && open[key] !== 1)) continue;
       seen.add(key);
       spots.push({ tx, ty, beside: entry, out: distance(tx + 0.5 - middle, ty + 0.5 - middle) });
     }
@@ -187,11 +199,15 @@ export function layTraps(plot: Plot, rng: RngState): void {
     const effect = def.trap.effect;
     if (effect.kind !== 'launch') {
       // Beside a building, where a squad bunches up to attack it. The farther
-      // out the building, the sooner raiders come to it.
-      lay(plot, def.id, spotsBesideBuildings(plot), rng, (spot) => ({
-        score: spot.out,
-        facing: 0,
-      }));
+      // out the building, the sooner raiders come to it. A trap that only
+      // reaches flyers lies beside a defense before anything else: defenses
+      // are what a Thunder Manta makes for, and a flock gathers over one. No
+      // wall keeps a flyer from it, so it may lie inside the walls too.
+      const forFlyers = def.trap.hits === 'air';
+      lay(plot, def.id, spotsBesideBuildings(plot, !forFlyers), rng, (spot) => {
+        const guards = plot.index.structure(spot.beside.type)?.category === 'defense';
+        return { score: spot.out + (forFlyers && guards ? BESIDE_A_DEFENSE : 0), facing: 0 };
+      });
       continue;
     }
     // At the edge of the stronghold, on the way in to a building. From there

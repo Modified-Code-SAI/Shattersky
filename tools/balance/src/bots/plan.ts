@@ -81,7 +81,7 @@ export interface PlanChoices {
  * it. Melee and ranged squads are the main force. A looter keeps away from
  * the fight and goes for the stores.
  */
-export type Part = 'tank' | 'breaker' | 'melee' | 'ranged' | 'looter';
+export type Part = 'tank' | 'breaker' | 'melee' | 'ranged' | 'healer' | 'looter';
 
 /**
  * The hit points a squad needs for every point of capacity it takes to be
@@ -92,11 +92,15 @@ export type Part = 'tank' | 'breaker' | 'melee' | 'ranged' | 'looter';
 const TANK_HP_PER_CAPACITY = 100;
 
 export function partOf(unit: UnitDef): Part {
+  if (unit.attack === undefined) return 'healer';
   if (unit.seeks === 'resources') return 'looter';
   if (unit.seeks === 'walls') return 'breaker';
-  if ((unit.attack?.rangeMilli ?? 0) >= 2000) return 'ranged';
+  // Whatever is heavy goes in first, even when it reaches a little way: a
+  // Skywhale's breath carries two tiles, and it is still the one to take the
+  // first bolts.
   const squadHp = (unit.levels[0]?.hp ?? 0) * unit.squadSize;
-  return squadHp >= TANK_HP_PER_CAPACITY * Math.max(1, unit.capacity) ? 'tank' : 'melee';
+  if (squadHp >= TANK_HP_PER_CAPACITY * Math.max(1, unit.capacity)) return 'tank';
+  return (unit.attack?.rangeMilli ?? 0) >= 2000 ? 'ranged' : 'melee';
 }
 
 /** True for the two parts that make up the main force. */
@@ -118,7 +122,7 @@ export function passesWalls(unit: UnitDef): boolean {
 
 /** The squads of an army one by one: tanks, breakers, melee, ranged, then looters. */
 export function musterOrder(army: readonly SquadStockView[], index: DataIndex): UnitDef[] {
-  const order: Part[] = ['tank', 'breaker', 'melee', 'ranged', 'looter'];
+  const order: Part[] = ['tank', 'breaker', 'melee', 'ranged', 'healer', 'looter'];
   const squads: UnitDef[] = [];
   for (const part of order) {
     for (const stock of army) {
@@ -357,7 +361,7 @@ export function draftPlan(
       if (part === 'tank') {
         // Each tank takes a defense of its own, the nearest first.
         firstTarget = threats.length === 0 ? null : threats[tanks % threats.length]!.id;
-      } else if (part === 'breaker' || part === 'looter') {
+      } else if (part === 'breaker' || part === 'looter' || part === 'healer') {
         // Left to itself it goes for what it is good at.
         firstTarget = null;
       } else if (choices.focus === 'core') {

@@ -1,10 +1,10 @@
 import type { StructureDef } from '../format.ts';
 
 /**
- * The structures in the game so far: the Starheart, walls, the gate, three
+ * The structures in the game so far: the Starheart, walls, the gate, the
  * defenses, the collectors and stores of all three resources, the War Hall,
  * the Muster Field, the Sky Dock, the Paragon Sanctum, the Wisp Lodge, the
- * Invocation Forge, the Garrison Hall, the Research Spire and two traps.
+ * Invocation Forge, the Garrison Hall, the Research Spire and the traps.
  * Footprints follow the Game design tab (walls one tile, most buildings 2 by 2
  * or 3 by 3, the Starheart 4 by 4).
  *
@@ -167,6 +167,35 @@ export const STRUCTURES: readonly StructureDef[] = [
       knockback: 160_000,
     },
     levels: [{ hp: 740, cost: { skystone: 240 }, buildMs: 20_000, damage: 35 }],
+  },
+  {
+    // The answer to whatever flies: one heavy bolt at a time, and nothing at
+    // all for an army on foot. A Warden can build it a tier before the first
+    // flyer comes, and has to choose it over a defense that would help against
+    // the raid in front of them. Its reach is two tiles short of a
+    // Watchspire's on purpose: a healer that keeps well behind its troops is
+    // out of it until they push in, and at nine tiles it was shot down in a
+    // few seconds wherever it flew. The count grows with the tier because the
+    // number of Thunder Mantas an army can hold does.
+    id: 'stormpiercer',
+    name: 'Stormpiercer',
+    category: 'defense',
+    unlockTier: 2,
+    footprint: { w: 2, h: 2 },
+    // Measured from its model.
+    heightMilli: 3530,
+    topples: false,
+    countsForDestruction: true,
+    hiddenFromRaiders: false,
+    maxCount: [0, 1, 2, 3, 4],
+    weapon: {
+      hits: 'air',
+      rangeMilli: 7000,
+      cooldownMs: 2000,
+      windupMs: 300,
+      delivery: { kind: 'projectile', speedMilliPerSec: 24_000, arc: false, visual: 'stormBolt' },
+    },
+    levels: [{ hp: 620, cost: { skystone: 200 }, buildMs: 18_000, damage: 140 }],
   },
   {
     // A horn that does not turn: it blows the way it faces, so it is aimed
@@ -495,5 +524,30 @@ export const STRUCTURES: readonly StructureDef[] = [
       rearmCost: { skystone: 20 },
     },
     levels: [{ hp: 1, cost: { skystone: 80 }, buildMs: 0 }],
+  },
+  {
+    // A blast in the air, and nothing at all for troops on foot. It is the
+    // answer to a flock: a Stormpiercer brings flyers down one bolt at a time,
+    // and this hurts every one that is over it when it goes off.
+    id: 'skyburstMine',
+    name: 'Skyburst Mine',
+    category: 'trap',
+    unlockTier: 3,
+    footprint: { w: 1, h: 1 },
+    // Measured from its model. It lies flat to the ground.
+    heightMilli: 110,
+    topples: false,
+    countsForDestruction: false,
+    hiddenFromRaiders: true,
+    maxCount: [0, 0, 2, 2, 3],
+    trap: {
+      hits: 'air',
+      triggerRadiusMilli: 1500,
+      fuseMs: 400,
+      radiusMilli: 3000,
+      effect: { kind: 'blast' },
+      rearmCost: { skystone: 30 },
+    },
+    levels: [{ hp: 1, cost: { skystone: 80 }, buildMs: 0, damage: 150 }],
   },
 ];
