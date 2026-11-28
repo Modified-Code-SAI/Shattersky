@@ -1413,7 +1413,14 @@ export class Game implements UiActions {
         inMatch && this.#calledHome() ? homeCallOf(world, player, this.#settings.bindings) : null,
       online: this.#online.model(),
       names: this.#names() ?? null,
-      guide: this.#guided() && player !== undefined ? guideOf(world, this.#data, player) : null,
+      guide:
+        this.#guided() && player !== undefined
+          ? guideOf(world, this.#data, player, {
+              check: (command) => this.#session.check(command),
+              view: this.#screen === 'raid' ? 'raid' : this.#screen === 'aid' ? 'aid' : 'home',
+              names: this.#names() ?? null,
+            })
+          : null,
     };
   }
 

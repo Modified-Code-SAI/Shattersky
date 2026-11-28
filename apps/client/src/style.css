@@ -526,6 +526,15 @@ button.quiet:hover:not(:disabled) {
   color: var(--accent-bright);
 }
 
+/* A raid on the player's stronghold, or a partner's, cannot wait. */
+.guide.urgent {
+  border-color: rgb(226 118 111 / 55%);
+}
+
+.guide.urgent h3 {
+  color: var(--bad);
+}
+
 .guide p {
   margin: 0;
 }
