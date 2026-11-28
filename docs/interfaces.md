@@ -366,7 +366,7 @@ no damage, a missing Starheart. A test runs it on the shipped content, and the
 simulation refuses to start on data that fails it.
 
 **What is in it today**: Kindling, Glintshot, Cragback, Tuskram, the Thunder
-Manta, Vaulter, the Mendwing, Phasewalker, the Siege Tortoise, the Starheart, walls, a
+Manta, Vaulter, the Mendwing, Phasewalker, the Skywhale, the Siege Tortoise, the Starheart, walls, a
 gate, the Bolt Turret, the Watchspire, the Quarry, the Aether Well, the Stone Vault,
 the Aether Cistern, the Shard Reliquary, the War Hall, the Muster Field, the Sky
 Dock, the Paragon Sanctum, the Wisp Lodge, the Invocation Forge, the Garrison
@@ -377,7 +377,7 @@ balance runs: see [balance.md](balance.md). Every other number is still a
 placeholder for the balance thread, and so is every number of the Forge, the
 Garrison Hall, the Research Spire, the Muster Field, the Sky Dock, the Paragon
 Sanctum, the Wisp Lodge, the two traps, the Tuskram, the Thunder Manta, the
-Vaulter, the Mendwing, the Phasewalker and the Siege Tortoise.
+Vaulter, the Mendwing, the Phasewalker, the Skywhale and the Siege Tortoise.
 
 **A unit's special rule is a trait.** `knockbackResist` and `immuneToLaunch` are
 about being thrown. Four are about walls: `chargesBlows` (each tile run since the
@@ -414,13 +414,23 @@ weapon, a fighter that seeks the wounded, a `heal` on a unit that fights, or a
 Paragon with the trait are all refused. The Mendwing's clip is 1167 ms long with
 the mend at 607 ms, so its numbers are 1500 and 600.
 
+**An attack that is a cone** has the delivery `cone`, with a `widthMilli` and a
+`visual`. It is a breath or a wave: nothing flies, and at the end of the wind-up
+everything in the cone is struck at once. The cone starts at the attacker's
+middle, is as long as the attack's `rangeMilli` counted from the attacker's own
+edge, and is `widthMilli` wide at its far end. It harms what the attack `hits`,
+like a blast. The data check wants a width of at least 1, refuses a
+`splashRadiusMilli` beside it, and refuses a cone as a structure's `weapon`:
+only a unit or a Paragon can have one today. The Skywhale's clip is 1667 ms long
+with the breath at 867 ms, so its wind-up is 850.
+
 **A gate** is the structure type `gate`: a wall piece with `passableByOwner: true`.
 Its owner's units and a partner's walk through it, and to raiders it is a wall.
 
 **Sizes follow the art.** A tile is about one doorway tall. Heights and body radii
 in tiles: Kindling 0.52 and 0.25, Glintshot 0.85 and 0.25, Cragback 1.18 and 0.40,
 Orrin Vale 1.35 and 0.50, Thunder Manta 0.84 and 0.60 (it is 1.6 across),
-Mendwing 0.89 and 0.40. Nobody
+Mendwing 0.89 and 0.40, Skywhale 2.06 and 1.20 (it is 3 long). Nobody
 sees over a wall, so the Glintshot's shot is an arc. Every structure's `heightMilli` is measured from its model: Starheart 4.8,
 Watchspire 6.9, Shard Reliquary 4.2, Quarry 3.5 (the tip of its derrick), Aether
 Well 3.5, War Hall 3.5, Aether Cistern 3.45, Stone Vault 3.35, Bolt Turret 2.9,
@@ -524,6 +534,7 @@ looking anything up, because the thing it is about may already be gone.
 | Raids            | `raidStarted`, `raidAssaultStarted`, `sigilEarned`, `lootTaken`, `raidEnded`, `shieldRaised`                  | Yes             |
 | Squads and units | `squadLaunched`, `squadLanded`, `unitAttacked`, `unitDied`, `projectileFired`, `projectileLanded`             | Yes             |
 |                  | `unitDamaged`, `unitKnockedBack`, `unitCrossedWall`, `garrisonSallied`, `squadReleased`, `unitMended`         | Yes             |
+|                  | `coneStruck`                                                                                                  | Yes             |
 | Powers           | `invocationCast`, `paragonPowerUsed`, `wardenPowerUsed`, `paragonRevived`                                     | Yes             |
 
 The moments that most need a good effect and sound are `squadLanded` (the comet
@@ -587,6 +598,16 @@ the ids of the `units` that got hit points back, in rising order. A mend that
 healed nobody gives no `unitMended`: the ally got clear, or the healer was
 stunned or thrown first. How much each got back is not in the event: read
 `hp` from `units`.
+
+An attack that is a cone gives `unitAttacked` at its start like any other, and
+`coneStruck` at the end of the wind-up, on the tick it does its harm. That
+event has the `visual` from the data, the `island`, the `source` that breathed,
+the spot `from` which the cone starts with its height in `z`, the `direction` it
+goes along the ground, its `length` and the `width` of its far end. There is no
+`projectileFired` or `projectileLanded` for it, and nothing in `projectiles`.
+What it harmed follows as `unitDamaged` and `structureDamaged` on the same tick.
+A breath that a stun or a throw cut short, or whose target was gone by the end
+of the wind-up, gives no `coneStruck`.
 
 A `unitDied` event gives the cause: `slain`, `fell` (off the rim), `crushed` (under a
 falling tower) or `retreated` (alive when the raid ended: a raider flying home, or
@@ -678,6 +699,18 @@ research and the garrison.
   Manta is the first flyer: slow, alone in its squad, and it goes for defenses.
   It hovers all but over its target and drops eggs that burst on everything on
   the ground within 1.2 tiles, walls included. It cannot fight another flyer.
+- **The Skywhale and its breath.** The Skywhale is the heavy flyer: alone in its
+  squad, slow, and it goes for the nearest building that is no wall. From 2
+  tiles off it breathes: 0.85 seconds after it starts, everything on the ground
+  in a cone is struck at once, and it breathes again every 2.5 seconds. The cone
+  starts at the Skywhale's middle and points at the nearest part of its target,
+  or at a defender on the ground that it has turned on. It is 3.3 tiles long
+  from there and 3 wide at its far end. It harms every building any part of
+  which lies in it, walls and gates among them, and every unit of the other
+  side on the ground whose body reaches into it. It does nothing to a flyer, to
+  a trap or to its own side. Right above a building, the breath goes towards
+  that building's middle. A stun or a throw loses it, and so does a target that
+  fell during the wind-up.
 - **Units that mend.** A Mendwing has no weapon. It flies to the nearest wounded
   ally on the ground, and of two as near to the one with the lower id. Within
   3 tiles of it, it mends: 0.6 seconds later the ally it tends and every wounded
@@ -1036,6 +1069,19 @@ These were left for the thread that owns them to settle. Each is marked in the c
   fall for about half a second and burst on the ground, with the shot visual
   `blastEgg`. Its weapon has a range of half a tile, so it has to be all
   but over what it bombs. Its numbers are placeholders for the balance thread.
+- **The shape of the Skywhale's breath.** The design says "breath hits a cone"
+  and no more. Read as: a triangle on the ground from the Skywhale's middle,
+  as long as its range counted from its own edge and a tenth of a tile more, so
+  that what it aimed at from the end of its range is always in it. It strikes
+  once, when the wind-up ends, and each thing in it takes the level's `damage`
+  once. It reaches the ground only, like the Thunder Manta's eggs, so the two
+  heavy flyers need an escort against a Thunder Manta in a Garrison Hall. The
+  shot visual is `whaleBreath`. It flies at 3.4 tiles, above the Thunder Manta,
+  so that the two do not fly through each other. Every number of it is a
+  placeholder for the balance thread.
+- **A cone is for units and Paragons.** A structure's weapon cannot be one yet.
+  The Gale Horn's wind is a cone too, but it is aimed when it is built and not
+  at a target, so it gets its own rule when it is added.
 - **Whom a Mendwing tends.** The design says "flying healer" and that it seeks
   wounded allies. Read as: the nearest wounded ally, not the weakest, so that it
   does not cross the island for one unit while the squad under it bleeds. It

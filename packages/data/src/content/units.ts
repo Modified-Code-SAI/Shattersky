@@ -2,14 +2,14 @@ import type { UnitDef } from '../format.ts';
 
 /**
  * The units in the game so far: the three of the reference corner, the three
- * that deal with walls in a way of their own, the Thunder Manta, which flies
- * over them, the Mendwing, which heals, and the Siege Tortoise. Roles, squad
+ * that deal with walls in a way of their own, the three that fly (the Thunder
+ * Manta, the Mendwing, which heals, and the Skywhale) and the Siege Tortoise. Roles, squad
  * sizes and capacity come from the Game design tab. Hit points and damage are
  * set by the balance runs: see docs/balance.md. Attack timings are tied to
  * the animation clips. Costs and training times wait for the economy and are
  * still first guesses. So is every number of the Tuskram, the Vaulter, the
- * Phasewalker, the Thunder Manta, the Mendwing and the Siege Tortoise, which
- * no balance run has played yet.
+ * Phasewalker, the Thunder Manta, the Mendwing, the Skywhale and the Siege
+ * Tortoise, which no balance run has played yet.
  *
  * Sizes follow the art: a tile is about one doorway tall, and a Kindling
  * stands 0.52 of a tile high, a Glintshot 0.85 and a Cragback 1.18. Nobody
@@ -234,6 +234,39 @@ export const UNITS: readonly UnitDef[] = [
     traits: [{ kind: 'blinksThroughWalls', blinkMs: 400 }],
     trainMs: 9000,
     levels: [{ hp: 420, damage: 70, cost: { aether: 140 } }],
+  },
+  {
+    id: 'skywhale',
+    name: 'Skywhale',
+    role: 'Heavy flyer',
+    unlockTier: 4,
+    squadSize: 1,
+    capacity: 20,
+    slot: 'army',
+    layer: 'air',
+    seeks: 'nearest',
+    // Heavy, and still a little quicker than the Thunder Manta.
+    speedMilliPerSec: 1800,
+    // It is 3 tiles long. Measured from its model, like its height.
+    radiusMilli: 1200,
+    heightMilli: 2060,
+    // Above the Thunder Manta, so that the two do not fly through each other.
+    flyHeightMilli: 3400,
+    mass: 900,
+    attack: {
+      // Its breath rolls over the ground. It cannot fight another flyer.
+      hits: 'ground',
+      rangeMilli: 2000,
+      // Tied to its clip, which is 1667 ms long with the breath at 867 ms.
+      cooldownMs: 2500,
+      windupMs: 850,
+      // From its middle the cone is 3.3 tiles long: its own radius, its
+      // range and a tenth of a tile to spare. It is 3 wide at the end.
+      delivery: { kind: 'cone', widthMilli: 3000, visual: 'whaleBreath' },
+    },
+    traits: [],
+    trainMs: 30_000,
+    levels: [{ hp: 1600, damage: 90, cost: { aether: 700 } }],
   },
   {
     id: 'siegeTortoise',

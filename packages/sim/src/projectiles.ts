@@ -1,22 +1,37 @@
 /**
  * Shots: letting them fly, moving them, and landing them.
  *
- * There are three ways an attack reaches its target, and the game data picks
- * one in `delivery`:
+ * There are four ways an attack that is not a blow reaches its target, and the
+ * game data picks one in `delivery`:
  *
  * - A straight shot follows what it was fired at and always arrives, unless
  *   the target leaves the fight first.
  * - An arcing shot is aimed at the ground where the target stood. It takes its
  *   time and hits whatever is there when it lands, so a fast unit outruns it.
  * - An instant bolt or beam lands on the tick it is fired.
+ * - A cone fans out towards the target and strikes everything in its way on
+ *   the tick it is let go. It is no shot, and never joins the list of them.
  */
 import type { AttackDef, StructureDef, TargetLayers } from '@shattersky/data';
-import { TICK_RATE, fixedFromMilli, type Fixed, type PlayerId } from '@shattersky/protocol';
+import {
+  TICK_RATE,
+  fixedFromMilli,
+  type Angle,
+  type Fixed,
+  type PlayerId,
+} from '@shattersky/protocol';
 import { bodyOf, type Body } from './bodies.ts';
-import { standing, strikeArea, strikeStructure, strikeUnit, type Blow } from './combat.ts';
+import {
+  standing,
+  strikeArea,
+  strikeCone,
+  strikeStructure,
+  strikeUnit,
+  type Blow,
+} from './combat.ts';
 import { findById, inTheFight, newEntityId, type Ctx } from './context.ts';
 import * as fx from './fx.ts';
-import { rectCentre, rectOf } from './geometry.ts';
+import { closestPointOnRect, coneFrom, rectCentre, rectOf } from './geometry.ts';
 import type { SimBonus, SimProjectile, SimStructure, SimUnit } from './state.ts';
 
 /** What a shot is aimed at. */
@@ -37,7 +52,21 @@ export interface Shot {
   /** Where the shot leaves from. */
   readonly from: { readonly x: Fixed; readonly y: Fixed; readonly z: Fixed };
   readonly aim: Aim;
+  /**
+   * How far the shooter's own edge is from `from`, along the ground. A cone
+   * counts its range from there, as the attack's range is counted. Left out,
+   * it is nothing.
+   */
+  readonly edge?: Fixed;
+  /** The way the shooter faces: where a cone goes when its target is right under it. */
+  readonly facing?: Angle;
 }
+
+/**
+ * Added to a cone's length, so that what it was aimed at from the very end of
+ * its range is in it whatever the rounding does.
+ */
+const CONE_SLACK = fixedFromMilli(100);
 
 /** The point a shot flies at: the middle of a unit's body or of a structure. */
 function aimPoint(aim: Aim): { x: Fixed; y: Fixed; z: Fixed } {
@@ -126,10 +155,54 @@ export function launch(ctx: Ctx, shot: Launch): void {
   else state.projectiles.push(projectile);
 }
 
+/**
+ * Lets a cone go: towards a unit, or towards the nearest part of a structure,
+ * and from right above a structure towards its middle.
+ */
+function fan(ctx: Ctx, shot: Shot, widthMilli: number, visual: string): void {
+  const { state, events } = ctx;
+  const { attack, aim, from } = shot;
+  let to: { readonly x: Fixed; readonly y: Fixed } = aim.kind === 'unit' ? aim.unit.pos : from;
+  if (aim.kind === 'structure') {
+    const rect = rectOf(aim.def, aim.structure.tile, aim.structure.facing);
+    to = closestPointOnRect(rect, from);
+    if (to.x === from.x && to.y === from.y) to = rectCentre(rect);
+  }
+  const dx = fx.sub(to.x, from.x);
+  const dy = fx.sub(to.y, from.y);
+  const direction = dx === 0 && dy === 0 ? (shot.facing ?? 0) : fx.atan2(dy, dx);
+  const reach = fx.add(shot.edge ?? fx.ZERO, fixedFromMilli(attack.rangeMilli));
+  const length = fx.add(reach, CONE_SLACK);
+  const width = fixedFromMilli(widthMilli);
+  events.push({
+    tick: state.tick,
+    type: 'coneStruck',
+    visual,
+    island: shot.island,
+    source: shot.source,
+    from: { x: from.x, y: from.y, z: from.z },
+    direction,
+    length,
+    width,
+  });
+  const blow: Blow = {
+    damage: shot.damage,
+    bonus: attack.bonusAgainst ?? [],
+    knockback: attack.knockback ?? 0,
+    source: shot.source === 0 ? null : shot.source,
+  };
+  const cone = coneFrom(from, direction, length, width);
+  strikeCone(ctx, shot.island, cone, attack.hits, blow, shot.fromDefender, direction);
+}
+
 /** Carries out an attack that is not a blow at arm's length. */
 export function fire(ctx: Ctx, shot: Shot): void {
   const { attack, aim } = shot;
   if (attack.delivery.kind === 'melee') return;
+  if (attack.delivery.kind === 'cone') {
+    fan(ctx, shot, attack.delivery.widthMilli, attack.delivery.visual);
+    return;
+  }
   const arc = attack.delivery.kind === 'projectile' && attack.delivery.arc;
   const to = aimPoint(aim);
   // An arcing shot at a unit comes down on the ground under it. At a unit

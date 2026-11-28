@@ -210,6 +210,18 @@ const ROLE_SHAPES: Record<RoleSign, ComponentChildren> = {
   ),
   // A cross.
   mender: <path d="M6.2 1.8h3.6v4.4h4.4v3.6H9.8v4.4H6.2V9.8H1.8V6.2h4.4z" />,
+  // A breath that fans out from a point.
+  breath: (
+    <>
+      <path d="M1.4 8 14.6 2.2v11.6z" />
+      <path
+        d="M7 8h5.6M8.4 6l4.2-1.5M8.4 10l4.2 1.5"
+        fill="none"
+        stroke="var(--icon-cut)"
+        stroke-width="1.1"
+      />
+    </>
+  ),
 };
 
 /** The sign of what a troop does. */

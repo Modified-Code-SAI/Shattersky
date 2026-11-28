@@ -36,12 +36,6 @@ export interface Scenario {
   setup(seed: number, dice: Dice): MatchSetup;
 }
 
-/**
- * Four strongholds, each a copy of the Proving ground's, each with an army of
- * its own. An army here is never larger than the Proving ground's, so it fits
- * the capacity that setup was made for. A match that adds squads to it raises
- * the tier to make room for them, as `withWallsAndSiege` does.
- */
 /** The army capacity these squads take up. */
 function armyCapacityOf(squads: readonly SquadStockView[]): number {
   let total = 0;
@@ -52,9 +46,30 @@ function armyCapacityOf(squads: readonly SquadStockView[]): number {
   return total;
 }
 
-/** The capacity of the Proving ground's whole army: the most a seat of `fourSeats` can have. */
-const WHOLE_ARMY = armyCapacityOf(createDemoSetup(1).players[0]?.squads ?? []);
+/**
+ * These squads, less as many as it takes for the rest to fit a capacity. The
+ * squads at the end of the list go first.
+ */
+function fitted(squads: readonly SquadStockView[], capacity: number): SquadStockView[] {
+  const kept = squads.map((stock) => ({ ...stock }));
+  let over = armyCapacityOf(kept) - capacity;
+  for (let i = kept.length - 1; i >= 0 && over > 0; i--) {
+    const stock = kept[i];
+    const each = GAME_DATA.units.find((unit) => unit.id === stock?.unitType)?.capacity ?? 0;
+    if (stock === undefined || each <= 0) continue;
+    const fewer = Math.min(stock.count, Math.ceil(over / each));
+    kept[i] = { ...stock, count: stock.count - fewer };
+    over -= fewer * each;
+  }
+  return kept;
+}
 
+/**
+ * Four strongholds, each a copy of the Proving ground's, each with an army of
+ * its own. An army here is never larger than the Proving ground's, so it fits
+ * the capacity that setup was made for. A match that adds squads to it raises
+ * the tier to make room for them, as `withWallsAndSiege` does.
+ */
 function fourSeats(seed: number, dice: Dice): readonly PlayerSetup[] {
   const demo = createDemoSetup(seed);
   const attacker = demo.players[0];
@@ -340,9 +355,11 @@ const RING = { west: 12, east: 29, north: 11, south: 28 };
 /**
  * A stronghold with a ring of walls all round it, and an army with two or
  * three squads of every unit that has its own way with walls, and one or two
- * of every unit that flies, as far as the army's capacity goes. Whatever
- * lands outside the ring has to get past it: most units break it, and these
- * do not.
+ * of every unit that flies, as far as the army's capacity goes. They come
+ * first: the squads the seat had make room for them where the tier has not
+ * enough, so a heavy unit such as the Skywhale takes the place of squads and
+ * is not added on top. Whatever lands outside the ring has to get past it:
+ * most units break it, and these do not.
  * The ring runs along the short wall the Proving ground's stronghold has
  * already, and leaves those pieces as they are.
  *
@@ -377,15 +394,17 @@ function withWallsAndSiege(seat: PlayerSetup, dice: Dice, aboard: boolean): Play
   let always = 0;
   for (const unit of WALL_UNITS) always += 2 * unit.capacity;
   for (const unit of AIR_UNITS) always += unit.capacity;
-  // Measured against the whole army of the Proving ground, and not against
-  // what the dice left this seat of it: an army that has outgrown its tier
-  // then stops every setup, and not only the few that rolled the whole army.
-  if (WHOLE_ARMY + always > capacity) {
+  // Nothing of this depends on the dice: units that have outgrown the tier
+  // between them stop every setup, and not only a few of them.
+  if (always > capacity) {
     throw new Error(
       'The army of the match with two raids is over its capacity. Update the soak scenarios.',
     );
   }
-  let room = capacity - always - armyCapacityOf(seat.squads);
+  // What the dice left this seat of the Proving ground's army gives up squads
+  // until it fits beside them.
+  const own = fitted(seat.squads, capacity - always);
+  let room = capacity - always - armyCapacityOf(own);
   const oneMore = (unit: UnitDef): number => {
     if (dice.below(2) === 0 || unit.capacity > room) return 0;
     room -= unit.capacity;
@@ -398,7 +417,7 @@ function withWallsAndSiege(seat: PlayerSetup, dice: Dice, aboard: boolean): Play
     ...seat,
     tier,
     layout: [...seat.layout, ...ring],
-    squads: [...seat.squads, ...wallUnits, ...airUnits, ...siege.squads],
+    squads: [...own, ...wallUnits, ...airUnits, ...siege.squads],
     carried: siege.carried,
   };
 }

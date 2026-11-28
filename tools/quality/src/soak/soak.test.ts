@@ -96,13 +96,13 @@ describe('the determinism soak', () => {
     }
 
     // The walls round every Starheart, and the Vaulters and Phasewalkers the
-    // armies have: they leap and blink past them. Measured: 32, and 22.
+    // armies have: they leap and blink past them. Measured: 29, and 17.
     expect(events.unitCrossedWall).toBeGreaterThan(3);
 
     // The Siege Tortoises: the Wardens at home send squads aboard, and a
-    // raider's squad comes out where its Tortoise falls. Measured: 15 squads
-    // sent aboard and 9 let out, and 29 and 46 commands refused. The weakest
-    // twelve: 14 and 6, and 19 and 39.
+    // raider's squad comes out where its Tortoise falls. Measured: 16 squads
+    // sent aboard and 5 let out, and 28 and 45 commands refused. The weakest
+    // twelve: 14 and 3, and 19 and 38.
     expect(events.squadLoaded).toBeGreaterThan(0);
     expect(events.squadReleased).toBeGreaterThan(0);
     expect(refused.siegeFull).toBeGreaterThan(0);
@@ -110,10 +110,16 @@ describe('the determinism soak', () => {
 
     // The flyers every army of the match has. Thunder Mantas fly over the
     // walls, and Mendwings heal the squads that have to break them. Measured:
-    // 13 and 14 landed, and 79 mends. The weakest twelve: 13, 11 and 74.
+    // 8 and 11 landed, and 28 mends. The weakest twelve: 8, 10 and 28.
     expect(landed.thunderManta).toBeGreaterThan(3);
     expect(landed.mendwing).toBeGreaterThan(3);
     expect(events.unitMended).toBeGreaterThan(3);
+
+    // The Skywhale, whose breath is a cone: it takes the place of squads in
+    // these armies, because it is as large as four of them. Measured: 15
+    // landed and 100 breaths. The weakest twelve: 11 and 74.
+    expect(landed.skywhale).toBeGreaterThan(3);
+    expect(events.coneStruck).toBeGreaterThan(3);
   });
 
   it('trains squads and starts raids in the matches on the clock', PLAYS_RAIDS, () => {

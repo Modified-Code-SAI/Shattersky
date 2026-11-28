@@ -500,6 +500,28 @@ export interface ProjectileLandedEvent extends EventBase {
   readonly at: Vec3;
 }
 
+/**
+ * A breath or a wave fanned out and struck everything in its way: an attack
+ * whose `delivery` is a cone. It is over on this tick. What it did follows
+ * as `unitDamaged`, `unitKnockedBack` and `structureDamaged`.
+ */
+export interface ConeStruckEvent extends EventBase {
+  readonly type: 'coneStruck';
+  /** The name from the attack's `delivery`, for its look and sound. */
+  readonly visual: string;
+  readonly island: IslandId;
+  /** The unit or structure it came from. */
+  readonly source: EntityId;
+  /** Where it starts: the place its source's shots leave from. */
+  readonly from: Vec3;
+  /** The way it goes, along the ground. */
+  readonly direction: Angle;
+  /** How far it reaches from `from`, along the ground. */
+  readonly length: Fixed;
+  /** How wide it is at its far end. At `from` it is a point. */
+  readonly width: Fixed;
+}
+
 // ---------------------------------------------------------------------------
 // Powers
 // ---------------------------------------------------------------------------
@@ -596,6 +618,7 @@ export type SimEvent =
   | UnitDiedEvent
   | ProjectileFiredEvent
   | ProjectileLandedEvent
+  | ConeStruckEvent
   | InvocationCastEvent
   | ParagonPowerUsedEvent
   | WardenPowerUsedEvent
@@ -647,6 +670,7 @@ export const EVENT_TYPES = [
   'unitDied',
   'projectileFired',
   'projectileLanded',
+  'coneStruck',
   'invocationCast',
   'paragonPowerUsed',
   'wardenPowerUsed',
