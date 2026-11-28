@@ -631,7 +631,7 @@ export function buildBuildModel(
   // The number keys count along the open tab, as the cards on screen do.
   let placeInTab = 0;
   const cards = buildDrawer(world, data, player).map((card) => {
-    const tab = tabOf(card.category);
+    const tab = tabOf(card);
     if (tab === extras.tab) placeInTab += 1;
     const place = tab === extras.tab ? placeInTab : 0;
     const def = data.structure(card.type);

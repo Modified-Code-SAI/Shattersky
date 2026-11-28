@@ -201,7 +201,7 @@ export async function holdClock(page: Page): Promise<void> {
 export const MIDDLE = 22;
 
 /** The tabs of the build drawer. The drawer shows the pieces of one tab at a time. */
-export type DrawerTab = 'defense' | 'walls' | 'economy' | 'army';
+export type DrawerTab = 'defense' | 'laterDefense' | 'walls' | 'economy' | 'army';
 
 /** Opens a tab of the build drawer, as a click on it does. */
 export async function openTab(page: Page, tab: DrawerTab): Promise<void> {

@@ -271,7 +271,7 @@ describe('placing a piece', () => {
       expect(tool.act('nextDrawerTab')).toBe(true);
       seen.push(tool.tab);
     });
-    expect(seen).toEqual(['defense', 'walls', 'economy', 'army', 'defense']);
+    expect(seen).toEqual(['defense', 'laterDefense', 'walls', 'economy', 'army', 'defense']);
     tool.act('prevDrawerTab');
     expect(tool.tab).toBe('army');
   });
@@ -301,13 +301,33 @@ describe('the tabs of the drawer', () => {
   it('puts every category of the drawer under exactly one tab', () => {
     // Every category the game data knows is in the drawer, but for the Starheart's own.
     expect([...DRAWER_CATEGORIES, 'core'].sort()).toEqual([...STRUCTURE_CATEGORIES].sort());
-    const under = DRAWER_TABS.flatMap((tab) => tab.categories);
-    expect([...under].sort()).toEqual([...DRAWER_CATEGORIES].sort());
+    // The defenses have two tabs, one after the other, so their category is named twice.
+    const under = DRAWER_TABS.flatMap((tab) => tab.categories).filter(
+      (category, at, all) => all.indexOf(category) === at,
+    );
     // In the drawer's own order, so the cards of a tab stay in the order they always had.
     expect(under).toEqual(DRAWER_CATEGORIES);
-    for (const tab of DRAWER_TABS) {
-      for (const category of tab.categories) expect(tabOf(category)).toBe(tab.id);
+    // A piece of any category and any tier is under one tab, and only one.
+    for (const category of DRAWER_CATEGORIES) {
+      for (const tier of [1, 2, 3, 4, 5]) {
+        const holding = DRAWER_TABS.filter(
+          (tab) =>
+            tab.categories.includes(category) &&
+            (tab.tiers === undefined || (tier >= tab.tiers[0] && tier <= tab.tiers[1])),
+        );
+        expect(holding.map((tab) => tab.id)).toEqual([tabOf({ category, tier })]);
+      }
     }
+  });
+
+  it('keeps the defenses of the first three tiers apart from the later ones', () => {
+    expect(tabOf({ category: 'defense', tier: 1 })).toBe('defense');
+    expect(tabOf({ category: 'defense', tier: 3 })).toBe('defense');
+    expect(tabOf({ category: 'defense', tier: 4 })).toBe('laterDefense');
+    expect(tabOf({ category: 'defense', tier: 5 })).toBe('laterDefense');
+    // Nothing else is split by tier.
+    expect(tabOf({ category: 'army', tier: 5 })).toBe('army');
+    expect(tabOf({ category: 'trap', tier: 4 })).toBe('walls');
   });
 
   it('shares every card out, and loses none', () => {
@@ -316,7 +336,12 @@ describe('the tabs of the drawer', () => {
     if (player === undefined) throw new Error('No player.');
     const cards = buildDrawer(session.sim.world, data, player);
     const shared = DRAWER_TABS.flatMap((tab) => cardsOfTab(cards, tab.id));
-    expect(shared.map((card) => card.type)).toEqual(cards.map((card) => card.type));
+    // Each card is under one tab. Within a tab the cards keep the drawer's order.
+    expect(shared.map((card) => card.type).sort()).toEqual(cards.map((card) => card.type).sort());
+    for (const tab of DRAWER_TABS) {
+      const places = cardsOfTab(cards, tab.id).map((card) => cards.indexOf(card));
+      expect(places).toEqual([...places].sort((a, b) => a - b));
+    }
     // The number keys reach every card: no tab holds more than nine.
     for (const tab of DRAWER_TABS) {
       expect(cardsOfTab(cards, tab.id).length).toBeGreaterThan(0);
@@ -325,7 +350,8 @@ describe('the tabs of the drawer', () => {
   });
 
   it('finds the neighbour of a tab, going round at the ends', () => {
-    expect(neighbourTab('defense', 1)).toBe('walls');
+    expect(neighbourTab('defense', 1)).toBe('laterDefense');
+    expect(neighbourTab('laterDefense', 1)).toBe('walls');
     expect(neighbourTab('army', 1)).toBe('defense');
     expect(neighbourTab('defense', -1)).toBe('army');
     expect(neighbourTab('economy', 0)).toBe('economy');

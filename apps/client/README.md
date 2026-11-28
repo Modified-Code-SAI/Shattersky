@@ -404,10 +404,15 @@ does, by whether the unit has an attack.
 
 ### The drawer's tabs
 
-The drawer shows one tab of pieces at a time: Defenses, Walls and traps, Economy, Army.
-`DRAWER_TABS` in `src/game/tools/build-tool.ts` says which categories of the game data
-are under which tab. A new category must be put under a tab there, and a test fails
-until it is.
+The drawer shows one tab of pieces at a time: Defenses, Later defenses, Walls and
+traps, Economy, Army. `DRAWER_TABS` in `src/game/tools/build-tool.ts` says which
+categories of the game data are under which tab. A new category must be put under a
+tab there, and a test fails until it is.
+
+The defenses have two tabs, because they are too many for one row and for the nine
+number keys: "Defenses" holds the ones that unlock at tiers I to III, and "Later
+defenses" the ones of tiers IV and V (`tiers` on a tab). A new defense goes under its
+tier's tab by itself. A test fails when a tab holds more than nine cards.
 
 - The number keys count along the open tab, so every piece has a key. `[` and `]`
   step through the tabs (`prevDrawerTab` and `nextDrawerTab` in the bindings).
