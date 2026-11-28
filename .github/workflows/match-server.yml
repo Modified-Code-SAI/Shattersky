@@ -1,0 +1,49 @@
+# Plays a short match on the live match server after every change to main, the
+# way two players would.
+#
+# Google Cloud Run builds the server from main by itself (see
+# apps/server/README.md), which takes a few minutes. So this waits until the
+# server runs main's build, then proves that two players stay in step over
+# real WebSockets and that one of them can lose the line and come back.
+#
+# It needs no secret: the server is public, and this only plays on it. It
+# publishes nothing, and it does not run on pull requests.
+name: Match server
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: match-server
+  # Only the newest main matters: the server is rebuilt from it.
+  cancel-in-progress: true
+
+jobs:
+  play:
+    name: Play a match on the live server
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      # Reads the pnpm version from "packageManager" in package.json.
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install what the server needs
+        run: pnpm install --frozen-lockfile --filter "@shattersky/server..."
+
+      # Waits up to 15 minutes for the server to run this build. Plays a second
+      # time if the first match fails, because a server that is being replaced
+      # at that moment forgets its matches.
+      - name: Play a match on the live server
+        run: pnpm server:check --wait 15 --tries 2

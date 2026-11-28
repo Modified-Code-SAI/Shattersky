@@ -30,6 +30,7 @@ The messages are in `packages/protocol/src/net.ts`.
 | `server.ts`          | The real thing: WebSockets and the machine's clock, plugged into a host  |
 | `main.ts`            | Starts the server. The container runs this                               |
 | `scripted-player.ts` | A player with no browser, for tests and scripts                          |
+| `live-check.ts`      | Plays a short match on a running server, to prove it works               |
 
 `MatchHost` and `ScriptedPlayer` play a whole match with no network at all:
 
@@ -55,6 +56,7 @@ anna.sim!.checksum() === host.room(anna.lobby!.code)!.checksum(); // true
 | `pnpm server`                             | Runs the server at `ws://localhost:8080/match` |
 | `pnpm exec vitest run apps/server`        | Its tests, on real sockets too                 |
 | `pnpm --filter @shattersky/server bundle` | Builds the one file the container runs         |
+| `pnpm server:check`                       | Plays a short match on the live server         |
 
 Open http://localhost:8080/ to see that it is up. To play against it, run the
 game with `pnpm dev` and open
@@ -83,6 +85,21 @@ The service needs these settings:
   hour Cloud Run ends it, and the game comes back with `hello` and a snapshot.
 - **Maximum concurrent requests 1000.** Each player is one request.
 - **Minimum instances 0.** With nobody playing, nothing runs and nothing is paid.
+
+## Checking the live server
+
+`pnpm server:check` plays a short match on the live server, the way two players
+would: one makes a match, the other joins it by its code, they play, one loses the
+line and comes back, and both leave. Each runs its own copy of the simulation and
+compares it with the server's checksums. It prints what it measured, and ends with
+an error if the match could not be played.
+
+`pnpm server:check http://localhost:8080` does the same on a server on this
+machine. `--wait 15` waits up to 15 minutes for the server to run this code's
+build, and `--tries 2` plays a second match if the first fails.
+
+The workflow `.github/workflows/match-server.yml` runs it after every change to
+`main`, once Cloud Run has swapped the new build in. It needs no secret.
 
 ## What it does not do yet
 
