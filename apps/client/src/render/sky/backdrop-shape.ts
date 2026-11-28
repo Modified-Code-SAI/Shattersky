@@ -329,6 +329,8 @@ function farWoods(shape: IslandShape, detail: FarDetail): BufferGeometry {
     });
   });
   scatter.trees.forEach((tree, index) => {
+    // A wood this far off reads as thick with two of every three of its trees.
+    if (index % 3 === 2) return;
     farTree(gather, random, shape.seed + 9000 + index * 11, tree, tree.height, detail.treePads);
   });
   if (detail.bushes) {

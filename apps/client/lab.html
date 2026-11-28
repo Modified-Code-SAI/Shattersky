@@ -59,6 +59,29 @@
           Consolas,
           monospace;
       }
+      #options {
+        position: fixed;
+        top: 12px;
+        left: 12px;
+        padding: 6px 12px;
+        border: 1px solid rgb(255 255 255 / 14%);
+        border-radius: 10px;
+        background: rgb(16 26 48 / 78%);
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+      }
+      #hint {
+        position: fixed;
+        bottom: 14px;
+        left: 50%;
+        margin: 0;
+        padding: 6px 14px;
+        border-radius: 10px;
+        background: rgb(16 26 48 / 62%);
+        transform: translateX(-50%);
+        pointer-events: none;
+      }
       .fatal {
         position: fixed;
         inset: 0;
@@ -89,7 +112,8 @@
         >View
         <select id="view">
           <option value="wide">Whole island</option>
-          <option value="corner">The corner</option>
+          <option value="corner">Over the treetops</option>
+          <option value="reference">The reference corner</option>
           <option value="ground">Down among the grass</option>
           <option value="under">From below</option>
           <option value="top">Straight down</option>
@@ -98,6 +122,8 @@
       <label><input id="grid" type="checkbox" /> Build grid</label>
       <label><input id="ring" type="checkbox" /> Landing ring glow</label>
     </div>
+    <button id="options" type="button" hidden>Options</button>
+    <p id="hint" hidden>Drag to look around. Scroll to zoom.</p>
     <script type="module" src="/src/render/lab/main.ts"></script>
   </body>
 </html>

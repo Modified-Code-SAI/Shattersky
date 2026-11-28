@@ -49,3 +49,35 @@ test('draws the art pipeline’s models in place of the stand-ins', async ({ pag
   expect(warnings).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test('opens the reference corner on its company, with the controls behind a button', async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  // The address is the one the owner is given, with nothing added.
+  await page.goto('./lab.html?corner');
+  await page.waitForFunction('window.__stageStats && window.__stageStats.frames >= 3', null, {
+    timeout: 60_000,
+  });
+
+  // The picture has the screen to itself until the controls are asked for.
+  const panel = page.locator('#panel');
+  await expect(panel).toBeHidden();
+  await expect(page.locator('#hint')).toBeVisible();
+  await page.getByRole('button', { name: 'Options' }).click();
+  await expect(panel).toBeVisible();
+  await expect(page.locator('#view')).toHaveValue('reference');
+
+  // The three first troops in their squads, and the Paragon.
+  // How many of each troop the stage is drawing, by the names it gives its troop meshes.
+  const company = await page.evaluate(`(() => {
+    const counts = {};
+    window.__stage.scene.traverse((object) => {
+      if (!object.name.startsWith('troops:')) return;
+      counts[object.name.slice('troops:'.length)] = object.geometry.instanceCount;
+    });
+    return counts;
+  })()`);
+  expect(company).toEqual({ kindling: 5, glintshot: 3, cragback: 1, orrinVale: 1 });
+  expect(errors).toEqual([]);
+});

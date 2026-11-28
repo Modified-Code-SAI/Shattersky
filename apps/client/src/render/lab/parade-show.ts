@@ -7,6 +7,10 @@
  * back, over and over, so that its standing, walking and striking can all be
  * looked at. Flyers do the same in the air.
  *
+ * The reference corner (`?corner`) uses the same show for a smaller company:
+ * the three first troops in their squads and the Paragon, drawn up before
+ * the gate.
+ *
  * None of it is in the simulation. Most of these troops are not in the game
  * data yet, so the show brings stand-in entries for them: enough for the
  * stage to draw them, and nothing a match could use.
@@ -65,6 +69,11 @@ const WALKS_OUT = 60;
 const WALKS_BACK = 230;
 /** The gap left between one marcher and the next, in tiles. */
 const GAP = 0.9;
+/** The gap between two of a squad, in tiles, and the gap between one squad and the next. */
+const SQUAD_GAP = 0.4;
+const BETWEEN_SQUADS = 0.9;
+/** The most of a squad that stand in one rank. The rest stand behind them. */
+const RANK = 3;
 /** How far out from the island's middle the row stands, as a step past where building stops. */
 const PAST_BUILDINGS = 1.2;
 /** How high a flyer flies, in tiles: the height the game will give it. */
@@ -106,40 +115,147 @@ export function paradeData(data: GameData, times: AttackTimes): GameData {
   return { ...data, units: [...data.units, ...extra] };
 }
 
-/** Null when the island cannot be found. `bearing` is where the row's middle is, from east. */
+/** A company drawn up in squads on a straight line, all facing the same way. */
+export interface Company {
+  /** Who stands there, in order. A type named more than once in a row is one squad. */
+  readonly cast: readonly string[];
+  /** How far from the island's middle the front rank stands, in tiles. */
+  readonly radius: number;
+}
+
+/**
+ * The reference corner's company: the three first troops in their squads and
+ * the Paragon, drawn up before the gate.
+ */
+export const CORNER_COMPANY: Company = {
+  cast: [
+    'kindling',
+    'kindling',
+    'kindling',
+    'kindling',
+    'kindling',
+    'cragback',
+    'orrinVale',
+    'glintshot',
+    'glintshot',
+    'glintshot',
+  ],
+  radius: 10,
+};
+
+/** Where one marcher stands, and which way it faces and walks. */
+interface Place {
+  readonly marcher: Marcher;
+  readonly x: number;
+  readonly z: number;
+  readonly angle: number;
+}
+
+/** One of everyone, side by side on an arc round the island's middle. */
+function paradePlaces(centreX: number, centreZ: number, out: number, bearing: number): Place[] {
+  const places: number[] = [];
+  let along = 0;
+  MARCHERS.forEach((marcher, i) => {
+    const before = MARCHERS[i - 1];
+    if (before !== undefined) along += before.half + marcher.half + GAP;
+    places.push(along);
+  });
+  return MARCHERS.map((marcher, i) => {
+    const angle = bearing + ((places[i] ?? 0) - along / 2) / out;
+    return {
+      marcher,
+      x: centreX + Math.cos(angle) * out,
+      z: centreZ + Math.sin(angle) * out,
+      angle,
+    };
+  });
+}
+
+/**
+ * A company's places. Its squads stand side by side on a line square to
+ * `bearing`. A squad of more than three stands in ranks, the rear rank behind
+ * the gaps of the one before it.
+ */
+function companyPlaces(
+  centreX: number,
+  centreZ: number,
+  company: Company,
+  bearing: number,
+): Place[] {
+  const squads: Marcher[][] = [];
+  for (const type of company.cast) {
+    const marcher = MARCHERS.find((one) => one.type === type);
+    if (marcher === undefined) continue;
+    const last = squads[squads.length - 1];
+    if (last !== undefined && last[0]?.type === type) last.push(marcher);
+    else squads.push([marcher]);
+  }
+  const step = (marcher: Marcher): number => marcher.half * 2 + SQUAD_GAP;
+  const width = (squad: readonly Marcher[]): number => {
+    const first = squad[0];
+    return first === undefined ? 0 : Math.min(squad.length, RANK) * step(first) - SQUAD_GAP;
+  };
+  const whole =
+    squads.reduce((sum, squad) => sum + width(squad), 0) + (squads.length - 1) * BETWEEN_SQUADS;
+
+  const outX = Math.cos(bearing);
+  const outZ = Math.sin(bearing);
+  const places: Place[] = [];
+  let left = -whole / 2;
+  for (const squad of squads) {
+    const middle = left + width(squad) / 2;
+    for (let rank = 0; rank * RANK < squad.length; rank += 1) {
+      const row = squad.slice(rank * RANK, rank * RANK + RANK);
+      row.forEach((marcher, i) => {
+        // Along the line, and back from it for the rear ranks.
+        const along = middle + (i - (row.length - 1) / 2) * step(marcher);
+        const back = company.radius - rank * (step(marcher) + 0.15);
+        places.push({
+          marcher,
+          x: centreX + outX * back - outZ * along,
+          z: centreZ + outZ * back + outX * along,
+          angle: bearing,
+        });
+      });
+    }
+    left += width(squad) + BETWEEN_SQUADS;
+  }
+  return places;
+}
+
+/**
+ * Null when the island cannot be found. `bearing` is where the row's middle
+ * is, from east. With a `company` it is that company that marches. Left out,
+ * it is one of everyone.
+ */
 export function createParadeShow(
   world: WorldView,
   islandId: number,
   bearing: number,
   times: AttackTimes,
+  company?: Company,
 ): ParadeShow | null {
   const island = world.islands.find((one) => one.id === islandId);
   if (island === undefined) return null;
   const centreX = toFloat(island.centre.x);
   const centreZ = toFloat(island.centre.y);
-  const out = toFloat(island.buildRadius) + PAST_BUILDINGS;
+  const out = company?.radius ?? toFloat(island.buildRadius) + PAST_BUILDINGS;
   const room = toFloat(island.rimRadius) - out - 0.8;
   const target = world.structures.find((structure) => structure.island === islandId)?.id ?? 0;
 
-  // Where each stands along the row, measured along the ground from its middle.
-  const places: number[] = [];
-  let along = 0;
-  MARCHERS.forEach((marcher, i) => {
-    const before = MARCHERS[i - 1];
-    if (before !== undefined) along += before.half + GAP + marcher.half;
-    places.push(along);
-  });
-  const whole = along;
+  const places =
+    company === undefined
+      ? paradePlaces(centreX, centreZ, out, bearing)
+      : companyPlaces(centreX, centreZ, company, bearing);
 
-  const posts = MARCHERS.map((marcher, i) => {
-    const angle = bearing + ((places[i] ?? 0) - whole / 2) / out;
+  const posts = places.map((place) => {
+    const { marcher } = place;
     // It walks at the pace its legs are made for, and no further than the meadow goes.
     const pace = Math.min(3, marcher.height * 1.67);
     const far = Math.min(room, 1 + marcher.height);
     const strike = times[marcher.type] ?? { hitMs: 600, durationMs: 1200 };
     return {
-      marcher,
-      angle,
+      ...place,
       far,
       walkSteps: Math.max(4, Math.round((far / pace) * STEPS_A_SECOND)),
       strikeSteps: Math.max(10, Math.round(((strike.durationMs + 600) / 1000) * STEPS_A_SECOND)),
@@ -161,7 +277,7 @@ export function createParadeShow(
       state = share > 0 ? 'moving' : 'idle';
       inward = share > 0;
     }
-    const from = out + share * post.far;
+    const walked = share * post.far;
     const facing = inward ? post.angle + Math.PI : post.angle;
     return {
       id: FIRST_ID + index,
@@ -172,8 +288,8 @@ export function createParadeShow(
       island: islandId,
       squad: null,
       pos: {
-        x: fixedFromFloat(centreX + Math.cos(post.angle) * from),
-        y: fixedFromFloat(centreZ + Math.sin(post.angle) * from),
+        x: fixedFromFloat(post.x + Math.cos(post.angle) * walked),
+        y: fixedFromFloat(post.z + Math.sin(post.angle) * walked),
       },
       height: fixedFromFloat(post.marcher.flies === true ? FLYING : 0),
       facing: angleFromRadians(Math.atan2(Math.sin(facing), Math.cos(facing))),

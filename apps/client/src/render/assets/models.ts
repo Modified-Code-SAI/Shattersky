@@ -149,6 +149,11 @@ interface Detail {
   readonly units: number;
   /** There are only ever a few Paragons, and they are looked at closely. */
   readonly paragons: number;
+  /**
+   * A wood is some forty trees, each drawn three times over (the picture, its
+   * depth and the sun's shadow). The lightest level shows its flat faces when
+   * the camera comes close, so High keeps the rounder one.
+   */
   readonly scenery: number;
 }
 

@@ -119,6 +119,50 @@ describe('what stands on the shoulders', () => {
     }
   });
 
+  it('is a thick wood, with room for a crown noted for every tree', () => {
+    for (const id of [0, 1, 2, 3]) {
+      const shape = island(id);
+      const scatter = scatterShoulders(shape);
+      expect(scatter.trees.length).toBeGreaterThan(20);
+      for (const tree of scatter.trees) {
+        expect(tree.room).toBeCloseTo(beyondRim(shape, tree) - 0.3, 5);
+      }
+    }
+  });
+
+  it('grows its largest trees farthest out, and none tall enough to hide the play ground', () => {
+    const models = { trees: [boxModel(2, 3)], bushes: [], mounds: [] };
+    for (const id of [0, 1, 2, 3]) {
+      const shape = island(id);
+      const scatter = scatterShoulders(shape);
+      // With no bush or mound models, the planted trees are the first boxes of the mesh.
+      const position = buildFoliageGeometry(scatter, shape.seed, models).getAttribute('position');
+      const heights = scatter.trees.map((_, index) => {
+        let top = -Infinity;
+        let foot = Infinity;
+        for (let i = index * 24; i < index * 24 + 24; i++) {
+          top = Math.max(top, position.getY(i));
+          foot = Math.min(foot, position.getY(i));
+        }
+        return top - foot;
+      });
+      scatter.trees.forEach((tree, index) => {
+        const height = heights[index] ?? 0;
+        // Never more than 1.7 times the model's own size.
+        expect(height).toBeLessThanOrEqual(3 * 1.7 + 0.001);
+        // From across the island a tree hides no more ground than the nearest, smallest ones do.
+        expect(height).toBeLessThanOrEqual(tree.room + 2.2 + 0.001);
+      });
+      const byRoom = scatter.trees
+        .map((tree, index) => ({ room: tree.room, height: heights[index] ?? 0 }))
+        .sort((a, b) => a.room - b.room);
+      const mean = (list: readonly { height: number }[]): number =>
+        list.reduce((sum, one) => sum + one.height, 0) / list.length;
+      const half = Math.floor(byRoom.length / 2);
+      expect(mean(byRoom.slice(half))).toBeGreaterThan(mean(byRoom.slice(0, half)) * 1.15);
+    }
+  });
+
   it('keeps its stand-ins for any kind of scenery that has no model', () => {
     const shape = island(1);
     const scatter = scatterShoulders(shape);

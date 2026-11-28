@@ -6,6 +6,7 @@
  *
  * Open it at `lab.html`. Everything can also be set from the address:
  * `?quality=high&time=0.6&view=corner&webgl&raid=0&still&skip=200&works&garrison&parade&defenses&viewer=1`.
+ * `?corner` alone is the reference corner.
  * `?webgpu` tries WebGPU in a browser where the game would otherwise use WebGL 2.
  */
 import { GAME_DATA, indexGameData } from '@shattersky/data';
@@ -15,7 +16,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createStage, isQualityName, type Stage } from '../index.ts';
 import { createDefenseShow, defenseData } from './defense-show.ts';
 import { createGarrisonShow } from './garrison-show.ts';
-import { createParadeShow, paradeData, type AttackTimes } from './parade-show.ts';
+import { CORNER_COMPANY, createParadeShow, paradeData, type AttackTimes } from './parade-show.ts';
 
 /** The island shown: the defender's, the one the demo raid lands on. */
 const SHOWN_ISLAND = 1;
@@ -28,10 +29,12 @@ interface View {
 /** Camera places, as offsets from the middle of the island. */
 const VIEWS: Record<string, View> = {
   wide: { from: [40, 30, 52], at: [0, -2, 0] },
-  corner: { from: [13, 6.5, 30], at: [3, 1.2, 14] },
+  corner: { from: [4, 8, 36], at: [0, 1.2, 12] },
   ground: { from: [9, 1.5, 24.5], at: [2, 1.6, 12] },
   under: { from: [44, -20, 40], at: [0, -8, 0] },
   top: { from: [0.01, 78, 0.02], at: [0, 0, 0] },
+  // Where the reference corner is judged from. See `?corner`.
+  reference: { from: [1.2, 4.8, 20], at: [-1.3, 1.5, 8] },
 };
 
 /**
@@ -66,7 +69,10 @@ async function main(): Promise<void> {
   const query = new URLSearchParams(window.location.search);
   // `?parade` stands one of every modelled troop side by side. See parade-show.ts.
   // `?parade=250` says where on the rim, in degrees round from east.
-  const parading = query.has('parade');
+  // `?corner` is the reference corner: one island, a few buildings, the three
+  // first troops and the Paragon, standing, walking and striking by the walls.
+  const corner = query.has('corner');
+  const parading = query.has('parade') || corner;
   const times = parading ? await attackTimes() : {};
   // `?defenses` stands the seven later defenses on the meadow. See defense-show.ts.
   // `?defenses=200` says where on the rim, in degrees round from east.
@@ -91,7 +97,7 @@ async function main(): Promise<void> {
   const island = sim.world.islands[SHOWN_ISLAND];
   if (island === undefined) throw new Error('The demo has no island to show.');
   stage.showIsland(island);
-  const raid = query.get('raid') !== '0';
+  const raid = query.get('raid') !== '0' && !(corner && !query.has('raid'));
 
   // `?works` shows one building going up and one being upgraded, over and over,
   // to judge how building work looks. The raid itself is not changed.
@@ -100,8 +106,11 @@ async function main(): Promise<void> {
   // `?garrison` shows a garrison coming out of its hall and walking home again,
   // over and over. See garrison-show.ts.
   const garrison = query.has('garrison') ? createGarrisonShow(data, sim.world, island.id) : null;
-  const bearing = ((Number(query.get('parade')) || 68) * Math.PI) / 180;
-  const parade = parading ? createParadeShow(sim.world, island.id, bearing, times) : null;
+  // The corner's company is drawn up before the gate.
+  const bearing = ((Number(query.get('parade')) || (corner ? 98 : 68)) * Math.PI) / 180;
+  const parade = parading
+    ? createParadeShow(sim.world, island.id, bearing, times, corner ? CORNER_COMPANY : undefined)
+    : null;
   const stood = ((Number(query.get('defenses')) || 135) * Math.PI) / 180;
   const defenses = defending ? createDefenseShow(sim.world, island.id, stood) : null;
   // `?viewer=1` looks through that player's eyes: a rival is not shown what lies hidden.
@@ -164,7 +173,7 @@ async function main(): Promise<void> {
     const value = qualityBox.value;
     stage.setQuality(isQualityName(value) ? value : 'auto');
   });
-  viewBox.value = query.get('view') ?? 'wide';
+  viewBox.value = query.get('view') ?? (corner ? 'reference' : 'wide');
   viewBox.addEventListener('change', () => setView(viewBox.value));
   setView(viewBox.value);
   // `?from=8,5,12&at=0,1,0` puts the camera anywhere, measured from the island's middle.
@@ -183,7 +192,19 @@ async function main(): Promise<void> {
   }
   grid.checked = query.has('grid');
   ring.checked = query.has('ring');
-  if (query.has('bare')) must<HTMLElement>('#panel').style.display = 'none';
+  const panel = must<HTMLElement>('#panel');
+  if (query.has('bare')) panel.style.display = 'none';
+  else if (corner) {
+    // The corner is there to be looked at: the controls wait behind a button.
+    const options = must<HTMLButtonElement>('#options');
+    panel.hidden = true;
+    options.hidden = false;
+    must<HTMLElement>('#hint').hidden = false;
+    options.addEventListener('click', () => {
+      panel.hidden = !panel.hidden;
+      options.style.left = panel.hidden ? '' : '290px';
+    });
+  }
 
   // `?skip=200` runs the raid forward that many steps before the first picture.
   const skip = Math.max(0, Math.floor(Number(query.get('skip') ?? 0) || 0));
