@@ -304,6 +304,22 @@ its own. So its panel is part of the army's, in the stronghold panel
 The Siege Tortoise needs Ascension tier V, which a browser test of a skirmish does not
 reach. So its panel is tested against the simulation, in `src/ui/economy.test.ts`.
 
+### Troops that only mend
+
+A troop with no attack, such as the Mendwing, heals its own side and harms nobody.
+`fights` in `src/game/tools/raid-tool.ts` tells the two kinds apart as the simulation
+does, by whether the unit has an attack.
+
+- The only order it takes is to go to a spot. A drag from its landing spot gives it
+  that spot and lights no building, even when the drag ends on one.
+- Its card on the raid deck says in its tooltip that it fights nothing, and the hint
+  while it is in hand speaks of a spot (`LAND_A_MENDER` in `src/ui/model.ts`).
+- The simulation ends a raid as soon as nobody who fights is left on the island, on the
+  way down or still to land. So the Raid button stays dim while every ready squad only
+  mends and no Paragon can come along (`NO_FIGHTER_TO_RAID` and `NO_FIGHTER_YET` in
+  `src/ui/economy.ts`). Joining a raid a partner flies is left open: there a healer has
+  the partner's troops to tend.
+
 ### The drawer's tabs
 
 The drawer shows one tab of pieces at a time: Defenses, Walls and traps, Economy, Army.
