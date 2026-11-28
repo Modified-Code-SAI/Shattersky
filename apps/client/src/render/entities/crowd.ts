@@ -205,10 +205,9 @@ class Kind {
     readonly falling: Clip;
     readonly die: Clip;
     readonly land: Clip;
-    /** Over a wall on a pole, through one in a blink, and a gallop. Null for a troop with no such movement. */
+    /** Over a wall on a pole, and through one in a blink. Null for a troop with no such movement. */
     readonly leap: Clip | null;
     readonly blink: Clip | null;
-    readonly charge: Clip | null;
   };
   /** Its walking and running movements, for choosing the one that fits its speed. */
   readonly gaits: readonly Clip[];
@@ -255,10 +254,11 @@ class Kind {
       land: clip('land'),
       leap: rig.clips.get('leap') ?? null,
       blink: rig.clips.get('blink') ?? null,
-      charge: rig.clips.get('charge') ?? null,
     };
-    this.gaits =
-      this.clips.charge === null ? [this.clips.walk] : [this.clips.walk, this.clips.charge];
+    // A troop may also have a run or a gallop. Whichever fits its speed is played.
+    this.gaits = [this.clips.walk, rig.clips.get('run'), rig.clips.get('charge')].filter(
+      (gait) => gait !== undefined,
+    );
     this.#material = troopMaterial(rig, atmosphere);
     this.mesh = new Mesh(new InstancedBufferGeometry(), this.#material);
     this.mesh.name = `troops:${name}`;
