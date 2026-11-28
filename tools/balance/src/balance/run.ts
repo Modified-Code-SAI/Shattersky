@@ -3,11 +3,12 @@
  */
 import { GAME_DATA, indexGameData, type GameData } from '@shattersky/data';
 import type { MatchSetup, ResourcesView } from '@shattersky/protocol';
+import { createDefenseBot } from '../bots/defense-bot.ts';
 import { driveBots } from '../bots/drive.ts';
-import { createRaidBot } from '../bots/raid-bot.ts';
+import { createRaidBot, type Bot } from '../bots/raid-bot.ts';
 import { buildStronghold } from '../layouts/patterns.ts';
 import { runRaid } from '../raid.ts';
-import type { Job } from './field.ts';
+import { powerKitFor, type Job } from './field.ts';
 
 /** What a balance run keeps of one raid. */
 export interface RaidRecord {
@@ -24,13 +25,17 @@ export interface RaidRecord {
   readonly shares: Readonly<Record<string, number>>;
   readonly seed: number;
   readonly difficulty: string;
+  /** Whether Paragons, Invocations and Warden powers were in play. */
+  readonly powers: boolean;
+  /** How many times each power was used, by its id, on either side. */
+  readonly powersUsed: Readonly<Record<string, number>>;
   readonly sigils: number;
   readonly destructionPermille: number;
   readonly seconds: number;
   readonly unitsLanded: number;
   /** Units that did not come home: slain, crushed or thrown off the rim. */
   readonly unitsLost: number;
-  /** Damage done to structures, by the unit type that did it. */
+  /** Damage done to structures, by the type of what did it: a squad's unit, or the Paragon. */
   readonly damageByUnit: Readonly<Record<string, number>>;
   /** Damage done to raiders, by the structure type that did it. */
   readonly damageByDefense: Readonly<Record<string, number>>;
@@ -38,9 +43,15 @@ export interface RaidRecord {
   readonly rejected: number;
 }
 
-/** What the defender holds when the raid starts, so that there is loot to take. */
+/**
+ * What the defender holds when the raid starts. It is the loot there is to
+ * take, and its Aether pays for the Warden powers: enough here to use each
+ * of the three once.
+ */
 const DEFENDER_HOLDS: ResourcesView = { skystone: 400, aether: 300, starshards: 10 };
 const NOTHING: ResourcesView = { skystone: 0, aether: 0, starshards: 0 };
+/** What a raider holds for a Paragon power that costs Starshards: enough for two. */
+const RAIDER_HOLDS: ResourcesView = { skystone: 0, aether: 0, starshards: 20 };
 
 /** The match one raid of the field is played in: seat 0 raids seat 1 from the first tick. */
 export function setupFor(job: Job, data: GameData = GAME_DATA): MatchSetup {
@@ -51,6 +62,7 @@ export function setupFor(job: Job, data: GameData = GAME_DATA): MatchSetup {
     defenses: job.mix.counts,
     data,
   });
+  const kit = job.powers ? powerKitFor(data, job.tier, job.seed) : null;
   return {
     // Kept apart from the seed that shapes the stronghold and the bot's own.
     seed: (job.seed * 7919 + job.tier * 104_729) >>> 0,
@@ -60,10 +72,11 @@ export function setupFor(job: Job, data: GameData = GAME_DATA): MatchSetup {
       {
         team: 0,
         tier: job.tier,
-        resources: NOTHING,
+        resources: kit === null ? NOTHING : RAIDER_HOLDS,
         layout: [],
         squads: job.army.squads,
-        paragon: null,
+        paragon: kit?.raider ?? null,
+        invocations: kit?.invocations ?? [],
       },
       {
         team: 1,
@@ -71,7 +84,7 @@ export function setupFor(job: Job, data: GameData = GAME_DATA): MatchSetup {
         resources: DEFENDER_HOLDS,
         layout,
         squads: [],
-        paragon: null,
+        paragon: kit?.guard ?? null,
       },
     ],
     openingRaids: [{ attacker: 0, defender: 1 }],
@@ -82,22 +95,32 @@ export function setupFor(job: Job, data: GameData = GAME_DATA): MatchSetup {
 export function playJob(job: Job, data: GameData = GAME_DATA): RaidRecord {
   const index = indexGameData(data);
   const setup = setupFor(job, data);
-  const bot = createRaidBot({
-    seat: 0,
-    difficulty: job.difficulty,
-    seed: (job.seed * 31 + 17) >>> 0,
-    data,
-  });
+  const bots: Bot[] = [
+    createRaidBot({
+      seat: 0,
+      difficulty: job.difficulty,
+      seed: (job.seed * 31 + 17) >>> 0,
+      data,
+      // With no powers in play nobody is watching the stronghold.
+      expectDefender: job.powers,
+    }),
+  ];
+  // The defender plays as well as the raider does.
+  if (job.powers) bots.push(createDefenseBot({ seat: 1, difficulty: job.difficulty, data }));
   const unitTypes = new Map<number, string>();
   const structureTypes = new Map<number, string>();
   const damageByUnit: Record<string, number> = {};
   const damageByDefense: Record<string, number> = {};
+  const powersUsed: Record<string, number> = {};
+  const used = (id: string): void => {
+    powersUsed[id] = (powersUsed[id] ?? 0) + 1;
+  };
 
   const report = runRaid({
     setup,
     script: [],
     data,
-    drive: driveBots([bot]),
+    drive: driveBots(bots),
     onTick: (sim, events) => {
       if (structureTypes.size === 0) {
         for (const structure of sim.world.structures)
@@ -106,6 +129,10 @@ export function playJob(job: Job, data: GameData = GAME_DATA): RaidRecord {
       for (const event of events) {
         if (event.type === 'squadLanded') {
           for (const unit of event.units) unitTypes.set(unit, event.unitType);
+        } else if (event.type === 'paragonPowerUsed' || event.type === 'wardenPowerUsed') {
+          used(event.power);
+        } else if (event.type === 'invocationCast') {
+          used(event.invocation);
         } else if (event.type === 'structureDamaged' && event.source !== null) {
           const type = unitTypes.get(event.source);
           if (type !== undefined) damageByUnit[type] = (damageByUnit[type] ?? 0) + event.amount;
@@ -136,6 +163,8 @@ export function playJob(job: Job, data: GameData = GAME_DATA): RaidRecord {
     shares: job.army.shares,
     seed: job.seed,
     difficulty: job.difficulty,
+    powers: job.powers,
+    powersUsed,
     sigils: report.sigils.length,
     destructionPermille: report.destructionPermille,
     seconds: report.seconds,
