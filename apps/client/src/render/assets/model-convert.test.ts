@@ -13,7 +13,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { POSE_RATE } from '../entities/rig.ts';
 import { SURFACE_NAMES } from '../materials/surface.ts';
-import { convertRig, convertStructure, roleOf } from './model-convert.ts';
+import { MODEL_TONE, convertRig, convertStructure, roleOf } from './model-convert.ts';
 
 /** A flat triangle with one colour, wearing a material of the given name. */
 function triangle(material: string, colour: readonly [number, number, number]): Mesh {
@@ -75,7 +75,10 @@ describe('a building from a model', () => {
     expect(body.getAttribute('position').count).toBe(6);
     // The first mesh: doubled in size and lifted by one.
     expect(numbers(body, 'position').slice(0, 9)).toEqual([0, 1, 0, 2, 1, 0, 0, 3, 0]);
-    expect(numbers(body, 'color').slice(0, 3)).toEqual([0.5, 0.4, 0.3]);
+    // Painted colours are toned down to meet the renderer's light. Cloth in the owner's colour is not.
+    const toned = [0.5, 0.4, 0.3].map((value) => Math.round(value * MODEL_TONE * 1000) / 1000);
+    expect(numbers(body, 'color').slice(0, 3)).toEqual(toned);
+    expect(numbers(body, 'color').slice(9, 12)).toEqual([0.8, 0.8, 0.8]);
     const stone = SURFACE_NAMES.indexOf('stone');
     expect(numbers(body, 'surface').slice(0, 3)).toEqual([stone, stone, stone]);
     // The flag takes the owner's colour, the walls do not.
