@@ -148,10 +148,10 @@ export class Island {
     // The lip of the play ground is bare stone, where nothing grows.
     const coast = smoothstep(shape.rimRadius - 0.1, shape.rimRadius + 0.55, fromCentre);
     // Worn patches of bare earth in the meadow, small and soft-edged.
-    const bareSoil = smoothstep(0.7, 0.86, broad.r.mul(0.5).add(patch.b.mul(0.5)));
+    const bareSoil = smoothstep(0.76, 0.9, broad.r.mul(0.5).add(patch.b.mul(0.5)));
     const stony = smoothstep(0.56, 0.8, patch.a.mul(0.85).add(speckle.g.mul(0.15)));
     // Wider than the patches where blades are planted, so the blades stand on green.
-    const tufts = smoothstep(0.3, 0.62, patch.r.mul(0.82).add(speckle.b.mul(0.18)));
+    const tufts = smoothstep(0.16, 0.46, patch.r.mul(0.82).add(speckle.b.mul(0.18)));
     const meadow = ring.oneMinus();
 
     const green = meadowAt(at, ring);
@@ -159,10 +159,11 @@ export class Island {
     const sand = wash(paint(ISLAND_COLOURS.sand), patch.b, clump.g);
     const stone = wash(paint(ISLAND_COLOURS.stone), patch.g, clump.b);
 
-    // The landing ring: thinner, drier grass with sandy earth showing through
-    // in places, and flat pale stones.
-    let ringColour: Vec3Node = mix(sand, green, tufts.mul(0.9));
-    ringColour = mix(ringColour, stone, stony.mul(0.45));
+    // The landing ring: drier grass, with sandy earth showing through in
+    // places and a few flat pale stones. It is still a meadow, as green to
+    // the rim as the painting is.
+    let ringColour: Vec3Node = mix(sand, green, tufts.mul(0.94));
+    ringColour = mix(ringColour, stone, stony.mul(0.3));
     let colour: Vec3Node = mix(green, earth, bareSoil.mul(0.7));
     colour = mix(colour, ringColour, ring);
     colour = mix(colour, stone, coast.mul(0.85));
@@ -184,7 +185,7 @@ export class Island {
     // How much of this spot is grass, for the soft lumps below.
     const grassy = meadow
       .mul(bareSoil.mul(0.7).oneMinus())
-      .add(ring.mul(tufts).mul(0.6))
+      .add(ring.mul(tufts).mul(0.66))
       .mul(coast.oneMinus())
       .add(wooded);
 

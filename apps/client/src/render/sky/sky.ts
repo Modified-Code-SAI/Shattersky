@@ -51,7 +51,7 @@ export class Sky {
     const fine: Node<'vec4'> = texture(noise, ceiling.mul(0.31).add(drift.mul(2.2)));
     const wisp = broad.r.mul(0.62).add(fine.g.mul(0.38));
     const cover = smoothstep(0.5, 0.74, wisp)
-      .mul(smoothstep(0.01, 0.16, direction.y))
+      .mul(smoothstep(0.02, 0.2, direction.y))
       .mul(0.82);
     const cloud = mix(
       atmosphere.cloudShade.rgb,
