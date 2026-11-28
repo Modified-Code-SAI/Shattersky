@@ -112,6 +112,38 @@ export interface InvocationPreparingView {
 }
 
 /**
+ * A unit type or an Invocation that a Warden has researched past level 1.
+ * New squads of the unit type land at this level and cost what the level
+ * costs, and the Invocation is cast at it.
+ */
+export interface ResearchLevelView {
+  readonly subject: UnitTypeId | InvocationTypeId;
+  /** 2 to 5. */
+  readonly level: number;
+}
+
+/**
+ * What the Research Spire is working on. Its clock runs only while a Research
+ * Spire stands and works.
+ */
+export interface ResearchingView {
+  readonly subject: UnitTypeId | InvocationTypeId;
+  /** The level the subject has when the research is done. */
+  readonly level: number;
+  /** Ticks of research it still needs. */
+  readonly ticksLeft: number;
+}
+
+/** Squads of one Warden and one unit type that stand in a Garrison Hall. */
+export interface GarrisonStockView {
+  /** The seat that sent them: the hall's owner, or the owner's partner. */
+  readonly owner: PlayerId;
+  readonly unitType: UnitTypeId;
+  /** Squads inside the hall. Zero while they are out fighting. */
+  readonly count: number;
+}
+
+/**
  * A Warden's Paragon. It stands at home from the first tick. While it falls
  * to a raid as a comet it is on no island: `unit` is null and so is
  * `revivesTick`, and the comet is in the world's `landings`.
@@ -153,6 +185,20 @@ export interface PlayerView {
   readonly invocations: readonly InvocationStockView[];
   /** The Invocation Forge's queue, first in line first. */
   readonly preparing: readonly InvocationPreparingView[];
+  /**
+   * What this Warden has researched past level 1, in the order each was first
+   * researched. Anything not listed is at level 1.
+   */
+  readonly research: readonly ResearchLevelView[];
+  /** What the Research Spire is working on. Null when it is idle. */
+  readonly researching: ResearchingView | null;
+  /**
+   * The squads in this Warden's Garrison Hall, their own and their partner's,
+   * in the order each kind was first sent. They take the hall's capacity, not
+   * army capacity. Raiders must not be shown this list: a scout cannot see
+   * inside a Garrison Hall.
+   */
+  readonly garrison: readonly GarrisonStockView[];
   /** Null when the Warden brought no Paragon. */
   readonly paragon: ParagonView | null;
   /**
@@ -235,7 +281,10 @@ export interface StructureView {
 // Units
 // ---------------------------------------------------------------------------
 
-/** A raider attacks the island it stands on. A defender protects it. */
+/**
+ * A raider attacks the island it stands on. A defender protects it: a squad
+ * that came out of the Garrison Hall.
+ */
 export type UnitKind = 'raider' | 'defender' | 'paragon';
 
 /**
@@ -251,7 +300,7 @@ export interface UnitView {
   readonly kind: UnitKind;
   /** A unit type, or a Paragon type when `kind` is `paragon`. */
   readonly type: UnitTypeId | ParagonTypeId;
-  /** 1 to 5. */
+  /** 1 to 5: what its Warden had researched when it landed or came out. */
   readonly level: number;
   readonly owner: PlayerId;
   /** The island it stands on, which for a raider is not its owner's. */

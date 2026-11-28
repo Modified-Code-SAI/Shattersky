@@ -11,6 +11,20 @@ import type { LightState } from '../look.ts';
 export type Vec3Node = Node<'vec3'>;
 export type FloatNode = Node<'float'>;
 
+/** The air is at its thinnest from this height up, in tiles. */
+const THIN_AIR_ABOVE = 8;
+/** And at its thickest from this depth down. */
+const THICK_AIR_BELOW = -60;
+
+/**
+ * The shader's smoothstep, for a number known in advance: 0 at `from`, 1 at
+ * `to`, easing in and out between them. `from` may be the larger of the two.
+ */
+export function smoothStep(from: number, to: number, x: number): number {
+  const t = Math.min(Math.max((x - from) / (to - from), 0), 1);
+  return t * t * (3 - 2 * t);
+}
+
 export class Atmosphere {
   /** Points from the scene toward the sun. */
   readonly sunDirection = uniform(new Vector3(0.5, 0.7, 0.5));
@@ -84,8 +98,15 @@ export class Atmosphere {
    * Low air is thicker than high air, so the depths below the island fade
    * first and tall things stay crisp.
    */
-  hazeAmount(distance: FloatNode, worldHeight: FloatNode): FloatNode {
-    const thickness = float(1).add(smoothstep(8, -60, worldHeight).mul(1.6));
+  hazeAmount(distance: FloatNode, worldHeight: FloatNode | number): FloatNode {
+    // A height known in advance is worked out here, not on the graphics card.
+    // Firefox refuses a WebGPU shader that asks for the smoothstep of three
+    // plain numbers, and then does not draw the thing at all.
+    const lowAir =
+      typeof worldHeight === 'number'
+        ? float(smoothStep(THIN_AIR_ABOVE, THICK_AIR_BELOW, worldHeight))
+        : smoothstep(THIN_AIR_ABOVE, THICK_AIR_BELOW, worldHeight);
+    const thickness = float(1).add(lowAir.mul(1.6));
     return distance.mul(this.hazeDensity).mul(thickness).negate().exp().oneMinus();
   }
 

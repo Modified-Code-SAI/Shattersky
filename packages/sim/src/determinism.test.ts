@@ -82,7 +82,7 @@ describe('determinism', () => {
     // accident. Find out which before updating the number in demo.ts.
     expect(checksums[TICKS - 1]).toBe(DEMO_REFERENCE.checksum);
     expect(runDemoReference()).toBe(DEMO_REFERENCE.checksum);
-    expect(checksums[99]).toMatchInlineSnapshot(`3762289720`);
+    expect(checksums[99]).toMatchInlineSnapshot(`3449245058`);
     // The raid in this run is over well before the end, so the number covers
     // landing, walking, fighting, Sigils and the end of a raid.
     expect(sim.world.raids[0]).toMatchObject({ phase: 'ended', endReason: 'ruin' });
@@ -161,7 +161,7 @@ describe('determinism', () => {
       }
     }
     expect([...seen]).toEqual(expect.arrayContaining(['unitKnockedBack', 'slain', 'fell']));
-    expect(sim.checksum()).toMatchInlineSnapshot(`3770751428`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`3580470110`);
   });
 
   it('is not changed by taking a snapshot or a checksum', () => {
@@ -248,7 +248,7 @@ describe('the showcase raid', () => {
     expect(sim.world.units).toHaveLength(2);
     expect(raider).toMatchObject({ kind: 'paragon', owner: 0, island: 0 });
     expect(defender).toMatchObject({ kind: 'paragon', owner: 1, island: 1 });
-    expect(sim.checksum()).toMatchInlineSnapshot(`1488120760`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`1318697846`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {
@@ -342,7 +342,7 @@ describe('the skirmish', () => {
     // Both strongholds are whole again.
     expect(sim.world.raids.map((raid) => raid.phase)).toEqual(['ended', 'ended']);
     expect(sim.world.structures.every((structure) => structure.state === 'active')).toBe(true);
-    expect(sim.checksum()).toMatchInlineSnapshot(`2805440099`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`2047592627`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {
@@ -526,7 +526,7 @@ describe('the trapped raid', () => {
     expect(traps).toHaveLength(2);
     for (const trap of traps) expect(trap).toMatchObject({ state: 'active', hidden: true });
     expect(sim.world.structures[RAIDERS_STARHEART - 1]!.state).toBe('active');
-    expect(sim.checksum()).toMatchInlineSnapshot(`256859231`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`3409166220`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {
@@ -567,6 +567,184 @@ describe('the trapped raid', () => {
         expect(Number.isSafeInteger(value)).toBe(true);
         expect(Object.is(value, -0)).toBe(false);
       }
+    }
+  });
+});
+
+describe('the garrisoned stronghold', () => {
+  // None of the matches above has a Garrison Hall or a Research Spire in it.
+  // This one is a quick duel in which seat 0 researches the Kindling's second
+  // level and raids seat 1, whose garrison comes out to meet the raiders,
+  // fights them and goes back in. The game data has no second level of
+  // anything yet, so this match brings its own.
+  const seed = DEMO_REFERENCE.seed;
+  const LENGTH = 2500;
+  const STARHEART = 3;
+  const KINDLING = GAME_DATA.units.find((def) => def.id === 'kindling')!;
+  const HALL = GAME_DATA.structures.find((def) => def.id === 'garrisonHall')!;
+  const data = dataWith({
+    structures: { garrisonHall: { levels: [{ ...HALL.levels[0]!, garrisonCapacity: 20 }] } },
+    units: {
+      kindling: {
+        levels: [
+          KINDLING.levels[0]!,
+          {
+            hp: 100,
+            damage: 16,
+            cost: { aether: 50 },
+            researchCost: { aether: 100 },
+            researchMs: 5000,
+          },
+        ],
+      },
+    },
+  });
+
+  const at = (type: string, tx: number, ty: number): StructureSetup => ({
+    type,
+    tile: { tx, ty },
+    facing: 0,
+    level: 1,
+  });
+
+  function setup(): MatchSetup {
+    return {
+      seed,
+      mode: 'duel',
+      length: 'quick',
+      players: [
+        {
+          team: 0,
+          tier: 3,
+          resources: { skystone: 0, aether: 100, starshards: 0 },
+          layout: [at('starheart', 20, 20), at('researchSpire', 26, 20)],
+          squads: [
+            { unitType: 'kindling', count: 2 },
+            { unitType: 'glintshot', count: 1 },
+            { unitType: 'cragback', count: 1 },
+          ],
+          paragon: null,
+        },
+        {
+          team: 1,
+          tier: 3,
+          resources: { skystone: 0, aether: 0, starshards: 0 },
+          // The hall's door looks east, the way the raiders come.
+          layout: [at('starheart', 20, 20), at('garrisonHall', 26, 20), at('quarry', 26, 26)],
+          squads: [{ unitType: 'glintshot', count: 1 }],
+          garrison: [
+            { unitType: 'kindling', count: 2 },
+            { unitType: 'cragback', count: 1 },
+          ],
+          paragon: null,
+        },
+      ],
+      openingRaids: [{ attacker: 0, defender: 1 }],
+    };
+  }
+
+  const land = (unitType: string, x: number, y: number): Command => ({
+    type: 'landSquad',
+    unitType,
+    at: { x: fixedFromMilli(x), y: fixedFromMilli(y) },
+    firstTarget: { kind: 'structure', structure: STARHEART },
+  });
+  const moves: readonly (readonly [number, number, Command])[] = [
+    // tick, seat, command
+    [1, 0, { type: 'startResearch', subject: 'kindling' }],
+    [5, 0, land('cragback', 41_000, 21_500)],
+    // The research takes five seconds. These land at the second level.
+    [120, 0, land('kindling', 41_000, 21_500)],
+    [140, 0, land('glintshot', 41_000, 23_000)],
+    [300, 0, land('kindling', 41_000, 20_000)],
+    // The assault lasts 2400 ticks at the most. Then the hall takes one more squad.
+    [2450, 1, { type: 'garrisonSquad', unitType: 'glintshot', host: 1 }],
+  ];
+  const script: readonly TimedCommand[] = moves.map(([tick, player, command], i) => ({
+    tick,
+    command: { player, seq: i + 1, command },
+  }));
+
+  it('researches, sallies, fights and goes back in, to a pinned checksum', () => {
+    const sim = createSim(setup(), data);
+    const seen = new Set<string>();
+    const levels = new Set<number>();
+    let sallied = 0;
+    for (let tick = 1; tick <= LENGTH; tick++) {
+      for (const event of sim.step(commandsForTick(script, tick))) {
+        seen.add(event.type);
+        if (event.type === 'garrisonSallied') sallied += event.units.length;
+      }
+      for (const unit of sim.world.units) {
+        if (unit.kind === 'raider' && unit.type === 'kindling') levels.add(unit.level);
+      }
+    }
+    expect(seen.has('commandRejected')).toBe(false);
+    expect([...seen]).toEqual(
+      expect.arrayContaining([
+        'researchCompleted',
+        'garrisonSallied',
+        'raidEnded',
+        'squadGarrisoned',
+      ]),
+    );
+    // Two squads of Kindling and a Cragback came out.
+    expect(sallied).toBe(2 * KINDLING.squadSize + 1);
+    expect([...levels]).toEqual([2]);
+    expect(sim.world.players[0]).toMatchObject({
+      research: [{ subject: 'kindling', level: 2 }],
+      researching: null,
+    });
+    // The garrison won. Seven Kindling lived: one whole squad, and two over.
+    expect(sim.world.players[1]!.garrison).toMatchObject([
+      { owner: 1, unitType: 'kindling', count: 1 },
+      { owner: 1, unitType: 'cragback', count: 1 },
+      { owner: 1, unitType: 'glintshot', count: 1 },
+    ]);
+    expect(sim.world.units.filter((unit) => unit.kind === 'defender')).toEqual([]);
+    expect(sim.checksum()).toMatchInlineSnapshot(`3275846342`);
+  });
+
+  it('carries on from a snapshot taken in the middle of anything', () => {
+    // The research half done, the garrison still inside, out fighting, and
+    // back in with two Kindling waiting for a squad to join.
+    const stops = [3, 50, 110, 2449];
+    const original = createSim(setup(), data);
+    const copies: Simulation[] = [];
+    let out = false;
+    for (let tick = 1; tick <= LENGTH; tick++) {
+      const commands = commandsForTick(script, tick);
+      const events = original.step(commands);
+      for (const copy of copies) expect(copy.step(commands)).toEqual(events);
+      // The tick they come out, and a while into the fight.
+      const sallied = events.some((event) => event.type === 'garrisonSallied');
+      if (sallied) stops.push(tick + 40);
+      out ||= sallied;
+      if (stops.includes(tick) || sallied) {
+        const snapshot = original.snapshot();
+        const copy = restoreSim(JSON.parse(JSON.stringify(snapshot)) as typeof snapshot, data);
+        expect(copy.world).toEqual(original.world);
+        copies.push(copy);
+      }
+    }
+    expect(out).toBe(true);
+    expect(copies).toHaveLength(6);
+    for (const copy of copies) expect(copy.checksum()).toBe(original.checksum());
+  });
+
+  it('keeps the whole state as plain whole-number data in rising id order', () => {
+    const sim = createSim(setup(), data);
+    for (let tick = 1; tick <= LENGTH; tick++) {
+      const events = sim.step(commandsForTick(script, tick));
+      if (tick % 25 !== 0 && !events.some((event) => event.type === 'garrisonSallied')) continue;
+      expect(JSON.parse(JSON.stringify(sim.world))).toEqual(sim.world);
+      for (const value of values(sim.world)) {
+        if (typeof value !== 'number') continue;
+        expect(Number.isSafeInteger(value)).toBe(true);
+        expect(Object.is(value, -0)).toBe(false);
+      }
+      const ids = sim.world.units.map((unit) => unit.id);
+      expect(ids).toEqual([...ids].sort((a, b) => a - b));
     }
   });
 });

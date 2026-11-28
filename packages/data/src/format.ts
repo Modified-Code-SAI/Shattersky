@@ -189,6 +189,13 @@ export interface UnitLevel {
   readonly damage: number;
   /** Cost to train one squad at this level. */
   readonly cost: ResourceAmounts;
+  /**
+   * What researching this level costs at the Research Spire, and how long it
+   * takes. Required on every level but the first, which needs no research,
+   * and absent there.
+   */
+  readonly researchCost?: ResourceAmounts;
+  readonly researchMs?: number;
 }
 
 export interface UnitDef {
@@ -237,10 +244,25 @@ export type StructureRole =
    * The Invocation Forge: Invocations are prepared while one stands and works,
    * and its level says how many its Warden may carry.
    */
-  | 'preparesInvocations';
+  | 'preparesInvocations'
+  /**
+   * The Garrison Hall: it holds defending squads, which come out to fight
+   * when raiders come close. Its level says how much army capacity it holds.
+   */
+  | 'holdsGarrison'
+  /**
+   * The Research Spire: a unit type or an Invocation is researched while one
+   * stands and works.
+   */
+  | 'researches';
 
 /** Every structure role, in a fixed order. */
-export const STRUCTURE_ROLES: readonly StructureRole[] = ['trainsSquads', 'preparesInvocations'];
+export const STRUCTURE_ROLES: readonly StructureRole[] = [
+  'trainsSquads',
+  'preparesInvocations',
+  'holdsGarrison',
+  'researches',
+];
 
 /**
  * What a trap does when it goes off. Each kind names one rule in the
@@ -295,6 +317,11 @@ export interface StructureLevel {
    * role is `preparesInvocations`.
    */
   readonly invocationSlots?: number;
+  /**
+   * The army capacity of the defending squads it holds. Required when the
+   * structure's role is `holdsGarrison`.
+   */
+  readonly garrisonCapacity?: number;
   /** Amount produced each minute. Required when the structure produces. */
   readonly producedPerMinute?: number;
   /** How much it stores. Required when the structure stores anything. */
@@ -392,6 +419,24 @@ export interface AbilityDef {
   readonly params: Readonly<Record<string, number>>;
 }
 
+/** What research changes in an Invocation at one level above the first. */
+export interface InvocationLevel {
+  /**
+   * Values that take the place of the ones of the same name in the
+   * Invocation's `params` at this level. Anything not named here stays as it
+   * is at level 1.
+   */
+  readonly params: Readonly<Record<string, number>>;
+  /** Takes the place of the Invocation's `radiusMilli` at this level. */
+  readonly radiusMilli?: number;
+  /** Takes the place of the Invocation's `durationMs` at this level. */
+  readonly durationMs?: number;
+  /** What researching this level costs at the Research Spire. */
+  readonly researchCost: ResourceAmounts;
+  /** Time the Research Spire takes to research this level. */
+  readonly researchMs: number;
+}
+
 /**
  * An Invocation: a spell the Warden casts during a raid. Its `cost` is what
  * preparing one costs at the Invocation Forge.
@@ -401,6 +446,11 @@ export interface InvocationDef extends AbilityDef {
   readonly unlockTier: AscensionTier;
   /** Time the Invocation Forge takes to prepare one. */
   readonly prepareMs: number;
+  /**
+   * The levels research can raise it to. Index 0 is level 2. At most four.
+   * Absent for an Invocation that stays at level 1.
+   */
+  readonly upgrades?: readonly InvocationLevel[];
 }
 
 /** A Warden power: used while defending. */
@@ -499,6 +549,11 @@ export interface MatchRules {
      * attacked it before it goes back to what it was doing.
      */
     readonly engageMilli: number;
+    /**
+     * How near a raider has to come to a Garrison Hall, measured from the
+     * hall's edge, for the squads inside to come out.
+     */
+    readonly sallyMilli: number;
   };
   readonly sigils: {
     /** Share of structures destroyed that earns the Breach Sigil. */

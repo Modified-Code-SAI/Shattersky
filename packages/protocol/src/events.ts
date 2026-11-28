@@ -279,6 +279,23 @@ export interface InvocationPreparedEvent extends EventBase {
   readonly invocation: InvocationTypeId;
 }
 
+/** The Research Spire finished: a unit type or an Invocation is at a new level. */
+export interface ResearchCompletedEvent extends EventBase {
+  readonly type: 'researchCompleted';
+  readonly player: PlayerId;
+  readonly subject: UnitTypeId | InvocationTypeId;
+  readonly level: number;
+}
+
+/** A squad left its Warden's army for a Garrison Hall: their own, or their partner's. */
+export interface SquadGarrisonedEvent extends EventBase {
+  readonly type: 'squadGarrisoned';
+  readonly player: PlayerId;
+  /** The seat whose Garrison Hall took the squad in. */
+  readonly host: PlayerId;
+  readonly unitType: UnitTypeId;
+}
+
 /**
  * Survivors of a raid flew home: so many squads of one unit type, which heal
  * and stand ready again on `readyTick`. One event for each unit type that
@@ -323,6 +340,22 @@ export interface SquadLandedEvent extends EventBase {
   readonly units: readonly EntityId[];
 }
 
+/**
+ * The squads in a Garrison Hall came out to fight: a raider came close, or the
+ * hall fell with them inside. `at` is the spot outside its door that they
+ * gather round.
+ */
+export interface GarrisonSalliedEvent extends EventBase {
+  readonly type: 'garrisonSallied';
+  readonly structure: EntityId;
+  /** The hall's owner. */
+  readonly owner: PlayerId;
+  readonly island: IslandId;
+  readonly at: Vec2;
+  /** Every unit that came out, in rising id order. */
+  readonly units: readonly EntityId[];
+}
+
 /** A unit began an attack: the start of its swing or shot. */
 export interface UnitAttackedEvent extends EventBase {
   readonly type: 'unitAttacked';
@@ -361,7 +394,9 @@ export type UnitDeathCause = 'slain' | 'fell' | 'crushed' | 'retreated';
 
 /**
  * A unit left the fight. `fell` means it went over the rim, `crushed` that a
- * toppling structure landed on it, `retreated` that it flew home alive.
+ * toppling structure landed on it, `retreated` that it left alive when the
+ * raid ended: a raider flew home, and a defender went back into its Garrison
+ * Hall.
  */
 export interface UnitDiedEvent extends EventBase {
   readonly type: 'unitDied';
@@ -475,9 +510,12 @@ export type SimEvent =
   | ShieldRaisedEvent
   | SquadTrainedEvent
   | InvocationPreparedEvent
+  | ResearchCompletedEvent
+  | SquadGarrisonedEvent
   | SquadsReturnedEvent
   | SquadLaunchedEvent
   | SquadLandedEvent
+  | GarrisonSalliedEvent
   | UnitAttackedEvent
   | UnitDamagedEvent
   | UnitKnockedBackEvent
@@ -519,9 +557,12 @@ export const EVENT_TYPES = [
   'shieldRaised',
   'squadTrained',
   'invocationPrepared',
+  'researchCompleted',
+  'squadGarrisoned',
   'squadsReturned',
   'squadLaunched',
   'squadLanded',
+  'garrisonSallied',
   'unitAttacked',
   'unitDamaged',
   'unitKnockedBack',

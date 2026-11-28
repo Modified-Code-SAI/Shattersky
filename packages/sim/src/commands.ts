@@ -3,11 +3,11 @@
  *
  * Building (`placeStructure`, `moveStructure`, `removeStructure`,
  * `upgradeStructure`, `rearmTraps`), the army (`trainSquad`,
- * `prepareInvocation`), raiding (`startRaid`,
- * `landSquad`, `landParagon`, `castInvocation`, `retreat`), the Paragon
- * (`orderParagon`, `useParagonPower`) and defending (`useWardenPower`) are
- * carried out. Every other command is refused with `notImplemented` until its
- * rules are built.
+ * `prepareInvocation`, `startResearch`, `garrisonSquad`), raiding
+ * (`startRaid`, `landSquad`, `landParagon`, `castInvocation`, `retreat`), the
+ * Paragon (`orderParagon`, `useParagonPower`) and defending
+ * (`useWardenPower`) are carried out. Every other command is refused with
+ * `notImplemented` until its rules are built.
  *
  * A command's contents come from a player, so nothing in them is trusted.
  * Every value is checked before it is used, and only whole numbers ever reach
@@ -47,6 +47,7 @@ import {
   startBuilding,
 } from './economy.ts';
 import { applyPrepare, checkPrepare } from './forge.ts';
+import { applyGarrison, checkGarrison } from './garrison.ts';
 import { distanceSqToCentre, footprintOf, inBuildArea, inLandingRing } from './geometry.ts';
 import {
   applyLandParagon,
@@ -63,6 +64,7 @@ import {
   checkWardenPower,
 } from './powers.ts';
 import { endRaid } from './raids.ts';
+import { applyResearch, checkResearch } from './research.ts';
 import type { SimIsland, SimPlayer } from './state.ts';
 import { applyRearm, checkRearm } from './traps.ts';
 
@@ -357,6 +359,10 @@ export function checkCommand(ctx: Ctx, playerCommand: PlayerCommand): RejectReas
       return checkTrain(ctx, player, command);
     case 'prepareInvocation':
       return checkPrepare(ctx, player, command);
+    case 'startResearch':
+      return checkResearch(ctx, player, command);
+    case 'garrisonSquad':
+      return checkGarrison(ctx, player, command);
     case 'startRaid':
       return checkStartRaid(ctx, player, command);
     case 'landSquad':
@@ -404,6 +410,12 @@ export function applyCommand(ctx: Ctx, playerCommand: PlayerCommand): void {
       break;
     case 'prepareInvocation':
       applyPrepare(ctx, player, command);
+      break;
+    case 'startResearch':
+      applyResearch(ctx, player, command);
+      break;
+    case 'garrisonSquad':
+      applyGarrison(ctx, player, command);
       break;
     case 'startRaid':
       applyStartRaid(ctx, player, command);

@@ -175,7 +175,9 @@ export class CloudSea {
     colour = mix(depths, colour, cover);
 
     // Far away the cloud melts into the sky, so the sheet has no visible edge.
-    const haze = atmosphere.hazeAmount(distance.mul(1.4), float(0));
+    // The sheet lies at height 0, a plain number, which the haze needs to be
+    // told as one. See hazeAmount.
+    const haze = atmosphere.hazeAmount(distance.mul(1.4), 0);
     const fromCentre = length(positionWorld.xz.sub(cameraPosition.xz));
     const edge = smoothstep(RADIUS * 0.45, RADIUS * 0.96, fromCentre);
     colour = mix(colour, atmosphere.hazeColour(view), max(haze, edge));
