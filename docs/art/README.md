@@ -119,6 +119,8 @@ a part about the pivot, not about the node.
 
 ## Looks by level
 
+![The same base at level 1, level 3 and level 5](levels-1-3-5.png)
+
 A building's look grows at level 3 and at level 5. The dressing is two add-on nodes in
 the same file, `level_3` and `level_5`, listed in the manifest as parts with the motion
 `show` and a `fromLevel` number. The game draws a node once the building's level is at

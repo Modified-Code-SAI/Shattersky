@@ -471,6 +471,7 @@ def main():
     ap.add_argument("--save", default="")
     ap.add_argument("--tag", default="")
     ap.add_argument("--unit-scale", type=float, default=1.0)
+    ap.add_argument("--level", type=int, default=5, help="building level to show: below 3 hides the level 3 look, below 5 the level 5 look")
     ap.add_argument("--orbit", type=int, default=0, help="also render this many frames of a slow arc around the base, as corner_orbit<tag>_NNNN.png")
     ap.add_argument("--orbit-sweep", type=float, default=70.0, help="degrees the orbit arc covers")
     ap.add_argument("--light", default="", help="style B only: 'sun,fill' strengths, default 8.5,0.55")
@@ -624,6 +625,9 @@ def main():
     if args.units:
         load_units(args.units, args.team)
 
+    for ob in bpy.data.objects:   # looks by level: the add-on nodes are shown from level 3 and from level 5
+        if (".level_3" in ob.name and args.level < 3) or (".level_5" in ob.name and args.level < 5):
+            ob.hide_render = True
     render_kw = light_scene(args.look)
     if args.look == "ink":
         add_outlines()
