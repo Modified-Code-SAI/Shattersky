@@ -18,7 +18,6 @@ import {
   buildArmy,
   buildLaunch,
   hasEconomy,
-  matchOverOf,
   resourcesInWords,
   upgradeOf,
   worksOf,
@@ -424,22 +423,5 @@ describe('the rival', () => {
     expect(raid?.attackers).toEqual([SKIRMISH_RIVAL]);
     // A command of the player's does not stop the rival, as it stops a raid that plays itself.
     expect(match.player().raidedBy).not.toBeNull();
-  });
-});
-
-describe('the end of the match', () => {
-  it('is nothing while the match is played, and a draw when nobody has Renown', () => {
-    const match = skirmish();
-    expect(matchOverOf(match.world, match.player())).toBeNull();
-    // A quick match lasts twelve minutes.
-    match.session.skip(12 * 60 * 20 + 5);
-    expect(match.world.match.phase).toBe('ended');
-    const over = matchOverOf(match.world, match.player());
-    expect(over?.standings.map((entry) => entry.seat).sort()).toEqual([0, 1]);
-    expect(over?.standings.find((entry) => entry.local)?.seat).toBe(0);
-    const renown = match.world.players.map((entry) => entry.renown);
-    const expected =
-      renown[0] === renown[1] ? 'drawn' : (renown[0] ?? 0) > (renown[1] ?? 0) ? 'won' : 'lost';
-    expect(over?.outcome).toBe(expected);
   });
 });

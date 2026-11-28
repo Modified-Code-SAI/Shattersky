@@ -1405,22 +1405,48 @@ button.quiet:hover:not(:disabled) {
 }
 
 /* Who came where when a match ends. */
+/* The scoreboard at the end of a match: a row for each Warden, the leader first. */
 .standings {
+  width: 100%;
   margin: 0.8rem 0 0;
-  padding: 0;
-  list-style: none;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
 }
 
-.standings li {
-  display: flex;
+.standings th,
+.standings td {
+  padding: 0.4rem 0.5rem;
+  font-weight: 400;
+  text-align: right;
+}
+
+.standings thead th {
+  font-size: 0.8rem;
+  color: var(--ink-dim);
+  white-space: nowrap;
+}
+
+.standings .who {
+  text-align: left;
+}
+
+.standings tbody .who span {
+  display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
-  padding: 0.4rem 0.6rem;
-  border-radius: var(--radius-small);
+  gap: 0.4rem;
+  font-weight: 700;
 }
 
-.standings li.local {
+.standings tr.local > * {
   background: var(--surface-sunken);
+}
+
+.standings tr.local > :first-child {
+  border-radius: var(--radius-small) 0 0 var(--radius-small);
+}
+
+.standings tr.local > :last-child {
+  border-radius: 0 var(--radius-small) var(--radius-small) 0;
 }
 
 .standings .place {
@@ -1428,16 +1454,34 @@ button.quiet:hover:not(:disabled) {
   font-family: var(--font-display);
   font-size: 1.15rem;
   color: var(--accent-bright);
-}
-
-.standings .who {
-  flex: 1;
-  font-weight: 700;
+  text-align: left;
 }
 
 .standings .renown {
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-dim);
+  font-weight: 700;
+}
+
+/* Under it, who did the most of each thing. */
+.awards {
+  margin: 0.8rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.awards li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.15rem 0.5rem;
+}
+
+.awards .star {
+  color: var(--accent-bright);
+}
+
+/* The scoreboard needs more room than a window with a few buttons. */
+.modal:has(.standings) {
+  width: min(36rem, 100%);
 }
 
 /* Dims the game behind a window and keeps clicks off it. */
