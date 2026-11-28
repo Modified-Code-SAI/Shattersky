@@ -1804,6 +1804,27 @@ button.quiet:hover:not(:disabled) {
   margin-bottom: 0.9rem;
 }
 
+/* Who is playing: the Warden's name, and where their stronghold is saved. */
+.menu .warden {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.8rem;
+  width: 100%;
+  margin: -0.5rem 0 0.9rem;
+  padding: 0.45rem 0.7rem;
+  border-color: var(--edge);
+  text-align: left;
+}
+
+.menu .warden strong {
+  color: var(--ink);
+}
+
+.menu .warden small {
+  font-size: 0.82rem;
+}
+
 /* Who came where when a match ends. */
 /* The scoreboard at the end of a match: a row for each Warden, the leader first. */
 .standings {
@@ -2055,6 +2076,57 @@ dl.keys dd {
 .notice {
   min-height: 1.4rem;
   color: var(--accent-bright);
+}
+
+/* The Warden's own window. */
+.field.name {
+  grid-template-columns: 4rem 1fr;
+}
+
+.field.name input {
+  min-width: 0;
+  padding: 0.4rem 0.6rem;
+  background: var(--surface-sunken);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-small);
+  user-select: text;
+}
+
+.record {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem 1.4rem;
+  margin: 0.4rem 0 0.5rem;
+}
+
+.record > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.record dt {
+  color: var(--ink-dim);
+}
+
+.record dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.account {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.account h3 {
+  margin-top: 0.9rem;
+}
+
+.account > button {
+  align-self: flex-start;
 }
 
 .bindings {

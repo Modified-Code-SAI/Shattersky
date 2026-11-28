@@ -4,8 +4,11 @@
  */
 import { GAME_DATA, indexGameData } from '@shattersky/data';
 import { render } from 'preact';
+import { Account } from './account/account.ts';
+import type { Cloud } from './account/cloud.ts';
+import { EMULATOR_SETTINGS, FIREBASE_SETTINGS } from './account/firebase-config.ts';
 import { Game, type TestHooks } from './game/game.ts';
-import { browserStore, loadSettings } from './game/settings.ts';
+import { browserStore, loadSettings, type KeyValueStore } from './game/settings.ts';
 import { createStage } from './game/stage.ts';
 import './style.css';
 import { App } from './ui/App.tsx';
@@ -24,6 +27,30 @@ function fail(message: string): void {
   document.body.append(box);
 }
 
+/**
+ * How the game reaches the online service, or null where there is none.
+ *
+ * The service's code is fetched only when this is called, which is when a
+ * player signs in. Two addresses are for testing: `?cloud=stand-in` signs in
+ * to a pretend service kept in the browser's own storage, and `?emulator`, on
+ * a developer's machine, to the Firebase emulator.
+ */
+function cloudOpener(
+  query: URLSearchParams,
+  store: KeyValueStore | null,
+): (() => Promise<Cloud>) | null {
+  if (query.get('cloud') === 'stand-in') {
+    if (store === null) return null;
+    return async () =>
+      (await import('./account/stand-in.ts')).openStandIn({ session: store, cloud: store });
+  }
+  const local = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+  const emulator = local && query.has('emulator');
+  const settings = emulator ? EMULATOR_SETTINGS : FIREBASE_SETTINGS;
+  if (settings === null) return null;
+  return async () => (await import('./account/firebase.ts')).openFirebase(settings, emulator);
+}
+
 async function main(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#scene');
   const hudRoot = document.querySelector<HTMLElement>('#hud');
@@ -40,11 +67,19 @@ async function main(): Promise<void> {
     quality: loadSettings(store).quality,
   });
 
+  const account = new Account({
+    store,
+    data,
+    openCloud: cloudOpener(query, store),
+    now: () => Date.now(),
+  });
+
   const game = new Game({
     stage,
     data,
     query,
     store,
+    account,
     labels: document.querySelector<HTMLElement>('#labels'),
     present: (model) => {
       // The interface's size is one number that every measurement in the style sheet follows.
@@ -58,6 +93,8 @@ async function main(): Promise<void> {
   });
   game.attach();
   window.shattersky = game.hooks();
+  // Signed in the last time: signed in again, without holding up the game.
+  account.start();
 
   // A button that was clicked keeps the keyboard, so the next press of Space or
   // Enter would click it again instead of reaching the game. Give the keyboard back.

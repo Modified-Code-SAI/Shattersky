@@ -18,6 +18,7 @@ import type {
   StructureState,
   WorldView,
 } from '@shattersky/protocol';
+import type { AccountModel } from '../account/account.ts';
 import { nextStep, type Blueprint } from '../game/blueprint.ts';
 import type { Bindings } from '../game/input/bindings.ts';
 import type { ScenarioKind } from '../game/scenarios.ts';
@@ -78,7 +79,7 @@ export { keyOf, secondsUntil, type PowerCardModel, type PriceModel };
  * a raid after the match.
  */
 export type Screen = 'menu' | 'raid' | 'build' | 'aid' | 'replay';
-export type Panel = 'settings' | 'help' | 'pause' | 'credits';
+export type Panel = 'settings' | 'help' | 'pause' | 'credits' | 'account';
 
 /** The three marks a raid can earn, as the design names them. */
 export const SIGIL_NAMES: Record<Sigil, string> = {
@@ -754,6 +755,8 @@ export interface UiModel {
   readonly settings: SettingsModel;
   /** True when a blueprint is saved, for the main menu. */
   readonly hasBlueprint: boolean;
+  /** The Warden's account: their name, whether they are signed in, and where their save is kept. */
+  readonly account: AccountModel;
   /** True in a match played for Renown, such as a skirmish. */
   readonly match: boolean;
   /** How the match ended. Null while it is being played, and in a mode with no end. */

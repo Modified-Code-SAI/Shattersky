@@ -6,36 +6,37 @@ and turns the player's hands into commands.
 
 ## How it is put together
 
-| Folder or file            | What it is for                                                          |
-| ------------------------- | ----------------------------------------------------------------------- |
-| `src/main.tsx`            | Starts everything. Short on purpose                                     |
-| `src/game/game.ts`        | The centre: owns the match, the camera, the controls and the interface  |
-| `src/game/session.ts`     | One match running in this browser, at 20 ticks a second                 |
-| `src/game/stage.ts`       | Everything the client asks of the renderer, in one place                |
-| `src/game/camera-rig.ts`  | Where the camera is and how it glides. Plain arithmetic                 |
-| `src/game/input/`         | Keys that can be rebound, the pointer, panning at the screen edges      |
-| `src/game/tools/`         | The raid controls and the build controls                                |
-| `src/game/overlay.ts`     | The marks the controls draw on the world: rings, arrows, ghosts         |
-| `src/game/scenarios.ts`   | The matches a player can start alone: Proving ground, builder, skirmish |
-| `src/game/news.ts`        | How the log names the other Wardens and tells of their raids            |
-| `src/game/work-labels.ts` | The labels over buildings at work, and over traps that have gone off    |
-| `src/game/blueprint.ts`   | Saved stronghold layouts                                                |
-| `src/game/settings.ts`    | The player's settings, kept in the browser                              |
-| `src/ui/`                 | The interface, in Preact. It draws a model and calls actions            |
-| `src/ui/economy.ts`       | What the interface shows of the economy: prices, work, army, skyship    |
-| `src/ui/sky-chart.ts`     | The sky chart: every rival, and what a raid there would find            |
-| `src/ui/home-paragon.ts`  | The player's own Paragon in the stronghold panel                        |
-| `src/ui/powers.ts`        | A Paragon's powers as cards, for the raid deck and the defense          |
-| `src/ui/portraits.ts`     | The pictures of the troops on their cards. The files are beside it      |
-| `src/ui/signs.ts`         | The sign of what a troop does, worked out from its rules                |
-| `src/ui/weapons.ts`       | What a defense's weapon does, in one line of words                      |
-| `src/portraits/`          | The portrait studio: a workshop page that draws those pictures          |
-| `src/ui/match-over.ts`    | The end of a match: the scoreboard and the awards                       |
-| `src/ui/replay.ts`        | The best raid of a match, and what its replay shows                     |
-| `src/ui/services.ts`      | The Forge, the Research Spire, the Garrison Hall and re-arming traps    |
-| `src/style.css`           | The interface's look                                                    |
-| `src/render/`             | The renderer. It belongs to the renderer's own work                     |
-| `e2e/`                    | Browser tests                                                           |
+| Folder or file            | What it is for                                                                  |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| `src/main.tsx`            | Starts everything. Short on purpose                                             |
+| `src/game/game.ts`        | The centre: owns the match, the camera, the controls and the interface          |
+| `src/game/session.ts`     | One match running in this browser, at 20 ticks a second                         |
+| `src/game/stage.ts`       | Everything the client asks of the renderer, in one place                        |
+| `src/game/camera-rig.ts`  | Where the camera is and how it glides. Plain arithmetic                         |
+| `src/game/input/`         | Keys that can be rebound, the pointer, panning at the screen edges              |
+| `src/game/tools/`         | The raid controls and the build controls                                        |
+| `src/game/overlay.ts`     | The marks the controls draw on the world: rings, arrows, ghosts                 |
+| `src/game/scenarios.ts`   | The matches a player can start alone: Proving ground, builder, skirmish         |
+| `src/game/news.ts`        | How the log names the other Wardens and tells of their raids                    |
+| `src/game/work-labels.ts` | The labels over buildings at work, and over traps that have gone off            |
+| `src/game/blueprint.ts`   | Saved stronghold layouts                                                        |
+| `src/game/settings.ts`    | The player's settings, kept in the browser                                      |
+| `src/account/`            | The Warden's account: name, stronghold and record, in the browser and the cloud |
+| `src/ui/`                 | The interface, in Preact. It draws a model and calls actions                    |
+| `src/ui/economy.ts`       | What the interface shows of the economy: prices, work, army, skyship            |
+| `src/ui/sky-chart.ts`     | The sky chart: every rival, and what a raid there would find                    |
+| `src/ui/home-paragon.ts`  | The player's own Paragon in the stronghold panel                                |
+| `src/ui/powers.ts`        | A Paragon's powers as cards, for the raid deck and the defense                  |
+| `src/ui/portraits.ts`     | The pictures of the troops on their cards. The files are beside it              |
+| `src/ui/signs.ts`         | The sign of what a troop does, worked out from its rules                        |
+| `src/ui/weapons.ts`       | What a defense's weapon does, in one line of words                              |
+| `src/portraits/`          | The portrait studio: a workshop page that draws those pictures                  |
+| `src/ui/match-over.ts`    | The end of a match: the scoreboard and the awards                               |
+| `src/ui/replay.ts`        | The best raid of a match, and what its replay shows                             |
+| `src/ui/services.ts`      | The Forge, the Research Spire, the Garrison Hall and re-arming traps            |
+| `src/style.css`           | The interface's look                                                            |
+| `src/render/`             | The renderer. It belongs to the renderer's own work                             |
+| `e2e/`                    | Browser tests                                                                   |
 
 Three rules keep the parts apart:
 

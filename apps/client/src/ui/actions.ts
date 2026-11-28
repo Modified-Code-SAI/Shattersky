@@ -92,6 +92,16 @@ export interface UiActions {
   /** Raids the stronghold as it stands in the builder. */
   raidThis(): void;
 
+  // The account
+  /** Opens the sign-in window. */
+  signIn(): void;
+  signOut(): void;
+  renameWarden(name: string): void;
+  /** Swaps the saved blueprint with the one that was put aside at sign-in. */
+  bringBackBlueprint(): void;
+  /** Tries again to reach the account, after it could not be reached. */
+  retryAccount(): void;
+
   // Settings
   changeSetting<K extends keyof Settings>(key: K, value: Settings[K]): void;
   beginRebind(action: string, place: number): void;

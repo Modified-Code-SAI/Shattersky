@@ -18,6 +18,7 @@ import {
 } from '@shattersky/protocol';
 import { DEMO_REFERENCE, runDemoReference } from '@shattersky/sim';
 import { Vector3 } from 'three/webgpu';
+import type { Account } from '../account/account.ts';
 import type { UiActions } from '../ui/actions.ts';
 import { aidOf, homeCallOf } from '../ui/defense.ts';
 import { carryRoomOf, hasEconomy, resourcesInWords, worksOf } from '../ui/economy.ts';
@@ -34,13 +35,7 @@ import {
   type Screen,
   type UiModel,
 } from '../ui/model.ts';
-import {
-  isBuildable,
-  layoutOf,
-  loadBlueprint,
-  saveBlueprint,
-  type Blueprint,
-} from './blueprint.ts';
+import { isBuildable, layoutOf, saveBlueprint, type Blueprint } from './blueprint.ts';
 import { CameraRig, overviewOf, type CameraLimits, type CameraView } from './camera-rig.ts';
 import { footprintCentre, footprintOf, shapeOf } from './ground.ts';
 import { actionDef, isBindable, keyLabel, rebind, unbind } from './input/bindings.ts';
@@ -101,6 +96,8 @@ export interface GameOptions {
   readonly query: URLSearchParams;
   /** Where settings and blueprints are kept. Null when the browser refuses storage. */
   readonly store: KeyValueStore | null;
+  /** The Warden's account: it holds the saved blueprint, and keeps it in the cloud once signed in. */
+  readonly account: Account;
   /** Shows a new model in the interface. */
   readonly present: (model: UiModel) => void;
   /** Where the labels that float over the island are drawn. Null to do without them. */
@@ -214,6 +211,7 @@ export class Game implements UiActions {
   readonly #projected = new Vector3();
 
   #settings: Settings;
+  readonly #account: Account;
   #blueprint: Blueprint | null;
   #screen: Screen = 'menu';
   #panel: Panel | null = null;
@@ -266,7 +264,18 @@ export class Game implements UiActions {
     this.#store = options.store;
     this.#present = options.present;
     this.#settings = loadSettings(options.store);
-    this.#blueprint = loadBlueprint(options.store, options.data);
+    this.#account = options.account;
+    this.#blueprint = options.account.blueprint;
+    options.account.listen({
+      onChange: () => {
+        this.#dirty = true;
+      },
+      // Signing in can bring the blueprint saved on another computer.
+      onBlueprint: (blueprint) => {
+        this.#blueprint = blueprint;
+        this.#dirty = true;
+      },
+    });
     this.#stage.setQuality(this.#settings.quality);
     this.#labels =
       options.labels === undefined || options.labels === null
@@ -994,7 +1003,15 @@ export class Game implements UiActions {
         if (event.phase === 'openWar') this.#say('Open war. Raids are open.');
         else if (event.phase === 'starfall')
           this.#say('Starfall. Every gain of Renown is doubled.');
-        else if (event.phase === 'ended') this.#say('The match is over.');
+        else if (event.phase === 'ended') {
+          this.#say('The match is over.');
+          // A match played to the end goes on the Warden's record. A replay of it does not.
+          const player = this.#player();
+          if (!watching && this.#scenario.kind === 'skirmish' && player !== undefined) {
+            const result = matchOverOf(world, player);
+            if (result !== null) this.#account.matchEnded(result);
+          }
+        }
         break;
       case 'structureCompleted': {
         if (!atHome) break;
@@ -1252,6 +1269,7 @@ export class Game implements UiActions {
       },
       settings: { values: this.#settings, capture: this.#capture, notice: this.#notice },
       hasBlueprint: this.#blueprint !== null,
+      account: this.#account.model(),
       match: this.#scenario.kind === 'skirmish' && inMatch,
       matchOver:
         this.#scenario.kind === 'skirmish' && inMatch && watching === null
@@ -1319,6 +1337,7 @@ export class Game implements UiActions {
   }
 
   openPanel(panel: Panel): void {
+    if (panel === 'account') this.#account.clearNotice();
     this.#panel = panel;
     this.#capture = null;
     this.#notice = null;
@@ -1554,6 +1573,7 @@ export class Game implements UiActions {
         ? 'Blueprint saved.'
         : 'Blueprint kept for now. This browser would not save it.',
     );
+    this.#account.blueprintSaved(blueprint);
   }
 
   buildNext(): void {
@@ -1587,7 +1607,28 @@ export class Game implements UiActions {
     // What is raided is also what the builder comes back to.
     this.#blueprint = blueprint;
     saveBlueprint(this.#store, blueprint);
+    this.#account.blueprintSaved(blueprint);
     this.raidBlueprint();
+  }
+
+  signIn(): void {
+    void this.#account.signInWithGoogle();
+  }
+
+  signOut(): void {
+    void this.#account.signOut();
+  }
+
+  renameWarden(name: string): void {
+    this.#account.rename(name);
+  }
+
+  bringBackBlueprint(): void {
+    this.#account.bringBackSetAside();
+  }
+
+  retryAccount(): void {
+    this.#account.retry();
   }
 
   changeSetting<K extends keyof Settings>(key: K, value: Settings[K]): void {

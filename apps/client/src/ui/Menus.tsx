@@ -9,6 +9,8 @@ import {
   type ActionGroup,
   type Bindings,
 } from '../game/input/bindings.ts';
+import type { AccountModel } from '../account/account.ts';
+import { keepingInShort } from './account-words.ts';
 import type { UiActions } from './actions.ts';
 import { amount } from './format.ts';
 import { RoleSignIcon, SeatEmblem } from './Icons.tsx';
@@ -44,11 +46,31 @@ export function Modal({
   );
 }
 
-export function MainMenu({ hasBlueprint, actions }: { hasBlueprint: boolean; actions: UiActions }) {
+export function MainMenu({
+  hasBlueprint,
+  account,
+  actions,
+}: {
+  hasBlueprint: boolean;
+  account: AccountModel;
+  actions: UiActions;
+}) {
   return (
     <nav class="panel menu" aria-label="Main menu" data-testid="menu">
       <h1>Shattersky</h1>
       <p class="tagline">Build a stronghold in the sky. Raid your rivals.</p>
+      <button
+        type="button"
+        class="quiet warden"
+        onClick={() => actions.openPanel('account')}
+        title="Your name, your account and your record"
+        data-testid="menu-account"
+      >
+        <span>
+          Warden <strong data-testid="menu-warden">{account.name}</strong>
+        </span>
+        <small>{keepingInShort(account)}</small>
+      </button>
       <div class="stack">
         <button
           type="button"
