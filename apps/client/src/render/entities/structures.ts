@@ -21,28 +21,43 @@ import {
   type BufferGeometry,
   type Ray,
 } from 'three/webgpu';
+import type { ModelLibrary } from '../assets/models.ts';
 import { toFloat } from '../coords.ts';
+import type { Particles } from '../fx/particles.ts';
 import type { SurfaceLibrary } from '../materials/surface.ts';
 import type { Footprint } from '../terrain/grass.ts';
 import {
   buildStandIn,
   buildWallPieces,
+  rubbleHeap,
   type ModelPart,
   type StructureModel,
   type WallPieces,
 } from './stand-ins.ts';
+import { WHOLE, workShown } from './work.ts';
 
 /** How long a building takes to come down, in seconds. */
 const COLLAPSE_SECONDS = 0.9;
 /** How long the pale flash of a hit lasts. */
 const FLASH_SECONDS = 0.22;
+/** How far a trap that has gone off is left tilted, in radians. */
+const SPENT_TILT = 0.14;
+/** How long a building takes to rise again from its rubble. */
+const RISE_SECONDS = 0.9;
+/** The light of a Builder Wisp and of the line it weaves. */
+const WISP_LIGHT = 0xa8ecff;
 
 interface Building {
   readonly id: number;
   readonly def: StructureDef;
   readonly root: Group;
   readonly body: Mesh;
-  readonly parts: readonly { readonly mesh: Mesh; readonly part: ModelPart }[];
+  readonly parts: readonly {
+    readonly mesh: Mesh;
+    readonly part: ModelPart;
+    /** For a part that shows a store filling: its place in the row, from 1. 0 otherwise. */
+    readonly step: number;
+  }[];
   readonly rubble: Mesh;
   readonly box: Box3;
   flash: number;
@@ -53,6 +68,14 @@ interface Building {
   topple: number | null;
   /** Where the moving part is turned to, and where it wants to be. */
   aim: number;
+  /** How many parts show its store filling. */
+  readonly steps: number;
+  /** How high its model stands, moving parts included. */
+  readonly top: number;
+  /** 0 as it starts to rise again from its rubble, 1 once it stands. */
+  rise: number;
+  /** Counts up to the next spark of the Wisp at work on it. */
+  spark: number;
 }
 
 interface WallTile {
@@ -162,7 +185,11 @@ export class StructureLayer {
   readonly #data: DataIndex;
   readonly #library: SurfaceLibrary;
   readonly #island: number;
+  readonly #particles: Particles | null;
+  readonly #loaded: ModelLibrary;
   readonly #models = new Map<string, StructureModel>();
+  /** The shapes this layer made itself. Loaded models belong to the library and outlive it. */
+  readonly #own: BufferGeometry[] = [];
   readonly #buildings = new Map<number, Building>();
   readonly #walls = new Map<number, WallTile>();
   readonly #wallPieces: WallPieces;
@@ -174,12 +201,28 @@ export class StructureLayer {
   /** Which seat is watching. Hidden structures show only to their owner. */
   viewer = 0;
 
-  constructor(data: DataIndex, library: SurfaceLibrary, island: number) {
+  constructor(
+    data: DataIndex,
+    library: SurfaceLibrary,
+    models: ModelLibrary,
+    island: number,
+    particles: Particles | null = null,
+  ) {
     this.#data = data;
     this.#library = library;
+    this.#loaded = models;
     this.#island = island;
+    this.#particles = particles;
     this.group.name = 'structures';
-    this.#wallPieces = buildWallPieces();
+    if (models.wall === null) {
+      const pieces = buildWallPieces();
+      this.#wallPieces = pieces;
+      this.#own.push(pieces.post, pieces.arm, pieces.gate, pieces.rubble);
+    } else {
+      const rubble = rubbleHeap(1, 1, 3);
+      this.#own.push(rubble);
+      this.#wallPieces = { ...models.wall, rubble };
+    }
     this.#posts = new Batch(this.group, library, this.#wallPieces.post, 'wall posts');
     this.#arms = new Batch(this.group, library, this.#wallPieces.arm, 'wall spans');
     this.#gates = new Batch(this.group, library, this.#wallPieces.gate, 'gates');
@@ -250,22 +293,26 @@ export class StructureLayer {
         continue;
       }
 
+      // A trap that has gone off is `destroyed` as well, but nothing knocked it
+      // down: it lies there spent until its Warden re-arms it.
+      const ruined = structure.state === 'destroyed' && def.category !== 'trap';
       let building = this.#buildings.get(structure.id);
       if (building === undefined) {
         building = this.#createBuilding(structure, def, width, depth);
         this.#buildings.set(structure.id, building);
         // Something already in ruins when first seen is simply shown as rubble.
-        if (structure.state === 'destroyed') {
+        if (ruined) {
           building.fallen = true;
           building.collapse = 1;
         }
       }
-      if (structure.state === 'destroyed') building.fallen = true;
+      if (ruined) building.fallen = true;
       else if (building.fallen) {
-        // Rebuilt.
+        // Rebuilt: it rises again from its rubble.
         building.fallen = false;
         building.collapse = 0;
         building.topple = null;
+        building.rise = 0;
       }
       this.#updateBuilding(building, structure, world, seconds, time);
     }
@@ -342,14 +389,10 @@ export class StructureLayer {
     for (const building of this.#buildings.values()) building.root.removeFromParent();
     this.#buildings.clear();
     this.#walls.clear();
-    for (const model of this.#models.values()) {
-      model.body.dispose();
-      model.rubble.dispose();
-      for (const part of model.parts) part.geometry.dispose();
-    }
     this.#models.clear();
     for (const batch of [this.#posts, this.#arms, this.#gates, this.#wallRubble]) batch.dispose();
-    for (const piece of Object.values(this.#wallPieces)) (piece as BufferGeometry).dispose();
+    for (const shape of this.#own) shape.dispose();
+    this.#own.length = 0;
     this.group.removeFromParent();
   }
 
@@ -357,13 +400,22 @@ export class StructureLayer {
     const key = `${def.id}:${width}x${depth}`;
     let model = this.#models.get(key);
     if (model === undefined) {
-      model = buildStandIn({
-        type: def.id,
-        category: def.category,
-        width,
-        depth,
-        height: def.heightMilli / 1000,
-      });
+      const loaded = this.#loaded.structure(def.id);
+      if (loaded === null) {
+        model = buildStandIn({
+          type: def.id,
+          category: def.category,
+          width,
+          depth,
+          height: def.heightMilli / 1000,
+        });
+        this.#own.push(model.body, model.rubble, ...model.parts.map((part) => part.geometry));
+      } else {
+        // A loaded model has no ruin of its own: a heap of stones the size of its plot serves.
+        const rubble = rubbleHeap(width, depth, 11 + def.id.length * 7);
+        this.#own.push(rubble);
+        model = { body: loaded.body, parts: loaded.parts, rubble };
+      }
       this.#models.set(key, model);
     }
     return model;
@@ -389,19 +441,29 @@ export class StructureLayer {
       made.castShadow = true;
       made.receiveShadow = true;
       made.userData.flash = 0;
+      made.userData.built = WHOLE;
+      made.userData.weave = -1;
       return made;
     };
     const body = mesh(model.body);
+    let shown = 0;
     const parts = model.parts.map((part) => {
       const made = mesh(part.geometry);
       made.position.set(part.pivot[0], part.pivot[1], part.pivot[2]);
       body.add(made);
-      return { mesh: made, part };
+      // Parts that show a store filling are numbered in the order the model lists them.
+      // A part that comes with a level is not one of them.
+      const heap = part.motion === 'show' && (part.fromLevel ?? 0) === 0;
+      return { mesh: made, part, step: heap ? ++shown : 0 };
     });
     const rubble = mesh(model.rubble);
     rubble.visible = false;
     root.add(body, rubble);
     this.group.add(root);
+    let top = model.body.boundingBox?.max.y ?? def.heightMilli / 1000;
+    for (const part of model.parts) {
+      top = Math.max(top, part.pivot[1] + (part.geometry.boundingBox?.max.y ?? 0));
+    }
 
     const height = def.heightMilli / 1000;
     const box = new Box3(
@@ -421,6 +483,10 @@ export class StructureLayer {
       fallen: false,
       topple: null,
       aim: 0,
+      steps: shown,
+      top,
+      rise: 1,
+      spark: 0,
     };
   }
 
@@ -466,22 +532,52 @@ export class StructureLayer {
     building.rubble.visible = false;
     body.position.y = 0;
     body.rotation.set(0, 0, 0);
+    if (structure.state === 'destroyed') {
+      // A trap that has gone off: knocked askew by its own going off.
+      body.rotation.set(
+        SPENT_TILT * (0.7 + 0.3 * Math.sin(building.id * 2.3)),
+        0,
+        SPENT_TILT * 0.6 * Math.cos(building.id * 1.9),
+      );
+    }
     building.box.max.y = building.def.heightMilli / 1000;
 
-    // A building under construction rises out of the ground.
-    let built = 1;
-    if (structure.state === 'building' && structure.stateEndsTick !== null) {
-      const left = Math.max(0, structure.stateEndsTick - world.tick);
-      built = Math.max(0.12, 1 - left / Math.max(1, left + 40));
+    // A building going up is drawn only as high as it has been built, with a
+    // line of light where the Wisp is weaving it. One being upgraded stands
+    // whole, and the line sweeps up it again and again.
+    const reach = building.top + 0.3;
+    let built = WHOLE;
+    let weave = -1;
+    if (building.rise < 1) {
+      building.rise = Math.min(1, building.rise + seconds / RISE_SECONDS);
+      const t = building.rise;
+      built = 0.1 + t * t * (3 - 2 * t) * reach;
+      weave = built;
     }
-    body.scale.set(1, built, 1);
+    const work = workShown(structure, building.def, world.tick, reach, time);
+    if (work !== null) {
+      built = Math.min(built, work.built);
+      weave = work.weave;
+      this.#wisp(building, weave, seconds, time);
+    }
+    for (const mesh of [body, ...building.parts.map((each) => each.mesh)]) {
+      mesh.userData.built = built;
+      mesh.userData.weave = weave;
+    }
 
-    for (const { mesh, part } of building.parts) {
+    const full = building.steps > 0 ? storeFill(building.def, structure, world) : 0;
+    for (const { mesh, part, step } of building.parts) {
       if (part.motion === 'bob') {
         mesh.position.y = part.pivot[1] + Math.sin(time * 1.3 + building.id) * 0.09;
         mesh.rotation.y = time * 0.45 + building.id;
       } else if (part.motion === 'spin') {
         mesh.rotation.y = time * 1.6;
+      } else if (part.motion === 'show' && step === 0) {
+        // Dressing a building earns with its level, such as bronze trim from level 3.
+        mesh.visible = structure.level >= (part.fromLevel ?? 0);
+      } else if (part.motion === 'show') {
+        // The first heap shows as soon as anything is stored, the last when nearly full.
+        mesh.visible = full > (step - 1) / building.steps + 0.02;
       } else {
         // Turn to face the target, the short way round, and not instantly.
         const target = structure.target === null ? null : findUnit(world, structure.target);
@@ -496,6 +592,49 @@ export class StructureLayer {
         mesh.rotation.y = building.aim;
       }
     }
+  }
+
+  /** The Builder Wisp at work on a building: a light circling it at the height it has reached. */
+  #wisp(building: Building, height: number, seconds: number, time: number): void {
+    const particles = this.#particles;
+    if (particles === null || seconds <= 0) return;
+    const out =
+      Math.max(building.box.max.x - building.box.min.x, building.box.max.z - building.box.min.z) *
+      0.62;
+    const turn = time * 2.6 + building.id * 1.9;
+    const x = building.root.position.x + Math.cos(turn) * out;
+    const z = building.root.position.z + Math.sin(turn) * out;
+    const y = Math.max(0.35, height + 0.12 + Math.sin(time * 5.1 + building.id) * 0.08);
+    building.spark += seconds;
+    // The Wisp itself: a new dot of light each moment, so it leaves a short tail.
+    particles.light({
+      x,
+      y,
+      z,
+      size: 0.2,
+      grow: 0.04,
+      life: 0.32,
+      colour: WISP_LIGHT,
+      bright: 2.6,
+    });
+    if (building.spark < 0.09) return;
+    building.spark = 0;
+    // And the sparks it sheds onto the work.
+    const random = particles.random;
+    particles.light({
+      x: x + (random() - 0.5) * 0.2,
+      y,
+      z: z + (random() - 0.5) * 0.2,
+      vx: (building.root.position.x - x) * (0.5 + random() * 0.5),
+      vy: 0.3 + random() * 0.6,
+      vz: (building.root.position.z - z) * (0.5 + random() * 0.5),
+      size: 0.07 + random() * 0.05,
+      grow: 0.02,
+      life: 0.5 + random() * 0.4,
+      colour: WISP_LIGHT,
+      bright: 1.8,
+      drag: 1.5,
+    });
   }
 
   /** Lays out every wall piece again. Only runs when a wall is added, removed or knocked down. */
@@ -555,6 +694,23 @@ export class StructureLayer {
     this.#arms.flash.needsUpdate = true;
     this.#gates.flash.needsUpdate = true;
   }
+}
+
+const RESOURCES = ['skystone', 'aether', 'starshards'] as const;
+
+/** How full the owner's stores of whatever this building holds are, from 0 to 1. */
+function storeFill(def: StructureDef, structure: StructureView, world: WorldView): number {
+  const level = def.levels[Math.min(def.levels.length, Math.max(1, structure.level)) - 1];
+  const owner = world.players.find((player) => player.id === structure.owner);
+  if (level?.storage === undefined || owner === undefined) return 0;
+  let held = 0;
+  let room = 0;
+  for (const resource of RESOURCES) {
+    if ((level.storage[resource] ?? 0) <= 0) continue;
+    held += owner.resources[resource];
+    room += owner.storage[resource];
+  }
+  return room > 0 ? Math.min(1, held / room) : 0;
 }
 
 function findUnit(world: WorldView, id: number): WorldView['units'][number] | null {

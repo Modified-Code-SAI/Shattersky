@@ -6,8 +6,15 @@
  * and High presets a shadow texel is about a centimetre wide everywhere, there
  * is nothing to shimmer as the camera moves, and the scene is drawn into the
  * shadow once a frame instead of three or four times.
+ *
+ * "Once a frame" has to be asked for. Left to itself, three.js draws the
+ * shadow again for every camera that draws the scene, and on High and Ultra
+ * the scene is drawn twice: a first cheap pass for creases and corners, then
+ * the real one. So the shadow is switched to drawing on request, and `update`
+ * asks for it once each frame.
  */
 import { DirectionalLight, Vector3, type Scene } from 'three/webgpu';
+import { LAYER_SHADOW, LAYER_SOLID } from '../layers.ts';
 import type { LightState } from '../look.ts';
 import type { QualitySettings } from '../quality.ts';
 
@@ -20,6 +27,12 @@ export class SunRig {
   constructor(scene: Scene, quality: QualitySettings) {
     this.light = new DirectionalLight(0xffffff, 1);
     this.light.name = 'sun';
+    this.light.shadow.autoUpdate = false;
+    // The shadow is cast by solid things, and by the light shapes that stand
+    // in for heavy ones. Naming its layers here also stops three.js from
+    // giving the shadow the layers of whichever camera is drawing.
+    this.light.shadow.camera.layers.set(LAYER_SOLID);
+    this.light.shadow.camera.layers.enable(LAYER_SHADOW);
     scene.add(this.light, this.light.target);
     this.setQuality(quality);
   }
@@ -60,6 +73,9 @@ export class SunRig {
       .add(this.#centre);
     this.light.target.updateMatrixWorld();
     this.light.updateMatrixWorld();
+    // Things move every frame, so the shadow is drawn afresh: once, by
+    // whichever pass comes first.
+    this.light.shadow.needsUpdate = true;
   }
 
   #fit(): void {

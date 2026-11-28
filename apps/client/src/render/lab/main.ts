@@ -5,10 +5,11 @@
  * the camera.
  *
  * Open it at `lab.html`. Everything can also be set from the address:
- * `?quality=high&time=0.6&view=corner&webgl&raid=0&still&skip=200`.
+ * `?quality=high&time=0.6&view=corner&webgl&raid=0&still&skip=200&works`.
+ * `?webgpu` tries WebGPU in a browser where the game would otherwise use WebGL 2.
  */
 import { GAME_DATA, indexGameData } from '@shattersky/data';
-import { TICK_MS } from '@shattersky/protocol';
+import { TICK_MS, type WorldView } from '@shattersky/protocol';
 import { commandsForTick, createDemoScript, createDemoSetup, createSim } from '@shattersky/sim';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createStage, isQualityName, type Stage } from '../index.ts';
@@ -46,6 +47,7 @@ async function main(): Promise<void> {
     canvas: must<HTMLCanvasElement>('#scene'),
     data,
     forceWebGL: query.has('webgl'),
+    anyWebGPU: query.has('webgpu'),
     quality,
   });
 
@@ -56,6 +58,30 @@ async function main(): Promise<void> {
   if (island === undefined) throw new Error('The demo has no island to show.');
   stage.showIsland(island);
   const raid = query.get('raid') !== '0';
+
+  // `?works` shows one building going up and one being upgraded, over and over,
+  // to judge how building work looks. The raid itself is not changed.
+  const works = query.has('works');
+  const WORK_TICKS = 240;
+  const shown = (): WorldView => {
+    const world = sim.world;
+    if (!works) return world;
+    const began = Math.floor(world.tick / WORK_TICKS) * WORK_TICKS;
+    let found = 0;
+    const structures = world.structures.map((structure) => {
+      const def = data.structure(structure.type);
+      if (structure.island !== island.id || structure.state !== 'active') return structure;
+      if (def === undefined || def.category === 'wall' || def.id === 'starheart') return structure;
+      found += 1;
+      if (found > 2) return structure;
+      return {
+        ...structure,
+        state: found === 1 ? ('building' as const) : ('upgrading' as const),
+        stateEndsTick: began + WORK_TICKS,
+      };
+    });
+    return { ...world, structures };
+  };
 
   const centreX = island.centre.x / 65536;
   const centreZ = island.centre.y / 65536;
@@ -117,7 +143,7 @@ async function main(): Promise<void> {
       stage.onEvent(event);
     }
     // The stage sees each step, so that what has fallen by then has fallen in the picture.
-    if (i % 4 === 0 || i === skip - 1) stage.prepare(sim.world, 0.2);
+    if (i % 4 === 0 || i === skip - 1) stage.prepare(shown(), 0.2);
   }
 
   let last: number | null = null;
@@ -144,7 +170,7 @@ async function main(): Promise<void> {
     stage.setGrid(grid.checked ? 1 : 0);
     stage.setRingGlow(ring.checked ? 1 : 0);
     controls.update();
-    stage.frame(sim.world, raid ? owed / TICK_MS : 1, still ? 0 : elapsed / 1000);
+    stage.frame(shown(), raid ? owed / TICK_MS : 1, still ? 0 : elapsed / 1000);
 
     frames += 1;
     if (now - shownAt > 500) {
@@ -157,7 +183,10 @@ async function main(): Promise<void> {
         `tick ${sim.world.tick}, ${sim.world.units.length} units`,
       ].join('\n');
       // For automated checks.
-      (window as unknown as Record<string, unknown>).__stageStats = { ...stats, frames };
+      const page = window as unknown as Record<string, unknown>;
+      page.__stageStats = { ...stats, frames };
+      page.__stageModels = stage.models;
+      page.__stage = stage;
     }
     requestAnimationFrame(frame);
   };

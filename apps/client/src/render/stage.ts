@@ -26,6 +26,7 @@ import {
   loadMaterialLayers,
   type MaterialLayers,
 } from './assets/textures.ts';
+import { loadModels, type ModelLibrary, type ModelSummary } from './assets/models.ts';
 import { toFloat } from './coords.ts';
 import { Crowd } from './entities/crowd.ts';
 import { Flight } from './entities/flight.ts';
@@ -41,7 +42,9 @@ import { PostPipeline } from './post/pipeline.ts';
 import {
   QUALITY,
   QualityGovernor,
+  settingsFor,
   startingQuality,
+  type MachineHints,
   type QualityName,
   type QualitySettings,
 } from './quality.ts';
@@ -65,6 +68,11 @@ export interface StageOptions {
   readonly data: DataIndex;
   /** Use WebGL 2 even when WebGPU is there. For testing the fallback. */
   readonly forceWebGL?: boolean;
+  /**
+   * Try WebGPU even in a browser where the game does not trust it yet (see
+   * gpu.ts). For testing such a browser.
+   */
+  readonly anyWebGPU?: boolean;
   /** A fixed preset, or `auto` to pick one and adjust it to the machine. */
   readonly quality?: QualityName | 'auto';
   readonly look?: Look;
@@ -125,6 +133,7 @@ export class Stage {
   readonly #post: PostPipeline;
   readonly #textures: IslandTextures;
   readonly #surfaces: MaterialLayers;
+  readonly #models: ModelLibrary;
   readonly #governor = new QualityGovernor();
   readonly #raycaster = new Raycaster();
   readonly #ground = new Plane(new Vector3(0, 1, 0), 0);
@@ -133,6 +142,7 @@ export class Stage {
   readonly #observer: ResizeObserver;
 
   #quality: QualitySettings;
+  readonly #hints: MachineHints;
   #island: Island | null = null;
   #grass: Grass | null = null;
   #woods: Woods | null = null;
@@ -158,16 +168,20 @@ export class Stage {
     options: StageOptions,
     quality: QualityName,
     auto: boolean,
+    hints: MachineHints,
     textures: IslandTextures,
     surfaces: MaterialLayers,
+    models: ModelLibrary,
   ) {
     this.#renderer = renderer;
     this.backend = backend;
     this.#data = options.data;
     this.#look = options.look ?? HIGHMEADOW;
-    this.#quality = QUALITY[quality];
+    this.#hints = hints;
+    this.#quality = settingsFor(quality, auto, hints);
     this.#textures = textures;
     this.#surfaces = surfaces;
+    this.#models = models;
     this.#library = new SurfaceLibrary(surfaces, this.#atmosphere, textures.noise);
     this.stats = { frameMs: 16.7, workMs: 0, drawCalls: 0, triangles: 0, quality, auto };
 
@@ -204,6 +218,11 @@ export class Stage {
   }
 
   /** The canvas being drawn on. It can differ from the one given, if WebGPU would not start on that one. */
+  /** Which of the art pipeline's models are being drawn. Anything not named here is a stand-in. */
+  get models(): ModelSummary {
+    return this.#models.summary();
+  }
+
   get canvas(): HTMLCanvasElement {
     return this.#renderer.domElement;
   }
@@ -240,7 +259,7 @@ export class Stage {
       this.#grass?.dispose();
       this.#woods?.dispose();
       const scatter = scatterShoulders(shape);
-      this.#woods = new Woods(shape, scatter, this.#textures.noise, this.#atmosphere);
+      this.#woods = new Woods(shape, scatter, this.#textures.noise, this.#atmosphere, this.#models);
       this.scene.add(this.#woods.group);
       this.#island = new Island(
         shape,
@@ -261,10 +280,17 @@ export class Stage {
     this.#library.teamColour.value.setHex(
       TEAM_COLOURS[island.owner % TEAM_COLOURS.length] ?? 0xffffff,
     );
-    this.#structures = new StructureLayer(this.#data, this.#library, island.id);
+    this.#structures = new StructureLayer(
+      this.#data,
+      this.#library,
+      this.#models,
+      island.id,
+      this.#particles,
+    );
     this.#structures.viewer = this.#viewer;
     this.scene.add(this.#structures.group);
-    this.#crowd = new Crowd(this.#data, this.#atmosphere, island.id);
+    this.#crowd = new Crowd(this.#data, this.#atmosphere, this.#models, island.id);
+    this.#crowd.occlusion = this.#quality.name === 'ultra';
     this.scene.add(this.#crowd.group);
     this.#flight = new Flight(island.id, this.#particles);
     this.scene.add(this.#flight.group);
@@ -397,7 +423,8 @@ export class Stage {
   /** Sets a preset, or `auto` to let the stage follow the machine's speed. */
   setQuality(quality: QualityName | 'auto'): void {
     this.stats.auto = quality === 'auto';
-    if (quality !== 'auto') this.#applyQuality(quality);
+    // Going over to `auto` keeps the preset in use, as this machine draws it.
+    this.#applyQuality(quality === 'auto' ? this.#quality.name : quality);
   }
 
   /** How strongly the build grid shows on the ground, from 0 to 1. */
@@ -421,6 +448,7 @@ export class Stage {
     this.#flight?.dispose();
     this.#particles.dispose();
     this.#library.dispose();
+    this.#models.dispose();
     this.#post.dispose();
     this.#sky.dispose();
     this.#cloudSea.dispose();
@@ -443,13 +471,15 @@ export class Stage {
   }
 
   #applyQuality(name: QualityName): void {
-    if (name === this.#quality.name) return;
-    this.#quality = QUALITY[name];
+    const settings = settingsFor(name, this.stats.auto, this.#hints);
+    if (settings === this.#quality) return;
+    this.#quality = settings;
     this.stats.quality = name;
     this.#sun.setQuality(this.#quality);
     this.#post.setQuality(this.#quality);
     this.#grass?.setQuality(this.#textures.noiseField, this.#quality);
     this.#cloudSea.setQuality(this.#quality);
+    if (this.#crowd !== null) this.#crowd.occlusion = name === 'ultra';
     this.#bakedAt = -1;
     this.resize();
   }
@@ -475,13 +505,19 @@ export class Stage {
 
 /** Starts the graphics, loads what the stage needs and returns it ready to draw. */
 export async function createStage(options: StageOptions): Promise<Stage> {
-  const gpu = await createGpu(options.canvas, options.forceWebGL === true);
+  const gpu = await createGpu(
+    options.canvas,
+    options.forceWebGL === true,
+    options.anyWebGPU === true,
+  );
   const asked = options.quality ?? 'auto';
   const quality = asked === 'auto' ? startingQuality(gpu.hints) : asked;
   const anisotropy = QUALITY[quality].anisotropy;
-  const [layers, surfaces] = await Promise.all([
+  const [layers, surfaces, models] = await Promise.all([
     loadMaterialLayers('terrain', TEXTURE_SIZE, anisotropy),
     loadMaterialLayers('surfaces', TEXTURE_SIZE, anisotropy),
+    // The models are loaded once, at the detail the starting quality calls for.
+    loadModels({ quality }),
   ]);
   const noise = createNoiseTexture();
   const pixels = noise.image.data as Uint8Array;
@@ -496,7 +532,9 @@ export async function createStage(options: StageOptions): Promise<Stage> {
     options,
     quality,
     asked === 'auto',
+    gpu.hints,
     textures,
     surfaces,
+    models,
   );
 }

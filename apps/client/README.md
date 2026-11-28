@@ -79,6 +79,13 @@ Every colour, corner, shadow and font is a named value in the first block of
   `SHATTERSKY_FRAME_LATE_MS=3000 pnpm test:e2e` tells every frame a time three seconds
   old. The build server does this now and then, and that is how it once counted 17 of
   the 400 milliseconds a key was held.
+- The match keeps real time however slowly the machine draws: a frame that took two
+  seconds is followed by two seconds of ticks, up to five seconds at once. Only what
+  is drawn (the camera, the marks on the ground) moves a quarter of a second a frame at
+  most. So a test may wait for the match by the clock on the wall. `e2e/clock.spec.ts`
+  checks this by handing the page its frames itself, one at a time with a time of its
+  choosing, which is also the way to test anything else that depends on frame times
+  without depending on the machine's speed.
 - A command goes into the simulation with the next tick. A test that acts on the
   result of one waits for it first, with `commandsTaken` from `e2e/helpers.ts` or by
   waiting for something on the page to change.
