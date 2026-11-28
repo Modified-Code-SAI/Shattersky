@@ -6,12 +6,19 @@
  *   pnpm raid 42 --map     also draws the island every five seconds
  *   pnpm raid 42 --map=20  the same, every 20 ticks (one second)
  *   pnpm raid 42 --json    prints the whole report as JSON and nothing else
+ *   pnpm raid --showcase   the raid with a Paragon on each side, Invocations
+ *                          and Warden powers
  *
  * The last line is the final checksum. The same seed must always print the
  * same checksum, on any machine.
  */
 import { TICK_RATE } from '@shattersky/protocol';
-import { createDemoScript, createDemoSetup } from '@shattersky/sim';
+import {
+  createDemoScript,
+  createDemoSetup,
+  createShowcaseScript,
+  createShowcaseSetup,
+} from '@shattersky/sim';
 import { MAP_KEY, drawIsland } from './map.ts';
 import { runRaid } from './raid.ts';
 
@@ -22,6 +29,7 @@ if (!Number.isSafeInteger(seed) || seed < 0 || seed > 4294967295) {
   process.exit(1);
 }
 const asJson = args.includes('--json');
+const showcase = args.includes('--showcase');
 const mapArg = args.find((arg) => arg === '--map' || arg.startsWith('--map='));
 const mapEvery = mapArg === undefined ? 0 : Number(mapArg.split('=')[1] ?? 5 * TICK_RATE);
 if (!Number.isSafeInteger(mapEvery) || mapEvery < 0) {
@@ -35,8 +43,8 @@ function clock(tick: number): string {
 
 const maps: string[] = [];
 const report = runRaid({
-  setup: createDemoSetup(seed),
-  script: createDemoScript(),
+  setup: showcase ? createShowcaseSetup(seed) : createDemoSetup(seed),
+  script: showcase ? createShowcaseScript() : createDemoScript(),
   onTick: (sim) => {
     if (mapEvery === 0 || sim.world.tick % mapEvery !== 0) return;
     maps.push(`--- ${clock(sim.world.tick).trim()} ---\n${drawIsland(sim.world, 1)}`);
@@ -48,7 +56,7 @@ if (asJson) {
   process.exit(0);
 }
 
-console.log(`Proving ground raid, seed ${seed}`);
+console.log(`${showcase ? 'Showcase' : 'Proving ground'} raid, seed ${seed}`);
 for (const moment of report.story) console.log(`${clock(moment.tick)}  ${moment.text}`);
 
 if (maps.length > 0) {

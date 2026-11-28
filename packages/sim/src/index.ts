@@ -11,6 +11,8 @@ export {
   commandsForTick,
   createDemoScript,
   createDemoSetup,
+  createShowcaseScript,
+  createShowcaseSetup,
   runDemoReference,
   type TimedCommand,
 } from './demo.ts';

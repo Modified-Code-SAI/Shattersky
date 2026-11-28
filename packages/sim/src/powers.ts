@@ -1,0 +1,482 @@
+/**
+ * Powers: what a Paragon can do besides fight, the Invocations a Warden casts
+ * on a raid, and the Warden powers used in defense.
+ *
+ * The game data says what each power costs, how long it takes and how big it
+ * is, and names the rule that carries it out in `behaviour`. The rules are
+ * here. A power whose rule has not been built yet is refused with
+ * `notImplemented`, so new data can be added before its rule.
+ */
+import type { AbilityDef, ParagonPowerDef } from '@shattersky/data';
+import {
+  ANGLE_TURN,
+  TICK_RATE,
+  fixedFromInt,
+  fixedFromMilli,
+  ticksFromMs,
+  type CastInvocationCommand,
+  type Fixed,
+  type RejectReason,
+  type UseParagonPowerCommand,
+  type UseWardenPowerCommand,
+} from '@shattersky/protocol';
+import { bodyOf, radiusOf } from './bodies.ts';
+import { canPay, isPoint, isWhole, pay } from './checks.ts';
+import { standing, strikeArea } from './combat.ts';
+import {
+  defendsIsland,
+  findById,
+  inTheFight,
+  newEntityId,
+  raidOf,
+  seatDefends,
+  touchRoutes,
+  type Ctx,
+} from './context.ts';
+import * as fx from './fx.ts';
+import { distanceSqToCentre, footprintOf, rectCentre, rectOf } from './geometry.ts';
+import { quarterOf } from './nav.ts';
+import { paragonUnit } from './paragons.ts';
+import { arcApex, flightTicksFor, launch } from './projectiles.ts';
+import type { SimPlayer, SimUnit, SimZone } from './state.ts';
+
+/** The rules that are built, by the kind of power that may name them. */
+const PARAGON_RULES: readonly string[] = ['boulderHurl', 'groundSlam', 'titanform'];
+const INVOCATION_RULES: readonly string[] = ['starstrike', 'mendingLight'];
+const WARDEN_RULES: readonly string[] = ['mend', 'ward', 'thunderclap'];
+
+/** How high above the ground a Starstrike's shard starts its fall. */
+const SHARD_HEIGHT = fixedFromInt(20);
+
+function param(def: AbilityDef, key: string): number {
+  return def.params[key] ?? 0;
+}
+
+// ---------------------------------------------------------------------------
+// Paragon powers
+// ---------------------------------------------------------------------------
+
+export function checkParagonPower(
+  ctx: Ctx,
+  player: SimPlayer,
+  command: UseParagonPowerCommand,
+): RejectReason | null {
+  const { state, index } = ctx;
+  const slot: unknown = command.slot;
+  if (slot !== 0 && slot !== 1 && slot !== 2) return 'malformed';
+  if (command.at !== null && !isPoint(command.at)) return 'malformed';
+  if (command.target !== null && !isWhole(command.target)) return 'malformed';
+  const paragon = player.paragon;
+  const power = paragon === null ? undefined : index.paragon(paragon.type)?.powers[slot];
+  if (paragon === null || power === undefined) return 'unknownType';
+  if (!PARAGON_RULES.includes(power.behaviour)) return 'notImplemented';
+  if (power.targeting === 'point' && command.at === null) return 'malformed';
+  if (power.unlockTier > player.tier) return 'locked';
+
+  const unit = paragonUnit(state, player);
+  // Fallen or on its way to a raid, thrown, stunned, or busy with another power.
+  if (unit === undefined || !inTheFight(unit) || unit.state === 'airborne') return 'onCooldown';
+  if (state.tick < unit.stunnedUntilTick || unit.cast !== null) return 'onCooldown';
+  if (state.tick < (paragon.powerReadyTicks[slot] ?? 0)) return 'onCooldown';
+  if (!canPay(player, power.cost)) return 'notEnoughResources';
+  return null;
+}
+
+/**
+ * Starts a power. The Paragon stops what it is doing and holds still for the
+ * power's wind-up, and the effect follows in its own turn.
+ */
+export function applyParagonPower(
+  ctx: Ctx,
+  player: SimPlayer,
+  command: UseParagonPowerCommand,
+): void {
+  const { state, index, events } = ctx;
+  const paragon = player.paragon;
+  const unit = paragonUnit(state, player);
+  const power = paragon === null ? undefined : index.paragon(paragon.type)?.powers[command.slot];
+  if (paragon === null || unit === undefined || power === undefined) return;
+
+  pay(player, power.cost);
+  paragon.powerReadyTicks[command.slot] = state.tick + ticksFromMs(power.cooldownMs);
+
+  let at: { x: Fixed; y: Fixed } | null = null;
+  if (power.targeting === 'point' && command.at !== null) {
+    at = { x: command.at.x, y: command.at.y };
+    const dx = fx.sub(at.x, unit.pos.x);
+    const dy = fx.sub(at.y, unit.pos.y);
+    const distance = fx.length(dx, dy);
+    // A spot out of range is brought back to the edge of the range.
+    const range = power.rangeMilli === undefined ? distance : fixedFromMilli(power.rangeMilli);
+    if (distance > range) {
+      at.x = fx.add(unit.pos.x, fx.scale(dx, range, distance));
+      at.y = fx.add(unit.pos.y, fx.scale(dy, range, distance));
+    }
+    if (distance > 0) unit.facing = fx.atan2(dy, dx);
+  }
+
+  unit.cast = { slot: command.slot, at, tick: state.tick + ticksFromMs(power.windupMs ?? 0) };
+  unit.strikeTick = null;
+  unit.strikeTarget = null;
+  unit.state = 'attacking';
+  events.push({
+    tick: state.tick,
+    type: 'paragonPowerUsed',
+    player: player.id,
+    paragon: paragon.type,
+    unit: unit.id,
+    power: power.id,
+    slot: command.slot,
+    island: unit.island,
+    from: { x: unit.pos.x, y: unit.pos.y },
+    at: at === null ? null : { x: at.x, y: at.y },
+  });
+}
+
+/** The moment a power takes effect, at the end of its wind-up. */
+export function finishCast(ctx: Ctx, unit: SimUnit): void {
+  const cast = unit.cast;
+  unit.cast = null;
+  if (cast === null) return;
+  const power = ctx.index.paragon(unit.type)?.powers[cast.slot];
+  if (power === undefined) return;
+  switch (power.behaviour) {
+    case 'boulderHurl':
+      if (cast.at !== null) hurlBoulder(ctx, unit, power, cast.at);
+      break;
+    case 'groundSlam':
+      slamGround(ctx, unit, power);
+      break;
+    case 'titanform':
+      unit.formEndsTick = ctx.state.tick + ticksFromMs(power.durationMs ?? 0);
+      break;
+    default:
+      break;
+  }
+}
+
+/**
+ * Boulder Hurl: a rock thrown in an arc. Where it comes down it hurts and
+ * throws what is near, and hits walls many times as hard, so it opens a
+ * stretch of wall at a stroke.
+ */
+function hurlBoulder(
+  ctx: Ctx,
+  unit: SimUnit,
+  power: ParagonPowerDef,
+  at: { readonly x: Fixed; readonly y: Fixed },
+): void {
+  const body = bodyOf(ctx, unit);
+  const dx = fx.sub(at.x, unit.pos.x);
+  const dy = fx.sub(at.y, unit.pos.y);
+  const flightTicks = flightTicksFor(fx.length(dx, dy), param(power, 'speedMilliPerSec'));
+  launch(ctx, {
+    visual: power.id,
+    owner: unit.owner,
+    island: unit.island,
+    source: unit.id,
+    fromDefender: defendsIsland(ctx.state, unit),
+    // Thrown from over its head.
+    from: {
+      x: unit.pos.x,
+      y: unit.pos.y,
+      z: fx.add(unit.height, fixedFromMilli(body?.heightMilli ?? 0)),
+    },
+    to: { x: at.x, y: at.y, z: fx.ZERO },
+    flightTicks,
+    apex: arcApex(ctx, flightTicks),
+    target: null,
+    damage: param(power, 'damage'),
+    bonus: [{ category: 'wall', permille: param(power, 'wallDamagePermille') }],
+    splash: fixedFromMilli(power.radiusMilli ?? 0),
+    knockback: param(power, 'knockback'),
+  });
+}
+
+/** Ground Slam: a shockwave around the Paragon that hurts its enemies and throws them outward. */
+function slamGround(ctx: Ctx, unit: SimUnit, power: ParagonPowerDef): void {
+  const blow = {
+    damage: param(power, 'damage'),
+    bonus: [],
+    knockback: param(power, 'knockback'),
+    source: unit.id,
+  };
+  strikeArea(
+    ctx,
+    unit.island,
+    { x: unit.pos.x, y: unit.pos.y },
+    fixedFromMilli(power.radiusMilli ?? 0),
+    blow,
+    defendsIsland(ctx.state, unit),
+    unit.facing,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Invocations
+// ---------------------------------------------------------------------------
+
+export function checkInvocation(
+  ctx: Ctx,
+  player: SimPlayer,
+  command: CastInvocationCommand,
+): RejectReason | null {
+  const { state, index } = ctx;
+  if (typeof command.invocation !== 'string' || !isPoint(command.at)) return 'malformed';
+  const direction: unknown = command.direction;
+  if (direction !== null && !(isWhole(direction) && direction >= 0 && direction < ANGLE_TURN)) {
+    return 'malformed';
+  }
+  const def = index.invocation(command.invocation);
+  if (def === undefined) return 'unknownType';
+  if (!INVOCATION_RULES.includes(def.behaviour)) return 'notImplemented';
+  if (def.targeting === 'direction' && direction === null) return 'malformed';
+  const raid = raidOf(state, player);
+  if (raid?.phase !== 'assault') return 'notRaiding';
+  if (def.unlockTier > player.tier) return 'locked';
+  const stock = player.invocations.find((entry) => entry.invocation === def.id);
+  if ((stock?.count ?? 0) < 1) return 'noInvocationReady';
+  const island = state.islands[raid.island];
+  if (island === undefined) return 'notRaiding';
+  // Anywhere on the island, and nowhere off it.
+  if (distanceSqToCentre(island, command.at) > island.rimRadius * island.rimRadius) {
+    return 'unknownTarget';
+  }
+  return null;
+}
+
+export function applyInvocation(ctx: Ctx, player: SimPlayer, command: CastInvocationCommand): void {
+  const { state, index, events } = ctx;
+  const def = index.invocation(command.invocation);
+  const raid = raidOf(state, player);
+  const stock = player.invocations.find((entry) => entry.invocation === command.invocation);
+  if (def === undefined || raid === undefined || stock === undefined) return;
+  stock.count -= 1;
+  const at = { x: command.at.x, y: command.at.y };
+  const radius = fixedFromMilli(def.radiusMilli ?? 0);
+  events.push({
+    tick: state.tick,
+    type: 'invocationCast',
+    player: player.id,
+    invocation: def.id,
+    island: raid.island,
+    at: { x: at.x, y: at.y },
+    direction: def.targeting === 'direction' ? command.direction : null,
+  });
+
+  if (def.behaviour === 'starstrike') {
+    // A shard falls from the sky. Where it lands it hurts and throws whatever
+    // defends the island, and breaks what stands there.
+    launch(ctx, {
+      visual: def.id,
+      owner: player.id,
+      island: raid.island,
+      source: 0,
+      fromDefender: false,
+      from: { x: at.x, y: at.y, z: SHARD_HEIGHT },
+      to: { x: at.x, y: at.y, z: fx.ZERO },
+      // At least a tick, so that it lands among this tick's fighting.
+      flightTicks: Math.max(1, ticksFromMs(param(def, 'fallMs'))),
+      apex: fx.ZERO,
+      target: null,
+      damage: param(def, 'damage'),
+      bonus: [],
+      splash: radius,
+      knockback: param(def, 'knockback'),
+    });
+  } else if (def.behaviour === 'mendingLight') {
+    state.zones.push({
+      id: newEntityId(state),
+      ability: def.id,
+      owner: player.id,
+      island: raid.island,
+      at,
+      radius,
+      direction: null,
+      startTick: state.tick,
+      endTick: state.tick + ticksFromMs(def.durationMs ?? 0),
+      behaviour: def.behaviour,
+      structure: null,
+      amount: param(def, 'healPerSecond'),
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Warden powers
+// ---------------------------------------------------------------------------
+
+export function checkWardenPower(
+  ctx: Ctx,
+  player: SimPlayer,
+  command: UseWardenPowerCommand,
+): RejectReason | null {
+  const { state, index } = ctx;
+  if (typeof command.power !== 'string' || !isWhole(command.island)) return 'malformed';
+  if (command.at !== null && !isPoint(command.at)) return 'malformed';
+  if (command.structure !== null && !isWhole(command.structure)) return 'malformed';
+  const slot = index.data.wardenPowers.findIndex((entry) => entry.id === command.power);
+  const def = index.data.wardenPowers[slot];
+  if (def === undefined) return 'unknownType';
+  if (!WARDEN_RULES.includes(def.behaviour)) return 'notImplemented';
+  const island = state.islands[command.island];
+  if (island === undefined) return 'unknownPlayer';
+  // Your own stronghold, or your partner's.
+  if (!seatDefends(state, player.id, command.island)) return 'notYours';
+
+  if (def.targeting === 'structure') {
+    if (command.structure === null) return 'malformed';
+    const structure = findById(state.structures, command.structure);
+    if (structure?.island !== command.island || !standing(structure)) return 'unknownTarget';
+  } else {
+    if (command.at === null) return 'malformed';
+    if (distanceSqToCentre(island, command.at) > island.rimRadius * island.rimRadius) {
+      return 'unknownTarget';
+    }
+  }
+  if (state.tick < (player.wardenPowerReadyTicks[slot] ?? 0)) return 'onCooldown';
+  if (!canPay(player, def.cost)) return 'notEnoughResources';
+  return null;
+}
+
+export function applyWardenPower(
+  ctx: Ctx,
+  player: SimPlayer,
+  command: UseWardenPowerCommand,
+): void {
+  const { state, index, events } = ctx;
+  const slot = index.data.wardenPowers.findIndex((entry) => entry.id === command.power);
+  const def = index.data.wardenPowers[slot];
+  if (def === undefined) return;
+  pay(player, def.cost);
+  player.wardenPowerReadyTicks[slot] = state.tick + ticksFromMs(def.cooldownMs);
+  const endTick = state.tick + ticksFromMs(def.durationMs ?? 0);
+  const structure =
+    command.structure === null ? undefined : findById(state.structures, command.structure);
+  const at = command.at === null ? null : { x: command.at.x, y: command.at.y };
+  events.push({
+    tick: state.tick,
+    type: 'wardenPowerUsed',
+    player: player.id,
+    power: def.id,
+    island: command.island,
+    at: def.targeting === 'structure' ? null : at,
+    structure: def.targeting === 'structure' ? (structure?.id ?? null) : null,
+  });
+
+  if (def.behaviour === 'thunderclap') {
+    if (at !== null) thunderclap(ctx, command.island, at, def);
+    return;
+  }
+  const structureDef = structure === undefined ? undefined : index.structure(structure.type);
+  if (structure === undefined || structureDef === undefined) return;
+  if (def.behaviour === 'ward') structure.wardedUntilTick = endTick;
+
+  // Mend and Ward both show as a zone that covers the structure while they last.
+  const { w, h } = footprintOf(structureDef, structure.facing);
+  const centre = rectCentre(rectOf(structureDef, structure.tile, structure.facing));
+  state.zones.push({
+    id: newEntityId(state),
+    ability: def.id,
+    owner: player.id,
+    island: command.island,
+    at: centre,
+    radius: fx.scale(fixedFromInt(Math.max(w, h)), 1, 2),
+    direction: null,
+    startTick: state.tick,
+    endTick,
+    behaviour: def.behaviour,
+    structure: structure.id,
+    amount:
+      def.behaviour === 'mend'
+        ? Math.trunc((structure.maxHp * param(def, 'repairPermille')) / 1000)
+        : 0,
+  });
+}
+
+/** Thunderclap: every raider in a small circle can do nothing for a moment. */
+function thunderclap(
+  ctx: Ctx,
+  islandId: number,
+  at: { readonly x: Fixed; readonly y: Fixed },
+  def: AbilityDef,
+): void {
+  const { state } = ctx;
+  const until = state.tick + ticksFromMs(param(def, 'stunMs'));
+  const radius = fixedFromMilli(def.radiusMilli ?? 0);
+  for (const unit of state.units) {
+    if (unit.island !== islandId || !inTheFight(unit) || defendsIsland(state, unit)) continue;
+    const body = bodyOf(ctx, unit);
+    if (body === undefined) continue;
+    const reach = radius + radiusOf(body);
+    if (fx.lengthSq(fx.sub(unit.pos.x, at.x), fx.sub(unit.pos.y, at.y)) > reach * reach) continue;
+    unit.stunnedUntilTick = Math.max(unit.stunnedUntilTick, until);
+    unit.strikeTick = null;
+    unit.strikeTarget = null;
+    unit.cast = null;
+    // One that is in the air is stunned from the moment it lands.
+    if (unit.state !== 'airborne') unit.state = 'stunned';
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Zones
+// ---------------------------------------------------------------------------
+
+/** A Mending Light heals the troops of the side that cast it, a little each tick. */
+function heal(ctx: Ctx, zone: SimZone, tickOfZone: number): void {
+  const { state } = ctx;
+  // So many hit points a second, spread evenly over the ticks of each second.
+  const share =
+    Math.floor((zone.amount * tickOfZone) / TICK_RATE) -
+    Math.floor((zone.amount * (tickOfZone - 1)) / TICK_RATE);
+  if (share <= 0) return;
+  const side = seatDefends(state, zone.owner, zone.island);
+  for (const unit of ctx.unitsOn[zone.island] ?? []) {
+    if (!inTheFight(unit) || unit.hp >= unit.maxHp) continue;
+    if (defendsIsland(state, unit) !== side) continue;
+    const body = bodyOf(ctx, unit);
+    if (body === undefined) continue;
+    const reach = zone.radius + radiusOf(body);
+    const dx = fx.sub(unit.pos.x, zone.at.x);
+    const dy = fx.sub(unit.pos.y, zone.at.y);
+    if (fx.lengthSq(dx, dy) > reach * reach) continue;
+    unit.hp = Math.min(unit.maxHp, unit.hp + share);
+  }
+}
+
+/** A Mend repairs its structure, a little each tick. False once there is nothing left to mend. */
+function repair(ctx: Ctx, zone: SimZone, tickOfZone: number, span: number): boolean {
+  const { state } = ctx;
+  const structure =
+    zone.structure === null ? undefined : findById(state.structures, zone.structure);
+  if (!standing(structure)) return false;
+  const share =
+    Math.floor((zone.amount * tickOfZone) / span) -
+    Math.floor((zone.amount * (tickOfZone - 1)) / span);
+  if (share <= 0 || structure.hp >= structure.maxHp) return true;
+  const quarter = quarterOf(structure);
+  structure.hp = Math.min(structure.maxHp, structure.hp + share);
+  // A structure that is a quarter stronger takes that much longer to break through.
+  if (quarterOf(structure) !== quarter) touchRoutes(state.islands[structure.island]);
+  return true;
+}
+
+/** Runs every zone for one tick, and clears away the ones that are over. */
+export function advanceZones(ctx: Ctx): void {
+  const { state } = ctx;
+  if (state.zones.length === 0) return;
+  let over = false;
+  for (const zone of state.zones) {
+    const tickOfZone = state.tick - zone.startTick;
+    const span = zone.endTick - zone.startTick;
+    if (tickOfZone >= 1 && tickOfZone <= span) {
+      if (zone.behaviour === 'mendingLight') heal(ctx, zone, tickOfZone);
+      else if (zone.behaviour === 'mend' && !repair(ctx, zone, tickOfZone, span)) {
+        zone.endTick = state.tick;
+      }
+    }
+    if (state.tick >= zone.endTick) over = true;
+  }
+  if (over) state.zones = state.zones.filter((zone) => state.tick < zone.endTick);
+}

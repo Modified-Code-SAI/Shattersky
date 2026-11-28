@@ -13,10 +13,18 @@ import {
   type UnitDeathCause,
 } from '@shattersky/protocol';
 import { bodyOf, knockbackResistOf, radiusOf, type Body } from './bodies.ts';
-import { defendsIsland, inTheFight, newEntityId, touchRoutes, type Ctx } from './context.ts';
+import {
+  defendsIsland,
+  findById,
+  inTheFight,
+  newEntityId,
+  touchRoutes,
+  type Ctx,
+} from './context.ts';
 import * as fx from './fx.ts';
 import { distanceSqToRect, footprintOf, rectCentre, rectOf } from './geometry.ts';
 import { quarterOf } from './nav.ts';
+import { paragonLost } from './paragons.ts';
 import { structureFell } from './raids.ts';
 import type { SimBonus, SimStructure, SimUnit } from './state.ts';
 
@@ -51,7 +59,10 @@ export function removeUnit(ctx: Ctx, unit: SimUnit, cause: UnitDeathCause): void
   unit.target = null;
   unit.strikeTick = null;
   unit.strikeTarget = null;
+  unit.cast = null;
   ctx.unitsLeft = true;
+  // A fallen Paragon comes back at home after a while.
+  if (unit.kind === 'paragon') paragonLost(ctx.state, ctx.index, unit);
   ctx.events.push({
     tick: ctx.state.tick,
     type: 'unitDied',
@@ -84,8 +95,29 @@ export function damageUnit(
     hp: left,
     source,
   });
-  if (left === 0) removeUnit(ctx, unit, cause);
-  else unit.hp = left;
+  if (left === 0) {
+    removeUnit(ctx, unit, cause);
+    return;
+  }
+  unit.hp = left;
+  drawAttention(ctx, unit, source);
+}
+
+/**
+ * A unit that is hit by an enemy unit turns on it, unless it already has one
+ * to fight. This is how a Paragon or a defending squad draws raiders off the
+ * buildings they came for.
+ */
+function drawAttention(ctx: Ctx, unit: SimUnit, source: number | null): void {
+  if (source === null) return;
+  const { state } = ctx;
+  const current = unit.foe === null ? undefined : findById(state.units, unit.foe);
+  if (current !== undefined && inTheFight(current) && current.island === unit.island) return;
+  const attacker = findById(state.units, source);
+  if (attacker === undefined || attacker === unit || !inTheFight(attacker)) return;
+  if (attacker.island !== unit.island) return;
+  if (defendsIsland(state, attacker) === defendsIsland(state, unit)) return;
+  unit.foe = attacker.id;
 }
 
 /**
@@ -115,6 +147,7 @@ export function knockBack(
   // Whatever it was in the middle of is lost.
   unit.strikeTick = null;
   unit.strikeTarget = null;
+  unit.cast = null;
   ctx.events.push({
     tick: ctx.state.tick,
     type: 'unitKnockedBack',
@@ -153,6 +186,8 @@ export function damageStructure(
 ): void {
   if (structure.state === 'destroyed' || amount <= 0) return;
   const { state, events } = ctx;
+  // A Ward lets nothing through.
+  if (state.tick < structure.wardedUntilTick) return;
   const quarter = quarterOf(structure);
   structure.hp = Math.max(0, structure.hp - amount);
   events.push({

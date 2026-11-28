@@ -10,7 +10,14 @@ import type { PlayerCommand, RejectReason } from './commands.ts';
 import type { SimEvent } from './events.ts';
 import type { ParagonTypeId, PlayerId, StructureTypeId, TeamId } from './ids.ts';
 import type { Facing, TilePos } from './space.ts';
-import type { MatchLength, MatchMode, ResourcesView, SquadStockView, WorldView } from './state.ts';
+import type {
+  InvocationStockView,
+  MatchLength,
+  MatchMode,
+  ResourcesView,
+  SquadStockView,
+  WorldView,
+} from './state.ts';
 
 /**
  * Bumped whenever commands, state, events or network messages change in a way
@@ -44,6 +51,8 @@ export interface PlayerSetup {
   readonly squads: readonly SquadStockView[];
   /** Null when the Warden brings no Paragon. */
   readonly paragon: ParagonTypeId | null;
+  /** Invocations that are already prepared. Leave it out for none. */
+  readonly invocations?: readonly InvocationStockView[];
 }
 
 /** A raid that is already in its assault when the match starts. */
