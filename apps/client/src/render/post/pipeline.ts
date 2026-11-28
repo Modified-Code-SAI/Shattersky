@@ -59,7 +59,7 @@ export class PostPipeline {
   /** Overall brightness of the picture. */
   readonly exposure = uniform(1);
 
-  readonly #renderer: WebGPURenderer;
+  #renderer: WebGPURenderer;
   readonly #scene: Scene;
   readonly #camera: PerspectiveCamera;
   /** A copy of the camera, kept in step with it, for the first cheap pass. */
@@ -133,6 +133,12 @@ export class PostPipeline {
   setQuality(quality: QualitySettings): void {
     this.#quality = quality;
     this.#holdBrush();
+    this.#rebuild();
+  }
+
+  /** Builds the chain again for a new renderer, after the graphics card was lost and found again. */
+  rebind(renderer: WebGPURenderer): void {
+    this.#renderer = renderer;
     this.#rebuild();
   }
 

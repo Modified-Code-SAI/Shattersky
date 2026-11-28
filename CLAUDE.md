@@ -73,6 +73,7 @@ Use Node 22 and pnpm 10. Run everything from the repository root.
 | `pnpm soak`      | Plays hundreds of raids with random and hostile commands, to prove determinism           |
 | `pnpm format`    | Formats every file                                                                       |
 | `pnpm portraits` | Draws the troops' pictures for their cards again, from the models. Commit what it writes |
+| `pnpm rules`     | Tests the database's security rules on the Firebase emulator. Needs Java                 |
 
 ## Determinism
 

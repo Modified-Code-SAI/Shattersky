@@ -508,6 +508,75 @@ button.quiet:hover:not(:disabled) {
   position: static;
 }
 
+/* The guide of a first match: the step in hand, above the log. */
+.guide {
+  padding: 0.55rem 0.8rem 0.5rem;
+  font-size: 0.9rem;
+}
+
+.guide .head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.guide h3 {
+  margin: 0.15rem 0 0.2rem;
+  color: var(--accent-bright);
+}
+
+/* A raid on the player's stronghold, or a partner's, cannot wait. */
+.guide.urgent {
+  border-color: rgb(226 118 111 / 55%);
+}
+
+.guide.urgent h3 {
+  color: var(--bad);
+}
+
+.guide p {
+  margin: 0;
+}
+
+.guide .foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-top: 0.45rem;
+}
+
+.guide .pips {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guide .pips li {
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 1px solid var(--edge-strong);
+  border-radius: 50%;
+}
+
+.guide .pips li.done {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.guide .pips li.now {
+  border-color: var(--accent-bright);
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 12%);
+}
+
+.guide button.quiet {
+  padding: 0.1rem 0.5rem;
+  font-size: 0.82rem;
+}
+
 .log {
   padding: 0.5rem 0.8rem;
   font-size: 0.88rem;
@@ -527,6 +596,41 @@ button.quiet:hover:not(:disabled) {
 
 .log li:last-child {
   color: var(--ink);
+}
+
+/* The words of a voice line: one line, low in the middle, over everything but a menu. */
+.caption {
+  position: absolute;
+  left: 50%;
+  bottom: 24%;
+  transform: translateX(-50%);
+  max-width: min(44rem, 80vw);
+  margin: 0;
+  padding: 0.35rem 0.9rem;
+  border-radius: 0.4rem;
+  background: rgb(8 12 20 / 72%);
+  color: var(--ink);
+  font-size: 1.05rem;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* Said while the graphics card is away: under the top bar, above everything on the island. */
+.graphics-notice {
+  position: absolute;
+  top: 5.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  max-width: min(40rem, 90vw);
+  padding: 0.7rem 1rem;
+  z-index: 5;
+}
+
+.graphics-notice p {
+  margin: 0;
 }
 
 .readout {
@@ -1829,6 +1933,27 @@ button.quiet:hover:not(:disabled) {
   margin-bottom: 0.9rem;
 }
 
+/* Who is playing: the Warden's name, and where their stronghold is saved. */
+.menu .warden {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.8rem;
+  width: 100%;
+  margin: -0.5rem 0 0.9rem;
+  padding: 0.45rem 0.7rem;
+  border-color: var(--edge);
+  text-align: left;
+}
+
+.menu .warden strong {
+  color: var(--ink);
+}
+
+.menu .warden small {
+  font-size: 0.82rem;
+}
+
 /* Who came where when a match ends. */
 /* The scoreboard at the end of a match: a row for each Warden, the leader first. */
 .standings {
@@ -2211,6 +2336,57 @@ dl.keys dd {
 .notice {
   min-height: 1.4rem;
   color: var(--accent-bright);
+}
+
+/* The Warden's own window. */
+.field.name {
+  grid-template-columns: 4rem 1fr;
+}
+
+.field.name input {
+  min-width: 0;
+  padding: 0.4rem 0.6rem;
+  background: var(--surface-sunken);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-small);
+  user-select: text;
+}
+
+.record {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem 1.4rem;
+  margin: 0.4rem 0 0.5rem;
+}
+
+.record > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.record dt {
+  color: var(--ink-dim);
+}
+
+.record dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.account {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.account h3 {
+  margin-top: 0.9rem;
+}
+
+.account > button {
+  align-self: flex-start;
 }
 
 .bindings {

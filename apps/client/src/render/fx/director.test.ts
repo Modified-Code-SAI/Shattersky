@@ -757,3 +757,46 @@ describe('a defense that lay in wait', () => {
     expect(dust).toHaveLength(0);
   });
 });
+
+describe('a defense that gathers light before it fires', () => {
+  const orrery: EffectLookup['structure'] = (_id, out) => {
+    out.set(10, 0, 20);
+    return { width: 3, depth: 3, height: 5, wall: false };
+  };
+  const windup = (structureType: string): SimEvent => ({
+    tick: 400,
+    type: 'structureWindup',
+    structure: 5,
+    structureType,
+    island: 1,
+    target: 30,
+    strikeTick: 420,
+  });
+
+  it('draws light in to the Star Orrery’s rings over its wind-up, and flashes as it fires', () => {
+    const { effects, lights, tick } = director(orrery);
+    effects.onEvent(windup('starOrrery'));
+    tick(0.5);
+    const early = lights.length;
+    expect(early).toBeGreaterThan(0);
+    // Every mote heads in toward the point among the rings.
+    for (const light of lights) {
+      const toX = 10 - light.x;
+      const toZ = 20 - light.z;
+      expect(toX * (light.vx ?? 0) + toZ * (light.vz ?? 0)).toBeGreaterThanOrEqual(0);
+    }
+    tick(0.6);
+    expect(lights.length).toBeGreaterThan(early);
+    // The flash is at the height of its rings.
+    expect(
+      lights.some((light) => Math.abs(light.y - 3.65) < 0.01 && (light.bright ?? 0) >= 4),
+    ).toBe(true);
+  });
+
+  it('shows nothing for a defense whose wind-up is too short to be seen', () => {
+    const { effects, lights, tick } = director(orrery);
+    effects.onEvent(windup('boltTurret'));
+    tick(1);
+    expect(lights).toHaveLength(0);
+  });
+});

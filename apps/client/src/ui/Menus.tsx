@@ -10,6 +10,8 @@ import {
   type ActionGroup,
   type Bindings,
 } from '../game/input/bindings.ts';
+import type { AccountModel } from '../account/account.ts';
+import { keepingInShort } from './account-words.ts';
 import { RIVAL_NAMES } from '../game/rivals.ts';
 import { RIVAL_LEVELS, type RivalLevel } from '../game/settings.ts';
 import type { UiActions } from './actions.ts';
@@ -77,17 +79,31 @@ function RivalPicker({ rivals, actions }: { rivals: RivalLevel; actions: UiActio
 export function MainMenu({
   hasBlueprint,
   rivals,
+  account,
   actions,
 }: {
   hasBlueprint: boolean;
   /** How well the computer's Wardens play in the matches of this machine. */
   rivals: RivalLevel;
+  account: AccountModel;
   actions: UiActions;
 }) {
   return (
     <nav class="panel menu" aria-label="Main menu" data-testid="menu">
       <h1>Shattersky</h1>
       <p class="tagline">Build a stronghold in the sky. Raid your rivals.</p>
+      <button
+        type="button"
+        class="quiet warden"
+        onClick={() => actions.openPanel('account')}
+        title="Your name, your account and your record"
+        data-testid="menu-account"
+      >
+        <span>
+          Playing as <strong data-testid="menu-warden">{account.name}</strong>
+        </span>
+        <small>{keepingInShort(account)}</small>
+      </button>
       <div class="stack">
         <button
           type="button"
@@ -188,6 +204,11 @@ export function CreditsPanel({ actions }: { actions: UiActions }) {
           Every sound and every note is made by the game itself as it plays, from our own recipes
           and our own score. Nothing is recorded and nothing is borrowed.
         </p>
+        <p data-testid="credits-voices">
+          The voices of the announcer and of Orrin Vale are machine generated. Their words are our
+          own. They were spoken by Kokoro, an open voice model, in voices blended for this game. No
+          person's voice was recorded or copied.
+        </p>
         <h3>Everything else</h3>
         <p>
           The rules, the names, the interface and the effects are our own work. The full list, with
@@ -274,7 +295,16 @@ function standingClass(
 }
 
 /** How a match ended: the scoreboard, the awards and the way on. */
-export function MatchOver({ model, actions }: { model: MatchOverModel; actions: UiActions }) {
+export function MatchOver({
+  model,
+  live,
+  actions,
+}: {
+  model: MatchOverModel;
+  /** True after a match with other people: another one starts in the "Play online" window. */
+  live: boolean;
+  actions: UiActions;
+}) {
   const [title] = OUTCOMES[model.outcome];
   const names = useContext(Names);
   const line = outcomeLine(model, names);
@@ -383,7 +413,7 @@ export function MatchOver({ model, actions }: { model: MatchOverModel; actions: 
           onClick={() => actions.restart()}
           data-testid="match-again"
         >
-          Play again
+          {live ? 'Play online again' : 'Play again'}
         </button>
         {model.bestRaid === null ? null : (
           <button
@@ -406,6 +436,7 @@ export function MatchOver({ model, actions }: { model: MatchOverModel; actions: 
 export function PauseMenu({
   building,
   match,
+  live,
   replay,
   actions,
 }: {
@@ -413,12 +444,19 @@ export function PauseMenu({
   building: boolean;
   /** True in a match, which is started again as a whole. */
   match: boolean;
+  /** True in a match with other people, which nobody can hold or start again. */
+  live: boolean;
   /** True while the replay of a raid plays. */
   replay: boolean;
   actions: UiActions;
 }) {
   return (
-    <Modal title="Paused" testid="pause-menu">
+    <Modal title={live && !replay ? 'Menu' : 'Paused'} testid="pause-menu">
+      {live && !replay ? (
+        <p class="dim" data-testid="pause-live">
+          The match goes on while this window is open.
+        </p>
+      ) : null}
       <div class="stack">
         <button
           type="button"
@@ -432,7 +470,7 @@ export function PauseMenu({
           <button type="button" onClick={() => actions.leaveReplay()} data-testid="pause-leave">
             Back to the scoreboard
           </button>
-        ) : match ? (
+        ) : live ? null : match ? (
           <button type="button" onClick={() => actions.restart()} data-testid="pause-restart">
             Start the match again
           </button>
@@ -452,7 +490,8 @@ export function PauseMenu({
           Settings
         </button>
         <button type="button" onClick={() => actions.toMenu()} data-testid="pause-quit">
-          Main menu
+          {live && !replay ? 'Leave the match' : 'Main menu'}
+          {live && !replay ? <small>The match server plays your seat from there</small> : null}
         </button>
       </div>
     </Modal>
@@ -491,6 +530,33 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
   return (
     <Modal title="How to play" testid="help" wide>
       <div class="scroll">
+        <h3>The match in short</h3>
+        <p data-testid="help-short">
+          Every Warden has an island. Build it up, train troops, and raid the other Wardens to bring
+          down their buildings and carry off their loot. Raids earn Renown. When the clock at the
+          top runs out, whoever holds the most Renown wins. The guide in the corner says what to do
+          next, one step at a time. Settings turns it on and off.
+        </p>
+        <ul>
+          <li>
+            <strong>Founding</strong> is a truce at the start: nobody can raid. Build a Quarry, an
+            Aether Well and a War Hall, then train troops.
+          </li>
+          <li>
+            <strong>Open war</strong>: raids are open. Raid when your army is ready, and defend when
+            a rival comes. Your defenses shoot by themselves, and your Warden powers help them.
+          </li>
+          <li>
+            <strong>Starfall</strong> is the last part of the match: every Renown earned counts
+            double.
+          </li>
+        </ul>
+        <p>
+          Skystone pays for buildings, and Aether pays for troops. Quarries and Aether Wells make
+          them, and Vaults and Cisterns hold more. Click a troop in the Army list to train a squad
+          at the War Hall. Raise your Starheart, the crystal in the middle of your island, to the
+          next tier for new buildings and troops.
+        </p>
         <h3>The raid</h3>
         <p>
           Pick a squad card, then click the sandy ring around the island to drop it. The squad falls

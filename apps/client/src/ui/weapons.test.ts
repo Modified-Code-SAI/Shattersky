@@ -64,6 +64,31 @@ describe('what a defense’s weapon does, in words', () => {
     );
   });
 
+  it('says how many more raiders a chain reaches, leaping on or splitting', () => {
+    const coil = armed(
+      'ambushCoil',
+      {
+        rangeMilli: 5000,
+        cooldownMs: 1500,
+        delivery: { kind: 'chain', jumps: 3, jumpRangeMilli: 2500, visual: 'coilLightning' },
+      },
+      [40],
+    );
+    expect(weaponLine(coil, 1)).toBe(
+      'Reach 5 tiles · ground and air · 40 damage every 1.5s, and leaps to 3 more',
+    );
+    const prism = armed(
+      'prismTower',
+      {
+        rangeMilli: 3500,
+        cooldownMs: 1000,
+        delivery: { kind: 'chain', jumps: 4, jumpRangeMilli: 2000, fork: true, visual: 'prism' },
+      },
+      [25],
+    );
+    expect(weaponLine(prism, 1)).toMatch(/25 damage every 1s, and splits to 4 more$/);
+  });
+
   it('has a line for every defense in the game, and none for the rest', () => {
     for (const def of GAME_DATA.structures) {
       // The Starheart's wave comes with Ascension IV, and has no line before.

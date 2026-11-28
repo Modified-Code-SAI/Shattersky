@@ -341,7 +341,9 @@ export const STRUCTURES: readonly StructureDef[] = [
     // over it. When one comes close it rises in half a second, and then its
     // lightning strikes the nearest raider and leaps on to three more. A
     // squad that walks in bunched up pays for it. A cheap scout sent ahead
-    // wakes it early. The numbers are placeholders for the balance thread.
+    // wakes it early. First tuned numbers: with the first guesses (600 hit
+    // points, 40 a stroke) it cost a raid at tier III a quarter of a Sigil by
+    // itself. Now it surprises a squad and is quick to bring down once seen.
     id: 'ambushCoil',
     name: 'Ambush Coil',
     category: 'defense',
@@ -362,14 +364,15 @@ export const STRUCTURES: readonly StructureDef[] = [
     },
     // It wakes well inside its reach, so whoever woke it is already in it.
     ambush: { wakeRangeMilli: 3000, riseMs: 500 },
-    levels: grown({ hp: 600, cost: { skystone: 280, aether: 60 }, buildMs: 20_000, damage: 40 }),
+    levels: grown({ hp: 380, cost: { skystone: 280, aether: 60 }, buildMs: 20_000, damage: 20 }),
   },
   {
     // A beam at the nearest raider that splits there, to the four raiders
     // nearest that one within two tiles of it, on the ground and in the air.
     // It strikes lightly and twice a second, so a swarm in a huddle melts.
     // Its reach is short: a Glintshot or a Flarecaster shoots it from outside.
-    // The numbers are placeholders for the balance thread.
+    // First tuned numbers: a little lighter than the first guesses (620 hit
+    // points, 9 a stroke), which cost a raid less than the Ambush Coil did.
     id: 'prismTower',
     name: 'Prism Tower',
     category: 'defense',
@@ -394,7 +397,7 @@ export const STRUCTURES: readonly StructureDef[] = [
         visual: 'prismBeam',
       },
     },
-    levels: grown({ hp: 620, cost: { skystone: 300, aether: 80 }, buildMs: 22_000, damage: 9 }),
+    levels: grown({ hp: 480, cost: { skystone: 300, aether: 80 }, buildMs: 22_000, damage: 7 }),
   },
   {
     id: 'quarry',

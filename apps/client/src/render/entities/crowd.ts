@@ -19,6 +19,7 @@ import {
   type UnitState,
   type UnitView,
   type WorldView,
+  type ZoneView,
 } from '@shattersky/protocol';
 import {
   attribute,
@@ -94,6 +95,15 @@ type Vec4Node = Node<'vec4'>;
 const TICKS_PER_SECOND = 20;
 /** How long one movement takes to melt into the next, in seconds. */
 const FADE_SECONDS = 0.12;
+/**
+ * The powers whose zone hides its caster's troops from the defenses, by id.
+ * A troop whose body reaches into one is drawn shrouded in its mist.
+ */
+const VEILS: ReadonlySet<string> = new Set(['veil']);
+/** How far a troop's body reaches past its middle, for being under a veil, in tiles. */
+const VEILED_REACH = 0.35;
+/** How long a troop takes to be shrouded, or to come out of it, in seconds. */
+const VEIL_SECONDS = 0.3;
 /** How long the pale flash of a hit lasts. */
 const FLASH_SECONDS = 0.16;
 /** How long the fallen lie before they sink away, and how long sinking takes. */
@@ -153,6 +163,8 @@ interface Actor {
   fadeRow: number;
   fade: number;
   flash: number;
+  /** 1 while it is hidden under a veil of its own side, 0 in the open, and between as it passes. */
+  veil: number;
   /** How tall it is drawn, as a share of its height. Crushed troops are flattened. */
   squash: number;
   /** How large it is drawn. 1 as a rule, larger for a Paragon in its giant form. */
@@ -288,12 +300,14 @@ class Kind {
     const i = this.count++;
     this.#place.setXYZW(i, actor.x, actor.y, actor.z, actor.yaw);
     // The blend rides in the fraction of the second row's number, so that
-    // everything a soldier needs fits in three attributes.
+    // everything a soldier needs fits in three attributes. A hit's flash and
+    // a veil share one number: the flash above zero, the veil below it, and
+    // the flash wins while it lasts.
     this.#anim.setXYZW(
       i,
       rowA,
       rowB + Math.min(0.998, Math.max(0, blend)),
-      actor.flash,
+      actor.flash > 0.01 ? actor.flash : -actor.veil,
       actor.scale,
     );
     this.#look.setXYZW(i, colour.r, colour.g, colour.b, actor.scale * actor.squash);
@@ -468,11 +482,14 @@ function troopMaterial(rig: Rig, atmosphere: Atmosphere): MeshStandardNodeMateri
 
   // The fragment stage needs these from each soldier, so they ride along.
   const team = varying(look.xyz);
-  const flash = varying(anim.z);
+  const flash = varying(max(anim.z, 0));
+  const veil = varying(max(anim.z.negate(), 0));
   // Cloth in the owner's colour is modelled in grey: its light and dark shade the colour.
   const shade = max(tint.r, max(tint.g, tint.b));
   let colour: Vec3Node = mix(tint, team.mul(shade), paint.x);
   colour = mix(colour, vec3(1.0, 0.95, 0.85), flash.mul(0.55));
+  // Under a veil a troop is shrouded in its pale lilac mist, so its owner sees it is hidden.
+  colour = mix(colour, vec3(0.74, 0.72, 0.84), veil.mul(0.55));
   material.colorNode = colour;
   material.roughnessNode = mix(float(0.82), float(0.45), paint.z);
   material.metalnessNode = paint.z;
@@ -659,6 +676,12 @@ export class Crowd {
     }
     this.#landed.clear();
 
+    // The veils on this island, each with whose troops it hides.
+    const veils = world.zones.filter(
+      (zone) =>
+        zone.island === this.#island && VEILS.has(zone.ability) && zone.endTick > world.tick,
+    );
+
     for (const kind of this.#kinds.values()) kind.begin();
     for (const actor of this.#actors.values()) {
       if (actor.seen !== frame) {
@@ -669,6 +692,9 @@ export class Crowd {
         }
       }
       actor.flash = Math.max(0, actor.flash - seconds / FLASH_SECONDS);
+      const hidden = actor.death === null && veiledBy(actor, veils);
+      const step = seconds / VEIL_SECONDS;
+      actor.veil = hidden ? Math.min(1, actor.veil + step) : Math.max(0, actor.veil - step);
       this.#advance(actor, seconds);
       const [rowA, rowB, mixAmount] = this.#rows(actor);
       const colour = TEAM_RGB[actor.owner % TEAM_RGB.length] ?? TEAM_RGB[0];
@@ -765,6 +791,7 @@ export class Crowd {
       fadeRow: clip.start,
       fade: 1,
       flash: 0,
+      veil: 0,
       squash: 1,
       scale: 1,
       death: null,
@@ -1089,3 +1116,16 @@ export class Crowd {
 
 /** Poses are stored at this rate. Exported for model loading, which bakes the same way. */
 export const CROWD_POSE_RATE = POSE_RATE;
+
+/** Whether a troop's body reaches into a veil cast by its own side. */
+export function veiledBy(
+  actor: { readonly x: number; readonly z: number; readonly owner: number },
+  veils: readonly ZoneView[],
+): boolean {
+  for (const zone of veils) {
+    if (zone.owner !== actor.owner) continue;
+    const reach = toFloat(zone.radius) + VEILED_REACH;
+    if (Math.hypot(actor.x - toFloat(zone.at.x), actor.z - toFloat(zone.at.y)) < reach) return true;
+  }
+  return false;
+}

@@ -37,6 +37,13 @@ describe('settings', () => {
     expect(settings.showReadout).toBe(false);
     // A first visit meets rivals that think, at the gentlest level.
     expect(settings.rivals).toBe('novice');
+    // And the guide of a first match.
+    expect(settings.guide).toBe(true);
+  });
+
+  it('keep the guide put away, and take nothing but yes or no for it', () => {
+    expect(sanitiseSettings({ guide: false }).guide).toBe(false);
+    expect(sanitiseSettings({ guide: 'no' }).guide).toBe(true);
   });
 
   it('keep the level of the rivals, and take no level that is not one', () => {

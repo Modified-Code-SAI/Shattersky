@@ -311,3 +311,65 @@ describe('a shot coming down', () => {
     expect(dust).toEqual([]);
   });
 });
+
+describe('the Invocations of the later tiers', () => {
+  /**
+   * A cast of an Invocation the game data may not hold yet, with the numbers
+   * the simulation thread gave it: aimed at (14, 20), 3.5 tiles across.
+   */
+  function invocation(behaviour: string, heading: number | null = null): Cast {
+    return {
+      ...cast('starstrike'),
+      facts: { behaviour, windup: 0, radius: 3.5, duration: 8, fall: 0, grows: 1 },
+      heading,
+    };
+  }
+  const SIX = ['battleHymn', 'stasis', 'tremor', 'lightstep', 'veil', 'gust'];
+
+  it('has a show of its own for each of the six', () => {
+    for (const behaviour of SIX) {
+      const { tools, lights, dust, run } = stage();
+      expect(showPower(tools, invocation(behaviour), false)).toBe(true);
+      run(2);
+      expect(lights.length + dust.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('marks the edge of every one that lies on the ground, where it is aimed', () => {
+    for (const behaviour of SIX) {
+      const { tools, lights, run } = stage();
+      showPower(tools, invocation(behaviour), true);
+      run(2);
+      const edge = rings(lights).filter((light) => light.x === 14 && light.z === 20);
+      expect(edge.length, behaviour).toBeGreaterThan(0);
+    }
+  });
+
+  it('shakes the camera for a Tremor, twice, and not for the quiet ones', () => {
+    const shaken = (behaviour: string): number[] => {
+      const { tools, jolts, run } = stage();
+      showPower(tools, invocation(behaviour), false);
+      run(2);
+      return jolts;
+    };
+    const tremor = shaken('tremor');
+    expect(tremor).toHaveLength(2);
+    expect(tremor[0]).toBeGreaterThan(tremor[1] ?? 0);
+    for (const behaviour of ['battleHymn', 'stasis', 'lightstep', 'veil', 'gust']) {
+      expect(shaken(behaviour)).toEqual([]);
+    }
+  });
+
+  it('blows a Gust the way it was aimed', () => {
+    for (const heading of [0, Math.PI / 2, Math.PI]) {
+      const { tools, dust, run } = stage();
+      showPower(tools, invocation('gust', heading), false);
+      run(1);
+      expect(dust.length).toBeGreaterThan(0);
+      const way = { x: Math.cos(heading), z: Math.sin(heading) };
+      for (const puff of dust) {
+        expect((puff.vx ?? 0) * way.x + (puff.vz ?? 0) * way.z).toBeGreaterThan(0);
+      }
+    }
+  });
+});

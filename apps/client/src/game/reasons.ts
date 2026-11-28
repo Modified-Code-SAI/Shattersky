@@ -9,8 +9,11 @@ import type { NetErrorReason } from '@shattersky/protocol';
 const REASONS: Record<NetErrorReason, string> = {
   badMessage: 'The match server did not understand this game. Reload the page and try again.',
   // Just after a change to the game, the page or the server is still the old one for a few minutes.
-  wrongVersion: 'The game is being updated. Reload the page in a few minutes and try again.',
-  noSuchMatch: 'There is no match with that code. Check the code and try again.',
+  wrongVersion:
+    'A new version of the game is being published. Reload the page in a few minutes and try again.',
+  // A wrong code, or two pages of different versions: the server keeps their matches apart.
+  noSuchMatch:
+    'There is no match with that code. Check the code. If it is right, both of you reload the page and make the match again.',
   matchFull: 'That match is full.',
   matchStarted: 'That match has already started.',
   badToken: 'The match server no longer knows your seat in that match.',

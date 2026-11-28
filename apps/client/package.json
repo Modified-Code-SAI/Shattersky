@@ -18,10 +18,12 @@
     "@shattersky/data": "workspace:*",
     "@shattersky/protocol": "workspace:*",
     "@shattersky/sim": "workspace:*",
+    "firebase": "13.4.0",
     "preact": "^11.2.0",
     "three": "0.187.0"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
     "@playwright/test": "1.63.0",
     "@types/node": "^22.19.0",
     "@types/three": "0.187.0",

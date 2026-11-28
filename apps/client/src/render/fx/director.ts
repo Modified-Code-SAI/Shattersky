@@ -67,6 +67,14 @@ const DEFAULT_PULSE = 0xd8e6ff;
 const WAKING = 0xbcd6ff;
 /** Everyone a chain struck, in the order it reached them. */
 type ChainLinks = Extract<SimEvent, { type: 'chainStruck' }>['links'];
+/**
+ * Defenses that gather light before they fire, so that a raider sees a heavy
+ * shot coming: the colour, and how high up the structure it gathers, as a
+ * share of its height. The Star Orrery's is the middle of its turning rings.
+ */
+const GATHER_LOOKS: Readonly<Record<string, { colour: number; at: number }>> = {
+  starOrrery: { colour: 0xfff0c8, at: 0.73 },
+};
 /** The simulation runs this many steps a second. */
 const TICKS_PER_SECOND = 20;
 const _at = new Vector3();
@@ -249,10 +257,16 @@ export class EffectDirector {
         // toward it from the edge of its reach, for as long as its ring takes
         // to come down. A raider sees how far the wave will go.
         const reach = this.#lookup.pulseReach?.(event.structureType) ?? null;
-        if (reach === null) break;
+        const gather = GATHER_LOOKS[event.structureType];
+        if (reach === null && gather === undefined) break;
         const size = this.#lookup.structure(event.structure, _at);
         if (size === null) break;
         const seconds = Math.max(0.1, (event.strikeTick - event.tick) / TICKS_PER_SECOND);
+        if (reach === null) {
+          if (gather !== undefined)
+            this.#gather(_at.x, size.height * gather.at, _at.z, seconds, gather.colour);
+          break;
+        }
         closingRing(
           this.#particles,
           _at.x,
@@ -434,7 +448,8 @@ export class EffectDirector {
       }
       case 'invocationCast': {
         const at = { x: toFloat(event.at.x), z: toFloat(event.at.y) };
-        this.#power(event.invocation, event.player, at, at, { ...NO_CASTER, busy });
+        const heading = event.direction === null ? null : angleToRadians(event.direction);
+        this.#power(event.invocation, event.player, at, at, { ...NO_CASTER, busy, heading });
         break;
       }
       case 'wardenPowerUsed': {
@@ -468,7 +483,13 @@ export class EffectDirector {
     player: number,
     from: { x: number; z: number },
     aim: { x: number; z: number },
-    caster: { size: number; height: number; holds: () => boolean; busy: boolean },
+    caster: {
+      size: number;
+      height: number;
+      holds: () => boolean;
+      busy: boolean;
+      heading?: number | null;
+    },
   ): void {
     const facts = this.#powers.get(id);
     const colour = team(player);
@@ -486,6 +507,7 @@ export class EffectDirector {
           size: caster.size,
           height: caster.height,
           holds: caster.holds,
+          heading: caster.heading ?? null,
         },
         caster.busy,
       );
@@ -627,6 +649,56 @@ export class EffectDirector {
         });
       }
       if (!quiet) this.#sparks(x, y, z, 3, colour, 2.6, 0.08);
+    });
+  }
+
+  /**
+   * Light drawn in to a point over a wind-up: motes that close on it from all
+   * round, a glow that swells there, and a flash as the shot leaves.
+   */
+  #gather(x: number, y: number, z: number, seconds: number, colour: number): void {
+    const particles = this.#particles;
+    const random = particles.random;
+    for (let wait = 0; wait < seconds - 0.05; wait += 0.12) {
+      this.#later.push({
+        wait,
+        show: () => {
+          const share = wait / seconds;
+          // The glow at the heart grows as the moment nears.
+          particles.light({
+            x,
+            y,
+            z,
+            size: 0.3 + share * 0.9,
+            life: 0.18,
+            colour,
+            bright: 2 + share * 2,
+          });
+          for (let i = 0; i < 3; i++) {
+            const angle = random() * Math.PI * 2;
+            const rise = (random() - 0.5) * 1.2;
+            const out = 1.4 + random() * 0.6;
+            const life = 0.35;
+            particles.light({
+              x: x + Math.cos(angle) * out,
+              y: y + rise,
+              z: z + Math.sin(angle) * out,
+              vx: (-Math.cos(angle) * out) / life,
+              vy: -rise / life,
+              vz: (-Math.sin(angle) * out) / life,
+              size: 0.14,
+              grow: 0.04,
+              life,
+              colour,
+              bright: 2.6,
+            });
+          }
+        },
+      });
+    }
+    this.#later.push({
+      wait: seconds,
+      show: () => flash(particles, x, y, z, 1.4, colour, 4, 0.25),
     });
   }
 

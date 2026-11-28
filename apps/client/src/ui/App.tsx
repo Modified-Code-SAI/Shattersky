@@ -4,13 +4,15 @@
  * It draws what the model says and calls the game's actions. It holds no
  * state of its own, so what is on screen is always what the game last said.
  */
+import { AccountPanel } from './Account.tsx';
 import type { UiActions } from './actions.ts';
 import { AidHud } from './AidHud.tsx';
 import { BuildHud } from './BuildHud.tsx';
 import { hex } from './format.ts';
+import { Guide } from './Guide.tsx';
 import { HomeCall } from './HomeCall.tsx';
 import { CreditsPanel, HelpPanel, MainMenu, MatchOver, PauseMenu } from './Menus.tsx';
-import type { ReadoutModel, UiModel } from './model.ts';
+import { GRAPHICS_WORDS, type ReadoutModel, type UiModel } from './model.ts';
 import { Names } from './names.ts';
 import { OnlinePanel } from './Online.tsx';
 import { RaidHud } from './RaidHud.tsx';
@@ -32,6 +34,34 @@ function Log({ lines }: { lines: readonly string[] }) {
         ))}
       </ul>
     </section>
+  );
+}
+
+/** The words of the voice line being spoken, for a player who cannot hear it or has the sound off. */
+function Caption({ text }: { text: string }) {
+  return (
+    <p class="caption" role="status" data-testid="caption">
+      {text}
+    </p>
+  );
+}
+
+/** Why the picture stands still, while the graphics card is away. */
+function GraphicsNotice({ state }: { state: 'lost' | 'gone' }) {
+  return (
+    <div
+      class="panel graphics-notice"
+      role="alert"
+      data-testid="graphics-notice"
+      data-state={state}
+    >
+      <p>{GRAPHICS_WORDS[state]}</p>
+      {state === 'gone' ? (
+        <button type="button" class="primary" onClick={() => window.location.reload()}>
+          Reload the page
+        </button>
+      ) : null}
+    </div>
   );
 }
 
@@ -76,7 +106,12 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
       {model.aid === null ? null : <AidHud model={model.aid} actions={actions} />}
       {model.replay === null ? null : <ReplayHud model={model.replay} actions={actions} />}
       {model.homeCall === null ? null : <HomeCall call={model.homeCall} actions={actions} />}
+      {model.caption === null ? null : <Caption text={model.caption} />}
+      {model.graphics === null ? null : <GraphicsNotice state={model.graphics} />}
       <div class="corner">
+        {model.guide !== null && model.panel === null ? (
+          <Guide model={model.guide} actions={actions} />
+        ) : null}
         {inMatch ? <Log lines={model.log} /> : null}
         <Readout model={model.readout} />
       </div>
@@ -85,16 +120,18 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
         <MainMenu
           hasBlueprint={model.hasBlueprint}
           rivals={model.settings.values.rivals}
+          account={model.account}
           actions={actions}
         />
       ) : null}
       {model.matchOver !== null && model.panel === null ? (
-        <MatchOver model={model.matchOver} actions={actions} />
+        <MatchOver model={model.matchOver} live={model.live} actions={actions} />
       ) : null}
       {model.panel === 'pause' ? (
         <PauseMenu
           building={model.screen === 'build'}
           match={model.match}
+          live={model.live}
           replay={model.screen === 'replay'}
           actions={actions}
         />
@@ -106,6 +143,7 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
         <HelpPanel bindings={model.settings.values.bindings} actions={actions} />
       ) : null}
       {model.panel === 'credits' ? <CreditsPanel actions={actions} /> : null}
+      {model.panel === 'account' ? <AccountPanel model={model.account} actions={actions} /> : null}
       {model.panel === 'online' ? <OnlinePanel model={model.online} actions={actions} /> : null}
     </Names.Provider>
   );

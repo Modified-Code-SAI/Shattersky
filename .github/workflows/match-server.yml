@@ -1,20 +1,20 @@
-# Plays a short match on the live match server, the way two players would.
+# Plays a short match on the live match server after every change to main, the
+# way players would.
 #
 # Google Cloud Run builds the server from main by itself (see
 # apps/server/README.md), which takes a few minutes after every change to
-# main. So this waits until the server runs main's build, then proves that two
-# players stay in step over real WebSockets and that one of them can lose the
-# line and come back.
+# main. So this waits until the server runs main's build of the game, then
+# proves that two players stay in step over real WebSockets, that one of them
+# can lose the line and come back, and that a player alone is given a bot.
 #
 # It needs no secret: the server is public, and this only plays on it. It
-# publishes nothing, and it does not run on pull requests.
-#
-# For now it is started by hand, from the Actions tab or by a thread. It will
-# also run after every change to main once the live server has been seen to
-# pass it: until the server exists, a run on main could only fail.
+# publishes nothing, and it does not run on pull requests. It can also be
+# started by hand, from the Actions tab or by a thread.
 name: Match server
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -22,7 +22,7 @@ permissions:
 
 concurrency:
   group: match-server
-  # Only the newest run matters.
+  # Only the newest main matters: the server is rebuilt from it.
   cancel-in-progress: true
 
 jobs:

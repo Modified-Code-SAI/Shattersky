@@ -202,10 +202,11 @@ const STRONG_CARD =
  * Whether a graphics card, going by the name the browser gives for it, is
  * strong enough to start on the top preset.
  *
- * It matters because the models are chosen once, when the game starts, at
- * the detail the starting preset calls for. A strong card that started on
- * High would climb to Ultra within seconds and then draw Ultra's picture
- * with High's lighter models for the rest of the match.
+ * It matters because the models are chosen when the game starts, at the
+ * detail the starting preset calls for, and catch up with a later preset
+ * only when the next island is shown. A strong card that started on High
+ * would climb to Ultra within seconds and then draw Ultra's picture with
+ * High's lighter models until then.
  */
 export function isStrongCard(name: string): boolean {
   return STRONG_CARD.test(name);

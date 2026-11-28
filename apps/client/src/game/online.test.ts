@@ -137,6 +137,24 @@ describe('playing online', () => {
     expect(second.made.model()).toMatchObject({ name: 'Ash', code: '' });
   });
 
+  it('starts from the name the Warden chose, until another is typed here', () => {
+    const store = memory({ 'shattersky.name.v1': 'Ash' });
+    let warden: string | null = null;
+    const { made } = online('server=ws://localhost:8080/match', {
+      store,
+      wardenName: () => warden,
+    });
+    // No name chosen for the account yet: the one typed here on an earlier visit.
+    expect(made.model()).toMatchObject({ name: 'Ash' });
+    // The Warden chooses a name, or signs in to an account that holds one.
+    warden = 'Wren of the West';
+    expect(made.model()).toMatchObject({ name: 'Wren of the West' });
+    // A name typed here comes first for the rest of the visit.
+    made.setName('Wren');
+    warden = 'Somebody Else';
+    expect(made.model()).toMatchObject({ name: 'Wren' });
+  });
+
   it('keeps the seat the server gave, and gives a link a friend can open', async () => {
     const tabStore = memory();
     const game = online('server=ws://localhost:8080/match', { tabStore });

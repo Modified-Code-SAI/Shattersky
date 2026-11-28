@@ -48,6 +48,7 @@ test('says in its credits that the characters are machine generated', async ({ p
   await expect(page.getByTestId('credits-characters')).toContainText('machine generated');
   await expect(page.getByTestId('credits-characters')).toContainText('Tencent Hunyuan3D-2');
   await expect(page.getByTestId('credits-no-link')).toContainText('has any part in this game');
+  await expect(page.getByTestId('credits-voices')).toContainText('machine generated');
   await page.getByTestId('close-panel').click();
   await expect(credits).toBeHidden();
   await expect(page.getByTestId('menu')).toBeVisible();
@@ -132,4 +133,22 @@ test('shows the technical readout when asked, and scales the interface', async (
   // Done goes back to the pause menu it was opened from.
   await page.getByTestId('close-panel').click();
   await expect(page.getByTestId('pause-menu')).toBeVisible();
+});
+
+test('says why the picture stands still when the graphics card goes away', async ({ page }) => {
+  await page.goto('./');
+  await page.waitForFunction('window.shattersky !== undefined');
+  const notice = page.getByTestId('graphics-notice');
+  await expect(notice).toHaveCount(0);
+
+  // The stage brings the picture back by itself, and says when it is back.
+  await page.evaluate("window.shattersky.device('lost')");
+  await expect(notice).toContainText('It comes back by itself');
+  await page.evaluate("window.shattersky.device('restored')");
+  await expect(notice).toHaveCount(0);
+
+  // When it cannot, only a reload helps, and the notice offers one.
+  await page.evaluate("window.shattersky.device('gone')");
+  await expect(notice).toContainText('Reload the page to go on.');
+  await expect(notice.getByRole('button', { name: 'Reload the page' })).toBeVisible();
 });
