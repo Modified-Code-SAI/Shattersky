@@ -41,7 +41,8 @@ test('keeps the Warden in the browser while nobody is signed in', async ({ page 
   await page.addInitScript(
     `localStorage.setItem('shattersky.account.v1', ${JSON.stringify(JSON.stringify(earlier))})`,
   );
-  await page.goto('./');
+  // The stand-in for the match server, for the look at "Play online" at the end.
+  await page.goto('./?server=loopback');
 
   const chip = page.getByTestId('menu-account');
   await expect(page.getByTestId('menu-warden')).toHaveText('Old Hand');
@@ -52,9 +53,10 @@ test('keeps the Warden in the browser while nobody is signed in', async ({ page 
   await expect(account).toBeVisible();
   await expect(page.getByTestId('record-matches')).toHaveText('2');
   await expect(page.getByTestId('record-won')).toHaveText('1');
-  // No online service is set up, so there is nothing to sign in to, and the window says so.
-  await expect(page.getByTestId('account-keeping')).toContainText('saved in this browser');
-  await expect(page.getByTestId('account-sign-in')).toHaveCount(0);
+  // Nobody is signed in: the window says where the save is, and offers to sign in.
+  // The button is left alone here, because it would call the real online service.
+  await expect(page.getByTestId('account-keeping')).toContainText('saved in this browser only');
+  await expect(page.getByTestId('account-sign-in')).toBeVisible();
 
   // A new name. Typing it does not reach the game's keys: W and S would pan the camera.
   const name = page.getByTestId('account-name');
@@ -77,6 +79,10 @@ test('keeps the Warden in the browser while nobody is signed in', async ({ page 
     () => JSON.parse(localStorage.getItem('shattersky.account.v1') ?? '{}') as { name?: string },
   );
   expect(kept.name).toBe('Wren of the West');
+
+  // A player has one name: "Play online" starts from the Warden's own.
+  await page.getByTestId('menu-online').click();
+  await expect(page.getByTestId('online-name')).toHaveValue('Wren of the West');
 
   expect(errors).toEqual([]);
 });

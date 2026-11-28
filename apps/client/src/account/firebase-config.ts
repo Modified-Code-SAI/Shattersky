@@ -25,7 +25,18 @@ export interface FirebaseSettings {
   readonly messagingSenderId?: string;
 }
 
-export const FIREBASE_SETTINGS: FirebaseSettings | null = null;
+/**
+ * The project Austin made for Shattersky. The match server runs in the same
+ * Google project. Google Analytics is not used, so its measurement id is left out.
+ */
+export const FIREBASE_SETTINGS: FirebaseSettings | null = {
+  apiKey: 'AIzaSyCwhDscNFuACixDQs03fwSQphgCPf7aeYw',
+  authDomain: 'shattersky-5e4a6.firebaseapp.com',
+  projectId: 'shattersky-5e4a6',
+  appId: '1:1042613800890:web:64bdb10f3337e7c01f5783',
+  storageBucket: 'shattersky-5e4a6.firebasestorage.app',
+  messagingSenderId: '1042613800890',
+};
 
 /**
  * The settings for the Firebase emulator on a developer's own machine, chosen
