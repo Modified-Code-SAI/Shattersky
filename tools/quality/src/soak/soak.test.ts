@@ -1,0 +1,136 @@
+/**
+ * A short soak on every test run, and proof that the soak notices trouble.
+ *
+ * The long soak runs every night on several machines. This one is small enough
+ * to run with the unit tests, so a change that breaks determinism, or that
+ * lets a hostile command through, is caught before it is pushed.
+ */
+import type { PlayerCommand, Simulation } from '@shattersky/protocol';
+import { createSim, restoreSim } from '@shattersky/sim';
+import { describe, expect, it } from 'vitest';
+import { createDice, fold } from './dice.ts';
+import { runSoak, type SoakEngine } from './soak.ts';
+
+describe('the soak dice', () => {
+  it('roll the same numbers on every machine', () => {
+    const dice = createDice(1);
+    expect([dice.u32(), dice.u32(), dice.u32()]).toEqual([2693262067, 11749833, 2265367787]);
+    expect(fold(0, 1)).toBe(4018512496);
+    expect(fold(123456789, 4294967295)).toBe(2418708586);
+  });
+
+  it('stay inside the range they are asked for', () => {
+    const dice = createDice(7);
+    for (let i = 0; i < 2000; i++) {
+      const roll = dice.between(-3, 3);
+      expect(roll).toBeGreaterThanOrEqual(-3);
+      expect(roll).toBeLessThanOrEqual(3);
+      expect(Number.isSafeInteger(roll)).toBe(true);
+    }
+    expect(dice.below(1)).toBe(0);
+  });
+});
+
+/**
+ * A test that plays whole raids takes as long as the game is big, and a build
+ * server is slower than a desk. The usual five seconds is not a fair limit.
+ */
+const PLAYS_RAIDS = { timeout: 60_000 };
+
+describe('the determinism soak', () => {
+  it('finds every promise kept over a short run', PLAYS_RAIDS, () => {
+    const report = runSoak({ firstSeed: 1, raids: 15 });
+    expect(report.failures).toEqual([]);
+    expect(report.failureCount).toBe(0);
+
+    // The run has to reach the parts of a raid that matter, or it proves little.
+    expect(report.commands).toBeGreaterThan(1000);
+    expect(report.accepted).toBeGreaterThan(50);
+    expect(report.refused.malformed).toBeGreaterThan(50);
+    expect(report.events.squadLanded).toBeGreaterThan(10);
+    expect(report.events.structureDestroyed).toBeGreaterThan(5);
+    expect(report.events.raidEnded).toBeGreaterThan(3);
+  });
+
+  it('gives the same digest when the same run is made twice', PLAYS_RAIDS, () => {
+    const first = runSoak({ firstSeed: 40, raids: 5 });
+    const second = runSoak({ firstSeed: 40, raids: 5 });
+    expect(second).toEqual(first);
+    expect(runSoak({ firstSeed: 41, raids: 5 }).digest).not.toBe(first.digest);
+  });
+});
+
+/** The real simulation with one thing about it changed. */
+function engineWith(change: (sim: Simulation, made: number) => Partial<Simulation>): SoakEngine {
+  let made = 0;
+  const wrap = (sim: Simulation): Simulation => {
+    made += 1;
+    const changed = change(sim, made);
+    return {
+      get world() {
+        return sim.world;
+      },
+      step: changed.step ?? ((commands) => sim.step(commands)),
+      check: changed.check ?? ((command) => sim.check(command)),
+      checksum: changed.checksum ?? (() => sim.checksum()),
+      snapshot: changed.snapshot ?? (() => sim.snapshot()),
+    };
+  };
+  return {
+    create: (setup) => wrap(createSim(setup)),
+    restore: (snapshot) => wrap(restoreSim(snapshot)),
+  };
+}
+
+function holdsFraction(value: unknown): boolean {
+  if (typeof value === 'number') return !Number.isSafeInteger(value);
+  if (typeof value !== 'object' || value === null) return false;
+  return Object.values(value).some(holdsFraction);
+}
+
+describe('the soak notices', () => {
+  it('a simulation that plays the same raid differently the second time', PLAYS_RAIDS, () => {
+    // Every simulation after the first drifts once the raid is under way.
+    const drifting = engineWith((sim, made) => ({
+      checksum: () => (made > 1 && sim.world.tick > 100 ? sim.checksum() ^ 1 : sim.checksum()),
+    }));
+    const report = runSoak({ firstSeed: 1, raids: 3 }, drifting);
+    expect(report.failureCount).toBe(3);
+    expect(report.failures[0]?.what).toMatch(/replay gave a different checksum/);
+    expect(report.digest).not.toBe(runSoak({ firstSeed: 1, raids: 3 }).digest);
+  });
+
+  it('a simulation that a hostile command can knock over', () => {
+    const fragile = engineWith((sim) => ({
+      step: (commands: readonly PlayerCommand[]) => {
+        if (commands.some(holdsFraction)) throw new RangeError('not a whole number');
+        return sim.step(commands);
+      },
+    }));
+    const report = runSoak({ firstSeed: 1, raids: 3 }, fragile);
+    expect(report.failureCount).toBeGreaterThan(0);
+    expect(report.failures[0]?.what).toMatch(/threw RangeError/);
+    expect(report.failures[0]?.tick).toBeGreaterThan(0);
+  });
+
+  it('a check that does not match what step then does', () => {
+    const lying = engineWith(() => ({ check: () => null }));
+    const report = runSoak({ firstSeed: 1, raids: 3 }, lying);
+    expect(report.failureCount).toBeGreaterThan(0);
+    expect(report.failures[0]?.what).toMatch(/check said the command was fine but step refused/);
+  });
+
+  it('a snapshot that does not bring the whole state back', PLAYS_RAIDS, () => {
+    const forgetful = engineWith((sim) => ({
+      snapshot: () => {
+        const snapshot = sim.snapshot();
+        const state = snapshot.state as { units: unknown[] };
+        state.units = state.units.slice(1);
+        return snapshot;
+      },
+    }));
+    const report = runSoak({ firstSeed: 1, raids: 3 }, forgetful);
+    expect(report.failureCount).toBeGreaterThan(0);
+    expect(report.failures[0]?.what).toMatch(/snapshot|restored/);
+  });
+});

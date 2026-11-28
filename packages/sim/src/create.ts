@@ -16,7 +16,14 @@ import { findById, fullAmounts, holds, levelOf, newEntityId } from './context.ts
 import { footprintOf, inBuildArea, tilesOverlap } from './geometry.ts';
 import { placeParagons } from './paragons.ts';
 import { seedRng } from './rng.ts';
-import type { SimIsland, SimPlayer, SimRaid, SimState, SimStructure } from './state.ts';
+import type {
+  SimGarrisonStock,
+  SimIsland,
+  SimPlayer,
+  SimRaid,
+  SimState,
+  SimStructure,
+} from './state.ts';
 
 function fail(message: string): never {
   throw new Error(`Bad match setup: ${message}`);
@@ -289,6 +296,54 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       return { invocation: def.id, count: stock.count };
     });
 
+    // The Warden's own squads in their Garrison Hall, which must have room for them.
+    let garrisonUsed = 0;
+    let garrisonRoom = 0;
+    for (const structure of state.structures) {
+      if (structure.owner !== seat) continue;
+      const def = index.structure(structure.type);
+      if (def?.role === 'holdsGarrison') {
+        garrisonRoom += levelOf(def, structure.level)?.garrisonCapacity ?? 0;
+      }
+    }
+    const inHall = new Set<string>();
+    const garrison: SimGarrisonStock[] = (player.garrison ?? []).map((stock) => {
+      const def = index.unit(stock.unitType);
+      if (def === undefined) {
+        fail(`seat ${seat} has a garrison of an unknown unit "${stock.unitType}"`);
+      }
+      if (!isCount(stock.count))
+        fail(`seat ${seat} has a bad number of ${def.id} squads in its garrison`);
+      if (inHall.has(def.id)) fail(`seat ${seat} lists ${def.id} twice in its garrison`);
+      inHall.add(def.id);
+      garrisonUsed += stock.count * def.capacity;
+      return { owner: seat, unitType: def.id, count: stock.count, out: 0, spare: 0 };
+    });
+    if (garrisonUsed > garrisonRoom) {
+      fail(`seat ${seat} has a garrison of ${garrisonUsed}, and room for ${garrisonRoom}`);
+    }
+
+    const researched = new Set<string>();
+    const research = (player.research ?? []).map((entry) => {
+      const unit = index.unit(entry.subject);
+      const invocation = index.invocation(entry.subject);
+      if (unit === undefined && invocation === undefined) {
+        fail(`seat ${seat} has researched "${entry.subject}", which is no unit or Invocation`);
+      }
+      const highest = unit?.levels.length ?? 1 + (invocation?.upgrades?.length ?? 0);
+      if (!Number.isSafeInteger(entry.level) || entry.level < 2 || entry.level > highest) {
+        fail(`seat ${seat} has ${entry.subject} researched to level ${entry.level}`);
+      }
+      if (entry.level > player.tier) {
+        fail(
+          `seat ${seat} has ${entry.subject} at level ${entry.level}, above its tier ${player.tier}`,
+        );
+      }
+      if (researched.has(entry.subject)) fail(`seat ${seat} lists ${entry.subject} research twice`);
+      researched.add(entry.subject);
+      return { subject: entry.subject, level: entry.level };
+    });
+
     const simPlayer: SimPlayer = {
       id: seat,
       team: player.team,
@@ -307,6 +362,9 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       healing: [],
       invocations,
       preparing: [],
+      research,
+      researching: null,
+      garrison,
       paragon:
         player.paragon === null
           ? null

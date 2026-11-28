@@ -15,7 +15,56 @@ import { test as base, expect, type Page } from '@playwright/test';
  * `SHATTERSKY_FRAME_LATE_MS=3000 pnpm test:e2e` shows up a control that trusts
  * the time between two frames.
  */
-export const test = base.extend<{ slowFrames: undefined }>({
+export const test = base.extend<{ slowFrames: undefined; pageSaid: undefined }>({
+  // When a test fails, what the page itself said goes into the log beside it:
+  // its errors and warnings, with the moment each came, and whether the game
+  // had started. "The button was not found" says nothing about why.
+  pageSaid: [
+    async ({ page }, use, testInfo) => {
+      const began = Date.now();
+      const seconds = (): string => `${((Date.now() - began) / 1000).toFixed(1)}s`;
+      const lines: string[] = [];
+      page.on('pageerror', (error) => {
+        lines.push(`${seconds()} page error: ${error.stack ?? error.message}`);
+      });
+      page.on('console', (message) => {
+        const type = message.type();
+        if (type === 'error' || type === 'warning') {
+          lines.push(`${seconds()} ${type}: ${message.text()}`);
+        }
+      });
+      page.on('crash', () => lines.push(`${seconds()} the page crashed`));
+
+      await use(undefined);
+
+      if (testInfo.status === testInfo.expectedStatus) return;
+      const report = [...lines];
+      try {
+        // A game that never started is either stuck or only slow. Waiting a
+        // little longer here tells the two apart.
+        const backend = page.getByTestId('backend');
+        if ((await backend.count()) === 0) {
+          const started = await backend
+            .waitFor({ state: 'attached', timeout: 40_000 })
+            .then(() => true)
+            .catch(() => false);
+          report.push(
+            started
+              ? `${seconds()} the game did start in the end, too late for the test`
+              : `${seconds()} the game had still not started`,
+          );
+        }
+        const shown = (await page.locator('body').innerText()).replace(/\s+/g, ' ').trim();
+        report.push(`The page showed: ${shown.slice(0, 400) || '(nothing)'}`);
+      } catch {
+        report.push('The page could not be asked anything more.');
+      }
+      const text = report.join('\n');
+      console.log(`What the page said in "${testInfo.title}" (${testInfo.project.name}):\n${text}`);
+      await testInfo.attach('what the page said', { body: text, contentType: 'text/plain' });
+    },
+    { auto: true },
+  ],
   slowFrames: [
     async ({ page }, use) => {
       const gap = Number(process.env.SHATTERSKY_FRAME_MS ?? '0');

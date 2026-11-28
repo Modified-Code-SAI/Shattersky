@@ -2,9 +2,10 @@ import type { StructureDef } from '../format.ts';
 
 /**
  * The structures in the game so far: the Starheart, walls, the gate, two
- * defenses, the collectors and stores of all three resources, and the War
- * Hall. Footprints follow the Game design tab (walls one tile, most buildings
- * 2 by 2 or 3 by 3, the Starheart 4 by 4).
+ * defenses, the collectors and stores of all three resources, the War Hall,
+ * the Invocation Forge, the Garrison Hall, the Research Spire and two traps.
+ * Footprints follow the Game design tab (walls one tile, most buildings 2 by 2
+ * or 3 by 3, the Starheart 4 by 4).
  *
  * Heights are measured from the art, in thousandths of a tile, for the
  * structures that have a model. Hit points and damage are set by the balance
@@ -249,6 +250,47 @@ export const STRUCTURES: readonly StructureDef[] = [
     ],
   },
   {
+    // Holds defending squads, the Warden's own or a partner's, which come out
+    // of its door when raiders come close. Its level says how much army
+    // capacity it holds. Every number but the size is a placeholder for the
+    // balance thread.
+    id: 'garrisonHall',
+    name: 'Garrison Hall',
+    category: 'army',
+    unlockTier: 3,
+    footprint: { w: 3, h: 3 },
+    // Measured from its model.
+    heightMilli: 3050,
+    topples: false,
+    countsForDestruction: true,
+    hiddenFromRaiders: false,
+    maxCount: [0, 0, 1, 1, 1],
+    role: 'holdsGarrison',
+    levels: [
+      { hp: 900, cost: { skystone: 300, aether: 150 }, buildMs: 20_000, garrisonCapacity: 10 },
+    ],
+  },
+  {
+    // Researches the next level of one unit type or Invocation at a time. The
+    // design does not say which tier unlocks it. Nothing can be researched at
+    // tier I, since levels run only as far as the tier, so it comes with tier
+    // II. The tallest building, and the only one of its kind that topples.
+    // Every number but the size is a placeholder for the balance thread.
+    id: 'researchSpire',
+    name: 'Research Spire',
+    category: 'army',
+    unlockTier: 2,
+    footprint: { w: 3, h: 3 },
+    // Measured from its model. This is how far it reaches when it falls.
+    heightMilli: 6960,
+    topples: true,
+    countsForDestruction: true,
+    hiddenFromRaiders: false,
+    maxCount: [0, 1, 1, 1, 1],
+    role: 'researches',
+    levels: [{ hp: 700, cost: { skystone: 250, aether: 150 }, buildMs: 15_000 }],
+  },
+  {
     // A small blast against ground troops. Raiders cannot see it until one of
     // them steps close. The numbers are placeholders for the balance thread.
     id: 'snapmine',
@@ -280,8 +322,8 @@ export const STRUCTURES: readonly StructureDef[] = [
     category: 'trap',
     unlockTier: 2,
     footprint: { w: 1, h: 1 },
-    // Flat to the ground.
-    heightMilli: 100,
+    // Flat to the ground. Measured from its model.
+    heightMilli: 120,
     topples: false,
     countsForDestruction: false,
     hiddenFromRaiders: true,

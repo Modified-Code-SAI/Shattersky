@@ -5,6 +5,7 @@ import {
   GAME_DATA,
   indexGameData,
   type GameData,
+  type InvocationDef,
   type StructureDef,
   type UnitDef,
 } from '@shattersky/data';
@@ -16,6 +17,7 @@ import {
   type MatchSetup,
   type PlayerCommand,
   type PlayerSetup,
+  type ResearchLevelView,
   type ResourcesView,
   type SimEvent,
   type SimEventOf,
@@ -85,6 +87,8 @@ export interface SeatOptions {
   readonly squads?: readonly SquadStockView[];
   readonly paragon?: string | null;
   readonly invocations?: readonly InvocationStockView[];
+  readonly garrison?: readonly SquadStockView[];
+  readonly research?: readonly ResearchLevelView[];
 }
 
 function seat(team: number, options: SeatOptions): PlayerSetup {
@@ -96,6 +100,8 @@ function seat(team: number, options: SeatOptions): PlayerSetup {
     squads: options.squads ?? [],
     paragon: options.paragon ?? null,
     invocations: options.invocations ?? [],
+    garrison: options.garrison ?? [],
+    research: options.research ?? [],
   };
 }
 
@@ -197,15 +203,23 @@ export function stateOf(sim: Simulation): SimState {
   return sim.world as unknown as SimState;
 }
 
-/** The game data with some structures and units changed. Each change is merged over the original. */
+/**
+ * The game data with some structures, units and Invocations changed. Each
+ * change is merged over the original.
+ */
 export function dataWith(changes: {
   readonly structures?: Readonly<Record<string, Partial<StructureDef>>>;
   readonly units?: Readonly<Record<string, Partial<UnitDef>>>;
+  readonly invocations?: Readonly<Record<string, Partial<InvocationDef>>>;
 }): GameData {
   return {
     ...GAME_DATA,
     structures: GAME_DATA.structures.map((def) => ({ ...def, ...changes.structures?.[def.id] })),
     units: GAME_DATA.units.map((def) => ({ ...def, ...changes.units?.[def.id] })),
+    invocations: GAME_DATA.invocations.map((def) => ({
+      ...def,
+      ...changes.invocations?.[def.id],
+    })),
   };
 }
 

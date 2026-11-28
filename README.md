@@ -52,6 +52,8 @@ The real look and the rest of the game come in the milestones described in
 | [docs/interfaces.md](docs/interfaces.md) | The three interfaces every part of the game agrees on |
 | [docs/balance.md](docs/balance.md)       | The bots, and how the game's numbers are tested       |
 | [docs/licences.md](docs/licences.md)     | Where every asset comes from                          |
+| [docs/testing.md](docs/testing.md)       | How the game is tested, and how to run each check     |
+| [docs/release.md](docs/release.md)       | How a release is made, and what 1.0 needs             |
 | [CLAUDE.md](CLAUDE.md)                   | The conventions for working in this repository        |
 
 ## For developers
@@ -74,6 +76,7 @@ pnpm raid       # a raid with no graphics, printed as text
 | `apps/server`       | The match server, built later          |
 | `tools/assets`      | The asset pipeline                     |
 | `tools/balance`     | The headless raid runner and the bots  |
+| `tools/quality`     | The soak and the release checks        |
 
 Add `?webgl` to the address to force the WebGL 2 fallback. `?seed=7` skips the menu
 and plays the Proving ground raid with that seed by itself, and `?auto=0` skips the
