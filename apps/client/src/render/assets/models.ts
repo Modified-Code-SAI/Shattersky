@@ -141,26 +141,40 @@ export function emptyModelLibrary(): ModelLibrary {
 }
 
 /** Which level of detail each preset draws: 0 is the finest. */
-interface Detail {
+export interface Detail {
+  /** A stronghold has a few dozen buildings, and they are what a player looks at most. */
   readonly structures: number;
   /** A stronghold can have hundreds of wall tiles, each a post and its spans. */
   readonly walls: number;
-  /** Troops are drawn by the hundred, and three or four times each for shadows. */
+  /**
+   * Troops are drawn by the hundred. A troop's finest model has four times
+   * the triangles of its lightest, and its colours are carried by its points,
+   * so the lightest also has a quarter of the painted detail.
+   */
   readonly units: number;
   /** There are only ever a few Paragons, and they are looked at closely. */
   readonly paragons: number;
   /**
    * A wood is some forty trees, each drawn three times over (the picture, its
    * depth and the sun's shadow). The lightest level shows its flat faces when
-   * the camera comes close, so High keeps the rounder one.
+   * the camera comes close.
    */
   readonly scenery: number;
 }
 
-const DETAIL: Readonly<Record<QualityName, Detail>> = {
-  ultra: { structures: 0, walls: 0, units: 1, paragons: 0, scenery: 0 },
-  high: { structures: 1, walls: 2, units: 2, paragons: 1, scenery: 1 },
-  medium: { structures: 2, walls: 2, units: 2, paragons: 2, scenery: 2 },
+/**
+ * Ultra draws the finest of everything. High, where most machines with a
+ * graphics card are, draws the finest buildings, Paragons and trees and the
+ * middle level of what there are hundreds of. Low is for a machine with no
+ * graphics card, and draws the lightest of everything.
+ *
+ * The models are loaded once, for the preset the game starts on, and stay
+ * when the preset later moves.
+ */
+export const DETAIL: Readonly<Record<QualityName, Detail>> = {
+  ultra: { structures: 0, walls: 0, units: 0, paragons: 0, scenery: 0 },
+  high: { structures: 0, walls: 1, units: 1, paragons: 0, scenery: 0 },
+  medium: { structures: 1, walls: 2, units: 2, paragons: 1, scenery: 1 },
   low: { structures: 2, walls: 2, units: 2, paragons: 2, scenery: 2 },
 };
 

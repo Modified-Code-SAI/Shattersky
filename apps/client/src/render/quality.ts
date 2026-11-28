@@ -184,16 +184,43 @@ export interface MachineHints {
   readonly webgpu: boolean;
   /** True when the graphics are worked out on the processor, with no graphics card. */
   readonly software: boolean;
+  /** True when the graphics card names itself as one of the strong ones. See `isStrongCard`. */
+  readonly strong: boolean;
 }
 
 /**
- * The preset to start on before any frame has been timed. WebGPU machines
- * start on High. The WebGL 2 fallback starts on Medium, and a machine with no
- * graphics card at all starts on Low.
+ * The names of graphics cards that can be trusted with the finest of
+ * everything: NVIDIA's RTX cards (and the three families they come from),
+ * AMD's larger RX 6000s and later, Intel's larger Arc cards, and Apple's Pro,
+ * Max and Ultra chips. The list is short on purpose. A card it leaves out
+ * loses nothing but a head start.
+ */
+const STRONG_CARD =
+  /\bRTX\s?A?\d{4}|\b(ampere|lovelace|blackwell)\b|\bRX\s?[6-9][6-9]\d{2}|\bArc\S*\s\(?(A7|B5|B7)\d{2}|\bApple M\d+ (Pro|Max|Ultra)\b/i;
+
+/**
+ * Whether a graphics card, going by the name the browser gives for it, is
+ * strong enough to start on the top preset.
+ *
+ * It matters because the models are chosen once, when the game starts, at
+ * the detail the starting preset calls for. A strong card that started on
+ * High would climb to Ultra within seconds and then draw Ultra's picture
+ * with High's lighter models for the rest of the match.
+ */
+export function isStrongCard(name: string): boolean {
+  return STRONG_CARD.test(name);
+}
+
+/**
+ * The preset to start on before any frame has been timed. A strong graphics
+ * card starts on Ultra and any other WebGPU machine on High. The WebGL 2
+ * fallback starts on Medium, and a machine with no graphics card at all
+ * starts on Low. From there the governor moves it by how fast frames come.
  */
 export function startingQuality(hints: MachineHints): QualityName {
   if (hints.software) return 'low';
-  return hints.webgpu ? 'high' : 'medium';
+  if (!hints.webgpu) return 'medium';
+  return hints.strong ? 'ultra' : 'high';
 }
 
 /**
