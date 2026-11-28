@@ -25,9 +25,13 @@ describe('the shipped game data', () => {
     for (const id of ['kindling', 'glintshot', 'cragback']) {
       expect(index.unit(id), id).toBeDefined();
     }
-    for (const id of ['wall', 'boltTurret', 'watchspire', 'quarry', 'stoneVault', 'warHall']) {
+    for (const id of ['wall', 'gate', 'boltTurret', 'watchspire', 'quarry', 'stoneVault']) {
       expect(index.structure(id), id).toBeDefined();
     }
+    expect(index.structure('warHall')).toBeDefined();
+    // A gate is a wall piece that lets its own side through.
+    expect(index.structure('gate')).toMatchObject({ category: 'wall', passableByOwner: true });
+    expect(index.structure('wall')?.passableByOwner).toBeUndefined();
     expect(index.paragon('orrinVale')?.powers.map((power) => power.id)).toEqual([
       'boulderHurl',
       'groundSlam',
@@ -108,6 +112,30 @@ describe('validateGameData', () => {
     };
     const issues = validateGameData({ ...GAME_DATA, rules });
     expect(issues.map((issue) => issue.path)).toContain('rules.island.buildRadiusMilli');
+  });
+
+  it('rejects a gate that is not a wall piece', () => {
+    const structures = GAME_DATA.structures.map((structure) =>
+      structure.id === 'quarry' ? { ...structure, passableByOwner: true } : structure,
+    );
+    const issues = validateGameData({ ...GAME_DATA, structures });
+    expect(issues.map((issue) => issue.message)).toContain('only a wall piece can be a gate');
+  });
+
+  it('rejects physics that would leave thrown units hanging in the air', () => {
+    const physics = { ...GAME_DATA.rules.physics, gravityMilliPerSec2: 0, rimFallMs: 0 };
+    const issues = validateGameData({ ...GAME_DATA, rules: { ...GAME_DATA.rules, physics } });
+    expect(issues.map((issue) => issue.path)).toEqual(
+      expect.arrayContaining(['rules.physics.gravityMilliPerSec2', 'rules.physics.rimFallMs']),
+    );
+  });
+
+  it('rejects a raid in which guards never engage and Paragons never heal', () => {
+    const raid = { ...GAME_DATA.rules.raid, engageMilli: 0, survivorHealMs: 0 };
+    const issues = validateGameData({ ...GAME_DATA, rules: { ...GAME_DATA.rules, raid } });
+    expect(issues.map((issue) => issue.path)).toEqual(
+      expect.arrayContaining(['rules.raid.engageMilli', 'rules.raid.survivorHealMs']),
+    );
   });
 
   it('lists every problem when asked to assert', () => {

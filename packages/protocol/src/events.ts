@@ -99,6 +99,19 @@ export interface StructureMovedEvent extends EventBase {
   readonly facing: Facing;
 }
 
+/**
+ * A Warden took a structure off their island. It is gone from the list, with
+ * no collapse and no rubble.
+ */
+export interface StructureRemovedEvent extends EventBase {
+  readonly type: 'structureRemoved';
+  readonly structure: EntityId;
+  readonly structureType: StructureTypeId;
+  readonly owner: PlayerId;
+  readonly island: IslandId;
+  readonly tile: TilePos;
+}
+
 /** A Wisp finished building or upgrading a structure. */
 export interface StructureCompletedEvent extends EventBase {
   readonly type: 'structureCompleted';
@@ -216,11 +229,15 @@ export interface ShieldRaisedEvent extends EventBase {
 // Squads and units
 // ---------------------------------------------------------------------------
 
-/** A squad left the skyship as a comet. It lands at `at` on `landTick`. */
+/**
+ * A squad left the skyship as a comet. It lands at `at` on `landTick`. A
+ * Paragon sent on a raid is a comet of its own, with its Paragon type as the
+ * `unitType`.
+ */
 export interface SquadLaunchedEvent extends EventBase {
   readonly type: 'squadLaunched';
   readonly squad: EntityId;
-  readonly unitType: UnitTypeId;
+  readonly unitType: UnitTypeId | ParagonTypeId;
   readonly owner: PlayerId;
   readonly island: IslandId;
   readonly at: Vec2;
@@ -231,7 +248,7 @@ export interface SquadLaunchedEvent extends EventBase {
 export interface SquadLandedEvent extends EventBase {
   readonly type: 'squadLanded';
   readonly squad: EntityId;
-  readonly unitType: UnitTypeId;
+  readonly unitType: UnitTypeId | ParagonTypeId;
   readonly owner: PlayerId;
   readonly island: IslandId;
   readonly at: Vec2;
@@ -294,7 +311,7 @@ export interface ProjectileFiredEvent extends EventBase {
   readonly projectile: EntityId;
   readonly visual: string;
   readonly island: IslandId;
-  /** The unit or structure that fired. */
+  /** The unit or structure that fired. 0 when neither did, as with a Starstrike. */
   readonly source: EntityId;
   readonly from: Vec3;
   readonly to: Vec3;
@@ -314,6 +331,7 @@ export interface ProjectileLandedEvent extends EventBase {
 // Powers
 // ---------------------------------------------------------------------------
 
+/** A Warden cast an Invocation on the island they are raiding. */
 export interface InvocationCastEvent extends EventBase {
   readonly type: 'invocationCast';
   readonly player: PlayerId;
@@ -323,6 +341,10 @@ export interface InvocationCastEvent extends EventBase {
   readonly direction: Angle | null;
 }
 
+/**
+ * A Paragon began to use a power: the start of the cast. The effect follows
+ * after the power's `windupMs`, unless the Paragon is thrown or stunned first.
+ */
 export interface ParagonPowerUsedEvent extends EventBase {
   readonly type: 'paragonPowerUsed';
   readonly player: PlayerId;
@@ -337,6 +359,7 @@ export interface ParagonPowerUsedEvent extends EventBase {
   readonly at: Vec2 | null;
 }
 
+/** A Warden used a power on a stronghold. It takes effect at once. */
 export interface WardenPowerUsedEvent extends EventBase {
   readonly type: 'wardenPowerUsed';
   readonly player: PlayerId;
@@ -367,6 +390,7 @@ export type SimEvent =
   | RenownChangedEvent
   | StructurePlacedEvent
   | StructureMovedEvent
+  | StructureRemovedEvent
   | StructureCompletedEvent
   | AscendedEvent
   | StructureDamagedEvent
@@ -405,6 +429,7 @@ export const EVENT_TYPES = [
   'renownChanged',
   'structurePlaced',
   'structureMoved',
+  'structureRemoved',
   'structureCompleted',
   'ascended',
   'structureDamaged',

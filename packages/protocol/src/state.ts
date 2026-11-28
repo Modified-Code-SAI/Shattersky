@@ -82,7 +82,11 @@ export interface InvocationStockView {
   readonly count: number;
 }
 
-/** A Warden's Paragon. */
+/**
+ * A Warden's Paragon. It stands at home from the first tick. While it falls
+ * to a raid as a comet it is on no island: `unit` is null and so is
+ * `revivesTick`, and the comet is in the world's `landings`.
+ */
 export interface ParagonView {
   readonly type: ParagonTypeId;
   /** The Paragon's unit while it is alive and on an island. Null otherwise. */
@@ -110,6 +114,11 @@ export interface PlayerView {
   readonly invocations: readonly InvocationStockView[];
   /** Null when the Warden brought no Paragon. */
   readonly paragon: ParagonView | null;
+  /**
+   * For each Warden power, in the order of the game data's `wardenPowers`
+   * list, the first tick on which this Warden can use it again.
+   */
+  readonly wardenPowerReadyTicks: readonly number[];
   /** Builder Wisps: how many the Warden has, and how many are busy. */
   readonly wisps: number;
   readonly wispsBusy: number;
@@ -180,7 +189,8 @@ export type UnitKind = 'raider' | 'defender' | 'paragon';
 /**
  * `airborne` is a unit thrown or leaping through the air. `falling` is a unit
  * past the rim, on its way out of the fight. A unit that dies leaves the list
- * on the same tick, and a `unitDied` event says where and how.
+ * on the same tick, and a `unitDied` event says where and how. A Paragon in
+ * the middle of using a power is `attacking`.
  */
 export type UnitState = 'idle' | 'moving' | 'attacking' | 'stunned' | 'airborne' | 'falling';
 
@@ -203,17 +213,27 @@ export interface UnitView {
   readonly hp: number;
   readonly maxHp: number;
   readonly state: UnitState;
-  /** What it is walking to or attacking. Null when it has nothing to do. */
+  /** The structure or unit it is walking to or attacking. Null when it has nothing to do. */
   readonly target: EntityId | null;
+  /**
+   * A Paragon is in its changed form, such as Orrin Vale's Titanform, until
+   * this tick: bigger and stronger by the numbers in that power's `params`.
+   * Zero for a unit in its usual form.
+   */
+  readonly formEndsTick: number;
 }
 
-/** A squad on its way down as a comet. It leaves the list when it lands. */
+/**
+ * A squad on its way down as a comet. It leaves the list when it lands. A
+ * Paragon sent on a raid comes down the same way, as a comet of its own.
+ */
 export interface LandingView {
-  /** The squad's id. The units that land carry it in `squad`. */
+  /** The squad's id. The units that land carry it in `squad`. A Paragon carries none. */
   readonly id: EntityId;
   readonly owner: PlayerId;
   readonly island: IslandId;
-  readonly unitType: UnitTypeId;
+  /** A unit type, or a Paragon type when the comet is a Paragon. */
+  readonly unitType: UnitTypeId | ParagonTypeId;
   readonly at: Vec2;
   readonly launchTick: number;
   readonly landTick: number;
@@ -227,6 +247,11 @@ export interface LandingView {
  * A shot in flight. It travels from `from` to `to` between `launchTick` and
  * `landTick`. With an `apex` above zero it follows an arc that rises that much
  * above the straight line at its midpoint.
+ *
+ * A straight shot follows what it was fired at: while `target` is a unit that
+ * is still in the fight, `to` moves with it every tick. An arcing shot flies
+ * to a spot on the ground, has no `target`, and hits whatever is there when it
+ * lands.
  */
 export interface ProjectileView {
   readonly id: EntityId;
@@ -239,12 +264,18 @@ export interface ProjectileView {
   readonly launchTick: number;
   readonly landTick: number;
   readonly apex: Fixed;
+  /** The unit or structure it was fired at. Null for a shot at a spot on the ground. */
+  readonly target: EntityId | null;
 }
 
-/** A lasting area effect on the ground: a Mending Light, a Stasis field. */
+/**
+ * A lasting area effect on the ground: a Mending Light, a Stasis field. A
+ * Warden power that works on one structure for a while, such as Mend or Ward,
+ * is a zone too: it sits on the middle of the structure and covers it.
+ */
 export interface ZoneView {
   readonly id: EntityId;
-  /** The ability that made it. */
+  /** The ability that made it: the id of an Invocation or a Warden power. */
   readonly ability: string;
   readonly owner: PlayerId;
   readonly island: IslandId;

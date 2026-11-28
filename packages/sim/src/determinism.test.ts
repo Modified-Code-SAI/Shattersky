@@ -7,6 +7,7 @@
  * is a different machine from any developer's, so a difference between
  * machines fails the build.
  */
+import { GAME_DATA } from '@shattersky/data';
 import type { PlayerCommand, SimEvent, Simulation } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
 import {
@@ -14,10 +15,13 @@ import {
   commandsForTick,
   createDemoScript,
   createDemoSetup,
+  createShowcaseScript,
+  createShowcaseSetup,
   runDemoReference,
   type TimedCommand,
 } from './demo.ts';
 import { createSim, restoreSim } from './sim.ts';
+import { dataWith } from './testing.ts';
 
 const TICKS: number = DEMO_REFERENCE.ticks;
 
@@ -66,7 +70,7 @@ describe('determinism', () => {
     // accident. Find out which before updating the number in demo.ts.
     expect(checksums[TICKS - 1]).toBe(DEMO_REFERENCE.checksum);
     expect(runDemoReference()).toBe(DEMO_REFERENCE.checksum);
-    expect(checksums[99]).toMatchInlineSnapshot(`530223499`);
+    expect(checksums[99]).toMatchInlineSnapshot(`3540243714`);
     // The raid in this run is over well before the end, so the number covers
     // landing, walking, fighting, Sigils and the end of a raid.
     expect(sim.world.raids[0]).toMatchObject({ phase: 'ended', endReason: 'ruin' });
@@ -113,6 +117,41 @@ describe('determinism', () => {
     expect(restored.checksum()).toBe(original.checksum());
   });
 
+  it('gives the same raid whether or not it keeps its route maps', () => {
+    // Route maps are kept to save time and are no part of the state, so a
+    // simulation that works every route out afresh must stay in step.
+    const kept = createSim(createDemoSetup(11));
+    const fresh = createSim(createDemoSetup(11), GAME_DATA, { keepRoutes: false });
+    for (let tick = 1; tick <= 320; tick++) {
+      const commands = commandsForTick(script, tick);
+      expect(fresh.step(commands)).toEqual(kept.step(commands));
+    }
+    expect(fresh.checksum()).toBe(kept.checksum());
+  });
+
+  it('pins a raid with knockback, blasts and falls from the rim as well', () => {
+    // The shipped defenses throw nobody yet, so this raid gives both of them
+    // a blast that does. It puts thrown units, falls from the rim and the
+    // trigonometry behind them under the same check on the build server.
+    const blast = { splashRadiusMilli: 1200, knockback: 600_000 };
+    const data = dataWith({
+      structures: Object.fromEntries(
+        GAME_DATA.structures
+          .filter((def) => def.weapon !== undefined)
+          .map((def) => [def.id, { weapon: { ...def.weapon!, ...blast } }]),
+      ),
+    });
+    const sim = createSim(createDemoSetup(DEMO_REFERENCE.seed), data);
+    const seen = new Set<string>();
+    for (let tick = 1; tick <= TICKS; tick++) {
+      for (const event of sim.step(commandsForTick(script, tick))) {
+        seen.add(event.type === 'unitDied' ? event.cause : event.type);
+      }
+    }
+    expect([...seen]).toEqual(expect.arrayContaining(['unitKnockedBack', 'slain', 'fell']));
+    expect(sim.checksum()).toMatchInlineSnapshot(`1250472221`);
+  });
+
   it('is not changed by taking a snapshot or a checksum', () => {
     const watched = createSim(createDemoSetup(5));
     const plain = createSim(createDemoSetup(5));
@@ -153,6 +192,100 @@ describe('determinism', () => {
         for (let i = 1; i < list.length; i++) {
           expect(list[i]!.id).toBeGreaterThan(list[i - 1]!.id);
         }
+      }
+    }
+  });
+});
+
+describe('the showcase raid', () => {
+  // The Proving ground raid has no Paragon in it. This one has one on each
+  // side, all three of their powers, both Invocations and all three Warden
+  // powers, so the same promises are checked for those rules too.
+  const script = createShowcaseScript();
+  const seed = DEMO_REFERENCE.seed;
+
+  it('plays every power there is, with no command refused, to a pinned checksum', () => {
+    const sim = createSim(createShowcaseSetup(seed));
+    const seen = new Set<string>();
+    const used = new Set<string>();
+    for (let tick = 1; tick <= TICKS; tick++) {
+      for (const event of sim.step(commandsForTick(script, tick))) {
+        seen.add(event.type);
+        if (event.type === 'paragonPowerUsed') used.add(`${event.player}:${event.power}`);
+        if (event.type === 'invocationCast') used.add(event.invocation);
+        if (event.type === 'wardenPowerUsed') used.add(event.power);
+      }
+    }
+    expect(seen.has('commandRejected')).toBe(false);
+    expect([...used].sort()).toEqual([
+      '0:boulderHurl',
+      '0:groundSlam',
+      '0:titanform',
+      '1:boulderHurl',
+      '1:groundSlam',
+      'mend',
+      'mendingLight',
+      'starstrike',
+      'thunderclap',
+      'ward',
+    ]);
+    expect([...seen]).toEqual(expect.arrayContaining(['unitKnockedBack', 'raidEnded']));
+    // The raider's Paragon came down as a comet and is home again, and the
+    // defender's is on the mend after the fight.
+    const [raider, defender] = sim.world.units;
+    expect(sim.world.units).toHaveLength(2);
+    expect(raider).toMatchObject({ kind: 'paragon', owner: 0, island: 0 });
+    expect(defender).toMatchObject({ kind: 'paragon', owner: 1, island: 1 });
+    expect(sim.checksum()).toMatchInlineSnapshot(`3209634001`);
+  });
+
+  it('carries on from a snapshot taken in the middle of anything', () => {
+    // A comet with a Paragon in it, a power half cast, a boulder and a
+    // Starstrike in the air, zones at work, and a Paragon in its Titan form.
+    const stops = [40, 110, 130, 160, 290, 340, 400];
+    const original = createSim(createShowcaseSetup(seed));
+    const copies: Simulation[] = [];
+    for (let tick = 1; tick <= 560; tick++) {
+      const commands = commandsForTick(script, tick);
+      const events = original.step(commands);
+      for (const copy of copies) expect(copy.step(commands)).toEqual(events);
+      if (stops.includes(tick)) {
+        const snapshot = original.snapshot();
+        const copy = restoreSim(JSON.parse(JSON.stringify(snapshot)) as typeof snapshot);
+        expect(copy.world).toEqual(original.world);
+        copies.push(copy);
+      }
+    }
+    expect(copies).toHaveLength(stops.length);
+    for (const copy of copies) expect(copy.checksum()).toBe(original.checksum());
+  });
+
+  it('gives the same raid whether or not it keeps its route maps', () => {
+    const kept = createSim(createShowcaseSetup(seed));
+    const fresh = createSim(createShowcaseSetup(seed), GAME_DATA, { keepRoutes: false });
+    for (let tick = 1; tick <= 560; tick++) {
+      const commands = commandsForTick(script, tick);
+      expect(fresh.step(commands)).toEqual(kept.step(commands));
+    }
+    expect(fresh.checksum()).toBe(kept.checksum());
+  });
+
+  it('keeps the whole state as plain whole-number data in rising id order', () => {
+    const sim = createSim(createShowcaseSetup(seed));
+    for (let tick = 1; tick <= 560; tick++) {
+      sim.step(commandsForTick(script, tick));
+      const { structures, units, landings, projectiles, zones, raids } = sim.world;
+      for (const list of [structures, units, landings, projectiles, zones, raids]) {
+        for (let i = 1; i < list.length; i++) {
+          expect(list[i]!.id).toBeGreaterThan(list[i - 1]!.id);
+        }
+      }
+      if (tick % 10 !== 0) continue;
+      expect(JSON.parse(JSON.stringify(sim.world))).toEqual(sim.world);
+      for (const value of values(sim.world)) {
+        if (typeof value !== 'number') continue;
+        expect(Number.isSafeInteger(value)).toBe(true);
+        expect(Object.is(value, -0)).toBe(false);
       }
     }
   });

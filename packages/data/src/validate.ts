@@ -84,6 +84,9 @@ export function validateGameData(data: GameData): DataIssue[] {
     if (structure.maxCount.length !== MAX_TIER) {
       report(`${path}.maxCount`, `must have ${MAX_TIER} entries, one per Ascension tier`);
     }
+    if (structure.passableByOwner === true && structure.category !== 'wall') {
+      report(`${path}.passableByOwner`, 'only a wall piece can be a gate');
+    }
     if (structure.category === 'core') {
       cores += 1;
       if (structure.maxCount.some((count) => count !== 1)) {
@@ -272,7 +275,13 @@ function checkAbility(path: string, ability: AbilityDef, report: Report): void {
 }
 
 function checkRules(data: GameData, report: Report): void {
-  const { island, raid, sigils, loot, rebuild, match } = data.rules;
+  const { island, raid, sigils, loot, rebuild, match, physics } = data.rules;
+  if (physics.gravityMilliPerSec2 < 1) {
+    report('rules.physics.gravityMilliPerSec2', 'must be at least 1');
+  }
+  if (physics.knockUpPermille < 1) report('rules.physics.knockUpPermille', 'must be at least 1');
+  if (physics.rimFallMs < DATA_TICK_MS)
+    report('rules.physics.rimFallMs', 'must be at least one tick');
   if (island.sizeTiles < 1) report('rules.island.sizeTiles', 'must be at least 1');
   if (island.rimRadiusMilli * 2 > island.sizeTiles * 1000) {
     report('rules.island.rimRadiusMilli', 'the rim must fit inside the island square');
@@ -283,6 +292,10 @@ function checkRules(data: GameData, report: Report): void {
   if (raid.cometFallMs < DATA_TICK_MS)
     report('rules.raid.cometFallMs', 'must be at least one tick');
   if (raid.assaultMs < DATA_TICK_MS) report('rules.raid.assaultMs', 'must be at least one tick');
+  if (raid.survivorHealMs < DATA_TICK_MS) {
+    report('rules.raid.survivorHealMs', 'must be at least one tick');
+  }
+  if (raid.engageMilli < 1) report('rules.raid.engageMilli', 'must be at least 1');
   if (sigils.breachPermille < 1 || sigils.breachPermille > 1000) {
     report('rules.sigils.breachPermille', 'must be between 1 and 1000');
   }

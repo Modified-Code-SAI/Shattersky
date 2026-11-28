@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import { defaultBindings } from './input/bindings.ts';
+import {
+  SPEED_RANGE,
+  UI_SCALE_RANGE,
+  defaultSettings,
+  loadSettings,
+  sanitiseSettings,
+  saveSettings,
+  type KeyValueStore,
+} from './settings.ts';
+
+/** A stand-in for the browser's storage. */
+function memoryStore(start: Record<string, string> = {}): KeyValueStore & {
+  items: Record<string, string>;
+} {
+  const items = { ...start };
+  return {
+    items,
+    getItem: (key) => items[key] ?? null,
+    setItem: (key, value) => {
+      items[key] = value;
+    },
+    removeItem: (key) => {
+      delete items[key];
+    },
+  };
+}
+
+describe('settings', () => {
+  it('start from sensible defaults', () => {
+    const settings = defaultSettings();
+    expect(settings.bindings).toEqual(defaultBindings());
+    expect(settings.edgePan).toBe(true);
+    expect(settings.uiScale).toBe(1);
+    expect(settings.quality).toBe('auto');
+    expect(settings.showReadout).toBe(false);
+  });
+
+  it('come back as they were saved', () => {
+    const store = memoryStore();
+    const settings = { ...defaultSettings(), panSpeed: 1.5, edgePan: false, uiScale: 1.2 };
+    settings.bindings.panForward = ['KeyI'];
+    saveSettings(store, settings);
+    expect(loadSettings(store)).toEqual(settings);
+  });
+
+  it('fall back to the defaults when nothing is saved or the browser refuses', () => {
+    expect(loadSettings(null)).toEqual(defaultSettings());
+    expect(loadSettings(memoryStore())).toEqual(defaultSettings());
+    expect(loadSettings(memoryStore({ 'shattersky.settings.v1': '{not json' }))).toEqual(
+      defaultSettings(),
+    );
+    const refusing: KeyValueStore = {
+      getItem: () => {
+        throw new Error('no');
+      },
+      setItem: () => {
+        throw new Error('no');
+      },
+      removeItem: () => undefined,
+    };
+    expect(loadSettings(refusing)).toEqual(defaultSettings());
+    expect(() => saveSettings(refusing, defaultSettings())).not.toThrow();
+  });
+
+  it('keep numbers inside their ranges and ignore junk', () => {
+    const clean = sanitiseSettings({
+      panSpeed: 99,
+      rotateSpeed: -3,
+      zoomSpeed: 'fast',
+      uiScale: Number.NaN,
+      quality: 'cinematic',
+      edgePan: 'yes',
+      showReadout: true,
+    });
+    expect(clean.panSpeed).toBe(SPEED_RANGE.max);
+    expect(clean.rotateSpeed).toBe(SPEED_RANGE.min);
+    expect(clean.zoomSpeed).toBe(1);
+    expect(clean.uiScale).toBe(1);
+    expect(clean.uiScale).toBeGreaterThanOrEqual(UI_SCALE_RANGE.min);
+    expect(clean.quality).toBe('auto');
+    expect(clean.edgePan).toBe(true);
+    expect(clean.showReadout).toBe(true);
+  });
+});

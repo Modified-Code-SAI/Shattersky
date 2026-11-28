@@ -1,0 +1,96 @@
+/**
+ * The air: the sun's direction and colour, the colours of the sky, and the
+ * haze that fades distant things. One copy of these numbers lives on the
+ * graphics card and every shader that needs the sky reads the same ones, so
+ * the dome, the fog, the clouds, the water and the reflections always agree.
+ */
+import { clamp, dot, float, max, mix, normalize, pow, smoothstep, uniform } from 'three/tsl';
+import { Color, Vector3, type Node } from 'three/webgpu';
+import type { LightState } from '../look.ts';
+
+export type Vec3Node = Node<'vec3'>;
+export type FloatNode = Node<'float'>;
+
+export class Atmosphere {
+  /** Points from the scene toward the sun. */
+  readonly sunDirection = uniform(new Vector3(0.5, 0.7, 0.5));
+  readonly sunColour = uniform(new Color(1, 1, 1));
+  readonly sunIntensity = uniform(4);
+  readonly zenith = uniform(new Color(0.1, 0.3, 0.8));
+  readonly horizon = uniform(new Color(0.6, 0.8, 1));
+  readonly abyss = uniform(new Color(0.2, 0.4, 0.8));
+  readonly haze = uniform(new Color(0.6, 0.8, 1));
+  readonly hazeDensity = uniform(0.004);
+  readonly cloudLight = uniform(new Color(1, 1, 1));
+  readonly cloudShade = uniform(new Color(0.5, 0.6, 0.8));
+  readonly skyLight = uniform(1);
+  readonly glow = uniform(1);
+  /** Seconds since the stage started, for wind, drift and ripples. */
+  readonly time = uniform(0);
+  /** The way the wind blows over the ground, as (x, z), and its strength. */
+  readonly wind = uniform(new Vector3(0.8, 0.6, 1));
+
+  /** Copies one moment's light onto the graphics card. */
+  apply(light: LightState): void {
+    this.sunDirection.value.copy(light.sunDirection);
+    this.sunColour.value.copy(light.sunColour);
+    this.sunIntensity.value = light.sunIntensity;
+    this.zenith.value.copy(light.zenith);
+    this.horizon.value.copy(light.horizon);
+    this.abyss.value.copy(light.abyss);
+    this.haze.value.copy(light.haze);
+    this.hazeDensity.value = light.hazeDensity;
+    this.cloudLight.value.copy(light.cloudLight);
+    this.cloudShade.value.copy(light.cloudShade);
+    this.skyLight.value = light.skyLight;
+    this.glow.value = light.glow;
+  }
+
+  /** Direct sunlight as a colour with its strength folded in. */
+  get sunLight(): Vec3Node {
+    return this.sunColour.rgb.mul(this.sunIntensity);
+  }
+
+  /**
+   * The colour of the sky in one direction.
+   *
+   * Overhead it is the deep zenith colour, paling to the horizon colour at eye
+   * level. Below eye level it sinks into the abyss colour: an island in the
+   * sky has sky under it too. Around the sun the air glows.
+   */
+  sky(direction: Vec3Node, options: { sunDisc: boolean }): Vec3Node {
+    const d = normalize(direction);
+    const height = d.y;
+    // 1 at eye level, falling quickly to 0 overhead.
+    const towardHorizon = pow(clamp(height, 0, 1).oneMinus(), 3.2);
+    const upper = mix(this.zenith.rgb, this.horizon.rgb, towardHorizon);
+    const lower = mix(this.horizon.rgb, this.abyss.rgb, smoothstep(0, 0.5, height.negate()));
+    const base = mix(lower, upper, smoothstep(-0.02, 0.02, height)).mul(this.skyLight);
+
+    const facingSun = max(dot(d, this.sunDirection), 0);
+    // A wide soft glow and a tighter bright one around the sun.
+    const halo = pow(facingSun, 6).mul(0.06).add(pow(facingSun, 90).mul(0.28));
+    let colour = base.add(this.sunLight.mul(halo).mul(0.3));
+    if (options.sunDisc) {
+      // The sun itself: a small disc far brighter than white, so it blooms.
+      const disc = smoothstep(0.99984, 0.99994, dot(d, this.sunDirection));
+      colour = colour.add(this.sunLight.mul(disc).mul(14));
+    }
+    return colour;
+  }
+
+  /**
+   * How much of the haze has gathered over a distance, from 0 (clear) to 1.
+   * Low air is thicker than high air, so the depths below the island fade
+   * first and tall things stay crisp.
+   */
+  hazeAmount(distance: FloatNode, worldHeight: FloatNode): FloatNode {
+    const thickness = float(1).add(smoothstep(8, -60, worldHeight).mul(1.6));
+    return distance.mul(this.hazeDensity).mul(thickness).negate().exp().oneMinus();
+  }
+
+  /** The colour haze takes in one direction: the sky behind it, a little whitened. */
+  hazeColour(direction: Vec3Node): Vec3Node {
+    return mix(this.sky(direction, { sunDisc: false }), this.haze.rgb.mul(this.skyLight), 0.55);
+  }
+}

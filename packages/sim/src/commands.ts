@@ -1,9 +1,11 @@
 /**
  * Commands: checking each one, then carrying it out.
  *
- * The skeleton carries out `placeStructure`, `moveStructure`, `startRaid`,
- * `landSquad` and `retreat`. Every other command is refused with
- * `notImplemented` until the simulation thread builds it.
+ * Building (`placeStructure`, `moveStructure`, `removeStructure`), raiding
+ * (`startRaid`, `landSquad`, `landParagon`, `castInvocation`, `retreat`), the
+ * Paragon (`orderParagon`, `useParagonPower`) and defending (`useWardenPower`)
+ * are carried out. Every other command is refused with `notImplemented` until
+ * its rules are built.
  *
  * A command's contents come from a player, so nothing in them is trusted.
  * Every value is checked before it is used, and only whole numbers ever reach
@@ -19,46 +21,30 @@ import {
   type PlaceStructureCommand,
   type PlayerCommand,
   type RejectReason,
-  type SquadTarget,
+  type RemoveStructureCommand,
   type StartRaidCommand,
   type TilePos,
-  type Vec2,
 } from '@shattersky/protocol';
-import { activeRaidOn, findById, newEntityId, raidOf, type Ctx } from './context.ts';
-import { openRaid, storageOf, tilesFree } from './create.ts';
+import { isFacing, isPoint, isSquadTarget, isTile, isWhole } from './checks.ts';
+import { activeRaidOn, findById, newEntityId, raidOf, touchRoutes, type Ctx } from './context.ts';
+import { newStructure, openRaid, storageOf, tilesFree } from './create.ts';
 import { distanceSqToCentre, footprintOf, inBuildArea, inLandingRing } from './geometry.ts';
+import {
+  applyLandParagon,
+  applyOrderParagon,
+  checkLandParagon,
+  checkOrderParagon,
+} from './paragons.ts';
+import {
+  applyInvocation,
+  applyParagonPower,
+  applyWardenPower,
+  checkInvocation,
+  checkParagonPower,
+  checkWardenPower,
+} from './powers.ts';
 import { endRaid } from './raids.ts';
-import type { SimIsland, SimPlayer, SimStructure } from './state.ts';
-
-// ---------------------------------------------------------------------------
-// Checking the contents of a command
-// ---------------------------------------------------------------------------
-
-function isWhole(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isPoint(value: unknown): value is Vec2 {
-  return isRecord(value) && isWhole(value.x) && isWhole(value.y);
-}
-
-function isTile(value: unknown): value is TilePos {
-  return isRecord(value) && isWhole(value.tx) && isWhole(value.ty);
-}
-
-function isFacing(value: unknown): value is Facing {
-  return value === 0 || value === 1 || value === 2 || value === 3;
-}
-
-function isSquadTarget(value: unknown): value is SquadTarget {
-  if (!isRecord(value)) return false;
-  if (value.kind === 'structure') return isWhole(value.structure);
-  return value.kind === 'point' && isPoint(value.at);
-}
+import type { SimIsland, SimPlayer } from './state.ts';
 
 // ---------------------------------------------------------------------------
 // Building
@@ -109,26 +95,12 @@ function checkPlace(ctx: Ctx, player: SimPlayer, command: PlaceStructureCommand)
 function applyPlace(ctx: Ctx, player: SimPlayer, command: PlaceStructureCommand): void {
   const { state, index, events } = ctx;
   const def = index.structure(command.structureType);
-  const level = def?.levels[0];
-  if (def === undefined || level === undefined) return;
-  // The skeleton builds at once and for free. Costs, Wisps and build times
-  // come with the economy.
-  const structure: SimStructure = {
-    id: newEntityId(state),
-    type: def.id,
-    owner: player.id,
-    island: player.id,
-    tile: { tx: command.tile.tx, ty: command.tile.ty },
-    facing: command.facing,
-    level: 1,
-    hp: level.hp,
-    maxHp: level.hp,
-    state: 'active',
-    stateEndsTick: null,
-    hidden: def.hiddenFromRaiders,
-    target: null,
-  };
+  if (def === undefined) return;
+  // For now a structure is built at once and for free. Costs, Wisps and build
+  // times come with the economy.
+  const structure = newStructure(state, def, player.id, command.tile, command.facing, 1);
   state.structures.push(structure);
+  touchRoutes(state.islands[player.id]);
   player.storage = storageOf(state, index, player.id);
   events.push({
     tick: state.tick,
@@ -163,6 +135,7 @@ function applyMove(ctx: Ctx, command: MoveStructureCommand): void {
   const from = { tx: structure.tile.tx, ty: structure.tile.ty };
   structure.tile = { tx: command.tile.tx, ty: command.tile.ty };
   structure.facing = command.facing;
+  touchRoutes(state.islands[structure.island]);
   events.push({
     tick: state.tick,
     type: 'structureMoved',
@@ -171,6 +144,38 @@ function applyMove(ctx: Ctx, command: MoveStructureCommand): void {
     from,
     tile: { tx: structure.tile.tx, ty: structure.tile.ty },
     facing: structure.facing,
+  });
+}
+
+function checkRemove(ctx: Ctx, player: SimPlayer, command: RemoveStructureCommand) {
+  const { state, index } = ctx;
+  if (!isWhole(command.structure)) return 'malformed';
+  const structure = findById(state.structures, command.structure);
+  if (structure === undefined) return 'unknownTarget';
+  if (structure.owner !== player.id) return 'notYours';
+  if (player.raidedBy !== null) return 'underRaid';
+  // The Starheart stays: a stronghold is never without one.
+  if (index.structure(structure.type)?.category === 'core') return 'locked';
+  return null;
+}
+
+function applyRemove(ctx: Ctx, player: SimPlayer, command: RemoveStructureCommand): void {
+  const { state, index, events } = ctx;
+  const structure = findById(state.structures, command.structure);
+  if (structure === undefined) return;
+  state.structures = state.structures.filter((other) => other !== structure);
+  // Whatever was at work on it has nothing left to work on.
+  state.zones = state.zones.filter((zone) => zone.structure !== structure.id);
+  touchRoutes(state.islands[structure.island]);
+  player.storage = storageOf(state, index, player.id);
+  events.push({
+    tick: state.tick,
+    type: 'structureRemoved',
+    structure: structure.id,
+    structureType: structure.type,
+    owner: structure.owner,
+    island: structure.island,
+    tile: { tx: structure.tile.tx, ty: structure.tile.ty },
   });
 }
 
@@ -270,6 +275,7 @@ function applyLandSquad(ctx: Ctx, player: SimPlayer, command: LandSquadCommand):
         : first.kind === 'structure'
           ? { kind: 'structure', structure: first.structure }
           : { kind: 'point', at: { x: first.at.x, y: first.at.y } },
+    passenger: null,
   });
   events.push({
     tick: state.tick,
@@ -306,12 +312,24 @@ export function checkCommand(ctx: Ctx, playerCommand: PlayerCommand): RejectReas
       return checkPlace(ctx, player, command);
     case 'moveStructure':
       return checkMove(ctx, player, command);
+    case 'removeStructure':
+      return checkRemove(ctx, player, command);
     case 'startRaid':
       return checkStartRaid(ctx, player, command);
     case 'landSquad':
       return checkLandSquad(ctx, player, command);
+    case 'landParagon':
+      return checkLandParagon(ctx, player, command);
+    case 'castInvocation':
+      return checkInvocation(ctx, player, command);
+    case 'orderParagon':
+      return checkOrderParagon(ctx, player, command);
+    case 'useParagonPower':
+      return checkParagonPower(ctx, player, command);
     case 'retreat':
       return checkRetreat(ctx, player);
+    case 'useWardenPower':
+      return checkWardenPower(ctx, player, command);
     default:
       return 'notImplemented';
   }
@@ -329,11 +347,29 @@ export function applyCommand(ctx: Ctx, playerCommand: PlayerCommand): void {
     case 'moveStructure':
       applyMove(ctx, command);
       break;
+    case 'removeStructure':
+      applyRemove(ctx, player, command);
+      break;
     case 'startRaid':
       applyStartRaid(ctx, player, command);
       break;
     case 'landSquad':
       applyLandSquad(ctx, player, command);
+      break;
+    case 'landParagon':
+      applyLandParagon(ctx, player, command);
+      break;
+    case 'castInvocation':
+      applyInvocation(ctx, player, command);
+      break;
+    case 'orderParagon':
+      applyOrderParagon(ctx, player, command);
+      break;
+    case 'useParagonPower':
+      applyParagonPower(ctx, player, command);
+      break;
+    case 'useWardenPower':
+      applyWardenPower(ctx, player, command);
       break;
     case 'retreat': {
       const raid = raidOf(ctx.state, player);

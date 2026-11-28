@@ -1,0 +1,488 @@
+/**
+ * The stage: the one object the rest of the game talks to when it wants
+ * something drawn.
+ *
+ * It owns the graphics, the scene and everything in it. The game hands it the
+ * simulation's world each frame and moves the camera. The stage does the rest:
+ * light, sky, terrain, the things standing on the island, effects, and the
+ * finishing of the picture.
+ */
+import type { DataIndex } from '@shattersky/data';
+import type { IslandView, SimEvent, WorldView } from '@shattersky/protocol';
+import { cameraPosition, fog, length, positionWorld } from 'three/tsl';
+import {
+  PerspectiveCamera,
+  Plane,
+  Raycaster,
+  Scene,
+  Vector2,
+  Vector3,
+  type WebGPURenderer,
+} from 'three/webgpu';
+import {
+  createBillowTexture,
+  createNoiseTexture,
+  disposeMaterialLayers,
+  loadMaterialLayers,
+  type MaterialLayers,
+} from './assets/textures.ts';
+import { toFloat } from './coords.ts';
+import { Crowd } from './entities/crowd.ts';
+import { Flight } from './entities/flight.ts';
+import { StructureLayer } from './entities/structures.ts';
+import { EffectDirector } from './fx/director.ts';
+import { Particles } from './fx/particles.ts';
+import { createGpu, type BackendName } from './gpu.ts';
+import { LAYER_FINE } from './layers.ts';
+import { SurfaceLibrary, TEAM_COLOURS } from './materials/surface.ts';
+import { SunRig } from './light/sun.ts';
+import { HIGHMEADOW, LightState, sampleLight, type Look } from './look.ts';
+import { PostPipeline } from './post/pipeline.ts';
+import {
+  QUALITY,
+  QualityGovernor,
+  startingQuality,
+  type QualityName,
+  type QualitySettings,
+} from './quality.ts';
+import { Atmosphere } from './sky/atmosphere.ts';
+import { CloudSea } from './sky/cloud-sea.ts';
+import { Sky } from './sky/sky.ts';
+import { NoiseField } from './terrain/cover.ts';
+import { Grass } from './terrain/grass.ts';
+import { ISLAND_DEPTH, ISLAND_DETAIL, type IslandShape } from './terrain/island-shape.ts';
+import { Island, type IslandTextures } from './terrain/island.ts';
+
+export interface StageOptions {
+  readonly canvas: HTMLCanvasElement;
+  readonly data: DataIndex;
+  /** Use WebGL 2 even when WebGPU is there. For testing the fallback. */
+  readonly forceWebGL?: boolean;
+  /** A fixed preset, or `auto` to pick one and adjust it to the machine. */
+  readonly quality?: QualityName | 'auto';
+  readonly look?: Look;
+}
+
+/** What the last frame cost. For the settings menu and the debug panel. */
+export interface StageStats {
+  /** Milliseconds from one frame to the next, smoothed over about half a second. */
+  frameMs: number;
+  /** Milliseconds of the stage's own work on the processor in the last frame. */
+  workMs: number;
+  /** Separate drawing commands sent to the graphics card in the last frame. */
+  drawCalls: number;
+  triangles: number;
+  /** The preset in use. */
+  quality: QualityName;
+  /** True when the stage is choosing the preset itself. */
+  auto: boolean;
+}
+
+/** Something under the pointer that a player can choose. */
+export interface Picked {
+  readonly kind: 'structure' | 'unit';
+  readonly id: number;
+}
+
+export interface GroundPoint {
+  /** Tiles east, in the simulation's own measure. */
+  readonly x: number;
+  /** Tiles north. */
+  readonly z: number;
+}
+
+/** The size each scanned surface is loaded at. They only add a blurred grain, so small is enough. */
+const TEXTURE_SIZE = 512;
+
+export class Stage {
+  readonly backend: BackendName;
+  readonly scene = new Scene();
+  /** The game moves this. The stage only sets its shape to match the canvas. */
+  readonly camera = new PerspectiveCamera(38, 16 / 9, 0.5, 2400);
+  readonly stats: StageStats;
+  /**
+   * The time of day, from 0 (morning, as the match begins) to 1 (dusk, as it
+   * ends). The game sets this from the match clock.
+   */
+  dayTime = 0.3;
+
+  readonly #renderer: WebGPURenderer;
+  readonly #data: DataIndex;
+  readonly #look: Look;
+  readonly #atmosphere = new Atmosphere();
+  readonly #light = new LightState();
+  readonly #sky: Sky;
+  readonly #cloudSea: CloudSea;
+  readonly #billow = createBillowTexture();
+  readonly #sun: SunRig;
+  readonly #post: PostPipeline;
+  readonly #textures: IslandTextures;
+  readonly #surfaces: MaterialLayers;
+  readonly #governor = new QualityGovernor();
+  readonly #raycaster = new Raycaster();
+  readonly #ground = new Plane(new Vector3(0, 1, 0), 0);
+  readonly #pointer = new Vector2();
+  readonly #hit = new Vector3();
+  readonly #observer: ResizeObserver;
+
+  #quality: QualitySettings;
+  #island: Island | null = null;
+  #grass: Grass | null = null;
+  #structures: StructureLayer | null = null;
+  #crowd: Crowd | null = null;
+  #flight: Flight | null = null;
+  #director: EffectDirector | null = null;
+  readonly #library: SurfaceLibrary;
+  readonly #particles: Particles;
+  /** The seat whose eyes the picture is seen through. It decides which hidden things show. */
+  #viewer = 0;
+  #time = 0;
+  #lastFrameAt: number | null = null;
+  #bakedAt = -1;
+  #bakedDayTime = -1;
+  #disposed = false;
+  /** The shape of the island whose ground is built, so the same one is not built twice. */
+  #shapeKey = '';
+
+  constructor(
+    renderer: WebGPURenderer,
+    backend: BackendName,
+    options: StageOptions,
+    quality: QualityName,
+    auto: boolean,
+    textures: IslandTextures,
+    surfaces: MaterialLayers,
+  ) {
+    this.#renderer = renderer;
+    this.backend = backend;
+    this.#data = options.data;
+    this.#look = options.look ?? HIGHMEADOW;
+    this.#quality = QUALITY[quality];
+    this.#textures = textures;
+    this.#surfaces = surfaces;
+    this.#library = new SurfaceLibrary(surfaces, this.#atmosphere, textures.noise);
+    this.stats = { frameMs: 16.7, workMs: 0, drawCalls: 0, triangles: 0, quality, auto };
+
+    this.#sky = new Sky(renderer, this.#atmosphere, textures.noise);
+    this.scene.add(this.#sky.dome);
+    this.#cloudSea = new CloudSea(this.#atmosphere, textures.noise, this.#billow, this.#quality);
+    this.scene.add(this.#cloudSea.mesh);
+    this.#sun = new SunRig(this.scene, this.#quality);
+    this.#particles = new Particles(this.#atmosphere, textures.noise);
+    this.scene.add(this.#particles.group);
+
+    // Distance fades everything toward the colour of the sky behind it.
+    const toSurface = positionWorld.sub(cameraPosition);
+    this.scene.fogNode = fog(
+      this.#atmosphere.hazeColour(toSurface),
+      this.#atmosphere.hazeAmount(length(toSurface), positionWorld.y),
+    );
+
+    this.camera.layers.enable(LAYER_FINE);
+    this.camera.position.set(22 + 34, 30, 22 + 44);
+    this.camera.lookAt(22, 1, 22);
+
+    this.#post = new PostPipeline(
+      renderer,
+      this.scene,
+      this.camera,
+      this.#quality,
+      this.#look.grade,
+    );
+
+    this.#observer = new ResizeObserver(() => this.resize());
+    this.#observer.observe(renderer.domElement);
+    this.resize();
+  }
+
+  /** The canvas being drawn on. It can differ from the one given, if WebGPU would not start on that one. */
+  get canvas(): HTMLCanvasElement {
+    return this.#renderer.domElement;
+  }
+
+  /**
+   * Chooses which island is on screen and builds its terrain. Everything
+   * drawn so far is dropped, so it is safe to call again for a new match.
+   */
+  showIsland(island: IslandView): void {
+    this.#structures?.dispose();
+    this.#crowd?.dispose();
+    this.#flight?.dispose();
+    this.#particles.clear();
+
+    const centreX = toFloat(island.centre.x);
+    const centreZ = toFloat(island.centre.y);
+    const rimRadius = toFloat(island.rimRadius);
+    const shape: IslandShape = {
+      centreX,
+      centreZ,
+      buildRadius: toFloat(island.buildRadius),
+      rimRadius,
+      // Each seat's island gets its own coastline, the same on every machine.
+      seed: 1009 + island.id * 7919,
+    };
+    // A new match on the same island keeps its ground: only what stands on it goes.
+    const shapeKey = [centreX, centreZ, shape.buildRadius, rimRadius, shape.seed].join();
+    const sameGround = this.#island !== null && shapeKey === this.#shapeKey;
+    this.#shapeKey = shapeKey;
+    if (!sameGround) {
+      this.#island?.group.removeFromParent();
+      this.#island?.dispose();
+      this.#grass?.group.removeFromParent();
+      this.#grass?.dispose();
+      this.#island = new Island(
+        shape,
+        this.#textures,
+        this.#quality.name === 'low' ? ISLAND_DETAIL.reduced : ISLAND_DETAIL.full,
+      );
+      this.scene.add(this.#island.group);
+      this.#grass = new Grass(
+        shape,
+        this.#textures.noiseField,
+        this.#textures.noise,
+        this.#atmosphere,
+        this.#quality,
+      );
+      this.scene.add(this.#grass.group);
+    }
+    this.#library.teamColour.value.setHex(
+      TEAM_COLOURS[island.owner % TEAM_COLOURS.length] ?? 0xffffff,
+    );
+    this.#structures = new StructureLayer(this.#data, this.#library, island.id);
+    this.#structures.viewer = this.#viewer;
+    this.scene.add(this.#structures.group);
+    this.#crowd = new Crowd(this.#data, this.#atmosphere, island.id);
+    this.scene.add(this.#crowd.group);
+    this.#flight = new Flight(island.id, this.#particles);
+    this.scene.add(this.#flight.group);
+    const structures = this.#structures;
+    const crowd = this.#crowd;
+    this.#director = new EffectDirector(
+      this.#particles,
+      {
+        structure: (id, out) => structures.sizeOf(id, out),
+        unit: (id, out) => crowd.centreOf(id, out),
+      },
+      island.id,
+    );
+
+    // The shadow must hold the whole island and its tallest building.
+    const reach = Math.hypot(rimRadius + 2, ISLAND_DEPTH * 0.5 + 6);
+    this.#sun.cover(new Vector3(centreX, -ISLAND_DEPTH * 0.5 + 6, centreZ), reach);
+    this.#cloudSea.setShadow(new Vector3(centreX, -6, centreZ), rimRadius);
+  }
+
+  /** Remembers where everything stands. Call just before each simulation step. */
+  capture(world: WorldView): void {
+    this.#crowd?.capture(world);
+  }
+
+  /** Reacts to something that happened in the simulation. */
+  onEvent(event: SimEvent): void {
+    // The effects go first: they ask where things are, before those things react.
+    this.#director?.onEvent(event);
+    this.#structures?.onEvent(event);
+    this.#crowd?.onEvent(event);
+  }
+
+  /**
+   * Says which seat is watching. A player sees their own hidden traps, and
+   * their partner's, but not a rival's.
+   */
+  setViewer(player: number): void {
+    this.#viewer = player;
+    if (this.#structures !== null) this.#structures.viewer = player;
+  }
+
+  /**
+   * Updates everything and draws one picture. `blend` runs from 0 (the
+   * previous tick) to 1 (the latest). `seconds` is the time since the last
+   * frame.
+   */
+  frame(world: WorldView, blend: number, seconds: number): void {
+    if (this.#disposed) return;
+    const startedAt = performance.now();
+    if (this.#lastFrameAt !== null) {
+      const between = startedAt - this.#lastFrameAt;
+      this.stats.frameMs += (between - this.stats.frameMs) * 0.08;
+      if (this.stats.auto) {
+        const next = this.#governor.update(between, this.#quality.name);
+        if (next !== null) this.#applyQuality(next);
+      }
+    }
+    this.#lastFrameAt = startedAt;
+    this.#time += seconds;
+
+    this.prepare(world, seconds, blend);
+
+    const info = this.#renderer.info;
+    info.reset();
+    this.#post.render();
+    this.stats.drawCalls = info.render.drawCalls;
+    this.stats.triangles = info.render.triangles;
+    this.stats.workMs = performance.now() - startedAt;
+  }
+
+  /**
+   * Brings everything in line with the world without drawing a picture.
+   * `frame` does this itself. It is here for running a match forward quickly.
+   */
+  prepare(world: WorldView, seconds: number, blend = 1): void {
+    this.#updateLight();
+    this.#structures?.sync(world, seconds, this.#time);
+    this.#crowd?.sync(world, blend, seconds);
+    this.#flight?.sync(world, blend, this.#time);
+    this.#particles.update(seconds, this.camera);
+    if (this.#grass !== null) {
+      this.#grass.setOccupied(this.#structures?.footprints ?? []);
+      this.#grass.update(this.camera);
+    }
+    this.#sky.follow(this.camera);
+    this.#cloudSea.follow(this.camera);
+  }
+
+  /**
+   * Fits the picture to a size in page pixels, or to the canvas's own size on
+   * the page when none is given. The stage also calls it by itself whenever
+   * the canvas changes size.
+   */
+  resize(width?: number, height?: number): void {
+    const canvas = this.#renderer.domElement;
+    const wide = Math.max(1, Math.round(width ?? (canvas.clientWidth || window.innerWidth)));
+    const high = Math.max(1, Math.round(height ?? (canvas.clientHeight || window.innerHeight)));
+    this.#renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.#quality.maxPixelRatio));
+    this.#renderer.setSize(wide, high, false);
+    this.camera.aspect = wide / high;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /**
+   * The spot on the ground under a point of the page, even beyond the rim.
+   * Null only when the pointer is above the horizon.
+   */
+  groundPoint(clientX: number, clientY: number): GroundPoint | null {
+    this.#aim(clientX, clientY);
+    if (this.#raycaster.ray.intersectPlane(this.#ground, this.#hit) === null) return null;
+    return { x: this.#hit.x, z: this.#hit.z };
+  }
+
+  /**
+   * The structure or unit under a point of the page, whichever is nearer the
+   * camera. Null when there is neither.
+   */
+  pick(clientX: number, clientY: number): Picked | null {
+    this.#aim(clientX, clientY);
+    const ray = this.#raycaster.ray;
+    const structure = this.#structures?.pick(ray) ?? null;
+    const unit = this.#crowd?.pick(ray) ?? null;
+    if (unit !== null && (structure === null || unit.distance <= structure.distance)) {
+      return { kind: 'unit', id: unit.id };
+    }
+    return structure === null ? null : { kind: 'structure', id: structure.id };
+  }
+
+  /** Sets a preset, or `auto` to let the stage follow the machine's speed. */
+  setQuality(quality: QualityName | 'auto'): void {
+    this.stats.auto = quality === 'auto';
+    if (quality !== 'auto') this.#applyQuality(quality);
+  }
+
+  /** How strongly the build grid shows on the ground, from 0 to 1. */
+  setGrid(opacity: number): void {
+    if (this.#island !== null) this.#island.gridOpacity.value = opacity;
+  }
+
+  /** How strongly the landing ring is lit up, from 0 to 1. */
+  setRingGlow(amount: number): void {
+    if (this.#island !== null) this.#island.ringGlow.value = amount;
+  }
+
+  dispose(): void {
+    this.#disposed = true;
+    this.#observer.disconnect();
+    this.#island?.dispose();
+    this.#grass?.dispose();
+    this.#structures?.dispose();
+    this.#crowd?.dispose();
+    this.#flight?.dispose();
+    this.#particles.dispose();
+    this.#library.dispose();
+    this.#post.dispose();
+    this.#sky.dispose();
+    this.#cloudSea.dispose();
+    this.#billow.dispose();
+    disposeMaterialLayers(this.#textures.layers);
+    disposeMaterialLayers(this.#surfaces);
+    this.#textures.noise.dispose();
+    void this.#renderer.dispose();
+  }
+
+  /** Points the ray through a point of the page. */
+  #aim(clientX: number, clientY: number): void {
+    const box = this.#renderer.domElement.getBoundingClientRect();
+    this.#pointer.set(
+      ((clientX - box.left) / box.width) * 2 - 1,
+      -((clientY - box.top) / box.height) * 2 + 1,
+    );
+    this.camera.updateMatrixWorld();
+    this.#raycaster.setFromCamera(this.#pointer, this.camera);
+  }
+
+  #applyQuality(name: QualityName): void {
+    if (name === this.#quality.name) return;
+    this.#quality = QUALITY[name];
+    this.stats.quality = name;
+    this.#sun.setQuality(this.#quality);
+    this.#post.setQuality(this.#quality);
+    this.#grass?.setQuality(this.#textures.noiseField, this.#quality);
+    this.#cloudSea.setQuality(this.#quality);
+    this.#bakedAt = -1;
+    this.resize();
+  }
+
+  #updateLight(): void {
+    sampleLight(this.#look, this.dayTime, this.#light);
+    this.#atmosphere.apply(this.#light);
+    this.#atmosphere.time.value = this.#time;
+    this.#sun.update(this.#light);
+    this.#post.exposure.value = this.#light.exposure;
+
+    // The sky's light on the world is photographed again when the time of day
+    // has moved on, but never more than a few times a second.
+    const moved = Math.abs(this.dayTime - this.#bakedDayTime);
+    const waited = this.#time - this.#bakedAt;
+    if (this.#bakedAt < 0 || (moved > 0.002 && waited > 0.4)) {
+      this.scene.environment = this.#sky.bake(this.#quality.environmentSize);
+      this.#bakedAt = this.#time;
+      this.#bakedDayTime = this.dayTime;
+    }
+  }
+}
+
+/** Starts the graphics, loads what the stage needs and returns it ready to draw. */
+export async function createStage(options: StageOptions): Promise<Stage> {
+  const gpu = await createGpu(options.canvas, options.forceWebGL === true);
+  const asked = options.quality ?? 'auto';
+  const quality = asked === 'auto' ? startingQuality(gpu.hints) : asked;
+  const anisotropy = QUALITY[quality].anisotropy;
+  const [layers, surfaces] = await Promise.all([
+    loadMaterialLayers('terrain', TEXTURE_SIZE, anisotropy),
+    loadMaterialLayers('surfaces', TEXTURE_SIZE, anisotropy),
+  ]);
+  const noise = createNoiseTexture();
+  const pixels = noise.image.data as Uint8Array;
+  const textures: IslandTextures = {
+    layers,
+    noise,
+    noiseField: new NoiseField(pixels, noise.image.width),
+  };
+  return new Stage(
+    gpu.renderer,
+    gpu.backend,
+    options,
+    quality,
+    asked === 'auto',
+    textures,
+    surfaces,
+  );
+}

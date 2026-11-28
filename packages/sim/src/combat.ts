@@ -1,0 +1,355 @@
+/**
+ * Harm: what happens when a blow, a blast or a falling tower reaches a unit
+ * or a structure.
+ */
+import type { StructureDef } from '@shattersky/data';
+import {
+  TICK_RATE,
+  fixedFromInt,
+  fixedFromMilli,
+  ticksFromMs,
+  type Angle,
+  type Fixed,
+  type UnitDeathCause,
+} from '@shattersky/protocol';
+import { bodyOf, knockbackResistOf, radiusOf, type Body } from './bodies.ts';
+import {
+  defendsIsland,
+  findById,
+  inTheFight,
+  newEntityId,
+  touchRoutes,
+  type Ctx,
+} from './context.ts';
+import * as fx from './fx.ts';
+import { distanceSqToRect, footprintOf, rectCentre, rectOf } from './geometry.ts';
+import { quarterOf } from './nav.ts';
+import { paragonLost } from './paragons.ts';
+import { structureFell } from './raids.ts';
+import type { SimBonus, SimStructure, SimUnit } from './state.ts';
+
+/** What a blow carries with it. */
+export interface Blow {
+  readonly damage: number;
+  /** Damage multipliers against structure categories. */
+  readonly bonus: readonly SimBonus[];
+  /** Push given to a unit that is hit. */
+  readonly knockback: number;
+  /** The unit or structure behind it. Null when there is none. */
+  readonly source: number | null;
+}
+
+/** True while a structure can be aimed at and harmed. */
+export function standing(structure: SimStructure | undefined): structure is SimStructure {
+  return structure !== undefined && structure.state !== 'destroyed';
+}
+
+// ---------------------------------------------------------------------------
+// Units
+// ---------------------------------------------------------------------------
+
+/**
+ * Takes a unit out of the fight. It stays in the list, marked by zero hit
+ * points, until the end of the tick, so nothing that is walking the list
+ * trips over the gap.
+ */
+export function removeUnit(ctx: Ctx, unit: SimUnit, cause: UnitDeathCause): void {
+  if (unit.hp <= 0) return;
+  unit.hp = 0;
+  unit.target = null;
+  unit.strikeTick = null;
+  unit.strikeTarget = null;
+  unit.cast = null;
+  ctx.unitsLeft = true;
+  // A fallen Paragon comes back at home after a while.
+  if (unit.kind === 'paragon') paragonLost(ctx.state, ctx.index, unit);
+  ctx.events.push({
+    tick: ctx.state.tick,
+    type: 'unitDied',
+    unit: unit.id,
+    unitType: unit.type,
+    owner: unit.owner,
+    island: unit.island,
+    at: { x: unit.pos.x, y: unit.pos.y },
+    cause,
+  });
+}
+
+/** Takes hit points off a unit. It dies of `cause` when none are left. */
+export function damageUnit(
+  ctx: Ctx,
+  unit: SimUnit,
+  amount: number,
+  source: number | null,
+  cause: UnitDeathCause = 'slain',
+): void {
+  if (!inTheFight(unit) || amount <= 0) return;
+  const left = Math.max(0, unit.hp - amount);
+  ctx.events.push({
+    tick: ctx.state.tick,
+    type: 'unitDamaged',
+    unit: unit.id,
+    island: unit.island,
+    at: { x: unit.pos.x, y: unit.pos.y },
+    amount,
+    hp: left,
+    source,
+  });
+  if (left === 0) {
+    removeUnit(ctx, unit, cause);
+    return;
+  }
+  unit.hp = left;
+  drawAttention(ctx, unit, source);
+}
+
+/**
+ * A unit that is hit by an enemy unit turns on it, unless it already has one
+ * to fight. This is how a Paragon or a defending squad draws raiders off the
+ * buildings they came for.
+ */
+function drawAttention(ctx: Ctx, unit: SimUnit, source: number | null): void {
+  if (source === null) return;
+  const { state } = ctx;
+  const current = unit.foe === null ? undefined : findById(state.units, unit.foe);
+  if (current !== undefined && inTheFight(current) && current.island === unit.island) return;
+  const attacker = findById(state.units, source);
+  if (attacker === undefined || attacker === unit || !inTheFight(attacker)) return;
+  if (attacker.island !== unit.island) return;
+  if (defendsIsland(state, attacker) === defendsIsland(state, unit)) return;
+  unit.foe = attacker.id;
+}
+
+/**
+ * Throws a unit. Its speed is the push divided by its mass, less whatever it
+ * resists. It flies in an arc, cannot act until it lands, and is out of the
+ * raid if it comes down past the rim.
+ */
+export function knockBack(
+  ctx: Ctx,
+  unit: SimUnit,
+  body: Body,
+  push: number,
+  direction: Angle,
+): void {
+  if (!inTheFight(unit) || push <= 0) return;
+  const physics = ctx.index.data.rules.physics;
+  const kept = 1000 - knockbackResistOf(body);
+  const speedMilli = Math.trunc((push * kept) / (body.mass * 1000));
+  if (speedMilli <= 0 || speedMilli < physics.knockbackMinMilliPerSec) return;
+
+  const speed = fixedFromMilli(speedMilli);
+  const perTick = fx.scale(speed, 1, TICK_RATE);
+  unit.vel.x = fx.add(unit.vel.x, fx.mul(fx.cos(direction), perTick));
+  unit.vel.y = fx.add(unit.vel.y, fx.mul(fx.sin(direction), perTick));
+  unit.climb = fx.max(unit.climb, fx.scale(perTick, physics.knockUpPermille, 1000));
+  unit.state = 'airborne';
+  // Whatever it was in the middle of is lost.
+  unit.strikeTick = null;
+  unit.strikeTarget = null;
+  unit.cast = null;
+  ctx.events.push({
+    tick: ctx.state.tick,
+    type: 'unitKnockedBack',
+    unit: unit.id,
+    island: unit.island,
+    at: { x: unit.pos.x, y: unit.pos.y },
+    direction,
+    speed,
+  });
+}
+
+/** Lands a blow on a unit: the damage, then the push if it lived. */
+export function strikeUnit(ctx: Ctx, unit: SimUnit, blow: Blow, direction: Angle): void {
+  if (!inTheFight(unit)) return;
+  damageUnit(ctx, unit, blow.damage, blow.source);
+  if (blow.knockback <= 0 || !inTheFight(unit)) return;
+  const body = bodyOf(ctx, unit);
+  if (body !== undefined) knockBack(ctx, unit, body, blow.knockback, direction);
+}
+
+// ---------------------------------------------------------------------------
+// Structures
+// ---------------------------------------------------------------------------
+
+/**
+ * Takes hit points off a structure and destroys it when none are left.
+ * `toppleToward` is the way the blow was travelling.
+ */
+export function damageStructure(
+  ctx: Ctx,
+  structure: SimStructure,
+  def: StructureDef,
+  amount: number,
+  source: number | null,
+  toppleToward: Angle,
+): void {
+  if (structure.state === 'destroyed' || amount <= 0) return;
+  const { state, events } = ctx;
+  // A Ward lets nothing through.
+  if (state.tick < structure.wardedUntilTick) return;
+  const quarter = quarterOf(structure);
+  structure.hp = Math.max(0, structure.hp - amount);
+  events.push({
+    tick: state.tick,
+    type: 'structureDamaged',
+    structure: structure.id,
+    island: structure.island,
+    amount,
+    hp: structure.hp,
+    source,
+  });
+  if (structure.hp > 0) {
+    // A structure that is a quarter weaker is that much quicker to break through.
+    if (quarterOf(structure) !== quarter) touchRoutes(state.islands[structure.island]);
+    return;
+  }
+
+  structure.state = 'destroyed';
+  structure.stateEndsTick = null;
+  structure.target = null;
+  structure.strikeTick = null;
+  touchRoutes(state.islands[structure.island]);
+  events.push({
+    tick: state.tick,
+    type: 'structureDestroyed',
+    structure: structure.id,
+    structureType: structure.type,
+    owner: structure.owner,
+    island: structure.island,
+    tile: { tx: structure.tile.tx, ty: structure.tile.ty },
+    toppleDirection: def.topples ? toppleToward : null,
+  });
+  if (def.topples) startTopple(ctx, structure, def, toppleToward);
+  structureFell(ctx, structure, def);
+}
+
+/** Lands a blow on a structure, with any bonus the blow has against its category. */
+export function strikeStructure(
+  ctx: Ctx,
+  structure: SimStructure,
+  def: StructureDef,
+  blow: Blow,
+  direction: Angle,
+): void {
+  let amount = blow.damage;
+  for (const bonus of blow.bonus) {
+    if (bonus.category === def.category) amount = Math.trunc((amount * bonus.permille) / 1000);
+  }
+  damageStructure(ctx, structure, def, amount, blow.source, direction);
+}
+
+// ---------------------------------------------------------------------------
+// Blasts
+// ---------------------------------------------------------------------------
+
+/**
+ * Lands a blow on everything within `radius` of a point that the blow is
+ * meant for. A defender's blast hits raiders. A raider's blast hits structures
+ * and the island's own units. Units are pushed straight away from the point.
+ */
+export function strikeArea(
+  ctx: Ctx,
+  islandId: number,
+  at: { readonly x: Fixed; readonly y: Fixed },
+  radius: Fixed,
+  blow: Blow,
+  fromDefender: boolean,
+  facing: Angle,
+): void {
+  const { state, index } = ctx;
+  for (const unit of ctx.unitsOn[islandId] ?? []) {
+    if (!inTheFight(unit) || defendsIsland(state, unit) === fromDefender) continue;
+    const body = bodyOf(ctx, unit);
+    if (body === undefined) continue;
+    const dx = fx.sub(unit.pos.x, at.x);
+    const dy = fx.sub(unit.pos.y, at.y);
+    const reach = radius + radiusOf(body);
+    if (fx.lengthSq(dx, dy) > reach * reach) continue;
+    // A unit standing right on the spot is pushed the way the blow was going.
+    strikeUnit(ctx, unit, blow, dx === 0 && dy === 0 ? facing : fx.atan2(dy, dx));
+  }
+  if (fromDefender) return;
+  for (const structure of state.structures) {
+    if (structure.island !== islandId || structure.state === 'destroyed') continue;
+    if (structure.hidden) continue;
+    const def = index.structure(structure.type);
+    if (def === undefined) continue;
+    const rect = rectOf(def, structure.tile, structure.facing);
+    if (distanceSqToRect(rect, at) > radius * radius) continue;
+    const centre = rectCentre(rect);
+    const dx = fx.sub(centre.x, at.x);
+    const dy = fx.sub(centre.y, at.y);
+    strikeStructure(ctx, structure, def, blow, dx === 0 && dy === 0 ? facing : fx.atan2(dy, dx));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Toppling
+// ---------------------------------------------------------------------------
+
+/** A tall structure starts to fall, away from the blow that destroyed it. */
+function startTopple(ctx: Ctx, structure: SimStructure, def: StructureDef, direction: Angle): void {
+  const { state, index } = ctx;
+  const physics = index.data.rules.physics;
+  const { w, h } = footprintOf(def, structure.facing);
+  const centre = rectCentre(rectOf(def, structure.tile, structure.facing));
+  // It pivots on the edge of its base, so its top comes down its own height away.
+  const clear = fx.scale(fixedFromInt(Math.max(w, h)), 1, 2);
+  state.topples.push({
+    id: newEntityId(state),
+    island: structure.island,
+    structure: structure.id,
+    owner: structure.owner,
+    from: { x: centre.x, y: centre.y },
+    direction,
+    clear,
+    reach: fx.add(clear, fixedFromMilli(def.heightMilli)),
+    halfWidth: fx.scale(fixedFromInt(Math.min(w, h)), 1, 2),
+    landTick: state.tick + ticksFromMs(physics.toppleMs),
+    damage: Math.trunc((structure.maxHp * physics.toppleDamagePermille) / 1000),
+  });
+}
+
+/** Brings down every structure whose fall ends this tick, onto whatever is under it. */
+export function advanceTopples(ctx: Ctx): void {
+  const { state, index } = ctx;
+  if (state.topples.length === 0) return;
+  const landing = state.topples.filter((topple) => state.tick >= topple.landTick);
+  if (landing.length === 0) return;
+  state.topples = state.topples.filter((topple) => state.tick < topple.landTick);
+
+  for (const topple of landing) {
+    const along = { x: fx.cos(topple.direction), y: fx.sin(topple.direction) };
+    /** True when a disc at (x, y) touches the ground the structure lands on. */
+    const under = (x: Fixed, y: Fixed, radius: Fixed): boolean => {
+      const dx = fx.sub(x, topple.from.x);
+      const dy = fx.sub(y, topple.from.y);
+      const forward = fx.mul(dx, along.x) + fx.mul(dy, along.y);
+      const sideways = Math.abs(fx.mul(dy, along.x) - fx.mul(dx, along.y));
+      return (
+        forward >= topple.clear - radius &&
+        forward <= topple.reach + radius &&
+        sideways <= topple.halfWidth + radius
+      );
+    };
+
+    // Units of either side, as long as they are on the ground.
+    for (const unit of ctx.unitsOn[topple.island] ?? []) {
+      if (!inTheFight(unit)) continue;
+      const body = bodyOf(ctx, unit);
+      if (body?.layer !== 'ground') continue;
+      if (!under(unit.pos.x, unit.pos.y, radiusOf(body))) continue;
+      damageUnit(ctx, unit, topple.damage, topple.structure, 'crushed');
+    }
+    // And walls.
+    for (const structure of state.structures) {
+      if (structure.island !== topple.island || structure.state === 'destroyed') continue;
+      const def = index.structure(structure.type);
+      if (def?.category !== 'wall') continue;
+      const centre = rectCentre(rectOf(def, structure.tile, structure.facing));
+      if (!under(centre.x, centre.y, fx.ZERO)) continue;
+      damageStructure(ctx, structure, def, topple.damage, topple.structure, topple.direction);
+    }
+  }
+}

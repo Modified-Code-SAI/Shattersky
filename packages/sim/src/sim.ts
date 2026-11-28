@@ -20,13 +20,19 @@ import {
   type Snapshot,
   type WorldView,
 } from '@shattersky/protocol';
+import { advanceTopples } from './combat.ts';
 import { applyCommand, checkCommand } from './commands.ts';
-import type { Ctx } from './context.ts';
+import { newCache, type Ctx } from './context.ts';
 import { createState } from './create.ts';
+import { advanceDefenses } from './defenses.ts';
 import { hashState } from './hash.ts';
+import { advanceParagons } from './paragons.ts';
+import { advancePhysics } from './physics.ts';
+import { advanceZones } from './powers.ts';
+import { advanceProjectiles, aimProjectiles } from './projectiles.ts';
 import { endRaid, settleRaids } from './raids.ts';
-import type { SimState } from './state.ts';
-import { advanceLandings, advanceProjectiles, advanceUnits } from './units.ts';
+import type { SimState, SimUnit } from './state.ts';
+import { advanceLandings, advanceUnits } from './units.ts';
 
 /** A full, separate copy of a piece of plain data. */
 function clone<T>(value: T): T {
@@ -75,11 +81,43 @@ function advanceMatch(ctx: Ctx): void {
   events.push({ tick: state.tick, type: 'matchPhaseChanged', phase: match.phase });
 }
 
+/** Sorts the units by the island they stand on, for the rules that look around them. */
+function gatherUnits(ctx: Ctx): void {
+  const { state } = ctx;
+  const byIsland: SimUnit[][] = state.islands.map(() => []);
+  for (const unit of state.units) byIsland[unit.island]?.push(unit);
+  ctx.unitsOn = byIsland;
+}
+
+/** Units that left the fight this tick leave the list, all at once. */
+function sweepUnits(ctx: Ctx): void {
+  if (!ctx.unitsLeft) return;
+  ctx.unitsLeft = false;
+  ctx.state.units = ctx.state.units.filter((unit) => unit.hp > 0);
+}
+
+/** Options for tools and tests. The game itself passes none. */
+export interface SimOptions {
+  /**
+   * False makes the simulation work out every route afresh instead of keeping
+   * route maps between ticks. Much slower, and the result must be exactly the
+   * same: a test uses it to prove that.
+   */
+  readonly keepRoutes?: boolean;
+}
+
 class Sim implements Simulation {
   readonly #ctx: Ctx;
 
-  constructor(state: SimState, data: GameData) {
-    this.#ctx = { state, index: indexGameData(data), events: [] };
+  constructor(state: SimState, data: GameData, options: SimOptions) {
+    this.#ctx = {
+      state,
+      index: indexGameData(data),
+      events: [],
+      cache: newCache(options.keepRoutes ?? true),
+      unitsOn: [],
+      unitsLeft: false,
+    };
   }
 
   get world(): WorldView {
@@ -120,9 +158,18 @@ class Sim implements Simulation {
 
     if (state.match.phase !== 'ended') {
       advanceMatch(ctx);
+      advanceParagons(ctx);
       advanceLandings(ctx);
+      gatherUnits(ctx);
+      // Harm first, so that what happens next sees who is still standing.
       advanceProjectiles(ctx);
+      advanceTopples(ctx);
+      advanceZones(ctx);
+      advanceDefenses(ctx);
       advanceUnits(ctx);
+      advancePhysics(ctx);
+      aimProjectiles(ctx);
+      sweepUnits(ctx);
       settleRaids(ctx);
     }
     return events;
@@ -152,13 +199,21 @@ class Sim implements Simulation {
  * Starts a match. `data` defaults to the game's own content; tests and the
  * balance tools may pass their own.
  */
-export function createSim(setup: MatchSetup, data: GameData = GAME_DATA): Simulation {
+export function createSim(
+  setup: MatchSetup,
+  data: GameData = GAME_DATA,
+  options: SimOptions = {},
+): Simulation {
   assertValidGameData(data);
-  return new Sim(createState(setup, indexGameData(data)), data);
+  return new Sim(createState(setup, indexGameData(data)), data, options);
 }
 
 /** Carries on from a snapshot. `data` must be the game data the snapshot was made with. */
-export function restoreSim(snapshot: Snapshot, data: GameData = GAME_DATA): Simulation {
+export function restoreSim(
+  snapshot: Snapshot,
+  data: GameData = GAME_DATA,
+  options: SimOptions = {},
+): Simulation {
   if (snapshot.protocolVersion !== PROTOCOL_VERSION) {
     throw new Error(
       `Snapshot is from protocol version ${snapshot.protocolVersion}, this build is ${PROTOCOL_VERSION}`,
@@ -173,5 +228,5 @@ export function restoreSim(snapshot: Snapshot, data: GameData = GAME_DATA): Simu
   const state = clone(snapshot.state) as SimState;
   // Refuses anything that is not plain whole-number data before it can run.
   hashState(state);
-  return new Sim(state, data);
+  return new Sim(state, data, options);
 }

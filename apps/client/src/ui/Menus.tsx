@@ -1,0 +1,209 @@
+/**
+ * The main menu, the pause menu and the "how to play" page.
+ */
+import { Fragment, type ComponentChildren } from 'preact';
+import {
+  ACTIONS,
+  keyLabel,
+  keysOf,
+  type ActionGroup,
+  type Bindings,
+} from '../game/input/bindings.ts';
+import type { UiActions } from './actions.ts';
+
+/** A window that sits over the game and takes the keyboard. */
+export function Modal({
+  title,
+  testid,
+  wide,
+  children,
+}: {
+  title: string;
+  testid: string;
+  wide?: boolean;
+  children: ComponentChildren;
+}) {
+  return (
+    <div class="veil">
+      <section
+        class={wide === true ? 'panel modal wide' : 'panel modal'}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        data-testid={testid}
+      >
+        <h2>{title}</h2>
+        {children}
+      </section>
+    </div>
+  );
+}
+
+export function MainMenu({ hasBlueprint, actions }: { hasBlueprint: boolean; actions: UiActions }) {
+  return (
+    <nav class="panel menu" aria-label="Main menu" data-testid="menu">
+      <h1>Shattersky</h1>
+      <p class="tagline">Build a stronghold in the sky. Raid your rivals.</p>
+      <div class="stack">
+        <button
+          type="button"
+          class="primary"
+          onClick={() => actions.playProvingGround()}
+          data-testid="menu-play"
+        >
+          Raid the Proving ground
+          <small>Land your squads on a sample stronghold</small>
+        </button>
+        <button type="button" onClick={() => actions.openBuilder()} data-testid="menu-build">
+          Build a stronghold
+          <small>Place buildings, paint walls, save a blueprint</small>
+        </button>
+        <button
+          type="button"
+          disabled={!hasBlueprint}
+          onClick={() => actions.raidBlueprint()}
+          data-testid="menu-raid-own"
+        >
+          Raid your own stronghold
+          <small>{hasBlueprint ? 'Test the blueprint you saved' : 'Save a blueprint first'}</small>
+        </button>
+      </div>
+      <div class="row">
+        <button type="button" onClick={() => actions.openPanel('help')} data-testid="menu-help">
+          How to play
+        </button>
+        <button
+          type="button"
+          onClick={() => actions.openPanel('settings')}
+          data-testid="menu-settings"
+        >
+          Settings
+        </button>
+      </div>
+      <p class="dim small">
+        An early build. Live matches, bots and the campaign arrive in later milestones.
+      </p>
+    </nav>
+  );
+}
+
+export function PauseMenu({ building, actions }: { building: boolean; actions: UiActions }) {
+  return (
+    <Modal title="Paused" testid="pause-menu">
+      <div class="stack">
+        <button
+          type="button"
+          class="primary"
+          onClick={() => actions.closePanel()}
+          data-testid="resume"
+        >
+          Back to the game
+        </button>
+        {building ? null : (
+          <button type="button" onClick={() => actions.restart()} data-testid="pause-restart">
+            Start the raid again
+          </button>
+        )}
+        <button type="button" onClick={() => actions.openPanel('help')}>
+          How to play
+        </button>
+        <button
+          type="button"
+          onClick={() => actions.openPanel('settings')}
+          data-testid="pause-settings"
+        >
+          Settings
+        </button>
+        <button type="button" onClick={() => actions.toMenu()} data-testid="pause-quit">
+          Main menu
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+const MOUSE: readonly (readonly [string, string])[] = [
+  ['Left click', 'Place, land or cast'],
+  ['Left drag', 'Paint walls. From a landing spot, point the squad at its first target'],
+  ['Shift and left drag', 'Land several squads in a line'],
+  ['Right click', 'Order your Paragon, or put away what is in hand'],
+  ['Middle drag, or Alt and left drag', 'Turn and tilt the camera'],
+  ['Left drag on open ground', 'Turn and tilt the camera, when nothing is in hand'],
+  ['Wheel', 'Zoom toward the pointer'],
+  ['Screen edges', 'Pan'],
+];
+
+/** The groups of the controls list, in the order they are shown. */
+export const ACTION_GROUPS: readonly ActionGroup[] = [
+  'Camera',
+  'Picking',
+  'Building',
+  'Paragon',
+  'Invocations',
+  'Warden powers',
+  'Getting around',
+];
+
+/** The keys of an action, written out: `W or ↑`. */
+export function keysText(bindings: Bindings, action: string): string {
+  const keys = keysOf(bindings, action);
+  return keys.length === 0 ? 'Not set' : keys.map(keyLabel).join(' or ');
+}
+
+export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: UiActions }) {
+  return (
+    <Modal title="How to play" testid="help" wide>
+      <div class="scroll">
+        <h3>The raid</h3>
+        <p>
+          Pick a squad card, then click the sandy ring around the island to drop it. The squad falls
+          as a comet and fights on its own: each kind of troop goes for what it is best against. To
+          steer a landing, drag from the landing spot to a building, and the squad goes there first.
+        </p>
+        <p>
+          A raid earns up to three Sigils. Breach: half the structures destroyed. Heartfall: the
+          Starheart destroyed. Ruin: everything destroyed.
+        </p>
+        <h3>The stronghold</h3>
+        <p>
+          Pick a piece from the drawer and click the grid to place it. Walls are painted: press and
+          drag. Click a structure to select it, and drag it to move it. Save the layout as a
+          blueprint, then raid it yourself to find its weak side.
+        </p>
+        <h3>Mouse</h3>
+        <dl class="keys">
+          {MOUSE.map(([input, meaning]) => (
+            <Fragment key={input}>
+              <dt>{input}</dt>
+              <dd>{meaning}</dd>
+            </Fragment>
+          ))}
+        </dl>
+        {ACTION_GROUPS.map((group) => (
+          <Fragment key={group}>
+            <h3>{group}</h3>
+            <dl class="keys">
+              {ACTIONS.filter((entry) => entry.group === group).map((entry) => (
+                <Fragment key={entry.id}>
+                  <dt>{keysText(bindings, entry.id)}</dt>
+                  <dd>{entry.label}</dd>
+                </Fragment>
+              ))}
+            </dl>
+          </Fragment>
+        ))}
+        <p class="dim">Every key can be changed in Settings.</p>
+      </div>
+      <div class="row">
+        <button
+          type="button"
+          class="primary"
+          onClick={() => actions.closePanel()}
+          data-testid="close-panel"
+        >
+          Done
+        </button>
+      </div>
+    </Modal>
+  );
+}

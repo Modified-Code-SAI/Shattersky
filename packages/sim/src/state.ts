@@ -13,13 +13,18 @@
  * - Lists of things with ids stay in rising id order.
  */
 import type {
+  Angle,
   EntityId,
+  Fixed,
+  IslandId,
   IslandView,
   LandingView,
   MatchView,
+  PlayerId,
   PlayerView,
   ProjectileView,
   RaidView,
+  ResourcesView,
   SquadTarget,
   StructureView,
   UnitView,
@@ -36,30 +41,138 @@ export type Mutable<T> = T extends number | string | boolean | null
 
 export type SimMatch = Mutable<MatchView>;
 export type SimPlayer = Mutable<PlayerView>;
-export type SimIsland = Mutable<IslandView>;
-export type SimStructure = Mutable<StructureView>;
-export type SimZone = Mutable<ZoneView>;
-export type SimRaid = Mutable<RaidView>;
+export type SimResources = Mutable<ResourcesView>;
+
+export interface SimIsland extends Mutable<IslandView> {
+  /**
+   * Goes up by one whenever something that routes depend on changes on this
+   * island: a structure placed, moved, destroyed or rebuilt, or one that has
+   * lost or regained a quarter of its hit points. Routes worked out for one
+   * revision stay right until the next. See `nav.ts`.
+   */
+  navRevision: number;
+}
+
+export interface SimStructure extends Mutable<StructureView> {
+  /** The first tick on which its weapon may start its next attack. */
+  attackReadyTick: number;
+  /** The tick on which the attack it has started lets fly. Null between attacks. */
+  strikeTick: number | null;
+  /** Nothing harms it before this tick: a Ward is on it. Zero when there is none. */
+  wardedUntilTick: number;
+}
+
+/**
+ * What a unit has been told to do first. A squad gets its order as it lands.
+ * A Paragon gets one whenever its Warden gives one, and only a Paragon can be
+ * told to attack a unit.
+ */
+export type SimOrder = Mutable<SquadTarget> | { kind: 'unit'; unit: EntityId };
+
+/** A Paragon's power that has been started and has yet to take effect. */
+export interface SimCast {
+  /** Which of its three powers: 0, 1 or 2. */
+  slot: number;
+  /** Where it is aimed. Null for a power with no aim. */
+  at: { x: Fixed; y: Fixed } | null;
+  /** The tick on which it takes effect. */
+  tick: number;
+}
 
 export interface SimUnit extends Mutable<UnitView> {
-  /** The player's order from landing: a structure to hit first or a spot to reach. */
-  order: Mutable<SquadTarget> | null;
+  /** The player's order: a structure or a unit to attack first, or a spot to reach. */
+  order: SimOrder | null;
+  /**
+   * The structure it has set out to destroy. `target` is what it is dealing
+   * with right now, which may be a wall that stands in the way.
+   */
+  goal: EntityId | null;
+  /**
+   * The enemy unit it is fighting: one that attacked it, or for a unit that
+   * guards the island, a raider that came near. Null when there is none.
+   */
+  foe: EntityId | null;
   /** The first tick on which it may start its next attack. */
   attackReadyTick: number;
   /** The tick on which the attack it has started lands. Null between attacks. */
   strikeTick: number | null;
+  /** What the attack it has started will hit. Null between attacks. */
+  strikeTarget: EntityId | null;
+  /** How far it moves each tick while thrown through the air. */
+  vel: { x: Fixed; y: Fixed };
+  /** How fast it is rising, per tick, while thrown. Negative on the way down. */
+  climb: Fixed;
+  /** It can do nothing before this tick. */
+  stunnedUntilTick: number;
+  /** The tick on which a unit that went over the rim is gone. Null otherwise. */
+  goneTick: number | null;
+  /** The power a Paragon is in the middle of using. Null otherwise. */
+  cast: SimCast | null;
 }
 
 export interface SimLanding extends Mutable<LandingView> {
   firstTarget: Mutable<SquadTarget> | null;
+  /**
+   * The Paragon inside the comet, kept whole so that it lands as the same unit
+   * that left home. Null for a squad.
+   */
+  passenger: SimUnit | null;
+}
+
+export interface SimZone extends Mutable<ZoneView> {
+  /** The rule that runs the zone, from the ability's `behaviour` in the game data. */
+  behaviour: string;
+  /** The structure it works on, for a Mend or a Ward. Null for a zone on the ground. */
+  structure: EntityId | null;
+  /** Its strength: hit points healed each second, or hit points repaired in all. */
+  amount: number;
+}
+
+/** A damage multiplier against one structure category, copied from the attack that fired. */
+export interface SimBonus {
+  category: string;
+  permille: number;
 }
 
 export interface SimProjectile extends Mutable<ProjectileView> {
   /** The unit or structure that fired. */
   source: EntityId;
-  /** The structure it was fired at. */
-  target: EntityId;
+  /** True when the island's defenders fired it, so it hurts raiders. False the other way. */
+  fromDefender: boolean;
+  /** Damage before any bonus against a structure category. */
   damage: number;
+  bonus: SimBonus[];
+  /** Everything within this distance of the impact is hit. Zero hits one thing. */
+  splash: Fixed;
+  /** Push given to units that are hit. See `knockback` in the game data. */
+  knockback: number;
+}
+
+/** A tall structure on its way down. What it lands on is crushed. */
+export interface SimTopple {
+  id: EntityId;
+  island: IslandId;
+  /** The structure that is falling. */
+  structure: EntityId;
+  owner: PlayerId;
+  /** The middle of the structure's footprint. */
+  from: { x: Fixed; y: Fixed };
+  direction: Angle;
+  /** The ground it covers starts this far from `from` and ends at `reach`. */
+  clear: Fixed;
+  reach: Fixed;
+  /** Half the width of the ground it covers. */
+  halfWidth: Fixed;
+  landTick: number;
+  damage: number;
+}
+
+export interface SimRaid extends Mutable<RaidView> {
+  /** What the raid takes if every store falls. Fixed when the raid begins. */
+  lootOnOffer: SimResources;
+  /** Storage that stood when the raid began, by resource, and how much of it has fallen. */
+  storeCapacity: SimResources;
+  storeFallen: SimResources;
 }
 
 export interface SimState {
@@ -73,6 +186,8 @@ export interface SimState {
   projectiles: SimProjectile[];
   zones: SimZone[];
   raids: SimRaid[];
+  /** Private: structures on their way down, by rising id. */
+  topples: SimTopple[];
   /** Private: the random number generator. */
   rng: RngState;
   /** Private: the id the next new entity gets. */

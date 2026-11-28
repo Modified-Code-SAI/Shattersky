@@ -1,0 +1,351 @@
+/**
+ * Paragons: where they stand, how they travel to a raid and back, how they
+ * fall and come back, and the orders their Wardens give them.
+ *
+ * A Paragon is a unit like any other while it stands on an island, so the
+ * fighting itself is in `units.ts`. What is here is everything that makes it
+ * one of a kind: there is one for each Warden, it is steered, and it is never
+ * gone for good.
+ */
+import type { DataIndex } from '@shattersky/data';
+import {
+  fixedFromMilli,
+  ticksFromMs,
+  type Fixed,
+  type LandParagonCommand,
+  type OrderParagonCommand,
+  type RejectReason,
+} from '@shattersky/protocol';
+import { newUnit } from './bodies.ts';
+import { isPoint, isRecord, isWhole } from './checks.ts';
+import {
+  activeRaidOn,
+  defendsIsland,
+  findById,
+  inTheFight,
+  insertById,
+  newEntityId,
+  raidOf,
+  type Ctx,
+} from './context.ts';
+import * as fx from './fx.ts';
+import { distanceSqToCentre, inLandingRing, rectCentre, rectOf } from './geometry.ts';
+import type { SimLanding, SimPlayer, SimState, SimUnit } from './state.ts';
+
+// ---------------------------------------------------------------------------
+// Home
+// ---------------------------------------------------------------------------
+
+/**
+ * Where a Paragon stands at home and comes back to life: just south of its
+ * Starheart, or in the middle of an island that has none. When the Paragon
+ * Sanctum joins the game data, this moves to the Sanctum's door.
+ */
+export function homeSpot(state: SimState, index: DataIndex, seat: number): { x: Fixed; y: Fixed } {
+  const island = state.islands[seat];
+  const paragon = state.players[seat]?.paragon;
+  const radius = paragon == null ? 0 : (index.paragon(paragon.type)?.radiusMilli ?? 0);
+  for (const structure of state.structures) {
+    if (structure.island !== seat || structure.type !== index.core.id) continue;
+    const rect = rectOf(index.core, structure.tile, structure.facing);
+    return {
+      x: rectCentre(rect).x,
+      y: fx.sub(rect.y0, fx.add(fixedFromMilli(radius), fixedFromMilli(500))),
+    };
+  }
+  return { x: island?.centre.x ?? fx.ZERO, y: island?.centre.y ?? fx.ZERO };
+}
+
+/** A Warden's Paragon as a unit, alive and on an island. Undefined when it is neither. */
+export function paragonUnit(state: SimState, player: SimPlayer): SimUnit | undefined {
+  const id = player.paragon?.unit ?? null;
+  return id === null ? undefined : findById(state.units, id);
+}
+
+/** A new Paragon unit at home, at full strength. Returns undefined for a seat with none. */
+function spawnAtHome(state: SimState, index: DataIndex, player: SimPlayer): SimUnit | undefined {
+  const paragon = player.paragon;
+  const def = paragon === null ? undefined : index.paragon(paragon.type);
+  const hp = def?.levels[0]?.hp;
+  if (paragon === null || def === undefined || hp === undefined) return undefined;
+  const spot = homeSpot(state, index, player.id);
+  const unit = newUnit(state, {
+    kind: 'paragon',
+    type: def.id,
+    level: 1,
+    owner: player.id,
+    island: player.id,
+    squad: null,
+    x: spot.x,
+    y: spot.y,
+    // Facing south, away from the Starheart.
+    facing: 49152,
+    hp,
+  });
+  state.units.push(unit);
+  paragon.unit = unit.id;
+  paragon.revivesTick = null;
+  return unit;
+}
+
+/** Stands every Warden's Paragon at home as the match begins. */
+export function placeParagons(state: SimState, index: DataIndex): void {
+  for (const player of state.players) spawnAtHome(state, index, player);
+}
+
+/**
+ * Takes a Paragon home in an instant: at the end of the raid it was on. It
+ * keeps its hit points, and drops whatever it was doing.
+ */
+export function bringParagonHome(state: SimState, index: DataIndex, unit: SimUnit): void {
+  const spot = homeSpot(state, index, unit.owner);
+  unit.island = unit.owner;
+  unit.pos.x = spot.x;
+  unit.pos.y = spot.y;
+  unit.height = fx.ZERO;
+  unit.vel.x = fx.ZERO;
+  unit.vel.y = fx.ZERO;
+  unit.climb = fx.ZERO;
+  unit.facing = 49152;
+  unit.state = 'idle';
+  unit.target = null;
+  unit.order = null;
+  unit.goal = null;
+  unit.foe = null;
+  unit.strikeTick = null;
+  unit.strikeTarget = null;
+  unit.cast = null;
+  unit.goneTick = null;
+  if (findById(state.units, unit.id) === undefined) insertById(state.units, unit);
+  const paragon = state.players[unit.owner]?.paragon;
+  if (paragon != null) paragon.unit = unit.id;
+}
+
+// ---------------------------------------------------------------------------
+// Falling and coming back
+// ---------------------------------------------------------------------------
+
+/** A Paragon has fallen. Its Warden is without it until it revives. */
+export function paragonLost(state: SimState, index: DataIndex, unit: SimUnit): void {
+  const paragon = state.players[unit.owner]?.paragon;
+  if (paragon?.unit !== unit.id) return;
+  paragon.unit = null;
+  paragon.revivesTick = state.tick + ticksFromMs(index.data.rules.paragon.reviveMs);
+}
+
+/**
+ * Revives fallen Paragons whose time has come, and mends the wounds of one
+ * that is at home with no raid on: it heals as fast as survivors do.
+ */
+export function advanceParagons(ctx: Ctx): void {
+  const { state, index, events } = ctx;
+  const healTicks = Math.max(1, ticksFromMs(index.data.rules.raid.survivorHealMs));
+  for (const player of state.players) {
+    const paragon = player.paragon;
+    if (paragon === null) continue;
+
+    if (paragon.revivesTick !== null && state.tick >= paragon.revivesTick) {
+      const unit = spawnAtHome(state, index, player);
+      if (unit === undefined) continue;
+      events.push({
+        tick: state.tick,
+        type: 'paragonRevived',
+        player: player.id,
+        paragon: paragon.type,
+        unit: unit.id,
+        island: unit.island,
+        at: { x: unit.pos.x, y: unit.pos.y },
+      });
+      continue;
+    }
+
+    const unit = paragonUnit(state, player);
+    if (unit?.island !== player.id) continue;
+    if (unit.hp >= unit.maxHp || !inTheFight(unit)) continue;
+    if (activeRaidOn(state, player.id) !== undefined) continue;
+    // Its full hit points, spread evenly over the ticks of the healing time.
+    const step = state.tick % healTicks;
+    const share =
+      Math.floor((unit.maxHp * (step + 1)) / healTicks) -
+      Math.floor((unit.maxHp * step) / healTicks);
+    unit.hp = Math.min(unit.maxHp, unit.hp + share);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Going on a raid
+// ---------------------------------------------------------------------------
+
+/** True when a Paragon can be given something new to do this tick. */
+function ready(state: SimState, unit: SimUnit): boolean {
+  if (!inTheFight(unit) || unit.state === 'airborne') return false;
+  return state.tick >= unit.stunnedUntilTick && unit.cast === null;
+}
+
+export function checkLandParagon(
+  ctx: Ctx,
+  player: SimPlayer,
+  command: LandParagonCommand,
+): RejectReason | null {
+  const { state } = ctx;
+  if (!isPoint(command.at)) return 'malformed';
+  if (player.paragon === null) return 'unknownType';
+  const raid = raidOf(state, player);
+  if (raid?.phase !== 'assault') return 'notRaiding';
+  const unit = paragonUnit(state, player);
+  // Fallen, or already on its way down.
+  if (unit === undefined) return 'onCooldown';
+  if (unit.island !== player.id) return 'alreadyRaiding';
+  if (!ready(state, unit)) return 'onCooldown';
+  const island = state.islands[raid.island];
+  if (island === undefined) return 'notRaiding';
+  if (!inLandingRing(island, command.at)) return 'outsideLandingRing';
+  return null;
+}
+
+export function applyLandParagon(ctx: Ctx, player: SimPlayer, command: LandParagonCommand): void {
+  const { state, index, events } = ctx;
+  const raid = raidOf(state, player);
+  const unit = paragonUnit(state, player);
+  const paragon = player.paragon;
+  if (raid === undefined || unit === undefined || paragon === null) return;
+
+  // It leaves home at once, and is on no island until it lands.
+  state.units = state.units.filter((other) => other !== unit);
+  paragon.unit = null;
+  unit.state = 'idle';
+  unit.target = null;
+  unit.order = null;
+  unit.goal = null;
+  unit.foe = null;
+  unit.strikeTick = null;
+  unit.strikeTarget = null;
+
+  const landTick = state.tick + ticksFromMs(index.data.rules.raid.cometFallMs);
+  const id = newEntityId(state);
+  state.landings.push({
+    id,
+    owner: player.id,
+    island: raid.island,
+    unitType: unit.type,
+    at: { x: command.at.x, y: command.at.y },
+    launchTick: state.tick,
+    landTick,
+    firstTarget: null,
+    passenger: unit,
+  });
+  events.push({
+    tick: state.tick,
+    type: 'squadLaunched',
+    squad: id,
+    unitType: unit.type,
+    owner: player.id,
+    island: raid.island,
+    at: { x: command.at.x, y: command.at.y },
+    landTick,
+  });
+}
+
+/** A Paragon's comet reaches the ground, and it stands up as the unit that left home. */
+export function landParagon(ctx: Ctx, landing: SimLanding): void {
+  const { state, index, events } = ctx;
+  const unit = landing.passenger;
+  const island = state.islands[landing.island];
+  if (unit === null || island === undefined) return;
+
+  let x = landing.at.x;
+  let y = landing.at.y;
+  // It must stand inside the rim.
+  const radius = fixedFromMilli(index.paragon(unit.type)?.radiusMilli ?? 0);
+  const edge = fx.sub(island.rimRadius, radius);
+  const fromCentreX = fx.sub(x, island.centre.x);
+  const fromCentreY = fx.sub(y, island.centre.y);
+  const fromCentre = fx.length(fromCentreX, fromCentreY);
+  if (fromCentre > edge) {
+    x = fx.add(island.centre.x, fx.scale(fromCentreX, edge, fromCentre));
+    y = fx.add(island.centre.y, fx.scale(fromCentreY, edge, fromCentre));
+  }
+  unit.island = landing.island;
+  unit.pos.x = x;
+  unit.pos.y = y;
+  unit.height = fx.ZERO;
+  unit.facing = fx.atan2(fx.sub(island.centre.y, y), fx.sub(island.centre.x, x));
+  unit.state = 'idle';
+  insertById(state.units, unit);
+  const paragon = state.players[unit.owner]?.paragon;
+  if (paragon != null) paragon.unit = unit.id;
+
+  events.push({
+    tick: state.tick,
+    type: 'squadLanded',
+    squad: landing.id,
+    unitType: unit.type,
+    owner: landing.owner,
+    island: landing.island,
+    at: { x: landing.at.x, y: landing.at.y },
+    units: [unit.id],
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Orders
+// ---------------------------------------------------------------------------
+
+export function checkOrderParagon(
+  ctx: Ctx,
+  player: SimPlayer,
+  command: OrderParagonCommand,
+): RejectReason | null {
+  const { state } = ctx;
+  const order: unknown = command.order;
+  if (!isRecord(order)) return 'malformed';
+  if (order.kind === 'move') {
+    if (!isPoint(order.to)) return 'malformed';
+  } else if (order.kind === 'attack') {
+    if (!isWhole(order.target)) return 'malformed';
+  } else {
+    return 'malformed';
+  }
+  if (player.paragon === null) return 'unknownType';
+  const unit = paragonUnit(state, player);
+  if (unit === undefined || !inTheFight(unit)) return 'onCooldown';
+  const island = state.islands[unit.island];
+  if (island === undefined) return 'unknownTarget';
+
+  if (order.kind === 'move') {
+    const to = order.to as { x: Fixed; y: Fixed };
+    return distanceSqToCentre(island, to) > island.rimRadius * island.rimRadius
+      ? 'unknownTarget'
+      : null;
+  }
+
+  const target = order.target as number;
+  const defending = defendsIsland(state, unit);
+  const foe = findById(state.units, target);
+  if (foe !== undefined) {
+    if (foe.island !== unit.island || !inTheFight(foe)) return 'unknownTarget';
+    return defendsIsland(state, foe) === defending ? 'unknownTarget' : null;
+  }
+  // Only a raiding Paragon attacks structures, and only ones it can see.
+  const structure = findById(state.structures, target);
+  if (structure === undefined || defending) return 'unknownTarget';
+  if (structure.island !== unit.island) return 'unknownTarget';
+  if (structure.state === 'destroyed' || structure.hidden) return 'unknownTarget';
+  return null;
+}
+
+export function applyOrderParagon(ctx: Ctx, player: SimPlayer, command: OrderParagonCommand): void {
+  const { state } = ctx;
+  const unit = paragonUnit(state, player);
+  if (unit === undefined) return;
+  const order = command.order;
+  unit.goal = null;
+  if (order.kind === 'move') {
+    unit.order = { kind: 'point', at: { x: order.to.x, y: order.to.y } };
+    return;
+  }
+  unit.order =
+    findById(state.units, order.target) !== undefined
+      ? { kind: 'unit', unit: order.target }
+      : { kind: 'structure', structure: order.target };
+}

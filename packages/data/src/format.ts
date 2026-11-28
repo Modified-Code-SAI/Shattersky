@@ -258,6 +258,11 @@ export interface StructureDef {
   readonly countsForDestruction: boolean;
   /** Raiders cannot see it until it acts. True for traps. */
   readonly hiddenFromRaiders: boolean;
+  /**
+   * True for a gate: the owner's own units and a partner's walk through it,
+   * and to raiders it is a wall like any other. Absent means false.
+   */
+  readonly passableByOwner?: boolean;
   /** How many a Warden may own at each Ascension tier. Index 0 is tier I. Five entries. */
   readonly maxCount: readonly number[];
   /** Present on defenses. */
@@ -407,7 +412,14 @@ export interface MatchRules {
     /** Time a squad takes to fall as a comet. */
     readonly cometFallMs: number;
     readonly skyshipRechargeMs: number;
+    /** Time survivors take to heal at home. A Paragon at home heals at the same rate. */
     readonly survivorHealMs: number;
+    /**
+     * How near an enemy unit has to be for a Paragon or a defending squad to
+     * go for it of its own accord, and how far a raider follows one that
+     * attacked it before it goes back to what it was doing.
+     */
+    readonly engageMilli: number;
   };
   readonly sigils: {
     /** Share of structures destroyed that earns the Breach Sigil. */
@@ -438,6 +450,27 @@ export interface MatchRules {
   };
   readonly paragon: {
     readonly reviveMs: number;
+  };
+  /** The numbers behind gameplay physics: throws, falls and toppling towers. */
+  readonly physics: {
+    /** How hard thrown units and arcing shots are pulled down. */
+    readonly gravityMilliPerSec2: number;
+    /**
+     * How steeply a knockback throws a unit: its upward speed as a share of its
+     * sideways speed. 500 throws it at about 27 degrees.
+     */
+    readonly knockUpPermille: number;
+    /** A knockback slower than this, after mass and resistance, does nothing. */
+    readonly knockbackMinMilliPerSec: number;
+    /** Time a unit that went over the rim stays in view before it is gone. */
+    readonly rimFallMs: number;
+    /** Time a toppling structure takes to reach the ground. */
+    readonly toppleMs: number;
+    /**
+     * What a toppling structure does to the units and walls it lands on, as a
+     * share of its own full hit points.
+     */
+    readonly toppleDamagePermille: number;
   };
   readonly disconnect: {
     /** Time before a bot takes over a disconnected seat. */
