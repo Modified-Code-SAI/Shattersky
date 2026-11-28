@@ -508,12 +508,20 @@ function plant(
   }
 }
 
-/** How wide a model is from its middle, at its widest. */
+const _reaches = new WeakMap<BufferGeometry, number>();
+
+/** How far a model's farthest point is from its middle, seen from above. */
 function reachOf(model: BufferGeometry): number {
-  if (model.boundingBox === null) model.computeBoundingBox();
-  const box = model.boundingBox;
-  if (box === null) return 1;
-  return Math.max(0.01, box.max.x, -box.min.x, box.max.z, -box.min.z);
+  let reach = _reaches.get(model);
+  if (reach === undefined) {
+    const position = model.getAttribute('position');
+    reach = 0.01;
+    for (let i = 0; i < position.count; i++) {
+      reach = Math.max(reach, Math.hypot(position.getX(i), position.getZ(i)));
+    }
+    _reaches.set(model, reach);
+  }
+  return reach;
 }
 
 /** The widest a planted tree's crown may reach from its trunk, so none hangs over the play ground. */

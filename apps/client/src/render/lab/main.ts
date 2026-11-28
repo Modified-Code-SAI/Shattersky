@@ -157,7 +157,9 @@ async function main(): Promise<void> {
         `tick ${sim.world.tick}, ${sim.world.units.length} units`,
       ].join('\n');
       // For automated checks.
-      (window as unknown as Record<string, unknown>).__stageStats = { ...stats, frames };
+      const shown = window as unknown as Record<string, unknown>;
+      shown.__stageStats = { ...stats, frames };
+      shown.__stageModels = stage.models;
     }
     requestAnimationFrame(frame);
   };

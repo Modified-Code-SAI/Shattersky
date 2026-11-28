@@ -56,6 +56,14 @@ export interface LoadedWall {
   readonly gate: BufferGeometry;
 }
 
+/** The names of everything that loaded, for the technical readout and for tests. */
+export interface ModelSummary {
+  readonly structures: readonly string[];
+  readonly wall: boolean;
+  readonly troops: readonly string[];
+  readonly scenery: readonly string[];
+}
+
 /**
  * Every model that loaded. It owns its shapes: whoever draws them must not
  * dispose of them, because the next island shown uses them again.
@@ -70,6 +78,7 @@ export interface ModelLibrary {
   terrain(name: string): BufferGeometry | null;
   /** The scenery names that start with a word, in order: `terrainNames('tree')`. */
   terrainNames(prefix: string): readonly string[];
+  summary(): ModelSummary;
   dispose(): void;
 }
 
@@ -93,6 +102,15 @@ class Library implements ModelLibrary {
 
   terrainNames(prefix: string): readonly string[] {
     return [...this.scenery.keys()].filter((name) => name.startsWith(`${prefix}_`)).sort();
+  }
+
+  summary(): ModelSummary {
+    return {
+      structures: [...this.structures.keys()].sort(),
+      wall: this.wall !== null,
+      troops: [...this.rigs.keys()].sort(),
+      scenery: [...this.scenery.keys()].sort(),
+    };
   }
 
   dispose(): void {
@@ -125,6 +143,8 @@ export function emptyModelLibrary(): ModelLibrary {
 /** Which level of detail each preset draws: 0 is the finest. */
 interface Detail {
   readonly structures: number;
+  /** A stronghold can have hundreds of wall tiles, each a post and its spans. */
+  readonly walls: number;
   /** Troops are drawn by the hundred, and three or four times each for shadows. */
   readonly units: number;
   /** There are only ever a few Paragons, and they are looked at closely. */
@@ -133,10 +153,10 @@ interface Detail {
 }
 
 const DETAIL: Readonly<Record<QualityName, Detail>> = {
-  ultra: { structures: 0, units: 1, paragons: 0, scenery: 0 },
-  high: { structures: 1, units: 2, paragons: 1, scenery: 1 },
-  medium: { structures: 2, units: 2, paragons: 2, scenery: 2 },
-  low: { structures: 2, units: 2, paragons: 2, scenery: 2 },
+  ultra: { structures: 0, walls: 0, units: 1, paragons: 0, scenery: 0 },
+  high: { structures: 1, walls: 2, units: 2, paragons: 1, scenery: 1 },
+  medium: { structures: 2, walls: 2, units: 2, paragons: 2, scenery: 2 },
+  low: { structures: 2, walls: 2, units: 2, paragons: 2, scenery: 2 },
 };
 
 /** The scenery the renderer plants. The list holds more, such as whole islands, that it does not use. */
@@ -196,7 +216,7 @@ export async function loadModels(options: LoadModelsOptions): Promise<ModelLibra
     if (isWall(entry)) {
       for (const piece of ['post', 'arm', 'gate'] as const) {
         jobs.push(
-          load(fileOf(entry.pieces[piece], detail.structures), (model) => {
+          load(fileOf(entry.pieces[piece], detail.walls), (model) => {
             wall[piece] = convertStructure(model.scene).body;
           }),
         );

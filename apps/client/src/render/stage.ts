@@ -26,7 +26,7 @@ import {
   loadMaterialLayers,
   type MaterialLayers,
 } from './assets/textures.ts';
-import { loadModels, type ModelLibrary } from './assets/models.ts';
+import { loadModels, type ModelLibrary, type ModelSummary } from './assets/models.ts';
 import { toFloat } from './coords.ts';
 import { Crowd } from './entities/crowd.ts';
 import { Flight } from './entities/flight.ts';
@@ -208,6 +208,11 @@ export class Stage {
   }
 
   /** The canvas being drawn on. It can differ from the one given, if WebGPU would not start on that one. */
+  /** Which of the art pipeline's models are being drawn. Anything not named here is a stand-in. */
+  get models(): ModelSummary {
+    return this.#models.summary();
+  }
+
   get canvas(): HTMLCanvasElement {
     return this.#renderer.domElement;
   }
