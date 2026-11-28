@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "soak": "node src/soak/run.ts",
     "soak:compare": "node src/soak/compare.ts",
+    "soak:live": "node src/soak/live-run.ts",
     "release:check": "node src/release/check.ts",
     "engines": "playwright test -c playwright.engines.config.ts",
     "perf": "playwright test -c playwright.game.config.ts perf",
@@ -18,6 +19,7 @@
   "dependencies": {
     "@shattersky/data": "workspace:*",
     "@shattersky/protocol": "workspace:*",
+    "@shattersky/server": "workspace:*",
     "@shattersky/sim": "workspace:*"
   },
   "devDependencies": {
