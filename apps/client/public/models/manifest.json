@@ -742,6 +742,117 @@
         0.95
       ]
     },
+    "cometcaster": {
+      "lods": [
+        "structures/cometcaster.glb",
+        "structures/cometcaster_lod1.glb",
+        "structures/cometcaster_lod2.glb"
+      ],
+      "footprint": [
+        3,
+        3
+      ],
+      "height": 2.21,
+      "size": [
+        2.96,
+        2.96
+      ],
+      "parts": {
+        "head": {
+          "node": "cometcaster.head",
+          "motion": "yaw",
+          "pivot": [
+            0,
+            0.76,
+            0
+          ]
+        },
+        "level3": {
+          "node": "cometcaster.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "cometcaster.level_5",
+          "motion": "show",
+          "fromLevel": 5
+        }
+      }
+    },
+    "stormpiercer": {
+      "lods": [
+        "structures/stormpiercer.glb",
+        "structures/stormpiercer_lod1.glb",
+        "structures/stormpiercer_lod2.glb"
+      ],
+      "footprint": [
+        2,
+        2
+      ],
+      "height": 3.53,
+      "size": [
+        1.96,
+        1.96
+      ],
+      "parts": {
+        "head": {
+          "node": "stormpiercer.head",
+          "motion": "yaw",
+          "pivot": [
+            0,
+            1.64,
+            0
+          ]
+        },
+        "level3": {
+          "node": "stormpiercer.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "stormpiercer.level_5",
+          "motion": "show",
+          "fromLevel": 5
+        }
+      }
+    },
+    "prismTower": {
+      "lods": [
+        "structures/prism_tower.glb",
+        "structures/prism_tower_lod1.glb",
+        "structures/prism_tower_lod2.glb"
+      ],
+      "footprint": [
+        2,
+        2
+      ],
+      "height": 5.2,
+      "size": [
+        1.96,
+        1.96
+      ],
+      "parts": {
+        "head": {
+          "node": "prism_tower.head",
+          "motion": "yaw",
+          "pivot": [
+            0,
+            4.58,
+            0
+          ]
+        },
+        "level3": {
+          "node": "prism_tower.level_3",
+          "motion": "show",
+          "fromLevel": 3
+        },
+        "level5": {
+          "node": "prism_tower.level_5",
+          "motion": "show",
+          "fromLevel": 5
+        }
+      }
+    },
     "wall": {
       "footprint": [
         1,
@@ -1138,6 +1249,6 @@
       ]
     }
   },
-  "files": 136,
-  "bytes": 8387236
+  "files": 145,
+  "bytes": 9067088
 }
