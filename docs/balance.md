@@ -419,7 +419,7 @@ content version 20 brought the Ambush Coil and the Prism Tower with first guesse
 content version 21 has the Gale Horn's first tuned numbers, content version 23
 the first tuned numbers of the Ambush Coil and the Prism Tower, content version
 27 those of the Star Orrery, content version 29 those of the Great Charge, and
-content version 30 those of the Tremor and the Stasis: see the sections on them
+content version 31 those of the Tremor and the Stasis: see the sections on them
 below.
 
 |                     | Hit points   | Damage                                                              |
@@ -830,11 +830,11 @@ is firing. Tier IV, the better half, veteran bot:
 | Two Starstrikes and two Mending Lights (as before)\*          | 1.37   |
 | Two Tremors at their first guess, 25%, and two Mending Lights | 0.94   |
 | The same with Tremors at 40%                                  | 1.31   |
-| The same with Tremors at 42% (content version 30)             | 1.37   |
+| The same with Tremors at 42% (content version 31)             | 1.37   |
 | The same with Tremors at 45%                                  | 1.48   |
 | Two Starstrikes and two Stases at their first guess, 3 tiles  | 1.29   |
-| The same with Stases of 3.5 tiles (content version 30)        | 1.33   |
-| One of each of the four, at content version 30                | 1.19   |
+| The same with Stases of 3.5 tiles (content version 31)        | 1.33   |
+| One of each of the four, at content version 31's numbers      | 1.19   |
 
 \* Read with the Great Charge at 40 damage; the others with it at 65, as it is now.
 
