@@ -6,7 +6,9 @@
  * of wind the way it was aimed, a Whirlwind Snare's wind turns round its
  * middle and draws in toward it, a Phantom Cage that has let its phantoms
  * out breathes pale spectral motes up while they last, and Vessa Kirin's
- * Static Field crackles with small sparks that jump and are gone.
+ * Static Field crackles with small sparks that jump and are gone, and Isolde
+ * Wren's Gravity Well draws violet motes in to its middle, with ripples that
+ * close on it.
  *
  * The ring at a zone's edge and the glow within it are drawn by the flight
  * layer each frame. This file adds only what drifts inside.
@@ -14,7 +16,8 @@
 import type { Particles } from './particles.ts';
 
 /** What drifts inside a zone. `none` for a zone whose cast show already does enough. */
-export type Weather = 'none' | 'sparks' | 'frost' | 'float' | 'mist' | 'wind' | 'swirl' | 'crackle';
+export type Weather =
+  'none' | 'sparks' | 'frost' | 'float' | 'mist' | 'wind' | 'swirl' | 'crackle' | 'pull';
 
 export interface ZoneLook {
   /** An ordinary sRGB hex colour, for the ring, the glow and the weather. */
@@ -34,6 +37,9 @@ export const PHANTOM = 0xa6f2e4;
  * as hers.
  */
 export const STORM = 0xd2e4ff;
+
+/** Isolde Wren's violet: weight bent out of true. Her motes, her well, her Hurl and her Skyfall. */
+export const GRAVITY = 0xb48cff;
 
 /** The look of each zone, by the id of the power that made it. */
 export const ZONE_LOOKS: Readonly<Record<string, ZoneLook>> = {
@@ -57,6 +63,8 @@ export const ZONE_LOOKS: Readonly<Record<string, ZoneLook>> = {
   phantomCage: { colour: PHANTOM, weather: 'float' },
   // Vessa Kirin's field: blue-white, and the air crackling with small sparks.
   staticField: { colour: STORM, weather: 'crackle' },
+  // Isolde Wren's well: violet, and everything in it drawn in to its middle.
+  gravityWell: { colour: GRAVITY, weather: 'pull' },
 };
 
 /**
@@ -72,6 +80,7 @@ const RATES: Readonly<Record<Weather, number>> = {
   wind: 12,
   swirl: 34,
   crackle: 40,
+  pull: 16,
 };
 
 /** A streak of wind is this many lights in a row, so far apart in tiles. */
@@ -302,6 +311,45 @@ export function startWeather(
           cz += Math.sin(turn) * CRACKLE_JUMP;
           cy += (random() - 0.5) * CRACKLE_JUMP;
         }
+        break;
+      }
+      case 'pull': {
+        // Now and then a ripple closes on the middle, as if the ground were drawn in.
+        if (i % 6 === 5) {
+          particles.light({
+            x,
+            y: 0.1,
+            z,
+            size: radius * 0.95,
+            grow: radius * 0.12,
+            life: 0.9,
+            colour,
+            bright: 1.6,
+            alpha: 0.5,
+            flat: true,
+            ring: true,
+          });
+          break;
+        }
+        // A mote drawn in to the middle, on a slow curve, and sinking a little
+        // as it goes: it reaches the middle as it fades.
+        const ox = x - px;
+        const oz = z - pz;
+        const life = 0.7 + random() * 0.4;
+        const y = 0.3 + random() * 1.4;
+        particles.light({
+          x: px,
+          y,
+          z: pz,
+          vx: (ox - oz * 0.35) / life,
+          vy: -y * 0.4,
+          vz: (oz + ox * 0.35) / life,
+          size: 0.16 + random() * 0.08,
+          grow: 0.05,
+          life,
+          colour: random() < 0.25 ? 0xe8dcff : colour,
+          bright: 2.4,
+        });
         break;
       }
       case 'none':

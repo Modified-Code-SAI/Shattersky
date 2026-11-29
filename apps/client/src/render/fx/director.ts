@@ -25,7 +25,14 @@ import {
 import type { Debris } from './debris.ts';
 import { DEFAULT_FAN, FAN_LOOKS } from './fans.ts';
 import type { Particles } from './particles.ts';
-import { crackle, showPower, showPowerLanding, type PowerFacts, type ShowTools } from './powers.ts';
+import {
+  crackle,
+  showPower,
+  showPowerFired,
+  showPowerLanding,
+  type PowerFacts,
+  type ShowTools,
+} from './powers.ts';
 import { closingRing, dustCrown, fan, flash, motes, puffs, ring, sparks } from './strokes.ts';
 import { PHANTOM } from './zone-looks.ts';
 
@@ -570,6 +577,21 @@ export class EffectDirector {
               this.#chain([link], look, busy);
             },
           });
+          break;
+        }
+        // A power's shot that does not leave from its caster, such as the
+        // wreckage Isolde Wren hurls, shows where it leaves.
+        const power = this.#powers.get(event.visual);
+        if (power !== undefined) {
+          const fromY = toFloat(event.from.z);
+          showPowerFired(
+            this.#tools,
+            power,
+            toFloat(event.from.x),
+            fromY,
+            toFloat(event.from.y),
+            busy,
+          );
           break;
         }
         // A rapid gun shows each shot leave its muzzle in a quick flash.

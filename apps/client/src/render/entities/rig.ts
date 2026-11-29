@@ -106,7 +106,7 @@ function through(t: number, points: readonly (readonly [number, number])[]): num
   return from[1];
 }
 
-export type Weapon = 'torch' | 'bow' | 'fists' | 'hammer';
+export type Weapon = 'torch' | 'bow' | 'fists' | 'hammer' | 'wand';
 
 function movements(weapon: Weapon): Record<ClipName, Movement> {
   const ranged = weapon === 'bow';
@@ -399,6 +399,14 @@ function figure(look: TroopLook): BufferGeometry {
       tint: 0xffb347,
       glow: 1.3,
     });
+  } else if (look.weapon === 'wand') {
+    // A slim rod with a violet stone at its tip, held pointing forward as a torch is.
+    shape.box([-shoulder, 0.39, 0.03], [0.025, 0.03, 0.38], wood);
+    shape.crystal([-shoulder, 0.405, 0.27], 0.05, 0.13, 5, {
+      surface: 'plaster',
+      tint: 0xb48cff,
+      glow: 1.6,
+    });
   } else if (look.weapon === 'hammer') {
     shape.box([-shoulder, 0.39, 0.1], [0.04, 0.05, 0.62], wood);
     shape.box([-shoulder, 0.33, 0.5], [0.2, 0.17, 0.26], iron);
@@ -540,6 +548,16 @@ export const TROOP_LOOKS: Readonly<Record<string, Omit<TroopLook, 'height'>>> = 
     skin: 0xe6bf9c,
     cloth: 0x3f5f8c,
     trim: 0x2b3650,
+    cape: true,
+  },
+  // Until her model is made: slight, in deep violet-grey robes, with a wand
+  // whose stone glows her violet, and a cape in her Warden's colour.
+  isoldeWren: {
+    bulk: 0.84,
+    weapon: 'wand',
+    skin: 0xe9c4a2,
+    cloth: 0x5a4c78,
+    trim: 0x2f2a40,
     cape: true,
   },
 };

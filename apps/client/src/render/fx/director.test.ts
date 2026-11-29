@@ -1165,3 +1165,31 @@ describe('Vessa Kirin’s dash', () => {
     expect(dust).toEqual([]);
   });
 });
+
+describe('Isolde Wren’s Hurl', () => {
+  const fired = (visual: string): SimEvent => ({
+    tick: 500,
+    type: 'projectileFired',
+    projectile: 60,
+    visual,
+    island: 1,
+    source: 40,
+    from: { x: fixedFromFloat(6), y: fixedFromFloat(9), z: fixedFromFloat(3) },
+    to: { x: fixedFromFloat(14), y: fixedFromFloat(9), z: fixedFromFloat(0) },
+    landTick: 520,
+  });
+
+  it('shows the wreckage tearing free where it leaves, high over its ruin', () => {
+    const { effects, lights, dust } = director();
+    effects.onEvent(fired('wreckageHurl'));
+    expect(lights.some((light) => near(light, 6) && light.y === 3)).toBe(true);
+    expect(dust.length).toBeGreaterThan(0);
+  });
+
+  it('shows nothing as Orrin Vale’s boulder leaves his hands, as before', () => {
+    const { effects, lights, dust } = director();
+    effects.onEvent(fired('boulderHurl'));
+    expect(lights).toEqual([]);
+    expect(dust).toEqual([]);
+  });
+});
