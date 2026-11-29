@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { seededRandom } from '../noise.ts';
 import type { Particles, Spawn } from './particles.ts';
-import { ZONE_LOOKS, startWeather, weatherDue, type Weather } from './zone-looks.ts';
+import { STORM, ZONE_LOOKS, startWeather, weatherDue, type Weather } from './zone-looks.ts';
 
 /** Particles that are only written down, with seeded random numbers. */
 function written() {
@@ -139,6 +139,22 @@ describe('the weather itself', () => {
       expect(ox * vz - oz * vx).toBeLessThan(0);
       // And in toward the middle, never out.
       expect(ox * vx + oz * vz).toBeLessThan(0);
+    }
+  });
+
+  it('crackles in a Static Field: short sparks in Vessa Kirin’s blue-white, inside the field', () => {
+    const look = ZONE_LOOKS.staticField;
+    if (look === undefined) throw new Error('staticField');
+    expect(look.weather).toBe('crackle');
+    expect(look.colour).toBe(STORM);
+    const { particles, lights, dust } = written();
+    startWeather(particles, look, 10, 20, 4, 0, 10);
+    expect(dust).toEqual([]);
+    expect(lights.length).toBeGreaterThanOrEqual(20);
+    for (const light of lights) {
+      expect(light.life).toBeLessThan(0.3);
+      expect(Math.hypot(light.x - 10, light.z - 20)).toBeLessThan(4);
+      expect([STORM, 0xffffff]).toContain(light.colour);
     }
   });
 });

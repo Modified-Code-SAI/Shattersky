@@ -532,6 +532,16 @@ export const TROOP_LOOKS: Readonly<Record<string, Omit<TroopLook, 'height'>>> = 
     trim: 0x3a3f4c,
     cape: true,
   },
+  // Until her model is made: slight and quick, in storm blue, with a cape in
+  // her Warden's colour.
+  vessaKirin: {
+    bulk: 0.82,
+    weapon: 'fists',
+    skin: 0xe6bf9c,
+    cloth: 0x3f5f8c,
+    trim: 0x2b3650,
+    cape: true,
+  },
 };
 
 export const DEFAULT_TROOP_LOOK: Omit<TroopLook, 'height'> = {

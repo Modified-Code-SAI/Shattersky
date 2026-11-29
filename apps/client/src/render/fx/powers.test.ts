@@ -393,3 +393,58 @@ describe('how far a beam that grows on one raider has grown', () => {
     expect(focusShare(undefined, null, 5)).toBe(0);
   });
 });
+
+describe('Vessa Kirin’s powers', () => {
+  it('has a show of its own for each of her three', () => {
+    for (const id of ['lightningDash', 'staticField', 'tempestRun']) {
+      const { tools, lights, run } = stage();
+      expect(showPower(tools, cast(id), false), id).toBe(true);
+      run(2);
+      expect(lights.length, id).toBeGreaterThan(0);
+    }
+  });
+
+  it('marks the line of a Lightning Dash on the ground, from her to where she aims, while she gathers herself', () => {
+    const { tools, lights } = stage();
+    showPower(tools, cast('lightningDash'), false);
+    const marks = lights.filter((light) => light.flat === true && light.ring !== true);
+    expect(marks.length).toBeGreaterThan(3);
+    for (const mark of marks) {
+      expect(mark.x).toBeGreaterThan(10);
+      expect(mark.x).toBeLessThan(14);
+      expect(mark.z).toBeCloseTo(20, 6);
+      // Gone by the time she has gone, a moment after her wind-up.
+      expect(mark.life).toBeLessThanOrEqual(factsOf('lightningDash').windup + 0.12 + 1e-9);
+    }
+  });
+
+  it('bursts a Static Field out to its edge as her wind-up ends, and not if she was stopped first', () => {
+    const facts = factsOf('staticField');
+    const edge = (lights: readonly Spawn[]): Spawn[] =>
+      rings(lights).filter((light) => (light.grow ?? 0) > facts.radius);
+    const shown = stage();
+    showPower(shown.tools, cast('staticField'), false);
+    shown.run(facts.windup - 0.01);
+    expect(edge(shown.lights)).toEqual([]);
+    shown.run(facts.windup + 0.01);
+    expect(edge(shown.lights).length).toBe(1);
+    expect(at(must(edge(shown.lights)[0]), 10)).toBe(true);
+
+    const stopped = stage();
+    showPower(stopped.tools, cast('staticField', false), false);
+    stopped.run(2);
+    expect(edge(stopped.lights)).toEqual([]);
+  });
+
+  it('draws the storm in to her before a Tempest Run', () => {
+    const { tools, lights, run } = stage();
+    showPower(tools, cast('tempestRun'), false);
+    run(factsOf('tempestRun').windup);
+    const inward = lights.filter((light) => {
+      const ox = light.x - 10;
+      const oz = light.z - 20;
+      return Math.hypot(ox, oz) > 1 && ox * (light.vx ?? 0) + oz * (light.vz ?? 0) < 0;
+    });
+    expect(inward.length).toBeGreaterThan(5);
+  });
+});

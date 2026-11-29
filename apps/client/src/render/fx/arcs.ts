@@ -115,6 +115,44 @@ export const ARC_LOOKS: Readonly<Record<string, ArcLook>> = {
 };
 
 /**
+ * How a Paragon's dash is streaked from where it was to where it is, by the
+ * rule of the power that carried it: Vessa Kirin's blue-white lightning, all
+ * but straight along her line, and flickering once more along a new path.
+ * Each leap of her Tempest Run is a thinner, quicker streak than her dash.
+ */
+export const DASH_LOOKS: Readonly<Record<string, ArcLook>> = {
+  lightningDash: {
+    colour: 0xb8d2ff,
+    bright: 5,
+    width: 0.13,
+    life: 0.34,
+    jag: 0.035,
+    again: 0.07,
+    glow: 1.1,
+  },
+  tempestRun: {
+    colour: 0xb8d2ff,
+    bright: 4.6,
+    width: 0.1,
+    life: 0.26,
+    jag: 0.05,
+    again: 0.06,
+    glow: 0.85,
+  },
+};
+
+/** The streak of a dash whose rule nobody has given a look: Vessa Kirin's own. */
+export const DEFAULT_DASH: ArcLook = DASH_LOOKS.lightningDash ?? {
+  colour: 0xb8d2ff,
+  bright: 5,
+  width: 0.13,
+  life: 0.3,
+  jag: 0.04,
+  again: 0.07,
+  glow: 1,
+};
+
+/**
  * A beam that grows on one raider, as it is drawn at `rise`: 0 for its first
  * strike, 1 for its strongest. It grows to well over twice as thick, near
  * twice as bright, and its glow where it lands to more than twice as wide.
