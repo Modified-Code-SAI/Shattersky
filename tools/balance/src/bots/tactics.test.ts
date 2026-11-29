@@ -54,11 +54,19 @@ interface Scene {
   readonly home?: string;
   /** True gives the raider a Tremor and a Stasis as well, which want tier IV. */
   readonly later?: boolean;
+  /** True gives the raider a Battle Hymn, a Lightstep and a Veil as well, which want tier V. */
+  readonly lesser?: boolean;
 }
 
 const LATER = [
   { invocation: 'tremor', count: 1 },
   { invocation: 'stasis', count: 1 },
+];
+
+const LESSER = [
+  { invocation: 'battleHymn', count: 1 },
+  { invocation: 'lightstep', count: 1 },
+  { invocation: 'veil', count: 1 },
 ];
 
 /** A tier II raid with everything in play: both Paragons, two Invocations, Aether to defend with. */
@@ -80,6 +88,7 @@ function setupOf(scene: Scene): MatchSetup {
           { invocation: 'starstrike', count: 1 },
           { invocation: 'mendingLight', count: 1 },
           ...(scene.later === true ? LATER : []),
+          ...(scene.lesser === true ? LESSER : []),
         ],
       },
       {
@@ -271,6 +280,27 @@ describe('a raider with a Paragon and Invocations', () => {
     }
     expect(tremors).toBeGreaterThan(0);
     expect(stases).toBeGreaterThan(0);
+  });
+
+  it('a veteran sings its Battle Hymn over troops at a defense, veils troops under fire, and lifts troops at a wall', () => {
+    const counts: Record<string, number> = { battleHymn: 0, lightstep: 0, veil: 0 };
+    for (const seed of SEEDS) {
+      const watched = watch({ seed, tier: 5, lesser: true }, 'veteran', 'veteran');
+      expect(watched.report.rejected, `seed ${seed}`).toEqual([]);
+      for (const { event, world } of of(watched, 'invocationCast')) {
+        if (!(event.invocation in counts)) continue;
+        counts[event.invocation] = (counts[event.invocation] ?? 0) + 1;
+        const radius = (INDEX.invocation(event.invocation)!.radiusMilli ?? 0) / 1000;
+        const near = world.units.filter(
+          (unit) =>
+            unit.owner === 0 && unit.hp > 0 && distance(point(unit.pos), point(event.at)) <= radius,
+        );
+        // Each is cast where three troops or more stand.
+        expect(near.length, `${event.invocation}, seed ${seed}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+    expect(counts.battleHymn).toBeGreaterThan(0);
+    expect(counts.veil).toBeGreaterThan(0);
   });
 
   it('a veteran keeps its Mending Light for a group that is hurt', () => {
@@ -620,9 +650,23 @@ describe('the Invocations a raiding bot brings', () => {
     expect(ids(5, -1)).toHaveLength(2);
   });
 
+  it('brings a lesser aid only when no other aid is in the game', () => {
+    for (const choice of [0, 1, 2, 3, 4, 5]) {
+      for (const id of ids(5, choice)) {
+        expect(['battleHymn', 'lightstep', 'veil']).not.toContain(id);
+      }
+    }
+    const lesserOnly = GAME_DATA.invocations.filter(
+      (def) => def.id !== 'mendingLight' && def.id !== 'stasis',
+    );
+    expect(ids(3, 0, lesserOnly)).toEqual(['starstrike', 'battleHymn']);
+    expect(ids(3, 1, lesserOnly)).toEqual(['starstrike', 'lightstep']);
+    expect(ids(5, 4, lesserOnly).sort()).toEqual(['starstrike', 'veil']);
+  });
+
   it('brings only the strike when no aid is unlocked, and leaves out what it cannot cast', () => {
     const strikesOnly = GAME_DATA.invocations.filter(
-      (def) => def.id !== 'mendingLight' && def.id !== 'stasis',
+      (def) => !['mendingLight', 'stasis', 'battleHymn', 'lightstep', 'veil'].includes(def.id),
     );
     expect(ids(5, 1, strikesOnly)).toEqual(['tremor']);
     for (const id of ids(5, 3))
