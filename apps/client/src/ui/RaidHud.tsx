@@ -14,7 +14,8 @@ import {
 } from './model.ts';
 import { Portrait } from './Portrait.tsx';
 import { Price, priceInWords } from './Price.tsx';
-import { SIGN_MEANINGS } from './signs.ts';
+import { TipButton } from './Tip.tsx';
+import { paragonTip, squadTip } from './tips.ts';
 
 const SIGIL_MEANINGS: Record<Sigil, string> = {
   breach: 'Breach: half the structures destroyed',
@@ -118,8 +119,11 @@ function ParagonCard({ paragon, actions }: { paragon: ParagonCardModel; actions:
         : PARAGON_STATUS[paragon.state];
   return (
     <div class="paragon" aria-label="Your Paragon">
-      <button
-        type="button"
+      <TipButton
+        tip={paragonTip(paragon.type, paragon.name, [
+          'Pick it, then click the sandy ring to land your Paragon. Once it is down, a right click sends it to a spot, or at a building or a defender.',
+        ])}
+        side="above"
         class={`card hero${paragon.selected ? ' selected' : ''}`}
         disabled={paragon.state !== 'ready'}
         onClick={() => actions.armParagon()}
@@ -133,7 +137,7 @@ function ParagonCard({ paragon, actions }: { paragon: ParagonCardModel; actions:
             <span style={{ width: `${(paragon.hp / Math.max(1, paragon.maxHp)) * 100}%` }} />
           </span>
         ) : null}
-      </button>
+      </TipButton>
       <div class="powers">
         {paragon.powers.map((power, slot) => (
           <PowerCard
@@ -267,9 +271,10 @@ export function RaidHud({
           <div class="cards">
             <div class="squads">
               {model.squads.map((squad) => (
-                <button
-                  type="button"
+                <TipButton
                   key={squad.unitType}
+                  tip={squadTip(squad)}
+                  side="above"
                   class={
                     squad.selected
                       ? 'card squad selected'
@@ -280,16 +285,6 @@ export function RaidHud({
                   disabled={squad.count === 0}
                   onClick={() => actions.armSquad(squad.unitType)}
                   data-testid={`squad-${squad.unitType}`}
-                  title={
-                    `${squad.name}: ${squad.role}. ${SIGN_MEANINGS[squad.sign]}. ` +
-                    `${squad.squadSize} to a squad.` +
-                    (squad.fights
-                      ? ''
-                      : ' It fights nothing: the raid is over once nobody who fights is left.') +
-                    (squad.carrying === null
-                      ? ''
-                      : ` A ${squad.carrying} squad rides in it, and comes out to fight where it falls.`)
-                  }
                 >
                   <Portrait id={squad.unitType} sign={squad.sign} keyLabel={squad.key} />
                   <span class="name">{squad.name}</span>
@@ -297,7 +292,7 @@ export function RaidHud({
                     {squad.carrying === null ? squad.role : `With ${squad.carrying}`}
                   </span>
                   <span class="count">×{squad.count}</span>
-                </button>
+                </TipButton>
               ))}
             </div>
             {model.paragon === null ? null : (

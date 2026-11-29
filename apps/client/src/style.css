@@ -2592,6 +2592,99 @@ dl.keys dd {
   }
 }
 
+/* ---------------------------------------------------------------------------
+   The pop-up over a card: what a building or troop is for
+   ------------------------------------------------------------------------ */
+
+/* Its own layer over the whole page, so a panel that scrolls never cuts it off. */
+#tips {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  line-height: 1.35;
+  user-select: none;
+}
+
+.tip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  width: max-content;
+  max-width: min(21rem, calc(100vw - 1rem));
+  padding: 0.65rem 0.85rem 0.7rem;
+  background: linear-gradient(180deg, var(--surface-top), var(--surface));
+  border: 1px solid var(--edge-strong);
+  border-radius: var(--radius);
+  box-shadow:
+    var(--shadow),
+    inset 0 1px 0 rgb(255 255 255 / 7%);
+  backdrop-filter: var(--blur);
+  font-size: 0.95rem;
+  animation: tip-in 0.14s ease-out;
+}
+
+.tip > span {
+  display: block;
+}
+
+.tip .tip-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.6rem;
+}
+
+.tip .tip-name {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  color: var(--accent-bright);
+}
+
+.tip .tip-kind {
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+.tip .tip-use b {
+  color: var(--accent-bright);
+}
+
+.tip .tip-weak b {
+  color: var(--bad);
+}
+
+.tip .tip-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--edge);
+  font-size: 0.85rem;
+  color: var(--ink-dim);
+}
+
+.tip .tip-why {
+  font-size: 0.85rem;
+  color: var(--bad);
+}
+
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    translate: 0 0.2rem;
+  }
+
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

@@ -8,6 +8,8 @@ import { Bar } from './Bar.tsx';
 import { clock, roman } from './format.ts';
 import { Portrait } from './Portrait.tsx';
 import { Price, priceInWords, secondsInWords } from './Price.tsx';
+import { TipButton } from './Tip.tsx';
+import { sendTip } from './tips.ts';
 import {
   sprungInWords,
   type ForgeModel,
@@ -162,18 +164,17 @@ export function Garrison({ garrison, actions }: { garrison: GarrisonModel; actio
       </h4>
       <div class="train wide">
         {garrison.cards.map((card) => (
-          <button
-            type="button"
+          <TipButton
             key={card.unitType}
+            tip={sendTip(card, 'Send inside the Garrison Hall', [
+              `A click sends a ${card.name} squad inside. It takes ${card.capacity} of the hall's room.`,
+              `${card.ready} ready, ${card.inside} inside.`,
+            ])}
+            side="left"
             class="train-card pictured"
             disabled={!card.canSend}
             onClick={() => actions.garrisonSquad(card.unitType)}
             data-testid={`garrison-${card.unitType}`}
-            title={
-              `Send a ${card.name} squad inside. It takes ${card.capacity} of the hall's room. ` +
-              `${card.ready} ready, ${card.inside} inside.` +
-              (card.blocked === null ? '' : ` ${card.blocked}`)
-            }
           >
             <Portrait id={card.unitType} />
             <span class="name">{card.name}</span>
@@ -181,7 +182,7 @@ export function Garrison({ garrison, actions }: { garrison: GarrisonModel; actio
             <span class="count" data-testid={`inside-${card.unitType}`}>
               {card.inside} inside
             </span>
-          </button>
+          </TipButton>
         ))}
       </div>
       {shared === null ? null : (

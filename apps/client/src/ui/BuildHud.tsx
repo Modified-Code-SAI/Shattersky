@@ -16,7 +16,6 @@ import {
   laterTiers,
   type ArmyModel,
   type SiegeModel,
-  type TrainCardModel,
   type WorkModel,
 } from './economy.ts';
 import { clock, roman } from './format.ts';
@@ -30,13 +29,14 @@ import type {
   SelectionModel,
 } from './model.ts';
 import { Portrait } from './Portrait.tsx';
-import { Price, priceInWords, secondsInWords } from './Price.tsx';
+import { Price, priceInWords } from './Price.tsx';
 import { PowerCard } from './RaidHud.tsx';
 import type { MakingModel } from './services.ts';
 import { Forge, Garrison, Rearm, Research } from './Services.tsx';
-import { SIGN_MEANINGS } from './signs.ts';
 import { SkyChart } from './SkyChart.tsx';
 import type { ModesModel } from './structure-modes.ts';
+import { TipButton, TipLine } from './Tip.tsx';
+import { paragonTip, pieceTip, sendTip, troopTip } from './tips.ts';
 
 const CATEGORY_NAMES: Record<StructureCategory, string> = {
   core: 'Starheart',
@@ -90,25 +90,15 @@ function PieceCard({
     : `${card.footprint.w} by ${card.footprint.h} tiles`;
   // In a match the card says what a piece costs. In the builder it says how big it is.
   const priced = !locked && (card.price.length > 0 || card.buildSeconds > 0);
-  const cost = [
-    card.price.length > 0 ? `Costs ${priceInWords(card.price)}.` : '',
-    card.buildSeconds > 0 ? `A Wisp builds it in ${secondsInWords(card.buildSeconds)}.` : '',
-    card.blocked ?? '',
-  ]
-    .filter((part) => part !== '')
-    .join(' ');
-  // What a defense's weapon or a trap does, for the player who rests the pointer on its card.
-  const weapon =
-    (card.weapon === null ? '' : ` ${card.weapon}.`) +
-    (card.modes === null ? '' : ` ${card.modes}`);
+  // What the piece is for, its weapon and its cost open over the card under the pointer.
   return (
-    <button
-      type="button"
+    <TipButton
+      tip={pieceTip(card)}
+      side="above"
       class={card.selected ? 'card piece selected' : guided ? 'card piece guided' : 'card piece'}
       disabled={!card.available && !card.selected}
       onClick={() => actions.pickPiece(card.type)}
       data-testid={`piece-${card.type}`}
-      title={`${card.name}: ${note}.${weapon} You have ${card.owned} of ${card.limit}.${cost === '' ? '' : ` ${cost}`}`}
     >
       <Portrait id={card.type} keyLabel={card.key} />
       <span class="name">{card.name}</span>
@@ -120,7 +110,7 @@ function PieceCard({
       <span class="count">
         {card.owned}/{card.limit}
       </span>
-    </button>
+    </TipButton>
   );
 }
 
@@ -279,22 +269,6 @@ function Works({ works, making }: { works: readonly WorkModel[]; making: readonl
 }
 
 /** Training at the War Hall, and the squads at home. */
-/** What a troop does and what a squad of it takes, as the words under the pointer. */
-function trainTitle(card: TrainCardModel): string {
-  return (
-    `${card.lockedUntilTier === null ? `Train a ${card.name} squad` : card.name}: ` +
-    `${card.role}. ${SIGN_MEANINGS[card.sign]}. ${card.squadSize} to a squad, ` +
-    (card.slot === 'siege'
-      ? 'the siege slot and no army capacity.'
-      : `${card.capacity} army capacity.`) +
-    (card.carries > 0
-      ? ' It takes one squad along, which comes out to fight where it falls.'
-      : '') +
-    (card.price.length > 0 ? ` Costs ${priceInWords(card.price)}.` : '') +
-    (card.blocked === null ? '' : ` ${card.blocked}`)
-  );
-}
-
 function Army({
   army,
   paragon,
@@ -328,9 +302,10 @@ function Army({
       {/* One to a row: a picture and a whole name tell the troops apart at a glance. */}
       <div class="train wide">
         {cards.map((card) => (
-          <button
-            type="button"
+          <TipButton
             key={card.unitType}
+            tip={troopTip(card)}
+            side="left"
             class={
               card.unitType === guided && card.ready
                 ? 'train-card pictured guided'
@@ -339,7 +314,6 @@ function Army({
             disabled={!card.ready}
             onClick={() => actions.trainSquad(card.unitType)}
             data-testid={`train-${card.unitType}`}
-            title={trainTitle(card)}
           >
             <Portrait id={card.unitType} sign={card.sign} />
             <span class="name">{card.name}</span>
@@ -351,7 +325,7 @@ function Army({
             <span class="count" data-testid={`ready-${card.unitType}`}>
               ×{card.count}
             </span>
-          </button>
+          </TipButton>
         ))}
       </div>
       {shared === null ? null : (
@@ -360,16 +334,19 @@ function Army({
         </p>
       )}
       {paragon === null ? null : (
-        <p
+        <TipLine
           class="work"
           data-testid="home-paragon"
-          title={`${paragon.name}, your Paragon. Your skyship can take your Paragon on a raid, alone or with your squads.`}
+          tip={paragonTip(paragon.type, paragon.name, [
+            'Your skyship can take your Paragon on a raid, alone or with your squads.',
+          ])}
+          side="left"
         >
           <span>
             <strong>{paragon.name}</strong> · {paragon.line}
           </span>
           {paragon.hp < paragon.maxHp ? <Bar share={paragon.hp / paragon.maxHp} /> : null}
-        </p>
+        </TipLine>
       )}
       {first === undefined ? null : (
         <p class="work" data-testid="training">
@@ -398,17 +375,17 @@ function Army({
                 <span class="dim">Tier {roman(row.tier)}</span>
                 {row.cards.map((card) => (
                   // Small, and all of it under the pointer: the name, what it does, its price.
-                  <button
-                    type="button"
+                  <TipButton
                     key={card.unitType}
+                    tip={troopTip(card)}
+                    side="left"
                     class="later-troop"
                     disabled
                     data-testid={`train-${card.unitType}`}
                     aria-label={`${card.name}. Unlocks at tier ${roman(row.tier)}.`}
-                    title={trainTitle(card)}
                   >
                     <Portrait id={card.unitType} sign={card.sign} />
-                  </button>
+                  </TipButton>
                 ))}
               </div>
             ))}
@@ -432,25 +409,25 @@ function Siege({ siege, actions }: { siege: SiegeModel; actions: UiActions }) {
       {siege.cards.length === 0 ? null : (
         <div class="train wide">
           {siege.cards.map((card) => (
-            <button
-              type="button"
+            <TipButton
               key={card.unitType}
+              tip={sendTip(card, `Send aboard the ${siege.name}`, [
+                `A click sends a ${card.name} squad aboard the ${siege.name}. It leaves your ` +
+                  `army for good, rides along on the next raid and comes out to fight where ` +
+                  `the ${siege.name} falls.`,
+                `${card.ready} ready.`,
+              ])}
+              side="left"
               class="train-card pictured"
               disabled={!card.canSend}
               onClick={() => actions.loadSquad(card.unitType)}
               data-testid={`load-${card.unitType}`}
-              title={
-                `Send a ${card.name} squad aboard the ${siege.name}. It leaves your army for ` +
-                `good, rides along on the next raid and comes out to fight where the ` +
-                `${siege.name} falls.` +
-                (card.blocked === null ? '' : ` ${card.blocked}`)
-              }
             >
               <Portrait id={card.unitType} />
               <span class="name">{card.name}</span>
               <span class="role">{card.ready} ready</span>
               <span class="count">Send</span>
-            </button>
+            </TipButton>
           ))}
         </div>
       )}
