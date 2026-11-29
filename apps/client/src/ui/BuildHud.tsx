@@ -96,7 +96,7 @@ function PieceCard({
   ]
     .filter((part) => part !== '')
     .join(' ');
-  // What a defense's weapon does, for the player who rests the pointer on its card.
+  // What a defense's weapon or a trap does, for the player who rests the pointer on its card.
   const weapon = card.weapon === null ? '' : ` ${card.weapon}.`;
   return (
     <button

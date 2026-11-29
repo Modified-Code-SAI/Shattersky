@@ -10,6 +10,11 @@
  * This file also keeps each soldier's little story: which movement it is in,
  * how far through, and what to do when the simulation says it attacked, was
  * struck or died.
+ *
+ * A phantom, the spectral copy of a troop that a Phantom Cage lets out, is
+ * drawn from that troop's own model in a see-through spectral light of its
+ * own, as a kind of its own. It comes out of the air, casts no shadow, and
+ * thins away when its time is up instead of falling.
  */
 import type { DataIndex } from '@shattersky/data';
 import {
@@ -32,13 +37,18 @@ import {
   int,
   max,
   ivec2,
+  abs,
   mix,
   normalGeometry,
   normalize,
   positionGeometry,
+  positionViewDirection,
   positionWorld,
+  pow,
   sin,
+  smoothstep,
   textureLoad,
+  time,
   transformNormalByViewMatrix,
   varying,
   vec3,
@@ -60,6 +70,7 @@ import {
 } from 'three/webgpu';
 import type { ModelLibrary } from '../assets/models.ts';
 import { toFloat } from '../coords.ts';
+import { PHANTOM } from '../fx/zone-looks.ts';
 import { LAYER_FINE, LAYER_SHADOW, LAYER_SOLID } from '../layers.ts';
 import { clothColour, TEAM_COLOURS } from '../materials/surface.ts';
 import type { Atmosphere } from '../sky/atmosphere.ts';
@@ -104,6 +115,19 @@ const VEILS: ReadonlySet<string> = new Set(['veil']);
 const VEILED_REACH = 0.35;
 /** How long a troop takes to be shrouded, or to come out of it, in seconds. */
 const VEIL_SECONDS = 0.3;
+/**
+ * A phantom: how long it takes to come out of the air when it is let out, and
+ * to thin away, and how fast it drifts up as it goes, in tiles a second. One
+ * struck down or over the rim is seen to fall for a moment before it thins.
+ */
+const PHANTOM_APPEAR_SECONDS = 0.45;
+const PHANTOM_FADE_SECONDS = 0.9;
+const PHANTOM_RISE = 0.6;
+const PHANTOM_FALL_SECONDS = 0.35;
+/** The phantoms' spectral light, in the numbers the graphics card works in. */
+const PHANTOM_RGB = clothColour(PHANTOM);
+/** How a phantom's kind is told from the real troop's of the same type. */
+const PHANTOM_KEY = ':phantom';
 /** How long the pale flash of a hit lasts. */
 const FLASH_SECONDS = 0.16;
 /** How long the fallen lie before they sink away, and how long sinking takes. */
@@ -165,6 +189,8 @@ interface Actor {
   flash: number;
   /** 1 while it is hidden under a veil of its own side, 0 in the open, and between as it passes. */
   veil: number;
+  /** How far a phantom has thinned into the air: 0 is all there, 1 is gone. Always 0 for a troop. */
+  gone: number;
   /** How tall it is drawn, as a share of its height. Crushed troops are flattened. */
   squash: number;
   /** How large it is drawn. 1 as a rule, larger for a Paragon in its giant form. */
@@ -201,6 +227,8 @@ class Kind {
   readonly speed: number;
   /** How many times larger a Paragon of this kind is in its giant form. */
   readonly formScale: number;
+  /** Whether these are phantoms: see-through spectral copies of the troop, with no shadow. */
+  readonly spectral: boolean;
   readonly mesh: Mesh;
   /**
    * A few boxes for each soldier, which cast its shadow in its place. They
@@ -240,7 +268,14 @@ class Kind {
     name: string,
     rig: Rig,
     ownsRig: boolean,
-    stats: { radius: number; windup: number; cooldown: number; speed: number; formScale: number },
+    stats: {
+      radius: number;
+      windup: number;
+      cooldown: number;
+      speed: number;
+      formScale: number;
+      spectral: boolean;
+    },
     atmosphere: Atmosphere,
   ) {
     this.rig = rig;
@@ -250,6 +285,7 @@ class Kind {
     this.cooldown = stats.cooldown;
     this.speed = stats.speed;
     this.formScale = stats.formScale;
+    this.spectral = stats.spectral;
     const clip = (wanted: string): Clip => {
       const found = rig.clips.get(wanted) ?? rig.clips.get('idle');
       if (found === undefined) throw new Error(`The ${name} troop has no ${wanted} movement.`);
@@ -271,13 +307,14 @@ class Kind {
     this.gaits = [this.clips.walk, rig.clips.get('run'), rig.clips.get('charge')].filter(
       (gait) => gait !== undefined,
     );
-    this.#material = troopMaterial(rig, atmosphere);
+    this.#material = stats.spectral ? phantomMaterial(rig) : troopMaterial(rig, atmosphere);
     this.mesh = new Mesh(new InstancedBufferGeometry(), this.#material);
     this.mesh.name = `troops:${name}`;
     // Troops can be anywhere, so the usual "is it on screen" test is skipped.
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = false;
-    this.mesh.receiveShadow = true;
+    // A phantom is light, not body: nothing shades it.
+    this.mesh.receiveShadow = !stats.spectral;
     this.mesh.visible = false;
     this.#shadowShape = shadowBoxes(rig.geometry);
     this.#shadowMaterial = troopShadowMaterial(rig);
@@ -302,12 +339,15 @@ class Kind {
     // The blend rides in the fraction of the second row's number, so that
     // everything a soldier needs fits in three attributes. A hit's flash and
     // a veil share one number: the flash above zero, the veil below it, and
-    // the flash wins while it lasts.
+    // the flash wins while it lasts. A phantom has no veil: below zero is how
+    // far it has thinned, and that wins over a flash.
+    const below = this.spectral ? actor.gone : actor.veil;
+    const shown = this.spectral ? below <= 0.01 : actor.flash > 0.01;
     this.#anim.setXYZW(
       i,
       rowA,
       rowB + Math.min(0.998, Math.max(0, blend)),
-      actor.flash > 0.01 ? actor.flash : -actor.veil,
+      shown ? actor.flash : -below,
       actor.scale,
     );
     this.#look.setXYZW(i, colour.r, colour.g, colour.b, actor.scale * actor.squash);
@@ -318,7 +358,8 @@ class Kind {
     geometry.instanceCount = this.count;
     (this.shadow.geometry as InstancedBufferGeometry).instanceCount = this.count;
     this.mesh.visible = this.count > 0;
-    this.shadow.visible = this.count > 0;
+    // A phantom casts no shadow.
+    this.shadow.visible = this.count > 0 && !this.spectral;
     if (this.count === 0) return;
     this.#place.needsUpdate = true;
     this.#anim.needsUpdate = true;
@@ -501,6 +542,55 @@ function troopMaterial(rig: Rig, atmosphere: Atmosphere): MeshStandardNodeMateri
   return material;
 }
 
+/**
+ * The material of phantoms: the troop's own shape in a cold, see-through
+ * spectral light. It is clearest at its outline, thins toward the feet, and a
+ * slow shimmer runs up it. It is lit a little by the sky, so its shape still
+ * reads, but nothing shades it. It thins away as the soldier's number below
+ * zero grows, and flashes pale when struck.
+ */
+function phantomMaterial(rig: Rig): MeshStandardNodeMaterial {
+  const material = new MeshStandardNodeMaterial();
+  const pose = troopPose(rig);
+  const anim = pose.anim;
+  material.positionNode = pose.position;
+  const outward = varying(pose.turn(normalGeometry));
+  const facing = transformNormalByViewMatrix(normalize(outward), cameraViewMatrix);
+  material.normalNode = facing;
+  material.transparent = true;
+  // Its own limbs show through each other, as light does, and it never hides
+  // what is behind it from the passes that read depth.
+  material.depthWrite = false;
+
+  const flash = varying(max(anim.z, 0));
+  const gone = varying(max(anim.z.negate(), 0));
+  const team = varying(pose.look.xyz);
+  // How far up the soldier a point is, from its rest shape: 0 at the feet, 1 at the head.
+  const up = varying(positionGeometry.y.div(rig.height));
+  // Brightest where it turns away from the eye: its outline.
+  const rim = pow(abs(dot(normalize(facing), positionViewDirection)).oneMinus(), float(2.2));
+  const shimmer = sin(up.mul(11).sub(time.mul(2.6)))
+    .mul(0.5)
+    .add(0.5);
+  const spectral = vec3(PHANTOM_RGB.r, PHANTOM_RGB.g, PHANTOM_RGB.b);
+
+  // A breath of its Warden's colour, so a player still sees whose it is.
+  material.colorNode = mix(spectral, team, 0.22).mul(0.55);
+  material.roughnessNode = float(1);
+  material.metalnessNode = float(0);
+  material.emissiveNode = spectral
+    .mul(rim.mul(1.1).add(shimmer.mul(0.12)).add(0.22))
+    .add(vec3(1, 1, 1).mul(flash.mul(0.5)));
+  const feet = smoothstep(0, 0.4, up).mul(0.75).add(0.25);
+  material.opacityNode = rim
+    .mul(0.5)
+    .add(shimmer.mul(0.08))
+    .add(0.3)
+    .mul(feet)
+    .mul(gone.oneMinus());
+  return material;
+}
+
 export class Crowd {
   readonly group = new Group();
 
@@ -544,9 +634,7 @@ export class Crowd {
    */
   set occlusion(on: boolean) {
     this.#occlusion = on;
-    for (const kind of this.#kinds.values()) {
-      kind.mesh.layers.set(on ? LAYER_SOLID : LAYER_FINE);
-    }
+    for (const kind of this.#kinds.values()) kind.mesh.layers.set(this.#layerOf(kind));
   }
 
   /** How many troops are being drawn, the fallen included. */
@@ -620,7 +708,10 @@ export class Crowd {
         actor.vx = (actor.toX - actor.fromX) * TICKS_PER_SECOND;
         actor.vz = (actor.toZ - actor.fromZ) * TICKS_PER_SECOND;
         actor.vy = Math.min(0, (actor.toH - actor.fromH) * TICKS_PER_SECOND);
-        if (event.cause === 'slain' || event.cause === 'crushed') {
+        if (event.cause === 'faded') {
+          // A phantom whose time is up stands where it is and thins away.
+          this.#play(actor, actor.kind.clips.idle, 1);
+        } else if (event.cause === 'slain' || event.cause === 'crushed') {
           this.#play(actor, actor.kind.clips.die, event.cause === 'crushed' ? 3 : 1);
         } else if (event.cause !== 'retreated' || !this.#setOffHome(actor)) {
           // Every troop leaves through the air, but a garrison troop that walks home.
@@ -692,9 +783,10 @@ export class Crowd {
         }
       }
       actor.flash = Math.max(0, actor.flash - seconds / FLASH_SECONDS);
-      const hidden = actor.death === null && veiledBy(actor, veils);
+      const hidden = actor.death === null && !actor.kind.spectral && veiledBy(actor, veils);
       const step = seconds / VEIL_SECONDS;
       actor.veil = hidden ? Math.min(1, actor.veil + step) : Math.max(0, actor.veil - step);
+      if (actor.death === null) actor.gone = phantomComing(actor.gone, seconds);
       this.#advance(actor, seconds);
       const [rowA, rowB, mixAmount] = this.#rows(actor);
       const colour = TEAM_RGB[actor.owner % TEAM_RGB.length] ?? TEAM_RGB[0];
@@ -763,7 +855,7 @@ export class Crowd {
   }
 
   #create(unit: UnitView): Actor | null {
-    const kind = this.#kind(unit.type);
+    const kind = this.#kind(unit.type, unit.kind === 'phantom');
     if (kind === null) return null;
     const x = toFloat(unit.pos.x);
     const z = toFloat(unit.pos.y);
@@ -792,6 +884,7 @@ export class Crowd {
       fade: 1,
       flash: 0,
       veil: 0,
+      gone: kind.spectral ? 1 : 0,
       squash: 1,
       scale: 1,
       death: null,
@@ -811,8 +904,10 @@ export class Crowd {
     };
   }
 
-  #kind(type: string): Kind | null {
-    let kind = this.#kinds.get(type);
+  /** The kind a unit is drawn as: its troop's own, or the phantoms' copy of it. */
+  #kind(type: string, spectral: boolean): Kind | null {
+    const key = spectral ? `${type}${PHANTOM_KEY}` : type;
+    let kind = this.#kinds.get(key);
     if (kind !== undefined) return kind;
     const def = this.#data.unit(type) ?? this.#data.paragon(type);
     if (def === undefined) return null;
@@ -824,7 +919,7 @@ export class Crowd {
         height: def.heightMilli / 1000,
       });
     kind = new Kind(
-      type,
+      key,
       rig,
       loaded === null,
       {
@@ -834,13 +929,22 @@ export class Crowd {
         cooldown: (def.attack?.cooldownMs ?? 1000) / 1000,
         speed: def.speedMilliPerSec / 1000,
         formScale: this.#formScale(type),
+        spectral,
       },
       this.#atmosphere,
     );
-    this.#kinds.set(type, kind);
-    kind.mesh.layers.set(this.#occlusion ? LAYER_SOLID : LAYER_FINE);
+    this.#kinds.set(key, kind);
+    kind.mesh.layers.set(this.#layerOf(kind));
     this.group.add(kind.mesh, kind.shadow);
     return kind;
+  }
+
+  /**
+   * The layer a kind is drawn on. Phantoms are see-through, so they stay out
+   * of the first pass that finds creases, as glows do.
+   */
+  #layerOf(kind: Kind): number {
+    return this.#occlusion && !kind.spectral ? LAYER_SOLID : LAYER_FINE;
   }
 
   /**
@@ -1083,6 +1187,21 @@ export class Crowd {
    */
   #afterDeath(actor: Actor, seconds: number): boolean {
     actor.deadFor += seconds;
+    if (!actor.kind.spectral) return this.#leave(actor, seconds);
+    // A phantom never lies on the field. Its time up, it thins away where it
+    // stands and drifts up. Struck down or over the rim, it is seen to fall,
+    // and thins away as it does.
+    const faded = actor.death === 'faded';
+    actor.gone = phantomGoing(actor.gone, actor.deadFor, faded);
+    if (faded) {
+      actor.y += PHANTOM_RISE * seconds;
+      return actor.gone < 1;
+    }
+    return this.#leave(actor, seconds) && actor.gone < 1;
+  }
+
+  /** How a troop that has left the fight moves: falls, flies home, lies where it fell. */
+  #leave(actor: Actor, seconds: number): boolean {
     const t = actor.deadFor;
     switch (actor.death) {
       case 'fell':
@@ -1116,6 +1235,24 @@ export class Crowd {
 
 /** Poses are stored at this rate. Exported for model loading, which bakes the same way. */
 export const CROWD_POSE_RATE = POSE_RATE;
+
+/**
+ * How far a phantom has thinned into the air (0 is all there, 1 is gone) after
+ * `seconds` more of coming out of it, when it has just been let out.
+ */
+export function phantomComing(gone: number, seconds: number): number {
+  return Math.max(0, gone - seconds / PHANTOM_APPEAR_SECONDS);
+}
+
+/**
+ * How far a phantom has thinned into the air, `after` seconds since it left
+ * the fight. One whose time was up thins at once. One struck down or over the
+ * rim is seen to fall first. It never comes back from how far it had got.
+ */
+export function phantomGoing(gone: number, after: number, faded: boolean): number {
+  const wait = faded ? 0 : PHANTOM_FALL_SECONDS;
+  return Math.min(1, Math.max(gone, (after - wait) / PHANTOM_FADE_SECONDS));
+}
 
 /** Whether a troop's body reaches into a veil cast by its own side. */
 export function veiledBy(

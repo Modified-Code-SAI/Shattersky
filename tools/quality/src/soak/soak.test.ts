@@ -475,7 +475,7 @@ describe('the determinism soak', () => {
     }
 
     // The Snapmines and the Launch Plates on both raided islands go off.
-    // Measured: 46 mines and 19 plates. The weakest twenty-four: 41 and 17.
+    // Measured: 47 mines and 19 plates. The weakest twenty-four: 42 and 17.
     expect(sprung.snapmine).toBeGreaterThan(3);
     expect(sprung.launchPlate).toBeGreaterThan(3);
 
@@ -497,7 +497,7 @@ describe('the determinism soak', () => {
     // It has the Phantom Cages of Ascension V too. One lets out phantoms that
     // fight the raiders near it, and they fade when their time is up or the
     // raid is over. No other match has a cage. Measured: 14 cages went off,
-    // their phantoms struck 168 blows, and 34 of them faded. The weakest
+    // their phantoms struck 169 blows, and 34 of them faded. The weakest
     // twenty-four: 12, 127 and 25.
     expect(sprung.phantomCage).toBeGreaterThan(3);
     expect(phantomBlows).toBeGreaterThan(3);
@@ -532,12 +532,12 @@ describe('the determinism soak', () => {
     expect(pulses.starheartPulse).toBeGreaterThan(3);
 
     // Each raid is over in time for the raided Warden to re-arm what went
-    // off. Measured: 25 times. The weakest twenty-four: 23.
+    // off. Measured: 26 times. The weakest twenty-four: 24.
     expect(events.trapsRearmed).toBeGreaterThan(3);
 
     // A trap costs Skystone to re-arm in a match on the clock, and these
-    // Wardens have little. Measured: 11 times some traps were re-armed and
-    // the rest were not. The weakest twenty-four: 9.
+    // Wardens have little. Measured: 12 times some traps were re-armed and
+    // the rest were not. The weakest twenty-four: 10.
     expect(armedInPart).toBeGreaterThan(0);
   });
 

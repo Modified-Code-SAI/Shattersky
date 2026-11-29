@@ -1325,6 +1325,89 @@ button.quiet:hover:not(:disabled) {
   color: var(--ink-dim);
 }
 
+/*
+ * The small live map of home on the call home: the island from above, its
+ * buildings, the raiders in red and the troops that guard it in blue.
+ */
+.home-map {
+  display: grid;
+  gap: 0.3rem;
+  justify-items: center;
+  margin: 0.2rem 0;
+}
+
+.home-map svg {
+  width: 11rem;
+  height: 11rem;
+  overflow: visible;
+}
+
+.home-map .rim {
+  fill: rgb(176 150 104 / 32%);
+  stroke: rgb(222 196 142 / 30%);
+  stroke-width: 0.25;
+}
+
+.home-map .ground {
+  fill: rgb(94 122 72 / 55%);
+}
+
+.home-map .piece {
+  fill: #d8cfb6;
+  stroke: rgb(12 14 18 / 55%);
+  stroke-width: 0.15;
+}
+
+.home-map .piece.wall {
+  fill: #a9a08c;
+}
+
+.home-map .piece.hurt {
+  fill: var(--accent-bright);
+}
+
+.home-map .piece.fallen {
+  fill: rgb(70 66 62 / 85%);
+}
+
+.home-map .raider,
+.home-map .guard {
+  stroke: rgb(250 244 230 / 85%);
+  stroke-width: 0.3;
+}
+
+.home-map .raider {
+  fill: var(--bad);
+}
+
+.home-map .guard {
+  fill: var(--seat-1);
+}
+
+.home-map .legend {
+  display: flex;
+  gap: 0.8rem;
+  font-size: 0.8rem;
+}
+
+.home-map .raider-key::before,
+.home-map .guard-key::before {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-right: 0.3rem;
+  border-radius: 50%;
+  content: '';
+}
+
+.home-map .raider-key::before {
+  background: var(--bad);
+}
+
+.home-map .guard-key::before {
+  background: var(--seat-1);
+}
+
 @keyframes call-glow {
   from {
     box-shadow:

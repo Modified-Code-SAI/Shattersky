@@ -341,7 +341,8 @@ export function cuesFor(event: SimEvent, hearer: Hearer): Cue[] {
       if (seen(event.island)) play(event.way === 'blink' ? 'blink' : 'leap', ground(event.from));
       break;
     case 'unitDied':
-      if (!seen(event.island) || event.cause === 'retreated') break;
+      // A troop that flew home, or a phantom whose time was up, did not die.
+      if (!seen(event.island) || event.cause === 'retreated' || event.cause === 'faded') break;
       play(
         event.cause === 'fell' ? 'fall' : event.cause === 'crushed' ? 'crushed' : 'death',
         ground(event.at),

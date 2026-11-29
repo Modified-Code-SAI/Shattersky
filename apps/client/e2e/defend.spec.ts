@@ -173,6 +173,9 @@ test('calls the player home from their own raid when the rival comes', async ({ 
   await expect(call).toContainText('A rival is scouting your stronghold');
   await expect(call).toContainText('Space');
   await expect(page.getByTestId('home-call-clock')).toHaveText(/^Assault in \d:\d\d$/);
+  // A small live map of home comes with it. Nobody has landed yet.
+  await expect(page.getByTestId('home-map')).toBeVisible();
+  await expect(page.getByTestId('home-map-raiders')).toHaveText('0 raiders');
 
   // Its key brings the player home, to the defense.
   await page.keyboard.press('Space');
@@ -187,6 +190,7 @@ test('calls the player home from their own raid when the rival comes', async ({ 
   await skipTicks(page, seconds(15));
   await expect(call).toContainText('Your stronghold is under raid');
   await expect(page.getByTestId('home-call-clock')).toContainText('buildings fallen');
+  await expect(page.getByTestId('home-map-raiders')).toHaveText(/^\d+ raiders?$/);
   await call.click();
   await expect(defend).toBeVisible();
   await expect(page.getByTestId('defend-clock')).toContainText('Under raid');
