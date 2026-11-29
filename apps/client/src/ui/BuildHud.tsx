@@ -259,10 +259,13 @@ function trainTitle(card: TrainCardModel): string {
 function Army({
   army,
   paragon,
+  guided,
   actions,
 }: {
   army: ArmyModel;
   paragon: HomeParagonModel | null;
+  /** The troop the guide's hint names: its card glows while it can be trained. */
+  guided: string | null;
   actions: UiActions;
 }) {
   const first = army.queue[0];
@@ -289,7 +292,11 @@ function Army({
           <button
             type="button"
             key={card.unitType}
-            class="train-card pictured"
+            class={
+              card.unitType === guided && card.ready
+                ? 'train-card pictured guided'
+                : 'train-card pictured'
+            }
             disabled={!card.ready}
             onClick={() => actions.trainSquad(card.unitType)}
             data-testid={`train-${card.unitType}`}
@@ -584,11 +591,14 @@ function Defend({ defense, actions }: { defense: DefenseModel; actions: UiAction
 export function BuildHud({
   model,
   guided,
+  guidedUnit,
   actions,
 }: {
   model: BuildModel;
   /** The piece the guide asks for, by its id. Null when it asks for none, or is put away. */
   guided: string | null;
+  /** The troop the guide's hint names, by its id. Null when it names none. */
+  guidedUnit: string | null;
   actions: UiActions;
 }) {
   const selection = model.selection;
@@ -673,7 +683,7 @@ export function BuildHud({
           {model.rearm === null ? null : <Rearm rearm={model.rearm} actions={actions} />}
           {selection === null ? null : <Selection selection={selection} actions={actions} />}
           {model.army === null ? null : (
-            <Army army={model.army} paragon={model.paragon} actions={actions} />
+            <Army army={model.army} paragon={model.paragon} guided={guidedUnit} actions={actions} />
           )}
         </div>
 

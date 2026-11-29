@@ -101,9 +101,16 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
   return (
     <Names.Provider value={model.names}>
       {model.topBar === null ? null : <TopBar model={model.topBar} actions={actions} />}
-      {model.raid === null ? null : <RaidHud model={model.raid} actions={actions} />}
+      {model.raid === null ? null : (
+        <RaidHud model={model.raid} guided={model.guide?.next?.unit ?? null} actions={actions} />
+      )}
       {model.build === null ? null : (
-        <BuildHud model={model.build} guided={model.guide?.next?.piece ?? null} actions={actions} />
+        <BuildHud
+          model={model.build}
+          guided={model.guide?.next?.piece ?? null}
+          guidedUnit={model.guide?.next?.unit ?? null}
+          actions={actions}
+        />
       )}
       {model.aid === null ? null : <AidHud model={model.aid} actions={actions} />}
       {model.replay === null ? null : <ReplayHud model={model.replay} actions={actions} />}

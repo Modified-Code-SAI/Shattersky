@@ -3,6 +3,7 @@
  */
 import { Fragment, type ComponentChildren } from 'preact';
 import { useContext } from 'preact/hooks';
+import { GAME_DATA } from '@shattersky/data';
 import {
   ACTIONS,
   keyLabel,
@@ -15,6 +16,7 @@ import { keepingInShort } from './account-words.ts';
 import { RIVAL_NAMES } from '../game/rivals.ts';
 import { RIVAL_LEVELS, type RivalLevel } from '../game/settings.ts';
 import type { UiActions } from './actions.ts';
+import { winningChoices } from './advice.ts';
 import { amount } from './format.ts';
 import { RoleSignIcon, SeatEmblem } from './Icons.tsx';
 import type { AwardKind, MatchOverModel } from './match-over.ts';
@@ -526,6 +528,9 @@ export function keysText(bindings: Bindings, action: string): string {
   return keys.length === 0 ? 'Not set' : keys.map(keyLabel).join(' or ');
 }
 
+/** The choices that win raids, from the game data: they do not change during a match. */
+const CHOICES = winningChoices(GAME_DATA);
+
 export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: UiActions }) {
   return (
     <Modal title="How to play" testid="help" wide>
@@ -557,6 +562,16 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
           at the War Hall. Raise your Starheart, the crystal in the middle of your island, to the
           next tier for new buildings and troops.
         </p>
+        <h3>Choices that win</h3>
+        <p>
+          The guide gives a tip when one of these fits the moment: which troops to train for a
+          rival, which to land first, and what your stronghold lacks.
+        </p>
+        <ul data-testid="help-choices">
+          {CHOICES.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
         <h3>The raid</h3>
         <p>
           Pick a squad card, then click the sandy ring around the island to drop it. The squad falls
