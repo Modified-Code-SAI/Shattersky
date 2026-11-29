@@ -904,7 +904,8 @@ What they show:
   and 18. Both keep their reach and their rate of fire, and the Sunlance still grows
   to four times its strength on one raider.
 - **One of each at tier V, where it was two.** The first Repeater costs most of what
-  two cost, and with one of each, tier V is back under its limit of 58 buildings.
+  two cost, and with one of each, a tier V stronghold that builds everything the
+  data allows is one building over its limit of 58, not three.
 - **The Phantom Cage sends two phantoms for 8 seconds**, where it sent three for 12.
 - **Tier V is far under the target**, at 0.73 where 1.5 is the aim. Each piece
   costs a tenth or so of a Sigil once tuned, and tier V has gained ten of them since
