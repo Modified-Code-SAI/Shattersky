@@ -61,17 +61,25 @@ test('plays a team match: joins the partner’s raid, and ends on a scoreboard b
   await expect(join).toHaveAccessibleName("Join your partner's raid on Warden 3");
   await expect(page.getByTestId('scout-3')).toHaveText('Raid');
 
-  // Joining is one raid for the two of them. Nobody can call its retreat alone.
+  // Joining is one raid for the two of them.
   await join.click();
   await expect(page.getByTestId('hint')).toContainText('Scouting');
   await expect(log).toContainText("Your skyship joined your partner's raid on Warden 3.");
   await expect(page.getByTestId('raid-together')).toHaveText('A raid with your partner');
-  await expect(page.getByTestId('retreat')).toBeDisabled();
 
   // Meanwhile the rivals come: one for the player, one for the partner.
   await skipTicks(page, seconds(8));
   await expect(log).toContainText("Warden 3's skyship is scouting your stronghold.");
   await expect(log).toContainText("Warden 4's skyship set out for your partner's stronghold.");
+
+  // Retreat takes the player home alone, and the raid goes on for the partner.
+  await page.getByTestId('retreat').click();
+  await expect(log).toContainText(
+    'You left the raid on Warden 3. Your troops fly home, and your partner raids on.',
+  );
+  await expect(page.getByTestId('retreat')).toHaveCount(0);
+  // The partner's raid is still under way: that rival's card offers to join it again.
+  await expect(page.getByTestId('scout-2')).toHaveText('Join');
 
   // Sat out to the end, the scoreboard gives the partners one place and one Renown.
   await skipTicks(page, seconds(12 * 60));

@@ -258,8 +258,8 @@ export interface RaidModel {
   };
   /**
    * The partners who fly this raid with the player, by seat. Empty for a raid
-   * flown alone. A shared raid splits its loot, and ends for all of them
-   * together: nobody can call the retreat alone.
+   * flown alone. A shared raid splits its loot, each of them may land up to
+   * half their army, and a retreat takes home only the Warden who calls it.
    */
   readonly partners: readonly number[];
   readonly squads: readonly SquadCardModel[];
@@ -312,7 +312,12 @@ function raidHint(
   }
   if (armed?.kind === 'paragon') return 'Click the sandy ring to land your Paragon.';
   if (armed !== null) return 'Click where the power should strike. Right click puts it away.';
-  if (squadsLeft) return 'Pick a squad, then click the sandy ring to land it.';
+  if (squadsLeft) {
+    // A raid shared with a partner holds each of them to half their army.
+    return raid.attackers.length > 1
+      ? 'Pick a squad, then click the sandy ring to land it. With your partner here, each of you can land up to half your army.'
+      : 'Pick a squad, then click the sandy ring to land it.';
+  }
   // With no squad left to land, the Paragon is what there is to do.
   if (paragon?.state === 'ready') {
     return `Pick ${paragon.name}'s card, then click the sandy ring to land your Paragon.`;
