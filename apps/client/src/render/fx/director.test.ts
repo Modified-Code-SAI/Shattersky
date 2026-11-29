@@ -1,5 +1,6 @@
 import { GAME_DATA } from '@shattersky/data';
 import { fixedFromFloat, type SimEvent } from '@shattersky/protocol';
+import type { Vector3 } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { ARC_LOOKS, type ArcLook, type Arcs } from './arcs.ts';
 import type { Debris } from './debris.ts';
@@ -942,5 +943,71 @@ describe('a defense that gathers light before it fires', () => {
     effects.onEvent(windup('boltTurret'));
     tick(1);
     expect(lights).toHaveLength(0);
+  });
+});
+
+describe('the Aether Repeater', () => {
+  const point = (x: number, z: number, height: number) => ({
+    x: fixedFromFloat(x),
+    y: fixedFromFloat(z),
+    z: fixedFromFloat(height),
+  });
+  const fired = (visual: string, island = 1): SimEvent => ({
+    tick: 400,
+    type: 'projectileFired',
+    projectile: 31,
+    visual,
+    island,
+    source: 12,
+    from: point(10, 20, 2.45),
+    to: point(16, 20, 0.5),
+    landTick: 405,
+  });
+
+  it('flashes at the end of its barrel, out along the way of each bolt', () => {
+    const { effects, lights } = director();
+    effects.onEvent(fired('repeaterBolt'));
+    expect(lights.length).toBeGreaterThan(0);
+    const first = lights[0];
+    expect(first?.x).toBeCloseTo(11.39, 6);
+    expect(first?.y).toBeCloseTo(2.45, 3);
+    expect(first?.z).toBeCloseTo(20, 6);
+    expect(first?.life).toBeLessThan(0.15);
+  });
+
+  it('leaves other shots to leave without a flash', () => {
+    const { effects, lights } = director();
+    effects.onEvent(fired('bolt'));
+    effects.onEvent(fired('repeaterBolt', 2));
+    expect(lights).toHaveLength(0);
+  });
+
+  it('shows its mode being switched, with light rising higher when it turns to watch the sky', () => {
+    const stood = (_id: number, out: Vector3) => {
+      out.set(10, 0, 20);
+      return { width: 3, depth: 3, height: 3.06, wall: false };
+    };
+    const switched = (mode: string) => {
+      const { effects, lights } = director(stood);
+      effects.onEvent({
+        tick: 50,
+        type: 'structureModeSet',
+        structure: 12,
+        structureType: 'aetherRepeater',
+        owner: 0,
+        island: 1,
+        mode,
+      });
+      return lights;
+    };
+    const sky = switched('skyAndGround');
+    const long = switched('longReach');
+    expect(sky.some((light) => light.ring === true)).toBe(true);
+    expect(long.some((light) => light.ring === true)).toBe(true);
+    const highest = (lights: Spawn[]) => Math.max(...lights.map((light) => light.y));
+    expect(highest(sky)).toBeGreaterThan(highest(long));
+    expect(sky.find((light) => light.ring === true)?.colour).not.toBe(
+      long.find((light) => light.ring === true)?.colour,
+    );
   });
 });
