@@ -1,0 +1,18 @@
+11:23:31 | INFO: Data are loaded, start creating Blender stuff
+11:23:31 | INFO: Blender create Mesh node tmpytsdyxyv.ply
+11:23:31 | INFO: glTF import finished in 0.03s
+WELDED glintshot: 2585 duplicate vertices of 6262
+PAINTED glintshot: 20994 corners from the texture into the vertex colours
+STRIDE glintshot walk: 0.409 tiles a cycle of 20 frames = 0.49 tiles a second (the unit moves at 2.2)
+STRIDE glintshot run: 0.917 tiles a cycle of 10 frames = 2.20 tiles a second (the unit moves at 2.2)
+INFO Draco is available, use library at C:\GameDev\apps\blender\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\GameDev\apps\blender\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_meshopt_bridge.dll
+11:23:32 | INFO: Starting glTF 2.0 export
+11:23:32 | INFO: Extracting primitive: glintshot
+11:23:32 | INFO: Primitives created: 5
+11:23:32 | INFO: Finished glTF 2.0 export in 0.3069944381713867 s
+
+WROTE C:/GameDev/projects/shattersky/art/work/anim_test/glintshot.glb (413 KB) clips: idle 48f loop, walk 20f loop, attack 26f, die 22f, land 14f, stunned 24f loop, airborne 16f loop, falling 16f loop, run 10f loop
+Blender 5.2.4 LTS (hash cd5dc428cce1 built 2026-11-10 01:34:34)
+
+Blender quit

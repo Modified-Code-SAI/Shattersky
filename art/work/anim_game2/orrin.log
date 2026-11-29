@@ -1,0 +1,17 @@
+10:24:56 | INFO: Data are loaded, start creating Blender stuff
+10:24:56 | INFO: Blender create Mesh node tmprg5cb02y.ply
+10:24:56 | INFO: glTF import finished in 0.07s
+WELDED orrin: 8623 duplicate vertices of 16411
+PAINTED orrin: 42000 corners from the texture into the vertex colours
+STRIDE orrin walk: 0.88 tiles a cycle
+INFO Draco is available, use library at C:\GameDev\apps\blender\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\GameDev\apps\blender\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_meshopt_bridge.dll
+10:24:57 | INFO: Starting glTF 2.0 export
+10:24:57 | INFO: Extracting primitive: orrin
+10:24:57 | INFO: Primitives created: 4
+10:24:57 | INFO: Finished glTF 2.0 export in 0.4611964225769043 s
+
+WROTE C:/GameDev/projects/shattersky/art/work/anim_game2/orrin.glb (883 KB) clips: idle 48f loop, walk 26f loop, attack 28f, die 22f, land 14f, stunned 24f loop, airborne 16f loop, falling 16f loop, boulder_hurl 40f, ground_slam 34f, titanform 44f
+Blender 5.2.4 LTS (hash cd5dc428cce1 built 2026-11-10 01:34:34)
+
+Blender quit

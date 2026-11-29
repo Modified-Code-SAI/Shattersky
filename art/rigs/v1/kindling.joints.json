@@ -1,0 +1,20 @@
+{
+  "comment": "Kindling, 1.05 m. Blender space: Z up, faces -Y, left side +X. Read from kindling_ortho.png (778 px per metre).",
+  "bones": [
+    {"name": "root",       "parent": null,         "head": [0, 0, 0],             "tail": [0, 0.15, 0], "deform": false},
+    {"name": "pelvis",     "parent": "root",       "head": [0, -0.02, 0.19],      "tail": [0, -0.02, 0.27]},
+    {"name": "spine_01",   "parent": "pelvis",     "head": [0, -0.02, 0.27],      "tail": [0, -0.03, 0.33]},
+    {"name": "spine_02",   "parent": "spine_01",   "head": [0, -0.03, 0.33],      "tail": [0, -0.03, 0.39]},
+    {"name": "spine_03",   "parent": "spine_02",   "head": [0, -0.03, 0.39],      "tail": [0, -0.03, 0.45]},
+    {"name": "neck",       "parent": "spine_03",   "head": [0, -0.03, 0.45],      "tail": [0, -0.02, 0.51]},
+    {"name": "head",       "parent": "neck",       "head": [0, -0.02, 0.51],      "tail": [0, 0.0, 0.92]},
+    {"name": "clavicle.L", "parent": "spine_03",   "head": [0.05, -0.03, 0.42],   "tail": [0.19, -0.03, 0.42], "mirror": true},
+    {"name": "upperarm.L", "parent": "clavicle.L", "head": [0.19, -0.03, 0.42],   "tail": [0.245, -0.04, 0.335], "mirror": true},
+    {"name": "forearm.L",  "parent": "upperarm.L", "head": [0.245, -0.04, 0.335], "tail": [0.265, -0.07, 0.265], "mirror": true},
+    {"name": "hand.L",     "parent": "forearm.L",  "head": [0.265, -0.07, 0.265], "tail": [0.27, -0.09, 0.185], "mirror": true},
+    {"name": "thigh.L",    "parent": "pelvis",     "head": [0.10, -0.02, 0.20],   "tail": [0.10, -0.025, 0.125], "mirror": true},
+    {"name": "shin.L",     "parent": "thigh.L",    "head": [0.10, -0.025, 0.125], "tail": [0.10, -0.02, 0.055], "mirror": true},
+    {"name": "foot.L",     "parent": "shin.L",     "head": [0.10, -0.02, 0.055],  "tail": [0.10, -0.09, 0.02], "mirror": true},
+    {"name": "toe.L",      "parent": "foot.L",     "head": [0.10, -0.09, 0.02],   "tail": [0.10, -0.135, 0.02], "mirror": true}
+  ]
+}

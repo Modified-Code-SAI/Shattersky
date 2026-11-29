@@ -1,0 +1,18 @@
+11:28:55 | INFO: Data are loaded, start creating Blender stuff
+11:28:55 | INFO: Blender create Mesh node tmpbjiqq4sa.ply
+11:28:56 | INFO: glTF import finished in 0.04s
+WELDED flarecaster: 3453 duplicate vertices of 7104
+PAINTED flarecaster: 20994 corners from the texture into the vertex colours
+STRIDE flarecaster walk: 1.051 tiles a cycle of 22 frames = 1.15 tiles a second (the unit moves at 2.0)
+STRIDE flarecaster run: 1.671 tiles a cycle of 10 frames = 4.01 tiles a second (the unit moves at 2.0)
+INFO Draco is available, use library at C:\GameDev\apps\blender\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\GameDev\apps\blender\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_meshopt_bridge.dll
+11:28:56 | INFO: Starting glTF 2.0 export
+11:28:56 | INFO: Extracting primitive: flarecaster
+11:28:56 | INFO: Primitives created: 5
+11:28:56 | INFO: Finished glTF 2.0 export in 0.31455540657043457 s
+
+WROTE C:/GameDev/projects/shattersky/art/work/anim/flarecaster.glb (430 KB) clips: idle 48f loop, walk 22f loop, attack 30f, die 22f, land 14f, stunned 24f loop, airborne 16f loop, falling 16f loop, run 10f loop
+Blender 5.2.4 LTS (hash cd5dc428cce1 built 2026-11-10 01:34:34)
+
+Blender quit

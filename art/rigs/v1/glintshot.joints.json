@@ -1,0 +1,20 @@
+{
+  "comment": "Glintshot, 1.70 m. Blender space: Z up, faces -Y, left side +X. Read from glintshot_ortho.png (481 px per metre). The body stands slightly behind y=0 and the head leans forward.",
+  "bones": [
+    {"name": "root",       "parent": null,         "head": [0, 0, 0],            "tail": [0, 0.2, 0], "deform": false},
+    {"name": "pelvis",     "parent": "root",       "head": [0, 0.07, 0.78],      "tail": [0, 0.065, 0.90]},
+    {"name": "spine_01",   "parent": "pelvis",     "head": [0, 0.065, 0.90],     "tail": [0, 0.06, 1.02]},
+    {"name": "spine_02",   "parent": "spine_01",   "head": [0, 0.06, 1.02],      "tail": [0, 0.055, 1.15]},
+    {"name": "spine_03",   "parent": "spine_02",   "head": [0, 0.055, 1.15],     "tail": [0, 0.05, 1.30]},
+    {"name": "neck",       "parent": "spine_03",   "head": [0, 0.05, 1.30],      "tail": [0, 0.02, 1.44]},
+    {"name": "head",       "parent": "neck",       "head": [0, 0.02, 1.44],      "tail": [0, -0.02, 1.68]},
+    {"name": "clavicle.L", "parent": "spine_03",   "head": [0.04, 0.06, 1.31],   "tail": [0.165, 0.08, 1.315], "mirror": true},
+    {"name": "upperarm.L", "parent": "clavicle.L", "head": [0.165, 0.08, 1.315], "tail": [0.20, 0.12, 1.06], "mirror": true},
+    {"name": "forearm.L",  "parent": "upperarm.L", "head": [0.20, 0.12, 1.06],   "tail": [0.215, 0.11, 0.81], "mirror": true},
+    {"name": "hand.L",     "parent": "forearm.L",  "head": [0.215, 0.11, 0.81],  "tail": [0.215, 0.09, 0.66], "mirror": true},
+    {"name": "thigh.L",    "parent": "pelvis",     "head": [0.065, 0.07, 0.78],  "tail": [0.055, 0.065, 0.44], "mirror": true},
+    {"name": "shin.L",     "parent": "thigh.L",    "head": [0.055, 0.065, 0.44], "tail": [0.06, 0.085, 0.15], "mirror": true},
+    {"name": "foot.L",     "parent": "shin.L",     "head": [0.06, 0.085, 0.15],  "tail": [0.06, -0.02, 0.03], "mirror": true},
+    {"name": "toe.L",      "parent": "foot.L",     "head": [0.06, -0.02, 0.03],  "tail": [0.06, -0.08, 0.03], "mirror": true}
+  ]
+}

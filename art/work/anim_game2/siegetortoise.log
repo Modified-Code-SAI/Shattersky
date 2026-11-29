@@ -1,0 +1,17 @@
+10:25:06 | INFO: Data are loaded, start creating Blender stuff
+10:25:06 | INFO: Blender create Mesh node tmp4xjpj1yz.ply
+10:25:06 | INFO: glTF import finished in 0.05s
+WELDED siegetortoise: 3974 duplicate vertices of 9578
+PAINTED siegetortoise: 30000 corners from the texture into the vertex colours
+STRIDE siegetortoise walk: 0.32 tiles a cycle
+INFO Draco is available, use library at C:\GameDev\apps\blender\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\GameDev\apps\blender\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_meshopt_bridge.dll
+10:25:07 | INFO: Starting glTF 2.0 export
+10:25:07 | INFO: Extracting primitive: siegetortoise
+10:25:07 | INFO: Primitives created: 7
+10:25:07 | INFO: Finished glTF 2.0 export in 0.28259801864624023 s
+
+WROTE C:/GameDev/projects/shattersky/art/work/anim_game2/siegetortoise.glb (540 KB) clips: idle 48f loop, walk 44f loop, attack 36f, die 26f, land 14f, stunned 24f loop, airborne 16f loop, falling 16f loop
+Blender 5.2.4 LTS (hash cd5dc428cce1 built 2026-11-10 01:34:34)
+
+Blender quit

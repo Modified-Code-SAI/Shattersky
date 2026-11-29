@@ -1,0 +1,179 @@
+{
+ "comment": "Mendwing, 1.78 m tall and 1.34 m across at authoring size. Blender space: Z up, faces -Y, left side +X. Read from the gridded views on 2026-11-28.",
+ "bones": [
+  {
+   "name": "root",
+   "parent": null,
+   "head": [
+    0,
+    0,
+    0
+   ],
+   "tail": [
+    0,
+    0.2,
+    0
+   ],
+   "deform": false
+  },
+  {
+   "name": "pelvis",
+   "parent": "root",
+   "head": [
+    0,
+    0.1,
+    0.75
+   ],
+   "tail": [
+    0,
+    -0.02,
+    0.92
+   ]
+  },
+  {
+   "name": "spine_01",
+   "parent": "pelvis",
+   "head": [
+    0,
+    -0.02,
+    0.92
+   ],
+   "tail": [
+    0,
+    -0.12,
+    1.05
+   ]
+  },
+  {
+   "name": "neck",
+   "parent": "spine_01",
+   "head": [
+    0,
+    -0.12,
+    1.05
+   ],
+   "tail": [
+    0,
+    -0.2,
+    1.12
+   ]
+  },
+  {
+   "name": "head",
+   "parent": "neck",
+   "head": [
+    0,
+    -0.2,
+    1.12
+   ],
+   "tail": [
+    0,
+    -0.32,
+    1.4
+   ]
+  },
+  {
+   "name": "tail_01",
+   "parent": "pelvis",
+   "head": [
+    0,
+    0.1,
+    0.75
+   ],
+   "tail": [
+    0,
+    0.15,
+    0.5
+   ]
+  },
+  {
+   "name": "tail_02",
+   "parent": "tail_01",
+   "head": [
+    0,
+    0.15,
+    0.5
+   ],
+   "tail": [
+    0,
+    0.2,
+    0.28
+   ]
+  },
+  {
+   "name": "upperarm.L",
+   "parent": "spine_01",
+   "head": [
+    0.06,
+    -0.18,
+    1.16
+   ],
+   "tail": [
+    0.33,
+    -0.2,
+    1.3
+   ],
+   "mirror": true
+  },
+  {
+   "name": "forearm.L",
+   "parent": "upperarm.L",
+   "head": [
+    0.33,
+    -0.2,
+    1.3
+   ],
+   "tail": [
+    0.62,
+    -0.26,
+    1.44
+   ],
+   "mirror": true
+  },
+  {
+   "name": "thigh.L",
+   "parent": "pelvis",
+   "head": [
+    0.25,
+    0.14,
+    0.7
+   ],
+   "tail": [
+    0.27,
+    0.22,
+    0.42
+   ],
+   "mirror": true
+  },
+  {
+   "name": "shin.L",
+   "parent": "thigh.L",
+   "head": [
+    0.27,
+    0.22,
+    0.42
+   ],
+   "tail": [
+    0.25,
+    0.29,
+    0.2
+   ],
+   "mirror": true
+  },
+  {
+   "name": "foot.L",
+   "parent": "shin.L",
+   "head": [
+    0.25,
+    0.29,
+    0.2
+   ],
+   "tail": [
+    0.25,
+    0.26,
+    0.02
+   ],
+   "mirror": true
+  }
+ ]
+}

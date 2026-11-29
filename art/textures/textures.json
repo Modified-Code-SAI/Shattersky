@@ -1,0 +1,57 @@
+{
+  "stone": {
+    "asset": "sandstone_cracks",
+    "source": "https://polyhaven.com/a/sandstone_cracks",
+    "licence": "CC0",
+    "maps": {
+      "color": "color.jpg",
+      "rough": "rough.jpg",
+      "height": "height.jpg",
+      "normal": "normal.jpg"
+    }
+  },
+  "timber": {
+    "asset": "weathered_brown_planks",
+    "source": "https://polyhaven.com/a/weathered_brown_planks",
+    "licence": "CC0",
+    "maps": {
+      "color": "color.jpg",
+      "rough": "rough.jpg",
+      "height": "height.jpg",
+      "normal": "normal.jpg"
+    }
+  },
+  "roof": {
+    "asset": "clay_roof_tiles_02",
+    "source": "https://polyhaven.com/a/clay_roof_tiles_02",
+    "licence": "CC0",
+    "maps": {
+      "color": "color.jpg",
+      "rough": "rough.jpg",
+      "height": "height.jpg",
+      "normal": "normal.jpg"
+    }
+  },
+  "grass": {
+    "asset": "leafy_grass",
+    "source": "https://polyhaven.com/a/leafy_grass",
+    "licence": "CC0",
+    "maps": {
+      "color": "color.jpg",
+      "rough": "rough.jpg",
+      "height": "height.jpg",
+      "normal": "normal.jpg"
+    }
+  },
+  "rock": {
+    "asset": "rock_face_03",
+    "source": "https://polyhaven.com/a/rock_face_03",
+    "licence": "CC0",
+    "maps": {
+      "color": "color.jpg",
+      "rough": "rough.jpg",
+      "height": "height.jpg",
+      "normal": "normal.jpg"
+    }
+  }
+}

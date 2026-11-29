@@ -1,0 +1,224 @@
+{
+ "comment": "Phasewalker, 1.90 m at authoring size. A long robe hides the legs to the shin. Blender space: Z up, faces -Y, left side +X. Read from the ortho render on 2026-11-28.",
+ "bones": [
+  {
+   "name": "root",
+   "parent": null,
+   "head": [
+    0,
+    0,
+    0
+   ],
+   "tail": [
+    0,
+    0.2,
+    0
+   ],
+   "deform": false
+  },
+  {
+   "name": "pelvis",
+   "parent": "root",
+   "head": [
+    0,
+    0.03,
+    0.92
+   ],
+   "tail": [
+    0,
+    0.03,
+    1.04
+   ]
+  },
+  {
+   "name": "spine_01",
+   "parent": "pelvis",
+   "head": [
+    0,
+    0.03,
+    1.04
+   ],
+   "tail": [
+    0,
+    0.03,
+    1.16
+   ]
+  },
+  {
+   "name": "spine_02",
+   "parent": "spine_01",
+   "head": [
+    0,
+    0.03,
+    1.16
+   ],
+   "tail": [
+    0,
+    0.02,
+    1.29
+   ]
+  },
+  {
+   "name": "spine_03",
+   "parent": "spine_02",
+   "head": [
+    0,
+    0.02,
+    1.29
+   ],
+   "tail": [
+    0,
+    0.01,
+    1.44
+   ]
+  },
+  {
+   "name": "neck",
+   "parent": "spine_03",
+   "head": [
+    0,
+    0.01,
+    1.44
+   ],
+   "tail": [
+    0,
+    -0.01,
+    1.55
+   ]
+  },
+  {
+   "name": "head",
+   "parent": "neck",
+   "head": [
+    0,
+    -0.01,
+    1.55
+   ],
+   "tail": [
+    0,
+    -0.04,
+    1.88
+   ]
+  },
+  {
+   "name": "clavicle.L",
+   "parent": "spine_03",
+   "head": [
+    0.07,
+    0.02,
+    1.44
+   ],
+   "tail": [
+    0.24,
+    0.02,
+    1.43
+   ],
+   "mirror": true
+  },
+  {
+   "name": "upperarm.L",
+   "parent": "clavicle.L",
+   "head": [
+    0.24,
+    0.02,
+    1.43
+   ],
+   "tail": [
+    0.31,
+    0.0,
+    1.13
+   ],
+   "mirror": true
+  },
+  {
+   "name": "forearm.L",
+   "parent": "upperarm.L",
+   "head": [
+    0.31,
+    0.0,
+    1.13
+   ],
+   "tail": [
+    0.39,
+    -0.04,
+    0.845
+   ],
+   "mirror": true
+  },
+  {
+   "name": "hand.L",
+   "parent": "forearm.L",
+   "head": [
+    0.39,
+    -0.04,
+    0.845
+   ],
+   "tail": [
+    0.41,
+    -0.06,
+    0.71
+   ],
+   "mirror": true
+  },
+  {
+   "name": "thigh.L",
+   "parent": "pelvis",
+   "head": [
+    0.11,
+    0.03,
+    0.92
+   ],
+   "tail": [
+    0.16,
+    0.04,
+    0.5
+   ],
+   "mirror": true
+  },
+  {
+   "name": "shin.L",
+   "parent": "thigh.L",
+   "head": [
+    0.16,
+    0.04,
+    0.5
+   ],
+   "tail": [
+    0.185,
+    0.06,
+    0.09
+   ],
+   "mirror": true
+  },
+  {
+   "name": "foot.L",
+   "parent": "shin.L",
+   "head": [
+    0.185,
+    0.06,
+    0.09
+   ],
+   "tail": [
+    0.185,
+    -0.03,
+    0.03
+   ],
+   "mirror": true
+  },
+  {
+   "name": "toe.L",
+   "parent": "foot.L",
+   "head": [
+    0.185,
+    -0.03,
+    0.03
+   ],
+   "tail": [
+    0.185,
+    -0.08,
+    0.03
+   ],
+   "mirror": true
+  }
+ ]
+}
