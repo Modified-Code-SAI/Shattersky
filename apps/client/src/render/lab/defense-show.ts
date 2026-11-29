@@ -263,6 +263,7 @@ export function createDefenseShow(
         stateEndsTick: null,
         hidden: stand.shown.type === 'ambushCoil' && moment < COIL_WAKES,
         target: null,
+        mode: null,
       }));
       const leftAt = starAloft(moment);
       const shots: ProjectileView[] =

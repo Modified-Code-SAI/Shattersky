@@ -180,6 +180,40 @@ export function validateGameData(data: GameData): DataIssue[] {
         report(`${path}.weaponFromLevel`, "must be one of the structure's levels after the first");
       }
     }
+    // A defense that can be switched between ways of fighting.
+    const { modes } = structure;
+    if (modes !== undefined) {
+      if (structure.weapon === undefined) {
+        report(`${path}.modes`, 'is only for a structure with a weapon');
+      }
+      if (massWatch !== undefined) {
+        report(`${path}.modes`, 'must be absent for a structure that watches for a mass landing');
+      }
+      if (modes.length < 2) report(`${path}.modes`, 'must hold two modes at least');
+      const seen = new Set<string>();
+      modes.forEach((mode, m) => {
+        const modePath = `${path}.modes[${m}]`;
+        if (!ID_PATTERN.test(mode.id)) {
+          report(`${modePath}.id`, `"${mode.id}" must be lower camel case`);
+        }
+        if (seen.has(mode.id)) report(`${modePath}.id`, `"${mode.id}" is used more than once`);
+        seen.add(mode.id);
+        if (m === 0 && mode.weapon !== undefined) {
+          report(
+            `${modePath}.weapon`,
+            "must be absent: the first mode fights with the structure's weapon",
+          );
+        }
+        if (m > 0 && mode.weapon === undefined) report(`${modePath}.weapon`, 'is required');
+        if (mode.weapon !== undefined) checkAttack(`${modePath}.weapon`, mode.weapon, report);
+      });
+    }
+    if (structure.shotCost !== undefined) {
+      if (structure.weapon === undefined) {
+        report(`${path}.shotCost`, 'is only for a structure with a weapon');
+      }
+      checkAmounts(`${path}.shotCost`, structure.shotCost, report);
+    }
     if (structure.category === 'core') {
       cores += 1;
       if (structure.maxCount.some((count) => count !== 1)) {

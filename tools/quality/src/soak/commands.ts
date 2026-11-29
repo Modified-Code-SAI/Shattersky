@@ -36,6 +36,10 @@ const UNIT_TYPES = GAME_DATA.units.map((unit) => unit.id);
 const STRUCTURE_TYPES = GAME_DATA.structures.map((structure) => structure.id);
 const INVOCATIONS = GAME_DATA.invocations.map((invocation) => invocation.id);
 const WARDEN_POWERS = GAME_DATA.wardenPowers.map((power) => power.id);
+/** Every mode any structure has, once each. */
+const MODES = [
+  ...new Set(GAME_DATA.structures.flatMap((def) => (def.modes ?? []).map((mode) => mode.id))),
+];
 
 /** How often each command comes up, out of the total of all the weights. */
 const WEIGHTS: Record<CommandType, number> = {
@@ -148,6 +152,28 @@ function idFrom(dice: Dice, things: readonly { readonly id: EntityId }[]): Entit
   return dice.pick(things).id;
 }
 
+/**
+ * A switch of a structure's mode. Half the time, when the seat has a
+ * structure with modes, one of that structure's own. Otherwise any structure,
+ * and any mode of the game's or a name that is none.
+ */
+function modeToSet(dice: Dice, world: WorldView, seat: number): Command {
+  const own = world.structures.filter((entry) => entry.owner === seat && entry.mode !== null);
+  if (own.length > 0 && dice.chance(500)) {
+    const structure = dice.pick(own);
+    const def = GAME_DATA.structures.find((entry) => entry.id === structure.type);
+    const modes = (def?.modes ?? []).map((mode) => mode.id);
+    if (modes.length > 0) {
+      return { type: 'setStructureMode', structure: structure.id, mode: dice.pick(modes) };
+    }
+  }
+  return {
+    type: 'setStructureMode',
+    structure: idFrom(dice, world.structures),
+    mode: dice.pick([...MODES, ...BAD_NAMES]),
+  };
+}
+
 /** One command that is well formed. The simulation may still refuse it as not allowed. */
 function sensible(dice: Dice, world: WorldView, seat: number, weights: Weights): Command {
   const player = world.players[seat];
@@ -177,11 +203,7 @@ function sensible(dice: Dice, world: WorldView, seat: number, weights: Weights):
     case 'upgradeStructure':
       return { type, structure: idFrom(dice, world.structures) };
     case 'setStructureMode':
-      return {
-        type,
-        structure: idFrom(dice, world.structures),
-        mode: dice.pick(['single', 'split', ...BAD_NAMES]),
-      };
+      return modeToSet(dice, world, seat);
     case 'rearmTraps':
       return { type };
     case 'trainSquad':

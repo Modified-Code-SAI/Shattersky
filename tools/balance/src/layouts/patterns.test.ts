@@ -1,9 +1,14 @@
-import { GAME_DATA, indexGameData } from '@shattersky/data';
+import { GAME_DATA, indexGameData, type StructureDef } from '@shattersky/data';
 import { describe, expect, it } from 'vitest';
 import { checkLayout, countByType } from './layout.ts';
 import { PATTERN_IDS, PATTERN_NOTES, buildStronghold, kitFor } from './patterns.ts';
 
 const TIERS = [1, 2, 3, 4, 5];
+
+/** A building that homes a Paragon or holds the garrison, which the kit always keeps. */
+function guards(role: StructureDef['role']): boolean {
+  return role === 'homesParagon' || role === 'holdsGarrison';
+}
 
 describe('stronghold patterns', () => {
   it('builds a legal stronghold from every pattern, at every tier', () => {
@@ -24,15 +29,52 @@ describe('stronghold patterns', () => {
         const somethingFlies = GAME_DATA.units.some(
           (unit) => unit.layer === 'air' && unit.unlockTier <= tier,
         );
+        // Over the tier's structure limit, the kit leaves out a few of the
+        // buildings that neither fight nor guard. See the next test.
+        const kit = kitFor(GAME_DATA, tier).others;
         for (const def of GAME_DATA.structures) {
           if (def.category === 'wall' || def.category === 'trap') continue;
           // A defense against flyers alone is not built while nothing flies.
           const idle = def.weapon?.hits === 'air' && !somethingFlies;
-          const wanted = def.unlockTier > tier || idle ? 0 : (def.maxCount[tier - 1] ?? 0);
+          const allowed = def.unlockTier > tier || idle ? 0 : (def.maxCount[tier - 1] ?? 0);
+          const other = def.category !== 'defense' && def.category !== 'core' && !guards(def.role);
+          const wanted = other ? kit.filter((type) => type === def.id).length : allowed;
           expect(counts[def.id] ?? 0, `${def.id} in ${pattern} at tier ${tier}`).toBe(wanted);
         }
       }
     }
+  });
+
+  it('keeps every defense and guard, and thins the other buildings to the structure limit', () => {
+    for (const tier of TIERS) {
+      const kit = kitFor(GAME_DATA, tier);
+      const limit = GAME_DATA.ascension.find((entry) => entry.tier === tier)!.structureLimit;
+      const size = kit.defenses.length + kit.guards.length + kit.others.length;
+      // The Starheart takes one place of the limit.
+      expect(size, `tier ${tier}`).toBeLessThanOrEqual(limit - 1);
+      for (const def of GAME_DATA.structures) {
+        if (def.category === 'defense' || def.category === 'core' || guards(def.role)) continue;
+        if (def.category === 'wall' || def.category === 'trap' || def.unlockTier > tier) continue;
+        const kept = kit.others.filter((type) => type === def.id).length;
+        const allowed = def.maxCount[tier - 1] ?? 0;
+        expect(kept, `${def.id} at tier ${tier}`).toBeLessThanOrEqual(allowed);
+        // A building is left out only to keep the stronghold under its limit.
+        if (kept < allowed) expect(size, `tier ${tier}`).toBe(limit - 1);
+      }
+    }
+    // Today it is tier V that allows more than its limit holds.
+    expect(kitFor(GAME_DATA, 5).others.length).toBeLessThan(
+      GAME_DATA.structures
+        .filter(
+          (def) =>
+            def.category !== 'defense' &&
+            def.category !== 'core' &&
+            def.category !== 'wall' &&
+            def.category !== 'trap' &&
+            !guards(def.role),
+        )
+        .reduce((sum, def) => sum + (def.maxCount[4] ?? 0), 0),
+    );
   });
 
   it('builds a crowded stronghold with tighter gaps before it leaves a building out', () => {

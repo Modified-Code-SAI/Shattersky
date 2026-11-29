@@ -307,6 +307,58 @@ export const STRUCTURES: readonly StructureDef[] = [
     levels: grown({ hp: 700, cost: { skystone: 460, aether: 160 }, buildMs: 34_000, damage: 20 }),
   },
   {
+    // A long gun that fires bolt after bolt, and burns Aether for every one.
+    // Its Warden picks how it fights: far along the ground, or nearer but at
+    // flyers too. Against a long push it keeps on hitting for as long as the
+    // stores last. An empty Aether store or a Stasis silences it. The numbers
+    // are first guesses, for the balance thread to tune.
+    id: 'aetherRepeater',
+    name: 'Aether Repeater',
+    category: 'defense',
+    unlockTier: 4,
+    footprint: { w: 3, h: 3 },
+    // Measured from its model.
+    heightMilli: 3060,
+    topples: false,
+    countsForDestruction: true,
+    hiddenFromRaiders: false,
+    maxCount: [0, 0, 0, 1, 2],
+    weapon: {
+      hits: 'ground',
+      rangeMilli: 11_000,
+      cooldownMs: 400,
+      windupMs: 100,
+      delivery: {
+        kind: 'projectile',
+        speedMilliPerSec: 28_000,
+        arc: false,
+        visual: 'repeaterBolt',
+      },
+    },
+    modes: [
+      { id: 'longReach', name: 'Long reach' },
+      {
+        id: 'skyAndGround',
+        name: 'Sky and ground',
+        weapon: {
+          hits: 'both',
+          rangeMilli: 7000,
+          cooldownMs: 400,
+          windupMs: 100,
+          delivery: {
+            kind: 'projectile',
+            speedMilliPerSec: 28_000,
+            arc: false,
+            visual: 'repeaterBolt',
+          },
+        },
+      },
+    ],
+    // 5 Aether a second while it fires.
+    shotCost: { aether: 2 },
+    levels: grown({ hp: 900, cost: { skystone: 420, aether: 140 }, buildMs: 28_000, damage: 16 }),
+  },
+  {
     // A ring drops down the pylon and a shockwave goes out all round it:
     // everyone on the ground within its reach is thrown straight away from
     // it, and off the island where the rim is near. It harms little. A flyer

@@ -291,6 +291,11 @@ export interface StructureView {
   readonly hidden: boolean;
   /** What its weapon is aimed at. Null when it has no target or no weapon. */
   readonly target: EntityId | null;
+  /**
+   * The way it fights, for a defense that has `modes` in the game data: the
+   * id of one of them. Null for every other structure.
+   */
+  readonly mode: string | null;
 }
 
 // ---------------------------------------------------------------------------
