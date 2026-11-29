@@ -9,8 +9,11 @@
  * wind-up and its wave goes out as the ring lands. The Star Orrery's rings
  * turn, each about its own slant, and twice a round light gathers among them
  * for a second before a star arcs out onto the meadow. The island's own Starheart sends out the
- * wave it has from Ascension IV, after its crystal gathers light. No raiders
- * stand there: the lightning and the beam strike where raiders would be.
+ * wave it has from Ascension IV, after its crystal gathers light. The Aether
+ * Repeater is switched to its long reach and fires bolt after bolt at a
+ * raider far in on the ground, then is switched to take in the air too and
+ * fires at a flyer nearer by. Those two raiders are the only ones there: the
+ * lightning and the beam strike where raiders would be.
  *
  * None of it is in the simulation. For any of these defenses that the game
  * data does not hold yet, the show brings a stand-in entry: enough for the
@@ -18,11 +21,13 @@
  */
 import type { GameData, StructureDef } from '@shattersky/data';
 import {
+  angleFromRadians,
   fixedFromFloat,
   type Facing,
   type ProjectileView,
   type SimEvent,
   type StructureView,
+  type UnitView,
   type Vec3,
   type WorldView,
 } from '@shattersky/protocol';
@@ -107,6 +112,25 @@ const GRAVITY = 20;
 const HEART_FIRES = [70, 170] as const;
 const HEART_WINDUP = 12;
 const HEART_REACH = 5;
+/**
+ * The Aether Repeater's two spells: when each begins and ends, the mode it is
+ * switched to for it, and the raider it fires at, as tiles in toward the
+ * middle of the island, tiles along the row and how high: a Cragback far in
+ * on the ground, then a Thunder Manta nearer by in the air. It fires every
+ * 0.4 seconds at 28 tiles a second, the game data's own.
+ */
+const REPEATER_SPELLS = [
+  { from: 24, to: 88, mode: 'longReach', raider: 'cragback', aim: [7.5, -1.5, 0] },
+  { from: 120, to: 184, mode: 'skyAndGround', raider: 'thunderManta', aim: [4.5, 1.5, 2.6] },
+] as const;
+const REPEATER_EVERY = 8;
+const REPEATER_SPEED = 28;
+/** It is switched this many steps before a spell begins, so the switch is seen on its own. */
+const REPEATER_SWITCH = 12;
+/** It takes aim this many steps before a spell begins, so its head has turned before it fires. */
+const REPEATER_AIMS = 8;
+/** A bolt is aimed at the middle of its raider, this high above where it stands. */
+const RAIDER_MIDDLE = 0.6;
 /** The gap left between one defense and the next, in tiles. */
 const GAP = 1.6;
 /** How far out from the island's middle they stand, as a step past where building stops. */
@@ -246,6 +270,64 @@ export function createDefenseShow(
     return null;
   };
 
+  // The Repeater, the two raiders it fires at, and the flight of its bolts.
+  const repeater = stands.find((stand) => stand.shown.type === 'aetherRepeater');
+  const volleys = (() => {
+    if (repeater === undefined) return [];
+    const middleX = repeater.tx + repeater.shown.size / 2;
+    const middleZ = repeater.tz + repeater.shown.size / 2;
+    const inX = -Math.cos(repeater.angle);
+    const inZ = -Math.sin(repeater.angle);
+    const muzzle: Vec3 = {
+      x: fixedFromFloat(middleX),
+      y: fixedFromFloat(middleZ),
+      z: fixedFromFloat(repeater.shown.height * SHOT_HEIGHT),
+    };
+    return REPEATER_SPELLS.map((spell, i) => {
+      const [inward, along, height] = spell.aim;
+      const x = middleX + inX * inward - inZ * along;
+      const z = middleZ + inZ * inward + inX * along;
+      const flight = Math.max(
+        1,
+        Math.round((Math.hypot(x - middleX, z - middleZ) / REPEATER_SPEED) * 20),
+      );
+      const fires: number[] = [];
+      for (let at = spell.from; at <= spell.to; at += REPEATER_EVERY) fires.push(at);
+      const raider: UnitView = {
+        id: repeater.id + 200 + i,
+        kind: 'raider',
+        type: spell.raider,
+        level: 1,
+        owner: (island.owner + 1) % 4,
+        island: islandId,
+        squad: null,
+        pos: { x: fixedFromFloat(x), y: fixedFromFloat(z) },
+        height: fixedFromFloat(height),
+        // Facing the Repeater.
+        facing: angleFromRadians(Math.atan2(middleZ - z, middleX - x)),
+        hp: 100,
+        maxHp: 100,
+        state: 'idle',
+        target: null,
+        formEndsTick: 0,
+      };
+      const to: Vec3 = {
+        x: raider.pos.x,
+        y: raider.pos.y,
+        z: fixedFromFloat(height + RAIDER_MIDDLE),
+      };
+      return { spell, raider, from: muzzle, to, flight, fires };
+    });
+  })();
+  /** The mode the Repeater is in at a moment of the round: the last it was switched to. */
+  const repeaterMode = (moment: number): string => {
+    let mode: string = REPEATER_SPELLS[REPEATER_SPELLS.length - 1]?.mode ?? 'longReach';
+    for (const spell of REPEATER_SPELLS) {
+      if (moment >= spell.from - REPEATER_SWITCH) mode = spell.mode;
+    }
+    return mode;
+  };
+
   return {
     view(world: WorldView, tick: number): WorldView {
       const moment = tick % ROUND;
@@ -262,9 +344,34 @@ export function createDefenseShow(
         state: 'active',
         stateEndsTick: null,
         hidden: stand.shown.type === 'ambushCoil' && moment < COIL_WAKES,
-        target: null,
-        mode: null,
+        target:
+          stand === repeater
+            ? (volleys.find(
+                ({ spell, flight }) =>
+                  moment >= spell.from - REPEATER_AIMS && moment <= spell.to + flight,
+              )?.raider.id ?? null)
+            : null,
+        mode: stand === repeater ? repeaterMode(moment) : null,
       }));
+      // Each bolt of the Repeater's that is in the air now.
+      const bolts: ProjectileView[] = [];
+      for (const volley of volleys) {
+        for (const fired of volley.fires) {
+          if (moment < fired || moment >= fired + volley.flight) continue;
+          bolts.push({
+            id: (repeater?.id ?? 0) + 1000 + fired,
+            visual: 'repeaterBolt',
+            owner: island.owner,
+            island: islandId,
+            from: volley.from,
+            to: volley.to,
+            launchTick: tick - (moment - fired),
+            landTick: tick - (moment - fired) + volley.flight,
+            apex: fixedFromFloat(0),
+            target: volley.raider.id,
+          });
+        }
+      }
       const leftAt = starAloft(moment);
       const shots: ProjectileView[] =
         star === null || leftAt === null || orrery === undefined
@@ -286,7 +393,8 @@ export function createDefenseShow(
       return {
         ...world,
         structures: [...world.structures, ...added],
-        projectiles: [...world.projectiles, ...shots],
+        units: [...world.units, ...volleys.map((volley) => volley.raider)],
+        projectiles: [...world.projectiles, ...shots, ...bolts],
       };
     },
 
@@ -364,6 +472,45 @@ export function createDefenseShow(
             island: islandId,
             at: star.to,
           });
+        }
+      }
+      if (repeater !== undefined) {
+        for (const volley of volleys) {
+          if (moment === volley.spell.from - REPEATER_SWITCH) {
+            events.push({
+              tick,
+              type: 'structureModeSet',
+              structure: repeater.id,
+              structureType: repeater.shown.type,
+              owner: island.owner,
+              island: islandId,
+              mode: volley.spell.mode,
+            });
+          }
+          const projectile = (fired: number): number => repeater.id + 1000 + fired;
+          if (volley.fires.includes(moment)) {
+            events.push({
+              tick,
+              type: 'projectileFired',
+              projectile: projectile(moment),
+              visual: 'repeaterBolt',
+              island: islandId,
+              source: repeater.id,
+              from: volley.from,
+              to: volley.to,
+              landTick: tick + volley.flight,
+            });
+          }
+          if (volley.fires.includes(moment - volley.flight)) {
+            events.push({
+              tick,
+              type: 'projectileLanded',
+              projectile: projectile(moment - volley.flight),
+              visual: 'repeaterBolt',
+              island: islandId,
+              at: volley.to,
+            });
+          }
         }
       }
       if (heart !== undefined && heartAt !== null) {

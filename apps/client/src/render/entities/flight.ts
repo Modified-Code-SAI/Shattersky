@@ -42,6 +42,13 @@ interface ShotLook {
    * to there. Left out for a shot that only sparks.
    */
   readonly burst?: number;
+  /**
+   * The quick flash it leaves at the muzzle as it is fired: how large, and how
+   * far ahead of where the shot starts the muzzle stands, along its way, in
+   * tiles. A defense's shot starts in the middle of its head, and the barrel
+   * reaches out from there. Left out for a shot that leaves without a flash.
+   */
+  readonly muzzle?: { readonly size: number; readonly ahead: number };
 }
 
 /** How each kind of shot looks, by the `visual` name in the game data. */
@@ -66,6 +73,17 @@ export const SHOT_LOOKS: Readonly<Record<string, ShotLook>> = {
   stormBolt: { colour: 0xd4e6ff, bright: 5.5, length: 1.7, width: 0.15, halo: 0.5 },
   // The Star Orrery's shot: a small star lobbed high, bursting where it comes down.
   starRain: { colour: 0xfff2c8, bright: 5, length: 1.2, width: 0.3, halo: 1.3, burst: 1.4 },
+  // The Aether Repeater's bolt: a slim dart of deep Aether blue, one after
+  // another, each leaving its muzzle in a quick flash.
+  repeaterBolt: {
+    colour: 0x7fd2ff,
+    bright: 4,
+    length: 0.8,
+    width: 0.07,
+    halo: 0.3,
+    // Its barrel reaches 1.39 tiles out from the middle of its head (measured from its model).
+    muzzle: { size: 0.4, ahead: 1.39 },
+  },
 };
 /** The colour of each lasting area on the ground, by the ability that made it. */
 const DEFAULT_SHOT: ShotLook = { colour: 0xfff0c8, bright: 3, length: 0.6, width: 0.1, halo: 0.25 };
