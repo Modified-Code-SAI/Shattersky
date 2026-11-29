@@ -1,0 +1,3 @@
+{
+  "install": "pnpm install --frozen-lockfile && DEBIAN_FRONTEND=noninteractive pnpm --filter @shattersky/client exec playwright install --with-deps chromium"
+}
