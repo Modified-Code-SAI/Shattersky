@@ -13,7 +13,7 @@
  * Every value is checked before it is used, and only whole numbers ever reach
  * the state.
  */
-import type { StructureDef } from '@shattersky/data';
+import type { DataIndex, StructureDef, UnitDef } from '@shattersky/data';
 import {
   ticksFromMs,
   type Command,
@@ -65,7 +65,7 @@ import {
   checkParagonPower,
   checkWardenPower,
 } from './powers.ts';
-import { endRaid } from './raids.ts';
+import { endRaid, leaveRaid } from './raids.ts';
 import { applyResearch, checkResearch } from './research.ts';
 import { applyLoad, checkLoad, takeAlong } from './siege.ts';
 import type { SimIsland, SimPlayer } from './state.ts';
@@ -250,6 +250,14 @@ function applyStartRaid(ctx: Ctx, player: SimPlayer, command: StartRaidCommand):
     joined.attackers.push(player.id);
     joined.attackers.sort((a, b) => a - b);
     player.raid = joined.id;
+    events.push({
+      tick: state.tick,
+      type: 'raidJoined',
+      raid: joined.id,
+      player: player.id,
+      attackers: [...joined.attackers],
+      island: joined.island,
+    });
     return;
   }
   const raid = openRaid(state, index, player.id, command.target, 'scout');
@@ -263,6 +271,26 @@ function applyStartRaid(ctx: Ctx, player: SimPlayer, command: StartRaidCommand):
   });
 }
 
+/**
+ * True when a squad of this unit would take a Warden past half their army
+ * capacity in what they have landed on this raid. A Warden is on one raid at
+ * a time, so their squads away are the squads they have landed on it. A siege
+ * unit takes none of the army's capacity, and is never over.
+ *
+ * The capacity is their Ascension tier's, not `armyCapacity`, which is nothing
+ * while their Muster Field is in ruins: a rival raid on their own island must
+ * not keep them from landing the squads they already have.
+ */
+function overHalf(index: DataIndex, player: SimPlayer, def: UnitDef): boolean {
+  if (def.slot !== 'army') return false;
+  let landed = 0;
+  for (const stock of player.squads) {
+    const unit = index.unit(stock.unitType);
+    if (unit?.slot === 'army') landed += stock.away * unit.capacity;
+  }
+  return 2 * (landed + def.capacity) > (index.tier(player.tier)?.armyCapacity ?? 0);
+}
+
 function checkLandSquad(ctx: Ctx, player: SimPlayer, command: LandSquadCommand) {
   const { state, index } = ctx;
   if (typeof command.unitType !== 'string' || !isPoint(command.at)) return 'malformed';
@@ -273,6 +301,7 @@ function checkLandSquad(ctx: Ctx, player: SimPlayer, command: LandSquadCommand) 
   if (raid?.phase !== 'assault') return 'notRaiding';
   const stock = player.squads.find((entry) => entry.unitType === def.id);
   if ((stock?.count ?? 0) < 1) return 'noSquadReady';
+  if (raid.attackers.length > 1 && overHalf(index, player, def)) return 'jointRaidLimit';
   const island = state.islands[raid.island];
   if (island === undefined) return 'notRaiding';
   if (!inLandingRing(island, command.at)) return 'outsideLandingRing';
@@ -338,8 +367,6 @@ function applyLandSquad(ctx: Ctx, player: SimPlayer, command: LandSquadCommand):
 function checkRetreat(ctx: Ctx, player: SimPlayer): RejectReason | null {
   const raid = raidOf(ctx.state, player);
   if (raid === undefined) return 'notRaiding';
-  // One partner leaving a shared raid comes with team play.
-  if (raid.attackers.length > 1) return 'notImplemented';
   return null;
 }
 
@@ -453,8 +480,11 @@ export function applyCommand(ctx: Ctx, playerCommand: PlayerCommand): void {
       applyWardenPower(ctx, player, command);
       break;
     case 'retreat': {
+      // From a raid shared with a partner, a Warden leaves it alone.
       const raid = raidOf(ctx.state, player);
-      if (raid !== undefined) endRaid(ctx, raid, 'retreat');
+      if (raid === undefined) break;
+      if (raid.attackers.length > 1) leaveRaid(ctx, raid, player);
+      else endRaid(ctx, raid, 'retreat');
       break;
     }
     default:

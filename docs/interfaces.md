@@ -106,7 +106,7 @@ nothing and produces a `commandRejected` event with a `RejectReason`.
 | `castInvocation`    | Cast a prepared Invocation at a spot                            | Yes                               |
 | `orderParagon`      | Tell your Paragon to move or attack, at home or on a raid       | Yes                               |
 | `useParagonPower`   | Use one of your Paragon's three powers                          | Yes                               |
-| `retreat`           | End your raid now                                               | Yes, for a raid with one attacker |
+| `retreat`           | End your raid now, or leave a raid shared with a partner        | Yes                               |
 | `useWardenPower`    | Use a Warden power on your stronghold or a partner's            | Yes                               |
 
 "Not yet" means the command is fully typed and the simulation answers it with the
@@ -606,6 +606,7 @@ looking anything up, because the thing it is about may already be gone.
 |                  | `trapSprung`, `trapsRearmed`                                                                                  | Yes             |
 | The army at home | `squadTrained`, `squadsReturned`, `invocationPrepared`, `researchCompleted`, `squadGarrisoned`, `squadLoaded` | Yes             |
 | Raids            | `raidStarted`, `raidAssaultStarted`, `sigilEarned`, `lootTaken`, `raidEnded`, `shieldRaised`                  | Yes             |
+|                  | `raidJoined`, `raidLeft`                                                                                      | Yes             |
 | Squads and units | `squadLaunched`, `squadLanded`, `unitAttacked`, `unitDied`, `projectileFired`, `projectileLanded`             | Yes             |
 |                  | `unitDamaged`, `unitKnockedBack`, `unitCrossedWall`, `garrisonSallied`, `squadReleased`, `unitMended`         | Yes             |
 |                  | `coneStruck`, `pulseStruck`, `structureWindup`, `chainStruck`, `structureWoke`                                | Yes             |
@@ -956,6 +957,25 @@ research and the garrison.
 - **Loot.** A share of what the target holds is put on offer when the raid starts.
   Each store that falls gives up its part of that, and it is banked at once, split
   between partners and limited by the raiders' own storage.
+- **Team raids.** A partner joins a raid their team has under way with
+  `startRaid` at the same stronghold, and everyone hears `raidJoined`. It is
+  one raid: every Warden on it earns its Sigils, and its loot is split between
+  them. While more than one Warden
+  is on a raid, each may land squads worth half the army capacity of their
+  Ascension tier, and `landSquad` answers `jointRaidLimit` for a squad that
+  would take them past it. It is the tier's capacity, not the Warden's
+  `armyCapacity`, which is nothing while their Muster Field is in ruins. What counts is every squad they have landed on that
+  raid, alive or not. Siege units take none of the
+  army's capacity and are not counted, and neither are Paragons. A Warden alone
+  on a raid, from the start or once their partner has left, may land their
+  whole army. `retreat` from a shared raid takes that Warden home alone, with
+  everything their skyship brought: their squads that landed and the ones still
+  falling, their Paragon, their siege units with every squad those carry,
+  whoever's it is, and the Invocations they cast. A squad of theirs that came
+  out of a partner's siege unit stays and fights on. They keep the loot they
+  were given, and their skyship recharges from then. `raidLeft` says who left
+  and who is still on the raid, which goes on until it ends in the usual way.
+  The last Warden on a raid who retreats ends it.
 - **The raid and the match.** Sigils and Renown are awarded, and the raid ends by
   Ruin, by time, by retreat or when no raiders are left. Raiders that cannot
   fight do not keep a raid going: with only healers left on the island and
@@ -1154,8 +1174,7 @@ research and the garrison.
   bonus. During Starfall every gain of Renown is doubled, there are no shields,
   and rebuilding and the skyship's recharge take half as long.
 
-It does not yet have: a structure's modes, the other four traps, or team raids
-beyond joining one. The simulation thread
+It does not yet have: a structure's modes, or the Phantom Cage. The simulation thread
 builds them behind the same three interfaces.
 
 ## Running a raid without the game
@@ -1215,6 +1234,18 @@ These were left for the thread that owns them to settle. Each is marked in the c
   moment it goes off; held means stunned, as a Thunderclap stuns; the pull follows
   how much of a knockback a unit takes, so a Colossus is held but not moved; and it
   is for troops on foot, as the Snapmine is.
+- **Half an army each in a shared raid.** The design says "each may land up to
+  half their army capacity, and it counts as one raid". My reading: half of the
+  room an army has at their Ascension tier, not of the squads they happen to
+  have, and not nothing while a rival raid has their Muster Field in ruins;
+  counted over the whole raid, so that a squad that fell still counts; only
+  while a partner is on the raid with them, so a Warden who landed their whole
+  army before a partner joined lands no more, and one whose partner left may
+  land the rest; and siege units, which take none of the army's capacity, are
+  free of it.
+- **Leaving a shared raid.** The design does not say. My reading: the horn
+  takes home the Warden who sounds it, with what came on their skyship, and
+  the raid goes on for the partner.
 - **Hidden traps.** Every browser's memory holds every trap, although the screen
   hides them. The design accepts this among friends. Before public ranked play, trap
   triggers move to events only the server knows.

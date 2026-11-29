@@ -583,6 +583,76 @@ describe('a squad of another Warden aboard', () => {
     expect(state.players[1]).toMatchObject({ armyUsed: 0, healing: [], carried: [] });
     expect(state.players[1]!.squads).toMatchObject([{ unitType: 'kindling', count: 0, spare: 0 }]);
   });
+
+  /** Seat 1's squad has come out of seat 0's Tortoise on seat 2's island, with both partners on the raid. */
+  function outOfPartners(): Simulation {
+    const sim = partners();
+    const state = stateOf(sim);
+    sim.step([from(1, load('kindling', 0))]);
+    state.match.phase = 'openWar';
+    sim.step([from(0, { type: 'startRaid', target: 2 })]);
+    const raid = state.raids[0]!;
+    raid.phase = 'assault';
+    raid.phaseEndsTick = state.tick + 2000;
+    // Seat 1 is on the raid too, as if it had joined from a dock of its own.
+    raid.attackers.push(1);
+    state.players[1]!.raid = raid.id;
+    landTortoise(sim).hp = 1;
+    runUntil(sim, 'squadReleased');
+    return sim;
+  }
+
+  it('goes home with the siege unit’s Warden who leaves a shared raid, whoever’s it is', () => {
+    const sim = outOfPartners();
+    const state = stateOf(sim);
+    expect(unitsOfType(sim, 'kindling')).toHaveLength(KINDLING.squadSize);
+    const events = sim.step([from(0, { type: 'retreat' })]);
+    expect(ofType(events, 'raidLeft')).toMatchObject([{ player: 0, attackers: [1] }]);
+    expect(unitsOfType(sim, 'kindling')).toEqual([]);
+    expect(state.raids[0]!.holds).toEqual([]);
+    expect(state.players[0]!.carried).toEqual([
+      { owner: 1, unitType: 'kindling', count: 1, spare: 0 },
+    ]);
+    // It was never seat 1's army again, so nothing came home to seat 1.
+    expect(ofType(events, 'squadsReturned')).toEqual([]);
+  });
+
+  it('stays on with the raid when the Warden who sent it leaves, and the siege unit’s stays', () => {
+    const sim = outOfPartners();
+    const state = stateOf(sim);
+    const out = unitsOfType(sim, 'kindling').map((unit) => unit.id);
+    const events = sim.step([from(1, { type: 'retreat' })]);
+    expect(ofType(events, 'raidLeft')).toMatchObject([{ player: 1, attackers: [0] }]);
+    expect(ofType(events, 'unitDied')).toEqual([]);
+    expect(unitsOfType(sim, 'kindling').map((unit) => unit.id)).toEqual(out);
+    expect(state.raids[0]!.holds).toMatchObject([{ host: 0, owner: 1, unitType: 'kindling' }]);
+    // When the raid is over, it is aboard the Tortoise again at home.
+    sim.step([from(0, { type: 'retreat' })]);
+    expect(state.players[0]!.carried).toEqual([
+      { owner: 1, unitType: 'kindling', count: 1, spare: 0 },
+    ]);
+  });
+
+  it('is not counted with the squads its Warden landed themselves, when that Warden leaves', () => {
+    const sim = outOfPartners();
+    const state = stateOf(sim);
+    const out = unitsOfType(sim, 'kindling').map((unit) => unit.id);
+    // Seat 1 lands a squad of Kindlings of its own as well, and all of it falls.
+    const stock = state.players[1]!.squads.find((entry) => entry.unitType === 'kindling')!;
+    stock.count += 1;
+    sim.step([from(1, land('kindling', ...LANDING))]);
+    runTicks(sim, 40);
+    state.units = state.units.filter(
+      (unit) => unit.type !== 'kindling' || unit.owner !== 1 || out.includes(unit.id),
+    );
+    expect(unitsOfType(sim, 'kindling').map((unit) => unit.id)).toEqual(out);
+    const events = sim.step([from(1, { type: 'retreat' })]);
+    // The squad that came out of the Tortoise is not that squad come back.
+    expect(ofType(events, 'squadsReturned')).toEqual([]);
+    expect(state.players[1]!.squads).toMatchObject([
+      { unitType: 'kindling', count: 0, away: 0, spare: 0 },
+    ]);
+  });
 });
 
 describe('when the raid is over', () => {

@@ -976,14 +976,16 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     // Two teams of two on the clock, every stronghold with a Garrison Hall,
     // a Research Spire and the three buildings a match starts with, and one
-    // raid open from the start. Wardens
+    // raid open from the start, which two partners share. Wardens
     // research, send squads to their own hall and their partner's, and raid
     // with what they have researched. The game data has no second level of
     // anything yet, so this match brings its own.
     name: 'research',
     ticks: 2400,
     data: DATA_WITH_LEVELS,
-    lean: { startResearch: 40, garrisonSquad: 48, startRaid: 36 },
+    // Retreats are less rare here: a Warden who sounds one leaves the partner
+    // to raid on alone.
+    lean: { startResearch: 40, garrisonSquad: 48, startRaid: 36, retreat: 4 },
     setup: (seed, dice) => {
       const players = fourSeats(seed, dice).map((seat, i): PlayerSetup => {
         // Nothing goes into a hall under raid, so the raided one starts as
@@ -1006,7 +1008,12 @@ export const SCENARIOS: readonly Scenario[] = [
         mode: 'teams',
         length: 'quick',
         players,
-        openingRaids: [{ attacker: 0, defender: RAIDED }],
+        // Partners on the same raid from the start: each lands half their
+        // army, and either may leave the other to it.
+        openingRaids: [
+          { attacker: 0, defender: RAIDED },
+          { attacker: 1, defender: RAIDED },
+        ],
       };
     },
   },

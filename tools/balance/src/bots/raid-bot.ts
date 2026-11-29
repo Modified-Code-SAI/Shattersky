@@ -417,6 +417,8 @@ export function createRaidBot(options: RaidBotOptions): Bot {
   let thinking: Generator<void, void, void> | null = null;
   let openedTick: number | null = null;
   let landed = 0;
+  /** The army capacity of the squads it has sent down on this raid. */
+  let sent = 0;
   let tactics: RaidTactics | null = null;
 
   const startPlanning = (world: WorldView, island: number, player: PlayerView): void => {
@@ -468,6 +470,7 @@ export function createRaidBot(options: RaidBotOptions): Bot {
         raidId = raid.id;
         openedTick = null;
         landed = 0;
+        sent = 0;
         startPlanning(world, raid.island, player);
       }
       if (raid.phase === 'scout') {
@@ -491,6 +494,13 @@ export function createRaidBot(options: RaidBotOptions): Bot {
         landed += 1;
         const ready = stock.get(landing.unitType) ?? 0;
         if (ready < 1) continue;
+        // In a raid shared with a partner, each Warden lands squads worth half
+        // the army capacity of their tier at most. A siege unit takes none of it.
+        const unit = index.unit(landing.unitType);
+        const size = unit?.slot === 'army' ? unit.capacity : 0;
+        const capacity = index.tier(player.tier)?.armyCapacity ?? 0;
+        if (raid.attackers.length > 1 && 2 * (sent + size) > capacity) continue;
+        sent += size;
         stock.set(landing.unitType, ready - 1);
         // A target that has fallen since the plan was made is dropped.
         const target =
