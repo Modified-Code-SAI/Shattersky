@@ -46,7 +46,7 @@ describe('the shipped game data', () => {
       'titanform',
     ]);
     expect(index.tier(1)?.armyCapacity).toBe(20);
-    expect(index.tier(5)?.armyCapacity).toBe(130);
+    expect(index.tier(5)?.armyCapacity).toBe(90);
   });
 
   it('matches the match lengths in the design: 20 and 12 minutes', () => {

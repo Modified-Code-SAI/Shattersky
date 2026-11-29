@@ -419,9 +419,9 @@ content version 20 brought the Ambush Coil and the Prism Tower with first guesse
 content version 21 has the Gale Horn's first tuned numbers, content version 23
 the first tuned numbers of the Ambush Coil and the Prism Tower, content version
 27 those of the Star Orrery, content version 29 those of the Great Charge, and
-content version 31 those of the Tremor and the Stasis, content version 34 those
-of the Aether Repeater, the Sunlance and the Phantom Cage, and content version 35
-more army room at tiers IV and V: see the sections on them below.
+content version 31 those of the Tremor and the Stasis, and content version 34
+those of the Aether Repeater, the Sunlance and the Phantom Cage: see the sections
+on them below.
 
 |                     | Hit points   | Damage                                                              |
 | ------------------- | ------------ | ------------------------------------------------------------------- |
@@ -909,28 +909,7 @@ What they show:
 - **The Phantom Cage sends two phantoms for 8 seconds**, where it sent three for 12.
 - **Tier V is far under the target**, at 0.73 where 1.5 is the aim. Each piece
   costs a tenth or so of a Sigil once tuned, and tier V has gained ten of them since
-  the morning. What lifts it is in the next section.
-
-### Army room at tiers IV and V
-
-With every defense the design gives tiers IV and V, a good army there earned far
-less than at the tiers below. The army room is what lifts it. The better half,
-veteran bot, content version 34 with the room changed:
-
-| Tier | Army room                | Sigils |
-| ---- | ------------------------ | ------ |
-| IV   | 70, the design's         | 0.99   |
-| IV   | 90 (content version 35)  | 1.53   |
-| V    | 90, the design's         | 0.73   |
-| V    | 110                      | 1.12   |
-| V    | 130 (content version 35) | 1.49   |
-
-- **Ten more points of room are worth about a quarter of a Sigil at tier IV** and a
-  fifth at tier V. Nothing else read today lifts both tiers to the target while
-  every defense of the design stays.
-- **So tier IV has 90 and tier V 130**, where the design gives 70 and 90. The
-  design's numbers are Austin's to change: he was asked on 29 November 2026. A
-  larger army also costs more Aether to fill.
+  the morning. What lifts it is the next reading.
 
 ### A whole match between bots
 
