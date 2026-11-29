@@ -1,6 +1,6 @@
 import type { PlayerView, RaidView, WorldView } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
-import { skirmishScenario, teamScenario } from '../game/scenarios.ts';
+import { QUICK_MATCH_TICKS, skirmishScenario, teamScenario } from '../game/scenarios.ts';
 import { Session } from '../game/session.ts';
 import { matchOverOf, recordOf } from './match-over.ts';
 
@@ -28,6 +28,7 @@ function raid(id: number, more: Partial<RaidView>): RaidView {
     phase: 'ended',
     phaseEndsTick: null,
     sigils: [],
+    renownSigils: 3,
     destroyed: 0,
     destructible: 10,
     loot: { skystone: 0, aether: 0, starshards: 0 },
@@ -163,7 +164,7 @@ describe('the end of the match', () => {
   it('tells the story of a skirmish the player sat out', () => {
     const match = play();
     // A quick match lasts twelve minutes. The rival raids once and nobody stops it.
-    match.session.skip(12 * 60 * 20 + 5);
+    match.session.skip(QUICK_MATCH_TICKS + 5);
     const world = match.session.sim.world;
     expect(world.match.phase).toBe('ended');
     const over = matchOverOf(world, match.player());

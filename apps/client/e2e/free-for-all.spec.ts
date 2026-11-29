@@ -24,7 +24,7 @@ test('plays a free-for-all among four Wardens to its scoreboard', async ({ page 
 
   // Open war. The rivals set out one after another, and the log names them.
   const log = page.getByTestId('log');
-  await skipTicks(page, seconds(66));
+  await skipTicks(page, seconds(186));
   await expect(log).toContainText("Warden 2's skyship set out for Warden 3's stronghold.");
   await skipTicks(page, seconds(6));
   await expect(log).toContainText("Warden 4's skyship is scouting your stronghold.");
@@ -34,7 +34,7 @@ test('plays a free-for-all among four Wardens to its scoreboard', async ({ page 
   );
 
   // Sat out to the end, the scoreboard has all four and names the leader.
-  await skipTicks(page, seconds(12 * 60));
+  await skipTicks(page, seconds(14 * 60));
   const over = page.getByTestId('match-over');
   await expect(over).toBeVisible();
   await expect(page.getByTestId('match-outcome')).toHaveText(

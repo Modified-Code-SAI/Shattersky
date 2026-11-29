@@ -100,7 +100,7 @@ const ASCENT_SHARE: Readonly<Record<Difficulty, number>> = {
   veteran: 1,
   master: 0.8,
 };
-/** A quick match runs 12 minutes where a standard one runs 20. */
+/** The design has a quick match of 12 minutes where a standard one runs 20. */
 const QUICK_SHARE = 0.6;
 
 /** How often it asks again for a piece the game did not take before it gives the piece up. */

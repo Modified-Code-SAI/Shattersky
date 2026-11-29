@@ -234,7 +234,7 @@ the latest tick.
 | `landings`    | Squads and Paragons on their way down as comets, with launch and landing ticks                                                        |
 | `projectiles` | Shots in flight: from, to, launch and landing ticks, arc height, and what it is aimed at                                              |
 | `zones`       | Lasting effects: an Invocation that lies on the ground (a Gust has a `direction`), a Mend or a Ward on a structure, a trap's vortex   |
-| `raids`       | Every raid of the match: attackers, defender, phase, Sigils, destruction, loot, how it ended                                          |
+| `raids`       | Every raid of the match: attackers, defender, phase, Sigils and how many earn Renown, destruction, loot, how it ended                 |
 
 Three things to know when reading it:
 
@@ -1395,6 +1395,14 @@ research and the garrison.
   in Renown when the raid began, and was ahead of the raiders, earns the leader
   bonus. During Starfall every gain of Renown is doubled, there are no shields,
   and rebuilding and the skyship's recharge take half as long.
+- **A stronghold barely built is worth less Renown.** As a raid begins it counts
+  the target's buildings (everything but walls and traps, as for the structure
+  limit, rebuilding or not) against its tier's structure limit, and fixes
+  `renownSigils` on the raid: 3 from `rules.renown.builtUpPermille` of the limit,
+  2 below it, and 1 below half of it. Every Sigil is still earned, with its
+  Starshards, but one past `renownSigils` earns no Renown and no leader bonus.
+  `renownSigilsAgainst(world, data, seat)` from `@shattersky/sim` gives the same
+  number for a raid that has not begun, for the sky chart.
 
 ## Running a raid without the game
 

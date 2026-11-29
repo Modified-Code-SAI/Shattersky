@@ -16,6 +16,7 @@ import { GAME_DATA } from '@shattersky/data';
 import { describe, expect, it } from 'vitest';
 import { createDemoSetup } from './demo.ts';
 import { createSim } from './sim.ts';
+import { EVERY_SIGIL_PAYS } from './testing.ts';
 
 function at(type: string, tx: number, ty: number): StructureSetup {
   return { type, tile: { tx, ty }, facing: 0, level: 1 };
@@ -79,7 +80,7 @@ function ofType<T extends SimEventType>(events: readonly SimEvent[], type: T): S
 
 describe('the trivial raid', () => {
   it('lands one squad, walks it to a structure, and destroys it', () => {
-    const sim = createSim(raidSetup([at('quarry', 20, 20)]));
+    const sim = createSim(raidSetup([at('quarry', 20, 20)]), EVERY_SIGIL_PAYS);
     const quarry = sim.world.structures[0]!;
     expect(sim.world.raids[0]).toMatchObject({ phase: 'assault', destructible: 1, destroyed: 0 });
 
@@ -173,6 +174,7 @@ describe('the trivial raid', () => {
   it('earns Heartfall for the Starheart, and does not count walls', () => {
     const sim = createSim(
       raidSetup([at('starheart', 20, 20), at('quarry', 25, 24), at('wall', 20, 28)], 4),
+      EVERY_SIGIL_PAYS,
     );
     expect(sim.world.raids[0]!.destructible).toBe(2);
     const landings = [0, 1, 2, 3].map((i) => from(0, landKindling(22_000 + i * 500, 41_000, 1)));
@@ -182,6 +184,23 @@ describe('the trivial raid', () => {
     expect(sim.world.players[0]!.renown).toBe(3);
     // The wall still stands: Ruin does not need it.
     expect(sim.world.structures[2]).toMatchObject({ type: 'wall', state: 'active' });
+  });
+
+  it('earns Renown for one Sigil against a stronghold that is barely built', () => {
+    // Two buildings of the 18 tier I allows: fewer than a quarter.
+    const setup = raidSetup([at('starheart', 20, 20), at('quarry', 25, 24), at('wall', 20, 28)], 4);
+    const sim = createSim(setup);
+    expect(sim.world.raids[0]!.renownSigils).toBe(1);
+    const landings = [0, 1, 2, 3].map((i) => from(0, landKindling(22_000 + i * 500, 41_000, 1)));
+    const events = runRaid(sim, landings);
+    // All three Sigils are earned, but only the first earns Renown.
+    expect(ofType(events, 'sigilEarned').map((event) => event.sigil)).toEqual([
+      'breach',
+      'heartfall',
+      'ruin',
+    ]);
+    expect(ofType(events, 'renownChanged')).toMatchObject([{ player: 0, change: 1 }]);
+    expect(sim.world.players[0]!.renown).toBe(1);
   });
 
   it('ends when the time is up, and a clean defense earns Renown', () => {
@@ -462,11 +481,13 @@ describe('the match clock and raids', () => {
 
   it('keeps the truce during Founding, then opens the war', () => {
     const sim = match();
-    expect(sim.world.match).toMatchObject({ phase: 'founding', phaseEndsTick: 60 * TICK_RATE });
+    // Three minutes, by Austin's decision, in a quick match as in a standard one.
+    const truce = 3 * 60 * TICK_RATE;
+    expect(sim.world.match).toMatchObject({ phase: 'founding', phaseEndsTick: truce });
     expect(sim.check(from(0, { type: 'startRaid', target: 1 }))).toBe('truce');
     let events: readonly SimEvent[] = [];
     while (sim.world.match.phase === 'founding') events = sim.step([]);
-    expect(sim.world.tick).toBe(60 * TICK_RATE);
+    expect(sim.world.tick).toBe(truce);
     expect(ofType(events, 'matchPhaseChanged')).toMatchObject([{ phase: 'openWar' }]);
     expect(sim.check(from(0, { type: 'startRaid', target: 1 }))).toBeNull();
     expect(sim.check(from(0, { type: 'startRaid', target: 0 }))).toBe('unknownTarget');
@@ -532,7 +553,8 @@ describe('the match clock and raids', () => {
       for (const event of ofType(sim.step([]), 'matchPhaseChanged')) phases.push(event.phase);
     }
     expect(phases).toEqual(['openWar', 'starfall', 'ended']);
-    expect(sim.world.tick).toBe(12 * 60 * TICK_RATE);
+    // A quick match: three minutes of truce, then the design's 11 minutes.
+    expect(sim.world.tick).toBe(14 * 60 * TICK_RATE);
     expect(sim.world.match.phaseEndsTick).toBeNull();
     expect(sim.check(from(0, { type: 'startRaid', target: 1 }))).toBe('matchEnded');
     const tick = sim.world.tick;

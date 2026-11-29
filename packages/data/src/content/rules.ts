@@ -5,11 +5,15 @@ import type { AscensionTierDef, MatchRules } from '../format.ts';
  * will be tuned in playtests.
  */
 export const RULES: MatchRules = {
+  // The Founding truce is three minutes in every match, by Austin's decision
+  // after playing online: with the design's one or two minutes, a raid won the
+  // match before anyone had walls or defenses up. Open war and Starfall are as
+  // long as the design has them, so a match is as many rounds of raids long.
   match: {
-    // 20 minutes: Founding to 2:00, Open war to 16:00, Starfall to 20:00.
-    standard: { foundingMs: 120_000, openWarMs: 840_000, starfallMs: 240_000 },
-    // 12 minutes: Founding to 1:00, Open war to 9:30, Starfall to 12:00.
-    quick: { foundingMs: 60_000, openWarMs: 510_000, starfallMs: 150_000 },
+    // 21 minutes: Founding to 3:00, Open war to 17:00, Starfall to 21:00.
+    standard: { foundingMs: 180_000, openWarMs: 840_000, starfallMs: 240_000 },
+    // 14 minutes: Founding to 3:00, Open war to 11:30, Starfall to 14:00.
+    quick: { foundingMs: 180_000, openWarMs: 510_000, starfallMs: 150_000 },
   },
   island: {
     sizeTiles: 44,
@@ -40,6 +44,10 @@ export const RULES: MatchRules = {
     leaderBonus: 1,
     leaderBonusMinSigils: 2,
     starfallPermille: 2000,
+    // By Austin's decision: a raid on a stronghold with fewer than half the
+    // buildings its tier allows earns Renown for two of its Sigils at most,
+    // and one with fewer than a quarter for one.
+    builtUpPermille: 500,
   },
   // Rebuild time and skyship recharge are halved during Starfall.
   starfall: { timersPermille: 500 },

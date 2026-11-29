@@ -16,6 +16,7 @@
 import { GAME_DATA } from '@shattersky/data';
 import {
   fixedFromMilli,
+  ticksFromMs,
   type Command,
   type InvocationStockView,
   type MatchSetup,
@@ -211,8 +212,15 @@ function mirrored(
   });
 }
 
-/** The first tick of open war in a quick match: the Founding truce is a minute. */
-const OPEN_WAR_TICK = 1200;
+/** The first tick of open war in a quick match, as the game data has the Founding truce. */
+export const OPEN_WAR_TICK = ticksFromMs(GAME_DATA.rules.match.quick.foundingMs);
+
+/** The tick on which a quick match ends: the truce, open war and Starfall. */
+export const QUICK_MATCH_TICKS = ticksFromMs(
+  GAME_DATA.rules.match.quick.foundingMs +
+    GAME_DATA.rules.match.quick.openWarMs +
+    GAME_DATA.rules.match.quick.starfallMs,
+);
 /**
  * The rivals of a free-for-all raid in rounds, a little under four minutes
  * apart. A raid is two and a quarter minutes at the longest and the Aegis

@@ -1746,6 +1746,11 @@ button.quiet:hover:not(:disabled) {
   font-variant-numeric: tabular-nums;
 }
 
+/* A stronghold barely built is worth less Renown: said in the same quiet accent. */
+.plan .rival .built {
+  color: var(--accent-bright);
+}
+
 /* A partner's card: the same shape with a friendly edge. Its one button is the way to help. */
 .plan .rival.partner {
   border-color: rgb(143 204 136 / 38%);

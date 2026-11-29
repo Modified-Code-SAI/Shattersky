@@ -17,8 +17,8 @@ test('plays the best raid of a match again from the scoreboard', async ({ page }
   await page.getByTestId('menu-skirmish').click();
   await expect(page.getByTestId('phase')).toHaveText('Founding');
 
-  // Founding, open war and Starfall are twelve minutes in all.
-  await skipTicks(page, seconds(12 * 60) + 5);
+  // Founding, open war and Starfall are fourteen minutes in all.
+  await skipTicks(page, seconds(14 * 60) + 5);
   const over = page.getByTestId('match-over');
   await expect(over).toBeVisible();
   await expect(page.getByTestId('best-raid')).toHaveText(

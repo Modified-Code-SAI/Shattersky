@@ -9,12 +9,13 @@
  * produce, so a rule that drops out of reach is noticed.
  */
 import { GAME_DATA, type GameData, type StructureDef, type UnitDef } from '@shattersky/data';
-import type {
-  MatchSetup,
-  PlayerSetup,
-  ResearchLevelView,
-  SquadStockView,
-  StructureSetup,
+import {
+  ticksFromMs,
+  type MatchSetup,
+  type PlayerSetup,
+  type ResearchLevelView,
+  type SquadStockView,
+  type StructureSetup,
 } from '@shattersky/protocol';
 import { createDemoSetup, createShowcaseSetup } from '@shattersky/sim';
 import type { Weights } from './commands.ts';
@@ -1059,7 +1060,8 @@ export const SCENARIOS: readonly Scenario[] = [
     // is reached too. One Paragon lives at a Sanctum, and one has none to
     // come back to.
     name: 'quickMatch',
-    ticks: 2400,
+    // The truce, then a minute of open war.
+    ticks: ticksFromMs(GAME_DATA.rules.match.quick.foundingMs) + 1200,
     setup: (seed, dice) => ({
       ...createDemoSetup(seed),
       mode: 'freeForAll',
@@ -1126,7 +1128,8 @@ export const SCENARIOS: readonly Scenario[] = [
     // fires, and may run dry. The game data has no second level of anything
     // yet, so this match brings its own.
     name: 'research',
-    ticks: 2400,
+    // The truce, then a minute of open war.
+    ticks: ticksFromMs(GAME_DATA.rules.match.quick.foundingMs) + 1200,
     data: DATA_WITH_LEVELS,
     // Retreats are less rare here: a Warden who sounds one leaves the partner
     // to raid on alone.

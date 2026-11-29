@@ -21,7 +21,8 @@ describe('the Warden bot', () => {
       createWardenBot({ seat: 1, difficulty: 'master', seed: 18 }),
     ];
     const setup = startingMatch(7, 'duel', 'quick', [0, 1]);
-    const { sim, rejected, raids } = playBotMatch(setup, bots, 13 * MINUTE);
+    // A quick match is 14 minutes.
+    const { sim, rejected, raids } = playBotMatch(setup, bots, 15 * MINUTE);
     expect(sim.world.match.phase).toBe('ended');
     expect(rejected.filter((entry) => !HARMLESS.has(entry.reason))).toEqual([]);
     // A bot that asks for what it may not have asks every second: hundreds of times.

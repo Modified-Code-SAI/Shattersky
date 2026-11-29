@@ -3,17 +3,18 @@ import type { Command, PlayerView } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
 import { defaultBindings } from '../game/input/bindings.ts';
 import {
-  EMPTY_LAYOUT,
   builderScenario,
+  EMPTY_LAYOUT,
+  OPEN_WAR_TICK,
+  type Scenario,
   skirmishScenario,
   teamScenario,
-  type Scenario,
 } from '../game/scenarios.ts';
 import { Session } from '../game/session.ts';
 import { SKYSHIP_OUT } from './economy.ts';
 import { buildBuildModel } from './model.ts';
 import { NO_SQUAD_FOR_PARTNER } from './services.ts';
-import { lootOnOffer, skyChartOf } from './sky-chart.ts';
+import { barelyBuiltLine, lootOnOffer, skyChartOf } from './sky-chart.ts';
 
 const data = indexGameData(GAME_DATA);
 
@@ -47,7 +48,7 @@ function play(scenario: Scenario) {
         tile: { tx: 20, ty: 13 },
         facing: 0,
       });
-      session.skip(1200);
+      session.skip(OPEN_WAR_TICK);
       this.send({ type: 'trainSquad', unitType: 'kindling' });
       session.skip(100);
     },
@@ -117,6 +118,8 @@ describe('the sky chart', () => {
           tier: rival.tier,
           shield: 0,
           loot: lootOnOffer(data, rival.resources),
+          // Nine buildings of the 18 tier I allows: built up.
+          renownSigils: 3,
           squads: 0,
           away: false,
           raidingYou: false,
@@ -125,7 +128,7 @@ describe('the sky chart', () => {
             target: 1,
             raiding: false,
             ready: false,
-            blocked: 'Founding is a truce. Raids open in 1:00.',
+            blocked: 'Founding is a truce. Raids open in 3:00.',
             joins: false,
           },
         },
@@ -134,6 +137,30 @@ describe('the sky chart', () => {
     });
     // The rival of the skirmish has something worth taking.
     expect(match.chart()?.rivals[0]?.loot.skystone).toBeGreaterThan(0);
+  });
+
+  it('says when a rival is barely built, and how many Sigils earn Renown there', () => {
+    const match = play(skirmishScenario(1));
+    const world = match.session.sim.world;
+    const player = world.players[0]!;
+    /** The rival with only so many of its buildings. Walls and traps stay. */
+    const withBuildings = (count: number) => {
+      let kept = 0;
+      const structures = world.structures.filter((structure) => {
+        if (structure.owner !== 1) return true;
+        const category = data.structure(structure.type)?.category;
+        if (category === 'wall' || category === 'trap') return true;
+        kept += 1;
+        return kept <= count;
+      });
+      return skyChartOf({ ...world, structures }, data, player, match.check)?.rivals[0];
+    };
+    expect(withBuildings(4)?.renownSigils).toBe(1);
+    expect(withBuildings(8)?.renownSigils).toBe(2);
+    expect(withBuildings(9)?.renownSigils).toBe(3);
+    expect(barelyBuiltLine(1)).toBe('Barely built: only 1 Sigil earns Renown there.');
+    expect(barelyBuiltLine(2)).toBe('Barely built: only 2 Sigils earn Renown there.');
+    expect(barelyBuiltLine(3)).toBeNull();
   });
 
   it('is left out where there is nobody to raid', () => {
@@ -169,7 +196,7 @@ describe('the sky chart', () => {
   it('says when a rival is out raiding, and when the raid is on you', () => {
     const match = play(skirmishScenario(1));
     // The rival of the skirmish trains a squad during the truce.
-    match.session.skip(1250);
+    match.session.skip(OPEN_WAR_TICK + 50);
     expect(match.chart()?.rivals[0]).toMatchObject({ squads: 1, away: false, raidingYou: false });
     // Its skyship comes five seconds into open war. The squad is aboard until it lands.
     match.session.skip(70);
@@ -340,7 +367,7 @@ describe('the sky chart of a team match', () => {
   it('takes nothing into the hall while the partner is under raid, and says so once', () => {
     const match = play(teamScenario(1));
     match.raiseAnArmy();
-    // The second rival's skyship is over the partner from tick 1420.
+    // The second rival's skyship is over the partner from 220 ticks into open war.
     match.session.skip(140);
     const hall = match.chart()?.partners[0]?.hall;
     const why = 'Nothing goes in while your partner is under raid.';
@@ -422,7 +449,7 @@ describe('the sky chart of a team match', () => {
   it('says who raids the partner, and which rival is over the partner', () => {
     const match = play(teamScenario(1));
     // By now the first rival is over the player and the second over the partner.
-    match.session.skip(1440);
+    match.session.skip(OPEN_WAR_TICK + 240);
     const chart = match.chart();
     expect(chart?.partners[0]).toMatchObject({ raiding: 2, raidedBy: [3] });
     expect(

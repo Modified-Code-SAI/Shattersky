@@ -459,6 +459,13 @@ export interface RaidView {
   readonly phaseEndsTick: number | null;
   /** Sigils earned so far, in the order they were earned. */
   readonly sigils: readonly Sigil[];
+  /**
+   * How many of the raid's Sigils earn Renown, 1 to 3, fixed as the raid
+   * begins: all three against a stronghold that is built up, fewer against
+   * one that is barely built. The rule is `renown.builtUpPermille` in the
+   * match rules. A Sigil past this many is still earned, and earns no Renown.
+   */
+  readonly renownSigils: number;
   /** Structures destroyed, out of `destructible`. Walls and traps do not count. */
   readonly destroyed: number;
   readonly destructible: number;

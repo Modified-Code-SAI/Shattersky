@@ -7,11 +7,12 @@ import {
 } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
 import {
-  EMPTY_LAYOUT,
-  SKIRMISH_RIVAL,
   builderScenario,
-  skirmishScenario,
+  EMPTY_LAYOUT,
+  OPEN_WAR_TICK,
   type Scenario,
+  SKIRMISH_RIVAL,
+  skirmishScenario,
 } from '../game/scenarios.ts';
 import { Session } from '../game/session.ts';
 import { WAITS_FOR_SANCTUM, homeParagonOf } from './home-paragon.ts';
@@ -69,7 +70,7 @@ describe('the Paragon in the stronghold panel', () => {
 
   it('follows the Paragon down to a raid and home again', () => {
     const match = alone();
-    match.session.skip(1200);
+    match.session.skip(OPEN_WAR_TICK);
     match.send({ type: 'startRaid', target: SKIRMISH_RIVAL });
     // Aboard the skyship the Paragon is still at home.
     expect(match.paragon()).toMatchObject({ state: 'home' });
@@ -96,7 +97,7 @@ describe('the Paragon in the stronghold panel', () => {
 
   it('says that the Paragon defends while the stronghold is raided', () => {
     const match = play(skirmishScenario(1));
-    match.session.skip(1500);
+    match.session.skip(OPEN_WAR_TICK + 300);
     expect(match.world.raids.some((raid) => raid.defender === 0 && raid.phase !== 'ended')).toBe(
       true,
     );

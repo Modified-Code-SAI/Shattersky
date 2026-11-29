@@ -59,8 +59,8 @@ test('re-arms the traps that the rival set off, for a little Skystone', async ({
   await expect(skystone).toContainText('820');
   await expect(page.getByTestId('rearm')).toBeHidden();
 
-  // The rival lands 82 seconds in and its squad walks into them.
-  await skipTicks(page, seconds(88));
+  // The rival lands 202 seconds in and its squad walks into them.
+  await skipTicks(page, seconds(208));
   await expect(log).toContainText('Your Snapmine went off.');
   await expect(page.getByTestId('sprung-count')).toHaveText('2 traps have gone off.');
   // Its Paragon fights on alone. He takes the Starheart, and some Skystone
@@ -138,7 +138,7 @@ test('prepares an Invocation at the Forge and casts it on the next raid', async 
   await expect(page.getByTestId('works')).toBeHidden();
 
   // When the truce ends it goes along on the raid.
-  await skipTicks(page, seconds(8));
+  await skipTicks(page, seconds(128));
   await expect(page.getByTestId('phase')).toHaveText('Open war');
   await page.getByTestId('scout-1').click();
   await expect(page.getByTestId('clock')).toHaveText(/^Scout \d:\d\d$/);

@@ -850,6 +850,14 @@ export interface MatchRules {
     readonly leaderBonusMinSigils: number;
     /** Renown multiplier during Starfall, in permille. */
     readonly starfallPermille: number;
+    /**
+     * How built up a stronghold has to be for a raid on it to earn Renown for
+     * every Sigil: its buildings, as a share of its tier's structure limit.
+     * Walls and traps are not buildings. Against a stronghold with fewer, the
+     * raid earns Renown for two Sigils at most, and against one with fewer
+     * than half as many, for one. The Sigils themselves are earned as ever.
+     */
+    readonly builtUpPermille: number;
   };
   /** How Starfall changes the clocks. */
   readonly starfall: {

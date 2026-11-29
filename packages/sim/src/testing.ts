@@ -225,6 +225,16 @@ export function dataWith(changes: {
   };
 }
 
+/**
+ * The game data with every Sigil earning Renown, however few buildings the
+ * stronghold has: for a test of Renown on a stronghold of two or three
+ * structures, which the rules would count as barely built.
+ */
+export const EVERY_SIGIL_PAYS: GameData = {
+  ...GAME_DATA,
+  rules: { ...GAME_DATA.rules, renown: { ...GAME_DATA.rules.renown, builtUpPermille: 0 } },
+};
+
 /** What the rules work with, for a test that calls one of them directly. */
 export function ctxFor(setup: MatchSetup, data: GameData = GAME_DATA): Ctx {
   const index = indexGameData(data);

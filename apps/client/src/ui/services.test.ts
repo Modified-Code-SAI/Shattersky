@@ -3,12 +3,13 @@ import type { Command, PlayerView, StructureView, WorldView } from '@shattersky/
 import { describe, expect, it } from 'vitest';
 import { defaultBindings } from '../game/input/bindings.ts';
 import {
-  EMPTY_LAYOUT,
-  SKIRMISH_RIVAL,
   builderScenario,
+  EMPTY_LAYOUT,
+  OPEN_WAR_TICK,
   provingGroundScenario,
-  skirmishScenario,
   type Scenario,
+  SKIRMISH_RIVAL,
+  skirmishScenario,
 } from '../game/scenarios.ts';
 import { Session } from '../game/session.ts';
 import { rejectionText } from '../game/tools/tool.ts';
@@ -156,8 +157,8 @@ describe('traps that have gone off', () => {
     const match = play(squadOnly, deadly);
     // On the way from where the rival lands to the Starheart.
     match.place('snapmine', 21, 30);
-    // The rival lands on tick 1650 and walks into it.
-    match.skip(1760);
+    // The rival lands 450 ticks into open war and walks into it.
+    match.skip(OPEN_WAR_TICK + 560);
     expect(match.own('snapmine').state).toBe('destroyed');
     expect(match.selection('snapmine').sprung).toBe(true);
     // It is not being rebuilt, so it is not among the work under way.
@@ -525,8 +526,8 @@ describe('the Garrison Hall', () => {
 
   it('takes nobody in once a rival is scouting the stronghold', () => {
     const match = garrisoned(true);
-    // The rival's skyship arrives on tick 1300.
-    match.skip(1310 - match.world.tick);
+    // The rival's skyship arrives 100 ticks into open war.
+    match.skip(OPEN_WAR_TICK + 110 - match.world.tick);
     expect(match.player().raidedBy).toBe(SKIRMISH_RIVAL);
     expect(cardOf(match.garrison().cards, 'unitType', 'kindling')).toMatchObject({
       ready: 3,

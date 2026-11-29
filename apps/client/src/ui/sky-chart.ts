@@ -7,7 +7,8 @@
  * `check`.
  */
 import type { DataIndex } from '@shattersky/data';
-import type { PlayerView, ResourcesView, WorldView } from '@shattersky/protocol';
+import { SIGILS, type PlayerView, type ResourcesView, type WorldView } from '@shattersky/protocol';
+import { renownSigilsAgainst } from '@shattersky/sim';
 import {
   buildLaunch,
   secondsUntil,
@@ -28,6 +29,11 @@ export interface RivalModel {
   readonly shield: number;
   /** What a raid would carry home if every store there fell. */
   readonly loot: ResourcesView;
+  /**
+   * How many of a raid's Sigils would earn Renown there: 3, or fewer while
+   * the stronghold is barely built.
+   */
+  readonly renownSigils: number;
   /**
    * Squads that stand ready: the army it could raid with. While its skyship
    * is out they are aboard, until they land.
@@ -81,6 +87,17 @@ export function lootOnOffer(data: DataIndex, held: ResourcesView): ResourcesView
 }
 
 /**
+ * What a raid on a barely built stronghold is worth, in a few words, or null
+ * when every Sigil there earns Renown.
+ */
+export function barelyBuiltLine(renownSigils: number): string | null {
+  if (renownSigils >= SIGILS.length) return null;
+  return renownSigils === 1
+    ? 'Barely built: only 1 Sigil earns Renown there.'
+    : `Barely built: only ${renownSigils} Sigils earn Renown there.`;
+}
+
+/**
  * The sky chart of a seat: every Warden of another team, and the player's
  * partners. Null when there is nobody to raid.
  */
@@ -107,6 +124,7 @@ export function skyChartOf(
         tier: rival.tier,
         shield: secondsUntil(world, rival.shieldEndsTick),
         loot: lootOnOffer(data, rival.resources),
+        renownSigils: renownSigilsAgainst(world, data, rival.id),
         squads: rival.squads.reduce((sum, stock) => sum + stock.count, 0),
         away: theirs !== undefined,
         raidingYou: theirs?.defender === player.id,

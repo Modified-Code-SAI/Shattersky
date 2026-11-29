@@ -14,6 +14,7 @@ import {
 } from './model.ts';
 import { Portrait } from './Portrait.tsx';
 import { Price, priceInWords } from './Price.tsx';
+import { barelyBuiltLine } from './sky-chart.ts';
 import { TipButton } from './Tip.tsx';
 import { paragonTip, squadTip } from './tips.ts';
 
@@ -166,6 +167,7 @@ export function RaidHud({
   const phase = model.phase === 'scout' ? 'Scout' : 'Assault';
   // A raid that a partner flies too.
   const shared = model.partners.length > 0;
+  const built = barelyBuiltLine(model.renownSigils);
   return (
     <>
       <section class="panel raid" aria-label="Raid status">
@@ -179,6 +181,11 @@ export function RaidHud({
           <Sigils earned={model.sigils} />
         </div>
         <Loot loot={model.loot} />
+        {model.kind === 'skirmish' && built !== null ? (
+          <p class="dim" data-testid="raid-built">
+            {built}
+          </p>
+        ) : null}
         {shared ? (
           <p
             class="together"
@@ -217,6 +224,11 @@ export function RaidHud({
               ? 'No Sigils earned.'
               : `Sigils earned: ${model.sigils.map((sigil) => SIGIL_NAMES[sigil]).join(', ')}.`}
           </p>
+          {model.kind === 'skirmish' && model.sigils.length > model.renownSigils ? (
+            <p data-testid="result-built">
+              The stronghold was barely built, so only {model.renownSigils} of them earned Renown.
+            </p>
+          ) : null}
           <p class="dim">
             {model.destroyed} of {model.destructible} structures destroyed.
           </p>

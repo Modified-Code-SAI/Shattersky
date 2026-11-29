@@ -49,10 +49,14 @@ describe('the shipped game data', () => {
     expect(index.tier(5)?.armyCapacity).toBe(130);
   });
 
-  it('matches the match lengths in the design: 20 and 12 minutes', () => {
+  it('has a three minute truce, and the open war and Starfall of the design', () => {
     const { standard, quick } = GAME_DATA.rules.match;
-    expect(standard.foundingMs + standard.openWarMs + standard.starfallMs).toBe(20 * 60_000);
-    expect(quick.foundingMs + quick.openWarMs + quick.starfallMs).toBe(12 * 60_000);
+    // Austin chose a three minute Founding for every match. The design's 20
+    // and 12 minutes are 21 and 14 with it.
+    expect(standard.foundingMs).toBe(3 * 60_000);
+    expect(quick.foundingMs).toBe(3 * 60_000);
+    expect(standard.openWarMs + standard.starfallMs).toBe(18 * 60_000);
+    expect(quick.openWarMs + quick.starfallMs).toBe(11 * 60_000);
   });
 });
 

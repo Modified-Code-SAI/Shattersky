@@ -4,10 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { toVec2 } from '../game/ground.ts';
 import { defaultBindings } from '../game/input/bindings.ts';
 import {
-  EMPTY_LAYOUT,
-  TEAM_PARTNER,
   builderScenario,
+  EMPTY_LAYOUT,
+  OPEN_WAR_TICK,
   skirmishScenario,
+  TEAM_PARTNER,
   teamScenario,
 } from '../game/scenarios.ts';
 import { Session } from '../game/session.ts';
@@ -26,9 +27,9 @@ import { buildBuildModel } from './model.ts';
 const data = indexGameData(GAME_DATA);
 
 /** A tick at which the rival of the skirmish is scouting the player's stronghold. */
-const SCOUTED = 1320;
+const SCOUTED = OPEN_WAR_TICK + 120;
 /** A tick at which its assault has begun. */
-const ASSAULTED = 1620;
+const ASSAULTED = OPEN_WAR_TICK + 420;
 
 /** A skirmish with nobody watching, and a few ways to ask about its defense. */
 function match() {
@@ -284,7 +285,8 @@ describe('the defense of the stronghold', () => {
         ready: false,
         cooldown: 0,
         count: null,
-        price: [{ resource: 'starshards', amount: 10, affordable: false }],
+        // The Starheart has brought in more than ten Starshards by now.
+        price: [{ resource: 'starshards', amount: 10, affordable: true }],
         lockedUntilTier: 3,
       },
     ]);
@@ -311,7 +313,7 @@ describe('the defense of the stronghold', () => {
 
   it('lights no power while the Paragon is away on the player’s own raid', () => {
     const { defense, session } = match();
-    session.skip(1200);
+    session.skip(OPEN_WAR_TICK);
     session.send({ type: 'startRaid', target: 1 });
     session.skip(302);
     session.send({ type: 'landParagon', at: toVec2({ x: 22, z: 41.5 }) });
@@ -384,15 +386,15 @@ describe('the call home', () => {
   it('ends with the raid', () => {
     const { session, player, extras } = match();
     // Left alone, the rival's squad brings everything down in about ninety seconds.
-    session.skip(3400);
+    session.skip(OPEN_WAR_TICK + 2200);
     expect(homeCallOf(session.sim.world, player(), extras.bindings)).toBeNull();
   });
 });
 
 describe('a partner’s stronghold under raid', () => {
   /** Ticks of the team match: the second rival scouts the partner, then its assault is on. */
-  const PARTNER_SCOUTED = 1440;
-  const PARTNER_ASSAULTED = 1760;
+  const PARTNER_SCOUTED = OPEN_WAR_TICK + 240;
+  const PARTNER_ASSAULTED = OPEN_WAR_TICK + 560;
 
   function team(tick: number) {
     const session = new Session(

@@ -51,7 +51,7 @@ test('plays a team match: joins the partner’s raid, and ends on a scoreboard b
 
   // Open war. The partner sets out first, and that rival's button offers to join.
   const log = page.getByTestId('log');
-  await skipTicks(page, seconds(66));
+  await skipTicks(page, seconds(186));
   await expect(log).toContainText("Your partner's skyship set out for Warden 3's stronghold.");
   await expect(page.getByTestId('partner-doing-1')).toHaveText(
     'Raiding Warden 3. You can join from that card.',
@@ -82,7 +82,7 @@ test('plays a team match: joins the partner’s raid, and ends on a scoreboard b
   await expect(page.getByTestId('scout-2')).toHaveText('Join');
 
   // Sat out to the end, the scoreboard gives the partners one place and one Renown.
-  await skipTicks(page, seconds(12 * 60));
+  await skipTicks(page, seconds(14 * 60));
   const over = page.getByTestId('match-over');
   await expect(over).toBeVisible();
   await expect(page.getByTestId('match-outcome')).toHaveText(
@@ -123,7 +123,7 @@ test('helps the partner defend with the player’s own Warden powers, and comes 
   await expect(help).toHaveCount(0);
 
   // The second rival comes for the partner eleven seconds into open war.
-  await skipTicks(page, seconds(72));
+  await skipTicks(page, seconds(192));
   await expect(log).toContainText(
     "Warden 4's skyship set out for your partner's stronghold. You can help defend it from the sky chart.",
   );
@@ -234,7 +234,7 @@ test('sends squads into the partner’s Garrison Hall, and they come out when it
 
   // A rival raids the partner. The squads come out when the raiders come close, and the
   // log says so though the player is at home.
-  await skipTicks(page, seconds(50));
+  await skipTicks(page, seconds(170));
   await expect(log).toContainText("Warden 4's skyship set out for your partner's stronghold.");
   await skipTicks(page, seconds(30));
   await expect(log).toContainText("Your partner's garrison came out to fight.");

@@ -8,12 +8,13 @@ import {
 import { describe, expect, it } from 'vitest';
 import { defaultBindings } from '../game/input/bindings.ts';
 import {
-  EMPTY_LAYOUT,
-  SKIRMISH_RIVAL,
   builderScenario,
+  EMPTY_LAYOUT,
+  OPEN_WAR_TICK,
+  type Scenario,
+  SKIRMISH_RIVAL,
   skirmishScenario,
   teamScenario,
-  type Scenario,
 } from '../game/scenarios.ts';
 import { Session } from '../game/session.ts';
 import { rejectionText } from '../game/tools/tool.ts';
@@ -582,7 +583,7 @@ describe('the siege unit and its squad', () => {
     train(match, 'siegeTortoise', 'kindling', 'kindling');
     match.send({ type: 'loadSquad', unitType: 'kindling', host: 0 });
     // Out of the truce, and off to the rival.
-    match.session.skip(1200);
+    match.session.skip(OPEN_WAR_TICK);
     match.send({ type: 'startRaid', target: SKIRMISH_RIVAL });
     const deck = () => {
       const raid = match.world.raids[0];
@@ -664,12 +665,12 @@ describe('the skyship', () => {
       target: SKIRMISH_RIVAL,
       raiding: false,
       ready: false,
-      blocked: 'Founding is a truce. Raids open in 1:00.',
+      blocked: 'Founding is a truce. Raids open in 3:00.',
       joins: false,
     });
 
     match.place('warHall', 20, 13);
-    match.session.skip(1200);
+    match.session.skip(OPEN_WAR_TICK);
     expect(match.world.match.phase).toBe('openWar');
     expect(launch()).toMatchObject({
       ready: false,
@@ -692,7 +693,7 @@ describe('the skyship', () => {
 
   it('goes with the Paragon alone when no squad is trained', () => {
     const match = skirmish();
-    match.session.skip(1200);
+    match.session.skip(OPEN_WAR_TICK);
     expect(match.player().squads.some((stock) => stock.count > 0)).toBe(false);
     expect(
       buildLaunch(match.world, data, match.player(), SKIRMISH_RIVAL, match.check),
@@ -704,7 +705,7 @@ describe('the skyship', () => {
 
   it('goes with the Paragon alone, but not while the Paragon is fallen', () => {
     const match = skirmish();
-    match.session.skip(1200);
+    match.session.skip(OPEN_WAR_TICK);
     const launch = (player: PlayerView) =>
       buildLaunch(match.world, data, player, SKIRMISH_RIVAL, match.check);
     // No squad was trained, and the Paragon is enough.
@@ -722,7 +723,7 @@ describe('the skyship', () => {
 
   it('does not go with squads that only mend, unless the Paragon can come', () => {
     const match = skirmish();
-    match.session.skip(1200);
+    match.session.skip(OPEN_WAR_TICK);
     const launch = (player: PlayerView) =>
       buildLaunch(match.world, data, player, SKIRMISH_RIVAL, match.check);
     const own = match.player().paragon;
@@ -758,8 +759,8 @@ describe('the skyship', () => {
       { ...teamScenario(1), autoplay: false },
       { beforeStep: () => undefined, onEvent: () => undefined },
     );
-    // The partner's skyship is over the first rival from tick 1300.
-    session.skip(1310);
+    // The partner's skyship is over the first rival from 100 ticks into open war.
+    session.skip(OPEN_WAR_TICK + 110);
     const world = session.sim.world;
     const player = world.players[0];
     if (player === undefined) throw new Error('The team match has no player.');
@@ -789,7 +790,7 @@ describe('the skyship', () => {
 
   it('says that a raid needs a Sky Dock while none stands', () => {
     const match = skirmishWithoutParagons();
-    match.session.skip(1200);
+    match.session.skip(OPEN_WAR_TICK);
     expect(match.world.match.phase).toBe('openWar');
     const launch = () =>
       buildLaunch(match.world, data, match.player(), SKIRMISH_RIVAL, match.check);
@@ -804,7 +805,7 @@ describe('the skyship', () => {
 describe('the rival', () => {
   it('trains a squad and raids the player once, whatever the player does', () => {
     const match = skirmish();
-    match.session.skip(1400);
+    match.session.skip(OPEN_WAR_TICK + 200);
     const raid = match.world.raids.find((entry) => entry.defender === match.session.localPlayer);
     expect(raid?.attackers).toEqual([SKIRMISH_RIVAL]);
     // A command of the player's does not stop the rival, as it stops a raid that plays itself.

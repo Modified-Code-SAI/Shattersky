@@ -150,13 +150,16 @@ function awardSigil(ctx: Ctx, raid: SimRaid, sigil: Sigil): void {
     island: raid.island,
     sigil,
   });
+  // Against a stronghold that was barely built, the Sigils past the first
+  // one or two earn no Renown, and no leader bonus either.
+  const pays = raid.sigils.length <= raid.renownSigils;
   // Two Sigils or more against the Warden in the lead are worth a bonus.
-  const bonus = raid.againstLeader && raid.sigils.length === rules.leaderBonusMinSigils;
+  const bonus = pays && raid.againstLeader && raid.sigils.length === rules.leaderBonusMinSigils;
   const shards = ctx.index.data.rules.sigils.starshards;
   for (const seat of raid.attackers) {
     const player = state.players[seat];
     if (player === undefined) continue;
-    giveRenown(ctx, player, rules.perSigil, 'sigil');
+    if (pays) giveRenown(ctx, player, rules.perSigil, 'sigil');
     if (bonus) giveRenown(ctx, player, rules.leaderBonus, 'leaderBonus');
     // Every Sigil brings a few Starshards, as far as there is room for them.
     const room = Math.max(0, player.storage.starshards - player.resources.starshards);
