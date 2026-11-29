@@ -142,11 +142,16 @@ export type AttackDelivery =
    * target: it always goes the way the structure faces, so it is aimed when
    * the structure is built. The weapon goes off whenever a raider it can harm
    * is in the cone, and strikes whoever is in it at the end of the wind-up.
+   *
+   * With `wind`, the cone is a wind: as it throws the units in it with its
+   * `knockback`, it also bends the shots of its foes in flight through it,
+   * along the way it blows, as `rules.physics.shotMass` says.
    */
   | {
       readonly kind: 'cone';
       readonly widthMilli: number;
       readonly fixed?: boolean;
+      readonly wind?: boolean;
       /** Names the look and sound of the breath, for the renderer and audio. */
       readonly visual: string;
     }
@@ -865,6 +870,13 @@ export interface MatchRules {
     readonly knockUpPermille: number;
     /** A knockback slower than this, after mass and resistance, does nothing. */
     readonly knockbackMinMilliPerSec: number;
+    /**
+     * How hard a wind bends a shot in flight: it pushes the shot as it would
+     * push a unit of this mass that resists nothing, and the shot drifts that
+     * way at that speed for the rest of its flight. A drift slower than
+     * `knockbackMinMilliPerSec` does nothing.
+     */
+    readonly shotMass: number;
     /** Time a unit that went over the rim stays in view before it is gone. */
     readonly rimFallMs: number;
     /** Time a toppling structure takes to reach the ground. */

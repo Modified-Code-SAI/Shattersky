@@ -463,6 +463,10 @@ when a raider it can hit is in that cone. `fixed` is for a structure's weapon
 only: the data check refuses it on a unit or a Paragon, set to anything at all.
 The Shard Scatterer's cone turns and the Gale Horn's is fixed. A weapon's
 `damage` may be 0: the Gale Horn does no harm, and its `knockback` does the work.
+With `wind: true` the cone is a wind: when it blows on the air (it `hits` the air
+or both), it also bends the shots of its foes in flight through it, straight away
+from where it starts, as it throws their units. The Gale Horn's is a wind. A wind
+needs a `knockback` above 0, which the data check asks for.
 
 **A structure's `weapon` can be a pulse**: the delivery `pulse`, with a `visual`.
 It is a shockwave that goes out all round the structure. Nothing is aimed and
@@ -641,7 +645,10 @@ the `skyshipRechargeMs` of its level.
 
 **`rules.physics`** holds the numbers for thrown units and falling towers: gravity,
 how steeply a knockback lifts, the slowest throw worth making, how long a fall from
-the rim takes, how long a tower takes to come down and how hard it lands.
+the rim takes, how long a tower takes to come down and how hard it lands. Its
+`shotMass` says how hard a wind bends a shot: it pushes the shot as it would push
+a unit of that mass that resists nothing, and the shot drifts that way at that
+speed for the rest of its flight.
 
 Bump `contentVersion` in `packages/data/src/content/index.ts` whenever a value
 changes, so two machines can tell whether they agree.
@@ -670,7 +677,7 @@ looking anything up, because the thing it is about may already be gone.
 |                  | `unitDamaged`, `unitKnockedBack`, `unitCrossedWall`, `garrisonSallied`, `squadReleased`, `unitMended`         | Yes             |
 |                  | `coneStruck`, `pulseStruck`, `structureWindup`, `chainStruck`, `structureWoke`                                | Yes             |
 | Powers           | `invocationCast`, `paragonPowerUsed`, `wardenPowerUsed`, `paragonRevived`, `paragonDashed`                    | Yes             |
-|                  | `shotBlocked`                                                                                                 | Yes             |
+|                  | `shotBlocked`, `shotBent`                                                                                     | Yes             |
 
 The moments that most need a good effect and sound are `squadLanded` (the comet
 hits), `unitAttacked` and `structureDamaged` (the swing and the hit),
@@ -715,6 +722,17 @@ the spot where she stood, with the power's id as `ability`: while it lies there
 the units of her side in it take no `unitDamaged`, the defenses of her foes it
 reaches do nothing, and at home the island's buildings it reaches take no
 `structureDamaged`. Her own attack is an instant ray, `dawnRay`.
+
+A wind bends a shot in flight with `shotBent`: a Gale Horn's blow bends the
+shots of its foes in its cone, and a Gust's beat every shot in it, of both sides.
+It gives where the shot was when the wind took it (`at`, at its height), where it
+now comes down (`to`) and the way the wind blows (`direction`). From then on the
+shot drifts along the wind for the rest of its flight: in the state its `to` is
+the new spot, and its `from` has moved the other way, so that the line from
+`from` to `to` still runs through where the shot is. Draw it on that line, as
+always, and it turns with the wind where the wind took it. It no longer follows what it was fired at,
+and strikes whatever is where it comes down. A wind blows again at its next beat
+or blow, so a slow shot can be bent more than once.
 
 A Wisp's work gives `structurePlaced` or `structureUpgradeStarted` when it begins
 and `structureCompleted` when it ends, with `ascended` as well for a Starheart. A
@@ -970,7 +988,9 @@ research and the garrison.
   unit away from the horn's middle, as hard as the unit is light: a Kindling,
   a Glintshot, a Mendwing or a Thunder Manta is thrown back, and one on foot
   goes off the island if the rim is near. A Cragback, a Colossus, a Skywhale
-  or a Siege Tortoise does not move. A horn is turned by moving it (`moveStructure` with a new
+  or a Siege Tortoise does not move. The blow also bends the raiders' shots
+  in flight through the cone, away from the horn's middle, so that they come
+  down off their mark. A horn is turned by moving it (`moveStructure` with a new
   `facing`). Neither harms a building, a trap or its own side, and neither
   works in ruins or while it is being built.
 - **A defense whose weapon is a pulse.** The Repulsor Pylon waits until a
@@ -1236,7 +1256,9 @@ research and the garrison.
     as long as it lasts. Each beat throws every unit in it along the wind,
     whichever side it is on, on the ground and in the air, as a knockback of
     `push` does: `unitKnockedBack`, light units far, heavy ones not at all.
-    It does not bend shots yet.
+    Each beat also bends every shot in flight in it, of both sides, along the
+    wind (`shotBent`): the shot drifts that way for the rest of its flight,
+    and comes down where it now flies to, not on what it was fired at.
 - **Warden powers.** Used on your own stronghold or a partner's, at any time, at
   the cost of the one who uses them, each on its own clock for each Warden. Mend
   repairs a structure by a share of its full hit points, spread over its
@@ -1362,9 +1384,6 @@ research and the garrison.
   in Renown when the raid began, and was ahead of the raiders, earns the leader
   bonus. During Starfall every gain of Renown is doubled, there are no shields,
   and rebuilding and the skyship's recharge take half as long.
-
-It does not yet have: wind bending shots. The simulation thread builds them behind
-the same three interfaces.
 
 ## Running a raid without the game
 
@@ -1593,8 +1612,12 @@ These were left for the thread that owns them to settle. Each is marked in the c
   and does not move. The push goes away from the horn's middle, so it fans out
   a little, like the cone. The horn blows at the end of its wind-up on whoever
   is in the cone then, not on the raider that set it off. The design also says
-  that Gale Horns "bend projectiles". That is not built: a shot flies through
-  the wind as if it were not there. The shot visual is `galeWind`. Every
+  that Gale Horns "bend projectiles", and that "air raids must respect wind
+  direction". My reading: as the horn blows, the shots of its foes in flight
+  through its cone are bent straight away from its middle, as their units are
+  thrown, and drift that way for the rest of their flight (`shotBent`). The
+  island's own shots fly through as if it were not there. A horn whose wind
+  does not reach the air bends none. The shot visual is `galeWind`. Every
   number of the horn is a placeholder for the balance thread.
 - **The Shard Scatterer's burst.** The design says "a cone burst of shrapnel",
   against ground and air, strong against "groups hiding behind a tank". Read
@@ -1819,9 +1842,14 @@ These were left for the thread that owns them to settle. Each is marked in the c
 - **Gust.** The design says "a wind you aim. It pushes troops along and
   deflects projectiles." What is built pushes troops, of both sides, in beats
   that throw them as a knockback does, so a heavy unit stands through it.
-  Deflecting projectiles is not built yet. If the wind should carry troops
-  smoothly instead of in throws, or spare the caster's own, that is a change
-  to one rule.
+  Each beat also bends the shots flying through it, of both sides, along the
+  wind: a shot is pushed as a unit of `rules.physics.shotMass` that resists
+  nothing would be, and drifts that way at that speed for the rest of its
+  flight. A shot early on its way is carried far, one about to come down
+  hardly at all, and a bent shot no longer follows what it was fired at: it
+  strikes whatever is where it comes down. If the wind should carry troops
+  smoothly instead of in throws, spare the caster's own, or bend shots only
+  of the other side, that is a change to one rule.
 - **Battle Hymn.** The design says "a zone that raises damage and speed". My
   reading: the caster's side only, flyers too, by one share for damage and one
   for speed, and hymns that overlap do not add up. A healer's mending is not

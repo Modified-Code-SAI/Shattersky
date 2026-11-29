@@ -35,6 +35,12 @@ const BAD_NAMES = ['', 'nope', 'constructor', '__proto__', 'toString', 'hasOwnPr
 const UNIT_TYPES = GAME_DATA.units.map((unit) => unit.id);
 const STRUCTURE_TYPES = GAME_DATA.structures.map((structure) => structure.id);
 const INVOCATIONS = GAME_DATA.invocations.map((invocation) => invocation.id);
+/** The Invocations aimed with a direction: a wind. */
+const AIMED_BY_DIRECTION = new Set(
+  GAME_DATA.invocations
+    .filter((invocation) => invocation.targeting === 'direction')
+    .map((invocation) => invocation.id),
+);
 const WARDEN_POWERS = GAME_DATA.wardenPowers.map((power) => power.id);
 /** Every mode any structure has, once each. */
 const MODES = [
@@ -175,6 +181,36 @@ function modeToSet(dice: Dice, world: WorldView, seat: number): Command {
 }
 
 /**
+ * Where the first shot in flight on the island of the seat's Paragon comes
+ * down. It rolls no dice, so a match that uses it rolls them as before.
+ */
+function whereAShotLands(world: WorldView, seat: number): Vec2 | undefined {
+  const paragon = world.units.find((unit) => unit.kind === 'paragon' && unit.owner === seat);
+  if (paragon === undefined) return undefined;
+  const shot = world.projectiles.find((one) => one.island === paragon.island);
+  return shot === undefined ? undefined : { x: shot.to.x, y: shot.to.y };
+}
+
+/**
+ * Where the unit nearest a spot stands, of those on the island of the seat's
+ * Paragon. It rolls no dice either.
+ */
+function nearestUnit(world: WorldView, seat: number, spot: Vec2): Vec2 | undefined {
+  const paragon = world.units.find((unit) => unit.kind === 'paragon' && unit.owner === seat);
+  if (paragon === undefined) return undefined;
+  let best: { pos: Vec2; far: number } | undefined;
+  for (const unit of world.units) {
+    if (unit.island !== paragon.island) continue;
+    // Whole numbers of 65536ths of a tile: the square is still exact.
+    const dx = unit.pos.x - spot.x;
+    const dy = unit.pos.y - spot.y;
+    const far = dx * dx + dy * dy;
+    if (best === undefined || far < best.far) best = { pos: unit.pos, far };
+  }
+  return best === undefined ? undefined : { x: best.pos.x, y: best.pos.y };
+}
+
+/**
  * A spot where a unit stands on the island of a seat's Paragon, as a player
  * aims a power at the fight: any unit there, of either side. Undefined when
  * the seat has no Paragon out, or nobody stands near it.
@@ -269,13 +305,21 @@ function sensible(
     }
     case 'landParagon':
       return { type, at: pointOn(dice, away, dice.chance(850) ? 'ring' : 'any') };
-    case 'castInvocation':
+    case 'castInvocation': {
+      const invocation = nameFrom(dice, INVOCATIONS);
+      const at = pointOn(dice, away, 'any');
+      const direction = dice.chance(500) ? dice.below(ANGLE_TURN) : null;
+      // A wind is blown where shots fly: where one comes down, or else on
+      // the unit nearest the spot.
+      const wind = aimAtUnits && direction !== null && AIMED_BY_DIRECTION.has(invocation);
       return {
         type,
-        invocation: nameFrom(dice, INVOCATIONS),
-        at: pointOn(dice, away, 'any'),
-        direction: dice.chance(500) ? dice.below(ANGLE_TURN) : null,
+        invocation,
+        at:
+          (wind ? (whereAShotLands(world, seat) ?? nearestUnit(world, seat, at)) : undefined) ?? at,
+        direction,
       };
+    }
     case 'orderParagon':
       return {
         type,
@@ -415,8 +459,10 @@ export interface CommandSourceOptions {
   readonly hostilePermille: number;
   /**
    * True when half the Paragon powers that are aimed are aimed at a unit
-   * that stands on the Paragon's island, as a player aims them at the fight.
-   * Otherwise every one is aimed at a spot anywhere on the island.
+   * that stands on the Paragon's island, as a player aims them at the fight,
+   * and a wind such as a Gust is blown where a shot there comes down, or on
+   * the unit there nearest the spot it was aimed at. Otherwise every one is
+   * aimed at a spot anywhere on the island.
    */
   readonly aimAtUnits?: boolean;
 }

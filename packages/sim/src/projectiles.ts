@@ -21,6 +21,7 @@ import {
   type Angle,
   type Fixed,
   type PlayerId,
+  type Vec2,
 } from '@shattersky/protocol';
 import { bodyOf, radiusOf, type Body } from './bodies.ts';
 import {
@@ -33,9 +34,10 @@ import {
 } from './combat.ts';
 import { defendsIsland, findById, inTheFight, newEntityId, type Ctx } from './context.ts';
 import * as fx from './fx.ts';
-import { closestPointOnRect, coneFrom, rectCentre, rectOf } from './geometry.ts';
+import { closestPointOnRect, coneFrom, coneReachesPoint, rectCentre, rectOf } from './geometry.ts';
 import { stopShot, stopShots, wallStops } from './sol.ts';
 import type { SimBonus, SimProjectile, SimStructure, SimUnit } from './state.ts';
+import { bendShots } from './wind.ts';
 import { veiled } from './zones.ts';
 
 /** What a shot is aimed at. */
@@ -225,6 +227,17 @@ export function breathe(ctx: Ctx, breath: Breath, direction: Angle): void {
   };
   const cone = coneFrom(from, direction, length, width);
   strikeCone(ctx, breath.island, cone, attack.hits, blow, breath.fromDefender, direction);
+  // A wind that reaches the air takes the shots of the foes it throws, too,
+  // straight away from where it starts, as it throws them.
+  if (attack.delivery.wind === true && attack.hits !== 'ground') {
+    const reaches = (point: Vec2): boolean => coneReachesPoint(cone, point, fx.ZERO);
+    const away = (point: Vec2): Angle => {
+      const dx = fx.sub(point.x, cone.x);
+      const dy = fx.sub(point.y, cone.y);
+      return dx === 0 && dy === 0 ? direction : fx.atan2(dy, dx);
+    };
+    bendShots(ctx, breath.island, reaches, blow.knockback, away, !breath.fromDefender);
+  }
 }
 
 /**

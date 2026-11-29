@@ -138,6 +138,20 @@ describe('validateGameData', () => {
     );
   });
 
+  it('wants a shot to have a mass for the wind to push', () => {
+    for (const shotMass of [0, -5, 1.5]) {
+      const physics = { ...GAME_DATA.rules.physics, shotMass };
+      const issues = validateGameData({ ...GAME_DATA, rules: { ...GAME_DATA.rules, physics } });
+      expect(issues).toContainEqual({
+        path: 'rules.physics.shotMass',
+        message: 'must be a whole number, at least 1',
+      });
+      expect(new Set(issues.map((issue) => issue.path))).toEqual(
+        new Set(['rules.physics.shotMass']),
+      );
+    }
+  });
+
   it('rejects a raid in which guards never engage and Paragons never heal', () => {
     const raid = { ...GAME_DATA.rules.raid, engageMilli: 0, survivorHealMs: 0 };
     const issues = validateGameData({ ...GAME_DATA, rules: { ...GAME_DATA.rules, raid } });
@@ -837,6 +851,15 @@ describe('attacks that are a cone', () => {
         message: 'must be absent for an attack that is a cone',
       },
     ]);
+  });
+
+  it('wants a wind to push', () => {
+    expect(validateGameData(breathing({ wind: true }, { knockback: 1000 }))).toEqual([]);
+    for (const attack of [{}, { knockback: 0 }]) {
+      expect(validateGameData(breathing({ wind: true }, attack))).toEqual([
+        { path: 'units[0].attack.knockback', message: 'must be more than 0 for a wind' },
+      ]);
+    }
   });
 
   it("checks the cone of a Paragon as it does a unit's", () => {
