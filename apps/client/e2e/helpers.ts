@@ -149,6 +149,14 @@ export async function screenOf(
   return spot;
 }
 
+/**
+ * The kind of structure the picture shows at a spot on the ground, in tiles,
+ * or null. This is what was drawn, which the simulation's state cannot tell.
+ */
+export function drawnAt(page: Page, x: number, z: number): Promise<string | null> {
+  return page.evaluate<string | null>(`window.shattersky.drawnAt(${x}, ${z})`);
+}
+
 export function cameraView(page: Page): Promise<CameraView> {
   return page.evaluate<CameraView>('window.shattersky.cameraView()');
 }

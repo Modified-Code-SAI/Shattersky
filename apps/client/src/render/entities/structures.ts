@@ -76,6 +76,10 @@ interface Building {
   }[];
   readonly rubble: Mesh;
   readonly box: Box3;
+  /** Where it is drawn: the tile under its south-west corner, and its facing. */
+  tx: number;
+  ty: number;
+  facing: number;
   flash: number;
   /** 0 standing, 1 fully down. */
   collapse: number;
@@ -98,8 +102,9 @@ interface Building {
 
 interface WallTile {
   readonly id: number;
-  readonly x: number;
-  readonly z: number;
+  /** Its tile. A wall piece can be moved, so these follow the world. */
+  x: number;
+  z: number;
   readonly gate: boolean;
   readonly height: number;
   fallen: boolean;
@@ -310,12 +315,17 @@ export class StructureLayer {
       const depth = turned ? def.footprint.w : def.footprint.h;
       this.footprints.push({ x: structure.tile.tx, z: structure.tile.ty, width, depth });
       if (structure.state !== 'destroyed' && def.category !== 'trap') {
+        // Where it stands counts too: a building moved stands somewhere else.
         standingKey = (Math.imul(standingKey, 31) + structure.id) | 0;
+        standingKey = (Math.imul(standingKey, 31) + structure.tile.tx) | 0;
+        standingKey = (Math.imul(standingKey, 31) + structure.tile.ty) | 0;
+        standingKey = (Math.imul(standingKey, 31) + structure.facing) | 0;
       }
 
       if (def.category === 'wall') {
         const fallen = structure.state === 'destroyed';
-        wallKey += `${structure.id}${fallen ? 'x' : 'o'}`;
+        const { tx, ty } = structure.tile;
+        wallKey += `${structure.id}@${tx},${ty}${fallen ? 'x' : 'o'}`;
         let wall = this.#walls.get(structure.id);
         if (wall === undefined) {
           wall = {
@@ -333,6 +343,8 @@ export class StructureLayer {
           };
           this.#walls.set(structure.id, wall);
         }
+        wall.x = tx;
+        wall.z = ty;
         wall.fallen = fallen;
         continue;
       }
@@ -357,6 +369,14 @@ export class StructureLayer {
         building.collapse = 0;
         building.topple = null;
         building.rise = 0;
+      }
+      if (
+        building.tx !== structure.tile.tx ||
+        building.ty !== structure.tile.ty ||
+        building.facing !== structure.facing
+      ) {
+        // Its Warden moved it or turned it: it is drawn on its new ground.
+        place(building, structure, width, depth);
       }
       this.#updateBuilding(building, structure, world, seconds, time);
     }
@@ -531,9 +551,6 @@ export class StructureLayer {
     const material = this.#library.material({ space: 'object' });
     const root = new Group();
     root.name = def.id;
-    root.position.set(structure.tile.tx + width / 2, 0, structure.tile.ty + depth / 2);
-    // Models face +Z. Facing 0 is east, and each step is a quarter turn toward north.
-    root.rotation.y = Math.PI / 2 - (structure.facing * Math.PI) / 2;
 
     const mesh = (geometry: BufferGeometry): Mesh => {
       const made = new Mesh(geometry, material);
@@ -564,19 +581,17 @@ export class StructureLayer {
       top = Math.max(top, part.pivot[1] + (part.geometry.boundingBox?.max.y ?? 0));
     }
 
-    const height = def.heightMilli / 1000;
-    const box = new Box3(
-      new Vector3(structure.tile.tx, 0, structure.tile.ty),
-      new Vector3(structure.tile.tx + width, height, structure.tile.ty + depth),
-    );
-    return {
+    const building: Building = {
       id: structure.id,
       def,
       root,
       body,
       parts,
       rubble,
-      box,
+      box: new Box3(),
+      tx: 0,
+      ty: 0,
+      facing: 0,
       flash: 0,
       collapse: 0,
       fallen: false,
@@ -588,6 +603,8 @@ export class StructureLayer {
       rise: 1,
       spark: 0,
     };
+    place(building, structure, width, depth);
+    return building;
   }
 
   #updateBuilding(
@@ -800,6 +817,24 @@ export class StructureLayer {
     this.#arms.flash.needsUpdate = true;
     this.#gates.flash.needsUpdate = true;
   }
+}
+
+/**
+ * Puts a building where the world says it stands: its model, and the box that
+ * clicks and effects find it by. `width` and `depth` are its footprint as it
+ * is turned. Called when it is first drawn, and again whenever it is moved.
+ */
+function place(building: Building, structure: StructureView, width: number, depth: number): void {
+  const { tx, ty } = structure.tile;
+  building.tx = tx;
+  building.ty = ty;
+  building.facing = structure.facing;
+  building.root.position.set(tx + width / 2, 0, ty + depth / 2);
+  // Models face +Z. Facing 0 is east, and each step is a quarter turn toward north.
+  building.root.rotation.y = Math.PI / 2 - (structure.facing * Math.PI) / 2;
+  // The height is set again every frame, lower once it has fallen.
+  building.box.min.set(tx, 0, ty);
+  building.box.max.set(tx + width, building.def.heightMilli / 1000, ty + depth);
 }
 
 const RESOURCES = ['skystone', 'aether', 'starshards'] as const;
