@@ -469,7 +469,18 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       fail(`an opening raid names seats ${opening.attacker} and ${opening.defender}`);
     }
     if (attacker.raid !== null) fail(`seat ${attacker.id} starts in two raids`);
-    if (defender.raidedBy !== null) fail(`seat ${defender.id} starts under two raids`);
+    if (defender.raidedBy !== null) {
+      // A second raider on the same stronghold is on that raid with a partner.
+      const raid = state.raids.find((entry) => entry.id === defender.raidedBy);
+      const partners = raid?.attackers.every((seat) => state.players[seat]?.team === attacker.team);
+      if (raid === undefined || partners !== true || attacker.team === defender.team) {
+        fail(`seat ${defender.id} starts under two raids`);
+      }
+      raid.attackers.push(attacker.id);
+      raid.attackers.sort((a, b) => a - b);
+      attacker.raid = raid.id;
+      continue;
+    }
     openRaid(state, index, attacker.id, defender.id, 'assault');
   }
 

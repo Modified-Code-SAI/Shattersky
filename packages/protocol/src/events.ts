@@ -243,6 +243,31 @@ export interface LootTakenEvent extends EventBase {
   readonly amount: number;
 }
 
+/**
+ * A partner joined a raid their team had under way. `attackers` are everyone
+ * on it now, the newcomer among them.
+ */
+export interface RaidJoinedEvent extends EventBase {
+  readonly type: 'raidJoined';
+  readonly raid: RaidId;
+  readonly player: PlayerId;
+  readonly attackers: readonly PlayerId[];
+  readonly island: IslandId;
+}
+
+/**
+ * A Warden sounded the retreat from a raid shared with a partner and left it
+ * alone. What their skyship brought went home with them, and the raid goes on
+ * for the `attackers` still on it.
+ */
+export interface RaidLeftEvent extends EventBase {
+  readonly type: 'raidLeft';
+  readonly raid: RaidId;
+  readonly player: PlayerId;
+  readonly attackers: readonly PlayerId[];
+  readonly island: IslandId;
+}
+
 export interface RaidEndedEvent extends EventBase {
   readonly type: 'raidEnded';
   readonly raid: RaidId;
@@ -683,6 +708,8 @@ export type SimEvent =
   | SigilEarnedEvent
   | LootTakenEvent
   | RaidEndedEvent
+  | RaidJoinedEvent
+  | RaidLeftEvent
   | ShieldRaisedEvent
   | SquadTrainedEvent
   | InvocationPreparedEvent
@@ -767,4 +794,6 @@ export const EVENT_TYPES = [
   'paragonPowerUsed',
   'wardenPowerUsed',
   'paragonRevived',
+  'raidJoined',
+  'raidLeft',
 ] as const satisfies readonly SimEventType[];

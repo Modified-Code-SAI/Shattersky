@@ -284,6 +284,82 @@ export function endRaid(ctx: Ctx, raid: SimRaid, reason: RaidEndReason): void {
   });
 }
 
+/**
+ * A Warden sounds the retreat from a raid shared with a partner, and leaves it
+ * alone. Everything their skyship brought goes home with them, as if the raid
+ * had ended for them: their squads still falling and the ones that landed,
+ * their Paragon, their siege units and every squad those carry, whoever's it
+ * is, and the Invocations they cast. A shot already in the air still lands.
+ * The raid goes on for the partners still on it, with what their own skyships
+ * brought, until it ends in the usual way. The Warden keeps the loot they
+ * were given, and their skyship recharges from now.
+ */
+export function leaveRaid(ctx: Ctx, raid: SimRaid, player: SimPlayer): void {
+  const { state, events, index } = ctx;
+  const seat = player.id;
+  // Units that came out of a partner's siege unit stay on with that partner.
+  const othersCarried = new Set<number>();
+  for (const hold of raid.holds) {
+    if (hold.host === seat || hold.units === null) continue;
+    for (const id of hold.units) othersCarried.add(id);
+  }
+  const ownCarried = carriedComeHome(ctx, raid, seat);
+  squadsComeHome(ctx, raid, new Set([...ownCarried, ...othersCarried]), [seat]);
+  for (const landing of state.landings) {
+    if (landing.island !== raid.island || landing.owner !== seat) continue;
+    if (landing.passenger !== null) bringParagonHome(state, index, landing.passenger);
+  }
+  state.landings = state.landings.filter(
+    (landing) => landing.island !== raid.island || landing.owner !== seat,
+  );
+  state.zones = state.zones.filter((zone) => zone.island !== raid.island || zone.owner !== seat);
+
+  const goingHome: SimUnit[] = [];
+  const staying: SimUnit[] = [];
+  for (const unit of state.units) {
+    const leaving =
+      unit.island === raid.island &&
+      (ownCarried.has(unit.id) ||
+        (unit.owner === seat && unit.kind !== 'defender' && !othersCarried.has(unit.id)));
+    if (!leaving) {
+      staying.push(unit);
+      continue;
+    }
+    if (unit.hp <= 0) continue;
+    // A Paragon goes home as it is. One that is past the rim falls like anyone else.
+    if (unit.kind === 'paragon' && unit.state !== 'falling') {
+      goingHome.push(unit);
+      staying.push(unit);
+      continue;
+    }
+    events.push({
+      tick: state.tick,
+      type: 'unitDied',
+      unit: unit.id,
+      unitType: unit.type,
+      owner: unit.owner,
+      island: unit.island,
+      at: { x: unit.pos.x, y: unit.pos.y },
+      cause: unit.state === 'falling' ? 'fell' : 'retreated',
+    });
+    if (unit.kind === 'paragon') paragonLost(state, index, unit);
+  }
+  state.units = staying;
+  for (const unit of goingHome) bringParagonHome(state, index, unit);
+
+  raid.attackers = raid.attackers.filter((attacker) => attacker !== seat);
+  player.raid = null;
+  player.skyshipReadyTick = state.tick + rechargeTicks(ctx, player);
+  events.push({
+    tick: state.tick,
+    type: 'raidLeft',
+    raid: raid.id,
+    player: seat,
+    attackers: [...raid.attackers],
+    island: raid.island,
+  });
+}
+
 /** Moves raids along: the scout gives way to the assault, and finished raids end. */
 export function settleRaids(ctx: Ctx): void {
   const { state, events, index } = ctx;

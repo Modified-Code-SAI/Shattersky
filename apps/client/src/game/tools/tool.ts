@@ -87,6 +87,7 @@ const REJECTIONS: Record<RejectReason, string> = {
   noWispFree: 'Every one of your Wisps is busy building.',
   structureBusy: 'That is being built or upgraded, or it lies in ruins.',
   armyFull: 'Your army has no room for another squad.',
+  jointRaidLimit: 'In a raid with your partner, each of you can land only half your army.',
   needsStructure:
     'That needs its building standing: a War Hall for squads, a Sky Dock for a raid, an Invocation Forge for Invocations, a Research Spire for research, a Garrison Hall for a garrison.',
   nothingToRearm: 'None of your traps has gone off.',

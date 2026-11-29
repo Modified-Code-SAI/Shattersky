@@ -206,8 +206,8 @@ describe('the determinism soak', () => {
     // strongholds that lack the two buildings no squad is trained in the quick
     // match and 3 in the research match, and 3 raids start in the quick match
     // and none in the research match: only what the commands happen to build
-    // for themselves. With the buildings 27 and 45 squads are trained, and 14
-    // and 7 raids start.
+    // for themselves. With the buildings 27 and 34 squads are trained, and 14
+    // and 6 raids start.
     const least = {
       quickMatch: { trained: 8, raids: 5 },
       research: { trained: 8, raids: 2 },
@@ -226,31 +226,47 @@ describe('the determinism soak', () => {
     }
   });
 
-  it('reaches a busy Spire and a returning Paragon in the research match', PLAYS_RAIDS, () => {
-    // Counted over twelve raids of that match alone. The short run above
-    // holds two of them, and that is too few: a Paragon comes back in only
-    // half the raids of this match, so two of them have none one time in
-    // four. Neither count can be above nothing without its building.
-    let busy = 0;
-    let back = 0;
-    for (const seed of seedsThatPlay('research', 12)) {
-      const report = runSoak({ firstSeed: seed, raids: 1 });
-      expect(report.failures).toEqual([]);
-      busy += report.refused.alreadyResearching ?? 0;
-      back += report.events.paragonRevived ?? 0;
-    }
+  it(
+    'reaches a busy Spire, a returning Paragon and partners on a raid in the research match',
+    PLAYS_RAIDS,
+    () => {
+      // Counted over twelve raids of that match alone. The short run above
+      // holds two of them, and that is too few: a Paragon comes back in only
+      // a third of the raids of this match, so two of them have none most of
+      // the time. Neither count can be above nothing without its building.
+      let busy = 0;
+      let back = 0;
+      let left = 0;
+      let halfLanded = 0;
+      for (const seed of seedsThatPlay('research', 12)) {
+        const report = runSoak({ firstSeed: seed, raids: 1 });
+        expect(report.failures).toEqual([]);
+        busy += report.refused.alreadyResearching ?? 0;
+        back += report.events.paragonRevived ?? 0;
+        left += report.events.raidLeft ?? 0;
+        halfLanded += report.refused.jointRaidLimit ?? 0;
+      }
 
-    // The Research Spire: a Warden who starts research while it is busy is
-    // refused. Measured: 24, and 16 over the weakest twelve in a row among
-    // the first 36 raids of the match.
-    expect(busy).toBeGreaterThan(0);
+      // The Research Spire: a Warden who starts research while it is busy is
+      // refused. Measured: 54, and 34 over the weakest twelve in a row among
+      // the first 36 raids of the match.
+      expect(busy).toBeGreaterThan(0);
 
-    // The Paragon Sanctum: a Paragon that fell comes back there. Measured: 5,
-    // and 3 over the weakest twelve. Only this match reaches it. The quick
-    // match has a Sanctum too, and in 36 raids of it no Paragon came back:
-    // few fall there, and it is over before one that did could return.
-    expect(back).toBeGreaterThan(0);
-  });
+      // The Paragon Sanctum: a Paragon that fell comes back there. Measured: 4,
+      // and 2 over the weakest twelve. Only this match reaches it. The quick
+      // match has a Sanctum too, and in 36 raids of it no Paragon came back:
+      // few fall there, and it is over before one that did could return.
+      expect(back).toBeGreaterThan(0);
+
+      // Two partners raid together from the start, and no other match has a
+      // raid shared from the start. Either may sound the retreat and leave the
+      // other to it, and each may land half their army: a squad more is
+      // refused. Measured: 10 left, and 15 squads were refused. The weakest
+      // twelve: 7 and 9.
+      expect(left).toBeGreaterThan(3);
+      expect(halfLanded).toBeGreaterThan(3);
+    },
+  );
 
   it('springs and re-arms the traps of the match that has them', PLAYS_RAIDS, () => {
     // Counted over twenty-four raids of that match alone. It takes that many

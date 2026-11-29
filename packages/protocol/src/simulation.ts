@@ -94,7 +94,8 @@ export interface MatchSetup {
   readonly players: readonly PlayerSetup[];
   /**
    * Raids to start in their assault at tick 0, skipping the scout. For the
-   * Proving ground and for tests. Empty in a normal match.
+   * Proving ground and for tests. Empty in a normal match. Two partners who
+   * name the same stronghold are on one raid together.
    */
   readonly openingRaids: readonly OpeningRaidSetup[];
 }

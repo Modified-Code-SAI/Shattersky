@@ -25,7 +25,14 @@ import {
   unitLevelOf,
   type Ctx,
 } from './context.ts';
-import type { SimCarriedStock, SimPlayer, SimRaid, SimState, SimUnit } from './state.ts';
+import type {
+  SimCarriedStock,
+  SimHold,
+  SimPlayer,
+  SimRaid,
+  SimState,
+  SimUnit,
+} from './state.ts';
 
 /** The squads of one Warden and one unit type aboard a host's siege units. Starts the entry when there is none. */
 function carriedStock(host: SimPlayer, owner: PlayerId, unitType: string): SimCarriedStock {
@@ -227,11 +234,24 @@ function carrierLives(state: SimState, carrier: number): boolean {
  *
  * Returns the units that came out of siege units. They go home this way, and
  * not with their Warden's army.
+ *
+ * With `onlyHost`, only the siege units of that Warden come home, with what
+ * they brought, whoever's it is: that Warden is leaving a raid shared with a
+ * partner. The partner's stay.
  */
-export function carriedComeHome(ctx: Ctx, raid: SimRaid): ReadonlySet<number> {
+export function carriedComeHome(
+  ctx: Ctx,
+  raid: SimRaid,
+  onlyHost: PlayerId | null = null,
+): ReadonlySet<number> {
   const { state, index } = ctx;
   const cameOut = new Set<number>();
+  const staying: SimHold[] = [];
   for (const hold of raid.holds) {
+    if (onlyHost !== null && hold.host !== onlyHost) {
+      staying.push(hold);
+      continue;
+    }
     const host = state.players[hold.host];
     const def = index.unit(hold.unitType);
     if (host === undefined || def === undefined) continue;
@@ -249,6 +269,6 @@ export function carriedComeHome(ctx: Ctx, raid: SimRaid): ReadonlySet<number> {
     stock.count += Math.floor(pool / def.squadSize);
     stock.spare = pool % def.squadSize;
   }
-  raid.holds = [];
+  raid.holds = staying;
   return cameOut;
 }

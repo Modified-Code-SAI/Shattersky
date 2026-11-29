@@ -7,7 +7,12 @@
  * ends only the ones that come home still take theirs.
  */
 import type { DataIndex } from '@shattersky/data';
-import { ticksFromMs, type RejectReason, type TrainSquadCommand } from '@shattersky/protocol';
+import {
+  ticksFromMs,
+  type PlayerId,
+  type RejectReason,
+  type TrainSquadCommand,
+} from '@shattersky/protocol';
 import { canPay, pay } from './checks.ts';
 import {
   hasEconomy,
@@ -144,8 +149,16 @@ export function advanceArmy(ctx: Ctx): void {
  *
  * `cameOut` are the units that came out of siege units. They are not their
  * Warden's army any more, and go home another way: see `siege.ts`.
+ *
+ * `seats` are the Wardens whose squads come home: all the raiders when the
+ * raid ends, and one alone when they leave a raid shared with a partner.
  */
-export function squadsComeHome(ctx: Ctx, raid: SimRaid, cameOut: ReadonlySet<number>): void {
+export function squadsComeHome(
+  ctx: Ctx,
+  raid: SimRaid,
+  cameOut: ReadonlySet<number>,
+  seats: readonly PlayerId[] = raid.attackers,
+): void {
   const { state, index, events } = ctx;
   const alive = new Map<string, number>();
   for (const unit of state.units) {
@@ -156,6 +169,7 @@ export function squadsComeHome(ctx: Ctx, raid: SimRaid, cameOut: ReadonlySet<num
   }
   for (const landing of state.landings) {
     if (landing.island !== raid.island || landing.passenger !== null) continue;
+    if (!seats.includes(landing.owner)) continue;
     const owner = state.players[landing.owner];
     if (owner === undefined) continue;
     const stock = stockOf(owner, landing.unitType);
@@ -164,7 +178,7 @@ export function squadsComeHome(ctx: Ctx, raid: SimRaid, cameOut: ReadonlySet<num
   }
 
   const readyTick = state.tick + ticksFromMs(index.data.rules.raid.survivorHealMs);
-  for (const seat of raid.attackers) {
+  for (const seat of seats) {
     const player = state.players[seat];
     if (player === undefined) continue;
     for (const stock of player.squads) {

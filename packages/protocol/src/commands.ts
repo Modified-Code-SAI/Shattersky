@@ -220,7 +220,11 @@ export interface UseParagonPowerCommand {
   readonly target: EntityId | null;
 }
 
-/** Sound the retreat: end your raid now and bring the survivors home. */
+/**
+ * Sound the retreat: end your raid now and bring the survivors home. In a raid
+ * shared with a partner, you leave it alone, with all your skyship brought,
+ * and the raid goes on for your partner.
+ */
 export interface RetreatCommand {
   readonly type: 'retreat';
 }
@@ -347,6 +351,11 @@ export type RejectReason =
   /** Your army has no room for another squad. */
   | 'armyFull'
   /**
+   * In a raid shared with a partner, each Warden may land squads worth half
+   * their army capacity, and this squad would take you past your half.
+   */
+  | 'jointRaidLimit'
+  /**
    * A building this needs is not standing and working: a War Hall to train a
    * squad, an Invocation Forge to prepare an Invocation, a Research Spire to
    * research, a Garrison Hall to take in a squad. The `commandRejected` event
@@ -418,4 +427,5 @@ export const REJECT_REASONS = [
   'onCooldown',
   'limitReached',
   'locked',
+  'jointRaidLimit',
 ] as const satisfies readonly RejectReason[];
