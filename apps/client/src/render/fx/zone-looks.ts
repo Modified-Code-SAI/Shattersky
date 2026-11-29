@@ -2,8 +2,9 @@
  * How a power that lies on the ground looks while it lasts: its colour, and
  * the small weather inside it that tells one from another at a glance. A
  * Battle Hymn sends sparks of gold up, a Stasis hangs frost in the air, a
- * Lightstep lifts slow motes, a Veil is a low mist, and a Gust blows streaks
- * of wind the way it was aimed.
+ * Lightstep lifts slow motes, a Veil is a low mist, a Gust blows streaks
+ * of wind the way it was aimed, and a Whirlwind Snare's wind turns round its
+ * middle and draws in toward it.
  *
  * The ring at a zone's edge and the glow within it are drawn by the flight
  * layer each frame. This file adds only what drifts inside.
@@ -11,7 +12,7 @@
 import type { Particles } from './particles.ts';
 
 /** What drifts inside a zone. `none` for a zone whose cast show already does enough. */
-export type Weather = 'none' | 'sparks' | 'frost' | 'float' | 'mist' | 'wind';
+export type Weather = 'none' | 'sparks' | 'frost' | 'float' | 'mist' | 'wind' | 'swirl';
 
 export interface ZoneLook {
   /** An ordinary sRGB hex colour, for the ring, the glow and the weather. */
@@ -35,6 +36,8 @@ export const ZONE_LOOKS: Readonly<Record<string, ZoneLook>> = {
   veil: { colour: 0xc9c3dc, weather: 'mist' },
   // An aimed wind: pale green-white streaks blowing one way.
   gust: { colour: 0xdff3e6, weather: 'wind' },
+  // A trap's whirlwind: pale green-white streaks and dust turning round its middle.
+  whirlwindSnare: { colour: 0xdfeed8, weather: 'swirl' },
 };
 
 /**
@@ -48,11 +51,16 @@ const RATES: Readonly<Record<Weather, number>> = {
   float: 7,
   mist: 5,
   wind: 12,
+  swirl: 34,
 };
 
 /** A streak of wind is this many lights in a row, so far apart in tiles. */
 const STREAK = 3;
 const STREAK_GAP = 0.2;
+
+/** How fast a whirlwind's streaks turn round its middle, and draw in toward it, in tiles a second. */
+const SWIRL_SPEED = 4.5;
+const SWIRL_IN = 1.2;
 
 /** The most started in one frame, however long the frame was. */
 const MOST_AT_ONCE = 10;
@@ -186,6 +194,58 @@ export function startWeather(
             vx: aheadX * speed,
             vz: aheadZ * speed,
             size: 0.13 - k * 0.025,
+            grow: 0.02,
+            life,
+            colour,
+            bright: 2.2,
+            alpha: 0.85 - k * 0.2,
+          });
+        }
+        break;
+      }
+      case 'swirl': {
+        // A streak runs along the turn, every one the same way round, and a
+        // little in toward the middle, so the wind spirals in. Its lights are
+        // short-lived, so each straight dash reads as a piece of the curve.
+        const ox = px - x;
+        const oz = pz - z;
+        const out = Math.hypot(ox, oz);
+        if (out < 0.15) break;
+        const inX = -ox / out;
+        const inZ = -oz / out;
+        // Along the turn: a quarter turn from pointing in.
+        const turnX = -inZ;
+        const turnZ = inX;
+        const speed = SWIRL_SPEED * (0.8 + random() * 0.4);
+        const vx = turnX * speed + inX * SWIRL_IN;
+        const vz = turnZ * speed + inZ * SWIRL_IN;
+        const y = 0.2 + random() * 1.3;
+        if (i % 3 === 2) {
+          particles.dust({
+            x: px,
+            y: 0.25 + random() * 0.3,
+            z: pz,
+            vx: vx * 0.6,
+            vy: 0.3,
+            vz: vz * 0.6,
+            size: 0.55 + random() * 0.3,
+            grow: 1.1,
+            life: 0.6 + random() * 0.3,
+            colour: 0xe6dfcc,
+            alpha: 0.3,
+          });
+          break;
+        }
+        const life = 0.38 + random() * 0.14;
+        for (let k = 0; k < STREAK; k++) {
+          particles.light({
+            x: px - turnX * k * STREAK_GAP,
+            y: y - 0.04 * k,
+            z: pz - turnZ * k * STREAK_GAP,
+            vx,
+            vy: 0.35,
+            vz,
+            size: 0.16 - k * 0.03,
             grow: 0.02,
             life,
             colour,
