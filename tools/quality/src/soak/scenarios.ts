@@ -574,23 +574,37 @@ function withWallsAndSiege(seat: PlayerSetup, dice: Dice, aboard: boolean): Play
 // ---------------------------------------------------------------------------
 
 /**
- * The trap of one kind that only troops on one layer set off: those on foot,
- * or those that fly. The order of the game data must not decide which trap
- * this is. The match's Snapmines and Launch Plates are for troops on foot,
- * and a trap for flyers would lie under them for the whole match.
+ * The traps of one kind that only troops on one layer set off: those on foot,
+ * or those that fly, from the earliest tier to the latest. The order of the
+ * game data must not decide which trap is which. The match's Snapmines and
+ * Launch Plates are for troops on foot, and a trap for flyers would lie under
+ * them for the whole match.
  */
-function trapThat(kind: 'blast' | 'launch', under: 'ground' | 'air'): StructureDef {
-  const def = GAME_DATA.structures.find(
-    (structure) => structure.trap?.effect.kind === kind && structure.trap.hits === under,
-  );
-  if (def === undefined) {
-    const does = kind === 'blast' ? 'blasts' : 'throws what stands on it';
+function trapsThat(
+  kind: 'blast' | 'launch' | 'vortex',
+  under: 'ground' | 'air',
+): readonly StructureDef[] {
+  const defs = GAME_DATA.structures
+    .filter((structure) => structure.trap?.effect.kind === kind && structure.trap.hits === under)
+    .sort((a, b) => a.unlockTier - b.unlockTier);
+  if (defs.length === 0) {
+    const does =
+      kind === 'blast'
+        ? 'blasts'
+        : kind === 'launch'
+          ? 'throws what stands on it'
+          : 'holds and draws in';
     const whom = under === 'ground' ? 'troops on foot' : 'flyers';
     throw new Error(
       `The game data has no trap for ${whom} that ${does}. Update the soak scenarios.`,
     );
   }
-  return def;
+  return defs;
+}
+
+/** The first trap of a kind: the one of the earliest tier. */
+function trapThat(kind: 'blast' | 'launch' | 'vortex', under: 'ground' | 'air'): StructureDef {
+  return trapsThat(kind, under)[0]!;
 }
 
 /** The Snapmine: it blasts whoever is near when it goes off. */
@@ -599,6 +613,19 @@ const MINE = trapThat('blast', 'ground');
 const PLATE = trapThat('launch', 'ground');
 /** The Skyburst Mine: it blasts the flyers over it, and nothing on foot sets it off. */
 const SKY_MINE = trapThat('blast', 'air');
+/** The Great Charge: a blast for troops on foot of a later tier than the Snapmine's. */
+const CHARGE = (() => {
+  const later = trapsThat('blast', 'ground').filter((def) => def.unlockTier > MINE.unlockTier);
+  const def = later[later.length - 1];
+  if (def === undefined) {
+    throw new Error(
+      'The game data has no blast for troops on foot after the first. Update the soak scenarios.',
+    );
+  }
+  return def;
+})();
+/** The Whirlwind Snare: its vortex holds the raiders near it and draws them in. */
+const SNARE = trapThat('vortex', 'ground');
 
 /**
  * Where the mines go in the Proving ground's stronghold with the three
@@ -754,6 +781,36 @@ function withBombers(seat: PlayerSetup): PlayerSetup {
 const QUARRIES = new Set(
   GAME_DATA.structures.filter((def) => def.produces === 'skystone').map((def) => def.id),
 );
+
+/**
+ * Where the Whirlwind Snares and the Great Charges go in the first raided
+ * stronghold of the match with traps: on the free tiles most raiders there
+ * cross. A snare is at (16, 27), on the way in from the south-west, and at
+ * (19, 11), north of the buildings. The charges are where a squad walks from
+ * one building to the next.
+ *
+ * Chosen by counting, over 72 raids with neither laid, in how many a raider on
+ * foot came as near to each tile's middle as sets a trap off: 28 and 23 raids
+ * for the snares' tiles, 23 and 20 for the charges'. If the stronghold changes,
+ * count again.
+ */
+const SNARES: readonly StructureSetup[] = [
+  at(SNARE, { tx: 16, ty: 27 }),
+  at(SNARE, { tx: 19, ty: 11 }),
+];
+const CHARGES: readonly StructureSetup[] = [
+  at(CHARGE, { tx: 30, ty: 14 }),
+  at(CHARGE, { tx: 8, ty: 22 }),
+];
+
+/** A stronghold with the snares and the charges as well, at a tier that may have them. */
+function withLaterTraps(seat: PlayerSetup): PlayerSetup {
+  return {
+    ...seat,
+    tier: Math.max(seat.tier, tierFor(SNARE, SNARES.length), tierFor(CHARGE, CHARGES.length)),
+    layout: [...seat.layout, ...SNARES, ...CHARGES],
+  };
+}
 
 /**
  * A stronghold with these plates and the mines, at the lowest tier that may
@@ -957,7 +1014,8 @@ export const SCENARIOS: readonly Scenario[] = [
     // Two raids at once on two strongholds that have Snapmines and Launch
     // Plates, in a match on the clock. The first raider has the showcase
     // army with a Colossus beside it, and the plates there are by the rim:
-    // they throw the light squads off the island. The second has nothing on
+    // they throw the light squads off the island. That stronghold has
+    // Whirlwind Snares and Great Charges as well. The second has nothing on
     // foot but Colossi, which no plate throws, and the plates there are
     // where a Colossus walks. Thunder Mantas fly over them, and that
     // stronghold has what is only for flyers: a Stormpiercer, and Skyburst
@@ -979,7 +1037,7 @@ export const SCENARIOS: readonly Scenario[] = [
       }
       const seats: readonly PlayerSetup[] = [
         withUnthrown(raider, dice, true),
-        withTraps(defender, dice, PLATES_BY_THE_RIM),
+        withLaterTraps(withTraps(defender, dice, PLATES_BY_THE_RIM)),
         // No Paragon here: it would reach a plate before a Colossus does.
         // The Thunder Mantas fly, so no plate goes off under them.
         withBombers({ ...withUnthrown(raider, dice, false, BOMBER_ROOM), paragon: null }),
