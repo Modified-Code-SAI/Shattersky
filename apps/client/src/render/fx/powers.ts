@@ -11,7 +11,7 @@
  * Every show is built from the few strokes in `strokes.ts`, so it costs
  * particles and nothing else.
  */
-import type { AbilityDef, GameData } from '@shattersky/data';
+import type { AbilityDef, GameData, StructureDef } from '@shattersky/data';
 import { DEFAULT_FAN, FAN_LOOKS } from './fans.ts';
 import type { Particles } from './particles.ts';
 import { closingRing, dustCrown, fan, flash, motes, puffs, ring, sparks } from './strokes.ts';
@@ -76,6 +76,26 @@ export function trapReaches(data: GameData): Map<string, number> {
     if (structure.trap !== undefined) reaches.set(structure.id, structure.trap.radiusMilli / 1000);
   }
   return reaches;
+}
+
+/**
+ * How far a beam that grows on one raider has grown, as a share of the way
+ * to its strongest, for the strike just made. `focus` is the count of
+ * strikes in a row on the raider, that one included, as the state holds it;
+ * the strike was made at the strength of those before it. 0 for a structure
+ * whose weapon in its mode does not grow.
+ */
+export function focusShare(
+  def: StructureDef | undefined,
+  mode: string | null,
+  focus: number,
+): number {
+  const weapon = def?.modes?.find((one) => one.id === mode)?.weapon ?? def?.weapon;
+  const grow = weapon?.focus;
+  if (grow === undefined) return 0;
+  const most = grow.maxPermille - 1000;
+  if (most <= 0) return 0;
+  return Math.min(1, Math.max(0, ((focus - 1) * grow.stepPermille) / most));
 }
 
 /**

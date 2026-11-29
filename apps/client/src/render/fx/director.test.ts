@@ -20,6 +20,7 @@ function director(
   debris: Debris = {} as Debris,
   unit: EffectLookup['unit'] = () => null,
   ship: EffectLookup['ship'] = () => null,
+  focus: EffectLookup['focus'] = () => 0,
 ) {
   const lights: Spawn[] = [];
   const dust: Spawn[] = [];
@@ -38,6 +39,7 @@ function director(
     ship,
     pulseReach: (type) => PULSES.get(type) ?? null,
     trapReach: (type) => TRAPS.get(type) ?? null,
+    focus,
   };
   const jolts: { x: number; z: number; amount: number }[] = [];
   const tick = (seconds: number): void => effects.update(seconds);
@@ -1009,5 +1011,92 @@ describe('the Aether Repeater', () => {
     expect(sky.find((light) => light.ring === true)?.colour).not.toBe(
       long.find((light) => light.ring === true)?.colour,
     );
+  });
+});
+
+describe('the Sunlance', () => {
+  const point = (x: number, z: number, height: number) => ({
+    x: fixedFromFloat(x),
+    y: fixedFromFloat(z),
+    z: fixedFromFloat(height),
+  });
+  const beam = (): SimEvent[] => [
+    {
+      tick: 600,
+      type: 'projectileFired',
+      projectile: 77,
+      visual: 'sunlanceBeam',
+      island: 1,
+      source: 14,
+      from: point(10, 20, 4.89),
+      to: point(15, 20, 0.6),
+      landTick: 600,
+    },
+    {
+      tick: 600,
+      type: 'projectileLanded',
+      projectile: 77,
+      visual: 'sunlanceBeam',
+      island: 1,
+      at: point(15, 20, 0.6),
+    },
+  ];
+  const strike = (rise: number) => {
+    const asked: number[] = [];
+    const made = director(undefined, undefined, undefined, undefined, (id) => {
+      asked.push(id);
+      return rise;
+    });
+    for (const event of beam()) made.effects.onEvent(event);
+    return { ...made, asked };
+  };
+
+  it('draws its beam from its lens a frame after the strike, once the world that counts it is seen', () => {
+    const { strokes, lights, asked, tick } = strike(0);
+    expect(strokes).toHaveLength(0);
+    // The landing draws no sparks of its own: the beam brings its glow.
+    expect(lights).toHaveLength(0);
+    tick(0);
+    expect(strokes).toHaveLength(1);
+    expect(asked).toEqual([14]);
+    const stroke = strokes[0];
+    expect(stroke?.from[1]).toBeCloseTo(4.89 + (ARC_LOOKS.sunlanceBeam?.lift ?? 0), 3);
+    expect(stroke?.to[0]).toBeCloseTo(15, 3);
+    expect(stroke?.to[1]).toBeCloseTo(0.6, 3);
+    expect(stroke?.to[2]).toBeCloseTo(20, 3);
+    expect(lights.length).toBeGreaterThan(0);
+  });
+
+  it('grows thicker and brighter the longer it stays on one raider', () => {
+    const first = strike(0);
+    const strongest = strike(1);
+    first.tick(0);
+    strongest.tick(0);
+    const thin = first.strokes[0]?.look;
+    const thick = strongest.strokes[0]?.look;
+    expect(thick?.width).toBeGreaterThan((thin?.width ?? 0) * 2);
+    expect(thick?.bright).toBeGreaterThan(thin?.bright ?? 0);
+  });
+
+  it('splits its beam at the first raider into warmer colours, leaving from its lens', () => {
+    const { effects, strokes } = director();
+    const at = [point(14, 20, 0.6), point(15, 22, 0.6), point(16, 19, 0.6)];
+    effects.onEvent({
+      tick: 700,
+      type: 'chainStruck',
+      visual: 'sunlanceSplit',
+      island: 1,
+      source: 14,
+      links: at.map((one, i) => ({
+        unit: 50 + i,
+        from: i === 0 ? point(10, 20, 4.89) : at[0]!,
+        at: one,
+      })),
+    });
+    expect(strokes).toHaveLength(3);
+    expect(strokes[0]?.from[1]).toBeCloseTo(4.89 + 0.41, 3);
+    // The later strokes leave from the raider, not lifted.
+    expect(strokes[1]?.from[1]).toBeCloseTo(0.6, 3);
+    expect(strokes[1]?.colour).not.toBe(strokes[0]?.colour);
   });
 });
