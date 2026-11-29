@@ -104,6 +104,27 @@ function defenderIn(sim: Simulation, type: string, x: number, y: number): SimUni
   return hold(unit);
 }
 
+/** A raider of seat 1 on seat 0's island, held where it is put. */
+function raiderOfSeat1(sim: Simulation, type: string, x: number, y: number): SimUnit {
+  const state = stateOf(sim);
+  const def = GAME_DATA.units.find((entry) => entry.id === type)!;
+  const unit = newUnit(state, {
+    kind: 'raider',
+    type,
+    level: 1,
+    owner: 1,
+    island: 0,
+    squad: 0,
+    x: fixedFromMilli(x),
+    y: fixedFromMilli(y),
+    height: restHeightOf(def),
+    facing: 0,
+    hp: 1,
+  });
+  state.units.push(unit);
+  return hold(unit);
+}
+
 /** Lays a structure in ruins, as though it had been broken. */
 function ruin(structure: SimStructure): void {
   structure.state = 'destroyed';
@@ -160,8 +181,12 @@ describe('Gravity Well', () => {
     const heavy = held(sim, 'cragback', W.x, W.y + 2_500);
     const flyer = held(sim, 'thunderManta', W.x - 2_000, W.y);
     const outside = held(sim, 'kindling', W.x, W.y - WELL.radiusMilli! - 250 - 100);
+    // One thrown through the air over it, and a foe on another island.
+    const thrown = held(sim, 'kindling', W.x, W.y - 1_000);
+    const elsewhere = raiderOfSeat1(sim, 'kindling', W.x + 1_000, W.y);
     const start = (unit: SimUnit) => ({ x: unit.pos.x, y: unit.pos.y });
     const before = [light, heavy, flyer, outside].map(start);
+    const [thrownAt, elsewhereAt] = [thrown, elsewhere].map(start);
 
     const used = sim.step([from(1, power(0, W.x, W.y))]);
     expect(ofType(used, 'paragonPowerUsed')).toMatchObject([
@@ -182,8 +207,13 @@ describe('Gravity Well', () => {
     expect([light, heavy, flyer, outside].map(start)).toEqual(before);
     expect(isolde.cast).toBeNull();
 
+    // Straight up, so that it comes down where it was.
+    thrown.state = 'airborne';
+    thrown.climb = fixedFromMilli(500);
     sim.step([]);
     expect(start(light)).toEqual({ x: before[0]!.x - STEP, y: before[0]!.y });
+    expect(start(thrown)).toEqual(thrownAt);
+    expect(start(elsewhere)).toEqual(elsewhereAt);
     expect(start(flyer)).toEqual({ x: before[2]!.x + STEP, y: before[2]!.y });
     // A Cragback shrugs off most of a pull, as it does a knockback.
     const shrug = GAME_DATA.units
@@ -269,7 +299,26 @@ describe('Gravity Well', () => {
       hits: 'ground',
       knockback: 0,
     };
-    stateOf(sim).projectiles.push(own);
+    // Two of the island's shots that it leaves be: one that comes down out of
+    // its reach, and one on another island.
+    const wide: SimProjectile = {
+      ...own,
+      id: 100_001,
+      fromDefender: true,
+      owner: 1,
+      from: { ...own.from },
+      to: { x: fixedFromMilli(MIDDLE + 3_500), y: fixedFromMilli(10_000), z: fx.ZERO },
+    };
+    const away: SimProjectile = {
+      ...own,
+      id: 100_002,
+      island: 0,
+      fromDefender: true,
+      owner: 1,
+      from: { ...own.from },
+      to: { x: fixedFromMilli(MIDDLE + 1_000), y: fixedFromMilli(9_000), z: fx.ZERO },
+    };
+    stateOf(sim).projectiles.push(own, wide, away);
 
     const during = runTicks(sim, WELL_TICKS);
     const shots = new Set(
@@ -290,6 +339,14 @@ describe('Gravity Well', () => {
     expect(guard.pos).toEqual(middle);
     const [ownLanded] = ofType(during, 'projectileLanded').filter((e) => e.projectile === own.id);
     expect(ownLanded!.at).toEqual({ ...spot(MIDDLE + 1_000, 9_000), z: 0 });
+    const aimed = [
+      { id: wide.id, at: { ...spot(MIDDLE + 3_500, 10_000), z: 0 } },
+      { id: away.id, at: { ...spot(MIDDLE + 1_000, 9_000), z: 0 } },
+    ];
+    for (const shot of aimed) {
+      const [landed] = ofType(during, 'projectileLanded').filter((e) => e.projectile === shot.id);
+      expect(landed!.at).toEqual(shot.at);
+    }
   });
 });
 
@@ -309,9 +366,20 @@ describe('Hurl', () => {
     const sim = atHome(layout, 2);
     const [quarry, hall, wall, mine, well] = stateOf(sim).structures;
     expect(sim.check(from(1, power(1, MIDDLE, 28_000)))).toBe('noWreckage');
+    // Not one on another island, where the same spot lies.
+    const two = createSim(
+      duel(
+        { squads: [{ unitType: 'kindling', count: 3 }], layout: [at('quarry', 20, 16)] },
+        { paragon: 'isoldeWren', tier: 2, resources: SHARDS, layout: [] },
+      ),
+    );
+    ruin(stateOf(two).structures.find((structure) => structure.island === 0)!);
+    expect(two.check(from(1, power(1, MIDDLE, 28_000)))).toBe('noWreckage');
     // Not a wall, not a trap that has gone off, and nothing out of reach.
     ruin(wall!);
     ruin(mine!);
+    // A trap that has gone off is seen.
+    mine!.hidden = false;
     ruin(well!);
     expect(sim.check(from(1, power(1, MIDDLE, 28_000)))).toBe('noWreckage');
     ruin(hall!);
