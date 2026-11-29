@@ -74,8 +74,8 @@ describe('what a defense’s weapon does, in words', () => {
       },
       [40],
     );
-    expect(weaponLine(coil, 1)).toBe(
-      'Reach 5 tiles · ground and air · 40 damage every 1.5s, and leaps to 3 more',
+    expect(weaponLine({ ...coil, ambush: { wakeRangeMilli: 3000, riseMs: 500 } }, 1)).toBe(
+      'Reach 5 tiles · ground and air · 40 damage every 1.5s, and leaps to 3 more · hidden until a raider comes within 3 tiles',
     );
     const prism = armed(
       'prismTower',
@@ -89,6 +89,18 @@ describe('what a defense’s weapon does, in words', () => {
     expect(weaponLine(prism, 1)).toMatch(/25 damage every 1s, and splits to 4 more$/);
   });
 
+  it('says when a defense that watches the whole raid wakes', () => {
+    const orrery = armed(
+      'starOrrery',
+      { rangeMilli: 64_000, cooldownMs: 5000, splashRadiusMilli: 2500 },
+      [70],
+    );
+    expect(weaponLine({ ...orrery, massWatch: { wakeCapacity: 40 } }, 1)).toBe(
+      'Reach the whole island · ground only · 70 damage every 5s, to all within 2.5 tiles · wakes when raiders worth 40 army capacity stand on its island',
+    );
+    expect(reachNote(orrery)).toBe('It reaches anywhere on its island.');
+  });
+
   it('has a line for every defense in the game, and none for the rest', () => {
     for (const def of GAME_DATA.structures) {
       // The Starheart's wave comes with Ascension IV, and has no line before.
@@ -99,8 +111,10 @@ describe('what a defense’s weapon does, in words', () => {
         expect(line, def.id).toBeNull();
         continue;
       }
-      // Whatever the weapon, the line is whole: three parts and no number gone wrong.
-      expect(line?.split(' · '), def.id).toHaveLength(3);
+      // Whatever the weapon, the line is whole: three parts, a fourth for one that
+      // is not always on guard, and no number gone wrong.
+      const watches = def.massWatch !== undefined || def.ambush !== undefined;
+      expect(line?.split(' · '), def.id).toHaveLength(watches ? 4 : 3);
       expect(line, def.id).not.toMatch(/NaN|undefined|null/);
       expect(weaponLine(def, def.levels.length), def.id).not.toMatch(/NaN|undefined|null/);
     }

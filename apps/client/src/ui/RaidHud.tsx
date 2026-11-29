@@ -148,7 +148,16 @@ function ParagonCard({ paragon, actions }: { paragon: ParagonCardModel; actions:
   );
 }
 
-export function RaidHud({ model, actions }: { model: RaidModel; actions: UiActions }) {
+export function RaidHud({
+  model,
+  guided,
+  actions,
+}: {
+  model: RaidModel;
+  /** The troop the guide's hint names: its squad card glows while it has squads to land. */
+  guided: string | null;
+  actions: UiActions;
+}) {
   const ended = model.phase === 'ended';
   const phase = model.phase === 'scout' ? 'Scout' : 'Assault';
   // A raid that a partner flies too.
@@ -262,7 +271,13 @@ export function RaidHud({ model, actions }: { model: RaidModel; actions: UiActio
                 <button
                   type="button"
                   key={squad.unitType}
-                  class={squad.selected ? 'card squad selected' : 'card squad'}
+                  class={
+                    squad.selected
+                      ? 'card squad selected'
+                      : squad.unitType === guided && squad.count > 0
+                        ? 'card squad guided'
+                        : 'card squad'
+                  }
                   disabled={squad.count === 0}
                   onClick={() => actions.armSquad(squad.unitType)}
                   data-testid={`squad-${squad.unitType}`}
