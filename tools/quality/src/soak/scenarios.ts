@@ -297,6 +297,39 @@ function withChainDefenses(seat: PlayerSetup): PlayerSetup {
 }
 
 // ---------------------------------------------------------------------------
+// A defense that fights in one of its modes, and burns its Warden's stores
+// ---------------------------------------------------------------------------
+
+/** The Aether Repeater: its Warden picks how it fights, and it pays Aether for every shot. */
+const REPEATER = (() => {
+  const def = GAME_DATA.structures.find(
+    (structure) => structure.modes !== undefined && structure.shotCost !== undefined,
+  );
+  if (def === undefined) {
+    throw new Error(
+      'The game data has no defense with modes and a cost for each shot. Update the soak scenarios.',
+    );
+  }
+  return def;
+})();
+const REPEATER_MODES = (REPEATER.modes ?? []).map((mode) => mode.id);
+
+/** A free spot three tiles square south of the Starheart, inside the gate. */
+const REPEATER_TILE = { tx: 20, ty: 24 };
+
+/**
+ * A stronghold with an Aether Repeater as well, at the tier that may have
+ * one, in a mode the dice choose.
+ */
+function withRepeater(seat: PlayerSetup, dice: Dice): PlayerSetup {
+  return {
+    ...seat,
+    tier: Math.max(seat.tier, tierFor(REPEATER, 1)),
+    layout: [...seat.layout, { ...at(REPEATER, REPEATER_TILE), mode: dice.pick(REPEATER_MODES) }],
+  };
+}
+
+// ---------------------------------------------------------------------------
 // The Invocations of the later tiers
 // ---------------------------------------------------------------------------
 
@@ -998,10 +1031,13 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     // Two teams of two on the clock, every stronghold with a Garrison Hall,
     // a Research Spire and the three buildings a match starts with, and one
-    // raid open from the start, which two partners share. Wardens
-    // research, send squads to their own hall and their partner's, and raid
-    // with what they have researched. The game data has no second level of
-    // anything yet, so this match brings its own.
+    // raid open from the start, which two partners share. Wardens research,
+    // send squads to their own hall and their partner's, and raid with what
+    // they have researched. The raided team has an Aether Repeater in each
+    // stronghold, which its Wardens switch from one mode to the other. The
+    // raided Warden's burns their Aether as it fires, and may run dry. The
+    // game data has no second level of anything yet, so this match brings its
+    // own.
     name: 'research',
     ticks: 2400,
     data: DATA_WITH_LEVELS,
@@ -1014,14 +1050,23 @@ export const SCENARIOS: readonly Scenario[] = [
         // full as the dice make it. The others start half empty at least, so
         // that squads can be sent in.
         const room = i === RAIDED ? HALL_ROOM : Math.trunc(HALL_ROOM / 2);
-        const stronghold = withMatchStart(withHallAndSpire(seat, dice, room));
+        const started = withMatchStart(withHallAndSpire(seat, dice, room));
+        // The raided team's two strongholds have an Aether Repeater. The
+        // raiders stay at the tier below it, where half an army is small
+        // enough for a partner to go past it.
+        const stronghold = i < RAIDED ? started : withRepeater(started, dice);
         return {
           ...stronghold,
           team: i < 2 ? 0 : 1,
           // The raider's Paragon and the raided Warden's: both can fall in
           // the opening raid, early enough to come back at their Sanctums.
           paragon: i === 0 || i === RAIDED ? PARAGON : null,
-          resources: { ...seat.resources, aether: 400 + 100 * dice.below(4) },
+          // The raided Warden's Repeater burns what Aether they have, and
+          // they have less than the rest: enough for some raids and not all.
+          resources: {
+            ...seat.resources,
+            aether: (i === RAIDED ? 100 : 400) + 100 * dice.below(4),
+          },
           research: researchDone(dice, stronghold.tier),
         };
       });

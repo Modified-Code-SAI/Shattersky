@@ -283,6 +283,49 @@ describe('traps and the Invocation Forge', () => {
     expect(paths(off)).toEqual([`${same}.trap.effect.lifeMs`]);
   });
 
+  it('wants modes on a defense only, two at least, each with an id of its own and the weapon it fights with', () => {
+    const repeater = GAME_DATA.structures.find((def) => def.id === 'aetherRepeater')!;
+    const [first, second] = repeater.modes!;
+    const [good] = withStructure('aetherRepeater', {});
+    expect(paths(good)).toEqual([]);
+    const [one, at] = withStructure('aetherRepeater', { modes: [first!] });
+    expect(paths(one)).toEqual([`${at}.modes`]);
+    // The first fights with the structure's own weapon, and every other with one of its own.
+    const [swapped] = withStructure('aetherRepeater', { modes: [second!, first!] });
+    expect(paths(swapped)).toEqual([`${at}.modes[0].weapon`, `${at}.modes[1].weapon`]);
+    const [twice] = withStructure('aetherRepeater', {
+      modes: [first!, { ...second!, id: first!.id }],
+    });
+    expect(paths(twice)).toEqual([`${at}.modes[1].id`]);
+    const [badId] = withStructure('aetherRepeater', {
+      modes: [first!, { ...second!, id: 'Wide' }],
+    });
+    expect(paths(badId)).toEqual([`${at}.modes[1].id`]);
+    const [badWeapon] = withStructure('aetherRepeater', {
+      modes: [first!, { ...second!, weapon: { ...second!.weapon!, rangeMilli: 0 } }],
+    });
+    expect(paths(badWeapon)).toEqual([`${at}.modes[1].weapon.rangeMilli`]);
+    // A building with no weapon has no way to fight, nor a cost for a shot.
+    const [quarry, q] = withStructure('quarry', {
+      modes: repeater.modes!,
+      shotCost: { aether: 1 },
+    });
+    expect(paths(quarry)).toEqual([`${q}.modes`, `${q}.shotCost`]);
+    const [stones] = withStructure('aetherRepeater', {
+      shotCost: { aether: 1, gold: 1 } as unknown as StructureDef['shotCost'],
+    });
+    expect(paths(stones)).toEqual([`${at}.shotCost.gold`]);
+    // One that watches for a mass landing aims at the thick of it, with its one weapon.
+    const orrery = GAME_DATA.structures.find((def) => def.id === 'starOrrery')!;
+    const [watching, o] = withStructure('starOrrery', {
+      modes: [
+        { id: 'one', name: 'One' },
+        { id: 'two', name: 'Two', weapon: orrery.weapon! },
+      ],
+    });
+    expect(paths(watching)).toEqual([`${o}.modes`]);
+  });
+
   it('rejects a trap that blasts with no damage, and a Forge level with no slots', () => {
     const snapmine = GAME_DATA.structures.find((def) => def.id === 'snapmine')!;
     const [quiet, mine] = withStructure('snapmine', {

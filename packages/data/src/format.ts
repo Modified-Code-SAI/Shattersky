@@ -481,6 +481,27 @@ export interface MassWatchDef {
   readonly wakeCapacity: number;
 }
 
+/**
+ * One way a defense can fight. Its Warden picks one at home with
+ * `setStructureMode`, and the defense fights that way until they pick another:
+ * through raids, rebuilding and moving. A new one starts in its first mode.
+ */
+export interface StructureModeDef {
+  /**
+   * Lower camel case, and not used by another of the structure's modes. It is
+   * what `setStructureMode` names. Other structures' modes may use it too.
+   */
+  readonly id: string;
+  /** Display name. */
+  readonly name: string;
+  /**
+   * The weapon it fights with in this mode, with the damage of its level as
+   * in any mode. Absent on the first mode, which fights with the structure's
+   * own `weapon`, and required on every other.
+   */
+  readonly weapon?: AttackDef;
+}
+
 /** The numbers of a structure that change with its level. */
 export interface StructureLevel {
   readonly hp: number;
@@ -561,6 +582,21 @@ export interface StructureDef {
    * this one have no `damage`, and every level from it has.
    */
   readonly weaponFromLevel?: number;
+  /**
+   * Present on a defense that can be switched between ways of fighting, such
+   * as the Aether Repeater: a long reach on the ground, or a shorter one that
+   * takes in the air too. Two modes at least. Absent on a structure with no
+   * weapon, and on one that watches for a mass landing.
+   */
+  readonly modes?: readonly StructureModeDef[];
+  /**
+   * Present on a defense that burns its Warden's stores as it fights, such as
+   * the Aether Repeater. In a match with an economy, this is taken from the
+   * stores as each attack starts. When they hold too little it holds its
+   * fire and aims at nothing, until they hold enough again. In a match with
+   * no economy it fights for free. Absent on a structure with no weapon.
+   */
+  readonly shotCost?: ResourceAmounts;
   /** Present on buildings that a rule of their own depends on, such as the War Hall. */
   readonly role?: StructureRole;
   /**

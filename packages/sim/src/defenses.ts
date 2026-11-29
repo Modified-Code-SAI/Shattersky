@@ -39,6 +39,7 @@ import {
   type Cone,
   type Rect,
 } from './geometry.ts';
+import { payForShot, weaponOf } from './modes.ts';
 import { stilled } from './powers.ts';
 import { veiled } from './zones.ts';
 import { breathe, coneLength, fire } from './projectiles.ts';
@@ -329,7 +330,8 @@ export function advanceDefenses(ctx: Ctx): void {
     const waits = structure.hidden && structure.state !== 'destroyed';
     if (!works(structure) && !waits) continue;
     const def = index.structure(structure.type);
-    const weapon = def?.weapon;
+    // One that can be switched fights with the weapon of the mode it is in.
+    const weapon = def === undefined ? undefined : weaponOf(def, structure);
     if (def === undefined || weapon === undefined) continue;
     // One whose weapon comes with growth has none until then.
     if (structure.level < (def.weaponFromLevel ?? 1)) continue;
@@ -384,6 +386,11 @@ export function advanceDefenses(ctx: Ctx): void {
     }
     structure.target = target?.id ?? null;
     if (target === undefined || state.tick < structure.attackReadyTick) continue;
+    // One that burns its Warden's stores holds its fire while they are dry.
+    if (!payForShot(ctx, structure, def)) {
+      structure.target = null;
+      continue;
+    }
 
     structure.attackReadyTick = state.tick + ticksFromMs(weapon.cooldownMs);
     const windup = ticksFromMs(weapon.windupMs);

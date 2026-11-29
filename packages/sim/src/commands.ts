@@ -2,7 +2,7 @@
  * Commands: checking each one, then carrying it out.
  *
  * Building (`placeStructure`, `moveStructure`, `removeStructure`,
- * `upgradeStructure`, `rearmTraps`), the army (`trainSquad`,
+ * `upgradeStructure`, `rearmTraps`, `setStructureMode`), the army (`trainSquad`,
  * `prepareInvocation`, `startResearch`, `garrisonSquad`, `loadSquad`), raiding
  * (`startRaid`, `landSquad`, `landParagon`, `castInvocation`, `retreat`), the
  * Paragon (`orderParagon`, `useParagonPower`) and defending
@@ -51,6 +51,7 @@ import {
 import { applyPrepare, checkPrepare } from './forge.ts';
 import { applyGarrison, checkGarrison } from './garrison.ts';
 import { distanceSqToCentre, footprintOf, inBuildArea, inLandingRing } from './geometry.ts';
+import { applySetMode, checkSetMode } from './modes.ts';
 import {
   applyLandParagon,
   applyOrderParagon,
@@ -417,6 +418,8 @@ export function checkCommand(ctx: Ctx, playerCommand: PlayerCommand): RejectReas
       return checkRetreat(ctx, player);
     case 'useWardenPower':
       return checkWardenPower(ctx, player, command);
+    case 'setStructureMode':
+      return checkSetMode(ctx, player, command);
     default:
       return 'notImplemented';
   }
@@ -478,6 +481,9 @@ export function applyCommand(ctx: Ctx, playerCommand: PlayerCommand): void {
       break;
     case 'useWardenPower':
       applyWardenPower(ctx, player, command);
+      break;
+    case 'setStructureMode':
+      applySetMode(ctx, command);
       break;
     case 'retreat': {
       // From a raid shared with a partner, a Warden leaves it alone.

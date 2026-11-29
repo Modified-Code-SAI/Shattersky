@@ -23,6 +23,7 @@ function structure(change: Partial<StructureView>): StructureView {
     stateEndsTick: null,
     hidden: false,
     target: null,
+    mode: null,
     ...change,
   } as StructureView;
 }
