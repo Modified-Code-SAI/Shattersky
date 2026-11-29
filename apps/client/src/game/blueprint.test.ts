@@ -44,6 +44,20 @@ describe('blueprints', () => {
     expect(layoutOf(world, 7)).toEqual([]);
   });
 
+  it('keep the mode a defense with modes is in', () => {
+    const repeater: StructureSetup = {
+      type: 'aetherRepeater',
+      tile: { tx: 26, ty: 26 },
+      facing: 0,
+      level: 1,
+      mode: 'skyAndGround',
+    };
+    const world = createSim(builderScenario(1, 4, [...LAYOUT, repeater]).setup).world;
+    // At tier IV the Starheart stands at level 4, so only the Repeater is compared.
+    expect(layoutOf(world, 0).at(-1)).toEqual(repeater);
+    expect(layoutOf(world, 0)[1]).toEqual(LAYOUT[1]);
+  });
+
   it('come back as they were saved', () => {
     const store = memoryStore();
     expect(loadBlueprint(store, data)).toBeNull();
@@ -97,6 +111,23 @@ describe('sanitiseBlueprint', () => {
       ],
     };
     expect(sanitiseBlueprint(saved, data)).toEqual(BLUEPRINT);
+  });
+
+  it('keeps the mode of a defense that has it, and leaves out one it does not have', () => {
+    const repeater = { type: 'aetherRepeater', tile: { tx: 26, ty: 26 }, facing: 0, level: 1 };
+    const saved = (mode: unknown, type = 'aetherRepeater') => ({
+      tier: 4,
+      layout: [...LAYOUT, { ...repeater, type, mode }],
+    });
+    expect(sanitiseBlueprint(saved('skyAndGround'), data)?.layout.at(-1)).toEqual({
+      ...repeater,
+      mode: 'skyAndGround',
+    });
+    expect(sanitiseBlueprint(saved('retiredMode'), data)?.layout.at(-1)).toEqual(repeater);
+    expect(sanitiseBlueprint(saved(7), data)?.layout.at(-1)).toEqual(repeater);
+    // A defense with no modes keeps none.
+    const turret = sanitiseBlueprint(saved('skyAndGround', 'boltTurret'), data);
+    expect(turret?.layout.at(-1)).toEqual({ ...repeater, type: 'boltTurret' });
   });
 
   it('mends a bad tier, facing or level', () => {

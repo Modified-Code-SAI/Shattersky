@@ -35,6 +35,8 @@ export function layoutOf(world: WorldView, island: number): StructureSetup[] {
       tile: { tx: structure.tile.tx, ty: structure.tile.ty },
       facing: structure.facing,
       level: structure.level,
+      // A defense with modes keeps the one its Warden picked.
+      ...(structure.mode === null ? {} : { mode: structure.mode }),
     });
   }
   return layout;
@@ -67,7 +69,18 @@ export function sanitiseBlueprint(saved: unknown, data: DataIndex): Blueprint | 
     const facing = [0, 1, 2, 3].includes(piece.facing as number) ? (piece.facing as Facing) : 0;
     const level =
       isWhole(piece.level) && def.levels[piece.level - 1] !== undefined ? piece.level : 1;
-    layout.push({ type: def.id, tile: { tx: tile.tx, ty: tile.ty }, facing, level });
+    // A mode the defense no longer has would stop the match, so it is left out.
+    const mode =
+      typeof piece.mode === 'string' && def.modes?.some((entry) => entry.id === piece.mode) === true
+        ? piece.mode
+        : null;
+    layout.push({
+      type: def.id,
+      tile: { tx: tile.tx, ty: tile.ty },
+      facing,
+      level,
+      ...(mode === null ? {} : { mode }),
+    });
   }
 
   const cores = layout.filter((piece) => data.structure(piece.type)?.category === 'core');

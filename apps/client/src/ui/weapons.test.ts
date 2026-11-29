@@ -111,13 +111,51 @@ describe('what a defense’s weapon does, in words', () => {
         expect(line, def.id).toBeNull();
         continue;
       }
-      // Whatever the weapon, the line is whole: three parts, a fourth for one that
-      // is not always on guard, and no number gone wrong.
+      // Whatever the weapon, the line is whole: three parts, one more for one that
+      // is not always on guard and one for what a shot costs, and no number gone wrong.
       const watches = def.massWatch !== undefined || def.ambush !== undefined;
-      expect(line?.split(' · '), def.id).toHaveLength(watches ? 4 : 3);
+      const paid = def.shotCost !== undefined;
+      expect(line?.split(' · '), def.id).toHaveLength(3 + Number(watches) + Number(paid));
       expect(line, def.id).not.toMatch(/NaN|undefined|null/);
       expect(weaponLine(def, def.levels.length), def.id).not.toMatch(/NaN|undefined|null/);
+      // Each mode of a defense with modes has a whole line of its own.
+      for (const mode of def.modes ?? []) {
+        expect(weaponLine(def, from, mode.id), `${def.id} ${mode.id}`).not.toMatch(
+          /NaN|undefined|null/,
+        );
+      }
     }
+  });
+});
+
+describe('the weapon of a defense with modes', () => {
+  /** The Aether Repeater with numbers of the test's own. */
+  function repeater(): StructureDef {
+    const def = armed(
+      'aetherRepeater',
+      { hits: 'ground', rangeMilli: 11_000, cooldownMs: 400 },
+      [16],
+    );
+    const near = def.modes?.[1];
+    if (near?.weapon === undefined) throw new Error('The Aether Repeater has no second mode.');
+    const weapon = { ...near.weapon, hits: 'both' as const, rangeMilli: 7000, cooldownMs: 400 };
+    return {
+      ...def,
+      modes: [def.modes?.[0] ?? near, { ...near, weapon }],
+      shotCost: { aether: 2 },
+    };
+  }
+
+  it('reads the weapon of the mode it is in, and says what a shot costs', () => {
+    const def = repeater();
+    const far = 'Reach 11 tiles · ground only · 16 damage every 0.4s · 2 Aether a shot';
+    expect(weaponLine(def, 1)).toBe(far);
+    expect(weaponLine(def, 1, 'longReach')).toBe(far);
+    expect(weaponLine(def, 1, 'skyAndGround')).toBe(
+      'Reach 7 tiles · ground and air · 16 damage every 0.4s · 2 Aether a shot',
+    );
+    // A mode it does not have is its first.
+    expect(weaponLine(def, 1, 'nothing')).toBe(far);
   });
 });
 

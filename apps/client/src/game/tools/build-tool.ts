@@ -476,6 +476,15 @@ export class BuildTool implements Tool {
     return sent;
   }
 
+  /** Switches the selected defense to another of its modes. */
+  setSelectedMode(mode: string): boolean {
+    const structure = this.selected;
+    if (structure === null) return false;
+    const sent = this.#send({ type: 'setStructureMode', structure: structure.id, mode });
+    this.#host.changed();
+    return sent;
+  }
+
   /**
    * Takes the next step toward a blueprint: builds the next piece the game
    * would take, or moves it into place. When the game would take none, it
@@ -676,12 +685,18 @@ export class BuildTool implements Tool {
      * is shown, and the ground a defense's weapon reaches: a line around a
      * weapon that turns to its target, a wedge for one that never turns.
      */
-    const front = (def: StructureDef, tile: TilePos, facing: Facing, tone: FrontMark['tone']) => {
+    const front = (
+      def: StructureDef,
+      tile: TilePos,
+      facing: Facing,
+      tone: FrontMark['tone'],
+      mode: string | null = null,
+    ) => {
       if (frontMeaningOf(def) !== null)
         fronts.push({ ...frontOf(def, tile, facing), facing, tone });
-      const wedge = fixedReachOf(def, tile, facing);
+      const wedge = fixedReachOf(def, tile, facing, mode);
       if (wedge !== null) cones.push({ ...wedge, facing, tone });
-      const reach = reachOf(def, tile, facing);
+      const reach = reachOf(def, tile, facing, mode);
       if (reach !== null) reaches.push({ ...reach, tone });
     };
 
@@ -704,7 +719,7 @@ export class BuildTool implements Tool {
       if (def !== undefined) {
         const valid = session.check(this.#moveCommand(grab)) === null;
         ghosts.push(this.#ghost(def, grab.tile, grab.facing, valid));
-        front(def, grab.tile, grab.facing, valid ? 'good' : 'bad');
+        front(def, grab.tile, grab.facing, valid ? 'good' : 'bad', selected.mode);
       }
     }
     if (selected !== null) {
@@ -712,7 +727,7 @@ export class BuildTool implements Tool {
       const def = data.structure(selected.type);
       // While it is carried, the arrow goes with it. Otherwise it shows how it stands.
       if (def !== undefined && grab?.lifted !== true) {
-        front(def, selected.tile, selected.facing, 'selected');
+        front(def, selected.tile, selected.facing, 'selected', selected.mode);
       }
     }
 
