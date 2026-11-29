@@ -894,6 +894,11 @@ function updateUnit(ctx: Ctx, unit: SimUnit): void {
       return;
     }
     finishCast(ctx, unit);
+    // A power that goes on, such as a Tempest Run, holds it for its next step.
+    if (unit.cast !== null) {
+      unit.state = 'attacking';
+      return;
+    }
   }
   const body = bodyOf(ctx, unit);
   if (body === undefined) return;

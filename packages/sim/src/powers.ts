@@ -48,10 +48,18 @@ import { paragonUnit } from './paragons.ts';
 import { arcApex, flightTicksFor, launch } from './projectiles.ts';
 import { invocationAt } from './research.ts';
 import type { SimPlayer, SimUnit, SimZone } from './state.ts';
+import { lightningDash, raiseStaticField, tempestLeap } from './vessa.ts';
 import { zoneReaches } from './zones.ts';
 
 /** The rules that are built, by the kind of power that may name them. */
-const PARAGON_RULES: readonly string[] = ['boulderHurl', 'groundSlam', 'titanform'];
+const PARAGON_RULES: readonly string[] = [
+  'boulderHurl',
+  'groundSlam',
+  'titanform',
+  'lightningDash',
+  'staticField',
+  'tempestRun',
+];
 const INVOCATION_RULES: readonly string[] = [
   'starstrike',
   'mendingLight',
@@ -143,7 +151,12 @@ export function applyParagonPower(
     if (distance > 0) unit.facing = fx.atan2(dy, dx);
   }
 
-  unit.cast = { slot: command.slot, at, tick: state.tick + ticksFromMs(power.windupMs ?? 0) };
+  unit.cast = {
+    slot: command.slot,
+    at,
+    tick: state.tick + ticksFromMs(power.windupMs ?? 0),
+    struck: [],
+  };
   unit.strikeTick = null;
   unit.strikeTarget = null;
   unit.state = 'attacking';
@@ -178,6 +191,25 @@ export function finishCast(ctx: Ctx, unit: SimUnit): void {
     case 'titanform':
       unit.formEndsTick = ctx.state.tick + ticksFromMs(power.durationMs ?? 0);
       break;
+    case 'lightningDash':
+      if (cast.at !== null) lightningDash(ctx, unit, power, cast.at);
+      break;
+    case 'staticField':
+      raiseStaticField(ctx, unit, power);
+      break;
+    case 'tempestRun': {
+      // One leap now, and the next a moment later, until the run is over.
+      const struck = tempestLeap(ctx, unit, power, cast.struck);
+      if (struck !== null) {
+        unit.cast = {
+          slot: cast.slot,
+          at: null,
+          tick: ctx.state.tick + Math.max(1, ticksFromMs(param(power, 'everyMs'))),
+          struck,
+        };
+      }
+      break;
+    }
     default:
       break;
   }

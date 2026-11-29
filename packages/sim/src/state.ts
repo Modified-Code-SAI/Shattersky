@@ -137,6 +137,11 @@ export interface SimCast {
   at: { x: Fixed; y: Fixed } | null;
   /** The tick on which it takes effect. */
   tick: number;
+  /**
+   * What a Tempest Run has struck so far, in the order it struck them: it
+   * strikes each only once. Empty for every other power.
+   */
+  struck: EntityId[];
 }
 
 export interface SimUnit extends Mutable<UnitView> {
@@ -190,7 +195,11 @@ export interface SimZone extends Mutable<ZoneView> {
   behaviour: string;
   /** The structure it works on, for a Mend or a Ward. Null for a zone on the ground. */
   structure: EntityId | null;
-  /** Its strength: hit points healed each second, or hit points repaired in all. */
+  /**
+   * Its strength: hit points healed each second, hit points repaired in all,
+   * or for a Static Field how many thousandths as long the defenses in it
+   * take to reload.
+   */
   amount: number;
 }
 

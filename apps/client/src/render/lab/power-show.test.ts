@@ -80,6 +80,43 @@ describe('the show of powers in the look lab', () => {
     expect(added(POWER_MOMENTS.groundSlam + 1).paragon?.state).toBe('attacking');
   });
 
+  it('adds Vessa Kirin, who dashes and leaps as each wind-up ends, and lays her field where she stands', () => {
+    const { world, island, round } = show();
+    const made = createPowerShow(world, island.id, indexGameData(GAME_DATA));
+    const vessa = (tick: number) =>
+      made.view(world, tick).units.find((unit) => unit.type === 'vessaKirin');
+    const dashes = round().flatMap(({ at, event }) =>
+      event.type === 'paragonDashed' ? [{ at, event }] : [],
+    );
+    // 250 ms of wind-up is 5 steps for the dash, and 500 ms is 10 for the run,
+    // which leaps every 5 steps and ten times.
+    const leaps = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(
+      (leap) => POWER_MOMENTS.tempestRun + 10 + 5 * leap,
+    );
+    expect(dashes.map(({ at }) => at)).toEqual([POWER_MOMENTS.lightningDash + 5, ...leaps]);
+    expect(dashes.map(({ event }) => event.power)).toEqual([
+      'lightningDash',
+      ...leaps.map(() => 'tempestRun'),
+    ]);
+    // Each one sets off from where the last one ended, and she stands where it ended.
+    for (let i = 1; i < dashes.length; i++) {
+      expect(dashes[i]?.event.from).toEqual(dashes[i - 1]?.event.to);
+    }
+    for (const { at, event } of dashes) expect(vessa(at)?.pos).toEqual(event.to);
+    expect(vessa(POWER_MOMENTS.lightningDash - 1)?.state).toBe('idle');
+    expect(vessa(POWER_MOMENTS.lightningDash + 1)?.state).toBe('attacking');
+    expect(vessa(POWER_MOMENTS.tempestRun + 30)?.state).toBe('attacking');
+    expect(vessa((leaps[leaps.length - 1] ?? 0) + 1)?.state).toBe('idle');
+
+    // 500 ms of wind-up, and 6 seconds on the ground.
+    const field = (tick: number) =>
+      made.view(world, tick).zones.find((zone) => zone.ability === 'staticField');
+    const lies = span((tick) => field(tick) !== undefined);
+    expect(lies.from).toBe(POWER_MOMENTS.staticField + 10);
+    expect(lies.to - lies.from).toBe(120);
+    expect(field(lies.from)?.at).toEqual(vessa(lies.from)?.pos);
+  });
+
   it('throws the boulder when the wind-up ends and lands it where it was aimed', () => {
     const { added, round } = show();
     const flies = span((tick) => added(tick).shots.some((shot) => shot.visual === 'boulderHurl'));

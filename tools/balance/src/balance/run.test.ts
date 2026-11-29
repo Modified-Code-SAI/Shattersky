@@ -83,7 +83,9 @@ describe('playing the field', () => {
     }).find((entry) => entry.mix.id === 'full' && entry.army.squads.length === kinds)!;
     expect(job.powers).toBe(true);
     const setup = setupFor(job);
-    expect(setup.players[0]?.paragon).toBe('orrinVale');
+    // The Paragons take turns by seed: seed 1 sends the second on the raid
+    // and keeps the first at home.
+    expect(setup.players[0]?.paragon).toBe('vessaKirin');
     expect(setup.players[1]?.paragon).toBe('orrinVale');
     expect(setup.players[0]?.invocations).toEqual([
       { invocation: 'starstrike', count: 1 },
@@ -96,7 +98,8 @@ describe('playing the field', () => {
     expect(entry.powers).toBe(true);
     expect(entry.rejected).toBe(0);
     const used = Object.keys(entry.powersUsed);
-    // Something of the Paragon's, something of the Warden's.
+    // Something of each Paragon's, something of the Warden's.
+    expect(used).toContain('lightningDash');
     expect(used).toContain('boulderHurl');
     expect(used.some((id) => GAME_DATA.wardenPowers.some((power) => power.id === id))).toBe(true);
   });
@@ -111,7 +114,7 @@ describe('playing the field', () => {
         paragons,
       })[0]!;
     const away = setupFor(field('raider'));
-    expect(away.players.map((player) => player.paragon)).toEqual(['orrinVale', null]);
+    expect(away.players.map((player) => player.paragon)).toEqual(['vessaKirin', null]);
     const home = setupFor(field('home'));
     expect(home.players.map((player) => player.paragon)).toEqual([null, 'orrinVale']);
     // The Warden still has its powers when its Paragon is away.

@@ -126,7 +126,7 @@ describe('the determinism soak', () => {
   });
 
   it(
-    'reaches the defenses that strike a cone, a ring or a chain, and the later Invocations, in the garrison match',
+    'reaches the defenses that strike a cone, a ring or a chain, the later Invocations and Vessa Kirin, in the garrison match',
     PLAYS_RAIDS,
     () => {
       // Counted over twelve raids of that match alone, like the test above. Cones
@@ -134,11 +134,14 @@ describe('the determinism soak', () => {
       // far enough can train a Skywhale here, and its breath is the same kind of
       // event. Chains are counted the same way, to tell the coil's from the
       // tower's, and waves, to tell the pylon's from a Starheart's.
-      // Invocations are counted by which one was cast.
+      // Invocations are counted by which one was cast, and a Paragon's powers
+      // by which one was used.
       const cones: Record<string, number> = {};
       const chains: Record<string, number> = {};
       const casts: Record<string, number> = {};
       const pulses: Record<string, number> = {};
+      const powers: Record<string, number> = {};
+      const dashes: Record<string, number> = {};
       let woke = 0;
       for (const seed of seedsThatPlay('garrison', 12)) {
         const report = runSoak({ firstSeed: seed, raids: 1 });
@@ -155,26 +158,32 @@ describe('the determinism soak', () => {
         for (const [visual, count] of Object.entries(report.pulses)) {
           pulses[visual] = (pulses[visual] ?? 0) + count;
         }
+        for (const [power, count] of Object.entries(report.powers)) {
+          powers[power] = (powers[power] ?? 0) + count;
+        }
+        for (const [power, count] of Object.entries(report.dashes)) {
+          dashes[power] = (dashes[power] ?? 0) + count;
+        }
         woke += report.events.structureWoke ?? 0;
       }
 
       // The two Gale Horns, whose wind is fixed to the way they face, and the
       // Shard Scatterer, whose burst turns to its target. Measured: the horns
-      // blow 82 times and the scatterer bursts 78 times. The weakest twelve in
-      // a row among the first 36 raids of the match: 55 and 60. A stronghold
+      // blow 52 times and the scatterer bursts 55 times. The weakest twelve in
+      // a row among the first 36 raids of the match: 44 and 44. A stronghold
       // without them has neither in any of the 36.
       expect(cones.galeWind).toBeGreaterThan(3);
       expect(cones.shardBurst).toBeGreaterThan(3);
 
-      // The Repulsor Pylon, whose shockwave goes out all round it. Measured: 26
-      // waves, and 21 in the weakest twelve. Nothing else in the game has its
+      // The Repulsor Pylon, whose shockwave goes out all round it. Measured: 16
+      // waves, and 15 in the weakest twelve. Nothing else in the game has its
       // look, so a stronghold without the pylon has none.
       expect(pulses.repulsorWave).toBeGreaterThan(3);
 
       // The Ambush Coil, which lies hidden until a raider comes close. Measured:
-      // it wakes 11 times, and 8 times in the weakest twelve. Its lightning
-      // strikes 73 times, and 55 times in the weakest twelve. The Prism Tower's
-      // beam strikes 161 times, and 142 in the weakest twelve. Nothing else in
+      // it wakes 7 times, and 5 times in the weakest twelve. Its lightning
+      // strikes 43 times, and 37 times in the weakest twelve. The Prism Tower's
+      // beam strikes 163 times, and 124 in the weakest twelve. Nothing else in
       // the game wakes or has a chain, so a stronghold without the two has none.
       expect(woke).toBeGreaterThan(3);
       expect(chains.coilLightning).toBeGreaterThan(3);
@@ -183,8 +192,8 @@ describe('the determinism soak', () => {
       // The Invocations of the later tiers. The match's raider carries two of
       // each and casts often. A Tremor does its harm on the tick it is cast. A
       // Battle Hymn and a Stasis lie on the island and change what the troops
-      // and the defenses there do, with no event of their own. Measured: 21
-      // hymns, 12 Stasis and 22 Tremors. The weakest twelve: 18, 12 and 15. In
+      // and the defenses there do, with no event of their own. Measured: 12
+      // hymns, 11 Stasis and 9 Tremors. The weakest twelve: 7, 9 and 9. In
       // the other matches a Warden has to prepare one at a forge first.
       expect(casts.battleHymn).toBeGreaterThan(3);
       expect(casts.stasis).toBeGreaterThan(3);
@@ -193,11 +202,24 @@ describe('the determinism soak', () => {
       // A Lightstep carries troops over walls, a Veil hides them from the
       // defenses, and a Gust throws whatever stands in it along. A Gust has
       // to be aimed, and half the casts the soak makes have no heading, so it
-      // is cast less often. Measured: 17 Lightsteps, 19 Veils and 12 Gusts.
-      // The weakest twelve: 14, 16 and 12.
+      // is cast less often. Measured: 13 Lightsteps, 13 Veils and 6 Gusts.
+      // The weakest twelve: 12, 11 and 6.
       expect(casts.lightstep).toBeGreaterThan(3);
       expect(casts.veil).toBeGreaterThan(3);
       expect(casts.gust).toBeGreaterThan(3);
+
+      // Vessa Kirin, whom the match's raider brings, and who is landed early
+      // and told to use her powers often. A Lightning Dash says where she
+      // streaked and what it struck, and each leap of a Tempest Run does the
+      // same. A Static Field lies on the island and slows the reloads of the
+      // defenses in it, with no event of its own. A dash needs a spot, and
+      // half the powers the soak orders have none, so it is used less often.
+      // Measured: 5 dashes, 19 leaps and 11 fields. The weakest twelve: 3, 11
+      // and 8. No other Paragon dashes, leaps or raises a field, so a raider
+      // without her has none.
+      expect(dashes.lightningDash).toBeGreaterThan(0);
+      expect(dashes.tempestRun).toBeGreaterThan(3);
+      expect(powers.staticField).toBeGreaterThan(3);
     },
   );
 

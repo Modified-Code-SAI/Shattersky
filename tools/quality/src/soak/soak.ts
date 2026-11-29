@@ -98,6 +98,13 @@ export interface SoakReport {
   readonly chains: Readonly<Record<string, number>>;
   /** How many Invocations were cast, by Invocation. */
   readonly casts: Readonly<Record<string, number>>;
+  /** How many Paragon powers were begun, by power. */
+  readonly powers: Readonly<Record<string, number>>;
+  /**
+   * How many times a Paragon streaked from one spot to another, by the power
+   * that carried it: each Lightning Dash, and each leap of a Tempest Run.
+   */
+  readonly dashes: Readonly<Record<string, number>>;
   /**
    * How many waves went out from a structure, by the name of what they look
    * like. Tells a Repulsor Pylon's wave from a Starheart's pulse.
@@ -194,6 +201,8 @@ interface Tally {
   cones: Map<string, number>;
   chains: Map<string, number>;
   casts: Map<string, number>;
+  powers: Map<string, number>;
+  dashes: Map<string, number>;
   pulses: Map<string, number>;
 }
 
@@ -273,6 +282,10 @@ function playRaid(
         count(tally.chains, event.visual);
       } else if (event.type === 'invocationCast') {
         count(tally.casts, event.invocation);
+      } else if (event.type === 'paragonPowerUsed') {
+        count(tally.powers, event.power);
+      } else if (event.type === 'paragonDashed') {
+        count(tally.dashes, event.power);
       } else if (event.type === 'pulseStruck') {
         count(tally.pulses, event.visual);
       }
@@ -341,6 +354,8 @@ export function runSoak(options: SoakOptions, engine: SoakEngine = REAL_ENGINE):
     cones: new Map(),
     chains: new Map(),
     casts: new Map(),
+    powers: new Map(),
+    dashes: new Map(),
     pulses: new Map(),
   };
   const failures: SoakFailure[] = [];
@@ -382,6 +397,8 @@ export function runSoak(options: SoakOptions, engine: SoakEngine = REAL_ENGINE):
     cones: sorted(tally.cones),
     chains: sorted(tally.chains),
     casts: sorted(tally.casts),
+    powers: sorted(tally.powers),
+    dashes: sorted(tally.dashes),
     pulses: sorted(tally.pulses),
     failureCount,
     failures,

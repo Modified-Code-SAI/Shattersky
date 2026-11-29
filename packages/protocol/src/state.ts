@@ -416,10 +416,10 @@ export interface ProjectileView {
 export interface ZoneView {
   readonly id: EntityId;
   /**
-   * What made it: the id of an Invocation or a Warden power, or the type of
-   * the trap that left it, such as a Whirlwind Snare's vortex. A Phantom
-   * Cage's zone lasts as long as the phantoms it released, which carry its id
-   * as their `squad`.
+   * What made it: the id of an Invocation, a Warden power or a Paragon's
+   * power such as Static Field, or the type of the trap that left it, such as
+   * a Whirlwind Snare's vortex. A Phantom Cage's zone lasts as long as the
+   * phantoms it released, which carry its id as their `squad`.
    */
   readonly ability: string;
   readonly owner: PlayerId;
