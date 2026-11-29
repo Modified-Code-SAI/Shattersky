@@ -67,6 +67,18 @@ export function mendReaches(data: GameData): Map<string, number> {
 }
 
 /**
+ * How far each trap reaches from its middle when it goes off, in tiles, by
+ * the trap's type.
+ */
+export function trapReaches(data: GameData): Map<string, number> {
+  const reaches = new Map<string, number>();
+  for (const structure of data.structures) {
+    if (structure.trap !== undefined) reaches.set(structure.id, structure.trap.radiusMilli / 1000);
+  }
+  return reaches;
+}
+
+/**
  * How far the wave of each structure that pulses reaches from its middle, in
  * tiles, by the structure's type. A weapon's range is counted from the
  * structure's side, so half its footprint is added.
