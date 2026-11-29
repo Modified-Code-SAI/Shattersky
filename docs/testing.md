@@ -196,6 +196,12 @@ with, through `withMatchStart` in `scenarios.ts`. Without the Muster Field nobod
 there has room for an army, and without the Sky Dock nobody raids. Leave a seat
 without them only on purpose, as the quick match does, to keep those refusals reached.
 
+A War Hall trains only the troops of its level's tier and below, and the layouts the
+matches start from have a War Hall of level 1. A match on the clock gives its Wardens
+a War Hall of their tier, through `withHallAtTier`, or the troops of the later tiers
+are seldom trained there. The quick match gives it to two of its four Wardens only,
+so that a Warden who asks a War Hall of level 1 for more is refused (`needsUpgrade`).
+
 An army a match makes up has to fit its tier's capacity on every roll of the dice, or
 the setup is refused. Work out the largest it can be. A short run can miss the one
 roll that overflows, and the nightly run, with thousands of raids, will find it.

@@ -137,9 +137,24 @@ function createGeneral(options: GeneralOptions): Bot {
         index.structure(structure.type)?.role === role,
     );
 
-  /** Units of the army (no siege unit) that the tier has unlocked. */
-  const unlocked = (player: PlayerView): UnitDef[] =>
-    index.data.units.filter((unit) => unit.slot === 'army' && unit.unlockTier <= player.tier);
+  /**
+   * The highest tier of troops it can train: its Ascension tier, or the level
+   * of its War Hall if that is lower, since a War Hall trains only the troops
+   * of its level's tier and below.
+   */
+  const trainsUpTo = (world: WorldView, player: PlayerView): number => {
+    let hall = 0;
+    for (const structure of world.structures) {
+      if (structure.owner !== seat || structure.state !== 'active') continue;
+      if (index.structure(structure.type)?.role !== 'trainsSquads') continue;
+      hall = Math.max(hall, structure.level);
+    }
+    return Math.min(player.tier, hall);
+  };
+
+  /** Units of the army (no siege unit) up to a tier. */
+  const unlocked = (tier: number): UnitDef[] =>
+    index.data.units.filter((unit) => unit.slot === 'army' && unit.unlockTier <= tier);
 
   /** The army room each unit type holds: ready, in training and healing. */
   const roomHeld = (player: PlayerView): Map<string, number> => {
@@ -154,28 +169,31 @@ function createGeneral(options: GeneralOptions): Bot {
     return held;
   };
 
-  /** The next squad to train, or undefined when nothing fits or can be paid for. */
-  const nextSquad = (player: PlayerView): UnitDef | undefined => {
+  /**
+   * The next squad to train, of the troops up to `tier`, or undefined when
+   * nothing fits or can be paid for.
+   */
+  const nextSquad = (player: PlayerView, tier: number): UnitDef | undefined => {
     const room = player.armyCapacity - player.armyUsed;
     // Past half an army, a squad must leave the next tier's Aether alone.
     const kept = player.armyUsed < ARMY_BEFORE_SAVING * player.armyCapacity ? 0 : options.saving();
     const fits = (unit: UnitDef): boolean =>
       unit.capacity <= room && player.resources.aether >= (unit.levels[0]?.cost.aether ?? 0) + kept;
     if (difficulty === 'novice') {
-      const choices = unlocked(player).filter(fits);
+      const choices = unlocked(tier).filter(fits);
       // A healer alone wins nothing, so a novice at least never trains one first.
       const fighters = choices.filter((unit) => partOf(unit) !== 'healer');
       const from = player.armyUsed === 0 ? fighters : choices;
       return from.length === 0 ? undefined : from[nextInt(rng, from.length)];
     }
-    const mix = ARMY_MIX[Math.min(player.tier, ARMY_MIX.length) - 1] ?? {};
+    const mix = ARMY_MIX[Math.min(tier, ARMY_MIX.length) - 1] ?? {};
     const held = roomHeld(player);
     // The troop that is furthest behind its share comes next.
     let best: UnitDef | undefined;
     let bestGap = 0;
     for (const [unitType, share] of Object.entries(mix)) {
       const unit = index.unit(unitType);
-      if (unit === undefined || unit.unlockTier > player.tier || !fits(unit)) continue;
+      if (unit === undefined || unit.unlockTier > tier || !fits(unit)) continue;
       const gap = share * player.armyCapacity - (held.get(unitType) ?? 0);
       if (gap > bestGap) {
         best = unit;
@@ -184,7 +202,7 @@ function createGeneral(options: GeneralOptions): Bot {
     }
     if (best !== undefined) return best;
     // Every share is met and there is room left: the cheapest fighter fills it.
-    return unlocked(player)
+    return unlocked(tier)
       .filter((unit) => fits(unit) && mix[unit.id] !== undefined && partOf(unit) !== 'healer')
       .sort((a, b) => a.capacity - b.capacity)[0];
   };
@@ -235,7 +253,7 @@ function createGeneral(options: GeneralOptions): Bot {
 
     // Train, one squad at a time, with one more waiting behind it.
     if (works(world, 'trainsSquads') && player.training.length < 2) {
-      const unit = nextSquad(player);
+      const unit = nextSquad(player, trainsUpTo(world, player));
       if (unit !== undefined) {
         commands.push({ type: 'trainSquad', unitType: unit.id });
         aether -= unit.levels[0]?.cost.aether ?? 0;

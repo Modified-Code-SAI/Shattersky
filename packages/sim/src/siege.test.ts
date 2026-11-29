@@ -75,7 +75,7 @@ describe('training a siege unit', () => {
       {
         tier,
         resources: { skystone: 400, aether: 400, starshards: 0 },
-        layout: [...HOME, at('warHall', 20, 13), at('musterField', 26, 20)],
+        layout: [...HOME, { ...at('warHall', 20, 13), level: tier }, at('musterField', 26, 20)],
         squads: [squads('kindling', Math.floor(capacity / KINDLING.capacity))],
       },
       { layout: HOME },

@@ -309,22 +309,35 @@ describe('the determinism soak', () => {
     // strongholds that lack the two buildings 1 squad is trained in the
     // quick match and none in the research match, and no raid starts in
     // either: only what the commands happen to build for themselves. With the
-    // buildings 30 and 40 squads are trained, and 11 and 9 raids start.
+    // buildings 27 and 32 squads are trained, and 11 and 7 raids start. The
+    // weakest six in a row among the first 36 raids of each: 21 and 22, and 8
+    // and 5.
+    //
+    // A War Hall trains only the troops of its level's tier and below. Two
+    // Wardens of the quick match have one of level 1, and a Warden in either
+    // match may ascend past theirs, so a Warden is refused a troop their War
+    // Hall is too low for. Measured: 14 and 16 refusals. The weakest six: 10
+    // and 3. Without the rule there are none.
     const least = {
-      quickMatch: { trained: 8, raids: 5 },
-      research: { trained: 8, raids: 2 },
+      quickMatch: { trained: 8, raids: 5, tooLow: 3 },
+      research: { trained: 8, raids: 2, tooLow: 0 },
     };
     for (const [name, bound] of Object.entries(least)) {
       let trained = 0;
       let raids = 0;
+      let tooLow = 0;
       for (const seed of seedsThatPlay(name, 6)) {
         const report = runSoak({ firstSeed: seed, raids: 1 });
         expect(report.failures).toEqual([]);
         trained += report.events.squadTrained ?? 0;
         raids += report.events.raidStarted ?? 0;
+        tooLow += report.refused.needsUpgrade ?? 0;
       }
       expect(trained, `squads trained in ${name}`).toBeGreaterThan(bound.trained);
       expect(raids, `raids started in ${name}`).toBeGreaterThan(bound.raids);
+      expect(tooLow, `troops refused for the War Hall's level in ${name}`).toBeGreaterThan(
+        bound.tooLow,
+      );
     }
   });
 
@@ -417,11 +430,11 @@ describe('the determinism soak', () => {
       }
 
       // The Research Spire: a Warden who starts research while it is busy is
-      // refused. Measured: 56, and 32 over the weakest twelve in a row among
+      // refused. Measured: 56, and 31 over the weakest twelve in a row among
       // the first 36 raids of the match.
       expect(busy).toBeGreaterThan(0);
 
-      // The Paragon Sanctum: a Paragon that fell comes back there. Measured: 5,
+      // The Paragon Sanctum: a Paragon that fell comes back there. Measured: 4,
       // and 2 over the weakest twelve. Only this match reaches it. The quick
       // match has a Sanctum too, and in 36 raids of it no Paragon came back:
       // few fall there, and it is over before one that did could return.
@@ -438,8 +451,8 @@ describe('the determinism soak', () => {
       // The raided team has an Aether Repeater in each stronghold, in a mode
       // the dice choose, and no other match has one. The raided Warden's fires
       // in its mode: far along the ground, or nearer and at flyers too.
-      // Measured: 180 shots in the first and 267 in the other. The weakest
-      // twelve: 180 and 119.
+      // Measured: 187 shots in the first and 365 in the other. The weakest
+      // twelve: 187 and 132.
       expect(shotsIn.longReach).toBeGreaterThan(3);
       expect(shotsIn.skyAndGround).toBeGreaterThan(3);
 
@@ -449,15 +462,15 @@ describe('the determinism soak', () => {
 
       // Every shot costs Aether in a match on the clock, and the raided
       // Warden has little. When they cannot pay, the Repeater holds its fire,
-      // raiders in reach or not. Measured: in 6 raids. The weakest twelve: 4.
+      // raiders in reach or not. Measured: in 8 raids. The weakest twelve: 3.
       expect(dryRaids).toBeGreaterThan(0);
 
       // The raided team has a Sunlance in each stronghold too, in a mode the
       // dice choose, and no other match has one. In its single mode its beam
-      // strikes one raider harder every time in a row. Measured: 139 strikes,
-      // 70 of them on a raider it had struck already. The weakest twelve: 122
-      // and 49. In its split mode it reaches up to five at once. Measured: 160
-      // times. The weakest twelve: 79.
+      // strikes one raider harder every time in a row. Measured: 227 strikes,
+      // 179 of them on a raider it had struck already. The weakest twelve: 227
+      // and 179. In its split mode it reaches up to five at once. Measured: 220
+      // times. The weakest twelve: 108.
       expect(shotsIn.single).toBeGreaterThan(3);
       expect(grown).toBeGreaterThan(3);
       expect(shotsIn.split).toBeGreaterThan(3);
@@ -573,7 +586,7 @@ describe('the determinism soak', () => {
     }
 
     // The Snapmines and the Launch Plates on both raided islands go off.
-    // Measured: 47 mines and 19 plates. The weakest twenty-four: 42 and 17.
+    // Measured: 47 mines and 19 plates. The weakest twenty-four: 43 and 17.
     expect(sprung.snapmine).toBeGreaterThan(3);
     expect(sprung.launchPlate).toBeGreaterThan(3);
 
@@ -595,8 +608,8 @@ describe('the determinism soak', () => {
     // It has the Phantom Cages of Ascension V too. One lets out phantoms that
     // fight the raiders near it, and they fade when their time is up or the
     // raid is over. No other match has a cage. Measured: 14 cages went off,
-    // their phantoms struck 169 blows, and 34 of them faded. The weakest
-    // twenty-four: 12, 127 and 25.
+    // their phantoms struck 91 blows, and 22 of them faded. The weakest
+    // twenty-four: 12, 91 and 16.
     expect(sprung.phantomCage).toBeGreaterThan(3);
     expect(phantomBlows).toBeGreaterThan(3);
     expect(losses.faded).toBeGreaterThan(3);
@@ -625,7 +638,7 @@ describe('the determinism soak', () => {
     expect(shots.starRain).toBeGreaterThan(3);
 
     // Both raided strongholds are at Ascension IV or more, so their Starhearts
-    // send a wave out when raiders on foot come close. Measured: 45 waves. The
+    // send a wave out when raiders on foot come close. Measured: 44 waves. The
     // weakest twenty-four: 20. Below Ascension IV a Starheart has none.
     expect(pulses.starheartPulse).toBeGreaterThan(3);
 

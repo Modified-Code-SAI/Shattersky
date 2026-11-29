@@ -20,6 +20,7 @@ import {
   inTheFight,
   researchLevel,
   unitLevelOf,
+  works,
   type Ctx,
 } from './context.ts';
 import type { SimPlayer, SimRaid, SimSquadStock } from './state.ts';
@@ -70,6 +71,20 @@ function canTrain(ctx: Ctx, player: SimPlayer): boolean {
   return hasWorking(ctx.state, ctx.index, player.id, 'trainsSquads');
 }
 
+/**
+ * The highest tier of troops a Warden's War Halls can train: the level of the
+ * highest one standing and at work. 0 when none is.
+ */
+export function trainsUpTo(ctx: Ctx, player: SimPlayer): number {
+  let level = 0;
+  for (const structure of ctx.state.structures) {
+    if (structure.owner !== player.id || !works(structure)) continue;
+    if (ctx.index.structure(structure.type)?.role !== 'trainsSquads') continue;
+    level = Math.max(level, structure.level);
+  }
+  return level;
+}
+
 export function checkTrain(
   ctx: Ctx,
   player: SimPlayer,
@@ -83,6 +98,8 @@ export function checkTrain(
   if (def === undefined || level === undefined) return 'unknownType';
   if (def.unlockTier > player.tier) return 'locked';
   if (hasEconomy(state) && !canTrain(ctx, player)) return 'needsStructure';
+  // A War Hall's level sets which troops it trains: those of its tier and below.
+  if (hasEconomy(state) && trainsUpTo(ctx, player) < def.unlockTier) return 'needsUpgrade';
   if (def.slot === 'siege') {
     // A siege unit takes a siege slot, and none of the army's capacity.
     if (siegeUnitsOf(index, player) >= index.data.rules.raid.siegeSlots) return 'siegeSlotTaken';

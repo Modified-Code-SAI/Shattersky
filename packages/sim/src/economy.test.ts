@@ -316,8 +316,9 @@ describe('Ascension', () => {
       hp: 3000,
       maxHp: 3000,
     });
-    // Tier II unlocks the Cragback.
-    expect(sim.check(from(0, train('cragback')))).toBeNull();
+    // Tier II unlocks the Cragback, but a War Hall of level 1 trains only the
+    // troops of tier I.
+    expect(sim.check(from(0, train('cragback')))).toBe('needsUpgrade');
   });
 
   it('costs what the next tier costs, and stops at tier V', () => {
@@ -381,6 +382,43 @@ describe('training', () => {
     expect(sim.check(from(0, train('kindling')))).toBe('needsStructure');
     runTicks(sim, ticksFromMs(levelOne('warHall').buildMs));
     expect(sim.check(from(0, train('kindling')))).toBeNull();
+  });
+
+  it("trains only the troops of its level's tier and below", () => {
+    const hall = GAME_DATA.structures.find((def) => def.id === 'warHall')!;
+    // Seat 0 is at tier III, with a War Hall of level 1 (2).
+    const sim = createSim(
+      matchOf(
+        {
+          tier: 3,
+          resources: { skystone: 2000, aether: 2000, starshards: 0 },
+          layout: [...HOME, at('warHall', 20, 13), FIELD],
+        },
+        { layout: HOME },
+      ),
+    );
+    expect(sim.check(from(0, train('kindling')))).toBeNull();
+    expect(sim.check(from(0, train('glintshot')))).toBeNull();
+    expect(sim.check(from(0, train('cragback')))).toBe('needsUpgrade');
+    expect(sim.check(from(0, train('flarecaster')))).toBe('needsUpgrade');
+    // What the tier has not unlocked is locked, whatever the War Hall.
+    expect(sim.check(from(0, train('mendwing')))).toBe('locked');
+
+    // While it is upgraded it trains nothing.
+    sim.step([from(0, upgrade(2))]);
+    expect(sim.check(from(0, train('kindling')))).toBe('needsStructure');
+    runTicks(sim, ticksFromMs(hall.levels[1]!.buildMs));
+    expect(sim.world.structures[1]).toMatchObject({ state: 'active', level: 2 });
+    expect(sim.check(from(0, train('cragback')))).toBeNull();
+    expect(sim.check(from(0, train('tuskram')))).toBeNull();
+    expect(sim.check(from(0, train('flarecaster')))).toBe('needsUpgrade');
+    sim.step([from(0, train('cragback'))]);
+    expect(sim.world.players[0]!.training).toMatchObject([{ unitType: 'cragback' }]);
+  });
+
+  it('asks nothing of the War Hall outside a match', () => {
+    const sim = createSim(duel({ tier: 3 }, { layout: HOME }));
+    expect(sim.check(from(0, train('flarecaster')))).toBeNull();
   });
 
   it('waits while the War Hall lies in ruins', () => {

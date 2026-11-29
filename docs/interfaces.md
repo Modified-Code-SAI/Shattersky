@@ -141,7 +141,8 @@ so a layout editor can use the same commands. The reasons a button can explain:
 `notEnoughResources`, `noWispFree`, `structureBusy` (a Wisp is already at work on
 it, or it lies in ruins), `locked` (the tier is too low for that level or that
 unit), `limitReached` (no higher level exists, or tier V is reached), `armyFull`,
-`needsStructure` (no War Hall stands and works) and `underRaid`. `sim.check` gives
+`needsStructure` (no War Hall stands and works), `needsUpgrade` (the War Hall's
+level is below the unit's tier) and `underRaid`. `sim.check` gives
 the same answer without running the command, so a card can be greyed out with the
 right reason before the player clicks.
 
@@ -885,8 +886,9 @@ see every power at work. `PlayerSetup.paragon` gives a seat its Paragon, and
 `PlayerSetup.invocations` the Invocations it starts with.
 
 `createSkirmishSetup` and `createSkirmishScript` give a quick duel played for
-Renown with the whole economy in it: seat 0 builds, ascends to tier II, trains an
-army and raids as the truce ends, and seat 1 raids back. Each Warden has Orrin
+Renown with the whole economy in it: seat 0 builds, ascends to tier II, upgrades
+its War Hall to train a Cragback, trains an army and raids as the truce ends, and
+seat 1 raids back. Each Warden has Orrin
 Vale and lands him in its raid. Run it for 4200 ticks to see both raids end, both
 strongholds rebuilt and seat 1's fallen Paragon back at its Sanctum.
 
@@ -1280,8 +1282,13 @@ research and the garrison.
   army capacity, the Wisps, the structure limits, and the Starheart's own hit
   points, storage and trickle. A Starheart gives no trickle while it ascends.
 - **Training.** `trainSquad` needs a War Hall that stands and works, room in the
-  army and the squad's cost. Squads are trained one after another, and the queue
-  waits while the War Hall is being upgraded or lies in ruins.
+  army and the squad's cost. A War Hall trains only the units whose
+  `unlockTier` is no higher than its level, so a Cragback (tier II) needs a War
+  Hall of level 2 or more as well as tier II; otherwise the answer is
+  `needsUpgrade`. Squads are trained one after another, and the queue waits
+  while the War Hall is being upgraded or lies in ruins. A squad already in the
+  queue trains whatever happens to the War Hall's level. Outside a match none of
+  this applies: training is free and done at once.
 - **Squads on a raid.** A squad that lands keeps its place in the army until the
   raid ends. Then the units still alive fly home, every full squad's worth of a
   unit type heals for `survivorHealMs` and stands ready again, and the squads
@@ -1864,8 +1871,13 @@ These were left for the thread that owns them to settle. Each is marked in the c
   left, so several Tremors bring a structure down by themselves (four at a
   quarter each, and two for a wall at six tenths). If that is too much, a share
   of what is left is a one-word change.
-- **The War Hall's level does not yet set which units can be trained.** The design
-  says it does. Today a unit is unlocked by its Warden's tier alone.
+- **The War Hall's level sets which units can be trained.** The design says "Its
+  level sets which units are available". My reading: a War Hall of level N
+  trains the units of tier N and below, the same tiers the Ascension tiers
+  unlock, so a Warden who ascends has to upgrade the War Hall too before the
+  new units can be trained. The highest War Hall that stands and works counts.
+  A squad in the queue is not taken off it. If a War Hall's level should
+  unlock units another way, it is one comparison in `packages/sim/src/army.ts`.
 - **A Paragon heals at home** at the rate of raid survivors (`survivorHealMs` from
   nothing to full), whenever no raid is on its island. The design gives no number
   for this, so it is a reading for Austin and the balance thread to confirm.

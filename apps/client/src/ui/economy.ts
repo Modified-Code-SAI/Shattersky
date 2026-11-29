@@ -386,6 +386,14 @@ export interface ArmyModel {
 /** Why no squad can be trained while no War Hall stands and works. */
 export const NO_WAR_HALL = 'Squads are trained at a War Hall. Build one, or wait for yours.';
 
+/**
+ * Why a troop the Ascension tier has unlocked cannot be trained yet: a War
+ * Hall trains only the troops of its level's tier and below.
+ */
+export function warHallTooLow(tier: number): string {
+  return `Upgrade your War Hall to level ${tier} to train this troop.`;
+}
+
 /** Said when a Warden's army has no room at all: the Muster Field gives it its room. */
 export const NO_MUSTER_FIELD =
   'An army gathers on a Muster Field, and yours has none standing. Build one, or wait for yours.';
@@ -423,10 +431,12 @@ export function buildArmy(
             ? `Unlocks at tier ${roman(def.unlockTier)}.`
             : reason === 'needsStructure'
               ? NO_WAR_HALL
-              : // No room for any squad at all is a missing Muster Field, not a full army.
-                reason === 'armyFull' && player.armyCapacity === 0
-                ? NO_MUSTER_FIELD
-                : rejectionText(reason),
+              : reason === 'needsUpgrade'
+                ? warHallTooLow(def.unlockTier)
+                : // No room for any squad at all is a missing Muster Field, not a full army.
+                  reason === 'armyFull' && player.armyCapacity === 0
+                  ? NO_MUSTER_FIELD
+                  : rejectionText(reason),
       lockedUntilTier: locked ? def.unlockTier : null,
     };
   });
