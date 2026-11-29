@@ -326,6 +326,38 @@ describe('traps and the Invocation Forge', () => {
     expect(paths(watching)).toEqual([`${o}.modes`]);
   });
 
+  it('wants a beam that grows on one raider to aim, and to grow', () => {
+    const sunlance = GAME_DATA.structures.find((def) => def.id === 'sunlance')!;
+    const beam = sunlance.weapon!;
+    const [, at] = withStructure('sunlance', {});
+    const growing = (focus: object, weapon: object = {}): GameData =>
+      withStructure('sunlance', { weapon: { ...beam, ...weapon, focus } as AttackDef })[0];
+    expect(paths(growing({ stepPermille: 1, maxPermille: 1001 }))).toEqual([]);
+    expect(paths(growing({ stepPermille: 0, maxPermille: 1000 }))).toEqual([
+      `${at}.weapon.focus.stepPermille`,
+      `${at}.weapon.focus.maxPermille`,
+    ]);
+    // A shockwave and a cone fixed to the way it faces aim at nobody.
+    const focus = { stepPermille: 500, maxPermille: 2000 };
+    expect(paths(growing(focus, { delivery: { kind: 'pulse', visual: 'testWave' } }))).toEqual([
+      `${at}.weapon.focus`,
+    ]);
+    const fixed = { kind: 'cone', widthMilli: 2000, fixed: true, visual: 'testBreath' };
+    expect(paths(growing(focus, { delivery: fixed }))).toEqual([`${at}.weapon.focus`]);
+    // A mode's weapon is checked as any other.
+    const [, split] = sunlance.modes!;
+    const [badMode] = withStructure('sunlance', {
+      modes: [
+        sunlance.modes![0]!,
+        { ...split!, weapon: { ...split!.weapon!, focus: { ...focus, maxPermille: 900 } } },
+      ],
+    });
+    expect(paths(badMode)).toEqual([`${at}.modes[1].weapon.focus.maxPermille`]);
+    // A unit or a Paragon may turn on a structure, so its attack has no such beam.
+    const unit = withUnit((def) => ({ ...def, attack: { ...def.attack!, focus } }));
+    expect(paths(unit)).toEqual(['units[0].attack.focus']);
+  });
+
   it('rejects a trap that blasts with no damage, and a Forge level with no slots', () => {
     const snapmine = GAME_DATA.structures.find((def) => def.id === 'snapmine')!;
     const [quiet, mine] = withStructure('snapmine', {

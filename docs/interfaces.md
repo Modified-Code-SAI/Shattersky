@@ -227,7 +227,7 @@ the latest tick.
 | `match`       | Mode, length, phase (Founding, Open war, Starfall, ended) and when the phase ends                                                     |
 | `players`     | By seat: team, Renown, tier, resources, storage, army, garrison, the squads aboard siege units, research, Invocations, Wisps, Paragon |
 | `islands`     | By seat: size, centre, build radius, rim radius                                                                                       |
-| `structures`  | Type, owner, tile, facing, level, hit points, state, whether raiders may see it, the mode of a defense that has modes                 |
+| `structures`  | Type, owner, tile, facing, level, hit points, state, whether raiders may see it, a defense's mode and a beam's focus                  |
 | `units`       | Kind, type, owner, island, squad, position, height, facing, hit points, state, target                                                 |
 | `landings`    | Squads and Paragons on their way down as comets, with launch and landing ticks                                                        |
 | `projectiles` | Shots in flight: from, to, launch and landing ticks, arc height, and what it is aimed at                                              |
@@ -276,13 +276,20 @@ Three things to know when reading it:
   While they are out fighting, `count` is 0 and they are in `units` with the kind
   `defender`, the `owner` who sent them and `squad` `null`. Raiders must not be
   shown a rival's `garrison`: like traps, it is a surprise.
-- **A defense with modes**, the Aether Repeater, has the id of the one it fights
-  in as `mode`: one of its `modes` in the game data. Every other structure has
+- **A defense with modes**, the Aether Repeater or the Sunlance, has the id of
+  the one it fights in as `mode`: one of its `modes` in the game data. Every
+  other structure has
   `mode` null. A new one starts in its first mode, or the one its blueprint
   (`StructureSetup.mode`) names. Its Warden switches it with `setStructureMode`
   at any time but while their stronghold is under raid, and a
   `structureModeSet` event says so. It keeps its mode through raids,
   rebuilding and moving.
+- **A beam that grows on one raider**, the Sunlance's in its single mode,
+  counts its strikes in a row on the raider it is aimed at as `focus`. Each
+  strike is stronger than the one before, as its weapon's `focus` in the game
+  data says, so a renderer can make the beam brighter as `focus` grows. It is
+  0 again as soon as the structure aims at another raider or at nothing, and
+  it is 0 on every other structure.
 - **Phantoms.** The spectral troops a Phantom Cage releases are in `units` with
   the kind `phantom`, the cage's owner as `owner`, and as `squad` the id of the
   zone the cage left, whose `endTick` is when they fade. They are never in
@@ -502,14 +509,24 @@ has no `weapon` of its own, and the mode's in every other. The damage is the
 level's in every mode. The data check wants a weapon on the structure, two
 modes at least, lower camel case ids that are not used twice on the
 structure, no weapon on the first mode and one on every other, and no
-`massWatch` beside it. The Aether Repeater is the only one today. A reader that
-shows a defense's weapon should take the one of its `mode`.
+`massWatch` beside it. The Aether Repeater and the Sunlance have modes. A
+reader that shows a defense's weapon should take the one of its `mode`.
 
 **A defense can burn its Warden's stores**: `shotCost` on the structure, as
 `ResourceAmounts`. In a match with an economy it is taken from its Warden's
 stores as each attack starts. While they hold less, the defense holds its fire
 and aims at nothing. In a match with none it fires for free. The data check
 wants a weapon beside it. The Aether Repeater burns Aether.
+
+**A beam can grow on one raider**: `focus` on a structure's weapon, with
+`stepPermille` and `maxPermille`. Each attack in a row on the raider the
+weapon is aimed at does `stepPermille` more of the attack's damage than the
+one before, up to `maxPermille` of it, and it starts again from the attack's
+own damage when the structure aims at another raider or at nothing. The data
+check wants it on a structure's weapon that aims, so not a unit's or a
+Paragon's attack, a pulse, or a cone fixed to the way it faces, a
+`stepPermille` of at least 1 and a `maxPermille` above 1000. The Sunlance's
+single beam is the only one today.
 
 **A weapon can come with growth**: `weaponFromLevel` on the structure. Its
 weapon works from that level on, and below it the structure has none. The data
@@ -953,6 +970,18 @@ research and the garrison.
   the attack starts, and when the stores hold less it holds its fire, aims at
   nothing, and fires again as soon as there is enough. A Stasis silences it
   as it does any defense.
+- **The Sunlance.** A tall lens of Ascension IV, 3 by 3, that topples, and
+  reaches 8 tiles on the ground and in the air. Its Warden picks how it
+  fights. In its first mode, `single`, its beam strikes the nearest raider it
+  can reach every 0.5 seconds (an `instant` shot with the visual
+  `sunlanceBeam`, 18 damage at level 1) and stays on it while it is in reach.
+  Each strike in a row on it does half the damage more than the one before,
+  up to four times the damage from the seventh, and `focus` counts them. On
+  another raider, or after it has aimed at nothing, it starts again from 18.
+  In `split`, every second, its beam strikes the nearest raider and the four
+  nearest to that one within 3 tiles of it, each for the whole damage (a
+  `chain` that splits, with the visual `sunlanceSplit`, as the Prism Tower's
+  does), and does not grow.
 - **The Starheart's pulse.** From Ascension IV the Starheart is a defense too:
   when a raider on the ground comes within 3 tiles of its side, it begins a
   wind-up (`structureWindup`, 0.6 seconds) and then sends a wave out all round
@@ -1227,7 +1256,7 @@ research and the garrison.
   bonus. During Starfall every gain of Renown is doubled, there are no shields,
   and rebuilding and the skyship's recharge take half as long.
 
-It does not yet have: the Sunlance, the other Paragons, and wind bending shots. The simulation thread builds them behind
+It does not yet have: the other Paragons, and wind bending shots. The simulation thread builds them behind
 the same three interfaces.
 
 ## Running a raid without the game
@@ -1546,6 +1575,19 @@ These were left for the thread that owns them to settle. Each is marked in the c
   Aether should be paid only while it fires at a flyer, or the switch should
   take time or cost something, that is its data and a small change to the
   rule. Every number of it is a placeholder for the balance thread.
+- **The Sunlance's two modes.** The design says "A beam that grows stronger on
+  one target, or a split mode across five", strong against tanks and Paragons
+  in single mode and swarms in split mode, and weak against the opposite of
+  its chosen mode. My reading: the same modes as the Repeater's, switched at
+  home and kept through raids, so the choice is made before the raid. The
+  single beam grows by half its damage with every strike in a row on one
+  raider, to four times its damage from the seventh, three seconds after the
+  first, and loses all of it when it aims at another. The split beam strikes
+  five raiders at once, every second rather than every half second, so it is
+  worth more than the single beam against five raiders and less against one.
+  If the beam should keep part of its growth when it changes raider, or grow
+  for as long as it fires at anyone, that is a small change to the rule.
+  Every number of it is a placeholder for the balance thread.
 - **The Starheart's pulse weapon.** The design gives it only a name, in the
   list of what Ascension IV unlocks. My reading: a wave like the Repulsor
   Pylon's, round the Starheart, so the raiders who reach the core are pushed

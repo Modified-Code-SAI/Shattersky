@@ -297,7 +297,8 @@ function withChainDefenses(seat: PlayerSetup): PlayerSetup {
 }
 
 // ---------------------------------------------------------------------------
-// A defense that fights in one of its modes, and burns its Warden's stores
+// The defenses that fight in one of their modes: one burns its Warden's
+// stores, and one has a beam that grows
 // ---------------------------------------------------------------------------
 
 /** The Aether Repeater: its Warden picks how it fights, and it pays Aether for every shot. */
@@ -317,15 +318,36 @@ const REPEATER_MODES = (REPEATER.modes ?? []).map((mode) => mode.id);
 /** A free spot three tiles square south of the Starheart, inside the gate. */
 const REPEATER_TILE = { tx: 20, ty: 24 };
 
+/** The Sunlance: its Warden picks a beam that grows on one raider, or one that splits across five. */
+const SUNLANCE = (() => {
+  const def = GAME_DATA.structures.find(
+    (structure) => structure.modes !== undefined && structure.weapon?.focus !== undefined,
+  );
+  if (def === undefined) {
+    throw new Error(
+      'The game data has no defense with modes and a beam that grows. Update the soak scenarios.',
+    );
+  }
+  return def;
+})();
+const SUNLANCE_MODES = (SUNLANCE.modes ?? []).map((mode) => mode.id);
+
+/** A free spot three tiles square north of the Starheart, by the War Hall. */
+const SUNLANCE_TILE = { tx: 22, ty: 16 };
+
 /**
- * A stronghold with an Aether Repeater as well, at the tier that may have
- * one, in a mode the dice choose.
+ * A stronghold with an Aether Repeater and a Sunlance as well, at the tier
+ * that may have them, each in a mode the dice choose.
  */
-function withRepeater(seat: PlayerSetup, dice: Dice): PlayerSetup {
+function withModes(seat: PlayerSetup, dice: Dice): PlayerSetup {
   return {
     ...seat,
-    tier: Math.max(seat.tier, tierFor(REPEATER, 1)),
-    layout: [...seat.layout, { ...at(REPEATER, REPEATER_TILE), mode: dice.pick(REPEATER_MODES) }],
+    tier: Math.max(seat.tier, tierFor(REPEATER, 1), tierFor(SUNLANCE, 1)),
+    layout: [
+      ...seat.layout,
+      { ...at(REPEATER, REPEATER_TILE), mode: dice.pick(REPEATER_MODES) },
+      { ...at(SUNLANCE, SUNLANCE_TILE), mode: dice.pick(SUNLANCE_MODES) },
+    ],
   };
 }
 
@@ -1033,11 +1055,11 @@ export const SCENARIOS: readonly Scenario[] = [
     // a Research Spire and the three buildings a match starts with, and one
     // raid open from the start, which two partners share. Wardens research,
     // send squads to their own hall and their partner's, and raid with what
-    // they have researched. The raided team has an Aether Repeater in each
-    // stronghold, which its Wardens switch from one mode to the other. The
-    // raided Warden's burns their Aether as it fires, and may run dry. The
-    // game data has no second level of anything yet, so this match brings its
-    // own.
+    // they have researched. The raided team has an Aether Repeater and a
+    // Sunlance in each stronghold, which its Wardens switch from one mode to
+    // the other. The raided Warden's Repeater burns their Aether as it
+    // fires, and may run dry. The game data has no second level of anything
+    // yet, so this match brings its own.
     name: 'research',
     ticks: 2400,
     data: DATA_WITH_LEVELS,
@@ -1051,10 +1073,10 @@ export const SCENARIOS: readonly Scenario[] = [
         // that squads can be sent in.
         const room = i === RAIDED ? HALL_ROOM : Math.trunc(HALL_ROOM / 2);
         const started = withMatchStart(withHallAndSpire(seat, dice, room));
-        // The raided team's two strongholds have an Aether Repeater. The
-        // raiders stay at the tier below it, where half an army is small
-        // enough for a partner to go past it.
-        const stronghold = i < RAIDED ? started : withRepeater(started, dice);
+        // The raided team's two strongholds have an Aether Repeater and a
+        // Sunlance. The raiders stay at the tier below them, where half an
+        // army is small enough for a partner to go past it.
+        const stronghold = i < RAIDED ? started : withModes(started, dice);
         return {
           ...stronghold,
           team: i < 2 ? 0 : 1,

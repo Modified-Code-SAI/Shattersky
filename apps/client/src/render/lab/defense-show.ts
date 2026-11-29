@@ -264,6 +264,7 @@ export function createDefenseShow(
         hidden: stand.shown.type === 'ambushCoil' && moment < COIL_WAKES,
         target: null,
         mode: null,
+        focus: 0,
       }));
       const leftAt = starAloft(moment);
       const shots: ProjectileView[] =

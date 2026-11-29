@@ -216,6 +216,15 @@ export interface AttackDef {
     readonly category: StructureCategory;
     readonly permille: number;
   }[];
+  /**
+   * A beam that grows stronger the longer it stays on one raider, such as the
+   * Sunlance's. For a structure's weapon that aims, so not a pulse or a cone
+   * that is fixed. Each attack in a row on the raider it is aimed at does
+   * `stepPermille` more of the attack's damage than the one before, up to
+   * `maxPermille` of it. It starts again from the attack's own damage as soon
+   * as the structure aims at another raider, or at nothing.
+   */
+  readonly focus?: { readonly stepPermille: number; readonly maxPermille: number };
 }
 
 // ---------------------------------------------------------------------------

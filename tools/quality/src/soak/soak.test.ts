@@ -99,7 +99,7 @@ describe('the determinism soak', () => {
     }
 
     // The walls round every Starheart, and the Vaulters and Phasewalkers the
-    // armies have: they leap and blink past them. Measured: 31, and 26.
+    // armies have: they leap and blink past them. Measured: 33, and 24.
     expect(events.unitCrossedWall).toBeGreaterThan(3);
 
     // The Siege Tortoises: the Wardens at home send squads aboard, and a
@@ -113,14 +113,14 @@ describe('the determinism soak', () => {
 
     // The flyers every army of the match has. Thunder Mantas fly over the
     // walls, and Mendwings heal the squads that have to break them. Measured:
-    // 15 and 13 landed, and 76 mends. The weakest twelve: 13, 13 and 76.
+    // 15 and 13 landed, and 76 mends. The weakest twelve: 14, 13 and 76.
     expect(landed.thunderManta).toBeGreaterThan(3);
     expect(landed.mendwing).toBeGreaterThan(3);
     expect(events.unitMended).toBeGreaterThan(3);
 
     // The Skywhale, whose breath is a cone: it takes the place of squads in
     // these armies, because it is as large as four of them. Measured: 14
-    // landed and 96 breaths. The weakest twelve: 8 and 50.
+    // landed and 96 breaths. The weakest twelve: 9 and 54.
     expect(landed.skywhale).toBeGreaterThan(3);
     expect(cones.whaleBreath).toBeGreaterThan(3);
   });
@@ -160,13 +160,13 @@ describe('the determinism soak', () => {
 
       // The two Gale Horns, whose wind is fixed to the way they face, and the
       // Shard Scatterer, whose burst turns to its target. Measured: the horns
-      // blow 82 times and the scatterer bursts 78 times. The weakest twelve in
-      // a row among the first 36 raids of the match: 55 and 56. A stronghold
+      // blow 82 times and the scatterer bursts 77 times. The weakest twelve in
+      // a row among the first 36 raids of the match: 55 and 60. A stronghold
       // without them has neither in any of the 36.
       expect(cones.galeWind).toBeGreaterThan(3);
       expect(cones.shardBurst).toBeGreaterThan(3);
 
-      // The Repulsor Pylon, whose shockwave goes out all round it. Measured: 25
+      // The Repulsor Pylon, whose shockwave goes out all round it. Measured: 26
       // waves, and 21 in the weakest twelve. Nothing else in the game has its
       // look, so a stronghold without the pylon has none.
       expect(pulses.repulsorWave).toBeGreaterThan(3);
@@ -174,7 +174,7 @@ describe('the determinism soak', () => {
       // The Ambush Coil, which lies hidden until a raider comes close. Measured:
       // it wakes 11 times, and 8 times in the weakest twelve. Its lightning
       // strikes 73 times, and 55 times in the weakest twelve. The Prism Tower's
-      // beam strikes 160 times, and 142 in the weakest twelve. Nothing else in
+      // beam strikes 155 times, and 142 in the weakest twelve. Nothing else in
       // the game wakes or has a chain, so a stronghold without the two has none.
       expect(woke).toBeGreaterThan(3);
       expect(chains.coilLightning).toBeGreaterThan(3);
@@ -208,11 +208,10 @@ describe('the determinism soak', () => {
     // each: one raid alone varies more than the difference it has to show.
     //
     // Each bound lies between two sums measured over those six raids. With
-    // strongholds that lack the two buildings 2 squads are trained in the
-    // quick match and none in the research match, and 1 raid starts in the
-    // quick match and none in the research match: only what the commands
-    // happen to build for themselves. With the buildings 30 and 30 squads are
-    // trained, and 12 and 7 raids start.
+    // strongholds that lack the two buildings 1 squad is trained in the
+    // quick match and none in the research match, and no raid starts in
+    // either: only what the commands happen to build for themselves. With the
+    // buildings 30 and 40 squads are trained, and 11 and 9 raids start.
     const least = {
       quickMatch: { trained: 8, raids: 5 },
       research: { trained: 8, raids: 2 },
@@ -232,7 +231,7 @@ describe('the determinism soak', () => {
   });
 
   it(
-    'reaches a busy Spire, a returning Paragon, partners on a raid and the Aether Repeaters in the research match',
+    'reaches a busy Spire, a returning Paragon, partners on a raid, the Aether Repeaters and the Sunlances in the research match',
     PLAYS_RAIDS,
     () => {
       // Counted over twelve raids of that match alone. The short run above
@@ -245,12 +244,15 @@ describe('the determinism soak', () => {
       let halfLanded = 0;
       let switched = 0;
 
-      // Two things that no event tells, so the test looks at the world as the
-      // raid is played: which mode a Repeater was in when it fired, and a
+      // Three things that no event tells, so the test looks at the world as
+      // the raid is played: which mode a defense was in when it fired, a
       // Repeater whose Warden cannot pay for a shot holding its fire while a
-      // raider is in its reach.
+      // raider is in its reach, and a Sunlance's beam striking again a raider
+      // it has struck already.
       const paying = GAME_DATA.structures.filter((def) => def.shotCost !== undefined);
       const shotsIn: Record<string, number> = {};
+      let grown = 0;
+      const focusWas = new Map<number, number>();
       let dryRaids = 0;
       let dry = false;
       const canPay = (resources: ResourcesView, cost: ResourceAmounts): boolean =>
@@ -286,12 +288,18 @@ describe('the determinism soak', () => {
             step: (commands: readonly PlayerCommand[]) => {
               const happened = sim.step(commands);
               for (const event of happened) {
-                if (event.type !== 'projectileFired') continue;
+                if (event.type !== 'projectileFired' && event.type !== 'chainStruck') continue;
                 const source = sim.world.structures.find((entry) => entry.id === event.source);
                 if (source?.mode === null || source?.mode === undefined) continue;
                 shotsIn[source.mode] = (shotsIn[source.mode] ?? 0) + 1;
               }
               if (!dry && holdsFire(sim)) dry = true;
+              // A beam's second strike in a row on a raider, and every one after.
+              for (const structure of sim.world.structures) {
+                const was = focusWas.get(structure.id) ?? 0;
+                if (structure.focus > was && structure.focus >= 2) grown += 1;
+                focusWas.set(structure.id, structure.focus);
+              }
               return happened;
             },
           };
@@ -299,6 +307,7 @@ describe('the determinism soak', () => {
 
       for (const seed of seedsThatPlay('research', 12)) {
         dry = false;
+        focusWas.clear();
         const report = runSoak({ firstSeed: seed, raids: 1 }, watching());
         expect(report.failures).toEqual([]);
         busy += report.refused.alreadyResearching ?? 0;
@@ -310,11 +319,11 @@ describe('the determinism soak', () => {
       }
 
       // The Research Spire: a Warden who starts research while it is busy is
-      // refused. Measured: 55, and 30 over the weakest twelve in a row among
+      // refused. Measured: 56, and 32 over the weakest twelve in a row among
       // the first 36 raids of the match.
       expect(busy).toBeGreaterThan(0);
 
-      // The Paragon Sanctum: a Paragon that fell comes back there. Measured: 4,
+      // The Paragon Sanctum: a Paragon that fell comes back there. Measured: 5,
       // and 2 over the weakest twelve. Only this match reaches it. The quick
       // match has a Sanctum too, and in 36 raids of it no Paragon came back:
       // few fall there, and it is over before one that did could return.
@@ -323,27 +332,37 @@ describe('the determinism soak', () => {
       // Two partners raid together from the start, and no other match has a
       // raid shared from the start. Either may sound the retreat and leave the
       // other to it, and each may land half their army: a squad more is
-      // refused. Measured: 14 left, and 11 squads were refused. The weakest
-      // twelve: 7 and 11.
+      // refused. Measured: 13 left, and 12 squads were refused. The weakest
+      // twelve: 7 and 12.
       expect(left).toBeGreaterThan(3);
       expect(halfLanded).toBeGreaterThan(3);
 
       // The raided team has an Aether Repeater in each stronghold, in a mode
       // the dice choose, and no other match has one. The raided Warden's fires
       // in its mode: far along the ground, or nearer and at flyers too.
-      // Measured: 184 shots in the first and 249 in the other. The weakest
-      // twelve: 184 and 152.
+      // Measured: 180 shots in the first and 267 in the other. The weakest
+      // twelve: 180 and 119.
       expect(shotsIn.longReach).toBeGreaterThan(3);
       expect(shotsIn.skyAndGround).toBeGreaterThan(3);
 
-      // A Warden at home switches theirs to the other mode. Measured: 6
-      // times. The weakest twelve: 4.
+      // A Warden at home switches a defense to its other mode. Measured: 6
+      // times. The weakest twelve: 2.
       expect(switched).toBeGreaterThan(0);
 
       // Every shot costs Aether in a match on the clock, and the raided
       // Warden has little. When they cannot pay, the Repeater holds its fire,
-      // raiders in reach or not. Measured: in 7 raids. The weakest twelve: 3.
+      // raiders in reach or not. Measured: in 6 raids. The weakest twelve: 4.
       expect(dryRaids).toBeGreaterThan(0);
+
+      // The raided team has a Sunlance in each stronghold too, in a mode the
+      // dice choose, and no other match has one. In its single mode its beam
+      // strikes one raider harder every time in a row. Measured: 139 strikes,
+      // 70 of them on a raider it had struck already. The weakest twelve: 122
+      // and 49. In its split mode it reaches up to five at once. Measured: 160
+      // times. The weakest twelve: 79.
+      expect(shotsIn.single).toBeGreaterThan(3);
+      expect(grown).toBeGreaterThan(3);
+      expect(shotsIn.split).toBeGreaterThan(3);
     },
   );
 

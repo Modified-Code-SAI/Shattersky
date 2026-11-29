@@ -430,6 +430,9 @@ function checkTurns(path: string, attack: AttackDef, report: Report): void {
   if (attack.delivery.kind === 'chain') {
     report(`${path}.delivery`, "cannot be a chain: only a structure's weapon has one");
   }
+  if (attack.focus !== undefined) {
+    report(`${path}.focus`, "is only for a structure's weapon");
+  }
 }
 
 function checkAttack(path: string, attack: AttackDef, report: Report): void {
@@ -482,6 +485,16 @@ function checkAttack(path: string, attack: AttackDef, report: Report): void {
       report(`${path}.bonusAgainst[${i}].category`, 'is not a structure category');
     }
   });
+  if (attack.focus !== undefined) {
+    const { stepPermille, maxPermille } = attack.focus;
+    // It grows on the raider the weapon is aimed at, so the weapon must aim.
+    const aims =
+      attack.delivery.kind !== 'pulse' &&
+      !(attack.delivery.kind === 'cone' && attack.delivery.fixed === true);
+    if (!aims) report(`${path}.focus`, 'needs a weapon that aims at a raider');
+    if (!(stepPermille >= 1)) report(`${path}.focus.stepPermille`, 'must be at least 1');
+    if (!(maxPermille > 1000)) report(`${path}.focus.maxPermille`, 'must be more than 1000');
+  }
 }
 
 function checkTrap(path: string, trap: TrapDef, data: GameData, report: Report): void {

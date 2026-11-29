@@ -38,6 +38,7 @@ function standing(type: string, owner = 1, more: Partial<StructureView> = {}): S
     hidden: false,
     target: null,
     mode: null,
+    focus: 0,
     ...more,
   };
 }

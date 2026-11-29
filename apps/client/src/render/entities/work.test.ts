@@ -24,6 +24,7 @@ function structure(change: Partial<StructureView>): StructureView {
     hidden: false,
     target: null,
     mode: null,
+    focus: 0,
     ...change,
   } as StructureView;
 }

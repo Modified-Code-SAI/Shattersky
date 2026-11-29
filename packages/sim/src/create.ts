@@ -216,6 +216,7 @@ export function newStructure(
     hidden: def.hiddenFromRaiders,
     target: null,
     mode: firstMode(def),
+    focus: 0,
     attackReadyTick: 0,
     strikeTick: null,
     wardedUntilTick: 0,

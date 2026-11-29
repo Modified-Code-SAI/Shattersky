@@ -140,7 +140,7 @@ Proving ground raid; the same raid with Paragons, Invocations and Warden powers;
 raids at once on four islands; a quick match on the clock; a raid on a stronghold
 whose Garrison Hall has squads inside; two teams of two that research, send squads
 to their own hall and their partner's, and raid with what they have researched, where
-the raided team switches its Aether Repeaters between their modes; and
+the raided team switches its Aether Repeaters and Sunlances between their modes; and
 two raids on strongholds with Snapmines and Launch Plates, one of them by Colossi
 with Thunder Mantas flying over them, on a stronghold that also has a Stormpiercer and
 Skyburst Mines. The Invocations have no second level yet, so the research match brings
