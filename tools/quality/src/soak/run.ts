@@ -64,6 +64,7 @@ table('Shots let fly, by what they look like:', report.shots);
 table('Cones struck, by what they look like:', report.cones);
 table('Chains struck, by what they look like:', report.chains);
 table('Invocations cast, by Invocation:', report.casts);
+table('Waves sent out, by what they look like:', report.pulses);
 table('Events:', report.events);
 console.log('');
 

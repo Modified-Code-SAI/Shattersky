@@ -199,7 +199,10 @@ function coneDefense(fixed: boolean): StructureDef {
 }
 
 function pulseDefense(): StructureDef {
-  const def = GAME_DATA.structures.find((structure) => structure.weapon?.delivery.kind === 'pulse');
+  // A defense: the Starheart of a later tier has a pulse too.
+  const def = GAME_DATA.structures.find(
+    (structure) => structure.category === 'defense' && structure.weapon?.delivery.kind === 'pulse',
+  );
   if (def === undefined) {
     throw new Error('The game data has no defense with a pulse. Update the soak scenarios.');
   }
@@ -691,6 +694,32 @@ function withSkyDefenses(seat: PlayerSetup): PlayerSetup {
   };
 }
 
+/** The Star Orrery: it sleeps until a mass of raiders stands on its island. */
+const ORRERY = (() => {
+  const def = GAME_DATA.structures.find((structure) => structure.massWatch !== undefined);
+  if (def === undefined) {
+    throw new Error(
+      'The game data has no defense that watches for a mass landing. Update the soak scenarios.',
+    );
+  }
+  return def;
+})();
+
+/** A free spot three tiles square east of the Starheart, between the plates. */
+const ORRERY_TILE = { tx: 31, ty: 20 };
+
+/**
+ * A stronghold with a Star Orrery as well, at the tier that may have one. The
+ * Colossi that raid it are worth enough between two of them to wake it.
+ */
+function withMassWatch(seat: PlayerSetup): PlayerSetup {
+  return {
+    ...seat,
+    tier: Math.max(seat.tier, tierFor(ORRERY, 1)),
+    layout: [...seat.layout, at(ORRERY, ORRERY_TILE)],
+  };
+}
+
 /**
  * The flyer that goes for the defenses, the smallest there is: the Thunder
  * Manta. A Stormpiercer shoots at it, and a Skyburst Mine beside a defense
@@ -932,7 +961,8 @@ export const SCENARIOS: readonly Scenario[] = [
     // foot but Colossi, which no plate throws, and the plates there are
     // where a Colossus walks. Thunder Mantas fly over them, and that
     // stronghold has what is only for flyers: a Stormpiercer, and Skyburst
-    // Mines beside its defenses. Each raided Warden has little Skystone and
+    // Mines beside its defenses. It has a Star Orrery as well, which two
+    // Colossi wake. Each raided Warden has little Skystone and
     // a trap costs some to re-arm, so once the raid is over some traps are
     // armed again and some are not. The match makes raids short, so that
     // each one is over in time for that.
@@ -953,7 +983,7 @@ export const SCENARIOS: readonly Scenario[] = [
         // No Paragon here: it would reach a plate before a Colossus does.
         // The Thunder Mantas fly, so no plate goes off under them.
         withBombers({ ...withUnthrown(raider, dice, false, BOMBER_ROOM), paragon: null }),
-        withSkyDefenses(withTraps(defender, dice, PLATES_IN_THE_GAPS)),
+        withMassWatch(withSkyDefenses(withTraps(defender, dice, PLATES_IN_THE_GAPS))),
       ];
       return {
         ...showcase,

@@ -444,6 +444,21 @@ export interface AmbushDef {
   readonly riseMs: number;
 }
 
+/**
+ * A weapon that watches the whole raid, and not what comes near it.
+ *
+ * It sleeps while the raiders on its island are worth less army capacity than
+ * `wakeCapacity`: every raider that stands there counts, on the ground and in
+ * the air, each as its share of its squad's capacity. Asleep it takes no aim,
+ * and it loses a wind-up it had begun. Awake, it does not take the nearest
+ * raider. It takes the one in the thick of them: the raider its weapon can
+ * harm with the most such raiders within the weapon's blast of it, and it
+ * chooses anew for every shot.
+ */
+export interface MassWatchDef {
+  readonly wakeCapacity: number;
+}
+
 /** The numbers of a structure that change with its level. */
 export interface StructureLevel {
   readonly hp: number;
@@ -513,6 +528,17 @@ export interface StructureDef {
    * is no trap, has a weapon and is `hiddenFromRaiders`.
    */
   readonly ambush?: AmbushDef;
+  /**
+   * Present on a defense that wakes to a mass landing: a structure in plain
+   * sight whose weapon has a blast (`splashRadiusMilli`).
+   */
+  readonly massWatch?: MassWatchDef;
+  /**
+   * The level from which the weapon works, on a structure that has one only
+   * once it has grown: the Starheart, from Ascension IV. Its levels below
+   * this one have no `damage`, and every level from it has.
+   */
+  readonly weaponFromLevel?: number;
   /** Present on buildings that a rule of their own depends on, such as the War Hall. */
   readonly role?: StructureRole;
   /**

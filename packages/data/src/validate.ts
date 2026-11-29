@@ -157,6 +157,29 @@ export function validateGameData(data: GameData): DataIssue[] {
       }
       if (ambush.wakeRangeMilli < 1) report(`${path}.ambush.wakeRangeMilli`, 'must be at least 1');
     }
+    // What wakes to a mass landing aims at the thick of it, with a blast.
+    const { massWatch } = structure;
+    if (massWatch !== undefined) {
+      if (structure.weapon?.splashRadiusMilli === undefined) {
+        report(`${path}.massWatch`, 'is only for a structure whose weapon has a blast');
+      }
+      if (ambush !== undefined) {
+        report(`${path}.massWatch`, 'must be absent for a structure that lies in wait');
+      }
+      if (!(massWatch.wakeCapacity >= 1)) {
+        report(`${path}.massWatch.wakeCapacity`, 'must be at least 1');
+      }
+    }
+    // A weapon that works only once the structure has grown.
+    const { weaponFromLevel } = structure;
+    if (weaponFromLevel !== undefined) {
+      if (structure.weapon === undefined) {
+        report(`${path}.weaponFromLevel`, 'is only for a structure with a weapon');
+      }
+      if (!(weaponFromLevel >= 2 && weaponFromLevel <= structure.levels.length)) {
+        report(`${path}.weaponFromLevel`, "must be one of the structure's levels after the first");
+      }
+    }
     if (structure.category === 'core') {
       cores += 1;
       if (structure.maxCount.some((count) => count !== 1)) {
@@ -168,8 +191,12 @@ export function validateGameData(data: GameData): DataIssue[] {
       const levelPath = `${path}.levels[${l}]`;
       if (level.hp < 1) report(`${levelPath}.hp`, 'must be at least 1');
       checkAmounts(`${levelPath}.cost`, level.cost, report);
-      if (structure.weapon !== undefined && level.damage === undefined) {
+      const armed = structure.weapon !== undefined && l + 1 >= (structure.weaponFromLevel ?? 1);
+      if (armed && level.damage === undefined) {
         report(`${levelPath}.damage`, 'is required because the structure has a weapon');
+      }
+      if (!armed && structure.weaponFromLevel !== undefined && level.damage !== undefined) {
+        report(`${levelPath}.damage`, 'must be absent below the level the weapon works from');
       }
       if (structure.trap?.effect.kind === 'blast' && level.damage === undefined) {
         report(`${levelPath}.damage`, 'is required because the trap blasts');

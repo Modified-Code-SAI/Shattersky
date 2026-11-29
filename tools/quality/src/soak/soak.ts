@@ -98,6 +98,11 @@ export interface SoakReport {
   readonly chains: Readonly<Record<string, number>>;
   /** How many Invocations were cast, by Invocation. */
   readonly casts: Readonly<Record<string, number>>;
+  /**
+   * How many waves went out from a structure, by the name of what they look
+   * like. Tells a Repulsor Pylon's wave from a Starheart's pulse.
+   */
+  readonly pulses: Readonly<Record<string, number>>;
   readonly failureCount: number;
   /** The first few failures, each with the seed that brings it back. */
   readonly failures: readonly SoakFailure[];
@@ -189,6 +194,7 @@ interface Tally {
   cones: Map<string, number>;
   chains: Map<string, number>;
   casts: Map<string, number>;
+  pulses: Map<string, number>;
 }
 
 function count(map: Map<string, number>, key: string): void {
@@ -267,6 +273,8 @@ function playRaid(
         count(tally.chains, event.visual);
       } else if (event.type === 'invocationCast') {
         count(tally.casts, event.invocation);
+      } else if (event.type === 'pulseStruck') {
+        count(tally.pulses, event.visual);
       }
     }
     tally.accepted += commands.length - refusedNow;
@@ -333,6 +341,7 @@ export function runSoak(options: SoakOptions, engine: SoakEngine = REAL_ENGINE):
     cones: new Map(),
     chains: new Map(),
     casts: new Map(),
+    pulses: new Map(),
   };
   const failures: SoakFailure[] = [];
   let failureCount = 0;
@@ -373,6 +382,7 @@ export function runSoak(options: SoakOptions, engine: SoakEngine = REAL_ENGINE):
     cones: sorted(tally.cones),
     chains: sorted(tally.chains),
     casts: sorted(tally.casts),
+    pulses: sorted(tally.pulses),
     failureCount,
     failures,
   };

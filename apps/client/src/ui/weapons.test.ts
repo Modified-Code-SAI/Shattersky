@@ -91,7 +91,10 @@ describe('what a defense’s weapon does, in words', () => {
 
   it('has a line for every defense in the game, and none for the rest', () => {
     for (const def of GAME_DATA.structures) {
-      const line = weaponLine(def, 1);
+      // The Starheart's wave comes with Ascension IV, and has no line before.
+      const from = def.weaponFromLevel ?? 1;
+      for (let level = 1; level < from; level++) expect(weaponLine(def, level), def.id).toBeNull();
+      const line = weaponLine(def, from);
       if (def.weapon === undefined) {
         expect(line, def.id).toBeNull();
         continue;

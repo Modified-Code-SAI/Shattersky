@@ -28,7 +28,8 @@ export function neverTurns(weapon: AttackDef): boolean {
  */
 export function weaponLine(def: StructureDef, level: number): string | null {
   const weapon = def.weapon;
-  if (weapon === undefined) return null;
+  // The Starheart's wave comes with Ascension IV, and before that it has none.
+  if (weapon === undefined || level < (def.weaponFromLevel ?? 1)) return null;
   const far = plain(weapon.rangeMilli);
   const reach =
     weapon.minRangeMilli !== undefined
@@ -64,9 +65,9 @@ export function weaponLine(def: StructureDef, level: number): string | null {
  * Null for a piece with no weapon, and for a weapon that never turns, whose
  * wedge and arrow have their own words.
  */
-export function reachNote(def: StructureDef): string | null {
+export function reachNote(def: StructureDef, level = 1): string | null {
   const weapon = def.weapon;
-  if (weapon === undefined || neverTurns(weapon)) return null;
+  if (weapon === undefined || neverTurns(weapon) || level < (def.weaponFromLevel ?? 1)) return null;
   return weapon.minRangeMilli !== undefined
     ? 'The outer line is how far it reaches, and it cannot hit inside the inner line.'
     : 'The line around it is how far it reaches.';

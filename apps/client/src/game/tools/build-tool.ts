@@ -178,11 +178,14 @@ export function frontMeaningOf(def: StructureDef): FrontMeaning | null {
   return null;
 }
 
-/** True for a piece that turning changes: one that is not square, that aims, or whose front matters. */
+/**
+ * True for a piece that turning changes: one that is not square, that aims, or
+ * whose front matters. The Starheart's wave, which comes with growth, goes out
+ * all round it.
+ */
 export function facingMatters(def: StructureDef): boolean {
-  return (
-    def.footprint.w !== def.footprint.h || def.weapon !== undefined || frontMeaningOf(def) !== null
-  );
+  const aims = def.weapon !== undefined && def.weaponFromLevel === undefined;
+  return def.footprint.w !== def.footprint.h || aims || frontMeaningOf(def) !== null;
 }
 
 /** A structure being carried to a new spot. */

@@ -76,7 +76,7 @@ function defended(
   const sim = createSim(
     duel(
       { squads: [{ unitType: 'kindling', count: 1 }] },
-      { tier: 5, layout: [at('starheart', 20, 10), at('ambushCoil', 20, 20), ...more] },
+      { tier: 5, layout: [at('starheart', 20, 8), at('ambushCoil', 20, 20), ...more] },
     ),
     data,
   );
