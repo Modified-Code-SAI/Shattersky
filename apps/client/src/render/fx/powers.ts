@@ -451,7 +451,7 @@ export function showPower(tools: ShowTools, cast: Cast, busy: boolean): boolean 
       later(wind, () => {
         if (!cast.holds()) return;
         sunbeam(particles, x, z, busy);
-        flash(particles, x, cast.height * 0.7, z, reach * 0.8, DAWN, 4, 0.35);
+        flash(particles, x, cast.height * 0.7, z, reach * 0.5, DAWN, 3, 0.35);
         ring(particles, x, z, reach * TO_EDGE, DAWN, 0.7);
         later(0.15, () => ring(particles, x, z, reach * TO_EDGE * 0.7, SUNWHITE, 0.5));
         particles.light({
@@ -955,13 +955,13 @@ function sunbeam(particles: Particles, x: number, z: number, busy: boolean): voi
       x,
       y: 0.4 + i * apart,
       z,
-      size: apart * 1.5,
-      grow: apart * 1.9,
+      size: 0.55,
+      grow: 0.9,
       // The top goes first, so that the light seems to settle on her.
       life: 0.75 - up * 0.4,
-      colour: up < 0.3 ? SUNWHITE : DAWN,
-      bright: 2.4 - up * 1.2,
-      alpha: 0.55 - up * 0.3,
+      colour: i < 2 ? SUNWHITE : DAWN,
+      bright: 1.6 - up * 0.9,
+      alpha: 0.45 - up * 0.25,
     });
   }
 }

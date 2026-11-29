@@ -912,8 +912,21 @@ export class EffectDirector {
    */
   #blocked(x: number, y: number, z: number, busy: boolean): void {
     const particles = this.#particles;
-    flash(particles, x, y, z, 1.1, HARDLIGHT, 3.6, 0.2);
+    flash(particles, x, y, z, 1.5, HARDLIGHT, 3.6, 0.22);
     particles.light({ x, y, z, size: 0.2, grow: 0.5, life: 0.1, colour: 0xffffff, bright: 4 });
+    // A ripple runs out over the wall from where it struck.
+    particles.light({
+      x,
+      y,
+      z,
+      size: 0.3,
+      grow: 1.6,
+      life: 0.32,
+      colour: HARDLIGHT,
+      bright: 2.6,
+      alpha: 0.9,
+      ring: true,
+    });
     if (y > SEAM_FROM) this.#arcs?.strike(x, y, z, x, 0.05, z, WALL_SEAM, HARDLIGHT);
     particles.light({
       x,
