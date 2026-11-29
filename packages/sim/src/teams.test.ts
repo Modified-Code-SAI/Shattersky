@@ -70,6 +70,62 @@ describe('joining a raid', () => {
   });
 });
 
+describe('an opening raid', () => {
+  const opening = (raids: MatchSetup['openingRaids']): MatchSetup => {
+    const seat = (team: number) => ({
+      team,
+      tier: 1,
+      resources: { skystone: 0, aether: 0, starshards: 0 },
+      layout: HOME,
+      squads: [],
+      paragon: null,
+    });
+    return {
+      seed: 1,
+      mode: 'provingGround',
+      length: 'standard',
+      players: [seat(0), seat(0), seat(1), seat(1)],
+      openingRaids: raids,
+    };
+  };
+
+  it('may have two partners on it from the start', () => {
+    const sim = createSim(
+      opening([
+        { attacker: 1, defender: 2 },
+        { attacker: 0, defender: 2 },
+      ]),
+    );
+    expect(sim.world.raids).toHaveLength(1);
+    expect(sim.world.raids[0]).toMatchObject({ attackers: [0, 1], defender: 2, phase: 'assault' });
+    expect(sim.world.players.map((player) => player.raid)).toEqual([
+      sim.world.raids[0]!.id,
+      sim.world.raids[0]!.id,
+      null,
+      null,
+    ]);
+  });
+
+  it('may not have two rivals on one stronghold, or a Warden on their own team’s', () => {
+    expect(() =>
+      createSim(
+        opening([
+          { attacker: 0, defender: 2 },
+          { attacker: 3, defender: 2 },
+        ]),
+      ),
+    ).toThrow('starts under two raids');
+    expect(() =>
+      createSim(
+        opening([
+          { attacker: 0, defender: 3 },
+          { attacker: 2, defender: 3 },
+        ]),
+      ),
+    ).toThrow('starts under two raids');
+  });
+});
+
 describe('leaving a shared raid', () => {
   it('lets a Warden sound the retreat from a raid shared with a partner', () => {
     const sim = teams();
