@@ -24,7 +24,7 @@ import {
 } from 'three/webgpu';
 import { toFloat } from '../coords.ts';
 import type { Particles } from '../fx/particles.ts';
-import { ZONE_LOOKS, startWeather, weatherDue } from '../fx/zone-looks.ts';
+import { GRAVITY, ZONE_LOOKS, startWeather, weatherDue } from '../fx/zone-looks.ts';
 import { LAYER_FINE } from '../layers.ts';
 import { TEAM_COLOURS } from '../materials/surface.ts';
 import { cometFrom } from './skyship-shape.ts';
@@ -49,6 +49,8 @@ interface ShotLook {
    * reaches out from there. Left out for a shot that leaves without a flash.
    */
   readonly muzzle?: { readonly size: number; readonly ahead: number };
+  /** The colour of its glow, where it is not the shot's own: a rock held in a violet grip. */
+  readonly haloColour?: number;
 }
 
 /** How each kind of shot looks, by the `visual` name in the game data. */
@@ -83,6 +85,26 @@ export const SHOT_LOOKS: Readonly<Record<string, ShotLook>> = {
     halo: 0.3,
     // Its barrel reaches 1.39 tiles out from the middle of its head (measured from its model).
     muzzle: { size: 0.4, ahead: 1.39 },
+  },
+  // Isolde Wren's mote of weight: a small violet orb in a wide soft glow.
+  gravityMote: { colour: 0xc8aaff, bright: 3.6, length: 0.32, width: 0.3, halo: 0.9 },
+  // The wreckage she hurls: a heavy lump of broken stone, held in her violet grip.
+  wreckageHurl: {
+    colour: 0x9c8f80,
+    bright: 0.85,
+    length: 1.2,
+    width: 1.1,
+    halo: 1.5,
+    haloColour: GRAVITY,
+  },
+  // The boulder of her Skyfall: a great dark rock, wrapped in violet as it falls.
+  skyfall: {
+    colour: 0x8a7f8f,
+    bright: 0.9,
+    length: 2.6,
+    width: 2.2,
+    halo: 3.4,
+    haloColour: GRAVITY,
   },
 };
 /** The colour of each lasting area on the ground, by the ability that made it. */
@@ -242,7 +264,8 @@ export class Flight {
       );
       if (look.halo > 0) {
         _at.addScaledVector(_way, look.length * 0.35);
-        this.#particles.show(_at.x, _at.y, _at.z, look.halo, look.colour, 1.1, 0.6);
+        const glow = look.haloColour ?? look.colour;
+        this.#particles.show(_at.x, _at.y, _at.z, look.halo, glow, 1.1, 0.6);
       }
       count++;
     }

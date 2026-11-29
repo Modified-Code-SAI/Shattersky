@@ -5,6 +5,7 @@ import {
   focusShare,
   powerFacts,
   showPower,
+  showPowerFired,
   showPowerLanding,
   type Cast,
   type Later,
@@ -446,5 +447,77 @@ describe('Vessa Kirin’s powers', () => {
       return Math.hypot(ox, oz) > 1 && ox * (light.vx ?? 0) + oz * (light.vz ?? 0) < 0;
     });
     expect(inward.length).toBeGreaterThan(5);
+  });
+});
+
+describe('Isolde Wren’s powers', () => {
+  it('has a show of its own for each of her three', () => {
+    for (const id of ['gravityWell', 'wreckageHurl', 'skyfall']) {
+      const { tools, lights, run } = stage();
+      expect(showPower(tools, cast(id), false), id).toBe(true);
+      run(3);
+      expect(lights.length, id).toBeGreaterThan(0);
+    }
+  });
+
+  it('marks a Gravity Well where she aims, and opens it with light rushing in to its middle', () => {
+    const facts = factsOf('gravityWell');
+    const { tools, lights, run } = stage();
+    showPower(tools, cast('gravityWell'), false);
+    const mark = rings(lights).find((light) => at(light, 14));
+    // A ring that closes on the spot through her wind-up.
+    expect(mark?.life).toBeCloseTo(facts.windup, 6);
+    expect(must(mark).grow ?? 0).toBeLessThan(must(mark).size);
+    const before = lights.length;
+    run(facts.windup);
+    const opened = lights.slice(before);
+    expect(rings(opened).some((light) => at(light, 14))).toBe(true);
+    const inward = opened.filter((light) => {
+      const ox = light.x - 14;
+      const oz = light.z - 20;
+      return Math.hypot(ox, oz) > 0.5 && ox * (light.vx ?? 0) + oz * (light.vz ?? 0) < 0;
+    });
+    expect(inward.length).toBeGreaterThan(5);
+  });
+
+  it('opens no well if she was stopped before her wind-up ended', () => {
+    const { tools, lights, run } = stage();
+    showPower(tools, cast('gravityWell', false), false);
+    const before = lights.length;
+    run(3);
+    expect(rings(lights.slice(before))).toEqual([]);
+  });
+
+  it('marks where a Skyfall will land from her cast until the boulder comes down', () => {
+    const facts = factsOf('skyfall');
+    const { tools, lights } = stage();
+    showPower(tools, cast('skyfall'), false);
+    const closing = rings(lights).filter(
+      (light) => at(light, 14) && (light.grow ?? 0) < light.size,
+    );
+    expect(closing.map((light) => light.life)).toContain(facts.windup + facts.fall);
+  });
+
+  it('crashes the Hurl’s wreckage and the Skyfall’s boulder down with dust, the Skyfall the harder', () => {
+    const hurl = stage();
+    expect(showPowerLanding(hurl.tools, factsOf('wreckageHurl'), 5, 5, false)).toBe(true);
+    hurl.run(2);
+    const fall = stage();
+    expect(showPowerLanding(fall.tools, factsOf('skyfall'), 5, 5, false)).toBe(true);
+    fall.run(2);
+    expect(hurl.dust.length).toBeGreaterThan(5);
+    expect(fall.dust.length).toBeGreaterThan(hurl.dust.length);
+    expect(Math.max(...fall.jolts)).toBeGreaterThan(Math.max(...hurl.jolts));
+  });
+
+  it('shows the wreckage tearing free where it leaves, over its ruin, and nothing for a shot from the caster’s hands', () => {
+    const { tools, lights, dust } = stage();
+    expect(showPowerFired(tools, factsOf('wreckageHurl'), 3, 3, 7, false)).toBe(true);
+    expect(lights.some((light) => light.x === 3 && light.y === 3 && light.z === 7)).toBe(true);
+    // Dust falls from it to the ruin below.
+    expect(dust.some((puff) => (puff.vy ?? 0) < 0)).toBe(true);
+    const thrown = stage();
+    expect(showPowerFired(thrown.tools, factsOf('boulderHurl'), 3, 3, 7, false)).toBe(false);
+    expect(thrown.lights).toEqual([]);
   });
 });
