@@ -95,6 +95,7 @@ describe('what every building and troop is for', () => {
       'Cragback',
       'Gale Horn',
       'Great Charge',
+      'Isolde Wren',
       'Kindling',
       'Launch Plate',
       'Magpie',
