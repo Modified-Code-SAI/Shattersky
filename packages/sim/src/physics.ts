@@ -87,7 +87,9 @@ function fly(ctx: Ctx, unit: SimUnit, island: SimIsland): void {
   unit.climb = fx.ZERO;
   unit.vel.x = fx.ZERO;
   unit.vel.y = fx.ZERO;
-  unit.state = 'idle';
+  // A unit stunned in the air is still stunned when it comes down, from the
+  // tick it lands, so that nobody reading the state sees it free for a tick.
+  unit.state = state.tick < unit.stunnedUntilTick ? 'stunned' : 'idle';
 }
 
 /**
