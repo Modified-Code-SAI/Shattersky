@@ -140,8 +140,8 @@ Proving ground raid; the same raid with Paragons, Invocations and Warden powers,
 a raider who brings Isolde Wren on a stronghold Vessa Kirin defends; two raids at
 once on four islands; a quick match on the clock; a raid on a stronghold whose
 Garrison Hall has squads inside and whose Paragon is Isolde Wren, by a raider who
-brings Sol Maren and aims half her powers at the fight; two teams
-of two that research, send squads to their own hall and their partner's, and raid
+brings Sol Maren and aims half her powers at the fight, and blows each Gust where
+a shot comes down, so that it bends shots; two teams of two that research, send squads to their own hall and their partner's, and raid
 with what they have researched, where the raided team switches its Aether Repeaters
 and Sunlances between their modes; and two raids on strongholds with Snapmines and
 Launch Plates, one of them by Colossi with Thunder Mantas flying over them, on a

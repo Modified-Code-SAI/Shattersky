@@ -420,7 +420,7 @@ content version 21 has the Gale Horn's first tuned numbers, content version 23
 the first tuned numbers of the Ambush Coil and the Prism Tower, content version
 27 those of the Star Orrery, content version 29 those of the Great Charge, and
 content version 31 those of the Tremor and the Stasis, content version 34 those
-of the Aether Repeater, the Sunlance and the Phantom Cage, and content version 37
+of the Aether Repeater, the Sunlance and the Phantom Cage, and content version 38
 those of Vessa Kirin: see the sections on them below.
 
 |                     | Hit points   | Damage                                                              |
@@ -923,7 +923,7 @@ With no Paragon on either side a raid earns 1.32 Sigils.
 | Vessa Kirin as she came, 600 hit points, 30 damage                       | 1.77                 |                          |
 | Vessa Kirin at 850 hit points                                            | 1.88                 |                          |
 | Vessa Kirin at 800 and 36, with a harder Dash and a quicker Static Field | 1.87                 |                          |
-| Vessa Kirin at 1000 and 36 (content version 37)                          | 1.96                 | 0.89                     |
+| Vessa Kirin at 1000 and 36 (content version 38)                          | 1.96                 | 0.89                     |
 | Isolde Wren                                                              | 2.17                 | 0.81                     |
 | Isolde Wren with a Skyfall of 320, not 450                               | 2.16                 |                          |
 | Isolde Wren at 30 damage, not 40                                         | 2.14                 |                          |

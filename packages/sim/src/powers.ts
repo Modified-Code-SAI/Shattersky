@@ -19,6 +19,7 @@ import {
   type RejectReason,
   type UseParagonPowerCommand,
   type UseWardenPowerCommand,
+  type Vec2,
 } from '@shattersky/protocol';
 import { bodyOf, radiusOf, type Body } from './bodies.ts';
 import { canPay, isPoint, isWhole, pay } from './checks.ts';
@@ -51,6 +52,7 @@ import type { SimPlayer, SimUnit, SimZone } from './state.ts';
 import { callSkyfall, gravitate, hurlWreckage, raiseGravityWell, wreckageNear } from './isolde.ts';
 import { callDawnbreak, pulseRadiance, raiseHardlightWall } from './sol.ts';
 import { lightningDash, raiseStaticField, tempestLeap } from './vessa.ts';
+import { bendShots } from './wind.ts';
 import { zoneReaches } from './zones.ts';
 
 /** The rules that are built, by the kind of power that may name them. */
@@ -648,6 +650,12 @@ function blow(ctx: Ctx, zone: SimZone, tickOfZone: number): void {
     if (body === undefined || !zoneReaches(zone, unit.pos, body)) continue;
     knockBack(ctx, unit, body, push, zone.direction);
   }
+  // And the shots in it, whoever fired them.
+  const radiusSq = zone.radius * zone.radius;
+  const reaches = (point: Vec2): boolean =>
+    fx.lengthSq(fx.sub(point.x, zone.at.x), fx.sub(point.y, zone.at.y)) <= radiusSq;
+  const along = zone.direction;
+  bendShots(ctx, zone.island, reaches, push, () => along, null);
 }
 
 /** A Mend repairs its structure, a little each tick. False once there is nothing left to mend. */

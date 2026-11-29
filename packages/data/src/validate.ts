@@ -460,6 +460,10 @@ function checkAttack(path: string, attack: AttackDef, report: Report): void {
     if (attack.splashRadiusMilli !== undefined) {
       report(`${path}.splashRadiusMilli`, 'must be absent for an attack that is a cone');
     }
+    // A wind bends shots as hard as it pushes: with no push it bends nothing.
+    if (attack.delivery.wind === true && !((attack.knockback ?? 0) > 0)) {
+      report(`${path}.knockback`, 'must be more than 0 for a wind');
+    }
   }
   if (attack.delivery.kind === 'pulse') {
     // A pulse is its own area, and it starts at the structure's side.
@@ -576,6 +580,9 @@ function checkRules(data: GameData, report: Report): void {
     report('rules.physics.gravityMilliPerSec2', 'must be at least 1');
   }
   if (physics.knockUpPermille < 1) report('rules.physics.knockUpPermille', 'must be at least 1');
+  if (!Number.isSafeInteger(physics.shotMass) || physics.shotMass < 1) {
+    report('rules.physics.shotMass', 'must be a whole number, at least 1');
+  }
   if (physics.rimFallMs < DATA_TICK_MS)
     report('rules.physics.rimFallMs', 'must be at least one tick');
   if (island.sizeTiles < 1) report('rules.island.sizeTiles', 'must be at least 1');

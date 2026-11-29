@@ -242,7 +242,7 @@ export const STRUCTURES: readonly StructureDef[] = [
       rangeMilli: 5000,
       cooldownMs: 3000,
       windupMs: 500,
-      delivery: { kind: 'cone', widthMilli: 4000, fixed: true, visual: 'galeWind' },
+      delivery: { kind: 'cone', widthMilli: 4000, fixed: true, wind: true, visual: 'galeWind' },
       // Under 450,000, where a Skywhale (mass 900) would begin to move.
       knockback: 420_000,
     },

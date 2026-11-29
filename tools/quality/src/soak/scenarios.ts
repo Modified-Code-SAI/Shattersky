@@ -36,7 +36,8 @@ export interface Scenario {
   /**
    * True when half the Paragon powers aimed in this match are aimed at a unit
    * that stands near the Paragon, as a player aims them at the fight, and not
-   * at a spot anywhere on the island.
+   * at a spot anywhere on the island. A wind such as a Gust is blown where a
+   * shot comes down, or on the unit nearest the spot it was aimed at.
    */
   readonly aimAtUnits?: boolean;
   setup(seed: number, dice: Dice): MatchSetup;
@@ -1072,7 +1073,8 @@ export const SCENARIOS: readonly Scenario[] = [
     lean: { castInvocation: 240, landParagon: 240, useParagonPower: 240 },
     // Half her walls are raised round a unit, where the shots are: a wall at
     // a spot anywhere on the island is brought back to the edge of her reach,
-    // and seldom stands where a shot goes by.
+    // and seldom stands where a shot goes by. A Gust is blown where a shot
+    // comes down, so that it bends the shots flying there.
     aimAtUnits: true,
     setup: (seed, dice) => {
       const showcase = createShowcaseSetup(seed);

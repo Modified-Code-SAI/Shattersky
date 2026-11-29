@@ -50,6 +50,8 @@ export const RULES: MatchRules = {
     gravityMilliPerSec2: 20_000,
     knockUpPermille: 500,
     knockbackMinMilliPerSec: 500,
+    // A Gale Horn's blow bends a shot 4.2 tiles a second, a Gust's beat 2.
+    shotMass: 100,
     rimFallMs: 1_000,
     toppleMs: 800,
     toppleDamagePermille: 1000,
