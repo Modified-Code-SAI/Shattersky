@@ -9,6 +9,7 @@
  */
 import { attribute } from 'three/tsl';
 import {
+  AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
   Color,
@@ -229,8 +230,13 @@ export class Arcs {
     geometry.setAttribute('arcTint', this.#tint);
     this.#material = new MeshBasicNodeMaterial();
     this.#material.colorNode = attribute('arcTint', 'vec3');
-    // A stroke is light, so the haze does not dim it.
+    // A stroke is light, so the haze does not dim it. It adds to what is
+    // behind it, so that as it fades toward black it fades out, and does not
+    // leave a dark line hanging in the air for its last moments.
     this.#material.fog = false;
+    this.#material.blending = AdditiveBlending;
+    this.#material.transparent = true;
+    this.#material.depthWrite = false;
     this.#bars = new InstancedMesh(geometry, this.#material, MAX_BARS);
     this.#bars.name = 'arc bars';
     this.#bars.instanceMatrix.setUsage(DynamicDrawUsage);
