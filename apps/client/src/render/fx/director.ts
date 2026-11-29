@@ -11,7 +11,15 @@ import { Vector3 } from 'three/webgpu';
 import { toFloat } from '../coords.ts';
 import { SHOT_LOOKS } from '../entities/flight.ts';
 import { TEAM_COLOURS } from '../materials/surface.ts';
-import { ARC_LOOKS, DEFAULT_ARC, arcBright, arcColour, type ArcLook, type Arcs } from './arcs.ts';
+import {
+  ARC_LOOKS,
+  DEFAULT_ARC,
+  arcBright,
+  arcColour,
+  focusedLook,
+  type ArcLook,
+  type Arcs,
+} from './arcs.ts';
 import type { Debris } from './debris.ts';
 import { DEFAULT_FAN, FAN_LOOKS } from './fans.ts';
 import type { Particles } from './particles.ts';
@@ -36,6 +44,13 @@ export interface EffectLookup {
   mendReach(unitType: string): number | null;
   /** The middle of the raider's skyship, when one waits over the island. Null when none does. */
   ship?(out: Vector3): Vector3 | null;
+  /**
+   * How far a structure's beam that grows on one raider has grown with the
+   * strike it just made, from 0 (its first) to 1 (its strongest). 0 for one
+   * whose beam does not grow. Asked a frame after the strike, once the world
+   * that counts it has been seen.
+   */
+  focus?(structure: number): number;
   /** How far the wave of a structure of this type reaches from its middle, in tiles. Null if it does not pulse. */
   pulseReach?(structureType: string): number | null;
   /** How far a trap of this type reaches when it goes off, in tiles. Null if it is no trap. */
@@ -105,6 +120,9 @@ const TRAP_LOOKS: Readonly<Record<string, { kind: 'charge' | 'whirl' | 'cage'; c
 const MODE_LOOKS: Readonly<Record<string, { colour: number; rise: number }>> = {
   longReach: { colour: 0x7fd2ff, rise: 0.5 },
   skyAndGround: { colour: 0xcfeaff, rise: 1.6 },
+  // The Sunlance: pale sun gold for its single beam, warm amber for its split one.
+  single: { colour: 0xffe2a8, rise: 1 },
+  split: { colour: 0xffc58a, rise: 0.7 },
 };
 const DEFAULT_MODE = { colour: 0xfff0c8, rise: 0.8 };
 /** The storm blue a hidden defense shows as it breaks out of the ground. */
@@ -518,6 +536,22 @@ export class EffectDirector {
         break;
       }
       case 'projectileFired': {
+        // A beam that strikes at once, such as the Sunlance's, is drawn as a
+        // stroke. It is drawn a frame later, once the world that counts the
+        // strike has been seen, so that it shows how far the beam has grown.
+        const beam = ARC_LOOKS[event.visual];
+        if (beam !== undefined && event.landTick <= event.tick) {
+          const link = { unit: 0, from: event.from, at: event.to };
+          const source = event.source;
+          this.#later.push({
+            wait: 0,
+            show: () => {
+              const look = focusedLook(beam, this.#lookup.focus?.(source) ?? 0);
+              this.#chain([link], look, busy);
+            },
+          });
+          break;
+        }
         // A rapid gun shows each shot leave its muzzle in a quick flash.
         const look = SHOT_LOOKS[event.visual];
         if (look?.muzzle === undefined) break;
@@ -580,6 +614,8 @@ export class EffectDirector {
         if (power !== undefined && showPowerLanding(this.#tools, power, x, z, busy)) {
           break;
         }
+        // A beam draws its own glow where it lands.
+        if (ARC_LOOKS[event.visual] !== undefined) break;
         const look = SHOT_LOOKS[event.visual];
         const colour = look?.colour ?? 0xfff0c8;
         if (look?.burst !== undefined) {
@@ -766,7 +802,8 @@ export class EffectDirector {
     links.forEach((link, index) => {
       const colour = arcColour(look, index);
       const fromX = toFloat(link.from.x);
-      const fromY = toFloat(link.from.z);
+      // The first stroke leaves from its defense, which may hold it a little higher.
+      const fromY = toFloat(link.from.z) + (index === 0 ? (look.lift ?? 0) : 0);
       const fromZ = toFloat(link.from.y);
       const x = toFloat(link.at.x);
       const y = toFloat(link.at.z);

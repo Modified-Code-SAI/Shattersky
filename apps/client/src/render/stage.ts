@@ -37,6 +37,7 @@ import { Aegis } from './fx/aegis.ts';
 import { Arcs } from './fx/arcs.ts';
 import { EffectDirector } from './fx/director.ts';
 import {
+  focusShare,
   mendReaches,
   powerFacts,
   pulseReaches,
@@ -240,6 +241,8 @@ export class Stage {
   /** How far each pulsing structure's wave reaches, by the structure's type. */
   readonly #pulses: ReadonlyMap<string, number>;
   readonly #traps: ReadonlyMap<string, number>;
+  /** The world as last brought in line, for effects that ask after a structure's state. */
+  #latest: WorldView | null = null;
   readonly #look: Look;
   readonly #atmosphere = new Atmosphere();
   readonly #light = new LightState();
@@ -508,6 +511,11 @@ export class Stage {
         ship: (out) => this.#skyship.centre(out),
         pulseReach: (type) => this.#pulses.get(type) ?? null,
         trapReach: (type) => this.#traps.get(type) ?? null,
+        focus: (id) => {
+          const structure = this.#latest?.structures.find((one) => one.id === id);
+          if (structure === undefined) return 0;
+          return focusShare(this.#data.structure(structure.type), structure.mode, structure.focus);
+        },
       },
       island.id,
       this.#powers,
@@ -634,6 +642,7 @@ export class Stage {
    * `frame` does this itself. It is here for running a match forward quickly.
    */
   prepare(world: WorldView, seconds: number, blend = 1): void {
+    this.#latest = world;
     this.#updateLight();
     this.#structures?.sync(world, seconds, this.#time);
     this.#crowd?.sync(world, blend, seconds);
