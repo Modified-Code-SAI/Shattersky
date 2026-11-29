@@ -53,6 +53,12 @@ export interface ArcLook {
    * than the first, so that each keeps its colour and does not burn to white.
    */
   readonly splitBright?: number;
+  /**
+   * How far above where the simulation starts it the first stroke leaves, in
+   * tiles. A defense's shot starts in the middle of its head, and the
+   * Sunlance's beam leaves its lens, a little above that.
+   */
+  readonly lift?: number;
 }
 
 /** How each chain looks, by the `visual` name in the game data. */
@@ -79,7 +85,51 @@ export const ARC_LOOKS: Readonly<Record<string, ArcLook>> = {
     split: [0xff7eb6, 0xffd166, 0x5fe8c8, 0x8ea2ff],
     splitBright: 2.4,
   },
+  // The Sunlance's single beam: a straight shaft of sunlight from its lens.
+  // It grows thicker and brighter with every strike in a row on one raider
+  // (see `focusedLook`).
+  sunlanceBeam: {
+    colour: 0xfff0c0,
+    bright: 4.5,
+    width: 0.08,
+    life: 0.24,
+    jag: 0,
+    again: 0,
+    glow: 0.7,
+    lift: 0.41,
+  },
+  // The Sunlance's split beam: sunlight that breaks, at the raider it strikes
+  // first, into four warmer beams of gold and amber.
+  sunlanceSplit: {
+    colour: 0xfff2c8,
+    bright: 5.5,
+    width: 0.1,
+    life: 0.3,
+    jag: 0,
+    again: 0,
+    glow: 0.8,
+    split: [0xffd27a, 0xffb36b, 0xffe6a0, 0xffc48a],
+    splitBright: 2.6,
+    lift: 0.41,
+  },
 };
+
+/**
+ * A beam that grows on one raider, as it is drawn at `rise`: 0 for its first
+ * strike, 1 for its strongest. It grows to well over twice as thick, near
+ * twice as bright, and its glow where it lands to more than twice as wide.
+ */
+export function focusedLook(look: ArcLook, rise: number): ArcLook {
+  const share = Math.min(1, Math.max(0, rise));
+  if (share === 0) return look;
+  return {
+    ...look,
+    width: look.width * (1 + share * 1.6),
+    bright: look.bright * (1 + share * 0.8),
+    glow: look.glow * (1 + share * 1.3),
+    life: look.life * (1 + share * 0.3),
+  };
+}
 
 /** A chain the look of which nobody has named yet: plain pale lightning. */
 export const DEFAULT_ARC: ArcLook = {
