@@ -149,8 +149,9 @@ export interface Reach {
 export function reachOf(def: StructureDef, tile: TilePos, facing: Facing): Reach | null {
   const weapon = def.weapon;
   if (weapon === undefined || fixedReachOf(def, tile, facing) !== null) return null;
-  // The Starheart's wave, which comes only with growth, has no line drawn.
-  if (def.weaponFromLevel !== undefined) return null;
+  // The Starheart's wave, which comes only with growth, has no line drawn, and
+  // neither has a weapon that reaches the whole island, such as the Star Orrery's.
+  if (def.weaponFromLevel !== undefined || def.massWatch !== undefined) return null;
   const size = footprintOf(def, facing);
   const centre = footprintCentre(tile, size);
   return {

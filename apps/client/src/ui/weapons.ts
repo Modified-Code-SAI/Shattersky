@@ -23,8 +23,23 @@ export function neverTurns(weapon: AttackDef): boolean {
 }
 
 /**
+ * When a defense that is not always on guard wakes, in a few words. Null for
+ * one that is: most defenses shoot whatever comes into reach.
+ */
+export function wakeWords(def: StructureDef): string | null {
+  if (def.massWatch !== undefined) {
+    return `wakes when raiders worth ${def.massWatch.wakeCapacity} army capacity stand on its island`;
+  }
+  if (def.ambush !== undefined) {
+    return `hidden until a raider comes within ${plain(def.ambush.wakeRangeMilli)} tiles`;
+  }
+  return null;
+}
+
+/**
  * One line on a defense's weapon at a level, such as "Reach 6 tiles · ground
- * only · 18 damage every 0.6s". Null for a piece with no weapon.
+ * only · 18 damage every 0.6s". A defense that is not always on guard has a
+ * fourth part that says when it wakes. Null for a piece with no weapon.
  */
 export function weaponLine(def: StructureDef, level: number): string | null {
   const weapon = def.weapon;
@@ -32,11 +47,14 @@ export function weaponLine(def: StructureDef, level: number): string | null {
   if (weapon === undefined || level < (def.weaponFromLevel ?? 1)) return null;
   const far = plain(weapon.rangeMilli);
   const reach =
-    weapon.minRangeMilli !== undefined
-      ? `Reach ${plain(weapon.minRangeMilli)} to ${far} tiles`
-      : neverTurns(weapon)
-        ? `Reach ${far} tiles, the way it faces`
-        : `Reach ${far} tiles`;
+    // A weapon that watches the whole raid reaches anywhere on its island.
+    def.massWatch !== undefined
+      ? 'Reach the whole island'
+      : weapon.minRangeMilli !== undefined
+        ? `Reach ${plain(weapon.minRangeMilli)} to ${far} tiles`
+        : neverTurns(weapon)
+          ? `Reach ${far} tiles, the way it faces`
+          : `Reach ${far} tiles`;
 
   const damage = def.levels[level - 1]?.damage ?? 0;
   const every = `every ${plain(weapon.cooldownMs)}s`;
@@ -57,7 +75,8 @@ export function weaponLine(def: StructureDef, level: number): string | null {
         ? `throws raiders back ${every}`
         : `strikes ${every}`;
 
-  return `${reach} · ${LAYERS[weapon.hits]} · ${effect}`;
+  const wakes = wakeWords(def);
+  return `${reach} · ${LAYERS[weapon.hits]} · ${effect}${wakes === null ? '' : ` · ${wakes}`}`;
 }
 
 /**
@@ -68,6 +87,8 @@ export function weaponLine(def: StructureDef, level: number): string | null {
 export function reachNote(def: StructureDef, level = 1): string | null {
   const weapon = def.weapon;
   if (weapon === undefined || neverTurns(weapon) || level < (def.weaponFromLevel ?? 1)) return null;
+  // No line is drawn for it: the island is its reach.
+  if (def.massWatch !== undefined) return 'It reaches anywhere on its island.';
   return weapon.minRangeMilli !== undefined
     ? 'The outer line is how far it reaches, and it cannot hit inside the inner line.'
     : 'The line around it is how far it reaches.';

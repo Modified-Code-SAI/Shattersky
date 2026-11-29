@@ -175,8 +175,12 @@ describe('a mix of troops', () => {
 describe('the choices that win, on the help page', () => {
   it('names defenses and troops from the game data', () => {
     const lines = winningChoices(GAME_DATA);
-    expect(lines[0]).toBe(
-      'Look before you land. Some defenses shoot only at the ground, such as the Bolt Turret, the Cometcaster and the Repulsor Pylon, and some only at flyers, such as the Stormpiercer. Send flyers such as the Thunder Manta and the Skywhale where few defenses can hit them, and ground troops where many can.',
+    // The first three of a kind, in the order of the game data, which grows.
+    expect(lines[0]).toMatch(
+      /^Look before you land\. Some defenses shoot only at the ground, such as the Bolt Turret, the [A-Z][a-z]+( [A-Z][a-z]+)? and the [A-Z][a-z]+( [A-Z][a-z]+)?, and some only at flyers, such as the Stormpiercer\. /,
+    );
+    expect(lines[0]).toContain(
+      'Send flyers such as the Thunder Manta and the Skywhale where few defenses can hit them, and ground troops where many can.',
     );
     expect(lines).toContain(
       'Walls slow troops down: the Tuskram breaks them, the Vaulter jumps over them and the Phasewalker slips through them, and flyers pass over them.',
