@@ -495,10 +495,11 @@ export function createRaidBot(options: RaidBotOptions): Bot {
         const ready = stock.get(landing.unitType) ?? 0;
         if (ready < 1) continue;
         // In a raid shared with a partner, each Warden lands squads worth half
-        // their army capacity at most. A siege unit takes none of it.
+        // the army capacity of their tier at most. A siege unit takes none of it.
         const unit = index.unit(landing.unitType);
         const size = unit?.slot === 'army' ? unit.capacity : 0;
-        if (raid.attackers.length > 1 && 2 * (sent + size) > player.armyCapacity) continue;
+        const capacity = index.tier(player.tier)?.armyCapacity ?? 0;
+        if (raid.attackers.length > 1 && 2 * (sent + size) > capacity) continue;
         sent += size;
         stock.set(landing.unitType, ready - 1);
         // A target that has fallen since the plan was made is dropped.

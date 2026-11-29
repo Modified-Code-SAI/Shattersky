@@ -188,6 +188,24 @@ describe('leaving a shared raid', () => {
     expect(sim.world.players[1]!.squads).toMatchObject([
       { unitType: 'kindling', count: 4, away: 0 },
     ]);
+    // The partner's squad is still on its way, and still theirs to count.
+    expect(sim.world.players[0]!.squads).toMatchObject([
+      { unitType: 'kindling', count: 1, away: 1 },
+    ]);
+  });
+
+  it('brings home a Paragon still falling as a comet', () => {
+    const sim = teams(2, 4, 'orrinVale');
+    joined(sim);
+    sim.step([from(1, { type: 'landParagon', at: spot(18_500, 3_000) })]);
+    expect(sim.world.landings.map((landing) => landing.owner)).toEqual([1]);
+    sim.step([from(1, { type: 'retreat' })]);
+    expect(sim.world.landings).toEqual([]);
+    expect(
+      sim.world.units
+        .filter((unit) => unit.kind === 'paragon' && unit.owner === 1)
+        .map((unit) => ({ island: unit.island, state: unit.state })),
+    ).toEqual([{ island: 1, state: 'idle' }]);
   });
 
   it('brings their Paragon home with them, and leaves the partner’s', () => {
@@ -277,6 +295,15 @@ describe('landing in a shared raid', () => {
     expect(kindlingsOf(sim, 1)).toHaveLength(half * KINDLING.squadSize);
     state.units = state.units.filter((unit) => unit.owner !== 1);
     expect(sim.check(from(1, land('kindling', 21_500, 3_000)))).toBe('jointRaidLimit');
+  });
+
+  it('counts the half from their tier, even while their Muster Field is in ruins', () => {
+    const sim = teams(4, 4);
+    joined(sim);
+    // With the Muster Field down, a Warden has no room to train an army, but
+    // the squads they have are theirs to land.
+    stateOf(sim).players[1]!.armyCapacity = 0;
+    expect(sim.check(from(1, land('kindling', 21_500, 3_000)))).toBeNull();
   });
 
   it('lets a Warden alone on a raid land their whole army, and again once a partner has left', () => {

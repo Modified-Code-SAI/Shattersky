@@ -632,6 +632,27 @@ describe('a squad of another Warden aboard', () => {
       { owner: 1, unitType: 'kindling', count: 1, spare: 0 },
     ]);
   });
+
+  it('is not counted with the squads its Warden landed themselves, when that Warden leaves', () => {
+    const sim = outOfPartners();
+    const state = stateOf(sim);
+    const out = unitsOfType(sim, 'kindling').map((unit) => unit.id);
+    // Seat 1 lands a squad of Kindlings of its own as well, and all of it falls.
+    const stock = state.players[1]!.squads.find((entry) => entry.unitType === 'kindling')!;
+    stock.count += 1;
+    sim.step([from(1, land('kindling', ...LANDING))]);
+    runTicks(sim, 40);
+    state.units = state.units.filter(
+      (unit) => unit.type !== 'kindling' || unit.owner !== 1 || out.includes(unit.id),
+    );
+    expect(unitsOfType(sim, 'kindling').map((unit) => unit.id)).toEqual(out);
+    const events = sim.step([from(1, { type: 'retreat' })]);
+    // The squad that came out of the Tortoise is not that squad come back.
+    expect(ofType(events, 'squadsReturned')).toEqual([]);
+    expect(state.players[1]!.squads).toMatchObject([
+      { unitType: 'kindling', count: 0, away: 0, spare: 0 },
+    ]);
+  });
 });
 
 describe('when the raid is over', () => {

@@ -961,9 +961,10 @@ research and the garrison.
   `startRaid` at the same stronghold, and everyone hears `raidJoined`. It is
   one raid: every Warden on it earns its Sigils, and its loot is split between
   them. While more than one Warden
-  is on a raid, each may land squads worth half their army capacity
-  (`armyCapacity`), and `landSquad` answers `jointRaidLimit` for a squad that
-  would take them past it. What counts is every squad they have landed on that
+  is on a raid, each may land squads worth half the army capacity of their
+  Ascension tier, and `landSquad` answers `jointRaidLimit` for a squad that
+  would take them past it. It is the tier's capacity, not the Warden's
+  `armyCapacity`, which is nothing while their Muster Field is in ruins. What counts is every squad they have landed on that
   raid, alive or not. Siege units take none of the
   army's capacity and are not counted, and neither are Paragons. A Warden alone
   on a raid, from the start or once their partner has left, may land their
@@ -1235,7 +1236,8 @@ These were left for the thread that owns them to settle. Each is marked in the c
   is for troops on foot, as the Snapmine is.
 - **Half an army each in a shared raid.** The design says "each may land up to
   half their army capacity, and it counts as one raid". My reading: half of the
-  room their army has (`armyCapacity`), not of the squads they happen to have;
+  room an army has at their Ascension tier, not of the squads they happen to
+  have, and not nothing while a rival raid has their Muster Field in ruins;
   counted over the whole raid, so that a squad that fell still counts; only
   while a partner is on the raid with them, so a Warden who landed their whole
   army before a partner joined lands no more, and one whose partner left may

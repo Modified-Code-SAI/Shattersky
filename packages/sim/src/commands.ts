@@ -276,6 +276,10 @@ function applyStartRaid(ctx: Ctx, player: SimPlayer, command: StartRaidCommand):
  * capacity in what they have landed on this raid. A Warden is on one raid at
  * a time, so their squads away are the squads they have landed on it. A siege
  * unit takes none of the army's capacity, and is never over.
+ *
+ * The capacity is their Ascension tier's, not `armyCapacity`, which is nothing
+ * while their Muster Field is in ruins: a rival raid on their own island must
+ * not keep them from landing the squads they already have.
  */
 function overHalf(index: DataIndex, player: SimPlayer, def: UnitDef): boolean {
   if (def.slot !== 'army') return false;
@@ -284,7 +288,7 @@ function overHalf(index: DataIndex, player: SimPlayer, def: UnitDef): boolean {
     const unit = index.unit(stock.unitType);
     if (unit?.slot === 'army') landed += stock.away * unit.capacity;
   }
-  return 2 * (landed + def.capacity) > player.armyCapacity;
+  return 2 * (landed + def.capacity) > (index.tier(player.tier)?.armyCapacity ?? 0);
 }
 
 function checkLandSquad(ctx: Ctx, player: SimPlayer, command: LandSquadCommand) {
