@@ -135,6 +135,8 @@ describe('footprints', () => {
     expect(reachOf(long, { tx: 9, ty: 9 }, 1)).toMatchObject({ x: 10, z: 11, w: 2, h: 4 });
     // A weapon that never turns has its wedge, and a hall has no weapon.
     expect(reachOf(need(data.structure('galeHorn')), { tx: 9, ty: 9 }, 0)).toBeNull();
+    // The whole island is the Star Orrery's reach: no line is drawn for it.
+    expect(reachOf({ ...armed, massWatch: { wakeCapacity: 40 } }, { tx: 9, ty: 9 }, 0)).toBeNull();
     expect(reachOf(hall, { tx: 9, ty: 9 }, 0)).toBeNull();
   });
 });
