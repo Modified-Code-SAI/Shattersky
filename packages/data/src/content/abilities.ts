@@ -356,9 +356,10 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     params: { damagePermille: 1300, speedPermille: 1300 },
   },
   {
-    // Freezes the defenses in a zone for 4 seconds. First tuned numbers: it
-    // reaches 3.5 tiles from where it lands, as a Mending Light does, where it
-    // reached 3. Its 4 seconds are the design's. See docs/balance.md.
+    // Freezes the defenses in a zone for 4 seconds. Tuned numbers: it reaches 4
+    // tiles from where it lands, where its first guess reached 3. Its 4 seconds
+    // are the design's. Its reach moves a raid only a little: even at 4.5 tiles
+    // it is worth a little less than a Mending Light. See docs/balance.md.
     id: 'stasis',
     name: 'Stasis',
     unlockTier: 4,
@@ -366,16 +367,19 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     cooldownMs: 0,
     cost: { aether: 180 },
     prepareMs: 15_000,
-    radiusMilli: 3500,
+    radiusMilli: 4000,
     durationMs: 4000,
     behaviour: 'stasis',
     params: {},
   },
   {
-    // The ground shakes: structures lose a share of their strength, and walls crack.
-    // First tuned numbers: 42% of a structure's strength, where it was 25%. At
-    // 25% two Tremors were worth far less than two Starstrikes; at 42% they are
-    // worth the same. See docs/balance.md.
+    // The ground shakes: structures lose a share of the strength they have left,
+    // so Tremors alone never bring one down, and walls crack. Tuned numbers: 70%
+    // of what is left, where the first guess was 25%. With it, a raid that brings
+    // Tremors earns what one that brings Starstrikes does, a little more, as a
+    // Tremor costs more. A piece of wall loses 75% of its full strength, where it
+    // lost 60%, so that a wall still loses more than a building does. See
+    // docs/balance.md.
     id: 'tremor',
     name: 'Tremor',
     unlockTier: 4,
@@ -385,7 +389,7 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     prepareMs: 15_000,
     radiusMilli: 3500,
     behaviour: 'tremor',
-    params: { sharePermille: 420, wallSharePermille: 600 },
+    params: { sharePermille: 700, wallSharePermille: 750 },
   },
   {
     // Low gravity: the caster's ground troops in it bound over walls in their way.

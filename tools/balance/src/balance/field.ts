@@ -9,7 +9,7 @@
 import { indexGameData, type DataIndex, type GameData, type UnitDef } from '@shattersky/data';
 import type { InvocationStockView, SquadStockView } from '@shattersky/protocol';
 import type { Difficulty } from '../bots/raid-bot.ts';
-import { castByBots } from '../bots/tactics.ts';
+import { invocationsToBring } from '../bots/tactics.ts';
 import { PATTERN_IDS, kitFor, type PatternId } from '../layouts/patterns.ts';
 
 /** An army: the squads one Warden brings to a raid. */
@@ -143,7 +143,11 @@ export function powerKitFor(
   const paragons = data.paragons;
   const pick = (n: number): string | null =>
     paragons.length === 0 ? null : paragons[n % paragons.length]!.id;
-  const unlocked = data.invocations.filter((def) => def.unlockTier <= tier && castByBots(def));
+  // The pair follows the seed as fast as the raider's Paragon does, but in a
+  // different order, so that over enough seeds each pair meets each Paragon
+  // on both sides.
+  const choice = seed + Math.trunc(seed / Math.max(1, paragons.length));
+  const unlocked = invocationsToBring(data.invocations, tier, choice);
   const invocations: InvocationStockView[] = [];
   if (unlocked.length > 0) {
     const slots = invocationSlots(data, tier);
