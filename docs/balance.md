@@ -105,6 +105,7 @@ power in the game data, so a power with new numbers needs no new code.
 | Battle Hymn         | On three troops or more that stand and strike at defenses.                                                        | On troops at work, at a moment picked at random.              |
 | Veil                | On three troops or more that a defense can reach.                                                                 | On troops under fire, at a moment picked at random.           |
 | Lightstep           | On three troops or more held up by one wall.                                                                      | On troops at a wall, at a moment picked at random.            |
+| Gust                | On the island's own fighters, blowing outwards; else on a defense that shoots at its troops, across its shots.    | On a defense firing at its troops, blowing any way.           |
 
 The copy in the bot's head plays these too, and it plays the defender's side: it
 takes the defender to be watching, with Aether to spend, and with its Paragon
@@ -221,7 +222,7 @@ then trains, raids and defends with what stands, and builds, moves and upgrades
 nothing. Without it the builder moves the whole stronghold to its own plan.
 
 What it does not do yet: it brings no Siege Tortoise, sends no squads to a Garrison
-Hall, brings no Battle Hymn, Lightstep, Veil or Gust, and takes no account of what its
+Hall, brings no Battle Hymn, Lightstep or Gust, and takes no account of what its
 rival has built when it chooses its troops.
 
 `playBotMatch(startingMatch(seed, mode, length, teams), bots, ticks)` plays a match
@@ -304,11 +305,11 @@ at the same tier, and each is played by a bot of the same level.
   between the two runs is what the traps are worth.
 - **Powers.** Both sides play what their tier has. The raider carries as many
   Invocations as its Invocation Forge holds, shared out evenly between a pair: one
-  strike, a Starstrike or a Tremor, and one aid, a Mending Light or a Stasis, of
-  those its tier unlocks and the bots can cast. At tiers II and III that is always
-  a Starstrike and a Mending Light. From tier IV the variation picks the pair, in
-  an order that has every pair meet every Paragon on both sides over sixteen
-  variations. `--invocations tremor,stasis` leaves only the Invocations named in
+  strike, a Starstrike or a Tremor, and one aid, a Mending Light, a Stasis or a
+  Veil, of those its tier unlocks and the bots can cast. At tiers II and III that
+  is always a Starstrike and a Mending Light. From tier IV the variation picks the
+  pair, in an order that has every pair meet every Paragon on both sides over
+  sixteen variations at tier IV. `--invocations tremor,stasis` leaves only the Invocations named in
   the game, so every raid brings that pair. The defender has 300
   Aether, which pays for each Warden power once. `--troops-only` leaves all of it
   out, and the Paragons with it, to see what the squads and the buildings do on
@@ -436,8 +437,8 @@ the first tuned numbers of the Ambush Coil and the Prism Tower, content version
 content version 31 those of the Tremor and the Stasis, content version 34 those
 of the Aether Repeater, the Sunlance and the Phantom Cage, content version 38
 those of Vessa Kirin, content version 39 more army room at tiers IV and V, and
-content version 40 the Tremor and the Stasis tuned again: see the sections on them
-below.
+content version 40 the Tremor and the Stasis tuned again, and content version 41
+a bigger Veil: see the sections on them below.
 
 |                     | Hit points   | Damage                                                              |
 | ------------------- | ------------ | ------------------------------------------------------------------- |
@@ -1078,8 +1079,47 @@ What they show:
   speed or a few seconds unseen help a raid that is going well already.
 - **The Lightstep is seldom cast**, about once in every two or three raids: three
   troops at one wall together is rare, as the troops find the gaps.
-- **So the bots do not bring them** while a Mending Light or a Stasis is in the
-  game, and their numbers stay as they came. A player may still choose them.
+- **So the bots do not bring the Battle Hymn or the Lightstep** while another aid
+  is in the game, and their numbers stay as they came. A player may still choose
+  them. The Veil was made bigger instead: see the next section.
+
+### A bigger Veil, and the Gust
+
+Content version 41. Read at tier V with 130 army room, the three strongholds,
+three variations, the better half, veteran bot, as the aid beside three
+Starstrikes (or Tremors where it says), two of the aid:
+
+| The raider's aid                                     | Sigils |
+| ---------------------------------------------------- | ------ |
+| Mending Lights                                       | 1.58   |
+| Veils as they came, 3 tiles for 6 seconds            | 1.38   |
+| Veils of 4.5 tiles for 10 seconds                    | 1.48   |
+| Veils of 5 tiles for 12 seconds                      | 1.54   |
+| With Tremors: Mending Lights                         | 1.68   |
+| With Tremors: Veils of 5 tiles for 12 seconds        | 1.78   |
+| A Gust that does nothing (its push set to 0)         | 1.35   |
+| Gusts on defenses shooting at the troops             | 1.34   |
+| Gusts on the island's fighters first, then on those  | 1.35   |
+| The same, three times as strong                      | 1.35   |
+| Gusts that carry the walking troops to their targets | 1.27   |
+
+What they show:
+
+- **A Veil of 5 tiles for 12 seconds is worth about a Mending Light**: a little
+  less beside Starstrikes, more beside Tremors. So it now has those numbers
+  (it reached 3 tiles for 6 seconds), and the bots bring it in turn with the
+  Mending Light and the Stasis from tier V: six pairs where there were four.
+  It still costs 220 Aether, where a Mending Light costs 100.
+- **A Gust is worth nothing in a raid, however it is aimed.** There is little for
+  it to work on. Measured over 70 tier V raids, the island has about one fighter
+  of its own at any moment, nearly always its Paragon. Orrin Vale shrugs a Gust
+  off, and a beat throws the other three Paragons only a fraction of a tile. About one
+  defender's shot is in the air at any moment, and few have long to fly, so
+  there is little to bend. Blowing the raid's own troops along breaks off their
+  blows, as every throw does, and costs them more than the walk it saves.
+- **So the bots do not bring the Gust** while another aid is in the game, and
+  its numbers stay as they came. Making it worth a slot would take a new job for
+  it, which is a rule, not a number.
 
 ### A whole match between bots
 
@@ -1131,10 +1171,10 @@ Since the Warden bot, a number can also be read from whole matches:
   the same level goes much as the readings here say, which are all at level 1.
   What does not grow yet: the Paragon, the Invocations, the Warden powers and
   what a knockback throws. No reading has been made above level 1.
-- **The later Invocations and the economy.** The Battle Hymn, the Lightstep, the
-  Veil and the Gust hold first guesses. The bots can cast the first three but do
-  not bring them, and no bot casts a Gust yet: see "The Battle Hymn, the Lightstep
-  and the Veil". The economy holds first guesses too: what things cost and how
+- **The later Invocations and the economy.** The Battle Hymn, the Lightstep and
+  the Gust hold first guesses. The bots can cast all three but do not bring them:
+  see "The Battle Hymn, the Lightstep and the Veil" and "A bigger Veil, and the
+  Gust". The economy holds first guesses too: what things cost and how
   fast resources come in. Its pace is Austin's choice: see the match readings
   above.
 - **The newer buildings** (Muster Field, Sky Dock, Paragon Sanctum, Wisp Lodge,
