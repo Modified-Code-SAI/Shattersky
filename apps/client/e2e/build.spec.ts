@@ -194,6 +194,38 @@ test('aims a Gale Horn, whose wind never turns', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('switches an Aether Repeater between its modes', async ({ page }) => {
+  const errors = watchForErrors(page);
+  const weapon = page.getByTestId('selection-weapon');
+  await page.getByTestId('tier-4').click();
+  await openTab(page, 'laterDefense');
+  const card = page.getByTestId('piece-aetherRepeater');
+  await expect(card).toHaveAttribute(
+    'title',
+    /Switch it at home between its modes: Long reach, or Sky and ground\./,
+  );
+  await card.click();
+  await clickOnGround(page, MIDDLE - 6.5, MIDDLE + 5.5);
+  await expect(card).toContainText('1/1');
+
+  // Standing, it is in its first mode, and a click puts it in the other.
+  await clickOnGround(page, MIDDLE - 6.5, MIDDLE + 5.5);
+  await expect(page.getByTestId('selection')).toContainText('Aether Repeater');
+  const far = page.getByTestId('mode-longReach');
+  const near = page.getByTestId('mode-skyAndGround');
+  await expect(far).toHaveAttribute('aria-pressed', 'true');
+  await expect(weapon).toContainText('ground only');
+  await near.click();
+  await expect(near).toHaveAttribute('aria-pressed', 'true');
+  await expect(far).toHaveAttribute('aria-pressed', 'false');
+  await expect(weapon).toContainText('ground and air');
+  await expect(page.getByTestId('log')).toContainText(
+    'Your Aether Repeater is set to Sky and ground.',
+  );
+
+  expect(errors).toEqual([]);
+});
+
 test('says how far a defense reaches: on its card, in hand and where it stands', async ({
   page,
 }) => {

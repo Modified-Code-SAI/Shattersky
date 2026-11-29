@@ -68,6 +68,16 @@ describe("what a raider sees of a rival's island", () => {
     });
   });
 
+  it('counts a defense with modes by the way its Warden set it', () => {
+    const world = {
+      structures: [
+        standing('aetherRepeater', 1, { mode: 'longReach' }),
+        standing('aetherRepeater', 1, { mode: 'skyAndGround' }),
+      ],
+    } as unknown as WorldView;
+    expect(islandLook(world, data, 1)).toMatchObject({ groundOnly: 1, antiAir: 1, airOnly: 0 });
+  });
+
   it('never shows a hidden trap, a sleeping Ambush Coil or rubble', () => {
     const world = {
       structures: [

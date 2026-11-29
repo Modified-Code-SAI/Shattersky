@@ -19,6 +19,7 @@ import {
   type Vec2,
   type WorldView,
 } from '@shattersky/protocol';
+import { weaponOf } from './modes.ts';
 import type { GroundPoint } from './stage.ts';
 
 /** An island's measurements in ordinary numbers. */
@@ -113,8 +114,13 @@ export interface FixedReach {
  * weapon's range counted from the side the structure faces, as the simulation
  * counts it. Null for every other piece: its weapon turns, or it has none.
  */
-export function fixedReachOf(def: StructureDef, tile: TilePos, facing: Facing): FixedReach | null {
-  const weapon = def.weapon;
+export function fixedReachOf(
+  def: StructureDef,
+  tile: TilePos,
+  facing: Facing,
+  mode: string | null = null,
+): FixedReach | null {
+  const weapon = weaponOf(def, mode);
   if (weapon?.delivery.kind !== 'cone' || weapon.delivery.fixed !== true) return null;
   const size = footprintOf(def, facing);
   const centre = footprintCentre(tile, size);
@@ -146,9 +152,14 @@ export interface Reach {
  * footprint grown by the range, with round corners. Null for a piece with no
  * weapon, and for a weapon that never turns, which has `fixedReachOf`.
  */
-export function reachOf(def: StructureDef, tile: TilePos, facing: Facing): Reach | null {
-  const weapon = def.weapon;
-  if (weapon === undefined || fixedReachOf(def, tile, facing) !== null) return null;
+export function reachOf(
+  def: StructureDef,
+  tile: TilePos,
+  facing: Facing,
+  mode: string | null = null,
+): Reach | null {
+  const weapon = weaponOf(def, mode);
+  if (weapon === undefined || fixedReachOf(def, tile, facing, mode) !== null) return null;
   // The Starheart's wave, which comes only with growth, has no line drawn, and
   // neither has a weapon that reaches the whole island, such as the Star Orrery's.
   if (def.weaponFromLevel !== undefined || def.massWatch !== undefined) return null;

@@ -72,6 +72,7 @@ import { keyOf, paragonPowerCards, wouldTake, type PowerCardModel } from './powe
 import type { ReplayModel } from './replay.ts';
 import { signOf, type RoleSign } from './signs.ts';
 import { skyChartOf, type SkyChartModel } from './sky-chart.ts';
+import { holdsFireOf, modesNote, modesOf, type ModesModel } from './structure-modes.ts';
 import { reachNote, strikeLine } from './weapons.ts';
 
 export { keyOf, secondsUntil, type PowerCardModel, type PriceModel };
@@ -445,6 +446,8 @@ export interface DrawerCardModel extends DrawerCard, PlaceCostModel {
    * goes off, in a few words. Null for a piece that does neither.
    */
   readonly weapon: string | null;
+  /** For a defense with modes, a sentence naming them. Null for the rest. */
+  readonly modes: string | null;
 }
 
 /** One tab of the build drawer. */
@@ -495,6 +498,13 @@ export interface SelectionModel extends ServiceModels {
   readonly work: WorkModel | null;
   /** Its next level, or the next tier for the Starheart. Null when there is none to reach now. */
   readonly upgrade: UpgradeModel | null;
+  /** The ways it can fight, for a defense with modes. Null for the rest. */
+  readonly modes: ModesModel | null;
+  /**
+   * For a defense that burns its Warden's stores at every shot, while they
+   * hold too little for one: a sentence saying it holds its fire. Else null.
+   */
+  readonly holdsFire: string | null;
 }
 
 /** The next step toward the saved blueprint, as the "Build next" button shows it. */
@@ -672,6 +682,7 @@ export function buildBuildModel(
       tab,
       key: place >= 1 && place <= 9 ? keyOf(extras.bindings, `slot${place}`) : '',
       weapon: def === undefined ? null : strikeLine(def, 1),
+      modes: def?.modes === undefined ? null : modesNote(def.modes),
     };
   });
   const inHand = cards.find((card) => card.selected);
@@ -698,7 +709,7 @@ export function buildBuildModel(
       level: structure.level,
       hp: structure.hp,
       maxHp: structure.maxHp,
-      weapon: strikeLine(def, structure.level),
+      weapon: strikeLine(def, structure.level, structure.mode),
       canRotate: facingMatters(def),
       front: frontMeaningOf(def),
       turnKey: keyOf(extras.bindings, 'rotatePiece'),
@@ -708,6 +719,8 @@ export function buildBuildModel(
       state: structure.state,
       work: works.find((work) => work.structure === structure.id) ?? null,
       upgrade: upgradeOf(world, data, player, structure, extras.check),
+      modes: modesOf(def, structure, extras.check),
+      holdsFire: holdsFireOf(world, def, player),
       // The builder has no match around it: nothing is prepared, researched or defended there.
       ...(extras.sandbox ? NO_SERVICE : serviceOf(world, data, player, structure, extras.check)),
     };
