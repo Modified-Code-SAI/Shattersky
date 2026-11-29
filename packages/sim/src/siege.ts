@@ -25,14 +25,7 @@ import {
   unitLevelOf,
   type Ctx,
 } from './context.ts';
-import type {
-  SimCarriedStock,
-  SimHold,
-  SimPlayer,
-  SimRaid,
-  SimState,
-  SimUnit,
-} from './state.ts';
+import type { SimCarriedStock, SimHold, SimPlayer, SimRaid, SimState, SimUnit } from './state.ts';
 
 /** The squads of one Warden and one unit type aboard a host's siege units. Starts the entry when there is none. */
 function carriedStock(host: SimPlayer, owner: PlayerId, unitType: string): SimCarriedStock {
