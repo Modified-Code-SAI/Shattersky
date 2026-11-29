@@ -747,4 +747,55 @@ export const STRUCTURES: readonly StructureDef[] = [
     },
     levels: grown({ hp: 1, cost: { skystone: 80 }, buildMs: 0, damage: 150 }),
   },
+  {
+    // A large blast with heavy knockback, against troops on foot. Its fuse is
+    // a little longer than a Snapmine's, so that more of a squad has come
+    // close by the time it goes off. The numbers are placeholders for the
+    // balance thread.
+    id: 'greatCharge',
+    name: 'Great Charge',
+    category: 'trap',
+    unlockTier: 3,
+    footprint: { w: 1, h: 1 },
+    // Measured from its model. It lies flat to the ground.
+    heightMilli: 150,
+    topples: false,
+    countsForDestruction: false,
+    hiddenFromRaiders: true,
+    maxCount: [0, 0, 1, 1, 2],
+    trap: {
+      hits: 'ground',
+      triggerRadiusMilli: 1000,
+      fuseMs: 500,
+      radiusMilli: 2500,
+      effect: { kind: 'blast', knockback: 350_000 },
+      rearmCost: { skystone: 40 },
+    },
+    levels: grown({ hp: 1, cost: { skystone: 120 }, buildMs: 0, damage: 140 }),
+  },
+  {
+    // Pulls the troops on foot near it into a vortex and holds them there for
+    // a few seconds, packed together for whatever blasts them next. The
+    // numbers are placeholders for the balance thread.
+    id: 'whirlwindSnare',
+    name: 'Whirlwind Snare',
+    category: 'trap',
+    unlockTier: 4,
+    footprint: { w: 1, h: 1 },
+    // Measured from its model. It lies flat to the ground.
+    heightMilli: 140,
+    topples: false,
+    countsForDestruction: false,
+    hiddenFromRaiders: true,
+    maxCount: [0, 0, 0, 1, 2],
+    trap: {
+      hits: 'ground',
+      triggerRadiusMilli: 1000,
+      fuseMs: 250,
+      radiusMilli: 2500,
+      effect: { kind: 'vortex', holdMs: 3000, pullMilliPerSec: 2000 },
+      rearmCost: { skystone: 40 },
+    },
+    levels: grown({ hp: 1, cost: { skystone: 150 }, buildMs: 0 }),
+  },
 ];

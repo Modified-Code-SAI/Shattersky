@@ -231,7 +231,7 @@ the latest tick.
 | `units`       | Kind, type, owner, island, squad, position, height, facing, hit points, state, target                                                 |
 | `landings`    | Squads and Paragons on their way down as comets, with launch and landing ticks                                                        |
 | `projectiles` | Shots in flight: from, to, launch and landing ticks, arc height, and what it is aimed at                                              |
-| `zones`       | Lasting effects: an Invocation that lies on the ground (a Gust has a `direction`), a Mend or a Ward on a structure                    |
+| `zones`       | Lasting effects: an Invocation that lies on the ground (a Gust has a `direction`), a Mend or a Ward on a structure, a trap's vortex   |
 | `raids`       | Every raid of the match: attackers, defender, phase, Sigils, destruction, loot, how it ended                                          |
 
 Three things to know when reading it:
@@ -378,13 +378,14 @@ Manta, Vaulter, the Mendwing, Phasewalker, the Skywhale, the Siege Tortoise, the
 gate, the Bolt Turret, the Watchspire, the Gale Horn, the Shard Scatterer, the Repulsor Pylon, the Ambush Coil, the Prism Tower, the Star Orrery, the Quarry, the Aether Well, the Stone Vault,
 the Aether Cistern, the Shard Reliquary, the War Hall, the Muster Field, the Sky
 Dock, the Paragon Sanctum, the Wisp Lodge, the Invocation Forge, the Garrison
-Hall, the Research Spire, the Snapmine, the Launch Plate, Orrin Vale, eight
+Hall, the Research Spire, the Snapmine, the Launch Plate, the Skyburst Mine, the Great
+Charge, the Whirlwind Snare, Orrin Vale, eight
 Invocations (Starstrike, Mending Light, Battle Hymn, Lightstep, Stasis, Tremor, Gust and Veil) and the three Warden powers. Names, roles, squad sizes, capacities, footprints and the match rules come
 from the design. The hit points and damage of units and structures are set by the
 balance runs: see [balance.md](balance.md). Every other number is still a
 placeholder for the balance thread, and so is every number of the Forge, the
 Garrison Hall, the Research Spire, the Muster Field, the Sky Dock, the Paragon
-Sanctum, the Wisp Lodge, the two traps, the Gale Horn, the Shard Scatterer, the Repulsor Pylon, the Ambush Coil, the Prism Tower, the Star Orrery, the Tuskram, the Thunder Manta, the
+Sanctum, the Wisp Lodge, the traps, the Gale Horn, the Shard Scatterer, the Repulsor Pylon, the Ambush Coil, the Prism Tower, the Star Orrery, the Tuskram, the Thunder Manta, the
 Vaulter, the Mendwing, the Phasewalker, the Skywhale and the Siege Tortoise.
 
 **A unit's special rule is a trait.** `knockbackResist` and `immuneToLaunch` are
@@ -563,9 +564,10 @@ must come (`triggerRadiusMilli`), the time from being set off to going off
 and its `effect`. An effect names one rule, the way a unit trait does. `blast` does
 the level's `damage` to every raider in reach and pushes it away with `knockback`.
 `launch` throws every raider in reach the way the trap faces with `push`, does no
-damage, and leaves alone a unit with the trait `immuneToLaunch`. The four traps
-still to come (Skyburst Mine, Great Charge, Whirlwind Snare, Phantom Cage) are a
-data entry each, and the last two a new effect each.
+damage, and leaves alone a unit with the trait `immuneToLaunch`. `vortex` holds
+every raider in reach for `holdMs` and draws it in at `pullMilliPerSec`, and does
+no damage. The Phantom Cage, the one trap still to come, is a data entry and a new
+effect.
 
 **An Invocation's `cost` and `prepareMs`** are what preparing one at the Forge
 costs and how long it takes. Casting one costs nothing more.
@@ -634,7 +636,9 @@ when it is back. Resources have no event: read them from `players`.
 A trap gives `trapSprung` when it goes off, at the middle of its tile, a fuse after
 a raider set it off. The reveal itself has no event: `hidden` turns false on the
 structure. What the trap did follows as `unitDamaged` and `unitKnockedBack`, with
-the trap as the `source` of the damage. `trapsRearmed` lists the traps a Warden
+the trap as the `source` of the damage. A vortex has no event of its own: it lies
+in `zones` with the trap's type as `ability`, and the raiders it holds are
+`stunned`. `trapsRearmed` lists the traps a Warden
 re-armed and what it cost in all.
 
 `researchCompleted` gives the Warden, the `subject` and the level it reached.
@@ -1073,11 +1077,24 @@ research and the garrison.
   middle of the trap to the middle of the raider. A unit thrown through the air
   sets nothing off, and neither does the island's own side. Once set off, raiders
   can see it, and after its fuse it goes off on whoever is within its reach at
-  that moment: a Snapmine hurts ground troops and pushes them away, and a Launch
+  that moment: a Snapmine hurts ground troops and pushes them away, a Great Charge
+  does the same harder and wider, and a Launch
   Plate flings them the way it faces, far if they are light and not at all if
   they are heavy, so one near the rim throws light troops off the island. Nothing
   can be aimed at a trap and nothing harms one. It does not count toward
   destruction or the structure limit.
+- **The Whirlwind Snare.** When it goes off, a vortex lies over it for `holdMs`, in
+  `zones` with `ability: 'whirlwindSnare'`, the trap's owner as `owner` and its
+  `radiusMilli` as `radius`. While it lasts, every raider on the ground whose body
+  reaches into its circle is held: it is `stunned` until the vortex ends, and a
+  blow or a power it had begun is lost. From the tick after it goes off, each
+  raider it holds is drawn in towards its middle at `pullMilliPerSec`, straight
+  and no farther than the middle, so the ones it catches end up in a knot for
+  whatever blasts them next. A raider that walks into it while it lasts is caught
+  as well. A unit that takes part of a knockback is drawn in that much slower, and
+  the Colossus, which takes none, is held where it stands. It never draws a unit
+  into a wall or a building. A unit thrown through the air, a flyer and the
+  island's own troops are left alone, and it does no damage.
 - **Re-arming.** A trap that has gone off stays as it is when the raid ends: the
   Starheart rebuilds everything else, and a sprung trap does not hold up the next
   raid. `rearmTraps` puts back every sprung trap its Warden can pay for, at once.
@@ -1192,6 +1209,12 @@ These were left for the thread that owns them to settle. Each is marked in the c
   I) and far more walls than that. So the limit leaves out walls and traps, which
   have their own limit in `maxCount`. The balance thread has confirmed this reading:
   `checkLayout` in `tools/balance` holds every bot's stronghold to it.
+- **The Whirlwind Snare.** The design says only that it "pulls nearby troops into
+  a vortex and holds them for a few seconds". My reading: the vortex is a zone
+  that catches whoever comes into it while it lasts, not only those near at the
+  moment it goes off; held means stunned, as a Thunderclap stuns; the pull follows
+  how much of a knockback a unit takes, so a Colossus is held but not moved; and it
+  is for troops on foot, as the Snapmine is.
 - **Hidden traps.** Every browser's memory holds every trap, although the screen
   hides them. The design accepts this among friends. Before public ranked play, trap
   triggers move to events only the server knows.

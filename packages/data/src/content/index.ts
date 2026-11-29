@@ -6,7 +6,7 @@ import { UNITS } from './units.ts';
 
 /**
  * The game's content. Today it holds thirteen units, the Starheart, walls, a
- * gate, ten defenses, thirteen economy and army buildings, three traps, one
+ * gate, ten defenses, thirteen economy and army buildings, five traps, one
  * Paragon, eight Invocations and the three Warden powers. The balance thread
  * grows it to the full 1.0 list.
  */
