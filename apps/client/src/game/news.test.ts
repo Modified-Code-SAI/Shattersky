@@ -1,3 +1,4 @@
+import { GAME_DATA, type StructureDef } from '@shattersky/data';
 import type { RaidEndedEvent, RaidStartedEvent, SquadLoadedEvent } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
 import {
@@ -15,6 +16,7 @@ import {
   squadLoadedLine,
   squadName,
   squadReleasedLine,
+  trapSprungLine,
   wardenName,
   wardenUsedLine,
   type Cast,
@@ -315,5 +317,40 @@ describe('the log of the Paragons', () => {
     expect(paragonName('Orrin Vale', wardenName(1, DUEL))).toBe("The rival's Orrin Vale");
     expect(paragonName('Orrin Vale', wardenName(2, FOUR))).toBe("Warden 3's Orrin Vale");
     expect(paragonName('Orrin Vale', 'the defender')).toBe("The defender's Orrin Vale");
+  });
+});
+
+describe('the log of a trap', () => {
+  function structure(id: string): StructureDef {
+    const found = GAME_DATA.structures.find((entry) => entry.id === id);
+    if (found?.trap === undefined) throw new Error(`The game data has no trap ${id}.`);
+    return found;
+  }
+
+  /** The Phantom Cage with numbers of the test's own, which the balance cannot move. */
+  function cage(count: number, lifeMs: number): StructureDef {
+    const def = structure('phantomCage');
+    if (def.trap === undefined) throw new Error('The Phantom Cage is not a trap.');
+    const effect = { kind: 'phantoms', unitType: 'phasewalker', count, lifeMs } as const;
+    return { ...def, trap: { ...def.trap, effect } };
+  }
+
+  it('says whose trap went off', () => {
+    expect(trapSprungLine(structure('snapmine'), 'snapmine', true)).toBe('Your Snapmine went off.');
+    expect(trapSprungLine(structure('snapmine'), 'snapmine', false)).toBe('A Snapmine went off.');
+    // A trap the data does not know yet is named by its id.
+    expect(trapSprungLine(undefined, 'newTrap', false)).toBe('A newTrap went off.');
+  });
+
+  it('says what the phantoms of a cage are for, and how long they last', () => {
+    expect(trapSprungLine(cage(3, 12_000), 'phantomCage', true)).toBe(
+      'Your Phantom Cage went off: three phantoms rise to guard your stronghold for 12 seconds.',
+    );
+    expect(trapSprungLine(cage(3, 12_000), 'phantomCage', false)).toBe(
+      'A Phantom Cage went off: three phantoms rise to fight the raiders for 12 seconds.',
+    );
+    expect(trapSprungLine(cage(1, 1000), 'phantomCage', true)).toBe(
+      'Your Phantom Cage went off: one phantom rises to guard your stronghold for 1 second.',
+    );
   });
 });

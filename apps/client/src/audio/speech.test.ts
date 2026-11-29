@@ -138,6 +138,7 @@ describe('who says what', () => {
     });
     expect(said(died('killed'), raider)).toEqual(['orrinFalls']);
     expect(said(died('retreated'), raider)).toEqual([]);
+    expect(said(died('faded'), raider)).toEqual([]);
 
     const revived = {
       type: 'paragonRevived',

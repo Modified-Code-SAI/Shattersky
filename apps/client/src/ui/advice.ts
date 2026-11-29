@@ -123,7 +123,7 @@ function wallWay(unit: UnitDef): string | null {
 const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 
 /** A count in words, as far as nine: "three". */
-function inWords(count: number): string {
+export function inWords(count: number): string {
   return NUMBERS[count] ?? String(count);
 }
 

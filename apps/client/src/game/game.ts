@@ -66,6 +66,7 @@ import {
   squadLoadedLine,
   squadName,
   squadReleasedLine,
+  trapSprungLine,
   wardenName,
   wardenUsedLine,
 } from './news.ts';
@@ -1188,9 +1189,8 @@ export class Game implements UiActions {
         break;
       }
       case 'trapSprung': {
-        const name = data.structure(event.structureType)?.name ?? event.structureType;
-        if (atHome) this.#say(`Your ${name} went off.`);
-        else if (onView) this.#say(`A ${name} went off.`);
+        const def = data.structure(event.structureType);
+        if (atHome || onView) this.#say(trapSprungLine(def, event.structureType, atHome));
         mark(fixedToFloat(event.at.x), fixedToFloat(event.at.y));
         break;
       }

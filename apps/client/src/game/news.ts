@@ -6,12 +6,14 @@
  * moves the standings, and a stronghold under raid cannot be raided. In a
  * team match the Warden on the player's side is "your partner".
  */
+import type { StructureDef } from '@shattersky/data';
 import type {
   RaidEndedEvent,
   RaidStartedEvent,
   SquadGarrisonedEvent,
   SquadLoadedEvent,
 } from '@shattersky/protocol';
+import { inWords } from '../ui/advice.ts';
 
 /** Who is who in a match, as far as the log needs to know. */
 export interface Cast {
@@ -276,4 +278,22 @@ export function squadLoadedLine(
 /** A siege unit died on a raid, and the squad it carried came out where it stood. */
 export function squadReleasedLine(carrier: string, squad: string): string {
   return `The ${carrier} has fallen, and its ${squad} squad came out to fight.`;
+}
+
+/**
+ * A trap went off: on the player's own stronghold (`home`), or on another in
+ * view. A cage that lets out phantoms says what they are for and how long
+ * they last, so that the ghostly troops that come out make sense.
+ */
+export function trapSprungLine(def: StructureDef | undefined, type: string, home: boolean): string {
+  const name = def?.name ?? type;
+  const said = home ? `Your ${name} went off` : `A ${name} went off`;
+  const effect = def?.trap?.effect;
+  if (effect?.kind !== 'phantoms') return `${said}.`;
+  const seconds = Math.round(effect.lifeMs / 1000);
+  const time = `${seconds} ${seconds === 1 ? 'second' : 'seconds'}`;
+  const who = `${inWords(effect.count)} ${effect.count === 1 ? 'phantom rises' : 'phantoms rise'}`;
+  return home
+    ? `${said}: ${who} to guard your stronghold for ${time}.`
+    : `${said}: ${who} to fight the raiders for ${time}.`;
 }

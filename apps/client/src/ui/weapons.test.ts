@@ -1,6 +1,6 @@
-import { GAME_DATA, type AttackDef, type StructureDef } from '@shattersky/data';
+import { GAME_DATA, type AttackDef, type StructureDef, type TrapEffect } from '@shattersky/data';
 import { describe, expect, it } from 'vitest';
-import { neverTurns, reachNote, weaponLine } from './weapons.ts';
+import { neverTurns, reachNote, strikeLine, trapLine, weaponLine } from './weapons.ts';
 
 function structure(id: string): StructureDef {
   const found = GAME_DATA.structures.find((entry) => entry.id === id);
@@ -118,6 +118,69 @@ describe('what a defense’s weapon does, in words', () => {
       expect(line, def.id).not.toMatch(/NaN|undefined|null/);
       expect(weaponLine(def, def.levels.length), def.id).not.toMatch(/NaN|undefined|null/);
     }
+  });
+});
+
+describe('what a trap does, in words', () => {
+  /** A trap of the game with an effect of the test's own, which the balance cannot move. */
+  function rigged(id: string, effect: TrapEffect, damage = 0): StructureDef {
+    const def = structure(id);
+    const first = def.levels[0];
+    if (def.trap === undefined || first === undefined) throw new Error(`The ${id} is no trap.`);
+    return {
+      ...def,
+      trap: { ...def.trap, triggerRadiusMilli: 1000, radiusMilli: 1500, effect },
+      levels: [{ ...first, damage }],
+    };
+  }
+
+  it('says what sets it off, whom it reaches and what it does to them', () => {
+    expect(trapLine(rigged('snapmine', { kind: 'blast', knockback: 100_000 }, 60), 1)).toBe(
+      'Hidden until a raider comes within 1 tile · ground only · 60 damage to all within 1.5 tiles, and throws them back',
+    );
+    expect(trapLine(rigged('skyburstMine', { kind: 'blast' }, 150), 1)).toBe(
+      'Hidden until a raider comes within 1 tile · air only · 150 damage to all within 1.5 tiles',
+    );
+    expect(trapLine(rigged('launchPlate', { kind: 'launch', push: 500_000 }), 1)).toBe(
+      'Hidden until a raider comes within 1 tile · ground only · flings all within 1.5 tiles the way it faces',
+    );
+    const vortex = { kind: 'vortex', holdMs: 3000, pullMilliPerSec: 2000 } as const;
+    expect(trapLine(rigged('whirlwindSnare', vortex), 1)).toBe(
+      'Hidden until a raider comes within 1 tile · ground only · holds all within 1.5 tiles for 3s and draws them together',
+    );
+  });
+
+  it('says how many phantoms a cage lets out, and for how long', () => {
+    const phantoms = (count: number): TrapEffect => ({
+      kind: 'phantoms',
+      unitType: 'phasewalker',
+      count,
+      lifeMs: 12_000,
+    });
+    expect(trapLine(rigged('phantomCage', phantoms(3)), 1)).toBe(
+      'Hidden until a raider comes within 1 tile · ground only · lets out 3 phantoms that fight raiders for 12s, then fade',
+    );
+    expect(trapLine(rigged('phantomCage', phantoms(1)), 1)).toContain(
+      'lets out 1 phantom that fights raiders for 12s, then fades',
+    );
+  });
+
+  it('has a line for every trap in the game, and none for the rest', () => {
+    for (const def of GAME_DATA.structures) {
+      const line = trapLine(def, 1);
+      if (def.trap === undefined) {
+        expect(line, def.id).toBeNull();
+        continue;
+      }
+      expect(line?.split(' · '), def.id).toHaveLength(3);
+      expect(line, def.id).not.toMatch(/NaN|undefined|null/);
+    }
+  });
+
+  it('is what a card says for a defense or a trap, and nothing for the rest', () => {
+    expect(strikeLine(structure('boltTurret'), 1)).toBe(weaponLine(structure('boltTurret'), 1));
+    expect(strikeLine(structure('snapmine'), 1)).toBe(trapLine(structure('snapmine'), 1));
+    expect(strikeLine(structure('wall'), 1)).toBeNull();
   });
 });
 

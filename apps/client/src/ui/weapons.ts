@@ -3,7 +3,7 @@
  * can hit and what it does to them. The words come from the game data, so a
  * new defense or a change to the numbers needs nothing here.
  */
-import type { AttackDef, StructureDef } from '@shattersky/data';
+import type { AttackDef, StructureDef, TrapDef } from '@shattersky/data';
 
 /** Whom a weapon can hit. */
 const LAYERS: Record<AttackDef['hits'], string> = {
@@ -77,6 +77,53 @@ export function weaponLine(def: StructureDef, level: number): string | null {
 
   const wakes = wakeWords(def);
   return `${reach} · ${LAYERS[weapon.hits]} · ${effect}${wakes === null ? '' : ` · ${wakes}`}`;
+}
+
+/** A distance in tiles from thousandths: "1 tile", "2.5 tiles". */
+function tiles(thousandths: number): string {
+  const count = plain(thousandths);
+  return `${count} ${count === '1' ? 'tile' : 'tiles'}`;
+}
+
+/** What a trap does to the raiders it reaches when it goes off. */
+function trapDoes(def: StructureDef, trap: TrapDef, level: number): string {
+  const effect = trap.effect;
+  const near = `all within ${tiles(trap.radiusMilli)}`;
+  switch (effect.kind) {
+    case 'blast': {
+      const damage = def.levels[level - 1]?.damage ?? 0;
+      return `${damage} damage to ${near}${effect.knockback === undefined ? '' : ', and throws them back'}`;
+    }
+    case 'launch':
+      return `flings ${near} the way it faces`;
+    case 'vortex':
+      return `holds ${near} for ${plain(effect.holdMs)}s and draws them together`;
+    case 'phantoms': {
+      // Ghostly copies of a troop of the army, which fight for the island a while.
+      const one = effect.count === 1;
+      return `lets out ${effect.count} ${one ? 'phantom that fights' : 'phantoms that fight'} raiders for ${plain(effect.lifeMs)}s, then ${one ? 'fades' : 'fade'}`;
+    }
+  }
+}
+
+/**
+ * One line on what a trap does when it goes off, such as "Hidden until a
+ * raider comes within 1 tile · ground only · 60 damage to all within 1.5
+ * tiles, and throws them back". The words come from the game data, as a
+ * weapon's do. Null for a piece that is not a trap.
+ */
+export function trapLine(def: StructureDef, level: number): string | null {
+  const trap = def.trap;
+  if (trap === undefined) return null;
+  return `Hidden until a raider comes within ${tiles(trap.triggerRadiusMilli)} · ${LAYERS[trap.hits]} · ${trapDoes(def, trap, level)}`;
+}
+
+/**
+ * What a piece does to raiders at a level, in a few words: a defense's weapon,
+ * or what a trap does when it goes off. Null for a piece that does neither.
+ */
+export function strikeLine(def: StructureDef, level: number): string | null {
+  return weaponLine(def, level) ?? trapLine(def, level);
 }
 
 /**
