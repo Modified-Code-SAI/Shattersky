@@ -11,6 +11,9 @@
  *   pnpm balance --paragons home    every raid with the stronghold's Paragon only
  *                                   (or both, raider, neither). The default is an
  *                                   even share of all four
+ *   pnpm balance --paragon vessaKirin
+ *                                   every Paragon in the field is this one, on
+ *                                   both sides, to judge one Paragon against another
  *   pnpm balance --no-traps         strongholds without any traps
  *   pnpm balance --no-duels         leave out the defense duels: quicker, and enough
  *                                   to judge units and patterns
@@ -91,6 +94,14 @@ try {
   data = withChanges(GAME_DATA, valuesOf('--set'));
 } catch (error) {
   fail(error instanceof Error ? error.message : String(error));
+}
+
+const onlyParagon = valuesOf('--paragon').at(-1);
+if (onlyParagon !== undefined) {
+  if (!data.paragons.some((paragon) => paragon.id === onlyParagon)) {
+    fail(`--paragon takes a Paragon id, and there is no Paragon "${onlyParagon}".`);
+  }
+  data = { ...data, paragons: data.paragons.filter((paragon) => paragon.id === onlyParagon) };
 }
 
 const without = valuesOf('--without').flatMap((value) => value.split(','));
@@ -178,6 +189,7 @@ if (asJson) {
     (paragons === undefined
       ? ''
       : `\nEvery raid with a Paragon on ${PARAGON_SIDES_NAMES[paragons]}`) +
+    (onlyParagon === undefined ? '' : `\nEvery Paragon is ${onlyParagon}`) +
     (changed.length === 0 ? '' : `\nWith these numbers changed: ${changed.join(', ')}`);
   console.log(writeReport(report, title));
 }
