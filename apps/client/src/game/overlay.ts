@@ -3,10 +3,8 @@
  * will go for, where a building will stand.
  *
  * The controls describe them afresh every frame as one plain object, and
- * something else draws that object. Today `overlay-shapes.ts` draws it with
- * simple glowing shapes. The renderer thread plans to draw the same object in
- * the game's real look, at which point the stand-in is deleted and nothing
- * here changes.
+ * something else draws that object: the stage, in the game's own look (see
+ * render/marks/marks.ts).
  */
 import type { EntityId, Facing, StructureTypeId, TilePos } from '@shattersky/protocol';
 

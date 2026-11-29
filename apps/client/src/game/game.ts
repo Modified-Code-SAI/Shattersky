@@ -49,8 +49,7 @@ import { actionDef, isBindable, keyLabel, rebind, unbind } from './input/binding
 import { edgePan } from './input/edge-pan.ts';
 import { Keyboard } from './input/keyboard.ts';
 import { Pointer, type PointerSpot } from './input/pointer.ts';
-import { OverlayShapes } from './overlay-shapes.ts';
-import { NO_OVERLAY } from './overlay.ts';
+import { NO_OVERLAY, type OverlayView } from './overlay.ts';
 import {
   AID_FROM_CHART,
   JOIN_FROM_CHART,
@@ -235,7 +234,7 @@ export class Game implements UiActions {
   readonly #host: ToolHost;
   readonly #keyboard: Keyboard;
   readonly #pointer: Pointer;
-  readonly #overlay: OverlayShapes;
+  readonly #overlay: OverlayView;
   readonly #rig: CameraRig;
   readonly #labels: WorkLabels | null;
   readonly #sounds: GameSounds | null;
@@ -373,11 +372,8 @@ export class Game implements UiActions {
     );
     this.#island = this.#islandOf(this.#scenario);
     this.#rig = new CameraRig(this.#limitsOf(this.#island));
-    this.#overlay = new OverlayShapes(this.#stage.scene, {
-      centreX: fixedToFloat(this.#island.centre.x),
-      centreZ: fixedToFloat(this.#island.centre.y),
-      sizeTiles: this.#island.sizeTiles,
-    });
+    // The stage draws the controls' marks in the game's own look.
+    this.#overlay = this.#stage.marks;
     this.#enter(direct ? 'raid' : 'menu');
     // An address that asks to join a match, or a seat still held in one, opens the window for it.
     if (!direct && (this.#online.asked || this.#online.hasSeat)) {

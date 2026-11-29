@@ -46,6 +46,7 @@ import {
 } from './fx/powers.ts';
 import { feltFrom, Shake, type Turn } from './fx/shake.ts';
 import { Debris } from './fx/debris.ts';
+import { Marks } from './marks/marks.ts';
 import { Particles } from './fx/particles.ts';
 import { createGpu, restartGpu, type BackendName } from './gpu.ts';
 import { LAYER_FINE } from './layers.ts';
@@ -298,6 +299,15 @@ export class Stage {
   readonly #debris: Debris;
   /** The dome of light over a stronghold that cannot be raided. */
   readonly #aegis: Aegis;
+  /**
+   * The marks the controls draw on the world: where a squad lands, the
+   * building in hand, what a defense reaches. The game shows them each frame
+   * with `marks.show`, before `frame`.
+   */
+  readonly marks = new Marks();
+  /** How strongly the grid and the landing ring's glow were asked for by `setGrid` and `setRingGlow`. */
+  #gridAsked = 0;
+  #ringAsked = 0;
   /** The raider's ship that waits off an island while it is raided. */
   readonly #skyship: Skyship;
   /** The structure layer's list of what stands, as last passed to the rubble. */
@@ -372,6 +382,7 @@ export class Stage {
     this.scene.add(this.#debris.group);
     this.#aegis = new Aegis(textures.noise);
     this.scene.add(this.#aegis.mesh);
+    this.scene.add(this.marks.group);
     this.#skyship = new Skyship(this.#library, this.#particles);
     this.scene.add(this.#skyship.group);
 
@@ -438,6 +449,8 @@ export class Stage {
     this.#crowd?.dispose();
     this.#flight?.dispose();
     this.#particles.clear();
+    // The likenesses of buildings in hand take their shapes from the new island's buildings.
+    this.marks.shapes = (type) => this.#structures?.ghostShape(type) ?? null;
     this.#arcs.clear();
     if (this.#nextModels !== null) this.#swapModels(this.#nextModels);
 
@@ -607,7 +620,15 @@ export class Stage {
     this.#lastFrameAt = startedAt;
     this.#time += seconds;
 
+    this.marks.settle();
     this.prepare(world, seconds, blend);
+    const island = this.#island;
+    if (island !== null) {
+      island.gridOpacity.value = Math.max(this.#gridAsked, this.marks.grid);
+      island.ringGlow.value = Math.max(this.#ringAsked, this.marks.ringGlow);
+      const focus = this.marks.focus;
+      island.gridFocus.value.set(focus.x, focus.z, focus.strength);
+    }
     if (!this.#primed) {
       this.#primed = true;
       this.#arcs.prime();
@@ -616,6 +637,7 @@ export class Stage {
       this.#crowd?.prime();
       this.#debris.prime();
       this.#particles.prime();
+      this.marks.prime(this.#data.core.id);
     }
 
     const info = this.#renderer.info;
@@ -750,14 +772,20 @@ export class Stage {
     return { width: size.x, height: size.y };
   }
 
-  /** How strongly the build grid shows on the ground, from 0 to 1. */
+  /**
+   * How strongly the build grid shows on the ground, from 0 to 1, at the
+   * least. The marks show it too while the player builds.
+   */
   setGrid(opacity: number): void {
-    if (this.#island !== null) this.#island.gridOpacity.value = opacity;
+    this.#gridAsked = opacity;
   }
 
-  /** How strongly the landing ring is lit up, from 0 to 1. */
+  /**
+   * How strongly the landing ring is lit up, from 0 to 1, at the least. The
+   * marks light it too while the player aims a squad.
+   */
   setRingGlow(amount: number): void {
-    if (this.#island !== null) this.#island.ringGlow.value = amount;
+    this.#ringAsked = amount;
   }
 
   dispose(): void {
@@ -772,6 +800,7 @@ export class Stage {
     this.#arcs.dispose();
     this.#debris.dispose();
     this.#aegis.dispose();
+    this.marks.dispose();
     this.#skyship.dispose();
     this.#library.dispose();
     this.#models.dispose();

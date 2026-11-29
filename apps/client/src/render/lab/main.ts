@@ -5,7 +5,7 @@
  * the camera.
  *
  * Open it at `lab.html`. Everything can also be set from the address:
- * `?quality=high&time=0.6&view=corner&webgl&raid=0&still&skip=200&hold&works&garrison&parade&defenses&powers&viewer=1&shake=0&sharp=crisp`.
+ * `?quality=high&time=0.6&view=corner&webgl&raid=0&still&skip=200&hold&works&garrison&parade&defenses&powers&marks=build&viewer=1&shake=0&sharp=crisp`.
  * `?corner` alone is the reference corner.
  * `?webgpu` tries WebGPU in a browser where the game would otherwise use WebGL 2.
  */
@@ -23,6 +23,7 @@ import {
 import { createDefenseShow, defenseData } from './defense-show.ts';
 import { createGarrisonShow } from './garrison-show.ts';
 import { CORNER_COMPANY, createParadeShow, paradeData, type AttackTimes } from './parade-show.ts';
+import { isMarksShowName, marksShow } from './marks-show.ts';
 import { createPowerShow } from './power-show.ts';
 
 /** The island shown: the defender's, the one the demo raid lands on. */
@@ -164,6 +165,11 @@ async function main(): Promise<void> {
 
   const centreX = island.centre.x / 65536;
   const centreZ = island.centre.y / 65536;
+  // `?marks=build` or `?marks=raid` lays the controls' marks on the meadow. See marks-show.ts.
+  const marksName = query.get('marks');
+  const marks = isMarksShowName(marksName)
+    ? marksShow(marksName, data, centreX, centreZ, island.buildRadius / 65536)
+    : null;
   const controls = new OrbitControls(stage.camera, stage.canvas);
   controls.enableDamping = true;
   controls.minDistance = 3;
@@ -194,7 +200,8 @@ async function main(): Promise<void> {
     stage.setQuality(isQualityName(value) ? value : 'auto');
   });
   viewBox.value =
-    query.get('view') ?? (corner ? 'reference' : query.has('powers') ? 'powers' : 'wide');
+    query.get('view') ??
+    (corner ? 'reference' : query.has('powers') || marks !== null ? 'powers' : 'wide');
   viewBox.addEventListener('change', () => setView(viewBox.value));
   setView(viewBox.value);
   // `?from=8,5,12&at=0,1,0` puts the camera anywhere, measured from the island's middle.
@@ -319,6 +326,7 @@ async function main(): Promise<void> {
     stage.setGrid(grid.checked ? 1 : 0);
     stage.setRingGlow(ring.checked ? 1 : 0);
     controls.update();
+    if (marks !== null) stage.marks.show(marks, still ? 0 : elapsed / 1000);
     stage.frame(shown(), running ? owed / TICK_MS : 1, still ? 0 : elapsed / 1000);
 
     frames += 1;
