@@ -582,8 +582,9 @@ it). `skyfall`: `damage`, `knockback`, `fallMs`, `wallDamagePermille`.
 all there is to them. `radiance`: `heal` (the hit points each unit it reaches
 gets back at once). `starstrike`: `damage`, `knockback`,
 `fallMs`. `mendingLight`: `healPerSecond`. `battleHymn`: `damagePermille`, `speedPermille`
-(1300 is three tenths more). `tremor`: `sharePermille`, `wallSharePermille`
-(thousandths of a structure's full hit points). `stasis` reads only its
+(1300 is three tenths more). `tremor`: `sharePermille` (thousandths of the hit
+points a structure has left) and `wallSharePermille` (thousandths of a wall's
+full hit points). `stasis` reads only its
 `radiusMilli` and `durationMs`, and so does `veil`. `lightstep`: `leapMs` (how
 long a bound over a wall takes). `gust`: `push` (as a weapon's `knockback`)
 and `everyMs` (the time from one beat of the wind to the next). `mend`:
@@ -1231,10 +1232,11 @@ research and the garrison.
     runs on, so it takes aim again on the tick the zone ends. Shots already in
     the air land. Traps, the Garrison Hall and troops are not held.
   - **Tremor** is over on the tick it is cast. Every structure of the island
-    whose footprint reaches into its circle loses `sharePermille` of its full
-    hit points, and a piece of wall or a gate `wallSharePermille`, as
-    `structureDamaged` with no source. One that falls topples away from the
-    middle. What lies hidden is not harmed, and a Ward holds. It harms no unit.
+    whose footprint reaches into its circle loses `sharePermille` of the hit
+    points it has left, so that Tremors alone never bring it down, and a piece
+    of wall or a gate `wallSharePermille` of its full hit points, so that they
+    crack walls through. Each is a `structureDamaged` with no source. What lies
+    hidden is not harmed, and a Ward holds. It harms no unit.
 - **Lightstep, Veil and Gust.** All three are zones, in `zones` with the
   Invocation's id as `ability`, from the tick they are cast until `endTick`.
   A unit stands in one when its body reaches into the circle. Lightstep and
@@ -1869,10 +1871,12 @@ These were left for the thread that owns them to settle. Each is marked in the c
   frozen with it, which keeps the rule to one line: say so if a defense should
   come out of a Stasis as it went in.
 - **Tremor.** The design says "damages structures by a share of their health
-  and cracks walls". My reading: a share of the full hit points, not of what is
-  left, so several Tremors bring a structure down by themselves (four at a
-  quarter each, and two for a wall at six tenths). If that is too much, a share
-  of what is left is a one-word change.
+  and cracks walls". My reading: a share of the health a building has left, so
+  that Tremors soften a stronghold for the troops and never bring a building
+  down by themselves, and a share of a wall's full health, so that they do crack
+  walls (two at six tenths). It was a share of the full health at first, and
+  three Tremors at 42% then destroyed anything, the Starheart included, with no
+  troops at all.
 - **The War Hall's level sets which units can be trained.** The design says "Its
   level sets which units are available". My reading: a War Hall of level N
   trains the units of tier N and below, the same tiers the Ascension tiers

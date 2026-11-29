@@ -592,7 +592,7 @@ describe('Tremor', () => {
     expect(WALL_SHARE * 2).toBeGreaterThanOrEqual(1000);
   });
 
-  it('takes a share of its full strength from every structure it reaches, more from a wall', () => {
+  it('takes a share of the strength of every structure it reaches, more from a wall', () => {
     const sim = createSim(setup());
     const [heart, quarry, wall, spire, far] = stateOf(sim).structures;
     const nextId = stateOf(sim).nextEntityId;
@@ -626,20 +626,20 @@ describe('Tremor', () => {
     expect(ofType(runTicks(sim, 40), 'structureDamaged')).toEqual([]);
   });
 
-  it('takes its share of the full strength, whatever is left of it', () => {
+  it("takes a share of what a building has left, and of a wall's full strength", () => {
     const sim = createSim(setup());
-    const [, quarry, , spire] = stateOf(sim).structures;
-    quarry!.hp = share(QUARRY) + 1;
-    spire!.hp = share(SPIRE);
+    const [, quarry, wall, spire] = stateOf(sim).structures;
+    quarry!.hp = 100;
+    spire!.hp = 1;
+    wall!.hp = share(WALL, WALL_SHARE);
     const events = sim.step([from(0, cast('tremor', 22_000, 22_000))]);
-    expect(quarry!.hp).toBe(1);
-    expect(quarry!.state).toBe('active');
-    expect(spire!.state).toBe('destroyed');
-    // The spire stands on (18, 24) to (19, 25): its middle is three tiles west
-    // and three north of the quake, and it falls that way.
-    expect(ofType(events, 'structureDestroyed')).toMatchObject([
-      { structure: 4, toppleDirection: fx.atan2(m(3000), m(-3000)) },
-    ]);
+    expect(quarry!).toMatchObject({ hp: 100 - share(100), state: 'active' });
+    // So little is left of the spire that its share is not a whole hit point.
+    expect(spire!).toMatchObject({ hp: 1, state: 'active' });
+    expect(ofType(events, 'structureDamaged').map((event) => event.structure)).toEqual([2, 3]);
+    // A wall has only its share of its full strength left, and cracks.
+    expect(wall!.state).toBe('destroyed');
+    expect(ofType(events, 'structureDestroyed')).toMatchObject([{ structure: 3 }]);
   });
 
   it('cracks a wall through with a second one', () => {
@@ -733,13 +733,22 @@ describe('Tremor', () => {
     expect(wall!.hp).toBe(WALL - share(WALL, WALL_SHARE));
   });
 
-  it('brings down a Starheart that has little left, and that counts for the raid', () => {
+  it('never brings a building down by itself, not even the Starheart', () => {
     const sim = createSim(setup());
     const heart = stateOf(sim).structures[0]!;
-    heart.hp = share(heart.maxHp);
-    const events = sim.step([from(0, cast('tremor', 32_000, 32_000))]);
-    expect(ofType(events, 'structureDestroyed')).toMatchObject([{ structure: 1 }]);
-    expect(ofType(events, 'sigilEarned').length).toBeGreaterThan(0);
+    let left = heart.maxHp;
+    for (let i = 0; i < 3; i++) {
+      const events = sim.step([from(0, cast('tremor', 32_000, 32_000))]);
+      const amount = share(left);
+      left -= amount;
+      expect(ofType(events, 'structureDamaged')).toMatchObject([
+        { structure: 1, amount, hp: left },
+      ]);
+    }
+    // Three of them take most of it, and leave it standing for the troops.
+    expect(left).toBeLessThan(heart.maxHp / 4);
+    expect(heart).toMatchObject({ hp: left, state: 'active' });
+    expect(sim.world.players[0]!.invocations).toEqual([{ invocation: 'tremor', count: 0 }]);
   });
 
   it('is refused below Ascension IV', () => {
