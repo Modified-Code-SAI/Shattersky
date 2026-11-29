@@ -95,6 +95,18 @@ const TRAP_LOOKS: Readonly<Record<string, { kind: 'charge' | 'whirl' | 'cage'; c
     whirlwindSnare: { kind: 'whirl', colour: 0xdfeed8 },
     phantomCage: { kind: 'cage', colour: PHANTOM },
   };
+/**
+ * How a defense shows that its Warden has switched how it fights, by the id
+ * of the mode it is in now: the colour of the ring round it and of the light
+ * that rises from it, and how high that light climbs. The Aether Repeater
+ * turned to watch the sky sends its light up high, and back to its long
+ * reach keeps it low.
+ */
+const MODE_LOOKS: Readonly<Record<string, { colour: number; rise: number }>> = {
+  longReach: { colour: 0x7fd2ff, rise: 0.5 },
+  skyAndGround: { colour: 0xcfeaff, rise: 1.6 },
+};
+const DEFAULT_MODE = { colour: 0xfff0c8, rise: 0.8 };
 /** The storm blue a hidden defense shows as it breaks out of the ground. */
 const WAKING = 0xbcd6ff;
 /** Everyone a chain struck, in the order it reached them. */
@@ -503,6 +515,60 @@ export class EffectDirector {
         this.#ring(x, z, across + 1.4, WAKING, 0.5);
         flash(this.#particles, x, 0.4, z, across * 1.2, WAKING, 3, 0.3);
         this.#jolt(x, z, 0.18);
+        break;
+      }
+      case 'projectileFired': {
+        // A rapid gun shows each shot leave its muzzle in a quick flash.
+        const look = SHOT_LOOKS[event.visual];
+        if (look?.muzzle === undefined) break;
+        // The flash is where the barrel ends, out along the shot's way.
+        const dx = toFloat(event.to.x) - toFloat(event.from.x);
+        const dz = toFloat(event.to.y) - toFloat(event.from.y);
+        const along = look.muzzle.ahead / Math.max(1e-6, Math.hypot(dx, dz));
+        const x = toFloat(event.from.x) + dx * along;
+        const y = toFloat(event.from.z);
+        const z = toFloat(event.from.y) + dz * along;
+        const size = look.muzzle.size;
+        this.#particles.light({
+          x,
+          y,
+          z,
+          size,
+          grow: size,
+          life: 0.09,
+          colour: look.colour,
+          bright: 3.4,
+        });
+        if (!busy) this.#sparks(x, y, z, 2, look.colour, 2.6, 0.08);
+        break;
+      }
+      case 'structureModeSet': {
+        // Its Warden switched how it fights: a ring of light round it, and
+        // light rising from its head, higher for a mode that watches the sky.
+        const size = this.#lookup.structure(event.structure, _at);
+        if (size === null) break;
+        const look = MODE_LOOKS[event.mode] ?? DEFAULT_MODE;
+        const across = Math.max(size.width, size.depth);
+        this.#ring(_at.x, _at.z, (across * 0.75) / 0.9, look.colour, 0.5);
+        flash(
+          this.#particles,
+          _at.x,
+          size.height * 0.8,
+          _at.z,
+          across * 0.4,
+          look.colour,
+          2.6,
+          0.25,
+        );
+        motes(
+          this.#particles,
+          _at.x,
+          _at.z,
+          across * 0.3,
+          busy ? 4 : 10,
+          look.colour,
+          size.height * look.rise,
+        );
         break;
       }
       case 'projectileLanded': {
