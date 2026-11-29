@@ -540,6 +540,23 @@ export interface ProjectileLandedEvent extends EventBase {
 }
 
 /**
+ * A Hardlight Wall stopped a shot of its foes on the way. The shot is over:
+ * its `projectileLanded`, at the same spot, comes just before, and it does no
+ * harm. An instant shot that would cross the wall is stopped the same way, on
+ * the tick it is fired.
+ */
+export interface ShotBlockedEvent extends EventBase {
+  readonly type: 'shotBlocked';
+  readonly projectile: EntityId;
+  readonly visual: string;
+  readonly island: IslandId;
+  /** The zone of the wall that stopped it. */
+  readonly zone: EntityId;
+  /** Where it met the wall, at the height it had reached. */
+  readonly at: Vec3;
+}
+
+/**
  * A breath or a wave fanned out and struck everything in its way: an attack
  * whose `delivery` is a cone. It is over on this tick. What it did follows
  * as `unitDamaged`, `unitKnockedBack` and `structureDamaged`.
@@ -767,6 +784,7 @@ export type SimEvent =
   | UnitDiedEvent
   | ProjectileFiredEvent
   | ProjectileLandedEvent
+  | ShotBlockedEvent
   | ConeStruckEvent
   | StructureWindupEvent
   | PulseStruckEvent
@@ -837,4 +855,5 @@ export const EVENT_TYPES = [
   'raidJoined',
   'raidLeft',
   'structureModeSet',
+  'shotBlocked',
 ] as const satisfies readonly SimEventType[];

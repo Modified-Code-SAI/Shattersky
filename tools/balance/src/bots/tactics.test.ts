@@ -300,6 +300,41 @@ describe('a raider with a Paragon and Invocations', () => {
     expect([...used].sort()).toEqual(['gravityWell', 'skyfall', 'wreckageHurl']);
   });
 
+  it('uses Sol Maren’s wall, radiance and dawnbreak, and nothing is refused', () => {
+    const SOL = INDEX.paragon('solMaren')!;
+    const used = new Set<string>();
+    for (const seed of SEEDS.slice(0, 2)) {
+      const watched = watch({ seed, paragon: 'solMaren', tier: 3 }, 'veteran', 'veteran');
+      const refused = watched.report.rejected.map((entry) => `${entry.tick} ${entry.reason}`);
+      expect(refused, `seed ${seed}`).toEqual([]);
+      for (const { event, scouted } of of(watched, 'paragonPowerUsed')) {
+        if (event.player !== 0) continue;
+        used.add(event.power);
+        if (event.power === 'dawnbreak') {
+          // With a defense near enough to dazzle.
+          const radius = SOL.powers[2]!.radiusMilli! / 1000;
+          const here = point(event.from);
+          expect(
+            scouted.defenses.some((defense) => distanceTo(defense, here) <= radius),
+            `seed ${seed}`,
+          ).toBe(true);
+        }
+        if (event.power !== 'hardlightWall') continue;
+        // Where a defense outside the ring reaches.
+        const centre = point(event.at!);
+        const radius = SOL.powers[0]!.radiusMilli! / 1000;
+        expect(
+          scouted.defenses.some((defense) => {
+            const far = distanceTo(defense, centre);
+            return far <= defense.range && far > radius;
+          }),
+          `seed ${seed}`,
+        ).toBe(true);
+      }
+    }
+    expect([...used].sort()).toEqual(['dawnbreak', 'hardlightWall', 'radiance']);
+  });
+
   it('throws its boulder no further than it can reach', () => {
     const watched = watch({ seed: 1 }, 'veteran', 'veteran');
     const throws = of(watched, 'paragonPowerUsed').filter(
@@ -402,6 +437,30 @@ describe('a defender who is watching', () => {
     }
     expect(wells.length).toBeGreaterThan(0);
     for (const caught of wells) expect(caught).toBeGreaterThan(0);
+  });
+
+  it('raises Sol Maren’s wall over what the raiders break, heals with her Radiance, and nothing is refused', () => {
+    const walls: number[] = [];
+    let pulses = 0;
+    for (const seed of SEEDS.slice(0, 2)) {
+      const watched = watch({ seed, home: 'solMaren' }, 'veteran', 'veteran');
+      expect(watched.report.rejected, `seed ${seed}`).toEqual([]);
+      for (const { event, scouted } of of(watched, 'paragonPowerUsed')) {
+        if (event.player === 1 && event.power === 'radiance') pulses += 1;
+        if (event.player !== 1 || event.power !== 'hardlightWall') continue;
+        // Over the middle of a defense or the Starheart, and one that is hurt.
+        const centre = point(event.at!);
+        const over = scouted.structures.find(
+          (structure) => distance({ x: structure.cx, y: structure.cy }, centre) < 0.01,
+        );
+        expect(over, `seed ${seed}`).toBeDefined();
+        expect(over!.dps > 0 || over!.def.category === 'core', `seed ${seed}`).toBe(true);
+        expect(over!.hp, `seed ${seed}`).toBeLessThan(over!.def.levels[over!.level - 1]!.hp);
+        walls.push(over!.id);
+      }
+    }
+    expect(walls.length).toBeGreaterThan(0);
+    expect(pulses).toBeGreaterThan(0);
   });
 
   it('a novice only mends', () => {

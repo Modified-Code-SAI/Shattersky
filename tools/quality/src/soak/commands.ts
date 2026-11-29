@@ -174,8 +174,28 @@ function modeToSet(dice: Dice, world: WorldView, seat: number): Command {
   };
 }
 
+/**
+ * A spot where a unit stands on the island of a seat's Paragon, as a player
+ * aims a power at the fight: any unit there, of either side. Undefined when
+ * the seat has no Paragon out, or nobody stands near it.
+ */
+function spotOfAUnit(dice: Dice, world: WorldView, seat: number): Vec2 | undefined {
+  const paragon = world.units.find((unit) => unit.kind === 'paragon' && unit.owner === seat);
+  if (paragon === undefined) return undefined;
+  const there = world.units.filter((unit) => unit.island === paragon.island);
+  if (there.length === 0) return undefined;
+  const { pos } = dice.pick(there);
+  return { x: pos.x, y: pos.y };
+}
+
 /** One command that is well formed. The simulation may still refuse it as not allowed. */
-function sensible(dice: Dice, world: WorldView, seat: number, weights: Weights): Command {
+function sensible(
+  dice: Dice,
+  world: WorldView,
+  seat: number,
+  weights: Weights,
+  aimAtUnits: boolean,
+): Command {
   const player = world.players[seat];
   const raid = world.raids.find((entry) => entry.id === player?.raid && entry.phase !== 'ended');
   const home = world.islands[seat];
@@ -267,7 +287,10 @@ function sensible(dice: Dice, world: WorldView, seat: number, weights: Weights):
       return {
         type,
         slot: dice.below(3) as 0 | 1 | 2,
-        at: dice.chance(500) ? pointOn(dice, away, 'any') : null,
+        at: dice.chance(500)
+          ? ((aimAtUnits && dice.chance(500) ? spotOfAUnit(dice, world, seat) : undefined) ??
+            pointOn(dice, away, 'any'))
+          : null,
         target: dice.chance(500) ? idFrom(dice, [...world.structures, ...world.units]) : null,
       };
     case 'retreat':
@@ -390,6 +413,12 @@ export interface CommandSourceOptions {
   readonly burstPermille: number;
   /** How many commands in a thousand are damaged on purpose. */
   readonly hostilePermille: number;
+  /**
+   * True when half the Paragon powers that are aimed are aimed at a unit
+   * that stands on the Paragon's island, as a player aims them at the fight.
+   * Otherwise every one is aimed at a spot anywhere on the island.
+   */
+  readonly aimAtUnits?: boolean;
 }
 
 export const DEFAULT_SOURCE: CommandSourceOptions = {
@@ -421,6 +450,7 @@ export function createCommandSource(
       world,
       Math.max(0, Math.min(seat, world.players.length - 1)),
       weights,
+      options.aimAtUnits === true,
     );
     seq += 1;
     if (!dice.chance(options.hostilePermille)) return { player: seat, seq, command };

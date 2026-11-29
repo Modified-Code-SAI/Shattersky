@@ -47,6 +47,7 @@ import {
 } from './geometry.ts';
 import { payForShot, weaponOf } from './modes.ts';
 import { stilled } from './powers.ts';
+import { dazzled } from './sol.ts';
 import { staticSlowOf } from './vessa.ts';
 import { veiled } from './zones.ts';
 import { breathe, coneLength, fire } from './projectiles.ts';
@@ -378,8 +379,12 @@ export function advanceDefenses(ctx: Ctx): void {
       continue;
     }
     const rect = rectOf(def, structure.tile, structure.facing);
-    // A Stasis holds it still: it does not look, wake, wind up or strike.
-    if (state.zones.length > 0 && stilled(ctx, structure.island, rect)) {
+    // A Stasis holds it still: it does not look, wake, wind up or strike. A
+    // Dawnbreak of the raiders dazzles it, and it does as little.
+    if (
+      state.zones.length > 0 &&
+      (stilled(ctx, structure.island, rect) || dazzled(ctx, structure.island, rect))
+    ) {
       aimAt(structure, null);
       structure.strikeTick = null;
       continue;
