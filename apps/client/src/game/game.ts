@@ -208,6 +208,12 @@ const FIRST_STEPS: Record<NonNullable<StructureDef['role']>, string> = {
 export interface TestHooks {
   /** The window position of a spot on the ground, in tiles. Null when it is behind the camera. */
   screenOf(x: number, z: number): { x: number; y: number } | null;
+  /**
+   * The kind of structure the picture shows at a spot on the ground, in
+   * tiles: what the renderer drew there, not what the simulation holds. Null
+   * when it shows none there.
+   */
+  drawnAt(x: number, z: number): string | null;
   cameraView(): CameraView;
   screen(): Screen;
   /**
@@ -457,6 +463,14 @@ export class Game implements UiActions {
       screenOf: (x, z) => {
         this.#stage.camera.updateMatrixWorld();
         return this.#project(x, 0, z);
+      },
+      drawnAt: (x, z) => {
+        this.#stage.camera.updateMatrixWorld();
+        const spot = this.#project(x, 0, z);
+        const picked = spot === null ? null : this.#stage.pick(spot.x, spot.y);
+        if (picked?.kind !== 'structure') return null;
+        const structures = this.#session.sim.world.structures;
+        return structures.find((one) => one.id === picked.id)?.type ?? null;
       },
       cameraView: () => this.#rig.view,
       screen: () => this.#screen,

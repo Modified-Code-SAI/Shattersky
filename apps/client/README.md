@@ -708,8 +708,10 @@ Every colour, corner, shadow and font is a named value in the first block of
 - Buttons and readouts carry a `data-testid`. The technical readout (`backend`,
   `tick`, `units`, `checksum`, `selfcheck`, `fps`) is always on the page, shown or
   hidden. F3 shows it.
-- `window.shattersky` answers three questions (`TestHooks` in `src/game/game.ts`):
+- `window.shattersky` answers four questions (`TestHooks` in `src/game/game.ts`):
   `screenOf(x, z)` gives the window position of a spot on the ground in tiles,
+  `drawnAt(x, z)` names the kind of structure the picture shows there (what was
+  drawn, which the state cannot tell: a moved building must be drawn where it went),
   `cameraView()` gives where the camera is, and `screen()` names the screen.
   It also takes two orders: `skip(ticks)` runs the match on by so many ticks at once,
   twenty to a second, so a test does not sit through a build time or the truce, and

@@ -4,6 +4,7 @@ import {
   clickOnGround,
   commandsTaken,
   dragOnGround,
+  drawnAt,
   openTab,
   test,
   type DrawerTab,
@@ -85,6 +86,7 @@ test('selects a building, turns it and drags it somewhere else', async ({ page }
   await page.getByTestId('rotate').click();
   await commandsTaken(page);
   await expect(selection).toContainText('War Hall');
+  await expect.poll(() => drawnAt(page, MIDDLE - 8.5, MIDDLE + 2.5)).toBe('warHall');
 
   // Drag it east. It stays selected where it lands, and its old ground is free again.
   await dragOnGround(page, [
@@ -94,6 +96,9 @@ test('selects a building, turns it and drags it somewhere else', async ({ page }
   ]);
   await commandsTaken(page);
   await expect(selection).toContainText('War Hall');
+  // The hall itself is drawn where it landed, and its old ground shows nothing.
+  await expect.poll(() => drawnAt(page, MIDDLE + 8.5, MIDDLE + 2.5)).toBe('warHall');
+  expect(await drawnAt(page, MIDDLE - 8.5, MIDDLE + 2.5)).not.toBe('warHall');
   await clickOnGround(page, MIDDLE - 8.5, MIDDLE + 2.5);
   await expect(selection).toBeHidden();
   await clickOnGround(page, MIDDLE + 8.5, MIDDLE + 2.5);
