@@ -750,8 +750,10 @@ export const STRUCTURES: readonly StructureDef[] = [
   {
     // A large blast with heavy knockback, against troops on foot. Its fuse is
     // a little longer than a Snapmine's, so that more of a squad has come
-    // close by the time it goes off. The numbers are placeholders for the
-    // balance thread.
+    // close by the time it goes off. First tuned numbers: with the first
+    // guess of 140 damage, raids at tier III earned 1.34 Sigils, and 1.43
+    // with it silenced. Its throw cost nothing that can be read: its damage
+    // did. It still hits a little harder than a Snapmine. See docs/balance.md.
     id: 'greatCharge',
     name: 'Great Charge',
     category: 'trap',
@@ -771,12 +773,13 @@ export const STRUCTURES: readonly StructureDef[] = [
       effect: { kind: 'blast', knockback: 350_000 },
       rearmCost: { skystone: 40 },
     },
-    levels: grown({ hp: 1, cost: { skystone: 120 }, buildMs: 0, damage: 140 }),
+    levels: grown({ hp: 1, cost: { skystone: 120 }, buildMs: 0, damage: 65 }),
   },
   {
     // Pulls the troops on foot near it into a vortex and holds them there for
-    // a few seconds, packed together for whatever blasts them next. The
-    // numbers are placeholders for the balance thread.
+    // a few seconds, packed together for whatever blasts them next. Its first
+    // numbers were read at tier IV and kept: with it or silenced, raids earned
+    // 1.37 Sigils. See docs/balance.md.
     id: 'whirlwindSnare',
     name: 'Whirlwind Snare',
     category: 'trap',

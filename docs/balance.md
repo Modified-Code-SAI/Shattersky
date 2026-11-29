@@ -417,8 +417,9 @@ Stormpiercer and the Skyburst Mine, with first tuned numbers for the three flyer
 Content version 19 gave every unit and structure its levels 2 to 5 by one rule,
 content version 20 brought the Ambush Coil and the Prism Tower with first guesses,
 content version 21 has the Gale Horn's first tuned numbers, content version 23
-the first tuned numbers of the Ambush Coil and the Prism Tower, and content version
-27 those of the Star Orrery: see the sections on them below.
+the first tuned numbers of the Ambush Coil and the Prism Tower, content version
+27 those of the Star Orrery, and content version 28 those of the Great Charge: see
+the sections on them below.
 
 |                     | Hit points   | Damage                                                              |
 | ------------------- | ------------ | ------------------------------------------------------------------- |
@@ -768,11 +769,52 @@ What they show:
   there.
 - **These readings were made just before the Great Charge and the Whirlwind
   Snare**, two traps of tiers III and IV with first guesses, came into the data.
+  They are read in the next section.
 - **Tier V is still well under the target**, at 1.06 where 1.5 is the aim, and the
   Colossus, the Flarecaster and the Skywhale hold up best there. Each new defense
   costs little by itself once tuned; together they cost half a Sigil. What lifts it
   wants a reading of its own: fewer of them at tier V, a larger tier V army, or the
   stronghold patterns.
+
+### The Great Charge and the Whirlwind Snare
+
+Two traps came into the data with first guesses as the Orrery was tuned: the Great
+Charge at tier III (one, and two at tier V), a blast of 2.5 tiles that throws hard,
+and the Whirlwind Snare at tier IV (one, and two at tier V), which holds the troops
+on foot near it for 3 seconds. The better half, veteran bot, content version 27 and
+28:
+
+| Reading                                              | Tier | Sigils |
+| ---------------------------------------------------- | ---- | ------ |
+| Before the Great Charge (the coils and the towers)   | III  | 1.44   |
+| The Great Charge at its first guess, 140 damage      | III  | 1.34   |
+| The same with no throw                               | III  | 1.35   |
+| The same with half the throw                         | III  | 1.34   |
+| The Great Charge at 80 damage                        | III  | 1.35   |
+| The Great Charge at 65 damage (content version 28)   | III  | 1.38   |
+| The Great Charge at 40 damage                        | III  | 1.39   |
+| The Great Charge at 25 damage                        | III  | 1.42   |
+| The Great Charge silenced                            | III  | 1.43   |
+| The Whirlwind Snare as it came, the Charge at 40     | IV   | 1.37   |
+| The same with the Snare silenced                     | IV   | 1.37   |
+| Both traps in, at their numbers (content version 28) | V    | 1.00   |
+
+What they show:
+
+- **The Great Charge's damage is what costs, not its throw.** Thrown or not, a
+  charge of 140 costs a raid a tenth of a Sigil. Below 80 damage the cost falls
+  quickly: that is about where a blast stops killing a Kindling, which has 80 hit
+  points.
+- **So it does 65 damage**, where it did 140. It keeps its size, its throw and its
+  fuse, and it still hits harder than a Snapmine (60), as a trap called great
+  should and as the simulation's tests ask. It costs a raid about a twentieth of a
+  Sigil at tier III.
+- **The Whirlwind Snare keeps its numbers.** It changes how raids go, army by army,
+  but what it costs in all is nothing that can be read. Its work is to hold troops
+  for whatever fires next, and that is worth reading again when the raiding bot
+  plans round hidden traps.
+- **Tier V falls to 1.00**, from 1.06, with two of each trap. It is still the tier
+  furthest from the target.
 
 ### A whole match between bots
 
