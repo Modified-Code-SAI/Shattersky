@@ -567,6 +567,34 @@ describe('the build drawer', () => {
     ).toMatchObject({ canRotate: false, front: null });
   });
 
+  it('offers the modes of a defense that has them, and reads the weapon of the one it is in', () => {
+    const repeater = {
+      type: 'aetherRepeater',
+      tile: { tx: 26, ty: 26 },
+      facing: 0,
+      level: 1,
+      mode: 'skyAndGround',
+    } as const;
+    const world = createSim(builderScenario(1, 4, [...EMPTY_LAYOUT, repeater]).setup).world;
+    const player = world.players[0];
+    const standing = world.structures.find((structure) => structure.type === 'aetherRepeater');
+    const def = data.structure('aetherRepeater');
+    if (player === undefined || standing === undefined || def === undefined) {
+      throw new Error('No Aether Repeater in the builder.');
+    }
+    const model = buildBuildModel(world, data, player, { ...NOTHING, selected: standing.id });
+    expect(model.selection?.weapon).toBe(weaponLine(def, 1, 'skyAndGround'));
+    expect(model.selection?.modes?.choices.map((choice) => [choice.name, choice.current])).toEqual([
+      ['Long reach', false],
+      ['Sky and ground', true],
+    ]);
+    // The builder pays for nothing, so it never holds its fire there.
+    expect(model.selection?.holdsFire).toBeNull();
+    const card = model.cards.find((entry) => entry.type === 'aetherRepeater');
+    expect(card?.modes).toBe('Switch it at home between its modes: Long reach, or Sky and ground.');
+    expect(model.cards.find((entry) => entry.type === 'boltTurret')?.modes).toBeNull();
+  });
+
   it('says what a defense’s weapon does, on its card and where it stands', () => {
     const layout = [
       ...EMPTY_LAYOUT,

@@ -418,8 +418,9 @@ Content version 19 gave every unit and structure its levels 2 to 5 by one rule,
 content version 20 brought the Ambush Coil and the Prism Tower with first guesses,
 content version 21 has the Gale Horn's first tuned numbers, content version 23
 the first tuned numbers of the Ambush Coil and the Prism Tower, content version
-27 those of the Star Orrery, and content version 28 those of the Great Charge: see
-the sections on them below.
+27 those of the Star Orrery, content version 29 those of the Great Charge, and
+content version 31 those of the Tremor and the Stasis: see the sections on them
+below.
 
 |                     | Hit points   | Damage                                                              |
 | ------------------- | ------------ | ------------------------------------------------------------------- |
@@ -816,6 +817,44 @@ What they show:
 - **Tier V falls to 1.00**, from 1.06, with two of each trap. It is still the tier
   furthest from the target.
 
+### The Tremor and the Stasis
+
+The two Invocations of tier IV came with first guesses. The bots have only ever
+brought Starstrikes and Mending Lights, so these readings were made with bots taught
+to cast the new two as well: a Tremor where it shakes two defenses, or one and three
+buildings that count; a Stasis where it holds two firing defenses, or half of what
+is firing. Tier IV, the better half, veteran bot:
+
+| The raider's four Invocations                                 | Sigils |
+| ------------------------------------------------------------- | ------ |
+| Two Starstrikes and two Mending Lights (as before)\*          | 1.37   |
+| Two Tremors at their first guess, 25%, and two Mending Lights | 0.94   |
+| The same with Tremors at 40%                                  | 1.31   |
+| The same with Tremors at 42% (content version 31)             | 1.37   |
+| The same with Tremors at 45%                                  | 1.48   |
+| Two Starstrikes and two Stases at their first guess, 3 tiles  | 1.29   |
+| The same with Stases of 3.5 tiles (content version 31)        | 1.33   |
+| One of each of the four, at content version 31's numbers      | 1.19   |
+
+\* Read with the Great Charge at 40 damage; the others with it at 65, as it is now.
+
+What they show:
+
+- **The Tremor was worth almost nothing.** Two of them at a quarter of a
+  structure's strength left raids nearly half a Sigil poorer than two Starstrikes.
+  The share matters sharply: two Tremors at 45% leave a defense with a tenth of its
+  strength, and from 40% to 45% a raid gains a sixth of a Sigil.
+- **So a Tremor takes 42%**, where it took 25%, and two of them are worth two
+  Starstrikes. A piece of wall still loses 60%.
+- **The Stasis was a little weak, and reaches 3.5 tiles**, as a Mending Light does,
+  where it reached 3. Its 4 seconds are the design's. Two of them are worth about as
+  much as two Mending Lights, a little less.
+- **Two of a kind beat one of each.** With one of each of the four a raid earns 1.19,
+  less than any pair. Most likely two Starstrikes or two Tremors on one knot of
+  defenses destroy it, and one of each, cast where each likes best, often does
+  not. Until the bots bring pairs or aim one after another at the same place, they
+  keep their Starstrikes and Mending Lights, and these two wait for them.
+
 ### A whole match between bots
 
 Since the Warden bot, a number can also be read from whole matches:
@@ -866,8 +905,8 @@ Since the Warden bot, a number can also be read from whole matches:
   the same level goes much as the readings here say, which are all at level 1.
   What does not grow yet: the Paragon, the Invocations, the Warden powers and
   what a knockback throws. No reading has been made above level 1.
-- **The later Invocations and the economy.** The Invocations after the first two
-  hold first guesses. So does the economy: what things cost and how fast resources
+- **The later Invocations and the economy.** The Battle Hymn, the Lightstep, the
+  Veil and the Gust hold first guesses, and no bot casts them yet. So does the economy: what things cost and how fast resources
   come in. Its pace is Austin's choice: see the match readings above.
 - **The newer buildings** (Muster Field, Sky Dock, Paragon Sanctum, Wisp Lodge,
   Invocation Forge, Research Spire, Garrison Hall) have hit points in line with

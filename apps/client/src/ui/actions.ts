@@ -85,6 +85,8 @@ export interface UiActions {
   removeSelected(): void;
   /** Raises the selected building one level. On the Starheart this is Ascension. */
   upgradeSelected(): void;
+  /** Switches the selected defense to another of its modes, such as the Aether Repeater's. */
+  setMode(mode: string): void;
   /** Puts one squad into training at the War Hall. */
   trainSquad(unitType: string): void;
   /** Re-arms every trap that has gone off and that the player can pay for. */

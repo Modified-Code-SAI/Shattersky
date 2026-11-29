@@ -4,6 +4,8 @@
  * new defense or a change to the numbers needs nothing here.
  */
 import type { AttackDef, StructureDef, TrapDef } from '@shattersky/data';
+import { weaponOf } from '../game/modes.ts';
+import { resourcesInWords } from './economy.ts';
 
 /** Whom a weapon can hit. */
 const LAYERS: Record<AttackDef['hits'], string> = {
@@ -38,11 +40,17 @@ export function wakeWords(def: StructureDef): string | null {
 
 /**
  * One line on a defense's weapon at a level, such as "Reach 6 tiles · ground
- * only · 18 damage every 0.6s". A defense that is not always on guard has a
- * fourth part that says when it wakes. Null for a piece with no weapon.
+ * only · 18 damage every 0.6s", in the mode it is in for a defense with modes.
+ * A defense that is not always on guard has a part that says when it wakes,
+ * and one that burns its Warden's stores a part that says what a shot costs.
+ * Null for a piece with no weapon.
  */
-export function weaponLine(def: StructureDef, level: number): string | null {
-  const weapon = def.weapon;
+export function weaponLine(
+  def: StructureDef,
+  level: number,
+  mode: string | null = null,
+): string | null {
+  const weapon = weaponOf(def, mode);
   // The Starheart's wave comes with Ascension IV, and before that it has none.
   if (weapon === undefined || level < (def.weaponFromLevel ?? 1)) return null;
   const far = plain(weapon.rangeMilli);
@@ -76,7 +84,10 @@ export function weaponLine(def: StructureDef, level: number): string | null {
         : `strikes ${every}`;
 
   const wakes = wakeWords(def);
-  return `${reach} · ${LAYERS[weapon.hits]} · ${effect}${wakes === null ? '' : ` · ${wakes}`}`;
+  const cost = def.shotCost === undefined ? '' : resourcesInWords(def.shotCost);
+  return [reach, LAYERS[weapon.hits], effect, wakes, cost === '' ? null : `${cost} a shot`]
+    .filter((part) => part !== null)
+    .join(' · ');
 }
 
 /** A distance in tiles from thousandths: "1 tile", "2.5 tiles". */
@@ -122,8 +133,12 @@ export function trapLine(def: StructureDef, level: number): string | null {
  * What a piece does to raiders at a level, in a few words: a defense's weapon,
  * or what a trap does when it goes off. Null for a piece that does neither.
  */
-export function strikeLine(def: StructureDef, level: number): string | null {
-  return weaponLine(def, level) ?? trapLine(def, level);
+export function strikeLine(
+  def: StructureDef,
+  level: number,
+  mode: string | null = null,
+): string | null {
+  return weaponLine(def, level, mode) ?? trapLine(def, level);
 }
 
 /**
@@ -131,8 +146,8 @@ export function strikeLine(def: StructureDef, level: number): string | null {
  * Null for a piece with no weapon, and for a weapon that never turns, whose
  * wedge and arrow have their own words.
  */
-export function reachNote(def: StructureDef, level = 1): string | null {
-  const weapon = def.weapon;
+export function reachNote(def: StructureDef, level = 1, mode: string | null = null): string | null {
+  const weapon = weaponOf(def, mode);
   if (weapon === undefined || neverTurns(weapon) || level < (def.weaponFromLevel ?? 1)) return null;
   // No line is drawn for it: the island is its reach.
   if (def.massWatch !== undefined) return 'It reaches anywhere on its island.';

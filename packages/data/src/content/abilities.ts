@@ -197,7 +197,9 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     params: { damagePermille: 1300, speedPermille: 1300 },
   },
   {
-    // Freezes the defenses in a zone for 4 seconds.
+    // Freezes the defenses in a zone for 4 seconds. First tuned numbers: it
+    // reaches 3.5 tiles from where it lands, as a Mending Light does, where it
+    // reached 3. Its 4 seconds are the design's. See docs/balance.md.
     id: 'stasis',
     name: 'Stasis',
     unlockTier: 4,
@@ -205,13 +207,16 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     cooldownMs: 0,
     cost: { aether: 180 },
     prepareMs: 15_000,
-    radiusMilli: 3000,
+    radiusMilli: 3500,
     durationMs: 4000,
     behaviour: 'stasis',
     params: {},
   },
   {
     // The ground shakes: structures lose a share of their strength, and walls crack.
+    // First tuned numbers: 42% of a structure's strength, where it was 25%. At
+    // 25% two Tremors were worth far less than two Starstrikes; at 42% they are
+    // worth the same. See docs/balance.md.
     id: 'tremor',
     name: 'Tremor',
     unlockTier: 4,
@@ -221,7 +226,7 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     prepareMs: 15_000,
     radiusMilli: 3500,
     behaviour: 'tremor',
-    params: { sharePermille: 250, wallSharePermille: 600 },
+    params: { sharePermille: 420, wallSharePermille: 600 },
   },
   {
     // Low gravity: the caster's ground troops in it bound over walls in their way.
