@@ -181,14 +181,29 @@ describe('Lightning Dash', () => {
     expect(blowsOn(events, beyond.id, vessa.id)).toEqual([]);
   });
 
-  it('takes her through her own gates', () => {
-    const line = [18, 19, 20, 21, 22, 23, 24, 25, 26].map((tx) =>
-      at(tx === 21 || tx === 22 ? 'gate' : 'wall', tx, 26),
-    );
-    const sim = atHome(line);
+  it('takes her through her own gates, but not through the gates of the island she raids', () => {
+    const gated = (ty: number) =>
+      [18, 19, 20, 21, 22, 23, 24, 25, 26].map((tx) =>
+        at(tx === 21 || tx === 22 ? 'gate' : 'wall', tx, ty),
+      );
+    const sim = atHome(gated(26));
     sim.step([from(1, power(0, MIDDLE, 30_000))]);
     const events = runTicks(sim, ticksFromMs(DASH.windupMs!));
     expect(ofType(events, 'paragonDashed')[0]!.to).toEqual(spot(MIDDLE, 30_000));
+
+    const raid = onRaid(
+      duel(
+        { paragon: 'vessaKirin', squads: [{ unitType: 'kindling', count: 3 }] },
+        { layout: gated(6) },
+      ),
+    );
+    raid.step([from(0, power(0, MIDDLE, 10_000))]);
+    const raidEvents = runTicks(raid, ticksFromMs(DASH.windupMs!));
+    // Her body touches the gate at 5.6.
+    expect(ofType(raidEvents, 'paragonDashed')[0]!.to.y).toBeLessThanOrEqual(
+      fixedFromMilli(6_000 - VESSA.radiusMilli),
+    );
+    expect(ofType(raidEvents, 'structureDamaged')).toEqual([]);
   });
 
   it('goes no farther than its range, and stops inside the rim', () => {
@@ -216,11 +231,13 @@ describe('Lightning Dash', () => {
     const edge = onRaid(setup);
     const island = stateOf(edge).islands[1]!;
     const other = vessaOf(edge, 0);
-    const before = other.pos.y;
-    edge.step([from(0, power(0, MIDDLE, -5_000))]);
+    const before = other.pos.x;
+    // West by south-west, where the rim curves in before the edge of the map.
+    edge.step([from(0, power(0, 13_000, -1_400))]);
     const edgeEvents = runTicks(edge, ticksFromMs(DASH.windupMs!));
     const end = ofType(edgeEvents, 'paragonDashed')[0]!.to;
-    expect(end.y).toBeLessThan(before);
+    expect(end.x).toBeLessThan(before);
+    expect(end.x).toBeGreaterThan(fx.sub(before, fixedFromMilli(DASH.rangeMilli!)));
     const fromMiddle = fx.length(fx.sub(end.x, island.centre.x), fx.sub(end.y, island.centre.y));
     const most = fx.sub(island.rimRadius, fixedFromMilli(VESSA.radiusMilli));
     expect(fromMiddle).toBeLessThanOrEqual(most);
@@ -272,6 +289,12 @@ describe('Static Field', () => {
     });
     const raisedTick = zone!.startTick;
     expect(zone!.endTick).toBe(raisedTick + ticksFromMs(FIELD.durationMs!));
+    // A second field on the same spot slows it no more, and a stronger one on
+    // another island not at all.
+    stateOf(sim).zones.push(
+      { ...zone!, id: zone!.id + 1000, at: { ...zone!.at } },
+      { ...zone!, id: zone!.id + 1001, at: { ...zone!.at }, island: 0, amount: 4000 },
+    );
 
     const during = runTicks(sim, ticksFromMs(FIELD.durationMs!));
     const slowed = shotsOf(during, nearTurret!.id).filter((tick) => tick > raisedTick + RELOAD);
@@ -284,7 +307,7 @@ describe('Static Field', () => {
     expect(steady.length).toBeGreaterThanOrEqual(8);
     expect(gaps(steady)).toEqual(steady.slice(1).map(() => RELOAD));
 
-    // Once it is over, it reloads as fast as before.
+    // Once they are over, it reloads as fast as before.
     expect(stateOf(sim).zones).toEqual([]);
     const after = shotsOf(runTicks(sim, 8 * RELOAD), nearTurret!.id).slice(1);
     expect(after.length).toBeGreaterThanOrEqual(5);
@@ -316,7 +339,8 @@ describe('Tempest Run', () => {
   });
 
   it('strikes ten enemies in a row, the nearest she has not struck each time, each once', () => {
-    const sim = atHome([], 3);
+    // Her own Quarry, nearer than most of them, is no target.
+    const sim = atHome([at('quarry', 21, 15)], 3);
     const vessa = vessaOf(sim, 1);
     // Two rows of eight on either side of her.
     const raiders = [20_000, 24_000].flatMap((y) =>
@@ -370,13 +394,41 @@ describe('Tempest Run', () => {
     for (const x of [15_000, 17_000, 19_000, 25_000, 27_000, 29_000])
       held(sim, 'cragback', x, 22_000);
     sim.step([from(1, power(2))]);
-    const first = runTicks(sim, ticksFromMs(TEMPEST.windupMs!) + 2 * EVERY);
+    const first = runTicks(sim, ticksFromMs(TEMPEST.windupMs!) + 2 * EVERY + 2);
     expect(ofType(first, 'paragonDashed')).toHaveLength(3);
+    // Between leaps she strikes nothing of her own accord.
+    expect(vessa.state).toBe('attacking');
+    const ownBlows = ofType(first, 'unitDamaged').filter(
+      (event) => event.source === vessa.id && event.amount !== TEMPEST.params.damage,
+    );
+    expect(ownBlows).toEqual([]);
     expect(sim.check(from(1, power(0, MIDDLE, 30_000)))).toBe('onCooldown');
     vessa.stunnedUntilTick = sim.world.tick + 2;
     const rest = runTicks(sim, 6 * EVERY);
     expect(ofType(rest, 'paragonDashed')).toEqual([]);
     expect(vessa.cast).toBeNull();
+  });
+
+  it('strikes a flyer too, and stays inside the rim to do it', () => {
+    const sim = atHome([], 3);
+    const island = stateOf(sim).islands[1]!;
+    const rim = Math.round((island.rimRadius * 1000) / 65_536);
+    // She stands 3 tiles in from the south rim, and a Thunder Manta hovers 2
+    // tiles past it, where she has no room to stand beside it.
+    const vessa = vessaOf(sim, 1);
+    vessa.pos.y = fixedFromMilli(MIDDLE - rim + 3_000);
+    const manta = held(sim, 'thunderManta', MIDDLE, MIDDLE - rim - 2_000);
+    sim.step([from(1, power(2))]);
+    const leaps = ofType(
+      runTicks(sim, ticksFromMs(TEMPEST.windupMs!) + 2 * EVERY),
+      'paragonDashed',
+    );
+    expect(leaps.map((leap) => leap.struck)).toEqual([[manta.id]]);
+    const to = leaps[0]!.to;
+    const fromMiddle = fx.length(fx.sub(to.x, island.centre.x), fx.sub(to.y, island.centre.y));
+    expect(fromMiddle).toBeLessThanOrEqual(
+      fx.sub(island.rimRadius, fixedFromMilli(VESSA.radiusMilli)),
+    );
   });
 
   it('ends early when nothing is left in her reach', () => {
@@ -401,6 +453,8 @@ describe('Tempest Run', () => {
       at('quarry', 18, 6),
       at('boltTurret', 25, 9),
       at('starheart', 20, 14),
+      // Hidden until a raider comes within 3 tiles of it, which she never does.
+      at('ambushCoil', 12, 12),
     ];
     const sim = onRaid(
       duel(
@@ -419,6 +473,10 @@ describe('Tempest Run', () => {
     const structures = stateOf(sim).structures;
     const idOf = (type: string): number[] =>
       structures.filter((structure) => structure.type === type).map((structure) => structure.id);
+    // A trap a raider has seen, as one is while its fuse burns, is still no target.
+    for (const mine of structures.filter((structure) => structure.type === 'snapmine')) {
+      mine.hidden = false;
+    }
     sim.step([from(0, power(2))]);
     const events = runTicks(sim, ticksFromMs(TEMPEST.windupMs!) + 10 * EVERY);
     const struck = ofType(events, 'paragonDashed').flatMap((leap) => leap.struck);
