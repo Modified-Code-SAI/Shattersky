@@ -801,4 +801,28 @@ export const STRUCTURES: readonly StructureDef[] = [
     },
     levels: grown({ hp: 1, cost: { skystone: 150 }, buildMs: 0 }),
   },
+  {
+    // Three ghostly Phasewalkers come out of it and fight for the island until
+    // they fade. Every number is a placeholder for the balance thread.
+    id: 'phantomCage',
+    name: 'Phantom Cage',
+    category: 'trap',
+    unlockTier: 5,
+    footprint: { w: 1, h: 1 },
+    // Measured from its model. It lies flat to the ground.
+    heightMilli: 140,
+    topples: false,
+    countsForDestruction: false,
+    hiddenFromRaiders: true,
+    maxCount: [0, 0, 0, 0, 2],
+    trap: {
+      hits: 'ground',
+      triggerRadiusMilli: 1000,
+      fuseMs: 500,
+      radiusMilli: 1500,
+      effect: { kind: 'phantoms', unitType: 'phasewalker', count: 3, lifeMs: 12_000 },
+      rearmCost: { skystone: 60 },
+    },
+    levels: grown({ hp: 1, cost: { skystone: 200 }, buildMs: 0 }),
+  },
 ];

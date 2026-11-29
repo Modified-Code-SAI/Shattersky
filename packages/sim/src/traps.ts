@@ -14,8 +14,11 @@
  * A trap whose effect is a vortex leaves a zone behind it when it goes off,
  * in `zones` with the trap's type as its `ability`, for as long as the vortex
  * lasts. The zone does the vortex's work, tick by tick, here as well.
+ *
+ * A trap that releases phantoms leaves a zone too, for as long as they last.
+ * The phantoms are a squad whose id is the zone's, and they fade when it ends.
  */
-import type { StructureDef, TrapDef } from '@shattersky/data';
+import type { StructureDef, TrapDef, TrapEffect } from '@shattersky/data';
 import {
   TICK_RATE,
   fixedFromMilli,
@@ -24,15 +27,25 @@ import {
   type Fixed,
   type RejectReason,
 } from '@shattersky/protocol';
-import { bodyOf, knockbackResistOf, radiusOf, type Body } from './bodies.ts';
+import {
+  bodyOf,
+  knockbackResistOf,
+  newUnit,
+  radiusOf,
+  restHeightOf,
+  squadSpot,
+  type Body,
+} from './bodies.ts';
 import { canPay, pay } from './checks.ts';
-import { knockBack, strikeUnit } from './combat.ts';
+import { knockBack, removeUnit, strikeUnit } from './combat.ts';
 import {
   defendsIsland,
   hasEconomy,
   inTheFight,
   levelOf,
   newEntityId,
+  researchLevel,
+  unitLevelOf,
   works,
   type Ctx,
 } from './context.ts';
@@ -44,6 +57,9 @@ import { zoneReaches } from './zones.ts';
 
 /** The name of the rule that runs a vortex's zone. */
 const VORTEX = 'vortex';
+
+/** The name of the rule of the zone that keeps a Phantom Cage's phantoms. */
+export const PHANTOMS = 'phantoms';
 
 /** The middle of a trap's tile: where it listens from, and where it goes off. */
 function middleOf(structure: SimStructure, def: StructureDef): { x: Fixed; y: Fixed } {
@@ -110,24 +126,12 @@ function goOff(ctx: Ctx, structure: SimStructure, def: StructureDef, trap: TrapD
       if (body.traits.some((trait) => trait.kind === 'immuneToLaunch')) continue;
       knockBack(ctx, unit, body, effect.push, facing);
     }
-  } else {
-    const zone: SimZone = {
-      id: newEntityId(state),
-      ability: structure.type,
-      owner: structure.owner,
-      island: structure.island,
-      at: { x: at.x, y: at.y },
-      radius: fixedFromMilli(trap.radiusMilli),
-      direction: null,
-      startTick: state.tick,
-      endTick: state.tick + Math.max(1, ticksFromMs(effect.holdMs)),
-      behaviour: VORTEX,
-      structure: null,
-      amount: 0,
-    };
-    state.zones.push(zone);
+  } else if (effect.kind === 'vortex') {
+    const zone = leaveZone(ctx, structure, trap, at, effect.holdMs, VORTEX);
     // It holds whoever it reaches from this very tick. The pull begins on the next.
     whirl(ctx, zone, false);
+  } else {
+    release(ctx, structure, trap, effect, at);
   }
 
   structure.state = 'destroyed';
@@ -145,12 +149,42 @@ function goOff(ctx: Ctx, structure: SimStructure, def: StructureDef, trap: TrapD
   });
 }
 
+/** The zone a trap leaves where it went off, for `ms`, worked by the rule `behaviour`. */
+function leaveZone(
+  ctx: Ctx,
+  structure: SimStructure,
+  trap: TrapDef,
+  at: { readonly x: Fixed; readonly y: Fixed },
+  ms: number,
+  behaviour: string,
+): SimZone {
+  const { state } = ctx;
+  const zone: SimZone = {
+    id: newEntityId(state),
+    ability: structure.type,
+    owner: structure.owner,
+    island: structure.island,
+    at: { x: at.x, y: at.y },
+    radius: fixedFromMilli(trap.radiusMilli),
+    direction: null,
+    startTick: state.tick,
+    endTick: state.tick + Math.max(1, ticksFromMs(ms)),
+    behaviour,
+    structure: null,
+    amount: 0,
+  };
+  state.zones.push(zone);
+  return zone;
+}
+
 /**
  * Runs every trap for one tick: a waiting trap looks for a raider that has
- * come close, and one whose fuse has run out goes off.
+ * come close, and one whose fuse has run out goes off. Before that, the
+ * phantoms whose time is up fade.
  */
 export function advanceTraps(ctx: Ctx): void {
   const { state, index } = ctx;
+  fadePhantoms(ctx);
   for (const zone of state.zones) if (zone.behaviour === VORTEX) whirl(ctx, zone, true);
   for (const structure of state.structures) {
     // Only an island with units on it has anything to do. Most have none.
@@ -230,6 +264,64 @@ function whirl(ctx: Ctx, zone: SimZone, pull: boolean): void {
     if (!zoneReaches(zone, unit.pos, body)) continue;
     hold(unit, zone.endTick);
     if (step > 0) drawIn(ctx, zone, unit, body, step);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Phantoms
+// ---------------------------------------------------------------------------
+
+type PhantomsEffect = Extract<TrapEffect, { kind: 'phantoms' }>;
+
+/**
+ * Releases a trap's phantoms in a ring round it, with the zone that keeps
+ * them. They guard the island for the trap's Warden, at the level that Warden
+ * has researched for the unit, and fight from the next tick.
+ */
+function release(
+  ctx: Ctx,
+  structure: SimStructure,
+  trap: TrapDef,
+  effect: PhantomsEffect,
+  at: { readonly x: Fixed; readonly y: Fixed },
+): void {
+  const { state, index } = ctx;
+  const def = index.unit(effect.unitType);
+  const island = state.islands[structure.island];
+  if (def === undefined || island === undefined) return;
+  const zone = leaveZone(ctx, structure, trap, at, effect.lifeMs, PHANTOMS);
+  const level = Math.min(researchLevel(state.players[structure.owner], def.id), def.levels.length);
+  const hp = unitLevelOf(def, level)?.hp ?? 1;
+  const facing = facingOf(structure);
+  for (let i = 0; i < effect.count; i++) {
+    const spot = squadSpot(state, island, def, at, i, effect.count);
+    const unit = newUnit(state, {
+      kind: 'phantom',
+      type: def.id,
+      level,
+      owner: structure.owner,
+      island: structure.island,
+      squad: zone.id,
+      x: spot.x,
+      y: spot.y,
+      height: restHeightOf(def),
+      facing,
+      hp,
+    });
+    state.units.push(unit);
+  }
+}
+
+/**
+ * A phantom fades when the zone that keeps it has ended: its time is up, or
+ * its raid is over. One that is on its way over the rim falls as it is.
+ */
+function fadePhantoms(ctx: Ctx): void {
+  const { state } = ctx;
+  for (const unit of state.units) {
+    if (unit.kind !== 'phantom' || !inTheFight(unit)) continue;
+    if (state.zones.some((zone) => zone.id === unit.squad)) continue;
+    removeUnit(ctx, unit, 'faded');
   }
 }
 

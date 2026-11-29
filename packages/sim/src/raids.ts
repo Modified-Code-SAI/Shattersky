@@ -24,6 +24,7 @@ import { rebuildSoon, restoreAfterRaid, starfallTicks } from './economy.ts';
 import { garrisonGoesIn } from './garrison.ts';
 import { bringParagonHome, paragonLost, paragonUnit } from './paragons.ts';
 import { carriedComeHome } from './siege.ts';
+import { PHANTOMS } from './traps.ts';
 import type { SimPlayer, SimRaid, SimStructure, SimUnit } from './state.ts';
 
 /** Gives a Warden Renown. It counts for more during Starfall. */
@@ -181,9 +182,12 @@ export function endRaid(ctx: Ctx, raid: SimRaid, reason: RaidEndReason): void {
   }
   state.landings = state.landings.filter((landing) => landing.island !== raid.island);
   state.projectiles = state.projectiles.filter((shot) => shot.island !== raid.island);
-  // What the raiders cast goes with them. A Mend the defender paid for carries on.
+  // What the raiders cast goes with them. A Mend the defender paid for carries
+  // on. The phantoms of a Phantom Cage fade, below, and their zone with them.
   state.zones = state.zones.filter(
-    (zone) => zone.island !== raid.island || seatDefends(state, zone.owner, zone.island),
+    (zone) =>
+      zone.island !== raid.island ||
+      (seatDefends(state, zone.owner, zone.island) && zone.behaviour !== PHANTOMS),
   );
 
   const goingHome: SimUnit[] = [];
@@ -197,6 +201,21 @@ export function endRaid(ctx: Ctx, raid: SimRaid, reason: RaidEndReason): void {
     // The squads that came out of the Garrison Hall go back into it.
     if (unit.kind === 'defender') {
       if (unit.hp > 0) goingIn.push(unit);
+      continue;
+    }
+    if (unit.kind === 'phantom') {
+      if (unit.hp > 0) {
+        events.push({
+          tick: state.tick,
+          type: 'unitDied',
+          unit: unit.id,
+          unitType: unit.type,
+          owner: unit.owner,
+          island: unit.island,
+          at: { x: unit.pos.x, y: unit.pos.y },
+          cause: unit.state === 'falling' ? 'fell' : 'faded',
+        });
+      }
       continue;
     }
     if (defendsIsland(state, unit)) {

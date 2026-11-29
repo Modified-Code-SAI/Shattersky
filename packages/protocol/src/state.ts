@@ -299,9 +299,10 @@ export interface StructureView {
 
 /**
  * A raider attacks the island it stands on. A defender protects it: a squad
- * that came out of the Garrison Hall.
+ * that came out of the Garrison Hall. A phantom protects it too: a spectral
+ * copy of a unit, which a Phantom Cage released and which fades in a while.
  */
-export type UnitKind = 'raider' | 'defender' | 'paragon';
+export type UnitKind = 'raider' | 'defender' | 'paragon' | 'phantom';
 
 /**
  * `airborne` is a unit thrown or leaping through the air. `falling` is a unit
@@ -323,7 +324,9 @@ export interface UnitView {
   readonly island: IslandId;
   /**
    * The squad it landed with, or came out of a siege unit with. Null for
-   * Paragons and garrison defenders.
+   * Paragons and garrison defenders. The phantoms one trap released are a
+   * squad too, and its id is that of the zone that the trap left: they fade
+   * when the zone ends.
    */
   readonly squad: EntityId | null;
   readonly pos: Vec2;
@@ -401,7 +404,9 @@ export interface ZoneView {
   readonly id: EntityId;
   /**
    * What made it: the id of an Invocation or a Warden power, or the type of
-   * the trap whose vortex it is, such as a Whirlwind Snare's.
+   * the trap that left it, such as a Whirlwind Snare's vortex. A Phantom
+   * Cage's zone lasts as long as the phantoms it released, which carry its id
+   * as their `squad`.
    */
   readonly ability: string;
   readonly owner: PlayerId;
