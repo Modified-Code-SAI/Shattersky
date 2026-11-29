@@ -1,0 +1,94 @@
+{
+  "note": "Tileable texture sets, projected triplanar in object space. Colour is multiplied onto the model's vertex colour after dividing by averageColour. Source: Poly Haven, CC0.",
+  "sets": {
+    "stone": {
+      "maps": {
+        "color": "stone/color.jpg",
+        "rough": "stone/rough.jpg",
+        "normal": "stone/normal.jpg"
+      },
+      "repeatTiles": 1.8,
+      "averageColour": [
+        0.6388,
+        0.3564,
+        0.1738
+      ],
+      "materials": [
+        "sky_stone"
+      ],
+      "source": "https://polyhaven.com/a/sandstone_cracks",
+      "licence": "CC0"
+    },
+    "timber": {
+      "maps": {
+        "color": "timber/color.jpg",
+        "rough": "timber/rough.jpg",
+        "normal": "timber/normal.jpg"
+      },
+      "repeatTiles": 1.3,
+      "averageColour": [
+        0.118,
+        0.0719,
+        0.0424
+      ],
+      "materials": [
+        "sky_timber"
+      ],
+      "source": "https://polyhaven.com/a/weathered_brown_planks",
+      "licence": "CC0"
+    },
+    "roof": {
+      "maps": {
+        "color": "roof/color.jpg",
+        "rough": "roof/rough.jpg",
+        "normal": "roof/normal.jpg"
+      },
+      "repeatTiles": 1.1,
+      "averageColour": [
+        0.2912,
+        0.0808,
+        0.0246
+      ],
+      "materials": [
+        "sky_roof",
+        "sky_team"
+      ],
+      "source": "https://polyhaven.com/a/clay_roof_tiles_02",
+      "licence": "CC0"
+    },
+    "grass": {
+      "maps": {
+        "color": "grass/color.jpg",
+        "rough": "grass/rough.jpg",
+        "normal": "grass/normal.jpg"
+      },
+      "repeatTiles": 2.4,
+      "averageColour": [
+        0.3104,
+        0.229,
+        0.1007
+      ],
+      "materials": [
+        "sky_foliage"
+      ],
+      "source": "https://polyhaven.com/a/leafy_grass",
+      "licence": "CC0"
+    },
+    "rock": {
+      "maps": {
+        "color": "rock/color.jpg",
+        "rough": "rock/rough.jpg",
+        "normal": "rock/normal.jpg"
+      },
+      "repeatTiles": 3.0,
+      "averageColour": [
+        0.2289,
+        0.1428,
+        0.082
+      ],
+      "materials": [],
+      "source": "https://polyhaven.com/a/rock_face_03",
+      "licence": "CC0"
+    }
+  }
+}
