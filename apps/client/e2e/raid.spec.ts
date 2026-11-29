@@ -60,8 +60,8 @@ test('shows each troop on its card, with the sign of what it does', async ({ pag
     await expect(picture).toBeVisible();
     // A file that did not load has no size of its own.
     await expect(picture).toHaveJSProperty('naturalWidth', PORTRAIT_SIDE);
-    await expect(page.getByTestId(`sign-${unit}`)).toHaveAttribute('title', meaning);
-    await expect(card).toHaveAttribute('title', new RegExp(meaning));
+    await expect(page.getByTestId(`sign-${unit}`)).toHaveAttribute('data-meaning', meaning);
+    await expect(card).toHaveAttribute('aria-description', new RegExp(meaning));
   }
   // The key that picks a card sits on its picture, and the Paragon has a picture too.
   await expect(page.getByTestId('squad-kindling').locator('.key')).toHaveText('1');

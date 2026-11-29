@@ -12,6 +12,8 @@ import { Portrait } from './Portrait.tsx';
 import { ResourceIcon } from './Price.tsx';
 import type { PartnerHallModel } from './services.ts';
 import type { PartnerModel, RivalModel, SkyChartModel } from './sky-chart.ts';
+import { TipButton } from './Tip.tsx';
+import { sendTip } from './tips.ts';
 
 /** What a rival's army is doing, in a few words. */
 function armyLine(rival: RivalModel): string {
@@ -157,18 +159,18 @@ function SendButton({
   send: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <TipButton
+      tip={sendTip(card, 'Send to your partner', [what, `${card.ready} ready.`])}
+      side="left"
       class="send"
       disabled={!card.canSend}
       onClick={send}
       data-testid={testid}
       aria-label={what}
-      title={`${what} ${card.ready} ready.${card.blocked === null ? '' : ` ${card.blocked}`}`}
     >
       <Portrait id={card.unitType} />
       <span class="count">{card.ready}</span>
-    </button>
+    </TipButton>
   );
 }
 

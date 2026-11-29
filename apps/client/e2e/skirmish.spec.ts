@@ -93,7 +93,10 @@ test('shows every troop in the army list with its picture and its sign', async (
   // The troops of later tiers are small, a row to a tier, with the rest under the pointer.
   const manta = page.getByTestId('later-tier-3').getByTestId('train-thunderManta');
   await expect(manta).toHaveAttribute('aria-label', 'Thunder Manta. Unlocks at tier III.');
-  await expect(manta).toHaveAttribute('title', /^Thunder Manta: .*Unlocks at tier III\.$/);
+  await expect(manta).toHaveAttribute(
+    'aria-description',
+    /^Thunder Manta\. Air bomber\. .*Unlocks at tier III\.$/,
+  );
   await expect(manta).toHaveClass(/later-troop/);
   // More troops wait than can be trained: the count is the game data's to change.
   expect(await page.getByTestId('later-troops').locator('.later-troop').count()).toBeGreaterThan(
@@ -106,9 +109,28 @@ test('shows every troop in the army list with its picture and its sign', async (
     // A file that did not load has no size of its own: the pictures are saved 192 pixels wide.
     await expect(pictures.nth(i).locator('img')).toHaveJSProperty('naturalWidth', 192);
   }
-  await expect(page.getByTestId('sign-tuskram')).toHaveAttribute('title', 'Breaks walls');
-  await expect(page.getByTestId('sign-thunderManta')).toHaveAttribute('title', 'Flies over walls');
-  await expect(page.getByTestId('train-vaulter')).toHaveAttribute('title', /Jumps over walls/);
+  await expect(page.getByTestId('sign-tuskram')).toHaveAttribute('data-meaning', 'Breaks walls');
+  await expect(page.getByTestId('sign-thunderManta')).toHaveAttribute(
+    'data-meaning',
+    'Flies over walls',
+  );
+  await expect(page.getByTestId('train-vaulter')).toHaveAttribute(
+    'aria-description',
+    /Jumps over walls/,
+  );
+
+  // Resting the pointer on a troop opens what it is for, beside the panel and not cut off by it.
+  const kindling = page.getByTestId('train-kindling');
+  const tip = page.getByTestId('tip');
+  await kindling.hover();
+  await expect(tip).toContainText('A pack of small, quick fighters');
+  await expect(tip).toContainText('Weak against:');
+  await expect(tip).toContainText('War Hall');
+  const box = await tip.boundingBox();
+  const card = await kindling.boundingBox();
+  if (box === null || card === null) throw new Error('Nothing to measure.');
+  expect(box.x + box.width).toBeLessThanOrEqual(card.x);
+  expect(box.x).toBeGreaterThanOrEqual(0);
 });
 
 test('raises the Starheart to the next Ascension tier', async ({ page }) => {
@@ -157,7 +179,7 @@ test('trains a squad, raids the rival when the truce ends, and flies home', asyn
   await expect(lastTier).toContainText('Tier V');
   const tortoise = lastTier.getByTestId('train-siegeTortoise');
   await expect(tortoise).toBeDisabled();
-  await expect(tortoise).toHaveAttribute('title', /the siege slot and no army capacity/);
+  await expect(tortoise).toHaveAttribute('aria-description', /the siege slot and no army capacity/);
   await expect(page.getByTestId('siege')).toBeHidden();
   await expect(launch).toBeDisabled();
   await expect(page.getByTestId('scout-why-1')).toContainText('Founding is a truce');

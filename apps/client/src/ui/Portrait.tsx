@@ -31,7 +31,12 @@ export function Portrait({
       )}
       {key}
       {sign === undefined ? null : (
-        <span class={`sign sign-${sign}`} data-testid={`sign-${id}`} title={SIGN_MEANINGS[sign]}>
+        // What the sign means is in the card's pop-up, so it has no tooltip of its own.
+        <span
+          class={`sign sign-${sign}`}
+          data-testid={`sign-${id}`}
+          data-meaning={SIGN_MEANINGS[sign]}
+        >
           <RoleSignIcon sign={sign} />
         </span>
       )}

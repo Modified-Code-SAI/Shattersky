@@ -194,6 +194,44 @@ test('aims a Gale Horn, whose wind never turns', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('opens a pop-up on what a building is for, over its card', async ({ page }) => {
+  const errors = watchForErrors(page);
+  const tip = page.getByTestId('tip');
+  const turret = page.getByTestId('piece-boltTurret');
+  await expect(tip).toHaveCount(0);
+
+  // Resting the pointer on a card opens what the building does, when to use it and its numbers.
+  await turret.hover();
+  await expect(tip).toBeVisible();
+  await expect(tip).toContainText('Bolt Turret');
+  await expect(tip).toContainText('Fires quick, single bolts at troops on the ground.');
+  await expect(tip).toContainText('Use it:');
+  await expect(tip).toContainText('Weak against:');
+  await expect(tip).toContainText(/Reach \S+ tiles · ground only/);
+  // It opens above the drawer's card, all of it in view.
+  const box = await tip.boundingBox();
+  const card = await turret.boundingBox();
+  const view = page.viewportSize();
+  if (box === null || card === null || view === null) throw new Error('Nothing to measure.');
+  expect(box.y + box.height).toBeLessThanOrEqual(card.y);
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(view.width);
+
+  // A card of a later tier cannot be picked, but its pop-up still says what it is for.
+  const caster = page.getByTestId('piece-cometcaster');
+  await expect(caster).toBeDisabled();
+  await caster.hover();
+  await expect(tip).toHaveCount(1);
+  await expect(tip).toContainText('Cometcaster');
+  await expect(tip).toContainText('Unlocks at tier II.');
+
+  // Off the cards, it closes.
+  await page.mouse.move(5, 300);
+  await expect(tip).toHaveCount(0);
+
+  expect(errors).toEqual([]);
+});
+
 test('switches an Aether Repeater between its modes', async ({ page }) => {
   const errors = watchForErrors(page);
   const weapon = page.getByTestId('selection-weapon');
@@ -201,7 +239,7 @@ test('switches an Aether Repeater between its modes', async ({ page }) => {
   await openTab(page, 'laterDefense');
   const card = page.getByTestId('piece-aetherRepeater');
   await expect(card).toHaveAttribute(
-    'title',
+    'aria-description',
     /Switch it at home between its modes: Long reach, or Sky and ground\./,
   );
   await card.click();
@@ -236,7 +274,7 @@ test('says how far a defense reaches: on its card, in hand and where it stands',
   const line = /Reach \S+ tiles · ground only · \d+ damage every \S+s/;
 
   // The card says what the weapon does to a player who rests the pointer on it.
-  await expect(turret).toHaveAttribute('title', line);
+  await expect(turret).toHaveAttribute('aria-description', line);
 
   // In hand, the hint says what the line drawn around it is for.
   await turret.click();
