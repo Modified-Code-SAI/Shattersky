@@ -112,6 +112,7 @@ describe('what every building and troop is for', () => {
       'Stormpiercer',
       'Sunlance',
       'Thunder Manta',
+      'Vessa Kirin',
       'War Hall',
     ];
     for (const name of named) {

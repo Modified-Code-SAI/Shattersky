@@ -265,9 +265,14 @@ export const UNIT_ABOUT: Readonly<Record<string, About>> = {
 /** Every Paragon of the game data, by its id. */
 export const PARAGON_ABOUT: Readonly<Record<string, About>> = {
   orrinVale: {
-    does: 'Orrin Vale, the Mountain: your hero, a giant bruiser who smashes walls and throws raiders around. You give it orders yourself.',
-    use: 'Take it on a raid to break through walls, or keep it home to throw raiders off your island.',
-    weak: 'When it is away on a raid, your stronghold has no Paragon to defend it.',
+    does: 'Orrin Vale, the Mountain: your hero, a giant bruiser who smashes walls and throws raiders around. You give him orders yourself.',
+    use: 'Take him on a raid to break through walls, or keep him home to throw raiders off your island.',
+    weak: 'When he is away on a raid, your stronghold has no Paragon to defend it.',
+  },
+  vessaKirin: {
+    does: 'Vessa Kirin, Stormstride: your hero, a fighter as fast as lightning who dashes through raiders and stuns them. You give her orders yourself.',
+    use: 'Take her on a raid to slow the defenses with her Static Field, or keep her home: she reaches any landing in moments.',
+    weak: 'When she is away on a raid, your stronghold has no Paragon to defend it.',
   },
 };
 
