@@ -7,6 +7,7 @@ import { EffectDirector, type EffectLookup } from './director.ts';
 import { FAN_LOOKS } from './fans.ts';
 import type { Particles, Spawn } from './particles.ts';
 import { mendReaches, powerFacts, pulseReaches, trapReaches } from './powers.ts';
+import { PHANTOM } from './zone-looks.ts';
 
 const MENDS = mendReaches(GAME_DATA);
 const PULSES = pulseReaches(GAME_DATA);
@@ -719,6 +720,40 @@ describe('a trap going off', () => {
       expect((puff.x - 10) * (puff.vx ?? 0) + (puff.z - 20) * (puff.vz ?? 0)).toBeLessThan(0);
     }
     expect(jolts).toHaveLength(0);
+  });
+
+  it('opens the Phantom Cage in spectral light out to its reach, and does not shake the ground', () => {
+    expect(TRAPS.get('phantomCage')).toBe(1.5);
+    const { effects, lights, dust, jolts, tick } = director();
+    effects.onEvent(sprung('phantomCage'));
+    const ring = lights.find((light) => light.ring === true);
+    expect(ring?.grow).toBeCloseTo(1.5 / 0.9, 6);
+    expect(ring?.colour).toBe(PHANTOM);
+    // Motes rise from the bars, and no earth is thrown up.
+    expect(lights.some((light) => light.ring !== true && (light.vy ?? 0) > 0)).toBe(true);
+    expect(dust).toHaveLength(0);
+    expect(jolts).toHaveLength(0);
+    // A second, smaller ring follows.
+    const rings = lights.filter((light) => light.ring === true).length;
+    tick(0.2);
+    expect(lights.filter((light) => light.ring === true).length).toBeGreaterThan(rings);
+  });
+
+  it('lets a phantom whose time is up thin into pale motes, with no dust', () => {
+    const { effects, lights, dust } = director();
+    effects.onEvent({
+      tick: 500,
+      type: 'unitDied',
+      unit: 40,
+      unitType: 'phasewalker',
+      owner: 1,
+      island: 1,
+      at: { x: fixedFromFloat(10), y: fixedFromFloat(20) },
+      cause: 'faded',
+    });
+    expect(lights.length).toBeGreaterThan(0);
+    expect(lights.every((light) => light.colour === PHANTOM && (light.vy ?? 0) > 0)).toBe(true);
+    expect(dust).toHaveLength(0);
   });
 
   it('keeps the small blast for the Snapmine', () => {
