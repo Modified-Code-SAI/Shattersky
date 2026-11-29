@@ -1039,7 +1039,9 @@ export const SCENARIOS: readonly Scenario[] = [
     name: 'garrison',
     ticks: 900,
     // Its raider carries every later Invocation, and casts more often than most.
-    lean: { castInvocation: 240 },
+    // It lands its Paragon early and uses her powers often, so that she spends
+    // them on the raid and not at home, where nothing is in their way.
+    lean: { castInvocation: 240, landParagon: 240, useParagonPower: 240 },
     setup: (seed, dice) => {
       const showcase = createShowcaseSetup(seed);
       const raider = showcase.players[0];
