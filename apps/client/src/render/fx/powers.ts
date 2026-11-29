@@ -15,7 +15,7 @@ import type { AbilityDef, GameData, StructureDef } from '@shattersky/data';
 import { DEFAULT_FAN, FAN_LOOKS } from './fans.ts';
 import type { Particles } from './particles.ts';
 import { closingRing, dustCrown, fan, flash, motes, puffs, ring, sparks } from './strokes.ts';
-import { ZONE_LOOKS } from './zone-looks.ts';
+import { STORM, ZONE_LOOKS } from './zone-looks.ts';
 
 /** What a show needs to know of a power, in seconds and tiles. */
 export interface PowerFacts {
@@ -178,6 +178,9 @@ const EARTH = 0xe0c08e;
 
 /** The band of a ring sits a little inside its size. This puts it on the edge of an area. */
 const TO_EDGE = 1.12;
+/** The marks of a Lightning Dash's line on the ground are this far apart, in tiles, and this many at most. */
+const DASH_MARK_GAP = 0.55;
+const DASH_MARKS = 24;
 /** How high a Thunderclap's bolt starts, in tiles, and how many lights it is strung from. */
 const BOLT_HEIGHT = 10;
 const BOLT_LINKS = 30;
@@ -233,6 +236,71 @@ export function showPower(tools: ShowTools, cast: Cast, busy: boolean): boolean 
         if (!busy) sparks(particles, x, tall * 0.8, z, 16, TITAN, 4.5, 0.14);
         puffs(particles, x, 0.15, z, 6, 0.6 * grown, DUST, 0.5);
         tools.jolt(x, z, 0.55);
+      });
+      return true;
+    }
+
+    case 'lightningDash': {
+      // She gathers herself: sparks crawl over her, the grass at her feet is
+      // lit, and a faint line runs out over the ground to where she aims. The
+      // dash itself is drawn when she goes (`paragonDashed`).
+      const wind = Math.max(0.1, facts.windup);
+      closingRing(particles, x, z, 1.2, STORM, wind);
+      crackle(particles, x, cast.height, z, busy ? 3 : 6);
+      later(wind * 0.5, () => {
+        if (cast.holds()) crackle(particles, x, cast.height, z, busy ? 2 : 5);
+      });
+      dashLine(particles, x, z, cast.aimX, cast.aimZ, wind + 0.12);
+      return true;
+    }
+
+    case 'staticField': {
+      const reach = Math.max(1, facts.radius);
+      const wind = Math.max(0.1, facts.windup);
+      // The air round her charges: sparks crawl over her and a glow swells at
+      // her chest. Then the field bursts out to its edge with a crack, and its
+      // zone goes on crackling while it holds.
+      for (let wait = 0; wait < wind; wait += 0.12) {
+        later(wait, () => {
+          if (cast.holds()) crackle(particles, x, cast.height, z, busy ? 2 : 4);
+        });
+      }
+      particles.light({
+        x,
+        y: cast.height * 0.6,
+        z,
+        size: 0.3,
+        grow: 1.1,
+        life: wind,
+        colour: STORM,
+        bright: 2,
+        alpha: 0.6,
+      });
+      later(wind, () => {
+        if (!cast.holds()) return;
+        flash(particles, x, cast.height * 0.6, z, reach * 0.6, STORM, 4, 0.22);
+        ring(particles, x, z, reach * TO_EDGE, STORM, 0.4);
+        later(0.1, () => ring(particles, x, z, reach * TO_EDGE * 0.75, 0xffffff, 0.35));
+        if (!busy) sparks(particles, x, cast.height * 0.6, z, 14, STORM, 5, 0.08);
+      });
+      return true;
+    }
+
+    case 'tempestRun': {
+      const wind = Math.max(0.1, facts.windup);
+      // The storm gathers in her: a ring draws in, light streams in to her
+      // from all round, and sparks crawl over her. Then she is gone, and each
+      // leap is drawn as she makes it (`paragonDashed`).
+      closingRing(particles, x, z, 2.4, STORM, wind);
+      for (let wait = 0; wait < wind; wait += 0.1) {
+        later(wait, () => {
+          if (!cast.holds()) return;
+          crackle(particles, x, cast.height, z, busy ? 2 : 4);
+          if (!busy) streamIn(particles, x, cast.height * 0.6, z, 3);
+        });
+      }
+      later(wind, () => {
+        if (cast.holds()) flash(particles, x, cast.height * 0.6, z, 2.2, STORM, 4.5, 0.2);
       });
       return true;
     }
@@ -487,6 +555,90 @@ function thunder(tools: ShowTools, x: number, z: number, reach: number, busy: bo
   // The air goes on crackling over the stunned for a moment.
   later(0.18, () => ring(particles, x, z, reach * TO_EDGE * 0.7, THUNDER, 0.3));
   if (!busy) later(0.4, () => sparks(particles, x, 0.5, z, 6, THUNDER, 2.5, 0.07));
+}
+
+/**
+ * Small sparks that crawl over someone charged with lightning, from their
+ * feet to their head: they flicker out in a moment, as a crackle does.
+ */
+export function crackle(
+  particles: Particles,
+  x: number,
+  height: number,
+  z: number,
+  count: number,
+): void {
+  const random = particles.random;
+  for (let i = 0; i < count; i++) {
+    const angle = random() * Math.PI * 2;
+    const out = 0.15 + random() * 0.25;
+    particles.light({
+      x: x + Math.cos(angle) * out,
+      y: 0.1 + random() * Math.max(0.4, height),
+      z: z + Math.sin(angle) * out,
+      vx: (random() - 0.5) * 1.2,
+      vy: (random() - 0.3) * 1.2,
+      vz: (random() - 0.5) * 1.2,
+      size: 0.08 + random() * 0.06,
+      grow: 0.02,
+      life: 0.08 + random() * 0.1,
+      colour: random() < 0.4 ? 0xffffff : STORM,
+      bright: 3.6,
+    });
+  }
+}
+
+/** A faint line of marks on the ground from one spot to another, where a dash will go. */
+function dashLine(
+  particles: Particles,
+  fromX: number,
+  fromZ: number,
+  toX: number,
+  toZ: number,
+  life: number,
+): void {
+  const length = Math.hypot(toX - fromX, toZ - fromZ);
+  const count = Math.min(DASH_MARKS, Math.floor(length / DASH_MARK_GAP));
+  for (let i = 1; i <= count; i++) {
+    const t = i / (count + 1);
+    particles.light({
+      x: fromX + (toX - fromX) * t,
+      y: 0.08,
+      z: fromZ + (toZ - fromZ) * t,
+      size: 0.26,
+      grow: 0.18,
+      // The marks nearest her fade first, as if the line were being drawn away from her.
+      life: life * (0.6 + 0.4 * t),
+      colour: STORM,
+      bright: 1.6,
+      alpha: 0.45,
+      flat: true,
+    });
+  }
+}
+
+/** Light drawn in to a point from all round it. */
+function streamIn(particles: Particles, x: number, y: number, z: number, count: number): void {
+  const random = particles.random;
+  for (let i = 0; i < count; i++) {
+    const angle = random() * Math.PI * 2;
+    const out = 1.4 + random() * 0.8;
+    const life = 0.3 + random() * 0.1;
+    const fromY = y + (random() - 0.3) * 1.2;
+    particles.light({
+      x: x + Math.cos(angle) * out,
+      y: fromY,
+      z: z + Math.sin(angle) * out,
+      vx: (-Math.cos(angle) * out) / life,
+      vy: (y - fromY) / life,
+      vz: (-Math.sin(angle) * out) / life,
+      size: 0.14,
+      grow: 0.05,
+      life,
+      colour: STORM,
+      bright: 2.6,
+    });
+  }
 }
 
 /** Calls `show` now and then every `every` seconds, for as long as `duration`. */

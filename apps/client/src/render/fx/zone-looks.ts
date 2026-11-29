@@ -4,8 +4,9 @@
  * Battle Hymn sends sparks of gold up, a Stasis hangs frost in the air, a
  * Lightstep lifts slow motes, a Veil is a low mist, a Gust blows streaks
  * of wind the way it was aimed, a Whirlwind Snare's wind turns round its
- * middle and draws in toward it, and a Phantom Cage that has let its phantoms
- * out breathes pale spectral motes up while they last.
+ * middle and draws in toward it, a Phantom Cage that has let its phantoms
+ * out breathes pale spectral motes up while they last, and Vessa Kirin's
+ * Static Field crackles with small sparks that jump and are gone.
  *
  * The ring at a zone's edge and the glow within it are drawn by the flight
  * layer each frame. This file adds only what drifts inside.
@@ -13,7 +14,7 @@
 import type { Particles } from './particles.ts';
 
 /** What drifts inside a zone. `none` for a zone whose cast show already does enough. */
-export type Weather = 'none' | 'sparks' | 'frost' | 'float' | 'mist' | 'wind' | 'swirl';
+export type Weather = 'none' | 'sparks' | 'frost' | 'float' | 'mist' | 'wind' | 'swirl' | 'crackle';
 
 export interface ZoneLook {
   /** An ordinary sRGB hex colour, for the ring, the glow and the weather. */
@@ -26,6 +27,13 @@ export interface ZoneLook {
  * cold, unearthly light that no living troop, power or weather wears.
  */
 export const PHANTOM = 0xa6f2e4;
+
+/**
+ * Vessa Kirin's blue-white, the colour of her streaks and of her Static
+ * Field: whiter than the Ambush Coil's storm blue, so that her lightning reads
+ * as hers.
+ */
+export const STORM = 0xd2e4ff;
 
 /** The look of each zone, by the id of the power that made it. */
 export const ZONE_LOOKS: Readonly<Record<string, ZoneLook>> = {
@@ -47,6 +55,8 @@ export const ZONE_LOOKS: Readonly<Record<string, ZoneLook>> = {
   whirlwindSnare: { colour: 0xdfeed8, weather: 'swirl' },
   // A trap's spectral defenders are out: pale teal motes float up from the cage.
   phantomCage: { colour: PHANTOM, weather: 'float' },
+  // Vessa Kirin's field: blue-white, and the air crackling with small sparks.
+  staticField: { colour: STORM, weather: 'crackle' },
 };
 
 /**
@@ -61,6 +71,7 @@ const RATES: Readonly<Record<Weather, number>> = {
   mist: 5,
   wind: 12,
   swirl: 34,
+  crackle: 40,
 };
 
 /** A streak of wind is this many lights in a row, so far apart in tiles. */
@@ -70,6 +81,10 @@ const STREAK_GAP = 0.2;
 /** How fast a whirlwind's streaks turn round its middle, and draw in toward it, in tiles a second. */
 const SWIRL_SPEED = 4.5;
 const SWIRL_IN = 1.2;
+
+/** A crackle is this many sparks, each a jump of this many tiles from the last. */
+const CRACKLE = 3;
+const CRACKLE_JUMP = 0.18;
 
 /** The most started in one frame, however long the frame was. */
 const MOST_AT_ONCE = 10;
@@ -261,6 +276,31 @@ export function startWeather(
             bright: 2.2,
             alpha: 0.85 - k * 0.2,
           });
+        }
+        break;
+      }
+      case 'crackle': {
+        // A crackle: a few tiny sparks in a crooked row, here and gone in a
+        // blink, now low over the grass and now as high as a defense's head.
+        let cx = px;
+        let cy = 0.2 + random() * 1.8;
+        let cz = pz;
+        const life = 0.12 + random() * 0.1;
+        for (let k = 0; k < CRACKLE; k++) {
+          particles.light({
+            x: cx,
+            y: cy,
+            z: cz,
+            size: 0.16 - k * 0.03,
+            grow: 0.06,
+            life: life + k * 0.02,
+            colour: k === 0 ? 0xffffff : colour,
+            bright: 4,
+          });
+          const turn = random() * Math.PI * 2;
+          cx += Math.cos(turn) * CRACKLE_JUMP;
+          cz += Math.sin(turn) * CRACKLE_JUMP;
+          cy += (random() - 0.5) * CRACKLE_JUMP;
         }
         break;
       }

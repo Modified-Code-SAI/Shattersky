@@ -13,7 +13,9 @@ import { SHOT_LOOKS } from '../entities/flight.ts';
 import { TEAM_COLOURS } from '../materials/surface.ts';
 import {
   ARC_LOOKS,
+  DASH_LOOKS,
   DEFAULT_ARC,
+  DEFAULT_DASH,
   arcBright,
   arcColour,
   focusedLook,
@@ -23,7 +25,7 @@ import {
 import type { Debris } from './debris.ts';
 import { DEFAULT_FAN, FAN_LOOKS } from './fans.ts';
 import type { Particles } from './particles.ts';
-import { showPower, showPowerLanding, type PowerFacts, type ShowTools } from './powers.ts';
+import { crackle, showPower, showPowerLanding, type PowerFacts, type ShowTools } from './powers.ts';
 import { closingRing, dustCrown, fan, flash, motes, puffs, ring, sparks } from './strokes.ts';
 import { PHANTOM } from './zone-looks.ts';
 
@@ -143,6 +145,24 @@ const GATHER_LOOKS: Readonly<Record<string, { colour: number; at: number }>> = {
 const TICKS_PER_SECOND = 20;
 const _at = new Vector3();
 const _ship = new Vector3();
+const _struck = new Vector3();
+/** How high a dash streaks along when the Paragon is not drawn, in tiles: about its middle. */
+const DASH_HEIGHT = 0.65;
+/** The afterglow a dash leaves along its line: a soft light this far apart, in tiles, and this many at most. */
+const TRAIL_GAP = 0.45;
+const TRAIL_MOST = 22;
+/** The afterglow is a deeper blue than the streak, so that the two read as lightning and not as one white bar. */
+const TRAIL = 0x86acff;
+/** The little arc that jumps off a dash's line to each thing it struck. */
+const ARC_STRUCK: ArcLook = {
+  colour: 0xb8d2ff,
+  bright: 5,
+  width: 0.06,
+  life: 0.2,
+  jag: 0.2,
+  again: 0,
+  glow: 0.5,
+};
 
 export class EffectDirector {
   readonly #particles: Particles;
@@ -640,6 +660,31 @@ export class EffectDirector {
         });
         break;
       }
+      case 'paragonDashed': {
+        // She is gone from one spot and at the other in an instant: a streak
+        // of lightning between them, and a crackle on all she struck.
+        const middle = this.#lookup.unit(event.unit, _at);
+        const y = middle === null ? DASH_HEIGHT : Math.max(0.35, middle.y);
+        const rule = this.#powers.get(event.power)?.behaviour ?? '';
+        const look = DASH_LOOKS[rule] ?? DEFAULT_DASH;
+        const leap = rule === 'tempestRun';
+        const from = { x: toFloat(event.from.x), z: toFloat(event.from.y) };
+        const to = { x: toFloat(event.to.x), z: toFloat(event.to.y) };
+        this.#dash(from, to, y, look, leap, busy);
+        for (const id of event.struck) {
+          const unit = this.#lookup.unit(id, _struck);
+          const structure = unit === null ? this.#lookup.structure(id, _struck) : null;
+          if (unit === null && structure === null) continue;
+          const height = structure === null ? _struck.y * 2 : Math.min(2, structure.height * 0.6);
+          const atY = structure === null ? _struck.y : height * 0.6;
+          // A small arc jumps to it off her line, and the struck one crackles.
+          const near = nearestOnLine(from, to, _struck.x, _struck.z);
+          this.#arcs?.strike(near.x, y, near.z, _struck.x, atY, _struck.z, ARC_STRUCK, look.colour);
+          flash(this.#particles, _struck.x, atY, _struck.z, 0.9, look.colour, 3, 0.18);
+          crackle(this.#particles, _struck.x, height, _struck.z, busy ? 3 : 7);
+        }
+        break;
+      }
       case 'invocationCast': {
         const at = { x: toFloat(event.at.x), z: toFloat(event.at.y) };
         const heading = event.direction === null ? null : angleToRadians(event.direction);
@@ -848,6 +893,60 @@ export class EffectDirector {
   }
 
   /**
+   * A dash: a streak of lightning from where the Paragon was to where it is,
+   * a flash where it vanished and a brighter one where it stands again, and
+   * an afterglow along its line that fades from its start. A leap of a run is
+   * lighter: it kicks up less, and does not shake the camera.
+   */
+  #dash(
+    from: { x: number; z: number },
+    to: { x: number; z: number },
+    y: number,
+    look: ArcLook,
+    leap: boolean,
+    busy: boolean,
+  ): void {
+    const particles = this.#particles;
+    this.#arcs?.strike(from.x, y, from.z, to.x, y, to.z, look);
+    // Lightning flickers: it strikes again a moment later, along a new path.
+    if (look.again > 0) {
+      this.#later.push({
+        wait: look.again,
+        show: () => this.#arcs?.strike(from.x, y, from.z, to.x, y, to.z, look),
+      });
+    }
+    flash(particles, from.x, y, from.z, look.glow, look.colour, 3, 0.16);
+    flash(particles, to.x, y, to.z, look.glow * 1.4, look.colour, 4.5, 0.22);
+    ring(particles, to.x, to.z, look.glow * 1.3, look.colour, 0.3);
+    const length = Math.hypot(to.x - from.x, to.z - from.z);
+    const count = Math.min(TRAIL_MOST, Math.floor(length / TRAIL_GAP));
+    if (!busy) {
+      for (let i = 1; i <= count; i++) {
+        const t = i / (count + 1);
+        particles.light({
+          x: from.x + (to.x - from.x) * t,
+          y: y * (0.8 + 0.2 * t),
+          z: from.z + (to.z - from.z) * t,
+          size: look.width * 2.4,
+          grow: look.width,
+          // The light near where she set off has faded first.
+          life: 0.18 + 0.3 * t,
+          colour: TRAIL,
+          bright: 1.4,
+          alpha: 0.45,
+        });
+      }
+      this.#sparks(to.x, y, to.z, leap ? 4 : 8, look.colour, 3.4, 0.08);
+    }
+    // She kicks up the ground where she set off and where she stops.
+    this.#puffs(from.x, 0.15, from.z, leap ? 1 : 3, 0.45, DUST, 0.4);
+    if (!leap) {
+      this.#puffs(to.x, 0.15, to.z, 2, 0.5, DUST, 0.4);
+      this.#jolt(to.x, to.z, 0.2);
+    }
+  }
+
+  /**
    * Light drawn in to a point over a wind-up: motes that close on it from all
    * round, a glow that swells there, and a flash as the shot leaves.
    */
@@ -1024,4 +1123,19 @@ const NO_CASTER = { size: 0.6, height: 1.2, holds: always } as const;
 
 function team(player: number): number {
   return TEAM_COLOURS[player % TEAM_COLOURS.length] ?? 0xffffff;
+}
+
+/** The point of a line on the ground nearest to a spot. */
+function nearestOnLine(
+  from: { x: number; z: number },
+  to: { x: number; z: number },
+  x: number,
+  z: number,
+): { x: number; z: number } {
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  const length = dx * dx + dz * dz;
+  const t =
+    length < 1e-6 ? 0 : Math.min(1, Math.max(0, ((x - from.x) * dx + (z - from.z) * dz) / length));
+  return { x: from.x + dx * t, z: from.z + dz * t };
 }

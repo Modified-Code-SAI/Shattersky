@@ -1100,3 +1100,68 @@ describe('the Sunlance', () => {
     expect(strokes[1]?.colour).not.toBe(strokes[0]?.colour);
   });
 });
+
+describe('Vessa Kirin’s dash', () => {
+  const dashed = (power: string, struck: number[] = [], island = 1): SimEvent => ({
+    tick: 400,
+    type: 'paragonDashed',
+    player: 2,
+    paragon: 'vessaKirin',
+    unit: 30,
+    power,
+    island,
+    from: { x: fixedFromFloat(4), y: fixedFromFloat(10) },
+    to: { x: fixedFromFloat(12), y: fixedFromFloat(10) },
+    struck,
+  });
+  /** She stands at (4, 10) with her middle half a tile up; a raider stands beside her line at (8, 11.5). */
+  const where: EffectLookup['unit'] = (id: number, out: Vector3) => {
+    if (id === 30) return out.set(4, 0.5, 10);
+    if (id === 31) return out.set(8, 0.5, 11.5);
+    return null;
+  };
+
+  it('streaks lightning from where she was to where she is, and flickers once more', () => {
+    const { effects, strokes, lights, jolts } = director(undefined, undefined, where);
+    effects.onEvent(dashed('lightningDash'));
+    expect(strokes).toHaveLength(1);
+    expect(strokes[0]?.from).toEqual([4, 0.5, 10]);
+    expect(strokes[0]?.to).toEqual([12, 0.5, 10]);
+    // A flash where she vanished and where she stands again, and an afterglow between.
+    expect(lights.some((light) => near(light, 4))).toBe(true);
+    expect(lights.some((light) => near(light, 12))).toBe(true);
+    expect(lights.filter((light) => light.x > 5 && light.x < 11).length).toBeGreaterThan(5);
+    expect(jolts).toHaveLength(1);
+    effects.update(0.1);
+    expect(strokes).toHaveLength(2);
+  });
+
+  it('streaks each leap of a Tempest Run thinner, and does not shake the camera for it', () => {
+    const dash = director(undefined, undefined, where);
+    dash.effects.onEvent(dashed('lightningDash'));
+    const leap = director(undefined, undefined, where);
+    leap.effects.onEvent(dashed('tempestRun'));
+    expect(leap.strokes).toHaveLength(1);
+    expect(leap.strokes[0]?.look.width).toBeLessThan(dash.strokes[0]?.look.width ?? 0);
+    expect(leap.jolts).toEqual([]);
+  });
+
+  it('jumps a small arc off her line to each one she struck', () => {
+    const { effects, strokes } = director(undefined, undefined, where);
+    effects.onEvent(dashed('lightningDash', [31]));
+    const arc = strokes.find((stroke) => stroke.to[0] === 8);
+    // From the point of her line nearest to it, to it.
+    expect(arc?.from[0]).toBeCloseTo(8, 6);
+    expect(arc?.from[2]).toBeCloseTo(10, 6);
+    expect(arc?.to[2]).toBeCloseTo(11.5, 6);
+  });
+
+  it('shows nothing for a dash on another island', () => {
+    const { effects, strokes, lights, dust } = director(undefined, undefined, where);
+    effects.onEvent(dashed('lightningDash', [31], 2));
+    effects.update(1);
+    expect(strokes).toEqual([]);
+    expect(lights).toEqual([]);
+    expect(dust).toEqual([]);
+  });
+});
