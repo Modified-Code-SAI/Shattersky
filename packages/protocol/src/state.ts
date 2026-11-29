@@ -399,7 +399,10 @@ export interface ProjectileView {
  */
 export interface ZoneView {
   readonly id: EntityId;
-  /** The ability that made it: the id of an Invocation or a Warden power. */
+  /**
+   * What made it: the id of an Invocation or a Warden power, or the type of
+   * the trap whose vortex it is, such as a Whirlwind Snare's.
+   */
   readonly ability: string;
   readonly owner: PlayerId;
   readonly island: IslandId;

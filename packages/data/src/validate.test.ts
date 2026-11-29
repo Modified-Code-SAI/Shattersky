@@ -249,6 +249,22 @@ describe('traps and the Invocation Forge', () => {
     expect(paths(late)).toEqual([`${same}.trap.fuseMs`]);
   });
 
+  it('wants a vortex to hold for a tick at least, and on a tick', () => {
+    const snare = GAME_DATA.structures.find((def) => def.id === 'whirlwindSnare')!;
+    const vortex = (holdMs: number) => ({
+      trap: { ...snare.trap!, effect: { kind: 'vortex' as const, holdMs, pullMilliPerSec: 2000 } },
+    });
+    const [none, at] = withStructure('whirlwindSnare', vortex(0));
+    expect(paths(none)).toEqual([`${at}.trap.effect.holdMs`]);
+    const [off, same] = withStructure('whirlwindSnare', vortex(3010));
+    expect(paths(off)).toEqual([`${same}.trap.effect.holdMs`]);
+    const [still] = withStructure('whirlwindSnare', {
+      trap: { ...snare.trap!, effect: { kind: 'vortex', holdMs: 3000, pullMilliPerSec: 0 } },
+    });
+    // A vortex that holds and draws nobody in is a choice for the balance runs.
+    expect(paths(still)).toEqual([]);
+  });
+
   it('rejects a trap that blasts with no damage, and a Forge level with no slots', () => {
     const snapmine = GAME_DATA.structures.find((def) => def.id === 'snapmine')!;
     const [quiet, mine] = withStructure('snapmine', {

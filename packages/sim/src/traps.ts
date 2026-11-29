@@ -10,22 +10,40 @@
  * A trap that has gone off is `destroyed`, like rubble, but the Starheart does
  * not rebuild it. Its Warden re-arms it with `rearmTraps`, for a little
  * Skystone, once the raid is over.
+ *
+ * A trap whose effect is a vortex leaves a zone behind it when it goes off,
+ * in `zones` with the trap's type as its `ability`, for as long as the vortex
+ * lasts. The zone does the vortex's work, tick by tick, here as well.
  */
 import type { StructureDef, TrapDef } from '@shattersky/data';
 import {
+  TICK_RATE,
   fixedFromMilli,
   ticksFromMs,
   type Angle,
   type Fixed,
   type RejectReason,
 } from '@shattersky/protocol';
-import { bodyOf, radiusOf, type Body } from './bodies.ts';
+import { bodyOf, knockbackResistOf, radiusOf, type Body } from './bodies.ts';
 import { canPay, pay } from './checks.ts';
 import { knockBack, strikeUnit } from './combat.ts';
-import { defendsIsland, hasEconomy, inTheFight, levelOf, works, type Ctx } from './context.ts';
+import {
+  defendsIsland,
+  hasEconomy,
+  inTheFight,
+  levelOf,
+  newEntityId,
+  works,
+  type Ctx,
+} from './context.ts';
 import * as fx from './fx.ts';
 import { angleOfFacing, rectCentre, rectOf } from './geometry.ts';
-import type { SimPlayer, SimStructure, SimUnit } from './state.ts';
+import { clearLine, gridOf } from './nav.ts';
+import type { SimPlayer, SimStructure, SimUnit, SimZone } from './state.ts';
+import { zoneReaches } from './zones.ts';
+
+/** The name of the rule that runs a vortex's zone. */
+const VORTEX = 'vortex';
 
 /** The middle of a trap's tile: where it listens from, and where it goes off. */
 function middleOf(structure: SimStructure, def: StructureDef): { x: Fixed; y: Fixed } {
@@ -85,13 +103,31 @@ function goOff(ctx: Ctx, structure: SimStructure, def: StructureDef, trap: TrapD
       // Pushed straight away from the trap. One right on top of it goes the way it faces.
       strikeUnit(ctx, unit, blow, dx === 0 && dy === 0 ? facing : fx.atan2(dy, dx));
     }
-  } else {
+  } else if (effect.kind === 'launch') {
     for (const { unit, body } of reached) {
       // It flings what stands on it. A unit already in the air passes over.
       if (unit.state === 'airborne') continue;
       if (body.traits.some((trait) => trait.kind === 'immuneToLaunch')) continue;
       knockBack(ctx, unit, body, effect.push, facing);
     }
+  } else {
+    const zone: SimZone = {
+      id: newEntityId(state),
+      ability: structure.type,
+      owner: structure.owner,
+      island: structure.island,
+      at: { x: at.x, y: at.y },
+      radius: fixedFromMilli(trap.radiusMilli),
+      direction: null,
+      startTick: state.tick,
+      endTick: state.tick + Math.max(1, ticksFromMs(effect.holdMs)),
+      behaviour: VORTEX,
+      structure: null,
+      amount: 0,
+    };
+    state.zones.push(zone);
+    // It holds whoever it reaches from this very tick. The pull begins on the next.
+    whirl(ctx, zone, false);
   }
 
   structure.state = 'destroyed';
@@ -115,6 +151,7 @@ function goOff(ctx: Ctx, structure: SimStructure, def: StructureDef, trap: TrapD
  */
 export function advanceTraps(ctx: Ctx): void {
   const { state, index } = ctx;
+  for (const zone of state.zones) if (zone.behaviour === VORTEX) whirl(ctx, zone, true);
   for (const structure of state.structures) {
     // Only an island with units on it has anything to do. Most have none.
     if (structure.fuseTick === null && (ctx.unitsOn[structure.island]?.length ?? 0) === 0) continue;
@@ -136,6 +173,63 @@ export function advanceTraps(ctx: Ctx): void {
       structure.fuseTick = state.tick + ticksFromMs(trap.fuseMs);
     }
     if (state.tick >= structure.fuseTick) goOff(ctx, structure, def, trap);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Vortices
+// ---------------------------------------------------------------------------
+
+/**
+ * A raider caught in a vortex is stunned until the vortex is over, and can do
+ * nothing. Its own turn, later in the tick, stops the blow or the power it had
+ * begun. A longer stun it already had is kept.
+ */
+function hold(unit: SimUnit, until: number): void {
+  unit.stunnedUntilTick = Math.max(unit.stunnedUntilTick, until);
+}
+
+/**
+ * Draws a raider one tick's way in towards the middle of a vortex, and no
+ * farther than the middle. A unit that takes part of a knockback comes that
+ * much slower, and one that takes none stays where it is. It is never drawn
+ * into a wall or a building.
+ */
+function drawIn(ctx: Ctx, zone: SimZone, unit: SimUnit, body: Body, step: Fixed): void {
+  const grid = gridOf(ctx, unit.island);
+  if (grid === undefined) return;
+  const pull = fx.scale(step, 1000 - knockbackResistOf(body), 1000);
+  const dx = fx.sub(zone.at.x, unit.pos.x);
+  const dy = fx.sub(zone.at.y, unit.pos.y);
+  const distance = fx.length(dx, dy);
+  if (pull <= 0 || distance === 0) return;
+  const move = fx.min(pull, distance);
+  const x = fx.add(unit.pos.x, fx.scale(dx, move, distance));
+  const y = fx.add(unit.pos.y, fx.scale(dy, move, distance));
+  if (!clearLine(grid, 'raider', unit.pos.x, unit.pos.y, x, y)) return;
+  unit.pos.x = x;
+  unit.pos.y = y;
+}
+
+/**
+ * One tick of a vortex: every raider it reaches on a layer its trap reaches
+ * is held, and with `pull` drawn in. A unit thrown through the air passes
+ * over it. The island's own troops are left alone. A vortex that is over has
+ * been cleared away with the other zones before the traps' turn.
+ */
+function whirl(ctx: Ctx, zone: SimZone, pull: boolean): void {
+  const { state, index } = ctx;
+  const trap = index.structure(zone.ability)?.trap;
+  if (trap?.effect.kind !== 'vortex') return;
+  const step = pull ? fx.scale(fixedFromMilli(trap.effect.pullMilliPerSec), 1, TICK_RATE) : fx.ZERO;
+  for (const unit of ctx.unitsOn[zone.island] ?? []) {
+    if (!inTheFight(unit) || defendsIsland(state, unit) || unit.state === 'airborne') continue;
+    const body = bodyOf(ctx, unit);
+    if (body === undefined) continue;
+    if (trap.hits !== 'both' && trap.hits !== body.layer) continue;
+    if (!zoneReaches(zone, unit.pos, body)) continue;
+    hold(unit, zone.endTick);
+    if (step > 0) drawIn(ctx, zone, unit, body, step);
   }
 }
 

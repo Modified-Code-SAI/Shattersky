@@ -407,7 +407,16 @@ export type TrapEffect =
    * light troops fly far and heavy ones hardly move. A unit with the trait
    * `immuneToLaunch` is not thrown at all.
    */
-  | { readonly kind: 'launch'; readonly push: number };
+  | { readonly kind: 'launch'; readonly push: number }
+  /**
+   * A vortex that lies over the trap for `holdMs`. Every raider it reaches,
+   * as long as it lasts, is held there and can do nothing, and is drawn in
+   * towards the trap at `pullMilliPerSec`, so that the raiders it catches end
+   * up in a knot. It cannot draw a raider through a wall or a building, and
+   * a unit that takes part of a knockback is drawn in that much slower: one
+   * that takes none is held where it stands. It does no damage of its own.
+   */
+  | { readonly kind: 'vortex'; readonly holdMs: number; readonly pullMilliPerSec: number };
 
 /** The hidden part of a trap: what sets it off and what it does. */
 export interface TrapDef {

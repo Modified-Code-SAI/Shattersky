@@ -456,6 +456,9 @@ function checkTrap(path: string, trap: TrapDef, report: Report): void {
   if (trap.effect.kind === 'launch' && trap.effect.push < 1) {
     report(`${path}.effect.push`, 'must be at least 1');
   }
+  if (trap.effect.kind === 'vortex' && trap.effect.holdMs < DATA_TICK_MS) {
+    report(`${path}.effect.holdMs`, `must be at least ${DATA_TICK_MS}`);
+  }
   checkAmounts(`${path}.rearmCost`, trap.rearmCost, report);
 }
 
