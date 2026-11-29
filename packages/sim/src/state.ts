@@ -137,6 +137,11 @@ export interface SimCast {
   at: { x: Fixed; y: Fixed } | null;
   /** The tick on which it takes effect. */
   tick: number;
+  /**
+   * What a Tempest Run has struck so far, in the order it struck them: it
+   * strikes each only once. Empty for every other power.
+   */
+  struck: EntityId[];
 }
 
 export interface SimUnit extends Mutable<UnitView> {

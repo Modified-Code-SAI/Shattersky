@@ -259,7 +259,7 @@ describe('the Whirlwind Snare', () => {
     const busy = waiting(sim, 'kindling', TRAP_X + 1000, TRAP_Y, 100_000);
     busy.strikeTick = 100_000;
     busy.strikeTarget = 1;
-    busy.cast = { slot: 0, at: null, tick: 100_000 };
+    busy.cast = { slot: 0, at: null, tick: 100_000, struck: [] };
     sprung(sim);
     expect(busy).toMatchObject({ strikeTick: null, strikeTarget: null, cast: null });
   });

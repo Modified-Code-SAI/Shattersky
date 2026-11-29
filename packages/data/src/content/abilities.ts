@@ -1,9 +1,9 @@
 import type { InvocationDef, ParagonDef, WardenPowerDef } from '../format.ts';
 
 /**
- * The first Paragon, for the milestone 1 reference corner. Powers and their
- * unlock tiers come from the Game design tab. Numbers are placeholders for the
- * balance thread.
+ * The Paragons: Orrin Vale, the first, for the milestone 1 reference corner,
+ * and Vessa Kirin. Powers and their unlock tiers come from the Game design
+ * tab. Numbers are placeholders for the balance thread.
  */
 export const PARAGONS: readonly ParagonDef[] = [
   {
@@ -78,6 +78,75 @@ export const PARAGONS: readonly ParagonDef[] = [
       },
     ],
     levels: [{ hp: 800, damage: 50 }],
+  },
+  {
+    id: 'vessaKirin',
+    name: 'Vessa Kirin',
+    title: 'Stormstride',
+    archetype: 'Lightning speedster',
+    layer: 'ground',
+    // The fastest thing on foot. At home she reaches a landing in moments.
+    speedMilliPerSec: 5000,
+    // Placeholder sizes until her model is made.
+    radiusMilli: 400,
+    heightMilli: 1250,
+    mass: 160,
+    attack: {
+      hits: 'ground',
+      rangeMilli: 450,
+      cooldownMs: 600,
+      windupMs: 250,
+      delivery: { kind: 'melee' },
+    },
+    traits: [],
+    powers: [
+      {
+        // Streaks through a line and stuns what it hits.
+        id: 'lightningDash',
+        name: 'Lightning Dash',
+        slot: 0,
+        unlockTier: 1,
+        targeting: 'point',
+        cooldownMs: 10_000,
+        windupMs: 250,
+        cost: {},
+        rangeMilli: 10_000,
+        // How far to either side of her line it reaches.
+        radiusMilli: 900,
+        behaviour: 'lightningDash',
+        params: { damage: 80, stunMs: 1500 },
+      },
+      {
+        // Slows the fire rate of nearby defenses.
+        id: 'staticField',
+        name: 'Static Field',
+        slot: 1,
+        unlockTier: 2,
+        targeting: 'none',
+        cooldownMs: 20_000,
+        windupMs: 500,
+        cost: {},
+        radiusMilli: 4000,
+        durationMs: 6000,
+        behaviour: 'staticField',
+        // Defenses in it take twice as long to reload.
+        params: { cooldownPermille: 2000 },
+      },
+      {
+        // Strikes up to ten targets across the base in seconds.
+        id: 'tempestRun',
+        name: 'Tempest Run',
+        slot: 2,
+        unlockTier: 3,
+        targeting: 'none',
+        cooldownMs: 60_000,
+        windupMs: 500,
+        cost: { starshards: 10 },
+        behaviour: 'tempestRun',
+        params: { damage: 150, everyMs: 250, reachMilli: 12_000, strikes: 10 },
+      },
+    ],
+    levels: [{ hp: 600, damage: 30 }],
   },
 ];
 
