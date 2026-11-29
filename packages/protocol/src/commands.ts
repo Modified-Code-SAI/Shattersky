@@ -391,6 +391,8 @@ export type RejectReason =
    * Paragon has fallen, is in the air, is stunned or is busy with another power.
    */
   | 'onCooldown'
+  /** Isolde Wren's Hurl: no fallen building lies near enough to her to lift. */
+  | 'noWreckage'
   | 'limitReached'
   /**
    * Your Ascension tier does not unlock it yet, or it is the Starheart, which
@@ -435,4 +437,5 @@ export const REJECT_REASONS = [
   'limitReached',
   'locked',
   'jointRaidLimit',
+  'noWreckage',
 ] as const satisfies readonly RejectReason[];

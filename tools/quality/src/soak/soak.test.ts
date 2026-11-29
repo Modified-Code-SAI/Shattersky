@@ -169,21 +169,21 @@ describe('the determinism soak', () => {
 
       // The two Gale Horns, whose wind is fixed to the way they face, and the
       // Shard Scatterer, whose burst turns to its target. Measured: the horns
-      // blow 52 times and the scatterer bursts 55 times. The weakest twelve in
-      // a row among the first 36 raids of the match: 44 and 44. A stronghold
+      // blow 45 times and the scatterer bursts 54 times. The weakest twelve in
+      // a row among the first 36 raids of the match: 39 and 42. A stronghold
       // without them has neither in any of the 36.
       expect(cones.galeWind).toBeGreaterThan(3);
       expect(cones.shardBurst).toBeGreaterThan(3);
 
-      // The Repulsor Pylon, whose shockwave goes out all round it. Measured: 16
-      // waves, and 15 in the weakest twelve. Nothing else in the game has its
+      // The Repulsor Pylon, whose shockwave goes out all round it. Measured: 21
+      // waves, and 17 in the weakest twelve. Nothing else in the game has its
       // look, so a stronghold without the pylon has none.
       expect(pulses.repulsorWave).toBeGreaterThan(3);
 
       // The Ambush Coil, which lies hidden until a raider comes close. Measured:
-      // it wakes 7 times, and 5 times in the weakest twelve. Its lightning
-      // strikes 43 times, and 37 times in the weakest twelve. The Prism Tower's
-      // beam strikes 163 times, and 124 in the weakest twelve. Nothing else in
+      // it wakes 9 times, and 7 times in the weakest twelve. Its lightning
+      // strikes 48 times, and 41 times in the weakest twelve. The Prism Tower's
+      // beam strikes 159 times, and 121 in the weakest twelve. Nothing else in
       // the game wakes or has a chain, so a stronghold without the two has none.
       expect(woke).toBeGreaterThan(3);
       expect(chains.coilLightning).toBeGreaterThan(3);
@@ -214,12 +214,52 @@ describe('the determinism soak', () => {
       // same. A Static Field lies on the island and slows the reloads of the
       // defenses in it, with no event of its own. A dash needs a spot, and
       // half the powers the soak orders have none, so it is used less often.
-      // Measured: 5 dashes, 19 leaps and 11 fields. The weakest twelve: 3, 11
+      // Measured: 6 dashes, 26 leaps and 11 fields. The weakest twelve: 3, 11
       // and 8. No other Paragon dashes, leaps or raises a field, so a raider
       // without her has none.
       expect(dashes.lightningDash).toBeGreaterThan(0);
       expect(dashes.tempestRun).toBeGreaterThan(3);
       expect(powers.staticField).toBeGreaterThan(3);
+    },
+  );
+
+  it(
+    'reaches Isolde Wren at home in the garrison match and on a raid in the showcase',
+    PLAYS_RAIDS,
+    () => {
+      // Counted over twelve raids of each match. She defends the garrison
+      // match and raids in the showcase, and in both is told to use her powers
+      // often. A Gravity Well lies on the island and draws her foes and their
+      // shots in, with no event of its own. Her Hurl throws the wreckage of a
+      // fallen building near her, and is refused when none lies near enough.
+      // Her Skyfall's boulder is a shot, and so is the wreckage.
+      const wells: Record<string, number> = {};
+      const refused: Record<string, number> = {};
+      let hurled = 0;
+      let skyfalls = 0;
+      for (const name of ['garrison', 'showcase']) {
+        for (const seed of seedsThatPlay(name, 12)) {
+          const report = runSoak({ firstSeed: seed, raids: 1 });
+          expect(report.failures).toEqual([]);
+          wells[name] = (wells[name] ?? 0) + (report.powers.gravityWell ?? 0);
+          refused[name] = (refused[name] ?? 0) + (report.refused.noWreckage ?? 0);
+          hurled += report.shots.wreckageHurl ?? 0;
+          skyfalls += report.shots.skyfall ?? 0;
+        }
+      }
+      // Measured: 16 wells at home and 17 on a raid. The weakest twelve in a
+      // row among the first 36 raids of each match: 12 and 14. No other
+      // Paragon raises a well, so a match without her has none.
+      expect(wells.garrison).toBeGreaterThan(3);
+      expect(wells.showcase).toBeGreaterThan(3);
+      // Measured: 3 Hurls thrown at home and 7 on a raid, 1 and 2 in the
+      // weakest twelve. Most of the soak's Hurls find no wreckage near her:
+      // 21 refused at home and 23 on a raid, and 18 and 9 in the weakest twelve.
+      expect(hurled).toBeGreaterThan(1);
+      expect(refused.garrison).toBeGreaterThan(3);
+      expect(refused.showcase).toBeGreaterThan(3);
+      // Measured: 10 Skyfalls in each, 9 and 7 in the weakest twelve.
+      expect(skyfalls).toBeGreaterThan(6);
     },
   );
 
