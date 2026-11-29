@@ -677,6 +677,29 @@ export interface ParagonPowerUsedEvent extends EventBase {
   readonly at: Vec2 | null;
 }
 
+/**
+ * A Paragon streaked from one spot to another in an instant, and struck what
+ * it met: Vessa Kirin's Lightning Dash, or one leap of her Tempest Run. It
+ * stands at `to` from this tick on.
+ */
+export interface ParagonDashedEvent extends EventBase {
+  readonly type: 'paragonDashed';
+  readonly player: PlayerId;
+  readonly paragon: ParagonTypeId;
+  readonly unit: EntityId;
+  /** The power that carried it. */
+  readonly power: AbilityId;
+  readonly island: IslandId;
+  readonly from: Vec2;
+  readonly to: Vec2;
+  /**
+   * The units and structures it struck, in rising id order. Empty when it
+   * struck nothing. Each struck one has its own `unitDamaged` or
+   * `structureDamaged` as well.
+   */
+  readonly struck: readonly EntityId[];
+}
+
 /** A Warden used a power on a stronghold. It takes effect at once. */
 export interface WardenPowerUsedEvent extends EventBase {
   readonly type: 'wardenPowerUsed';
@@ -751,6 +774,7 @@ export type SimEvent =
   | StructureWokeEvent
   | InvocationCastEvent
   | ParagonPowerUsedEvent
+  | ParagonDashedEvent
   | WardenPowerUsedEvent
   | ParagonRevivedEvent;
 
@@ -807,6 +831,7 @@ export const EVENT_TYPES = [
   'structureWoke',
   'invocationCast',
   'paragonPowerUsed',
+  'paragonDashed',
   'wardenPowerUsed',
   'paragonRevived',
   'raidJoined',

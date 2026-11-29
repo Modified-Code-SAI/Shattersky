@@ -12,8 +12,10 @@
  * wave it has from Ascension IV, after its crystal gathers light. The Aether
  * Repeater is switched to its long reach and fires bolt after bolt at a
  * raider far in on the ground, then is switched to take in the air too and
- * fires at a flyer nearer by. Those two raiders are the only ones there: the
- * lightning and the beam strike where raiders would be.
+ * fires at a flyer nearer by. The Sunlance's single beam stays on a
+ * Tuskram and grows with every strike, then, switched to split, it breaks at
+ * the Tuskram into four more beams. Those three raiders are the only ones
+ * there: the lightning and the split beams strike where raiders would be.
  *
  * None of it is in the simulation. For any of these defenses that the game
  * data does not hold yet, the show brings a stand-in entry: enough for the
@@ -129,6 +131,21 @@ const REPEATER_SPEED = 28;
 const REPEATER_SWITCH = 12;
 /** It takes aim this many steps before a spell begins, so its head has turned before it fires. */
 const REPEATER_AIMS = 8;
+/**
+ * The Sunlance's two spells: its single beam twice a second on a Tuskram,
+ * growing with every strike, then its split beam once a second, breaking at
+ * the Tuskram into four more where raiders would be. The Tuskram stands
+ * this far in toward the middle of the island and along the row, in tiles.
+ */
+const SUNLANCE_SINGLE = { from: 20, to: 92, every: 10 } as const;
+const SUNLANCE_SPLIT = { from: 116, to: 176, every: 20 } as const;
+const SUNLANCE_AIM = [5.5, 0.5] as const;
+const SUNLANCE_STRUCK = [
+  [6.9, 1.8, 0.6],
+  [6.4, -1.3, 0.6],
+  [4.2, 2.3, 0.6],
+  [7.6, -0.1, 2.4],
+] as const;
 /** A bolt is aimed at the middle of its raider, this high above where it stands. */
 const RAIDER_MIDDLE = 0.6;
 /** The gap left between one defense and the next, in tiles. */
@@ -319,6 +336,67 @@ export function createDefenseShow(
       return { spell, raider, from: muzzle, to, flight, fires };
     });
   })();
+  // The Sunlance, the Tuskram its beam stays on, and where its split beams strike.
+  const sunlance = stands.find((stand) => stand.shown.type === 'sunlance');
+  const lance = (() => {
+    if (sunlance === undefined) return null;
+    const middleX = sunlance.tx + sunlance.shown.size / 2;
+    const middleZ = sunlance.tz + sunlance.shown.size / 2;
+    const inX = -Math.cos(sunlance.angle);
+    const inZ = -Math.sin(sunlance.angle);
+    const place = (inward: number, along: number, height: number): Vec3 => ({
+      x: fixedFromFloat(middleX + inX * inward - inZ * along),
+      y: fixedFromFloat(middleZ + inZ * inward + inX * along),
+      z: fixedFromFloat(height),
+    });
+    const [inward, along] = SUNLANCE_AIM;
+    const foot = place(inward, along, 0);
+    const raider: UnitView = {
+      id: sunlance.id + 200,
+      kind: 'raider',
+      type: 'tuskram',
+      level: 1,
+      owner: (island.owner + 1) % 4,
+      island: islandId,
+      squad: null,
+      pos: { x: foot.x, y: foot.y },
+      height: fixedFromFloat(0),
+      // Facing the Sunlance.
+      facing: angleFromRadians(Math.atan2(-inZ, -inX)),
+      hp: 100,
+      maxHp: 100,
+      state: 'idle',
+      target: null,
+      formEndsTick: 0,
+    };
+    const fires = (spell: { from: number; to: number; every: number }): number[] => {
+      const at: number[] = [];
+      for (let moment = spell.from; moment <= spell.to; moment += spell.every) at.push(moment);
+      return at;
+    };
+    return {
+      raider,
+      from: place(0, 0, sunlance.shown.height * SHOT_HEIGHT),
+      struck: place(inward, along, RAIDER_MIDDLE),
+      others: SUNLANCE_STRUCK.map(([i, a, h]) => place(i, a, h)),
+      single: fires(SUNLANCE_SINGLE),
+      split: fires(SUNLANCE_SPLIT),
+    };
+  })();
+  /** The Sunlance's mode, what it aims at, and its strikes in a row, at a moment of the round. */
+  const lanceAt = (moment: number) => {
+    const split = moment >= SUNLANCE_SPLIT.from - REPEATER_SWITCH;
+    const single = moment >= SUNLANCE_SINGLE.from - REPEATER_SWITCH && !split;
+    const aiming =
+      (moment >= SUNLANCE_SINGLE.from - REPEATER_AIMS && moment <= SUNLANCE_SINGLE.to) ||
+      (moment >= SUNLANCE_SPLIT.from - REPEATER_AIMS && moment <= SUNLANCE_SPLIT.to);
+    const focus = aiming && !split ? (lance?.single.filter((at) => at <= moment).length ?? 0) : 0;
+    return {
+      mode: single ? 'single' : 'split',
+      target: aiming ? (lance?.raider.id ?? null) : null,
+      focus,
+    };
+  };
   /** The mode the Repeater is in at a moment of the round: the last it was switched to. */
   const repeaterMode = (moment: number): string => {
     let mode: string = REPEATER_SPELLS[REPEATER_SPELLS.length - 1]?.mode ?? 'longReach';
@@ -353,6 +431,7 @@ export function createDefenseShow(
             : null,
         mode: stand === repeater ? repeaterMode(moment) : null,
         focus: 0,
+        ...(stand === sunlance ? lanceAt(moment) : {}),
       }));
       // Each bolt of the Repeater's that is in the air now.
       const bolts: ProjectileView[] = [];
@@ -394,7 +473,11 @@ export function createDefenseShow(
       return {
         ...world,
         structures: [...world.structures, ...added],
-        units: [...world.units, ...volleys.map((volley) => volley.raider)],
+        units: [
+          ...world.units,
+          ...volleys.map((volley) => volley.raider),
+          ...(lance === null ? [] : [lance.raider]),
+        ],
         projectiles: [...world.projectiles, ...shots, ...bolts],
       };
     },
@@ -512,6 +595,65 @@ export function createDefenseShow(
               at: volley.to,
             });
           }
+        }
+      }
+      if (sunlance !== undefined && lance !== null) {
+        for (const [mode, spell] of [
+          ['single', SUNLANCE_SINGLE],
+          ['split', SUNLANCE_SPLIT],
+        ] as const) {
+          if (moment !== spell.from - REPEATER_SWITCH) continue;
+          events.push({
+            tick,
+            type: 'structureModeSet',
+            structure: sunlance.id,
+            structureType: sunlance.shown.type,
+            owner: island.owner,
+            island: islandId,
+            mode,
+          });
+        }
+        if (lance.single.includes(moment)) {
+          // A beam strikes the moment it is fired.
+          const projectile = sunlance.id + 1000 + moment;
+          events.push(
+            {
+              tick,
+              type: 'projectileFired',
+              projectile,
+              visual: 'sunlanceBeam',
+              island: islandId,
+              source: sunlance.id,
+              from: lance.from,
+              to: lance.struck,
+              landTick: tick,
+            },
+            {
+              tick,
+              type: 'projectileLanded',
+              projectile,
+              visual: 'sunlanceBeam',
+              island: islandId,
+              at: lance.struck,
+            },
+          );
+        }
+        if (lance.split.includes(moment)) {
+          events.push({
+            tick,
+            type: 'chainStruck',
+            visual: 'sunlanceSplit',
+            island: islandId,
+            source: sunlance.id,
+            links: [
+              { unit: lance.raider.id, from: lance.from, at: lance.struck },
+              ...lance.others.map((at, i) => ({
+                unit: sunlance.id + 210 + i,
+                from: lance.struck,
+                at,
+              })),
+            ],
+          });
         }
       }
       if (heart !== undefined && heartAt !== null) {

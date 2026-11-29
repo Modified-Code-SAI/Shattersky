@@ -2,8 +2,9 @@
  * A show for the look lab: every power in the game used in turn on the meadow
  * before the gate, over and over. `?powers` turns it on.
  *
- * Orrin Vale throws his boulder, slams the ground and takes his Titanform. A
- * Starstrike falls, a Mending Light, a Battle Hymn, a Stasis, a Lightstep and a
+ * Orrin Vale throws his boulder, slams the ground and takes his Titanform.
+ * Vessa Kirin dashes across the meadow, raises a Static Field and leaps from
+ * spot to spot in a Tempest Run. A Starstrike falls, a Mending Light, a Battle Hymn, a Stasis, a Lightstep and a
  * Veil are laid, a Gust blows east, and a Tremor shakes the meadow. The
  * island's Warden mends one building, wards another and calls a Thunderclap.
  *
@@ -39,9 +40,11 @@ export const POWER_MOMENTS = {
   boulderHurl: 10,
   lightstep: 25,
   battleHymn: 40,
+  lightningDash: 55,
   starstrike: 70,
   veil: 90,
   groundSlam: 110,
+  staticField: 120,
   stasis: 130,
   thunderclap: 150,
   mendingLight: 180,
@@ -49,6 +52,7 @@ export const POWER_MOMENTS = {
   ward: 230,
   titanform: 260,
   gust: 275,
+  tempestRun: 285,
   tremor: 300,
 } as const;
 
@@ -66,6 +70,8 @@ const STASIS_ID = FIRST_ID + 7;
 const LIGHTSTEP_ID = FIRST_ID + 8;
 const VEIL_ID = FIRST_ID + 9;
 const GUST_ID = FIRST_ID + 10;
+const VESSA_ID = FIRST_ID + 11;
+const FIELD_ID = FIRST_ID + 12;
 /** The way the show's Gust blows: east, as the simulation writes directions. */
 const GUST_HEADING = 0;
 /** How high a Starstrike's shard starts its fall, as in the simulation. */
@@ -89,13 +95,30 @@ const SPOTS = {
   lightstep: [8, 17],
   veil: [-5, 18],
   gust: [4, 18.5],
+  vessa: [-6, 9.5],
+  dash: [2, 9.5],
 } as const;
+
+/** The spots Vessa Kirin leaps to in her Tempest Run, in turn, as if a raider stood on each. */
+const TEMPEST_MARKS: readonly (readonly [number, number])[] = [
+  [6, 12],
+  [8, 15.5],
+  [5, 17.5],
+  [1.5, 15],
+  [-2.5, 13],
+  [-6, 13.5],
+  [-8.5, 16.5],
+  [-5, 18.5],
+  [-1, 17],
+  [3, 12.5],
+];
 
 const ticks = (ms: number | undefined): number => Math.round((ms ?? 0) / 50);
 
 /**
- * `data` gives each power's timings. The Paragon is Orrin Vale, sent by the
- * seat after the island's owner. The Warden's powers are the owner's.
+ * `data` gives each power's timings. The Paragons are Orrin Vale and Vessa
+ * Kirin, sent by the seat after the island's owner. The Warden's powers are
+ * the owner's.
  */
 export function createPowerShow(world: WorldView, islandId: number, data: DataIndex): PowerShow {
   const island = world.islands.find((each) => each.id === islandId);
@@ -133,6 +156,79 @@ export function createPowerShow(world: WorldView, islandId: number, data: DataIn
   const mend = wardenOf('mend');
   const ward = wardenOf('ward');
   const clap = wardenOf('thunderclap');
+
+  // Vessa Kirin: the Paragon whose first power is a dash.
+  const vessa = data.data.paragons.find((each) =>
+    each.powers.some((power) => power.behaviour === 'lightningDash'),
+  );
+  const vessaPowerOf = (behaviour: string): (AbilityDef & { slot: 0 | 1 | 2 }) | undefined =>
+    vessa?.powers.find((power) => power.behaviour === behaviour);
+  const dash = vessaPowerOf('lightningDash');
+  const field = vessaPowerOf('staticField');
+  const run = vessaPowerOf('tempestRun');
+  const vessaStands = spot(SPOTS.vessa);
+  const dashEnds = spot(SPOTS.dash);
+  // Each power takes effect when its wind-up ends, as in the simulation.
+  const dashAt = POWER_MOMENTS.lightningDash + ticks(dash?.windupMs);
+  const fieldFrom = POWER_MOMENTS.staticField + ticks(field?.windupMs);
+  const fieldEnds = fieldFrom + ticks(field?.durationMs);
+  const marks = TEMPEST_MARKS.slice(0, run?.params.strikes ?? TEMPEST_MARKS.length).map(spot);
+  const firstLeap = POWER_MOMENTS.tempestRun + ticks(run?.windupMs);
+  const leapEvery = Math.max(1, ticks(run?.params.everyMs));
+  const leapAt = (leap: number): number => firstLeap + leapEvery * leap;
+  const lastLeap = leapAt(marks.length - 1);
+
+  /** Where she stands on a step of the round, and where she came there from. */
+  const vessaPlace = (moment: number): { at: Vec2; from: Vec2 } => {
+    let at = vessaStands;
+    let from = vessaStands;
+    if (dash !== undefined && moment >= dashAt) at = dashEnds;
+    if (run !== undefined) {
+      for (let leap = 0; leap < marks.length; leap++) {
+        const mark = marks[leap];
+        if (mark === undefined || moment < leapAt(leap)) break;
+        from = at;
+        at = mark;
+      }
+    }
+    return { at, from };
+  };
+
+  const vessaAt = (tick: number): UnitView | null => {
+    if (vessa === undefined) return null;
+    const moment = tick % POWER_ROUND;
+    const { at, from } = vessaPlace(moment);
+    // She faces along the way she last went, and otherwise along her dash.
+    const way =
+      at === from
+        ? Math.atan2(
+            toFloat(dashEnds.y) - toFloat(vessaStands.y),
+            toFloat(dashEnds.x) - toFloat(vessaStands.x),
+          )
+        : Math.atan2(toFloat(at.y) - toFloat(from.y), toFloat(at.x) - toFloat(from.x));
+    // She holds still through a wind-up, and is busy from the start of the run to its last leap.
+    const busy =
+      (dash !== undefined && moment >= POWER_MOMENTS.lightningDash && moment < dashAt) ||
+      (field !== undefined && moment >= POWER_MOMENTS.staticField && moment < fieldFrom) ||
+      (run !== undefined && moment >= POWER_MOMENTS.tempestRun && moment <= lastLeap);
+    return {
+      id: VESSA_ID,
+      kind: 'paragon',
+      type: vessa.id,
+      level: 1,
+      owner: raider,
+      island: islandId,
+      squad: null,
+      pos: at,
+      height: fixedFromFloat(0),
+      facing: angleFromRadians(way),
+      hp: 100,
+      maxHp: 100,
+      state: busy ? 'attacking' : 'idle',
+      target: null,
+      formEndsTick: 0,
+    };
+  };
 
   // The two buildings the Warden's powers are used on: the first two that are
   // not the Starheart and not a piece of wall.
@@ -301,10 +397,17 @@ export function createPowerShow(world: WorldView, islandId: number, data: DataIn
         const on = over(warded);
         zone(WARD_ID, ward, defender, on.at, on.radius, POWER_MOMENTS.ward, wardEnds);
       }
+      // The Static Field lies where she stood when it went up: at the end of her dash.
+      if (field !== undefined) {
+        const radius = (field.radiusMilli ?? 4000) / 1000;
+        zone(FIELD_ID, field, raider, vessaPlace(fieldFrom).at, radius, fieldFrom, fieldEnds);
+      }
 
+      // Orrin Vale comes last, after her.
+      const vessaUnit = vessaAt(tick);
       return {
         ...shown,
-        units: [...shown.units, paragonAt(tick)],
+        units: [...shown.units, ...(vessaUnit === null ? [] : [vessaUnit]), paragonAt(tick)],
         projectiles: [...shown.projectiles, ...projectiles],
         zones: [...shown.zones, ...zones],
       };
@@ -363,6 +466,41 @@ export function createPowerShow(world: WorldView, islandId: number, data: DataIn
           structure,
         });
       };
+      const vessaUsed = (
+        power: (AbilityDef & { slot: 0 | 1 | 2 }) | undefined,
+        at: Vec2 | null,
+      ): void => {
+        if (power === undefined || vessa === undefined) return;
+        events.push({
+          tick,
+          type: 'paragonPowerUsed',
+          player: raider,
+          paragon: vessa.id,
+          unit: VESSA_ID,
+          power: power.id,
+          slot: power.slot,
+          island: islandId,
+          from: vessaPlace(moment).at,
+          at,
+        });
+      };
+      // She streaks from where she stood to where she stands now. Nothing in the show is hurt.
+      const dashed = (power: AbilityDef | undefined): void => {
+        if (power === undefined || vessa === undefined) return;
+        const { at, from } = vessaPlace(moment);
+        events.push({
+          tick,
+          type: 'paragonDashed',
+          player: raider,
+          paragon: vessa.id,
+          unit: VESSA_ID,
+          power: power.id,
+          island: islandId,
+          from,
+          to: at,
+          struck: [],
+        });
+      };
       const landed = (id: number, visual: string, at: Vec2): void => {
         events.push({
           tick,
@@ -390,6 +528,13 @@ export function createPowerShow(world: WorldView, islandId: number, data: DataIn
       if (moment === POWER_MOMENTS.mend && mended !== undefined) warden(mend, null, mended.id);
       if (moment === POWER_MOMENTS.ward && warded !== undefined) warden(ward, null, warded.id);
       if (moment === POWER_MOMENTS.titanform) used(titan, null);
+      if (moment === POWER_MOMENTS.lightningDash) vessaUsed(dash, dashEnds);
+      if (moment === dashAt) dashed(dash);
+      if (moment === POWER_MOMENTS.staticField) vessaUsed(field, null);
+      if (moment === POWER_MOMENTS.tempestRun) vessaUsed(run, null);
+      for (let leap = 0; leap < marks.length; leap++) {
+        if (moment === leapAt(leap)) dashed(run);
+      }
       return events;
     },
   };

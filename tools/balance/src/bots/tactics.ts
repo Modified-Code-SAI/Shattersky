@@ -265,7 +265,12 @@ export function createRaidTactics(options: RaidTacticsOptions): RaidTactics {
       if (power === undefined || power.unlockTier > player.tier) continue;
       if (world.tick < (view.powerReadyTicks[slot] ?? 0) || !canPay(player, power.cost)) continue;
       const use = (spot: Point | null): Command => {
-        busyUntil = world.tick + 2 + ticksFromMs(power.windupMs ?? 0);
+        // A Tempest Run keeps the Paragon busy until its last leap.
+        const run =
+          power.behaviour === 'tempestRun'
+            ? param(power, 'strikes') * ticksFromMs(param(power, 'everyMs'))
+            : 0;
+        busyUntil = world.tick + 2 + ticksFromMs(power.windupMs ?? 0) + run;
         return {
           type: 'useParagonPower',
           slot,
@@ -313,6 +318,33 @@ export function createRaidTactics(options: RaidTacticsOptions): RaidTactics {
           if (near || (scouted.defenses.length === 0 && scouted.structures.length > 0)) {
             return use(null);
           }
+          break;
+        }
+        case 'lightningDash': {
+          // Across the open ground to whatever it is walking to, when that is
+          // a good way off and still in range.
+          if (goal === undefined) break;
+          const way = distanceTo(goal, here);
+          if (way < 3 || way > tilesOf(power.rangeMilli)) break;
+          return use({ x: goal.cx, y: goal.cy });
+        }
+        case 'staticField': {
+          // It costs nothing, so as soon as a defense is near enough to slow.
+          const radius = tilesOf(power.radiusMilli);
+          if (scouted.defenses.some((defense) => distanceTo(defense, here) <= radius)) {
+            return use(null);
+          }
+          break;
+        }
+        case 'tempestRun': {
+          // When there is plenty in its reach to strike.
+          const reach = tilesOf(param(power, 'reachMilli'));
+          const marks =
+            scouted.structures.filter(
+              (structure) =>
+                structure.def.category !== 'wall' && distanceTo(structure, here) <= reach,
+            ).length + guards.filter((guard) => distance(here, at(guard)) <= reach).length;
+          if (marks >= (skilled ? param(power, 'strikes') / 2 : 1)) return use(null);
           break;
         }
         default:
@@ -620,6 +652,16 @@ export function createDefenseTactics(options: DefenseTacticsOptions): DefenseTac
           if (distance(here, at(target)) <= radius) harm += Math.min(target.hp, damage);
         }
         if (harm >= damage * 2.5) return use(null);
+      } else if (power.behaviour === 'lightningDash') {
+        // Through the thick of them: the line strikes and stuns what it passes.
+        const range = tilesOf(power.rangeMilli);
+        const aim = thickest(
+          raiders,
+          tilesOf(power.radiusMilli),
+          (target) => Math.min(target.hp, damage),
+          (spot) => distance(here, spot) <= range,
+        );
+        if (aim !== undefined && aim.worth >= damage * 1.5) return use(aim.spot);
       }
     }
     return undefined;

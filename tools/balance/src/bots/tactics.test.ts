@@ -46,6 +46,9 @@ interface Scene {
   readonly aether?: number;
   /** False keeps the defender's Paragon out of the match. */
   readonly guard?: boolean;
+  /** The raider's Paragon, Orrin Vale unless it says, and its tier. */
+  readonly paragon?: string;
+  readonly tier?: number;
 }
 
 /** A tier II raid with everything in play: both Paragons, two Invocations, Aether to defend with. */
@@ -57,11 +60,12 @@ function setupOf(scene: Scene): MatchSetup {
     players: [
       {
         team: 0,
-        tier: 2,
-        resources: NOTHING,
+        tier: scene.tier ?? 2,
+        // Starshards for an ultimate.
+        resources: { ...NOTHING, starshards: 10 },
         layout: [],
         squads: ARMY,
-        paragon: 'orrinVale',
+        paragon: scene.paragon ?? 'orrinVale',
         invocations: [
           { invocation: 'starstrike', count: 1 },
           { invocation: 'mendingLight', count: 1 },
@@ -266,6 +270,19 @@ describe('a raider with a Paragon and Invocations', () => {
     const novice = watch({ seed: 2 }, 'novice', null);
     expect(novice.sent.some((entry) => entry.command.type === 'orderParagon')).toBe(false);
     expect(novice.sent.some((entry) => entry.command.type === 'landParagon')).toBe(true);
+  });
+
+  it('uses Vessa Kirin’s dash, field and run, and nothing is refused', () => {
+    const used = new Set<string>();
+    for (const seed of SEEDS.slice(0, 2)) {
+      const watched = watch({ seed, paragon: 'vessaKirin', tier: 3 }, 'veteran', 'veteran');
+      const refused = watched.report.rejected.map((entry) => `${entry.tick} ${entry.reason}`);
+      expect(refused, `seed ${seed}`).toEqual([]);
+      for (const { event } of of(watched, 'paragonPowerUsed')) {
+        if (event.player === 0) used.add(event.power);
+      }
+    }
+    expect([...used].sort()).toEqual(['lightningDash', 'staticField', 'tempestRun']);
   });
 
   it('throws its boulder no further than it can reach', () => {
