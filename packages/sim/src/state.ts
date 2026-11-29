@@ -195,7 +195,11 @@ export interface SimZone extends Mutable<ZoneView> {
   behaviour: string;
   /** The structure it works on, for a Mend or a Ward. Null for a zone on the ground. */
   structure: EntityId | null;
-  /** Its strength: hit points healed each second, or hit points repaired in all. */
+  /**
+   * Its strength: hit points healed each second, hit points repaired in all,
+   * or for a Static Field how many thousandths as long the defenses in it
+   * take to reload.
+   */
   amount: number;
 }
 
