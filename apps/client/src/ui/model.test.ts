@@ -441,6 +441,7 @@ describe('the build drawer', () => {
       ['skyburstMine', '5'],
       ['greatCharge', '6'],
       ['whirlwindSnare', '7'],
+      ['phantomCage', '8'],
     ]);
   });
 

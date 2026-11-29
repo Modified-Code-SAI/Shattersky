@@ -265,6 +265,24 @@ describe('traps and the Invocation Forge', () => {
     expect(paths(still)).toEqual([]);
   });
 
+  it('wants a cage to release fighters of the army that are there, and for a tick at least', () => {
+    const cage = GAME_DATA.structures.find((def) => def.id === 'phantomCage')!;
+    const phantoms = (unitType: string, count = 3, lifeMs = 12_000) => ({
+      trap: { ...cage.trap!, effect: { kind: 'phantoms' as const, unitType, count, lifeMs } },
+    });
+    const [good] = withStructure('phantomCage', phantoms('cragback'));
+    expect(paths(good)).toEqual([]);
+    // Nobody, a healer with no attack, and a siege unit cannot guard an island.
+    for (const unitType of ['nobody', 'mendwing', 'siegeTortoise']) {
+      const [bad, at] = withStructure('phantomCage', phantoms(unitType));
+      expect(paths(bad)).toEqual([`${at}.trap.effect.unitType`]);
+    }
+    const [none, at] = withStructure('phantomCage', phantoms('phasewalker', 0, 0));
+    expect(paths(none)).toEqual([`${at}.trap.effect.count`, `${at}.trap.effect.lifeMs`]);
+    const [off, same] = withStructure('phantomCage', phantoms('phasewalker', 3, 12_010));
+    expect(paths(off)).toEqual([`${same}.trap.effect.lifeMs`]);
+  });
+
   it('rejects a trap that blasts with no damage, and a Forge level with no slots', () => {
     const snapmine = GAME_DATA.structures.find((def) => def.id === 'snapmine')!;
     const [quiet, mine] = withStructure('snapmine', {

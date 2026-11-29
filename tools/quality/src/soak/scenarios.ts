@@ -581,7 +581,7 @@ function withWallsAndSiege(seat: PlayerSetup, dice: Dice, aboard: boolean): Play
  * them for the whole match.
  */
 function trapsThat(
-  kind: 'blast' | 'launch' | 'vortex',
+  kind: 'blast' | 'launch' | 'vortex' | 'phantoms',
   under: 'ground' | 'air',
 ): readonly StructureDef[] {
   const defs = GAME_DATA.structures
@@ -593,7 +593,9 @@ function trapsThat(
         ? 'blasts'
         : kind === 'launch'
           ? 'throws what stands on it'
-          : 'holds and draws in';
+          : kind === 'vortex'
+            ? 'holds and draws in'
+            : 'releases phantoms';
     const whom = under === 'ground' ? 'troops on foot' : 'flyers';
     throw new Error(
       `The game data has no trap for ${whom} that ${does}. Update the soak scenarios.`,
@@ -603,7 +605,10 @@ function trapsThat(
 }
 
 /** The first trap of a kind: the one of the earliest tier. */
-function trapThat(kind: 'blast' | 'launch' | 'vortex', under: 'ground' | 'air'): StructureDef {
+function trapThat(
+  kind: 'blast' | 'launch' | 'vortex' | 'phantoms',
+  under: 'ground' | 'air',
+): StructureDef {
   return trapsThat(kind, under)[0]!;
 }
 
@@ -626,6 +631,8 @@ const CHARGE = (() => {
 })();
 /** The Whirlwind Snare: its vortex holds the raiders near it and draws them in. */
 const SNARE = trapThat('vortex', 'ground');
+/** The Phantom Cage: it lets out phantoms that fight the raiders near it until they fade. */
+const CAGE = trapThat('phantoms', 'ground');
 
 /**
  * Where the mines go in the Proving ground's stronghold with the three
@@ -802,13 +809,28 @@ const CHARGES: readonly StructureSetup[] = [
   at(CHARGE, { tx: 30, ty: 14 }),
   at(CHARGE, { tx: 8, ty: 22 }),
 ];
+/**
+ * The Phantom Cages go on two of the free tiles that raiders on foot come near
+ * most often, away from the other traps: (18, 8) on the way in from the north
+ * and (33, 20) on the way in from the east. Counted with every other trap laid,
+ * over 72 raids: 20 and 18 raids.
+ */
+const CAGES: readonly StructureSetup[] = [
+  at(CAGE, { tx: 18, ty: 8 }),
+  at(CAGE, { tx: 33, ty: 20 }),
+];
 
-/** A stronghold with the snares and the charges as well, at a tier that may have them. */
+/** A stronghold with the snares, the charges and the cages as well, at a tier that may have them. */
 function withLaterTraps(seat: PlayerSetup): PlayerSetup {
   return {
     ...seat,
-    tier: Math.max(seat.tier, tierFor(SNARE, SNARES.length), tierFor(CHARGE, CHARGES.length)),
-    layout: [...seat.layout, ...SNARES, ...CHARGES],
+    tier: Math.max(
+      seat.tier,
+      tierFor(SNARE, SNARES.length),
+      tierFor(CHARGE, CHARGES.length),
+      tierFor(CAGE, CAGES.length),
+    ),
+    layout: [...seat.layout, ...SNARES, ...CHARGES, ...CAGES],
   };
 }
 
@@ -1022,9 +1044,9 @@ export const SCENARIOS: readonly Scenario[] = [
     // Plates, in a match on the clock. The first raider has the showcase
     // army with a Colossus beside it, and the plates there are by the rim:
     // they throw the light squads off the island. That stronghold has
-    // Whirlwind Snares and Great Charges as well. The second has nothing on
-    // foot but Colossi, which no plate throws, and the plates there are
-    // where a Colossus walks. Thunder Mantas fly over them, and that
+    // Whirlwind Snares, Great Charges and Phantom Cages as well. The second
+    // has nothing on foot but Colossi, which no plate throws, and the plates
+    // there are where a Colossus walks. Thunder Mantas fly over them, and that
     // stronghold has what is only for flyers: a Stormpiercer, and Skyburst
     // Mines beside its defenses. It has a Star Orrery as well, which two
     // Colossi wake. Each raided Warden has little Skystone and

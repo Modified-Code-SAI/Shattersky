@@ -416,7 +416,20 @@ export type TrapEffect =
    * a unit that takes part of a knockback is drawn in that much slower: one
    * that takes none is held where it stands. It does no damage of its own.
    */
-  | { readonly kind: 'vortex'; readonly holdMs: number; readonly pullMilliPerSec: number };
+  | { readonly kind: 'vortex'; readonly holdMs: number; readonly pullMilliPerSec: number }
+  /**
+   * Releases `count` spectral copies of the unit `unitType` round the trap.
+   * They guard the island as its own troops do, at the level the trap's Warden
+   * has researched for that unit, and go for the nearest raider. They fade
+   * after `lifeMs`, or when the raid is over, and never go into a Garrison
+   * Hall. The unit must be one of the army's, with an attack.
+   */
+  | {
+      readonly kind: 'phantoms';
+      readonly unitType: UnitTypeId;
+      readonly count: number;
+      readonly lifeMs: number;
+    };
 
 /** The hidden part of a trap: what sets it off and what it does. */
 export interface TrapDef {
