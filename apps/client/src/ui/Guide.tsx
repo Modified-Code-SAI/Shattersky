@@ -32,6 +32,11 @@ export function Guide({ model, actions }: { model: GuideModel; actions: UiAction
         {next.title}
       </h3>
       <p data-testid="guide-how">{next.how}</p>
+      {next.hint === undefined ? null : (
+        <p class="advice" data-testid="guide-hint">
+          <strong>Tip:</strong> {next.hint}
+        </p>
+      )}
       <div class="foot">
         {model.learning ? (
           <ol class="pips" aria-hidden="true">

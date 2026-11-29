@@ -13,6 +13,9 @@ const AFTER_THE_STEPS = [
   'ascendNow',
   'attack',
   'trainMore',
+  'antiAir',
+  'walls',
+  'trap',
   'build',
   'upgrade',
   'attackSmall',
@@ -20,6 +23,9 @@ const AFTER_THE_STEPS = [
   'skyshipBack',
   'busy',
 ];
+
+/** The tips that ask for a piece from the drawer. */
+const BUILD_TIPS = ['antiAir', 'walls', 'trap', 'build'];
 
 /**
  * A skirmish, and the guide of its first seat. Its rival follows the script
@@ -169,8 +175,11 @@ describe('the guide of a first match', () => {
     expect(done.next?.urgent).toBe(false);
     expect(AFTER_THE_STEPS).toContain(done.next?.id);
     // A tip to build names the piece, so the drawer can mark it; any other names none.
-    if (done.next?.id === 'build') expect(done.next.piece).toEqual(expect.any(String));
-    else expect(done.next?.piece).toBeUndefined();
+    if (BUILD_TIPS.includes(done.next?.id ?? '')) {
+      expect(done.next?.piece).toEqual(expect.any(String));
+    } else {
+      expect(done.next?.piece).toBeUndefined();
+    }
   });
 });
 
@@ -216,5 +225,122 @@ describe('the guide in a raid', () => {
     match.session.skip((raid?.phaseEndsTick ?? 0) - match.session.sim.world.tick + 1);
     expect(match.session.sim.world.raids[0]?.phase).toBe('assault');
     expect(match.guide('raid').next?.id).toBe('landSquads');
+  });
+});
+
+/**
+ * The guide once every first step is done, in a match told in the readable
+ * state: the player's buildings besides the ones a match starts with, their
+ * tier and their rival's, and one raid behind them on the rival. Nothing can
+ * be upgraded, so that the Starheart's next tier does not come first.
+ */
+function afterSteps(
+  match: ReturnType<typeof play>,
+  {
+    types = ['quarry', 'aetherWell', 'warHall', 'boltTurret'],
+    tier = 2,
+    rivalTier = 1,
+  }: { types?: string[]; tier?: number; rivalTier?: number } = {},
+) {
+  const world = match.session.sim.world;
+  const first = world.structures[0];
+  if (first === undefined) throw new Error('The match has no structures.');
+  return guideOf(
+    {
+      ...world,
+      players: world.players.map((other) =>
+        other.id === 1 ? { ...other, tier: rivalTier } : other,
+      ),
+      structures: [
+        ...world.structures,
+        ...types.map((type, i) => ({ ...first, id: 9000 + i, type, owner: 0 })),
+      ],
+      raids: [
+        {
+          id: 1,
+          attackers: [0],
+          defender: 1,
+          island: 1,
+          phase: 'ended',
+          phaseEndsTick: null,
+          sigils: [],
+          destroyed: 1,
+          destructible: 9,
+          loot: { skystone: 0, aether: 0, starshards: 0 },
+          endReason: 'retreat',
+        },
+      ],
+    },
+    data,
+    { ...match.player(), tier },
+    {
+      check: (command) =>
+        command.type === 'upgradeStructure' ? 'notEnoughResources' : match.session.check(command),
+      view: 'home',
+      names: null,
+    },
+  ).next;
+}
+
+describe('the guide on what the stronghold lacks', () => {
+  it('asks for a defense that shoots flyers once a rival can send them', () => {
+    const match = play();
+    // A rival of tier I cannot train flyers yet.
+    expect(afterSteps(match)?.id).not.toBe('antiAir');
+    const tip = afterSteps(match, { rivalTier: 3 });
+    expect(tip?.id).toBe('antiAir');
+    expect(tip?.how).toContain('Rivals of tier III can send flyers');
+    expect(tip?.piece).toBe('watchspire');
+    // One defense that shoots flyers is enough.
+    const covered = afterSteps(match, {
+      types: ['quarry', 'aetherWell', 'warHall', 'boltTurret', 'watchspire'],
+      rivalTier: 3,
+    });
+    expect(covered?.id).not.toBe('antiAir');
+  });
+
+  it('asks for walls from tier II, and for a trap once two defenses stand', () => {
+    const match = play();
+    const walls = afterSteps(match);
+    expect(walls?.id).toBe('walls');
+    expect(walls?.how).toContain('press and drag');
+    expect(walls?.piece).toBe('wall');
+
+    const trap = afterSteps(match, {
+      types: ['quarry', 'aetherWell', 'warHall', 'boltTurret', 'boltTurret', 'wall'],
+    });
+    expect(trap?.id).toBe('trap');
+    expect(trap?.title).toBe('Hide a Snapmine');
+    expect(trap?.piece).toBe('snapmine');
+  });
+});
+
+describe('the guide on which troops to land', () => {
+  it("gives a hint on the player's own raid when the island calls for one", () => {
+    const match = play();
+    match.place('warHall', 20, 13);
+    match.session.skip(1200);
+    match.send({ type: 'trainSquad', unitType: 'kindling' });
+    match.session.skip(200);
+    match.send({ type: 'startRaid', target: 1 });
+    // The rival of the skirmish has a Bolt Turret, a Watchspire and a few walls: nothing stands out.
+    expect(match.guide('raid').next?.hint).toBeUndefined();
+
+    // A Cometcaster in sight hits a whole group of Kindling at once.
+    const world = match.session.sim.world;
+    const first = world.structures.find((structure) => structure.owner === 1);
+    if (first === undefined) throw new Error('The rival has no structures.');
+    const tip = guideOf(
+      {
+        ...world,
+        structures: [...world.structures, { ...first, id: 9100, type: 'cometcaster' }],
+      },
+      data,
+      match.player(),
+      { check: (command) => match.session.check(command), view: 'raid', names: null },
+    ).next;
+    expect(tip?.id).toBe('scout');
+    expect(tip?.hint).toContain('The Cometcaster here hits a whole group at once');
+    expect(tip?.unit).toBe('kindling');
   });
 });
