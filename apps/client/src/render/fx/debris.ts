@@ -76,6 +76,8 @@ export class Debris {
   #ground: { x: number; z: number; radius: number } | null = null;
   #obstacles: readonly Obstacle[] = [];
   #disposed = false;
+  /** Set while the graphics card has not yet drawn a piece of each kind. */
+  #unready = false;
 
   /** `most` is how many pieces may be about at once. 0 turns rubble off. */
   constructor(library: SurfaceLibrary, most: number) {
@@ -190,6 +192,31 @@ export class Debris {
       mesh.visible = count > 0;
       if (count > 0 || drawn) mesh.instanceMatrix.needsUpdate = true;
     });
+    if (this.#unready) this.#primeNow();
+  }
+
+  /**
+   * Draws one piece of each kind too small to see in the next picture, so
+   * that the graphics card has their programs ready before the first building
+   * falls. The next frame puts them away again. Rubble that is made afresh,
+   * when the physics arrives or the budget changes, readies itself.
+   */
+  prime(): void {
+    this.#unready = true;
+    this.#primeNow();
+  }
+
+  #primeNow(): void {
+    if (this.#meshes.length === 0) return;
+    this.#unready = false;
+    _matrix.makeScale(1e-6, 1e-6, 1e-6).setPosition(0, -1000, 0);
+    for (const mesh of this.#meshes) {
+      if (mesh.count > 0) continue;
+      mesh.setMatrixAt(0, _matrix);
+      mesh.count = 1;
+      mesh.visible = true;
+      mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   dispose(): void {
@@ -238,6 +265,7 @@ export class Debris {
       this.#meshes.push(mesh);
       this.group.add(mesh);
     }
+    this.#unready = true;
   }
 
   #clearMeshes(): void {

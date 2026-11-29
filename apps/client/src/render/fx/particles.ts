@@ -352,6 +352,16 @@ export class Particles {
     this.#lights.show(x, y, z, size, colour, bright, alpha, flat, ring);
   }
 
+  /**
+   * Shows one light and one speck of dust too small to see in the next
+   * picture, so that the graphics card has their programs ready before the
+   * first appears. They last that frame only.
+   */
+  prime(): void {
+    this.#lights.show(0, -1000, 0, 1e-6, 0, 0, 0, false, false);
+    this.#dust.show(0, -1000, 0, 1e-6, 0, 0, 0, false, false);
+  }
+
   update(seconds: number, camera: Camera): void {
     // The first two columns of the camera's own turn are its right and its up.
     const e = camera.matrixWorld.elements;
