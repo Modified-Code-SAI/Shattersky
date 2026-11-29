@@ -1165,3 +1165,144 @@ describe('Vessa Kirin’s dash', () => {
     expect(dust).toEqual([]);
   });
 });
+
+describe('Isolde Wren’s Hurl', () => {
+  const fired = (visual: string): SimEvent => ({
+    tick: 500,
+    type: 'projectileFired',
+    projectile: 60,
+    visual,
+    island: 1,
+    source: 40,
+    from: { x: fixedFromFloat(6), y: fixedFromFloat(9), z: fixedFromFloat(3) },
+    to: { x: fixedFromFloat(14), y: fixedFromFloat(9), z: fixedFromFloat(0) },
+    landTick: 520,
+  });
+
+  it('shows the wreckage tearing free where it leaves, high over its ruin', () => {
+    const { effects, lights, dust } = director();
+    effects.onEvent(fired('wreckageHurl'));
+    expect(lights.some((light) => near(light, 6) && light.y === 3)).toBe(true);
+    expect(dust.length).toBeGreaterThan(0);
+  });
+
+  it('shows nothing as Orrin Vale’s boulder leaves his hands, as before', () => {
+    const { effects, lights, dust } = director();
+    effects.onEvent(fired('boulderHurl'));
+    expect(lights).toEqual([]);
+    expect(dust).toEqual([]);
+  });
+});
+
+describe('Sol Maren', () => {
+  const point = (x: number, z: number, height: number) => ({
+    x: fixedFromFloat(x),
+    y: fixedFromFloat(z),
+    z: fixedFromFloat(height),
+  });
+
+  it('draws her ray as a gold beam to what it strikes', () => {
+    const { effects, strokes, tick } = director();
+    effects.onEvent({
+      tick: 300,
+      type: 'projectileFired',
+      projectile: 41,
+      visual: 'dawnRay',
+      island: 1,
+      source: 9,
+      from: point(10, 20, 1),
+      to: point(13, 20, 1.5),
+      landTick: 300,
+    });
+    tick(0);
+    expect(strokes).toHaveLength(1);
+    expect(strokes[0]?.colour).toBe(ARC_LOOKS.dawnRay?.colour);
+    expect(strokes[0]?.to[0]).toBeCloseTo(13, 3);
+  });
+
+  it('breaks a shot on her Hardlight Wall: a flare where it struck, and a seam down the wall', () => {
+    const { effects, lights, strokes } = director();
+    effects.onEvent({
+      tick: 400,
+      type: 'shotBlocked',
+      projectile: 50,
+      visual: 'bolt',
+      island: 1,
+      zone: 60,
+      at: point(12, 15, 2.5),
+    });
+    expect(lights.some((light) => near(light, 12) && Math.abs(light.y - 2.5) < 0.01)).toBe(true);
+    expect(strokes).toHaveLength(1);
+    expect(strokes[0]?.from[1]).toBeCloseTo(2.5, 3);
+    // The seam runs straight down to the foot of the wall.
+    expect(strokes[0]?.to[0]).toBeCloseTo(12, 3);
+    expect(strokes[0]?.to[2]).toBeCloseTo(15, 3);
+    expect(strokes[0]?.to[1]).toBeLessThan(0.2);
+  });
+
+  it('ends a beam her wall stops at the wall, not at what it was aimed at', () => {
+    const { effects, strokes, tick } = director();
+    const events: SimEvent[] = [
+      {
+        tick: 500,
+        type: 'projectileFired',
+        projectile: 77,
+        visual: 'sunlanceBeam',
+        island: 1,
+        source: 14,
+        from: point(10, 20, 4),
+        to: point(18, 20, 0.6),
+        landTick: 500,
+      },
+      {
+        tick: 500,
+        type: 'projectileLanded',
+        projectile: 77,
+        visual: 'sunlanceBeam',
+        island: 1,
+        at: point(14, 20, 2.5),
+      },
+      {
+        tick: 500,
+        type: 'shotBlocked',
+        projectile: 77,
+        visual: 'sunlanceBeam',
+        island: 1,
+        zone: 60,
+        at: point(14, 20, 2.5),
+      },
+    ];
+    for (const event of events) effects.onEvent(event);
+    tick(0);
+    // The beam leaves the Sunlance's lens, ten tiles along. The seam is on the wall.
+    const beam = strokes.find((stroke) => Math.abs((stroke.from[0] ?? 0) - 10) < 0.01);
+    expect(beam?.to[0]).toBeCloseTo(14, 3);
+    expect(beam?.to[1]).toBeCloseTo(2.5, 3);
+  });
+
+  it('leaves her Radiance’s pulse to its power’s show, and lifts motes from all it healed', () => {
+    const units = new Map([
+      [9, [10, 0.7, 20]],
+      [31, [12, 0.5, 21]],
+      [32, [8, 0.5, 19]],
+    ]);
+    const { effects, lights } = director(undefined, undefined, (id, out) => {
+      const at = units.get(id);
+      return at === undefined ? null : out.set(at[0] ?? 0, at[1] ?? 0, at[2] ?? 0);
+    });
+    effects.onEvent({
+      tick: 700,
+      type: 'unitMended',
+      unit: 9,
+      unitType: 'solMaren',
+      island: 1,
+      target: 9,
+      at: { x: fixedFromFloat(10), y: fixedFromFloat(20) },
+      units: [31, 32],
+    });
+    // No ring of its own: the pulse is drawn by Radiance's show.
+    expect(lights.filter((light) => light.ring === true)).toEqual([]);
+    expect(lights.some((light) => near(light, 12))).toBe(true);
+    expect(lights.some((light) => near(light, 8))).toBe(true);
+  });
+});

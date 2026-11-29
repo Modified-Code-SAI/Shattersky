@@ -106,7 +106,7 @@ function through(t: number, points: readonly (readonly [number, number])[]): num
   return from[1];
 }
 
-export type Weapon = 'torch' | 'bow' | 'fists' | 'hammer';
+export type Weapon = 'torch' | 'bow' | 'fists' | 'hammer' | 'wand';
 
 function movements(weapon: Weapon): Record<ClipName, Movement> {
   const ranged = weapon === 'bow';
@@ -309,6 +309,8 @@ export interface TroopLook {
   readonly shell?: boolean;
   /** A cape in the owner's colour. */
   readonly cape?: boolean;
+  /** The colour of the glowing stone at a wand's tip. Isolde Wren's violet if left out. */
+  readonly stone?: number;
 }
 
 /** Where each bone turns, for a figure one unit tall and of ordinary build. */
@@ -398,6 +400,14 @@ function figure(look: TroopLook): BufferGeometry {
       surface: 'plaster',
       tint: 0xffb347,
       glow: 1.3,
+    });
+  } else if (look.weapon === 'wand') {
+    // A slim rod with a glowing stone at its tip, held pointing forward as a torch is.
+    shape.box([-shoulder, 0.39, 0.03], [0.025, 0.03, 0.38], wood);
+    shape.crystal([-shoulder, 0.405, 0.27], 0.05, 0.13, 5, {
+      surface: 'plaster',
+      tint: look.stone ?? 0xb48cff,
+      glow: 1.6,
     });
   } else if (look.weapon === 'hammer') {
     shape.box([-shoulder, 0.39, 0.1], [0.04, 0.05, 0.62], wood);
@@ -541,6 +551,27 @@ export const TROOP_LOOKS: Readonly<Record<string, Omit<TroopLook, 'height'>>> = 
     cloth: 0x3f5f8c,
     trim: 0x2b3650,
     cape: true,
+  },
+  // Until her model is made: slight, in deep violet-grey robes, with a wand
+  // whose stone glows her violet, and a cape in her Warden's colour.
+  isoldeWren: {
+    bulk: 0.84,
+    weapon: 'wand',
+    skin: 0xe9c4a2,
+    cloth: 0x5a4c78,
+    trim: 0x2f2a40,
+    cape: true,
+  },
+  // Until her model is made: a steady guardian in ivory and gold, with a wand
+  // whose stone glows her morning gold, and a cape in her Warden's colour.
+  solMaren: {
+    bulk: 0.95,
+    weapon: 'wand',
+    skin: 0xe2b68e,
+    cloth: 0xd9c9a0,
+    trim: 0x8a6a3c,
+    cape: true,
+    stone: 0xffd690,
   },
 };
 

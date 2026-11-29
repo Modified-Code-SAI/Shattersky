@@ -117,6 +117,98 @@ describe('the show of powers in the look lab', () => {
     expect(field(lies.from)?.at).toEqual(vessa(lies.from)?.pos);
   });
 
+  it('adds Isolde Wren, whose well, wreckage and boulder come as each wind-up ends', () => {
+    const { world, island, added, round } = show();
+    const made = createPowerShow(world, island.id, indexGameData(GAME_DATA));
+    const isolde = (tick: number) =>
+      made.view(world, tick).units.find((unit) => unit.type === 'isoldeWren');
+    expect(isolde(0)?.state).toBe('idle');
+    expect(isolde(POWER_MOMENTS.gravityWell + 1)?.state).toBe('attacking');
+    expect(isolde(POWER_MOMENTS.wreckageHurl + 1)?.state).toBe('attacking');
+    expect(isolde(POWER_MOMENTS.skyfall + 1)?.state).toBe('attacking');
+    // 500 ms of wind-up, and 4 seconds on the ground.
+    const well = span((tick) => added(tick).zones.some((zone) => zone.ability === 'gravityWell'));
+    expect(well.from).toBe(POWER_MOMENTS.gravityWell + 10);
+    expect(well.to - well.from).toBe(80);
+    expect(isolde(well.from)?.state).toBe('idle');
+
+    // 1000 ms of wind-up before each throw, and a fall of 1500 ms for the boulder.
+    const landings = round().flatMap(({ at, event }) =>
+      event.type === 'projectileLanded' ? [{ at, event }] : [],
+    );
+    for (const [visual, windup] of [
+      ['wreckageHurl', 20],
+      ['skyfall', 20],
+    ] as const) {
+      const flies = span((tick) => added(tick).shots.some((shot) => shot.visual === visual));
+      expect(flies.from).toBe(POWER_MOMENTS[visual] + windup);
+      const shot = added(flies.from).shots.find((one) => one.visual === visual);
+      expect(shot?.landTick).toBe(flies.to);
+      const landed = landings.find(({ event }) => event.visual === visual);
+      expect(landed?.at).toBe(flies.to);
+      expect(landed?.event.at.x).toBe(shot?.to.x);
+      expect(landed?.event.at.y).toBe(shot?.to.y);
+    }
+    const boulder = span((tick) => added(tick).shots.some((shot) => shot.visual === 'skyfall'));
+    expect(boulder.to - boulder.from).toBe(30);
+    // The wreckage is lifted from where it lay, not from her hands.
+    const thrown = added(POWER_MOMENTS.wreckageHurl + 20).shots.find(
+      (one) => one.visual === 'wreckageHurl',
+    );
+    expect(thrown?.from).not.toMatchObject({ x: isolde(0)?.pos.x, y: isolde(0)?.pos.y });
+    expect(thrown?.apex).toBeGreaterThan(0);
+    // Orrin Vale is still the last of them.
+    expect(added(0).paragon?.type).toBe('orrinVale');
+  });
+
+  it('adds Sol Maren, whose dawn lies round her and whose wall stops a bolt where it meets it', () => {
+    const { world, island, added, round } = show();
+    const made = createPowerShow(world, island.id, indexGameData(GAME_DATA));
+    const sol = (tick: number) =>
+      made.view(world, tick).units.find((unit) => unit.type === 'solMaren');
+    expect(sol(0)?.state).toBe('idle');
+    for (const power of ['dawnbreak', 'hardlightWall', 'radiance'] as const) {
+      expect(sol(POWER_MOMENTS[power] + 1)?.state).toBe('attacking');
+    }
+    // 750 ms of wind-up and 4 seconds round her; 500 ms and 6 seconds for the wall.
+    const lies = (ability: string) =>
+      span((tick) => added(tick).zones.some((zone) => zone.ability === ability));
+    const dawn = lies('dawnbreak');
+    expect(dawn.from).toBe(POWER_MOMENTS.dawnbreak + 15);
+    expect(dawn.to - dawn.from).toBe(80);
+    const [around] = added(dawn.from).zones.filter((zone) => zone.ability === 'dawnbreak');
+    expect(around?.at).toEqual(sol(0)?.pos);
+    const wall = lies('hardlightWall');
+    expect(wall.from).toBe(POWER_MOMENTS.hardlightWall + 10);
+    expect(wall.to - wall.from).toBe(120);
+
+    // The bolt flies at the wall while it stands, and stops on its ring.
+    const all = round();
+    const [stopped] = all.filter(({ event }) => event.type === 'shotBlocked');
+    if (stopped?.event.type !== 'shotBlocked') throw new Error('No bolt was stopped.');
+    const bolt = stopped.event.projectile;
+    const flies = span((tick) => added(tick).shots.some((shot) => shot.id === bolt));
+    expect(flies.from).toBeGreaterThan(wall.from);
+    expect(stopped.at).toBe(flies.to);
+    expect(stopped.at).toBeLessThan(wall.to);
+    const landed = all.find(
+      ({ event }) => event.type === 'projectileLanded' && event.projectile === bolt,
+    );
+    expect(landed?.at).toBe(stopped.at);
+    const [ring] = added(wall.from).zones.filter((zone) => zone.ability === 'hardlightWall');
+    const far = Math.hypot(
+      (stopped.event.at.x - ring!.at.x) / 65536,
+      (stopped.event.at.y - ring!.at.y) / 65536,
+    );
+    expect(far).toBeCloseTo(ring!.radius / 65536, 3);
+    expect(stopped.event.zone).toBe(ring!.id);
+
+    // The Radiance heals her when its wind-up ends.
+    const mended = all.find(({ event }) => event.type === 'unitMended');
+    expect(mended?.at).toBe(POWER_MOMENTS.radiance + 10);
+    expect(added(0).paragon?.type).toBe('orrinVale');
+  });
+
   it('throws the boulder when the wind-up ends and lands it where it was aimed', () => {
     const { added, round } = show();
     const flies = span((tick) => added(tick).shots.some((shot) => shot.visual === 'boulderHurl'));

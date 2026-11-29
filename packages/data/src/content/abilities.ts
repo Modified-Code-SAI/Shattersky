@@ -1,9 +1,9 @@
 import type { InvocationDef, ParagonDef, WardenPowerDef } from '../format.ts';
 
 /**
- * The Paragons: Orrin Vale, the first, for the milestone 1 reference corner,
- * and Vessa Kirin. Powers and their unlock tiers come from the Game design
- * tab. Numbers are placeholders for the balance thread.
+ * The four Paragons: Orrin Vale, the first, for the milestone 1 reference
+ * corner, Vessa Kirin, Isolde Wren and Sol Maren. Powers and their unlock tiers
+ * come from the Game design tab. Numbers are placeholders for the balance thread.
  */
 export const PARAGONS: readonly ParagonDef[] = [
   {
@@ -147,6 +147,162 @@ export const PARAGONS: readonly ParagonDef[] = [
       },
     ],
     levels: [{ hp: 600, damage: 30 }],
+  },
+  {
+    id: 'isoldeWren',
+    name: 'Isolde Wren',
+    title: 'the Weightless',
+    archetype: 'Gravity mage',
+    layer: 'ground',
+    speedMilliPerSec: 2200,
+    // Placeholder sizes until her model is made.
+    radiusMilli: 400,
+    heightMilli: 1300,
+    mass: 120,
+    attack: {
+      // A mote of weight she lets fly, at troops on the ground and in the air.
+      hits: 'both',
+      rangeMilli: 5000,
+      cooldownMs: 1200,
+      windupMs: 400,
+      delivery: {
+        kind: 'projectile',
+        speedMilliPerSec: 10_000,
+        arc: false,
+        visual: 'gravityMote',
+      },
+    },
+    traits: [],
+    powers: [
+      {
+        // Drags troops and projectiles to a point.
+        id: 'gravityWell',
+        name: 'Gravity Well',
+        slot: 0,
+        unlockTier: 1,
+        targeting: 'point',
+        cooldownMs: 14_000,
+        windupMs: 500,
+        cost: {},
+        rangeMilli: 9000,
+        radiusMilli: 3000,
+        durationMs: 4000,
+        behaviour: 'gravityWell',
+        // How fast it draws her foes in, before what they shrug off.
+        params: { pullMilliPerSec: 4000 },
+      },
+      {
+        // Lifts the wreckage of a fallen building and throws it.
+        id: 'wreckageHurl',
+        name: 'Hurl',
+        slot: 1,
+        unlockTier: 2,
+        targeting: 'point',
+        cooldownMs: 15_000,
+        windupMs: 1000,
+        cost: {},
+        rangeMilli: 10_000,
+        radiusMilli: 1500,
+        behaviour: 'wreckageHurl',
+        // `reachMilli`: how near her the wreckage must lie. `liftMilli`: how high
+        // she lifts it before she throws it.
+        params: {
+          damage: 220,
+          knockback: 200_000,
+          reachMilli: 6000,
+          liftMilli: 3000,
+          speedMilliPerSec: 12_000,
+          wallDamagePermille: 2000,
+        },
+      },
+      {
+        // Pulls down a floating boulder for a huge crater.
+        id: 'skyfall',
+        name: 'Skyfall',
+        slot: 2,
+        unlockTier: 3,
+        targeting: 'point',
+        cooldownMs: 60_000,
+        windupMs: 1000,
+        cost: { starshards: 10 },
+        rangeMilli: 12_000,
+        radiusMilli: 3500,
+        behaviour: 'skyfall',
+        params: { damage: 450, fallMs: 1500, knockback: 480_000, wallDamagePermille: 2000 },
+      },
+    ],
+    levels: [{ hp: 650, damage: 40 }],
+  },
+  {
+    id: 'solMaren',
+    name: 'Sol Maren',
+    title: 'Daybreak',
+    archetype: 'Light guardian',
+    layer: 'ground',
+    speedMilliPerSec: 2000,
+    // Placeholder sizes until her model is made.
+    radiusMilli: 450,
+    heightMilli: 1400,
+    mass: 180,
+    attack: {
+      // A ray of sunlight, at troops on the ground and in the air.
+      hits: 'both',
+      rangeMilli: 4000,
+      cooldownMs: 1000,
+      windupMs: 300,
+      delivery: { kind: 'instant', visual: 'dawnRay' },
+    },
+    traits: [],
+    powers: [
+      {
+        // A barrier that blocks shots for 6 seconds: a ring of hardlight round
+        // the spot, that stops every shot of her foes that would cross it.
+        id: 'hardlightWall',
+        name: 'Hardlight Wall',
+        slot: 0,
+        unlockTier: 1,
+        targeting: 'point',
+        cooldownMs: 16_000,
+        windupMs: 500,
+        cost: {},
+        rangeMilli: 8000,
+        radiusMilli: 2500,
+        durationMs: 6000,
+        behaviour: 'hardlightWall',
+        params: {},
+      },
+      {
+        // A healing pulse: her side's troops round her, and she, are healed at once.
+        id: 'radiance',
+        name: 'Radiance',
+        slot: 1,
+        unlockTier: 2,
+        targeting: 'none',
+        cooldownMs: 18_000,
+        windupMs: 500,
+        cost: {},
+        radiusMilli: 4000,
+        behaviour: 'radiance',
+        params: { heal: 200 },
+      },
+      {
+        // Nearby allies cannot be harmed for 4 seconds, and defenses are dazzled.
+        id: 'dawnbreak',
+        name: 'Dawnbreak',
+        slot: 2,
+        unlockTier: 3,
+        targeting: 'none',
+        cooldownMs: 60_000,
+        windupMs: 750,
+        cost: { starshards: 10 },
+        // A little more than her reach, so that it dazzles the defense she fights.
+        radiusMilli: 5000,
+        durationMs: 4000,
+        behaviour: 'dawnbreak',
+        params: {},
+      },
+    ],
+    levels: [{ hp: 800, damage: 35 }],
   },
 ];
 

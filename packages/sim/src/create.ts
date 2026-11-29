@@ -1,7 +1,7 @@
 /**
  * Building the state a match starts from.
  */
-import { RESOURCES, type DataIndex, type StructureDef } from '@shattersky/data';
+import { RESOURCES, type DataIndex, type MatchRules, type StructureDef } from '@shattersky/data';
 import {
   MAX_PLAYERS,
   fixedFromMilli,
@@ -227,6 +227,22 @@ export function newStructure(
 }
 
 /** Builds the state of a match at tick 0. Throws when the setup makes no sense. */
+/** A Warden's island, as every match starts it: the same size and shape for every seat. */
+export function islandOf(rules: MatchRules, seat: PlayerId): SimIsland {
+  return {
+    id: seat,
+    owner: seat,
+    sizeTiles: rules.island.sizeTiles,
+    centre: {
+      x: fixedFromMilli(rules.island.sizeTiles * 500),
+      y: fixedFromMilli(rules.island.sizeTiles * 500),
+    },
+    buildRadius: fixedFromMilli(rules.island.buildRadiusMilli),
+    rimRadius: fixedFromMilli(rules.island.rimRadiusMilli),
+    navRevision: 0,
+  };
+}
+
 export function createState(setup: MatchSetup, index: DataIndex): SimState {
   const rules = index.data.rules;
   if (!Number.isSafeInteger(setup.seed) || setup.seed < 0 || setup.seed > 4294967295) {
@@ -269,18 +285,7 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       fail(`seat ${seat} has resources that are not whole numbers`);
     }
 
-    const island: SimIsland = {
-      id: seat,
-      owner: seat,
-      sizeTiles: rules.island.sizeTiles,
-      centre: {
-        x: fixedFromMilli(rules.island.sizeTiles * 500),
-        y: fixedFromMilli(rules.island.sizeTiles * 500),
-      },
-      buildRadius: fixedFromMilli(rules.island.buildRadiusMilli),
-      rimRadius: fixedFromMilli(rules.island.rimRadiusMilli),
-      navRevision: 0,
-    };
+    const island = islandOf(rules, seat);
     state.islands.push(island);
 
     for (const entry of player.layout) {

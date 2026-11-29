@@ -136,9 +136,11 @@ that:
 - the state stays plain whole-number data, with every list in id order.
 
 It plays seven kinds of match, listed in `tools/quality/src/soak/scenarios.ts`: the
-Proving ground raid; the same raid with Paragons, Invocations and Warden powers; two
-raids at once on four islands; a quick match on the clock; a raid on a stronghold
-whose Garrison Hall has squads inside, by a raider who brings Vessa Kirin; two teams
+Proving ground raid; the same raid with Paragons, Invocations and Warden powers, by
+a raider who brings Isolde Wren on a stronghold Vessa Kirin defends; two raids at
+once on four islands; a quick match on the clock; a raid on a stronghold whose
+Garrison Hall has squads inside and whose Paragon is Isolde Wren, by a raider who
+brings Sol Maren and aims half her powers at the fight; two teams
 of two that research, send squads to their own hall and their partner's, and raid
 with what they have researched, where the raided team switches its Aether Repeaters
 and Sunlances between their modes; and two raids on strongholds with Snapmines and

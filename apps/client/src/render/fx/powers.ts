@@ -15,7 +15,7 @@ import type { AbilityDef, GameData, StructureDef } from '@shattersky/data';
 import { DEFAULT_FAN, FAN_LOOKS } from './fans.ts';
 import type { Particles } from './particles.ts';
 import { closingRing, dustCrown, fan, flash, motes, puffs, ring, sparks } from './strokes.ts';
-import { STORM, ZONE_LOOKS } from './zone-looks.ts';
+import { DAWN, GRAVITY, HARDLIGHT, STORM, ZONE_LOOKS } from './zone-looks.ts';
 
 /** What a show needs to know of a power, in seconds and tiles. */
 export interface PowerFacts {
@@ -175,6 +175,13 @@ const VEIL = ZONE_LOOKS.veil?.colour ?? 0xc9c3dc;
 const GUST = ZONE_LOOKS.gust?.colour ?? 0xdff3e6;
 /** The warm brown-gold of heaving earth. */
 const EARTH = 0xe0c08e;
+/** The near white at the heart of Sol Maren's light. */
+const SUNWHITE = 0xfff6e2;
+/** How high above her the sun gathers in a Dawnbreak's wind-up, in tiles over her head. */
+const SUN_ABOVE = 2.2;
+/** A Dawnbreak's column of light reaches this high, in tiles, strung from this many lights. */
+const SUNBEAM_HEIGHT = 9;
+const SUNBEAM_LINKS = 12;
 
 /** The band of a ring sits a little inside its size. This puts it on the edge of an area. */
 const TO_EDGE = 1.12;
@@ -301,6 +308,165 @@ export function showPower(tools: ShowTools, cast: Cast, busy: boolean): boolean 
       }
       later(wind, () => {
         if (cast.holds()) flash(particles, x, cast.height * 0.6, z, 2.2, STORM, 4.5, 0.2);
+      });
+      return true;
+    }
+
+    case 'gravityWell': {
+      const reach = Math.max(1, facts.radius);
+      const wind = Math.max(0.1, facts.windup);
+      // Violet gathers in her hands while the ground where she aims is marked
+      // by a ring closing on its middle. Then the well opens: light rushes in
+      // to the middle from all round, and its edge is drawn. Its zone keeps
+      // drawing motes in while it lasts.
+      gripGlow(particles, x, cast.height, z, wind, busy);
+      closingRing(particles, cast.aimX, cast.aimZ, reach * TO_EDGE * 1.2, GRAVITY, wind);
+      later(wind, () => {
+        if (!cast.holds()) return;
+        particles.light({
+          x: cast.aimX,
+          y: 0.6,
+          z: cast.aimZ,
+          size: reach * 1.4,
+          grow: reach * 0.2,
+          life: 0.4,
+          colour: GRAVITY,
+          bright: 1.6,
+          alpha: 0.5,
+        });
+        ring(particles, cast.aimX, cast.aimZ, reach * TO_EDGE, GRAVITY, 0.45);
+        streamIn(particles, cast.aimX, 0.7, cast.aimZ, busy ? 6 : 16, GRAVITY, reach * 0.8);
+      });
+      return true;
+    }
+
+    case 'wreckageHurl': {
+      // She reaches for the ruin: violet gathers in her hands through the
+      // wind-up. The wreckage rising and flying is the shot's own
+      // (`showPowerFired`), and its crash is its landing.
+      gripGlow(particles, x, cast.height, z, Math.max(0.1, facts.windup), busy);
+      return true;
+    }
+
+    case 'skyfall': {
+      const reach = Math.max(1, facts.radius);
+      // She pulls a boulder down out of the sky: violet gathers in her hands,
+      // and the ground where it will fall is marked by a ring that closes as
+      // it nears, from her cast to its landing.
+      const wind = Math.max(0.1, facts.windup);
+      gripGlow(particles, x, cast.height, z, wind, busy);
+      closingRing(particles, cast.aimX, cast.aimZ, reach * TO_EDGE, GRAVITY, wind + facts.fall);
+      ring(particles, cast.aimX, cast.aimZ, reach * 0.5, GRAVITY, 0.4);
+      later(wind, () => {
+        if (cast.holds()) ring(particles, cast.aimX, cast.aimZ, reach * TO_EDGE, 0xe8dcff, 0.5);
+      });
+      return true;
+    }
+
+    case 'hardlightWall': {
+      const reach = Math.max(1, facts.radius);
+      const wind = Math.max(0.1, facts.windup);
+      // Gold gathers in her hands while a ring closes on the spot where the
+      // wall will stand. Then it goes up: a flash at its foot all round, and
+      // light running up its edge. The wall itself is the zone's, drawn while
+      // it stands (`hardlight.ts`).
+      gripGlow(particles, x, cast.height, z, wind, busy, DAWN);
+      closingRing(particles, cast.aimX, cast.aimZ, reach * TO_EDGE * 1.15, HARDLIGHT, wind);
+      later(wind, () => {
+        if (!cast.holds()) return;
+        ring(particles, cast.aimX, cast.aimZ, reach * TO_EDGE, SUNWHITE, 0.35);
+        risingEdge(particles, cast.aimX, cast.aimZ, reach, busy ? 10 : 24, HARDLIGHT);
+        flash(particles, x, cast.height * 0.6, z, 0.9, DAWN, 3, 0.18);
+      });
+      return true;
+    }
+
+    case 'radiance': {
+      const reach = Math.max(1, facts.radius);
+      const wind = Math.max(0.1, facts.windup);
+      // Light gathers at her heart and the air round her draws in. Then it
+      // pulses out: a burst of warm light from her, a ring to the edge of all
+      // it heals and a paler one after it, and the ground lit gold for a
+      // moment. Those it heals are shown by its mend (`unitMended`).
+      closingRing(particles, x, z, 1.6, DAWN, wind);
+      particles.light({
+        x,
+        y: cast.height * 0.6,
+        z,
+        size: 0.3,
+        grow: 1.2,
+        life: wind,
+        colour: DAWN,
+        bright: 2.4,
+        alpha: 0.7,
+      });
+      if (!busy) streamIn(particles, x, cast.height * 0.6, z, 8, DAWN, 1.3);
+      later(wind, () => {
+        if (!cast.holds()) return;
+        flash(particles, x, cast.height * 0.6, z, 2.4, DAWN, 4, 0.3);
+        ring(particles, x, z, reach * TO_EDGE, DAWN, 0.55);
+        later(0.12, () => ring(particles, x, z, reach * TO_EDGE * 0.8, SUNWHITE, 0.45));
+        particles.light({
+          x,
+          y: 0.1,
+          z,
+          size: reach * 0.6,
+          grow: reach * 1.9,
+          life: 0.7,
+          colour: DAWN,
+          bright: 1.3,
+          alpha: 0.35,
+          flat: true,
+        });
+        if (!busy) motes(particles, x, z, reach * 0.8, 10, DAWN, 0.8);
+      });
+      return true;
+    }
+
+    case 'dawnbreak': {
+      const reach = Math.max(1, facts.radius);
+      const wind = Math.max(0.1, facts.windup);
+      const sunY = cast.height + SUN_ABOVE;
+      // A sun gathers over her head while a ring closes on her, out at the
+      // edge of the dawn. Then the dawn breaks: a column of light comes down
+      // on her, a burst of warm light rolls out to the edge, and the ground is
+      // lit. Its zone goes on lifting motes of morning light while it lasts.
+      particles.light({
+        x,
+        y: sunY,
+        z,
+        size: 0.3,
+        grow: 1.6,
+        life: wind,
+        colour: DAWN,
+        bright: 3,
+        alpha: 0.8,
+      });
+      closingRing(particles, x, z, reach * TO_EDGE * 1.1, DAWN, wind);
+      for (let wait = 0; wait < wind; wait += 0.15) {
+        later(wait, () => {
+          if (cast.holds() && !busy) streamIn(particles, x, sunY, z, 4, DAWN, 1.6);
+        });
+      }
+      later(wind, () => {
+        if (!cast.holds()) return;
+        sunbeam(particles, x, z, busy);
+        flash(particles, x, cast.height * 0.7, z, reach * 0.5, DAWN, 3, 0.35);
+        ring(particles, x, z, reach * TO_EDGE, DAWN, 0.7);
+        later(0.15, () => ring(particles, x, z, reach * TO_EDGE * 0.7, SUNWHITE, 0.5));
+        particles.light({
+          x,
+          y: 0.1,
+          z,
+          size: reach * 0.5,
+          grow: reach * 2.1,
+          life: 0.9,
+          colour: DAWN,
+          bright: 1.2,
+          alpha: 0.4,
+          flat: true,
+        });
+        if (!busy) sparks(particles, x, cast.height, z, 12, SUNWHITE, 3.5, 0.1);
       });
       return true;
     }
@@ -494,6 +660,32 @@ export function showPowerLanding(
       tools.jolt(x, z, 0.45);
       return true;
 
+    case 'wreckageHurl':
+      // The wreckage crashes down: stone dust thrown out, chips, a violet
+      // flash as her grip lets go, and the camera shakes.
+      flash(particles, x, 0.6, z, reach * 1.3, GRAVITY, 3, 0.22);
+      ring(particles, x, z, reach * TO_EDGE, STONE_FLASH, 0.4);
+      dustCrown(particles, x, z, 0.4, reach * 2.4, busy ? 8 : 16, STONE_DUST);
+      sparks(particles, x, 0.4, z, busy ? 6 : 16, STONE_FLASH, 5, 0.13);
+      if (!busy) motes(particles, x, z, reach * 0.6, 6, GRAVITY, 0.6);
+      tools.jolt(x, z, 0.6);
+      return true;
+
+    case 'skyfall':
+      // A boulder out of the sky: a huge violet-white flash, a ring to the
+      // edge and a second beyond it, a crater's worth of dust thrown out, a
+      // rim of dust that hangs, and the camera shaken hard.
+      flash(particles, x, 1, z, reach * 1.6, 0xd8c4ff, 4.5, 0.3);
+      ring(particles, x, z, reach * TO_EDGE, GRAVITY, 0.5);
+      later(0.1, () => ring(particles, x, z, reach * TO_EDGE * 1.5, STONE_DUST, 0.8));
+      dustCrown(particles, x, z, 0.6, reach * 3, busy ? 10 : 22, STONE_DUST);
+      later(0.15, () => dustCrown(particles, x, z, reach * 0.8, reach * 1.4, busy ? 6 : 14, DUST));
+      sparks(particles, x, 0.5, z, busy ? 10 : 24, STONE_FLASH, 7, 0.16);
+      tools.jolt(x, z, 1);
+      later(0.2, () => tools.jolt(x, z, 0.5));
+      if (!busy) later(0.3, () => motes(particles, x, z, reach * 0.8, 10, GRAVITY, 1.2));
+      return true;
+
     case 'starstrike':
       // A star hits the island: white light, two rings, dust, and embers that hang in the air.
       flash(particles, x, 0.8, z, reach * 1.6, STAR, 7, 0.32);
@@ -508,6 +700,51 @@ export function showPowerLanding(
       }
       return true;
 
+    default:
+      return false;
+  }
+}
+
+/**
+ * The show for a power's shot as it leaves, where the shot does not leave
+ * from the caster: the wreckage of Isolde Wren's Hurl rises out of its ruin
+ * and flies from over it. `from` is where it leaves, `y` its height there.
+ * Returns false for a shot that has no such show.
+ */
+export function showPowerFired(
+  tools: ShowTools,
+  facts: PowerFacts,
+  x: number,
+  y: number,
+  z: number,
+  busy: boolean,
+): boolean {
+  const { particles } = tools;
+  switch (facts.behaviour) {
+    case 'wreckageHurl':
+      // It tears free: dust and grit fall from it to the ruin below, a violet
+      // flash where her grip throws it, and a column of light from the ground.
+      flash(particles, x, y, z, 1.8, GRAVITY, 3.2, 0.25);
+      puffs(particles, x, 0.2, z, busy ? 2 : 5, 0.7, STONE_DUST, 0.5);
+      if (!busy) {
+        for (let i = 0; i < 8; i++) {
+          const random = particles.random;
+          particles.dust({
+            x: x + (random() - 0.5) * 1.2,
+            y: y - 0.3,
+            z: z + (random() - 0.5) * 1.2,
+            vy: -0.5 - random(),
+            size: 0.3 + random() * 0.2,
+            grow: 0.8,
+            life: 0.8 + random() * 0.4,
+            colour: STONE_DUST,
+            alpha: 0.5,
+            gravity: 3,
+          });
+        }
+        motes(particles, x, z, 0.8, 6, GRAVITY, y);
+      }
+      return true;
     default:
       return false;
   }
@@ -617,12 +854,20 @@ function dashLine(
   }
 }
 
-/** Light drawn in to a point from all round it. */
-function streamIn(particles: Particles, x: number, y: number, z: number, count: number): void {
+/** Light drawn in to a point from all round it, from about `far` tiles out. */
+function streamIn(
+  particles: Particles,
+  x: number,
+  y: number,
+  z: number,
+  count: number,
+  colour = STORM,
+  far = 1.4,
+): void {
   const random = particles.random;
   for (let i = 0; i < count; i++) {
     const angle = random() * Math.PI * 2;
-    const out = 1.4 + random() * 0.8;
+    const out = far * (1 + random() * 0.6);
     const life = 0.3 + random() * 0.1;
     const fromY = y + (random() - 0.3) * 1.2;
     particles.light({
@@ -635,8 +880,88 @@ function streamIn(particles: Particles, x: number, y: number, z: number, count: 
       size: 0.14,
       grow: 0.05,
       life,
-      colour: STORM,
+      colour,
       bright: 2.6,
+    });
+  }
+}
+
+/**
+ * Light gathering in a caster's hands over a wind-up, Isolde Wren's violet
+ * unless told otherwise: a glow at her chest that swells, and motes drawn in
+ * to it now and then.
+ */
+function gripGlow(
+  particles: Particles,
+  x: number,
+  height: number,
+  z: number,
+  wind: number,
+  busy: boolean,
+  colour = GRAVITY,
+): void {
+  const y = height * 0.6;
+  particles.light({
+    x,
+    y,
+    z,
+    size: 0.25,
+    grow: 0.9,
+    life: wind,
+    colour,
+    bright: 2.4,
+    alpha: 0.7,
+  });
+  if (!busy) streamIn(particles, x, y, z, 6, colour, 1);
+}
+
+/**
+ * A wall of light going up round a spot: sparks of light that shoot up from
+ * all round its edge at once, as if drawing it.
+ */
+function risingEdge(
+  particles: Particles,
+  x: number,
+  z: number,
+  radius: number,
+  count: number,
+  colour: number,
+): void {
+  const random = particles.random;
+  for (let i = 0; i < count; i++) {
+    const angle = ((i + random() * 0.5) / count) * Math.PI * 2;
+    particles.light({
+      x: x + Math.cos(angle) * radius,
+      y: 0.1,
+      z: z + Math.sin(angle) * radius,
+      vy: 5 + random() * 2,
+      size: 0.16,
+      grow: 0.05,
+      life: 0.45 + random() * 0.15,
+      colour: i % 3 === 0 ? SUNWHITE : colour,
+      bright: 3.2,
+      drag: 2.5,
+    });
+  }
+}
+
+/** A column of warm light that comes down out of the sky on a spot, and fades from the top. */
+function sunbeam(particles: Particles, x: number, z: number, busy: boolean): void {
+  const links = busy ? SUNBEAM_LINKS / 2 : SUNBEAM_LINKS;
+  const apart = SUNBEAM_HEIGHT / links;
+  for (let i = 0; i < links; i++) {
+    const up = i / links;
+    particles.light({
+      x,
+      y: 0.4 + i * apart,
+      z,
+      size: 0.55,
+      grow: 0.9,
+      // The top goes first, so that the light seems to settle on her.
+      life: 0.75 - up * 0.4,
+      colour: i < 2 ? SUNWHITE : DAWN,
+      bright: 1.6 - up * 0.9,
+      alpha: 0.45 - up * 0.25,
     });
   }
 }

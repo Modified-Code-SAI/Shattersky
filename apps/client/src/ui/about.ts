@@ -274,6 +274,16 @@ export const PARAGON_ABOUT: Readonly<Record<string, About>> = {
     use: 'Take her on a raid to slow the defenses with her Static Field, or keep her home: she reaches any landing in moments.',
     weak: 'When she is away on a raid, your stronghold has no Paragon to defend it.',
   },
+  isoldeWren: {
+    does: 'Isolde Wren, the Weightless: your hero, a gravity mage who drags raiders and their shots into one spot. You give her orders yourself.',
+    use: "Take her on a raid to pull the defenses' shots off your troops, or keep her home to gather raiders under your splash defenses.",
+    weak: 'Her Hurl needs a fallen building near her. When she is away on a raid, your stronghold has no Paragon to defend it.',
+  },
+  solMaren: {
+    does: 'Sol Maren, Daybreak: your hero, a guardian of light who stops enemy shots with a ring of hardlight and heals your troops. You give her orders yourself.',
+    use: 'Take her on a raid to shield your troops from the defenses, or keep her home to shield the building the raiders want most.',
+    weak: 'Her ring stops shots but not troops on foot. When she is away on a raid, your stronghold has no Paragon to defend it.',
+  },
 };
 
 /** What a building is for. Null for one with no words yet. */

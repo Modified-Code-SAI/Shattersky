@@ -35,6 +35,7 @@ import { quarterOf } from './nav.ts';
 import { paragonLost } from './paragons.ts';
 import { structureFell } from './raids.ts';
 import { releaseSquad } from './siege.ts';
+import { dawnlit } from './sol.ts';
 import type { SimBonus, SimStructure, SimUnit } from './state.ts';
 
 /** What a blow carries with it. */
@@ -96,6 +97,11 @@ export function damageUnit(
   cause: UnitDeathCause = 'slain',
 ): void {
   if (!inTheFight(unit) || amount <= 0) return;
+  // In a Dawnbreak of its own side nothing harms it.
+  if (ctx.state.zones.length > 0) {
+    const body = bodyOf(ctx, unit);
+    if (body !== undefined && dawnlit(ctx, unit, body)) return;
+  }
   const left = Math.max(0, unit.hp - amount);
   ctx.events.push({
     tick: ctx.state.tick,

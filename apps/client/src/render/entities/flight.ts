@@ -23,8 +23,9 @@ import {
   Vector3,
 } from 'three/webgpu';
 import { toFloat } from '../coords.ts';
+import { HardlightWalls } from '../fx/hardlight.ts';
 import type { Particles } from '../fx/particles.ts';
-import { ZONE_LOOKS, startWeather, weatherDue } from '../fx/zone-looks.ts';
+import { GRAVITY, ZONE_LOOKS, startWeather, weatherDue } from '../fx/zone-looks.ts';
 import { LAYER_FINE } from '../layers.ts';
 import { TEAM_COLOURS } from '../materials/surface.ts';
 import { cometFrom } from './skyship-shape.ts';
@@ -49,6 +50,8 @@ interface ShotLook {
    * reaches out from there. Left out for a shot that leaves without a flash.
    */
   readonly muzzle?: { readonly size: number; readonly ahead: number };
+  /** The colour of its glow, where it is not the shot's own: a rock held in a violet grip. */
+  readonly haloColour?: number;
 }
 
 /** How each kind of shot looks, by the `visual` name in the game data. */
@@ -84,6 +87,26 @@ export const SHOT_LOOKS: Readonly<Record<string, ShotLook>> = {
     // Its barrel reaches 1.39 tiles out from the middle of its head (measured from its model).
     muzzle: { size: 0.4, ahead: 1.39 },
   },
+  // Isolde Wren's mote of weight: a small violet orb in a wide soft glow.
+  gravityMote: { colour: 0xc8aaff, bright: 3.6, length: 0.32, width: 0.3, halo: 0.9 },
+  // The wreckage she hurls: a heavy lump of broken stone, held in her violet grip.
+  wreckageHurl: {
+    colour: 0x9c8f80,
+    bright: 0.85,
+    length: 1.2,
+    width: 1.1,
+    halo: 1.5,
+    haloColour: GRAVITY,
+  },
+  // The boulder of her Skyfall: a great dark rock, wrapped in violet as it falls.
+  skyfall: {
+    colour: 0x8a7f8f,
+    bright: 0.9,
+    length: 2.6,
+    width: 2.2,
+    halo: 3.4,
+    haloColour: GRAVITY,
+  },
 };
 /** The colour of each lasting area on the ground, by the ability that made it. */
 const DEFAULT_SHOT: ShotLook = { colour: 0xfff0c8, bright: 3, length: 0.6, width: 0.1, halo: 0.25 };
@@ -96,6 +119,8 @@ const COMET_SLANT_Z = 0.15;
 const TRAIL_SPACING = 0.9;
 
 const MAX_SHOTS = 256;
+/** How many simulation steps a wall of light takes to rise from the ground. */
+const WALL_RISE = 9;
 
 /** A pointed bolt one unit long along +Z and one unit thick, fattest near the front. */
 function boltGeometry(): BufferGeometry {
@@ -142,6 +167,8 @@ export class Flight {
   #lastTime: number | null = null;
   /** What is left over of each zone's weather from earlier frames, by the zone's id. */
   readonly #weather = new Map<number, { share: number; seen: number }>();
+  /** The zones that stand as walls of light, such as Sol Maren's Hardlight Wall. */
+  readonly #walls = new HardlightWalls();
   /**
    * Where the raider's skyship lets its squads go, when one waits over the
    * island. Comets then leave from there. With no ship they fall out of the sky.
@@ -169,6 +196,7 @@ export class Flight {
     this.#bolts.count = 0;
     this.#bolts.visible = false;
     this.group.add(this.#bolts);
+    this.group.add(this.#walls.mesh);
   }
 
   /**
@@ -189,6 +217,7 @@ export class Flight {
    * real shot. The next `sync` puts it away again.
    */
   prime(): void {
+    this.#walls.prime();
     if (this.#bolts.count > 0) return;
     _matrix.makeScale(1e-6, 1e-6, 1e-6).setPosition(0, -1000, 0);
     this.#bolts.setMatrixAt(0, _matrix);
@@ -204,6 +233,7 @@ export class Flight {
     this.#bolts.geometry.dispose();
     this.#bolts.dispose();
     this.#material.dispose();
+    this.#walls.dispose();
   }
 
   #shots(world: WorldView, now: number): void {
@@ -242,7 +272,8 @@ export class Flight {
       );
       if (look.halo > 0) {
         _at.addScaledVector(_way, look.length * 0.35);
-        this.#particles.show(_at.x, _at.y, _at.z, look.halo, look.colour, 1.1, 0.6);
+        const glow = look.haloColour ?? look.colour;
+        this.#particles.show(_at.x, _at.y, _at.z, look.halo, glow, 1.1, 0.6);
       }
       count++;
     }
@@ -261,6 +292,7 @@ export class Flight {
     const seconds = this.#lastTime === null ? 0 : Math.min(0.1, Math.max(0, time - this.#lastTime));
     this.#lastTime = time;
     const frame = this.#frame;
+    this.#walls.begin(time);
     for (const zone of world.zones) {
       if (zone.island !== this.#island) continue;
       const x = toFloat(zone.at.x);
@@ -286,6 +318,11 @@ export class Flight {
         true,
       );
       particles.show(x, 0.06, z, radius * 1.15, colour, 0.8, 0.3 * show, true, false);
+      // A wall rises from the ground as the zone opens, and thins away as it ends.
+      if (look?.wall !== undefined) {
+        const risen = Math.min(1, Math.max(0, (now - zone.startTick) / WALL_RISE));
+        this.#walls.add(x, z, radius, look.wall, colour, closing, risen, zone.id);
+      }
       if (look === undefined || look.weather === 'none') continue;
       const kept = this.#weather.get(zone.id) ?? { share: 0, seen: frame };
       const due = weatherDue(look.weather, radius, seconds, show, kept.share);
@@ -295,6 +332,7 @@ export class Flight {
       const heading = zone.direction === null ? 0 : angleToRadians(zone.direction);
       startWeather(particles, look, x, z, radius, heading, due.count);
     }
+    this.#walls.end();
     for (const [id, kept] of this.#weather) if (kept.seen !== frame) this.#weather.delete(id);
   }
 
