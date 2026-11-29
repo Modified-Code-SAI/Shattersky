@@ -1070,16 +1070,16 @@ What they show:
   A Veil at tier V is worth a fifth of a Sigil less than a Mending Light.
 - **Stronger numbers hardly help the Battle Hymn.** Even at double damage, or 60%
   more for 12 seconds over 4 tiles, it adds only half of what a Mending Light does.
-  What a heal gives stays with a troop when it walks on; what a Battle Hymn or a
-  Veil gives ends the moment it steps out, and troops are always moving on to the
-  next building.
+- **Nor does letting it stay with the troops.** A trial rule, never merged, let a
+  troop keep a Battle Hymn or a Veil for the zone's whole time once it had stood
+  in it, wherever it walked. The Battle Hymn read 1.29 again, and the Veil 1.42
+  where it read 1.38. So troops walking out of the zone is not what holds them
+  back. A heal keeps troops alive, which is what wins raids; more damage, more
+  speed or a few seconds unseen help a raid that is going well already.
 - **The Lightstep is seldom cast**, about once in every two or three raids: three
   troops at one wall together is rare, as the troops find the gaps.
 - **So the bots do not bring them** while a Mending Light or a Stasis is in the
-  game, and their numbers stay as they came. Making them worth a slot is more
-  than a number: a help that stays with the troops for its time once they have
-  stood in it, for instance. That is a rule, and it is the simulation thread's
-  and Austin's to choose.
+  game, and their numbers stay as they came. A player may still choose them.
 
 ### A whole match between bots
 

@@ -258,8 +258,7 @@ export const AIDS: readonly string[] = ['mendingLight', 'stasis'];
 /**
  * Invocations a bot can cast to help its troops, but brings only when no aid
  * above is in the game: balance runs showed each worth far less than a
- * Mending Light, since what they give ends when a troop steps out of them,
- * where a heal stays.
+ * Mending Light, whatever their numbers. See docs/balance.md.
  */
 export const LESSER_AIDS: readonly string[] = ['battleHymn', 'lightstep', 'veil'];
 
