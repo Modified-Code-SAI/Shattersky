@@ -388,6 +388,8 @@ function withLaterInvocations(seat: PlayerSetup): PlayerSetup {
 const PARAGON = GAME_DATA.paragons[0]?.id ?? null;
 /** The speedster, whom the garrison match's raider brings. */
 const VESSA = GAME_DATA.paragons.find((def) => def.id === 'vessaKirin')?.id ?? PARAGON;
+/** The gravity mage, who defends the garrison match's stronghold. */
+const ISOLDE = GAME_DATA.paragons.find((def) => def.id === 'isoldeWren')?.id ?? PARAGON;
 
 /** The seat of the quick match that starts with a bare stronghold. */
 const BARE = 3;
@@ -980,7 +982,20 @@ export const SCENARIOS: readonly Scenario[] = [
     // Invocations ready to cast, and the Aether for the Warden powers.
     name: 'showcase',
     ticks: 900,
-    setup: (seed) => createShowcaseSetup(seed),
+    // Its raider brings Isolde Wren in place of Orrin Vale, so that her well
+    // draws the island's shots in, and her Hurl throws the wreckage of what
+    // the raid breaks. She is landed early and uses her powers often, so that
+    // she spends them on the raid. The defender keeps Orrin Vale.
+    lean: { landParagon: 240, useParagonPower: 240 },
+    setup: (seed) => {
+      const showcase = createShowcaseSetup(seed);
+      const raider = showcase.players[0];
+      const defender = showcase.players[1];
+      if (raider === undefined || defender === undefined) {
+        throw new Error('The showcase setup has changed shape. Update the soak scenarios.');
+      }
+      return { ...showcase, players: [{ ...raider, paragon: ISOLDE }, defender] };
+    },
   },
   {
     // Two raids at once on two islands, with the defenders free to raid back.
@@ -1034,13 +1049,14 @@ export const SCENARIOS: readonly Scenario[] = [
     // defenses they face, a Shard Scatterer, and a Repulsor Pylon, whose wave
     // throws raiders on foot outward. And with the two whose weapon is a
     // chain: an Ambush Coil, which lies hidden until a raider comes close, and
-    // a Prism Tower. Its raider brings Vessa Kirin in place of Orrin Vale.
-    // Played with the game's own numbers.
+    // a Prism Tower. Its raider brings Vessa Kirin in place of Orrin Vale, and
+    // Isolde Wren defends. Played with the game's own numbers.
     name: 'garrison',
     ticks: 900,
     // Its raider carries every later Invocation, and casts more often than most.
     // It lands its Paragon early and uses her powers often, so that she spends
-    // them on the raid and not at home, where nothing is in their way.
+    // them on the raid and not at home, where nothing is in their way. The
+    // Paragon at home uses hers as often.
     lean: { castInvocation: 240, landParagon: 240, useParagonPower: 240 },
     setup: (seed, dice) => {
       const showcase = createShowcaseSetup(seed);
@@ -1053,9 +1069,12 @@ export const SCENARIOS: readonly Scenario[] = [
         withAreaDefenses(withHallAndSpire(defender, dice, HALL_ROOM)),
       );
       // Its raider brings Vessa Kirin, so that her dash, her field among the
-      // defenses and her run are played. The showcase keeps Orrin Vale.
+      // defenses and her run are played. Isolde Wren defends, so that her well
+      // draws the raiders and their shots in among the defenses, her Hurl
+      // throws the wreckage of what they break, and her Skyfall comes down on
+      // them. The showcase keeps Orrin Vale on both sides.
       const vessa = { ...withLaterInvocations(raider), paragon: VESSA };
-      return { ...showcase, players: [vessa, stronghold] };
+      return { ...showcase, players: [vessa, { ...stronghold, paragon: ISOLDE }] };
     },
   },
   {

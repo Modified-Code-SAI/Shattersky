@@ -48,6 +48,7 @@ import { paragonUnit } from './paragons.ts';
 import { arcApex, flightTicksFor, launch } from './projectiles.ts';
 import { invocationAt } from './research.ts';
 import type { SimPlayer, SimUnit, SimZone } from './state.ts';
+import { callSkyfall, gravitate, hurlWreckage, raiseGravityWell, wreckageNear } from './isolde.ts';
 import { lightningDash, raiseStaticField, tempestLeap } from './vessa.ts';
 import { zoneReaches } from './zones.ts';
 
@@ -59,6 +60,9 @@ const PARAGON_RULES: readonly string[] = [
   'lightningDash',
   'staticField',
   'tempestRun',
+  'gravityWell',
+  'wreckageHurl',
+  'skyfall',
 ];
 const INVOCATION_RULES: readonly string[] = [
   'starstrike',
@@ -115,6 +119,10 @@ export function checkParagonPower(
   if (state.tick < unit.stunnedUntilTick || unit.cast !== null) return 'onCooldown';
   if (state.tick < (paragon.powerReadyTicks[slot] ?? 0)) return 'onCooldown';
   if (!canPay(player, power.cost)) return 'notEnoughResources';
+  // Hurl needs a fallen building near enough to lift.
+  if (power.behaviour === 'wreckageHurl' && wreckageNear(ctx, unit, power) === undefined) {
+    return 'noWreckage';
+  }
   return null;
 }
 
@@ -210,6 +218,15 @@ export function finishCast(ctx: Ctx, unit: SimUnit): void {
       }
       break;
     }
+    case 'gravityWell':
+      if (cast.at !== null) raiseGravityWell(ctx, unit, power, cast.at);
+      break;
+    case 'wreckageHurl':
+      if (cast.at !== null) hurlWreckage(ctx, unit, power, cast.at);
+      break;
+    case 'skyfall':
+      if (cast.at !== null) callSkyfall(ctx, unit, power, cast.at);
+      break;
     default:
       break;
   }
@@ -648,6 +665,7 @@ export function advanceZones(ctx: Ctx): void {
     if (zone.behaviour === 'gust' && tickOfZone < span) blow(ctx, zone, tickOfZone);
     if (tickOfZone >= 1 && tickOfZone <= span) {
       if (zone.behaviour === 'mendingLight') heal(ctx, zone, tickOfZone);
+      else if (zone.behaviour === 'gravityWell') gravitate(ctx, zone);
       else if (zone.behaviour === 'mend' && !repair(ctx, zone, tickOfZone, span)) {
         zone.endTick = state.tick;
       }

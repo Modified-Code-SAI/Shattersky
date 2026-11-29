@@ -51,7 +51,7 @@ import {
 } from './context.ts';
 import * as fx from './fx.ts';
 import { angleOfFacing, rectCentre, rectOf } from './geometry.ts';
-import { clearLine, gridOf } from './nav.ts';
+import { clearLine, gridOf, type Side } from './nav.ts';
 import type { SimPlayer, SimStructure, SimUnit, SimZone } from './state.ts';
 import { zoneReaches } from './zones.ts';
 
@@ -224,23 +224,32 @@ function hold(unit: SimUnit, until: number): void {
 }
 
 /**
- * Draws a raider one tick's way in towards the middle of a vortex, and no
- * farther than the middle. A unit that takes part of a knockback comes that
- * much slower, and one that takes none stays where it is. It is never drawn
- * into a wall or a building.
+ * Draws a unit one tick's way in towards a point, `step` at most, and no
+ * farther than the point: into a vortex, or a Gravity Well. A unit that takes
+ * part of a knockback comes that much slower, and one that takes none stays
+ * where it is. On the ground it is never drawn into a wall or a building, and
+ * passes only its own side's gates: `side` is the side it is on. Null leaves
+ * the ground out of it, for a unit that flies.
  */
-function drawIn(ctx: Ctx, zone: SimZone, unit: SimUnit, body: Body, step: Fixed): void {
+export function drawIn(
+  ctx: Ctx,
+  at: { readonly x: Fixed; readonly y: Fixed },
+  unit: SimUnit,
+  body: Body,
+  step: Fixed,
+  side: Side | null,
+): void {
   const grid = gridOf(ctx, unit.island);
   if (grid === undefined) return;
   const pull = fx.scale(step, 1000 - knockbackResistOf(body), 1000);
-  const dx = fx.sub(zone.at.x, unit.pos.x);
-  const dy = fx.sub(zone.at.y, unit.pos.y);
+  const dx = fx.sub(at.x, unit.pos.x);
+  const dy = fx.sub(at.y, unit.pos.y);
   const distance = fx.length(dx, dy);
   if (pull <= 0 || distance === 0) return;
   const move = fx.min(pull, distance);
   const x = fx.add(unit.pos.x, fx.scale(dx, move, distance));
   const y = fx.add(unit.pos.y, fx.scale(dy, move, distance));
-  if (!clearLine(grid, 'raider', unit.pos.x, unit.pos.y, x, y)) return;
+  if (side !== null && !clearLine(grid, side, unit.pos.x, unit.pos.y, x, y)) return;
   unit.pos.x = x;
   unit.pos.y = y;
 }
@@ -263,7 +272,7 @@ function whirl(ctx: Ctx, zone: SimZone, pull: boolean): void {
     if (trap.hits !== 'both' && trap.hits !== body.layer) continue;
     if (!zoneReaches(zone, unit.pos, body)) continue;
     hold(unit, zone.endTick);
-    if (step > 0) drawIn(ctx, zone, unit, body, step);
+    if (step > 0) drawIn(ctx, zone.at, unit, body, step, 'raider');
   }
 }
 

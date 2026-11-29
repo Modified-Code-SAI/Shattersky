@@ -129,7 +129,8 @@ of the range, so the button never fails for being a step too far.
 (the tier is too low), `onCooldown` (still recharging, or the Paragon is fallen,
 in the air, stunned or busy with another power), `notEnoughResources`,
 `noInvocationReady` (none of that Invocation is prepared), `notRaiding`,
-`outsideLandingRing`, `unknownTarget` and `notYours`.
+`outsideLandingRing`, `unknownTarget`, `notYours` and `noWreckage` (Isolde Wren's
+Hurl, with no fallen building near enough to her to lift).
 
 **Building, upgrading and training cost something in a match.** In a match played
 for Renown (`duel`, `freeForAll`, `teams`), `placeStructure` and `upgradeStructure`
@@ -356,7 +357,9 @@ Three things to know when reading it:
   `to` on `landTick`, and with an `apex` above zero it rises that far above the
   straight line at the midpoint, as a thrown thing does. A shot with a unit as its
   `target` follows that unit, so its `to` moves each tick. A shot with `target`
-  `null` is aimed at the ground and hits what is there when it lands.
+  `null` is aimed at the ground and hits what is there when it lands. A Gravity
+  Well can move a shot's `to` while it flies, to the well's middle on the ground,
+  and then its `target` is `null` from that tick on.
 
 ## Interface 2: the game data format
 
@@ -398,7 +401,7 @@ gate, the Bolt Turret, the Watchspire, the Gale Horn, the Shard Scatterer, the R
 the Aether Cistern, the Shard Reliquary, the War Hall, the Muster Field, the Sky
 Dock, the Paragon Sanctum, the Wisp Lodge, the Invocation Forge, the Garrison
 Hall, the Research Spire, the Snapmine, the Launch Plate, the Skyburst Mine, the Great
-Charge, the Whirlwind Snare, Orrin Vale, Vessa Kirin, eight
+Charge, the Whirlwind Snare, Orrin Vale, Vessa Kirin, Isolde Wren, eight
 Invocations (Starstrike, Mending Light, Battle Hymn, Lightstep, Stasis, Tremor, Gust and Veil) and the three Warden powers. Names, roles, squad sizes, capacities, footprints and the match rules come
 from the design. The hit points and damage of units and structures are set by the
 balance runs: see [balance.md](balance.md). Every other number is still a
@@ -563,7 +566,11 @@ says which it reads. `boulderHurl`: `damage`, `knockback`, `speedMilliPerSec`,
 `radiusMilli` as how far to either side of the line it reaches. `staticField`:
 `cooldownPermille` (2000 is twice as long to reload). `tempestRun`: `damage`,
 `everyMs` (the time between leaps), `reachMilli` (how far each leap can go) and
-`strikes` (how many it strikes at most). `starstrike`: `damage`, `knockback`,
+`strikes` (how many it strikes at most). `gravityWell`: `pullMilliPerSec` (how
+fast it draws a unit in that shrugs off none of it). `wreckageHurl`: `damage`,
+`knockback`, `speedMilliPerSec`, `wallDamagePermille`, `reachMilli` (how near her
+the wreckage must lie) and `liftMilli` (how high she lifts it before she throws
+it). `skyfall`: `damage`, `knockback`, `fallMs`, `wallDamagePermille`. `starstrike`: `damage`, `knockback`,
 `fallMs`. `mendingLight`: `healPerSecond`. `battleHymn`: `damagePermille`, `speedPermille`
 (1300 is three tenths more). `tremor`: `sharePermille`, `wallSharePermille`
 (thousandths of a structure's full hit points). `stasis` reads only its
@@ -682,6 +689,13 @@ Kirin's Lightning Dash, and each leap of her Tempest Run, with the power's id as
 it struck on the way, each of which has its own `unitDamaged` or
 `structureDamaged` as well. A Static Field is a zone, with the power's id as
 `ability`, from the tick it goes up until `endTick`.
+
+Isolde Wren's powers give no event of their own. A Gravity Well is a zone, with
+the power's id as `ability`, from the tick it goes up until `endTick`: the units it
+draws move as they would, and the shots it draws have a new `to`. A Hurl and a
+Skyfall are shots, with the power's id as `visual`. The Hurl's starts over the
+wreckage she lifted, `liftMilli` above the ground, not from her hands, and flies
+on a true arc. The Skyfall's falls straight down from 30 tiles up.
 
 A Wisp's work gives `structurePlaced` or `structureUpgradeStarted` when it begins
 and `structureCompleted` when it ends, with `ascended` as well for a Starheart. A
@@ -1107,6 +1121,22 @@ research and the garrison.
   and on a raid also the structures a raider can see, but not walls or traps.
   It ends after `strikes` leaps, when nothing is left in her reach, or when she
   is stunned, thrown or falls. She can do nothing else until it is over.
+- **Isolde Wren's powers.** Gravity Well lies round the spot she aimed at for
+  `durationMs`. Every tick it draws every foe of her side whose body reaches
+  into it, on the ground or in the air, `pullMilliPerSec` towards its middle,
+  less what the unit shrugs off as it does a knockback, and no farther than the
+  middle. One thrown through the air passes over it. On the ground a unit is
+  never drawn into a wall or a building, and passes only its own side's gates.
+  Every shot her foes have in flight that would come down inside the well comes
+  down in its middle instead, at whatever is there when it lands. Hurl lifts
+  the nearest fallen building within `reachMilli` of her (not a wall, and not a
+  trap that has gone off) and throws its wreckage on an arc at the spot: it
+  hurts and throws what is near where it lands, and walls
+  `wallDamagePermille` thousandths as much. It is refused with `noWreckage`
+  when no wreckage lies near enough, and throws nothing if the wreckage was
+  rebuilt during the wind-up. Skyfall pulls a boulder down on the spot after
+  `fallMs`: it hurts and throws her foes on the ground and in the air, and
+  breaks what stands there, walls harder.
 - **Invocations.** Cast anywhere on the island being raided, during the assault,
   from the caster's stock. Starstrike falls for a second and then hurts and throws
   the defender's structures and units around the impact. Mending Light heals the
@@ -1630,6 +1660,22 @@ These were left for the thread that owns them to settle. Each is marked in the c
   should stun defenses too, that is a small change to the rule. Every number
   of hers is a placeholder for the balance thread, and her size waits for her
   model.
+- **Isolde Wren.** The design gives her Gravity Well ("drags troops and
+  projectiles to a point"), Hurl ("lifts the wreckage of a fallen building and
+  throws it"), Skyfall ("pulls down a floating boulder for a huge crater") and,
+  at home, "Clumps raiders together for splash defenses". My reading: the well
+  is a short-lived zone that drags her foes in, as the Whirlwind Snare's vortex
+  does but without holding them, and makes the shots aimed at things inside it
+  come down in its middle, so on a raid it shields her troops and at home it
+  gathers the raiders under the defenses' splash; no rule of its own is needed
+  for the clumping at home. The Hurl needs a fallen building near her, so it
+  grows stronger as a raid goes on, and the same ruin can be thrown again when
+  the power is ready: there is no state to say a ruin was used. Skyfall is the
+  ultimate, a bigger blast than a Starstrike that reaches the air. The crater
+  is a look, not a hole in the ground. If the well should hold its foes as the
+  vortex does, or a ruin should be thrown only once, that is a small change to
+  the rule. Every number of hers is a placeholder for the balance thread, and
+  her size waits for her model.
 - **The Starheart's pulse weapon.** The design gives it only a name, in the
   list of what Ascension IV unlocks. My reading: a wave like the Repulsor
   Pylon's, round the Starheart, so the raiders who reach the core are pushed

@@ -2,7 +2,7 @@ import type { InvocationDef, ParagonDef, WardenPowerDef } from '../format.ts';
 
 /**
  * The Paragons: Orrin Vale, the first, for the milestone 1 reference corner,
- * and Vessa Kirin. Powers and their unlock tiers come from the Game design
+ * Vessa Kirin and Isolde Wren. Powers and their unlock tiers come from the Game design
  * tab. Numbers are placeholders for the balance thread.
  */
 export const PARAGONS: readonly ParagonDef[] = [
@@ -147,6 +147,91 @@ export const PARAGONS: readonly ParagonDef[] = [
       },
     ],
     levels: [{ hp: 600, damage: 30 }],
+  },
+  {
+    id: 'isoldeWren',
+    name: 'Isolde Wren',
+    title: 'the Weightless',
+    archetype: 'Gravity mage',
+    layer: 'ground',
+    speedMilliPerSec: 2200,
+    // Placeholder sizes until her model is made.
+    radiusMilli: 400,
+    heightMilli: 1300,
+    mass: 120,
+    attack: {
+      // A mote of weight she lets fly, at troops on the ground and in the air.
+      hits: 'both',
+      rangeMilli: 5000,
+      cooldownMs: 1200,
+      windupMs: 400,
+      delivery: {
+        kind: 'projectile',
+        speedMilliPerSec: 10_000,
+        arc: false,
+        visual: 'gravityMote',
+      },
+    },
+    traits: [],
+    powers: [
+      {
+        // Drags troops and projectiles to a point.
+        id: 'gravityWell',
+        name: 'Gravity Well',
+        slot: 0,
+        unlockTier: 1,
+        targeting: 'point',
+        cooldownMs: 14_000,
+        windupMs: 500,
+        cost: {},
+        rangeMilli: 9000,
+        radiusMilli: 3000,
+        durationMs: 4000,
+        behaviour: 'gravityWell',
+        // How fast it draws her foes in, before what they shrug off.
+        params: { pullMilliPerSec: 4000 },
+      },
+      {
+        // Lifts the wreckage of a fallen building and throws it.
+        id: 'wreckageHurl',
+        name: 'Hurl',
+        slot: 1,
+        unlockTier: 2,
+        targeting: 'point',
+        cooldownMs: 15_000,
+        windupMs: 1000,
+        cost: {},
+        rangeMilli: 10_000,
+        radiusMilli: 1500,
+        behaviour: 'wreckageHurl',
+        // `reachMilli`: how near her the wreckage must lie. `liftMilli`: how high
+        // she lifts it before she throws it.
+        params: {
+          damage: 220,
+          knockback: 200_000,
+          reachMilli: 6000,
+          liftMilli: 3000,
+          speedMilliPerSec: 12_000,
+          wallDamagePermille: 2000,
+        },
+      },
+      {
+        // Pulls down a floating boulder for a huge crater.
+        id: 'skyfall',
+        name: 'Skyfall',
+        slot: 2,
+        unlockTier: 3,
+        targeting: 'point',
+        cooldownMs: 60_000,
+        windupMs: 1000,
+        cost: { starshards: 10 },
+        rangeMilli: 12_000,
+        radiusMilli: 3500,
+        behaviour: 'skyfall',
+        params: { damage: 450, fallMs: 1500, knockback: 480_000, wallDamagePermille: 2000 },
+      },
+    ],
+    levels: [{ hp: 650, damage: 40 }],
   },
 ];
 

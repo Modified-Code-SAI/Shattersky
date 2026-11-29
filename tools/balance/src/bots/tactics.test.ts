@@ -49,6 +49,8 @@ interface Scene {
   /** The raider's Paragon, Orrin Vale unless it says, and its tier. */
   readonly paragon?: string;
   readonly tier?: number;
+  /** The defender's Paragon, Orrin Vale unless it says. */
+  readonly home?: string;
 }
 
 /** A tier II raid with everything in play: both Paragons, two Invocations, Aether to defend with. */
@@ -81,7 +83,7 @@ function setupOf(scene: Scene): MatchSetup {
           seed: scene.seed,
         }),
         squads: [],
-        paragon: scene.guard === false ? null : 'orrinVale',
+        paragon: scene.guard === false ? null : (scene.home ?? 'orrinVale'),
       },
     ],
     openingRaids: [{ attacker: 0, defender: 1 }],
@@ -285,6 +287,19 @@ describe('a raider with a Paragon and Invocations', () => {
     expect([...used].sort()).toEqual(['lightningDash', 'staticField', 'tempestRun']);
   });
 
+  it('uses Isolde Wren’s well, hurl and skyfall, and nothing is refused', () => {
+    const used = new Set<string>();
+    for (const seed of SEEDS.slice(0, 2)) {
+      const watched = watch({ seed, paragon: 'isoldeWren', tier: 3 }, 'veteran', 'veteran');
+      const refused = watched.report.rejected.map((entry) => `${entry.tick} ${entry.reason}`);
+      expect(refused, `seed ${seed}`).toEqual([]);
+      for (const { event } of of(watched, 'paragonPowerUsed')) {
+        if (event.player === 0) used.add(event.power);
+      }
+    }
+    expect([...used].sort()).toEqual(['gravityWell', 'skyfall', 'wreckageHurl']);
+  });
+
   it('throws its boulder no further than it can reach', () => {
     const watched = watch({ seed: 1 }, 'veteran', 'veteran');
     const throws = of(watched, 'paragonPowerUsed').filter(
@@ -364,6 +379,29 @@ describe('a defender who is watching', () => {
       }
     }
     expect(throws).toBeGreaterThan(0);
+  });
+
+  it('draws the raiders in under its guns with Isolde Wren’s well, and nothing is refused', () => {
+    const ISOLDE = INDEX.paragon('isoldeWren')!;
+    const wells: number[] = [];
+    for (const seed of SEEDS.slice(0, 2)) {
+      const watched = watch({ seed, home: 'isoldeWren' }, 'veteran', 'veteran');
+      expect(watched.report.rejected, `seed ${seed}`).toEqual([]);
+      for (const { event, world, scouted } of of(watched, 'paragonPowerUsed')) {
+        if (event.player !== 1 || event.power !== 'gravityWell') continue;
+        const centre = point(event.at!);
+        const caught = raidersIn(world).filter(
+          (raider) => distance(raider, centre) <= ISOLDE.powers[0]!.radiusMilli! / 1000 + 0.5,
+        );
+        wells.push(caught.length);
+        // Where a defense reaches.
+        expect(
+          scouted.defenses.some((defense) => distanceTo(defense, centre) <= defense.range),
+        ).toBe(true);
+      }
+    }
+    expect(wells.length).toBeGreaterThan(0);
+    for (const caught of wells) expect(caught).toBeGreaterThan(0);
   });
 
   it('a novice only mends', () => {

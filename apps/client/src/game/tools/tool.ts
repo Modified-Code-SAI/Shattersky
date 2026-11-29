@@ -98,6 +98,7 @@ const REJECTIONS: Record<RejectReason, string> = {
   siegeFull: 'The siege unit has no room for that squad.',
   alreadyResearching: 'The Research Spire is busy. It researches one thing at a time.',
   onCooldown: 'That is not ready yet.',
+  noWreckage: 'Hurl needs a fallen building near Isolde for her to lift.',
   limitReached: 'You have as many of those as your tier allows.',
   locked: 'Your Ascension tier does not unlock that yet.',
 };

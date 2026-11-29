@@ -163,6 +163,37 @@ interface Aim {
   readonly harm: number;
 }
 
+/**
+ * True when a fallen building lies within reach of a spot, for Isolde Wren's
+ * Hurl to lift: not a wall, and not a trap that has gone off. A little short
+ * of the reach, so that the simulation never refuses it.
+ */
+function wreckageWithin(
+  world: WorldView,
+  index: DataIndex,
+  island: number,
+  here: Point,
+  reach: number,
+): boolean {
+  const near = Math.max(0, reach - 0.05);
+  for (const structure of world.structures) {
+    if (structure.island !== island || structure.state !== 'destroyed' || structure.hidden) {
+      continue;
+    }
+    const def = index.structure(structure.type);
+    if (def === undefined || def.category === 'wall' || def.category === 'trap') continue;
+    const turned = structure.facing === 1 || structure.facing === 3;
+    const x0 = structure.tile.tx;
+    const y0 = structure.tile.ty;
+    const x1 = x0 + (turned ? def.footprint.h : def.footprint.w);
+    const y1 = y0 + (turned ? def.footprint.w : def.footprint.h);
+    const dx = Math.max(x0 - here.x, 0, here.x - x1);
+    const dy = Math.max(y0 - here.y, 0, here.y - y1);
+    if (dx * dx + dy * dy <= near * near) return true;
+  }
+  return false;
+}
+
 /** The best spot for a blast, out of those `allowed` lets through. */
 function bestAim(
   scouted: Scouted,
@@ -279,7 +310,16 @@ export function createRaidTactics(options: RaidTacticsOptions): RaidTactics {
         };
       };
       switch (power.behaviour) {
-        case 'boulderHurl': {
+        case 'boulderHurl':
+        case 'wreckageHurl':
+        case 'skyfall': {
+          // A Hurl needs wreckage near enough to lift.
+          if (
+            power.behaviour === 'wreckageHurl' &&
+            !wreckageWithin(world, index, unit.island, here, tilesOf(param(power, 'reachMilli')))
+          ) {
+            break;
+          }
           const range = tilesOf(power.rangeMilli);
           const blast: Blast = {
             radius: tilesOf(power.radiusMilli),
@@ -296,8 +336,10 @@ export function createRaidTactics(options: RaidTacticsOptions): RaidTactics {
             break;
           }
           const aim = bestAim(scouted, guards, blast, inRange);
-          // Worth a throw: most of its damage on a defense, or a way through a wall.
-          if (aim !== undefined && aim.harm >= blast.damage * 1.5) return use(aim.spot);
+          // Worth a throw: most of its damage on a defense, or a way through a
+          // wall. A Skyfall, which costs Starshards, is kept for twice its damage.
+          const enough = power.behaviour === 'skyfall' ? 2 : 1.5;
+          if (aim !== undefined && aim.harm >= blast.damage * enough) return use(aim.spot);
           break;
         }
         case 'groundSlam': {
@@ -334,6 +376,29 @@ export function createRaidTactics(options: RaidTacticsOptions): RaidTactics {
           if (scouted.defenses.some((defense) => distanceTo(defense, here) <= radius)) {
             return use(null);
           }
+          break;
+        }
+        case 'gravityWell': {
+          // Over its own troops and the island's where the defenses reach them:
+          // the shots at its troops come down in the middle, and the island's
+          // troops are drawn together.
+          const range = tilesOf(power.rangeMilli);
+          const radius = tilesOf(power.radiusMilli);
+          const all = [
+            ...troopsOn(world, unit.island).filter((troop) => troop.id !== unit.id),
+            ...guards,
+          ];
+          const covered = (spot: Point): boolean =>
+            scouted.defenses.some((defense) => distanceTo(defense, spot) <= defense.range);
+          let best: { spot: Point; count: number } | undefined;
+          for (const centre of all) {
+            const spot = at(centre);
+            if (distance(here, spot) > range || !covered(spot)) continue;
+            let count = 0;
+            for (const other of all) if (distance(spot, at(other)) <= radius) count += 1;
+            if (count > (best?.count ?? 0)) best = { spot, count };
+          }
+          if (best !== undefined && best.count >= (skilled ? 3 : 1)) return use(best.spot);
           break;
         }
         case 'tempestRun': {
@@ -613,6 +678,7 @@ export function createDefenseTactics(options: DefenseTacticsOptions): DefenseTac
     world: WorldView,
     player: PlayerView,
     unit: UnitView,
+    scouted: Scouted,
     raiders: readonly UnitView[],
   ): Command | undefined => {
     const def = index.paragon(unit.type);
@@ -635,7 +701,11 @@ export function createDefenseTactics(options: DefenseTacticsOptions): DefenseTac
           target: null,
         };
       };
-      if (power.behaviour === 'boulderHurl') {
+      // A Hurl needs wreckage near enough to lift, and is thrown as a boulder is.
+      const wreckage =
+        power.behaviour === 'wreckageHurl' &&
+        wreckageWithin(world, index, seat, here, tilesOf(param(power, 'reachMilli')));
+      if (power.behaviour === 'boulderHurl' || wreckage) {
         const range = tilesOf(power.rangeMilli);
         const aim = thickest(
           raiders,
@@ -662,6 +732,19 @@ export function createDefenseTactics(options: DefenseTacticsOptions): DefenseTac
           (spot) => distance(here, spot) <= range,
         );
         if (aim !== undefined && aim.worth >= damage * 1.5) return use(aim.spot);
+      } else if (power.behaviour === 'gravityWell') {
+        // Where the raiders are thickest under the guns: drawn together, they
+        // are there for the splash of every defense that reaches them.
+        const range = tilesOf(power.rangeMilli);
+        const covered = (spot: Point): boolean =>
+          scouted.defenses.some((defense) => distanceTo(defense, spot) <= defense.range);
+        const aim = thickest(
+          raiders,
+          tilesOf(power.radiusMilli),
+          (target) => weightOf(target, index),
+          (spot) => distance(here, spot) <= range && covered(spot),
+        );
+        if (aim !== undefined && aim.worth >= 4) return use(aim.spot);
       }
     }
     return undefined;
@@ -696,7 +779,7 @@ export function createDefenseTactics(options: DefenseTacticsOptions): DefenseTac
       const commands = wardenPowers(world, player, scouted, raiders);
       const unit = paragonOf(world, player);
       if (skilled && unit?.island === seat && upright(unit) && world.tick >= busyUntil) {
-        const power = paragonPowers(world, player, unit, raiders);
+        const power = paragonPowers(world, player, unit, scouted, raiders);
         if (power !== undefined) commands.push(power);
       }
       before = new Map(scouted.structures.map((structure) => [structure.id, structure.hp]));
