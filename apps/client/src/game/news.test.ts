@@ -8,6 +8,7 @@ import {
   ownRaidEndedLine,
   paragonName,
   raidJoinedLine,
+  raidLeftLine,
   raidStartedLine,
   sigilLostLine,
   squadGarrisonedLine,
@@ -182,6 +183,22 @@ describe('the log of a team match', () => {
     );
     expect(raidJoinedLine(3, { attackers: [2, 3], defender: 1 }, 0, TEAMS)).toBe(
       "Warden 4's skyship joined the raid on your partner's stronghold.",
+    );
+  });
+
+  it('tells of a Warden who left a shared raid, which goes on', () => {
+    // `attackers` are those still on the raid.
+    expect(raidLeftLine(0, { attackers: [1], defender: 2 }, 0, TEAMS)).toBe(
+      'You left the raid on Warden 3. Your troops fly home, and your partner raids on.',
+    );
+    expect(raidLeftLine(1, { attackers: [0], defender: 2 }, 0, TEAMS)).toBe(
+      'Your partner left the raid and went home. You raid on, and can land your whole army now.',
+    );
+    expect(raidLeftLine(3, { attackers: [2], defender: 0 }, 0, TEAMS)).toBe(
+      'Warden 4 pulled out of the raid on your stronghold. Warden 3 raids on.',
+    );
+    expect(raidLeftLine(3, { attackers: [2], defender: 1 }, 0, TEAMS)).toBe(
+      "Warden 4 left the raid on your partner's stronghold.",
     );
   });
 

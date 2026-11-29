@@ -653,15 +653,15 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
           the scoreboard show one number for each team. The sky chart has a card for your partner
           that says what they are doing. While your partner is raiding a rival, the button on that
           rival's card reads Join: your skyship lands on the same stronghold, the loot is split
-          evenly and each Sigil counts for both of you. A raid you share ends for both of you
-          together, so Retreat is dim while you are in one. While a rival raids your partner, your
-          partner's card has a button, Help defend it. It shows you their stronghold, where your own
-          three Warden powers work as they do at home, for your own Aether.{' '}
-          {keysText(bindings, 'swapView')} takes you home again, and so does the end of the raid.
-          Your partner's card also shows their Garrison Hall, and their siege unit when they have
-          one. The small pictures under each are your ready squads: click one to send that squad
-          over. It leaves your army for good. In the hall it comes out to fight when raiders come
-          close, and in the siege unit it rides along on your partner's next raid.
+          evenly and each Sigil counts for both of you. In a raid you share, each of you can land up
+          to half your army, and Retreat takes only you home: the raid goes on for your partner.
+          While a rival raids your partner, your partner's card has a button, Help defend it. It
+          shows you their stronghold, where your own three Warden powers work as they do at home,
+          for your own Aether. {keysText(bindings, 'swapView')} takes you home again, and so does
+          the end of the raid. Your partner's card also shows their Garrison Hall, and their siege
+          unit when they have one. The small pictures under each are your ready squads: click one to
+          send that squad over. It leaves your army for good. In the hall it comes out to fight when
+          raiders come close, and in the siege unit it rides along on your partner's next raid.
         </p>
         <p>
           Traps stay hidden until a raider steps on them. One that has gone off waits for you to

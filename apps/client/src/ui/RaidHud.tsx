@@ -189,12 +189,11 @@ export function RaidHud({
           <button
             type="button"
             class="retreat"
-            disabled={shared}
             onClick={() => actions.retreat()}
             data-testid="retreat"
             title={
               shared
-                ? 'You fly this raid with your partner, and it ends for both of you together: when its time is up, or when nobody is left to fight.'
+                ? 'Leave the raid: your troops and your Paragon fly home, and the raid goes on for your partner.'
                 : 'End the raid now and bring the survivors home'
             }
           >

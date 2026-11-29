@@ -229,6 +229,10 @@ describe('the raid deck', () => {
       buildRaidModel(world, data, player, view, { ...WATCHING, ...extras }).hint;
 
     expect(hint({})).toBe('Pick a squad, then click the sandy ring to land it.');
+    // With a partner on the raid, each of them lands up to half their army.
+    expect(hint({}, { ...raid, attackers: [...raid.attackers, 9] })).toContain(
+      'each of you can land up to half your army',
+    );
     expect(hint({ autoplay: true })).toContain('playing itself');
     expect(hint({ armed: { kind: 'squad', unitType: 'kindling' } })).toContain('sandy ring');
     expect(hint({ armed: { kind: 'paragon' } })).toContain('Paragon');
