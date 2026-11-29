@@ -346,7 +346,8 @@ Three things to know when reading it:
 - **A Paragon using a power** has the state `attacking` from the
   `paragonPowerUsed` event until the power takes effect. In its Titan form,
   `formEndsTick` is above the current tick: draw it larger by the power's
-  `sizePermille`.
+  `sizePermille`. Vessa Kirin stays `attacking` through the whole of a Tempest
+  Run, from the cast to her last leap.
 - **A stunned unit** has the state `stunned` and does nothing until it ends.
 - **Power clocks.** `paragon.powerReadyTicks` has one entry for each of the three
   powers, and `wardenPowerReadyTicks` one for each Warden power in the order of
@@ -397,7 +398,7 @@ gate, the Bolt Turret, the Watchspire, the Gale Horn, the Shard Scatterer, the R
 the Aether Cistern, the Shard Reliquary, the War Hall, the Muster Field, the Sky
 Dock, the Paragon Sanctum, the Wisp Lodge, the Invocation Forge, the Garrison
 Hall, the Research Spire, the Snapmine, the Launch Plate, the Skyburst Mine, the Great
-Charge, the Whirlwind Snare, Orrin Vale, eight
+Charge, the Whirlwind Snare, Orrin Vale, Vessa Kirin, eight
 Invocations (Starstrike, Mending Light, Battle Hymn, Lightstep, Stasis, Tremor, Gust and Veil) and the three Warden powers. Names, roles, squad sizes, capacities, footprints and the match rules come
 from the design. The hit points and damage of units and structures are set by the
 balance runs: see [balance.md](balance.md). Every other number is still a
@@ -558,8 +559,12 @@ Paragon at home takes to heal from nothing to full.
 **A power's numbers** are in its `params`, and the rule named by `behaviour`
 says which it reads. `boulderHurl`: `damage`, `knockback`, `speedMilliPerSec`,
 `wallDamagePermille`. `groundSlam`: `damage`, `knockback`. `titanform`:
-`sizePermille`, `damagePermille`. `starstrike`: `damage`, `knockback`, `fallMs`.
-`mendingLight`: `healPerSecond`. `battleHymn`: `damagePermille`, `speedPermille`
+`sizePermille`, `damagePermille`. `lightningDash`: `damage`, `stunMs`, with its
+`radiusMilli` as how far to either side of the line it reaches. `staticField`:
+`cooldownPermille` (2000 is twice as long to reload). `tempestRun`: `damage`,
+`everyMs` (the time between leaps), `reachMilli` (how far each leap can go) and
+`strikes` (how many it strikes at most). `starstrike`: `damage`, `knockback`,
+`fallMs`. `mendingLight`: `healPerSecond`. `battleHymn`: `damagePermille`, `speedPermille`
 (1300 is three tenths more). `tremor`: `sharePermille`, `wallSharePermille`
 (thousandths of a structure's full hit points). `stasis` reads only its
 `radiusMilli` and `durationMs`, and so does `veil`. `lightstep`: `leapMs` (how
@@ -654,7 +659,7 @@ looking anything up, because the thing it is about may already be gone.
 | Squads and units | `squadLaunched`, `squadLanded`, `unitAttacked`, `unitDied`, `projectileFired`, `projectileLanded`             | Yes             |
 |                  | `unitDamaged`, `unitKnockedBack`, `unitCrossedWall`, `garrisonSallied`, `squadReleased`, `unitMended`         | Yes             |
 |                  | `coneStruck`, `pulseStruck`, `structureWindup`, `chainStruck`, `structureWoke`                                | Yes             |
-| Powers           | `invocationCast`, `paragonPowerUsed`, `wardenPowerUsed`, `paragonRevived`                                     | Yes             |
+| Powers           | `invocationCast`, `paragonPowerUsed`, `wardenPowerUsed`, `paragonRevived`, `paragonDashed`                    | Yes             |
 
 The moments that most need a good effect and sound are `squadLanded` (the comet
 hits), `unitAttacked` and `structureDamaged` (the swing and the hit),
@@ -670,6 +675,13 @@ later, unless the Paragon is thrown or stunned first. A Boulder Hurl and a
 Starstrike are shots like any other, with `projectileFired` and
 `projectileLanded`, and their `visual` is the power's id. A Starstrike has no
 unit or structure behind it, so its `source` is 0.
+
+`paragonDashed` is a Paragon moving from `from` to `to` in a single tick: Vessa
+Kirin's Lightning Dash, and each leap of her Tempest Run, with the power's id as
+`power`. Draw it as a streak of lightning between the two. `struck` lists what
+it struck on the way, each of which has its own `unitDamaged` or
+`structureDamaged` as well. A Static Field is a zone, with the power's id as
+`ability`, from the tick it goes up until `endTick`.
 
 A Wisp's work gives `structurePlaced` or `structureUpgradeStarted` when it begins
 and `structureCompleted` when it ends, with `ascended` as well for a Starheart. A
@@ -1081,6 +1093,20 @@ research and the garrison.
   Ground Slam hurts and throws everything of the other side around the Paragon.
   Titanform makes it three times the size and twice as strong for twelve
   seconds, and on a raid every wall it touches comes down.
+- **Vessa Kirin's powers.** Lightning Dash takes her in an instant along a
+  straight line to the spot, as far as there is room for her on her feet: she
+  stops short of the first structure in her way and of the rim, and passes her
+  own gates. Every enemy on the ground within the power's `radiusMilli` of the
+  line she covered takes its damage and is stunned for `stunMs`. Static Field
+  lies where she stood as it went up, for `durationMs`: every defense of the
+  island whose footprint it reaches takes `cooldownPermille` thousandths as
+  long to reload, if her side is raiding the island. Two fields do not add up.
+  Tempest Run takes her, every `everyMs` from the end of the wind-up, to the
+  nearest enemy within `reachMilli` that she has not struck yet in this run,
+  and she strikes it once for `damage`: units on the ground and in the air,
+  and on a raid also the structures a raider can see, but not walls or traps.
+  It ends after `strikes` leaps, when nothing is left in her reach, or when she
+  is stunned, thrown or falls. She can do nothing else until it is over.
 - **Invocations.** Cast anywhere on the island being raided, during the assault,
   from the caster's stock. Starstrike falls for a second and then hurts and throws
   the defender's structures and units around the impact. Mending Light heals the
@@ -1256,7 +1282,7 @@ research and the garrison.
   bonus. During Starfall every gain of Renown is doubled, there are no shields,
   and rebuilding and the skyship's recharge take half as long.
 
-It does not yet have: the other Paragons, and wind bending shots. The simulation thread builds them behind
+It does not yet have: Isolde Wren and Sol Maren, and wind bending shots. The simulation thread builds them behind
 the same three interfaces.
 
 ## Running a raid without the game
@@ -1588,6 +1614,22 @@ These were left for the thread that owns them to settle. Each is marked in the c
   If the beam should keep part of its growth when it changes raider, or grow
   for as long as it fires at anyone, that is a small change to the rule.
   Every number of it is a placeholder for the balance thread.
+- **Vessa Kirin.** The design gives her Lightning Dash ("streaks through a line
+  and stuns what it hits"), Static Field ("slows the fire rate of nearby
+  defenses"), Tempest Run ("strikes up to ten targets across the base in
+  seconds") and, at home, "Reaches any landing within a second". My reading:
+  she is the fastest thing on foot, twice Orrin Vale's speed, and her dash
+  covers ten tiles at once, which is how she reaches a landing in time; no
+  rule of its own makes her faster at home. The dash stops at structures and
+  hits only troops on the ground, so it is for getting somewhere and breaking
+  up a group, not for opening walls, which is Orrin's. The field stays where
+  she raised it rather than following her, and it slows only how often a
+  defense fires, not how far it reaches. The run strikes each target once,
+  ten at most, a quarter of a second apart, flyers included, and on a raid
+  buildings but not walls. If the field should move with her, or the dash
+  should stun defenses too, that is a small change to the rule. Every number
+  of hers is a placeholder for the balance thread, and her size waits for her
+  model.
 - **The Starheart's pulse weapon.** The design gives it only a name, in the
   list of what Ascension IV unlocks. My reading: a wave like the Repulsor
   Pylon's, round the Starheart, so the raiders who reach the core are pushed

@@ -1,7 +1,15 @@
 import { AdditiveBlending } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { seededRandom } from '../noise.ts';
-import { ARC_LOOKS, Arcs, DEFAULT_ARC, arcColour, arcFade, jaggedPath } from './arcs.ts';
+import {
+  ARC_LOOKS,
+  Arcs,
+  DEFAULT_ARC,
+  arcColour,
+  arcFade,
+  focusedLook,
+  jaggedPath,
+} from './arcs.ts';
 
 const COIL = ARC_LOOKS.coilLightning ?? DEFAULT_ARC;
 const BEAM = ARC_LOOKS.prismBeam ?? DEFAULT_ARC;
@@ -182,5 +190,19 @@ describe('a stroke as it fades', () => {
     expect(bars.material.blending).toBe(AdditiveBlending);
     expect(bars.material.transparent).toBe(true);
     expect(bars.material.depthWrite).toBe(false);
+  });
+});
+
+describe('a beam that grows on one raider', () => {
+  it('is drawn as it is on its first strike', () => {
+    expect(focusedLook(DEFAULT_ARC, 0)).toBe(DEFAULT_ARC);
+  });
+
+  it('is drawn well over twice as thick, and brighter, at its strongest, and no more past it', () => {
+    const strongest = focusedLook(DEFAULT_ARC, 1);
+    expect(strongest.width).toBeGreaterThan(DEFAULT_ARC.width * 2);
+    expect(strongest.bright).toBeGreaterThan(DEFAULT_ARC.bright);
+    expect(strongest.glow).toBeGreaterThan(DEFAULT_ARC.glow * 2);
+    expect(focusedLook(DEFAULT_ARC, 3)).toEqual(strongest);
   });
 });

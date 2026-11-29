@@ -47,6 +47,7 @@ import {
 } from './geometry.ts';
 import { payForShot, weaponOf } from './modes.ts';
 import { stilled } from './powers.ts';
+import { staticSlowOf } from './vessa.ts';
 import { veiled } from './zones.ts';
 import { breathe, coneLength, fire } from './projectiles.ts';
 import type { SimStructure, SimUnit } from './state.ts';
@@ -427,7 +428,10 @@ export function advanceDefenses(ctx: Ctx): void {
       continue;
     }
 
-    structure.attackReadyTick = state.tick + ticksFromMs(weapon.cooldownMs);
+    // A Static Field of the island's foes makes it slower to reload.
+    const reload = ticksFromMs(weapon.cooldownMs);
+    const slow = state.zones.length > 0 ? staticSlowOf(ctx, structure.island, rect) : 1000;
+    structure.attackReadyTick = state.tick + Math.trunc((reload * slow) / 1000);
     const windup = ticksFromMs(weapon.windupMs);
     if (windup === 0) {
       shoot(ctx, structure, def, weapon, rect, sweep);

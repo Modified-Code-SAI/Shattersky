@@ -2,6 +2,7 @@ import { GAME_DATA } from '@shattersky/data';
 import { describe, expect, it } from 'vitest';
 import type { Particles, Spawn } from './particles.ts';
 import {
+  focusShare,
   powerFacts,
   showPower,
   showPowerLanding,
@@ -371,5 +372,24 @@ describe('the Invocations of the later tiers', () => {
         expect((puff.vx ?? 0) * way.x + (puff.vz ?? 0) * way.z).toBeGreaterThan(0);
       }
     }
+  });
+});
+
+describe('how far a beam that grows on one raider has grown', () => {
+  const sunlance = GAME_DATA.structures.find((one) => one.id === 'sunlance');
+  const repeater = GAME_DATA.structures.find((one) => one.id === 'aetherRepeater');
+
+  it('starts at nothing on its first strike and is strongest from its seventh', () => {
+    expect(focusShare(sunlance, 'single', 1)).toBe(0);
+    expect(focusShare(sunlance, 'single', 4)).toBeCloseTo(0.5, 6);
+    expect(focusShare(sunlance, 'single', 7)).toBe(1);
+    expect(focusShare(sunlance, 'single', 12)).toBe(1);
+    expect(focusShare(sunlance, 'single', 0)).toBe(0);
+  });
+
+  it('never grows a beam whose weapon in its mode does not, or a structure with no such beam', () => {
+    expect(focusShare(sunlance, 'split', 5)).toBe(0);
+    expect(focusShare(repeater, 'longReach', 5)).toBe(0);
+    expect(focusShare(undefined, null, 5)).toBe(0);
   });
 });
