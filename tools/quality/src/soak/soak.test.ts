@@ -412,12 +412,12 @@ describe('the determinism soak', () => {
 
     // Thunder Mantas fly over those Colossi, and the second island has what
     // is there for flyers alone. A Skyburst Mine goes off under a flyer and
-    // under nothing on foot. Measured: 11 went off. The weakest twenty-four:
-    // 9. With no flyer in the raid none does.
+    // under nothing on foot. Measured: 10 went off. The weakest twenty-four:
+    // 8. With no flyer in the raid none does.
     expect(sprung.skyburstMine).toBeGreaterThan(3);
 
     // The Stormpiercer shoots at flyers and at nothing else, and no other
-    // weapon in the game has its bolt. Measured: 57 shots. The weakest
+    // weapon in the game has its bolt. Measured: 54 shots. The weakest
     // twenty-four: 42. With no flyer in the raid it never shoots.
     expect(shots.stormBolt).toBeGreaterThan(3);
 
@@ -438,8 +438,8 @@ describe('the determinism soak', () => {
     expect(events.trapsRearmed).toBeGreaterThan(3);
 
     // A trap costs Skystone to re-arm in a match on the clock, and these
-    // Wardens have little. Measured: 12 times some traps were re-armed and
-    // the rest were not. The weakest twenty-four: 10.
+    // Wardens have little. Measured: 11 times some traps were re-armed and
+    // the rest were not. The weakest twenty-four: 9.
     expect(armedInPart).toBeGreaterThan(0);
   });
 
