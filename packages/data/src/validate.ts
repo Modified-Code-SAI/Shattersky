@@ -467,7 +467,9 @@ function checkTrap(path: string, trap: TrapDef, data: GameData, report: Report):
       report(`${path}.effect.unitType`, `"${unitType}" is not a unit of the army with an attack`);
     }
     if (!(count >= 1)) report(`${path}.effect.count`, 'must be at least 1');
-    if (!(lifeMs >= DATA_TICK_MS)) report(`${path}.effect.lifeMs`, `must be at least ${DATA_TICK_MS}`);
+    if (!(lifeMs >= DATA_TICK_MS)) {
+      report(`${path}.effect.lifeMs`, `must be at least ${DATA_TICK_MS}`);
+    }
   }
   checkAmounts(`${path}.rearmCost`, trap.rearmCost, report);
 }

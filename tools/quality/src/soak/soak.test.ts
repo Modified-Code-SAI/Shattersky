@@ -285,10 +285,10 @@ describe('the determinism soak', () => {
       for (const [key, count] of Object.entries(from)) to[key] = (to[key] ?? 0) + count;
     };
 
-    // Three things that no event tells, so the test looks at the world as the
+    // Four things that no event tells, so the test looks at the world as the
     // raid is played: a plate that goes off under a unit it does not throw, a
-    // snare that holds a raider as it goes off, and a Warden who re-arms some
-    // of their traps and cannot pay for the rest.
+    // snare that holds a raider as it goes off, a blow struck by a phantom,
+    // and a Warden who re-arms some of their traps and cannot pay for the rest.
     const traps = GAME_DATA.structures.filter((def) => def.trap !== undefined);
     const plates = traps.filter((def) => def.trap?.effect.kind === 'launch');
     const snares = traps.filter((def) => def.trap?.effect.kind === 'vortex');
@@ -297,7 +297,13 @@ describe('the determinism soak', () => {
     );
     let stoodOnPlate = 0;
     let heldInSnare = 0;
+    let phantomBlows = 0;
     let armedInPart = 0;
+    /** Every phantom seen so far: one that strikes may have fallen by the end of the tick. */
+    const phantoms = new Set<number>();
+    const seePhantoms = (sim: Simulation): void => {
+      for (const unit of sim.world.units) if (unit.kind === 'phantom') phantoms.add(unit.id);
+    };
     /** The real simulation, with a look at the world after each tick of a raid's first play. */
     const watching = (): SoakEngine =>
       engineWith((sim, made) => {
@@ -305,9 +311,13 @@ describe('the determinism soak', () => {
         if (made > 1) return {};
         return {
           step: (commands: readonly PlayerCommand[]) => {
+            seePhantoms(sim);
             const happened = sim.step(commands);
+            seePhantoms(sim);
             for (const event of happened) {
-              if (event.type === 'trapSprung') {
+              if (event.type === 'unitDamaged' && event.source !== null) {
+                if (phantoms.has(event.source)) phantomBlows += 1;
+              } else if (event.type === 'trapSprung') {
                 const snare = snares.find((def) => def.id === event.structureType);
                 if (snare?.trap !== undefined) {
                   // A raider whose middle is within the snare's reach is held.
@@ -367,51 +377,60 @@ describe('the determinism soak', () => {
     }
 
     // The Snapmines and the Launch Plates on both raided islands go off.
-    // Measured: 46 mines and 18 plates. The weakest twenty-four: 46 and 16.
+    // Measured: 46 mines and 19 plates. The weakest twenty-four: 41 and 17.
     expect(sprung.snapmine).toBeGreaterThan(3);
     expect(sprung.launchPlate).toBeGreaterThan(3);
 
     // The plates by the rim throw light squads off the first island, and a
-    // unit that comes down past the rim falls. Measured: 24 units fell, in 6
-    // of the raids. The weakest twenty-four: 11, in 4.
+    // unit that comes down past the rim falls. Measured: 28 units fell, in 6
+    // of the raids. The weakest twenty-four: 12, in 4.
     expect(losses.fell).toBeGreaterThan(0);
 
     // The first island has the later traps of Ascension III and IV as well,
     // where its raiders walk. A Great Charge is a bigger, slower Snapmine, and
     // a Whirlwind Snare holds the raiders it reaches for three seconds and
-    // draws them in. No other match has either. Measured: 10 charges and 19
-    // snares went off, and 19 of the snares held a raider as they did. The
-    // weakest twenty-four: 9, 16 and 15.
+    // draws them in. No other match has either. Measured: 10 charges and 15
+    // snares went off, and 15 of the snares held a raider as they did. The
+    // weakest twenty-four: 9, 14 and 13.
     expect(sprung.greatCharge).toBeGreaterThan(3);
     expect(sprung.whirlwindSnare).toBeGreaterThan(3);
     expect(heldInSnare).toBeGreaterThan(3);
 
+    // It has the Phantom Cages of Ascension V too. One lets out phantoms that
+    // fight the raiders near it, and they fade when their time is up or the
+    // raid is over. No other match has a cage. Measured: 14 cages went off,
+    // their phantoms struck 168 blows, and 34 of them faded. The weakest
+    // twenty-four: 12, 127 and 25.
+    expect(sprung.phantomCage).toBeGreaterThan(3);
+    expect(phantomBlows).toBeGreaterThan(3);
+    expect(losses.faded).toBeGreaterThan(3);
+
     // The Colossi, the only troops on foot on the second island, are the
     // first to step on its plates, and a plate does not throw them. Measured:
-    // 10 plates went off with one standing on it. The weakest twenty-four: 6.
+    // 10 plates went off with one standing on it. The weakest twenty-four: 5.
     expect(stoodOnPlate).toBeGreaterThan(3);
 
     // Thunder Mantas fly over those Colossi, and the second island has what
     // is there for flyers alone. A Skyburst Mine goes off under a flyer and
-    // under nothing on foot. Measured: 14 went off. The weakest twenty-four:
-    // 12. With no flyer in the raid none does.
+    // under nothing on foot. Measured: 11 went off. The weakest twenty-four:
+    // 9. With no flyer in the raid none does.
     expect(sprung.skyburstMine).toBeGreaterThan(3);
 
     // The Stormpiercer shoots at flyers and at nothing else, and no other
-    // weapon in the game has its bolt. Measured: 61 shots. The weakest
-    // twenty-four: 46. With no flyer in the raid it never shoots.
+    // weapon in the game has its bolt. Measured: 57 shots. The weakest
+    // twenty-four: 42. With no flyer in the raid it never shoots.
     expect(shots.stormBolt).toBeGreaterThan(3);
 
     // The second island has a Star Orrery too, which sleeps until the raiders
     // on its island are worth 40 army capacity, and two Colossi are. Then it
     // lets falling stars go at the thick of them. No other weapon in the game
-    // has its star, and no other match has an Orrery. Measured: 61
-    // stars. The weakest twenty-four: 31.
+    // has its star, and no other match has an Orrery. Measured: 52
+    // stars. The weakest twenty-four: 38.
     expect(shots.starRain).toBeGreaterThan(3);
 
     // Both raided strongholds are at Ascension IV or more, so their Starhearts
-    // send a wave out when raiders on foot come close. Measured: 46 waves. The
-    // weakest twenty-four: 28. Below Ascension IV a Starheart has none.
+    // send a wave out when raiders on foot come close. Measured: 45 waves. The
+    // weakest twenty-four: 20. Below Ascension IV a Starheart has none.
     expect(pulses.starheartPulse).toBeGreaterThan(3);
 
     // Each raid is over in time for the raided Warden to re-arm what went
@@ -419,8 +438,8 @@ describe('the determinism soak', () => {
     expect(events.trapsRearmed).toBeGreaterThan(3);
 
     // A trap costs Skystone to re-arm in a match on the clock, and these
-    // Wardens have little. Measured: 11 times some traps were re-armed and
-    // the rest were not. The weakest twenty-four: 11.
+    // Wardens have little. Measured: 12 times some traps were re-armed and
+    // the rest were not. The weakest twenty-four: 10.
     expect(armedInPart).toBeGreaterThan(0);
   });
 

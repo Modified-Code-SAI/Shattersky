@@ -38,7 +38,8 @@ const HOME = [at('starheart', 20, 20)];
 function caged(
   options: { more?: readonly StructureSetup[]; level?: number; data?: GameData } = {},
 ): Simulation {
-  const research = options.level === undefined ? [] : [{ subject: PHANTOM.id, level: options.level }];
+  const research =
+    options.level === undefined ? [] : [{ subject: PHANTOM.id, level: options.level }];
   return createSim(
     duel(
       { squads: [{ unitType: 'kindling', count: 3 }] },
@@ -174,6 +175,19 @@ describe('the Phantom Cage', () => {
     expect(sim.world.zones).toEqual([]);
   });
 
+  it('lets one that is on its way over the rim fall as it is, when their time is up', () => {
+    const sim = caged();
+    const { tick } = sprung(sim);
+    const unit = stateOf(sim).units.find((entry) => entry.kind === 'phantom')!;
+    unit.state = 'falling';
+    unit.goneTick = tick + LIFE + 5;
+    runTicks(sim, tick + LIFE - sim.world.tick);
+    const events = runTicks(sim, 5);
+    expect(ofType(events, 'unitDied').filter((event) => event.unit === unit.id)).toMatchObject([
+      { tick: tick + LIFE + 5, cause: 'fell' },
+    ]);
+  });
+
   it('lets them fade when the raid is over, and never sends them into a Garrison Hall', () => {
     const sim = caged({ more: [at('garrisonHall', 26, 13)] });
     sprung(sim);
@@ -188,6 +202,18 @@ describe('the Phantom Cage', () => {
     expect(phantomsOf(sim)).toEqual([]);
     expect(sim.world.zones).toEqual([]);
     expect(sim.world.players[1]!.garrison).toEqual([]);
+  });
+
+  it('has one that was on its way over the rim fall, when the raid is over', () => {
+    const sim = caged();
+    sprung(sim);
+    const unit = stateOf(sim).units.find((entry) => entry.kind === 'phantom')!;
+    unit.state = 'falling';
+    unit.goneTick = sim.world.tick + 100;
+    const events = sim.step([from(0, { type: 'retreat' })]);
+    expect(ofType(events, 'unitDied').filter((event) => event.unit === unit.id)).toMatchObject([
+      { cause: 'fell' },
+    ]);
   });
 
   it('keeps each cage’s phantoms to its own time', () => {

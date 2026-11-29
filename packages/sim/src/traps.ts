@@ -320,7 +320,7 @@ function fadePhantoms(ctx: Ctx): void {
   const { state } = ctx;
   for (const unit of state.units) {
     if (unit.kind !== 'phantom' || !inTheFight(unit)) continue;
-    if (state.zones.some((zone) => zone.id === unit.squad && zone.behaviour === PHANTOMS)) continue;
+    if (state.zones.some((zone) => zone.id === unit.squad)) continue;
     removeUnit(ctx, unit, 'faded');
   }
 }
