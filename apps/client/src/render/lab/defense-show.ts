@@ -7,7 +7,8 @@
  * twice a second and splits where it lands. The Repulsor Pylon winds up and
  * pulses every few seconds, as it does in a match: its ring drops over the
  * wind-up and its wave goes out as the ring lands. The Star Orrery's rings
- * turn, each about its own slant. The island's own Starheart sends out the
+ * turn, each about its own slant, and twice a round light gathers among them
+ * for a second before a star arcs out onto the meadow. The island's own Starheart sends out the
  * wave it has from Ascension IV, after its crystal gathers light. No raiders
  * stand there: the lightning and the beam strike where raiders would be.
  *
@@ -19,6 +20,7 @@ import type { GameData, StructureDef } from '@shattersky/data';
 import {
   fixedFromFloat,
   type Facing,
+  type ProjectileView,
   type SimEvent,
   type StructureView,
   type Vec3,
@@ -88,6 +90,19 @@ const PYLON_FIRES = [40, 140] as const;
 /** The pylon's wind-up in steps, and how far its wave reaches from its middle: the game data's own. */
 const PYLON_WINDUP = 8;
 const PYLON_REACH = 3.5;
+/**
+ * When the Star Orrery starts to wind up, and its shot: the game data's
+ * wind-up of a second and speed of ten tiles a second, and where the star
+ * comes down, inward from the Orrery and a little to one side, in tiles.
+ */
+const ORRERY_FIRES = [60, 160] as const;
+const ORRERY_WINDUP = 20;
+const ORRERY_SPEED = 10;
+const ORRERY_AIM = [7, 1] as const;
+/** The Orrery's star leaves from among its rings, at this share of its height. */
+const ORRERY_MUZZLE = 0.73;
+/** The game's pull downward, in tiles a second each second: arcs rise as high as it lets them. */
+const GRAVITY = 20;
 /** When the Starheart winds up its wave, its wind-up in steps, and how far the wave reaches. */
 const HEART_FIRES = [70, 170] as const;
 const HEART_WINDUP = 12;
@@ -193,6 +208,44 @@ export function createDefenseShow(
     }));
   };
 
+  // The Orrery's star: from among its rings to a spot on the meadow inside it.
+  const orrery = stands.find((stand) => stand.shown.type === 'starOrrery');
+  const star = (() => {
+    if (orrery === undefined) return null;
+    const middleX = orrery.tx + orrery.shown.size / 2;
+    const middleZ = orrery.tz + orrery.shown.size / 2;
+    const inX = -Math.cos(orrery.angle);
+    const inZ = -Math.sin(orrery.angle);
+    const [inward, along] = ORRERY_AIM;
+    const toX = middleX + inX * inward - inZ * along;
+    const toZ = middleZ + inZ * inward + inX * along;
+    const flight = Math.max(
+      1,
+      Math.round((Math.hypot(toX - middleX, toZ - middleZ) / ORRERY_SPEED) * 20),
+    );
+    const seconds = flight / 20;
+    return {
+      from: {
+        x: fixedFromFloat(middleX),
+        y: fixedFromFloat(middleZ),
+        z: fixedFromFloat(orrery.shown.height * ORRERY_MUZZLE),
+      },
+      to: { x: fixedFromFloat(toX), y: fixedFromFloat(toZ), z: fixedFromFloat(0) },
+      flight,
+      // As the simulation reckons it: the height a thrown thing rises in half its flight.
+      apex: fixedFromFloat((GRAVITY * seconds * seconds) / 8),
+    };
+  })();
+  /** The moment of the round the star left, if one is in the air now. */
+  const starAloft = (moment: number): number | null => {
+    if (star === null) return null;
+    for (const fires of ORRERY_FIRES) {
+      const leaves = fires + ORRERY_WINDUP;
+      if (moment >= leaves && moment < leaves + star.flight) return leaves;
+    }
+    return null;
+  };
+
   return {
     view(world: WorldView, tick: number): WorldView {
       const moment = tick % ROUND;
@@ -211,7 +264,29 @@ export function createDefenseShow(
         hidden: stand.shown.type === 'ambushCoil' && moment < COIL_WAKES,
         target: null,
       }));
-      return { ...world, structures: [...world.structures, ...added] };
+      const leftAt = starAloft(moment);
+      const shots: ProjectileView[] =
+        star === null || leftAt === null || orrery === undefined
+          ? []
+          : [
+              {
+                id: orrery.id + 50,
+                visual: 'starRain',
+                owner: island.owner,
+                island: islandId,
+                from: star.from,
+                to: star.to,
+                launchTick: tick - (moment - leftAt),
+                landTick: tick - (moment - leftAt) + star.flight,
+                apex: star.apex,
+                target: null,
+              },
+            ];
+      return {
+        ...world,
+        structures: [...world.structures, ...added],
+        projectiles: [...world.projectiles, ...shots],
+      };
     },
 
     events(tick: number): SimEvent[] {
@@ -253,6 +328,42 @@ export function createDefenseShow(
           source: tower.id,
           links: chain(tower, TOWER_STRUCK, true),
         });
+      }
+      if (orrery !== undefined && star !== null) {
+        if (ORRERY_FIRES.some((fires) => fires === moment)) {
+          events.push({
+            tick,
+            type: 'structureWindup',
+            structure: orrery.id,
+            structureType: orrery.shown.type,
+            island: islandId,
+            target: 0,
+            strikeTick: tick + ORRERY_WINDUP,
+          });
+        }
+        if (ORRERY_FIRES.some((fires) => fires + ORRERY_WINDUP === moment)) {
+          events.push({
+            tick,
+            type: 'projectileFired',
+            projectile: orrery.id + 50,
+            visual: 'starRain',
+            island: islandId,
+            source: orrery.id,
+            from: star.from,
+            to: star.to,
+            landTick: tick + star.flight,
+          });
+        }
+        if (ORRERY_FIRES.some((fires) => fires + ORRERY_WINDUP + star.flight === moment)) {
+          events.push({
+            tick,
+            type: 'projectileLanded',
+            projectile: orrery.id + 50,
+            visual: 'starRain',
+            island: islandId,
+            at: star.to,
+          });
+        }
       }
       if (heart !== undefined && heartAt !== null) {
         if (HEART_FIRES.some((fires) => fires === moment)) {

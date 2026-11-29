@@ -1,3 +1,4 @@
+import { AdditiveBlending } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { seededRandom } from '../noise.ts';
 import { ARC_LOOKS, Arcs, DEFAULT_ARC, arcColour, arcFade, jaggedPath } from './arcs.ts';
@@ -169,5 +170,17 @@ describe('readying the strokes before the first one', () => {
     arcs.prime();
     expect(arcs.count).toBe(before);
     expect((arcs.group.children[0] as unknown as { count: number }).count).toBe(before);
+  });
+});
+
+describe('a stroke as it fades', () => {
+  it('adds its light to what is behind it, so a fading stroke never darkens the picture', () => {
+    const arcs = new Arcs();
+    const bars = arcs.group.children[0] as unknown as {
+      material: { blending: number; transparent: boolean; depthWrite: boolean };
+    };
+    expect(bars.material.blending).toBe(AdditiveBlending);
+    expect(bars.material.transparent).toBe(true);
+    expect(bars.material.depthWrite).toBe(false);
   });
 });
