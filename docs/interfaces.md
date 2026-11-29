@@ -350,7 +350,9 @@ Three things to know when reading it:
   `formEndsTick` is above the current tick: draw it larger by the power's
   `sizePermille`. Vessa Kirin stays `attacking` through the whole of a Tempest
   Run, from the cast to her last leap.
-- **A stunned unit** has the state `stunned` and does nothing until it ends.
+- **A stunned unit** has the state `stunned` and does nothing until it ends. One
+  stunned while thrown is `airborne` in the air and `stunned` again from the tick it
+  lands, if the stun has not run out by then.
 - **Power clocks.** `paragon.powerReadyTicks` has one entry for each of the three
   powers, and `wardenPowerReadyTicks` one for each Warden power in the order of
   the game data's `wardenPowers`: the first tick the power can be used again.

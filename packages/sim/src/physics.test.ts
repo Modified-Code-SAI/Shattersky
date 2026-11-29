@@ -205,6 +205,24 @@ describe('a thrown unit', () => {
     expect(unit).toMatchObject({ state: 'idle', height: 0, hp: unit.maxHp, goneTick: null });
   });
 
+  it('lands still stunned when its stun has not run out, and free when it has', () => {
+    const ctx = ctxFor(raidSetup([]));
+    const stunned = raiderAt(ctx, 'kindling', 30_500, 22_500);
+    const free = raiderAt(ctx, 'kindling', 30_500, 25_500);
+    for (const unit of [stunned, free]) launch(unit, 0.6, 0.2);
+    stunned.stunnedUntilTick = 100_000;
+    // Its stun ran out while it was in the air.
+    free.stunnedUntilTick = ctx.state.tick + 5;
+    let ticks = 0;
+    while (stunned.state === 'airborne' && ticks < 50) {
+      tick(ctx);
+      ticks += 1;
+    }
+    expect(ticks).toBeGreaterThan(5);
+    expect(stunned).toMatchObject({ state: 'stunned', height: 0 });
+    expect(free).toMatchObject({ state: 'idle', height: 0 });
+  });
+
   it('is lost to the raid when a defense knocks it off the island', () => {
     // A turret at the edge of the build area, and a push hard enough to clear the rim.
     const data = dataWith({ structures: { boltTurret: thumper(600_000) } });
