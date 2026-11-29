@@ -143,6 +143,7 @@ describe('the determinism soak', () => {
       const powers: Record<string, number> = {};
       let woke = 0;
       let blocked = 0;
+      let bent = 0;
       for (const seed of seedsThatPlay('garrison', 12)) {
         const report = runSoak({ firstSeed: seed, raids: 1 });
         expect(report.failures).toEqual([]);
@@ -163,6 +164,7 @@ describe('the determinism soak', () => {
         }
         woke += report.events.structureWoke ?? 0;
         blocked += report.events.shotBlocked ?? 0;
+        bent += report.events.shotBent ?? 0;
       }
 
       // The two Gale Horns, whose wind is fixed to the way they face, and the
@@ -180,8 +182,8 @@ describe('the determinism soak', () => {
 
       // The Ambush Coil, which lies hidden until a raider comes close. Measured:
       // it wakes 6 times, and 5 times in the weakest twelve. Its lightning
-      // strikes 33 times, and 26 times in the weakest twelve. The Prism Tower's
-      // beam strikes 101 times, and 101 in the weakest twelve. Nothing else in
+      // strikes 30 times, and 23 times in the weakest twelve. The Prism Tower's
+      // beam strikes 103 times, and 103 in the weakest twelve. Nothing else in
       // the game wakes or has a chain, so a stronghold without the two has none.
       expect(woke).toBeGreaterThan(3);
       expect(chains.coilLightning).toBeGreaterThan(3);
@@ -200,11 +202,19 @@ describe('the determinism soak', () => {
       // A Lightstep carries troops over walls, a Veil hides them from the
       // defenses, and a Gust throws whatever stands in it along. A Gust has
       // to be aimed, and half the casts the soak makes have no heading, so it
-      // is cast less often. Measured: 13 Lightsteps, 14 Veils and 5 Gusts.
+      // is cast less often. Measured: 13 Lightsteps, 14 Veils and 7 Gusts.
       // The weakest twelve: 11, 11 and 5.
       expect(casts.lightstep).toBeGreaterThan(3);
       expect(casts.veil).toBeGreaterThan(3);
       expect(casts.gust).toBeGreaterThan(3);
+
+      // A Gust also bends the shots flying through it, of both sides, so the
+      // soak blows it where a shot comes down. A Gale Horn bends its foes'
+      // shots too, but few of this match's raiders fire shots that fly, and
+      // seldom through a horn's wind as it blows. Measured: 3 shots bent, and
+      // 3 in the weakest twelve. No other power or defense bends a shot, so a
+      // match without the two bends none.
+      expect(bent).toBeGreaterThan(1);
 
       // Sol Maren, whom the match's raider brings, and who is landed early
       // and told to use her powers often, half of them aimed at a unit near

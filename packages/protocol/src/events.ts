@@ -557,6 +557,27 @@ export interface ShotBlockedEvent extends EventBase {
 }
 
 /**
+ * A wind bent a shot in flight: a Gale Horn's blow or a Gust's beat. The shot
+ * flies on from where it is, and drifts along the wind for the rest of its
+ * flight: its `to` in the state moves to where it now comes down, and its
+ * `from` moves so that where it is now stays where it is. It no longer
+ * follows the unit or structure it was fired at, and strikes whatever is
+ * where it comes down.
+ */
+export interface ShotBentEvent extends EventBase {
+  readonly type: 'shotBent';
+  readonly projectile: EntityId;
+  readonly visual: string;
+  readonly island: IslandId;
+  /** Where it was when the wind took it, at its height. */
+  readonly at: Vec3;
+  /** Where it now comes down. */
+  readonly to: Vec3;
+  /** The way the wind blows. */
+  readonly direction: Angle;
+}
+
+/**
  * A breath or a wave fanned out and struck everything in its way: an attack
  * whose `delivery` is a cone. It is over on this tick. What it did follows
  * as `unitDamaged`, `unitKnockedBack` and `structureDamaged`.
@@ -785,6 +806,7 @@ export type SimEvent =
   | ProjectileFiredEvent
   | ProjectileLandedEvent
   | ShotBlockedEvent
+  | ShotBentEvent
   | ConeStruckEvent
   | StructureWindupEvent
   | PulseStruckEvent
@@ -856,4 +878,5 @@ export const EVENT_TYPES = [
   'raidLeft',
   'structureModeSet',
   'shotBlocked',
+  'shotBent',
 ] as const satisfies readonly SimEventType[];
