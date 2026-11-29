@@ -1,0 +1,33 @@
+WELDED kindling: 2706 duplicate vertices of 5824
+anim_game/kindling.glb (361 KB) clips: idle 48f loop, walk 12f loop, attack 20f, die 22f, land 14f, stunned 24
+WELDED glintshot: 2585 duplicate vertices of 6262
+anim_game/glintshot.glb (396 KB) clips: idle 48f loop, walk 20f loop, attack 26f, die 22f, land 14f, stunned 2
+WELDED cragback: 7389 duplicate vertices of 12659
+anim_game/cragback.glb (586 KB) clips: idle 48f loop, walk 30f loop, attack 34f, die 22f, land 14f, stunned 24
+WELDED orrin: 8623 duplicate vertices of 16411
+anim_game/orrin.glb (882 KB) clips: idle 48f loop, walk 26f loop, attack 28f, die 22f, land 14f, stunned 24f l
+WEB structures/aether_cistern 79956 bytes
+WEB structures/aether_well 106712 bytes
+WEB structures/bolt_turret 102476 bytes
+WEB structures/garrison_hall 115380 bytes
+WEB structures/invocation_forge 86956 bytes
+WEB structures/muster_field 56488 bytes
+WEB structures/paragon_sanctum 103208 bytes
+WEB structures/quarry 116304 bytes
+WEB structures/research_spire 124536 bytes
+WEB structures/shard_reliquary 81512 bytes
+WEB structures/sky_dock 101248 bytes
+WEB structures/starheart 96160 bytes
+WEB structures/stone_vault 119356 bytes
+WEB structures/wall_arm 7464 bytes
+WEB structures/wall_gate 19908 bytes
+WEB structures/wall_post 12068 bytes
+WEB structures/wall_straight 14976 bytes
+WEB structures/war_hall 120532 bytes
+WEB structures/watchspire 106984 bytes
+WEB structures/wisp_lodge 32316 bytes
+WEB units/kindling 169924 / 151060 / 137452 bytes
+WEB units/glintshot 179404 / 156532 / 141296 bytes
+WEB units/cragback 221908 / 184372 / 162096 bytes
+WEB units/orrin 293736 / 245076 / 217552 bytes
+WEB_DONE

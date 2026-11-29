@@ -1,0 +1,107 @@
+BUILT ambush_coil: 2146 tris, footprint [2, 2], 0.1s
+INFO Draco is available, use library at C:\GameDev\apps\blender\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\GameDev\apps\blender\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_meshopt_bridge.dll
+09:49:16 | INFO: Starting glTF 2.0 export
+09:49:16 | INFO: Extracting primitive: ambush_coil
+09:49:16 | INFO: Primitives created: 1
+09:49:16 | INFO: Extracting primitive: ambush_coil_coil
+09:49:16 | INFO: Primitives created: 3
+09:49:16 | INFO: Finished glTF 2.0 export in 0.015037059783935547 s
+
+EXPORTED C:/GameDev/projects/shattersky/art/models/_raw_b/buildings\ambush_coil.glb 98812 bytes
+BUILT gale_horn: 4430 tris, footprint [2, 2], 0.1s
+09:49:17 | INFO: Starting glTF 2.0 export
+09:49:17 | INFO: Extracting primitive: gale_horn
+09:49:17 | INFO: Primitives created: 4
+09:49:17 | INFO: Extracting primitive: gale_horn_level_3
+09:49:17 | INFO: Primitives created: 3
+09:49:17 | INFO: Extracting primitive: gale_horn_level_5
+09:49:17 | INFO: Primitives created: 3
+09:49:17 | INFO: Finished glTF 2.0 export in 0.017353534698486328 s
+
+EXPORTED C:/GameDev/projects/shattersky/art/models/_raw_b/buildings\gale_horn.glb 213076 bytes
+BUILT aether_repeater: 7630 tris, footprint [3, 3], 0.2s
+09:49:17 | INFO: Starting glTF 2.0 export
+09:49:17 | INFO: Extracting primitive: aether_repeater
+09:49:17 | INFO: Primitives created: 5
+09:49:17 | INFO: Extracting primitive: aether_repeater_head
+09:49:17 | INFO: Primitives created: 4
+09:49:17 | INFO: Extracting primitive: aether_repeater_level_3
+09:49:17 | INFO: Primitives created: 3
+09:49:17 | INFO: Extracting primitive: aether_repeater_level_5
+09:49:17 | INFO: Primitives created: 3
+09:49:17 | INFO: Finished glTF 2.0 export in 0.027764320373535156 s
+
+EXPORTED C:/GameDev/projects/shattersky/art/models/_raw_b/buildings\aether_repeater.glb 411584 bytes
+BUILT repulsor_pylon: 4560 tris, footprint [2, 2], 0.1s
+09:49:17 | INFO: Starting glTF 2.0 export
+09:49:17 | INFO: Extracting primitive: repulsor_pylon
+09:49:17 | INFO: Primitives created: 4
+09:49:17 | INFO: Extracting primitive: repulsor_pylon_level_3
+09:49:17 | INFO: Primitives created: 3
+09:49:17 | INFO: Extracting primitive: repulsor_pylon_level_5
+09:49:17 | INFO: Primitives created: 3
+09:49:17 | INFO: Extracting primitive: repulsor_pylon_ring
+09:49:17 | INFO: Primitives created: 3
+09:49:17 | INFO: Finished glTF 2.0 export in 0.017902135848999023 s
+
+EXPORTED C:/GameDev/projects/shattersky/art/models/_raw_b/buildings\repulsor_pylon.glb 246176 bytes
+BUILT sunlance: 8390 tris, footprint [3, 3], 0.2s
+09:49:17 | INFO: Starting glTF 2.0 export
+09:49:17 | INFO: Extracting primitive: sunlance
+09:49:17 | INFO: Primitives created: 5
+09:49:17 | INFO: Extracting primitive: sunlance_head
+09:49:17 | INFO: Primitives created: 2
+09:49:17 | INFO: Extracting primitive: sunlance_level_3
+09:49:17 | INFO: Primitives created: 3
+09:49:17 | INFO: Extracting primitive: sunlance_level_5
+09:49:17 | INFO: Primitives created: 3
+09:49:17 | INFO: Finished glTF 2.0 export in 0.026288986206054688 s
+
+EXPORTED C:/GameDev/projects/shattersky/art/models/_raw_b/buildings\sunlance.glb 463192 bytes
+BUILT shard_scatterer: 4702 tris, footprint [2, 2], 0.1s
+09:49:17 | INFO: Starting glTF 2.0 export
+09:49:17 | INFO: Extracting primitive: shard_scatterer
+09:49:17 | INFO: Primitives created: 3
+09:49:17 | INFO: Extracting primitive: shard_scatterer_head
+09:49:17 | INFO: Primitives created: 3
+09:49:17 | INFO: Extracting primitive: shard_scatterer_level_3
+09:49:17 | INFO: Primitives created: 3
+09:49:17 | INFO: Extracting primitive: shard_scatterer_level_5
+09:49:17 | INFO: Primitives created: 3
+09:49:17 | INFO: Finished glTF 2.0 export in 0.0281674861907959 s
+
+EXPORTED C:/GameDev/projects/shattersky/art/models/_raw_b/buildings\shard_scatterer.glb 237584 bytes
+BUILT star_orrery: 6326 tris, footprint [3, 3], 0.1s
+09:49:17 | INFO: Starting glTF 2.0 export
+09:49:17 | INFO: Extracting primitive: star_orrery
+09:49:17 | INFO: Primitives created: 5
+09:49:17 | INFO: Extracting primitive: star_orrery_level_3
+09:49:17 | INFO: Primitives created: 3
+09:49:17 | INFO: Extracting primitive: star_orrery_level_5
+09:49:17 | INFO: Primitives created: 3
+09:49:17 | INFO: Extracting primitive: star_orrery_ring_1
+09:49:17 | INFO: Primitives created: 2
+09:49:17 | INFO: Extracting primitive: star_orrery_ring_2
+09:49:17 | INFO: Primitives created: 2
+09:49:17 | INFO: Extracting primitive: star_orrery_ring_3
+09:49:17 | INFO: Primitives created: 2
+09:49:17 | INFO: Finished glTF 2.0 export in 0.026313304901123047 s
+
+EXPORTED C:/GameDev/projects/shattersky/art/models/_raw_b/buildings\star_orrery.glb 311120 bytes
+BUILT prism_tower: 3616 tris, footprint [2, 2], 0.1s
+09:49:17 | INFO: Starting glTF 2.0 export
+09:49:17 | INFO: Extracting primitive: prism_tower
+09:49:18 | INFO: Primitives created: 4
+09:49:18 | INFO: Extracting primitive: prism_tower_head
+09:49:18 | INFO: Primitives created: 2
+09:49:18 | INFO: Extracting primitive: prism_tower_level_3
+09:49:18 | INFO: Primitives created: 3
+09:49:18 | INFO: Extracting primitive: prism_tower_level_5
+09:49:18 | INFO: Primitives created: 3
+09:49:18 | INFO: Finished glTF 2.0 export in 0.017752647399902344 s
+
+EXPORTED C:/GameDev/projects/shattersky/art/models/_raw_b/buildings\prism_tower.glb 231784 bytes
+Blender 5.2.4 LTS (hash cd5dc428cce1 built 2026-11-10 01:34:34)
+
+Blender quit

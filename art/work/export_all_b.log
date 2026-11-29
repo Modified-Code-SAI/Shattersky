@@ -1,0 +1,73 @@
+anim_game/kindling.glb (487 KB) clips: idle 48f loop, walk 12f loop, attack 20f, die 22f, land 14f, stunned 24f loop, airborne 16f loop, falling 16f loop
+anim_game/glintshot.glb (520 KB) clips: idle 48f loop, walk 20f loop, attack 26f, die 22f, land 14f, stunned 24f loop, airborne 16f loop, falling 16f loop
+anim_game/cragback.glb (881 KB) clips: idle 48f loop, walk 30f loop, attack 34f, die 22f, land 14f, stunned 24f loop, airborne 16f loop, falling 16f loop
+anim_game/orrin.glb (1145 KB) clips: idle 48f loop, walk 26f loop, attack 28f, die 22f, land 14f, stunned 24f loop, airborne 16f loop, falling 16f loop, boulder_hurl 40f, ground_slam 34f, titanform 44f
+BUILT wall_post: 626 tris, footprint [1, 1], 0.0s
+BUILT wall_straight: 1232 tris, footprint [1, 1], 0.0s
+BUILT wall_arm: 476 tris, footprint [1, 1], 0.0s
+BUILT wall_gate: 1396 tris, footprint [1, 1], 0.0s
+BUILT bolt_turret: 7160 tris, footprint [2, 2], 0.2s
+BUILT watchspire: 7268 tris, footprint [2, 2], 0.2s
+BUILT starheart: 6124 tris, footprint [4, 4], 0.1s
+BUILT quarry: 6418 tris, footprint [3, 3], 0.2s
+BUILT stone_vault: 7290 tris, footprint [3, 3], 0.2s
+BUILT war_hall: 9172 tris, footprint [3, 3], 0.3s
+EXPORTED island_highmeadow: 18294 tris, 453164 bytes
+EXPORTED tree_0: 2932 tris, 72044 bytes
+EXPORTED tree_1: 2186 tris, 54384 bytes
+EXPORTED tree_2: 2106 tris, 52556 bytes
+EXPORTED tree_3: 2106 tris, 52556 bytes
+EXPORTED bush_0: 240 tris, 6732 bytes
+EXPORTED bush_1: 240 tris, 6728 bytes
+EXPORTED bush_2: 240 tris, 6728 bytes
+EXPORTED mound_0: 120 tris, 4280 bytes
+EXPORTED mound_1: 120 tris, 4280 bytes
+EXPORTED mound_2: 120 tris, 4276 bytes
+EXPORTED rock_0: 320 tris, 8356 bytes
+EXPORTED rock_1: 320 tris, 8356 bytes
+EXPORTED rock_2: 320 tris, 8352 bytes
+EXPORTED rock_3: 320 tris, 8356 bytes
+EXPORTED cloud_0: 2880 tris, 65740 bytes
+EXPORTED cloud_1: 2240 tris, 51440 bytes
+EXPORTED cloud_2: 1920 tris, 44204 bytes
+EXPORTED islet_0: 320 tris, 9224 bytes
+EXPORTED islet_1: 320 tris, 8804 bytes
+EXPORTED islet_2: 320 tris, 9220 bytes
+EXPORTED waterfall_east: 2468 tris, 62016 bytes
+WEB structures/bolt_turret 102448 bytes
+WEB structures/quarry 116268 bytes
+WEB structures/starheart 96092 bytes
+WEB structures/stone_vault 119208 bytes
+WEB structures/wall_arm 7464 bytes
+WEB structures/wall_gate 19908 bytes
+WEB structures/wall_post 12068 bytes
+WEB structures/wall_straight 14976 bytes
+WEB structures/war_hall 120036 bytes
+WEB structures/watchspire 106984 bytes
+WEB terrain/bush_0 3872 bytes
+WEB terrain/bush_1 3856 bytes
+WEB terrain/bush_2 3872 bytes
+WEB terrain/cloud_0 16408 bytes
+WEB terrain/cloud_1 13308 bytes
+WEB terrain/cloud_2 11516 bytes
+WEB terrain/island_highmeadow 88788 bytes
+WEB terrain/islet_0 4616 bytes
+WEB terrain/islet_1 4464 bytes
+WEB terrain/islet_2 4588 bytes
+WEB terrain/mound_0 3228 bytes
+WEB terrain/mound_1 3212 bytes
+WEB terrain/mound_2 3212 bytes
+WEB terrain/rock_0 4376 bytes
+WEB terrain/rock_1 4392 bytes
+WEB terrain/rock_2 4436 bytes
+WEB terrain/rock_3 4448 bytes
+WEB terrain/tree_0 21924 bytes
+WEB terrain/tree_1 17344 bytes
+WEB terrain/tree_2 16916 bytes
+WEB terrain/tree_3 16820 bytes
+WEB terrain/waterfall_east 18984 bytes
+WEB units/kindling 196072 / 177456 / 152108 bytes
+WEB units/glintshot 202952 / 176984 / 154920 bytes
+WEB units/cragback 281416 / 259860 / 223668 bytes
+WEB units/orrin 344244 / 290644 / 248444 bytes
+WEB_DONE

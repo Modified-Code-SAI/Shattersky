@@ -1,0 +1,53 @@
+BUILT ambush_coil: 2146 tris, footprint [2, 2], 0.1s
+INFO Draco is available, use library at C:\GameDev\apps\blender\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\GameDev\apps\blender\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_meshopt_bridge.dll
+09:44:34 | INFO: Starting glTF 2.0 export
+09:44:34 | INFO: Extracting primitive: ambush_coil
+09:44:34 | INFO: Primitives created: 1
+09:44:34 | INFO: Extracting primitive: ambush_coil_coil
+09:44:34 | INFO: Primitives created: 3
+09:44:34 | INFO: Finished glTF 2.0 export in 0.014784812927246094 s
+
+EXPORTED C:/GameDev/projects/shattersky/art/models/_raw_b/buildings\ambush_coil.glb 98812 bytes
+BUILT gale_horn: 4430 tris, footprint [2, 2], 0.1s
+09:44:34 | INFO: Starting glTF 2.0 export
+09:44:34 | INFO: Extracting primitive: gale_horn
+09:44:34 | INFO: Primitives created: 4
+09:44:34 | INFO: Extracting primitive: gale_horn_level_3
+09:44:34 | INFO: Primitives created: 3
+09:44:34 | INFO: Extracting primitive: gale_horn_level_5
+09:44:34 | INFO: Primitives created: 3
+09:44:34 | INFO: Finished glTF 2.0 export in 0.018346786499023438 s
+
+EXPORTED C:/GameDev/projects/shattersky/art/models/_raw_b/buildings\gale_horn.glb 213076 bytes
+BUILT aether_repeater: 7630 tris, footprint [3, 3], 0.2s
+09:44:35 | INFO: Starting glTF 2.0 export
+09:44:35 | INFO: Extracting primitive: aether_repeater
+09:44:35 | INFO: Primitives created: 5
+09:44:35 | INFO: Extracting primitive: aether_repeater_head
+09:44:35 | INFO: Primitives created: 4
+09:44:35 | INFO: Extracting primitive: aether_repeater_level_3
+09:44:35 | INFO: Primitives created: 3
+09:44:35 | INFO: Extracting primitive: aether_repeater_level_5
+09:44:35 | INFO: Primitives created: 3
+09:44:35 | INFO: Finished glTF 2.0 export in 0.02538585662841797 s
+
+EXPORTED C:/GameDev/projects/shattersky/art/models/_raw_b/buildings\aether_repeater.glb 411584 bytes
+BUILT repulsor_pylon: 4560 tris, footprint [2, 2], 0.1s
+09:44:35 | INFO: Starting glTF 2.0 export
+09:44:35 | INFO: Extracting primitive: repulsor_pylon
+09:44:35 | INFO: Primitives created: 4
+09:44:35 | INFO: Extracting primitive: repulsor_pylon_level_3
+09:44:35 | INFO: Primitives created: 3
+09:44:35 | INFO: Extracting primitive: repulsor_pylon_level_5
+09:44:35 | INFO: Primitives created: 3
+09:44:35 | INFO: Extracting primitive: repulsor_pylon_ring
+09:44:35 | INFO: Primitives created: 3
+09:44:35 | INFO: Finished glTF 2.0 export in 0.018051624298095703 s
+00:02.281  render           | Saved: 'C:\GameDev\projects\shattersky\art\work\defenses2_c.png'
+
+EXPORTED C:/GameDev/projects/shattersky/art/models/_raw_b/buildings\repulsor_pylon.glb 246176 bytes
+RENDERED C:/GameDev/projects/shattersky/art/work/defenses2_c.png
+Blender 5.2.4 LTS (hash cd5dc428cce1 built 2026-11-10 01:34:34)
+
+Blender quit
