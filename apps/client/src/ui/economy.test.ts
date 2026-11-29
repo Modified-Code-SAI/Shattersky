@@ -359,7 +359,7 @@ describe('the army at home', () => {
     const base = skirmishScenario(1);
     const [first, ...rest] = base.setup.players;
     if (first === undefined) throw new Error('The skirmish has no player.');
-    const hall = { type: 'warHall', tile: { tx: 20, ty: 13 }, facing: 0, level: 1 };
+    const hall = { type: 'warHall', tile: { tx: 20, ty: 13 }, facing: 0 as const, level: 1 };
     const match = play({
       ...base,
       rivals: [],
@@ -482,7 +482,7 @@ describe('the siege unit and its squad', () => {
     const base = skirmishScenario(1);
     const [first, ...rest] = base.setup.players;
     if (first === undefined) throw new Error('The skirmish has no player.');
-    const hall = { type: 'warHall', tile: { tx: 20, ty: 13 }, facing: 0, level: 5 };
+    const hall = { type: 'warHall', tile: { tx: 20, ty: 13 }, facing: 0 as const, level: 5 };
     return play({
       ...base,
       rivals: [],
