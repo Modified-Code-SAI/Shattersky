@@ -24,6 +24,7 @@ import type { Account } from '../account/account.ts';
 import type { UiActions } from '../ui/actions.ts';
 import { aidOf, homeCallOf } from '../ui/defense.ts';
 import { homeMapOf } from '../ui/home-map.ts';
+import { modeOf } from './modes.ts';
 import { carryRoomOf, hasEconomy, resourcesInWords, worksOf } from '../ui/economy.ts';
 import { guideOf } from '../ui/guide.ts';
 import { matchOverOf } from '../ui/match-over.ts';
@@ -1196,6 +1197,15 @@ export class Game implements UiActions {
         );
         break;
       }
+      case 'structureModeSet':
+        if (event.owner === local) {
+          const def = data.structure(event.structureType);
+          const mode = def === undefined ? undefined : modeOf(def, event.mode);
+          this.#say(
+            `Your ${def?.name ?? event.structureType} is set to ${mode?.name ?? event.mode}.`,
+          );
+        }
+        break;
       case 'trapSprung': {
         const def = data.structure(event.structureType);
         if (atHome || onView) this.#say(trapSprungLine(def, event.structureType, atHome));
@@ -1824,6 +1834,10 @@ export class Game implements UiActions {
 
   removeSelected(): void {
     this.#buildTool?.removeSelected();
+  }
+
+  setMode(mode: string): void {
+    this.#buildTool?.setSelectedMode(mode);
   }
 
   upgradeSelected(): void {

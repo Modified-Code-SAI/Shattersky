@@ -15,6 +15,7 @@ import { priceOf, secondsUntil, type Check, type PriceModel } from './economy.ts
 import type { HomeMapModel } from './home-map.ts';
 import { homeParagonOf, type HomeParagonModel } from './home-paragon.ts';
 import { paragonPowerCards, type PowerCardModel } from './powers.ts';
+import { holdingFire } from './structure-modes.ts';
 
 /** One Warden power, as a card. */
 export interface WardenCardModel {
@@ -55,6 +56,11 @@ export interface DefenseModel {
   readonly paragon: DefenseParagonModel | null;
   /** One line telling the Warden what to do next. */
   readonly hint: string;
+  /**
+   * The defenses that hold their fire because each shot burns stores the
+   * Warden has run short of, as a sentence. Null when none does.
+   */
+  readonly holdingFire: string | null;
 }
 
 export interface DefenseExtras {
@@ -203,7 +209,18 @@ export function defenseOf(
     powers,
     paragon,
     hint: defenseHint(raid.phase, armed, paragon),
+    holdingFire: holdingFireLine(holdingFire(world, data, player)),
   };
+}
+
+/** "Your Aether Repeater holds its fire: your stores are too low for a shot." Null for none. */
+export function holdingFireLine(names: readonly string[]): string | null {
+  if (names.length === 0) return null;
+  const which =
+    names.length === 1
+      ? `Your ${names[0]} holds its`
+      : `Your ${names.slice(0, -1).join(', ')} and ${names.at(-1)} hold their`;
+  return `${which} fire: your stores are too low for a shot.`;
 }
 
 /**

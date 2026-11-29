@@ -1531,6 +1531,14 @@ button.quiet:hover:not(:disabled) {
   margin-top: 0.5rem;
 }
 
+/* The modes of a defense, such as the Aether Repeater's: the one it is in is lit. */
+.plan .selection .modes .mode.current {
+  border-color: var(--accent);
+  background: var(--accent-glow);
+  color: var(--ink);
+  font-weight: 700;
+}
+
 .plan .stack {
   margin-top: 0.7rem;
 }

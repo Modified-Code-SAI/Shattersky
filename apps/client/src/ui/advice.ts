@@ -12,8 +12,9 @@
  * defenses and walls in plain sight. Never a hidden trap, a sleeping Ambush
  * Coil or the rival's army.
  */
-import type { DataIndex, GameData, StructureDef, UnitDef } from '@shattersky/data';
+import type { AttackDef, DataIndex, GameData, UnitDef } from '@shattersky/data';
 import type { PlayerView, WorldView } from '@shattersky/protocol';
+import { weaponOf } from '../game/modes.ts';
 import { SIGN_MEANINGS, signOf } from './signs.ts';
 
 /** What a raider sees of a rival's island. */
@@ -50,8 +51,7 @@ const WALLED = 10;
 const CROWD = 4;
 
 /** A defense's weapon hits a whole group at once: a wide burst, a breath, a pulse, lightning that jumps. */
-function burstsOn(def: StructureDef): boolean {
-  const weapon = def.weapon;
+function burstsOn(weapon: AttackDef | undefined): boolean {
   if (weapon === undefined) return false;
   const kind = weapon.delivery.kind;
   return (
@@ -75,15 +75,17 @@ export function islandLook(world: WorldView, data: DataIndex, seat: number): Isl
     const def = data.structure(structure.type);
     if (def === undefined) continue;
     if (def.category === 'wall') walls += 1;
-    if (def.category !== 'defense' || def.weapon === undefined) continue;
-    const hits = def.weapon.hits;
+    // A defense with modes fights the way its Warden set it, which is in plain sight too.
+    const weapon = weaponOf(def, structure.mode);
+    if (def.category !== 'defense' || weapon === undefined) continue;
+    const hits = weapon.hits;
     if (hits === 'ground') groundOnly += 1;
     else antiAir += 1;
     if (hits === 'air') airOnly += 1;
-    if ((def.weapon.knockback ?? 0) >= HARD_PUSH && !pushers.includes(def.name)) {
+    if ((weapon.knockback ?? 0) >= HARD_PUSH && !pushers.includes(def.name)) {
       pushers.push(def.name);
     }
-    if (burstsOn(def) && !bursts.includes(def.name)) bursts.push(def.name);
+    if (burstsOn(weapon) && !bursts.includes(def.name)) bursts.push(def.name);
   }
   return { groundOnly, antiAir, airOnly, walls, pushers, bursts };
 }
@@ -324,7 +326,7 @@ export function winningChoices(data: GameData): string[] {
   const groundGuns = defenses.filter((def) => def.weapon?.hits === 'ground');
   const airGuns = defenses.filter((def) => def.weapon?.hits === 'air');
   const pushers = defenses.filter((def) => (def.weapon?.knockback ?? 0) >= HARD_PUSH);
-  const bursts = defenses.filter((def) => burstsOn(def) && !pushers.includes(def));
+  const bursts = defenses.filter((def) => burstsOn(def.weapon) && !pushers.includes(def));
   const troops = data.units;
   const flyers = troops.filter(flies);
   const firm = troops.filter((unit) => onFoot(unit) && standsFirm(unit));

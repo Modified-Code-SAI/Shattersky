@@ -36,6 +36,7 @@ import type { MakingModel } from './services.ts';
 import { Forge, Garrison, Rearm, Research } from './Services.tsx';
 import { SIGN_MEANINGS } from './signs.ts';
 import { SkyChart } from './SkyChart.tsx';
+import type { ModesModel } from './structure-modes.ts';
 
 const CATEGORY_NAMES: Record<StructureCategory, string> = {
   core: 'Starheart',
@@ -97,7 +98,9 @@ function PieceCard({
     .filter((part) => part !== '')
     .join(' ');
   // What a defense's weapon or a trap does, for the player who rests the pointer on its card.
-  const weapon = card.weapon === null ? '' : ` ${card.weapon}.`;
+  const weapon =
+    (card.weapon === null ? '' : ` ${card.weapon}.`) +
+    (card.modes === null ? '' : ` ${card.modes}`);
   return (
     <button
       type="button"
@@ -121,6 +124,36 @@ function PieceCard({
   );
 }
 
+/** The ways the selected defense can fight: a button for each, the one it is in lit. */
+function Modes({ modes, actions }: { modes: ModesModel; actions: UiActions }) {
+  return (
+    <>
+      <p class="dim note">How it fights:</p>
+      <div class="row modes" role="group" aria-label="How it fights" data-testid="modes">
+        {modes.choices.map((choice) => (
+          <button
+            type="button"
+            key={choice.id}
+            class={choice.current ? 'mode current' : 'mode'}
+            aria-pressed={choice.current}
+            disabled={!choice.current && modes.blocked !== null}
+            onClick={() => actions.setMode(choice.id)}
+            data-testid={`mode-${choice.id}`}
+            title={`${choice.name}: ${choice.line}.${modes.blocked === null ? '' : ` ${modes.blocked}`}`}
+          >
+            {choice.name}
+          </button>
+        ))}
+      </div>
+      {modes.blocked === null ? null : (
+        <p class="why" data-testid="modes-why">
+          {modes.blocked}
+        </p>
+      )}
+    </>
+  );
+}
+
 /** What is selected on the island, and what can be done with it. */
 function Selection({ selection, actions }: { selection: SelectionModel; actions: UiActions }) {
   const { work, upgrade } = selection;
@@ -133,6 +166,12 @@ function Selection({ selection, actions }: { selection: SelectionModel; actions:
       {selection.weapon === null ? null : (
         <p class="dim note" data-testid="selection-weapon">
           {selection.weapon}
+        </p>
+      )}
+      {selection.modes === null ? null : <Modes modes={selection.modes} actions={actions} />}
+      {selection.holdsFire === null ? null : (
+        <p class="why" data-testid="selection-holds-fire">
+          {selection.holdsFire}
         </p>
       )}
       {work === null ? null : (
@@ -575,6 +614,11 @@ function Defend({ defense, actions }: { defense: DefenseModel; actions: UiAction
         <span class="dim" data-testid="defend-fallen">
           {defense.destroyed} of {defense.destructible} buildings fallen
         </span>
+        {defense.holdingFire === null ? null : (
+          <span class="why" data-testid="defend-holding-fire">
+            {defense.holdingFire}
+          </span>
+        )}
       </p>
       <div class="cards">
         <div class="powers" role="group" aria-label="Warden powers">

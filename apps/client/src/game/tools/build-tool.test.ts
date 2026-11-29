@@ -506,6 +506,25 @@ describe('selecting and moving', () => {
     const after = session.sim.world.structures.find((entry) => entry.type === 'boltTurret');
     expect(after?.facing).not.toBe(before);
   });
+
+  it('switches the selected defense to another of its modes, and draws the reach of that one', () => {
+    const repeater: StructureSetup = {
+      type: 'aetherRepeater',
+      tile: { tx: 12, ty: 12 },
+      facing: 0,
+      level: 1,
+    };
+    const { tool, session, tick, clickAt } = workshop([...EMPTY_LAYOUT, repeater], 4);
+    clickAt({ x: 13.5, z: 13.5 });
+    expect(tool.selected?.mode).toBe('longReach');
+    const reach = () => tool.overlay().reaches[0]?.range;
+    expect(reach()).toBe(11);
+    expect(tool.setSelectedMode('skyAndGround')).toBe(true);
+    tick();
+    const after = session.sim.world.structures.find((entry) => entry.type === 'aetherRepeater');
+    expect(after?.mode).toBe('skyAndGround');
+    expect(reach()).toBe(7);
+  });
 });
 
 describe('turning a structure that stands', () => {
