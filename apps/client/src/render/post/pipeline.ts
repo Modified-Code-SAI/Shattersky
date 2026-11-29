@@ -9,7 +9,6 @@
  * The preset decides which of these run. The sharpness level decides how fine
  * the brush is and how firm the edges: see sharpness.ts.
  */
-import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
@@ -54,6 +53,7 @@ import type { QualitySettings } from '../quality.ts';
 import { painterly } from './painterly.ts';
 import { sharpenEdges } from './sharpen.ts';
 import { holdsBrush, type Sharpness } from './sharpness.ts';
+import { steadyAO } from './steady-ao.ts';
 
 export class PostPipeline {
   /** Overall brightness of the picture. */
@@ -195,7 +195,7 @@ export class PostPipeline {
       solid.set(LAYER_SOLID);
       prePass.setLayers(solid);
       prePass.setMRT(mrt({ output: normalView }));
-      const occlusion = ao(prePass.getTextureNode('depth'), prePass.getTextureNode(), camera);
+      const occlusion = steadyAO(prePass.getTextureNode('depth'), prePass.getTextureNode(), camera);
       occlusion.resolutionScale = quality.ambientOcclusionScale;
       occlusion.radius.value = 0.9;
       occlusion.thickness.value = 1.2;

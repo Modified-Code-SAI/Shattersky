@@ -92,10 +92,12 @@ test('opens the reference corner on its company, with the controls behind a butt
 
   // The three first troops in their squads, and the Paragon.
   // How many of each troop the stage is drawing, by the names it gives its troop meshes.
+  // A kind drawing none is left out: some are made before any troop of theirs
+  // comes, so that the graphics card has their programs ready.
   const company = await page.evaluate(`(() => {
     const counts = {};
     window.__stage.scene.traverse((object) => {
-      if (!object.name.startsWith('troops:')) return;
+      if (!object.name.startsWith('troops:') || object.geometry.instanceCount === 0) return;
       counts[object.name.slice('troops:'.length)] = object.geometry.instanceCount;
     });
     return counts;

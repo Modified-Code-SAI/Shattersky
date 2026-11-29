@@ -613,6 +613,9 @@ export class Stage {
       this.#arcs.prime();
       this.#flight?.prime();
       this.#aegis.prime();
+      this.#crowd?.prime();
+      this.#debris.prime();
+      this.#particles.prime();
     }
 
     const info = this.#renderer.info;

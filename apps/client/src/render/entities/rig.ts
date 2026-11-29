@@ -54,6 +54,22 @@ export interface Rig {
   readonly height: number;
 }
 
+/**
+ * What sets a troop's programs on the graphics card apart from another's:
+ * the parts each point of its shape carries, how many bones bend a point, and
+ * how its poses are stored. Troops of one make share their programs.
+ */
+export function rigMake(rig: Rig): string {
+  const parts = Object.entries(rig.geometry.attributes)
+    .map(([name, part]) => {
+      const numbers = part.array.constructor.name;
+      return `${name}:${part.itemSize}:${numbers}:${part.normalized}`;
+    })
+    .sort()
+    .join(',');
+  return `${parts}|${rig.influences}|${rig.poses.type}:${rig.poses.format}`;
+}
+
 /** The movements every troop has. */
 export const CLIP_NAMES = ['idle', 'walk', 'attack', 'stunned', 'airborne', 'die', 'land'] as const;
 export type ClipName = (typeof CLIP_NAMES)[number];

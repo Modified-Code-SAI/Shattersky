@@ -50,6 +50,7 @@ import {
   textureLoad,
   time,
   transformNormalByViewMatrix,
+  uniform,
   varying,
   vec3,
 } from 'three/tsl';
@@ -93,6 +94,7 @@ import {
   POSE_RATE,
   TROOP_LOOKS,
   buildStandInRig,
+  rigMake,
   type Clip,
   type Rig,
 } from './rig.ts';
@@ -366,6 +368,25 @@ class Kind {
     this.#look.needsUpdate = true;
   }
 
+  /**
+   * Draws one soldier too small to see in the next picture, when none of this
+   * kind stands, so that the graphics card has its programs ready before the
+   * first one comes. The next frame puts it away again.
+   */
+  prime(): void {
+    if (this.count > 0) return;
+    this.#place.setXYZW(0, 0, -1000, 0, 0);
+    this.#anim.setXYZW(0, 0, 0, 0, 1e-6);
+    this.#look.setXYZW(0, 0, 0, 0, 1e-6);
+    (this.mesh.geometry as InstancedBufferGeometry).instanceCount = 1;
+    (this.shadow.geometry as InstancedBufferGeometry).instanceCount = 1;
+    this.mesh.visible = true;
+    this.shadow.visible = !this.spectral;
+    this.#place.needsUpdate = true;
+    this.#anim.needsUpdate = true;
+    this.#look.needsUpdate = true;
+  }
+
   dispose(): void {
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
@@ -518,7 +539,9 @@ function troopMaterial(rig: Rig, atmosphere: Atmosphere): MeshStandardNodeMateri
   // skin, it would find itself in its own shade and go dark. So it asks from a
   // little nearer the sun, clear of its own boxes: a wall or a tree still
   // shades it, and it never shades itself.
-  const clear = varying(anim.w).mul(rig.height * CLEAR_OF_ITSELF);
+  // The height is handed to the card as a number it reads, not written into
+  // its program, so troops of every height share one program.
+  const clear = varying(anim.w).mul(uniform(rig.height * CLEAR_OF_ITSELF));
   material.receivedShadowPositionNode = positionWorld.add(atmosphere.sunDirection.mul(clear));
 
   // The fragment stage needs these from each soldier, so they ride along.
@@ -566,7 +589,7 @@ function phantomMaterial(rig: Rig): MeshStandardNodeMaterial {
   const gone = varying(max(anim.z.negate(), 0));
   const team = varying(pose.look.xyz);
   // How far up the soldier a point is, from its rest shape: 0 at the feet, 1 at the head.
-  const up = varying(positionGeometry.y.div(rig.height));
+  const up = varying(positionGeometry.y.div(uniform(rig.height)));
   // Brightest where it turns away from the eye: its outline.
   const rim = pow(abs(dot(normalize(facing), positionViewDirection)).oneMinus(), float(2.2));
   const shimmer = sin(up.mul(11).sub(time.mul(2.6)))
@@ -640,6 +663,27 @@ export class Crowd {
   /** How many troops are being drawn, the fallen included. */
   get count(): number {
     return this.#actors.size;
+  }
+
+  /**
+   * Readies the graphics card's programs for troops before any come. Troops
+   * of one make share their programs, so one kind of each make, and its
+   * phantoms, is drawn too small to see in the next picture: whichever troop
+   * comes first, its programs are ready, and the picture does not stop to
+   * make them. Call it after `sync`. The next frame puts them away again.
+   */
+  prime(): void {
+    const makes = new Set<string>();
+    for (const def of [...this.#data.data.units, ...this.#data.data.paragons]) {
+      const loaded = this.#models.rig(def.id);
+      const make = loaded === null ? 'stand-in' : rigMake(loaded);
+      for (const spectral of [false, true]) {
+        const key = spectral ? `${make}${PHANTOM_KEY}` : make;
+        if (makes.has(key)) continue;
+        makes.add(key);
+        this.#kind(def.id, spectral)?.prime();
+      }
+    }
   }
 
   /** Remembers where every unit stands. Call just before each simulation step. */
