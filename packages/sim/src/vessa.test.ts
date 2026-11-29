@@ -367,7 +367,8 @@ describe('Tempest Run', () => {
   it('keeps her busy while it lasts, and a stun ends it', () => {
     const sim = atHome([], 3);
     const vessa = vessaOf(sim, 1);
-    for (const x of [15_000, 17_000, 19_000, 25_000, 27_000, 29_000]) held(sim, 'cragback', x, 22_000);
+    for (const x of [15_000, 17_000, 19_000, 25_000, 27_000, 29_000])
+      held(sim, 'cragback', x, 22_000);
     sim.step([from(1, power(2))]);
     const first = runTicks(sim, ticksFromMs(TEMPEST.windupMs!) + 2 * EVERY);
     expect(ofType(first, 'paragonDashed')).toHaveLength(3);
@@ -403,7 +404,12 @@ describe('Tempest Run', () => {
     ];
     const sim = onRaid(
       duel(
-        { paragon: 'vessaKirin', tier: 3, resources: SHARDS, squads: [{ unitType: 'kindling', count: 3 }] },
+        {
+          paragon: 'vessaKirin',
+          tier: 3,
+          resources: SHARDS,
+          squads: [{ unitType: 'kindling', count: 3 }],
+        },
         { layout },
       ),
     );

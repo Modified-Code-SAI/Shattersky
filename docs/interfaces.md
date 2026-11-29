@@ -563,8 +563,8 @@ says which it reads. `boulderHurl`: `damage`, `knockback`, `speedMilliPerSec`,
 `radiusMilli` as how far to either side of the line it reaches. `staticField`:
 `cooldownPermille` (2000 is twice as long to reload). `tempestRun`: `damage`,
 `everyMs` (the time between leaps), `reachMilli` (how far each leap can go) and
-`strikes` (how many it strikes at most). `starstrike`: `damage`, `knockback`, `fallMs`.
-`mendingLight`: `healPerSecond`. `battleHymn`: `damagePermille`, `speedPermille`
+`strikes` (how many it strikes at most). `starstrike`: `damage`, `knockback`,
+`fallMs`. `mendingLight`: `healPerSecond`. `battleHymn`: `damagePermille`, `speedPermille`
 (1300 is three tenths more). `tremor`: `sharePermille`, `wallSharePermille`
 (thousandths of a structure's full hit points). `stasis` reads only its
 `radiusMilli` and `durationMs`, and so does `veil`. `lightstep`: `leapMs` (how

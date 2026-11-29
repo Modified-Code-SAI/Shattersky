@@ -290,8 +290,14 @@ function nextMark(
     if (struck.includes(other.id)) continue;
     const otherBody = bodyOf(ctx, other);
     if (otherBody === undefined) continue;
-    const distanceSq = fx.lengthSq(fx.sub(other.pos.x, unit.pos.x), fx.sub(other.pos.y, unit.pos.y));
-    if (distanceSq > bestSq || (distanceSq === bestSq && best !== undefined && best.id < other.id)) {
+    const distanceSq = fx.lengthSq(
+      fx.sub(other.pos.x, unit.pos.x),
+      fx.sub(other.pos.y, unit.pos.y),
+    );
+    if (
+      distanceSq > bestSq ||
+      (distanceSq === bestSq && best !== undefined && best.id < other.id)
+    ) {
       continue;
     }
     const spot = beside(other.pos, unit.pos, fx.add(radiusOf(otherBody), own), unit.facing);
