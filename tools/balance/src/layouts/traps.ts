@@ -111,6 +111,27 @@ function spotsBesideBuildings(plot: Plot, onFoot: boolean): TrapSpot[] {
 }
 
 /**
+ * Every bare tile, beside a building or not, as a spot by the Starheart. With
+ * `onFoot`, only those that raiders can walk to from the landing ring. For a
+ * crowded stronghold whose buildings have no bare tile left beside them that
+ * is far enough from every other trap.
+ */
+function spotsInTheOpen(plot: Plot, onFoot: boolean): TrapSpot[] {
+  const core = plot.entries[0];
+  if (core === undefined) return [];
+  const open = plot.openGround();
+  const middle = plot.size / 2;
+  const spots: TrapSpot[] = [];
+  for (let ty = 0; ty < plot.size; ty++) {
+    for (let tx = 0; tx < plot.size; tx++) {
+      if (!plot.bare(tx, ty) || (onFoot && open[ty * plot.size + tx] !== 1)) continue;
+      spots.push({ tx, ty, beside: core, out: distance(tx + 0.5 - middle, ty + 0.5 - middle) });
+    }
+  }
+  return spots;
+}
+
+/**
  * Lays up to `count` traps of one type on the best of the spots, one at a
  * time. `worth` says how good a spot is and which way a trap there should
  * face. Equal spots are told apart by the seed.
@@ -208,6 +229,13 @@ export function layTraps(plot: Plot, rng: RngState): void {
         const guards = plot.index.structure(spot.beside.type)?.category === 'defense';
         return { score: spot.out + (forFlyers && guards ? BESIDE_A_DEFENSE : 0), facing: 0 };
       });
+      // On a crowded stronghold, out in the open, the farther out the better.
+      if (plot.left(def.id) > 0) {
+        lay(plot, def.id, spotsInTheOpen(plot, !forFlyers), rng, (spot) => ({
+          score: spot.out,
+          facing: 0,
+        }));
+      }
       continue;
     }
     // At the edge of the stronghold, on the way in to a building. From there

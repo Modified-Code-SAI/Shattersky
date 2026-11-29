@@ -359,6 +359,57 @@ export const STRUCTURES: readonly StructureDef[] = [
     levels: grown({ hp: 900, cost: { skystone: 420, aether: 140 }, buildMs: 28_000, damage: 16 }),
   },
   {
+    // A tall lens that turns sunlight into a beam, on the ground and in the
+    // air. Its Warden picks how it fights. In its single mode the beam stays
+    // on one raider and grows stronger with every strike, which melts a tank
+    // or a Paragon and wastes itself on a swarm. In its split mode it reaches
+    // five raiders at once, which thins a swarm and barely scratches a tank.
+    // The numbers are first guesses, for the balance thread to tune.
+    id: 'sunlance',
+    name: 'Sunlance',
+    category: 'defense',
+    unlockTier: 4,
+    footprint: { w: 3, h: 3 },
+    // Measured from its model, to the end of its fall.
+    heightMilli: 6110,
+    topples: true,
+    countsForDestruction: true,
+    hiddenFromRaiders: false,
+    maxCount: [0, 0, 0, 1, 2],
+    weapon: {
+      hits: 'both',
+      rangeMilli: 8000,
+      cooldownMs: 500,
+      windupMs: 100,
+      delivery: { kind: 'instant', visual: 'sunlanceBeam' },
+      // Half as strong again with every strike in a row, up to four times as
+      // strong from the seventh, three seconds after the first.
+      focus: { stepPermille: 500, maxPermille: 4000 },
+    },
+    modes: [
+      { id: 'single', name: 'Single beam' },
+      {
+        id: 'split',
+        name: 'Split beam',
+        weapon: {
+          hits: 'both',
+          rangeMilli: 8000,
+          cooldownMs: 1000,
+          windupMs: 100,
+          // The raider it is aimed at and the four nearest to it.
+          delivery: {
+            kind: 'chain',
+            jumps: 4,
+            jumpRangeMilli: 3000,
+            fork: true,
+            visual: 'sunlanceSplit',
+          },
+        },
+      },
+    ],
+    levels: grown({ hp: 1000, cost: { skystone: 480, aether: 180 }, buildMs: 30_000, damage: 18 }),
+  },
+  {
     // A ring drops down the pylon and a shockwave goes out all round it:
     // everyone on the ground within its reach is thrown straight away from
     // it, and off the island where the rim is near. It harms little. A flyer

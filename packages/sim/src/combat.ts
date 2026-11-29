@@ -222,6 +222,7 @@ export function damageStructure(
   structure.state = 'destroyed';
   structure.stateEndsTick = null;
   structure.target = null;
+  structure.focus = 0;
   structure.strikeTick = null;
   touchRoutes(state.islands[structure.island]);
   events.push({

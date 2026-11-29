@@ -352,6 +352,7 @@ export function createDefenseShow(
               )?.raider.id ?? null)
             : null,
         mode: stand === repeater ? repeaterMode(moment) : null,
+        focus: 0,
       }));
       // Each bolt of the Repeater's that is in the air now.
       const bolts: ProjectileView[] = [];

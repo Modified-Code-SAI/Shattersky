@@ -15,7 +15,13 @@
  * any other from then until the raid is over.
  */
 import type { AmbushDef, AttackDef, StructureDef } from '@shattersky/data';
-import { fixedFromMilli, ticksFromMs, type Angle, type Fixed } from '@shattersky/protocol';
+import {
+  fixedFromMilli,
+  ticksFromMs,
+  type Angle,
+  type EntityId,
+  type Fixed,
+} from '@shattersky/protocol';
 import { bodyOf, radiusOf } from './bodies.ts';
 import { strikeArea, strikeUnit } from './combat.ts';
 import {
@@ -196,6 +202,28 @@ function densest(
   return best;
 }
 
+/**
+ * Aims a structure at a raider, or at nothing. A beam that grows on one
+ * raider starts again from its own damage on any other.
+ */
+function aimAt(structure: SimStructure, target: EntityId | null): void {
+  if (target !== structure.target) structure.focus = 0;
+  structure.target = target;
+}
+
+/**
+ * The damage of a strike on the raider the structure is aimed at. A beam that
+ * grows on one raider does more for every strike in a row on it, up to its
+ * most. This strike is counted for the next.
+ */
+function focused(structure: SimStructure, weapon: AttackDef, damage: number): number {
+  const focus = weapon.focus;
+  if (focus === undefined) return damage;
+  const permille = Math.min(1000 + focus.stepPermille * structure.focus, focus.maxPermille);
+  structure.focus++;
+  return Math.trunc((damage * permille) / 1000);
+}
+
 /** The weapon lets fly at whatever the structure is aimed at. */
 function shoot(
   ctx: Ctx,
@@ -251,10 +279,16 @@ function shoot(
   // The raider fell or got away during the wind-up.
   if (target === undefined || body === undefined || !inTheFight(target)) return;
   if (!inRange(ctx, weapon, rect, target, undefined)) return;
+  const strength = focused(structure, weapon, damage);
 
   if (weapon.delivery.kind === 'melee') {
     const heading = fx.atan2(fx.sub(target.pos.y, centre.y), fx.sub(target.pos.x, centre.x));
-    const blow = { damage, bonus: [], knockback: weapon.knockback ?? 0, source: structure.id };
+    const blow = {
+      damage: strength,
+      bonus: [],
+      knockback: weapon.knockback ?? 0,
+      source: structure.id,
+    };
     strikeUnit(ctx, target, blow, heading);
     return;
   }
@@ -263,6 +297,7 @@ function shoot(
   const side = closestPointOnRect(rect, target.pos);
   fire(ctx, {
     ...shot,
+    damage: strength,
     aim: { kind: 'unit', unit: target, body },
     edge: fx.length(fx.sub(side.x, centre.x), fx.sub(side.y, centre.y)),
     facing: angleOfFacing(structure.facing),
@@ -337,14 +372,14 @@ export function advanceDefenses(ctx: Ctx): void {
     if (structure.level < (def.weaponFromLevel ?? 1)) continue;
     // Nothing to do on an island with no raiders on it.
     if ((ctx.unitsOn[structure.island]?.length ?? 0) === 0) {
-      structure.target = null;
+      aimAt(structure, null);
       structure.strikeTick = null;
       continue;
     }
     const rect = rectOf(def, structure.tile, structure.facing);
     // A Stasis holds it still: it does not look, wake, wind up or strike.
     if (state.zones.length > 0 && stilled(ctx, structure.island, rect)) {
-      structure.target = null;
+      aimAt(structure, null);
       structure.strikeTick = null;
       continue;
     }
@@ -352,7 +387,7 @@ export function advanceDefenses(ctx: Ctx): void {
     // on the island, and loses the wind-up it had begun when they thin out.
     const watch = def.massWatch;
     if (watch !== undefined && capacityOn(ctx, structure.island) < watch.wakeCapacity * 1000) {
-      structure.target = null;
+      aimAt(structure, null);
       structure.strikeTick = null;
       continue;
     }
@@ -384,11 +419,11 @@ export function advanceDefenses(ctx: Ctx): void {
           ? acquire(ctx, structure, weapon, rect, sweep)
           : densest(ctx, structure, weapon, rect);
     }
-    structure.target = target?.id ?? null;
+    aimAt(structure, target?.id ?? null);
     if (target === undefined || state.tick < structure.attackReadyTick) continue;
     // One that burns its Warden's stores holds its fire while they are dry.
     if (!payForShot(ctx, structure, def)) {
-      structure.target = null;
+      aimAt(structure, null);
       continue;
     }
 

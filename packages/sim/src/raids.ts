@@ -249,6 +249,7 @@ export function endRaid(ctx: Ctx, raid: SimRaid, reason: RaidEndReason): void {
   for (const structure of state.structures) {
     if (structure.island !== raid.island) continue;
     structure.target = null;
+    structure.focus = 0;
     structure.strikeTick = null;
     // A defense that lay in wait and was woken goes back into hiding.
     if (structure.state === 'destroyed' || structure.hidden) continue;

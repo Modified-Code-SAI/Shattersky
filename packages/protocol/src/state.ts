@@ -296,6 +296,14 @@ export interface StructureView {
    * id of one of them. Null for every other structure.
    */
   readonly mode: string | null;
+  /**
+   * How many attacks in a row a beam that grows on one raider has made on the
+   * raider it is aimed at, such as the Sunlance's in its single mode. Each
+   * makes the next one stronger, as its weapon's `focus` says. 0 when it is
+   * aimed at nothing or at a raider it has not struck yet, and for every
+   * other structure.
+   */
+  readonly focus: number;
 }
 
 // ---------------------------------------------------------------------------
