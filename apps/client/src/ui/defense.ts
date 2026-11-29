@@ -12,6 +12,7 @@ import type { PlayerView, WorldView } from '@shattersky/protocol';
 import { type Bindings, keyLabel, keysOf } from '../game/input/bindings.ts';
 import { raidOn, wardenProbe, wardenRefusal, wardenWait } from '../game/tools/warden.ts';
 import { priceOf, secondsUntil, type Check, type PriceModel } from './economy.ts';
+import type { HomeMapModel } from './home-map.ts';
 import { homeParagonOf, type HomeParagonModel } from './home-paragon.ts';
 import { paragonPowerCards, type PowerCardModel } from './powers.ts';
 
@@ -219,6 +220,8 @@ export interface HomeCallModel {
   readonly destructible: number;
   /** The key that brings the player home. Empty when it has none. */
   readonly key: string;
+  /** The small live map of the stronghold. Null where there is none to draw. */
+  readonly map: HomeMapModel | null;
 }
 
 const CALL_TITLES: Record<HomeCallModel['phase'], string> = {
@@ -231,6 +234,7 @@ export function homeCallOf(
   world: WorldView,
   player: PlayerView,
   bindings: Bindings,
+  map: HomeMapModel | null = null,
 ): HomeCallModel | null {
   const raid = raidOn(world, player.id);
   if (raid === undefined || raid.phase === 'ended') return null;
@@ -242,6 +246,7 @@ export function homeCallOf(
     destroyed: raid.destroyed,
     destructible: raid.destructible,
     key: key === undefined ? '' : keyLabel(key),
+    map,
   };
 }
 

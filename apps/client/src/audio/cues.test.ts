@@ -166,6 +166,16 @@ describe('which sound goes with which event', () => {
     expect(sprung('launchPlate')).toEqual(['trapSnap', 'spring']);
   });
 
+  it('sounds a death for a troop that falls, and nothing for one that flew home or faded', () => {
+    const died = (cause: string): string[] =>
+      sounds({ type: 'unitDied', unit: 9, unitType: 'kindling', owner: 0, island: 1, at, cause });
+    expect(died('slain')).toEqual(['death']);
+    expect(died('fell')).toEqual(['fall']);
+    expect(died('retreated')).toEqual([]);
+    // A phantom whose time was up.
+    expect(died('faded')).toEqual([]);
+  });
+
   it('holds the slam back until it lands', () => {
     const [cue] = cuesFor(
       {

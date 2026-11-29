@@ -111,7 +111,10 @@ export function linesFor(event: SimEvent, hearer: Hearer): Spoken | null {
     case 'paragonPowerUsed':
       return seen(event.island) ? say(linesOf(event.paragon)?.powers[event.power], 1) : null;
     case 'unitDied':
-      if (!seen(event.island) || event.cause === 'retreated') return null;
+      // A troop that flew home, or a phantom whose time was up, did not die.
+      if (!seen(event.island) || event.cause === 'retreated' || event.cause === 'faded') {
+        return null;
+      }
       return say(linesOf(event.unitType)?.falls, 2);
     case 'paragonRevived':
       // On screen the Paragon speaks for itself. Away from it, the announcer brings the news.
