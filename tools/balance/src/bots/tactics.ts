@@ -83,6 +83,23 @@ function densest(
   return best;
 }
 
+/** How far inside the rim an Invocation is cast at the most, in tiles. */
+const INSIDE_RIM = 0.5;
+
+/**
+ * A spot to cast at, kept on the island: one past the rim, or too near it, is
+ * pulled in towards the middle. A troop can stand or fly a little past the
+ * rim, and the game refuses an Invocation cast off the island.
+ */
+export function onTheIsland(scouted: Scouted, spot: Point): Point {
+  const most = Math.max(0, scouted.rimRadius - INSIDE_RIM);
+  const dx = spot.x - scouted.centre.x;
+  const dy = spot.y - scouted.centre.y;
+  const out = Math.sqrt(dx * dx + dy * dy);
+  if (out <= most) return spot;
+  return { x: scouted.centre.x + (dx * most) / out, y: scouted.centre.y + (dy * most) / out };
+}
+
 function paragonOf(world: WorldView, player: PlayerView): UnitView | undefined {
   const id = player.paragon?.unit ?? null;
   return id === null ? undefined : world.units.find((unit) => unit.id === id);
@@ -553,7 +570,12 @@ export function createRaidTactics(options: RaidTacticsOptions): RaidTactics {
       if (def === undefined || def.unlockTier > player.tier) continue;
       const cast = (spot: Point, wait: number): Command => {
         nextCast = world.tick + wait;
-        return { type: 'castInvocation', invocation: def.id, at: toVec(spot), direction: null };
+        return {
+          type: 'castInvocation',
+          invocation: def.id,
+          at: toVec(onTheIsland(scouted, spot)),
+          direction: null,
+        };
       };
       switch (def.behaviour) {
         case 'starstrike': {

@@ -18,7 +18,7 @@ import { imagine, type RaidKit } from './imagine.ts';
 import { draftParagon, draftPlan, type PlanChoices } from './plan.ts';
 import { createRaidBot, type Bot, type Difficulty } from './raid-bot.ts';
 import { distance, distanceTo, scout, toTiles, type Point, type Scouted } from './scout.ts';
-import { invocationsToBring } from './tactics.ts';
+import { invocationsToBring, onTheIsland } from './tactics.ts';
 
 const INDEX = indexGameData(GAME_DATA);
 const ORRIN = INDEX.paragon('orrinVale')!;
@@ -622,6 +622,24 @@ describe('imagining a raid with powers', () => {
     const report = imagined(true, { ...KIT, paragon: null });
     expect(report.rejected).toEqual([]);
     expect(report.squadsLanded.orrinVale).toBeUndefined();
+  });
+});
+
+describe('a spot to cast an Invocation at', () => {
+  // Only the middle and the rim matter here.
+  const island = { centre: { x: 30, y: 30 }, rimRadius: 22 } as Scouted;
+
+  it('stays where it is on the island', () => {
+    expect(onTheIsland(island, { x: 40, y: 25 })).toEqual({ x: 40, y: 25 });
+  });
+
+  it('is pulled in from past the rim, so that the game does not refuse it', () => {
+    // A troop that strays half a tile past the rim, as one did in a balance run.
+    const spot = onTheIsland(island, { x: 52.5, y: 30 });
+    expect(spot.y).toBe(30);
+    expect(spot.x).toBeCloseTo(51.5);
+    const off = onTheIsland(island, { x: 30 - 16, y: 30 - 16 });
+    expect(distance(off, island.centre)).toBeCloseTo(21.5);
   });
 });
 
