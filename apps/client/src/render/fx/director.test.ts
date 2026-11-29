@@ -1,5 +1,5 @@
 import { GAME_DATA } from '@shattersky/data';
-import { fixedFromFloat, type SimEvent } from '@shattersky/protocol';
+import { angleFromRadians, fixedFromFloat, type SimEvent } from '@shattersky/protocol';
 import type { Vector3 } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { ARC_LOOKS, type ArcLook, type Arcs } from './arcs.ts';
@@ -1304,5 +1304,45 @@ describe('Sol Maren', () => {
     expect(lights.filter((light) => light.ring === true)).toEqual([]);
     expect(lights.some((light) => near(light, 12))).toBe(true);
     expect(lights.some((light) => near(light, 8))).toBe(true);
+  });
+});
+
+describe('a wind bending a shot', () => {
+  it('blows streaks of wind past the shot the way the wind goes', () => {
+    const { effects, lights } = director();
+    effects.onEvent({
+      tick: 800,
+      type: 'shotBent',
+      projectile: 90,
+      visual: 'bolt',
+      island: 1,
+      at: { x: fixedFromFloat(10), y: fixedFromFloat(20), z: fixedFromFloat(1.5) },
+      to: { x: fixedFromFloat(14), y: fixedFromFloat(22), z: fixedFromFloat(0) },
+      // North, as the simulation writes directions: the world's +z.
+      direction: angleFromRadians(Math.PI / 2),
+    });
+    expect(lights.length).toBeGreaterThan(5);
+    for (const light of lights) {
+      expect(Math.hypot(light.x - 10, light.z - 20)).toBeLessThan(1.5);
+      expect(Math.abs(light.y - 1.5)).toBeLessThan(0.3);
+      expect(light.vz ?? 0).toBeGreaterThan(4);
+      expect(Math.abs(light.vx ?? 0)).toBeLessThan(0.01);
+    }
+  });
+
+  it('shows nothing for a shot bent on another island', () => {
+    const { effects, lights, dust } = director();
+    effects.onEvent({
+      tick: 800,
+      type: 'shotBent',
+      projectile: 90,
+      visual: 'bolt',
+      island: 2,
+      at: { x: fixedFromFloat(10), y: fixedFromFloat(20), z: fixedFromFloat(1.5) },
+      to: { x: fixedFromFloat(14), y: fixedFromFloat(22), z: fixedFromFloat(0) },
+      direction: angleFromRadians(0),
+    });
+    expect(lights).toEqual([]);
+    expect(dust).toEqual([]);
   });
 });

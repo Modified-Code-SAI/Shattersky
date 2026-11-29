@@ -34,7 +34,7 @@ import {
   type ShowTools,
 } from './powers.ts';
 import { closingRing, dustCrown, fan, flash, motes, puffs, ring, sparks } from './strokes.ts';
-import { DAWN, HARDLIGHT, PHANTOM } from './zone-looks.ts';
+import { DAWN, HARDLIGHT, PHANTOM, ZONE_LOOKS } from './zone-looks.ts';
 
 /** Where things are, for effects that happen on something rather than at a spot. */
 export interface EffectLookup {
@@ -182,6 +182,12 @@ const WALL_SEAM: ArcLook = {
 };
 /** A seam is drawn only from a shot that broke at least this high on the wall, in tiles. */
 const SEAM_FROM = 0.5;
+/** The pale green-white of the wind, the same as a Gust's. */
+const WIND = ZONE_LOOKS.gust?.colour ?? 0xdff3e6;
+/** A wind that bends a shot is drawn as this many streaks past it, each this many lights long, so far apart. */
+const BEND_STREAKS = 3;
+const BEND_LIGHTS = 3;
+const BEND_GAP = 0.22;
 
 export class EffectDirector {
   readonly #particles: Particles;
@@ -710,6 +716,18 @@ export class EffectDirector {
         this.#blocked(toFloat(event.at.x), toFloat(event.at.z), toFloat(event.at.y), busy);
         break;
       }
+      case 'shotBent': {
+        // A wind took a shot in flight: streaks of wind blow past it the way
+        // the wind goes. The shot's own turn is drawn from the state.
+        if (busy) break;
+        this.#bent(
+          toFloat(event.at.x),
+          toFloat(event.at.z),
+          toFloat(event.at.y),
+          angleToRadians(event.direction),
+        );
+        break;
+      }
       case 'paragonPowerUsed': {
         const from = { x: toFloat(event.from.x), z: toFloat(event.from.y) };
         const aim = event.at === null ? from : { x: toFloat(event.at.x), z: toFloat(event.at.y) };
@@ -941,6 +959,54 @@ export class EffectDirector {
       flat: true,
     });
     if (!busy) this.#sparks(x, y, z, 7, HARDLIGHT, 2.8, 0.09);
+  }
+
+  /**
+   * A wind bends a shot: a few streaks that start just upwind of it and blow
+   * on past it, and a faint puff where it was turned. `heading` is the way
+   * the wind blows, in radians from east toward north.
+   */
+  #bent(x: number, y: number, z: number, heading: number): void {
+    const particles = this.#particles;
+    const random = particles.random;
+    // The simulation's north is the world's +z.
+    const aheadX = Math.cos(heading);
+    const aheadZ = Math.sin(heading);
+    for (let s = 0; s < BEND_STREAKS; s++) {
+      const across = (s - (BEND_STREAKS - 1) / 2) * 0.35 + (random() - 0.5) * 0.1;
+      const startX = x - aheadX * 0.6 - aheadZ * across;
+      const startZ = z - aheadZ * 0.6 + aheadX * across;
+      const startY = y + (random() - 0.5) * 0.3;
+      const speed = 6 + random() * 1.5;
+      const life = 0.3 + random() * 0.1;
+      for (let k = 0; k < BEND_LIGHTS; k++) {
+        particles.light({
+          x: startX - aheadX * k * BEND_GAP,
+          y: startY,
+          z: startZ - aheadZ * k * BEND_GAP,
+          vx: aheadX * speed,
+          vz: aheadZ * speed,
+          size: 0.13 - k * 0.025,
+          grow: 0.02,
+          life,
+          colour: WIND,
+          bright: 2.2,
+          alpha: 0.85 - k * 0.2,
+        });
+      }
+    }
+    particles.dust({
+      x,
+      y,
+      z,
+      vx: aheadX * 1.2,
+      vz: aheadZ * 1.2,
+      size: 0.4,
+      grow: 1.1,
+      life: 0.5,
+      colour: WIND,
+      alpha: 0.25,
+    });
   }
 
   #chain(links: ChainLinks, look: ArcLook, quiet: boolean): void {
