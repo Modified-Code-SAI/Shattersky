@@ -310,8 +310,11 @@ export const STRUCTURES: readonly StructureDef[] = [
     // A long gun that fires bolt after bolt, and burns Aether for every one.
     // Its Warden picks how it fights: far along the ground, or nearer but at
     // flyers too. Against a long push it keeps on hitting for as long as the
-    // stores last. An empty Aether store or a Stasis silences it. The numbers
-    // are first guesses, for the balance thread to tune.
+    // stores last. An empty Aether store or a Stasis silences it. First tuned
+    // numbers: 8 a bolt, where it was 16, and one at tier V, where it was two.
+    // At the first guesses two of them took raids at tier V from 1.06 Sigils
+    // to 0.67. Its reach and its rate of fire are as they came: what cost was
+    // its damage. See docs/balance.md.
     id: 'aetherRepeater',
     name: 'Aether Repeater',
     category: 'defense',
@@ -322,7 +325,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     topples: false,
     countsForDestruction: true,
     hiddenFromRaiders: false,
-    maxCount: [0, 0, 0, 1, 2],
+    maxCount: [0, 0, 0, 1, 1],
     weapon: {
       hits: 'ground',
       rangeMilli: 11_000,
@@ -356,7 +359,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     ],
     // 5 Aether a second while it fires.
     shotCost: { aether: 2 },
-    levels: grown({ hp: 900, cost: { skystone: 420, aether: 140 }, buildMs: 28_000, damage: 16 }),
+    levels: grown({ hp: 900, cost: { skystone: 420, aether: 140 }, buildMs: 28_000, damage: 8 }),
   },
   {
     // A tall lens that turns sunlight into a beam, on the ground and in the
@@ -364,7 +367,10 @@ export const STRUCTURES: readonly StructureDef[] = [
     // on one raider and grows stronger with every strike, which melts a tank
     // or a Paragon and wastes itself on a swarm. In its split mode it reaches
     // five raiders at once, which thins a swarm and barely scratches a tank.
-    // The numbers are first guesses, for the balance thread to tune.
+    // First tuned numbers: 3 a strike, where it was 18, and one at tier V,
+    // where it was two. At the first guesses one of them took raids at tier IV
+    // from 1.24 Sigils to 0.75. Its growth on one raider, up to four times, is
+    // as it came: what cost was its damage. See docs/balance.md.
     id: 'sunlance',
     name: 'Sunlance',
     category: 'defense',
@@ -375,7 +381,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     topples: true,
     countsForDestruction: true,
     hiddenFromRaiders: false,
-    maxCount: [0, 0, 0, 1, 2],
+    maxCount: [0, 0, 0, 1, 1],
     weapon: {
       hits: 'both',
       rangeMilli: 8000,
@@ -407,7 +413,7 @@ export const STRUCTURES: readonly StructureDef[] = [
         },
       },
     ],
-    levels: grown({ hp: 1000, cost: { skystone: 480, aether: 180 }, buildMs: 30_000, damage: 18 }),
+    levels: grown({ hp: 1000, cost: { skystone: 480, aether: 180 }, buildMs: 30_000, damage: 3 }),
   },
   {
     // A ring drops down the pylon and a shockwave goes out all round it:
