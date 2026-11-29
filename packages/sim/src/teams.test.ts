@@ -3,7 +3,12 @@
  * in one each Warden lands no more than half their army.
  */
 import { GAME_DATA } from '@shattersky/data';
-import type { MatchSetup, Simulation, SquadStockView } from '@shattersky/protocol';
+import {
+  fixedFromInt,
+  type MatchSetup,
+  type Simulation,
+  type SquadStockView,
+} from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
 import { createSim } from './sim.ts';
 import type { SimZone } from './state.ts';
@@ -218,7 +223,7 @@ describe('leaving a shared raid', () => {
       owner,
       island,
       at: spot(20_000, 20_000),
-      radius: 65_536,
+      radius: fixedFromInt(1),
       direction: null,
       startTick: 0,
       endTick: 1000,
