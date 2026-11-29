@@ -13,6 +13,7 @@ import {
   attribute,
   cameraViewMatrix,
   float,
+  fwidth,
   int,
   length,
   max,
@@ -25,6 +26,7 @@ import {
   texture,
   transformNormalByViewMatrix,
   uniform,
+  vec2,
   vec3,
 } from 'three/tsl';
 import {
@@ -32,6 +34,7 @@ import {
   Mesh,
   MeshStandardNodeMaterial,
   Vector2,
+  Vector3,
   type Node,
   type Texture,
 } from 'three/webgpu';
@@ -90,6 +93,12 @@ export class Island {
   readonly gridOpacity = uniform(0);
   /** How strongly the landing ring is lit up, 0 to 1. For choosing where a squad lands. */
   readonly ringGlow = uniform(0);
+  /**
+   * Where the build grid is brightest: round the building in the player's
+   * hand, so the tiles it will cover stand out. Its x and z in three.js
+   * space, then how strongly, 0 to 1.
+   */
+  readonly gridFocus = uniform(new Vector3(0, 0, 0));
 
   readonly #ground: Mesh;
   readonly #rock: Mesh;
@@ -192,9 +201,19 @@ export class Island {
     // The faintest tooth of real grass, so the paint is not perfectly smooth up close.
     colour = colour.mul(grain(layers, 'grass', xz, 0.14));
 
-    // The build grid: thin pale lines on tile edges, inside the build area only.
-    const cell = xz.fract().sub(0.5).abs();
-    const line = smoothstep(0.47, 0.495, max(cell.x, cell.y));
+    // The build grid: thin pale lines on tile edges, inside the build area
+    // only. A line is kept about a pixel wide however far off it is, and the
+    // grid fades away where the tiles grow too small to tell apart. It is
+    // brightest round the building in hand, and faint further off.
+    const toEdge = xz.fract().sub(0.5).abs().oneMinus().sub(0.5);
+    const pixel = max(fwidth(xz), vec2(0.0005, 0.0005));
+    const width = max(pixel.mul(1.1), vec2(0.022, 0.022));
+    const lines = vec2(1, 1).sub(smoothstep(width.sub(pixel), width.add(pixel), toEdge));
+    const tooSmall = smoothstep(0.2, 0.45, max(pixel.x, pixel.y)).oneMinus();
+    const focus = this.gridFocus;
+    const near = smoothstep(1.5, 7.5, length(xz.sub(focus.xy))).oneMinus();
+    const strength = mix(float(0.45), float(0.95), near.mul(focus.z));
+    const line = max(lines.x, lines.y).mul(tooSmall).mul(strength);
     const grid = line.mul(this.gridOpacity).mul(meadow);
     colour = mix(colour, vec3(1.0, 0.97, 0.86), grid.mul(0.55));
 
@@ -207,7 +226,7 @@ export class Island {
     // A soft light on the ring while the player chooses where to land.
     material.emissiveNode = vec3(1.0, 0.86, 0.5)
       .mul(ring.mul(this.ringGlow).mul(0.22))
-      .add(vec3(1.0, 0.95, 0.8).mul(grid.mul(0.25)));
+      .add(vec3(1.0, 0.95, 0.8).mul(grid.mul(0.14)));
     return material;
   }
 

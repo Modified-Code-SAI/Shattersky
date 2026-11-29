@@ -45,6 +45,7 @@ import {
   stepParts,
   type PartState,
 } from './part-motion.ts';
+import type { GhostShape } from '../marks/marks.ts';
 import { toppleAxis } from './topple.ts';
 import { WHOLE, workShown } from './work.ts';
 
@@ -455,6 +456,32 @@ export class StructureLayer {
     if (wall === undefined) return null;
     out.set(wall.x + 0.5, 0, wall.z + 0.5);
     return { width: 1, depth: 1, height: wall.height, wall: true };
+  }
+
+  /**
+   * The shape of a kind of building as it first stands, for the likeness of
+   * one in the player's hand (marks/marks.ts): its body, and the parts it has
+   * at its first level. A piece of wall is one post, a gate its gate. Null for
+   * a kind the game data does not know.
+   */
+  ghostShape(type: string): GhostShape | null {
+    const def = this.#data.structure(type);
+    if (def === undefined) return null;
+    if (def.category === 'wall') {
+      const pieces = this.#wallPieces;
+      return {
+        body: def.passableByOwner === true ? pieces.gate : pieces.post,
+        parts: [],
+        wall: true,
+      };
+    }
+    const model = this.#model(def, def.footprint.h, def.footprint.w);
+    // A heap that shows how full a store is starts empty. A part that comes
+    // with a later level is not there yet.
+    const parts = model.parts.filter(
+      (part) => part.motion !== 'show' || (part.fromLevel ?? 0) === 1,
+    );
+    return { body: model.body, parts, wall: false };
   }
 
   dispose(): void {
