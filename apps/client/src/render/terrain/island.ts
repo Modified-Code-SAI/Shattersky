@@ -212,7 +212,9 @@ export class Island {
     const tooSmall = smoothstep(0.2, 0.45, max(pixel.x, pixel.y)).oneMinus();
     const focus = this.gridFocus;
     const near = smoothstep(1.5, 7.5, length(xz.sub(focus.xy))).oneMinus();
-    const strength = mix(float(0.45), float(0.95), near.mul(focus.z));
+    // Close up a faint line is enough; further off it needs more weight to be seen.
+    const far = smoothstep(0.03, 0.15, max(pixel.x, pixel.y));
+    const strength = mix(mix(float(0.28), float(0.5), far), float(0.9), near.mul(focus.z));
     const line = max(lines.x, lines.y).mul(tooSmall).mul(strength);
     const grid = line.mul(this.gridOpacity).mul(meadow);
     colour = mix(colour, vec3(1.0, 0.97, 0.86), grid.mul(0.55));
