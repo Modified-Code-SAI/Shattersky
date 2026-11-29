@@ -58,8 +58,12 @@ export const RULES: MatchRules = {
 };
 
 /**
- * The five Ascension tiers. Capacity, structure limit and Wisps come from the
- * Game design tab. Costs and times are placeholders for the balance thread.
+ * The five Ascension tiers. Structure limit and Wisps come from the Game design
+ * tab, and so did the army capacity. Tiers IV and V have more army capacity
+ * than the design's 70 and 90: with every defense of the design in a
+ * stronghold, a good army earned about 1.0 and 0.7 Sigils a raid there, and
+ * at 90 and 130 it earns about 1.5, as at the tiers below. See docs/balance.md.
+ * Costs and times are placeholders for the balance thread.
  */
 export const ASCENSION: readonly AscensionTierDef[] = [
   { tier: 1, armyCapacity: 20, structureLimit: 18, wisps: 2, ascendCost: {}, ascendMs: 0 },
@@ -81,7 +85,7 @@ export const ASCENSION: readonly AscensionTierDef[] = [
   },
   {
     tier: 4,
-    armyCapacity: 70,
+    armyCapacity: 90,
     structureLimit: 48,
     wisps: 4,
     ascendCost: { skystone: 1000, aether: 700, starshards: 20 },
@@ -89,7 +93,7 @@ export const ASCENSION: readonly AscensionTierDef[] = [
   },
   {
     tier: 5,
-    armyCapacity: 90,
+    armyCapacity: 130,
     structureLimit: 58,
     wisps: 4,
     ascendCost: { skystone: 1500, aether: 1000, starshards: 40 },
