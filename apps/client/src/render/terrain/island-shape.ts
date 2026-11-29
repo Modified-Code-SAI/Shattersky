@@ -396,10 +396,10 @@ export function buildRockGeometry(shape: IslandShape, detail: IslandDetail): Buf
       const y = base[i * 3 + 1] ?? 0;
       const z = base[i * 3 + 2] ?? 0;
       // Boulders are a little flatter than they are wide, like bedded stone.
-      const stone = cells3(x / 2.9, y / 2.1, z / 2.9, seed + 21);
+      const stone = cells3(x / 4.1, y / 2.9, z / 4.1, seed + 21);
       const pebble = cells3(x / 1.05, y / 0.85, z / 1.05, seed + 33);
       const edge = stone.second - stone.distance;
-      const crease = smoothstep(0, 0.16, edge);
+      const crease = smoothstep(0, 0.26, edge);
       const bulge = 1 - smoothstep(0, 0.8, stone.distance);
       const smallCrease = smoothstep(0, 0.12, pebble.second - pebble.distance);
       const rough = fbm3(x * 0.33, y * 0.33, z * 0.33, 4, seed + 41);
@@ -407,7 +407,7 @@ export function buildRockGeometry(shape: IslandShape, detail: IslandDetail): Buf
       // Smooth, rounded boulders: the small roughness is kept faint, so the
       // rock is shaped by light and shade and not by grit.
       const push =
-        (0.3 + bulge * 0.8) * crease * 1.05 -
+        (0.3 + bulge * 0.8) * crease * 1.25 -
         0.42 +
         rough * 0.42 +
         (smallCrease - 0.6) * 0.03 +

@@ -59,7 +59,7 @@ export const WATER_COLOURS = {
   shallow: 0x55b58c,
   foam: 0xf1f5ec,
   /** Falling water, full of air. */
-  fall: 0x9fd6cb,
+  fall: 0x62c6bb,
   /** Wet pebbles, a little darker than dry sand. */
   pebble: 0x9a8a6c,
 } as const;
@@ -224,7 +224,7 @@ function brookMaterial(noise: Texture, atmosphere: Atmosphere): MeshStandardNode
   // the threads of foam it is a little see-through all the way down.
   const thinning = solid.oneMinus();
   const streamers = smoothstep(thinning.mul(0.62), thinning.mul(0.62).add(0.14), ripple);
-  const sheer = mix(float(1), mix(float(0.5), float(1), foam), falling);
+  const sheer = mix(float(1), mix(float(0.74), float(1), foam), falling);
   material.opacityNode = bankShows
     .mul(streamers)
     .mul(sheer)

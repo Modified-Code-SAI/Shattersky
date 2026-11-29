@@ -508,6 +508,43 @@ export function limb(
 }
 
 /**
+ * How a tree model is reshaped as it is planted, to stand as the painting's
+ * trees do: a broad head of leaves held low on a short trunk, not a small
+ * round one up on a pole. `spread` widens the head, and `shorten` is the share
+ * taken off the trunk; the head keeps its own shape and is only set lower.
+ */
+export interface Habit {
+  readonly spread: number;
+  readonly shorten: number;
+}
+
+const AS_MODELLED: Habit = { spread: 1, shorten: 0 };
+const TREE_HABIT: Habit = { spread: 1.22, shorten: 0.35 };
+
+/** Where a model's trunk gives way to its head, as shares of its height. */
+const HEAD_FROM = 0.3;
+const HEAD_BY = 0.65;
+
+/** How much of the head's width a point at height `t` (a share of the model's height) gets. */
+function headShare(t: number): number {
+  return smoothstep(HEAD_FROM, HEAD_BY, t);
+}
+
+/**
+ * Where a point at height `t` (a share of the model's height) stands once the
+ * trunk is shortened. Below the head everything is pressed down evenly; within
+ * the head nothing is, so the head is set lower without being squashed. The
+ * two meet smoothly, and higher points always stay higher.
+ */
+export function shortened(t: number, shorten: number): number {
+  const span = HEAD_BY - HEAD_FROM;
+  if (t <= HEAD_FROM) return t * (1 - shorten);
+  if (t >= HEAD_BY) return t - (shorten * (HEAD_FROM + HEAD_BY)) / 2;
+  const into = t - HEAD_FROM;
+  return t * (1 - shorten) + (shorten * into * into) / (2 * span);
+}
+
+/**
  * Stands one model in the wood: turned, sized and put in its place. `sway` is
  * how far the wind moves its top. Lower points move less, and its foot not at all.
  */
@@ -519,6 +556,7 @@ function plant(
   size: number,
   sway: number,
   tone: number,
+  habit: Habit = AS_MODELLED,
 ): void {
   const position = model.getAttribute('position');
   const normal = model.getAttribute('normal');
@@ -530,9 +568,12 @@ function plant(
   const s = Math.sin(turn);
   const first = gather.count;
   for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i);
-    const y = position.getY(i);
-    const z = position.getZ(i);
+    // The head of a tree is widened and set lower; its trunk is only shortened.
+    const t = position.getY(i) / top;
+    const wider = 1 + (habit.spread - 1) * headShare(t);
+    const x = position.getX(i) * wider;
+    const y = shortened(t, habit.shorten) * top;
+    const z = position.getZ(i) * wider;
     gather.positions.push(
       spot.x + (x * c + z * s) * size,
       spot.y + y * size,
@@ -542,7 +583,7 @@ function plant(
     const nz = normal.getZ(i);
     gather.normals.push(nx * c + nz * s, normal.getY(i), nz * c - nx * s);
     gather.colours.push(colour.getX(i) * tone, colour.getY(i) * tone, colour.getZ(i) * tone);
-    const up = Math.min(1, Math.max(0, y / top));
+    const up = Math.min(1, Math.max(0, y / (shortened(1, habit.shorten) * top)));
     gather.sways.push(sway * up * Math.sqrt(up));
   }
   if (index === null) {
@@ -637,10 +678,10 @@ export function buildFoliageGeometry(
     const size = Math.min(
       0.95 + (tree.height - 2.3) * 0.38 + farther * GROWS_OUTWARD,
       LARGEST_TREE,
-      tree.room / reachOf(model),
-      (tree.room + 2.2) / topOf(model),
+      tree.room / (reachOf(model) * TREE_HABIT.spread),
+      (tree.room + 2.2) / (topOf(model) * shortened(1, TREE_HABIT.shorten)),
     );
-    plant(gather, model, tree, pick() * Math.PI * 2, size, 1, 0.9 + pick() * 0.2);
+    plant(gather, model, tree, pick() * Math.PI * 2, size, 1, 0.9 + pick() * 0.2, TREE_HABIT);
   }
 
   (models.bushes.length > 0 ? [] : scatter.bushes).forEach((bush, index) => {

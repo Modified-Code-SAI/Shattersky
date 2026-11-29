@@ -6,6 +6,7 @@ import {
   buildBoulderGeometry,
   buildFoliageGeometry,
   scatterShoulders,
+  shortened,
 } from './woods-shape.ts';
 
 function island(id: number): IslandShape {
@@ -177,5 +178,26 @@ describe('what stands on the shoulders', () => {
     expect(withBushes.getAttribute('position').count).not.toBe(
       standIns.getAttribute('position').count,
     );
+  });
+});
+
+describe('a tree as it is planted', () => {
+  it('stands on a shorter trunk, with its head set lower but not squashed', () => {
+    // The foot stays on the ground and the trunk is pressed down evenly.
+    expect(shortened(0, 0.35)).toBe(0);
+    expect(shortened(0.2, 0.35)).toBeCloseTo(0.2 * 0.65, 9);
+    // The head keeps its own depth: its top and bottom move down together.
+    expect(shortened(1, 0.35) - shortened(0.8, 0.35)).toBeCloseTo(0.2, 9);
+    expect(shortened(1, 0.35)).toBeLessThan(1);
+    // No step anywhere, and a higher point always stays higher.
+    let last = -1;
+    for (let t = 0; t <= 1.0001; t += 0.01) {
+      const now = shortened(t, 0.35);
+      expect(now).toBeGreaterThan(last);
+      if (last >= 0) expect(now - last).toBeLessThan(0.0101);
+      last = now;
+    }
+    // Left as modelled, nothing moves.
+    for (const t of [0, 0.3, 0.5, 0.65, 1]) expect(shortened(t, 0)).toBeCloseTo(t, 9);
   });
 });

@@ -83,7 +83,7 @@ const LEAF_DABS = 0.3;
  * The models' leaves, seen under this sky, come out a little darker and bluer
  * than the painting's. This brings them back to its warm yellow green.
  */
-const LEAF_WARMTH = vec3(1.15, 1.1, 0.75);
+const LEAF_WARMTH = vec3(1.06, 1.12, 0.78);
 /**
  * The puffy texture is repeated every 1 / LEAF_SCALE tiles. Its small puffs
  * are then leaves about a sixth of a tile across, and its middling ones
@@ -129,7 +129,7 @@ function foliageMaterial(
     .add(smoothstep(0.3, 0.8, puffs.g).mul(0.4));
   // The gaps between leaves go darker than the leaves go light, as the
   // inside of a crown does, and the crown as a whole keeps its tone.
-  const leafLight = mix(float(1 - LEAF_DABS * 1.2), float(1 + LEAF_DABS * 0.8), dabs);
+  const leafLight = mix(float(1 - LEAF_DABS * 0.9), float(1 + LEAF_DABS * 0.8), dabs);
   // A lighter leaf is a little yellower and a darker one a little bluer.
   const leafHue = mix(vec3(0.95, 1.0, 1.05), vec3(1.06, 1.02, 0.9), dabs).mul(LEAF_WARMTH);
   // A leaf's green is at least as strong as its red, and bark's is about half
