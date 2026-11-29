@@ -911,8 +911,10 @@ export const STRUCTURES: readonly StructureDef[] = [
     levels: grown({ hp: 1, cost: { skystone: 150 }, buildMs: 0 }),
   },
   {
-    // Three ghostly Phasewalkers come out of it and fight for the island until
-    // they fade. Every number is a placeholder for the balance thread.
+    // Ghostly Phasewalkers come out of it and fight for the island until they
+    // fade. First tuned numbers: two for 8 seconds, where it was three for 12.
+    // At the first guesses two cages took raids at tier V from 0.83 Sigils to
+    // 0.67. See docs/balance.md.
     id: 'phantomCage',
     name: 'Phantom Cage',
     category: 'trap',
@@ -929,7 +931,7 @@ export const STRUCTURES: readonly StructureDef[] = [
       triggerRadiusMilli: 1000,
       fuseMs: 500,
       radiusMilli: 1500,
-      effect: { kind: 'phantoms', unitType: 'phasewalker', count: 3, lifeMs: 12_000 },
+      effect: { kind: 'phantoms', unitType: 'phasewalker', count: 2, lifeMs: 8000 },
       rearmCost: { skystone: 60 },
     },
     levels: grown({ hp: 1, cost: { skystone: 200 }, buildMs: 0 }),

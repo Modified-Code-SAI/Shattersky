@@ -419,8 +419,9 @@ content version 20 brought the Ambush Coil and the Prism Tower with first guesse
 content version 21 has the Gale Horn's first tuned numbers, content version 23
 the first tuned numbers of the Ambush Coil and the Prism Tower, content version
 27 those of the Star Orrery, content version 29 those of the Great Charge, and
-content version 31 those of the Tremor and the Stasis: see the sections on them
-below.
+content version 31 those of the Tremor and the Stasis, and content version 34
+those of the Aether Repeater, the Sunlance and the Phantom Cage: see the sections
+on them below.
 
 |                     | Hit points   | Damage                                                              |
 | ------------------- | ------------ | ------------------------------------------------------------------- |
@@ -854,6 +855,60 @@ What they show:
   defenses destroy it, and one of each, cast where each likes best, often does
   not. Until the bots bring pairs or aim one after another at the same place, they
   keep their Starstrikes and Mending Lights, and these two wait for them.
+
+### The Aether Repeater, the Sunlance and the Phantom Cage
+
+Three more pieces came into the data with first guesses: the Aether Repeater and
+the Sunlance at tier IV, two of each at tier V, and the Phantom Cage at tier V. The
+better half, veteran bot. Each was read against itself silenced on the same data.
+
+The Aether Repeater, tier V, before the Phantom Cage:
+
+| Reading                                      | Sigils |
+| -------------------------------------------- | ------ |
+| Two at their first guess, 16 a bolt          | 0.67   |
+| Two at 8 a bolt                              | 0.85   |
+| Two at 8 a bolt that reach 9.5 tiles, not 11 | 0.87   |
+| Two at 5 a bolt                              | 0.90   |
+| Two at 1 a bolt                              | 0.99   |
+| Two silenced                                 | 1.06   |
+| One at 8 a bolt (content version 34)         | 0.90   |
+
+The Sunlance, tier IV, the Repeater at 8 a bolt:
+
+| Reading                                               | Sigils |
+| ----------------------------------------------------- | ------ |
+| At its first guess, 18 a strike growing to four times | 0.75   |
+| 18 a strike growing to twice                          | 0.86   |
+| 6 a strike growing to four times                      | 0.99   |
+| 6 a strike growing to two and a half times            | 1.03   |
+| 3 a strike growing to four times (content version 34) | 1.10   |
+| Silenced                                              | 1.24   |
+
+The Phantom Cage, tier V, the Repeater and the Sunlance at their new numbers, with
+Vessa Kirin among the Paragons:
+
+| Reading                                           | Sigils |
+| ------------------------------------------------- | ------ |
+| No cages                                          | 0.83   |
+| Two at their first guess, three phantoms for 12 s | 0.67   |
+| Two of two phantoms for 8 s (content version 34)  | 0.73   |
+
+What they show:
+
+- **What cost was their damage.** The Repeater's reach costs nothing that can be
+  read, and neither does how far the Sunlance's beam grows. Even a little damage
+  costs a good deal: a Repeater at 1 a bolt still costs a raid a twentieth of a
+  Sigil, because its 11 tiles reach nearly every troop for the whole raid.
+- **So the Repeater does 8 a bolt and the Sunlance 3 a strike**, where they did 16
+  and 18. Both keep their reach and their rate of fire, and the Sunlance still grows
+  to four times its strength on one raider.
+- **One of each at tier V, where it was two.** The first Repeater costs most of what
+  two cost, and with one of each, tier V is back under its limit of 58 buildings.
+- **The Phantom Cage sends two phantoms for 8 seconds**, where it sent three for 12.
+- **Tier V is far under the target**, at 0.73 where 1.5 is the aim. Each piece
+  costs a tenth or so of a Sigil once tuned, and tier V has gained ten of them since
+  the morning. What lifts it is the next reading.
 
 ### A whole match between bots
 

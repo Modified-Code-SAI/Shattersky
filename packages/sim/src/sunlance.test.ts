@@ -212,13 +212,20 @@ describe('the Sunlance', () => {
     expect(blows.length).toBeGreaterThanOrEqual(3);
     expect(blows).toEqual(blows.map((_, i) => (i === 0 ? DAMAGE : 2 * DAMAGE)));
 
-    // A share of the damage that is not whole is rounded down.
+    // A share of the damage that is not whole is rounded down. The strike is
+    // set to 18 here, so that the shares come out uneven whatever the data's is.
     const thirds = { stepPermille: 333, maxPermille: 2000 };
-    const other = dataWith({ structures: { sunlance: { weapon: { ...BEAM, focus: thirds } } } });
+    const other = dataWith({
+      structures: {
+        sunlance: {
+          weapon: { ...BEAM, focus: thirds },
+          levels: [{ ...SUNLANCE.levels[0]!, damage: 18 }],
+        },
+      },
+    });
     const second = raided(undefined, other);
     const struck = held(second.sim, 'cragback', NEAR);
     const thirdBlows = blowsOn(runTicks(second.sim, 6 * COOLDOWN), struck, second.sunlance);
-    expect(DAMAGE).toBe(18);
     expect(thirdBlows.slice(0, 5)).toEqual([18, 23, 29, 35, 36]);
   });
 
