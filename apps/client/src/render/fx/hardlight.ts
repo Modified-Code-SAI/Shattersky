@@ -53,7 +53,7 @@ const PANEL = 0.62;
 /** How many rows of panels a wall has, whatever its height. */
 const ROWS = 5;
 /** How bright the seams between panels are. Above 1 they bloom a little. */
-const SEAM_BRIGHT = 1.5;
+const SEAM_BRIGHT = 0.85;
 
 const _matrix = new Matrix4();
 const _colour = new Color();
@@ -96,13 +96,13 @@ export class HardlightWalls {
     const inV = fract(height.mul(ROWS));
     // How near the edge of its panel a point is: 0 on the seam, 0.5 in the middle.
     const fromSeam = min(min(inU, inU.oneMinus()), min(inV, inV.oneMinus()));
-    const seam = smoothstep(0.06, 0.0, fromSeam);
+    const seam = smoothstep(0.045, 0.005, fromSeam);
     // Each panel glows a little brighter and dimmer than its neighbours, slowly.
     const cell = floor(across).add(row.mul(131)).add(seed);
     const flicker = sin(this.#time.mul(1.6).add(hash(cell).mul(6.283)))
       .mul(0.5)
       .add(0.5);
-    const fill = flicker.mul(0.06).add(0.05);
+    const fill = flicker.mul(0.08).add(0.08);
     // Now and then a band of light climbs the wall.
     const climb = fract(this.#time.mul(0.33).add(seed.mul(0.17)));
     const band = smoothstep(0.1, 0, abs(height.sub(climb))).mul(0.35);
@@ -111,7 +111,7 @@ export class HardlightWalls {
     const outline = pow(facing.oneMinus(), float(2.4)).mul(0.5);
     // A hard bright line where it meets the ground, and open to the sky above.
     const foot = smoothstep(0.07, 0.0, height).mul(1.6);
-    const thins = smoothstep(1, 0.3, height);
+    const thins = smoothstep(1, 0.15, height);
     // While it rises, only what is below its rising edge shows, and the edge is bright.
     const below = step(height, raised);
     const edge = smoothstep(raised.sub(0.08), raised, height).mul(step(raised, 0.999)).mul(1.6);
