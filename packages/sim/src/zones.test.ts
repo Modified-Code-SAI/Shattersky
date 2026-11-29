@@ -112,8 +112,8 @@ describe('Veil', () => {
       { tier: 5, layout: [at('starheart', 30, 30), at('boltTurret', 20, 20), ...more] },
     );
 
-  it('is a zone of Ascension V that lasts six seconds', () => {
-    expect(VEIL).toMatchObject({ unlockTier: 5, targeting: 'point', durationMs: 6000 });
+  it('is a zone of Ascension V that lasts as long as its data says', () => {
+    expect(VEIL).toMatchObject({ unlockTier: 5, targeting: 'point' });
     const sim = createSim(setup());
     const events = sim.step([from(0, cast('veil', 21_000, 24_500))]);
     expect(ofType(events, 'invocationCast')).toMatchObject([
@@ -290,10 +290,12 @@ describe('Veil', () => {
       );
       // One raider in the open, five tiles north of it, unless the other is alone.
       const open = alone ? undefined : held(sim, 'cragback', 21_500, 28_000);
-      // And one beside it, under a Veil that does not reach the first.
+      // And one beside it, under a Veil that does not reach the first: the
+      // Veil's edge falls between them, however wide the Veil is.
       const hidden = held(sim, 'cragback', 22_700, 28_000);
+      const veilX = 22_700 + RADIUS + CRAGBACK - 600;
       const events = [
-        ...sim.step([from(0, cast('veil', 26_000, 28_000))]),
+        ...sim.step([from(0, cast('veil', veilX, 28_000))]),
         ...runTicks(sim, SPAN - 1),
       ];
       return { events, open, hidden };

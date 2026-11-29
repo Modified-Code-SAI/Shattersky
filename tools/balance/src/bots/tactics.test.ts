@@ -54,7 +54,7 @@ interface Scene {
   readonly home?: string;
   /** True gives the raider a Tremor and a Stasis as well, which want tier IV. */
   readonly later?: boolean;
-  /** True gives the raider a Battle Hymn, a Lightstep and a Veil as well, which want tier V. */
+  /** True gives the raider a Battle Hymn, a Lightstep, a Veil and a Gust as well, which want tier V. */
   readonly lesser?: boolean;
 }
 
@@ -67,6 +67,7 @@ const LESSER = [
   { invocation: 'battleHymn', count: 1 },
   { invocation: 'lightstep', count: 1 },
   { invocation: 'veil', count: 1 },
+  { invocation: 'gust', count: 1 },
 ];
 
 /** A tier II raid with everything in play: both Paragons, two Invocations, Aether to defend with. */
@@ -283,13 +284,15 @@ describe('a raider with a Paragon and Invocations', () => {
   });
 
   it('a veteran sings its Battle Hymn over troops at a defense, veils troops under fire, and lifts troops at a wall', () => {
-    const counts: Record<string, number> = { battleHymn: 0, lightstep: 0, veil: 0 };
+    const counts: Record<string, number> = { battleHymn: 0, lightstep: 0, veil: 0, gust: 0 };
     for (const seed of SEEDS) {
       const watched = watch({ seed, tier: 5, lesser: true }, 'veteran', 'veteran');
       expect(watched.report.rejected, `seed ${seed}`).toEqual([]);
       for (const { event, world } of of(watched, 'invocationCast')) {
         if (!(event.invocation in counts)) continue;
         counts[event.invocation] = (counts[event.invocation] ?? 0) + 1;
+        // A Gust goes where few troops stand: it has a test of its own.
+        if (event.invocation === 'gust') continue;
         const radius = (INDEX.invocation(event.invocation)!.radiusMilli ?? 0) / 1000;
         const near = world.units.filter(
           (unit) =>
@@ -301,6 +304,28 @@ describe('a raider with a Paragon and Invocations', () => {
     }
     expect(counts.battleHymn).toBeGreaterThan(0);
     expect(counts.veil).toBeGreaterThan(0);
+  });
+
+  it('a veteran blows its Gust on the island’s own fighters or on a defense shooting at its troops', () => {
+    let casts = 0;
+    for (const seed of SEEDS) {
+      const watched = watch({ seed, tier: 5, lesser: true }, 'veteran', 'veteran');
+      for (const { event, world, scouted } of of(watched, 'invocationCast')) {
+        if (event.invocation !== 'gust') continue;
+        casts += 1;
+        expect(event.direction, `seed ${seed}`).not.toBeNull();
+        const spot = point(event.at);
+        const onGuard = world.units.some(
+          (unit) =>
+            unit.owner !== 0 &&
+            unit.island === event.island &&
+            distance(point(unit.pos), spot) <= 0.5,
+        );
+        const onDefense = scouted.defenses.some((defense) => distanceTo(defense, spot) <= 0.5);
+        expect(onGuard || onDefense, `seed ${seed}, tick ${event.tick}`).toBe(true);
+      }
+    }
+    expect(casts).toBeGreaterThan(0);
   });
 
   it('a veteran keeps its Mending Light for a group that is hurt', () => {
@@ -663,6 +688,16 @@ describe('the Invocations a raiding bot brings', () => {
       'starstrike+stasis',
       'stasis+tremor',
     ]);
+    // At tier V the Veil is a third aid.
+    const later = [0, 1, 2, 3, 4, 5].map((choice) => ids(5, choice).sort().join('+'));
+    expect(later).toEqual([
+      'mendingLight+starstrike',
+      'mendingLight+tremor',
+      'starstrike+stasis',
+      'stasis+tremor',
+      'starstrike+veil',
+      'tremor+veil',
+    ]);
     // The pairs come round again, and a choice below zero still picks one.
     expect(ids(4, 4)).toEqual(ids(4, 0));
     expect(ids(5, -1)).toHaveLength(2);
@@ -671,23 +706,24 @@ describe('the Invocations a raiding bot brings', () => {
   it('brings a lesser aid only when no other aid is in the game', () => {
     for (const choice of [0, 1, 2, 3, 4, 5]) {
       for (const id of ids(5, choice)) {
-        expect(['battleHymn', 'lightstep', 'veil']).not.toContain(id);
+        expect(['battleHymn', 'lightstep', 'gust']).not.toContain(id);
       }
     }
     const lesserOnly = GAME_DATA.invocations.filter(
-      (def) => def.id !== 'mendingLight' && def.id !== 'stasis',
+      (def) => !['mendingLight', 'stasis', 'veil'].includes(def.id),
     );
     expect(ids(3, 0, lesserOnly)).toEqual(['starstrike', 'battleHymn']);
     expect(ids(3, 1, lesserOnly)).toEqual(['starstrike', 'lightstep']);
-    expect(ids(5, 4, lesserOnly).sort()).toEqual(['starstrike', 'veil']);
+    expect(ids(5, 4, lesserOnly).sort()).toEqual(['gust', 'starstrike']);
   });
 
   it('brings only the strike when no aid is unlocked, and leaves out what it cannot cast', () => {
     const strikesOnly = GAME_DATA.invocations.filter(
-      (def) => !['mendingLight', 'stasis', 'battleHymn', 'lightstep', 'veil'].includes(def.id),
+      (def) =>
+        !['mendingLight', 'stasis', 'battleHymn', 'lightstep', 'veil', 'gust'].includes(def.id),
     );
     expect(ids(5, 1, strikesOnly)).toEqual(['tremor']);
     for (const id of ids(5, 3))
-      expect(['starstrike', 'mendingLight', 'tremor', 'stasis']).toContain(id);
+      expect(['starstrike', 'mendingLight', 'tremor', 'stasis', 'veil']).toContain(id);
   });
 });

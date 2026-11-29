@@ -14,14 +14,18 @@
  */
 import type { AbilityDef, DataIndex, InvocationDef, ResourceAmounts } from '@shattersky/data';
 import {
+  ANGLE_TURN,
+  FIXED_ONE,
   TICK_RATE,
   ticksFromMs,
+  type Angle,
   type Command,
+  type Fixed,
   type PlayerView,
   type UnitView,
   type WorldView,
 } from '@shattersky/protocol';
-import { nextInt, type RngState } from '@shattersky/sim';
+import { fx, nextInt, type RngState } from '@shattersky/sim';
 import type { PlannedParagon } from './plan.ts';
 import {
   covers,
@@ -98,6 +102,27 @@ export function onTheIsland(scouted: Scouted, spot: Point): Point {
   const out = Math.sqrt(dx * dx + dy * dy);
   if (out <= most) return spot;
   return { x: scouted.centre.x + (dx * most) / out, y: scouted.centre.y + (dy * most) / out };
+}
+
+/** The way from one point to another, as an `Angle`. */
+function angleFrom(from: Point, to: Point): Angle {
+  const angle = fx.atan2(
+    Math.round((to.y - from.y) * FIXED_ONE) as Fixed,
+    Math.round((to.x - from.x) * FIXED_ONE) as Fixed,
+  );
+  return ((Math.trunc(angle) % ANGLE_TURN) + ANGLE_TURN) % ANGLE_TURN;
+}
+
+/** True for a unit that a push of this strength throws, as a knockback weighs it. */
+function thrownBy(index: DataIndex, unit: UnitView, push: number): boolean {
+  const def = unit.kind === 'paragon' ? index.paragon(unit.type) : index.unit(unit.type);
+  if (def === undefined) return false;
+  let resist = 0;
+  for (const trait of def.traits) {
+    if (trait.kind === 'knockbackResist') resist = Math.min(1000, trait.permille);
+  }
+  const speed = Math.trunc((push * (1000 - resist)) / (Math.max(1, def.mass) * 1000));
+  return speed > 0 && speed >= index.data.rules.physics.knockbackMinMilliPerSec;
 }
 
 function paragonOf(world: WorldView, player: PlayerView): UnitView | undefined {
@@ -264,20 +289,21 @@ export const CAST_BY_BOTS: readonly string[] = [
   'battleHymn',
   'lightstep',
   'veil',
+  'gust',
 ];
 
 /** The Invocations a bot casts on the stronghold, by rule: one of these goes in every kit. */
 export const STRIKES: readonly string[] = ['starstrike', 'tremor'];
 
 /** The Invocations a bot casts to help its troops, by rule: one of these goes in every kit. */
-export const AIDS: readonly string[] = ['mendingLight', 'stasis'];
+export const AIDS: readonly string[] = ['mendingLight', 'stasis', 'veil'];
 
 /**
  * Invocations a bot can cast to help its troops, but brings only when no aid
  * above is in the game: balance runs showed each worth far less than a
  * Mending Light, whatever their numbers. See docs/balance.md.
  */
-export const LESSER_AIDS: readonly string[] = ['battleHymn', 'lightstep', 'veil'];
+export const LESSER_AIDS: readonly string[] = ['battleHymn', 'lightstep', 'gust'];
 
 /** True for an Invocation the raiding bot can cast. */
 export function castByBots(def: AbilityDef): boolean {
@@ -568,13 +594,13 @@ export function createRaidTactics(options: RaidTacticsOptions): RaidTactics {
       if (stock.count < 1) continue;
       const def = index.invocation(stock.invocation);
       if (def === undefined || def.unlockTier > player.tier) continue;
-      const cast = (spot: Point, wait: number): Command => {
+      const cast = (spot: Point, wait: number, direction: Angle | null = null): Command => {
         nextCast = world.tick + wait;
         return {
           type: 'castInvocation',
           invocation: def.id,
           at: toVec(onTheIsland(scouted, spot)),
-          direction: null,
+          direction,
         };
       };
       switch (def.behaviour) {
@@ -763,6 +789,102 @@ export function createRaidTactics(options: RaidTacticsOptions): RaidTactics {
           }
           // Three troops or more at one wall.
           if (best.count >= 3) return cast(best.spot, wait);
+          break;
+        }
+        case 'gust': {
+          // A wind that throws whatever stands in it, the raid's own troops as
+          // well, and bends the shots that fly through it. Balance runs found
+          // it worth nothing in a raid, however it is aimed: see docs/balance.md.
+          const radius = tilesOf(def.radiusMilli);
+          const push = param(def, 'push');
+          // First the island's own fighters: each beat throws them, which
+          // breaks off whatever blow they were winding up, so for its whole
+          // time they strike nothing. Blowing outwards, towards the rim.
+          if (skilled) {
+            let most: { spot: Point; worth: number } | undefined;
+            for (const centre of guards) {
+              if (!thrownBy(index, centre, push)) continue;
+              const spot = at(centre);
+              let worth = 0;
+              for (const guard of guards) {
+                if (distance(at(guard), spot) > radius || !thrownBy(index, guard, push)) continue;
+                worth += weightOf(guard, index);
+              }
+              let caught = 0;
+              for (const unit of troops) {
+                if (distance(at(unit), spot) <= radius + 0.5 && thrownBy(index, unit, push)) {
+                  caught += weightOf(unit, index);
+                }
+              }
+              worth -= caught / 2;
+              if (worth > (most?.worth ?? 0)) most = { spot, worth };
+            }
+            // A Paragon, or a squad's worth, with few of the raid's own troops in the wind.
+            if (most !== undefined && most.worth >= 4) {
+              const outwards = angleFrom(scouted.centre, most.spot);
+              return cast(most.spot, ticksFromMs(def.durationMs ?? 0), outwards);
+            }
+          }
+          // Then the defenses that shoot at the troops from a way off: blowing
+          // across the way their shots fly, so that the shots come down beside
+          // the troops, with few of the troops in the wind themselves.
+          const targets = new Map<number, UnitView[]>();
+          for (const defense of scouted.defenses) {
+            const under = troops.filter((unit) => {
+              const type = index.unit(unit.type);
+              return type !== undefined && inTheFight(unit) && covers(defense, at(unit), type);
+            });
+            if (under.length > 0) targets.set(defense.id, under);
+          }
+          const firing = scouted.defenses.filter((defense) => targets.has(defense.id));
+          if (firing.length === 0) break;
+          let all = 0;
+          for (const defense of firing) all += defense.dps;
+          let best: { spot: Point; dps: number; caught: number; aim: Point } | undefined;
+          for (const centre of firing) {
+            const spot = { x: centre.cx, y: centre.cy };
+            let dps = 0;
+            for (const defense of firing) {
+              if (distanceTo(defense, spot) <= radius) dps += defense.dps;
+            }
+            let caught = 0;
+            for (const unit of troops) {
+              if (distance(at(unit), spot) <= radius + 0.5 && thrownBy(index, unit, push)) {
+                caught += 1;
+              }
+            }
+            // Where the shots from here are going: the middle of the troops it covers.
+            const under = targets.get(centre.id) ?? [];
+            let x = 0;
+            let y = 0;
+            for (const unit of under) {
+              x += at(unit).x;
+              y += at(unit).y;
+            }
+            const aim = { x: x / Math.max(1, under.length), y: y / Math.max(1, under.length) };
+            const better =
+              best === undefined ||
+              caught < best.caught ||
+              (caught === best.caught && dps > best.dps);
+            if (better) best = { spot, dps, caught, aim };
+          }
+          if (best === undefined) break;
+          const wait = ticksFromMs(def.durationMs ?? 0);
+          // Across the way the shots fly, on the side of the island's middle,
+          // so that what it throws stays on the island.
+          const along = angleFrom(best.spot, best.aim);
+          const left = (along + ANGLE_TURN / 4) % ANGLE_TURN;
+          const right = (along + (3 * ANGLE_TURN) / 4) % ANGLE_TURN;
+          const inward = (way: Angle): number =>
+            (fx.cos(way) / FIXED_ONE) * (scouted.centre.x - best.spot.x) +
+            (fx.sin(way) / FIXED_ONE) * (scouted.centre.y - best.spot.y);
+          const direction = inward(left) >= inward(right) ? left : right;
+          if (!skilled) {
+            if (nextInt(rng, 15) !== 0) break;
+            return cast(best.spot, wait, nextInt(rng, ANGLE_TURN));
+          }
+          // Most of the fire on the troops, with no more than one of them in the wind.
+          if (best.caught <= 1 && best.dps * 2 >= all) return cast(best.spot, wait, direction);
           break;
         }
         default:

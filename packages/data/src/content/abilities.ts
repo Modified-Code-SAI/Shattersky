@@ -406,7 +406,10 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     params: { leapMs: 1000 },
   },
   {
-    // Hides the caster's troops in it from every defense.
+    // Hides the caster's troops in it from every defense. Tuned numbers: it
+    // reaches 5 tiles and lasts 12 seconds, where its first guess reached 3
+    // for 6. At that size it is worth nearly what a Mending Light is, so the
+    // bots bring it in turn with the other aids. See docs/balance.md.
     id: 'veil',
     name: 'Veil',
     unlockTier: 5,
@@ -414,8 +417,8 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     cooldownMs: 0,
     cost: { aether: 220 },
     prepareMs: 18_000,
-    radiusMilli: 3000,
-    durationMs: 6000,
+    radiusMilli: 5000,
+    durationMs: 12_000,
     behaviour: 'veil',
     params: {},
   },
