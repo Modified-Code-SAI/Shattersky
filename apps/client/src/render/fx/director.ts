@@ -17,6 +17,7 @@ import { DEFAULT_FAN, FAN_LOOKS } from './fans.ts';
 import type { Particles } from './particles.ts';
 import { showPower, showPowerLanding, type PowerFacts, type ShowTools } from './powers.ts';
 import { closingRing, dustCrown, fan, flash, motes, puffs, ring, sparks } from './strokes.ts';
+import { PHANTOM } from './zone-looks.ts';
 
 /** Where things are, for effects that happen on something rather than at a spot. */
 export interface EffectLookup {
@@ -84,13 +85,16 @@ const WINDUP_LOOKS: Readonly<Record<string, { colour: number; reach: number | nu
 };
 /**
  * How a trap goes off, where it is not the small blast of a Snapmine: the
- * Great Charge's heavy blast, and the Whirlwind Snare's wind that pulls
- * raiders in to its middle. Each is drawn out to the trap's own reach.
+ * Great Charge's heavy blast, the Whirlwind Snare's wind that pulls raiders
+ * in to its middle, and the Phantom Cage opening to let its spectral
+ * defenders out. Each is drawn out to the trap's own reach.
  */
-const TRAP_LOOKS: Readonly<Record<string, { kind: 'charge' | 'whirl'; colour: number }>> = {
-  greatCharge: { kind: 'charge', colour: 0xffa45c },
-  whirlwindSnare: { kind: 'whirl', colour: 0xdfeed8 },
-};
+const TRAP_LOOKS: Readonly<Record<string, { kind: 'charge' | 'whirl' | 'cage'; colour: number }>> =
+  {
+    greatCharge: { kind: 'charge', colour: 0xffa45c },
+    whirlwindSnare: { kind: 'whirl', colour: 0xdfeed8 },
+    phantomCage: { kind: 'cage', colour: PHANTOM },
+  };
 /** The storm blue a hidden defense shows as it breaks out of the ground. */
 const WAKING = 0xbcd6ff;
 /** Everyone a chain struck, in the order it reached them. */
@@ -200,6 +204,19 @@ export class EffectDirector {
         break;
       }
       case 'unitDied': {
+        if (event.cause === 'faded') {
+          // A phantom's time is up: it thins into a few pale motes that drift away.
+          motes(
+            this.#particles,
+            toFloat(event.at.x),
+            toFloat(event.at.y),
+            0.3,
+            busy ? 2 : 5,
+            PHANTOM,
+            1.1,
+          );
+          break;
+        }
         if (event.cause === 'retreated') {
           // A raider is plucked into the sky. A garrison troop walks back into its hall.
           if (this.#lookup.walksHome(event.unit)) break;
@@ -422,6 +439,19 @@ export class EffectDirector {
           this.#sparks(x, 0.3, z, busy ? 8 : 18, 0xffc080, 5, 0.16);
           if (!busy) dustCrown(this.#particles, x, z, 0.4, reach * 2.4, 16, DUST);
           this.#jolt(x, z, 0.55);
+          break;
+        }
+        if (look?.kind === 'cage') {
+          // The cage opens: a cold flash, a ring of spectral light running out
+          // to where its phantoms stand, and pale motes rising from the bars.
+          // The phantoms themselves come out of the air as they are drawn.
+          flash(this.#particles, x, 0.7, z, reach * 0.8, look.colour, 3.2, 0.3);
+          this.#ring(x, z, reach / 0.9, look.colour, 0.5);
+          this.#later.push({
+            wait: 0.15,
+            show: () => this.#ring(x, z, (reach * 0.55) / 0.9, 0xeafffa, 0.35),
+          });
+          motes(this.#particles, x, z, reach * 0.5, busy ? 6 : 14, look.colour, 1.2);
           break;
         }
         if (look?.kind === 'whirl') {

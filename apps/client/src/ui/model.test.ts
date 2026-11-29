@@ -27,7 +27,7 @@ import {
   secondsUntil,
   type RaidExtras,
 } from './model.ts';
-import { weaponLine } from './weapons.ts';
+import { trapLine, weaponLine } from './weapons.ts';
 
 const data = indexGameData(GAME_DATA);
 const bindings = defaultBindings();
@@ -585,7 +585,12 @@ describe('the build drawer', () => {
     expect(card?.weapon).toBe(weaponLine(def, 1));
     expect(card?.weapon).toMatch(/^Reach \S+ tiles · ground only · \d+ damage every \S+s$/);
     expect(model.selection?.weapon).toBe(weaponLine(def, turret.level));
-    // A piece with no weapon has no such line.
+    // A trap's card says what it does when it goes off. A piece that does neither has no such line.
+    const mine = data.structure('snapmine');
+    expect(mine).toBeDefined();
+    expect(model.cards.find((entry) => entry.type === 'snapmine')?.weapon).toBe(
+      mine === undefined ? null : trapLine(mine, 1),
+    );
     expect(model.cards.find((entry) => entry.type === 'wall')?.weapon).toBeNull();
     const heart = world.structures.find((structure) => structure.type === 'starheart');
     expect(

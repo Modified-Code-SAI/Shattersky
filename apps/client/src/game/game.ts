@@ -23,6 +23,7 @@ import { Vector3 } from 'three/webgpu';
 import type { Account } from '../account/account.ts';
 import type { UiActions } from '../ui/actions.ts';
 import { aidOf, homeCallOf } from '../ui/defense.ts';
+import { homeMapOf } from '../ui/home-map.ts';
 import { carryRoomOf, hasEconomy, resourcesInWords, worksOf } from '../ui/economy.ts';
 import { guideOf } from '../ui/guide.ts';
 import { matchOverOf } from '../ui/match-over.ts';
@@ -66,6 +67,7 @@ import {
   squadLoadedLine,
   squadName,
   squadReleasedLine,
+  trapSprungLine,
   wardenName,
   wardenUsedLine,
 } from './news.ts';
@@ -966,6 +968,13 @@ export class Game implements UiActions {
     return this.#homeRaided() && this.#island.id !== this.#session.localPlayer;
   }
 
+  /** The camera's yaw over the player's stronghold, as they left it, for the map of home. */
+  #homeYaw(): number {
+    const home = this.#session.localPlayer;
+    if (this.#island.id === home) return this.#rig.view.yaw;
+    return this.#views.get(home)?.yaw ?? overviewOf(this.#rig.limits).yaw;
+  }
+
   #say(line: string): void {
     if (line === '') return;
     this.#log = [...this.#log, line].slice(-LOG_LINES);
@@ -1188,9 +1197,8 @@ export class Game implements UiActions {
         break;
       }
       case 'trapSprung': {
-        const name = data.structure(event.structureType)?.name ?? event.structureType;
-        if (atHome) this.#say(`Your ${name} went off.`);
-        else if (onView) this.#say(`A ${name} went off.`);
+        const def = data.structure(event.structureType);
+        if (atHome || onView) this.#say(trapSprungLine(def, event.structureType, atHome));
         mark(fixedToFloat(event.at.x), fixedToFloat(event.at.y));
         break;
       }
@@ -1443,7 +1451,14 @@ export class Game implements UiActions {
           ? matchOverOf(world, player)
           : null,
       homeCall:
-        inMatch && this.#calledHome() ? homeCallOf(world, player, this.#settings.bindings) : null,
+        inMatch && this.#calledHome()
+          ? homeCallOf(
+              world,
+              player,
+              this.#settings.bindings,
+              homeMapOf(world, this.#data, player, this.#homeYaw()),
+            )
+          : null,
       online: this.#online.model(),
       names: this.#names() ?? null,
       guide:

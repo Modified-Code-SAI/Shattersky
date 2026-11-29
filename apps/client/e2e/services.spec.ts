@@ -74,6 +74,7 @@ test('re-arms the traps that the rival set off, for a little Skystone', async ({
   // Clicked, a trap says the same.
   await clickOnGround(page, MIDDLE - 0.5, MIDDLE + 8.5);
   await expect(page.getByTestId('selection')).toContainText('Snapmine');
+  await expect(page.getByTestId('selection-weapon')).toContainText('Hidden until a raider comes');
   await expect(page.getByTestId('selection-sprung')).toBeVisible();
 
   const rearm = page.getByTestId('rearm-traps');

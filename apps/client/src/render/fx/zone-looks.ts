@@ -3,8 +3,9 @@
  * the small weather inside it that tells one from another at a glance. A
  * Battle Hymn sends sparks of gold up, a Stasis hangs frost in the air, a
  * Lightstep lifts slow motes, a Veil is a low mist, a Gust blows streaks
- * of wind the way it was aimed, and a Whirlwind Snare's wind turns round its
- * middle and draws in toward it.
+ * of wind the way it was aimed, a Whirlwind Snare's wind turns round its
+ * middle and draws in toward it, and a Phantom Cage that has let its phantoms
+ * out breathes pale spectral motes up while they last.
  *
  * The ring at a zone's edge and the glow within it are drawn by the flight
  * layer each frame. This file adds only what drifts inside.
@@ -19,6 +20,12 @@ export interface ZoneLook {
   readonly colour: number;
   readonly weather: Weather;
 }
+
+/**
+ * The pale spectral teal of the Phantom Cage and the phantoms it lets out: a
+ * cold, unearthly light that no living troop, power or weather wears.
+ */
+export const PHANTOM = 0xa6f2e4;
 
 /** The look of each zone, by the id of the power that made it. */
 export const ZONE_LOOKS: Readonly<Record<string, ZoneLook>> = {
@@ -38,6 +45,8 @@ export const ZONE_LOOKS: Readonly<Record<string, ZoneLook>> = {
   gust: { colour: 0xdff3e6, weather: 'wind' },
   // A trap's whirlwind: pale green-white streaks and dust turning round its middle.
   whirlwindSnare: { colour: 0xdfeed8, weather: 'swirl' },
+  // A trap's spectral defenders are out: pale teal motes float up from the cage.
+  phantomCage: { colour: PHANTOM, weather: 'float' },
 };
 
 /**

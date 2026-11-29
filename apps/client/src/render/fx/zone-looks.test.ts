@@ -32,6 +32,14 @@ describe('how each zone looks', () => {
     expect(weathers.has('none')).toBe(false);
   });
 
+  it('gives a Phantom Cage that has let its phantoms out a colour no other zone wears', () => {
+    const cage = ZONE_LOOKS.phantomCage;
+    expect(cage?.weather).toBe('float');
+    for (const [id, look] of Object.entries(ZONE_LOOKS)) {
+      if (id !== 'phantomCage') expect(look.colour, id).not.toBe(cage?.colour);
+    }
+  });
+
   it('keeps the mending powers as they were: their shows already send motes up', () => {
     expect(ZONE_LOOKS.mendingLight?.weather).toBe('none');
     expect(ZONE_LOOKS.ward?.colour).toBe(0x9fd0ff);
