@@ -112,6 +112,16 @@ export const ARC_LOOKS: Readonly<Record<string, ArcLook>> = {
     splitBright: 2.6,
     lift: 0.41,
   },
+  // Sol Maren's attack: a slim ray of morning gold from her staff.
+  dawnRay: {
+    colour: 0xffdc98,
+    bright: 4,
+    width: 0.065,
+    life: 0.22,
+    jag: 0,
+    again: 0,
+    glow: 0.55,
+  },
 };
 
 /**

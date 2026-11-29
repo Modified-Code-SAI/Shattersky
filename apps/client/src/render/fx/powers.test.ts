@@ -521,3 +521,76 @@ describe('Isolde Wren’s powers', () => {
     expect(thrown.lights).toEqual([]);
   });
 });
+
+describe('Sol Maren’s powers', () => {
+  /** The size a ring grows to, that reaches the edge of an area this far across from its middle. */
+  const edgeOf = (radius: number): number => radius * 1.12;
+
+  it('has a show of its own for each of her three', () => {
+    for (const id of ['hardlightWall', 'radiance', 'dawnbreak']) {
+      const { tools, lights, run } = stage();
+      expect(showPower(tools, cast(id), false), id).toBe(true);
+      run(3);
+      expect(lights.length, id).toBeGreaterThan(0);
+    }
+  });
+
+  it('marks where her wall will stand, and draws light up its edge as it goes up', () => {
+    const facts = factsOf('hardlightWall');
+    const { tools, lights, run } = stage();
+    showPower(tools, cast('hardlightWall'), false);
+    const mark = rings(lights).find((light) => at(light, 14));
+    expect(mark?.life).toBeCloseTo(facts.windup, 6);
+    expect(must(mark).grow ?? 0).toBeLessThan(must(mark).size);
+    const before = lights.length;
+    run(facts.windup);
+    const raised = lights.slice(before);
+    // A ring to the wall's foot, and sparks shooting up from all round its edge.
+    expect(rings(raised).some((light) => light.grow === edgeOf(facts.radius))).toBe(true);
+    const climbing = raised.filter((light) => {
+      const out = Math.hypot(light.x - 14, light.z - 20);
+      return Math.abs(out - facts.radius) < 0.01 && (light.vy ?? 0) > 2;
+    });
+    expect(climbing.length).toBeGreaterThan(8);
+  });
+
+  it('pulses a Radiance out from her to the edge of all it heals, when her wind-up ends', () => {
+    const facts = factsOf('radiance');
+    const { tools, lights, run } = stage();
+    showPower(tools, cast('radiance'), false);
+    expect(rings(lights).some((light) => light.grow === edgeOf(facts.radius))).toBe(false);
+    run(facts.windup);
+    const out = rings(lights).find((light) => light.grow === edgeOf(facts.radius));
+    // From her, where she stands, and not where she might have aimed.
+    expect(out !== undefined && at(out, 10)).toBe(true);
+  });
+
+  it('breaks the dawn round her with a column of light out of the sky', () => {
+    const facts = factsOf('dawnbreak');
+    const { tools, lights, run } = stage();
+    showPower(tools, cast('dawnbreak'), false);
+    const before = lights.length;
+    run(facts.windup);
+    const broke = lights.slice(before);
+    expect(rings(broke).some((light) => at(light, 10) && light.grow === edgeOf(facts.radius))).toBe(
+      true,
+    );
+    const column = broke.filter((light) => at(light, 10) && light.z === 20 && light.y > 4);
+    expect(column.length).toBeGreaterThan(3);
+  });
+
+  it('shows none of the three if she was stopped before her wind-up ended', () => {
+    for (const id of ['hardlightWall', 'radiance', 'dawnbreak']) {
+      const facts = factsOf(id);
+      const { tools, lights, run } = stage();
+      showPower(tools, cast(id, false), false);
+      const before = lights.length;
+      run(3);
+      const after = lights.slice(before);
+      expect(
+        rings(after).some((light) => light.grow === edgeOf(facts.radius)),
+        id,
+      ).toBe(false);
+    }
+  });
+});

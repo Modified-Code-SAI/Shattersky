@@ -6,7 +6,7 @@
  * sparks. It keeps to a budget, so a battle of hundreds does not bury the
  * picture, or the graphics card, in effects.
  */
-import { angleToRadians, type SimEvent } from '@shattersky/protocol';
+import { angleToRadians, type SimEvent, type Vec3 } from '@shattersky/protocol';
 import { Vector3 } from 'three/webgpu';
 import { toFloat } from '../coords.ts';
 import { SHOT_LOOKS } from '../entities/flight.ts';
@@ -34,7 +34,7 @@ import {
   type ShowTools,
 } from './powers.ts';
 import { closingRing, dustCrown, fan, flash, motes, puffs, ring, sparks } from './strokes.ts';
-import { PHANTOM } from './zone-looks.ts';
+import { DAWN, HARDLIGHT, PHANTOM } from './zone-looks.ts';
 
 /** Where things are, for effects that happen on something rather than at a spot. */
 export interface EffectLookup {
@@ -170,6 +170,18 @@ const ARC_STRUCK: ArcLook = {
   again: 0,
   glow: 0.5,
 };
+/** The seam of light that runs down a Hardlight Wall from where a shot broke on it. */
+const WALL_SEAM: ArcLook = {
+  colour: HARDLIGHT,
+  bright: 3.2,
+  width: 0.05,
+  life: 0.28,
+  jag: 0,
+  again: 0,
+  glow: 0.6,
+};
+/** A seam is drawn only from a shot that broke at least this high on the wall, in tiles. */
+const SEAM_FROM = 0.5;
 
 export class EffectDirector {
   readonly #particles: Particles;
@@ -185,6 +197,11 @@ export class EffectDirector {
   readonly #tools: ShowTools;
   /** What lightning and beams are drawn with. Without it they are only the glow where they land. */
   readonly #arcs: Arcs | null;
+  /**
+   * The beams fired on this step and not drawn yet, by their shot's id. A
+   * Hardlight Wall that stops one moves its end to the wall.
+   */
+  readonly #beams = new Map<number, { unit: number; from: Vec3; at: Vec3 }>();
 
   /**
    * `powers` is what each power's show needs to know, from `powerFacts`.
@@ -242,6 +259,19 @@ export class EffectDirector {
         break;
       }
       case 'unitMended': {
+        // A pulse round the mender herself, such as Sol Maren's Radiance, is
+        // a power's: its own show draws the pulse. Here, gold and green motes
+        // rise from everyone it put right.
+        if (event.unit === event.target) {
+          if (busy) break;
+          for (const id of event.units) {
+            const at = this.#lookup.unit(id, _at);
+            if (at === null) continue;
+            motes(this.#particles, at.x, at.z, 0.3, 2, DAWN, 0.7);
+            motes(this.#particles, at.x, at.z, 0.3, 2, MENDING, 0.7);
+          }
+          break;
+        }
         // A mend comes down on the mender's friends: a soft ring as wide as
         // the mend, a glow at the mender, and motes rising from everyone it
         // put right.
@@ -570,9 +600,12 @@ export class EffectDirector {
         if (beam !== undefined && event.landTick <= event.tick) {
           const link = { unit: 0, from: event.from, at: event.to };
           const source = event.source;
+          const shot = event.projectile;
+          this.#beams.set(shot, link);
           this.#later.push({
             wait: 0,
             show: () => {
+              this.#beams.delete(shot);
               const look = focusedLook(beam, this.#lookup.focus?.(source) ?? 0);
               this.#chain([link], look, busy);
             },
@@ -667,6 +700,14 @@ export class EffectDirector {
         if (busy) break;
         this.#sparks(x, y, z, 4, colour, 2.4, 0.1);
         this.#particles.light({ x, y, z, size: 0.5, grow: 1.1, life: 0.16, colour, bright: 2.5 });
+        break;
+      }
+      case 'shotBlocked': {
+        // A shot broke on a Hardlight Wall. A beam that it stopped ends at the
+        // wall, not at what it was aimed at.
+        const beam = this.#beams.get(event.projectile);
+        if (beam !== undefined) beam.at = event.at;
+        this.#blocked(toFloat(event.at.x), toFloat(event.at.z), toFloat(event.at.y), busy);
         break;
       }
       case 'paragonPowerUsed': {
@@ -864,6 +905,31 @@ export class EffectDirector {
    * One stroke of light for every link of a chain, a glow where each lands
    * and one where the first leaves its structure. `quiet` leaves the sparks out.
    */
+  /**
+   * A shot breaks on a wall of hardlight: the wall flares where it struck,
+   * gold chips fly off it, and a seam of light runs down the wall to the
+   * ground, so that a shot stopped high up is seen to meet the wall.
+   */
+  #blocked(x: number, y: number, z: number, busy: boolean): void {
+    const particles = this.#particles;
+    flash(particles, x, y, z, 1.1, HARDLIGHT, 3.6, 0.2);
+    particles.light({ x, y, z, size: 0.2, grow: 0.5, life: 0.1, colour: 0xffffff, bright: 4 });
+    if (y > SEAM_FROM) this.#arcs?.strike(x, y, z, x, 0.05, z, WALL_SEAM, HARDLIGHT);
+    particles.light({
+      x,
+      y: 0.08,
+      z,
+      size: 0.4,
+      grow: 1.1,
+      life: 0.35,
+      colour: HARDLIGHT,
+      bright: 1.8,
+      alpha: 0.6,
+      flat: true,
+    });
+    if (!busy) this.#sparks(x, y, z, 7, HARDLIGHT, 2.8, 0.09);
+  }
+
   #chain(links: ChainLinks, look: ArcLook, quiet: boolean): void {
     const particles = this.#particles;
     links.forEach((link, index) => {

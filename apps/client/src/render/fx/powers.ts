@@ -15,7 +15,7 @@ import type { AbilityDef, GameData, StructureDef } from '@shattersky/data';
 import { DEFAULT_FAN, FAN_LOOKS } from './fans.ts';
 import type { Particles } from './particles.ts';
 import { closingRing, dustCrown, fan, flash, motes, puffs, ring, sparks } from './strokes.ts';
-import { GRAVITY, STORM, ZONE_LOOKS } from './zone-looks.ts';
+import { DAWN, GRAVITY, HARDLIGHT, STORM, ZONE_LOOKS } from './zone-looks.ts';
 
 /** What a show needs to know of a power, in seconds and tiles. */
 export interface PowerFacts {
@@ -175,6 +175,13 @@ const VEIL = ZONE_LOOKS.veil?.colour ?? 0xc9c3dc;
 const GUST = ZONE_LOOKS.gust?.colour ?? 0xdff3e6;
 /** The warm brown-gold of heaving earth. */
 const EARTH = 0xe0c08e;
+/** The near white at the heart of Sol Maren's light. */
+const SUNWHITE = 0xfff6e2;
+/** How high above her the sun gathers in a Dawnbreak's wind-up, in tiles over her head. */
+const SUN_ABOVE = 2.2;
+/** A Dawnbreak's column of light reaches this high, in tiles, strung from this many lights. */
+const SUNBEAM_HEIGHT = 9;
+const SUNBEAM_LINKS = 12;
 
 /** The band of a ring sits a little inside its size. This puts it on the edge of an area. */
 const TO_EDGE = 1.12;
@@ -352,6 +359,114 @@ export function showPower(tools: ShowTools, cast: Cast, busy: boolean): boolean 
       ring(particles, cast.aimX, cast.aimZ, reach * 0.5, GRAVITY, 0.4);
       later(wind, () => {
         if (cast.holds()) ring(particles, cast.aimX, cast.aimZ, reach * TO_EDGE, 0xe8dcff, 0.5);
+      });
+      return true;
+    }
+
+    case 'hardlightWall': {
+      const reach = Math.max(1, facts.radius);
+      const wind = Math.max(0.1, facts.windup);
+      // Gold gathers in her hands while a ring closes on the spot where the
+      // wall will stand. Then it goes up: a flash at its foot all round, and
+      // light running up its edge. The wall itself is the zone's, drawn while
+      // it stands (`hardlight.ts`).
+      gripGlow(particles, x, cast.height, z, wind, busy, DAWN);
+      closingRing(particles, cast.aimX, cast.aimZ, reach * TO_EDGE * 1.15, HARDLIGHT, wind);
+      later(wind, () => {
+        if (!cast.holds()) return;
+        ring(particles, cast.aimX, cast.aimZ, reach * TO_EDGE, SUNWHITE, 0.35);
+        risingEdge(particles, cast.aimX, cast.aimZ, reach, busy ? 10 : 24, HARDLIGHT);
+        flash(particles, x, cast.height * 0.6, z, 0.9, DAWN, 3, 0.18);
+      });
+      return true;
+    }
+
+    case 'radiance': {
+      const reach = Math.max(1, facts.radius);
+      const wind = Math.max(0.1, facts.windup);
+      // Light gathers at her heart and the air round her draws in. Then it
+      // pulses out: a burst of warm light from her, a ring to the edge of all
+      // it heals and a paler one after it, and the ground lit gold for a
+      // moment. Those it heals are shown by its mend (`unitMended`).
+      closingRing(particles, x, z, 1.6, DAWN, wind);
+      particles.light({
+        x,
+        y: cast.height * 0.6,
+        z,
+        size: 0.3,
+        grow: 1.2,
+        life: wind,
+        colour: DAWN,
+        bright: 2.4,
+        alpha: 0.7,
+      });
+      if (!busy) streamIn(particles, x, cast.height * 0.6, z, 8, DAWN, 1.3);
+      later(wind, () => {
+        if (!cast.holds()) return;
+        flash(particles, x, cast.height * 0.6, z, 2.4, DAWN, 4, 0.3);
+        ring(particles, x, z, reach * TO_EDGE, DAWN, 0.55);
+        later(0.12, () => ring(particles, x, z, reach * TO_EDGE * 0.8, SUNWHITE, 0.45));
+        particles.light({
+          x,
+          y: 0.1,
+          z,
+          size: reach * 0.6,
+          grow: reach * 1.9,
+          life: 0.7,
+          colour: DAWN,
+          bright: 1.3,
+          alpha: 0.35,
+          flat: true,
+        });
+        if (!busy) motes(particles, x, z, reach * 0.8, 10, DAWN, 0.8);
+      });
+      return true;
+    }
+
+    case 'dawnbreak': {
+      const reach = Math.max(1, facts.radius);
+      const wind = Math.max(0.1, facts.windup);
+      const sunY = cast.height + SUN_ABOVE;
+      // A sun gathers over her head while a ring closes on her, out at the
+      // edge of the dawn. Then the dawn breaks: a column of light comes down
+      // on her, a burst of warm light rolls out to the edge, and the ground is
+      // lit. Its zone goes on lifting motes of morning light while it lasts.
+      particles.light({
+        x,
+        y: sunY,
+        z,
+        size: 0.3,
+        grow: 1.6,
+        life: wind,
+        colour: DAWN,
+        bright: 3,
+        alpha: 0.8,
+      });
+      closingRing(particles, x, z, reach * TO_EDGE * 1.1, DAWN, wind);
+      for (let wait = 0; wait < wind; wait += 0.15) {
+        later(wait, () => {
+          if (cast.holds() && !busy) streamIn(particles, x, sunY, z, 4, DAWN, 1.6);
+        });
+      }
+      later(wind, () => {
+        if (!cast.holds()) return;
+        sunbeam(particles, x, z, busy);
+        flash(particles, x, cast.height * 0.7, z, reach * 0.8, DAWN, 4, 0.35);
+        ring(particles, x, z, reach * TO_EDGE, DAWN, 0.7);
+        later(0.15, () => ring(particles, x, z, reach * TO_EDGE * 0.7, SUNWHITE, 0.5));
+        particles.light({
+          x,
+          y: 0.1,
+          z,
+          size: reach * 0.5,
+          grow: reach * 2.1,
+          life: 0.9,
+          colour: DAWN,
+          bright: 1.2,
+          alpha: 0.4,
+          flat: true,
+        });
+        if (!busy) sparks(particles, x, cast.height, z, 12, SUNWHITE, 3.5, 0.1);
       });
       return true;
     }
@@ -772,8 +887,9 @@ function streamIn(
 }
 
 /**
- * Violet gathering in Isolde Wren's hands over a wind-up: a glow at her chest
- * that swells, and motes drawn in to it now and then.
+ * Light gathering in a caster's hands over a wind-up, Isolde Wren's violet
+ * unless told otherwise: a glow at her chest that swells, and motes drawn in
+ * to it now and then.
  */
 function gripGlow(
   particles: Particles,
@@ -782,6 +898,7 @@ function gripGlow(
   z: number,
   wind: number,
   busy: boolean,
+  colour = GRAVITY,
 ): void {
   const y = height * 0.6;
   particles.light({
@@ -791,11 +908,62 @@ function gripGlow(
     size: 0.25,
     grow: 0.9,
     life: wind,
-    colour: GRAVITY,
+    colour,
     bright: 2.4,
     alpha: 0.7,
   });
-  if (!busy) streamIn(particles, x, y, z, 6, GRAVITY, 1);
+  if (!busy) streamIn(particles, x, y, z, 6, colour, 1);
+}
+
+/**
+ * A wall of light going up round a spot: sparks of light that shoot up from
+ * all round its edge at once, as if drawing it.
+ */
+function risingEdge(
+  particles: Particles,
+  x: number,
+  z: number,
+  radius: number,
+  count: number,
+  colour: number,
+): void {
+  const random = particles.random;
+  for (let i = 0; i < count; i++) {
+    const angle = ((i + random() * 0.5) / count) * Math.PI * 2;
+    particles.light({
+      x: x + Math.cos(angle) * radius,
+      y: 0.1,
+      z: z + Math.sin(angle) * radius,
+      vy: 5 + random() * 2,
+      size: 0.16,
+      grow: 0.05,
+      life: 0.45 + random() * 0.15,
+      colour: i % 3 === 0 ? SUNWHITE : colour,
+      bright: 3.2,
+      drag: 2.5,
+    });
+  }
+}
+
+/** A column of warm light that comes down out of the sky on a spot, and fades from the top. */
+function sunbeam(particles: Particles, x: number, z: number, busy: boolean): void {
+  const links = busy ? SUNBEAM_LINKS / 2 : SUNBEAM_LINKS;
+  const apart = SUNBEAM_HEIGHT / links;
+  for (let i = 0; i < links; i++) {
+    const up = i / links;
+    particles.light({
+      x,
+      y: 0.4 + i * apart,
+      z,
+      size: apart * 1.5,
+      grow: apart * 1.9,
+      // The top goes first, so that the light seems to settle on her.
+      life: 0.75 - up * 0.4,
+      colour: up < 0.3 ? SUNWHITE : DAWN,
+      bright: 2.4 - up * 1.2,
+      alpha: 0.55 - up * 0.3,
+    });
+  }
 }
 
 /** Calls `show` now and then every `every` seconds, for as long as `duration`. */
