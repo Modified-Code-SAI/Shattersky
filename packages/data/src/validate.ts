@@ -141,7 +141,7 @@ export function validateGameData(data: GameData): DataIssue[] {
       }
       if (structure.topples) report(`${path}.topples`, 'must be false for a trap');
     }
-    if (structure.trap !== undefined) checkTrap(`${path}.trap`, structure.trap, report);
+    if (structure.trap !== undefined) checkTrap(`${path}.trap`, structure.trap, data, report);
     // What hides is a trap, or a defense that lies in wait and has a weapon to wake to.
     const { ambush } = structure;
     if (structure.category !== 'trap' && structure.hiddenFromRaiders && ambush === undefined) {
@@ -450,7 +450,7 @@ function checkAttack(path: string, attack: AttackDef, report: Report): void {
   });
 }
 
-function checkTrap(path: string, trap: TrapDef, report: Report): void {
+function checkTrap(path: string, trap: TrapDef, data: GameData, report: Report): void {
   if (trap.triggerRadiusMilli < 1) report(`${path}.triggerRadiusMilli`, 'must be at least 1');
   if (trap.radiusMilli < 1) report(`${path}.radiusMilli`, 'must be at least 1');
   if (trap.effect.kind === 'launch' && trap.effect.push < 1) {
@@ -458,6 +458,16 @@ function checkTrap(path: string, trap: TrapDef, report: Report): void {
   }
   if (trap.effect.kind === 'vortex' && trap.effect.holdMs < DATA_TICK_MS) {
     report(`${path}.effect.holdMs`, `must be at least ${DATA_TICK_MS}`);
+  }
+  if (trap.effect.kind === 'phantoms') {
+    const { unitType, count, lifeMs } = trap.effect;
+    const unit = data.units.find((entry) => entry.id === unitType);
+    // A phantom guards the island, so it must be able to fight.
+    if (unit?.slot !== 'army' || unit.attack === undefined) {
+      report(`${path}.effect.unitType`, `"${unitType}" is not a unit of the army with an attack`);
+    }
+    if (!(count >= 1)) report(`${path}.effect.count`, 'must be at least 1');
+    if (!(lifeMs >= DATA_TICK_MS)) report(`${path}.effect.lifeMs`, `must be at least ${DATA_TICK_MS}`);
   }
   checkAmounts(`${path}.rearmCost`, trap.rearmCost, report);
 }

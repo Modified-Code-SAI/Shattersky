@@ -139,12 +139,19 @@ export function* stepRaid(run: RaidRun, ticksAStep: number): Generator<void, Rai
   const maxTicks = run.maxTicks ?? 5 * 60 * TICK_RATE;
   const eventCounts: Record<string, number> = {};
   const squadsLanded: Record<string, number> = {};
-  const unitsLost: Record<UnitDeathCause, number> = { slain: 0, fell: 0, crushed: 0, retreated: 0 };
+  const unitsLost: Record<UnitDeathCause, number> = {
+    slain: 0,
+    fell: 0,
+    crushed: 0,
+    retreated: 0,
+    faded: 0,
+  };
   const guardsLost: Record<UnitDeathCause, number> = {
     slain: 0,
     fell: 0,
     crushed: 0,
     retreated: 0,
+    faded: 0,
   };
   /** Everything that landed is a raider. What defends the island was there already. */
   const raiders = new Set<number>();

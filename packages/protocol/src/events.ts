@@ -485,13 +485,13 @@ export interface UnitCrossedWallEvent extends EventBase {
 }
 
 /** How a unit left the fight. */
-export type UnitDeathCause = 'slain' | 'fell' | 'crushed' | 'retreated';
+export type UnitDeathCause = 'slain' | 'fell' | 'crushed' | 'retreated' | 'faded';
 
 /**
  * A unit left the fight. `fell` means it went over the rim, `crushed` that a
  * toppling structure landed on it, `retreated` that it left alive when the
  * raid ended: a raider flew home, and a defender went back into its Garrison
- * Hall.
+ * Hall. `faded` is a phantom whose time was up, or whose raid ended.
  */
 export interface UnitDiedEvent extends EventBase {
   readonly type: 'unitDied';
