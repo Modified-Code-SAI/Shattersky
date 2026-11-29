@@ -8,6 +8,7 @@ import {
   fixedFromMilli,
   ticksFromMs,
   type Command,
+  type Fixed,
   type MatchSetup,
   type SimEvent,
   type Simulation,
@@ -137,7 +138,7 @@ function blowsOn(events: readonly SimEvent[], id: number, source: number): numbe
     .map((event) => event.amount);
 }
 
-function centreOf(structure: SimStructure): { x: number; y: number } {
+function centreOf(structure: SimStructure): { x: Fixed; y: Fixed } {
   const def = GAME_DATA.structures.find((entry) => entry.id === structure.type)!;
   return rectCentre(rectOf(def, structure.tile, structure.facing));
 }
