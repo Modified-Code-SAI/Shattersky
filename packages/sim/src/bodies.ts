@@ -222,7 +222,8 @@ export function moverOf(ctx: Ctx, unit: SimUnit, body: Body): Mover {
 /**
  * Where the unit number `i` of a squad stands as the squad arrives round a
  * spot: alone on the spot, or in a loose ring round it that is a little
- * different every time. Always inside the rim.
+ * different every time. Always inside the rim. A squad has `of` units, which
+ * is the unit's squad size unless something else says otherwise.
  */
 export function squadSpot(
   state: SimState,
@@ -230,12 +231,13 @@ export function squadSpot(
   def: UnitDef,
   at: { readonly x: Fixed; readonly y: Fixed },
   i: number,
+  of: number = def.squadSize,
 ): { x: Fixed; y: Fixed } {
   const radius = fixedFromMilli(def.radiusMilli);
   let x = at.x;
   let y = at.y;
-  if (def.squadSize > 1) {
-    const slot = Math.trunc((ANGLE_TURN * i) / def.squadSize);
+  if (of > 1) {
+    const slot = Math.trunc((ANGLE_TURN * i) / of);
     const angle = slot + nextRange(state.rng, -2048, 2048);
     const distance = fx.scale(fx.scale(radius, 5, 2), nextRange(state.rng, 80, 120), 100);
     x = fx.add(x, fx.mul(fx.cos(angle), distance));

@@ -276,6 +276,10 @@ Three things to know when reading it:
   While they are out fighting, `count` is 0 and they are in `units` with the kind
   `defender`, the `owner` who sent them and `squad` `null`. Raiders must not be
   shown a rival's `garrison`: like traps, it is a surprise.
+- **Phantoms.** The spectral troops a Phantom Cage releases are in `units` with
+  the kind `phantom`, the cage's owner as `owner`, and as `squad` the id of the
+  zone the cage left, whose `endTick` is when they fade. They are never in
+  `garrison`.
 - **Siege units.** A siege unit is in `squads` like any squad, and adds nothing to
   `armyUsed`. `carried` lists the squads aboard a Warden's siege units at home,
   as `{ owner, unitType, count }`: `owner` is the Warden who sent them. When a
@@ -566,8 +570,8 @@ the level's `damage` to every raider in reach and pushes it away with `knockback
 `launch` throws every raider in reach the way the trap faces with `push`, does no
 damage, and leaves alone a unit with the trait `immuneToLaunch`. `vortex` holds
 every raider in reach for `holdMs` and draws it in at `pullMilliPerSec`, and does
-no damage. The Phantom Cage, the one trap still to come, is a data entry and a new
-effect.
+no damage. `phantoms` releases `count` spectral copies of the unit `unitType`, which
+guard the island for `lifeMs`: the unit must be one of the army's, with an attack.
 
 **An Invocation's `cost` and `prepareMs`** are what preparing one at the Forge
 costs and how long it takes. Casting one costs nothing more.
@@ -739,8 +743,9 @@ On the same tick `hidden` turns false on the structure. There is no event when
 it hides again as the raid ends: `raidEnded` is that moment.
 
 A `unitDied` event gives the cause: `slain`, `fell` (off the rim), `crushed` (under a
-falling tower) or `retreated` (alive when the raid ended: a raider flying home, or
-a defender going back into its Garrison Hall). An instant bolt or beam
+falling tower), `retreated` (alive when the raid ended: a raider flying home, or
+a defender going back into its Garrison Hall) or `faded` (a phantom whose time was
+up, or whose raid ended). An instant bolt or beam
 gives `projectileFired` and `projectileLanded` on the same tick and never appears in
 `projectiles`.
 
@@ -1115,6 +1120,16 @@ research and the garrison.
   the Colossus, which takes none, is held where it stands. It never draws a unit
   into a wall or a building. A unit thrown through the air, a flyer and the
   island's own troops are left alone, and it does no damage.
+- **The Phantom Cage.** When it goes off, it releases its `count` phantoms in a
+  ring round it, with a zone that lies over it for `lifeMs`: in `zones` with
+  `ability: 'phantomCage'`, the trap's owner as `owner` and its `radiusMilli` as
+  `radius`. The phantoms are copies of `unitType`, at the level the cage's Warden
+  has researched for that unit, with its hit points and its blows. They guard the
+  island as its own troops do and go for the nearest raider, from the tick after
+  they come out. Raiders fight them as they fight any defender, and one that falls
+  is `slain`. When the zone ends they fade, with a `unitDied` whose cause is
+  `faded`, and so does the zone when the raid ends. They never go into a Garrison
+  Hall.
 - **Re-arming.** A trap that has gone off stays as it is when the raid ends: the
   Starheart rebuilds everything else, and a sprung trap does not hold up the next
   raid. `rearmTraps` puts back every sprung trap its Warden can pay for, at once.
@@ -1174,8 +1189,8 @@ research and the garrison.
   bonus. During Starfall every gain of Renown is doubled, there are no shields,
   and rebuilding and the skyship's recharge take half as long.
 
-It does not yet have: a structure's modes, or the Phantom Cage. The simulation thread
-builds them behind the same three interfaces.
+It does not yet have: a structure's modes. The simulation thread builds them behind
+the same three interfaces.
 
 ## Running a raid without the game
 
@@ -1268,6 +1283,13 @@ These were left for the thread that owns them to settle. Each is marked in the c
   nothing that reads `state` had to change. It is told from rubble by its category
   and by `stateEndsTick` staying null. If the interface wants its own word for it,
   a `sprung` flag on the structure is an addition.
+- **What the Phantom Cage releases.** The design says only "Releases spectral
+  defenders". My reading: copies of a unit that already is in the game, so that
+  each looks like a ghost of something the players know and the renderer can
+  draw it from that unit's model. Three Phasewalkers for 12 seconds, as
+  placeholders for the balance thread. They are as strong as the unit at the
+  Warden's level of research, and they fade at the end of the raid rather than
+  wait in a hall.
 - **Re-arming is instant and needs no Wisp.** The design says only that it costs a
   little Skystone. It waits for the raid to end, like all building.
 - **Traps cannot be destroyed.** The design gives them no hit points and leaves
