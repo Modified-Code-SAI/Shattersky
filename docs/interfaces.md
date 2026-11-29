@@ -876,6 +876,25 @@ strongholds rebuilt and seat 1's fallen Paragon back at its Sanctum.
 then by the destruction they have dealt, then by the loot they have taken. Use it
 for the top bar, the sky chart's crown and the end of the match.
 
+`checkBlueprint(index, { tier, layout })` says what is wrong with a stronghold
+blueprint a Warden saved, before it is used. It holds the blueprint to the rules a
+Warden builds by at its tier in a match: only what the tier has unlocked, no more of
+a kind than `maxCount` allows at the tier and no more than the tier's
+`structureLimit` (walls and traps do not count toward it, the Starheart does), at a
+level the structure has and no higher than the tier, in a mode the defense has,
+inside the build area and on ground no earlier piece stands on, with one Starheart.
+It trusts nothing in the blueprint. It gives a list of `{ piece, problem }`: `piece`
+is the piece's place in the layout, or `null` for the blueprint as a whole, and
+`problem` is one of `BLUEPRINT_PROBLEMS` (`unknownTier`, `malformed`, `unknownType`,
+`locked`, `badLevel`, `unknownMode`, `outsideBuildArea`, `tileOccupied`,
+`limitReached`, `noStarheart`). Each piece gets its first problem only, and a piece
+with a problem is left out of the checks of the pieces after it, so the pieces it
+names can be taken away and the rest stands as it is. An empty list means the
+blueprint can start a match as a seat's layout at that tier. It does not ask for
+the Muster Field, Sky Dock and Paragon Sanctum every Warden starts with: a blueprint
+without them is a whole one, and whoever writes the match setup puts in any it leaves
+out. `index` is `indexGameData(GAME_DATA)`.
+
 ## What the simulation does today
 
 It runs a whole raid, from the first comet to the last Sigil, and around it the
