@@ -398,6 +398,10 @@ export const UNITS: readonly UnitDef[] = [
     // The squad in its howdah may be any of the design's but a Skywhale or a Colossus.
     traits: [{ kind: 'walksThroughWalls' }, { kind: 'carriesSquad', capacity: 10 }],
     trainMs: 20000,
-    levels: researched({ hp: 2600, damage: 150, cost: { skystone: 300, aether: 300 } }, 0),
+    // Tuned numbers: 1500 hit points and 80 damage, where its first guess had
+    // 2600 and 150. With those a tier V raid that brought one, with a squad
+    // aboard, earned 2.21 Sigils where it earned 1.54 without; with these, 1.92.
+    // See docs/balance.md.
+    levels: researched({ hp: 1500, damage: 80, cost: { skystone: 300, aether: 300 } }, 0),
   },
 ];

@@ -437,8 +437,9 @@ the first tuned numbers of the Ambush Coil and the Prism Tower, content version
 content version 31 those of the Tremor and the Stasis, content version 34 those
 of the Aether Repeater, the Sunlance and the Phantom Cage, content version 38
 those of Vessa Kirin, content version 39 more army room at tiers IV and V, and
-content version 40 the Tremor and the Stasis tuned again, and content version 41
-a bigger Veil: see the sections on them below.
+content version 40 the Tremor and the Stasis tuned again, content version 41 a
+bigger Veil, and content version 42 a weaker Siege Tortoise: see the sections on
+them below.
 
 |                     | Hit points   | Damage                                                              |
 | ------------------- | ------------ | ------------------------------------------------------------------- |
@@ -466,8 +467,8 @@ a bigger Veil: see the sections on them below.
 | Skyburst Mine (new) |              | 150 to every flyer within 3 tiles                                   |
 | Starstrike          |              | 350                                                                 |
 
-The Siege Tortoise holds the simulation thread's first guesses, and no bot fields
-one yet. The Gale Horn and the Shard Scatterer came into the data as this set was
+The Siege Tortoise has first tuned numbers (see "The Siege Tortoise" below), and
+no bot fields one yet. The Gale Horn and the Shard Scatterer came into the data as this set was
 finished. They hold first guesses too, and the readings below were made just before
 them.
 
@@ -1121,6 +1122,29 @@ What they show:
   its numbers stay as they came. Making it worth a slot would take a new job for
   it, which is a rule, not a number.
 
+### The Siege Tortoise
+
+Content version 42. Read with a trial switch, not kept in the tools, that gave
+every tier V raider a Siege Tortoise on top of its army, with one squad aboard:
+the army's largest squad of 10 capacity or less. Tier V, 130 army room, the three
+strongholds, three variations, the better half, veteran bot:
+
+| The Tortoise                                 | Sigils |
+| -------------------------------------------- | ------ |
+| None                                         | 1.54   |
+| As it came: 2600 hit points, 150 damage      | 2.21   |
+| 2600 hit points, 40 damage                   | 2.01   |
+| 1500 hit points, 80 damage (its numbers now) | 1.92   |
+
+- **As it came it was worth two thirds of a Sigil**, and hardly a raid that
+  brought one earned nothing. It walks through walls straight to the Starheart,
+  and it soaks up the defenses' fire for the troops behind it. Less damage
+  alone left most of that.
+- **At 1500 hit points and 80 damage it is worth about two fifths of a Sigil**,
+  about two Cragbacks' worth that take no army room, and its squad comes out
+  sooner, deep in the stronghold. That is still a strong edge for the siege
+  slot and its cost (300 Skystone and 300 Aether). It has not been read further.
+
 ### A whole match between bots
 
 Since the Warden bot, a number can also be read from whole matches:
@@ -1156,7 +1180,8 @@ Since the Warden bot, a number can also be read from whole matches:
   II `keep` and `bastions` hold too well and `outposts` and `twin` too badly. From
   tier III up `keep` falls and `bastions` holds. This is next, with stores inside
   the walls in some patterns and with a master bot.
-- **The Siege Tortoise.** No bot fields one yet.
+- **The Siege Tortoise.** No bot fields one yet. Its first tuned numbers were
+  read with a trial switch only: see "The Siege Tortoise".
 - **Levels 2 to 5 follow one rule and are not tuned one by one.** Every unit and
   every structure but the Launch Plate has five levels, one for each tier
   (`packages/data/src/content/levels.ts`). A level adds a tenth of the first
