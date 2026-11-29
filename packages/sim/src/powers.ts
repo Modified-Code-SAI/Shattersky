@@ -408,9 +408,10 @@ export function applyInvocation(ctx: Ctx, player: SimPlayer, command: CastInvoca
 }
 
 /**
- * Tremor: the ground shakes. Every structure the circle reaches loses a share
- * of its full strength at once, and a piece of wall a larger share. What lies
- * hidden is not harmed, and a Ward holds.
+ * Tremor: the ground shakes. Every building the circle reaches loses a share
+ * of the strength it has left, so that Tremors alone never bring one down. A
+ * piece of wall loses a larger share of its full strength, so that they crack
+ * walls through. What lies hidden is not harmed, and a Ward holds.
  */
 function quake(
   ctx: Ctx,
@@ -426,10 +427,8 @@ function quake(
     if (structureDef === undefined) continue;
     const rect = rectOf(structureDef, structure.tile, structure.facing);
     if (distanceSqToRect(rect, at) > radius * radius) continue;
-    const share = param(
-      def,
-      structureDef.category === 'wall' ? 'wallSharePermille' : 'sharePermille',
-    );
+    const wall = structureDef.category === 'wall';
+    const share = param(def, wall ? 'wallSharePermille' : 'sharePermille');
     const centre = rectCentre(rect);
     // It falls away from the middle of the quake.
     const away = fx.atan2(fx.sub(centre.y, at.y), fx.sub(centre.x, at.x));
@@ -437,7 +436,7 @@ function quake(
       ctx,
       structure,
       structureDef,
-      Math.trunc((structure.maxHp * share) / 1000),
+      Math.trunc(((wall ? structure.maxHp : structure.hp) * share) / 1000),
       null,
       away,
     );
