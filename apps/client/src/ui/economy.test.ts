@@ -25,6 +25,7 @@ import {
   NO_SQUAD_TO_RAID,
   NO_WAR_HALL,
   NOBODY_TO_RAID,
+  warHallTooLow,
   aboardInWords,
   buildArmy,
   buildLaunch,
@@ -354,6 +355,35 @@ describe('the army at home', () => {
     });
   });
 
+  it('says which level of the War Hall a troop of a higher tier needs', () => {
+    const base = skirmishScenario(1);
+    const [first, ...rest] = base.setup.players;
+    if (first === undefined) throw new Error('The skirmish has no player.');
+    const hall = { type: 'warHall', tile: { tx: 20, ty: 13 }, facing: 0 as const, level: 1 };
+    const match = play({
+      ...base,
+      rivals: [],
+      setup: {
+        ...base.setup,
+        players: [{ ...first, tier: 3, layout: [...first.layout, hall] }, ...rest],
+      },
+    });
+    const card = (unitType: string) =>
+      buildArmy(match.world, data, match.player(), match.check).cards.find(
+        (entry) => entry.unitType === unitType,
+      );
+    expect(card('kindling')).toMatchObject({ ready: true, blocked: null });
+    expect(card('cragback')).toMatchObject({
+      ready: false,
+      blocked: warHallTooLow(2),
+      lockedUntilTier: null,
+    });
+    expect(warHallTooLow(2)).toBe('Upgrade your War Hall to level 2 to train this troop.');
+    expect(card('flarecaster')).toMatchObject({ blocked: warHallTooLow(3) });
+    // What the tier has not unlocked still says when it comes.
+    expect(card('mendwing')).toMatchObject({ blocked: 'Unlocks at tier IV.', lockedUntilTier: 4 });
+  });
+
   it('trains squads one after another and counts them when they are ready', () => {
     const match = skirmish();
     match.place('warHall', 20, 13);
@@ -445,26 +475,30 @@ describe('the siege unit and its squad', () => {
 
   /**
    * The skirmish from Ascension tier V, with all the Skystone and Aether a
-   * Warden could want, a War Hall that works and nobody raiding.
+   * Warden could want, a War Hall of level 5 that trains every troop, and
+   * nobody raiding.
    */
   function atTierFive() {
     const base = skirmishScenario(1);
     const [first, ...rest] = base.setup.players;
     if (first === undefined) throw new Error('The skirmish has no player.');
-    const match = play({
+    const hall = { type: 'warHall', tile: { tx: 20, ty: 13 }, facing: 0 as const, level: 5 };
+    return play({
       ...base,
       rivals: [],
       setup: {
         ...base.setup,
         players: [
-          { ...first, tier: 5, resources: { skystone: 5000, aether: 5000, starshards: 0 } },
+          {
+            ...first,
+            tier: 5,
+            resources: { skystone: 5000, aether: 5000, starshards: 0 },
+            layout: [...first.layout, hall],
+          },
           ...rest,
         ],
       },
     });
-    match.place('warHall', 20, 13);
-    match.session.skip(241);
-    return match;
   }
 
   /** Trains squads one after another and waits until the last stands ready. */

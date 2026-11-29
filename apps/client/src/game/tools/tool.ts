@@ -90,6 +90,7 @@ const REJECTIONS: Record<RejectReason, string> = {
   jointRaidLimit: 'In a raid with your partner, each of you can land only half your army.',
   needsStructure:
     'That needs its building standing: a War Hall for squads, a Sky Dock for a raid, an Invocation Forge for Invocations, a Research Spire for research, a Garrison Hall for a garrison.',
+  needsUpgrade: 'Your War Hall must be upgraded to train that troop.',
   nothingToRearm: 'None of your traps has gone off.',
   invocationsFull: 'Your Invocation Forge can hold no more Invocations.',
   garrisonFull: 'The Garrison Hall has no room for that squad.',

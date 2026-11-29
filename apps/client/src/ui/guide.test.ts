@@ -11,6 +11,7 @@ const data = indexGameData(GAME_DATA);
 /** What the guide may say once the first steps are done and no raid is going on. */
 const AFTER_THE_STEPS = [
   'ascendNow',
+  'upgradeWarHall',
   'attack',
   'trainMore',
   'antiAir',
@@ -232,7 +233,8 @@ describe('the guide in a raid', () => {
  * The guide once every first step is done, in a match told in the readable
  * state: the player's buildings besides the ones a match starts with, their
  * tier and their rival's, and one raid behind them on the rival. Nothing can
- * be upgraded, so that the Starheart's next tier does not come first.
+ * be upgraded but the buildings `upgradable` names, so that the Starheart's
+ * next tier does not come first. The buildings of `types` are 9000 onwards.
  */
 function afterSteps(
   match: ReturnType<typeof play>,
@@ -240,7 +242,8 @@ function afterSteps(
     types = ['quarry', 'aetherWell', 'warHall', 'boltTurret'],
     tier = 2,
     rivalTier = 1,
-  }: { types?: string[]; tier?: number; rivalTier?: number } = {},
+    upgradable = [],
+  }: { types?: string[]; tier?: number; rivalTier?: number; upgradable?: number[] } = {},
 ) {
   const world = match.session.sim.world;
   const first = world.structures[0];
@@ -275,7 +278,11 @@ function afterSteps(
     { ...match.player(), tier },
     {
       check: (command) =>
-        command.type === 'upgradeStructure' ? 'notEnoughResources' : match.session.check(command),
+        command.type === 'upgradeStructure'
+          ? upgradable.includes(command.structure)
+            ? null
+            : 'notEnoughResources'
+          : match.session.check(command),
       view: 'home',
       names: null,
     },
@@ -297,6 +304,20 @@ describe('the guide on what the stronghold lacks', () => {
       rivalTier: 3,
     });
     expect(covered?.id).not.toBe('antiAir');
+  });
+
+  it('asks for the War Hall to be upgraded once the tier has troops it cannot train', () => {
+    const match = play();
+    // The War Hall is 9002, at level 1, and the player is at tier II.
+    const tip = afterSteps(match, { upgradable: [9002] });
+    expect(tip?.id).toBe('upgradeWarHall');
+    expect(tip?.title).toBe('Upgrade your War Hall');
+    expect(tip?.how).toContain('"Upgrade to level 2"');
+    expect(tip?.how).toContain('the Cragback');
+    // At tier I it has every troop the tier gives, and other upgrades come later.
+    expect(afterSteps(match, { tier: 1, upgradable: [9002] })?.id).not.toBe('upgradeWarHall');
+    // Nor is it asked for when it cannot be upgraded now.
+    expect(afterSteps(match)?.id).not.toBe('upgradeWarHall');
   });
 
   it('asks for walls from tier II, and for a trap once two defenses stand', () => {

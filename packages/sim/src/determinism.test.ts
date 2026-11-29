@@ -353,6 +353,12 @@ describe('the skirmish', () => {
     );
     const [builder, rival] = sim.world.players;
     expect(builder).toMatchObject({ tier: 2, wispsBusy: 0, raid: null, training: [], healing: [] });
+    // Its War Hall was upgraded to train the Cragback.
+    expect(
+      sim.world.structures.find(
+        (structure) => structure.type === 'warHall' && structure.owner === 0,
+      ),
+    ).toMatchObject({ level: 2 });
     expect(builder!.renown).toBeGreaterThan(rival!.renown);
     expect(matchStandings(sim.world).map((standing) => standing.team)).toEqual([0, 1]);
     // Seat 0's Paragon came home from its raid alive, to seat 1's raid on its
@@ -377,7 +383,7 @@ describe('the skirmish', () => {
     // Both strongholds are whole again.
     expect(sim.world.raids.map((raid) => raid.phase)).toEqual(['ended', 'ended']);
     expect(sim.world.structures.every((structure) => structure.state === 'active')).toBe(true);
-    expect(sim.checksum()).toMatchInlineSnapshot(`4242861513`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`951713794`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {

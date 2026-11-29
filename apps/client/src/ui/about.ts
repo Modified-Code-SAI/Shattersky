@@ -123,7 +123,7 @@ export const STRUCTURE_ABOUT: Readonly<Record<string, About>> = {
   },
   warHall: {
     does: 'Trains your troops. With it standing, click a troop in the Army list to train a squad.',
-    use: 'Build it early: without a War Hall you have no army.',
+    use: 'Build it early: without a War Hall you have no army. Upgrade it as you ascend, since it trains only the troops of its level.',
     weak: null,
   },
   musterField: {

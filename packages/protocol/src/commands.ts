@@ -369,6 +369,12 @@ export type RejectReason =
    * names the command, which says which building.
    */
   | 'needsStructure'
+  /**
+   * The building this needs stands and works, but at too low a level: a War
+   * Hall trains only the troops of its level's tier and below, so a troop of
+   * tier III needs a War Hall of level 3 or more. Upgrade it.
+   */
+  | 'needsUpgrade'
   /** None of your traps has gone off, so there is nothing to re-arm. */
   | 'nothingToRearm'
   /** You carry as many Invocations as your Invocation Forge allows, counting those being prepared. */
@@ -438,4 +444,5 @@ export const REJECT_REASONS = [
   'locked',
   'jointRaidLimit',
   'noWreckage',
+  'needsUpgrade',
 ] as const satisfies readonly RejectReason[];

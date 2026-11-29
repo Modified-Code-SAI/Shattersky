@@ -189,6 +189,22 @@ function withMatchStart(seat: PlayerSetup): PlayerSetup {
   };
 }
 
+const WAR_HALL = structureThat('trainsSquads');
+
+/**
+ * A seat whose War Hall has the level of its tier, as a Warden's who upgrades
+ * it as they ascend: a War Hall trains only the troops of its level's tier and
+ * below. Without it the troops of the later tiers are seldom trained.
+ */
+function withHallAtTier(seat: PlayerSetup): PlayerSetup {
+  return {
+    ...seat,
+    layout: seat.layout.map((piece) =>
+      piece.type === WAR_HALL.id ? { ...piece, level: seat.tier } : piece,
+    ),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // The defenses whose weapon strikes an area of its own: a cone or a pulse
 // ---------------------------------------------------------------------------
@@ -1049,7 +1065,10 @@ export const SCENARIOS: readonly Scenario[] = [
       mode: 'freeForAll',
       length: 'quick',
       players: fourSeats(seed, dice).map((seat, i): PlayerSetup => {
-        const stronghold = i === BARE ? seat : withMatchStart(seat);
+        const started = i === BARE ? seat : withMatchStart(seat);
+        // Two Wardens have a War Hall of their tier. The other two have one of
+        // level 1, which trains the troops of tier I alone.
+        const stronghold = i < 2 ? withHallAtTier(started) : started;
         return { ...stronghold, paragon: i === 1 || i === BARE ? PARAGON : null };
       }),
       openingRaids: [],
@@ -1118,7 +1137,7 @@ export const SCENARIOS: readonly Scenario[] = [
         // full as the dice make it. The others start half empty at least, so
         // that squads can be sent in.
         const room = i === RAIDED ? HALL_ROOM : Math.trunc(HALL_ROOM / 2);
-        const started = withMatchStart(withHallAndSpire(seat, dice, room));
+        const started = withHallAtTier(withMatchStart(withHallAndSpire(seat, dice, room)));
         // The raided team's two strongholds have an Aether Repeater and a
         // Sunlance. The raiders stay at the tier below them, where half an
         // army is small enough for a partner to go past it.
@@ -1189,7 +1208,7 @@ export const SCENARIOS: readonly Scenario[] = [
         ...showcase,
         mode: 'freeForAll',
         length: 'quick',
-        players: seats.map((seat, team) => ({ ...withMatchStart(seat), team })),
+        players: seats.map((seat, team) => ({ ...withHallAtTier(withMatchStart(seat)), team })),
         openingRaids: [
           { attacker: 0, defender: 1 },
           { attacker: 2, defender: 3 },

@@ -372,6 +372,32 @@ function ascendTip(seen: Seen): GuideTip | null {
   };
 }
 
+/**
+ * The War Hall's next level, when the tier has unlocked troops it cannot
+ * train yet and the game would upgrade it now. A War Hall trains only the
+ * troops of its level's tier and below.
+ */
+function warHallTip(seen: Seen): GuideTip | null {
+  for (const structure of seen.world.structures) {
+    if (structure.owner !== seen.player.id || structure.level >= seen.player.tier) continue;
+    const def = seen.data.structure(structure.type);
+    if (def?.role !== 'trainsSquads') continue;
+    const next = upgradeOf(seen.world, seen.data, seen.player, structure, seen.check);
+    if (!next?.ready) continue;
+    const troops = seen.data.data.units
+      .filter((unit) => unit.unlockTier === structure.level + 1 && unit.slot === 'army')
+      .slice(0, 3)
+      .map((unit) => `the ${unit.name}`);
+    return {
+      id: 'upgradeWarHall',
+      title: `Upgrade your ${def.name}`,
+      how: `Click it on your island, then click "${next.label}". A War Hall trains only the troops of its level${troops.length === 0 ? '.' : `, and this one brings ${troops.join(', ')}.`}`,
+      urgent: false,
+    };
+  }
+  return null;
+}
+
 /** The rival a raid would pay best, among those the skyship can go to now. */
 function bestTarget(seen: Seen): number | null {
   let best: { seat: number; loot: number } | null = null;
@@ -569,6 +595,8 @@ function nextTip(seen: Seen): GuideTip {
   const { world, player } = seen;
   const ascend = ascendTip(seen);
   if (ascend !== null) return ascend;
+  const hall = warHallTip(seen);
+  if (hall !== null) return hall;
 
   const target = bestTarget(seen);
   const ready = readySquads(player);

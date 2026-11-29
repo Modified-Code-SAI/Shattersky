@@ -247,13 +247,15 @@ export function createSkirmishSetup(seed: number): MatchSetup {
 /**
  * The ids the skirmish script aims at. Seat 0's structures are 1 to 4 with
  * the Starheart first, and seat 1's are 5 to 19 in the order of its layout.
- * The two Paragons are 20 and 21, and what seat 0 builds comes after them.
+ * The two Paragons are 20 and 21, and what seat 0 builds comes after them,
+ * the War Hall first.
  */
-const SKIRMISH = { home: 1, boltTurret: 6, watchspire: 7 } as const;
+const SKIRMISH = { home: 1, boltTurret: 6, watchspire: 7, warHall: 22 } as const;
 
 /**
- * The skirmish, played by script from both seats. Seat 0 builds a Quarry, a
- * War Hall, a Stone Vault and a Bolt Turret, ascends to tier II, trains an
+ * The skirmish, played by script from both seats. Seat 0 builds a War Hall
+ * and ascends to tier II at once, then builds a Quarry, a Bolt Turret and a
+ * Stone Vault, upgrades the War Hall so that it trains a Cragback, trains an
  * army and raids seat 1 as soon as the truce is over. It lands the whole army
  * on the south side, the Cragback first, Orrin Vale behind it and everyone at
  * the Bolt Turret, so that the raid is won and some of the army comes home.
@@ -277,23 +279,27 @@ export function createSkirmishScript(): readonly TimedCommand[] {
   });
   const moves: readonly (readonly [number, number, Command])[] = [
     // tick, seat, command
-    [1, 0, place('quarry', 25, 24)],
     [1, 0, place('warHall', 20, 13)],
+    [1, 0, { type: 'upgradeStructure', structure: SKIRMISH.home }],
     [2, 0, place('wall', 18, 28)],
     [2, 0, place('wall', 19, 28)],
     [2, 0, place('gate', 20, 28)],
     [10, 1, train('kindling')],
-    // The Quarry is done on tick 161, so a Wisp is free again.
-    [170, 0, place('stoneVault', 14, 17)],
-    // The War Hall is done on tick 241.
+    // The War Hall is done on tick 241, and its Wisp builds the Quarry.
+    [250, 0, place('quarry', 25, 24)],
     [250, 0, train('kindling')],
     [250, 0, train('kindling')],
     [250, 0, train('glintshot')],
-    [260, 0, { type: 'upgradeStructure', structure: SKIRMISH.home }],
-    [400, 0, place('boltTurret', 16, 25)],
+    // The Quarry is done on tick 410.
+    [420, 0, place('boltTurret', 16, 25)],
     [420, 0, train('kindling')],
-    // Tier II is reached on tick 860, and with it the Cragback.
-    [870, 0, train('cragback')],
+    // Tier II is reached on tick 601, and with it a third Wisp and the
+    // Cragback. A War Hall trains only the troops of its level's tier and
+    // below, so it is upgraded once its queue is done.
+    [610, 0, place('stoneVault', 14, 17)],
+    [670, 0, { type: 'upgradeStructure', structure: SKIRMISH.warHall }],
+    // The War Hall reaches level 2 on tick 1030.
+    [1031, 0, train('cragback')],
     // The truce ends on tick 1200.
     [1201, 0, { type: 'startRaid', target: 1 }],
     [1300, 1, { type: 'startRaid', target: 0 }],
