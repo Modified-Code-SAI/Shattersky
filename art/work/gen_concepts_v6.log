@@ -1,0 +1,52 @@
+Starting ComfyUI...
+Saved C:\GameDev\projects\shattersky\art\concepts\tuskram_v6_s11.png
+Seed 11, 832x1216, 30 steps, 12.6 s (includes model load: True), peak VRAM 8806 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\tuskram_v6_s22.png
+Seed 22, 832x1216, 30 steps, 9.5 s (includes model load: False), peak VRAM 8779 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\tuskram_v6_s33.png
+Seed 33, 832x1216, 30 steps, 9.6 s (includes model load: False), peak VRAM 8811 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\tuskram_v6_s44.png
+Seed 44, 832x1216, 30 steps, 9.6 s (includes model load: False), peak VRAM 8816 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\siegetortoise_v6_s11.png
+Seed 11, 832x1216, 30 steps, 9.5 s (includes model load: False), peak VRAM 8808 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\siegetortoise_v6_s22.png
+Seed 22, 832x1216, 30 steps, 9.8 s (includes model load: False), peak VRAM 8808 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\siegetortoise_v6_s33.png
+Seed 33, 832x1216, 30 steps, 9.5 s (includes model load: False), peak VRAM 11115 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\siegetortoise_v6_s44.png
+Seed 44, 832x1216, 30 steps, 9.5 s (includes model load: False), peak VRAM 8775 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\thundermanta_v6_s11.png
+Seed 11, 832x1216, 30 steps, 9.4 s (includes model load: False), peak VRAM 8807 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\thundermanta_v6_s22.png
+Seed 22, 832x1216, 30 steps, 9.4 s (includes model load: False), peak VRAM 8829 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\thundermanta_v6_s33.png
+Seed 33, 832x1216, 30 steps, 9.4 s (includes model load: False), peak VRAM 8775 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\thundermanta_v6_s44.png
+Seed 44, 832x1216, 30 steps, 9.5 s (includes model load: False), peak VRAM 8807 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\mendwing_v6_s11.png
+Seed 11, 832x1216, 30 steps, 9.5 s (includes model load: False), peak VRAM 8775 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\mendwing_v6_s22.png
+Seed 22, 832x1216, 30 steps, 9.5 s (includes model load: False), peak VRAM 8783 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\mendwing_v6_s33.png
+Seed 33, 832x1216, 30 steps, 9.5 s (includes model load: False), peak VRAM 8807 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\mendwing_v6_s44.png
+Seed 44, 832x1216, 30 steps, 9.5 s (includes model load: False), peak VRAM 8775 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\skywhale_v6_s11.png
+Seed 11, 832x1216, 30 steps, 9.5 s (includes model load: False), peak VRAM 8808 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\skywhale_v6_s22.png
+Seed 22, 832x1216, 30 steps, 9.6 s (includes model load: False), peak VRAM 8803 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\skywhale_v6_s33.png
+Seed 33, 832x1216, 30 steps, 9.4 s (includes model load: False), peak VRAM 8842 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\skywhale_v6_s44.png
+Seed 44, 832x1216, 30 steps, 9.6 s (includes model load: False), peak VRAM 8811 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\colossus_v6_s11.png
+Seed 11, 832x1216, 30 steps, 9.5 s (includes model load: False), peak VRAM 8779 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\colossus_v6_s22.png
+Seed 22, 832x1216, 30 steps, 9.5 s (includes model load: False), peak VRAM 8779 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\colossus_v6_s33.png
+Seed 33, 832x1216, 30 steps, 9.5 s (includes model load: False), peak VRAM 8843 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\colossus_v6_s44.png
+Seed 44, 832x1216, 30 steps, 9.6 s (includes model load: False), peak VRAM 8779 MiB
+Stopped ComfyUI (pid 14636).
+VRAM in use now: 1516 MiB
+CONCEPTS_DONE

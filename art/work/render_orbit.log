@@ -1,0 +1,198 @@
+island 0.6s
+BUILT starheart 0.1s
+BUILT war_hall 0.3s
+BUILT stone_vault 0.2s
+BUILT quarry 0.2s
+BUILT bolt_turret 0.2s
+BUILT watchspire 0.2s
+BUILT aether_well 0.2s
+BUILT aether_cistern 0.1s
+BUILT shard_reliquary 0.1s
+BUILT wall_post 0.0s
+BUILT wall_arm 0.0s
+BUILT wall_straight 0.0s
+BUILT wall_gate 0.0s
+scatter 2.4s
+00:28:35 | INFO: Data are loaded, start creating Blender stuff
+00:28:35 | INFO: Blender create Mesh node kindling
+00:28:35 | INFO: glTF import finished in 0.12s
+00:28:35 | INFO: Data are loaded, start creating Blender stuff
+00:28:35 | INFO: Blender create Mesh node kindling
+00:28:35 | INFO: glTF import finished in 0.12s
+00:28:35 | INFO: Data are loaded, start creating Blender stuff
+00:28:35 | INFO: Blender create Mesh node kindling
+00:28:35 | INFO: glTF import finished in 0.11s
+00:28:35 | INFO: Data are loaded, start creating Blender stuff
+00:28:35 | INFO: Blender create Mesh node kindling
+00:28:35 | INFO: glTF import finished in 0.11s
+00:28:35 | INFO: Data are loaded, start creating Blender stuff
+00:28:35 | INFO: Blender create Mesh node kindling
+00:28:35 | INFO: glTF import finished in 0.11s
+00:28:35 | INFO: Data are loaded, start creating Blender stuff
+00:28:35 | INFO: Blender create Mesh node glintshot
+00:28:35 | INFO: glTF import finished in 0.11s
+00:28:35 | INFO: Data are loaded, start creating Blender stuff
+00:28:35 | INFO: Blender create Mesh node glintshot
+00:28:36 | INFO: glTF import finished in 0.12s
+00:28:36 | INFO: Data are loaded, start creating Blender stuff
+00:28:36 | INFO: Blender create Mesh node glintshot
+00:28:36 | INFO: glTF import finished in 0.12s
+00:28:36 | INFO: Data are loaded, start creating Blender stuff
+00:28:36 | INFO: Blender create Mesh node glintshot
+00:28:36 | INFO: glTF import finished in 0.12s
+00:28:36 | INFO: Data are loaded, start creating Blender stuff
+00:28:36 | INFO: Blender create Mesh node cragback
+00:28:36 | INFO: glTF import finished in 0.14s
+00:28:36 | INFO: Data are loaded, start creating Blender stuff
+00:28:36 | INFO: Blender create Mesh node orrin
+00:28:36 | INFO: glTF import finished in 0.17s
+00:15.875  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_play_b19.png'
+00:22.094  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0000.png'
+00:28.344  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0001.png'
+00:34.657  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0002.png'
+00:40.875  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0003.png'
+00:47.063  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0004.png'
+00:53.360  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0005.png'
+00:59.594  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0006.png'
+01:05.813  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0007.png'
+01:12.078  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0008.png'
+01:18.375  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0009.png'
+01:24.657  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0010.png'
+01:30.907  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0011.png'
+01:37.157  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0012.png'
+01:43.453  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0013.png'
+01:49.688  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0014.png'
+01:55.985  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0015.png'
+02:02.203  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0016.png'
+02:08.469  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0017.png'
+02:14.688  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0018.png'
+02:20.907  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0019.png'
+02:27.110  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0020.png'
+02:33.297  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0021.png'
+02:39.438  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0022.png'
+02:45.688  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0023.png'
+02:51.938  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0024.png'
+02:58.157  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0025.png'
+03:04.391  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0026.png'
+03:10.610  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0027.png'
+03:16.828  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0028.png'
+03:23.078  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0029.png'
+03:29.344  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0030.png'
+03:35.594  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0031.png'
+03:41.844  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0032.png'
+03:48.125  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0033.png'
+03:54.328  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0034.png'
+04:00.578  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0035.png'
+04:06.828  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0036.png'
+04:13.078  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0037.png'
+04:19.235  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0038.png'
+04:25.438  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0039.png'
+04:31.641  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0040.png'
+04:37.813  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0041.png'
+04:44.063  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0042.png'
+04:50.282  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0043.png'
+04:56.516  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0044.png'
+05:02.750  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0045.png'
+05:08.969  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0046.png'
+05:15.188  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0047.png'
+05:21.407  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0048.png'
+05:27.672  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0049.png'
+05:33.860  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0050.png'
+05:40.110  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0051.png'
+05:46.313  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0052.png'
+05:52.547  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0053.png'
+05:58.750  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0054.png'
+06:05.016  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0055.png'
+06:11.250  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0056.png'
+06:17.438  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0057.png'
+06:23.625  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0058.png'
+06:29.860  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0059.png'
+06:36.016  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0060.png'
+06:42.172  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0061.png'
+06:48.313  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0062.png'
+06:54.485  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0063.png'
+07:00.688  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0064.png'
+07:06.953  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0065.png'
+07:13.078  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0066.png'
+07:19.250  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0067.png'
+07:25.438  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0068.png'
+07:31.657  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0069.png'
+07:37.875  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0070.png'
+07:44.125  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\orbit\corner_orbit_b19_0071.png'
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_play_b19.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0000.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0001.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0002.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0003.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0004.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0005.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0006.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0007.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0008.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0009.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0010.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0011.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0012.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0013.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0014.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0015.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0016.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0017.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0018.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0019.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0020.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0021.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0022.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0023.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0024.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0025.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0026.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0027.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0028.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0029.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0030.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0031.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0032.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0033.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0034.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0035.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0036.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0037.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0038.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0039.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0040.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0041.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0042.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0043.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0044.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0045.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0046.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0047.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0048.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0049.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0050.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0051.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0052.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0053.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0054.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0055.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0056.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0057.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0058.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0059.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0060.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0061.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0062.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0063.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0064.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0065.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0066.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0067.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0068.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0069.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0070.png
+RENDERED C:/GameDev/projects/shattersky/art/renders/orbit\corner_orbit_b19_0071.png
+total 463.6s
+Blender 5.2.4 LTS (hash cd5dc428cce1 built 2026-11-10 01:34:34)
+
+Blender quit

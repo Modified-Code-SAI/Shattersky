@@ -1,0 +1,12 @@
+Starting ComfyUI...
+Saved C:\GameDev\projects\shattersky\art\concepts\siegetortoise_v6_s55.png
+Seed 55, 832x1216, 30 steps, 12.7 s (includes model load: True), peak VRAM 8811 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\siegetortoise_v6_s66.png
+Seed 66, 832x1216, 30 steps, 9.6 s (includes model load: False), peak VRAM 8826 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\siegetortoise_v6_s77.png
+Seed 77, 832x1216, 30 steps, 9.6 s (includes model load: False), peak VRAM 11137 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\siegetortoise_v6_s88.png
+Seed 88, 832x1216, 30 steps, 9.5 s (includes model load: False), peak VRAM 10610 MiB
+Stopped ComfyUI (pid 16920).
+VRAM in use now: 1523 MiB
+CONCEPTS_DONE

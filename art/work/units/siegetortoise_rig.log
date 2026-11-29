@@ -1,0 +1,17 @@
+09:20:44 | INFO: Data are loaded, start creating Blender stuff
+09:20:44 | INFO: Blender create Mesh node tmp4xjpj1yz.ply
+09:20:45 | INFO: glTF import finished in 0.02s
+Info: 3700 vertex weights limited
+SKINNED 5002 verts, 0 loose vertices given neighbour weights
+ATTACHED 1 bone groups: pelvis
+INFO Draco is available, use library at C:\GameDev\apps\blender\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\GameDev\apps\blender\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_meshopt_bridge.dll
+09:21:00 | INFO: Starting glTF 2.0 export
+09:21:00 | INFO: Extracting primitive: tmp4xjpj1yz.ply
+09:21:00 | INFO: Primitives created: 7
+09:21:00 | INFO: Finished glTF 2.0 export in 0.1236259937286377 s
+
+WROTE C:/GameDev/projects/shattersky/art/work/units/siegetortoise_rigged.glb (1576 KB, 17 bones)
+Blender 5.2.4 LTS (hash cd5dc428cce1 built 2026-11-10 01:34:34)
+
+Blender quit

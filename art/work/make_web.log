@@ -1,0 +1,34 @@
+WEB buildings/bolt_turret 96200 bytes
+WEB buildings/quarry 109780 bytes
+WEB buildings/starheart 94960 bytes
+WEB buildings/stone_vault 105132 bytes
+WEB buildings/wall_arm 5400 bytes
+WEB buildings/wall_gate 14376 bytes
+WEB buildings/wall_post 9308 bytes
+WEB buildings/wall_straight 9752 bytes
+WEB buildings/war_hall 104756 bytes
+WEB buildings/watchspire 103276 bytes
+WEB terrain/bush_0 3940 bytes
+WEB terrain/bush_1 3908 bytes
+WEB terrain/cloud_0 16408 bytes
+WEB terrain/cloud_1 13308 bytes
+WEB terrain/cloud_2 11516 bytes
+WEB terrain/flower 2584 bytes
+WEB terrain/grass_tuft 2792 bytes
+WEB terrain/island_highmeadow 157584 bytes
+WEB terrain/islet_0 11956 bytes
+WEB terrain/islet_1 11956 bytes
+WEB terrain/islet_2 11808 bytes
+WEB terrain/rock_0 4872 bytes
+WEB terrain/rock_1 4816 bytes
+WEB terrain/rock_2 4904 bytes
+WEB terrain/tree_blossom_0 13052 bytes
+WEB terrain/tree_round_0 14416 bytes
+WEB terrain/tree_round_1 12640 bytes
+WEB terrain/tree_round_2 12608 bytes
+WEB terrain/waterfall_east 57804 bytes
+WEB units/kindling 214360 / 193932 / 162272 bytes
+WEB units/glintshot 227228 / 194860 / 167300 bytes
+WEB units/cragback 479924 / 473116 / 439732 bytes
+WEB units/orrin 583928 / 537068 / 460992 bytes
+WEB_DONE

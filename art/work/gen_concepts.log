@@ -1,0 +1,28 @@
+﻿Starting ComfyUI...
+Saved C:\GameDev\projects\shattersky\art\concepts\kindling_s1101.png
+Seed 1101, 832x1216, 30 steps, 15.6 s (includes model load: True), peak VRAM 8529 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\kindling_s2202.png
+Seed 2202, 832x1216, 30 steps, 10.7 s (includes model load: False), peak VRAM 8631 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\kindling_s3303.png
+Seed 3303, 832x1216, 30 steps, 10.5 s (includes model load: False), peak VRAM 8631 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\glintshot_s1101.png
+Seed 1101, 832x1216, 30 steps, 11.4 s (includes model load: False), peak VRAM 8631 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\glintshot_s2202.png
+Seed 2202, 832x1216, 30 steps, 10.8 s (includes model load: False), peak VRAM 8631 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\glintshot_s3303.png
+Seed 3303, 832x1216, 30 steps, 10.5 s (includes model load: False), peak VRAM 8631 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\cragback_s1101.png
+Seed 1101, 832x1216, 30 steps, 11.6 s (includes model load: False), peak VRAM 8631 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\cragback_s2202.png
+Seed 2202, 832x1216, 30 steps, 11.6 s (includes model load: False), peak VRAM 8631 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\cragback_s3303.png
+Seed 3303, 832x1216, 30 steps, 11.6 s (includes model load: False), peak VRAM 8631 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\orrin_s1101.png
+Seed 1101, 832x1216, 30 steps, 11.5 s (includes model load: False), peak VRAM 8631 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\orrin_s2202.png
+Seed 2202, 832x1216, 30 steps, 11.6 s (includes model load: False), peak VRAM 8631 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\orrin_s3303.png
+Seed 3303, 832x1216, 30 steps, 11.5 s (includes model load: False), peak VRAM 8631 MiB
+Stopped ComfyUI (pid 3460).
+VRAM in use now: 1305 MiB
+CONCEPTS_DONE

@@ -1,0 +1,16 @@
+09:03:07 | INFO: Data are loaded, start creating Blender stuff
+09:03:07 | INFO: Blender create Mesh node tmplhtyifcd.ply
+09:03:07 | INFO: glTF import finished in 0.06s
+WELDED 4992 verts 10000 faces
+TEAM faces 487 of 10000, texels 24090
+INFO Draco is available, use library at C:\GameDev\apps\blender\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\GameDev\apps\blender\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_meshopt_bridge.dll
+09:03:08 | INFO: Starting glTF 2.0 export
+09:03:08 | INFO: Extracting primitive: tmplhtyifcd.ply
+09:03:08 | INFO: Primitives created: 2
+09:03:08 | INFO: Finished glTF 2.0 export in 0.028774499893188477 s
+
+WROTE C:/GameDev/projects/shattersky/art/work/units/skywhale.glb
+Blender 5.2.4 LTS (hash cd5dc428cce1 built 2026-11-10 01:34:34)
+
+Blender quit

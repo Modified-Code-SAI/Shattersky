@@ -1,0 +1,10 @@
+﻿Starting ComfyUI...
+Saved C:\GameDev\projects\shattersky\art\concepts\glintshot_v3_s112233445566.png
+Seed 112233445566, 832x1216, 30 steps, 12.8 s (includes model load: True), peak VRAM 8593 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\orrin_v3_s112233445566.png
+Seed 112233445566, 832x1216, 30 steps, 11.5 s (includes model load: False), peak VRAM 8599 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\cragback_v3_s112233445566.png
+Seed 112233445566, 832x1216, 30 steps, 10.5 s (includes model load: False), peak VRAM 8567 MiB
+Stopped ComfyUI (pid 8400).
+VRAM in use now: 1304 MiB
+CONCEPTS_DONE

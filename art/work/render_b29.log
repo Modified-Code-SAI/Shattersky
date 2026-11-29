@@ -1,0 +1,77 @@
+island 0.7s
+BUILT starheart 0.2s
+BUILT war_hall 0.3s
+BUILT stone_vault 0.3s
+BUILT quarry 0.2s
+BUILT bolt_turret 0.2s
+BUILT watchspire 0.2s
+BUILT aether_well 0.2s
+BUILT aether_cistern 0.2s
+BUILT shard_reliquary 0.1s
+BUILT invocation_forge 0.2s
+BUILT garrison_hall 0.3s
+BUILT research_spire 0.2s
+BUILT wisp_lodge 0.1s
+BUILT aether_repeater 0.2s
+BUILT sunlance 0.2s
+BUILT star_orrery 0.1s
+BUILT ambush_coil 0.0s
+BUILT gale_horn 0.1s
+BUILT repulsor_pylon 0.1s
+BUILT shard_scatterer 0.1s
+BUILT wall_post 0.0s
+BUILT wall_arm 0.0s
+BUILT wall_straight 0.0s
+BUILT wall_gate 0.0s
+scatter 4.3s
+09:48:27 | INFO: Data are loaded, start creating Blender stuff
+09:48:27 | INFO: Blender create Mesh node kindling
+09:48:27 | INFO: glTF import finished in 0.12s
+09:48:27 | INFO: Data are loaded, start creating Blender stuff
+09:48:27 | INFO: Blender create Mesh node kindling
+09:48:27 | INFO: glTF import finished in 0.11s
+09:48:27 | INFO: Data are loaded, start creating Blender stuff
+09:48:27 | INFO: Blender create Mesh node kindling
+09:48:27 | INFO: glTF import finished in 0.10s
+09:48:27 | INFO: Data are loaded, start creating Blender stuff
+09:48:27 | INFO: Blender create Mesh node kindling
+09:48:27 | INFO: glTF import finished in 0.11s
+09:48:27 | INFO: Data are loaded, start creating Blender stuff
+09:48:27 | INFO: Blender create Mesh node kindling
+09:48:28 | INFO: glTF import finished in 0.11s
+09:48:28 | INFO: Data are loaded, start creating Blender stuff
+09:48:28 | INFO: Blender create Mesh node kindling
+09:48:28 | INFO: glTF import finished in 0.12s
+09:48:28 | INFO: Data are loaded, start creating Blender stuff
+09:48:28 | INFO: Blender create Mesh node glintshot
+09:48:28 | INFO: glTF import finished in 0.11s
+09:48:28 | INFO: Data are loaded, start creating Blender stuff
+09:48:28 | INFO: Blender create Mesh node glintshot
+09:48:28 | INFO: glTF import finished in 0.12s
+09:48:28 | INFO: Data are loaded, start creating Blender stuff
+09:48:28 | INFO: Blender create Mesh node glintshot
+09:48:28 | INFO: glTF import finished in 0.12s
+09:48:28 | INFO: Data are loaded, start creating Blender stuff
+09:48:28 | INFO: Blender create Mesh node glintshot
+09:48:28 | INFO: glTF import finished in 0.11s
+09:48:28 | INFO: Data are loaded, start creating Blender stuff
+09:48:28 | INFO: Blender create Mesh node glintshot
+09:48:29 | INFO: glTF import finished in 0.11s
+09:48:29 | INFO: Data are loaded, start creating Blender stuff
+09:48:29 | INFO: Blender create Mesh node cragback
+09:48:29 | INFO: glTF import finished in 0.13s
+09:48:29 | INFO: Data are loaded, start creating Blender stuff
+09:48:29 | INFO: Blender create Mesh node orrin
+09:48:29 | INFO: glTF import finished in 0.16s
+00:18.719  render           | Saved: 'C:\GameDev\projects\shattersky\art\renders\styles\corner_defs_b29.png'
+no unit C:/GameDev/projects/shattersky/art/work/anim_first\colossus.glb
+no unit C:/GameDev/projects/shattersky/art/work/anim_first\tuskram.glb
+no unit C:/GameDev/projects/shattersky/art/work/anim_first\siegetortoise.glb
+no unit C:/GameDev/projects/shattersky/art/work/anim_first\thundermanta.glb
+no unit C:/GameDev/projects/shattersky/art/work/anim_first\mendwing.glb
+no unit C:/GameDev/projects/shattersky/art/work/anim_first\skywhale.glb
+RENDERED C:/GameDev/projects/shattersky/art/renders/styles\corner_defs_b29.png
+total 18.3s
+Blender 5.2.4 LTS (hash cd5dc428cce1 built 2026-11-10 01:34:34)
+
+Blender quit

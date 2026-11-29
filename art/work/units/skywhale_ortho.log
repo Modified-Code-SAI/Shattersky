@@ -1,0 +1,36 @@
+09:04:10 | INFO: Data are loaded, start creating Blender stuff
+09:04:10 | INFO: Blender create Mesh node tmplhtyifcd.ply
+09:04:10 | INFO: glTF import finished in 0.02s
+00:01.250  render           | Saved: 'C:\Users\<user>\AppData\Local\Temp\blender_a05380\ortho_tile.png'
+00:01.531  render           | Saved: 'C:\Users\<user>\AppData\Local\Temp\blender_a05380\ortho_tile.png'
+SLICE z=0.00 x=[-1.51,-1.36] y=[-0.69,-0.47] n=28
+SLICE z=0.16 x=[-1.49,-1.09] y=[-0.74,-0.22] n=53
+SLICE z=0.33 x=[-1.40,-0.94] y=[-0.76,-0.01] n=48
+SLICE z=0.49 x=[-1.38,+1.32] y=[-1.42,+2.37] n=272
+SLICE z=0.66 x=[-1.41,+1.36] y=[-1.44,+2.60] n=215
+SLICE z=0.82 x=[-1.47,+1.52] y=[-1.44,+2.74] n=378
+SLICE z=0.99 x=[-1.45,+1.49] y=[-1.44,+2.83] n=771
+SLICE z=1.15 x=[-1.37,+1.41] y=[-1.46,+2.89] n=471
+SLICE z=1.32 x=[-1.37,+1.38] y=[-1.78,+2.93] n=320
+SLICE z=1.48 x=[-1.44,+1.44] y=[-2.01,+2.97] n=524
+SLICE z=1.65 x=[-1.51,+1.50] y=[-2.30,+2.99] n=710
+SLICE z=1.81 x=[-1.57,+1.58] y=[-2.54,+2.98] n=620
+SLICE z=1.97 x=[-1.63,+1.63] y=[-2.64,+2.96] n=325
+SLICE z=2.14 x=[-1.73,+1.73] y=[-2.95,+3.00] n=474
+SLICE z=2.30 x=[-1.61,+1.63] y=[-3.00,+2.99] n=454
+SLICE z=2.47 x=[-1.16,+1.30] y=[-3.00,+2.97] n=311
+SLICE z=2.63 x=[-1.13,+1.31] y=[-2.91,+2.93] n=281
+SLICE z=2.80 x=[-1.12,+1.30] y=[-2.74,+2.85] n=188
+SLICE z=2.96 x=[-1.07,+1.25] y=[-2.63,+2.81] n=106
+SLICE z=3.13 x=[-0.95,+1.13] y=[-2.50,+2.74] n=130
+SLICE z=3.29 x=[-0.88,+1.01] y=[-2.31,+2.77] n=161
+SLICE z=3.46 x=[-0.76,+0.91] y=[-2.13,+2.67] n=235
+SLICE z=3.62 x=[-0.67,+0.82] y=[-1.75,+2.58] n=210
+SLICE z=3.79 x=[-0.56,+0.68] y=[-1.46,+2.45] n=286
+SLICE z=3.95 x=[-0.51,+0.51] y=[-0.81,+2.10] n=108
+BOUNDS lo=(-1.73,-3.00,0.00) hi=(1.73,3.00,3.95)
+GRID 0.25 m; yellow = every 1.0 m of height from z=0; red = x=0 (front tile) / y=0 (side tile)
+WROTE C:/GameDev/projects/shattersky/art/work/units/skywhale_ortho.png
+Blender 5.2.4 LTS (hash cd5dc428cce1 built 2026-11-10 01:34:34)
+
+Blender quit

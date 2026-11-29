@@ -1,0 +1,44 @@
+VRAM in use now: 1524 MiB
+SHAPE_SECONDS 58  peak VRAM 5.7 GB  faces 762362
+WROTE C:/GameDev/projects/shattersky/art\work\gen\colossus\colossus_shape.glb
+Loading pipeline components...:   0%|          | 0/6 [00:00<?, ?it/s]An error occurred while trying to fetch C:\Users\<user>\.cache\huggingface\hub\models--tencent--Hunyuan3D-2\snapshots\9cd649ba6913f7a852e3286bad86bfa9a2d83dcf\hunyuan3d-paint-v2-0-turbo\vae: Error no file named diffusion_pytorch_model.safetensors found in directory C:\Users\<user>\.cache\huggingface\hub\models--tencent--Hunyuan3D-2\snapshots\9cd649ba6913f7a852e3286bad86bfa9a2d83dcf\hunyuan3d-paint-v2-0-turbo\vae.
+Defaulting to unsafe serialization. Pass `allow_pickle=False` to raise an error instead.
+TEXTURE_SECONDS 13  peak VRAM 10.3 GB
+WROTE C:/GameDev/projects/shattersky/art\work\gen\colossus\colossus.glb
+HY3D colossus: exit 0, 136 s, exists True
+SHAPE_SECONDS 58  peak VRAM 5.7 GB  faces 1175302
+WROTE C:/GameDev/projects/shattersky/art\work\gen\tuskram\tuskram_shape.glb
+Loading pipeline components...:  17%|#6        | 1/6 [00:00<00:02,  2.38it/s]An error occurred while trying to fetch C:\Users\<user>\.cache\huggingface\hub\models--tencent--Hunyuan3D-2\snapshots\9cd649ba6913f7a852e3286bad86bfa9a2d83dcf\hunyuan3d-paint-v2-0-turbo\vae: Error no file named diffusion_pytorch_model.safetensors found in directory C:\Users\<user>\.cache\huggingface\hub\models--tencent--Hunyuan3D-2\snapshots\9cd649ba6913f7a852e3286bad86bfa9a2d83dcf\hunyuan3d-paint-v2-0-turbo\vae.
+Defaulting to unsafe serialization. Pass `allow_pickle=False` to raise an error instead.
+TEXTURE_SECONDS 14  peak VRAM 10.3 GB
+WROTE C:/GameDev/projects/shattersky/art\work\gen\tuskram\tuskram.glb
+HY3D tuskram: exit 0, 144 s, exists True
+SHAPE_SECONDS 58  peak VRAM 5.7 GB  faces 804998
+WROTE C:/GameDev/projects/shattersky/art\work\gen\siegetortoise\siegetortoise_shape.glb
+Loading pipeline components...:  33%|###3      | 2/6 [00:06<00:12,  3.13s/it]An error occurred while trying to fetch C:\Users\<user>\.cache\huggingface\hub\models--tencent--Hunyuan3D-2\snapshots\9cd649ba6913f7a852e3286bad86bfa9a2d83dcf\hunyuan3d-paint-v2-0-turbo\vae: Error no file named diffusion_pytorch_model.safetensors found in directory C:\Users\<user>\.cache\huggingface\hub\models--tencent--Hunyuan3D-2\snapshots\9cd649ba6913f7a852e3286bad86bfa9a2d83dcf\hunyuan3d-paint-v2-0-turbo\vae.
+Defaulting to unsafe serialization. Pass `allow_pickle=False` to raise an error instead.
+TEXTURE_SECONDS 14  peak VRAM 10.3 GB
+WROTE C:/GameDev/projects/shattersky/art\work\gen\siegetortoise\siegetortoise.glb
+HY3D siegetortoise: exit 0, 137 s, exists True
+SHAPE_SECONDS 58  peak VRAM 5.7 GB  faces 423124
+WROTE C:/GameDev/projects/shattersky/art\work\gen\thundermanta\thundermanta_shape.glb
+Loading pipeline components...:   0%|          | 0/6 [00:00<?, ?it/s]An error occurred while trying to fetch C:\Users\<user>\.cache\huggingface\hub\models--tencent--Hunyuan3D-2\snapshots\9cd649ba6913f7a852e3286bad86bfa9a2d83dcf\hunyuan3d-paint-v2-0-turbo\vae: Error no file named diffusion_pytorch_model.safetensors found in directory C:\Users\<user>\.cache\huggingface\hub\models--tencent--Hunyuan3D-2\snapshots\9cd649ba6913f7a852e3286bad86bfa9a2d83dcf\hunyuan3d-paint-v2-0-turbo\vae.
+Defaulting to unsafe serialization. Pass `allow_pickle=False` to raise an error instead.
+TEXTURE_SECONDS 15  peak VRAM 10.3 GB
+WROTE C:/GameDev/projects/shattersky/art\work\gen\thundermanta\thundermanta.glb
+HY3D thundermanta: exit 0, 132 s, exists True
+SHAPE_SECONDS 58  peak VRAM 5.7 GB  faces 590340
+WROTE C:/GameDev/projects/shattersky/art\work\gen\mendwing\mendwing_shape.glb
+Loading pipeline components...:  83%|########3 | 5/6 [00:06<00:01,  1.79s/it]An error occurred while trying to fetch C:\Users\<user>\.cache\huggingface\hub\models--tencent--Hunyuan3D-2\snapshots\9cd649ba6913f7a852e3286bad86bfa9a2d83dcf\hunyuan3d-paint-v2-0-turbo\vae: Error no file named diffusion_pytorch_model.safetensors found in directory C:\Users\<user>\.cache\huggingface\hub\models--tencent--Hunyuan3D-2\snapshots\9cd649ba6913f7a852e3286bad86bfa9a2d83dcf\hunyuan3d-paint-v2-0-turbo\vae.
+Defaulting to unsafe serialization. Pass `allow_pickle=False` to raise an error instead.
+TEXTURE_SECONDS 14  peak VRAM 10.3 GB
+WROTE C:/GameDev/projects/shattersky/art\work\gen\mendwing\mendwing.glb
+HY3D mendwing: exit 0, 135 s, exists True
+SHAPE_SECONDS 58  peak VRAM 5.7 GB  faces 714712
+WROTE C:/GameDev/projects/shattersky/art\work\gen\skywhale\skywhale_shape.glb
+Loading pipeline components...:  33%|###3      | 2/6 [00:00<00:00,  4.60it/s]An error occurred while trying to fetch C:\Users\<user>\.cache\huggingface\hub\models--tencent--Hunyuan3D-2\snapshots\9cd649ba6913f7a852e3286bad86bfa9a2d83dcf\hunyuan3d-paint-v2-0-turbo\vae: Error no file named diffusion_pytorch_model.safetensors found in directory C:\Users\<user>\.cache\huggingface\hub\models--tencent--Hunyuan3D-2\snapshots\9cd649ba6913f7a852e3286bad86bfa9a2d83dcf\hunyuan3d-paint-v2-0-turbo\vae.
+Defaulting to unsafe serialization. Pass `allow_pickle=False` to raise an error instead.
+TEXTURE_SECONDS 14  peak VRAM 10.3 GB
+WROTE C:/GameDev/projects/shattersky/art\work\gen\skywhale\skywhale.glb
+HY3D skywhale: exit 0, 136 s, exists True
+CHARACTERS_DONE

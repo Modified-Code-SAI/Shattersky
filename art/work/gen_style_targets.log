@@ -1,0 +1,24 @@
+﻿Starting ComfyUI...
+Saved C:\GameDev\projects\shattersky\art\style\targets\A_painterly_storybook_s101.png
+Seed 101, 1344x768, 30 steps, 14.7 s (includes model load: True), peak VRAM 8244 MiB
+Saved C:\GameDev\projects\shattersky\art\style\targets\A_painterly_storybook_s202.png
+Seed 202, 1344x768, 30 steps, 10.6 s (includes model load: False), peak VRAM 8346 MiB
+Saved C:\GameDev\projects\shattersky\art\style\targets\B_stylised_realism_s101.png
+Seed 101, 1344x768, 30 steps, 10.6 s (includes model load: False), peak VRAM 8351 MiB
+Saved C:\GameDev\projects\shattersky\art\style\targets\B_stylised_realism_s202.png
+Seed 202, 1344x768, 30 steps, 10.6 s (includes model load: False), peak VRAM 8346 MiB
+Saved C:\GameDev\projects\shattersky\art\style\targets\C_bold_cel_shaded_s101.png
+Seed 101, 1344x768, 30 steps, 10.6 s (includes model load: False), peak VRAM 8346 MiB
+Saved C:\GameDev\projects\shattersky\art\style\targets\C_bold_cel_shaded_s202.png
+Seed 202, 1344x768, 30 steps, 10.6 s (includes model load: False), peak VRAM 8342 MiB
+Saved C:\GameDev\projects\shattersky\art\style\targets\D_epic_dramatic_s101.png
+Seed 101, 1344x768, 30 steps, 10.6 s (includes model load: False), peak VRAM 8342 MiB
+Saved C:\GameDev\projects\shattersky\art\style\targets\D_epic_dramatic_s202.png
+Seed 202, 1344x768, 30 steps, 10.5 s (includes model load: False), peak VRAM 8342 MiB
+Saved C:\GameDev\projects\shattersky\art\style\targets\E_starfall_twilight_s101.png
+Seed 101, 1344x768, 30 steps, 10.6 s (includes model load: False), peak VRAM 8346 MiB
+Saved C:\GameDev\projects\shattersky\art\style\targets\E_starfall_twilight_s202.png
+Seed 202, 1344x768, 30 steps, 10.6 s (includes model load: False), peak VRAM 8346 MiB
+Stopped ComfyUI (pid 27912).
+VRAM in use now: 1051 MiB
+TARGETS_DONE

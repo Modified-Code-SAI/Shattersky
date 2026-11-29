@@ -1,0 +1,52 @@
+ROLE wall_post: metal #f4d07d (0.908,0.628,0.204) area 0.0 | stone #baa281 (0.493,0.360,0.219) area 8.6 | team #e1dde2 (0.753,0.723,0.759) area 0.5
+ROLE wall_straight: stone #af9a79 (0.429,0.322,0.193) area 9.8
+ROLE wall_arm: stone #b29b7e (0.443,0.329,0.209) area 2.8
+ROLE wall_gate: glow #74f5df (0.175,0.913,0.738) area 0.1 | stone #b09a7c (0.434,0.321,0.200) area 6.7 | team #e8e7e6 (0.806,0.798,0.795) area 0.3 | timber #6a4225 (0.145,0.054,0.018) area 1.7
+ROLE bolt_turret: crystal #aadfdb (0.401,0.735,0.711) area 0.1 | glow #94e9dc (0.297,0.818,0.712) area 0.5 | metal #a5824e (0.374,0.223,0.076) area 4.3 | roof #c27560 (0.537,0.178,0.117) area 1.7 | stone #b0997c (0.436,0.318,0.203) area 20.0 | team #c7c5d7 (0.572,0.561,0.678) area 0.7 | timber #80512b (0.215,0.083,0.024) area 14.4
+ROLE watchspire: crystal #aadfdb (0.401,0.735,0.711) area 0.1 | glow #d1e8ce (0.635,0.809,0.615) area 1.2 | metal #9d7a4c (0.337,0.195,0.072) area 2.2 | roof #c97a61 (0.581,0.194,0.119) area 9.5 | stone #b89f7f (0.478,0.346,0.211) area 33.4 | team #eae9eb (0.820,0.817,0.834) area 1.0 | timber #835229 (0.227,0.084,0.022) area 19.7
+ROLE starheart: crystal #a7dad9 (0.388,0.704,0.691) area 22.9 | glow #90f6e3 (0.277,0.926,0.770) area 1.5 | metal #94754b (0.294,0.176,0.070) area 8.3 | stone #a7917b (0.386,0.285,0.197) area 55.1 | team #e6e5e7 (0.792,0.787,0.796) area 1.1 | timber #623c22 (0.122,0.045,0.016) area 0.3
+ROLE quarry: crystal #aadfdb (0.401,0.735,0.711) area 0.2 | glow #97e9dc (0.311,0.817,0.716) area 0.3 | metal #a27e4e (0.363,0.210,0.076) area 1.8 | roof #bd725e (0.511,0.169,0.113) area 2.5 | stone #a39585 (0.367,0.300,0.233) area 30.4 | team #e2e2e4 (0.764,0.757,0.775) area 0.3 | timber #69432a (0.142,0.056,0.023) area 11.9
+ROLE stone_vault: crystal #aadfdb (0.402,0.736,0.711) area 0.1 | glow #74f5df (0.175,0.913,0.738) area 0.6 | metal #7d6859 (0.206,0.140,0.099) area 3.0 | roof #c17560 (0.534,0.177,0.117) area 12.0 | stone #9b8872 (0.330,0.245,0.167) area 83.8 | team #e3e2e5 (0.767,0.762,0.785) area 0.3 | timber #5b331b (0.104,0.033,0.011) area 12.4
+ROLE war_hall: crystal #aadfdb (0.401,0.735,0.711) area 0.1 | glow #e9e6b1 (0.817,0.794,0.437) area 1.2 | metal #967954 (0.305,0.191,0.089) area 2.8 | roof #c17460 (0.531,0.176,0.116) area 13.3 | stone #b79e80 (0.473,0.343,0.216) area 40.0 | team #d2d1dc (0.648,0.639,0.719) area 0.9 | timber #61391f (0.120,0.041,0.014) area 28.8
+ROLE aether_well: crystal #aadfdb (0.401,0.735,0.711) area 0.1 | glow #a4e8dd (0.372,0.805,0.723) area 2.2 | metal #9d7b4e (0.339,0.199,0.076) area 1.9 | roof #c37660 (0.548,0.182,0.118) area 7.0 | stone #ac957a (0.414,0.302,0.196) area 29.5 | team #e2e2e4 (0.764,0.757,0.775) area 0.3 | timber #653c1f (0.131,0.045,0.014) area 12.0
+ROLE aether_cistern: crystal #aadfdb (0.401,0.735,0.711) area 0.2 | glow #7de2d4 (0.205,0.759,0.655) area 1.0 | metal #b08f58 (0.433,0.274,0.097) area 6.3 | roof #c87961 (0.580,0.192,0.120) area 15.2 | stone #b29a7c (0.448,0.325,0.203) area 37.9 | team #e4e3e5 (0.772,0.767,0.785) area 0.7 | timber #6c4224 (0.151,0.055,0.018) area 2.9
+ROLE shard_reliquary: crystal #a6dbd8 (0.380,0.708,0.687) area 3.4 | glow #74f5df (0.175,0.913,0.738) area 0.2 | metal #977549 (0.308,0.177,0.067) area 2.3 | roof #c1755d (0.534,0.178,0.110) area 8.4 | stone #a8927b (0.393,0.287,0.197) area 22.9 | team #e7e6e9 (0.797,0.794,0.813) area 0.5 | timber #754725 (0.177,0.063,0.019) area 3.9
+ROLE invocation_forge: crystal #aadfdb (0.401,0.735,0.711) area 0.1 | glow #96e4d8 (0.306,0.774,0.689) area 1.9 | metal #92734f (0.287,0.170,0.079) area 2.3 | roof #c17560 (0.532,0.177,0.117) area 8.0 | stone #b39b7d (0.452,0.328,0.205) area 37.6 | team #e2e1e4 (0.759,0.752,0.777) area 0.4 | timber #61391f (0.120,0.041,0.014) area 14.9
+ROLE paragon_sanctum: crystal #a5dad7 (0.375,0.699,0.682) area 0.6 | glow #c6e4c7 (0.566,0.773,0.569) area 1.2 | metal #a78657 (0.385,0.240,0.096) area 2.1 | roof #c37660 (0.543,0.180,0.118) area 8.8 | stone #b59d7f (0.461,0.335,0.212) area 41.7 | team #e2e1e4 (0.762,0.755,0.776) area 0.7 | timber #5f361c (0.115,0.037,0.012) area 12.9
+ROLE garrison_hall: crystal #aadfdb (0.401,0.735,0.711) area 0.1 | glow #ccebc2 (0.602,0.834,0.538) area 0.6 | metal #987a55 (0.314,0.194,0.091) area 2.1 | roof #c27560 (0.538,0.179,0.117) area 7.4 | stone #b19a7e (0.439,0.321,0.208) area 52.1 | team #d5d4de (0.667,0.658,0.728) area 0.6 | timber #61381e (0.118,0.039,0.013) area 13.7
+ROLE muster_field: base #b7976b (0.474,0.312,0.146) area 10.9 | crystal #aadfdb (0.402,0.736,0.711) area 0.1 | glow #74f5df (0.175,0.913,0.738) area 0.3 | metal #ae8e5d (0.426,0.272,0.109) area 1.4 | stone #baa37f (0.490,0.367,0.212) area 17.0 | team #e4e4e7 (0.777,0.772,0.796) area 1.3 | timber #744828 (0.174,0.065,0.021) area 4.5
+ROLE sky_dock: crystal #aadfdb (0.402,0.736,0.711) area 0.1 | glow #9cf2d5 (0.333,0.884,0.664) area 0.4 | metal #9a774e (0.322,0.186,0.075) area 2.0 | roof #c37660 (0.544,0.181,0.117) area 3.5 | stone #ad967e (0.419,0.306,0.208) area 41.9 | team #d4d3db (0.658,0.648,0.709) area 0.5 | timber #7f4e28 (0.211,0.076,0.021) area 23.9
+ROLE research_spire: crystal #aadfdb (0.402,0.736,0.712) area 0.4 | glow #efe5ad (0.861,0.786,0.417) area 1.3 | metal #967952 (0.304,0.192,0.083) area 4.1 | stone #bca280 (0.501,0.362,0.217) area 52.8 | team #e2e2e4 (0.764,0.757,0.775) area 0.3 | timber #845129 (0.229,0.083,0.022) area 19.5
+ROLE wisp_lodge: crystal #aadfdb (0.401,0.735,0.711) area 0.1 | glow #abf7e8 (0.410,0.930,0.806) area 0.9 | metal #aa8550 (0.400,0.233,0.080) area 1.0 | roof #c77860 (0.569,0.189,0.118) area 6.8 | stone #b79e7e (0.475,0.342,0.210) area 13.1 | team #e2e1e4 (0.763,0.756,0.774) area 0.3 | timber #7f4f29 (0.213,0.079,0.022) area 1.8
+ROLE snapmine: glow #96d3ce (0.305,0.652,0.617) area 0.1 | metal #b49660 (0.458,0.306,0.117) area 0.6 | stone #bca481 (0.503,0.370,0.219) area 0.0 | timber #7d5537 (0.206,0.091,0.038) area 0.6
+ROLE launch_plate: glow #57d9ca (0.095,0.696,0.592) area 0.1 | metal #bd9150 (0.509,0.285,0.081) area 0.3 | stone #bba383 (0.499,0.367,0.226) area 1.4 | timber #89562a (0.249,0.093,0.023) area 1.0
+ROLE skyburst_mine: glow #9ff7e6 (0.346,0.934,0.792) area 0.1 | metal #a7854e (0.385,0.236,0.076) area 0.4 | timber #7d5537 (0.204,0.091,0.038) area 0.6
+ROLE great_charge: glow #74f5df (0.175,0.913,0.738) area 0.0 | metal #615a5d (0.120,0.103,0.110) area 0.3 | timber #734a2d (0.170,0.069,0.026) area 1.6
+ROLE whirlwind_snare: glow #97eadc (0.311,0.822,0.718) area 0.1 | metal #997e53 (0.318,0.208,0.087) area 0.5 | timber #7c5436 (0.201,0.089,0.037) area 0.7
+ROLE phantom_cage: glow #22b8b2 (0.016,0.479,0.445) area 0.8 | metal #53545d (0.086,0.088,0.110) area 0.6 | stone #c0a683 (0.525,0.384,0.227) area 1.6
+ROLE cometcaster: crystal #aadfdb (0.401,0.735,0.711) area 0.1 | glow #aae3db (0.402,0.765,0.707) area 0.9 | metal #a08152 (0.353,0.219,0.084) area 6.3 | stone #b09a7e (0.432,0.322,0.207) area 27.9 | team #c5c3d6 (0.559,0.548,0.672) area 0.8 | timber #815128 (0.221,0.081,0.021) area 5.8
+ROLE stormpiercer: crystal #aadfdb (0.401,0.735,0.711) area 0.1 | glow #b5e4d2 (0.460,0.778,0.644) area 0.7 | metal #a88753 (0.391,0.243,0.088) area 3.4 | stone #bda480 (0.509,0.370,0.215) area 17.3 | team #ceccda (0.615,0.605,0.699) area 0.5 | timber #83522a (0.225,0.084,0.023) area 3.8
+ROLE prism_tower: crystal #aadcda (0.403,0.719,0.702) area 1.5 | glow #83f6e1 (0.228,0.920,0.755) area 0.7 | metal #b69458 (0.469,0.295,0.098) area 2.9 | stone #b19b7c (0.441,0.327,0.201) area 24.4 | team #e2e1e4 (0.763,0.756,0.775) area 0.3 | timber #6b361b (0.148,0.037,0.011) area 0.6
+ROLE ambush_coil: glow #74f5df (0.175,0.913,0.738) area 0.2 | metal #94764c (0.296,0.181,0.073) area 8.6 | stone #a18b6f (0.358,0.260,0.160) area 5.3 | team #faf6f4 (0.959,0.925,0.908) area 0.2
+ROLE gale_horn: crystal #aadfdb (0.401,0.735,0.711) area 0.1 | glow #74f5df (0.175,0.913,0.738) area 0.1 | metal #9d7d50 (0.338,0.206,0.080) area 2.7 | stone #a59079 (0.375,0.277,0.192) area 19.3 | team #d4d3dc (0.659,0.650,0.718) area 0.7 | timber #734726 (0.172,0.064,0.019) area 3.2
+ROLE aether_repeater: crystal #aadfdb (0.401,0.735,0.711) area 0.1 | glow #bbe8d2 (0.497,0.806,0.647) area 1.2 | metal #91724c (0.285,0.169,0.073) area 7.0 | stone #b8a17f (0.480,0.354,0.213) area 34.7 | team #c3c1d5 (0.544,0.533,0.664) area 1.0 | timber #825128 (0.223,0.082,0.021) area 9.6
+ROLE repulsor_pylon: crystal #a9dedb (0.396,0.732,0.708) area 0.2 | glow #74f5df (0.175,0.913,0.738) area 1.4 | metal #796957 (0.192,0.141,0.095) area 11.1 | stone #af987c (0.427,0.315,0.202) area 17.4 | team #cecdda (0.620,0.610,0.701) area 0.5
+ROLE sunlance: crystal #aadfdb (0.401,0.735,0.711) area 0.1 | glow #fbd593 (0.962,0.663,0.294) area 3.0 | metal #a7895c (0.388,0.250,0.107) area 10.5 | stone #baa17e (0.493,0.356,0.210) area 46.7 | team #c6c5d7 (0.566,0.555,0.676) area 0.8 | timber #885429 (0.244,0.089,0.023) area 11.3
+ROLE shard_scatterer: crystal #a6dcd9 (0.381,0.713,0.695) area 0.5 | glow #74f5df (0.175,0.913,0.738) area 0.1 | metal #987b50 (0.314,0.199,0.080) area 7.4 | stone #b79f80 (0.476,0.348,0.216) area 17.6 | team #c8c6d7 (0.576,0.565,0.679) area 0.7 | timber #7e4e27 (0.210,0.077,0.020) area 4.1
+ROLE star_orrery: crystal #aaddda (0.404,0.721,0.704) area 2.2 | glow #a6ecd2 (0.381,0.837,0.645) area 0.7 | metal #9a7c51 (0.321,0.203,0.082) area 8.4 | stone #b29b7e (0.443,0.327,0.209) area 29.3 | team #c7c5d7 (0.571,0.560,0.679) area 0.8
+ROLE island: crystal #b9e1e0 (0.484,0.752,0.745) area 146.7 | foliage #737d29 (0.171,0.205,0.022) area 1625.0 | stone #8d7b67 (0.266,0.197,0.136) area 5067.0
+ROLE tree: foliage #535b25 (0.087,0.103,0.019) area 55.4 | timber #5d4535 (0.108,0.060,0.035) area 5.2
+ROLE bush: foliage #6b702c (0.147,0.162,0.026) area 6.2
+ROLE rock: stone #baa273 (0.491,0.362,0.172) area 10.6
+TOTAL base #b7976b (0.474,0.312,0.146)
+TOTAL crystal #a8dbd9 (0.390,0.709,0.693)
+TOTAL foliage #565d26 (0.093,0.109,0.019)
+TOTAL glow #b5e7cd (0.464,0.800,0.612)
+TOTAL metal #9a7c52 (0.323,0.202,0.085)
+TOTAL roof #c37660 (0.549,0.182,0.117)
+TOTAL stone #b0997d (0.436,0.320,0.204)
+TOTAL team #d9d7e0 (0.691,0.682,0.742)
+TOTAL timber #734725 (0.172,0.062,0.019)
+Blender 5.2.4 LTS (hash cd5dc428cce1 built 2026-11-10 01:34:34)
+
+Blender quit

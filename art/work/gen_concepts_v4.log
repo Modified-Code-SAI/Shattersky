@@ -1,0 +1,36 @@
+﻿Starting ComfyUI...
+Saved C:\GameDev\projects\shattersky\art\concepts\kindling_v4_s11.png
+Seed 11, 832x1216, 30 steps, 12.6 s (includes model load: True), peak VRAM 8343 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\kindling_v4_s22.png
+Seed 22, 832x1216, 30 steps, 10.5 s (includes model load: False), peak VRAM 8316 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\kindling_v4_s33.png
+Seed 33, 832x1216, 30 steps, 10.4 s (includes model load: False), peak VRAM 8327 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\kindling_v4_s44.png
+Seed 44, 832x1216, 30 steps, 10.5 s (includes model load: False), peak VRAM 8321 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\glintshot_v4_s11.png
+Seed 11, 832x1216, 30 steps, 10.4 s (includes model load: False), peak VRAM 8321 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\glintshot_v4_s22.png
+Seed 22, 832x1216, 30 steps, 10.4 s (includes model load: False), peak VRAM 8316 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\glintshot_v4_s33.png
+Seed 33, 832x1216, 30 steps, 10.4 s (includes model load: False), peak VRAM 8318 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\glintshot_v4_s44.png
+Seed 44, 832x1216, 30 steps, 10.5 s (includes model load: False), peak VRAM 8349 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\cragback_v4_s11.png
+Seed 11, 832x1216, 30 steps, 11.6 s (includes model load: False), peak VRAM 8352 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\cragback_v4_s22.png
+Seed 22, 832x1216, 30 steps, 11.6 s (includes model load: False), peak VRAM 8384 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\cragback_v4_s33.png
+Seed 33, 832x1216, 30 steps, 11.6 s (includes model load: False), peak VRAM 8384 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\cragback_v4_s44.png
+Seed 44, 832x1216, 30 steps, 11.6 s (includes model load: False), peak VRAM 8384 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\orrin_v4_s11.png
+Seed 11, 832x1216, 30 steps, 11.5 s (includes model load: False), peak VRAM 8386 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\orrin_v4_s22.png
+Seed 22, 832x1216, 30 steps, 11.5 s (includes model load: False), peak VRAM 8397 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\orrin_v4_s33.png
+Seed 33, 832x1216, 30 steps, 11.6 s (includes model load: False), peak VRAM 8397 MiB
+Saved C:\GameDev\projects\shattersky\art\concepts\orrin_v4_s44.png
+Seed 44, 832x1216, 30 steps, 11.5 s (includes model load: False), peak VRAM 8385 MiB
+Stopped ComfyUI (pid 2800).
+VRAM in use now: 1058 MiB
+CONCEPTS_DONE

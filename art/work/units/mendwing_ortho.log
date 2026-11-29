@@ -1,0 +1,36 @@
+09:07:12 | INFO: Data are loaded, start creating Blender stuff
+09:07:12 | INFO: Blender create Mesh node tmpfna3zi_g.ply
+09:07:12 | INFO: glTF import finished in 0.02s
+00:01.266  render           | Saved: 'C:\Users\<user>\AppData\Local\Temp\blender_a12668\ortho_tile.png'
+00:01.563  render           | Saved: 'C:\Users\<user>\AppData\Local\Temp\blender_a12668\ortho_tile.png'
+SLICE z=0.00 x=[-0.34,+0.33] y=[+0.21,+0.32] n=61
+SLICE z=0.07 x=[-0.34,+0.33] y=[+0.23,+0.38] n=96
+SLICE z=0.15 x=[-0.22,+0.23] y=[+0.31,+0.34] n=12
+SLICE z=0.22 x=[-0.31,+0.30] y=[+0.11,+0.34] n=167
+SLICE z=0.30 x=[-0.34,+0.34] y=[+0.03,+0.33] n=969
+SLICE z=0.37 x=[-0.41,+0.41] y=[-0.02,+0.42] n=1126
+SLICE z=0.45 x=[-0.43,+0.44] y=[-0.08,+0.42] n=1059
+SLICE z=0.52 x=[-0.44,+0.42] y=[-0.09,+0.43] n=729
+SLICE z=0.59 x=[-0.42,+0.41] y=[-0.13,+0.40] n=784
+SLICE z=0.67 x=[-0.40,+0.39] y=[-0.17,+0.34] n=991
+SLICE z=0.74 x=[-0.38,+0.37] y=[-0.23,+0.33] n=639
+SLICE z=0.82 x=[-0.31,+0.30] y=[-0.25,+0.35] n=398
+SLICE z=0.89 x=[-0.36,+0.36] y=[-0.24,+0.38] n=126
+SLICE z=0.96 x=[-0.44,+0.46] y=[-0.29,+0.36] n=167
+SLICE z=1.04 x=[-0.50,+0.49] y=[-0.35,+0.22] n=149
+SLICE z=1.11 x=[-0.55,+0.55] y=[-0.35,+0.07] n=105
+SLICE z=1.19 x=[-0.58,+0.57] y=[-0.33,+0.03] n=129
+SLICE z=1.26 x=[-0.61,+0.61] y=[-0.30,+0.02] n=118
+SLICE z=1.34 x=[-0.58,+0.57] y=[-0.29,-0.04] n=149
+SLICE z=1.41 x=[-0.60,+0.59] y=[-0.34,-0.14] n=116
+SLICE z=1.48 x=[-0.63,+0.63] y=[-0.38,-0.15] n=118
+SLICE z=1.56 x=[-0.67,+0.67] y=[-0.39,-0.18] n=125
+SLICE z=1.63 x=[-0.66,+0.66] y=[-0.41,-0.21] n=81
+SLICE z=1.71 x=[-0.67,+0.67] y=[-0.43,-0.24] n=84
+SLICE z=1.78 x=[-0.62,+0.59] y=[-0.40,-0.29] n=40
+BOUNDS lo=(-0.67,-0.43,0.00) hi=(0.67,0.43,1.78)
+GRID 0.25 m; yellow = every 1.0 m of height from z=0; red = x=0 (front tile) / y=0 (side tile)
+WROTE C:/GameDev/projects/shattersky/art/work/units/mendwing_ortho.png
+Blender 5.2.4 LTS (hash cd5dc428cce1 built 2026-11-10 01:34:34)
+
+Blender quit
