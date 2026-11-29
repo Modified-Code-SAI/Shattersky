@@ -41,6 +41,11 @@ export interface StructureSetup {
    * its Warden's tier, whatever is given here.
    */
   readonly level: number;
+  /**
+   * For a defense that has `modes` in the game data: the id of the one it
+   * starts in. Leave it out for its first mode, and for every other structure.
+   */
+  readonly mode?: string;
 }
 
 /** What one seat starts the match with. */

@@ -67,7 +67,14 @@ export interface UpgradeStructureCommand {
   readonly structure: EntityId;
 }
 
-/** Switch a structure between its modes, for example the Sunlance's single and split beams. */
+/**
+ * Switch a defense between its modes, for example the Aether Repeater's long
+ * reach on the ground and its shorter one that takes in the air too. `mode` is
+ * the id of one of the structure's `modes` in the game data, and anything else
+ * is `unknownType`. It is done at once, costs nothing and needs no Wisp, and
+ * it can be done to a structure that is being built or lies in ruins. Not
+ * while your stronghold is under raid.
+ */
 export interface SetStructureModeCommand {
   readonly type: 'setStructureMode';
   readonly structure: EntityId;

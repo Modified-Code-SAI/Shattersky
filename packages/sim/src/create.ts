@@ -22,6 +22,7 @@ import {
   newEntityId,
 } from './context.ts';
 import { footprintOf, inBuildArea, tilesOverlap } from './geometry.ts';
+import { firstMode } from './modes.ts';
 import { placeParagons } from './paragons.ts';
 import { seedRng } from './rng.ts';
 import type {
@@ -214,6 +215,7 @@ export function newStructure(
     stateEndsTick: null,
     hidden: def.hiddenFromRaiders,
     target: null,
+    mode: firstMode(def),
     attackReadyTick: 0,
     strikeTick: null,
     wardedUntilTick: 0,
@@ -303,7 +305,13 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       if (!tilesFree(state, index, seat, entry.tile, size, null)) {
         fail(`seat ${seat} has ${where}, on top of another structure`);
       }
-      state.structures.push(newStructure(state, def, seat, entry.tile, entry.facing, level));
+      const structure = newStructure(state, def, seat, entry.tile, entry.facing, level);
+      if (entry.mode !== undefined) {
+        const mode = def.modes?.find((each) => each.id === entry.mode);
+        if (mode === undefined) fail(`seat ${seat} has ${where} in a mode it does not have`);
+        structure.mode = mode.id;
+      }
+      state.structures.push(structure);
     }
 
     let armyUsed = 0;

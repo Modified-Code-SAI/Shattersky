@@ -93,7 +93,7 @@ nothing and produces a `commandRejected` event with a `RejectReason`.
 | `moveStructure`     | Move one of your structures                                     | Yes                               |
 | `removeStructure`   | Take one of your structures off the island                      | Yes, for anything but a Starheart |
 | `upgradeStructure`  | Raise a structure one level. On the Starheart this is Ascension | Yes                               |
-| `setStructureMode`  | Switch a structure's mode                                       | Not yet                           |
+| `setStructureMode`  | Switch a defense to another of its modes                        | Yes                               |
 | `rearmTraps`        | Re-arm every sprung trap you can afford                         | Yes                               |
 | `trainSquad`        | Train one squad                                                 | Yes                               |
 | `prepareInvocation` | Prepare one Invocation at the Invocation Forge                  | Yes                               |
@@ -227,7 +227,7 @@ the latest tick.
 | `match`       | Mode, length, phase (Founding, Open war, Starfall, ended) and when the phase ends                                                     |
 | `players`     | By seat: team, Renown, tier, resources, storage, army, garrison, the squads aboard siege units, research, Invocations, Wisps, Paragon |
 | `islands`     | By seat: size, centre, build radius, rim radius                                                                                       |
-| `structures`  | Type, owner, tile, facing, level, hit points, state, whether raiders may see it                                                       |
+| `structures`  | Type, owner, tile, facing, level, hit points, state, whether raiders may see it, the mode of a defense that has modes                 |
 | `units`       | Kind, type, owner, island, squad, position, height, facing, hit points, state, target                                                 |
 | `landings`    | Squads and Paragons on their way down as comets, with launch and landing ticks                                                        |
 | `projectiles` | Shots in flight: from, to, launch and landing ticks, arc height, and what it is aimed at                                              |
@@ -276,6 +276,13 @@ Three things to know when reading it:
   While they are out fighting, `count` is 0 and they are in `units` with the kind
   `defender`, the `owner` who sent them and `squad` `null`. Raiders must not be
   shown a rival's `garrison`: like traps, it is a surprise.
+- **A defense with modes**, the Aether Repeater, has the id of the one it fights
+  in as `mode`: one of its `modes` in the game data. Every other structure has
+  `mode` null. A new one starts in its first mode, or the one its blueprint
+  (`StructureSetup.mode`) names. Its Warden switches it with `setStructureMode`
+  at any time but while their stronghold is under raid, and a
+  `structureModeSet` event says so. It keeps its mode through raids,
+  rebuilding and moving.
 - **Phantoms.** The spectral troops a Phantom Cage releases are in `units` with
   the kind `phantom`, the cage's owner as `owner`, and as `squad` the id of the
   zone the cage left, whose `endTick` is when they fade. They are never in
@@ -488,6 +495,22 @@ them and not at the nearest. The data check wants a weapon with a blast
 (`splashRadiusMilli`) on it, a `wakeCapacity` of at least 1, and no `ambush`
 beside it. The Star Orrery is the only one today.
 
+**A defense can have modes**: `modes` on the structure, a list of two or more
+`{ id, name, weapon? }`. Its Warden picks the one it fights in, and it fights
+with that mode's weapon: the structure's own `weapon` in its first mode, which
+has no `weapon` of its own, and the mode's in every other. The damage is the
+level's in every mode. The data check wants a weapon on the structure, two
+modes at least, lower camel case ids that are not used twice on the
+structure, no weapon on the first mode and one on every other, and no
+`massWatch` beside it. The Aether Repeater is the only one today. A reader that
+shows a defense's weapon should take the one of its `mode`.
+
+**A defense can burn its Warden's stores**: `shotCost` on the structure, as
+`ResourceAmounts`. In a match with an economy it is taken from its Warden's
+stores as each attack starts. While they hold less, the defense holds its fire
+and aims at nothing. In a match with none it fires for free. The data check
+wants a weapon beside it. The Aether Repeater burns Aether.
+
 **A weapon can come with growth**: `weaponFromLevel` on the structure. Its
 weapon works from that level on, and below it the structure has none. The data
 check wants a weapon beside it, a level after the first that the structure
@@ -607,7 +630,7 @@ looking anything up, because the thing it is about may already be gone.
 | The match        | `matchPhaseChanged`, `renownChanged`                                                                          | Yes             |
 | The stronghold   | `structurePlaced`, `structureMoved`, `structureRemoved`, `structureDamaged`, `structureDestroyed`             | Yes             |
 |                  | `structureUpgradeStarted`, `structureCompleted`, `ascended`, `structureRebuilt`                               | Yes             |
-|                  | `trapSprung`, `trapsRearmed`                                                                                  | Yes             |
+|                  | `trapSprung`, `trapsRearmed`, `structureModeSet`                                                              | Yes             |
 | The army at home | `squadTrained`, `squadsReturned`, `invocationPrepared`, `researchCompleted`, `squadGarrisoned`, `squadLoaded` | Yes             |
 | Raids            | `raidStarted`, `raidAssaultStarted`, `sigilEarned`, `lootTaken`, `raidEnded`, `shieldRaised`                  | Yes             |
 |                  | `raidJoined`, `raidLeft`                                                                                      | Yes             |
@@ -735,6 +758,12 @@ first link for a beam that forks. It is over on that tick: nothing is in
 Whom it struck follows as `unitDamaged`, one for each link in the same order.
 When the raider it aimed at is gone by the end of the wind-up there is no
 lightning and no event, as for any weapon that aims.
+
+A Warden who switches a defense to another of its modes gives
+`structureModeSet`, with the `structure`, its `structureType`, `owner` and
+`island`, and the `mode` it is in now. Switching it to the mode it is in
+already gives nothing. A defense that runs out of what it burns gives no event:
+its `target` is null while its Warden's stores hold less than `shotCost`.
 
 A defense that lay in wait gives `structureWoke` on the tick it shows itself.
 It has the `structure` and its `structureType`, the `island`, and `readyTick`,
@@ -915,6 +944,15 @@ research and the garrison.
   seconds. When the raiders thin out below 40 it sleeps again at once, and
   loses the wind-up it had begun. A star already in the air still lands. It
   does not reach flyers, though they count toward the 40.
+- **The Aether Repeater.** A long gun of Ascension IV, 3 by 3, that fires a bolt
+  every 0.4 seconds (a `projectile` with the visual `repeaterBolt`, 16 damage
+  at level 1) at the nearest raider it can reach. Its Warden picks how it
+  fights. In its first mode, `longReach`, it reaches 11 tiles and only troops
+  on the ground. In `skyAndGround` it reaches 7 tiles, on the ground and in the
+  air. Every shot costs its Warden 2 Aether in a match on the clock, paid as
+  the attack starts, and when the stores hold less it holds its fire, aims at
+  nothing, and fires again as soon as there is enough. A Stasis silences it
+  as it does any defense.
 - **The Starheart's pulse.** From Ascension IV the Starheart is a defense too:
   when a raider on the ground comes within 3 tiles of its side, it begins a
   wind-up (`structureWindup`, 0.6 seconds) and then sends a wave out all round
@@ -1189,7 +1227,7 @@ research and the garrison.
   bonus. During Starfall every gain of Renown is doubled, there are no shields,
   and rebuilding and the skyship's recharge take half as long.
 
-It does not yet have: a structure's modes. The simulation thread builds them behind
+It does not yet have: the Sunlance, the other Paragons, and wind bending shots. The simulation thread builds them behind
 the same three interfaces.
 
 ## Running a raid without the game
@@ -1495,6 +1533,19 @@ These were left for the thread that owns them to settle. Each is marked in the c
   fall straight from the sky after a fixed time, that is a new kind of
   delivery. The visual is `starRain`. Every number of it is a placeholder for
   the balance thread.
+- **The Aether Repeater's modes and the Aether it burns.** The design says
+  "Ground, or ground and air at shorter range", "Very long range, rapid fire.
+  Burns Aether", strong against sustained pushes, and weak against an empty
+  Aether store and Stasis. My reading: two modes its Warden switches between
+  at home, as the Sunlance has, and not one weapon that does both at once. The
+  switch is free and instant, and is locked while the stronghold is under
+  raid, as building is, so it is a choice made before the raid and not during
+  it. The Aether is paid per shot from its Warden's stores, which a raid also
+  loots, so a long push drains them and the Repeater falls silent. In a match
+  with no economy it fires for free, as everything there is free. If the
+  Aether should be paid only while it fires at a flyer, or the switch should
+  take time or cost something, that is its data and a small change to the
+  rule. Every number of it is a placeholder for the balance thread.
 - **The Starheart's pulse weapon.** The design gives it only a name, in the
   list of what Ascension IV unlocks. My reading: a wave like the Repulsor
   Pylon's, round the Starheart, so the raiders who reach the core are pushed

@@ -103,6 +103,20 @@ export interface StructureMovedEvent extends EventBase {
 }
 
 /**
+ * A Warden switched a defense to another of its modes, such as the Aether
+ * Repeater to its reach that takes in the air. It fights that way from now on.
+ */
+export interface StructureModeSetEvent extends EventBase {
+  readonly type: 'structureModeSet';
+  readonly structure: EntityId;
+  readonly structureType: StructureTypeId;
+  readonly owner: PlayerId;
+  readonly island: IslandId;
+  /** The id of the mode it is in now. */
+  readonly mode: string;
+}
+
+/**
  * A Warden took a structure off their island. It is gone from the list, with
  * no collapse and no rubble.
  */
@@ -694,6 +708,7 @@ export type SimEvent =
   | RenownChangedEvent
   | StructurePlacedEvent
   | StructureMovedEvent
+  | StructureModeSetEvent
   | StructureRemovedEvent
   | StructureUpgradeStartedEvent
   | StructureCompletedEvent
@@ -796,4 +811,5 @@ export const EVENT_TYPES = [
   'paragonRevived',
   'raidJoined',
   'raidLeft',
+  'structureModeSet',
 ] as const satisfies readonly SimEventType[];

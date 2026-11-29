@@ -37,6 +37,7 @@ function standing(type: string, owner = 1, more: Partial<StructureView> = {}): S
     stateEndsTick: null,
     hidden: false,
     target: null,
+    mode: null,
     ...more,
   };
 }

@@ -284,11 +284,23 @@ describe('commands', () => {
     expect(sim.world.tick).toBe(0);
   });
 
-  it('answers commands it does not carry out yet with notImplemented', () => {
-    const sim = createSim(raidSetup([at('quarry', 20, 20)]));
-    expect(rejection(sim, from(0, { type: 'setStructureMode', structure: 1, mode: 'split' }))).toBe(
-      'notImplemented',
-    );
+  it('answers a power whose rule is not built yet with notImplemented', () => {
+    // Game data can name a rule before the simulation has it.
+    const data = {
+      ...GAME_DATA,
+      wardenPowers: GAME_DATA.wardenPowers.map((def) =>
+        def.id === 'mend' ? { ...def, behaviour: 'notBuiltYet' } : def,
+      ),
+    };
+    const sim = createSim(raidSetup([at('quarry', 20, 20)]), data);
+    const mend: Command = {
+      type: 'useWardenPower',
+      power: 'mend',
+      island: 1,
+      at: null,
+      structure: 2,
+    };
+    expect(rejection(sim, from(1, mend))).toBe('notImplemented');
     expect(rejection(sim, from(9, { type: 'retreat' }))).toBe('unknownPlayer');
   });
 

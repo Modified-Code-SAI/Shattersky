@@ -139,7 +139,8 @@ It plays seven kinds of match, listed in `tools/quality/src/soak/scenarios.ts`: 
 Proving ground raid; the same raid with Paragons, Invocations and Warden powers; two
 raids at once on four islands; a quick match on the clock; a raid on a stronghold
 whose Garrison Hall has squads inside; two teams of two that research, send squads
-to their own hall and their partner's, and raid with what they have researched; and
+to their own hall and their partner's, and raid with what they have researched, where
+the raided team switches its Aether Repeaters between their modes; and
 two raids on strongholds with Snapmines and Launch Plates, one of them by Colossi
 with Thunder Mantas flying over them, on a stronghold that also has a Stormpiercer and
 Skyburst Mines. The Invocations have no second level yet, so the research match brings
@@ -156,7 +157,8 @@ their tier has unlocked, through `unitToTrain`. Picked from every unit in the ga
 such a command is refused more often with each unit that is added, and the raids thin
 out as the game grows: 633 squads landed in a hundred raids when the game had eight
 units, and 422 when it had thirteen. A new command that names a unit leans the same
-way.
+way. One that switches a structure's mode names, half the time, one of the Warden's
+own structures that has modes and one of its modes, through `modeToSet`.
 
 A command the soak can make is not yet a rule the soak reaches. A rule that needs a
 building, a level or a kind of match that none of the seven has is refused every time
