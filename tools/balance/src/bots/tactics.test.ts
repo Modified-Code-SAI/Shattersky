@@ -18,6 +18,7 @@ import { imagine, type RaidKit } from './imagine.ts';
 import { draftParagon, draftPlan, type PlanChoices } from './plan.ts';
 import { createRaidBot, type Bot, type Difficulty } from './raid-bot.ts';
 import { distance, distanceTo, scout, toTiles, type Point, type Scouted } from './scout.ts';
+import { invocationsToBring } from './tactics.ts';
 
 const INDEX = indexGameData(GAME_DATA);
 const ORRIN = INDEX.paragon('orrinVale')!;
@@ -51,7 +52,14 @@ interface Scene {
   readonly tier?: number;
   /** The defender's Paragon, Orrin Vale unless it says. */
   readonly home?: string;
+  /** True gives the raider a Tremor and a Stasis as well, which want tier IV. */
+  readonly later?: boolean;
 }
+
+const LATER = [
+  { invocation: 'tremor', count: 1 },
+  { invocation: 'stasis', count: 1 },
+];
 
 /** A tier II raid with everything in play: both Paragons, two Invocations, Aether to defend with. */
 function setupOf(scene: Scene): MatchSetup {
@@ -71,15 +79,16 @@ function setupOf(scene: Scene): MatchSetup {
         invocations: [
           { invocation: 'starstrike', count: 1 },
           { invocation: 'mendingLight', count: 1 },
+          ...(scene.later === true ? LATER : []),
         ],
       },
       {
         team: 1,
-        tier: 2,
+        tier: scene.tier ?? 2,
         resources: { skystone: 0, aether: scene.aether ?? 300, starshards: 0 },
         layout: buildStronghold({
           pattern: scene.pattern ?? 'bastions',
-          tier: 2,
+          tier: scene.tier ?? 2,
           seed: scene.seed,
         }),
         squads: [],
@@ -227,6 +236,41 @@ describe('a raider with a Paragon and Invocations', () => {
       }
     }
     expect(casts).toBeGreaterThan(0);
+  });
+
+  it('a veteran shakes a knot of buildings with its Tremor, and holds firing defenses with its Stasis', () => {
+    const TREMOR = INDEX.invocation('tremor')!;
+    const STASIS = INDEX.invocation('stasis')!;
+    let tremors = 0;
+    let stases = 0;
+    for (const seed of SEEDS) {
+      const watched = watch({ seed, tier: 4, later: true }, 'veteran', 'veteran');
+      expect(watched.report.rejected, `seed ${seed}`).toEqual([]);
+      for (const { event, scouted } of of(watched, 'invocationCast')) {
+        const within = (radiusMilli: number | undefined) =>
+          scouted.structures.filter(
+            (structure) =>
+              structure.def.category !== 'wall' &&
+              distanceTo(structure, point(event.at)) <= (radiusMilli ?? 0) / 1000,
+          );
+        if (event.invocation === 'tremor') {
+          tremors += 1;
+          const caught = within(TREMOR.radiusMilli);
+          expect(
+            caught.some((structure) => structure.dps > 0),
+            `seed ${seed}`,
+          ).toBe(true);
+          expect(caught.length, `seed ${seed}`).toBeGreaterThanOrEqual(2);
+        }
+        if (event.invocation === 'stasis') {
+          stases += 1;
+          const held = within(STASIS.radiusMilli).filter((structure) => structure.dps > 0);
+          expect(held.length, `seed ${seed}`).toBeGreaterThan(0);
+        }
+      }
+    }
+    expect(tremors).toBeGreaterThan(0);
+    expect(stases).toBeGreaterThan(0);
   });
 
   it('a veteran keeps its Mending Light for a group that is hurt', () => {
@@ -548,5 +592,40 @@ describe('imagining a raid with powers', () => {
     const report = imagined(true, { ...KIT, paragon: null });
     expect(report.rejected).toEqual([]);
     expect(report.squadsLanded.orrinVale).toBeUndefined();
+  });
+});
+
+describe('the Invocations a raiding bot brings', () => {
+  const ids = (tier: number, choice: number, invocations = GAME_DATA.invocations): string[] =>
+    invocationsToBring(invocations, tier, choice).map((def) => def.id);
+
+  it('brings nothing before tier II, and a Starstrike and a Mending Light at tiers II and III', () => {
+    expect(ids(1, 0)).toEqual([]);
+    for (const choice of [0, 1, 2, 3, 7, -5]) {
+      expect(ids(2, choice)).toEqual(['starstrike', 'mendingLight']);
+      expect(ids(3, choice)).toEqual(['starstrike', 'mendingLight']);
+    }
+  });
+
+  it('brings one strike and one aid from tier IV, each pair in turn', () => {
+    const pairs = [0, 1, 2, 3].map((choice) => ids(4, choice).sort().join('+'));
+    expect(pairs).toEqual([
+      'mendingLight+starstrike',
+      'mendingLight+tremor',
+      'starstrike+stasis',
+      'stasis+tremor',
+    ]);
+    // The pairs come round again, and a choice below zero still picks one.
+    expect(ids(4, 4)).toEqual(ids(4, 0));
+    expect(ids(5, -1)).toHaveLength(2);
+  });
+
+  it('brings only the strike when no aid is unlocked, and leaves out what it cannot cast', () => {
+    const strikesOnly = GAME_DATA.invocations.filter(
+      (def) => def.id !== 'mendingLight' && def.id !== 'stasis',
+    );
+    expect(ids(5, 1, strikesOnly)).toEqual(['tremor']);
+    for (const id of ids(5, 3))
+      expect(['starstrike', 'mendingLight', 'tremor', 'stasis']).toContain(id);
   });
 });

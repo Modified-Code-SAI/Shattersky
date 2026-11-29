@@ -12,7 +12,7 @@
  * power with new numbers needs nothing here, and a power with a new behaviour
  * is left unused until it gets a rule.
  */
-import type { AbilityDef, DataIndex, ResourceAmounts } from '@shattersky/data';
+import type { AbilityDef, DataIndex, InvocationDef, ResourceAmounts } from '@shattersky/data';
 import {
   TICK_RATE,
   ticksFromMs,
@@ -24,6 +24,7 @@ import {
 import { nextInt, type RngState } from '@shattersky/sim';
 import type { PlannedParagon } from './plan.ts';
 import {
+  covers,
   distance,
   distanceTo,
   scout,
@@ -219,11 +220,47 @@ function bestAim(
  * does not know stays out of its kit: a slot it would never use is a slot
  * wasted.
  */
-export const CAST_BY_BOTS: readonly string[] = ['starstrike', 'mendingLight'];
+export const CAST_BY_BOTS: readonly string[] = ['starstrike', 'mendingLight', 'tremor', 'stasis'];
+
+/** The Invocations a bot casts on the stronghold, by rule: one of these goes in every kit. */
+export const STRIKES: readonly string[] = ['starstrike', 'tremor'];
+
+/** The Invocations a bot casts to help its troops, by rule: one of these goes in every kit. */
+export const AIDS: readonly string[] = ['mendingLight', 'stasis'];
 
 /** True for an Invocation the raiding bot can cast. */
 export function castByBots(def: AbilityDef): boolean {
   return CAST_BY_BOTS.includes(def.behaviour);
+}
+
+/**
+ * The Invocations a raiding bot brings at a tier: one strike and one aid, of
+ * those its tier has unlocked, so that its slots go two by two. Balance runs
+ * showed two of a kind are worth more than one of each of four, since two
+ * strikes on one knot of defenses destroy it where one often does not.
+ * `choice` picks the pair: the strike follows it fastest, then the aid. Any
+ * Invocation the bots can cast that is neither comes along too.
+ */
+export function invocationsToBring(
+  invocations: readonly InvocationDef[],
+  tier: number,
+  choice: number,
+): InvocationDef[] {
+  const known = invocations.filter((def) => def.unlockTier <= tier && castByBots(def));
+  const strikes = known.filter((def) => STRIKES.includes(def.behaviour));
+  const aids = known.filter((def) => AIDS.includes(def.behaviour));
+  const at = (n: number, length: number): number => ((n % length) + length) % length;
+  const strike = strikes.length === 0 ? null : strikes[at(choice, strikes.length)]!;
+  const aid =
+    aids.length === 0
+      ? null
+      : aids[at(Math.trunc(choice / Math.max(1, strikes.length)), aids.length)]!;
+  return known.filter(
+    (def) =>
+      def === strike ||
+      def === aid ||
+      (!STRIKES.includes(def.behaviour) && !AIDS.includes(def.behaviour)),
+  );
 }
 
 export interface RaidTacticsOptions {
@@ -522,6 +559,80 @@ export function createRaidTactics(options: RaidTacticsOptions): RaidTactics {
           if (best.hurt >= enough && (best.count >= 3 || !skilled)) {
             return cast(best.spot, ticksFromMs(def.durationMs ?? 0));
           }
+          break;
+        }
+        case 'tremor': {
+          // A share off what every building in reach has left, and more off
+          // walls: best on a knot of defenses before the troops get there, and
+          // worth less on one that has been shaken already.
+          const radius = tilesOf(def.radiusMilli);
+          const share = param(def, 'sharePermille');
+          let best: { spot: Point; harm: number; defenses: number; counted: number } | undefined;
+          for (const spot of blastSpots(scouted, radius)) {
+            let harm = 0;
+            let defenses = 0;
+            let counted = 0;
+            for (const structure of scouted.structures) {
+              if (structure.def.category === 'wall') continue;
+              if (distanceTo(structure, spot) > radius) continue;
+              const worth = structure.dps > 0 ? 2 : structure.def.countsForDestruction ? 1 : 0;
+              harm += ((structure.hp * share) / 1000) * worth;
+              if (structure.dps > 0) defenses += 1;
+              if (worth > 0) counted += 1;
+            }
+            if (harm > (best?.harm ?? 0)) best = { spot, harm, defenses, counted };
+          }
+          if (best === undefined) break;
+          if (!skilled) {
+            // Wherever it does the most, at some point in the first half minute.
+            if (nextInt(rng, 15) !== 0) break;
+            return cast(best.spot, 2 * every);
+          }
+          // Two defenses, or a defense and two more buildings that count.
+          if (best.defenses >= 2 || (best.defenses >= 1 && best.counted >= 3)) {
+            return cast(best.spot, 2 * every);
+          }
+          break;
+        }
+        case 'stasis': {
+          // Holds the defenses that are shooting at the troops now.
+          const radius = tilesOf(def.radiusMilli);
+          const firing = scouted.defenses.filter((defense) =>
+            troops.some((unit) => {
+              const type = index.unit(unit.type);
+              return type !== undefined && inTheFight(unit) && covers(defense, at(unit), type);
+            }),
+          );
+          if (firing.length === 0) break;
+          const spots: Point[] = firing.map((defense) => ({ x: defense.cx, y: defense.cy }));
+          for (let i = 0; i < firing.length; i++) {
+            for (let j = i + 1; j < firing.length; j++) {
+              const a = firing[i]!;
+              const b = firing[j]!;
+              spots.push({ x: (a.cx + b.cx) / 2, y: (a.cy + b.cy) / 2 });
+            }
+          }
+          let best: { spot: Point; held: number; dps: number } | undefined;
+          for (const spot of spots) {
+            let held = 0;
+            let dps = 0;
+            for (const defense of firing) {
+              if (distanceTo(defense, spot) > radius) continue;
+              held += 1;
+              dps += defense.dps;
+            }
+            if (dps > (best?.dps ?? 0)) best = { spot, held, dps };
+          }
+          if (best === undefined) break;
+          const wait = ticksFromMs(def.durationMs ?? 0);
+          if (!skilled) {
+            if (nextInt(rng, 15) !== 0) break;
+            return cast(best.spot, wait);
+          }
+          // Two defenses at once, or the one that does most of the harm.
+          let all = 0;
+          for (const defense of firing) all += defense.dps;
+          if (best.held >= 2 || best.dps * 2 >= all) return cast(best.spot, wait);
           break;
         }
         default:

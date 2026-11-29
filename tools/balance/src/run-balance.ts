@@ -14,6 +14,9 @@
  *   pnpm balance --paragon vessaKirin
  *                                   every Paragon in the field is this one, on
  *                                   both sides, to judge one Paragon against another
+ *   pnpm balance --invocations starstrike,stasis
+ *                                   only these Invocations are in the game, so the
+ *                                   raiders bring only these, to judge one pair
  *   pnpm balance --no-traps         strongholds without any traps
  *   pnpm balance --no-duels         leave out the defense duels: quicker, and enough
  *                                   to judge units and patterns
@@ -104,6 +107,19 @@ if (onlyParagon !== undefined) {
   data = { ...data, paragons: data.paragons.filter((paragon) => paragon.id === onlyParagon) };
 }
 
+const onlyInvocations = valuesOf('--invocations').flatMap((value) => value.split(','));
+if (onlyInvocations.length > 0) {
+  for (const id of onlyInvocations) {
+    if (!data.invocations.some((invocation) => invocation.id === id)) {
+      fail(`--invocations takes Invocation ids, and there is no Invocation "${id}".`);
+    }
+  }
+  data = {
+    ...data,
+    invocations: data.invocations.filter((invocation) => onlyInvocations.includes(invocation.id)),
+  };
+}
+
 const without = valuesOf('--without').flatMap((value) => value.split(','));
 for (const id of without) {
   if (!data.units.some((unit) => unit.id === id)) {
@@ -190,6 +206,9 @@ if (asJson) {
       ? ''
       : `\nEvery raid with a Paragon on ${PARAGON_SIDES_NAMES[paragons]}`) +
     (onlyParagon === undefined ? '' : `\nEvery Paragon is ${onlyParagon}`) +
+    (onlyInvocations.length === 0
+      ? ''
+      : `\nThe only Invocations in the game: ${onlyInvocations.join(', ')}`) +
     (changed.length === 0 ? '' : `\nWith these numbers changed: ${changed.join(', ')}`);
   console.log(writeReport(report, title));
 }

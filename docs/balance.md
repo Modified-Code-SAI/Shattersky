@@ -16,6 +16,10 @@ pnpm balance --seeds 12       more variations of each stronghold, for a steadier
 pnpm balance --bot master     the strongest raider (several minutes)
 pnpm balance --troops-only    no Paragons, Invocations or Warden powers
 pnpm balance --paragons home  every raid with a Paragon at the stronghold only
+pnpm balance --paragon vessaKirin
+                              every Paragon is this one, to judge one against another
+pnpm balance --invocations tremor,stasis
+                              only these Invocations are in the game, to judge one pair
 pnpm balance --no-traps       strongholds without any traps
 pnpm balance --no-duels       leave out the defense duels: quicker, for judging units
 pnpm balance --without thunderManta
@@ -96,6 +100,8 @@ power in the game data, so a power with new numbers needs no new code.
 | Titanform           | When a defense is within five tiles, or none is left standing.                                                    | The same.                                                     |
 | Starstrike          | Where its whole damage lands on a defense, or on two other buildings.                                             | On a building picked at random, at a moment picked at random. |
 | Mending Light       | On three troops or more, once they have lost a fair share of their hit points.                                    | At the first scratch.                                         |
+| Tremor              | Where it shakes two defenses, or a defense and two more buildings that count.                                     | Where it does the most, at a moment picked at random.         |
+| Stasis              | On the defenses firing at its troops: two at once, or the one that does half the harm.                            | On whatever is firing, at a moment picked at random.          |
 
 The copy in the bot's head plays these too, and it plays the defender's side: it
 takes the defender to be watching, with Aether to spend, and with its Paragon
@@ -193,7 +199,7 @@ general that does what lies between.
 | --------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------- |
 | Troops          | The mix that does well at its tier in the balance runs (`ARMY_MIX`): a tank, ranged troops, a healer. | Whatever its tier has, in no order.          |
 | Research        | The troop it fields most, when it has Aether to spare.                                                | None.                                        |
-| Invocations     | One Starstrike and one Mending Light, when it has Aether to spare.                                    | None.                                        |
+| Invocations     | One of each of a pair its seed picks, when it has Aether to spare: see "Powers" under the field.      | None.                                        |
 | When it raids   | With nine tenths of its army ready and the skyship home. A veteran waits 20 seconds after the truce.  | With half an army, a minute after the truce. |
 | Whom it raids   | Whoever leads in Renown and can be raided now. Among equals the dice choose. Never its own team.      | Anyone who is not on its team.               |
 | Before it lands | It plays three plans (a master eight) out in its head, a few ticks in every call.                     | Nothing: it picks a side and trickles in.    |
@@ -212,7 +218,7 @@ then trains, raids and defends with what stands, and builds, moves and upgrades
 nothing. Without it the builder moves the whole stronghold to its own plan.
 
 What it does not do yet: it brings no Siege Tortoise, sends no squads to a Garrison
-Hall, casts only Starstrike and Mending Light, and takes no account of what its
+Hall, casts no Battle Hymn, Lightstep, Veil or Gust, and takes no account of what its
 rival has built when it chooses its troops.
 
 `playBotMatch(startingMatch(seed, mode, length, teams), bots, ticks)` plays a match
@@ -294,8 +300,13 @@ at the same tier, and each is played by a bot of the same level.
   under "Stronghold patterns". `--no-traps` leaves them out, and the difference
   between the two runs is what the traps are worth.
 - **Powers.** Both sides play what their tier has. The raider carries as many
-  Invocations as its Invocation Forge holds, shared out evenly among those its tier
-  unlocks: at tier II, one Starstrike and one Mending Light. The defender has 300
+  Invocations as its Invocation Forge holds, shared out evenly between a pair: one
+  strike, a Starstrike or a Tremor, and one aid, a Mending Light or a Stasis, of
+  those its tier unlocks and the bots can cast. At tiers II and III that is always
+  a Starstrike and a Mending Light. From tier IV the variation picks the pair, in
+  an order that has every pair meet every Paragon on both sides over sixteen
+  variations. `--invocations tremor,stasis` leaves only the Invocations named in
+  the game, so every raid brings that pair. The defender has 300
   Aether, which pays for each Warden power once. `--troops-only` leaves all of it
   out, and the Paragons with it, to see what the squads and the buildings do on
   their own.
@@ -421,8 +432,9 @@ the first tuned numbers of the Ambush Coil and the Prism Tower, content version
 27 those of the Star Orrery, content version 29 those of the Great Charge, and
 content version 31 those of the Tremor and the Stasis, content version 34 those
 of the Aether Repeater, the Sunlance and the Phantom Cage, content version 38
-those of Vessa Kirin, and content version 39 more army room at tiers IV and V: see
-the sections on them below.
+those of Vessa Kirin, content version 39 more army room at tiers IV and V, and
+content version 40 the Tremor and the Stasis tuned again: see the sections on them
+below.
 
 |                     | Hit points   | Damage                                                              |
 | ------------------- | ------------ | ------------------------------------------------------------------- |
@@ -854,8 +866,7 @@ What they show:
 - **Two of a kind beat one of each.** With one of each of the four a raid earns 1.19,
   less than any pair. Most likely two Starstrikes or two Tremors on one knot of
   defenses destroy it, and one of each, cast where each likes best, often does
-  not. Until the bots bring pairs or aim one after another at the same place, they
-  keep their Starstrikes and Mending Lights, and these two wait for them.
+  not. So the bots now bring pairs: see "Pairs of Invocations" below.
 
 ### The Aether Repeater, the Sunlance and the Phantom Cage
 
@@ -961,6 +972,65 @@ What they show:
   damage, where she had 600 and 30, and her powers are as they came.
 - **Isolde Wren and Sol Maren keep their numbers.** Isolde is a little stronger than
   Orrin on a raid, and neither her Skyfall nor her damage moves that much.
+
+### Pairs of Invocations, and the Tremor on what is left
+
+The bots now bring a pair of Invocations, one strike and one aid, where they
+brought only Starstrikes and Mending Lights. Reading the pairs at tier V showed two
+things.
+
+- **Tremors stacked into a certain kill.** A Tremor took a share of a building's
+  full strength, so three at 42% destroyed anything in their circle, the Starheart
+  too, with no troops at all, and a Forge holds four at tier IV and five at tier V.
+  At 50%, two did, and every raid that brought them took a Sigil. Since the
+  simulation's pull request 155 a Tremor takes a share of the strength a building
+  has left, so Tremors alone never bring one down. A piece of wall still loses a
+  share of its full strength.
+- **The new pair was a quarter of a Sigil short at tier V.** With the army room
+  then, the Tremor and the Stasis together earned 0.67 where a Starstrike and a
+  Mending Light earned 0.92. Each fell a little short alone: 0.86 with a Tremor
+  and a Mending Light, 0.81 with a Starstrike and a Stasis. Making the bots cast
+  them sooner changed nothing: they already cast every one they carry.
+
+Tier V with 130 army room, three strongholds, three variations, the better half,
+veteran bot, each pair brought by every raid (`--invocations`):
+
+| The raider's pair                                  | Sigils |
+| -------------------------------------------------- | ------ |
+| Starstrikes and Mending Lights                     | 1.58   |
+| Tremors at 50% of what is left, Stases of 4 tiles  | 0.63\* |
+| Tremors at 60% of what is left, Stases of 4 tiles  | 1.46   |
+| Tremors at 70% of what is left, Stases of 4 tiles  | 1.60   |
+| Tremors at 70% of what is left, and Mending Lights | 1.68   |
+| Starstrikes, and Stases of 4.5 tiles               | 1.51   |
+| The pairs by variation, at content version 40      | 1.54   |
+
+\* Read with 90 army room, before Austin's choice of 130.
+
+And tier IV with 90 army room, the same strongholds:
+
+| The raider's pairs                                   | Sigils |
+| ---------------------------------------------------- | ------ |
+| Starstrikes and Mending Lights                       | 1.64   |
+| The pairs by variation, a wall losing 60%            | 1.65   |
+| The same with a wall losing 75% (content version 40) | 1.67   |
+
+What they show:
+
+- **A Tremor takes 70% of what a building has left**, where it took 42% of its
+  full strength. One Tremor leaves a fresh building with less than a third, two
+  with less than a tenth, and none brings it down. With it, Tremors earn what
+  Starstrikes do, a little more, as they cost more Aether.
+- **A piece of wall loses 75% of its full strength**, where it lost 60%, so that a
+  wall still loses more than a building, as the design's "cracks walls" asks, and
+  two Tremors still break it. It hardly moves a raid.
+- **The Stasis reaches 4 tiles**, where it reached 3.5. Its reach moves a raid
+  only a little: even at 4.5 tiles a Starstrike and Stasis pair earns a little
+  less than a Starstrike and Mending Light pair. It costs 180 Aether, where a
+  Mending Light costs 100, and what it costs is still a first guess.
+- **The pairs by variation earn what Starstrikes and Mending Lights do**, 1.67
+  against 1.64 at tier IV and 1.54 against 1.58 at tier V, so the bots bring all
+  four Invocations from tier IV without changing what a raid earns.
 
 ### A whole match between bots
 

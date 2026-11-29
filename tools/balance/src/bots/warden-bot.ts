@@ -34,7 +34,7 @@ import { createBuilderBot } from './builder-bot.ts';
 import { createDefenseBot } from './defense-bot.ts';
 import { partOf } from './plan.ts';
 import { createRaidBot, type Bot, type Difficulty } from './raid-bot.ts';
-import { castByBots } from './tactics.ts';
+import { invocationsToBring } from './tactics.ts';
 
 export interface WardenBotOptions {
   readonly seat: number;
@@ -283,12 +283,10 @@ function createGeneral(options: GeneralOptions): Bot {
           aether -= subject.levels[level]?.researchCost?.aether ?? 0;
         }
       }
-      // Carry one of each Invocation the raid bot knows how to cast, one asked for at a time.
+      // Carry one of each of the pair of Invocations its seed picked, one asked for at a time.
       if (works(world, 'preparesInvocations') && player.preparing.length === 0) {
-        const wanted = index.data.invocations.find(
+        const wanted = invocationsToBring(index.data.invocations, player.tier, options.seed).find(
           (def) =>
-            castByBots(def) &&
-            def.unlockTier <= player.tier &&
             !player.invocations.some((stock) => stock.invocation === def.id && stock.count > 0),
         );
         if (
