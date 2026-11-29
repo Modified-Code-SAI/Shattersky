@@ -155,6 +155,35 @@ export function raidJoinedLine(
   return `${who}'s skyship joined the raid on ${target}'s stronghold.`;
 }
 
+/**
+ * A Warden sounded the retreat from a raid shared with a partner and went home
+ * alone, while the raid goes on. `raid.attackers` are those still on it.
+ */
+export function raidLeftLine(
+  leaver: number,
+  raid: { readonly attackers: readonly number[]; readonly defender: number },
+  local: number,
+  cast: Cast,
+): string {
+  const target = wardenName(raid.defender, cast);
+  const stay = raidersName(raid.attackers, cast);
+  const goesOn = raid.attackers.length === 1 ? 'raids on' : 'raid on';
+  if (leaver === local) {
+    return `You left the raid on ${target}. Your troops fly home, and ${stay} ${goesOn}.`;
+  }
+  const who = capital(wardenName(leaver, cast));
+  if (raid.attackers.includes(local)) {
+    // Alone on the raid now, the player may land all of their army, not half.
+    return raid.attackers.length === 1
+      ? `${who} left the raid and went home. You raid on, and can land your whole army now.`
+      : `${who} left the raid and went home.`;
+  }
+  if (raid.defender === local) {
+    return `${who} pulled out of the raid on your stronghold. ${capital(stay)} ${goesOn}.`;
+  }
+  return `${who} left the raid on ${target}'s stronghold.`;
+}
+
 /** A Sigil was earned on the player's own stronghold. */
 export function sigilLostLine(attackers: readonly number[], sigil: string, cast: Cast): string {
   return `${capital(raidersName(attackers, cast))} earned the ${sigil} Sigil.`;

@@ -59,6 +59,7 @@ import {
   ownRaidEndedLine,
   paragonName,
   raidJoinedLine,
+  raidLeftLine,
   raidStartedLine,
   sigilLostLine,
   squadGarrisonedLine,
@@ -260,8 +261,6 @@ export class Game implements UiActions {
   #turnTo: { island: number; screen: Screen } | null = null;
   /** Where the camera was over each island of the match, to come back to. */
   #views = new Map<number, CameraView>();
-  /** Who flies each raid, as far as the log has told. A partner joins a raid with no event. */
-  #crews = new Map<number, readonly number[]>();
   /** The replay that is playing. Null the rest of the time. */
   #watching: Watching | null = null;
   /** True while a match is run forward unseen: nothing of it is drawn or said. */
@@ -509,7 +508,6 @@ export class Game implements UiActions {
     if (world.tick !== this.#lastTick) {
       this.#lastTick = world.tick;
       this.#dirty = true;
-      this.#noteJoins();
     }
     const watching = this.#watching;
     if (watching !== null && watching.endedTick === null) {
@@ -733,13 +731,10 @@ export class Game implements UiActions {
     return {
       beforeStep: (sim) => {
         if (this.#quiet) return;
-        // What the tick before this one left: a partner may have joined a raid in it.
-        this.#noteJoins();
         this.#stage.capture(sim.world);
       },
       onEvent: (event) => {
         if (this.#quiet) return;
-        if (event.type === 'raidStarted') this.#crews.set(event.raid, [...event.attackers]);
         this.#stage.onEvent(event);
         this.#sounds?.onEvent(event, this.#scene());
         this.#describe(event);
@@ -861,7 +856,6 @@ export class Game implements UiActions {
     this.#lastTick = -1;
     this.#turnTo = null;
     this.#views.clear();
-    this.#crews.clear();
     this.#stage.showIsland(this.#island);
     this.#equip(screen);
 
@@ -972,31 +966,6 @@ export class Game implements UiActions {
     return this.#homeRaided() && this.#island.id !== this.#session.localPlayer;
   }
 
-  /**
-   * Tells of a skyship that joined a raid under way, and follows the player's
-   * own there. A partner who joins does so with no event: the raid simply has
-   * one more attacker. So the crews are looked over after every tick.
-   */
-  #noteJoins(): void {
-    if (this.#scenario.kind !== 'skirmish' || this.#watching !== null) return;
-    const world = this.#session.sim.world;
-    const local = this.#session.localPlayer;
-    for (const raid of world.raids) {
-      if (raid.phase === 'ended') continue;
-      const known = this.#crews.get(raid.id);
-      if (known?.length === raid.attackers.length) continue;
-      this.#crews.set(raid.id, [...raid.attackers]);
-      // A raid the log never heard set out is taken as it is.
-      if (known === undefined) continue;
-      const cast = castOf(world.players, local, this.#names());
-      for (const seat of raid.attackers) {
-        if (known.includes(seat)) continue;
-        this.#say(raidJoinedLine(seat, raid, local, cast));
-        if (seat === local) this.#turnTo = { island: raid.island, screen: 'raid' };
-      }
-    }
-  }
-
   #say(line: string): void {
     if (line === '') return;
     this.#log = [...this.#log, line].slice(-LOG_LINES);
@@ -1028,7 +997,12 @@ export class Game implements UiActions {
       const away = raid === null ? undefined : world.raids.find((entry) => entry.id === raid);
       // A partner's garrison may hold the player's own squads: that it came out is news too.
       const lent = event.type === 'garrisonSallied' && cast.partners.includes(event.island);
-      const news = event.type === 'raidStarted' || event.type === 'raidEnded' || lent;
+      const news =
+        event.type === 'raidStarted' ||
+        event.type === 'raidJoined' ||
+        event.type === 'raidLeft' ||
+        event.type === 'raidEnded' ||
+        lent;
       if (event.island !== away?.island && !news) return;
     }
     /**
@@ -1137,6 +1111,28 @@ export class Game implements UiActions {
           this.#say(raidStartedLine(event, local, cast) + more);
         }
         break;
+      case 'raidJoined': {
+        if (this.#scenario.kind !== 'skirmish' || watching) break;
+        const raid = world.raids.find((entry) => entry.id === event.raid);
+        if (raid === undefined) break;
+        this.#say(raidJoinedLine(event.player, raid, local, cast));
+        if (event.player === local) this.#turnTo = { island: event.island, screen: 'raid' };
+        break;
+      }
+      case 'raidLeft': {
+        if (this.#scenario.kind !== 'skirmish' || watching) break;
+        const raid = world.raids.find((entry) => entry.id === event.raid);
+        const defender = raid?.defender ?? event.island;
+        this.#say(
+          raidLeftLine(event.player, { attackers: event.attackers, defender }, local, cast),
+        );
+        // No raidEnded comes for the one who left: their raid ends here, and they go home.
+        if (event.player === local) {
+          this.#raidTool?.cancel();
+          this.#turnTo = { island: local, screen: 'build' };
+        }
+        break;
+      }
       case 'raidAssaultStarted':
         if (this.#scenario.kind !== 'skirmish') break;
         if (watching) {
