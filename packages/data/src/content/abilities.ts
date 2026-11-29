@@ -146,7 +146,10 @@ export const PARAGONS: readonly ParagonDef[] = [
         params: { damage: 150, everyMs: 250, reachMilli: 12_000, strikes: 10 },
       },
     ],
-    levels: [{ hp: 600, damage: 30 }],
+    // First tuned numbers: 1000 hit points and 36 damage, where she had 600 and
+    // 30. A raid with her then earns about what one with Orrin Vale does: her
+    // toughness counted, and stronger powers hardly did. See docs/balance.md.
+    levels: [{ hp: 1000, damage: 36 }],
   },
   {
     id: 'isoldeWren',

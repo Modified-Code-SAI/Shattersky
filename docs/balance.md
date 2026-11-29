@@ -419,9 +419,9 @@ content version 20 brought the Ambush Coil and the Prism Tower with first guesse
 content version 21 has the Gale Horn's first tuned numbers, content version 23
 the first tuned numbers of the Ambush Coil and the Prism Tower, content version
 27 those of the Star Orrery, content version 29 those of the Great Charge, and
-content version 31 those of the Tremor and the Stasis, and content version 34
-those of the Aether Repeater, the Sunlance and the Phantom Cage: see the sections
-on them below.
+content version 31 those of the Tremor and the Stasis, content version 34 those
+of the Aether Repeater, the Sunlance and the Phantom Cage, and content version 37
+those of Vessa Kirin: see the sections on them below.
 
 |                     | Hit points   | Damage                                                              |
 | ------------------- | ------------ | ------------------------------------------------------------------- |
@@ -910,6 +910,34 @@ What they show:
 - **Tier V is far under the target**, at 0.73 where 1.5 is the aim. Each piece
   costs a tenth or so of a Sigil once tuned, and tier V has gained ten of them since
   the morning. What lifts it is the next reading.
+
+### The four Paragons
+
+Vessa Kirin, Isolde Wren and Sol Maren came with first guesses, beside Orrin Vale.
+Each was read alone, with `--paragon`, at tier III, the better half, veteran bot.
+With no Paragon on either side a raid earns 1.32 Sigils.
+
+| Paragon                                                                  | With the raider only | With the stronghold only |
+| ------------------------------------------------------------------------ | -------------------- | ------------------------ |
+| Orrin Vale                                                               | 2.05                 | 0.86                     |
+| Vessa Kirin as she came, 600 hit points, 30 damage                       | 1.77                 |                          |
+| Vessa Kirin at 850 hit points                                            | 1.88                 |                          |
+| Vessa Kirin at 800 and 36, with a harder Dash and a quicker Static Field | 1.87                 |                          |
+| Vessa Kirin at 1000 and 36 (content version 37)                          | 1.96                 | 0.89                     |
+| Isolde Wren                                                              | 2.17                 | 0.81                     |
+| Isolde Wren with a Skyfall of 320, not 450                               | 2.16                 |                          |
+| Isolde Wren at 30 damage, not 40                                         | 2.14                 |                          |
+| Sol Maren                                                                | 2.10                 | 0.89                     |
+
+What they show:
+
+- **Every Paragon is a strong edge**, as Austin chose: on a raid each is worth two
+  thirds to five sixths of a Sigil, and at home each takes away about half of one.
+- **Vessa Kirin was the weakest on a raid**, and what lifted her was toughness, as it
+  was for Orrin. Stronger powers hardly counted. So she has 1000 hit points and 36
+  damage, where she had 600 and 30, and her powers are as they came.
+- **Isolde Wren and Sol Maren keep their numbers.** Isolde is a little stronger than
+  Orrin on a raid, and neither her Skyfall nor her damage moves that much.
 
 ### A whole match between bots
 
