@@ -64,6 +64,42 @@ function inTheFight(unit: UnitView): boolean {
   return unit.hp > 0 && unit.state !== 'falling';
 }
 
+/**
+ * The unit of a group with the most of the group within a radius of it, and
+ * how many that is. Ties go to the one first in the list.
+ */
+function densest(
+  units: readonly UnitView[],
+  radius: number,
+): { spot: Point; count: number } | undefined {
+  let best: { spot: Point; count: number } | undefined;
+  for (const centre of units) {
+    let count = 0;
+    for (const unit of units) {
+      if (distance(at(centre), at(unit)) <= radius) count += 1;
+    }
+    if (count > (best?.count ?? 0)) best = { spot: at(centre), count };
+  }
+  return best;
+}
+
+/** How far inside the rim an Invocation is cast at the most, in tiles. */
+const INSIDE_RIM = 0.5;
+
+/**
+ * A spot to cast at, kept on the island: one past the rim, or too near it, is
+ * pulled in towards the middle. A troop can stand or fly a little past the
+ * rim, and the game refuses an Invocation cast off the island.
+ */
+export function onTheIsland(scouted: Scouted, spot: Point): Point {
+  const most = Math.max(0, scouted.rimRadius - INSIDE_RIM);
+  const dx = spot.x - scouted.centre.x;
+  const dy = spot.y - scouted.centre.y;
+  const out = Math.sqrt(dx * dx + dy * dy);
+  if (out <= most) return spot;
+  return { x: scouted.centre.x + (dx * most) / out, y: scouted.centre.y + (dy * most) / out };
+}
+
 function paragonOf(world: WorldView, player: PlayerView): UnitView | undefined {
   const id = player.paragon?.unit ?? null;
   return id === null ? undefined : world.units.find((unit) => unit.id === id);
@@ -220,13 +256,28 @@ function bestAim(
  * does not know stays out of its kit: a slot it would never use is a slot
  * wasted.
  */
-export const CAST_BY_BOTS: readonly string[] = ['starstrike', 'mendingLight', 'tremor', 'stasis'];
+export const CAST_BY_BOTS: readonly string[] = [
+  'starstrike',
+  'mendingLight',
+  'tremor',
+  'stasis',
+  'battleHymn',
+  'lightstep',
+  'veil',
+];
 
 /** The Invocations a bot casts on the stronghold, by rule: one of these goes in every kit. */
 export const STRIKES: readonly string[] = ['starstrike', 'tremor'];
 
 /** The Invocations a bot casts to help its troops, by rule: one of these goes in every kit. */
 export const AIDS: readonly string[] = ['mendingLight', 'stasis'];
+
+/**
+ * Invocations a bot can cast to help its troops, but brings only when no aid
+ * above is in the game: balance runs showed each worth far less than a
+ * Mending Light, whatever their numbers. See docs/balance.md.
+ */
+export const LESSER_AIDS: readonly string[] = ['battleHymn', 'lightstep', 'veil'];
 
 /** True for an Invocation the raiding bot can cast. */
 export function castByBots(def: AbilityDef): boolean {
@@ -238,8 +289,9 @@ export function castByBots(def: AbilityDef): boolean {
  * those its tier has unlocked, so that its slots go two by two. Balance runs
  * showed two of a kind are worth more than one of each of four, since two
  * strikes on one knot of defenses destroy it where one often does not.
- * `choice` picks the pair: the strike follows it fastest, then the aid. Any
- * Invocation the bots can cast that is neither comes along too.
+ * `choice` picks the pair: the strike follows it fastest, then the aid. A
+ * lesser aid comes only when no other aid is in the game. Any Invocation the
+ * bots can cast that is none of these comes along too.
  */
 export function invocationsToBring(
   invocations: readonly InvocationDef[],
@@ -248,7 +300,9 @@ export function invocationsToBring(
 ): InvocationDef[] {
   const known = invocations.filter((def) => def.unlockTier <= tier && castByBots(def));
   const strikes = known.filter((def) => STRIKES.includes(def.behaviour));
-  const aids = known.filter((def) => AIDS.includes(def.behaviour));
+  const better = known.filter((def) => AIDS.includes(def.behaviour));
+  const aids =
+    better.length > 0 ? better : known.filter((def) => LESSER_AIDS.includes(def.behaviour));
   const at = (n: number, length: number): number => ((n % length) + length) % length;
   const strike = strikes.length === 0 ? null : strikes[at(choice, strikes.length)]!;
   const aid =
@@ -259,7 +313,9 @@ export function invocationsToBring(
     (def) =>
       def === strike ||
       def === aid ||
-      (!STRIKES.includes(def.behaviour) && !AIDS.includes(def.behaviour)),
+      (!STRIKES.includes(def.behaviour) &&
+        !AIDS.includes(def.behaviour) &&
+        !LESSER_AIDS.includes(def.behaviour)),
   );
 }
 
@@ -514,7 +570,12 @@ export function createRaidTactics(options: RaidTacticsOptions): RaidTactics {
       if (def === undefined || def.unlockTier > player.tier) continue;
       const cast = (spot: Point, wait: number): Command => {
         nextCast = world.tick + wait;
-        return { type: 'castInvocation', invocation: def.id, at: toVec(spot), direction: null };
+        return {
+          type: 'castInvocation',
+          invocation: def.id,
+          at: toVec(onTheIsland(scouted, spot)),
+          direction: null,
+        };
       };
       switch (def.behaviour) {
         case 'starstrike': {
@@ -633,6 +694,75 @@ export function createRaidTactics(options: RaidTacticsOptions): RaidTactics {
           let all = 0;
           for (const defense of firing) all += defense.dps;
           if (best.held >= 2 || best.dps * 2 >= all) return cast(best.spot, wait);
+          break;
+        }
+        case 'battleHymn': {
+          // Stronger and quicker troops where the fighting is: on troops that
+          // stand and strike at a defense, for they stay in it, and a defense
+          // that falls sooner shoots less.
+          const radius = tilesOf(def.radiusMilli);
+          const shooters = new Set(scouted.defenses.map((defense) => defense.id));
+          const fighting = troops.filter(
+            (unit) =>
+              unit.hp > 0 &&
+              unit.state === 'attacking' &&
+              unit.target !== null &&
+              shooters.has(unit.target),
+          );
+          const best = densest(fighting, radius);
+          if (best === undefined) break;
+          const wait = ticksFromMs(def.durationMs ?? 0);
+          if (!skilled) {
+            if (nextInt(rng, 15) !== 0) break;
+            return cast(best.spot, wait);
+          }
+          // Three troops or more on defenses together.
+          if (best.count >= 3) return cast(best.spot, wait);
+          break;
+        }
+        case 'veil': {
+          // Hides the troops that the defenses are shooting at.
+          const radius = tilesOf(def.radiusMilli);
+          const shot = troops.filter((unit) => {
+            const type = index.unit(unit.type);
+            return (
+              type !== undefined &&
+              inTheFight(unit) &&
+              scouted.defenses.some((defense) => covers(defense, at(unit), type))
+            );
+          });
+          const best = densest(shot, radius);
+          if (best === undefined) break;
+          const wait = ticksFromMs(def.durationMs ?? 0);
+          if (!skilled) {
+            if (nextInt(rng, 15) !== 0) break;
+            return cast(best.spot, wait);
+          }
+          // Three troops or more under fire together.
+          if (best.count >= 3) return cast(best.spot, wait);
+          break;
+        }
+        case 'lightstep': {
+          // Lifts the troops that a wall holds up over it.
+          const radius = tilesOf(def.radiusMilli);
+          const walls = new Set(
+            scouted.structures
+              .filter((structure) => structure.def.category === 'wall')
+              .map((structure) => structure.id),
+          );
+          const held = troops.filter(
+            (unit) =>
+              upright(unit) && unit.height === 0 && unit.target !== null && walls.has(unit.target),
+          );
+          const best = densest(held, radius);
+          if (best === undefined) break;
+          const wait = ticksFromMs(def.durationMs ?? 0);
+          if (!skilled) {
+            if (nextInt(rng, 15) !== 0) break;
+            return cast(best.spot, wait);
+          }
+          // Three troops or more at one wall.
+          if (best.count >= 3) return cast(best.spot, wait);
           break;
         }
         default:

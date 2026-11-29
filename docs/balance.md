@@ -102,6 +102,9 @@ power in the game data, so a power with new numbers needs no new code.
 | Mending Light       | On three troops or more, once they have lost a fair share of their hit points.                                    | At the first scratch.                                         |
 | Tremor              | Where it shakes two defenses, or a defense and two more buildings that count.                                     | Where it does the most, at a moment picked at random.         |
 | Stasis              | On the defenses firing at its troops: two at once, or the one that does half the harm.                            | On whatever is firing, at a moment picked at random.          |
+| Battle Hymn         | On three troops or more that stand and strike at defenses.                                                        | On troops at work, at a moment picked at random.              |
+| Veil                | On three troops or more that a defense can reach.                                                                 | On troops under fire, at a moment picked at random.           |
+| Lightstep           | On three troops or more held up by one wall.                                                                      | On troops at a wall, at a moment picked at random.            |
 
 The copy in the bot's head plays these too, and it plays the defender's side: it
 takes the defender to be watching, with Aether to spend, and with its Paragon
@@ -218,7 +221,7 @@ then trains, raids and defends with what stands, and builds, moves and upgrades
 nothing. Without it the builder moves the whole stronghold to its own plan.
 
 What it does not do yet: it brings no Siege Tortoise, sends no squads to a Garrison
-Hall, casts no Battle Hymn, Lightstep, Veil or Gust, and takes no account of what its
+Hall, brings no Battle Hymn, Lightstep, Veil or Gust, and takes no account of what its
 rival has built when it chooses its troops.
 
 `playBotMatch(startingMatch(seed, mode, length, teams), bots, ticks)` plays a match
@@ -1032,6 +1035,52 @@ What they show:
   against 1.64 at tier IV and 1.54 against 1.58 at tier V, so the bots bring all
   four Invocations from tier IV without changing what a raid earns.
 
+### The Battle Hymn, the Lightstep and the Veil
+
+The bots were taught these three (the rules are in the raiding bot's table), and
+each was read as the aid beside Starstrikes, with `--invocations`. All six
+stronghold patterns, three variations, the better half, veteran bot. Tier III,
+where a Forge holds three, so two Starstrikes and the aid:
+
+| The raider's Invocations                                              | Sigils |
+| --------------------------------------------------------------------- | ------ |
+| Two Starstrikes and nothing else                                      | 1.24   |
+| Three Starstrikes                                                     | 1.41   |
+| Two Starstrikes and a Mending Light                                   | 1.40   |
+| Two Starstrikes and a Battle Hymn, on troops at defenses              | 1.29   |
+| The same Battle Hymn at 60% more damage, for 12 seconds, over 4 tiles | 1.34   |
+| A Battle Hymn on any troops that strike, at double damage             | 1.33   |
+| Two Starstrikes and a Lightstep                                       | 1.25   |
+
+And tier V with 130 army room, three strongholds, where a Forge holds five, so
+three Starstrikes and two of the aid:
+
+| The raider's aid | Sigils |
+| ---------------- | ------ |
+| Mending Lights   | 1.58   |
+| Stases           | 1.51\* |
+| Veils            | 1.38   |
+
+\* Of 4.5 tiles.
+
+What they show:
+
+- **A Mending Light is worth a sixth of a Sigil at tier III**, as much as a third
+  Starstrike. A Battle Hymn as it is adds a twentieth, and a Lightstep nothing.
+  A Veil at tier V is worth a fifth of a Sigil less than a Mending Light.
+- **Stronger numbers hardly help the Battle Hymn.** Even at double damage, or 60%
+  more for 12 seconds over 4 tiles, it adds only half of what a Mending Light does.
+- **Nor does letting it stay with the troops.** A trial rule, never merged, let a
+  troop keep a Battle Hymn or a Veil for the zone's whole time once it had stood
+  in it, wherever it walked. The Battle Hymn read 1.29 again, and the Veil 1.42
+  where it read 1.38. So troops walking out of the zone is not what holds them
+  back. A heal keeps troops alive, which is what wins raids; more damage, more
+  speed or a few seconds unseen help a raid that is going well already.
+- **The Lightstep is seldom cast**, about once in every two or three raids: three
+  troops at one wall together is rare, as the troops find the gaps.
+- **So the bots do not bring them** while a Mending Light or a Stasis is in the
+  game, and their numbers stay as they came. A player may still choose them.
+
 ### A whole match between bots
 
 Since the Warden bot, a number can also be read from whole matches:
@@ -1083,8 +1132,11 @@ Since the Warden bot, a number can also be read from whole matches:
   What does not grow yet: the Paragon, the Invocations, the Warden powers and
   what a knockback throws. No reading has been made above level 1.
 - **The later Invocations and the economy.** The Battle Hymn, the Lightstep, the
-  Veil and the Gust hold first guesses, and no bot casts them yet. So does the economy: what things cost and how fast resources
-  come in. Its pace is Austin's choice: see the match readings above.
+  Veil and the Gust hold first guesses. The bots can cast the first three but do
+  not bring them, and no bot casts a Gust yet: see "The Battle Hymn, the Lightstep
+  and the Veil". The economy holds first guesses too: what things cost and how
+  fast resources come in. Its pace is Austin's choice: see the match readings
+  above.
 - **The newer buildings** (Muster Field, Sky Dock, Paragon Sanctum, Wisp Lodge,
   Invocation Forge, Research Spire, Garrison Hall) have hit points in line with
   the others and nothing more. A Garrison Hall stands empty in the bots'
