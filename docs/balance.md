@@ -418,7 +418,7 @@ Content version 19 gave every unit and structure its levels 2 to 5 by one rule,
 content version 20 brought the Ambush Coil and the Prism Tower with first guesses,
 content version 21 has the Gale Horn's first tuned numbers, content version 23
 the first tuned numbers of the Ambush Coil and the Prism Tower, and content version
-26 those of the Star Orrery: see the sections on them below.
+27 those of the Star Orrery: see the sections on them below.
 
 |                     | Hit points   | Damage                                                              |
 | ------------------- | ------------ | ------------------------------------------------------------------- |
@@ -754,7 +754,7 @@ Orrery and the Starheart's pulse. The better half, tier V, veteran bot:
 | The Orrery at 30 a star and 700 hit points                      | 1.04   |
 | The Orrery at 20 a star in a blast of 1.8 tiles                 | 1.06   |
 | The Orrery at 30 a star with no push                            | 1.04   |
-| The Orrery at 20 a star and 700 hit points (content version 26) | 1.06   |
+| The Orrery at 20 a star and 700 hit points (content version 27) | 1.06   |
 
 What they show:
 
@@ -766,6 +766,8 @@ What they show:
 - **So it strikes 20 a star and has 700 hit points**, where it struck 70 and had 900. Its blast, its push, its cooldown and the 40 army capacity that wakes it stay.
 - **The Starheart's pulse costs little**: a tenth at most, with the Orrery's being
   there.
+- **These readings were made just before the Great Charge and the Whirlwind
+  Snare**, two traps of tiers III and IV with first guesses, came into the data.
 - **Tier V is still well under the target**, at 1.06 where 1.5 is the aim, and the
   Colossus, the Flarecaster and the Skywhale hold up best there. Each new defense
   costs little by itself once tuned; together they cost half a Sigil. What lifts it
