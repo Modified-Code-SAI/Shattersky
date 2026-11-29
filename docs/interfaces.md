@@ -401,7 +401,7 @@ gate, the Bolt Turret, the Watchspire, the Gale Horn, the Shard Scatterer, the R
 the Aether Cistern, the Shard Reliquary, the War Hall, the Muster Field, the Sky
 Dock, the Paragon Sanctum, the Wisp Lodge, the Invocation Forge, the Garrison
 Hall, the Research Spire, the Snapmine, the Launch Plate, the Skyburst Mine, the Great
-Charge, the Whirlwind Snare, Orrin Vale, Vessa Kirin, Isolde Wren, eight
+Charge, the Whirlwind Snare, Orrin Vale, Vessa Kirin, Isolde Wren, Sol Maren, eight
 Invocations (Starstrike, Mending Light, Battle Hymn, Lightstep, Stasis, Tremor, Gust and Veil) and the three Warden powers. Names, roles, squad sizes, capacities, footprints and the match rules come
 from the design. The hit points and damage of units and structures are set by the
 balance runs: see [balance.md](balance.md). Every other number is still a
@@ -570,7 +570,10 @@ says which it reads. `boulderHurl`: `damage`, `knockback`, `speedMilliPerSec`,
 fast it draws a unit in that shrugs off none of it). `wreckageHurl`: `damage`,
 `knockback`, `speedMilliPerSec`, `wallDamagePermille`, `reachMilli` (how near her
 the wreckage must lie) and `liftMilli` (how high she lifts it before she throws
-it). `skyfall`: `damage`, `knockback`, `fallMs`, `wallDamagePermille`. `starstrike`: `damage`, `knockback`,
+it). `skyfall`: `damage`, `knockback`, `fallMs`, `wallDamagePermille`.
+`hardlightWall` and `dawnbreak`: none; their `radiusMilli` and `durationMs` are
+all there is to them. `radiance`: `heal` (the hit points each unit it reaches
+gets back at once). `starstrike`: `damage`, `knockback`,
 `fallMs`. `mendingLight`: `healPerSecond`. `battleHymn`: `damagePermille`, `speedPermille`
 (1300 is three tenths more). `tremor`: `sharePermille`, `wallSharePermille`
 (thousandths of a structure's full hit points). `stasis` reads only its
@@ -667,6 +670,7 @@ looking anything up, because the thing it is about may already be gone.
 |                  | `unitDamaged`, `unitKnockedBack`, `unitCrossedWall`, `garrisonSallied`, `squadReleased`, `unitMended`         | Yes             |
 |                  | `coneStruck`, `pulseStruck`, `structureWindup`, `chainStruck`, `structureWoke`                                | Yes             |
 | Powers           | `invocationCast`, `paragonPowerUsed`, `wardenPowerUsed`, `paragonRevived`, `paragonDashed`                    | Yes             |
+|                  | `shotBlocked`                                                                                                 | Yes             |
 
 The moments that most need a good effect and sound are `squadLanded` (the comet
 hits), `unitAttacked` and `structureDamaged` (the swing and the hit),
@@ -696,6 +700,21 @@ draws move as they would, and the shots it draws have a new `to`. A Hurl and a
 Skyfall are shots, with the power's id as `visual`. The Hurl's starts over the
 wreckage she lifted, `liftMilli` above the ground, not from her hands, and flies
 on a true arc. The Skyfall's falls straight down from 30 tiles up.
+
+Sol Maren's Hardlight Wall is a zone, with the power's id as `ability`: a ring
+of hardlight round `at`, `radius` tiles across from its middle, from the tick it
+goes up until `endTick`. It stands as high as any shot flies and is open to the
+sky. When it stops a shot, `projectileLanded` comes first, at the spot where the
+shot met the ring and at the height it had reached, and `shotBlocked` follows
+with the same spot and the wall's `zone`: show the shot breaking on the wall.
+The shot does no harm. An instant shot that would cross the wall is stopped the
+same way on the tick it is fired, after its `projectileFired`. A Radiance gives
+`unitMended`, with her as both `unit` and `target`, at her feet, listing every
+unit it healed; none when nobody near her was hurt. A Dawnbreak is a zone round
+the spot where she stood, with the power's id as `ability`: while it lies there
+the units of her side in it take no `unitDamaged`, the defenses of her foes it
+reaches do nothing, and at home the island's buildings it reaches take no
+`structureDamaged`. Her own attack is an instant ray, `dawnRay`.
 
 A Wisp's work gives `structurePlaced` or `structureUpgradeStarted` when it begins
 and `structureCompleted` when it ends, with `ascended` as well for a Starheart. A
@@ -1137,6 +1156,19 @@ research and the garrison.
   rebuilt during the wind-up. Skyfall pulls a boulder down on the spot after
   `fallMs`: it hurts and throws her foes on the ground and in the air, and
   breaks what stands there, walls harder.
+- **Sol Maren's powers.** Hardlight Wall stands round the spot she aimed at
+  for `durationMs`: a ring that stops every shot of her foes that would cross
+  it, in or out, where the shot meets it. Her own side's shots pass through it
+  both ways, and so does a shot of her foes that starts and ends inside it, or
+  that comes straight down inside it from the sky. Troops walk through it.
+  Breaths, waves and chains of lightning are not shots and pass it. Radiance
+  gives every unit of her side within `radiusMilli` of her, on the ground or in
+  the air, and herself, `heal` hit points at once, up to full strength.
+  Dawnbreak lies round the spot where she stands for `durationMs`: no unit of
+  her side whose body reaches into it can be harmed, and every defense of her
+  foes whose footprint it reaches is dazzled and does nothing, as in a Stasis.
+  At home the island's buildings it reaches cannot be harmed either, as under a
+  Ward, and her own defenses are not dazzled.
 - **Invocations.** Cast anywhere on the island being raided, during the assault,
   from the caster's stock. Starstrike falls for a second and then hurts and throws
   the defender's structures and units around the impact. Mending Light heals the
@@ -1312,7 +1344,7 @@ research and the garrison.
   bonus. During Starfall every gain of Renown is doubled, there are no shields,
   and rebuilding and the skyship's recharge take half as long.
 
-It does not yet have: Isolde Wren and Sol Maren, and wind bending shots. The simulation thread builds them behind
+It does not yet have: wind bending shots. The simulation thread builds them behind
 the same three interfaces.
 
 ## Running a raid without the game
@@ -1676,6 +1708,22 @@ These were left for the thread that owns them to settle. Each is marked in the c
   vortex does, or a ruin should be thrown only once, that is a small change to
   the rule. Every number of hers is a placeholder for the balance thread, and
   her size waits for her model.
+- **Sol Maren.** The design gives her Hardlight Wall ("a barrier that blocks
+  shots for 6 seconds"), Radiance ("a healing pulse"), Dawnbreak ("nearby
+  allies cannot be harmed for 4 seconds and defenses are dazzled") and, at
+  home, "Shields a chosen building". My reading: the wall is a ring round the
+  spot she aims at, so that it shields whatever stands inside it from the
+  shots of everything outside, and the Warden chooses the building it shields
+  by where it is raised; no rule of its own is needed at home. It stops shots,
+  not troops. The Radiance heals at once, round her. The Dawnbreak lies round
+  where she stood when she called it, and does not follow her; a dazzled
+  defense does what one in a Stasis does, nothing, and at home, where no
+  defense of her foes stands, it keeps the buildings near her from harm as a
+  Ward does. Its reach is a little more than hers, so that it dazzles the
+  defense she is fighting. If the wall should be a straight line, stop troops,
+  or the dawn should follow her, that is a small change to the rule. Every
+  number of hers is a placeholder for the balance thread, and her size waits
+  for her model.
 - **The Starheart's pulse weapon.** The design gives it only a name, in the
   list of what Ascension IV unlocks. My reading: a wave like the Repulsor
   Pylon's, round the Starheart, so the raiders who reach the core are pushed

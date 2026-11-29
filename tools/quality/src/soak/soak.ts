@@ -30,7 +30,7 @@ import {
   type WorldView,
 } from '@shattersky/protocol';
 import { createSim, hashState, restoreSim } from '@shattersky/sim';
-import { createCommandSource } from './commands.ts';
+import { createCommandSource, DEFAULT_SOURCE } from './commands.ts';
 import { createDice, fold } from './dice.ts';
 import { scenarioFor, type Scenario } from './scenarios.ts';
 
@@ -222,7 +222,11 @@ function playRaid(
   // setup can be built again for the replay.
   const setupSeed = fold(seed, 0x5e7);
   const dice = createDice(fold(seed, 0xc0de));
-  const source = createCommandSource(dice, scenario.lean);
+  const source = createCommandSource(
+    dice,
+    scenario.lean,
+    scenario.aimAtUnits === true ? { ...DEFAULT_SOURCE, aimAtUnits: true } : DEFAULT_SOURCE,
+  );
   const branchTick = 1 + dice.below(scenario.ticks - 1);
   const data = scenario.data ?? GAME_DATA;
 

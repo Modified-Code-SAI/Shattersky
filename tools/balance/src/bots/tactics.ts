@@ -401,6 +401,51 @@ export function createRaidTactics(options: RaidTacticsOptions): RaidTactics {
           if (best !== undefined && best.count >= (skilled ? 3 : 1)) return use(best.spot);
           break;
         }
+        case 'hardlightWall': {
+          // Round its own troops where a defense outside the ring reaches
+          // them: the ring stops that defense's shots at them.
+          const range = tilesOf(power.rangeMilli);
+          const radius = tilesOf(power.radiusMilli);
+          const troops = troopsOn(world, unit.island);
+          const shotAt = (spot: Point): boolean =>
+            scouted.defenses.some((defense) => {
+              const far = distanceTo(defense, spot);
+              return far <= defense.range && far > radius;
+            });
+          let best: { spot: Point; count: number } | undefined;
+          for (const centre of troops) {
+            const spot = at(centre);
+            if (distance(here, spot) > range || !shotAt(spot)) continue;
+            let count = 0;
+            for (const other of troops) if (distance(spot, at(other)) <= radius) count += 1;
+            if (count > (best?.count ?? 0)) best = { spot, count };
+          }
+          if (best !== undefined && best.count >= (skilled ? 3 : 1)) return use(best.spot);
+          break;
+        }
+        case 'radiance': {
+          // When the troops round it, the Paragon too, are hurt enough to be worth it.
+          const radius = tilesOf(power.radiusMilli);
+          const heal = param(power, 'heal');
+          let hurt = 0;
+          for (const troop of troopsOn(world, unit.island)) {
+            if (distance(here, at(troop)) > radius) continue;
+            hurt += Math.min(troop.maxHp - troop.hp, heal);
+          }
+          if (hurt >= (skilled ? heal * 2 : 1)) return use(null);
+          break;
+        }
+        case 'dawnbreak': {
+          // In the thick of the fight: its troops round it, and a defense near
+          // enough to dazzle.
+          const radius = tilesOf(power.radiusMilli);
+          const near = scouted.defenses.some((defense) => distanceTo(defense, here) <= radius);
+          const round = troopsOn(world, unit.island).filter(
+            (troop) => distance(here, at(troop)) <= radius,
+          ).length;
+          if (near && round >= (skilled ? 3 : 1)) return use(null);
+          break;
+        }
         case 'tempestRun': {
           // When there is plenty in its reach to strike.
           const reach = tilesOf(param(power, 'reachMilli'));
@@ -745,6 +790,39 @@ export function createDefenseTactics(options: DefenseTacticsOptions): DefenseTac
           (spot) => distance(here, spot) <= range && covered(spot),
         );
         if (aim !== undefined && aim.worth >= 4) return use(aim.spot);
+      } else if (power.behaviour === 'hardlightWall') {
+        // Over what the raiders are breaking, when some of them shoot at it
+        // from outside the ring: the ring stops their shots. The most
+        // dangerous building hurt in the last two seconds first.
+        const range = tilesOf(power.rangeMilli);
+        const radius = tilesOf(power.radiusMilli);
+        const shooters = raiders.filter((raider) => {
+          const kind = (index.unit(raider.type) ?? index.paragon(raider.type))?.attack?.delivery
+            .kind;
+          return kind !== undefined && kind !== 'melee';
+        });
+        const target = scouted.structures
+          .filter(
+            (structure) =>
+              (structure.dps > 0 || structure.def.category === 'core') &&
+              world.tick - (lastHurt.get(structure.id) ?? -Infinity) <= 2 * TICK_RATE &&
+              distance(here, { x: structure.cx, y: structure.cy }) <= range &&
+              shooters.some((raider) => distanceTo(structure, at(raider)) > radius),
+          )
+          .sort((a, b) => b.dps - a.dps || a.id - b.id)[0];
+        if (target !== undefined) return use({ x: target.cx, y: target.cy });
+      } else if (power.behaviour === 'radiance') {
+        // When the island's troops round it, the Paragon too, are hurt enough.
+        const radius = tilesOf(power.radiusMilli);
+        const heal = param(power, 'heal');
+        let hurt = 0;
+        for (const ally of world.units) {
+          if (ally.island !== seat || !inTheFight(ally)) continue;
+          if (world.players[ally.owner]?.team !== player.team) continue;
+          if (distance(here, at(ally)) > radius) continue;
+          hurt += Math.min(ally.maxHp - ally.hp, heal);
+        }
+        if (hurt >= heal) return use(null);
       }
     }
     return undefined;

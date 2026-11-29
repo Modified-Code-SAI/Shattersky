@@ -49,6 +49,7 @@ import { arcApex, flightTicksFor, launch } from './projectiles.ts';
 import { invocationAt } from './research.ts';
 import type { SimPlayer, SimUnit, SimZone } from './state.ts';
 import { callSkyfall, gravitate, hurlWreckage, raiseGravityWell, wreckageNear } from './isolde.ts';
+import { callDawnbreak, pulseRadiance, raiseHardlightWall } from './sol.ts';
 import { lightningDash, raiseStaticField, tempestLeap } from './vessa.ts';
 import { zoneReaches } from './zones.ts';
 
@@ -63,6 +64,9 @@ const PARAGON_RULES: readonly string[] = [
   'gravityWell',
   'wreckageHurl',
   'skyfall',
+  'hardlightWall',
+  'radiance',
+  'dawnbreak',
 ];
 const INVOCATION_RULES: readonly string[] = [
   'starstrike',
@@ -226,6 +230,15 @@ export function finishCast(ctx: Ctx, unit: SimUnit): void {
       break;
     case 'skyfall':
       if (cast.at !== null) callSkyfall(ctx, unit, power, cast.at);
+      break;
+    case 'hardlightWall':
+      if (cast.at !== null) raiseHardlightWall(ctx, unit, power, cast.at);
+      break;
+    case 'radiance':
+      pulseRadiance(ctx, unit, power);
+      break;
+    case 'dawnbreak':
+      callDawnbreak(ctx, unit, power);
       break;
     default:
       break;

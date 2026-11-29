@@ -106,6 +106,7 @@ describe('what every building and troop is for', () => {
       'Skyburst Mine',
       'Skywhale',
       'Snapmine',
+      'Sol Maren',
       'Star Orrery',
       'Starheart',
       'Starstrike',

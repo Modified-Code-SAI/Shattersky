@@ -34,6 +34,7 @@ import {
 import { defendsIsland, findById, inTheFight, newEntityId, type Ctx } from './context.ts';
 import * as fx from './fx.ts';
 import { closestPointOnRect, coneFrom, rectCentre, rectOf } from './geometry.ts';
+import { stopShot, stopShots, wallStops } from './sol.ts';
 import type { SimBonus, SimProjectile, SimStructure, SimUnit } from './state.ts';
 import { veiled } from './zones.ts';
 
@@ -153,9 +154,15 @@ export function launch(ctx: Ctx, shot: Launch): void {
     to: { ...projectile.to },
     landTick: projectile.landTick,
   });
-  // An instant bolt is fired and lands in the same breath. It never joins the list.
-  if (shot.flightTicks === 0) land(ctx, projectile);
-  else state.projectiles.push(projectile);
+  // An instant bolt is fired and lands in the same breath. It never joins the
+  // list. A Hardlight Wall in its way stops it.
+  if (shot.flightTicks === 0) {
+    const stop = state.zones.length > 0 ? wallStops(ctx, projectile, fx.ZERO, fx.ONE) : undefined;
+    if (stop === undefined) land(ctx, projectile);
+    else stopShot(ctx, projectile, stop);
+  } else {
+    state.projectiles.push(projectile);
+  }
 }
 
 /** A cone about to be let go: what a shot has, less a target. */
@@ -378,6 +385,8 @@ function land(ctx: Ctx, shot: SimProjectile): void {
 export function advanceProjectiles(ctx: Ctx): void {
   const { state } = ctx;
   if (state.projectiles.length === 0) return;
+  // A Hardlight Wall stops what meets it on the way, before anything lands.
+  if (state.zones.length > 0) stopShots(ctx);
   if (!state.projectiles.some((shot) => state.tick >= shot.landTick)) return;
   // Taken off the list first, so that what a landing sets off sees a tidy list.
   const arrived = state.projectiles.filter((shot) => state.tick >= shot.landTick);
