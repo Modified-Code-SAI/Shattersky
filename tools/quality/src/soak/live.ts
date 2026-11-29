@@ -26,7 +26,7 @@
  * seat tokens too, so a seed plays the same match on every machine.
  */
 import { GAME_DATA } from '@shattersky/data';
-import { MAX_PLAYERS, TICK_MS, type OnlineMode } from '@shattersky/protocol';
+import { MAX_PLAYERS, TICK_MS, ticksFromMs, type OnlineMode } from '@shattersky/protocol';
 import { MatchHost, ScriptedPlayer, wardenBots } from '@shattersky/server';
 import { createCommandSource, type CommandSourceOptions, type Weights } from './commands.ts';
 import { createDice, fold, type Dice } from './dice.ts';
@@ -36,7 +36,10 @@ export interface LiveSoakOptions {
   readonly firstSeed: number;
   /** How many matches to play. */
   readonly matches: number;
-  /** How many ticks of each match to play. 2400 by default: two minutes. */
+  /**
+   * How many ticks of each match to play. By default the Founding truce and a
+   * minute of open war: four minutes with the truce of three.
+   */
   readonly ticks?: number;
 }
 
@@ -503,7 +506,7 @@ function playMatch(
 
 /** Plays live matches, one seed after another, and reports what it found. */
 export function runLiveSoak(options: LiveSoakOptions): LiveSoakReport {
-  const ticks = options.ticks ?? 2400;
+  const ticks = options.ticks ?? ticksFromMs(GAME_DATA.rules.match.quick.foundingMs) + 1200;
   const counts: Counts = {
     ticks: 0,
     sent: 0,

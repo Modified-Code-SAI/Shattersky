@@ -544,8 +544,8 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
         </p>
         <ul>
           <li>
-            <strong>Founding</strong> is a truce at the start: nobody can raid. Build a Quarry, an
-            Aether Well and a War Hall, then train troops.
+            <strong>Founding</strong> is a three minute truce at the start: nobody can raid. Build a
+            Quarry, an Aether Well and a War Hall, put up defenses and walls, then train troops.
           </li>
           <li>
             <strong>Open war</strong>: raids are open. Raid when your army is ready, and defend when
@@ -604,7 +604,9 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
         </p>
         <p>
           A raid earns up to three Sigils. Breach: half the structures destroyed. Heartfall: the
-          Starheart destroyed. Ruin: everything destroyed.
+          Starheart destroyed. Ruin: everything destroyed. A stronghold with fewer than half the
+          buildings its tier allows is barely built: a raid there earns Renown for two Sigils at
+          most, or for one if it has fewer than a quarter. The sky chart says so on its card.
         </p>
         <h3>The stronghold</h3>
         <p>
@@ -638,10 +640,11 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
           can land. Your Paragon lives at your Paragon Sanctum and guards your stronghold. The
           skyship takes your Paragon along, with your squads or alone, and a Paragon that falls is
           back at the Sanctum after a while. A stronghold that has just been raided is behind its
-          Aegis shield for a while. Every Sigil a raid earns is one Renown. Survivors fly home and
-          are ready again after a rest. {keysText(bindings, 'swapView')} swaps between your
-          stronghold and your raid. Whoever holds the most Renown when the clock runs out wins. The
-          scoreboard at the end offers the best raid of the match to watch again.
+          Aegis shield for a while. Every Sigil a raid earns is one Renown, unless the stronghold
+          was barely built. Survivors fly home and are ready again after a rest.{' '}
+          {keysText(bindings, 'swapView')} swaps between your stronghold and your raid. Whoever
+          holds the most Renown when the clock runs out wins. The scoreboard at the end offers the
+          best raid of the match to watch again.
         </p>
         <p>
           A free-for-all is the same match among four Wardens, each for themselves. The sky chart

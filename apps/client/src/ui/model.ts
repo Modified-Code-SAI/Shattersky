@@ -142,7 +142,8 @@ const PHASE_NAMES: Record<MatchPhase, string> = {
 
 /** What each phase means for the player, in plain words. */
 export const PHASE_MEANINGS: Record<MatchPhase, string> = {
-  founding: 'A truce: nobody can raid yet. Build, and train troops. The clock says when it ends.',
+  founding:
+    'A truce: nobody can raid yet. Put up defenses and walls, and train troops. The clock says when it ends.',
   openWar:
     'Raids are open. Raid when your army is ready, and defend when a rival comes. Raids earn Renown.',
   starfall: 'The last part of the match: every Renown earned counts double.',
@@ -251,6 +252,8 @@ export interface RaidModel {
   readonly destroyed: number;
   readonly destructible: number;
   readonly sigils: readonly Sigil[];
+  /** How many of the Sigils earn Renown: 3, or fewer on a stronghold barely built. */
+  readonly renownSigils: number;
   readonly endReason: RaidEndReason | null;
   readonly loot: {
     readonly skystone: number;
@@ -420,6 +423,7 @@ export function buildRaidModel(
     destroyed: raid.destroyed,
     destructible: raid.destructible,
     sigils: raid.sigils,
+    renownSigils: raid.renownSigils,
     endReason: raid.endReason,
     loot: raid.loot,
     partners: raid.attackers.filter((seat) => seat !== player.id),

@@ -1,7 +1,7 @@
 import { GAME_DATA, STRUCTURE_CATEGORIES, indexGameData } from '@shattersky/data';
 import { TICK_MS, type SimEvent, type StructureSetup } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
-import { EMPTY_LAYOUT, builderScenario, skirmishScenario } from '../scenarios.ts';
+import { builderScenario, EMPTY_LAYOUT, OPEN_WAR_TICK, skirmishScenario } from '../scenarios.ts';
 import { fromVec2, toVec2 } from '../ground.ts';
 import { Session } from '../session.ts';
 import type { GroundPoint } from '../stage.ts';
@@ -713,7 +713,7 @@ function stronghold() {
 }
 
 /** A tick at which the rival of the skirmish is scouting the player's stronghold. */
-const SCOUTED = 1320;
+const SCOUTED = OPEN_WAR_TICK + 120;
 /** Open ground on the player's island, away from every building it starts with. */
 const OPEN_GROUND: GroundPoint = { x: 21.5, z: 32.5 };
 
@@ -829,7 +829,7 @@ describe('defending with the Warden powers', () => {
 
 describe('steering the Paragon at home', () => {
   /** A tick at which the rival's squad has landed on the player's island. */
-  const RAIDED = 1720;
+  const RAIDED = OPEN_WAR_TICK + 520;
 
   /** The orders the player has given their Paragon so far. */
   function ordersOf(session: Session) {
@@ -959,7 +959,7 @@ describe('steering the Paragon at home', () => {
 
   it('says where the Paragon is when it is away on the player’s own raid', () => {
     const { tool, session, said } = stronghold();
-    session.skip(1200);
+    session.skip(OPEN_WAR_TICK);
     session.send({ type: 'startRaid', target: 1 });
     session.skip(302);
     session.send({ type: 'landParagon', at: toVec2({ x: 22, z: 41.5 }) });

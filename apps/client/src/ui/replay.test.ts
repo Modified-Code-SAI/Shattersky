@@ -21,6 +21,7 @@ function raid(id: number, more: Partial<RaidView>): RaidView {
     phase: 'ended',
     phaseEndsTick: null,
     sigils: [],
+    renownSigils: 3,
     destroyed: 0,
     destructible: 10,
     loot: { skystone: 0, aether: 0, starshards: 0 },

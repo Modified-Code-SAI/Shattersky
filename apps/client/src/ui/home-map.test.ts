@@ -1,7 +1,7 @@
 import { GAME_DATA, indexGameData } from '@shattersky/data';
 import { fixedFromFloat, type PlayerView, type WorldView } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
-import { skirmishScenario } from '../game/scenarios.ts';
+import { OPEN_WAR_TICK, skirmishScenario } from '../game/scenarios.ts';
 import { Session } from '../game/session.ts';
 import { homeMapOf } from './home-map.ts';
 
@@ -112,7 +112,7 @@ describe('the small map of home', () => {
     expect(before?.pieces).toHaveLength(home.length);
     expect(before?.raiders).toEqual([]);
     // The rival of the skirmish lands its squads a while after its assault begins.
-    session.skip(1900);
+    session.skip(OPEN_WAR_TICK + 700);
     expect(homeMapOf(session.sim.world, data, player(), 0.66)?.raiders.length).toBeGreaterThan(0);
   });
 });

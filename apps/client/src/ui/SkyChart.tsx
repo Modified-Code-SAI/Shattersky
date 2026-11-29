@@ -11,7 +11,12 @@ import { Names, seatName, type SeatNames } from './names.ts';
 import { Portrait } from './Portrait.tsx';
 import { ResourceIcon } from './Price.tsx';
 import type { PartnerHallModel } from './services.ts';
-import type { PartnerModel, RivalModel, SkyChartModel } from './sky-chart.ts';
+import {
+  barelyBuiltLine,
+  type PartnerModel,
+  type RivalModel,
+  type SkyChartModel,
+} from './sky-chart.ts';
 import { TipButton } from './Tip.tsx';
 import { sendTip } from './tips.ts';
 
@@ -41,6 +46,7 @@ function Rival({
   const name = seatName(rival.seat, useContext(Names));
   const { launch } = rival;
   const loot = RESOURCES.filter((resource) => rival.loot[resource] > 0);
+  const built = barelyBuiltLine(rival.renownSigils);
   const button = (
     <button
       type="button"
@@ -117,6 +123,15 @@ function Rival({
           Aegis shield · {clock(rival.shield)}
         </p>
       ) : null}
+      {built === null ? null : (
+        <p
+          class="built"
+          title="It has fewer than half the buildings its tier allows. A raid there still earns every Sigil, but not the Renown for all of them."
+          data-testid={`rival-built-${rival.seat}`}
+        >
+          {built}
+        </p>
+      )}
       {small && launch.blocked !== null ? (
         <p class="dim" data-testid={`scout-why-${rival.seat}`}>
           {launch.blocked}

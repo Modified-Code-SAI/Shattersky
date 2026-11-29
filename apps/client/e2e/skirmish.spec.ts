@@ -210,9 +210,9 @@ test('trains a squad, raids the rival when the truce ends, and flies home', asyn
   // The drawer is left at the walls. It is found that way again after the raid.
   await openTab(page, 'walls');
 
-  // Founding lasts a minute. Then the skyship may fly.
+  // Founding lasts three minutes. Then the skyship may fly.
   await expect(launch).toBeDisabled();
-  await skipTicks(page, seconds(45));
+  await skipTicks(page, seconds(165));
   await expect(page.getByTestId('phase')).toHaveText('Open war');
   await expect(launch).toBeEnabled();
   await launch.click();
@@ -261,7 +261,7 @@ test('raids with the Paragon alone, and tells the two Paragons apart', async ({ 
 
   // He stands at home from the first tick, and the skyship can take him with no squad.
   await expect(page.getByTestId('home-paragon')).toHaveText('Orrin Vale · At home, ready to raid.');
-  await skipTicks(page, seconds(60) + 2);
+  await skipTicks(page, seconds(180) + 2);
   await page.getByTestId('scout-1').click();
   await expect(hint).toContainText('Scouting');
   await skipTicks(page, seconds(15) + 2);
@@ -289,14 +289,14 @@ test('tells the player when the rival raids, and ends the match with the standin
   page,
 }) => {
   const log = page.getByTestId('log');
-  // The rival's skyship comes five seconds into open war.
-  await skipTicks(page, seconds(66));
+  // The rival's skyship comes five seconds into open war, three minutes in.
+  await skipTicks(page, seconds(186));
   await expect(log).toContainText('A rival skyship is scouting your stronghold.');
   // Left alone, its squad needs about ninety seconds to bring down the four buildings.
   await skipTicks(page, seconds(100));
   await expect(log).toContainText('The raid on your stronghold is over.');
 
-  // Founding, open war and Starfall are twelve minutes in all.
+  // Founding, open war and Starfall are fourteen minutes in all.
   await skipTicks(page, seconds(600));
   const over = page.getByTestId('match-over');
   await expect(over).toBeVisible();

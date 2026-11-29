@@ -6,7 +6,8 @@
  * It reads the world and changes nothing, so the interface, the server and
  * the bots can all ask it at any moment, and at the end of the match.
  */
-import type { PlayerId, TeamId, WorldView } from '@shattersky/protocol';
+import type { DataIndex } from '@shattersky/data';
+import { SIGILS, type PlayerId, type TeamId, type WorldView } from '@shattersky/protocol';
 
 export interface TeamStanding {
   readonly team: TeamId;
@@ -68,4 +69,34 @@ export function matchStandings(world: WorldView): TeamStanding[] {
     standing.place = before !== undefined && ahead(before, standing) === 0 ? before.place : i + 1;
   });
   return teams;
+}
+
+/**
+ * How many Sigils of a raid on a Warden would earn Renown if it began now.
+ * All three against a stronghold that has `renown.builtUpPermille` of the
+ * buildings its tier allows, two against one with fewer, and one against one
+ * with fewer than half as many. A raid on a stronghold that was barely built
+ * cannot win the match on its own.
+ *
+ * Buildings are everything but walls and traps, as for the tier's structure
+ * limit, and one counts while it is being built and while it rebuilds.
+ */
+export function renownSigilsAgainst(
+  world: Pick<WorldView, 'players' | 'structures'>,
+  data: DataIndex,
+  defender: PlayerId,
+): number {
+  const player = world.players[defender];
+  const limit = player === undefined ? 0 : (data.tier(player.tier)?.structureLimit ?? 0);
+  const builtUp = data.data.rules.renown.builtUpPermille;
+  if (limit <= 0 || builtUp <= 0) return SIGILS.length;
+  let buildings = 0;
+  for (const structure of world.structures) {
+    if (structure.owner !== defender) continue;
+    const category = data.structure(structure.type)?.category;
+    if (category !== undefined && category !== 'wall' && category !== 'trap') buildings += 1;
+  }
+  // One more Sigil for every half of the built-up share.
+  const halves = Math.trunc((2 * buildings * 1000) / (limit * builtUp));
+  return Math.min(SIGILS.length, 1 + halves);
 }

@@ -36,8 +36,8 @@ test('defends the stronghold with the Warden powers while the rival raids it', a
   await page.keyboard.press('KeyT');
   await expect(log).toContainText('Warden powers are for defending.');
 
-  // The truce lasts a minute, and the rival's skyship comes five seconds after it.
-  await skipTicks(page, seconds(66));
+  // The truce lasts three minutes, and the rival's skyship comes five seconds after it.
+  await skipTicks(page, seconds(186));
   await expect(log).toContainText('A rival skyship is scouting your stronghold.');
   await expect(defend).toBeVisible();
   await expect(page.getByTestId('defend-clock')).toContainText('Scouting');
@@ -104,7 +104,7 @@ test('steers the Paragon at home while the rival raids the stronghold', async ({
   await expect(page.getByTestId('defender')).toBeHidden();
 
   // The rival scouts. The Paragon stands guard, with its powers beside the Warden's.
-  await skipTicks(page, seconds(66));
+  await skipTicks(page, seconds(186));
   await expect(card).toContainText('Orrin Vale');
   await expect(card).toContainText('800 of 800');
   await expect(hurl).toContainText('Boulder Hurl');
@@ -160,7 +160,7 @@ test('calls the player home from their own raid when the rival comes', async ({ 
   await expect(page.getByTestId('ready-kindling')).toHaveText('×1');
 
   // The skyship leaves as the truce ends, a few seconds before the rival's comes.
-  await skipTicks(page, seconds(44));
+  await skipTicks(page, seconds(164));
   await expect(page.getByTestId('phase')).toHaveText('Open war');
   await page.getByTestId('scout-1').click();
   await expect(page.getByTestId('clock')).toHaveText(/^Scout \d:\d\d$/);

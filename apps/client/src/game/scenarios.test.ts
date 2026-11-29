@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  TEAM_PARTNER,
-  TEAM_RIVALS,
   freeForAllScenario,
+  QUICK_MATCH_TICKS,
   rivalTarget,
   skirmishScenario,
+  TEAM_PARTNER,
+  TEAM_RIVALS,
   teamScenario,
   teamTarget,
 } from './scenarios.ts';
@@ -75,7 +76,7 @@ describe('the free-for-all', () => {
     const scenario = freeForAllScenario(5, 4);
     const session = new Session({ ...scenario, autoplay: false }, QUIET);
     // A quick match is twelve minutes.
-    session.skip(12 * 60 * 20 + 5);
+    session.skip(QUICK_MATCH_TICKS + 5);
     const world = session.sim.world;
     expect(world.match.phase).toBe('ended');
     expect(world.raids).toHaveLength(9);
@@ -138,7 +139,7 @@ describe('the team match', () => {
   it('plays out with the partner raiding both rivals, and the rivals ending on one raid together', () => {
     const session = new Session({ ...teamScenario(5), autoplay: false }, QUIET);
     // A quick match is twelve minutes.
-    session.skip(12 * 60 * 20 + 5);
+    session.skip(QUICK_MATCH_TICKS + 5);
     const world = session.sim.world;
     expect(world.match.phase).toBe('ended');
     const byPartner = world.raids.filter((raid) => raid.attackers.includes(TEAM_PARTNER));

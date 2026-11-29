@@ -11,7 +11,13 @@ import {
   saveBlueprint,
   type Blueprint,
 } from './blueprint.ts';
-import { EMPTY_LAYOUT, builderScenario, skirmishScenario, type Scenario } from './scenarios.ts';
+import {
+  builderScenario,
+  EMPTY_LAYOUT,
+  OPEN_WAR_TICK,
+  type Scenario,
+  skirmishScenario,
+} from './scenarios.ts';
 import { Session } from './session.ts';
 import type { KeyValueStore } from './settings.ts';
 
@@ -275,7 +281,7 @@ describe('the next step toward a blueprint', () => {
     };
     expect(step(blueprint)).toMatchObject({ refusal: null });
     // The rival is scouting the stronghold by now, and nothing is built during a raid.
-    session.skip(1320);
+    session.skip(OPEN_WAR_TICK + 120);
     expect(step(blueprint)).toMatchObject({ piece: blueprint.layout[1], refusal: 'underRaid' });
   });
 });

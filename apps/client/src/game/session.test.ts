@@ -1,6 +1,6 @@
 import { TICK_MS } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
-import { provingGroundScenario, skirmishScenario } from './scenarios.ts';
+import { OPEN_WAR_TICK, provingGroundScenario, skirmishScenario } from './scenarios.ts';
 import { MAX_CATCH_UP_TICKS, Session } from './session.ts';
 
 function session(): Session {
@@ -103,7 +103,7 @@ describe('Session', () => {
     played.skip(200);
     played.send({ type: 'trainSquad', unitType: 'kindling' });
     // Far enough for the rival's raid to be fought on the player's island.
-    played.skip(1800);
+    played.skip(OPEN_WAR_TICK + 600);
 
     const mine = played.record.filter((entry) => entry.command.player === scenario.localPlayer);
     expect(mine.map((entry) => [entry.tick, entry.command.command.type])).toEqual([

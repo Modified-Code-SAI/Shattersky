@@ -390,7 +390,8 @@ describe('a live match', () => {
 
   it('plays a quick match to its end and then stops', () => {
     const { anna, ben, room, run, wait, host } = duel();
-    run(15_000);
+    // A quick match is 14 minutes: 16 800 ticks.
+    run(17_000);
     expect(room.state).toBe('over');
     expect(room.world!.match.phase).toBe('ended');
     const ended = room.tickNumber;

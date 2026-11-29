@@ -1,7 +1,7 @@
 import { GAME_DATA, indexGameData } from '@shattersky/data';
 import type { Command, PlayerView } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
-import { skirmishScenario } from '../game/scenarios.ts';
+import { OPEN_WAR_TICK, skirmishScenario } from '../game/scenarios.ts';
 import { Session } from '../game/session.ts';
 import { GUIDE_STEPS, guideOf, type GuideView } from './guide.ts';
 import type { SeatNames } from './names.ts';
@@ -115,7 +115,7 @@ describe('the guide of a first match', () => {
     expect(waiting?.how).toContain('Nobody can raid until the truce ends');
 
     // After the truce the same step says how to go.
-    match.session.skip(1200);
+    match.session.skip(OPEN_WAR_TICK);
     expect(match.session.sim.world.match.phase).not.toBe('founding');
     expect(match.guide().next?.how).toContain('sky chart');
   });
@@ -123,7 +123,7 @@ describe('the guide of a first match', () => {
   it('follows a raid from the launch to the first building down', () => {
     const match = play();
     match.place('warHall', 20, 13);
-    match.session.skip(1200);
+    match.session.skip(OPEN_WAR_TICK);
     match.send({ type: 'trainSquad', unitType: 'kindling' });
     match.session.skip(200);
     match.send({ type: 'startRaid', target: 1 });
@@ -159,6 +159,7 @@ describe('the guide of a first match', () => {
             phase: 'ended',
             phaseEndsTick: null,
             sigils: [],
+            renownSigils: 3,
             destroyed: 1,
             destructible: 9,
             loot: { skystone: 0, aether: 0, starshards: 0 },
@@ -187,8 +188,8 @@ describe('the guide of a first match', () => {
 describe('the guide in a raid', () => {
   it('warns when a rival comes, and says how to defend once raiders land', () => {
     const match = play(true);
-    // The scripted rival of the skirmish scouts at tick 1300 and lands at 1600.
-    match.session.skip(1320);
+    // The scripted rival of the skirmish scouts 100 ticks into open war and lands 300 later.
+    match.session.skip(OPEN_WAR_TICK + 120);
     const coming = match.guide().next;
     expect(coming).toMatchObject({ id: 'defendSoon', urgent: true });
     expect(coming?.how).toContain("Warden 2's skyship is scouting your stronghold");
@@ -202,7 +203,7 @@ describe('the guide in a raid', () => {
 
   it('comes before the first steps, and leaves them where they were', () => {
     const match = play(true);
-    match.session.skip(1320);
+    match.session.skip(OPEN_WAR_TICK + 120);
     const guide = match.guide();
     expect(guide.learning).toBe(true);
     expect(guide.next?.id).toBe('defendSoon');
@@ -212,7 +213,7 @@ describe('the guide in a raid', () => {
   it('says to scout, then to land, on the player’s own raid', () => {
     const match = play();
     match.place('warHall', 20, 13);
-    match.session.skip(1200);
+    match.session.skip(OPEN_WAR_TICK);
     match.send({ type: 'trainSquad', unitType: 'kindling' });
     match.session.skip(200);
     match.send({ type: 'startRaid', target: 1 });
@@ -267,6 +268,7 @@ function afterSteps(
           phase: 'ended',
           phaseEndsTick: null,
           sigils: [],
+          renownSigils: 3,
           destroyed: 1,
           destructible: 9,
           loot: { skystone: 0, aether: 0, starshards: 0 },
@@ -340,7 +342,7 @@ describe('the guide on which troops to land', () => {
   it("gives a hint on the player's own raid when the island calls for one", () => {
     const match = play();
     match.place('warHall', 20, 13);
-    match.session.skip(1200);
+    match.session.skip(OPEN_WAR_TICK);
     match.send({ type: 'trainSquad', unitType: 'kindling' });
     match.session.skip(200);
     match.send({ type: 'startRaid', target: 1 });

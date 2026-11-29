@@ -438,8 +438,9 @@ content version 31 those of the Tremor and the Stasis, content version 34 those
 of the Aether Repeater, the Sunlance and the Phantom Cage, content version 38
 those of Vessa Kirin, content version 39 more army room at tiers IV and V, and
 content version 40 the Tremor and the Stasis tuned again, content version 41 a
-bigger Veil, and content version 42 a weaker Siege Tortoise: see the sections on
-them below.
+bigger Veil, content version 42 a weaker Siege Tortoise, and content version 43
+a truce of three minutes and less Renown from a stronghold barely built: see the
+sections on them below.
 
 |                     | Hit points   | Damage                                                              |
 | ------------------- | ------------ | ------------------------------------------------------------------- |
@@ -1144,6 +1145,46 @@ strongholds, three variations, the better half, veteran bot:
   about two Cragbacks' worth that take no army room, and its squad comes out
   sooner, deep in the stronghold. That is still a strong edge for the siege
   slot and its cost (300 Skystone and 300 Aether). It has not been read further.
+
+### A three minute truce, and strongholds barely built
+
+Content version 43, by Austin's decision on 29 November 2026 after he played
+online with friends: he won a quick match in about two raids, because a raid one
+minute in found a stronghold with no walls or defenses yet.
+
+- **The Founding truce is three minutes** in a quick match and a standard one
+  (`rules.match`, was one and two). Open war and Starfall are as long as before,
+  so the match has as many rounds of raids: a quick match is 14 minutes now and
+  a standard one 21.
+- **A raid on a stronghold barely built earns less Renown.** A stronghold with
+  fewer than half the buildings its tier allows earns its raiders Renown for two
+  Sigils at most, and one with fewer than a quarter for one
+  (`rules.renown.builtUpPermille`, 500). Walls and traps are not buildings. At
+  tier I that is 8 buildings or fewer for two and 4 for one: the stronghold a
+  match starts with. The Sigils are still earned. The rule counts buildings and
+  not defenses, so that leaving out the defenses does not pay: a Warden would have
+  to leave out their economy as well to be counted as barely built.
+
+Read with `playBotMatch`, six quick matches each, before (a truce of one minute,
+every Sigil earning Renown) and after:
+
+| Match                      | Raids     | Lead settled at         | Renown from Sigils |
+| -------------------------- | --------- | ----------------------- | ------------------ |
+| Two veterans               | 7.2 → 7.2 | 10.0 of 12 → 11.3 of 14 | 13.0 → 13.7        |
+| A master and a newcomer    | 6.8 → 7.3 | 1.5 → 3.6 minutes       | 17.8 → 15.0        |
+| A master and two newcomers | 7.3 → 7.8 | 1.5 → 3.6 minutes       | 18.0 → 16.5        |
+
+A newcomer is a novice bot that places one building every 20 seconds at most.
+"Lead settled at" is the last moment the winner was not ahead of everyone.
+
+- **Between equals the match stays open to the end**, as before, with as many raids.
+- **A master still beats a newcomer every time**, and no rule should stop that.
+  The truce keeps the first raid off until three minutes in, and the newcomer's
+  stronghold, barely built, gives up about a sixth less Renown.
+- **The bots build faster than a new player.** A novice bot has 16 to 19
+  buildings when the truce ends, so the rule almost never touches bots. It is for
+  people: the guide now says to put up defenses and walls during the truce, and
+  the sky chart says when a rival is barely built.
 
 ### A whole match between bots
 

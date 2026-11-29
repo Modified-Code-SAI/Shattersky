@@ -5,8 +5,10 @@
  * tick. The client's placeholder scene, the headless runner and the
  * determinism test all start from this.
  */
+import { GAME_DATA } from '@shattersky/data';
 import {
   fixedFromMilli,
+  ticksFromMs,
   type Command,
   type MatchSetup,
   type ParagonOrder,
@@ -252,6 +254,9 @@ export function createSkirmishSetup(seed: number): MatchSetup {
  */
 const SKIRMISH = { home: 1, boltTurret: 6, watchspire: 7, warHall: 22 } as const;
 
+/** The tick on which the skirmish's Founding truce ends, as the game data has it. */
+const TRUCE = ticksFromMs(GAME_DATA.rules.match.quick.foundingMs);
+
 /**
  * The skirmish, played by script from both seats. Seat 0 builds a War Hall
  * and ascends to tier II at once, then builds a Quarry, a Bolt Turret and a
@@ -300,18 +305,18 @@ export function createSkirmishScript(): readonly TimedCommand[] {
     [670, 0, { type: 'upgradeStructure', structure: SKIRMISH.warHall }],
     // The War Hall reaches level 2 on tick 1030.
     [1031, 0, train('cragback')],
-    // The truce ends on tick 1200.
-    [1201, 0, { type: 'startRaid', target: 1 }],
-    [1300, 1, { type: 'startRaid', target: 0 }],
+    // The truce ends on tick TRUCE: 3600, three minutes in.
+    [TRUCE + 1, 0, { type: 'startRaid', target: 1 }],
+    [TRUCE + 100, 1, { type: 'startRaid', target: 0 }],
     // The scout takes 300 ticks.
-    [1505, 0, land('cragback', 16_000, 41_000, SKIRMISH.boltTurret)],
-    [1520, 0, land('kindling', 18_000, 41_500, SKIRMISH.boltTurret)],
-    [1530, 0, { type: 'landParagon', at: spot(17_000, 41_500) }],
-    [1560, 0, land('glintshot', 14_000, 41_000, SKIRMISH.boltTurret)],
-    [1600, 0, land('kindling', 20_000, 41_500, SKIRMISH.boltTurret)],
-    [1640, 0, land('kindling', 12_000, 40_000, SKIRMISH.watchspire)],
-    [1650, 1, land('kindling', 22_000, 41_500, null)],
-    [1680, 1, { type: 'landParagon', at: spot(20_500, 41_500) }],
+    [TRUCE + 305, 0, land('cragback', 16_000, 41_000, SKIRMISH.boltTurret)],
+    [TRUCE + 320, 0, land('kindling', 18_000, 41_500, SKIRMISH.boltTurret)],
+    [TRUCE + 330, 0, { type: 'landParagon', at: spot(17_000, 41_500) }],
+    [TRUCE + 360, 0, land('glintshot', 14_000, 41_000, SKIRMISH.boltTurret)],
+    [TRUCE + 400, 0, land('kindling', 20_000, 41_500, SKIRMISH.boltTurret)],
+    [TRUCE + 440, 0, land('kindling', 12_000, 40_000, SKIRMISH.watchspire)],
+    [TRUCE + 450, 1, land('kindling', 22_000, 41_500, null)],
+    [TRUCE + 480, 1, { type: 'landParagon', at: spot(20_500, 41_500) }],
   ];
   return moves.map(([tick, player, command], i) => ({
     tick,
@@ -339,7 +344,7 @@ export function commandsForTick(script: readonly TimedCommand[], tick: number): 
 export const DEMO_REFERENCE = {
   seed: 20261128,
   ticks: 1000,
-  checksum: 2028764037,
+  checksum: 968943471,
 } as const;
 
 /** Runs the reference raid and returns its final checksum. */

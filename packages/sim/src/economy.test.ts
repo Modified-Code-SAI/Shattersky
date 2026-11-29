@@ -2,12 +2,14 @@
  * The economy: collectors and stores, Wisps and build times, upgrades and
  * Ascension, the army at home, and what happens after a raid.
  */
-import { GAME_DATA, type StructureLevel } from '@shattersky/data';
+import { GAME_DATA, indexGameData, type GameData, type StructureLevel } from '@shattersky/data';
 import {
   ticksFromMs,
   type Command,
   type MatchSetup,
+  type PlayerView,
   type ResourcesView,
+  type StructureView,
 } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
 import { damageStructure } from './combat.ts';
@@ -18,13 +20,14 @@ import { advanceDefenses } from './defenses.ts';
 import { advanceEconomy } from './economy.ts';
 import { endRaid } from './raids.ts';
 import { createSim } from './sim.ts';
-import { matchStandings } from './standings.ts';
+import { matchStandings, renownSigilsAgainst } from './standings.ts';
 import {
   NOTHING,
   at,
   ctxFor,
   dataWith,
   duel,
+  EVERY_SIGIL_PAYS,
   from,
   gather,
   land,
@@ -542,7 +545,8 @@ describe('after a raid', () => {
       at('wall', 18, 28),
       at('boltTurret', 16, 25),
     ];
-    return ctxFor(raidSetup(layout, [], RICH));
+    // Four buildings would be barely built. These tests are about the clocks.
+    return ctxFor(raidSetup(layout, [], RICH), EVERY_SIGIL_PAYS);
   }
 
   it('mends what still stands at once, and rebuilds what fell, the Starheart first', () => {
@@ -676,9 +680,13 @@ describe('after a raid', () => {
 describe('Renown', () => {
   const LAYOUT = [at('starheart', 20, 20), at('quarry', 25, 24), at('stoneVault', 14, 17)];
 
-  /** Three Wardens with the same stronghold. Seat 1 holds structures 4, 5 and 6. */
-  function three(): Ctx {
-    return ctxFor(matchOf({ layout: LAYOUT }, { layout: LAYOUT }, { layout: LAYOUT }));
+  /**
+   * Three Wardens with the same stronghold. Seat 1 holds structures 4, 5 and
+   * 6. Three buildings are a stronghold barely built: here every Sigil earns
+   * Renown all the same.
+   */
+  function three(data: GameData = EVERY_SIGIL_PAYS): Ctx {
+    return ctxFor(matchOf({ layout: LAYOUT }, { layout: LAYOUT }, { layout: LAYOUT }), data);
   }
 
   it('gives a bonus for two Sigils against the Warden in the lead', () => {
@@ -703,6 +711,46 @@ describe('Renown', () => {
       'leaderBonus',
       'sigil',
     ]);
+  });
+
+  it('earns Renown for fewer Sigils against a stronghold that is barely built', () => {
+    // Three buildings of the 18 tier I allows: fewer than a quarter.
+    const ctx = three(GAME_DATA);
+    const raider = ctx.state.players[0]!;
+    ctx.state.players[1]!.renown = 3;
+    const raid = openRaid(ctx.state, ctx.index, 0, 1, 'assault');
+    expect(raid.renownSigils).toBe(1);
+    fell(ctx, 4);
+    fell(ctx, 5);
+    fell(ctx, 6);
+    // Every Sigil is earned. Only the first earns Renown, and there is no
+    // leader bonus for the second.
+    expect(raid.sigils).toEqual(['heartfall', 'breach', 'ruin']);
+    expect(raider.renown).toBe(1);
+    expect(ofType(ctx.events, 'renownChanged').map((event) => event.reason)).toEqual(['sigil']);
+  });
+
+  it('counts a stronghold built up from half the buildings its tier allows', () => {
+    const index = indexGameData(GAME_DATA);
+    /** A Warden of `tier` with so many buildings, and walls and traps that do not count. */
+    const against = (tier: number, buildings: number) =>
+      renownSigilsAgainst(
+        {
+          players: [{ tier } as PlayerView],
+          structures: [
+            ...Array.from({ length: buildings }, () => ({ owner: 0, type: 'quarry' })),
+            { owner: 0, type: 'wall' },
+            { owner: 0, type: 'snapmine' },
+            { owner: 1, type: 'quarry' },
+          ] as StructureView[],
+        },
+        index,
+        0,
+      );
+    // Tier I allows 18: fewer than 4.5 is barely built, fewer than 9 half built.
+    expect([0, 4, 5, 8, 9, 18].map((count) => against(1, count))).toEqual([1, 1, 2, 2, 3, 3]);
+    // Tier V allows 58.
+    expect([14, 15, 28, 29, 58].map((count) => against(5, count))).toEqual([1, 2, 2, 3, 3]);
   });
 
   it('gives no bonus against a Warden who is not ahead', () => {

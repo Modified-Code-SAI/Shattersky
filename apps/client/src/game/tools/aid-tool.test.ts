@@ -1,7 +1,7 @@
 import { GAME_DATA, indexGameData } from '@shattersky/data';
 import type { SimEvent } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
-import { TEAM_PARTNER, teamScenario } from '../scenarios.ts';
+import { OPEN_WAR_TICK, TEAM_PARTNER, teamScenario } from '../scenarios.ts';
 import { Session } from '../session.ts';
 import { AidTool, PARTNER_AT_PEACE } from './aid-tool.ts';
 import type { PointerInfo, ToolHost } from './tool.ts';
@@ -9,7 +9,7 @@ import type { PointerInfo, ToolHost } from './tool.ts';
 const data = indexGameData(GAME_DATA);
 
 /** A tick of the team match at which a rival's assault on the partner has begun. */
-const ASSAULTED = 1760;
+const ASSAULTED = OPEN_WAR_TICK + 560;
 
 function at(x: number, z: number): PointerInfo {
   return { ground: { x, z }, shift: false };

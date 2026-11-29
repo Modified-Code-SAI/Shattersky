@@ -10,6 +10,7 @@
 import { GAME_DATA } from '@shattersky/data';
 import {
   fixedFromMilli,
+  ticksFromMs,
   type Command,
   type MatchSetup,
   type PlayerCommand,
@@ -82,7 +83,7 @@ describe('determinism', () => {
     // accident. Find out which before updating the number in demo.ts.
     expect(checksums[TICKS - 1]).toBe(DEMO_REFERENCE.checksum);
     expect(runDemoReference()).toBe(DEMO_REFERENCE.checksum);
-    expect(checksums[99]).toMatchInlineSnapshot(`635795526`);
+    expect(checksums[99]).toMatchInlineSnapshot(`161119958`);
     // The raid in this run is over well before the end, so the number covers
     // landing, walking, fighting, Sigils and the end of a raid.
     expect(sim.world.raids[0]).toMatchObject({ phase: 'ended', endReason: 'ruin' });
@@ -166,7 +167,7 @@ describe('determinism', () => {
       }
     }
     expect([...seen]).toEqual(expect.arrayContaining(['unitKnockedBack', 'slain', 'fell']));
-    expect(sim.checksum()).toMatchInlineSnapshot(`2095460343`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`1141183255`);
   });
 
   it('is not changed by taking a snapshot or a checksum', () => {
@@ -253,7 +254,7 @@ describe('the showcase raid', () => {
     const fallen = sim.world.players[1]!.paragon!;
     expect(fallen.unit).toBeNull();
     expect(fallen.revivesTick).toBeGreaterThan(TICKS);
-    expect(sim.checksum()).toMatchInlineSnapshot(`2580760116`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`143864780`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {
@@ -317,8 +318,9 @@ describe('the skirmish', () => {
   // stronghold, and one that falls and comes back at its Sanctum.
   const script = createSkirmishScript();
   const seed = DEMO_REFERENCE.seed;
-  // Long enough for both raids to end and for everything they broke to be rebuilt.
-  const LENGTH = 4800;
+  // Long enough for both raids to end and for everything they broke to be
+  // rebuilt: three minutes after the truce.
+  const LENGTH = ticksFromMs(GAME_DATA.rules.match.quick.foundingMs) + 3600;
 
   it('builds, ascends, trains and raids, with no command refused, to a pinned checksum', () => {
     const sim = createSim(createSkirmishSetup(seed));
@@ -383,7 +385,7 @@ describe('the skirmish', () => {
     // Both strongholds are whole again.
     expect(sim.world.raids.map((raid) => raid.phase)).toEqual(['ended', 'ended']);
     expect(sim.world.structures.every((structure) => structure.state === 'active')).toBe(true);
-    expect(sim.checksum()).toMatchInlineSnapshot(`951713794`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`61926315`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {
@@ -567,7 +569,7 @@ describe('the trapped raid', () => {
     expect(traps).toHaveLength(2);
     for (const trap of traps) expect(trap).toMatchObject({ state: 'active', hidden: true });
     expect(sim.world.structures[RAIDERS_STARHEART - 1]!.state).toBe('active');
-    expect(sim.checksum()).toMatchInlineSnapshot(`2474433951`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`4087960229`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {
@@ -743,7 +745,7 @@ describe('the garrisoned stronghold', () => {
       { owner: 1, unitType: 'glintshot', count: 1 },
     ]);
     expect(sim.world.units.filter((unit) => unit.kind === 'defender')).toEqual([]);
-    expect(sim.checksum()).toMatchInlineSnapshot(`2252669471`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`928201415`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {

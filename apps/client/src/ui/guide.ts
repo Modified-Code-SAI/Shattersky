@@ -645,7 +645,7 @@ function nextTip(seen: Seen): GuideTip {
     return {
       id: 'truce',
       title: 'Build up during the truce',
-      how: `Nobody can raid until Founding ends, in ${clock(secondsUntil(world, world.match.phaseEndsTick))}. Build, and train troops.`,
+      how: `Nobody can raid until Founding ends, in ${clock(secondsUntil(world, world.match.phaseEndsTick))}. Put up defenses and walls now, so that the first raid on you is a fight, and train troops.`,
       urgent: false,
     };
   }

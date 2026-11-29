@@ -25,6 +25,7 @@ import { footprintOf, inBuildArea, tilesOverlap } from './geometry.ts';
 import { firstMode } from './modes.ts';
 import { placeParagons } from './paragons.ts';
 import { seedRng } from './rng.ts';
+import { renownSigilsAgainst } from './standings.ts';
 import type {
   SimCarriedStock,
   SimGarrisonStock,
@@ -168,6 +169,7 @@ export function openRaid(
     phase,
     phaseEndsTick: state.tick + ticksFromMs(phase === 'scout' ? rules.scoutMs : rules.assaultMs),
     sigils: [],
+    renownSigils: renownSigilsAgainst(state, index, defender),
     destroyed: 0,
     destructible,
     loot: { skystone: 0, aether: 0, starshards: 0 },
