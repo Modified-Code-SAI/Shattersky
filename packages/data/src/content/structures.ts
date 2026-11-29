@@ -277,8 +277,10 @@ export const STRUCTURES: readonly StructureDef[] = [
     // Watches the whole raid. It sleeps until raiders worth 40 army capacity
     // stand on the island at once, and then lobs falling stars at the thick
     // of them, wherever they are. A mass landing wakes it; a raid that comes
-    // in small waves never does. The numbers are placeholders for the
-    // balance thread.
+    // in small waves never does. First tuned numbers: with the first guesses
+    // (900 hit points, 70 a star) raids at tier V earned 0.80 Sigils, and
+    // 1.17 with it silenced. What cost them was its damage, not its push or
+    // the size of its blast: see docs/balance.md.
     id: 'starOrrery',
     name: 'Star Orrery',
     category: 'defense',
@@ -302,7 +304,7 @@ export const STRUCTURES: readonly StructureDef[] = [
       knockback: 120_000,
     },
     massWatch: { wakeCapacity: 40 },
-    levels: grown({ hp: 900, cost: { skystone: 460, aether: 160 }, buildMs: 34_000, damage: 70 }),
+    levels: grown({ hp: 700, cost: { skystone: 460, aether: 160 }, buildMs: 34_000, damage: 20 }),
   },
   {
     // A ring drops down the pylon and a shockwave goes out all round it:

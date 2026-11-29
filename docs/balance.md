@@ -416,9 +416,9 @@ that came after the reference corner) and adds what answers a flyer: the
 Stormpiercer and the Skyburst Mine, with first tuned numbers for the three flyers.
 Content version 19 gave every unit and structure its levels 2 to 5 by one rule,
 content version 20 brought the Ambush Coil and the Prism Tower with first guesses,
-content version 21 has the Gale Horn's first tuned numbers, and content version 23
-the first tuned numbers of the Ambush Coil and the Prism Tower: see the sections on
-them below.
+content version 21 has the Gale Horn's first tuned numbers, content version 23
+the first tuned numbers of the Ambush Coil and the Prism Tower, and content version
+26 those of the Star Orrery: see the sections on them below.
 
 |                     | Hit points   | Damage                                                              |
 | ------------------- | ------------ | ------------------------------------------------------------------- |
@@ -738,9 +738,39 @@ What they show:
   level of tiers III and IV is now a little under the target, as tiers I and II
   are, and is lifted for all of them together when the stronghold patterns are
   tuned.
-- **Tier V is the next to read.** With two coils and two towers it falls furthest,
-  and the Colossus, the Flarecaster and the Skywhale hold up best there. Whether
-  that wants fewer of the two at tier V or gentler numbers is not read yet.
+- **Tier V falls furthest.** See the next section.
+
+### Tier V and the Star Orrery
+
+Tier V gained six defenses in one day: two Ambush Coils, two Prism Towers, the Star
+Orrery and the Starheart's pulse. The better half, tier V, veteran bot:
+
+| Tier V reading                                                  | Sigils |
+| --------------------------------------------------------------- | ------ |
+| Before any of them                                              | 1.62   |
+| With the coils and the towers, tuned                            | 1.27   |
+| With the Orrery and the pulse at their first guesses as well    | 0.80   |
+| The same with the Orrery silenced                               | 1.17   |
+| The Orrery at 30 a star and 700 hit points                      | 1.04   |
+| The Orrery at 20 a star in a blast of 1.8 tiles                 | 1.06   |
+| The Orrery at 30 a star with no push                            | 1.04   |
+| The Orrery at 20 a star and 700 hit points (content version 26) | 1.06   |
+
+What they show:
+
+- **The Star Orrery was far too strong.** At its first guess, 70 a star every 5
+  seconds anywhere on the island, it cost a raid more than a third of a Sigil, and
+  almost no raid took two Sigils. Its push and the size of its blast cost nothing
+  that can be read: what costs is its damage, and from 20 a star down to nothing
+  costs another tenth.
+- **So it strikes 20 a star and has 700 hit points**, where it struck 70 and had 900. Its blast, its push, its cooldown and the 40 army capacity that wakes it stay.
+- **The Starheart's pulse costs little**: a tenth at most, with the Orrery's being
+  there.
+- **Tier V is still well under the target**, at 1.06 where 1.5 is the aim, and the
+  Colossus, the Flarecaster and the Skywhale hold up best there. Each new defense
+  costs little by itself once tuned; together they cost half a Sigil. What lifts it
+  wants a reading of its own: fewer of them at tier V, a larger tier V army, or the
+  stronghold patterns.
 
 ### A whole match between bots
 
