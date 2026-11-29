@@ -112,4 +112,25 @@ describe('the weather itself', () => {
       expect(behind).toBeLessThan(0);
     }
   });
+
+  it('turns a whirlwind round its middle, drawing in, all inside the snare', () => {
+    const look = ZONE_LOOKS.whirlwindSnare;
+    if (look === undefined) throw new Error('whirlwindSnare');
+    expect(look.weather).toBe('swirl');
+    const { particles, lights, dust } = written();
+    startWeather(particles, look, 10, 20, 2.5, 0, 40);
+    const all = [...lights, ...dust];
+    expect(all.length).toBeGreaterThan(20);
+    for (const spawn of all) {
+      const ox = spawn.x - 10;
+      const oz = spawn.z - 20;
+      expect(Math.hypot(ox, oz)).toBeLessThan(2.5 + 0.5);
+      const vx = spawn.vx ?? 0;
+      const vz = spawn.vz ?? 0;
+      // Every one turns the same way round the middle.
+      expect(ox * vz - oz * vx).toBeLessThan(0);
+      // And in toward the middle, never out.
+      expect(ox * vx + oz * vz).toBeLessThan(0);
+    }
+  });
 });

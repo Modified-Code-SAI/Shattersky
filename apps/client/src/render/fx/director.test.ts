@@ -6,10 +6,11 @@ import type { Debris } from './debris.ts';
 import { EffectDirector, type EffectLookup } from './director.ts';
 import { FAN_LOOKS } from './fans.ts';
 import type { Particles, Spawn } from './particles.ts';
-import { mendReaches, powerFacts, pulseReaches } from './powers.ts';
+import { mendReaches, powerFacts, pulseReaches, trapReaches } from './powers.ts';
 
 const MENDS = mendReaches(GAME_DATA);
 const PULSES = pulseReaches(GAME_DATA);
+const TRAPS = trapReaches(GAME_DATA);
 
 /** A director whose particles are only written down, so a test can read where they were put. */
 function director(
@@ -34,6 +35,7 @@ function director(
     mendReach: (type) => MENDS.get(type) ?? null,
     ship,
     pulseReach: (type) => PULSES.get(type) ?? null,
+    trapReach: (type) => TRAPS.get(type) ?? null,
   };
   const jolts: { x: number; z: number; amount: number }[] = [];
   const tick = (seconds: number): void => effects.update(seconds);
@@ -676,6 +678,54 @@ describe('the Starheart’s own wave', () => {
     tick(0.15);
     expect(lights.some((light) => light.ring === true && light.colour === 0xffffff)).toBe(true);
     expect(jolts).toHaveLength(1);
+  });
+});
+
+describe('a trap going off', () => {
+  const sprung = (structureType: string): SimEvent => ({
+    tick: 300,
+    type: 'trapSprung',
+    structure: 9,
+    structureType,
+    island: 1,
+    at: { x: fixedFromFloat(10), y: fixedFromFloat(20) },
+  });
+
+  it('knows how far each trap reaches from the game data', () => {
+    expect(TRAPS.get('greatCharge')).toBe(2.5);
+    expect(TRAPS.get('whirlwindSnare')).toBe(2.5);
+    expect(TRAPS.has('boltTurret')).toBe(false);
+  });
+
+  it('gives the Great Charge a heavy blast out to its reach, and shakes the ground', () => {
+    const { effects, lights, dust, jolts, tick } = director();
+    effects.onEvent(sprung('greatCharge'));
+    // A ring grows by its full size over its life.
+    const ring = lights.find((light) => light.ring === true);
+    expect(ring?.grow).toBeCloseTo(2.5 / 0.9, 6);
+    expect(dust.length).toBeGreaterThan(0);
+    expect(jolts).toHaveLength(1);
+    const before = lights.length;
+    tick(0.1);
+    expect(lights.length).toBeGreaterThan(before);
+  });
+
+  it('pulls dust in toward the Whirlwind Snare’s middle, and does not shake the ground', () => {
+    const { effects, lights, dust, jolts } = director();
+    effects.onEvent(sprung('whirlwindSnare'));
+    expect(lights.some((light) => light.ring === true && light.colour === 0xdfeed8)).toBe(true);
+    expect(dust.length).toBeGreaterThan(0);
+    for (const puff of dust) {
+      expect((puff.x - 10) * (puff.vx ?? 0) + (puff.z - 20) * (puff.vz ?? 0)).toBeLessThan(0);
+    }
+    expect(jolts).toHaveLength(0);
+  });
+
+  it('keeps the small blast for the Snapmine', () => {
+    const { effects, lights, jolts } = director();
+    effects.onEvent(sprung('snapmine'));
+    expect(lights.find((light) => light.ring === true)?.grow).toBe(1.8);
+    expect(jolts).toHaveLength(0);
   });
 });
 

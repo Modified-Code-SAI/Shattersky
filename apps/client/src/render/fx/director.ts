@@ -37,6 +37,8 @@ export interface EffectLookup {
   ship?(out: Vector3): Vector3 | null;
   /** How far the wave of a structure of this type reaches from its middle, in tiles. Null if it does not pulse. */
   pulseReach?(structureType: string): number | null;
+  /** How far a trap of this type reaches when it goes off, in tiles. Null if it is no trap. */
+  trapReach?(structureType: string): number | null;
 }
 
 /** Shudders the camera for something heavy at a spot. `amount` is how heavy, from 0 to 1. */
@@ -79,6 +81,15 @@ const DEFAULT_PULSE = 0xd8e6ff;
  */
 const WINDUP_LOOKS: Readonly<Record<string, { colour: number; reach: number | null }>> = {
   starheart: { colour: STARHEART_GOLD, reach: 5 },
+};
+/**
+ * How a trap goes off, where it is not the small blast of a Snapmine: the
+ * Great Charge's heavy blast, and the Whirlwind Snare's wind that pulls
+ * raiders in to its middle. Each is drawn out to the trap's own reach.
+ */
+const TRAP_LOOKS: Readonly<Record<string, { kind: 'charge' | 'whirl'; colour: number }>> = {
+  greatCharge: { kind: 'charge', colour: 0xffa45c },
+  whirlwindSnare: { kind: 'whirl', colour: 0xdfeed8 },
 };
 /** The storm blue a hidden defense shows as it breaks out of the ground. */
 const WAKING = 0xbcd6ff;
@@ -394,10 +405,37 @@ export class EffectDirector {
         this.#sparks(ship.x, y, ship.z, busy ? 10 : 22, GOLD, 7, 0.16);
         break;
       }
-      case 'trapSprung':
-        this.#ring(toFloat(event.at.x), toFloat(event.at.y), 1.8, 0xffb070, 0.35);
-        this.#sparks(toFloat(event.at.x), 0.3, toFloat(event.at.y), 10, 0xffc080, 3, 0.14);
+      case 'trapSprung': {
+        const x = toFloat(event.at.x);
+        const z = toFloat(event.at.y);
+        const look = TRAP_LOOKS[event.structureType];
+        const reach = this.#lookup.trapReach?.(event.structureType) ?? 2.5;
+        if (look?.kind === 'charge') {
+          // A heavy blast: a hot flash, two rings racing out to its reach, a
+          // spray of sparks and a crown of earth, and the ground shakes.
+          flash(this.#particles, x, 0.6, z, reach * 0.9, look.colour, 4.5, 0.25);
+          this.#ring(x, z, reach / 0.9, look.colour, 0.4);
+          this.#later.push({
+            wait: 0.08,
+            show: () => this.#ring(x, z, (reach * 0.7) / 0.9, 0xfff0d8, 0.3),
+          });
+          this.#sparks(x, 0.3, z, busy ? 8 : 18, 0xffc080, 5, 0.16);
+          if (!busy) dustCrown(this.#particles, x, z, 0.4, reach * 2.4, 16, DUST);
+          this.#jolt(x, z, 0.55);
+          break;
+        }
+        if (look?.kind === 'whirl') {
+          // The wind takes hold: a ring closes in from its reach, and dust is
+          // torn up all round. The whirl that follows is the zone's weather.
+          closingRing(this.#particles, x, z, reach / 0.9, look.colour, 0.45);
+          this.#ring(x, z, 1.2, look.colour, 0.3);
+          if (!busy) dustCrown(this.#particles, x, z, reach * 0.6, -reach * 1.2, 12, DUST);
+          break;
+        }
+        this.#ring(x, z, 1.8, 0xffb070, 0.35);
+        this.#sparks(x, 0.3, z, 10, 0xffc080, 3, 0.14);
         break;
+      }
       case 'coneStruck': {
         // A breath, a wind or a burst rolls out over the ground it struck,
         // from wherever it left its source: a flyer's is up in the air.
