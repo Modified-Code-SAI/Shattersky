@@ -118,7 +118,7 @@ export function TopBar({ model, actions }: { model: TopBarModel; actions: UiActi
           <span
             key={player.seat}
             class={player.local ? 'seat local' : 'seat'}
-            title={`${sideName(player, names)}: ${player.renown}${model.renownTarget === null ? '' : ` of ${model.renownTarget}`} Renown`}
+            title={`${sideName(player, names)}: ${player.renown} Renown`}
             data-testid={`renown-${player.seat}`}
           >
             {player.seats.map((seat) => (

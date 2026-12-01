@@ -373,29 +373,33 @@ function wardenName(
   return names === null ? 'Your partner' : `${seatName(entry.seat, names)}, your partner`;
 }
 
-/** The sentence under the title: who came out ahead and why the match ended. */
+/** The sentence under the title: who came out ahead, named when it was not the player. */
 function outcomeLine(model: MatchOverModel, names: SeatNames): string {
   const leader = model.standings[0];
-  const reasonPrefix =
-    model.endReason === 'renownTarget' && model.renownTarget !== null
-      ? `Renown goal (${model.renownTarget}) reached! `
-      : model.endReason === 'timeUp'
-        ? 'Time is up. '
-        : '';
   if (model.outcome !== 'lost' || leader === undefined) {
-    const base = model.teams ? TEAM_OUTCOMES[model.outcome] : OUTCOMES[model.outcome][1];
-    return `${reasonPrefix}${base}`;
+    return model.teams ? TEAM_OUTCOMES[model.outcome] : OUTCOMES[model.outcome][1];
   }
   // Whoever won has a name: a team by its Wardens, one among several by theirs.
   const winners = model.standings.slice(0, Math.max(1, leader.teamRows));
   if (winners.length > 1) {
-    return `${reasonPrefix}${winners.map((entry) => wardenName(entry, names)).join(' and ')} hold the most Renown between them.`;
+    return `${winners.map((entry) => wardenName(entry, names)).join(' and ')} hold the most Renown between them.`;
   }
-  if (model.teams) return `${reasonPrefix}${TEAM_OUTCOMES.lost}`;
+  if (model.teams) return TEAM_OUTCOMES.lost;
   // In a duel against the computer the one other Warden is just "your rival".
   return model.standings.length > 2 || names !== null
-    ? `${reasonPrefix}${wardenName(leader, names)} holds the most Renown.`
-    : `${reasonPrefix}${OUTCOMES.lost[1]}`;
+    ? `${wardenName(leader, names)} holds the most Renown.`
+    : OUTCOMES.lost[1];
+}
+
+/** A short note explaining whether the match ended early by Renown goal or at the time limit. */
+function endReasonLine(model: MatchOverModel): string | null {
+  if (model.endReason === 'renownTarget' && model.renownTarget !== null) {
+    return `Renown goal (${model.renownTarget}) reached!`;
+  }
+  if (model.endReason === 'timeUp') {
+    return 'Time limit reached — winner decided by Renown.';
+  }
+  return null;
 }
 
 /** A row of the scoreboard: the player's own stands out, and a team's rows hold together. */
@@ -428,9 +432,15 @@ export function MatchOver({
   const [title] = OUTCOMES[model.outcome];
   const names = useContext(Names);
   const line = outcomeLine(model, names);
+  const reason = endReasonLine(model);
   return (
     <Modal title={title} testid="match-over">
       <p data-testid="match-outcome">{line}</p>
+      {reason === null ? null : (
+        <p class="dim small" data-testid="match-end-reason">
+          {reason}
+        </p>
+      )}
       <table class="standings" data-testid="standings">
         <thead>
           <tr>
