@@ -38,6 +38,8 @@ export interface OnlineSetupOptions {
   /** How many Wardens play. */
   readonly seats: number;
   readonly length: MatchLength;
+  /** Optional custom match time limit in milliseconds (3–60 min). */
+  readonly durationMs?: number;
   /** A whole number from 0 to 4294967295. */
   readonly seed: number;
 }
@@ -57,6 +59,7 @@ export function createOnlineSetup(options: OnlineSetupOptions): MatchSetup {
     seed: options.seed,
     mode: options.mode,
     length: options.length,
+    ...(options.durationMs === undefined ? {} : { durationMs: options.durationMs }),
     players,
     openingRaids: [],
   };

@@ -631,6 +631,7 @@ export function BuildHud({
       <section
         class="panel deck drawer"
         aria-label={defense === null ? 'Build drawer' : 'Your defense'}
+        data-testid="drawer"
       >
         <p class="hint" data-testid="hint">
           {model.hint}

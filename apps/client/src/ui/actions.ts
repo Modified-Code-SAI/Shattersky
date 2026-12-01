@@ -113,8 +113,14 @@ export interface UiActions {
   /** Raids the stronghold as it stands in the builder. */
   raidThis(): void;
 
-  /** Puts the guide away. Settings brings it back. */
+  /** Puts the guide away. Settings or the top bar brings it back. */
   hideGuide(): void;
+  /** Switches the live in-game tutorial on or off in any mode. */
+  toggleGuide(): void;
+  /** Opens or closes the "What is everything?" interactive screen labels overlay. */
+  toggleTour(): void;
+  /** Switches tutorial read-aloud speech on or off. */
+  toggleReadAloud(): void;
 
   // The account
   /** Opens the sign-in window. */

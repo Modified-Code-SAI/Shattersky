@@ -6,7 +6,7 @@ import { MAX_NAME_LENGTH } from '@shattersky/protocol';
 import type { OnlineKind } from '../game/lobby.ts';
 import type { UiActions } from './actions.ts';
 import { SeatEmblem } from './Icons.tsx';
-import { Modal } from './Menus.tsx';
+import { Modal, TimeLimitPicker } from './Menus.tsx';
 import type { OnlineLobbyModel, OnlineModel, OnlineSeatModel } from './online.ts';
 
 /** The matches that can be made, as the window offers them. The duel comes first. */
@@ -78,6 +78,9 @@ function Lobby({ lobby, actions }: { lobby: OnlineLobbyModel; actions: UiActions
       <p class="dim" data-testid="online-kind">
         {lobby.title}
       </p>
+      <p class="dim small" data-testid="online-rules">
+        {lobby.rulesSummary}
+      </p>
       <Seats lobby={lobby} actions={actions} />
       <p data-testid="online-waiting">{lobby.waiting}</p>
       {lobby.link === null ? null : (
@@ -113,7 +116,15 @@ function Lobby({ lobby, actions }: { lobby: OnlineLobbyModel; actions: UiActions
   );
 }
 
-function Door({ model, actions }: { model: OnlineModel; actions: UiActions }) {
+function Door({
+  model,
+  matchMinutes,
+  actions,
+}: {
+  model: OnlineModel;
+  matchMinutes: number;
+  actions: UiActions;
+}) {
   return (
     <>
       {model.server === null ? null : (
@@ -174,6 +185,7 @@ function Door({ model, actions }: { model: OnlineModel; actions: UiActions }) {
         </button>
       </form>
       <h3>Make a match</h3>
+      <TimeLimitPicker minutes={matchMinutes} actions={actions} prefix="online" />
       <div class="stack">
         {KINDS.map((entry) => (
           <button
@@ -197,7 +209,15 @@ function Door({ model, actions }: { model: OnlineModel; actions: UiActions }) {
   );
 }
 
-export function OnlinePanel({ model, actions }: { model: OnlineModel; actions: UiActions }) {
+export function OnlinePanel({
+  model,
+  matchMinutes,
+  actions,
+}: {
+  model: OnlineModel;
+  matchMinutes: number;
+  actions: UiActions;
+}) {
   return (
     <Modal title="Play online" testid="online">
       <div class="online">
@@ -244,7 +264,7 @@ export function OnlinePanel({ model, actions }: { model: OnlineModel; actions: U
         ) : model.lobby !== null ? (
           <Lobby lobby={model.lobby} actions={actions} />
         ) : (
-          <Door model={model} actions={actions} />
+          <Door model={model} matchMinutes={matchMinutes} actions={actions} />
         )}
       </div>
     </Modal>

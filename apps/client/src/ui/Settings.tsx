@@ -73,7 +73,7 @@ function Toggle({
   values,
   actions,
 }: {
-  name: 'edgePan' | 'showReadout' | 'muted' | 'subtitles' | 'guide';
+  name: 'edgePan' | 'showReadout' | 'muted' | 'subtitles' | 'guide' | 'readAloud';
   label: string;
   values: Settings;
   actions: UiActions;
@@ -250,7 +250,13 @@ export function SettingsPanel({ model, actions }: { model: SettingsModel; action
         </label>
         <Toggle
           name="guide"
-          label="Show the guide in every match: what to do next, step by step"
+          label="Show the live in-game tutorial in every game mode (arrows, highlights & step-by-step coach)"
+          values={values}
+          actions={actions}
+        />
+        <Toggle
+          name="readAloud"
+          label="Read tutorial steps aloud (spoken voice guidance)"
           values={values}
           actions={actions}
         />

@@ -9,7 +9,7 @@ import type { UiActions } from './actions.ts';
 import { AidHud } from './AidHud.tsx';
 import { BuildHud } from './BuildHud.tsx';
 import { hex } from './format.ts';
-import { Guide } from './Guide.tsx';
+import { Guide, GuideUiPointer, TutorialTour } from './Guide.tsx';
 import { HomeCall } from './HomeCall.tsx';
 import { CreditsPanel, HelpPanel, MainMenu, MatchOver, PauseMenu } from './Menus.tsx';
 import { GRAPHICS_WORDS, type ReadoutModel, type UiModel } from './model.ts';
@@ -98,6 +98,8 @@ function Readout({ model }: { model: ReadoutModel }) {
 
 export function App({ model, actions }: { model: UiModel; actions: UiActions }) {
   const inMatch = model.screen !== 'menu';
+  const showGuide = model.guide !== null && model.panel === null && model.matchOver === null;
+  const uiTarget = showGuide && !model.tourOpen ? (model.guide?.next?.uiTarget ?? null) : null;
   return (
     <Names.Provider value={model.names}>
       {model.topBar === null ? null : <TopBar model={model.topBar} actions={actions} />}
@@ -117,9 +119,20 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
       {model.homeCall === null ? null : <HomeCall call={model.homeCall} actions={actions} />}
       {model.caption === null ? null : <Caption text={model.caption} />}
       {model.graphics === null ? null : <GraphicsNotice state={model.graphics} />}
+      <GuideUiPointer target={uiTarget} />
+      {model.tourOpen && model.panel === null && inMatch ? (
+        <TutorialTour live={model.live} actions={actions} />
+      ) : null}
       <div class="corner">
-        {model.guide !== null && model.panel === null ? (
-          <Guide model={model.guide} actions={actions} />
+        {showGuide && model.guide !== null ? (
+          <Guide
+            model={model.guide}
+            readAloud={model.settings.values.readAloud}
+            muted={model.settings.values.muted}
+            celebration={model.guideCelebration}
+            tourOpen={model.tourOpen}
+            actions={actions}
+          />
         ) : null}
         {inMatch ? <Log lines={model.log} /> : null}
         <Readout model={model.readout} />
@@ -129,6 +142,8 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
         <MainMenu
           hasBlueprint={model.hasBlueprint}
           rivals={model.settings.values.rivals}
+          matchMinutes={model.settings.values.matchMinutes}
+          guide={model.settings.values.guide}
           account={model.account}
           actions={actions}
         />
@@ -153,7 +168,13 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
       ) : null}
       {model.panel === 'credits' ? <CreditsPanel actions={actions} /> : null}
       {model.panel === 'account' ? <AccountPanel model={model.account} actions={actions} /> : null}
-      {model.panel === 'online' ? <OnlinePanel model={model.online} actions={actions} /> : null}
+      {model.panel === 'online' ? (
+        <OnlinePanel
+          model={model.online}
+          matchMinutes={model.settings.values.matchMinutes}
+          actions={actions}
+        />
+      ) : null}
     </Names.Provider>
   );
 }

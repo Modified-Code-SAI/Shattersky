@@ -276,7 +276,7 @@ export function RaidHud({
           )}
         </section>
       ) : (
-        <section class="panel deck" aria-label="Your raid deck">
+        <section class="panel deck" aria-label="Your raid deck" data-testid="deck">
           <p class="hint" data-testid="hint">
             {model.hint}
           </p>

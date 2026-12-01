@@ -25,7 +25,7 @@ export interface ArrowMark {
 }
 
 /** Why a structure is picked out. */
-export type HighlightTone = 'hover' | 'selected' | 'target';
+export type HighlightTone = 'hover' | 'selected' | 'target' | 'guide';
 
 export interface HighlightMark {
   readonly structure: EntityId;
@@ -98,12 +98,12 @@ export interface ReachMark {
   readonly tone: 'good' | 'bad' | 'selected';
 }
 
-/** A circle on the ground: the reach of a power. */
+/** A circle on the ground: the reach of a power, or a live tutorial beacon. */
 export interface RingMark {
   readonly x: number;
   readonly z: number;
   readonly radius: number;
-  readonly tone: 'cast' | 'range' | 'blocked';
+  readonly tone: 'cast' | 'range' | 'blocked' | 'guide';
 }
 
 export interface OverlayState {

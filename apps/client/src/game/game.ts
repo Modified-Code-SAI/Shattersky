@@ -8,6 +8,7 @@
  */
 import type { DataIndex, StructureDef } from '@shattersky/data';
 import {
+  MS_PER_MINUTE,
   TICK_RATE,
   fixedToFloat,
   type Command,
@@ -26,7 +27,7 @@ import { aidOf, homeCallOf } from '../ui/defense.ts';
 import { homeMapOf } from '../ui/home-map.ts';
 import { modeOf } from './modes.ts';
 import { carryRoomOf, hasEconomy, resourcesInWords, worksOf } from '../ui/economy.ts';
-import { guideOf } from '../ui/guide.ts';
+import { guideOf, type GuideModel, type GuideWorldTarget } from '../ui/guide.ts';
 import { matchOverOf } from '../ui/match-over.ts';
 import { distinctNames, seatName } from '../ui/names.ts';
 import { bestRaidOf, nextReplaySpeed, replayOf, type ReplaySpeed } from '../ui/replay.ts';
@@ -49,7 +50,8 @@ import { actionDef, isBindable, keyLabel, rebind, unbind } from './input/binding
 import { edgePan } from './input/edge-pan.ts';
 import { Keyboard } from './input/keyboard.ts';
 import { Pointer, type PointerSpot } from './input/pointer.ts';
-import { NO_OVERLAY, type OverlayView } from './overlay.ts';
+import { NO_OVERLAY, type HighlightMark, type OverlayView, type RingMark } from './overlay.ts';
+import { WorldGuideArrow, clampGuidePin, type WorldGuidePin } from './world-guide.ts';
 import {
   AID_FROM_CHART,
   JOIN_FROM_CHART,
@@ -288,6 +290,12 @@ export class Game implements UiActions {
   #notice: string | null = null;
   #selfCheck: boolean | null = null;
   #checksum = 0;
+  readonly #worldGuide: WorldGuideArrow | null;
+  #tourOpen = false;
+  #lastGuideDone = 0;
+  #guideCelebration: string | null = null;
+  #celebrationUntil = 0;
+  #cachedGuide: GuideModel | null = null;
 
   #dirty = true;
   #lastTime: number | null = null;
@@ -328,6 +336,10 @@ export class Game implements UiActions {
       options.labels === undefined || options.labels === null
         ? null
         : new WorkLabels(options.labels);
+    this.#worldGuide =
+      options.labels === undefined || options.labels === null
+        ? null
+        : new WorldGuideArrow(options.labels);
 
     this.#online = new Online({
       query: options.query,
@@ -511,9 +523,13 @@ export class Game implements UiActions {
     this.#lastTime = time;
     const seconds = Math.min(MAX_FRAME_MS, passed) / 1000;
 
-    // A solo match waits while a panel is open. The raid behind the menu plays on.
+    // A solo match waits while a panel or the screen tour is open. The raid behind the menu plays on.
     this.#session.paused =
-      (this.#panel !== null && this.#screen !== 'menu') || this.#watchStopped();
+      ((this.#panel !== null || this.#tourOpen) && this.#screen !== 'menu') || this.#watchStopped();
+    if (this.#guideCelebration !== null && time >= this.#celebrationUntil) {
+      this.#guideCelebration = null;
+      this.#dirty = true;
+    }
     const blend = this.#clockHeld
       ? this.#session.settle()
       : this.#session.advance(Math.min(MAX_CATCH_UP_MS, passed) * (this.#watching?.speed ?? 1));
@@ -542,12 +558,35 @@ export class Game implements UiActions {
       if (this.#session.autoplay && time - this.#endedAt > REPLAY_DELAY_MS) this.#replay();
     }
 
+    if (this.#dirty) {
+      this.#dirty = false;
+      this.#present(this.#model(time));
+    }
+
     this.#moveCamera(time, seconds);
     this.#feedPointer();
-    this.#overlay.show(this.#playing ? (this.#tool?.overlay() ?? NO_OVERLAY) : NO_OVERLAY, seconds);
+    const baseOverlay = this.#playing ? (this.#tool?.overlay() ?? NO_OVERLAY) : NO_OVERLAY;
+    const guideVisual = this.#guideWorldVisual();
+    this.#overlay.show(
+      guideVisual === null
+        ? baseOverlay
+        : {
+            ...baseOverlay,
+            highlights:
+              guideVisual.highlight === null
+                ? baseOverlay.highlights
+                : [...baseOverlay.highlights, guideVisual.highlight],
+            rings:
+              guideVisual.ring === null
+                ? baseOverlay.rings
+                : [...baseOverlay.rings, guideVisual.ring],
+          },
+      seconds,
+    );
     this.#stage.frame(world, blend, seconds);
     this.#sounds?.frame(this.#scene());
     this.#labels?.show(this.#workLabels());
+    this.#worldGuide?.show(guideVisual?.pin ?? null);
 
     this.#frames += 1;
     if (time - this.#framesSince >= 1000) {
@@ -555,11 +594,6 @@ export class Game implements UiActions {
       this.#frames = 0;
       this.#framesSince = time;
       this.#dirty = true;
-    }
-
-    if (this.#dirty) {
-      this.#dirty = false;
-      this.#present(this.#model());
     }
   }
 
@@ -861,6 +895,11 @@ export class Game implements UiActions {
     const wasMenu = this.#screen === 'menu';
     this.#screen = screen;
     this.#panel = null;
+    this.#tourOpen = false;
+    this.#lastGuideDone = 0;
+    this.#guideCelebration = null;
+    this.#celebrationUntil = 0;
+    this.#cachedGuide = null;
     this.#capture = null;
     this.#log = [];
     this.#alert = null;
@@ -1382,6 +1421,13 @@ export class Game implements UiActions {
       this.#dirty = true;
       return;
     }
+    if (this.#tourOpen && event.code === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.#tourOpen = false;
+      this.#dirty = true;
+      return;
+    }
     if (this.#panel !== null && event.code === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
@@ -1393,7 +1439,7 @@ export class Game implements UiActions {
   // What the interface shows
   // -------------------------------------------------------------------------
 
-  #model(): UiModel {
+  #model(now = 0): UiModel {
     const world = this.#session.sim.world;
     const player = this.#player();
     const raid = this.#raid();
@@ -1407,16 +1453,59 @@ export class Game implements UiActions {
     const buildTool = this.#buildTool;
     const watching = this.#watching;
 
+    const armed = this.#raidTool?.armed ?? null;
+    const armedKind =
+      armed === null
+        ? null
+        : armed.kind === 'squad'
+          ? 'squad'
+          : armed.kind === 'paragon'
+            ? 'paragon'
+            : armed.kind === 'power'
+              ? 'power'
+              : 'invocation';
+    const guide =
+      this.#guided() && player !== undefined
+        ? guideOf(world, this.#data, player, {
+            check: (command) => this.#session.check(command),
+            view: this.#screen === 'raid' ? 'raid' : this.#screen === 'aid' ? 'aid' : 'home',
+            names: this.#names() ?? null,
+            scenario: this.#scenario.kind,
+            openTab: buildTool?.tab ?? this.#drawerTab,
+            pickedPiece: buildTool?.piece ?? null,
+            selectedStructureId: buildTool?.selected?.id ?? null,
+            armedKind,
+            armedPower: this.#aidTool?.power ?? buildTool?.power ?? null,
+            hasBlueprint: this.#blueprint !== null,
+          })
+        : null;
+
+    if (guide !== null) {
+      if (guide.done > this.#lastGuideDone && this.#lastGuideDone >= 0) {
+        this.#sounds?.ui?.('tutorialDone');
+        this.#guideCelebration =
+          guide.done >= guide.steps.length
+            ? 'All first steps complete! You are ready to rule the sky!'
+            : 'Step complete! Nice job!';
+        this.#celebrationUntil = now + 2600;
+      }
+      this.#lastGuideDone = guide.done;
+    }
+    this.#cachedGuide = guide;
+
     return {
       screen: this.#screen,
       panel: this.#panel,
       // A replay shows a raid, not the watcher's own stores and clock at the time.
-      topBar: inMatch && watching === null ? buildTopBar(world, player, this.#scenario.kind) : null,
+      topBar:
+        inMatch && watching === null
+          ? buildTopBar(world, player, this.#scenario.kind, this.#settings.guide)
+          : null,
       raid:
         this.#screen === 'raid' && player !== undefined && raid !== null
           ? buildRaidModel(world, this.#data, player, raid, {
               kind: this.#scenario.kind,
-              armed: this.#raidTool?.armed ?? null,
+              armed,
               autoplay: this.#session.autoplay,
               bindings,
               check: (command) => this.#session.check(command),
@@ -1481,26 +1570,172 @@ export class Game implements UiActions {
           : null,
       online: this.#online.model(),
       names: this.#names() ?? null,
-      guide:
-        this.#guided() && player !== undefined
-          ? guideOf(world, this.#data, player, {
-              check: (command) => this.#session.check(command),
-              view: this.#screen === 'raid' ? 'raid' : this.#screen === 'aid' ? 'aid' : 'home',
-              names: this.#names() ?? null,
-            })
-          : null,
+      guide,
+      tourOpen: this.#tourOpen,
+      guideCelebration: this.#guideCelebration,
     };
   }
 
-  /** True while the guide has something to say: in a match, not over, not a replay. */
+  /** True while the live tutorial is active: in any game mode, not over, not a replay. */
   #guided(): boolean {
     return (
       this.#settings.guide &&
-      this.#scenario.kind === 'skirmish' &&
       this.#screen !== 'menu' &&
       this.#watching === null &&
       this.#session.sim.world.match.phase !== 'ended'
     );
+  }
+
+  /** Finds a nearby valid grass tile for the currently held building piece. */
+  #freeBuildSpot(pieceType: string): { readonly x: number; readonly z: number } | null {
+    const def = this.#data.structure(pieceType);
+    if (def === undefined) return null;
+    const size = footprintOf(def, 0);
+    const cx = Math.floor(this.#island.sizeTiles / 2);
+    const cy = Math.floor(this.#island.sizeTiles / 2);
+    for (let radius = 3; radius <= 12; radius += 1) {
+      for (let dy = -radius; dy <= radius; dy += 2) {
+        for (let dx = -radius; dx <= radius; dx += 2) {
+          if (Math.abs(dx) !== radius && Math.abs(dy) !== radius) continue;
+          const tx = cx + dx;
+          const ty = cy + dy;
+          if (
+            this.#session.check({
+              type: 'placeStructure',
+              structureType: pieceType,
+              tile: { tx, ty },
+              facing: 0,
+            }) === null
+          ) {
+            return { x: tx + size.w / 2, z: ty + size.h / 2 };
+          }
+        }
+      }
+    }
+    return { x: cx + 5, z: cy + 4 };
+  }
+
+  /** Computes the 3D beacon highlight/ring and projected screen pin for the active tutorial step. */
+  #guideWorldVisual(): {
+    readonly highlight: HighlightMark | null;
+    readonly ring: RingMark | null;
+    readonly pin: WorldGuidePin | null;
+  } | null {
+    if (!this.#playing || this.#tourOpen) return null;
+    const target: GuideWorldTarget | undefined = this.#cachedGuide?.next?.worldTarget;
+    if (target === undefined) return null;
+    const world = this.#session.sim.world;
+    const box = this.#stage.canvas.getBoundingClientRect();
+    this.#stage.camera.updateMatrixWorld();
+
+    const makePin = (x: number, y: number, z: number, label: string): WorldGuidePin | null =>
+      clampGuidePin(this.#project(x, y, z), label, box.width, box.height);
+
+    if (target.kind === 'structure') {
+      const structure = world.structures.find(
+        (entry) => entry.id === target.structure && entry.island === this.#island.id,
+      );
+      const def = structure === undefined ? undefined : this.#data.structure(structure.type);
+      if (structure === undefined || def === undefined) return null;
+      const size = footprintOf(def, structure.facing);
+      const x = structure.tile.tx + size.w / 2;
+      const z = structure.tile.ty + size.h / 2;
+      return {
+        highlight: { structure: structure.id, tile: structure.tile, size, tone: 'guide' },
+        ring: null,
+        pin: makePin(x, def.heightMilli / 1000 + 1.3, z, target.label),
+      };
+    }
+
+    if (target.kind === 'buildSpot') {
+      const piece = this.#buildTool?.piece;
+      const spot =
+        piece === null || piece === undefined
+          ? { x: this.#island.sizeTiles / 2 + 5, z: this.#island.sizeTiles / 2 + 4 }
+          : this.#freeBuildSpot(piece);
+      if (spot === null) return null;
+      return {
+        highlight: null,
+        ring: { x: spot.x, z: spot.z, radius: 1.8, tone: 'guide' },
+        pin: makePin(spot.x, 1.4, spot.z, target.label),
+      };
+    }
+
+    if (target.kind === 'landingRing') {
+      const cx = fixedToFloat(this.#island.centre.x);
+      const cy = fixedToFloat(this.#island.centre.y);
+      const r = (fixedToFloat(this.#island.buildRadius) + fixedToFloat(this.#island.rimRadius)) / 2;
+      const x = cx;
+      const z = cy + r;
+      return {
+        highlight: null,
+        ring: { x, z, radius: 2.1, tone: 'guide' },
+        pin: makePin(x, 1.4, z, target.label),
+      };
+    }
+
+    if (target.kind === 'raidTarget') {
+      const structure =
+        (target.structure === undefined
+          ? undefined
+          : world.structures.find(
+              (entry) => entry.id === target.structure && entry.island === this.#island.id,
+            )) ??
+        world.structures.find(
+          (entry) =>
+            entry.island === this.#island.id &&
+            entry.state === 'active' &&
+            this.#data.structure(entry.type)?.category === 'defense',
+        ) ??
+        world.structures.find(
+          (entry) => entry.island === this.#island.id && entry.state === 'active',
+        );
+      const def = structure === undefined ? undefined : this.#data.structure(structure.type);
+      if (structure === undefined || def === undefined) return null;
+      const size = footprintOf(def, structure.facing);
+      const x = structure.tile.tx + size.w / 2;
+      const z = structure.tile.ty + size.h / 2;
+      return {
+        highlight: { structure: structure.id, tile: structure.tile, size, tone: 'guide' },
+        ring: null,
+        pin: makePin(x, def.heightMilli / 1000 + 1.3, z, target.label),
+      };
+    }
+
+    // defendSpot: highlight either a damaged building or incoming enemy raiders
+    if (target.structure !== undefined) {
+      const structure = world.structures.find(
+        (entry) => entry.id === target.structure && entry.island === this.#island.id,
+      );
+      const def = structure === undefined ? undefined : this.#data.structure(structure.type);
+      if (structure !== undefined && def !== undefined) {
+        const size = footprintOf(def, structure.facing);
+        const x = structure.tile.tx + size.w / 2;
+        const z = structure.tile.ty + size.h / 2;
+        return {
+          highlight: { structure: structure.id, tile: structure.tile, size, tone: 'guide' },
+          ring: null,
+          pin: makePin(x, def.heightMilli / 1000 + 1.3, z, target.label),
+        };
+      }
+    }
+    const localTeam = this.#player()?.team;
+    const raider = world.units.find(
+      (unit) =>
+        unit.island === this.#island.id &&
+        unit.hp > 0 &&
+        world.players[unit.owner]?.team !== localTeam,
+    );
+    if (raider !== undefined) {
+      const x = fixedToFloat(raider.pos.x);
+      const z = fixedToFloat(raider.pos.y);
+      return {
+        highlight: null,
+        ring: { x, z, radius: 1.9, tone: 'guide' },
+        pin: makePin(x, 1.5, z, target.label),
+      };
+    }
+    return null;
   }
 
   // -------------------------------------------------------------------------
@@ -1516,14 +1751,20 @@ export class Game implements UiActions {
     this.#seed = (this.#seed + 1) % MAX_SEED;
     // A match opens the drawer at what the first Wisp should build: a Quarry.
     this.#openDrawerAt('economy');
-    this.#start(withRivals(skirmishScenario(this.#seed), this.#settings.rivals), 'build', false);
+    const durationMs = this.#settings.matchMinutes * MS_PER_MINUTE;
+    this.#start(
+      withRivals(skirmishScenario(this.#seed, durationMs), this.#settings.rivals),
+      'build',
+      false,
+    );
   }
 
   playFreeForAll(): void {
     this.#seed = (this.#seed + 1) % MAX_SEED;
     this.#openDrawerAt('economy');
+    const durationMs = this.#settings.matchMinutes * MS_PER_MINUTE;
     this.#start(
-      withRivals(freeForAllScenario(this.#seed, 4), this.#settings.rivals),
+      withRivals(freeForAllScenario(this.#seed, 4, durationMs), this.#settings.rivals),
       'build',
       false,
     );
@@ -1532,7 +1773,12 @@ export class Game implements UiActions {
   playTeamMatch(): void {
     this.#seed = (this.#seed + 1) % MAX_SEED;
     this.#openDrawerAt('economy');
-    this.#start(withRivals(teamScenario(this.#seed), this.#settings.rivals), 'build', false);
+    const durationMs = this.#settings.matchMinutes * MS_PER_MINUTE;
+    this.#start(
+      withRivals(teamScenario(this.#seed, durationMs), this.#settings.rivals),
+      'build',
+      false,
+    );
   }
 
   openBuilder(): void {
@@ -1601,7 +1847,7 @@ export class Game implements UiActions {
   }
 
   createOnline(kind: OnlineKind): void {
-    this.#online.create(kind);
+    this.#online.create(kind, this.#settings.matchMinutes * MS_PER_MINUTE);
   }
 
   joinOnline(): void {
@@ -1929,8 +2175,29 @@ export class Game implements UiActions {
   }
 
   hideGuide(): void {
+    this.#tourOpen = false;
     this.changeSetting('guide', false);
     this.#say('The guide is put away. Settings brings it back.');
+  }
+
+  toggleGuide(): void {
+    const next = !this.#settings.guide;
+    if (!next) this.#tourOpen = false;
+    this.changeSetting('guide', next);
+    this.#say(
+      next
+        ? 'Live tutorial is on.'
+        : 'Live tutorial is off. Click Tutorial in the top bar or Settings to bring it back.',
+    );
+  }
+
+  toggleTour(): void {
+    this.#tourOpen = !this.#tourOpen;
+    this.#dirty = true;
+  }
+
+  toggleReadAloud(): void {
+    this.changeSetting('readAloud', !this.#settings.readAloud);
   }
 
   signIn(): void {

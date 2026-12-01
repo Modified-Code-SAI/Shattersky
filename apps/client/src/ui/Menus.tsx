@@ -5,6 +5,14 @@ import { Fragment, type ComponentChildren } from 'preact';
 import { useContext } from 'preact/hooks';
 import { GAME_DATA } from '@shattersky/data';
 import {
+  MATCH_TIME_PRESETS,
+  MAX_MATCH_MINUTES,
+  MIN_MATCH_MINUTES,
+  MS_PER_MINUTE,
+  clampMatchMinutes,
+  renownTargetFor,
+} from '@shattersky/protocol';
+import {
   ACTIONS,
   keyLabel,
   keysOf,
@@ -78,15 +86,116 @@ function RivalPicker({ rivals, actions }: { rivals: RivalLevel; actions: UiActio
   );
 }
 
+/**
+ * Match time limit selector: quick presets (5, 10, 14, 21, 30 min) plus a
+ * custom minutes box (3–60). Shared by the Main Menu and "Play online".
+ */
+export function TimeLimitPicker({
+  minutes,
+  actions,
+  prefix = 'menu',
+}: {
+  minutes: number;
+  actions: UiActions;
+  prefix?: string;
+}) {
+  const soloGoal = renownTargetFor('duel', minutes * MS_PER_MINUTE);
+  const teamGoal = renownTargetFor('teams', minutes * MS_PER_MINUTE);
+  return (
+    <div class="rivals time-limit" data-testid={`${prefix}-time-limit`}>
+      <div role="group" aria-label="Match time limit">
+        <span class="dim">Time limit</span>
+        {MATCH_TIME_PRESETS.map((preset) => (
+          <button
+            key={preset}
+            type="button"
+            class={minutes === preset ? 'on' : undefined}
+            aria-pressed={minutes === preset}
+            onClick={() => actions.changeSetting('matchMinutes', preset)}
+            data-testid={`${prefix}-time-${preset}`}
+          >
+            {preset}m
+          </button>
+        ))}
+        <label
+          class="custom-mins"
+          title={`Custom time limit (${MIN_MATCH_MINUTES}–${MAX_MATCH_MINUTES} min)`}
+        >
+          <input
+            type="number"
+            min={MIN_MATCH_MINUTES}
+            max={MAX_MATCH_MINUTES}
+            step={1}
+            value={minutes}
+            aria-label="Custom time limit in minutes"
+            onChange={(event) => {
+              const parsed = Number(event.currentTarget.value);
+              if (Number.isFinite(parsed)) {
+                actions.changeSetting('matchMinutes', clampMatchMinutes(parsed));
+              }
+            }}
+            data-testid={`${prefix}-time-custom`}
+          />
+          <span class="dim small">min</span>
+        </label>
+      </div>
+      <p class="dim small" data-testid={`${prefix}-time-note`}>
+        {minutes} min limit · First to {soloGoal} Renown ({teamGoal} in teams) wins early, or most
+        Renown when time runs out.
+      </p>
+    </div>
+  );
+}
+
+/** Prominent On/Off switch for the live in-game tutorial right on the Main Menu. */
+function TutorialSwitch({ guide, actions }: { guide: boolean; actions: UiActions }) {
+  return (
+    <div class="rivals tutorial-switch">
+      <div role="group" aria-label="Live in-game tutorial">
+        <span class="dim">Live Tutorial</span>
+        <button
+          type="button"
+          class={guide ? 'on' : undefined}
+          aria-pressed={guide}
+          onClick={() => actions.changeSetting('guide', true)}
+          data-testid="menu-tutorial-on"
+        >
+          On
+        </button>
+        <button
+          type="button"
+          class={!guide ? 'on' : undefined}
+          aria-pressed={!guide}
+          onClick={() => actions.changeSetting('guide', false)}
+          data-testid="menu-tutorial-off"
+        >
+          Off
+        </button>
+      </div>
+      <p class="dim small" data-testid="menu-tutorial-note">
+        {guide
+          ? 'Arrows, glowing highlights & simple step-by-step coaching in every game mode.'
+          : 'Tutorial is off. Turn it back on anytime from the top bar or Settings.'}
+      </p>
+    </div>
+  );
+}
+
 export function MainMenu({
   hasBlueprint,
   rivals,
+  matchMinutes,
+  guide,
   account,
   actions,
 }: {
   hasBlueprint: boolean;
   /** How well the computer's Wardens play in the matches of this machine. */
   rivals: RivalLevel;
+  /** Selected match time limit in whole minutes. */
+  matchMinutes: number;
+  /** True while the live tutorial is switched on for all game modes. */
+  guide: boolean;
   account: AccountModel;
   actions: UiActions;
 }) {
@@ -137,6 +246,8 @@ export function MainMenu({
           <small>Two against two, with a partner at your side</small>
         </button>
         <RivalPicker rivals={rivals} actions={actions} />
+        <TimeLimitPicker minutes={matchMinutes} actions={actions} prefix="menu" />
+        <TutorialSwitch guide={guide} actions={actions} />
         <button type="button" onClick={() => actions.openBuilder()} data-testid="menu-build">
           Build a stronghold
           <small>Place buildings, paint walls, save a blueprint</small>
@@ -262,22 +373,29 @@ function wardenName(
   return names === null ? 'Your partner' : `${seatName(entry.seat, names)}, your partner`;
 }
 
-/** The sentence under the title: who came out ahead. */
+/** The sentence under the title: who came out ahead and why the match ended. */
 function outcomeLine(model: MatchOverModel, names: SeatNames): string {
   const leader = model.standings[0];
+  const reasonPrefix =
+    model.endReason === 'renownTarget' && model.renownTarget !== null
+      ? `Renown goal (${model.renownTarget}) reached! `
+      : model.endReason === 'timeUp'
+        ? 'Time is up. '
+        : '';
   if (model.outcome !== 'lost' || leader === undefined) {
-    return model.teams ? TEAM_OUTCOMES[model.outcome] : OUTCOMES[model.outcome][1];
+    const base = model.teams ? TEAM_OUTCOMES[model.outcome] : OUTCOMES[model.outcome][1];
+    return `${reasonPrefix}${base}`;
   }
   // Whoever won has a name: a team by its Wardens, one among several by theirs.
   const winners = model.standings.slice(0, Math.max(1, leader.teamRows));
   if (winners.length > 1) {
-    return `${winners.map((entry) => wardenName(entry, names)).join(' and ')} hold the most Renown between them.`;
+    return `${reasonPrefix}${winners.map((entry) => wardenName(entry, names)).join(' and ')} hold the most Renown between them.`;
   }
-  if (model.teams) return TEAM_OUTCOMES.lost;
+  if (model.teams) return `${reasonPrefix}${TEAM_OUTCOMES.lost}`;
   // In a duel against the computer the one other Warden is just "your rival".
   return model.standings.length > 2 || names !== null
-    ? `${wardenName(leader, names)} holds the most Renown.`
-    : OUTCOMES.lost[1];
+    ? `${reasonPrefix}${wardenName(leader, names)} holds the most Renown.`
+    : `${reasonPrefix}${OUTCOMES.lost[1]}`;
 }
 
 /** A row of the scoreboard: the player's own stands out, and a team's rows hold together. */

@@ -1,42 +1,141 @@
 /**
- * The guide, in the corner of the screen in every match: what to do now and
- * how, in plain words. While the first steps of a match are still to do it
- * shows how far along the Warden is, with a dot for each step.
- *
- * It has no "next" button. The match itself ticks a step off, so the guide
- * always says what the game is waiting for. A switch in Settings puts it away
- * and brings it back.
+ * The live in-game tutorial UI:
+ * - `Guide`: the high-contrast step-by-step coach card with simple 1 -> 2
+ *   action steps, "Why this helps" pro-tips, celebration banner, Read Aloud
+ *   speaker button, and "What is everything?" tour button.
+ * - `GuideUiPointer`: a large animated bouncing arrow + glowing ring that
+ *   tracks the exact UI button, tab, or card the player should click next.
+ * - `TutorialTour`: the on-demand "What is everything?" interactive overlay
+ *   that labels every part of the screen in plain, friendly words.
  */
+import { useEffect, useState } from 'preact/hooks';
 import type { UiActions } from './actions.ts';
-import type { GuideModel } from './guide.ts';
+import type { GuideModel, GuideUiTarget } from './guide.ts';
 
-export function Guide({ model, actions }: { model: GuideModel; actions: UiActions }) {
+const MODE_HEADINGS: Record<GuideModel['mode'], readonly [string, string]> = {
+  skirmish: ['Tutorial: your first steps', 'Coach: expert next move'],
+  provingGround: ['Raid Tutorial', 'Raid Coach'],
+  ownRaid: ['Raid Tutorial', 'Raid Coach'],
+  builder: ['Builder Tutorial', 'Builder Coach'],
+};
+
+/** Speaks a short tutorial cue using browser speech synthesis, when switched on. */
+function useReadAloud(text: string | null, enabled: boolean): void {
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const synth = window.speechSynthesis;
+    if (!enabled || text === null || text === '') {
+      synth.cancel();
+      return;
+    }
+    try {
+      synth.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.rate = 0.96;
+      utterance.pitch = 1.02;
+      synth.speak(utterance);
+    } catch {
+      // Headless browsers or locked audio policies may refuse speech. Carry on quietly.
+    }
+    return () => {
+      try {
+        synth.cancel();
+      } catch {
+        // Ignore cleanup errors.
+      }
+    };
+  }, [text, enabled]);
+}
+
+export function Guide({
+  model,
+  readAloud,
+  muted,
+  celebration,
+  tourOpen,
+  actions,
+}: {
+  model: GuideModel;
+  readAloud: boolean;
+  muted: boolean;
+  celebration: string | null;
+  tourOpen: boolean;
+  actions: UiActions;
+}) {
   const { next } = model;
+  const spokenText =
+    next === null
+      ? null
+      : `${next.title}. ${next.actions.length > 0 ? next.actions.join('. ') : next.how}`;
+  useReadAloud(spokenText, readAloud && !muted && !tourOpen);
+
   if (next === null) return null;
+  const [learningHead, coachHead] = MODE_HEADINGS[model.mode];
+
   return (
     <section
       class={next.urgent ? 'panel guide urgent' : 'panel guide'}
-      aria-label="Guide"
+      aria-label="Live tutorial"
       aria-live="polite"
       data-testid="guide"
     >
-      <p class="head dim small">
-        <span>{model.learning ? 'Guide: your first steps' : 'Guide: what to do now'}</span>
-        {model.learning ? (
-          <span data-testid="guide-count">
-            {model.done} of {model.steps.length} done
-          </span>
-        ) : null}
-      </p>
+      <div class="head dim small">
+        <span class="guide-badge">
+          {next.urgent ? '⚠ Act now!' : model.learning ? learningHead : coachHead}
+        </span>
+        <div class="guide-tools">
+          {model.learning ? (
+            <span class="guide-count" data-testid="guide-count">
+              {model.done} of {model.steps.length} done
+            </span>
+          ) : null}
+          <button
+            type="button"
+            class={readAloud ? 'quiet icon-btn on' : 'quiet icon-btn'}
+            aria-pressed={readAloud}
+            onClick={() => actions.toggleReadAloud()}
+            title={readAloud ? 'Stop reading tutorial aloud' : 'Read tutorial steps aloud'}
+            data-testid="guide-read-aloud"
+          >
+            {readAloud ? '🔊' : '🔈'}
+          </button>
+        </div>
+      </div>
+
+      {celebration === null ? null : (
+        <p class="guide-celebration" role="status" data-testid="guide-celebration">
+          ✓ {celebration}
+        </p>
+      )}
+
       <h3 data-testid="guide-step" data-step={next.id}>
         {next.title}
       </h3>
-      <p data-testid="guide-how">{next.how}</p>
-      {next.hint === undefined ? null : (
-        <p class="advice" data-testid="guide-hint">
-          <strong>Tip:</strong> {next.hint}
+
+      {next.actions.length === 0 ? null : (
+        <ul class="guide-actions" data-testid="guide-actions">
+          {next.actions.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+
+      <p class="guide-how" data-testid="guide-how">
+        {next.how}
+      </p>
+
+      {next.why === '' ? null : (
+        <p class="guide-why" data-testid="guide-why">
+          <strong>Why this helps:</strong> {next.why}
         </p>
       )}
+
+      {next.hint === undefined ? null : (
+        <p class="advice" data-testid="guide-hint">
+          <strong>Pro tip:</strong> {next.hint}
+        </p>
+      )}
+
       <div class="foot">
         {model.learning ? (
           <ol class="pips" aria-hidden="true">
@@ -51,15 +150,319 @@ export function Guide({ model, actions }: { model: GuideModel; actions: UiAction
         ) : (
           <span />
         )}
-        <button
-          type="button"
-          class="quiet"
-          onClick={() => actions.hideGuide()}
-          data-testid="guide-hide"
-        >
-          Hide the guide
-        </button>
+        <div class="guide-foot-btns">
+          <button
+            type="button"
+            class="quiet tour-btn"
+            onClick={() => actions.toggleTour()}
+            title="Show friendly labels explaining every button and bar on the screen"
+            data-testid="guide-tour"
+          >
+            What is everything?
+          </button>
+          <button
+            type="button"
+            class="quiet"
+            onClick={() => actions.hideGuide()}
+            data-testid="guide-hide"
+          >
+            Hide the guide
+          </button>
+        </div>
       </div>
     </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Big animated UI pointer arrow & pulsing highlight frame
+// ---------------------------------------------------------------------------
+
+type ArrowSide = 'above' | 'below' | 'left' | 'right';
+
+interface PointerBox {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+  readonly side: ArrowSide;
+  readonly ax: number;
+  readonly ay: number;
+}
+
+/** Picks the cleanest side around a UI element so the big arrow stays inside the window. */
+function measurePointer(rect: DOMRect, vw: number, vh: number): PointerBox {
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const spaceAbove = rect.top;
+  const spaceBelow = vh - rect.bottom;
+  const spaceLeft = rect.left;
+  const spaceRight = vw - rect.right;
+
+  let side: ArrowSide;
+  if (rect.left > vw * 0.65 && spaceLeft >= 180) {
+    side = 'left';
+  } else if (rect.right < vw * 0.28 && spaceRight >= 180) {
+    side = 'right';
+  } else if (spaceAbove >= 105) {
+    side = 'above';
+  } else if (spaceBelow >= 105) {
+    side = 'below';
+  } else if (spaceLeft >= spaceRight) {
+    side = 'left';
+  } else {
+    side = 'right';
+  }
+
+  let ax = cx;
+  let ay = rect.top - 10;
+  if (side === 'below') {
+    ax = cx;
+    ay = rect.bottom + 10;
+  } else if (side === 'left') {
+    ax = rect.left - 12;
+    ay = cy;
+  } else if (side === 'right') {
+    ax = rect.right + 12;
+    ay = cy;
+  }
+
+  return {
+    left: rect.left,
+    top: rect.top,
+    width: rect.width,
+    height: rect.height,
+    side,
+    ax: Math.min(vw - 24, Math.max(24, ax)),
+    ay: Math.min(vh - 24, Math.max(24, ay)),
+  };
+}
+
+/**
+ * Draws a bright pulsing ring around the exact target UI element and a big
+ * animated arrow pointing straight at it. Never blocks clicks (`pointer-events: none`).
+ */
+export function GuideUiPointer({ target }: { target: GuideUiTarget | null }) {
+  const [box, setBox] = useState<PointerBox | null>(null);
+
+  useEffect(() => {
+    if (target === null) {
+      setBox(null);
+      return;
+    }
+    let frame = 0;
+    const update = (): void => {
+      const el = document.querySelector(`[data-testid="${target.testid}"]`);
+      if (el instanceof HTMLElement) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const next = measurePointer(rect, window.innerWidth, window.innerHeight);
+          setBox((prev) =>
+            prev !== null &&
+            Math.abs(prev.left - next.left) < 0.5 &&
+            Math.abs(prev.top - next.top) < 0.5 &&
+            Math.abs(prev.width - next.width) < 0.5 &&
+            Math.abs(prev.height - next.height) < 0.5 &&
+            prev.side === next.side
+              ? prev
+              : next,
+          );
+        } else {
+          setBox(null);
+        }
+      } else {
+        setBox(null);
+      }
+      frame = window.requestAnimationFrame(update);
+    };
+    update();
+    return () => window.cancelAnimationFrame(frame);
+  }, [target?.testid, target?.label]);
+
+  if (target === null || box === null) return null;
+
+  return (
+    <div class="guide-pointer-layer" aria-hidden="true">
+      <div
+        class="guide-target-ring"
+        data-testid="guide-ring"
+        style={{
+          left: `${box.left - 5}px`,
+          top: `${box.top - 5}px`,
+          width: `${box.width + 10}px`,
+          height: `${box.height + 10}px`,
+        }}
+      />
+      <div
+        class={`guide-ui-arrow side-${box.side}`}
+        data-testid="guide-arrow"
+        style={{ left: `${box.ax}px`, top: `${box.ay}px` }}
+      >
+        <span class="guide-arrow-badge">{target.label}</span>
+        <svg class="guide-arrow-svg" viewBox="0 0 44 48">
+          <path d="M16 4h12v20h10L22 44 6 24h10z" />
+        </svg>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// "What is everything?" interactive labeled screen tour overlay
+// ---------------------------------------------------------------------------
+
+interface TourSpot {
+  readonly id: string;
+  readonly testid: string;
+  readonly title: string;
+  readonly body: string;
+  readonly place: 'below' | 'above' | 'left';
+}
+
+const TOUR_SPOTS: readonly TourSpot[] = [
+  {
+    id: 'skystone',
+    testid: 'resource-skystone',
+    title: 'Skystone (Rock Money)',
+    body: 'Pays for all your buildings, walls, and turrets. Made by Quarries.',
+    place: 'below',
+  },
+  {
+    id: 'aether',
+    testid: 'resource-aether',
+    title: 'Aether (Magic Juice)',
+    body: 'Pays for troops and defense spells. Made by Aether Wells.',
+    place: 'below',
+  },
+  {
+    id: 'wisps',
+    testid: 'wisps',
+    title: 'Builder Wisps',
+    body: 'Your little helpers! Each Wisp builds or upgrades one building at a time.',
+    place: 'below',
+  },
+  {
+    id: 'clock',
+    testid: 'topbar-match',
+    title: 'Phase & Time Limit',
+    body: 'Shows the current phase (Truce → Open War → Starfall 2×) and total time left.',
+    place: 'below',
+  },
+  {
+    id: 'renown',
+    testid: 'topbar-renown',
+    title: 'Renown Score (How to Win!)',
+    body: 'Reach the Renown goal first—or have the most when time runs out—to win!',
+    place: 'below',
+  },
+  {
+    id: 'drawer',
+    testid: 'drawer',
+    title: 'Build Drawer (Bottom)',
+    body: 'Pick buildings, defenses, walls, or traps here, then click green grass to place.',
+    place: 'above',
+  },
+  {
+    id: 'deck',
+    testid: 'deck',
+    title: 'Raid Cards (Bottom)',
+    body: 'Click a troop, your Hero, or a Spell here, then click the sandy edge to drop them!',
+    place: 'above',
+  },
+];
+
+interface MeasuredTourCard {
+  readonly spot: TourSpot;
+  readonly x: number;
+  readonly y: number;
+  readonly rect: {
+    readonly left: number;
+    readonly top: number;
+    readonly width: number;
+    readonly height: number;
+  };
+}
+
+export function TutorialTour({ live, actions }: { live: boolean; actions: UiActions }) {
+  const [cards, setCards] = useState<readonly MeasuredTourCard[]>([]);
+
+  useEffect(() => {
+    const measure = (): void => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const found: MeasuredTourCard[] = [];
+      for (const spot of TOUR_SPOTS) {
+        const el = document.querySelector(`[data-testid="${spot.testid}"]`);
+        if (!(el instanceof HTMLElement)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) continue;
+        const cx = Math.min(vw - 135, Math.max(135, r.left + r.width / 2));
+        const y = spot.place === 'below' ? r.bottom + 14 : Math.max(96, r.top - 14);
+        found.push({
+          spot,
+          x: cx,
+          y: Math.min(vh - 80, y),
+          rect: { left: r.left, top: r.top, width: r.width, height: r.height },
+        });
+      }
+      setCards(found);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+
+  return (
+    <div
+      class="tour-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="What is everything on screen"
+      data-testid="tutorial-tour"
+    >
+      {cards.map(({ spot, x, y, rect }) => (
+        <div key={spot.id}>
+          <div
+            class="tour-ring"
+            style={{
+              left: `${rect.left - 4}px`,
+              top: `${rect.top - 4}px`,
+              width: `${rect.width + 8}px`,
+              height: `${rect.height + 8}px`,
+            }}
+          />
+          <div
+            class={`tour-callout place-${spot.place}`}
+            style={{ left: `${x}px`, top: `${y}px` }}
+            data-testid={`tour-${spot.id}`}
+          >
+            <strong>{spot.title}</strong>
+            <span>{spot.body}</span>
+          </div>
+        </div>
+      ))}
+
+      <div class="panel tour-center">
+        <h2>What is everything?</h2>
+        <p>
+          <strong>Your Island (Middle):</strong> The glowing crystal in the center is your{' '}
+          <strong>Starheart</strong>. Build defenses &amp; walls around it, train troops on the
+          right, and click <strong>Raid</strong> to attack rivals!
+        </p>
+        <p class="dim small">
+          {live
+            ? 'Online match is still running while this guide is open.'
+            : 'The game is paused while you look around.'}
+        </p>
+        <button
+          type="button"
+          class="primary"
+          onClick={() => actions.toggleTour()}
+          data-testid="tour-close"
+        >
+          Got it! Back to playing
+        </button>
+      </div>
+    </div>
   );
 }

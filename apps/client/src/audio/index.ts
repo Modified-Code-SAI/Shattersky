@@ -55,6 +55,7 @@ export interface GameSounds {
   setLevels(settings: SoundSettings): void;
   onEvent(event: SimEvent, scene: Scene): void;
   frame(scene: Scene): void;
+  ui?(name: SoundName): void;
 }
 
 /** At this distance from the camera, in tiles, a sound is at its full level. Further off it fades. */

@@ -15,7 +15,9 @@ import { GAME_DATA } from '@shattersky/data';
 import {
   MATCH_CODE_LENGTH,
   MAX_NAME_LENGTH,
+  MS_PER_MINUTE,
   PROTOCOL_VERSION,
+  matchLengthForMinutes,
   type ClientMessage,
   type LobbyView,
   type NetErrorReason,
@@ -126,15 +128,18 @@ export class Lobby {
   }
 
   /** Makes a match and takes its first seat. */
-  create(name: string, kind: OnlineKind): void {
+  create(name: string, kind: OnlineKind, durationMs?: number): void {
     const { mode, seats } = KINDS[kind];
+    const length =
+      durationMs === undefined ? 'quick' : matchLengthForMinutes(durationMs / MS_PER_MINUTE);
     this.#begin({
       type: 'createMatch',
       ...VERSIONS,
       name: tidyName(name),
       mode,
       seats,
-      length: 'quick',
+      length,
+      ...(durationMs === undefined ? {} : { durationMs }),
     });
   }
 

@@ -1374,6 +1374,19 @@ const SOUND_LIST = {
     gap: 0.6,
     vary: 0.1,
   },
+  /** A cheerful rising chime when the player finishes a tutorial step. */
+  tutorialDone: {
+    make: (r) =>
+      mix(r, 0.55, [
+        bell(r, n(64), 0.16),
+        [bell(r, n(68), 0.18), 0.085],
+        [bell(r, n(71), 0.24), 0.17],
+      ]),
+    level: 0.22,
+    gap: 0.35,
+    vary: 0.02,
+    flat: true,
+  },
 } as const satisfies Record<string, SoundDef>;
 
 export type SoundName = keyof typeof SOUND_LIST;

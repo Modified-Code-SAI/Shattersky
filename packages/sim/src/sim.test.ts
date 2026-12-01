@@ -14,7 +14,7 @@ import {
 } from '@shattersky/protocol';
 import { GAME_DATA } from '@shattersky/data';
 import { describe, expect, it } from 'vitest';
-import { createDemoSetup } from './demo.ts';
+import { createDemoSetup, createSkirmishSetup } from './demo.ts';
 import { createSim } from './sim.ts';
 import { EVERY_SIGIL_PAYS } from './testing.ts';
 
@@ -556,10 +556,61 @@ describe('the match clock and raids', () => {
     // A quick match: three minutes of truce, then the design's 11 minutes.
     expect(sim.world.tick).toBe(14 * 60 * TICK_RATE);
     expect(sim.world.match.phaseEndsTick).toBeNull();
+    expect(sim.world.match.endReason).toBe('timeUp');
     expect(sim.check(from(0, { type: 'startRaid', target: 1 }))).toBe('matchEnded');
     const tick = sim.world.tick;
     sim.step([]);
     expect(sim.world.tick).toBe(tick + 1);
+  });
+
+  it('honours a custom 5-minute time limit and scales phases proportionally', () => {
+    const setup = { ...createSkirmishSetup(7), durationMs: 5 * 60_000 };
+    const sim = createSim(setup);
+    expect(sim.world.match.durationMs).toBe(5 * 60_000);
+    expect(sim.world.match.matchEndsTick).toBe(5 * 60 * TICK_RATE);
+    expect(sim.world.match.renownTarget).toBe(5);
+    const phases: string[] = [];
+    while (sim.world.match.phase !== 'ended') {
+      for (const event of ofType(sim.step([]), 'matchPhaseChanged')) phases.push(event.phase);
+    }
+    expect(phases).toEqual(['openWar', 'starfall', 'ended']);
+    expect(sim.world.tick).toBe(5 * 60 * TICK_RATE);
+    expect(sim.world.match.endReason).toBe('timeUp');
+  });
+
+  it('ends immediately when a player reaches the Renown victory target before time runs out', () => {
+    const base = createSkirmishSetup(9);
+    const sim = createSim({
+      ...base,
+      durationMs: 5 * 60_000,
+      renownTarget: 1,
+      players: [
+        { ...base.players[0]!, squads: [{ unitType: 'kindling', count: 3 }] },
+        { ...base.players[1]!, layout: [at('starheart', 20, 20)], paragon: null },
+      ],
+    });
+    // Advance past the scaled Founding truce into Open war.
+    while (sim.world.match.phase === 'founding') sim.step([]);
+    // Start a raid and land troops right beside the lone Starheart.
+    sim.step([from(0, { type: 'startRaid', target: 1 })]);
+    while (sim.world.raids[0]?.phase === 'scout') sim.step([]);
+    sim.step([
+      from(0, {
+        type: 'landSquad',
+        unitType: 'kindling',
+        at: { x: fixedFromMilli(22_000), y: fixedFromMilli(40_500) },
+        firstTarget: null,
+      }),
+    ]);
+    let steps = 0;
+    while (sim.world.match.phase !== 'ended' && steps < 3000) {
+      sim.step([]);
+      steps += 1;
+    }
+    expect(sim.world.match.phase).toBe('ended');
+    expect(sim.world.match.endReason).toBe('renownTarget');
+    expect(sim.world.tick).toBeLessThan(sim.world.match.matchEndsTick ?? 0);
+    expect(sim.world.players[0]!.renown).toBeGreaterThanOrEqual(1);
   });
 });
 
@@ -569,6 +620,8 @@ describe('a match setup that makes no sense', () => {
   it('is refused with a plain reason', () => {
     expect(() => createSim({ ...good, seed: 1.5 })).toThrow(/seed/);
     expect(() => createSim({ ...good, players: [] })).toThrow(/1 to 4 players/);
+    expect(() => createSim({ ...good, durationMs: 1000 })).toThrow(/durationMs/);
+    expect(() => createSim({ ...good, renownTarget: 0 })).toThrow(/renownTarget/);
     const overlap = raidSetup([at('quarry', 20, 20), at('warHall', 22, 22)]);
     expect(() => createSim(overlap)).toThrow(/on top of another structure/);
     const outside = raidSetup([at('quarry', 1, 1)]);

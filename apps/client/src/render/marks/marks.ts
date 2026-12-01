@@ -68,11 +68,13 @@ const HIGHLIGHTS: Record<HighlightTone, Color> = {
   hover: new Color(0xfff6e2),
   selected: new Color(0xffd66b),
   target: new Color(0xffa65a),
+  guide: new Color(0xffe066),
 };
 const RINGS: Record<RingMark['tone'], Color> = {
   cast: new Color(0x8fe6ff),
   range: new Color(0xfff3dc),
   blocked: BAD,
+  guide: new Color(0xffe066),
 };
 const FRONTS: Record<FrontMark['tone'], Color> = {
   good: GHOST_GOOD,
@@ -255,20 +257,28 @@ export class Marks implements OverlayView {
     }
 
     for (const mark of state.highlights) {
+      const guided = mark.tone === 'guide';
+      const pad = guided ? 0.35 : 0.15;
       const frame = this.#frames.next(
         mark.tile.tx + mark.size.w / 2,
         LIFT.frame,
         mark.tile.ty + mark.size.h / 2,
-        mark.size.w / 2 + MARGIN + 0.15,
-        mark.size.h / 2 + MARGIN + 0.15,
+        mark.size.w / 2 + MARGIN + pad,
+        mark.size.h / 2 + MARGIN + pad,
         0,
       );
       frame.colour.value.copy(HIGHLIGHTS[mark.tone]);
-      frame.shape.value.set(mark.size.w / 2, mark.size.h / 2, 0.14, 0.08);
-      const wash = mark.tone === 'hover' ? 0.05 : 0.1;
-      frame.look.value.set(wash, 1, 0, 0.45);
-      // A target beats gently, so it reads as chosen.
+      frame.shape.value.set(
+        mark.size.w / 2,
+        mark.size.h / 2,
+        guided ? 0.24 : 0.14,
+        guided ? 0.14 : 0.08,
+      );
+      const wash = mark.tone === 'hover' ? 0.05 : guided ? 0.24 : 0.1;
+      frame.look.value.set(wash, guided ? 1.5 : 1, 0, guided ? 0.7 : 0.45);
+      // A target or guide beacon beats so it catches the eye at once.
       if (mark.tone === 'target') frame.alpha.value = 0.85 + Math.sin(this.#seconds * 5) * 0.15;
+      if (guided) frame.alpha.value = 0.72 + Math.sin(this.#seconds * 5.5) * 0.28;
     }
 
     for (const mark of state.reaches) {
@@ -331,19 +341,21 @@ export class Marks implements OverlayView {
     }
 
     for (const mark of state.rings) {
-      const line = ringLine(mark.radius);
-      const ring = this.#rings.next(
-        mark.x,
-        LIFT.ring,
-        mark.z,
-        mark.radius + MARGIN,
-        mark.radius + MARGIN,
-        0,
-      );
+      const guided = mark.tone === 'guide';
+      const pulse = guided ? 1 + Math.sin(this.#seconds * 5) * 0.12 : 1;
+      const radius = mark.radius * pulse;
+      const line = guided ? 0.16 : ringLine(radius);
+      const ring = this.#rings.next(mark.x, LIFT.ring, mark.z, radius + MARGIN, radius + MARGIN, 0);
       ring.colour.value.copy(RINGS[mark.tone]);
-      ring.shape.value.set(mark.radius, line, 0, 0);
-      const wash = mark.tone === 'range' ? 0.04 : 0.14;
-      ring.look.value.set(wash, mark.tone === 'range' ? 0.3 : 0.6, 0, 0.05);
+      ring.shape.value.set(radius, line, 0, 0);
+      const wash = mark.tone === 'range' ? 0.04 : guided ? 0.24 : 0.14;
+      ring.look.value.set(
+        wash,
+        mark.tone === 'range' ? 0.3 : guided ? 1.2 : 0.6,
+        0,
+        guided ? 0.45 : 0.05,
+      );
+      if (guided) ring.alpha.value = 0.72 + Math.sin(this.#seconds * 5.5) * 0.28;
     }
 
     for (const mark of state.landings) {

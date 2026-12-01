@@ -146,6 +146,7 @@ export class MatchHost {
             mode: message.mode,
             seats: message.seats,
             length: message.length,
+            ...(message.durationMs === undefined ? {} : { durationMs: message.durationMs }),
             seed: this.#newSeed(),
             data: this.#data,
             newToken: this.#newToken,

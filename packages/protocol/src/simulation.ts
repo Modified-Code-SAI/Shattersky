@@ -95,6 +95,16 @@ export interface MatchSetup {
   readonly seed: number;
   readonly mode: MatchMode;
   readonly length: MatchLength;
+  /**
+   * Optional custom match time limit in milliseconds (multiple of 50 ms, 3–60 min).
+   * When omitted, the match uses `rules.match[length]`.
+   */
+  readonly durationMs?: number;
+  /**
+   * Optional Renown goal to win immediately before the time limit runs out.
+   * When omitted, timed matches use `renownTargetFor(mode, totalMs)`. Null disables early win.
+   */
+  readonly renownTarget?: number | null;
   /** One entry per seat, 1 to 4 of them. The position in the list is the seat. */
   readonly players: readonly PlayerSetup[];
   /**

@@ -102,7 +102,15 @@ function matchOver(
     cleanDefenses: 0,
     ...own,
   };
-  return { outcome, teams: false, standings: [standing], awards: [], bestRaid: null };
+  return {
+    outcome,
+    endReason: 'timeUp',
+    renownTarget: 10,
+    teams: false,
+    standings: [standing],
+    awards: [],
+    bestRaid: null,
+  };
 }
 
 describe('the account, signed out', () => {

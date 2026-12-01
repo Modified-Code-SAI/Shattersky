@@ -11,7 +11,9 @@ import { GAME_DATA, assertValidGameData, indexGameData, type GameData } from '@s
 import {
   COMMAND_TYPES,
   PROTOCOL_VERSION,
+  matchTimingsFor,
   ticksFromMs,
+  type MatchEndReason,
   type MatchSetup,
   type PlayerCommand,
   type RejectReason,
@@ -24,7 +26,7 @@ import { advanceArmy } from './army.ts';
 import { advanceTopples } from './combat.ts';
 import { applyCommand, checkCommand } from './commands.ts';
 import { newCache, type Ctx } from './context.ts';
-import { createState } from './create.ts';
+import { createState, teamRenown } from './create.ts';
 import { advanceDefenses } from './defenses.ts';
 import { advanceEconomy } from './economy.ts';
 import { advanceForges } from './forge.ts';
@@ -56,6 +58,35 @@ function isEnvelope(command: PlayerCommand): boolean {
   );
 }
 
+/** Ends the match cleanly, closes any open raids, and records why it ended. */
+function endMatch(ctx: Ctx, reason: MatchEndReason): void {
+  const { state, events } = ctx;
+  if (state.match.phase === 'ended') return;
+  state.match.phase = 'ended';
+  state.match.phaseEndsTick = null;
+  state.match.endReason = reason;
+  for (const raid of state.raids) {
+    if (raid.phase !== 'ended') endRaid(ctx, raid, 'timeUp');
+  }
+  events.push({ tick: state.tick, type: 'matchPhaseChanged', phase: 'ended' });
+}
+
+/** Ends the match immediately when any player or team reaches the Renown victory target. */
+function checkRenownVictory(ctx: Ctx): void {
+  const { state } = ctx;
+  const target = state.match.renownTarget;
+  if (state.match.phase === 'ended' || target === null) return;
+  const checked = new Set<number>();
+  for (const player of state.players) {
+    if (checked.has(player.team)) continue;
+    checked.add(player.team);
+    if (teamRenown(state, player.team) >= target) {
+      endMatch(ctx, 'renownTarget');
+      return;
+    }
+  }
+}
+
 /** Moves the match clock: Founding, Open war, Starfall, the end. */
 function advanceMatch(ctx: Ctx): void {
   const { state, events, index } = ctx;
@@ -68,7 +99,10 @@ function advanceMatch(ctx: Ctx): void {
   }
 
   if (match.phaseEndsTick === null || state.tick < match.phaseEndsTick) return;
-  const lengths = index.data.rules.match[match.length];
+  const lengths =
+    match.durationMs !== null
+      ? matchTimingsFor(match.length, match.durationMs)
+      : index.data.rules.match[match.length];
   if (match.phase === 'founding') {
     match.phase = 'openWar';
     match.phaseEndsTick = state.tick + ticksFromMs(lengths.openWarMs);
@@ -78,11 +112,8 @@ function advanceMatch(ctx: Ctx): void {
     // Starfall has no shields.
     for (const player of state.players) player.shieldEndsTick = null;
   } else {
-    match.phase = 'ended';
-    match.phaseEndsTick = null;
-    for (const raid of state.raids) {
-      if (raid.phase !== 'ended') endRaid(ctx, raid, 'timeUp');
-    }
+    endMatch(ctx, 'timeUp');
+    return;
   }
   events.push({ tick: state.tick, type: 'matchPhaseChanged', phase: match.phase });
 }
@@ -184,6 +215,7 @@ class Sim implements Simulation {
       aimProjectiles(ctx);
       sweepUnits(ctx);
       settleRaids(ctx);
+      checkRenownVictory(ctx);
     }
     return events;
   }

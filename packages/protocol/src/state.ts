@@ -45,11 +45,89 @@ import type { Angle, Facing, TilePos, Vec2, Vec3 } from './space.ts';
  */
 export type MatchMode = 'freeForAll' | 'duel' | 'teams' | 'campaign' | 'provingGround';
 
-/** A standard match lasts 20 minutes, a quick one 12. */
+/** A standard match lasts 21 minutes, a quick one 14. Custom limits run from 3 to 60 minutes. */
 export type MatchLength = 'standard' | 'quick';
+
+/** Preset match time limits offered in the menus, in whole minutes. */
+export const MATCH_TIME_PRESETS = [5, 10, 14, 21, 30] as const;
+
+/** Shortest and longest custom match time limits a player may pick, in minutes. */
+export const MIN_MATCH_MINUTES = 3;
+export const MAX_MATCH_MINUTES = 60;
+export const DEFAULT_MATCH_MINUTES = 14;
+
+/** Milliseconds in one whole minute. */
+export const MS_PER_MINUTE = 60_000;
+
+/** The three timed phases of a match, in milliseconds (each a multiple of 50 ms). */
+export interface MatchTimings {
+  readonly foundingMs: number;
+  readonly openWarMs: number;
+  readonly starfallMs: number;
+}
+
+/** Clamps a chosen time limit to a whole number of minutes in [MIN_MATCH_MINUTES, MAX_MATCH_MINUTES]. */
+export function clampMatchMinutes(minutes: number): number {
+  if (!Number.isFinite(minutes)) return DEFAULT_MATCH_MINUTES;
+  return Math.min(MAX_MATCH_MINUTES, Math.max(MIN_MATCH_MINUTES, Math.round(minutes)));
+}
+
+/** Maps a time limit in minutes to the closest preset MatchLength label. */
+export function matchLengthForMinutes(minutes: number): MatchLength {
+  return clampMatchMinutes(minutes) >= 18 ? 'standard' : 'quick';
+}
+
+/**
+ * Splits a match time limit into Founding truce, Open war and Starfall.
+ * Keeps the exact 14-minute (quick) and 21-minute (standard) splits intact,
+ * and scales shorter or longer custom durations proportionally with sensible bounds.
+ */
+export function matchTimingsFor(length: MatchLength, durationMs?: number | null): MatchTimings {
+  const quick: MatchTimings = { foundingMs: 180_000, openWarMs: 510_000, starfallMs: 150_000 };
+  const standard: MatchTimings = { foundingMs: 180_000, openWarMs: 840_000, starfallMs: 240_000 };
+  if (durationMs === undefined || durationMs === null) {
+    return length === 'standard' ? standard : quick;
+  }
+  if (durationMs === quick.foundingMs + quick.openWarMs + quick.starfallMs) return quick;
+  if (durationMs === standard.foundingMs + standard.openWarMs + standard.starfallMs) {
+    return standard;
+  }
+  const total = Math.min(
+    MAX_MATCH_MINUTES * MS_PER_MINUTE,
+    Math.max(MIN_MATCH_MINUTES * MS_PER_MINUTE, Math.round(durationMs / 50) * 50),
+  );
+  const foundingMs = Math.min(
+    180_000,
+    Math.max(45_000, Math.round((total * 0.18) / 5_000) * 5_000),
+  );
+  const starfallMs = Math.min(
+    240_000,
+    Math.max(60_000, Math.round((total * 0.18) / 5_000) * 5_000),
+  );
+  return {
+    foundingMs,
+    openWarMs: Math.max(50, total - foundingMs - starfallMs),
+    starfallMs,
+  };
+}
+
+/**
+ * The Renown a player (or team in 2v2) needs to win immediately before the
+ * time limit runs out. Auto-scales with the match duration and team size.
+ * Returns null for untimed modes.
+ */
+export function renownTargetFor(mode: MatchMode, durationMs: number): number | null {
+  if (mode === 'provingGround' || mode === 'campaign') return null;
+  const minutes = Math.max(MIN_MATCH_MINUTES, Math.round(durationMs / MS_PER_MINUTE));
+  const solo = Math.max(5, Math.round(minutes * 0.7));
+  return mode === 'teams' ? Math.round(solo * 1.5) : solo;
+}
 
 /** Founding is the truce, Open war allows raids, Starfall is the finale. */
 export type MatchPhase = 'founding' | 'openWar' | 'starfall' | 'ended';
+
+/** Why a match ended: someone reached the Renown goal early, or the time limit ran out. */
+export type MatchEndReason = 'renownTarget' | 'timeUp';
 
 export interface MatchView {
   readonly mode: MatchMode;
@@ -57,6 +135,14 @@ export interface MatchView {
   readonly phase: MatchPhase;
   /** The tick on which this phase ends. Null when the phase has no clock. */
   readonly phaseEndsTick: number | null;
+  /** Custom match duration in milliseconds, or null when using the preset length from rules. */
+  readonly durationMs: number | null;
+  /** The tick on which the match time limit runs out. Null when the match has no clock. */
+  readonly matchEndsTick: number | null;
+  /** The Renown a player or team needs to win immediately before time runs out. Null for none. */
+  readonly renownTarget: number | null;
+  /** Why the match ended. Null while the match is still running. */
+  readonly endReason: MatchEndReason | null;
 }
 
 // ---------------------------------------------------------------------------

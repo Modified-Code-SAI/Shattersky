@@ -57,3 +57,44 @@ test('walks a match step by step, can be hidden, and comes back from Settings', 
   await expect(step).toHaveText('Build an Aether Well');
   expect(errors).toEqual([]);
 });
+
+test('selects a custom match time limit, shows pointing arrows, screen tour, and works in all modes', async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  await page.goto('./');
+
+  // Turn on the Live Tutorial right on the Main Menu and pick a 5-minute time limit.
+  await page.getByTestId('menu-tutorial-on').click();
+  await page.getByTestId('menu-time-5').click();
+  await expect(page.getByTestId('menu-time-note')).toContainText('5 min limit');
+
+  // Start a skirmish and verify the 5-minute total clock, Renown goal, and big pointing arrow!
+  await holdClock(page);
+  await page.getByTestId('menu-skirmish').click();
+  await expect(page.getByTestId('match-total-clock')).toContainText('5:00');
+  await expect(page.getByTestId('renown-goal')).toHaveText('/ 5');
+  await expect(page.getByTestId('guide-arrow')).toBeVisible();
+  await expect(page.getByTestId('guide-ring')).toBeVisible();
+
+  // Open and close the "What is everything?" interactive screen tour overlay.
+  await page.getByTestId('guide-tour').click();
+  await expect(page.getByTestId('tutorial-tour')).toBeVisible();
+  await page.getByTestId('tour-close').click();
+  await expect(page.getByTestId('tutorial-tour')).toHaveCount(0);
+
+  // Toggle Tutorial off and back on right from the Top Bar.
+  await page.getByTestId('topbar-guide').click();
+  await expect(page.getByTestId('guide')).toHaveCount(0);
+  await page.getByTestId('topbar-guide').click();
+  await expect(page.getByTestId('guide')).toBeVisible();
+
+  // Return to menu and verify the live tutorial also runs in Proving Ground and Stronghold Builder!
+  await page.getByTestId('pause').click();
+  await page.getByTestId('pause-quit').click();
+  await page.getByTestId('menu-build').click();
+  await expect(page.getByTestId('guide-step')).toHaveText('Place a defense turret');
+  await expect(page.getByTestId('guide-arrow')).toBeVisible();
+
+  expect(errors).toEqual([]);
+});

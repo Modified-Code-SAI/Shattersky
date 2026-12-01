@@ -128,8 +128,16 @@ export interface TopBarModel {
   readonly phase: string;
   /** What the phase means, in a sentence, for a pointer resting on it. Empty with no clock. */
   readonly phaseMeans: string;
-  /** Seconds left in the phase. Null when the phase has no clock. */
+  /** Seconds left in the current phase. Null when the phase has no clock. */
   readonly secondsLeft: number | null;
+  /** Total seconds left before the match time limit runs out. Null when untimed. */
+  readonly totalSecondsLeft: number | null;
+  /** True during the final 60 seconds of a timed match. */
+  readonly urgentClock: boolean;
+  /** The Renown goal to win immediately before time runs out. Null when none. */
+  readonly renownTarget: number | null;
+  /** True while the live in-game tutorial is switched on. */
+  readonly guideOn: boolean;
   readonly players: readonly RenownModel[];
 }
 
@@ -157,8 +165,15 @@ const SOLO_NAMES: Record<ScenarioKind, string> = {
   skirmish: 'Skirmish',
 };
 
-export function buildTopBar(world: WorldView, player: PlayerView, kind: ScenarioKind): TopBarModel {
+export function buildTopBar(
+  world: WorldView,
+  player: PlayerView,
+  kind: ScenarioKind,
+  guideOn = false,
+): TopBarModel {
   const clocked = world.match.phaseEndsTick !== null;
+  const totalSecondsLeft =
+    world.match.matchEndsTick === null ? null : secondsUntil(world, world.match.matchEndsTick);
   return {
     skystone: { amount: player.resources.skystone, capacity: player.storage.skystone },
     aether: { amount: player.resources.aether, capacity: player.storage.aether },
@@ -171,6 +186,10 @@ export function buildTopBar(world: WorldView, player: PlayerView, kind: Scenario
     phase: clocked ? PHASE_NAMES[world.match.phase] : SOLO_NAMES[kind],
     phaseMeans: clocked ? PHASE_MEANINGS[world.match.phase] : '',
     secondsLeft: clocked ? secondsUntil(world, world.match.phaseEndsTick) : null,
+    totalSecondsLeft,
+    urgentClock: totalSecondsLeft !== null && totalSecondsLeft > 0 && totalSecondsLeft <= 60,
+    renownTarget: world.match.renownTarget,
+    guideOn,
     players: renownRow(world, player),
   };
 }
@@ -834,6 +853,10 @@ export interface UiModel {
   readonly online: OnlineModel;
   /** The Wardens' names by seat, in a match with other people. Null against the computer. */
   readonly names: SeatNames;
-  /** The guide. Null while it is switched off, and outside a match. */
+  /** The live in-game tutorial. Null while switched off or on the main menu. */
   readonly guide: GuideModel | null;
+  /** True when the "What is everything?" labeled screen tour overlay is open. */
+  readonly tourOpen: boolean;
+  /** Short celebration banner when a tutorial step was just finished, or null. */
+  readonly guideCelebration: string | null;
 }

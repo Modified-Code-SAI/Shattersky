@@ -3,6 +3,12 @@
  * the browser's local storage, so they survive closing the tab but stay on
  * this machine. Account-wide settings come with accounts.
  */
+import {
+  DEFAULT_MATCH_MINUTES,
+  MAX_MATCH_MINUTES,
+  MIN_MATCH_MINUTES,
+  clampMatchMinutes,
+} from '@shattersky/protocol';
 import { sanitiseBindings } from './input/bindings.ts';
 import type { QualityName } from './stage.ts';
 
@@ -31,10 +37,18 @@ export interface Settings {
   /** How well the computer's Wardens play in a match on this machine. */
   rivals: RivalLevel;
   /**
-   * Show the guide in every match: what to do next, step by step. On at
-   * first. The player may hide it, and Settings brings it back.
+   * Selected match time limit in whole minutes (3 to 60) for local and newly
+   * created online matches. If nobody reaches the Renown goal first, the
+   * match ends when this time runs out and declares a winner.
+   */
+  matchMinutes: number;
+  /**
+   * Show the live in-game tutorial in every mode: what to click, arrows,
+   * highlights and plain-English guidance. On by default.
    */
   guide: boolean;
+  /** Read tutorial instructions aloud using the browser's speech synthesis. */
+  readAloud: boolean;
 }
 
 /**
@@ -47,6 +61,11 @@ export type RivalLevel = (typeof RIVAL_LEVELS)[number];
 export const SPEED_RANGE = { min: 0.4, max: 2.5, step: 0.1 } as const;
 export const UI_SCALE_RANGE = { min: 0.8, max: 1.6, step: 0.05 } as const;
 export const VOLUME_RANGE = { min: 0, max: 1, step: 0.05 } as const;
+export const MATCH_MINUTES_RANGE = {
+  min: MIN_MATCH_MINUTES,
+  max: MAX_MATCH_MINUTES,
+  step: 1,
+} as const;
 
 const STORAGE_KEY = 'shattersky.settings.v1';
 const QUALITIES: readonly string[] = ['auto', 'ultra', 'high', 'medium', 'low'];
@@ -75,7 +94,9 @@ export function defaultSettings(): Settings {
     subtitles: true,
     muted: false,
     rivals: 'novice',
+    matchMinutes: DEFAULT_MATCH_MINUTES,
     guide: true,
+    readAloud: false,
   };
 }
 
@@ -107,7 +128,11 @@ export function sanitiseSettings(saved: unknown): Settings {
   if (typeof record.muted === 'boolean') settings.muted = record.muted;
   const rivals = RIVAL_LEVELS.find((level) => level === record.rivals);
   if (rivals !== undefined) settings.rivals = rivals;
+  if (typeof record.matchMinutes === 'number' && Number.isFinite(record.matchMinutes)) {
+    settings.matchMinutes = clampMatchMinutes(record.matchMinutes);
+  }
   if (typeof record.guide === 'boolean') settings.guide = record.guide;
+  if (typeof record.readAloud === 'boolean') settings.readAloud = record.readAloud;
   return settings;
 }
 

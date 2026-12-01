@@ -15,7 +15,10 @@
  */
 import { GAME_DATA } from '@shattersky/data';
 import {
+  MS_PER_MINUTE,
   fixedFromMilli,
+  matchLengthForMinutes,
+  matchTimingsFor,
   ticksFromMs,
   type Command,
   type InvocationStockView,
@@ -172,20 +175,47 @@ export function builderScenario(
 export const SKIRMISH_PLAYER = 0;
 export const SKIRMISH_RIVAL = 1;
 
+/** Applies an optional custom match time limit to a MatchSetup. */
+function withDuration(setup: MatchSetup, durationMs?: number): MatchSetup {
+  if (durationMs === undefined) return setup;
+  return {
+    ...setup,
+    length: matchLengthForMinutes(durationMs / MS_PER_MINUTE),
+    durationMs,
+  };
+}
+
 /**
  * A quick duel with the economy in it. The player builds, trains and raids
  * from a Starheart, a Muster Field, a Sky Dock and a Paragon Sanctum. The
  * rival has the Proving ground's stronghold with the same three buildings
  * added, trains one squad and raids once, soon after the truce ends.
  */
-export function skirmishScenario(seed: number): Scenario {
+export function skirmishScenario(seed: number, durationMs?: number): Scenario {
+  const setup = withDuration(createSkirmishSetup(seed), durationMs);
+  const timings =
+    durationMs === undefined
+      ? GAME_DATA.rules.match[setup.length]
+      : matchTimingsFor(setup.length, durationMs);
+  const openWarTick = ticksFromMs(timings.foundingMs);
+  const baseRivals = createSkirmishScript().filter(
+    (entry) => entry.command.player === SKIRMISH_RIVAL,
+  );
+  const shift = openWarTick - OPEN_WAR_TICK;
+  const rivals =
+    shift === 0
+      ? baseRivals
+      : baseRivals.map((entry) => ({
+          ...entry,
+          tick: Math.max(10, entry.tick + (entry.tick >= OPEN_WAR_TICK ? shift : 0)),
+        }));
   return {
     kind: 'skirmish',
-    setup: createSkirmishSetup(seed),
+    setup,
     localPlayer: SKIRMISH_PLAYER,
     viewIsland: SKIRMISH_PLAYER,
     script: [],
-    rivals: createSkirmishScript().filter((entry) => entry.command.player === SKIRMISH_RIVAL),
+    rivals,
   };
 }
 
@@ -261,12 +291,16 @@ type TargetOf = (seat: number, round: number) => number | null;
  * refuses, because the target is shielded or already raided, or the squad did
  * not come home, is simply not made.
  */
-function roundsScript(seats: readonly number[], targetOf: TargetOf): TimedCommand[] {
+function roundsScript(
+  seats: readonly number[],
+  targetOf: TargetOf,
+  openWarTick = OPEN_WAR_TICK,
+): TimedCommand[] {
   const moves: { tick: number; player: number; command: Command }[] = [];
   seats.forEach((seat, place) => {
     for (let round = 0; round < ROUNDS; round++) {
       // They set out a few seconds apart, the first soon after the truce.
-      const start = OPEN_WAR_TICK + 100 + place * 60 + round * ROUND_TICKS;
+      const start = openWarTick + 100 + place * 60 + round * ROUND_TICKS;
       const army = ROUND_ARMIES[round] ?? [];
       const trainAt = round === 0 ? 10 : start - 800;
       for (const unitType of army) {
@@ -324,7 +358,11 @@ function rivalsOf(seats: number): number[] {
  * the skirmish rival's stronghold, the second and third as its mirror image,
  * and raid in rounds, by the script above, until the bots can play a match.
  */
-export function freeForAllScenario(seed: number, seats: FreeForAllSeats): Scenario {
+export function freeForAllScenario(
+  seed: number,
+  seats: FreeForAllSeats,
+  durationMs?: number,
+): Scenario {
   const duel = createSkirmishSetup(seed);
   const [player, rival] = duel.players;
   if (player === undefined || rival === undefined) {
@@ -335,17 +373,29 @@ export function freeForAllScenario(seed: number, seats: FreeForAllSeats): Scenar
     { ...rival, team: 2, layout: mirrored(rival.layout, 'eastWest') },
     { ...rival, team: 3, layout: mirrored(rival.layout, 'northSouth') },
   ];
-  return {
-    kind: 'skirmish',
-    setup: {
+  const setup = withDuration(
+    {
       ...duel,
       mode: 'freeForAll',
       players: [{ ...player, team: 0 }, ...rivals.slice(0, seats - 1)],
     },
+    durationMs,
+  );
+  const openWarTick =
+    durationMs === undefined
+      ? OPEN_WAR_TICK
+      : ticksFromMs(matchTimingsFor(setup.length, durationMs).foundingMs);
+  return {
+    kind: 'skirmish',
+    setup,
     localPlayer: SKIRMISH_PLAYER,
     viewIsland: SKIRMISH_PLAYER,
     script: [],
-    rivals: roundsScript(rivalsOf(seats), (rival, round) => rivalTarget(rival, round, seats)),
+    rivals: roundsScript(
+      rivalsOf(seats),
+      (rival, round) => rivalTarget(rival, round, seats),
+      openWarTick,
+    ),
   };
 }
 
@@ -394,15 +444,14 @@ const PARTNER_HALL: StructureSetup = {
  * rounds, by the script above, until the bots can play a match. The partner
  * has a Garrison Hall besides.
  */
-export function teamScenario(seed: number): Scenario {
+export function teamScenario(seed: number, durationMs?: number): Scenario {
   const duel = createSkirmishSetup(seed);
   const [player, rival] = duel.players;
   if (player === undefined || rival === undefined) {
     throw new Error('The skirmish has no two Wardens to build a team match from.');
   }
-  return {
-    kind: 'skirmish',
-    setup: {
+  const setup = withDuration(
+    {
       ...duel,
       mode: 'teams',
       players: [
@@ -416,9 +465,18 @@ export function teamScenario(seed: number): Scenario {
         { ...rival, team: 1, layout: mirrored(rival.layout, 'eastWest') },
       ],
     },
+    durationMs,
+  );
+  const openWarTick =
+    durationMs === undefined
+      ? OPEN_WAR_TICK
+      : ticksFromMs(matchTimingsFor(setup.length, durationMs).foundingMs);
+  return {
+    kind: 'skirmish',
+    setup,
     localPlayer: SKIRMISH_PLAYER,
     viewIsland: SKIRMISH_PLAYER,
     script: [],
-    rivals: roundsScript([TEAM_PARTNER, ...TEAM_RIVALS], teamTarget),
+    rivals: roundsScript([TEAM_PARTNER, ...TEAM_RIVALS], teamTarget, openWarTick),
   };
 }

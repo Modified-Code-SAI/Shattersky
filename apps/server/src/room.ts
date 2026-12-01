@@ -76,6 +76,8 @@ export interface RoomOptions {
   readonly mode: OnlineMode;
   readonly seats: number;
   readonly length: MatchLength;
+  /** Optional custom match time limit in milliseconds (3–60 min). */
+  readonly durationMs?: number;
   /** Seeds the match. A whole number from 0 to 4294967295. */
   readonly seed: number;
   readonly data: GameData;
@@ -179,6 +181,7 @@ export class Room {
       code: this.code,
       mode: this.#options.mode,
       length: this.#options.length,
+      ...(this.#options.durationMs === undefined ? {} : { durationMs: this.#options.durationMs }),
       seats: this.#seats.map((seat, index) => {
         const team = teamOf(this.#options.mode, index);
         if (seat.bot !== null) {
@@ -358,7 +361,7 @@ export class Room {
 
   /** Starts the match, or says why it cannot start with the seats as they are. */
   #start(now: number): NetErrorReason | null {
-    const { mode, length, seed, data, createBot } = this.#options;
+    const { mode, length, durationMs, seed, data, createBot } = this.#options;
     const open = this.#seats.filter((seat) => seat.member === null);
     if (open.length > 0 && createBot === null) {
       // With no bots to fill in, a free-for-all is played by those who came.
@@ -370,7 +373,13 @@ export class Room {
       else if (createBot !== null) seat.bot = createBot(index, seed, false);
     });
 
-    this.#setup = createOnlineSetup({ mode, seats: this.#seats.length, length, seed });
+    this.#setup = createOnlineSetup({
+      mode,
+      seats: this.#seats.length,
+      length,
+      ...(durationMs === undefined ? {} : { durationMs }),
+      seed,
+    });
     this.#sim = createSim(this.#setup, data);
     this.#state = 'running';
     this.nextTickAt = now + this.#options.tickMs;

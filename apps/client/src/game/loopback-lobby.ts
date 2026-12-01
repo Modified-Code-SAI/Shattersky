@@ -36,10 +36,10 @@ export interface LoopbackLobbyOptions {
 }
 
 function setupFor(view: LobbyView): MatchSetup {
-  if (view.mode === 'teams') return teamScenario(1).setup;
+  if (view.mode === 'teams') return teamScenario(1, view.durationMs).setup;
   if (view.mode === 'freeForAll')
-    return freeForAllScenario(1, view.seats.length === 3 ? 3 : 4).setup;
-  return skirmishScenario(1).setup;
+    return freeForAllScenario(1, view.seats.length === 3 ? 3 : 4, view.durationMs).setup;
+  return skirmishScenario(1, view.durationMs).setup;
 }
 
 /** Returns what opens a line to the loopback's lobby. Each line is a lobby of its own. */
@@ -127,6 +127,7 @@ export function createLoopbackLobby(options: LoopbackLobbyOptions = {}): () => P
               code: LOOPBACK_CODE,
               mode: message.mode,
               length: message.length,
+              ...(message.durationMs === undefined ? {} : { durationMs: message.durationMs }),
               host: 0,
               started: false,
               seats,

@@ -69,6 +69,8 @@ export interface LobbyView {
   readonly code: string;
   readonly mode: OnlineMode;
   readonly length: MatchLength;
+  /** The match time limit in milliseconds (3–60 min). Omitted on legacy lobbies. */
+  readonly durationMs?: number;
   /** One entry per seat, in seat order. */
   readonly seats: readonly SeatView[];
   /** The seat that may start the match. */
@@ -122,6 +124,8 @@ export type ClientMessage =
       /** 2 for a duel, 2 to 4 for a free-for-all, 4 for teams. */
       readonly seats: number;
       readonly length: MatchLength;
+      /** Optional custom match time limit in milliseconds (3–60 min). */
+      readonly durationMs?: number;
     } & Versions)
   /** First message: take a seat in a match somebody else opened. */
   | ({

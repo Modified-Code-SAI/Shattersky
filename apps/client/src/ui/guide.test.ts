@@ -367,3 +367,117 @@ describe('the guide on which troops to land', () => {
     expect(tip?.unit).toBe('kindling');
   });
 });
+
+describe('the live tutorial pointers and all game modes', () => {
+  it('points at the tab, then the card, then open grass while placing a building', () => {
+    const match = play();
+    const world = match.session.sim.world;
+    const player = match.player();
+    const check = (command: Command) => match.session.check(command);
+
+    // Closed tab -> points at the Economy tab first.
+    const wrongTab = guideOf(world, data, player, {
+      check,
+      view: 'home',
+      names: null,
+      openTab: 'defense',
+      pickedPiece: null,
+    });
+    expect(wrongTab.next?.uiTarget?.testid).toBe('tab-economy');
+    expect(wrongTab.next?.worldTarget).toBeUndefined();
+
+    // Correct tab open -> points directly at the Quarry card.
+    const openTab = guideOf(world, data, player, {
+      check,
+      view: 'home',
+      names: null,
+      openTab: 'economy',
+      pickedPiece: null,
+    });
+    expect(openTab.next?.uiTarget?.testid).toBe('piece-quarry');
+    expect(openTab.next?.actions.length).toBeGreaterThan(0);
+    expect(openTab.next?.why.length).toBeGreaterThan(0);
+
+    // Quarry already in hand -> switches to a 3D buildSpot beacon on the island grass!
+    const inHand = guideOf(world, data, player, {
+      check,
+      view: 'home',
+      names: null,
+      openTab: 'economy',
+      pickedPiece: 'quarry',
+    });
+    expect(inHand.next?.uiTarget).toBeUndefined();
+    expect(inHand.next?.worldTarget?.kind).toBe('buildSpot');
+  });
+
+  it('guides the Proving ground raid mode step by step', () => {
+    const match = play();
+    const world = match.session.sim.world;
+    const player = {
+      ...match.player(),
+      squads: [{ unitType: 'kindling', count: 3 }],
+    };
+    const check = (command: Command) => match.session.check(command);
+
+    const pickSquad = guideOf(world, data, player, {
+      check,
+      view: 'raid',
+      names: null,
+      scenario: 'provingGround',
+      armedKind: null,
+    });
+    expect(pickSquad.mode).toBe('provingGround');
+    expect(pickSquad.next?.id).toBe('pgLandSquad');
+    expect(pickSquad.next?.uiTarget?.testid).toBe('squad-kindling');
+
+    const dropSquad = guideOf(world, data, player, {
+      check,
+      view: 'raid',
+      names: null,
+      scenario: 'provingGround',
+      armedKind: 'squad',
+    });
+    expect(dropSquad.next?.uiTarget).toBeUndefined();
+    expect(dropSquad.next?.worldTarget?.kind).toBe('landingRing');
+  });
+
+  it('guides the Stronghold builder mode from defenses to walls to saving', () => {
+    const match = play();
+    const world = match.session.sim.world;
+    const player = match.player();
+    const check = (command: Command) => match.session.check(command);
+
+    const first = guideOf(world, data, player, {
+      check,
+      view: 'home',
+      names: null,
+      scenario: 'builder',
+      openTab: 'defense',
+      pickedPiece: null,
+    });
+    expect(first.mode).toBe('builder');
+    expect(first.next?.id).toBe('bldDefense');
+    expect(first.next?.uiTarget?.testid).toBe('piece-boltTurret');
+
+    const withDefense = guideOf(
+      {
+        ...world,
+        structures: [
+          ...world.structures,
+          { ...world.structures[0]!, id: 9500, type: 'boltTurret', owner: 0 },
+        ],
+      },
+      data,
+      player,
+      {
+        check,
+        view: 'home',
+        names: null,
+        scenario: 'builder',
+        openTab: 'defense',
+      },
+    );
+    expect(withDefense.next?.id).toBe('bldWall');
+    expect(withDefense.next?.uiTarget?.testid).toBe('tab-walls');
+  });
+});

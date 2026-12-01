@@ -44,6 +44,16 @@ describe('settings', () => {
   it('keep the guide put away, and take nothing but yes or no for it', () => {
     expect(sanitiseSettings({ guide: false }).guide).toBe(false);
     expect(sanitiseSettings({ guide: 'no' }).guide).toBe(true);
+    expect(sanitiseSettings({ readAloud: true }).readAloud).toBe(true);
+    expect(sanitiseSettings({ readAloud: 'loud' }).readAloud).toBe(false);
+  });
+
+  it('clamps matchMinutes to the allowed range', () => {
+    expect(defaultSettings().matchMinutes).toBe(14);
+    expect(sanitiseSettings({ matchMinutes: 10 }).matchMinutes).toBe(10);
+    expect(sanitiseSettings({ matchMinutes: 1 }).matchMinutes).toBe(3);
+    expect(sanitiseSettings({ matchMinutes: 120 }).matchMinutes).toBe(60);
+    expect(sanitiseSettings({ matchMinutes: 'forever' }).matchMinutes).toBe(14);
   });
 
   it('keep the level of the rivals, and take no level that is not one', () => {

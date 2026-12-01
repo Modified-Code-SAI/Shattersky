@@ -85,8 +85,8 @@ export function TopBar({ model, actions }: { model: TopBarModel; actions: UiActi
         )}
       </div>
 
-      <div class="match" aria-label="The match">
-        <span class="tier" title={`Ascension tier ${roman(model.tier)}`}>
+      <div class="match" aria-label="The match" data-testid="topbar-match">
+        <span class="tier" title={`Ascension tier ${roman(model.tier)}`} data-testid="topbar-tier">
           Tier {roman(model.tier)}
         </span>
         <span
@@ -97,19 +97,28 @@ export function TopBar({ model, actions }: { model: TopBarModel; actions: UiActi
           {model.phase}
         </span>
         {model.secondsLeft === null ? null : (
-          <span class="time" data-testid="match-clock">
+          <span class="time" title="Time left in the current phase" data-testid="match-clock">
             {clock(model.secondsLeft)}
+          </span>
+        )}
+        {model.totalSecondsLeft === null ? null : (
+          <span
+            class={model.urgentClock ? 'time total urgent' : 'time total'}
+            title="Total match time remaining before a winner is declared"
+            data-testid="match-total-clock"
+          >
+            <small>Total</small> {clock(model.totalSecondsLeft)}
           </span>
         )}
       </div>
 
-      <div class="renown" aria-label="Renown">
+      <div class="renown" aria-label="Renown" data-testid="topbar-renown">
         <RenownIcon />
         {model.players.map((player) => (
           <span
             key={player.seat}
             class={player.local ? 'seat local' : 'seat'}
-            title={`${sideName(player, names)}: ${player.renown} Renown`}
+            title={`${sideName(player, names)}: ${player.renown}${model.renownTarget === null ? '' : ` of ${model.renownTarget}`} Renown`}
             data-testid={`renown-${player.seat}`}
           >
             {player.seats.map((seat) => (
@@ -118,6 +127,25 @@ export function TopBar({ model, actions }: { model: TopBarModel; actions: UiActi
             {player.renown}
           </span>
         ))}
+        {model.renownTarget === null ? null : (
+          <span
+            class="goal"
+            title={`First to ${model.renownTarget} Renown wins immediately! Otherwise highest Renown wins when time runs out.`}
+            data-testid="renown-goal"
+          >
+            / {model.renownTarget}
+          </span>
+        )}
+        <button
+          type="button"
+          class={model.guideOn ? 'quiet guide-toggle on' : 'quiet guide-toggle'}
+          aria-pressed={model.guideOn}
+          onClick={() => actions.toggleGuide()}
+          title="Turn the live step-by-step tutorial on or off"
+          data-testid="topbar-guide"
+        >
+          {model.guideOn ? 'Tutorial: On' : 'Tutorial: Off'}
+        </button>
         <button
           type="button"
           class="quiet"

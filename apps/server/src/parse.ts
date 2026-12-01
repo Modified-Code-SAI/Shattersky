@@ -9,8 +9,11 @@
  */
 import {
   COMMAND_TYPES,
+  MAX_MATCH_MINUTES,
   MAX_NAME_LENGTH,
   MAX_PLAYERS,
+  MIN_MATCH_MINUTES,
+  MS_PER_MINUTE,
   ONLINE_MODES,
   type ClientMessage,
   type Command,
@@ -117,11 +120,32 @@ export function parseClientMessage(text: string): ClientMessage | null {
   switch (value.type) {
     case 'createMatch': {
       const versions = versionsOf(value);
-      const { name, mode, seats, length } = value;
+      const { name, mode, seats, length, durationMs } = value;
       if (versions === null || typeof name !== 'string' || name.length > MAX_TEXT) return null;
       if (!(ONLINE_MODES as readonly unknown[]).includes(mode)) return null;
       if (!isCount(seats) || seats < 2 || seats > MAX_PLAYERS) return null;
       if (length !== 'quick' && length !== 'standard') return null;
+      if (durationMs !== undefined) {
+        const minMs = MIN_MATCH_MINUTES * MS_PER_MINUTE;
+        const maxMs = MAX_MATCH_MINUTES * MS_PER_MINUTE;
+        if (
+          !isCount(durationMs) ||
+          durationMs < minMs ||
+          durationMs > maxMs ||
+          durationMs % 50 !== 0
+        ) {
+          return null;
+        }
+        return {
+          type: 'createMatch',
+          ...versions,
+          name,
+          mode: mode as OnlineMode,
+          seats,
+          length,
+          durationMs,
+        };
+      }
       return { type: 'createMatch', ...versions, name, mode: mode as OnlineMode, seats, length };
     }
     case 'joinMatch': {

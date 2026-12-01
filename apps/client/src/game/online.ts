@@ -234,10 +234,10 @@ export class Online {
     this.#options.changed();
   }
 
-  create(kind: OnlineKind): void {
+  create(kind: OnlineKind, durationMs?: number): void {
     if (this.#server === null) return;
     this.#retries = null;
-    this.#lobby.create(this.#name, kind);
+    this.#lobby.create(this.#name, kind, durationMs);
   }
 
   join(): void {

@@ -2,7 +2,14 @@
  * What the "Play online" window shows: the Warden's name, the code being
  * typed, and the lobby of a match with its seats.
  */
-import { MATCH_CODE_LENGTH, type LobbyView, type SeatKind } from '@shattersky/protocol';
+import {
+  MATCH_CODE_LENGTH,
+  MS_PER_MINUTE,
+  matchTimingsFor,
+  renownTargetFor,
+  type LobbyView,
+  type SeatKind,
+} from '@shattersky/protocol';
 import type { LobbyState } from '../game/lobby.ts';
 import { reasonInWords } from '../game/reasons.ts';
 import type { ServerStatus } from '../game/server-status.ts';
@@ -28,6 +35,8 @@ export interface OnlineLobbyModel {
   readonly code: string;
   /** The kind of match, such as "Duel". */
   readonly title: string;
+  /** Human-readable time limit and Renown victory goal for the lobby. */
+  readonly rulesSummary: string;
   readonly seats: readonly OnlineSeatModel[];
   /** True when the player made the match, and so starts it. */
   readonly host: boolean;
@@ -135,9 +144,18 @@ export function onlineOf(state: LobbyState, extras: OnlineExtras): OnlineModel {
   if (state.stage === 'lobby') {
     const view = state.lobby;
     const teams = view.mode === 'teams';
+    const timings = matchTimingsFor(view.length, view.durationMs);
+    const totalMs = timings.foundingMs + timings.openWarMs + timings.starfallMs;
+    const minutes = Math.round(totalMs / MS_PER_MINUTE);
+    const goal = renownTargetFor(view.mode, totalMs);
+    const rulesSummary =
+      goal === null
+        ? `${minutes} min time limit`
+        : `${minutes} min time limit · First to ${goal} Renown wins early`;
     lobby = {
       code: view.code,
       title: lobbyTitle(view),
+      rulesSummary,
       host: view.host === state.seat,
       waiting: waitingLine(view, state.seat),
       link: extras.linkFor === null ? null : extras.linkFor(view.code),

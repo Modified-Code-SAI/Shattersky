@@ -6,7 +6,7 @@
  * Plain data and arithmetic over the readable state. Every raid of the match
  * is still in the world when it ends, so nothing has to be kept on the way.
  */
-import type { PlayerView, WorldView } from '@shattersky/protocol';
+import type { MatchEndReason, PlayerView, WorldView } from '@shattersky/protocol';
 import { matchStandings } from '@shattersky/sim';
 import { bestRaidModelOf, type BestRaidModel } from './replay.ts';
 
@@ -64,6 +64,10 @@ export interface StandingModel extends SeatRecord {
 
 export interface MatchOverModel {
   readonly outcome: 'won' | 'lost' | 'drawn';
+  /** Why the match ended: someone reached the Renown goal, or the time limit ran out. */
+  readonly endReason: MatchEndReason | null;
+  /** The Renown goal of the match, when there was one. */
+  readonly renownTarget: number | null;
   /** True where Wardens fought in teams: the player's side is "your team". */
   readonly teams: boolean;
   /** Every seat, the leader first. Partners stand together. */
@@ -140,6 +144,8 @@ export function matchOverOf(world: WorldView, player: PlayerView): MatchOverMode
   );
   return {
     outcome: own?.place !== 1 ? 'lost' : shared ? 'drawn' : 'won',
+    endReason: world.match.endReason,
+    renownTarget: world.match.renownTarget,
     teams: teams.some((team) => team.players.length > 1),
     standings,
     awards: awardsOf(standings),

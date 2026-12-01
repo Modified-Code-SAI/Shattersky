@@ -3,8 +3,13 @@
  */
 import { RESOURCES, type DataIndex, type MatchRules, type StructureDef } from '@shattersky/data';
 import {
+  MAX_MATCH_MINUTES,
   MAX_PLAYERS,
+  MIN_MATCH_MINUTES,
+  MS_PER_MINUTE,
   fixedFromMilli,
+  matchTimingsFor,
+  renownTargetFor,
   ticksFromMs,
   type Facing,
   type MatchSetup,
@@ -254,7 +259,47 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
     fail(`a match has 1 to ${MAX_PLAYERS} players, got ${setup.players.length}`);
   }
 
+  if (setup.durationMs !== undefined) {
+    const minMs = MIN_MATCH_MINUTES * MS_PER_MINUTE;
+    const maxMs = MAX_MATCH_MINUTES * MS_PER_MINUTE;
+    if (
+      !Number.isSafeInteger(setup.durationMs) ||
+      setup.durationMs < minMs ||
+      setup.durationMs > maxMs ||
+      setup.durationMs % 50 !== 0
+    ) {
+      fail(
+        `durationMs must be a multiple of 50 between ${minMs} and ${maxMs}, got ${setup.durationMs}`,
+      );
+    }
+  }
+  if (
+    setup.renownTarget !== undefined &&
+    setup.renownTarget !== null &&
+    (!Number.isSafeInteger(setup.renownTarget) || setup.renownTarget < 1)
+  ) {
+    fail(`renownTarget must be a positive whole number or null, got ${setup.renownTarget}`);
+  }
+
   const timed = setup.mode !== 'provingGround' && setup.mode !== 'campaign';
+  const timings = timed
+    ? setup.durationMs !== undefined
+      ? matchTimingsFor(setup.length, setup.durationMs)
+      : rules.match[setup.length]
+    : null;
+  const totalMs =
+    timings === null ? 0 : timings.foundingMs + timings.openWarMs + timings.starfallMs;
+  const matchEndsTick =
+    timings === null
+      ? null
+      : ticksFromMs(timings.foundingMs) +
+        ticksFromMs(timings.openWarMs) +
+        ticksFromMs(timings.starfallMs);
+  const renownTarget = timed
+    ? setup.renownTarget !== undefined
+      ? setup.renownTarget
+      : renownTargetFor(setup.mode, totalMs)
+    : null;
   const state: SimState = {
     tick: 0,
     match: {
@@ -262,7 +307,11 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       length: setup.length,
       // The Proving ground and the campaign have no match clock: raids are always open.
       phase: timed ? 'founding' : 'openWar',
-      phaseEndsTick: timed ? ticksFromMs(rules.match[setup.length].foundingMs) : null,
+      phaseEndsTick: timings === null ? null : ticksFromMs(timings.foundingMs),
+      durationMs: timed ? (setup.durationMs ?? null) : null,
+      matchEndsTick,
+      renownTarget,
+      endReason: null,
     },
     players: [],
     islands: [],
