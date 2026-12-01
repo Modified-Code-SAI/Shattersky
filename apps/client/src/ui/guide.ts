@@ -422,6 +422,57 @@ const STEPS: readonly Step[] = [
     point: (seen) => piecePoint(seen, 'boltTurret', 'Place turret near center crystal!'),
   },
   {
+    id: 'ascend',
+    title: 'Raise your Starheart to tier II',
+    how: (seen) =>
+      seen.world.match.phase === 'founding'
+        ? 'Great timing! The truce keeps you safe while your Starheart upgrades. Click the crystal in the middle of your island, then click Ascend for a 3rd Builder Wisp and Tier II buildings.'
+        : 'Click your Starheart, the crystal in the middle of your island, then click Ascend. A new tier brings new buildings and troops.',
+    actions: (seen) => {
+      const heart = ownStructure(seen, (type) => seen.data.structure(type)?.category === 'core');
+      if (heart?.state === 'upgrading') {
+        const left =
+          heart.stateEndsTick === null
+            ? 'soon'
+            : `in ${clock(secondsUntil(seen.world, heart.stateEndsTick))}`;
+        return [`Your Starheart finishes ascending ${left}—keep building & training meanwhile!`];
+      }
+      const next =
+        heart === undefined
+          ? null
+          : upgradeOf(seen.world, seen.data, seen.player, heart, seen.check);
+      if (heart !== undefined && seen.selectedStructureId === heart.id) {
+        return next?.ready
+          ? ['Click the Ascend button on the right to level up your island to Tier II!']
+          : [
+              'Save up 300 Skystone & 200 Aether (your Quarry & Aether Well make it automatically)',
+              'Then click the Ascend button on the right!',
+            ];
+      }
+      return [
+        '1. Click the big crystal (Starheart) in the middle of your island',
+        '2. Click Ascend on the right',
+      ];
+    },
+    why: () =>
+      'Tier II gives you a 3rd Builder Wisp, bigger army room (35!), stronger troops, skyship spells, and Research!',
+    done: (seen) => seen.player.tier >= 2,
+    point: (seen) => {
+      const heart = ownStructure(seen, (type) => seen.data.structure(type)?.category === 'core');
+      if (heart === undefined || heart.state === 'upgrading') return {};
+      const next = upgradeOf(seen.world, seen.data, seen.player, heart, seen.check);
+      if (next?.ready) return upgradePoint(seen, heart.id, 'your Starheart', 'Ascend');
+      // If not enough resources yet, point at Starheart to check cost or train with Aether.
+      return {
+        worldTarget: {
+          kind: 'structure',
+          structure: heart.id,
+          label: 'Click Starheart to check Ascend cost',
+        },
+      };
+    },
+  },
+  {
     id: 'raid',
     title: 'Send your skyship on a raid',
     how: (seen) =>
@@ -432,8 +483,8 @@ const STEPS: readonly Step[] = [
       if (seen.world.match.phase === 'founding') {
         const left = clock(secondsUntil(seen.world, seen.world.match.phaseEndsTick));
         return [
-          `Truce ends in ${left}—keep building & training while you wait!`,
-          'When it hits 0:00, click Raid on the right',
+          `Truce ends in ${left}—your base is leveling up and getting ready!`,
+          'When it hits 0:00, click Raid on a rival card on the right',
         ];
       }
       return ['Click the glowing Raid button on a rival card on the right!'];
@@ -473,37 +524,6 @@ const STEPS: readonly Step[] = [
       return target === null
         ? {}
         : { uiTarget: { testid: `scout-${target}`, label: 'Click Raid!' } };
-    },
-  },
-  {
-    id: 'ascend',
-    title: 'Raise your Starheart to tier II',
-    how: () =>
-      'Click your Starheart, the crystal in the middle of your island, then click Ascend. A new tier brings new buildings and troops.',
-    actions: (seen) => {
-      const heart = ownStructure(seen, (type) => seen.data.structure(type)?.category === 'core');
-      return heart !== undefined && seen.selectedStructureId === heart.id
-        ? ['Click the Ascend button on the right to level up your island!']
-        : [
-            '1. Click the big crystal (Starheart) in the middle of your island',
-            '2. Click Ascend on the right',
-          ];
-    },
-    why: () => 'Tier II gives you a third Builder Wisp, stronger walls, traps, and bigger troops!',
-    done: (seen) => seen.player.tier >= 2,
-    point: (seen) => {
-      const heart = ownStructure(seen, (type) => seen.data.structure(type)?.category === 'core');
-      if (heart === undefined) return {};
-      const next = upgradeOf(seen.world, seen.data, seen.player, heart, seen.check);
-      if (next?.ready) return upgradePoint(seen, heart.id, 'your Starheart', 'Ascend');
-      // If not enough resources yet, point at Starheart to check cost or keep raiding/building.
-      return {
-        worldTarget: {
-          kind: 'structure',
-          structure: heart.id,
-          label: 'Click Starheart to check cost',
-        },
-      };
     },
   },
 ];
@@ -959,13 +979,60 @@ function raidTip(seen: Seen, raid: RaidView): GuideTip {
         : { uiTarget: { testid: `invocation-${readyInv.invocation}`, label: `Cast ${name}!` } }),
     };
   }
+  const paragonDef = paragon === null ? undefined : seen.data.paragon(paragon.type);
+  const paragonFighting =
+    paragon !== null &&
+    paragonDef !== undefined &&
+    paragonUnit?.island === raid.island &&
+    paragonUnit.hp > 0;
+  if (paragonFighting) {
+    const readyPower = paragonDef.powers.find((power) => {
+      if (power.unlockTier > seen.player.tier) return false;
+      const readyTick = paragon.powerReadyTicks[power.slot] ?? 0;
+      if (seen.world.tick < readyTick) return false;
+      return (
+        (power.cost.skystone ?? 0) <= seen.player.resources.skystone &&
+        (power.cost.aether ?? 0) <= seen.player.resources.aether &&
+        (power.cost.starshards ?? 0) <= seen.player.resources.starshards
+      );
+    });
+    if (readyPower !== undefined) {
+      const targeted = readyPower.targeting === 'point';
+      return {
+        id: 'watch',
+        title: `Fire ${paragonDef.name}'s ${readyPower.name}!`,
+        how: targeted
+          ? `${paragonDef.name} is fighting below and ${readyPower.name} is charged! Click ${readyPower.name} at the bottom, then click a target building inside the circle.`
+          : `${paragonDef.name} is in the thick of battle and ${readyPower.name} is ready! Click ${readyPower.name} at the bottom to unleash it right now.`,
+        actions:
+          targeted && seen.armedKind === 'power'
+            ? [`Click an enemy building or defense to unleash ${readyPower.name}!`]
+            : targeted
+              ? [
+                  `1. Click ${readyPower.name} next to ${paragonDef.name} at the bottom`,
+                  '2. Click a target building inside the ring',
+                ]
+              : [`Click ${readyPower.name} next to ${paragonDef.name} at the bottom!`],
+        why: 'Hero powers smash walls, stun defenses, and turn tough raids into easy Sigils!',
+        urgent: false,
+        ...(targeted && seen.armedKind === 'power'
+          ? { worldTarget: { kind: 'raidTarget', label: `Target for ${readyPower.name}!` } }
+          : {
+              uiTarget: {
+                testid: `power-${readyPower.slot + 1}`,
+                label: `Use ${readyPower.name}!`,
+              },
+            }),
+      };
+    }
+  }
   return {
     id: 'watch',
     title: 'Your troops fight on their own',
     how: 'Every squad has landed. Watch them fight. Retreat brings home the troops still standing, and the raid ends by itself when its clock runs out.',
     actions: [
       'Watch your troops smash buildings—survivors fly home automatically!',
-      'If your Hero is on the ground, right-click buildings to steer them & click their powers',
+      'Right-click buildings to steer your Hero, or click Retreat after grabbing a Sigil to save survivors',
     ],
     why: 'Retreating early after grabbing a Sigil saves your surviving troops for the next raid.',
     urgent: false,
@@ -1445,6 +1512,219 @@ function upgradeTip(seen: Seen): GuideTip | null {
   return null;
 }
 
+/** Tier II+ milestone: build an Invocation Forge so the player unlocks skyship raid spells. */
+function buildForgeTip(seen: Seen): GuideTip | null {
+  if (has(seen, (type) => seen.data.structure(type)?.role === 'preparesInvocations')) return null;
+  const card = placeable(seen, (def) => def.role === 'preparesInvocations');
+  if (card === null) return null;
+  return {
+    id: 'buildForge',
+    title: `Build an ${card.name}`,
+    how: `You unlocked skyship spells! Pick the ${card.name} in the ${tabName(card)} tab, then click open grass on your island.`,
+    actions:
+      seen.pickedPiece === card.type
+        ? [`Click open green grass on your island to place the ${card.name}!`]
+        : [
+            `1. Open the ${tabName(card)} tab and pick ${card.name}`,
+            '2. Click open green grass on your island',
+          ],
+    why: 'The Invocation Forge brews spells like Starstrike and Mending Light that you can cast anywhere during a raid!',
+    urgent: false,
+    piece: card.type,
+    ...piecePoint(seen, card.type, `Place ${card.name} on green grass!`),
+  };
+}
+
+/** Tier II+ milestone: build a Research Spire for permanent troop and spell upgrades. */
+function buildResearchTip(seen: Seen): GuideTip | null {
+  if (has(seen, (type) => seen.data.structure(type)?.role === 'researches')) return null;
+  const card = placeable(seen, (def) => def.role === 'researches');
+  if (card === null) return null;
+  return {
+    id: 'buildResearch',
+    title: `Build a ${card.name}`,
+    how: `Make every troop stronger permanently! Pick the ${card.name} in the ${tabName(card)} tab, then place it on open grass.`,
+    actions:
+      seen.pickedPiece === card.type
+        ? [`Click open green grass on your island to place the ${card.name}!`]
+        : [
+            `1. Open the ${tabName(card)} tab and pick ${card.name}`,
+            '2. Click open green grass on your island',
+          ],
+    why: 'Research upgrades boost the damage and health of every squad you train for the rest of the match!',
+    urgent: false,
+    piece: card.type,
+    ...piecePoint(seen, card.type, `Place ${card.name} on green grass!`),
+  };
+}
+
+/** Tier III+ milestone: build a Garrison Hall so defending squads ambush enemy raiders. */
+function buildGarrisonTip(seen: Seen): GuideTip | null {
+  if (has(seen, (type) => seen.data.structure(type)?.role === 'holdsGarrison')) return null;
+  const card = placeable(seen, (def) => def.role === 'holdsGarrison');
+  if (card === null) return null;
+  return {
+    id: 'buildGarrison',
+    title: `Build a ${card.name}`,
+    how: `Tier III unlocks defending squads! Pick the ${card.name} in the ${tabName(card)} tab, then place it near your Starheart.`,
+    actions:
+      seen.pickedPiece === card.type
+        ? [`Click open grass near your Starheart to place the ${card.name}!`]
+        : [
+            `1. Open the ${tabName(card)} tab and pick ${card.name}`,
+            '2. Place it near your Starheart crystal',
+          ],
+    why: 'Troops stationed inside a Garrison Hall jump out to fight raiders and return safely after every raid!',
+    urgent: false,
+    piece: card.type,
+    ...piecePoint(seen, card.type, `Place ${card.name} near your center!`),
+  };
+}
+
+/** Build extra storage when Skystone, Aether, or Starshards are nearly overflowing. */
+function storageTip(seen: Seen): GuideTip | null {
+  const checks: readonly {
+    readonly resource: 'skystone' | 'aether' | 'starshards';
+    readonly structureType: string;
+    readonly label: string;
+  }[] = [
+    { resource: 'skystone', structureType: 'stoneVault', label: 'Skystone' },
+    { resource: 'aether', structureType: 'aetherCistern', label: 'Aether' },
+    { resource: 'starshards', structureType: 'shardReliquary', label: 'Starshards' },
+  ];
+  for (const entry of checks) {
+    const held = seen.player.resources[entry.resource];
+    const room = seen.player.storage[entry.resource];
+    if (room <= 0 || held * 100 < room * 85) continue;
+    const card = placeable(seen, (def) => def.id === entry.structureType);
+    if (card === null) continue;
+    return {
+      id: 'storage',
+      title: `Build a ${card.name}`,
+      how: `Your ${entry.label} storage is almost full! Pick a ${card.name} in the ${tabName(card)} tab so you don't waste income or raid loot.`,
+      actions:
+        seen.pickedPiece === card.type
+          ? [`Click open green grass on your island to place the ${card.name}!`]
+          : [
+              `1. Open the ${tabName(card)} tab and pick ${card.name}`,
+              '2. Click open green grass on your island',
+            ],
+      why: `Extra ${entry.label} storage protects your income and lets you save up for higher Ascension tiers!`,
+      urgent: false,
+      piece: card.type,
+      ...piecePoint(seen, card.type, `Place ${card.name} here!`),
+    };
+  }
+  return null;
+}
+
+/** Mid/late-game: upgrade the Sky Dock so the skyship recharges faster between raids. */
+function skyDockTip(seen: Seen): GuideTip | null {
+  const dock = ownStructure(seen, (type) => seen.data.structure(type)?.role === 'launchesRaids');
+  if (dock === undefined || dock.level >= seen.player.tier) return null;
+  const def = seen.data.structure(dock.type);
+  if (def === undefined) return null;
+  const next = upgradeOf(seen.world, seen.data, seen.player, dock, seen.check);
+  if (!next?.ready) return null;
+  return {
+    id: 'upgradeSkyDock',
+    title: `Upgrade your ${def.name}`,
+    how: `Click your ${def.name} on your island, then click "${next.label}". A higher-level Sky Dock recharges your skyship faster between raids.`,
+    actions:
+      seen.selectedStructureId === dock.id
+        ? [`Click "${next.label}" on the right!`]
+        : [`1. Click your ${def.name} on the island`, `2. Click "${next.label}" on the right`],
+    why: 'Faster skyship recharges mean more raids and more Renown before the match timer runs out!',
+    urgent: false,
+    ...upgradePoint(seen, dock.id, `your ${def.name}`, next.label),
+  };
+}
+
+/** Team mode expert tip: reinforce an empty partner Garrison Hall when you have spare squads. */
+function partnerGarrisonTip(seen: Seen): GuideTip | null {
+  if (readySquads(seen.player) < 3) return null;
+  for (const other of seen.world.players) {
+    if (other.id === seen.player.id || other.team !== seen.player.team) continue;
+    const hasActiveHall = seen.world.structures.some(
+      (s) =>
+        s.owner === other.id &&
+        s.state === 'active' &&
+        seen.data.structure(s.type)?.role === 'holdsGarrison',
+    );
+    if (!hasActiveHall || other.garrison.some((g) => g.count > 0)) continue;
+    const stock = seen.player.squads.find(
+      (s) =>
+        s.count > 0 &&
+        seen.check({ type: 'garrisonSquad', unitType: s.unitType, host: other.id }) === null,
+    );
+    if (stock === undefined) continue;
+    const unitName = seen.data.unit(stock.unitType)?.name ?? 'a squad';
+    const who = seen.names === null ? 'your partner' : seatName(other.id, seen.names);
+    return {
+      id: 'partnerGarrison',
+      title: `Send a defender to ${who}'s Garrison Hall`,
+      how: `You have squads ready and ${who}'s Garrison Hall is empty! Click ${unitName} under their card on the right to send defenders to protect them.`,
+      actions: [`Click ${unitName} on ${who}'s card on the right!`],
+      why: 'Defending your partner earns your team Clean Defense Renown and denies rivals easy points!',
+      urgent: false,
+      uiTarget: { testid: `send-hall-${other.id}-${stock.unitType}`, label: 'Reinforce partner!' },
+    };
+  }
+  return null;
+}
+
+/** Train-more-troops tip, shared between Founding truce prep and ongoing coaching. */
+function trainMoreTip(seen: Seen, target: number | null): GuideTip | null {
+  if (!trainable(seen) || seen.player.training.length >= 2) return null;
+  const advice = trainAdvice(seen, target);
+  const unitId = firstTrainableUnit(seen, advice?.unit);
+  const unitName = unitId === null ? 'a troop' : (seen.data.unit(unitId)?.name ?? 'a troop');
+  return withAdvice(
+    {
+      id: 'trainMore',
+      title: 'Train more troops',
+      how: 'Click a troop in the Army list on the right. Each click trains one squad. A bigger army brings down more on a raid.',
+      actions: [`Click ${unitName} in the Army list on the right!`],
+      why: 'Sending a full army earns more Sigils and loses fewer troops.',
+      urgent: false,
+      ...(unitId === null
+        ? {}
+        : { uiTarget: { testid: `train-${unitId}`, label: `Train ${unitName}!` } }),
+    },
+    advice,
+  );
+}
+
+/**
+ * Active coaching during the Founding truce (or while the Starheart is ascending)
+ * so the player is guided through Tier II upgrades, spells, research, walls,
+ * traps, defenses, and training instead of waiting idly for raiding to unlock.
+ */
+function foundingPrepTip(seen: Seen): GuideTip | null {
+  const ascend = ascendTip(seen);
+  if (ascend !== null) return ascend;
+  const hall = warHallTip(seen);
+  if (hall !== null) return hall;
+  const services = forgeTip(seen) ?? researchTip(seen) ?? garrisonTip(seen);
+  if (services !== null) return services;
+
+  if (seen.player.wisps > seen.player.wispsBusy) {
+    const build =
+      wallsTip(seen) ??
+      buildForgeTip(seen) ??
+      buildResearchTip(seen) ??
+      buildGarrisonTip(seen) ??
+      trapTip(seen) ??
+      storageTip(seen) ??
+      buildTip(seen) ??
+      skyDockTip(seen) ??
+      upgradeTip(seen);
+    if (build !== null) return withAdvice(build, fullAdvice(seen, 'skystone'));
+  }
+
+  return trainMoreTip(seen, null);
+}
+
 /** How many more Renown the player's team needs to hit the victory goal, if set. */
 function renownNeededLine(seen: Seen): string {
   const goal = seen.world.match.renownTarget;
@@ -1463,6 +1743,8 @@ function nextTip(seen: Seen): GuideTip {
   if (ascend !== null) return ascend;
   const hall = warHallTip(seen);
   if (hall !== null) return hall;
+  const rearm = rearmTip(seen);
+  if (rearm !== null) return rearm;
 
   // Expert tip: join a partner's active raid in Teams mode!
   const partnerRaid = world.raids.find(
@@ -1488,53 +1770,56 @@ function nextTip(seen: Seen): GuideTip {
 
   const target = bestTarget(seen);
   const ready = readySquads(player);
+  const inStarfall = world.match.phase === 'starfall';
   // An army is worth sending when it fills most of its room, or cannot grow now.
-  const strong = ready >= 3 || player.armyUsed * 10 >= player.armyCapacity * 7 || !trainable(seen);
-  const starfall =
-    world.match.phase === 'starfall' ? ' It is Starfall: every Renown counts double.' : '';
+  const strong =
+    ready >= 3 ||
+    player.armyUsed * 10 >= player.armyCapacity * 7 ||
+    !trainable(seen) ||
+    (inStarfall && ready >= 2);
+  const starfall = inStarfall
+    ? ' It is Starfall: every Renown counts DOUBLE and skyships recharge twice as fast!'
+    : '';
   const goalLine = renownNeededLine(seen);
   if (target !== null && strong) {
     const name = seatName(target, seen.names);
     return {
       id: 'attack',
-      title: 'Attack: your army is ready',
+      title: inStarfall ? 'STARFALL (2× Renown!) — Attack now!' : 'Attack: your army is ready',
       how: `Click Raid on ${name}'s card in the sky chart. ${name} has the most loot on offer.${starfall}`,
       actions: [
         `Click Raid on ${name}'s card on the right!`,
-        'Land your troops on the weakest side',
+        'Land your troops on the weakest side, then use Hero powers & spells',
       ],
       why: `${name} has the biggest pile of loot right now.${starfall}${goalLine}`,
       urgent: false,
-      uiTarget: { testid: `scout-${target}`, label: `Raid ${name}!` },
+      uiTarget: {
+        testid: `scout-${target}`,
+        label: inStarfall ? '2× Renown Raid!' : `Raid ${name}!`,
+      },
     };
   }
-  if (trainable(seen) && player.training.length < 2) {
-    const advice = trainAdvice(seen, target);
-    const unitId = firstTrainableUnit(seen, advice?.unit);
-    const unitName = unitId === null ? 'a troop' : (seen.data.unit(unitId)?.name ?? 'a troop');
-    return withAdvice(
-      {
-        id: 'trainMore',
-        title: 'Train more troops',
-        how: 'Click a troop in the Army list on the right. Each click trains one squad. A bigger army brings down more on a raid.',
-        actions: [`Click ${unitName} in the Army list on the right!`],
-        why: 'Sending a full army earns more Sigils and loses fewer troops.',
-        urgent: false,
-        ...(unitId === null
-          ? {}
-          : { uiTarget: { testid: `train-${unitId}`, label: `Train ${unitName}!` } }),
-      },
-      advice,
-    );
-  }
+  const train = trainMoreTip(seen, target);
+  if (train !== null) return train;
+
   if (player.wisps > player.wispsBusy) {
     // What the stronghold lacks comes before more of what it has.
     const build =
-      antiAirTip(seen) ?? wallsTip(seen) ?? trapTip(seen) ?? buildTip(seen) ?? upgradeTip(seen);
+      antiAirTip(seen) ??
+      wallsTip(seen) ??
+      trapTip(seen) ??
+      buildForgeTip(seen) ??
+      buildResearchTip(seen) ??
+      buildGarrisonTip(seen) ??
+      storageTip(seen) ??
+      buildTip(seen) ??
+      skyDockTip(seen) ??
+      upgradeTip(seen);
     if (build !== null) return withAdvice(build, fullAdvice(seen, 'skystone'));
   }
   // Ongoing expert mastery coaching when Wisps are busy or army is building up.
-  const expert = rearmTip(seen) ?? forgeTip(seen) ?? researchTip(seen) ?? garrisonTip(seen);
+  const expert =
+    forgeTip(seen) ?? researchTip(seen) ?? garrisonTip(seen) ?? partnerGarrisonTip(seen);
   if (expert !== null) return expert;
 
   if (target !== null) {
@@ -1542,7 +1827,7 @@ function nextTip(seen: Seen): GuideTip {
     return withAdvice(
       {
         id: 'attackSmall',
-        title: 'You can raid now',
+        title: inStarfall ? 'Starfall 2× — You can raid now!' : 'You can raid now',
         how: `Click Raid on ${name}'s card in the sky chart, or train a few more troops first.${starfall}`,
         actions: [`Click Raid on ${name}'s card on the right—or wait for more troops!`],
         why: `Even a quick raid can grab loot and Renown.${starfall}${goalLine}`,
@@ -1628,6 +1913,55 @@ function stepToTip(seen: Seen, step: Step): GuideTip {
   };
 }
 
+/**
+ * Picks the best live coaching tip while working through the opening checklist:
+ * never leaves the player stalled while the Starheart is ascending or while
+ * waiting for the Founding truce to end, and lets them raid for loot during
+ * Open War if they need resources to afford Tier II Ascension.
+ */
+function activeStepTip(seen: Seen, step: Step): GuideTip {
+  if (step.id === 'ascend') {
+    const heart = ownStructure(seen, (type) => seen.data.structure(type)?.category === 'core');
+    if (heart?.state === 'upgrading') {
+      const prep = foundingPrepTip(seen);
+      if (prep !== null) return prep;
+      const left =
+        heart.stateEndsTick === null
+          ? 'soon'
+          : `in ${clock(secondsUntil(seen.world, heart.stateEndsTick))}`;
+      return {
+        id: 'ascendWait',
+        title: 'Starheart ascending to tier II',
+        how: `Great job! Your Starheart finishes upgrading ${left}, unlocking a 3rd Builder Wisp, 35 army room, skyship spells, and Research.`,
+        actions: [`Finishes ${left}—your Wisps and army are already busy!`],
+        why: 'Ascending during the truce puts you a full Tier ahead as soon as Open War opens!',
+        urgent: false,
+      };
+    }
+    // If Open War already started and the player spent their Skystone before ascending,
+    // let them raid for loot instead of getting stuck waiting for income.
+    if (seen.world.match.phase !== 'founding' && heart !== undefined) {
+      const next = upgradeOf(seen.world, seen.data, seen.player, heart, seen.check);
+      const raidStep = STEPS.find((entry) => entry.id === 'raid');
+      if (
+        !next?.ready &&
+        raidStep !== undefined &&
+        !raidStep.done(seen) &&
+        bestTarget(seen) !== null
+      ) {
+        return stepToTip(seen, raidStep);
+      }
+    }
+  }
+
+  if (step.id === 'raid' && seen.world.match.phase === 'founding') {
+    const prep = foundingPrepTip(seen);
+    if (prep !== null) return prep;
+  }
+
+  return stepToTip(seen, step);
+}
+
 /** The guide for a seat, as the match or solo mode stands. */
 export function guideOf(
   world: WorldView,
@@ -1684,7 +2018,7 @@ export function guideOf(
   const at = steps.findIndex((step) => !step.done);
   const step = at < 0 ? undefined : STEPS[at];
   const raid = raidNow(seen);
-  const next: GuideTip = raid ?? (step !== undefined ? stepToTip(seen, step) : nextTip(seen));
+  const next: GuideTip = raid ?? (step !== undefined ? activeStepTip(seen, step) : nextTip(seen));
   return {
     mode: scenario,
     steps,

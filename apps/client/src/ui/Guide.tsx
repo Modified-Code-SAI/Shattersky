@@ -335,10 +335,24 @@ const TOUR_SPOTS: readonly TourSpot[] = [
     place: 'below',
   },
   {
+    id: 'starshards',
+    testid: 'resource-starshards',
+    title: 'Starshards (Rare Gems)',
+    body: 'Earned from Sigils & your Starheart. Pays for Tier IV–V, Hero Ultimates, & elite upgrades.',
+    place: 'below',
+  },
+  {
     id: 'wisps',
     testid: 'wisps',
     title: 'Builder Wisps',
     body: 'Your little helpers! Each Wisp builds or upgrades one building at a time.',
+    place: 'below',
+  },
+  {
+    id: 'tier',
+    testid: 'topbar-tier',
+    title: 'Ascension Tier (I → V)',
+    body: 'Click your Starheart crystal in the center & press Ascend to unlock stronger troops & buildings!',
     place: 'below',
   },
   {
@@ -356,6 +370,20 @@ const TOUR_SPOTS: readonly TourSpot[] = [
     place: 'below',
   },
   {
+    id: 'army',
+    testid: 'army',
+    title: 'Your Army (Right)',
+    body: 'Click any troop card here to train squads once your War Hall is built.',
+    place: 'left',
+  },
+  {
+    id: 'skychart',
+    testid: 'sky-chart',
+    title: 'Sky Chart (Rivals & Partner)',
+    body: 'Click Raid on a rival to attack them—or Join / Help defend your partner in Team mode!',
+    place: 'left',
+  },
+  {
     id: 'drawer',
     testid: 'drawer',
     title: 'Build Drawer (Bottom)',
@@ -366,7 +394,7 @@ const TOUR_SPOTS: readonly TourSpot[] = [
     id: 'deck',
     testid: 'deck',
     title: 'Raid Cards (Bottom)',
-    body: 'Click a troop, your Hero, or a Spell here, then click the sandy edge to drop them!',
+    body: 'Click a troop, your Hero, a Hero Power, or a Spell here, then click the island!',
     place: 'above',
   },
 ];
@@ -396,8 +424,16 @@ export function TutorialTour({ live, actions }: { live: boolean; actions: UiActi
         if (!(el instanceof HTMLElement)) continue;
         const r = el.getBoundingClientRect();
         if (r.width <= 0 || r.height <= 0) continue;
-        const cx = Math.min(vw - 135, Math.max(135, r.left + r.width / 2));
-        const y = spot.place === 'below' ? r.bottom + 14 : Math.max(96, r.top - 14);
+        const cx =
+          spot.place === 'left'
+            ? Math.max(145, r.left - 138)
+            : Math.min(vw - 135, Math.max(135, r.left + r.width / 2));
+        const y =
+          spot.place === 'below'
+            ? r.bottom + 14
+            : spot.place === 'left'
+              ? Math.min(vh - 90, Math.max(96, r.top + r.height / 2))
+              : Math.max(96, r.top - 14);
         found.push({
           spot,
           x: cx,
@@ -446,8 +482,9 @@ export function TutorialTour({ live, actions }: { live: boolean; actions: UiActi
         <h2>What is everything?</h2>
         <p>
           <strong>Your Island (Middle):</strong> The glowing crystal in the center is your{' '}
-          <strong>Starheart</strong>. Build defenses &amp; walls around it, train troops on the
-          right, and click <strong>Raid</strong> to attack rivals!
+          <strong>Starheart</strong>. Click it and press <strong>Ascend</strong> to unlock higher
+          Tiers (stronger troops, spells, &amp; more Wisps!). Build defenses &amp; walls around it,
+          train troops on the right, and click <strong>Raid</strong> to attack rivals!
         </p>
         <p class="dim small">
           {live

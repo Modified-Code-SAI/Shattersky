@@ -12,13 +12,23 @@ const data = indexGameData(GAME_DATA);
 const AFTER_THE_STEPS = [
   'ascendNow',
   'upgradeWarHall',
+  'rearm',
   'attack',
   'trainMore',
   'antiAir',
   'walls',
   'trap',
+  'storage',
+  'buildForge',
+  'buildResearch',
+  'buildGarrison',
   'build',
+  'upgradeSkyDock',
   'upgrade',
+  'prepareSpell',
+  'research',
+  'garrison',
+  'partnerGarrison',
   'attackSmall',
   'truce',
   'skyshipBack',
@@ -26,7 +36,16 @@ const AFTER_THE_STEPS = [
 ];
 
 /** The tips that ask for a piece from the drawer. */
-const BUILD_TIPS = ['antiAir', 'walls', 'trap', 'build'];
+const BUILD_TIPS = [
+  'antiAir',
+  'walls',
+  'trap',
+  'storage',
+  'buildForge',
+  'buildResearch',
+  'buildGarrison',
+  'build',
+];
 
 /**
  * A skirmish, and the guide of its first seat. Its rival follows the script
@@ -94,7 +113,7 @@ describe('the guide of a first match', () => {
     expect(guide.next?.id).toBe('quarry');
   });
 
-  it('counts squads in training, and says why the raid has to wait', () => {
+  it('guides Starheart Ascension and base prep during the Founding truce, then raids in Open War', () => {
     const match = play();
     match.place('quarry', 25, 24);
     match.place('aetherWell', 20, 26);
@@ -110,13 +129,39 @@ describe('the guide of a first match', () => {
     expect(match.guide().next?.id).toBe('defense');
 
     match.place('boltTurret', 18, 27);
-    const waiting = match.guide().next;
-    expect(waiting?.id).toBe('raid');
-    expect(waiting?.how).toContain('Nobody can raid until the truce ends');
+    // While waiting for the Founding truce to end, immediately guide Starheart Ascension to Tier II!
+    const ascend = match.guide().next;
+    expect(ascend?.id).toBe('ascend');
+    expect(ascend?.worldTarget?.kind).toBe('structure');
 
-    // After the truce the same step says how to go.
+    // Selecting the Starheart switches the pointer straight to the Ascend button!
+    const heart = match.session.sim.world.structures.find(
+      (s) => s.owner === 0 && s.type === 'starheart',
+    );
+    expect(heart).toBeDefined();
+    const selectedAscend = guideOf(match.session.sim.world, data, match.player(), {
+      check: (command) => match.session.check(command),
+      view: 'home',
+      names: null,
+      selectedStructureId: heart?.id ?? null,
+    }).next;
+    expect(selectedAscend?.uiTarget?.testid).toBe('upgrade');
+
+    // Start ascending! While Starheart upgrades during truce, coach productive prep (walls/troops).
+    match.send({ type: 'upgradeStructure', structure: heart!.id });
+    const whileUpgrading = match.guide().next;
+    expect(whileUpgrading?.id).not.toBe('ascend');
+
+    // Finish ascending to Tier II still during Founding truce -> coaches Tier II upgrades (War Hall Lv2)!
+    match.session.skip(620);
+    expect(match.player().tier).toBe(2);
+    expect(match.session.sim.world.match.phase).toBe('founding');
+    expect(match.guide().next?.id).toBe('upgradeWarHall');
+
+    // After the truce ends, the raid step points straight at the sky chart!
     match.session.skip(OPEN_WAR_TICK);
     expect(match.session.sim.world.match.phase).not.toBe('founding');
+    expect(match.guide().next?.id).toBe('raid');
     expect(match.guide().next?.how).toContain('sky chart');
   });
 
@@ -479,5 +524,62 @@ describe('the live tutorial pointers and all game modes', () => {
     );
     expect(withDefense.next?.id).toBe('bldWall');
     expect(withDefense.next?.uiTarget?.testid).toBe('tab-walls');
+  });
+
+  it('guides Tier II Invocation Forge, Research Spire, and Tier III Garrison Hall milestones', () => {
+    const match = play();
+    const base = [
+      'quarry',
+      'aetherWell',
+      'warHall',
+      'boltTurret',
+      'boltTurret',
+      'wall',
+      'snapmine',
+      'stoneVault',
+      'aetherCistern',
+    ];
+    const forge = afterSteps(match, { types: base, tier: 2 });
+    expect(forge?.id).toBe('buildForge');
+    expect(forge?.piece).toBe('invocationForge');
+
+    const research = afterSteps(match, { types: [...base, 'invocationForge'], tier: 2 });
+    expect(research?.id).toBe('buildResearch');
+    expect(research?.piece).toBe('researchSpire');
+
+    const garrison = afterSteps(match, {
+      types: [...base, 'invocationForge', 'researchSpire'],
+      tier: 3,
+    });
+    expect(garrison?.id).toBe('buildGarrison');
+    expect(garrison?.piece).toBe('garrisonHall');
+  });
+
+  it('points at a ready Paragon power while your Hero fights on a live raid', () => {
+    const match = play();
+    match.place('warHall', 20, 13);
+    match.session.skip(OPEN_WAR_TICK);
+    match.send({ type: 'trainSquad', unitType: 'kindling' });
+    match.session.skip(200);
+    match.send({ type: 'startRaid', target: 1 });
+    const raid = match.session.sim.world.raids[0]!;
+    match.session.skip((raid.phaseEndsTick ?? 0) - match.session.sim.world.tick + 1);
+
+    // Simulate all squads landed and Orrin Vale already fighting on island 1 with Boulder Hurl ready.
+    const world = match.session.sim.world;
+    const player = match.player();
+    const heroUnitId = player.paragon?.unit;
+    expect(heroUnitId).toBeDefined();
+    const fighting = guideOf(
+      {
+        ...world,
+        units: world.units.map((u) => (u.id === heroUnitId ? { ...u, island: 1 } : u)),
+      },
+      data,
+      { ...player, squads: [] },
+      { check: (command) => match.session.check(command), view: 'raid', names: null },
+    ).next;
+    expect(fighting?.title).toContain('Boulder Hurl');
+    expect(fighting?.uiTarget?.testid).toBe('power-1');
   });
 });
