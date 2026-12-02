@@ -17,10 +17,10 @@
     "release:wait": "node src/release/wait-for-build.ts"
   },
   "dependencies": {
-    "@shattersky/data": "workspace:*",
-    "@shattersky/protocol": "workspace:*",
-    "@shattersky/server": "workspace:*",
-    "@shattersky/sim": "workspace:*"
+    "@shattersky/data": "*",
+    "@shattersky/protocol": "*",
+    "@shattersky/server": "*",
+    "@shattersky/sim": "*"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

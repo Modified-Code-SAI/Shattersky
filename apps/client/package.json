@@ -5,19 +5,19 @@
   "description": "Renderer, interface, audio and input.",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --host 0.0.0.0 --port 3000",
     "build": "vite build",
-    "preview": "vite preview",
+    "preview": "vite preview --host 0.0.0.0 --port 3000",
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
     "test:e2e": "playwright test",
     "portraits": "node scripts/portraits.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.12.0",
-    "@shattersky/balance": "workspace:*",
-    "@shattersky/data": "workspace:*",
-    "@shattersky/protocol": "workspace:*",
-    "@shattersky/sim": "workspace:*",
+    "@shattersky/balance": "*",
+    "@shattersky/data": "*",
+    "@shattersky/protocol": "*",
+    "@shattersky/sim": "*",
     "firebase": "13.4.0",
     "preact": "^11.2.0",
     "three": "0.187.0"

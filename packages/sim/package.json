@@ -11,8 +11,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@shattersky/data": "workspace:*",
-    "@shattersky/protocol": "workspace:*"
+    "@shattersky/data": "*",
+    "@shattersky/protocol": "*"
   },
   "devDependencies": {}
 }

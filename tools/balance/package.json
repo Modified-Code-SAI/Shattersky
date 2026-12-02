@@ -13,9 +13,9 @@
     "balance": "node src/run-balance.ts"
   },
   "dependencies": {
-    "@shattersky/data": "workspace:*",
-    "@shattersky/protocol": "workspace:*",
-    "@shattersky/sim": "workspace:*"
+    "@shattersky/data": "*",
+    "@shattersky/protocol": "*",
+    "@shattersky/sim": "*"
   },
   "devDependencies": {
     "@types/node": "^22.19.0"
