@@ -1387,11 +1387,6 @@ export class Game implements UiActions {
           );
         }
         break;
-      case 'skyDropLanded':
-        if (event.island === local) {
-          this.#say('A glowing Sky-Drop relic landed on your island! Click it to claim.');
-        }
-        break;
       case 'skyDropClaimed':
         if (event.player === local) {
           this.#say(`Sky-Drop claimed: ${skyDropRewardLabel(event.kind, event.amount)}.`);
@@ -1967,6 +1962,13 @@ export class Game implements UiActions {
     if (world.skyDrops.length === 0) return [];
     this.#stage.camera.updateMatrixWorld();
     const local = this.#session.localPlayer;
+    const aiming =
+      this.#tool?.placing === true ||
+      this.#buildTool?.piece != null ||
+      this.#buildTool?.power != null ||
+      this.#buildTool?.heroPower != null ||
+      this.#aidTool?.power != null ||
+      this.#raidTool?.armed != null;
     const pins: SkyDropPin[] = [];
     for (const drop of world.skyDrops) {
       if (drop.island !== this.#island.id) continue;
@@ -1979,7 +1981,7 @@ export class Game implements UiActions {
         secondsLeft: Math.max(0, (drop.expiresTick - world.tick) / TICK_RATE),
         x: at.x,
         y: at.y,
-        claimable: drop.island === local && this.#watching === null,
+        claimable: !aiming && drop.island === local && this.#watching === null,
       });
     }
     return pins;

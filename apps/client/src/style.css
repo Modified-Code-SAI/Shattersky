@@ -3150,6 +3150,7 @@ dl.keys dd {
 }
 
 .skydrop-orb:disabled {
+  pointer-events: none;
   cursor: default;
   opacity: 0.72;
   animation: none;
