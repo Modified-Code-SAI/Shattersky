@@ -322,6 +322,45 @@ export interface PlayerView {
   readonly raid: RaidId | null;
   /** The raid on this player's own stronghold. Null when not under raid. */
   readonly raidedBy: RaidId | null;
+  /** The Warden's current live tactical War Order, or null in modes without economy. */
+  readonly warOrder: WarOrderView | null;
+}
+
+/** A live tactical War Order issued during a match to reward active play. */
+export type WarOrderKind =
+  | 'fortifyWalls'
+  | 'trainSquads'
+  | 'claimSkyDrop'
+  | 'ascendTier'
+  | 'firstBlood'
+  | 'siegeBreaker'
+  | 'sigilHunter'
+  | 'ironBastion'
+  | 'spellMaster'
+  | 'starfallSurge';
+
+/** Every War Order kind, in a fixed order. */
+export const WAR_ORDER_KINDS: readonly WarOrderKind[] = [
+  'fortifyWalls',
+  'trainSquads',
+  'claimSkyDrop',
+  'ascendTier',
+  'firstBlood',
+  'siegeBreaker',
+  'sigilHunter',
+  'ironBastion',
+  'spellMaster',
+  'starfallSurge',
+];
+
+/** The Warden's active War Order: live progress toward an auto-claimed reward. */
+export interface WarOrderView {
+  /** Rising count of orders issued to this Warden (1, 2, 3...). */
+  readonly serial: number;
+  readonly kind: WarOrderKind;
+  readonly progress: number;
+  readonly target: number;
+  readonly reward: ResourcesView;
 }
 
 // ---------------------------------------------------------------------------
@@ -562,6 +601,36 @@ export interface RaidView {
 }
 
 // ---------------------------------------------------------------------------
+// Sky-Drops & Relics
+// ---------------------------------------------------------------------------
+
+/** What a falling Sky-Drop relic rewards when claimed on your island. */
+export type SkyDropKind = 'skystone' | 'aether' | 'starshards' | 'chrono';
+
+/** Every Sky-Drop kind, in a fixed order. */
+export const SKY_DROP_KINDS: readonly SkyDropKind[] = [
+  'skystone',
+  'aether',
+  'starshards',
+  'chrono',
+];
+
+/** A glowing sky relic that landed on an island and can be clicked to claim. */
+export interface SkyDropView {
+  readonly id: EntityId;
+  readonly island: IslandId;
+  readonly kind: SkyDropKind;
+  /** Ground position in fixed-point tiles. */
+  readonly x: Fixed;
+  readonly y: Fixed;
+  /** Reward amount: resource units, or seconds shaved off timers for 'chrono'. */
+  readonly amount: number;
+  readonly spawnedTick: number;
+  /** Tick on which the relic fades away if unclaimed. */
+  readonly expiresTick: number;
+}
+
+// ---------------------------------------------------------------------------
 // The whole world
 // ---------------------------------------------------------------------------
 
@@ -584,6 +653,8 @@ export interface WorldView {
   readonly projectiles: readonly ProjectileView[];
   /** By rising id. */
   readonly zones: readonly ZoneView[];
+  /** By rising id: glowing Sky-Drop relics currently resting on islands. */
+  readonly skyDrops: readonly SkyDropView[];
   /** Every raid of the match in the order they started, finished ones included. */
   readonly raids: readonly RaidView[];
 }

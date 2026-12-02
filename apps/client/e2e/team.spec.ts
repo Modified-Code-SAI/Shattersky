@@ -166,7 +166,9 @@ test('helps the partner defend with the player’s own Warden powers, and comes 
   // Back with the partner until the raid there ends: then the view comes home by itself.
   await page.getByTestId('aid-1').click();
   await expect(aid).toBeVisible();
-  await skipTicks(page, seconds(200));
+  for (let step = 0; step < 14 && (await aid.isVisible()); step++) {
+    await skipTicks(page, seconds(15));
+  }
   await expect(aid).toBeHidden();
   await expect(log).toContainText("Warden 4's raid on your partner is over");
   await expect(page.getByTestId('sky-chart')).toBeVisible();

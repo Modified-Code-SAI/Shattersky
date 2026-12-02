@@ -3109,6 +3109,332 @@ dl.keys dd {
   }
 }
 
+/*
+ * Falling Sky-Drops, Live War Orders, Dramatic War Banners & 3D Floating Popups
+ */
+.skydrop-orb {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.34rem 0.65rem;
+  margin-left: -4.2rem;
+  margin-top: -1.4rem;
+  border: 2px solid #f7d26a;
+  border-radius: 999px;
+  background: rgb(18 22 32 / 92%);
+  color: #fff6dc;
+  font-weight: 800;
+  font-size: 0.84rem;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+  box-shadow:
+    0 0 0 3px rgb(247 210 106 / 28%),
+    0 6px 18px rgb(0 0 0 / 55%);
+  animation: skydrop-pulse 1.5s ease-in-out infinite;
+  transition:
+    filter 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.skydrop-orb:hover:not(:disabled) {
+  filter: brightness(1.16);
+  box-shadow:
+    0 0 0 5px rgb(255 226 125 / 45%),
+    0 10px 24px rgb(0 0 0 / 65%);
+}
+
+.skydrop-orb:disabled {
+  pointer-events: none;
+  cursor: default;
+  opacity: 0.72;
+  animation: none;
+}
+
+.skydrop-orb[data-kind='aether'] {
+  border-color: #5ee2ff;
+  box-shadow:
+    0 0 0 3px rgb(94 226 255 / 26%),
+    0 6px 18px rgb(0 0 0 / 55%);
+}
+
+.skydrop-orb[data-kind='starshards'] {
+  border-color: #df8cff;
+  box-shadow:
+    0 0 0 3px rgb(223 140 255 / 28%),
+    0 6px 18px rgb(0 0 0 / 55%);
+}
+
+.skydrop-orb[data-kind='chrono'] {
+  border-color: #6effb8;
+  box-shadow:
+    0 0 0 3px rgb(110 255 184 / 28%),
+    0 6px 18px rgb(0 0 0 / 55%);
+}
+
+.skydrop-crystal {
+  font-size: 1.02rem;
+  line-height: 1;
+}
+
+.skydrop-orb[data-kind='skystone'] .skydrop-crystal {
+  color: #f7d26a;
+}
+
+.skydrop-orb[data-kind='aether'] .skydrop-crystal {
+  color: #5ee2ff;
+}
+
+.skydrop-orb[data-kind='starshards'] .skydrop-crystal {
+  color: #df8cff;
+}
+
+.skydrop-orb[data-kind='chrono'] .skydrop-crystal {
+  color: #6effb8;
+}
+
+.skydrop-timer {
+  padding: 0.05rem 0.34rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 14%);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: #e7edf8;
+}
+
+@keyframes skydrop-pulse {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+
+  50% {
+    filter: brightness(1.15);
+  }
+}
+
+.world-popup {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 10;
+  pointer-events: none;
+  font-weight: 900;
+  font-size: 1rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-shadow:
+    0 2px 6px rgb(0 0 0 / 95%),
+    0 0 12px rgb(0 0 0 / 75%);
+  will-change: transform, opacity;
+}
+
+.world-popup.tone-gold {
+  color: #ffd970;
+}
+
+.world-popup.tone-aether {
+  color: #7ee9ff;
+}
+
+.world-popup.tone-shard {
+  color: #e8a4ff;
+}
+
+.world-popup.tone-chrono {
+  color: #7bffbf;
+}
+
+.world-popup.tone-danger {
+  color: #ff7b72;
+}
+
+.world-popup.tone-victory {
+  color: #ffe885;
+  font-size: 1.18rem;
+}
+
+.war-order {
+  position: fixed;
+  top: 4.1rem;
+  left: 0.85rem;
+  z-index: 12;
+  width: 15.2rem;
+  padding: 0.62rem 0.78rem;
+  border: 1px solid rgb(235 190 92 / 48%);
+  border-left: 3px solid var(--accent-bright);
+  background: rgb(16 20 30 / 88%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  pointer-events: auto;
+}
+
+.war-order-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-bright);
+}
+
+.war-order-count {
+  font-family: var(--font-mono);
+  color: var(--ink);
+}
+
+.war-order-title {
+  font-size: 0.94rem;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.war-order-obj {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--ink-dim);
+}
+
+.war-order-bar {
+  height: 0.34rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 12%);
+  overflow: hidden;
+  margin: 0.14rem 0;
+}
+
+.war-order-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #d89b38, #ffe07c);
+  transition: width 220ms ease;
+}
+
+.war-order-reward {
+  margin: 0;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #8ee6b2;
+}
+
+.war-banner {
+  position: fixed;
+  top: 4.4rem;
+  left: 50%;
+  z-index: 15;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.12rem;
+  padding: 0.65rem 1.5rem;
+  border-radius: 0.65rem;
+  border: 1.5px solid rgb(245 204 106 / 68%);
+  background: linear-gradient(180deg, rgb(20 24 34 / 92%), rgb(12 15 24 / 94%));
+  box-shadow:
+    0 12px 32px rgb(0 0 0 / 60%),
+    0 0 24px rgb(245 204 106 / 22%);
+  pointer-events: none;
+  text-align: center;
+  max-width: min(34rem, calc(100vw - 2rem));
+  animation: war-banner-in 260ms cubic-bezier(0.2, 0.85, 0.3, 1.1) both;
+}
+
+.war-banner.tone-crimson,
+.war-banner.tone-starfall {
+  border-color: rgb(255 110 92 / 78%);
+  box-shadow:
+    0 12px 32px rgb(0 0 0 / 65%),
+    0 0 28px rgb(255 96 74 / 32%);
+}
+
+.war-banner.tone-order,
+.war-banner.tone-victory {
+  border-color: rgb(118 238 170 / 75%);
+  box-shadow:
+    0 12px 32px rgb(0 0 0 / 60%),
+    0 0 26px rgb(118 238 170 / 26%);
+}
+
+.war-banner-kicker {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent-bright);
+}
+
+.war-banner.tone-crimson .war-banner-kicker,
+.war-banner.tone-starfall .war-banner-kicker {
+  color: #ff9484;
+}
+
+.war-banner.tone-order .war-banner-kicker,
+.war-banner.tone-victory .war-banner-kicker {
+  color: #8ee6b2;
+}
+
+.war-banner-title {
+  font-size: 1.38rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #fff9e6;
+  text-shadow: 0 2px 8px rgb(0 0 0 / 85%);
+}
+
+.war-banner-detail {
+  font-size: 0.86rem;
+  color: #dbe3f2;
+}
+
+@keyframes war-banner-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -0.85rem) scale(0.92);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.starfall-vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  box-shadow: inset 0 0 70px rgb(214 96 52 / 24%);
+  animation: starfall-pulse 2.6s ease-in-out infinite;
+}
+
+.starfall-vignette.urgent {
+  box-shadow: inset 0 0 95px rgb(235 72 52 / 36%);
+  animation-duration: 1.35s;
+}
+
+@keyframes starfall-pulse {
+  0%,
+  100% {
+    opacity: 0.62;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

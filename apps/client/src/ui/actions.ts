@@ -121,6 +121,8 @@ export interface UiActions {
   toggleTour(): void;
   /** Switches tutorial read-aloud speech on or off. */
   toggleReadAloud(): void;
+  /** Claims a glowing Sky-Drop relic resting on the player's own island. */
+  claimSkyDrop(drop: number): void;
 
   // The account
   /** Opens the sign-in window. */

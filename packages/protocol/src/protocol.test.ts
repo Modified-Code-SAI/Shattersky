@@ -65,7 +65,7 @@ describe('the fixed lists', () => {
   });
 
   it('name every command and every event', () => {
-    expect(COMMAND_TYPES).toHaveLength(19);
-    expect(EVENT_TYPES).toHaveLength(53);
+    expect(COMMAND_TYPES).toHaveLength(20);
+    expect(EVENT_TYPES).toHaveLength(56);
   });
 });

@@ -41,6 +41,7 @@ import {
   type Ctx,
 } from './context.ts';
 import { countHoldings, newStructure, openRaid, tilesFree } from './create.ts';
+import { applyClaimSkyDrop, checkClaimSkyDrop } from './engagement.ts';
 import {
   applyUpgrade,
   checkBuildCost,
@@ -420,6 +421,8 @@ export function checkCommand(ctx: Ctx, playerCommand: PlayerCommand): RejectReas
       return checkWardenPower(ctx, player, command);
     case 'setStructureMode':
       return checkSetMode(ctx, player, command);
+    case 'claimSkyDrop':
+      return checkClaimSkyDrop(ctx, player, command);
     default:
       return 'notImplemented';
   }
@@ -484,6 +487,9 @@ export function applyCommand(ctx: Ctx, playerCommand: PlayerCommand): void {
       break;
     case 'setStructureMode':
       applySetMode(ctx, command);
+      break;
+    case 'claimSkyDrop':
+      applyClaimSkyDrop(ctx, player, command);
       break;
     case 'retreat': {
       // From a raid shared with a partner, a Warden leaves it alone.

@@ -422,6 +422,16 @@ export function cuesFor(event: SimEvent, hearer: Hearer): Cue[] {
       else if (event.player === localPlayer) play('revive', null, 0.7);
       break;
 
+    case 'skyDropLanded':
+      if (event.island === localPlayer) play('skyDropLand', null, seen(event.island) ? 1 : 0.65);
+      break;
+    case 'skyDropClaimed':
+      if (event.player === localPlayer) play('skyDropClaim', null, 1);
+      break;
+    case 'warOrderCompleted':
+      if (event.player === localPlayer) play('warOrderDone', null, 1);
+      break;
+
     default:
       // Everything else is silent: Renown, and whatever is added later.
       break;

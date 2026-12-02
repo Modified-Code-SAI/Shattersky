@@ -51,7 +51,15 @@ import { edgePan } from './input/edge-pan.ts';
 import { Keyboard } from './input/keyboard.ts';
 import { Pointer, type PointerSpot } from './input/pointer.ts';
 import { NO_OVERLAY, type HighlightMark, type OverlayView, type RingMark } from './overlay.ts';
+import { SkyDropOverlay, skyDropRewardLabel, type SkyDropPin } from './sky-drops.ts';
 import { WorldGuideArrow, clampGuidePin, type WorldGuidePin } from './world-guide.ts';
+import { WorldPopups, type PopupTone } from './world-popups.ts';
+import {
+  battleBannerFor,
+  formatReward,
+  warOrderModelOf,
+  type WarBannerModel,
+} from '../ui/war-orders.ts';
 import {
   AID_FROM_CHART,
   JOIN_FROM_CHART,
@@ -291,11 +299,19 @@ export class Game implements UiActions {
   #selfCheck: boolean | null = null;
   #checksum = 0;
   readonly #worldGuide: WorldGuideArrow | null;
+  readonly #skyDrops: SkyDropOverlay | null;
+  readonly #popups: WorldPopups | null;
   #tourOpen = false;
   #lastGuideDone = 0;
   #guideCelebration: string | null = null;
   #celebrationUntil = 0;
   #cachedGuide: GuideModel | null = null;
+  #warBanner: WarBannerModel | null = null;
+  #warBannerUntil = 0;
+  #nextBannerId = 1;
+  #raidStreak = 0;
+  #lastLootPopupAt = 0;
+  #clockNow = 0;
 
   #dirty = true;
   #lastTime: number | null = null;
@@ -330,6 +346,7 @@ export class Game implements UiActions {
       },
     });
     this.#stage.setQuality(this.#settings.quality);
+    this.#stage.setShake(this.#settings.screenShake ? 1 : 0);
     this.#sounds = options.sounds ?? null;
     this.#sounds?.setLevels(this.#settings);
     this.#labels =
@@ -340,6 +357,14 @@ export class Game implements UiActions {
       options.labels === undefined || options.labels === null
         ? null
         : new WorldGuideArrow(options.labels);
+    this.#skyDrops =
+      options.labels === undefined || options.labels === null
+        ? null
+        : new SkyDropOverlay(options.labels, (drop) => this.claimSkyDrop(drop));
+    this.#popups =
+      options.labels === undefined || options.labels === null
+        ? null
+        : new WorldPopups(options.labels);
 
     this.#online = new Online({
       query: options.query,
@@ -519,6 +544,7 @@ export class Game implements UiActions {
 
   /** Runs one frame. `time` is the browser's clock in milliseconds. */
   frame(time: number): void {
+    this.#clockNow = time;
     const passed = this.#lastTime === null ? 0 : Math.max(0, time - this.#lastTime);
     this.#lastTime = time;
     const seconds = Math.min(MAX_FRAME_MS, passed) / 1000;
@@ -528,6 +554,10 @@ export class Game implements UiActions {
       ((this.#panel !== null || this.#tourOpen) && this.#screen !== 'menu') || this.#watchStopped();
     if (this.#guideCelebration !== null && time >= this.#celebrationUntil) {
       this.#guideCelebration = null;
+      this.#dirty = true;
+    }
+    if (this.#warBanner !== null && time >= this.#warBannerUntil) {
+      this.#warBanner = null;
       this.#dirty = true;
     }
     const blend = this.#clockHeld
@@ -567,19 +597,31 @@ export class Game implements UiActions {
     this.#feedPointer();
     const baseOverlay = this.#playing ? (this.#tool?.overlay() ?? NO_OVERLAY) : NO_OVERLAY;
     const guideVisual = this.#guideWorldVisual();
+    const dropRings: RingMark[] = this.#playing
+      ? world.skyDrops
+          .filter((drop) => drop.island === this.#island.id)
+          .map((drop) => ({
+            x: fixedToFloat(drop.x),
+            z: fixedToFloat(drop.y),
+            radius: 1.35,
+            tone: 'guide' as const,
+          }))
+      : [];
+    const extraRings =
+      guideVisual?.ring === null || guideVisual?.ring === undefined
+        ? dropRings
+        : [...dropRings, guideVisual.ring];
     this.#overlay.show(
-      guideVisual === null
+      guideVisual === null && extraRings.length === 0
         ? baseOverlay
         : {
             ...baseOverlay,
             highlights:
-              guideVisual.highlight === null
+              guideVisual?.highlight === null || guideVisual?.highlight === undefined
                 ? baseOverlay.highlights
                 : [...baseOverlay.highlights, guideVisual.highlight],
             rings:
-              guideVisual.ring === null
-                ? baseOverlay.rings
-                : [...baseOverlay.rings, guideVisual.ring],
+              extraRings.length === 0 ? baseOverlay.rings : [...baseOverlay.rings, ...extraRings],
           },
       seconds,
     );
@@ -587,6 +629,10 @@ export class Game implements UiActions {
     this.#sounds?.frame(this.#scene());
     this.#labels?.show(this.#workLabels());
     this.#worldGuide?.show(guideVisual?.pin ?? null);
+    this.#skyDrops?.show(this.#skyDropPins());
+    this.#popups?.update(seconds, this.#playing ? this.#island.id : null, (x, y, z) =>
+      this.#project(x, y, z),
+    );
 
     this.#frames += 1;
     if (time - this.#framesSince >= 1000) {
@@ -785,6 +831,7 @@ export class Game implements UiActions {
         this.#stage.onEvent(event);
         this.#sounds?.onEvent(event, this.#scene());
         this.#describe(event);
+        this.#battleJuice(event);
       },
     };
   }
@@ -900,6 +947,10 @@ export class Game implements UiActions {
     this.#guideCelebration = null;
     this.#celebrationUntil = 0;
     this.#cachedGuide = null;
+    this.#warBanner = null;
+    this.#warBannerUntil = 0;
+    this.#raidStreak = 0;
+    this.#popups?.clear();
     this.#capture = null;
     this.#log = [];
     this.#alert = null;
@@ -1336,9 +1387,169 @@ export class Game implements UiActions {
           );
         }
         break;
+      case 'skyDropClaimed':
+        if (event.player === local) {
+          this.#say(`Sky-Drop claimed: ${skyDropRewardLabel(event.kind, event.amount)}.`);
+        }
+        break;
+      case 'warOrderCompleted':
+        if (event.player === local) {
+          this.#say(`War Order #${event.serial} complete: ${formatReward(event.reward)}.`);
+        }
+        break;
       case 'commandRejected':
         if (event.player === this.#session.localPlayer) this.#say(rejectionText(event.reason));
         break;
+      default:
+        break;
+    }
+  }
+
+  /** Drives dramatic war banners and rising 3D combat/loot popups for big moments. */
+  #battleJuice(event: SimEvent): void {
+    if (this.#screen === 'menu' || this.#watching !== null) return;
+    const world = this.#session.sim.world;
+    const local = this.#session.localPlayer;
+
+    // Track per-raid destruction streaks for escalating onslaught banners.
+    if (event.type === 'raidStarted' && event.attackers.includes(local)) {
+      this.#raidStreak = 0;
+    } else if (event.type === 'raidEnded' && event.attackers.includes(local)) {
+      this.#raidStreak = 0;
+    } else if (event.type === 'structureDestroyed') {
+      const raid = world.raids.find((r) => r.island === event.island && r.phase !== 'ended');
+      if (
+        raid?.attackers.includes(local) === true &&
+        this.#data.structure(event.structureType)?.countsForDestruction === true
+      ) {
+        this.#raidStreak += 1;
+      }
+    }
+
+    const banner = battleBannerFor(event, world, this.#data, local, this.#raidStreak);
+    if (banner !== null) {
+      this.#warBanner = { id: this.#nextBannerId++, ...banner };
+      this.#warBannerUntil = this.#clockNow + 2900;
+      this.#dirty = true;
+    }
+
+    const popups = this.#popups;
+    if (popups === null) return;
+
+    switch (event.type) {
+      case 'skyDropClaimed': {
+        const tone: PopupTone =
+          event.kind === 'aether'
+            ? 'aether'
+            : event.kind === 'starshards'
+              ? 'shard'
+              : event.kind === 'chrono'
+                ? 'chrono'
+                : 'gold';
+        popups.spawn(
+          event.island,
+          fixedToFloat(event.at.x),
+          1.35,
+          fixedToFloat(event.at.y),
+          skyDropRewardLabel(event.kind, event.amount).toUpperCase(),
+          tone,
+          1.8,
+        );
+        break;
+      }
+      case 'structureDestroyed': {
+        const x = event.tile.tx + 1;
+        const z = event.tile.ty + 1;
+        if (event.structureType === 'starheart') {
+          popups.spawn(event.island, x, 3.2, z, 'HEARTFALL!', 'victory', 2.0);
+        } else if (event.toppleDirection !== null) {
+          popups.spawn(event.island, x, 2.8, z, 'TOPPLED!', 'gold', 1.7);
+        }
+        break;
+      }
+      case 'trapSprung':
+        popups.spawn(
+          event.island,
+          fixedToFloat(event.at.x),
+          1.2,
+          fixedToFloat(event.at.y),
+          'AMBUSHED!',
+          'danger',
+          1.5,
+        );
+        break;
+      case 'unitDied':
+        if (event.cause === 'fell') {
+          popups.spawn(
+            event.island,
+            fixedToFloat(event.at.x),
+            1.4,
+            fixedToFloat(event.at.y),
+            'OVERBOARD!',
+            'danger',
+            1.5,
+          );
+        }
+        break;
+      case 'garrisonSallied':
+        popups.spawn(
+          event.island,
+          fixedToFloat(event.at.x),
+          1.8,
+          fixedToFloat(event.at.y),
+          'GARRISON AMBUSH!',
+          'gold',
+          1.6,
+        );
+        break;
+      case 'lootTaken': {
+        const raid = world.raids.find((r) => r.id === event.raid);
+        if (raid?.attackers.includes(local) !== true) break;
+        if (event.amount <= 0 || this.#clockNow - this.#lastLootPopupAt < 900) break;
+        const resName =
+          event.resource === 'aether'
+            ? 'Aether'
+            : event.resource === 'starshards'
+              ? 'Starshards'
+              : 'Skystone';
+        const tone: PopupTone =
+          event.resource === 'aether'
+            ? 'aether'
+            : event.resource === 'starshards'
+              ? 'shard'
+              : 'gold';
+        const structure = world.structures.find((s) => s.id === event.structure);
+        if (structure === undefined) break;
+        this.#lastLootPopupAt = this.#clockNow;
+        popups.spawn(
+          raid.island,
+          structure.tile.tx + 1,
+          1.8,
+          structure.tile.ty + 1,
+          `+${event.amount} ${resName}`,
+          tone,
+          1.45,
+        );
+        break;
+      }
+      case 'warOrderCompleted': {
+        if (event.player !== local) break;
+        const heart = world.structures.find(
+          (s) => s.owner === local && this.#data.structure(s.type)?.category === 'core',
+        );
+        if (heart !== undefined) {
+          popups.spawn(
+            local,
+            heart.tile.tx + 2,
+            4.5,
+            heart.tile.ty + 2,
+            `WAR ORDER: ${formatReward(event.reward)}`,
+            'victory',
+            2.1,
+          );
+        }
+        break;
+      }
       default:
         break;
     }
@@ -1573,6 +1784,12 @@ export class Game implements UiActions {
       guide,
       tourOpen: this.#tourOpen,
       guideCelebration: this.#guideCelebration,
+      warOrder:
+        inMatch && watching === null && player !== undefined
+          ? warOrderModelOf(player.warOrder)
+          : null,
+      warBanner: inMatch && watching === null ? this.#warBanner : null,
+      starfall: inMatch && watching === null && world.match.phase === 'starfall',
     };
   }
 
@@ -1736,6 +1953,38 @@ export class Game implements UiActions {
       };
     }
     return null;
+  }
+
+  /** Projects active Sky-Drop relics on the currently viewed island for clickable orbs. */
+  #skyDropPins(): SkyDropPin[] {
+    if (!this.#playing || this.#tourOpen) return [];
+    const world = this.#session.sim.world;
+    if (world.skyDrops.length === 0) return [];
+    this.#stage.camera.updateMatrixWorld();
+    const local = this.#session.localPlayer;
+    const aiming =
+      this.#tool?.placing === true ||
+      this.#buildTool?.piece != null ||
+      this.#buildTool?.power != null ||
+      this.#buildTool?.heroPower != null ||
+      this.#aidTool?.power != null ||
+      this.#raidTool?.armed != null;
+    const pins: SkyDropPin[] = [];
+    for (const drop of world.skyDrops) {
+      if (drop.island !== this.#island.id) continue;
+      const at = this.#project(fixedToFloat(drop.x), 1.15, fixedToFloat(drop.y));
+      if (at === null) continue;
+      pins.push({
+        id: drop.id,
+        kind: drop.kind,
+        amount: drop.amount,
+        secondsLeft: Math.max(0, (drop.expiresTick - world.tick) / TICK_RATE),
+        x: at.x,
+        y: at.y,
+        claimable: !aiming && drop.island === local && this.#watching === null,
+      });
+    }
+    return pins;
   }
 
   // -------------------------------------------------------------------------
@@ -2200,6 +2449,10 @@ export class Game implements UiActions {
     this.changeSetting('readAloud', !this.#settings.readAloud);
   }
 
+  claimSkyDrop(drop: number): void {
+    this.#send({ type: 'claimSkyDrop', drop });
+  }
+
   signIn(): void {
     void this.#account.signInWithGoogle();
   }
@@ -2232,6 +2485,7 @@ export class Game implements UiActions {
     this.#settings = { ...this.#settings, [key]: value };
     saveSettings(this.#store, this.#settings);
     if (key === 'quality') this.#stage.setQuality(this.#settings.quality);
+    if (key === 'screenShake') this.#stage.setShake(this.#settings.screenShake ? 1 : 0);
     this.#sounds?.setLevels(this.#settings);
     this.#dirty = true;
   }

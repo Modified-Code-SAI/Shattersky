@@ -1695,14 +1695,48 @@ function trainMoreTip(seen: Seen, target: number | null): GuideTip | null {
   );
 }
 
+/** Live Sky-Drop coaching: points straight at a glowing relic resting on your island! */
+function skyDropTip(seen: Seen): GuideTip | null {
+  if (seen.view !== 'home') return null;
+  const drop = seen.world.skyDrops.find((entry) => entry.island === seen.player.id);
+  if (drop === undefined) return null;
+  const reward =
+    drop.kind === 'skystone'
+      ? `+${drop.amount} Skystone`
+      : drop.kind === 'aether'
+        ? `+${drop.amount} Aether`
+        : drop.kind === 'starshards'
+          ? `+${drop.amount} Starshards`
+          : `-${drop.amount}s faster Skyship & builds`;
+  const name =
+    drop.kind === 'skystone'
+      ? 'Skystone Meteor'
+      : drop.kind === 'aether'
+        ? 'Aether Crystal'
+        : drop.kind === 'starshards'
+          ? 'Starshard Comet'
+          : 'Chrono Spark';
+  return {
+    id: 'skyDrop',
+    title: `Claim the ${name}!`,
+    how: `A glowing ${name} just crashed onto your island! Click it right now before it fades to grab ${reward}.`,
+    actions: [`Click the glowing ${name} orb on your island for ${reward}!`],
+    why: 'Sky-Drops fall regularly during lulls—grabbing them speeds up your economy, Starshards, and Skyship!',
+    urgent: false,
+    uiTarget: { testid: `skydrop-${drop.id}`, label: `Claim ${reward}!` },
+  };
+}
+
 /**
  * Active coaching during the Founding truce (or while the Starheart is ascending)
- * so the player is guided through Tier II upgrades, spells, research, walls,
- * traps, defenses, and training instead of waiting idly for raiding to unlock.
+ * so the player is guided through Tier II upgrades, Sky-Drops, spells, research,
+ * walls, traps, defenses, and training instead of waiting idly for raiding to unlock.
  */
 function foundingPrepTip(seen: Seen): GuideTip | null {
   const ascend = ascendTip(seen);
   if (ascend !== null) return ascend;
+  const drop = skyDropTip(seen);
+  if (drop !== null) return drop;
   const hall = warHallTip(seen);
   if (hall !== null) return hall;
   const services = forgeTip(seen) ?? researchTip(seen) ?? garrisonTip(seen);
@@ -1741,6 +1775,8 @@ function nextTip(seen: Seen): GuideTip {
   const { world, player } = seen;
   const ascend = ascendTip(seen);
   if (ascend !== null) return ascend;
+  const drop = skyDropTip(seen);
+  if (drop !== null) return drop;
   const hall = warHallTip(seen);
   if (hall !== null) return hall;
   const rearm = rearmTip(seen);

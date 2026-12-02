@@ -4,7 +4,7 @@
  * guide put away (`scriptedRivals` in `helpers.ts`); this one switches it on.
  */
 import { expect } from '@playwright/test';
-import { MIDDLE, clickOnGround, holdClock, test, watchForErrors } from './helpers.ts';
+import { MIDDLE, clickOnGround, holdClock, skipTicks, test, watchForErrors } from './helpers.ts';
 
 test('walks a match step by step, can be hidden, and comes back from Settings', async ({
   page,
@@ -69,19 +69,29 @@ test('selects a custom match time limit, shows pointing arrows, screen tour, and
   await page.getByTestId('menu-time-5').click();
   await expect(page.getByTestId('menu-time-note')).toContainText('5 min limit');
 
-  // Start a skirmish and verify the 5-minute total clock, Renown goal, and big pointing arrow!
+  // Start a skirmish and verify the 5-minute total clock, Renown goal, War Order card, and big pointing arrow!
   await holdClock(page);
   await page.getByTestId('menu-skirmish').click();
   await expect(page.getByTestId('match-total-clock')).toContainText('5:00');
   await expect(page.getByTestId('renown-goal')).toHaveText('/ 5');
+  await expect(page.getByTestId('war-order')).toBeVisible();
+  await expect(page.getByTestId('war-order-title')).toHaveText('Muster for War');
   await expect(page.getByTestId('guide-arrow')).toBeVisible();
   await expect(page.getByTestId('guide-ring')).toBeVisible();
 
-  // Open and close the "What is everything?" interactive screen tour overlay.
+  // Open and close the "What is everything?" interactive screen tour overlay (now labeling War Orders too!).
   await page.getByTestId('guide-tour').click();
   await expect(page.getByTestId('tutorial-tour')).toBeVisible();
+  await expect(page.getByTestId('tour-warOrder')).toBeVisible();
   await page.getByTestId('tour-close').click();
   await expect(page.getByTestId('tutorial-tour')).toHaveCount(0);
+
+  // Advance 15 seconds (300 ticks) so the first Sky-Drop lands on our island, then click to claim it!
+  await skipTicks(page, 300);
+  const dropOrb = page.locator('[data-testid^="skydrop-"]').first();
+  await expect(dropOrb).toBeVisible();
+  await dropOrb.click();
+  await expect(page.getByTestId('log')).toContainText('Sky-Drop claimed:');
 
   // Toggle Tutorial off and back on right from the Top Bar.
   await page.getByTestId('topbar-guide').click();

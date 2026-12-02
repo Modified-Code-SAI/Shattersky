@@ -33,7 +33,14 @@ import type {
   WardenPowerId,
 } from './ids.ts';
 import type { Angle, Facing, TilePos, Vec2, Vec3 } from './space.ts';
-import type { MatchPhase, RaidEndReason, ResourcesView, Sigil } from './state.ts';
+import type {
+  MatchPhase,
+  RaidEndReason,
+  ResourcesView,
+  Sigil,
+  SkyDropKind,
+  WarOrderKind,
+} from './state.ts';
 
 interface EventBase {
   /** The tick during which it happened. */
@@ -759,6 +766,40 @@ export interface ParagonRevivedEvent extends EventBase {
 }
 
 // ---------------------------------------------------------------------------
+// Sky-Drops & War Orders
+// ---------------------------------------------------------------------------
+
+/** A glowing Sky-Drop relic crashed onto an island. */
+export interface SkyDropLandedEvent extends EventBase {
+  readonly type: 'skyDropLanded';
+  readonly drop: EntityId;
+  readonly island: IslandId;
+  readonly kind: SkyDropKind;
+  readonly at: Vec2;
+  readonly amount: number;
+}
+
+/** A Warden shattered and claimed a Sky-Drop relic on their island. */
+export interface SkyDropClaimedEvent extends EventBase {
+  readonly type: 'skyDropClaimed';
+  readonly drop: EntityId;
+  readonly player: PlayerId;
+  readonly island: IslandId;
+  readonly kind: SkyDropKind;
+  readonly at: Vec2;
+  readonly amount: number;
+}
+
+/** A Warden completed their active tactical War Order and claimed its reward. */
+export interface WarOrderCompletedEvent extends EventBase {
+  readonly type: 'warOrderCompleted';
+  readonly player: PlayerId;
+  readonly serial: number;
+  readonly kind: WarOrderKind;
+  readonly reward: ResourcesView;
+}
+
+// ---------------------------------------------------------------------------
 // The full set
 // ---------------------------------------------------------------------------
 
@@ -816,7 +857,10 @@ export type SimEvent =
   | ParagonPowerUsedEvent
   | ParagonDashedEvent
   | WardenPowerUsedEvent
-  | ParagonRevivedEvent;
+  | ParagonRevivedEvent
+  | SkyDropLandedEvent
+  | SkyDropClaimedEvent
+  | WarOrderCompletedEvent;
 
 /** The name of an event, for example `squadLanded`. */
 export type SimEventType = SimEvent['type'];
@@ -879,4 +923,7 @@ export const EVENT_TYPES = [
   'structureModeSet',
   'shotBlocked',
   'shotBent',
+  'skyDropLanded',
+  'skyDropClaimed',
+  'warOrderCompleted',
 ] as const satisfies readonly SimEventType[];

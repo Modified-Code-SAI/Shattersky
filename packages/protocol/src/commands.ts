@@ -252,6 +252,12 @@ export interface UseWardenPowerCommand {
   readonly structure: EntityId | null;
 }
 
+/** Claim a glowing Sky-Drop relic that landed on your own island. */
+export interface ClaimSkyDropCommand {
+  readonly type: 'claimSkyDrop';
+  readonly drop: EntityId;
+}
+
 // ---------------------------------------------------------------------------
 // The full set
 // ---------------------------------------------------------------------------
@@ -276,7 +282,8 @@ export type Command =
   | OrderParagonCommand
   | UseParagonPowerCommand
   | RetreatCommand
-  | UseWardenPowerCommand;
+  | UseWardenPowerCommand
+  | ClaimSkyDropCommand;
 
 /** The name of a command, for example `landSquad`. */
 export type CommandType = Command['type'];
@@ -302,6 +309,7 @@ export const COMMAND_TYPES = [
   'useParagonPower',
   'retreat',
   'useWardenPower',
+  'claimSkyDrop',
 ] as const satisfies readonly CommandType[];
 
 /** A command together with who sent it. */

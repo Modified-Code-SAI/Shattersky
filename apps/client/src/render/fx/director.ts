@@ -789,6 +789,40 @@ export class EffectDirector {
         }
         break;
       }
+      case 'skyDropLanded': {
+        const x = toFloat(event.at.x);
+        const z = toFloat(event.at.y);
+        const colour =
+          event.kind === 'aether'
+            ? 0x4cd7ff
+            : event.kind === 'starshards'
+              ? 0xd67bff
+              : event.kind === 'chrono'
+                ? 0x6dffb3
+                : GOLD;
+        this.#ring(x, z, 2.2, colour, 0.55);
+        this.#sparks(x, 0.4, z, 10, colour, 4.5, 0.14);
+        if (!busy) this.#puffs(x, 0.25, z, 5, 0.65, DUST, 0.5);
+        this.#jolt(x, z, 0.35);
+        break;
+      }
+      case 'skyDropClaimed': {
+        const x = toFloat(event.at.x);
+        const z = toFloat(event.at.y);
+        const colour =
+          event.kind === 'aether'
+            ? 0x4cd7ff
+            : event.kind === 'starshards'
+              ? 0xd67bff
+              : event.kind === 'chrono'
+                ? 0x6dffb3
+                : GOLD;
+        this.#ring(x, z, 2.6, colour, 0.5);
+        this.#shimmer(x, z, 1.8, colour);
+        this.#sparks(x, 0.5, z, 14, colour, 5.5, 0.16);
+        this.#jolt(x, z, 0.28);
+        break;
+      }
       default:
         break;
     }

@@ -370,6 +370,13 @@ const TOUR_SPOTS: readonly TourSpot[] = [
     place: 'below',
   },
   {
+    id: 'warOrder',
+    testid: 'war-order',
+    title: 'Live War Order (Bonus Mission!)',
+    body: 'Complete each battle contract for automatic bonus Skystone, Aether, and Starshards!',
+    place: 'below',
+  },
+  {
     id: 'army',
     testid: 'army',
     title: 'Your Army (Right)',
@@ -483,8 +490,9 @@ export function TutorialTour({ live, actions }: { live: boolean; actions: UiActi
         <p>
           <strong>Your Island (Middle):</strong> The glowing crystal in the center is your{' '}
           <strong>Starheart</strong>. Click it and press <strong>Ascend</strong> to unlock higher
-          Tiers (stronger troops, spells, &amp; more Wisps!). Build defenses &amp; walls around it,
-          train troops on the right, and click <strong>Raid</strong> to attack rivals!
+          Tiers! Watch for glowing <strong>Sky-Drop relics</strong> landing on your island—click
+          them for instant loot or speed surges—and complete <strong>War Orders</strong> for bonus
+          rewards!
         </p>
         <p class="dim small">
           {live

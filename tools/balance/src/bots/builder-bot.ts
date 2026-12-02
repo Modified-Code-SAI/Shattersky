@@ -350,12 +350,18 @@ export function createBuilderBot(options: BuilderBotOptions): BuilderBot {
     if (commands.length > 0 || waiting.length > 0) return commands;
 
     // Traps that went off are armed again, as far as the stores allow.
-    const sprung = mine.some((structure) => {
-      const def = index.structure(structure.type);
-      if (structure.state !== 'destroyed' || def?.category !== 'trap') return false;
-      return !paying || canPay(budget, def.trap?.rearmCost ?? {});
-    });
-    if (sprung && world.tick % (5 * TICK_RATE) === 0) commands.push({ type: 'rearmTraps' });
+    if (world.tick % (5 * TICK_RATE) === 0) {
+      let rearmed = false;
+      for (const structure of mine) {
+        const def = index.structure(structure.type);
+        if (structure.state !== 'destroyed' || def?.category !== 'trap') continue;
+        const cost = def.trap?.rearmCost ?? {};
+        if (paying && !canPay(budget, cost)) continue;
+        if (paying) spend(budget, cost);
+        rearmed = true;
+      }
+      if (rearmed) commands.push({ type: 'rearmTraps' });
+    }
 
     // What is missing is bought, the most useful first.
     const counts = new Map<string, number>();

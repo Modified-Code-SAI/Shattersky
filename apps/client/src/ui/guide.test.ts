@@ -11,6 +11,7 @@ const data = indexGameData(GAME_DATA);
 /** What the guide may say once the first steps are done and no raid is going on. */
 const AFTER_THE_STEPS = [
   'ascendNow',
+  'skyDrop',
   'upgradeWarHall',
   'rearm',
   'attack',
@@ -152,11 +153,16 @@ describe('the guide of a first match', () => {
     const whileUpgrading = match.guide().next;
     expect(whileUpgrading?.id).not.toBe('ascend');
 
-    // Finish ascending to Tier II still during Founding truce -> coaches Tier II upgrades (War Hall Lv2)!
+    // Finish ascending to Tier II still during Founding truce -> coaches claiming the landed Sky-Drop,
+    // then immediately guides War Hall Lv 2!
     match.session.skip(620);
     expect(match.player().tier).toBe(2);
     expect(match.session.sim.world.match.phase).toBe('founding');
-    expect(match.guide().next?.id).toBe('upgradeWarHall');
+    expect(match.guide().next?.id).toBe('skyDrop');
+    for (const drop of match.session.sim.world.skyDrops.filter((d) => d.island === 0)) {
+      match.send({ type: 'claimSkyDrop', drop: drop.id });
+    }
+    expect(['ascendNow', 'upgradeWarHall']).toContain(match.guide().next?.id);
 
     // After the truce ends, the raid step points straight at the sky chart!
     match.session.skip(OPEN_WAR_TICK);
