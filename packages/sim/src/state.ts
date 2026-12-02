@@ -28,10 +28,12 @@ import type {
   ProjectileView,
   RaidView,
   ResourcesView,
+  SkyDropView,
   SquadStockView,
   SquadTarget,
   StructureView,
   UnitView,
+  WarOrderView,
   ZoneView,
 } from '@shattersky/protocol';
 import type { RngState } from './rng.ts';
@@ -45,6 +47,8 @@ export type Mutable<T> = T extends number | string | boolean | null
 
 export type SimMatch = Mutable<MatchView>;
 export type SimResources = Mutable<ResourcesView>;
+export type SimSkyDrop = Mutable<SkyDropView>;
+export type SimWarOrder = Mutable<WarOrderView>;
 
 /** A player's squads of one unit type: the ones ready to land, and what is known only here. */
 export interface SimSquadStock extends Mutable<SquadStockView> {
@@ -282,9 +286,12 @@ export interface SimState {
   landings: SimLanding[];
   projectiles: SimProjectile[];
   zones: SimZone[];
+  skyDrops: SimSkyDrop[];
   raids: SimRaid[];
   /** Private: structures on their way down, by rising id. */
   topples: SimTopple[];
+  /** Private: the next tick on which Sky-Drops spawn on each island. */
+  nextSkyDropTick: number;
   /** Private: the random number generator. */
   rng: RngState;
   /** Private: the id the next new entity gets. */

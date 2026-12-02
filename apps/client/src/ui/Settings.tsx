@@ -73,7 +73,7 @@ function Toggle({
   values,
   actions,
 }: {
-  name: 'edgePan' | 'showReadout' | 'muted' | 'subtitles' | 'guide' | 'readAloud';
+  name: 'edgePan' | 'showReadout' | 'muted' | 'subtitles' | 'guide' | 'readAloud' | 'screenShake';
   label: string;
   values: Settings;
   actions: UiActions;
@@ -218,6 +218,12 @@ export function SettingsPanel({ model, actions }: { model: SettingsModel; action
         <Toggle
           name="edgePan"
           label="Pan when the pointer rests on an edge of the window"
+          values={values}
+          actions={actions}
+        />
+        <Toggle
+          name="screenShake"
+          label="Camera shake on heavy combat impacts"
           values={values}
           actions={actions}
         />

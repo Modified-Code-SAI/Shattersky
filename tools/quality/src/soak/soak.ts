@@ -155,6 +155,7 @@ function checkOrder(world: WorldView): void {
     landings: world.landings,
     projectiles: world.projectiles,
     zones: world.zones,
+    skyDrops: world.skyDrops,
     raids: world.raids,
   };
   for (const [name, list] of Object.entries(lists)) {

@@ -29,6 +29,7 @@ import { newCache, type Ctx } from './context.ts';
 import { createState, teamRenown } from './create.ts';
 import { advanceDefenses } from './defenses.ts';
 import { advanceEconomy } from './economy.ts';
+import { advanceEngagement } from './engagement.ts';
 import { advanceForges } from './forge.ts';
 import { advanceGarrisons } from './garrison.ts';
 import { hashState } from './hash.ts';
@@ -215,6 +216,7 @@ class Sim implements Simulation {
       aimProjectiles(ctx);
       sweepUnits(ctx);
       settleRaids(ctx);
+      advanceEngagement(ctx);
       checkRenownVictory(ctx);
     }
     return events;

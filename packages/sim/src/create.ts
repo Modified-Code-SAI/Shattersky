@@ -26,6 +26,7 @@ import {
   levelOf,
   newEntityId,
 } from './context.ts';
+import { FIRST_SKY_DROP_TICK, initialWarOrder } from './engagement.ts';
 import { footprintOf, inBuildArea, tilesOverlap } from './geometry.ts';
 import { firstMode } from './modes.ts';
 import { placeParagons } from './paragons.ts';
@@ -320,8 +321,10 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
     landings: [],
     projectiles: [],
     zones: [],
+    skyDrops: [],
     raids: [],
     topples: [],
+    nextSkyDropTick: FIRST_SKY_DROP_TICK,
     rng: seedRng(setup.seed),
     nextEntityId: 1,
     nextRaidId: 1,
@@ -519,6 +522,7 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       skyshipReadyTick: 0,
       raid: null,
       raidedBy: null,
+      warOrder: initialWarOrder(state),
       produced: { skystone: 0, aether: 0, starshards: 0 },
     };
     state.players.push(simPlayer);

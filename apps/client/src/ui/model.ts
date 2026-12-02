@@ -73,6 +73,7 @@ import type { ReplayModel } from './replay.ts';
 import { signOf, type RoleSign } from './signs.ts';
 import { skyChartOf, type SkyChartModel } from './sky-chart.ts';
 import { holdsFireOf, modesNote, modesOf, type ModesModel } from './structure-modes.ts';
+import type { WarBannerModel, WarOrderModel } from './war-orders.ts';
 import { reachNote, strikeLine } from './weapons.ts';
 
 export { keyOf, secondsUntil, type PowerCardModel, type PriceModel };
@@ -859,4 +860,10 @@ export interface UiModel {
   readonly tourOpen: boolean;
   /** Short celebration banner when a tutorial step was just finished, or null. */
   readonly guideCelebration: string | null;
+  /** The Warden's live tactical War Order card, or null outside economy matches. */
+  readonly warOrder: WarOrderModel | null;
+  /** Dramatic top-center war callout banner for big combat moments, or null. */
+  readonly warBanner: WarBannerModel | null;
+  /** True during Starfall (final double-Renown phase) for atmospheric battle edge glow. */
+  readonly starfall: boolean;
 }

@@ -19,6 +19,7 @@ import { RaidHud } from './RaidHud.tsx';
 import { ReplayHud } from './ReplayHud.tsx';
 import { SettingsPanel } from './Settings.tsx';
 import { TopBar } from './TopBar.tsx';
+import { StarfallVignette, WarBanner, WarOrderCard } from './WarHud.tsx';
 
 /** The last few things that happened, newest at the bottom. */
 function Log({ lines }: { lines: readonly string[] }) {
@@ -102,7 +103,16 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
   const uiTarget = showGuide && !model.tourOpen ? (model.guide?.next?.uiTarget ?? null) : null;
   return (
     <Names.Provider value={model.names}>
+      {inMatch && model.starfall ? (
+        <StarfallVignette urgent={model.topBar?.urgentClock === true} />
+      ) : null}
       {model.topBar === null ? null : <TopBar model={model.topBar} actions={actions} />}
+      {inMatch && model.warOrder !== null && model.panel === null && model.matchOver === null ? (
+        <WarOrderCard order={model.warOrder} />
+      ) : null}
+      {inMatch && model.warBanner !== null && model.panel === null && model.matchOver === null ? (
+        <WarBanner banner={model.warBanner} />
+      ) : null}
       {model.raid === null ? null : (
         <RaidHud model={model.raid} guided={model.guide?.next?.unit ?? null} actions={actions} />
       )}

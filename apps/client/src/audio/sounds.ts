@@ -1387,6 +1387,48 @@ const SOUND_LIST = {
     vary: 0.02,
     flat: true,
   },
+  /** A glowing Sky-Drop relic crashes onto the island with a crystal chime. */
+  skyDropLand: {
+    make: (r) =>
+      mix(r, 0.72, [
+        whoosh(r, 0.26, 2200, 520, 91).swell(0.02, 0.2),
+        [thump(r, 140, 58, 0.08).gain(0.55), 0.18],
+        [bell(r, n(72), 0.24).gain(0.7), 0.19],
+        [bell(r, n(79), 0.3).gain(0.55), 0.26],
+      ]),
+    level: 0.34,
+    gap: 0.35,
+    vary: 0.04,
+    flat: true,
+  },
+  /** Shattering and claiming a Sky-Drop relic: sparkling rising burst. */
+  skyDropClaim: {
+    make: (r) =>
+      mix(r, 0.62, [
+        ping(r, 1760, 0.09).gain(0.5),
+        [bell(r, n(67), 0.18).gain(0.75), 0.03],
+        [bell(r, n(71), 0.2).gain(0.8), 0.09],
+        [bell(r, n(74), 0.28).gain(0.85), 0.16],
+      ]),
+    level: 0.36,
+    gap: 0.2,
+    vary: 0.05,
+    flat: true,
+  },
+  /** A triumphant war-horn & bell flourish when a tactical War Order is completed. */
+  warOrderDone: {
+    make: (r) =>
+      mix(r, 0.85, [
+        bell(r, n(62), 0.22).gain(0.75),
+        [bell(r, n(69), 0.28).gain(0.85), 0.12],
+        [bell(r, n(74), 0.42).gain(0.95), 0.25],
+        [thump(r, 110, 55, 0.14).gain(0.45), 0.24],
+      ]),
+    level: 0.38,
+    gap: 0.4,
+    vary: 0.02,
+    flat: true,
+  },
 } as const satisfies Record<string, SoundDef>;
 
 export type SoundName = keyof typeof SOUND_LIST;

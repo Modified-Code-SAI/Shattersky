@@ -83,7 +83,7 @@ describe('determinism', () => {
     // accident. Find out which before updating the number in demo.ts.
     expect(checksums[TICKS - 1]).toBe(DEMO_REFERENCE.checksum);
     expect(runDemoReference()).toBe(DEMO_REFERENCE.checksum);
-    expect(checksums[99]).toMatchInlineSnapshot(`2179775631`);
+    expect(checksums[99]).toMatchInlineSnapshot(`1336100623`);
     // The raid in this run is over well before the end, so the number covers
     // landing, walking, fighting, Sigils and the end of a raid.
     expect(sim.world.raids[0]).toMatchObject({ phase: 'ended', endReason: 'ruin' });
@@ -167,7 +167,7 @@ describe('determinism', () => {
       }
     }
     expect([...seen]).toEqual(expect.arrayContaining(['unitKnockedBack', 'slain', 'fell']));
-    expect(sim.checksum()).toMatchInlineSnapshot(`1297533883`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`1281503853`);
   });
 
   it('is not changed by taking a snapshot or a checksum', () => {
@@ -254,7 +254,7 @@ describe('the showcase raid', () => {
     const fallen = sim.world.players[1]!.paragon!;
     expect(fallen.unit).toBeNull();
     expect(fallen.revivesTick).toBeGreaterThan(TICKS);
-    expect(sim.checksum()).toMatchInlineSnapshot(`1990788595`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`1585755960`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {
@@ -385,7 +385,7 @@ describe('the skirmish', () => {
     // Both strongholds are whole again.
     expect(sim.world.raids.map((raid) => raid.phase)).toEqual(['ended', 'ended']);
     expect(sim.world.structures.every((structure) => structure.state === 'active')).toBe(true);
-    expect(sim.checksum()).toMatchInlineSnapshot(`2310760393`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`4292618962`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {
@@ -569,7 +569,7 @@ describe('the trapped raid', () => {
     expect(traps).toHaveLength(2);
     for (const trap of traps) expect(trap).toMatchObject({ state: 'active', hidden: true });
     expect(sim.world.structures[RAIDERS_STARHEART - 1]!.state).toBe('active');
-    expect(sim.checksum()).toMatchInlineSnapshot(`4216144584`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`3079510352`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {
@@ -745,7 +745,7 @@ describe('the garrisoned stronghold', () => {
       { owner: 1, unitType: 'glintshot', count: 1 },
     ]);
     expect(sim.world.units.filter((unit) => unit.kind === 'defender')).toEqual([]);
-    expect(sim.checksum()).toMatchInlineSnapshot(`3798859383`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`1860825676`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {

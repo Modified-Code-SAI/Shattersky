@@ -49,6 +49,8 @@ export interface Settings {
   guide: boolean;
   /** Read tutorial instructions aloud using the browser's speech synthesis. */
   readAloud: boolean;
+  /** Subtle camera shake on heavy combat impacts, topples, and Sky-Drop landings. */
+  screenShake: boolean;
 }
 
 /**
@@ -97,6 +99,7 @@ export function defaultSettings(): Settings {
     matchMinutes: DEFAULT_MATCH_MINUTES,
     guide: true,
     readAloud: false,
+    screenShake: true,
   };
 }
 
@@ -133,6 +136,7 @@ export function sanitiseSettings(saved: unknown): Settings {
   }
   if (typeof record.guide === 'boolean') settings.guide = record.guide;
   if (typeof record.readAloud === 'boolean') settings.readAloud = record.readAloud;
+  if (typeof record.screenShake === 'boolean') settings.screenShake = record.screenShake;
   return settings;
 }
 

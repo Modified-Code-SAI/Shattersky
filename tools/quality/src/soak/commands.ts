@@ -70,6 +70,7 @@ const WEIGHTS: Record<CommandType, number> = {
   orderParagon: 12,
   useParagonPower: 12,
   useWardenPower: 12,
+  claimSkyDrop: 8,
 };
 
 /** The weights of one match: the usual ones, but for the commands it leans to or from. */
@@ -346,6 +347,11 @@ function sensible(
         island: dice.between(-1, world.players.length),
         at: dice.chance(500) ? pointOn(dice, home, 'any') : null,
         structure: dice.chance(500) ? idFrom(dice, world.structures) : null,
+      };
+    case 'claimSkyDrop':
+      return {
+        type,
+        drop: idFrom(dice, world.skyDrops),
       };
   }
 }
