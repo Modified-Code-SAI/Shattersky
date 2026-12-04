@@ -22,6 +22,7 @@ import type { AccountModel } from '../account/account.ts';
 import { nextStep, type Blueprint } from '../game/blueprint.ts';
 import type { Bindings } from '../game/input/bindings.ts';
 import type { ScenarioKind } from '../game/scenarios.ts';
+import type { RaidBreakdownModel } from '../game/raid-recap.ts';
 import type { Settings } from '../game/settings.ts';
 import {
   buildDrawer,
@@ -64,6 +65,7 @@ import {
   type ServiceModels,
 } from './services.ts';
 import { homeParagonOf, type HomeParagonModel } from './home-paragon.ts';
+import { incomePerMinute, type SimSpeed } from './income.ts';
 import type { MatchOverModel } from './match-over.ts';
 import type { GuideModel } from './guide.ts';
 import type { SeatNames } from './names.ts';
@@ -84,7 +86,7 @@ export { keyOf, secondsUntil, type PowerCardModel, type PriceModel };
  * a raid after the match.
  */
 export type Screen = 'menu' | 'raid' | 'build' | 'aid' | 'replay';
-export type Panel = 'settings' | 'help' | 'pause' | 'credits' | 'account' | 'online';
+export type Panel = 'settings' | 'help' | 'pause' | 'credits' | 'account' | 'online' | 'codex';
 
 /** The three marks a raid can earn, as the design names them. */
 export const SIGIL_NAMES: Record<Sigil, string> = {
@@ -100,6 +102,8 @@ export const SIGIL_NAMES: Record<Sigil, string> = {
 export interface ResourceModel {
   readonly amount: number;
   readonly capacity: number;
+  /** Active per-minute generation from Quarries, Aether Wells, or Starheart. */
+  readonly income?: number;
 }
 
 /**
@@ -139,6 +143,10 @@ export interface TopBarModel {
   readonly renownTarget: number | null;
   /** True while the live in-game tutorial is switched on. */
   readonly guideOn: boolean;
+  /** Local match speed multiplier (1x, 1.5x, 2x), or null in online/builder/replay views. */
+  readonly simSpeed: SimSpeed | null;
+  /** True while all game audio is muted. */
+  readonly muted: boolean;
   readonly players: readonly RenownModel[];
 }
 
@@ -166,22 +174,44 @@ const SOLO_NAMES: Record<ScenarioKind, string> = {
   skirmish: 'Skirmish',
 };
 
+export interface TopBarOptions {
+  readonly data?: DataIndex;
+  readonly simSpeed?: SimSpeed | null;
+  readonly muted?: boolean;
+}
+
 export function buildTopBar(
   world: WorldView,
   player: PlayerView,
   kind: ScenarioKind,
   guideOn = false,
+  options: TopBarOptions = {},
 ): TopBarModel {
   const clocked = world.match.phaseEndsTick !== null;
   const totalSecondsLeft =
     world.match.matchEndsTick === null ? null : secondsUntil(world, world.match.matchEndsTick);
+  const economy = hasEconomy(world);
+  const rates =
+    economy && options.data !== undefined ? incomePerMinute(world, player.id, options.data) : null;
   return {
-    skystone: { amount: player.resources.skystone, capacity: player.storage.skystone },
-    aether: { amount: player.resources.aether, capacity: player.storage.aether },
-    starshards: { amount: player.resources.starshards, capacity: player.storage.starshards },
+    skystone: {
+      amount: player.resources.skystone,
+      capacity: player.storage.skystone,
+      ...(rates !== null && rates.skystone > 0 ? { income: rates.skystone } : {}),
+    },
+    aether: {
+      amount: player.resources.aether,
+      capacity: player.storage.aether,
+      ...(rates !== null && rates.aether > 0 ? { income: rates.aether } : {}),
+    },
+    starshards: {
+      amount: player.resources.starshards,
+      capacity: player.storage.starshards,
+      ...(rates !== null && rates.starshards > 0 ? { income: rates.starshards } : {}),
+    },
     tier: player.tier,
     army: { used: player.armyUsed, capacity: player.armyCapacity },
-    wisps: hasEconomy(world)
+    wisps: economy
       ? { free: Math.max(0, player.wisps - player.wispsBusy), total: player.wisps }
       : null,
     phase: clocked ? PHASE_NAMES[world.match.phase] : SOLO_NAMES[kind],
@@ -191,6 +221,8 @@ export function buildTopBar(
     urgentClock: totalSecondsLeft !== null && totalSecondsLeft > 0 && totalSecondsLeft <= 60,
     renownTarget: world.match.renownTarget,
     guideOn,
+    simSpeed: options.simSpeed ?? null,
+    muted: options.muted ?? false,
     players: renownRow(world, player),
   };
 }
@@ -293,6 +325,8 @@ export interface RaidModel {
   readonly autoplay: boolean;
   /** One line telling the player what to do next. */
   readonly hint: string;
+  /** Top combat standouts on both sides once the raid ends. */
+  readonly breakdown?: RaidBreakdownModel | null;
 }
 
 export interface RaidExtras {
@@ -300,6 +334,7 @@ export interface RaidExtras {
   readonly armed: Armed | null;
   readonly autoplay: boolean;
   readonly bindings: Bindings;
+  readonly breakdown?: RaidBreakdownModel | null;
   /**
    * Asks the simulation whether it would take a command from the player right
    * now. Null means yes. A card is lit exactly when the game would act on it.
@@ -452,6 +487,9 @@ export function buildRaidModel(
     invocations,
     autoplay: extras.autoplay,
     hint: raidHint(raid, squads, paragon, extras),
+    ...(extras.breakdown !== undefined && extras.breakdown !== null
+      ? { breakdown: extras.breakdown }
+      : {}),
   };
 }
 

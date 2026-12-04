@@ -5,6 +5,7 @@ import {
   UI_SCALE_RANGE,
   defaultSettings,
   loadSettings,
+  qualityFromQuery,
   sanitiseSettings,
   saveSettings,
   type KeyValueStore,
@@ -88,6 +89,13 @@ describe('settings', () => {
     };
     expect(loadSettings(refusing)).toEqual(defaultSettings());
     expect(() => saveSettings(refusing, defaultSettings())).not.toThrow();
+  });
+
+  it('honors valid ?quality= URL overrides and ignores invalid values', () => {
+    expect(qualityFromQuery(new URLSearchParams('?quality=medium'), 'auto')).toBe('medium');
+    expect(qualityFromQuery(new URLSearchParams('?quality=ultra'), 'low')).toBe('ultra');
+    expect(qualityFromQuery(new URLSearchParams('?quality=bogus'), 'high')).toBe('high');
+    expect(qualityFromQuery(new URLSearchParams(''), 'auto')).toBe('auto');
   });
 
   it('keep numbers inside their ranges and ignore junk', () => {

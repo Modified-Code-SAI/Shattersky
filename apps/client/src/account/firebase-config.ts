@@ -52,3 +52,6 @@ export const EMULATOR_SETTINGS: FirebaseSettings = {
 
 /** Where a Warden's saved document lives: `wardens/{uid}`. */
 export const WARDENS = 'wardens';
+
+/** Where the match server keeps a Warden's live standings: `standings/{uid}`. */
+export const STANDINGS = 'standings';

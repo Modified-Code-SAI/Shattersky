@@ -154,10 +154,12 @@ describe('the account, signed out', () => {
     expect(account.name).toBe('A'.repeat(20));
   });
 
-  it('takes a blueprint saved before accounts existed', () => {
+  it('takes a blueprint saved before accounts existed and migrates it into the account save', () => {
     const pc = computer(null);
-    saveBlueprint(pc.store, FIRST);
+    pc.store.setItem('shattersky.blueprint.v1', JSON.stringify(FIRST));
     expect(pc.open().blueprint).toEqual(FIRST);
+    expect(pc.store.getItem('shattersky.blueprint.v1')).toBeNull();
+    expect(loadBlueprint(pc.store, data)).toEqual(FIRST);
   });
 
   it('survives a damaged save and a browser with no storage', () => {
@@ -469,5 +471,29 @@ describe('the account, signed in', () => {
     expect(account.uid).toBe('stand-in-guest');
     expect(account.model()).toMatchObject({ signedIn: true, hasSetAside: false });
     expect(account.blueprint).toEqual(FIRST);
+    expect(await account.signedInToken()).toBe('stand-in-token-for-stand-in-guest');
+  });
+
+  it('loads and sanitises live multiplayer standings when signed in', async () => {
+    const cloud = memoryStore();
+    cloud.setItem(
+      'shattersky.stand-in.standings',
+      JSON.stringify({
+        [STAND_IN_USER.uid]: { rating: 1420, matches: 8, won: 5, renown: 27 },
+      }),
+    );
+    const pc = computer(cloud);
+    const account = pc.open();
+    expect(account.signedInToken()).toBeNull();
+    await account.signInWithGoogle();
+    expect(account.model().standings).toEqual({
+      rating: 1420,
+      league: 'Starsteel',
+      matches: 8,
+      won: 5,
+      renown: 27,
+    });
+    await account.signOut();
+    expect(account.model().standings).toBeUndefined();
   });
 });

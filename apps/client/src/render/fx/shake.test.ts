@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { feltFrom, Shake, type Turn } from './shake.ts';
 
-const turn = (): Turn => ({ pitch: 0, yaw: 0, roll: 0 });
+const turn = (): Turn => ({ pitch: 0, yaw: 0, roll: 0, fov: 0 });
 /** How far the camera is turned in all, in radians. */
 const size = (t: Turn): number => Math.hypot(t.pitch, t.yaw, t.roll);
 
@@ -29,6 +29,22 @@ describe('the camera’s shudder', () => {
     const most = widest(shake, 0.3);
     expect(most).toBeGreaterThan(0.003);
     expect(most).toBeLessThan(Math.PI / 180);
+  });
+
+  it('adds a subtle field-of-view impact kick on heavy jolts that obeys strength', () => {
+    const heavy = new Shake();
+    heavy.jolt(1);
+    const out = turn();
+    expect(heavy.update(1 / 60, out)).toBe(true);
+    expect(out.fov).toBeGreaterThan(1);
+    expect(out.fov).toBeLessThanOrEqual(1.4);
+
+    const still = new Shake();
+    still.strength = 0;
+    still.jolt(1);
+    const stillOut = turn();
+    expect(still.update(1 / 60, stillOut)).toBe(false);
+    expect(stillOut.fov).toBe(0);
   });
 
   it('is over within a second of the heaviest jolt', () => {

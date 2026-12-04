@@ -98,6 +98,8 @@ interface Building {
   rise: number;
   /** Counts up to the next spark of the Wisp at work on it. */
   spark: number;
+  /** Counts up to the next ambient puff (damage smoke or Starheart mote). */
+  ambient: number;
 }
 
 interface WallTile {
@@ -199,6 +201,7 @@ const _scale = new Vector3(1, 1, 1);
 const _turn = new Quaternion();
 const _up = new Vector3(0, 1, 0);
 const _hit = new Vector3();
+const _wallBox = new Box3();
 
 export class StructureLayer {
   readonly group = new Group();
@@ -227,7 +230,9 @@ export class StructureLayer {
   readonly #arms: Batch;
   readonly #gates: Batch;
   readonly #wallRubble: Batch;
-  #wallKey = '';
+  readonly #seen = new Set<number>();
+  readonly #standingWalls = new Map<number, WallTile>();
+  #wallKey = 0;
   /** Which seat is watching. Hidden structures show only to their owner. */
   viewer = 0;
 
@@ -299,9 +304,10 @@ export class StructureLayer {
 
   /** Brings what is drawn in line with the world. */
   sync(world: WorldView, seconds: number, time: number): void {
-    const seen = new Set<number>();
+    const seen = this.#seen;
+    seen.clear();
     this.footprints.length = 0;
-    let wallKey = '';
+    let wallKey = 1;
     let standingKey = 1;
 
     for (const structure of world.structures) {
@@ -325,7 +331,10 @@ export class StructureLayer {
       if (def.category === 'wall') {
         const fallen = structure.state === 'destroyed';
         const { tx, ty } = structure.tile;
-        wallKey += `${structure.id}@${tx},${ty}${fallen ? 'x' : 'o'}`;
+        wallKey = (Math.imul(wallKey, 31) + structure.id) | 0;
+        wallKey = (Math.imul(wallKey, 31) + tx) | 0;
+        wallKey = (Math.imul(wallKey, 31) + ty) | 0;
+        wallKey = (Math.imul(wallKey, 31) + (fallen ? 1 : 2)) | 0;
         let wall = this.#walls.get(structure.id);
         if (wall === undefined) {
           wall = {
@@ -389,7 +398,7 @@ export class StructureLayer {
     for (const id of this.#walls.keys()) {
       if (!seen.has(id)) {
         this.#walls.delete(id);
-        wallKey += `-${id}`;
+        wallKey = (Math.imul(wallKey, 31) - id) | 0;
       }
     }
 
@@ -434,7 +443,7 @@ export class StructureLayer {
       if (best === null || distance < best.distance) best = { id, distance };
     };
     for (const building of this.#buildings.values()) consider(building.id, building.box);
-    const box = new Box3();
+    const box = _wallBox;
     for (const wall of this.#walls.values()) {
       box.min.set(wall.x, 0, wall.z);
       box.max.set(wall.x + 1, wall.fallen ? 0.3 : wall.height, wall.z + 1);
@@ -602,6 +611,7 @@ export class StructureLayer {
       top,
       rise: 1,
       spark: 0,
+      ambient: (structure.id * 0.17) % 0.45,
     };
     place(building, structure, width, depth);
     return building;
@@ -676,9 +686,15 @@ export class StructureLayer {
       weave = work.weave;
       this.#wisp(building, weave, seconds, time);
     }
-    for (const mesh of [body, ...building.parts.map((each) => each.mesh)]) {
+    body.userData.built = built;
+    body.userData.weave = weave;
+    for (const { mesh } of building.parts) {
       mesh.userData.built = built;
       mesh.userData.weave = weave;
+    }
+
+    if (structure.state === 'active' && seconds > 0) {
+      this.#ambientFx(building, structure, seconds, time);
     }
 
     const full = building.steps > 0 ? storeFill(building.def, structure, world) : 0;
@@ -760,11 +776,95 @@ export class StructureLayer {
     });
   }
 
+  /**
+   * Living ambient feedback on standing structures: damaged buildings shed
+   * rising smoke and hot embers when critical, while an intact Starheart
+   * breathes soft golden-azure crystal motes.
+   */
+  #ambientFx(building: Building, structure: StructureView, seconds: number, time: number): void {
+    const particles = this.#particles;
+    if (particles === null || particles.count >= 420) return;
+
+    const hpRatio = structure.maxHp > 0 ? structure.hp / structure.maxHp : 1;
+    const isCore = building.def.category === 'core';
+    if (hpRatio >= 0.58 && !isCore) return;
+
+    building.ambient += seconds;
+    const random = particles.random;
+
+    // Damaged buildings smolder: gentle dark smoke below 58% HP, thicker smoke + embers below 30%.
+    if (hpRatio < 0.58) {
+      const critical = hpRatio < 0.3;
+      const interval = critical ? 0.24 : 0.42;
+      if (building.ambient < interval) return;
+      building.ambient = 0;
+
+      const spanX = (building.box.max.x - building.box.min.x) * 0.34;
+      const spanZ = (building.box.max.z - building.box.min.z) * 0.34;
+      const x = building.root.position.x + (random() - 0.5) * spanX * 2;
+      const z = building.root.position.z + (random() - 0.5) * spanZ * 2;
+      const y = Math.max(0.5, building.top * (0.55 + random() * 0.3));
+      particles.dust({
+        x,
+        y,
+        z,
+        vx: (random() - 0.5) * 0.35 + 0.18,
+        vy: 0.75 + random() * 0.55,
+        vz: (random() - 0.5) * 0.35,
+        size: critical ? 0.45 + random() * 0.22 : 0.34 + random() * 0.18,
+        grow: critical ? 1.15 : 0.85,
+        life: critical ? 1.35 + random() * 0.45 : 1.05 + random() * 0.35,
+        colour: critical ? 0x2b2928 : 0x4a4642,
+        alpha: critical ? 0.52 : 0.36,
+        drag: 0.45,
+      });
+      if (critical && random() < 0.65) {
+        particles.light({
+          x,
+          y: y + 0.1,
+          z,
+          vx: (random() - 0.5) * 0.7,
+          vy: 1.2 + random() * 0.9,
+          vz: (random() - 0.5) * 0.7,
+          size: 0.08 + random() * 0.04,
+          grow: 0.02,
+          life: 0.65 + random() * 0.45,
+          colour: random() < 0.5 ? 0xff9a44 : 0xffd166,
+          bright: 2.2,
+          drag: 0.8,
+        });
+      }
+      return;
+    }
+
+    // Healthy Starheart: serene rising starlight motes around the central spire.
+    if (building.ambient < 0.46) return;
+    building.ambient = 0;
+    const angle = time * 0.85 + random() * Math.PI * 2;
+    const radius = 0.85 + random() * 1.15;
+    particles.light({
+      x: building.root.position.x + Math.cos(angle) * radius,
+      y: 0.7 + random() * Math.max(1.2, building.top * 0.65),
+      z: building.root.position.z + Math.sin(angle) * radius,
+      vx: -Math.sin(angle) * 0.22,
+      vy: 0.45 + random() * 0.45,
+      vz: Math.cos(angle) * 0.22,
+      size: 0.08 + random() * 0.05,
+      grow: 0.02,
+      life: 1.35 + random() * 0.65,
+      colour: random() < 0.62 ? 0x9ceeff : 0xffe494,
+      bright: 1.9,
+      alpha: 0.82,
+      drag: 0.35,
+    });
+  }
+
   /** Lays out every wall piece again. Only runs when a wall is added, removed or knocked down. */
   #rebuildWalls(): void {
-    const standing = new Map<string, WallTile>();
+    const standing = this.#standingWalls;
+    standing.clear();
     for (const wall of this.#walls.values()) {
-      if (!wall.fallen) standing.set(`${wall.x},${wall.z}`, wall);
+      if (!wall.fallen) standing.set(((wall.x + 128) << 10) | (wall.z + 128), wall);
     }
     for (const batch of [this.#posts, this.#arms, this.#gates, this.#wallRubble]) batch.begin();
 
@@ -782,10 +882,10 @@ export class StructureLayer {
         wall.rubbleAt = this.#wallRubble.add(place(x, z, wall.id * 1.3));
         continue;
       }
-      const east = standing.has(`${wall.x + 1},${wall.z}`);
-      const west = standing.has(`${wall.x - 1},${wall.z}`);
-      const north = standing.has(`${wall.x},${wall.z + 1}`);
-      const south = standing.has(`${wall.x},${wall.z - 1}`);
+      const east = standing.has(((wall.x + 129) << 10) | (wall.z + 128));
+      const west = standing.has(((wall.x + 127) << 10) | (wall.z + 128));
+      const north = standing.has(((wall.x + 128) << 10) | (wall.z + 129));
+      const south = standing.has(((wall.x + 128) << 10) | (wall.z + 127));
       if (wall.gate) {
         // A gate opens across the line of the wall it sits in.
         const alongZ = (north || south) && !(east || west);

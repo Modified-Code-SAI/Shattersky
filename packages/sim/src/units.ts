@@ -43,6 +43,7 @@ import {
   findById,
   inTheFight,
   researchLevel,
+  structuresOnIsland,
   unitLevelOf,
   type Ctx,
 } from './context.ts';
@@ -187,11 +188,10 @@ function wants(preference: TargetPreference, def: StructureDef): boolean {
 
 /** The nearest standing structure the unit prefers. Equal distances go to the lower id. */
 function seek(ctx: Ctx, unit: SimUnit, preference: TargetPreference): SimStructure | undefined {
-  const { state, index } = ctx;
+  const { index } = ctx;
   let best: SimStructure | undefined;
   let bestDistance = 0;
-  for (const structure of state.structures) {
-    if (structure.island !== unit.island) continue;
+  for (const structure of structuresOnIsland(ctx, unit.island)) {
     if (structure.state === 'destroyed' || structure.hidden) continue;
     const def = index.structure(structure.type);
     if (def === undefined || !wants(preference, def)) continue;
@@ -858,10 +858,10 @@ function mendAround(ctx: Ctx, unit: SimUnit, body: Body, mending: Mending, id: n
 
 /** Every wall that a unit which walks through walls has walked into comes down. */
 function crushWalls(ctx: Ctx, unit: SimUnit, body: Body): void {
-  const { state, index } = ctx;
+  const { index } = ctx;
   const radius = radiusOf(body);
-  for (const structure of state.structures) {
-    if (structure.island !== unit.island || structure.state === 'destroyed') continue;
+  for (const structure of structuresOnIsland(ctx, unit.island)) {
+    if (structure.state === 'destroyed') continue;
     const def = index.structure(structure.type);
     if (def?.category !== 'wall') continue;
     const rect = rectOf(def, structure.tile, structure.facing);

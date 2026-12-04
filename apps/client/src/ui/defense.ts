@@ -239,6 +239,10 @@ export interface HomeCallModel {
   readonly key: string;
   /** The small live map of the stronghold. Null where there is none to draw. */
   readonly map: HomeMapModel | null;
+  /** Seats raiding the stronghold. */
+  readonly attackers: readonly number[];
+  /** Ready defensive tools at home, such as the Paragon and Warden powers. */
+  readonly readiness: string | null;
 }
 
 const CALL_TITLES: Record<HomeCallModel['phase'], string> = {
@@ -246,12 +250,45 @@ const CALL_TITLES: Record<HomeCallModel['phase'], string> = {
   assault: 'Your stronghold is under raid',
 };
 
+function homeReadinessLine(
+  world: WorldView,
+  data: DataIndex,
+  player: PlayerView,
+  phase: HomeCallModel['phase'],
+  bindings: Bindings,
+  check: Check,
+): string | null {
+  const home = homeParagonOf(world, data, player);
+  const paragonReady = home?.state === 'home' ? home.name : null;
+  const cards = wardenCards(world, data, player, player.id, {
+    power: null,
+    bindings,
+    check,
+  });
+  const readyPowers =
+    phase === 'assault'
+      ? cards.filter((card) => card.ready).length
+      : cards.filter((card) => card.cooldown === 0 && card.price.every((part) => part.affordable))
+          .length;
+
+  if (paragonReady !== null && readyPowers > 0) {
+    return `${paragonReady} on guard · ${readyPowers} ${readyPowers === 1 ? 'power' : 'powers'} ready`;
+  }
+  if (paragonReady !== null) return `${paragonReady} on guard`;
+  if (readyPowers > 0) {
+    return `${readyPowers} Warden ${readyPowers === 1 ? 'power' : 'powers'} ready`;
+  }
+  return null;
+}
+
 /** The call home for a seat that is looking elsewhere. Null while its stronghold is at peace. */
 export function homeCallOf(
   world: WorldView,
   player: PlayerView,
   bindings: Bindings,
   map: HomeMapModel | null = null,
+  data?: DataIndex,
+  check?: Check,
 ): HomeCallModel | null {
   const raid = raidOn(world, player.id);
   if (raid === undefined || raid.phase === 'ended') return null;
@@ -264,6 +301,11 @@ export function homeCallOf(
     destructible: raid.destructible,
     key: key === undefined ? '' : keyLabel(key),
     map,
+    attackers: raid.attackers,
+    readiness:
+      data !== undefined && check !== undefined
+        ? homeReadinessLine(world, data, player, raid.phase, bindings, check)
+        : null,
   };
 }
 

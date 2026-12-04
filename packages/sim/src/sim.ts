@@ -39,13 +39,20 @@ import { advanceZones } from './powers.ts';
 import { advanceProjectiles, aimProjectiles } from './projectiles.ts';
 import { endRaid, settleRaids } from './raids.ts';
 import { advanceResearch } from './research.ts';
-import type { SimState, SimUnit } from './state.ts';
+import type { SimState, SimStructure, SimUnit } from './state.ts';
 import { advanceTraps } from './traps.ts';
 import { advanceLandings, advanceUnits } from './units.ts';
 
 /** A full, separate copy of a piece of plain data. */
 function clone<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map((item: unknown) => clone(item)) as unknown as T;
+  const record = value as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(record)) {
+    out[key] = clone(record[key]);
+  }
+  return out as T;
 }
 
 /** True when a command has a whole-number seat and count, and a type the game knows. */
@@ -119,12 +126,16 @@ function advanceMatch(ctx: Ctx): void {
   events.push({ tick: state.tick, type: 'matchPhaseChanged', phase: match.phase });
 }
 
-/** Sorts the units by the island they stand on, for the rules that look around them. */
+/** Sorts the units and structures by the island they stand on, for the rules that look around them. */
 function gatherUnits(ctx: Ctx): void {
   const { state } = ctx;
-  const byIsland: SimUnit[][] = state.islands.map(() => []);
-  for (const unit of state.units) byIsland[unit.island]?.push(unit);
-  ctx.unitsOn = byIsland;
+  const unitsByIsland: SimUnit[][] = state.islands.map(() => []);
+  for (const unit of state.units) unitsByIsland[unit.island]?.push(unit);
+  ctx.unitsOn = unitsByIsland;
+
+  const structuresByIsland: SimStructure[][] = state.islands.map(() => []);
+  for (const structure of state.structures) structuresByIsland[structure.island]?.push(structure);
+  ctx.structuresOn = structuresByIsland;
 }
 
 /** Units that left the fight this tick leave the list, all at once. */
@@ -154,6 +165,7 @@ class Sim implements Simulation {
       events: [],
       cache: newCache(options.keepRoutes ?? true),
       unitsOn: [],
+      structuresOn: [],
       unitsLeft: false,
     };
   }

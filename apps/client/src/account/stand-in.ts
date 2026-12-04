@@ -12,6 +12,7 @@ import { CloudError, type Cloud, type CloudUser } from './cloud.ts';
 
 const SESSION_KEY = 'shattersky.stand-in.session';
 const WARDENS_KEY = 'shattersky.stand-in.wardens';
+export const STANDINGS_KEY = 'shattersky.stand-in.standings';
 
 /** The one Warden the stand-in's sign-in window "chooses". */
 export const STAND_IN_USER: CloudUser = {
@@ -118,6 +119,14 @@ export function openStandIn(options: StandInOptions): StandIn {
         const wardens = read<Record<string, unknown>>(cloud, WARDENS_KEY, {});
         cloud.setItem(WARDENS_KEY, JSON.stringify({ ...wardens, [uid]: document }));
         writes += 1;
+      });
+    },
+
+    loadStandings(uid) {
+      return Promise.resolve().then(() => {
+        reach();
+        const standings = read<Record<string, unknown>>(cloud, STANDINGS_KEY, {});
+        return Object.hasOwn(standings, uid) ? standings[uid] : null;
       });
     },
 

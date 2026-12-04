@@ -10,6 +10,7 @@ import {
   clampMatchMinutes,
 } from '@shattersky/protocol';
 import { sanitiseBindings } from './input/bindings.ts';
+import { DEFAULT_PARAGON, isParagonId, type ParagonId } from './paragons.ts';
 import type { QualityName } from './stage.ts';
 
 export interface Settings {
@@ -51,6 +52,8 @@ export interface Settings {
   readAloud: boolean;
   /** Subtle camera shake on heavy combat impacts, topples, and Sky-Drop landings. */
   screenShake: boolean;
+  /** Which Paragon hero leads the player's stronghold and raids. */
+  paragon: ParagonId;
 }
 
 /**
@@ -71,6 +74,12 @@ export const MATCH_MINUTES_RANGE = {
 
 const STORAGE_KEY = 'shattersky.settings.v1';
 const QUALITIES: readonly string[] = ['auto', 'ultra', 'high', 'medium', 'low'];
+
+/** Reads an explicit `?quality=` URL override when valid, otherwise falls back to saved settings. */
+export function qualityFromQuery(query: URLSearchParams, fallback: QualityName): QualityName {
+  const value = query.get('quality');
+  return value !== null && QUALITIES.includes(value) ? (value as QualityName) : fallback;
+}
 
 /** The part of the browser's storage this file needs. Tests pass their own. */
 export interface KeyValueStore {
@@ -100,6 +109,7 @@ export function defaultSettings(): Settings {
     guide: true,
     readAloud: false,
     screenShake: true,
+    paragon: DEFAULT_PARAGON,
   };
 }
 
@@ -137,6 +147,7 @@ export function sanitiseSettings(saved: unknown): Settings {
   if (typeof record.guide === 'boolean') settings.guide = record.guide;
   if (typeof record.readAloud === 'boolean') settings.readAloud = record.readAloud;
   if (typeof record.screenShake === 'boolean') settings.screenShake = record.screenShake;
+  if (isParagonId(record.paragon)) settings.paragon = record.paragon;
   return settings;
 }
 

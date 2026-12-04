@@ -247,12 +247,14 @@ export class SoundEngine {
         out = panner;
       }
       out.connect(effects);
-      this.#voices += 1;
       source.onended = () => {
-        this.#voices -= 1;
-        out.disconnect();
+        this.#voices = Math.max(0, this.#voices - 1);
+        source.disconnect();
+        volume.disconnect();
+        if (out !== volume) out.disconnect();
       };
       source.start(start);
+      this.#voices += 1;
       this.#last.set(name, start);
       this.#played += 1;
     } catch {

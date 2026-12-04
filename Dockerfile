@@ -16,16 +16,14 @@ WORKDIR /repo
 RUN apt-get update \
   && apt-get install -y --no-install-recommends git ca-certificates \
   && rm -rf /var/lib/apt/lists/*
-# The version comes from "packageManager" in package.json.
-RUN npm install --global corepack@latest && corepack enable
 COPY . .
-RUN pnpm install --frozen-lockfile --filter "@shattersky/server..."
-RUN pnpm --filter @shattersky/server bundle
+RUN npm install
+RUN npm run bundle --workspace=@shattersky/server
 # The play link is published some time after this server is rebuilt, so for a
 # while a player's page is a build behind. The server keeps the match engines
 # of the last few content versions for those pages: dist/engines/v<version>.mjs.
 # See apps/server/src/older-builds.ts.
-RUN pnpm --filter @shattersky/server older-builds
+RUN npm run older-builds --workspace=@shattersky/server
 
 # --- Run: Node, that one file, and the older engines. No source and no packages.
 FROM node:22-slim

@@ -98,6 +98,10 @@ export interface OnlineOptions {
    * chosen one. Left out, the name typed here is the only one.
    */
   readonly wardenName?: () => string | null;
+  /** Optional proof of a signed-in Warden account, attached to lobby messages. */
+  readonly idToken?: () => Promise<string | null> | string | null;
+  /** True when the Warden has a saved stronghold blueprint ready to use in matches. */
+  readonly hasBlueprint?: () => boolean;
   /** Where the seat is kept: the tab's own storage. */
   readonly tabStore: KeyValueStore | null;
   /** The page's own address with nothing after the path, for the link a friend opens. */
@@ -198,6 +202,7 @@ export class Online {
       name: this.#name,
       code: this.#code,
       saved: this.#saved?.code ?? null,
+      ...(this.#options.hasBlueprint?.() === true ? { hasBlueprint: true } : {}),
       linkFor:
         page === null || server === null || server === LOOPBACK_SERVER
           ? null
@@ -237,13 +242,40 @@ export class Online {
   create(kind: OnlineKind, durationMs?: number): void {
     if (this.#server === null) return;
     this.#retries = null;
-    this.#lobby.create(this.#name, kind, durationMs);
+    const name = this.#name;
+    this.#withToken((token) => this.#lobby.create(name, kind, durationMs, token));
+  }
+
+  quickMatch(kind: OnlineKind, durationMs?: number): void {
+    if (this.#server === null) return;
+    this.#retries = null;
+    const name = this.#name;
+    this.#withToken((token) => this.#lobby.quickMatch(name, kind, durationMs, token));
   }
 
   join(): void {
     if (this.#server === null) return;
     this.#retries = null;
-    this.#lobby.join(this.#name, this.#code);
+    const name = this.#name;
+    const code = this.#code;
+    this.#withToken((token) => this.#lobby.join(name, code, token));
+  }
+
+  #withToken(run: (idToken?: string) => void): void {
+    const getToken = this.#options.idToken;
+    if (getToken === undefined) {
+      run(undefined);
+      return;
+    }
+    const maybe = getToken();
+    if (maybe === null || typeof maybe === 'string') {
+      run(maybe ?? undefined);
+      return;
+    }
+    void maybe.then(
+      (token) => run(token ?? undefined),
+      () => run(undefined),
+    );
   }
 
   start(): void {

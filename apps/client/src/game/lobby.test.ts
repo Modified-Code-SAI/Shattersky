@@ -157,6 +157,20 @@ describe('the lobby of a live match', () => {
     back.lobby.rejoin({ code: 'SKYAB', token: 'secret' });
     await back.open();
     expect(back.end.sent[0]).toMatchObject({ type: 'hello', matchId: 'SKYAB', token: 'secret' });
+
+    const quick = lobbyWith();
+    quick.lobby.quickMatch('Ash', 'duel', undefined, 'verified-jwt');
+    await quick.open();
+    expect(quick.end.sent[0]).toEqual({
+      type: 'findMatch',
+      protocolVersion: PROTOCOL_VERSION,
+      contentVersion: GAME_DATA.contentVersion,
+      name: 'Ash',
+      mode: 'duel',
+      seats: 2,
+      length: 'quick',
+      idToken: 'verified-jwt',
+    });
   });
 
   it('takes a new seat from the server, and sends what the player asks in the lobby', async () => {

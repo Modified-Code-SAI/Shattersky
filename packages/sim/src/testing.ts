@@ -244,6 +244,7 @@ export function ctxFor(setup: MatchSetup, data: GameData = GAME_DATA): Ctx {
     events: [],
     cache: newCache(),
     unitsOn: [],
+    structuresOn: [],
     unitsLeft: false,
   };
 }

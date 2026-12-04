@@ -6,6 +6,7 @@ import { SIGILS, type RaidEndReason, type Sigil } from '@shattersky/protocol';
 import type { UiActions } from './actions.ts';
 import { amount, clock, roman } from './format.ts';
 import { AetherIcon, SigilIcon, SkystoneIcon, StarshardIcon } from './Icons.tsx';
+import type { RaidBreakdownModel, RaidContribution } from '../game/raid-recap.ts';
 import {
   SIGIL_NAMES,
   type ParagonCardModel,
@@ -153,6 +154,70 @@ function ParagonCard({ paragon, actions }: { paragon: ParagonCardModel; actions:
   );
 }
 
+function contributionDetail(item: RaidContribution, side: 'attacker' | 'defender'): string {
+  const parts = [`${amount(item.damage)} dmg`];
+  if (side === 'attacker' && item.destroyed > 0) {
+    parts.push(`${item.destroyed} felled`);
+  } else if (item.slain > 0) {
+    parts.push(`${item.slain} stopped`);
+  }
+  return parts.join(' · ');
+}
+
+function RaidBreakdown({ breakdown }: { breakdown: RaidBreakdownModel }) {
+  if (breakdown.attackers.length === 0 && breakdown.defenders.length === 0) return null;
+  const maxAttacker = Math.max(1, ...breakdown.attackers.map((item) => item.damage));
+  const maxDefender = Math.max(1, ...breakdown.defenders.map((item) => item.damage));
+  return (
+    <div class="raid-breakdown" data-testid="raid-breakdown" aria-label="Battle breakdown">
+      {breakdown.attackers.length > 0 ? (
+        <div class="breakdown-col">
+          <h3>Raid vanguard</h3>
+          <ul>
+            {breakdown.attackers.map((item) => (
+              <li key={item.id}>
+                <div class="entry-head">
+                  <span class="entry-name">{item.name}</span>
+                  <span class="entry-stat">{contributionDetail(item, 'attacker')}</span>
+                </div>
+                <span class="entry-bar attacker" aria-hidden="true">
+                  <span
+                    style={{
+                      width: `${Math.max(4, Math.round((item.damage / maxAttacker) * 100))}%`,
+                    }}
+                  />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {breakdown.defenders.length > 0 ? (
+        <div class="breakdown-col">
+          <h3>Stronghold standouts</h3>
+          <ul>
+            {breakdown.defenders.map((item) => (
+              <li key={item.id}>
+                <div class="entry-head">
+                  <span class="entry-name">{item.name}</span>
+                  <span class="entry-stat">{contributionDetail(item, 'defender')}</span>
+                </div>
+                <span class="entry-bar defender" aria-hidden="true">
+                  <span
+                    style={{
+                      width: `${Math.max(4, Math.round((item.damage / maxDefender) * 100))}%`,
+                    }}
+                  />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function RaidHud({
   model,
   guided,
@@ -168,6 +233,16 @@ export function RaidHud({
   // A raid that a partner flies too.
   const shared = model.partners.length > 0;
   const built = barelyBuiltLine(model.renownSigils);
+  const pct =
+    model.destructible > 0
+      ? Math.min(100, Math.round((model.destroyed / model.destructible) * 100))
+      : 0;
+  const resultTone =
+    model.sigils.length >= 3
+      ? 'result-ruin'
+      : model.sigils.length > 0
+        ? 'result-victory'
+        : 'result-defeat';
   return (
     <>
       <section class="panel raid" aria-label="Raid status">
@@ -179,6 +254,14 @@ export function RaidHud({
             {model.destroyed} of {model.destructible} destroyed
           </span>
           <Sigils earned={model.sigils} />
+        </div>
+        <div
+          class={`raid-meter${pct >= 100 ? ' ruin' : pct >= 50 ? ' breached' : ''}`}
+          aria-hidden="true"
+          title={`${pct}% destruction — 50% earns Breach`}
+        >
+          <span class="raid-meter-fill" style={{ width: `${pct}%` }} />
+          <span class="breach-mark" />
         </div>
         <Loot loot={model.loot} />
         {model.kind === 'skirmish' && built !== null ? (
@@ -214,7 +297,18 @@ export function RaidHud({
       </section>
 
       {ended ? (
-        <section class="panel result" data-testid="result" aria-label="How the raid ended">
+        <section
+          class={`panel result ${resultTone}`}
+          data-testid="result"
+          aria-label="How the raid ended"
+        >
+          <span class="result-kicker">
+            {model.sigils.length >= 3
+              ? 'Total Victory'
+              : model.sigils.length > 0
+                ? 'Raid Victory'
+                : 'Raid Complete'}
+          </span>
           <h2>{model.endReason === null ? 'Raid over' : END_TITLES[model.endReason]}</h2>
           <div class="earned">
             <Sigils earned={model.sigils} />
@@ -230,7 +324,7 @@ export function RaidHud({
             </p>
           ) : null}
           <p class="dim">
-            {model.destroyed} of {model.destructible} structures destroyed.
+            {model.destroyed} of {model.destructible} structures destroyed ({pct}%).
           </p>
           {shared ? (
             <p class="dim" data-testid="result-together">
@@ -238,6 +332,9 @@ export function RaidHud({
               split evenly.
             </p>
           ) : null}
+          {model.breakdown === undefined || model.breakdown === null ? null : (
+            <RaidBreakdown breakdown={model.breakdown} />
+          )}
           {model.kind === 'skirmish' ? (
             // In a match the raid is one of many. The survivors are already flying home.
             <div class="row">
@@ -257,6 +354,7 @@ export function RaidHud({
                 class="primary"
                 onClick={() => actions.restart()}
                 data-testid="restart"
+                data-start="true"
               >
                 Raid again
               </button>

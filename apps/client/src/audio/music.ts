@@ -268,7 +268,10 @@ export class MusicPlayer {
       wave.stop(end + release + 0.05);
       sources.push(wave);
     }
-    sources[0]!.onended = () => gain.disconnect();
+    sources[0]!.onended = () => {
+      for (const wave of sources) wave.disconnect();
+      gain.disconnect();
+    };
     this.#held.push({ gain, sources, ends: end + release });
     this.#count += 1;
   }
@@ -303,8 +306,15 @@ export class MusicPlayer {
       wave.stop(end + 0.2);
     }
     body.onended = () => {
+      try {
+        graph.vibrato.disconnect(body.detune);
+      } catch {
+        // Already disconnected.
+      }
+      body.disconnect();
+      upper.disconnect();
+      upperGain.disconnect();
       gain.disconnect();
-      graph.vibrato.disconnect(body.detune);
     };
     this.#held.push({ gain, sources: [body, upper], ends: end + 0.2 });
     this.#count += 1;
@@ -331,7 +341,10 @@ export class MusicPlayer {
     gain.gain.value = level;
     source.connect(gain);
     gain.connect(graph.input);
-    source.onended = () => gain.disconnect();
+    source.onended = () => {
+      source.disconnect();
+      gain.disconnect();
+    };
     source.start(time);
     if (instrument.held) {
       gain.gain.setValueAtTime(level, time + seconds);

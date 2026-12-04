@@ -6,6 +6,7 @@
  * and the Paragon that guards the island with its own powers.
  */
 import type { StructureCategory } from '@shattersky/data';
+import { PRESETS } from '../game/presets.ts';
 import type { DrawerTab, FrontMeaning } from '../game/tools/build-tool.ts';
 import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
@@ -147,12 +148,17 @@ function Modes({ modes, actions }: { modes: ModesModel; actions: UiActions }) {
 /** What is selected on the island, and what can be done with it. */
 function Selection({ selection, actions }: { selection: SelectionModel; actions: UiActions }) {
   const { work, upgrade } = selection;
+  const hpShare = selection.hp / Math.max(1, selection.maxHp);
+  const hpTone = hpShare <= 0.35 ? 'critical' : hpShare < 0.75 ? 'warn' : 'healthy';
   return (
     <div class="selection" data-testid="selection">
       <h3>{selection.name}</h3>
       <p class="dim">
         Level {selection.level} · {selection.hp} of {selection.maxHp} hit points
       </p>
+      <div class={`hp-meter ${hpTone}`} aria-hidden="true">
+        <Bar share={hpShare} />
+      </div>
       {selection.weapon === null ? null : (
         <p class="dim note" data-testid="selection-weapon">
           {selection.weapon}
@@ -582,6 +588,10 @@ function Defender({ paragon, actions }: { paragon: DefenseParagonModel; actions:
  */
 function Defend({ defense, actions }: { defense: DefenseModel; actions: UiActions }) {
   const phase = defense.phase === 'scout' ? 'Scouting' : 'Under raid';
+  const fallenPct =
+    defense.destructible > 0
+      ? Math.min(100, Math.round((defense.destroyed / defense.destructible) * 100))
+      : 0;
   return (
     <div class="defend" data-testid="defend">
       <p class="status">
@@ -597,6 +607,14 @@ function Defend({ defense, actions }: { defense: DefenseModel; actions: UiAction
           </span>
         )}
       </p>
+      <div
+        class={`raid-meter defend-meter${fallenPct >= 50 ? ' breached' : ''}`}
+        aria-hidden="true"
+        title={`${fallenPct}% of your stronghold fallen`}
+      >
+        <span class="raid-meter-fill" style={{ width: `${fallenPct}%` }} />
+        <span class="breach-mark" />
+      </div>
       <div class="cards">
         <div class="powers" role="group" aria-label="Warden powers">
           {defense.powers.map((power) => (
@@ -711,6 +729,23 @@ export function BuildHud({
 
         {model.sandbox ? (
           <div class="stack">
+            <div class="presets" role="group" aria-label="Starter fortress layouts">
+              <span class="dim small presets-label">Starter layouts</span>
+              <div class="row presets-row">
+                {PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    class="quiet preset-btn"
+                    title={`${preset.name}: ${preset.summary}`}
+                    onClick={() => actions.applyPreset(preset.id)}
+                    data-testid={`preset-${preset.id}`}
+                  >
+                    {preset.shortName}
+                  </button>
+                ))}
+              </div>
+            </div>
             <button
               type="button"
               disabled={model.buildNext === null}

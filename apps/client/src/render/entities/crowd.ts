@@ -26,6 +26,7 @@ import {
   type WorldView,
   type ZoneView,
 } from '@shattersky/protocol';
+import { footprintOf } from '@shattersky/sim';
 import {
   attribute,
   cameraViewMatrix,
@@ -1049,12 +1050,12 @@ export class Crowd {
         if (structure.island !== this.#island || structure.state === 'destroyed') continue;
         const def = this.#data.structure(structure.type);
         if (def === undefined || def.category === 'trap' || def.passableByOwner === true) continue;
-        const turned = structure.facing === 1 || structure.facing === 3;
+        const size = footprintOf(def, structure.facing);
         plots.push({
           x: structure.tile.tx,
           z: structure.tile.ty,
-          width: turned ? def.footprint.h : def.footprint.w,
-          depth: turned ? def.footprint.w : def.footprint.h,
+          width: size.w,
+          depth: size.h,
         });
       }
       this.#ground = groundOf(

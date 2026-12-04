@@ -8,6 +8,7 @@ import { AccountPanel } from './Account.tsx';
 import type { UiActions } from './actions.ts';
 import { AidHud } from './AidHud.tsx';
 import { BuildHud } from './BuildHud.tsx';
+import { CodexPanel } from './Codex.tsx';
 import { hex } from './format.ts';
 import { Guide, GuideUiPointer, TutorialTour } from './Guide.tsx';
 import { HomeCall } from './HomeCall.tsx';
@@ -107,10 +108,11 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
         <StarfallVignette urgent={model.topBar?.urgentClock === true} />
       ) : null}
       {model.topBar === null ? null : <TopBar model={model.topBar} actions={actions} />}
-      {inMatch && model.warOrder !== null && model.panel === null && model.matchOver === null ? (
-        <WarOrderCard order={model.warOrder} />
-      ) : null}
-      {inMatch && model.warBanner !== null && model.panel === null && model.matchOver === null ? (
+      {inMatch &&
+      model.warBanner !== null &&
+      model.panel === null &&
+      model.matchOver === null &&
+      model.raid?.phase !== 'ended' ? (
         <WarBanner banner={model.warBanner} />
       ) : null}
       {model.raid === null ? null : (
@@ -134,6 +136,9 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
         <TutorialTour live={model.live} actions={actions} />
       ) : null}
       <div class="corner">
+        {inMatch && model.warOrder !== null && model.panel === null && model.matchOver === null ? (
+          <WarOrderCard order={model.warOrder} />
+        ) : null}
         {showGuide && model.guide !== null ? (
           <Guide
             model={model.guide}
@@ -151,6 +156,7 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
       {model.screen === 'menu' && model.panel === null ? (
         <MainMenu
           hasBlueprint={model.hasBlueprint}
+          paragon={model.settings.values.paragon}
           rivals={model.settings.values.rivals}
           matchMinutes={model.settings.values.matchMinutes}
           guide={model.settings.values.guide}
@@ -172,6 +178,9 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
       ) : null}
       {model.panel === 'settings' ? (
         <SettingsPanel model={model.settings} actions={actions} />
+      ) : null}
+      {model.panel === 'codex' ? (
+        <CodexPanel selectedParagon={model.settings.values.paragon} actions={actions} />
       ) : null}
       {model.panel === 'help' ? (
         <HelpPanel bindings={model.settings.values.bindings} actions={actions} />

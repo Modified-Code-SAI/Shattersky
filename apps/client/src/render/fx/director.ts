@@ -85,6 +85,13 @@ const LOOT_COLOURS: Readonly<Record<string, number>> = {
   aether: 0x8fe2ff,
   starshards: 0xe2b0ff,
 };
+/** What each Sky-Drop relic looks like when it lands or shatters. */
+const SKY_DROP_COLOURS: Readonly<Record<string, number>> = {
+  skystone: GOLD,
+  aether: 0x4cd7ff,
+  starshards: 0xd67bff,
+  chrono: 0x6dffb3,
+};
 /** A signal flare bursts this far above the skyship that fires it. */
 const FLARE_HEIGHT = 7;
 /**
@@ -336,9 +343,25 @@ export class EffectDirector {
         const size = this.#lookup.structure(event.structure, _at);
         if (size === null) break;
         this.#collapse(_at.x, _at.z, size.width, size.depth, size.height);
-        // A piece of wall going down is not felt. A tower is, across the island.
-        const bulk = Math.max(size.width, size.depth) * 0.08 + size.height * 0.04;
-        this.#jolt(_at.x, _at.z, size.wall ? 0.2 : Math.min(0.85, 0.3 + bulk));
+        const isHeart = event.structureType === 'starheart';
+        if (isHeart) {
+          // Heartfall: a luminous golden-azure shockwave, soaring starshard motes, and a deep tremor.
+          const hx = _at.x;
+          const hz = _at.z;
+          flash(this.#particles, hx, size.height * 0.65, hz, 4.8, STARHEART_GOLD, 6, 0.36);
+          this.#ring(hx, hz, 6.2, STARHEART_GOLD, 0.55);
+          this.#later.push({
+            wait: 0.09,
+            show: () => this.#ring(hx, hz, 4.8, 0xa8e6ff, 0.45),
+          });
+          this.#sparks(hx, size.height * 0.5, hz, busy ? 14 : 28, STARHEART_GOLD, 7.5, 0.18);
+          if (!busy) motes(this.#particles, hx, hz, 1.8, 16, 0xa8e6ff, 2.2);
+          this.#jolt(hx, hz, 1);
+        } else {
+          // A piece of wall going down is not felt. A tower is, across the island.
+          const bulk = Math.max(size.width, size.depth) * 0.08 + size.height * 0.04;
+          this.#jolt(_at.x, _at.z, size.wall ? 0.2 : Math.min(0.85, 0.3 + bulk));
+        }
         // Blocks and beams fly out as it comes down, where the machine can afford them.
         this.#debris.fall({
           x: _at.x,
@@ -507,12 +530,19 @@ export class EffectDirector {
         break;
       }
       case 'sigilEarned': {
-        // The raiders mark a Sigil with a flare from their ship, in gold.
+        // The raiders mark a Sigil with a celebratory golden flare cascade from their ship.
         const ship = this.#lookup.ship?.(_ship) ?? null;
         if (ship === null) break;
-        const y = ship.y + FLARE_HEIGHT;
-        flash(this.#particles, ship.x, y, ship.z, 5, GOLD, 5, 0.35);
-        this.#sparks(ship.x, y, ship.z, busy ? 10 : 22, GOLD, 7, 0.16);
+        const sx = ship.x;
+        const sy = ship.y + FLARE_HEIGHT;
+        const sz = ship.z;
+        flash(this.#particles, sx, sy, sz, 5.4, GOLD, 5.5, 0.38);
+        this.#sparks(sx, sy, sz, busy ? 12 : 26, GOLD, 7.5, 0.17);
+        this.#later.push({
+          wait: 0.14,
+          show: () => this.#sparks(sx, sy + 0.6, sz, busy ? 6 : 14, 0xffffff, 5.2, 0.12),
+        });
+        this.#jolt(sx, sz, 0.22);
         break;
       }
       case 'trapSprung': {
@@ -792,14 +822,7 @@ export class EffectDirector {
       case 'skyDropLanded': {
         const x = toFloat(event.at.x);
         const z = toFloat(event.at.y);
-        const colour =
-          event.kind === 'aether'
-            ? 0x4cd7ff
-            : event.kind === 'starshards'
-              ? 0xd67bff
-              : event.kind === 'chrono'
-                ? 0x6dffb3
-                : GOLD;
+        const colour = SKY_DROP_COLOURS[event.kind] ?? GOLD;
         this.#ring(x, z, 2.2, colour, 0.55);
         this.#sparks(x, 0.4, z, 10, colour, 4.5, 0.14);
         if (!busy) this.#puffs(x, 0.25, z, 5, 0.65, DUST, 0.5);
@@ -809,14 +832,7 @@ export class EffectDirector {
       case 'skyDropClaimed': {
         const x = toFloat(event.at.x);
         const z = toFloat(event.at.y);
-        const colour =
-          event.kind === 'aether'
-            ? 0x4cd7ff
-            : event.kind === 'starshards'
-              ? 0xd67bff
-              : event.kind === 'chrono'
-                ? 0x6dffb3
-                : GOLD;
+        const colour = SKY_DROP_COLOURS[event.kind] ?? GOLD;
         this.#ring(x, z, 2.6, colour, 0.5);
         this.#shimmer(x, z, 1.8, colour);
         this.#sparks(x, 0.5, z, 14, colour, 5.5, 0.16);

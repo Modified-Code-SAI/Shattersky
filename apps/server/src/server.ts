@@ -62,6 +62,8 @@ export interface ServerOptions extends HostOptions {
   readonly allowedOrigins?: readonly string[];
   /** The most connections at one time. */
   readonly maxConnections?: number;
+  /** The most connections from one network address at one time. */
+  readonly maxConnectionsPerIp?: number;
   /**
    * Older builds of the game this server still plays, by their content
    * version. A player whose page is one of these builds plays with others on
@@ -88,6 +90,13 @@ function isLocal(origin: string): boolean {
   }
 }
 
+/** The client's network address, behind a proxy or straight from the socket. */
+function clientAddress(request: IncomingMessage): string {
+  const forwarded = request.headers['x-forwarded-for'];
+  const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0]?.trim();
+  return first && first !== '' ? first : (request.socket.remoteAddress ?? 'unknown');
+}
+
 /**
  * The content version a connection's first message names, or null when it
  * names none. Only read to choose the build: the build itself checks the rest.
@@ -110,18 +119,21 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
   const data = options.data ?? GAME_DATA;
   const allowed = options.allowedOrigins ?? DEFAULT_ALLOWED_ORIGINS;
   const maxConnections = options.maxConnections ?? 1000;
+  const maxConnectionsPerIp = options.maxConnectionsPerIp ?? 32;
   const tickMs = options.tickMs ?? TICK_MS;
   const log = options.log ?? (() => undefined);
   const alive = new WeakSet<WebSocket>();
+  const perIp = new Map<string, number>();
 
   // Older builds, each loaded when its first player connects.
   const older = options.olderBuilds ?? new Map<number, EngineLoader>();
   const loading = new Map<number, Promise<Engine>>();
   const running = new Map<number, Engine>();
+  const broken = new Set<number>();
 
   /** The matches a connection belongs to, from the build its first message names. */
   const engineFor = (version: number | null): Engine | Promise<Engine> => {
-    if (version === null || version === data.contentVersion) return host;
+    if (version === null || version === data.contentVersion || broken.has(version)) return host;
     const load = older.get(version);
     // A build this server does not keep: its own host says `wrongVersion`.
     if (load === undefined) return host;
@@ -129,11 +141,17 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     if (engine === undefined) {
       engine = load().then(
         (loaded) => {
+          if (broken.has(version)) {
+            loaded.closeAll('This version of the game is no longer played here. Reload the page.');
+            return host;
+          }
           running.set(version, loaded);
           log('olderBuildLoaded', { contentVersion: version });
           return loaded;
         },
         (error: unknown) => {
+          loading.delete(version);
+          broken.add(version);
           log('olderBuildFailed', {
             contentVersion: version,
             error: error instanceof Error ? error.message : 'unknown',
@@ -169,7 +187,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
           protocolVersion: PROTOCOL_VERSION,
           contentVersion: data.contentVersion,
           // The older builds of the game this server still plays, newest first.
-          alsoPlays: [...older.keys()].sort((a, b) => b - a),
+          alsoPlays: [...older.keys()].filter((v) => !broken.has(v)).sort((a, b) => b - a),
           matches: everyEngine().reduce((sum, engine) => sum + engine.rooms, 0),
           players: everyEngine().reduce((sum, engine) => sum + engine.players, 0),
         }),
@@ -191,10 +209,15 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
       return turnAway(socket, '403 Forbidden');
     }
     if (sockets.clients.size >= maxConnections) return turnAway(socket, '503 Service Unavailable');
+    const ip = clientAddress(request);
+    const activeFromIp = perIp.get(ip) ?? 0;
+    if (activeFromIp >= maxConnectionsPerIp) return turnAway(socket, '429 Too Many Requests');
     sockets.handleUpgrade(request, socket, head, (ws) => sockets.emit('connection', ws, request));
   });
 
-  sockets.on('connection', (ws: WebSocket) => {
+  sockets.on('connection', (ws: WebSocket, request: IncomingMessage) => {
+    const ip = clientAddress(request);
+    perIp.set(ip, (perIp.get(ip) ?? 0) + 1);
     alive.add(ws);
     const peer: Peer = {
       send: (message: ServerMessage) => {
@@ -248,6 +271,9 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     ws.on('pong', () => alive.add(ws));
     ws.on('close', () => {
       gone = true;
+      const left = (perIp.get(ip) ?? 1) - 1;
+      if (left <= 0) perIp.delete(ip);
+      else perIp.set(ip, left);
       line?.closed(performance.now());
     });
     // A broken connection also closes, and that is where it is handled.
@@ -264,7 +290,9 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
           engine.advance(now);
         } catch (error) {
           // An older build that breaks is let go. It must not stop the others.
+          broken.add(version);
           running.delete(version);
+          loading.delete(version);
           log('olderBuildFailed', {
             contentVersion: version,
             error: error instanceof Error ? error.message : 'unknown',

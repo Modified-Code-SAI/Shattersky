@@ -19,8 +19,11 @@ import {
   type Vec2,
   type WorldView,
 } from '@shattersky/protocol';
+import { footprintOf } from '@shattersky/sim';
 import { weaponOf } from './modes.ts';
 import type { GroundPoint } from './stage.ts';
+
+export { footprintOf };
 
 /** An island's measurements in ordinary numbers. */
 export interface IslandShape {
@@ -63,12 +66,6 @@ export function tileAt(point: GroundPoint): TilePos {
 
 export function sameTile(a: TilePos, b: TilePos): boolean {
   return a.tx === b.tx && a.ty === b.ty;
-}
-
-/** A structure's size on the grid. Facing north or south turns it a quarter turn. */
-export function footprintOf(def: StructureDef, facing: Facing): { w: number; h: number } {
-  const { w, h } = def.footprint;
-  return facing === 1 || facing === 3 ? { w: h, h: w } : { w, h };
 }
 
 /**

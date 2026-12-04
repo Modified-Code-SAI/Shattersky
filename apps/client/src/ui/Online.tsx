@@ -17,6 +17,13 @@ const KINDS: readonly { kind: OnlineKind; name: string; note: string }[] = [
   { kind: 'teams', name: 'A team match', note: 'Two against two' },
 ];
 
+/** Modes offered in the one-click Quick match queue. */
+const QUICK_KINDS: readonly { kind: OnlineKind; name: string; note: string }[] = [
+  { kind: 'duel', name: 'Quick duel', note: '1v1 · auto-pairs or starts shortly' },
+  { kind: 'freeForAll4', name: 'Quick free-for-all', note: '4 Wardens · open seats filled' },
+  { kind: 'teams', name: 'Quick 2v2 teams', note: 'Two against two' },
+];
+
 function valueOf(event: Event): string {
   return event.target instanceof HTMLInputElement ? event.target.value : '';
 }
@@ -24,6 +31,7 @@ function valueOf(event: Event): string {
 function Seat({ seat, actions }: { seat: OnlineSeatModel; actions: UiActions }) {
   const notes: string[] = [];
   if (seat.you) notes.push('you');
+  if (seat.verified === true) notes.push('verified');
   if (seat.host) notes.push('starts the match');
   if (seat.away) notes.push('line lost');
   return (
@@ -160,6 +168,27 @@ function Door({
           Go back to match {model.comeBack}
         </button>
       )}
+      {model.hasBlueprint === true ? (
+        <p class="dim small" data-testid="online-blueprint">
+          Saved stronghold blueprint ready — press Build next once the match begins.
+        </p>
+      ) : null}
+      <h3>Quick match</h3>
+      <div class="stack">
+        {QUICK_KINDS.map((entry) => (
+          <button
+            key={entry.kind}
+            type="button"
+            class={entry.kind === 'duel' ? 'primary' : undefined}
+            disabled={model.busy}
+            onClick={() => actions.quickMatchOnline(entry.kind)}
+            data-testid={`online-quick-${entry.kind}`}
+          >
+            {entry.name}
+            <small>{entry.note}</small>
+          </button>
+        ))}
+      </div>
       <h3>Join a match</h3>
       {/* No length is set on the code: a code pasted with a dash or a space is tidied, not cut. */}
       <form

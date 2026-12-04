@@ -29,6 +29,8 @@ export interface OnlineSeatModel {
   readonly away: boolean;
   /** True for an empty seat the player can move to. */
   readonly canTake: boolean;
+  /** True when signed in with a verified Warden account. Omitted otherwise. */
+  readonly verified?: boolean;
 }
 
 export interface OnlineLobbyModel {
@@ -40,6 +42,8 @@ export interface OnlineLobbyModel {
   readonly seats: readonly OnlineSeatModel[];
   /** True when the player made the match, and so starts it. */
   readonly host: boolean;
+  /** True when this lobby was opened for quick-match matchmaking. Omitted otherwise. */
+  readonly quickMatch?: boolean;
   /** What the lobby is waiting for, in a sentence. */
   readonly waiting: string;
   /** An address that brings a friend straight to this match. Null where the page has none. */
@@ -64,6 +68,8 @@ export interface OnlineModel {
   readonly lobby: OnlineLobbyModel | null;
   /** The code of a match the player holds a seat in and can go back to. Null with none. */
   readonly comeBack: string | null;
+  /** True when the Warden has a saved stronghold blueprint ready to use in matches. */
+  readonly hasBlueprint?: boolean;
   /**
    * How the match server is, in a sentence, before a match is made. `bad` is
    * true when no match can be made as things are. Null when there is nothing
@@ -113,6 +119,12 @@ function seatName(kind: SeatKind, name: string | null): string {
 /** What the lobby is waiting for, as the player in `seat` is told. */
 export function waitingLine(lobby: LobbyView, seat: number): string {
   const open = lobby.seats.filter((entry) => entry.kind === 'open').length;
+  if (lobby.quickMatch === true) {
+    if (open === 0) return 'Match found. Starting now.';
+    return open === 1
+      ? 'Searching for 1 more Warden — starting shortly even if nobody else joins.'
+      : `Searching for ${open} more Wardens — starting shortly even if nobody else joins.`;
+  }
   if (lobby.host === seat) {
     if (open === 0) return 'Everyone is here. Start the match when you are ready.';
     // The match server plays a seat nobody took, so the match can start at any time.
@@ -134,6 +146,8 @@ export interface OnlineExtras {
   readonly linkFor: ((code: string) => string) | null;
   /** The code of a match the player holds a seat in. */
   readonly saved: string | null;
+  /** True when the Warden has a saved stronghold blueprint. */
+  readonly hasBlueprint?: boolean;
   /** What is known of the match server. */
   readonly server: ServerStatus;
 }
@@ -157,6 +171,7 @@ export function onlineOf(state: LobbyState, extras: OnlineExtras): OnlineModel {
       title: lobbyTitle(view),
       rulesSummary,
       host: view.host === state.seat,
+      ...(view.quickMatch === true ? { quickMatch: true } : {}),
       waiting: waitingLine(view, state.seat),
       link: extras.linkFor === null ? null : extras.linkFor(view.code),
       seats: view.seats.map((entry) => ({
@@ -168,6 +183,7 @@ export function onlineOf(state: LobbyState, extras: OnlineExtras): OnlineModel {
         host: entry.seat === view.host,
         away: entry.kind === 'human' && !entry.connected,
         canTake: entry.kind === 'open',
+        ...(entry.verified === true ? { verified: true } : {}),
       })),
     };
   }
@@ -182,6 +198,7 @@ export function onlineOf(state: LobbyState, extras: OnlineExtras): OnlineModel {
     lobby,
     // In the lobby the seat on offer is the one the player sits in.
     comeBack: state.stage === 'idle' ? extras.saved : null,
+    ...(extras.hasBlueprint === true ? { hasBlueprint: true } : {}),
     // Said at the door only: in a lobby the server has plainly answered.
     server: state.stage === 'idle' ? serverLine(extras.server) : null,
   };

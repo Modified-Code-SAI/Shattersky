@@ -13,11 +13,16 @@ import {
   PROTOCOL_VERSION,
   TICK_MS,
   type ClientMessage,
+  type MatchLength,
   type NetErrorReason,
+  type OnlineMode,
+  type WorldView,
 } from '@shattersky/protocol';
+import type { TokenVerifier } from './auth.ts';
 import { cleanCode, cleanName, parseClientMessage } from './parse.ts';
 import { Room, type BotMaker, type Log, type Member, type Peer } from './room.ts';
 import { seatsAllowed } from './setup.ts';
+import { StandingsBook } from './standings.ts';
 
 /**
  * The letters of a match code. No vowels, so a code never spells a word, and
@@ -43,6 +48,12 @@ export interface HostOptions {
   readonly tickMs?: number;
   /** The most rooms at one time. */
   readonly maxRooms?: number;
+  /** Optional wait before a quick-match lobby fills remaining seats with bots. */
+  readonly quickStartMs?: number;
+  /** Verifies Firebase ID tokens sent by signed-in Wardens. */
+  readonly verifyToken?: TokenVerifier | null;
+  /** Server-authoritative standings book for verified Wardens. */
+  readonly standings?: StandingsBook;
   readonly log?: Log;
   /** For tests: the match code, the token and the seed to use instead of random ones. */
   readonly random?: {
@@ -74,11 +85,14 @@ function randomCode(): string {
  * older-builds.ts), so keep the name, and keep `new MatchHost({ log, createBot })`.
  */
 export class MatchHost {
+  readonly standings: StandingsBook;
   readonly #rooms = new Map<string, Room>();
   readonly #data: GameData;
   readonly #createBot: BotMaker | null;
   readonly #tickMs: number;
   readonly #maxRooms: number;
+  readonly #quickStartMs: number | undefined;
+  readonly #verifyToken: TokenVerifier | null;
   readonly #log: Log;
   readonly #newCode: () => string;
   readonly #newToken: () => string;
@@ -90,6 +104,9 @@ export class MatchHost {
     this.#createBot = options.createBot ?? null;
     this.#tickMs = options.tickMs ?? TICK_MS;
     this.#maxRooms = options.maxRooms ?? 200;
+    this.#quickStartMs = options.quickStartMs;
+    this.#verifyToken = options.verifyToken ?? null;
+    this.standings = options.standings ?? new StandingsBook();
     this.#log = options.log ?? (() => undefined);
     this.#newCode = options.random?.code ?? randomCode;
     this.#newToken = options.random?.token ?? (() => randomBytes(18).toString('base64url'));
@@ -125,13 +142,14 @@ export class MatchHost {
       message.protocolVersion === PROTOCOL_VERSION &&
       message.contentVersion === this.#data.contentVersion;
 
-    const seat = (found: Room, result: Member | NetErrorReason): void => {
+    const seat = (found: Room, result: Member | NetErrorReason, idToken?: string): void => {
       if (typeof result === 'string') return refuse(result);
       room = found;
       member = result;
+      this.#verify(found, result, idToken);
     };
 
-    const first = (message: ClientMessage): void => {
+    const first = (message: ClientMessage, now: number): void => {
       switch (message.type) {
         case 'ping':
           peer.send({ type: 'pong', sentAt: message.sentAt });
@@ -139,31 +157,44 @@ export class MatchHost {
         case 'createMatch': {
           if (!versionsMatch(message)) return refuse('wrongVersion');
           if (!seatsAllowed(message.mode, message.seats)) return refuse('badMessage');
-          const code = this.#freeCode();
-          if (code === null) return refuse('serverBusy');
-          const created = new Room({
-            code,
+          const created = this.#openRoom(message, false);
+          if (created === null) return refuse('serverBusy');
+          this.#log('matchCreated', {
+            code: created.code,
             mode: message.mode,
             seats: message.seats,
-            length: message.length,
-            ...(message.durationMs === undefined ? {} : { durationMs: message.durationMs }),
-            seed: this.#newSeed(),
-            data: this.#data,
-            newToken: this.#newToken,
-            createBot: this.#createBot,
-            tickMs: this.#tickMs,
-            log: this.#log,
           });
-          this.#rooms.set(code, created);
-          this.#log('matchCreated', { code, mode: message.mode, seats: message.seats });
-          seat(created, created.join(cleanName(message.name), peer));
+          seat(created, created.join(cleanName(message.name), peer, now), message.idToken);
+          return;
+        }
+        case 'findMatch': {
+          if (!versionsMatch(message)) return refuse('wrongVersion');
+          if (!seatsAllowed(message.mode, message.seats)) return refuse('badMessage');
+          const waiting = this.#findQuickRoom(
+            message.mode,
+            message.seats,
+            message.length,
+            message.durationMs,
+          );
+          if (waiting !== undefined) {
+            seat(waiting, waiting.join(cleanName(message.name), peer, now), message.idToken);
+            return;
+          }
+          const created = this.#openRoom(message, true);
+          if (created === null) return refuse('serverBusy');
+          this.#log('quickMatchOpened', {
+            code: created.code,
+            mode: message.mode,
+            seats: message.seats,
+          });
+          seat(created, created.join(cleanName(message.name), peer, now), message.idToken);
           return;
         }
         case 'joinMatch': {
           if (!versionsMatch(message)) return refuse('wrongVersion');
           const found = this.#rooms.get(cleanCode(message.code));
           if (found === undefined) return refuse('noSuchMatch');
-          seat(found, found.join(cleanName(message.name), peer));
+          seat(found, found.join(cleanName(message.name), peer, now), message.idToken);
           return;
         }
         case 'hello': {
@@ -193,7 +224,7 @@ export class MatchHost {
           room = null;
           member = null;
         }
-        if (room === null || member === null) first(message);
+        if (room === null || member === null) first(message, now);
         else room.handle(member, message, now);
       },
       closed: (now) => {
@@ -210,6 +241,7 @@ export class MatchHost {
    */
   advance(now: number): void {
     for (const room of this.#rooms.values()) {
+      if (room.state === 'lobby') room.advanceLobby(now);
       if (room.state !== 'running') continue;
       // Nobody is watching: the match waits for someone to come back.
       if (room.connected === 0) {
@@ -240,6 +272,85 @@ export class MatchHost {
   closeAll(reason: string): void {
     for (const room of this.#rooms.values()) room.close(reason);
     this.#rooms.clear();
+  }
+
+  #openRoom(
+    spec: {
+      readonly mode: OnlineMode;
+      readonly seats: number;
+      readonly length: MatchLength;
+      readonly durationMs?: number;
+    },
+    quickMatch: boolean,
+  ): Room | null {
+    const code = this.#freeCode();
+    if (code === null) return null;
+    const created = new Room({
+      code,
+      mode: spec.mode,
+      seats: spec.seats,
+      length: spec.length,
+      ...(spec.durationMs === undefined ? {} : { durationMs: spec.durationMs }),
+      ...(quickMatch ? { quickMatch: true } : {}),
+      ...(this.#quickStartMs === undefined ? {} : { quickStartMs: this.#quickStartMs }),
+      onMatchEnded: (world, members) => this.#recordStandings(world, members),
+      seed: this.#newSeed(),
+      data: this.#data,
+      newToken: this.#newToken,
+      createBot: this.#createBot,
+      tickMs: this.#tickMs,
+      log: this.#log,
+    });
+    this.#rooms.set(code, created);
+    return created;
+  }
+
+  #findQuickRoom(
+    mode: OnlineMode,
+    seats: number,
+    length: MatchLength,
+    durationMs: number | undefined,
+  ): Room | undefined {
+    for (const room of this.#rooms.values()) {
+      if (!room.quickMatch || !room.hasOpenSeat()) continue;
+      if (room.mode !== mode || room.seatCount !== seats || room.length !== length) continue;
+      if (room.durationMs !== durationMs) continue;
+      return room;
+    }
+    return undefined;
+  }
+
+  #verify(room: Room, member: Member, idToken: string | undefined): void {
+    if (idToken === undefined || this.#verifyToken === null) return;
+    const checked = this.#verifyToken(idToken);
+    if (checked instanceof Promise) {
+      void checked.then(
+        (user) => {
+          if (user !== null) room.markVerified(member, user.uid, !user.guest);
+        },
+        () => undefined,
+      );
+      return;
+    }
+    if (checked !== null) room.markVerified(member, checked.uid, !checked.guest);
+  }
+
+  #recordStandings(world: WorldView, members: readonly Member[]): void {
+    const uidBySeat = new Map<number, string>();
+    for (const member of members) {
+      if (member.verified && member.uid !== null && !member.gone) {
+        uidBySeat.set(member.seat, member.uid);
+      }
+    }
+    if (uidBySeat.size === 0) return;
+    const updated = this.standings.recordMatch(world, uidBySeat);
+    for (const standing of updated.values()) {
+      this.#log('standingUpdated', {
+        rating: standing.rating,
+        matches: standing.matches,
+        won: standing.won,
+      });
+    }
   }
 
   /** A code no room has, or null when the server is full. */

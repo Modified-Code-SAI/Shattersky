@@ -225,10 +225,11 @@ export class Island {
     // The ground faces the way its shape does, plus the meadow's soft lumps.
     const facing = normalize(lie.add(meadowFacing(at, grassy)).sub(vec3(0, 1, 0)));
     material.normalNode = transformNormalByViewMatrix(facing, cameraViewMatrix);
-    // A soft light on the ring while the player chooses where to land.
+    // A soft light on the ring and a crisp inner-border shimmer while the player chooses where to land.
+    const ringEdge = ring.mul(ring.oneMinus()).mul(4);
     material.emissiveNode = vec3(1.0, 0.86, 0.5)
-      .mul(ring.mul(this.ringGlow).mul(0.22))
-      .add(vec3(1.0, 0.95, 0.8).mul(grid.mul(0.14)));
+      .mul(ring.mul(0.24).add(ringEdge.mul(0.22)).mul(this.ringGlow))
+      .add(vec3(1.0, 0.95, 0.8).mul(grid.mul(0.16)));
     return material;
   }
 

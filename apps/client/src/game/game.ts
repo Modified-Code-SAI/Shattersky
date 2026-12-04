@@ -33,6 +33,7 @@ import { distinctNames, seatName } from '../ui/names.ts';
 import { bestRaidOf, nextReplaySpeed, replayOf, type ReplaySpeed } from '../ui/replay.ts';
 import { isSprung } from '../ui/services.ts';
 import { roman } from '../ui/format.ts';
+import { nextSimSpeed, type SimSpeed } from '../ui/income.ts';
 import {
   SIGIL_NAMES,
   buildBuildModel,
@@ -43,7 +44,8 @@ import {
   type Screen,
   type UiModel,
 } from '../ui/model.ts';
-import { isBuildable, layoutOf, saveBlueprint, type Blueprint } from './blueprint.ts';
+import { isBuildable, layoutOf, type Blueprint } from './blueprint.ts';
+import { PRESETS, buildPresetLayout, type PresetId } from './presets.ts';
 import { CameraRig, overviewOf, type CameraLimits, type CameraView } from './camera-rig.ts';
 import { footprintCentre, footprintOf, shapeOf } from './ground.ts';
 import { actionDef, isBindable, keyLabel, rebind, unbind } from './input/bindings.ts';
@@ -96,11 +98,13 @@ import type { GameSounds, Scene } from '../audio/index.ts';
 import { LiveSession, type LinkStatus, type MatchLink, type Welcome } from './live-session.ts';
 import type { OnlineKind } from './lobby.ts';
 import { MATCH_SERVER, Online } from './online.ts';
+import { RaidRecapTracker } from './raid-recap.ts';
 import { withRivals } from './rivals.ts';
 import { Session, type MatchSession, type SessionListener } from './session.ts';
 import {
   defaultSettings,
   loadSettings,
+  qualityFromQuery,
   saveSettings,
   type KeyValueStore,
   type Settings,
@@ -283,6 +287,8 @@ export class Game implements UiActions {
   #watching: Watching | null = null;
   /** True while a match is run forward unseen: nothing of it is drawn or said. */
   #quiet = false;
+  /** Local solo match speed multiplier (`1`, `1.5`, `2`). Always 1 in live/builder/menu. */
+  #simSpeed: SimSpeed = 1;
 
   /** True once a test has asked for a clock that only it moves. See `TestHooks.holdClock`. */
   #clockHeld = false;
@@ -301,6 +307,7 @@ export class Game implements UiActions {
   readonly #worldGuide: WorldGuideArrow | null;
   readonly #skyDrops: SkyDropOverlay | null;
   readonly #popups: WorldPopups | null;
+  readonly #recap = new RaidRecapTracker();
   #tourOpen = false;
   #lastGuideDone = 0;
   #guideCelebration: string | null = null;
@@ -323,6 +330,12 @@ export class Game implements UiActions {
 
   /** Where the pointer is in the window, for panning at the edges. */
   #edge = { x: -1, y: -1, inside: false, overPanel: false };
+  /** Cached canvas rect to avoid repeated synchronous layout reads per frame. */
+  #canvasBox: { left: number; top: number; width: number; height: number } | null = null;
+  #listeners: AbortController | null = null;
+  #selfCheckTimer: number | null = null;
+  readonly #projectBound = (x: number, y: number, z: number): { x: number; y: number } | null =>
+    this.#project(x, y, z);
 
   constructor(options: GameOptions) {
     this.#stage = options.stage;
@@ -345,7 +358,7 @@ export class Game implements UiActions {
         this.#dirty = true;
       },
     });
-    this.#stage.setQuality(this.#settings.quality);
+    this.#stage.setQuality(qualityFromQuery(options.query, this.#settings.quality));
     this.#stage.setShake(this.#settings.screenShake ? 1 : 0);
     this.#sounds = options.sounds ?? null;
     this.#sounds?.setLevels(this.#settings);
@@ -371,6 +384,8 @@ export class Game implements UiActions {
       built: (import.meta.env.VITE_MATCH_SERVER as string | undefined) ?? MATCH_SERVER,
       store: options.store,
       wardenName: () => options.account.chosenName,
+      idToken: () => options.account.signedInToken(),
+      hasBlueprint: () => this.#blueprint !== null,
       tabStore: options.tabStore ?? null,
       page: `${window.location.origin}${window.location.pathname}`,
       changed: () => {
@@ -405,13 +420,16 @@ export class Game implements UiActions {
       },
     };
 
-    // The first match. An address with a seed or `auto` goes straight to the raid,
+    // The first match. An address with a seed, `auto`, or `autostart=1` goes straight to the raid,
     // as the foundations build did. Otherwise the raid plays behind the main menu.
-    const direct = options.query.has('seed') || options.query.has('auto');
+    const direct =
+      options.query.has('seed') ||
+      options.query.has('auto') ||
+      options.query.get('autostart') === '1';
     this.#scenario = provingGroundScenario(this.#seed);
     this.#session = this.#createSession(
       this.#scenario,
-      !direct || options.query.get('auto') !== '0',
+      !direct || (options.query.get('auto') !== '0' && options.query.get('autostart') !== '1'),
     );
     this.#island = this.#islandOf(this.#scenario);
     this.#rig = new CameraRig(this.#limitsOf(this.#island));
@@ -461,7 +479,8 @@ export class Game implements UiActions {
 
     // Runs the reference raid once on this machine and compares the checksum
     // with the one every other machine gets.
-    window.setTimeout(() => {
+    this.#selfCheckTimer = window.setTimeout(() => {
+      this.#selfCheckTimer = null;
       this.#selfCheck = runDemoReference() === DEMO_REFERENCE.checksum;
       this.#dirty = true;
     }, 300);
@@ -469,29 +488,70 @@ export class Game implements UiActions {
 
   /** Starts listening to the keyboard, the pointer and the window. */
   attach(): void {
+    this.#listeners?.abort();
+    const listeners = new AbortController();
+    this.#listeners = listeners;
+    const { signal } = listeners;
+
     this.#keyboard.attach(window);
     this.#pointer.attach(this.#stage.canvas);
     // Before anything else hears a key: a key being bound, and Escape closing a panel.
-    window.addEventListener('keydown', (event) => this.#onRawKey(event), { capture: true });
-    window.addEventListener('pointermove', (event) => {
-      this.#edge.x = event.clientX;
-      this.#edge.y = event.clientY;
-      this.#edge.inside = true;
-      this.#edge.overPanel = event.target !== this.#stage.canvas;
-    });
-    document.documentElement.addEventListener('pointerleave', () => {
-      this.#edge.inside = false;
-    });
-    window.addEventListener('blur', () => {
-      this.#edge.inside = false;
-    });
+    window.addEventListener('keydown', (event) => this.#onRawKey(event), { capture: true, signal });
+    window.addEventListener(
+      'pointermove',
+      (event) => {
+        this.#edge.x = event.clientX;
+        this.#edge.y = event.clientY;
+        this.#edge.inside = true;
+        this.#edge.overPanel = event.target !== this.#stage.canvas;
+      },
+      { signal },
+    );
+    document.documentElement.addEventListener(
+      'pointerleave',
+      () => {
+        this.#edge.inside = false;
+      },
+      { signal },
+    );
+    window.addEventListener(
+      'blur',
+      () => {
+        this.#edge.inside = false;
+      },
+      { signal },
+    );
     // A hidden page draws no frames. The match waits, and does not make up the time after.
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) this.#lastTime = null;
-    });
-    const fit = (): void => this.#stage.resize(window.innerWidth, window.innerHeight);
-    window.addEventListener('resize', fit);
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (document.hidden) {
+          this.#lastTime = null;
+          this.#edge.inside = false;
+        }
+      },
+      { signal },
+    );
+    const fit = (): void => {
+      this.#stage.resize(window.innerWidth, window.innerHeight);
+      this.#refreshCanvasBox();
+    };
+    window.addEventListener('resize', fit, { signal });
     fit();
+  }
+
+  /** Tears down window listeners, pending timers, and floating DOM overlays. */
+  dispose(): void {
+    this.#listeners?.abort();
+    this.#listeners = null;
+    if (this.#selfCheckTimer !== null) {
+      window.clearTimeout(this.#selfCheckTimer);
+      this.#selfCheckTimer = null;
+    }
+    this.#labels?.dispose();
+    this.#worldGuide?.dispose();
+    this.#skyDrops?.dispose();
+    this.#popups?.dispose();
   }
 
   /** What browser tests and scripts may ask the running game. */
@@ -527,11 +587,18 @@ export class Game implements UiActions {
     this.#dirty = true;
   }
 
+  #refreshCanvasBox(): { left: number; top: number; width: number; height: number } {
+    const rect = this.#stage.canvas.getBoundingClientRect();
+    const box = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+    this.#canvasBox = box;
+    return box;
+  }
+
   /** Where a point of the world is in the window. Null when it is behind the camera. */
   #project(x: number, y: number, z: number): { x: number; y: number } | null {
     this.#projected.set(x, y, z).project(this.#stage.camera);
     if (this.#projected.z > 1) return null;
-    const box = this.#stage.canvas.getBoundingClientRect();
+    const box = this.#canvasBox ?? this.#refreshCanvasBox();
     return {
       x: box.left + ((this.#projected.x + 1) / 2) * box.width,
       y: box.top + ((1 - this.#projected.y) / 2) * box.height,
@@ -560,9 +627,10 @@ export class Game implements UiActions {
       this.#warBanner = null;
       this.#dirty = true;
     }
+    const speed = this.#watching?.speed ?? (this.#canSpeed() ? this.#simSpeed : 1);
     const blend = this.#clockHeld
       ? this.#session.settle()
-      : this.#session.advance(Math.min(MAX_CATCH_UP_MS, passed) * (this.#watching?.speed ?? 1));
+      : this.#session.advance(Math.min(MAX_CATCH_UP_MS, passed) * speed);
     const world = this.#session.sim.world;
     if (world.tick !== this.#lastTick) {
       this.#lastTick = world.tick;
@@ -597,31 +665,34 @@ export class Game implements UiActions {
     this.#feedPointer();
     const baseOverlay = this.#playing ? (this.#tool?.overlay() ?? NO_OVERLAY) : NO_OVERLAY;
     const guideVisual = this.#guideWorldVisual();
-    const dropRings: RingMark[] = this.#playing
-      ? world.skyDrops
-          .filter((drop) => drop.island === this.#island.id)
-          .map((drop) => ({
-            x: fixedToFloat(drop.x),
-            z: fixedToFloat(drop.y),
-            radius: 1.35,
-            tone: 'guide' as const,
-          }))
-      : [];
-    const extraRings =
-      guideVisual?.ring === null || guideVisual?.ring === undefined
-        ? dropRings
-        : [...dropRings, guideVisual.ring];
+    let extraRings: RingMark[] | null = null;
+    if (this.#playing && world.skyDrops.length > 0) {
+      for (const drop of world.skyDrops) {
+        if (drop.island !== this.#island.id) continue;
+        extraRings ??= [];
+        extraRings.push({
+          x: fixedToFloat(drop.x),
+          z: fixedToFloat(drop.y),
+          radius: 1.35,
+          tone: 'guide',
+        });
+      }
+    }
+    if (guideVisual?.ring !== null && guideVisual?.ring !== undefined) {
+      extraRings ??= [];
+      extraRings.push(guideVisual.ring);
+    }
+    const guideHighlight = guideVisual?.highlight ?? null;
     this.#overlay.show(
-      guideVisual === null && extraRings.length === 0
+      guideHighlight === null && extraRings === null
         ? baseOverlay
         : {
             ...baseOverlay,
             highlights:
-              guideVisual?.highlight === null || guideVisual?.highlight === undefined
+              guideHighlight === null
                 ? baseOverlay.highlights
-                : [...baseOverlay.highlights, guideVisual.highlight],
-            rings:
-              extraRings.length === 0 ? baseOverlay.rings : [...baseOverlay.rings, ...extraRings],
+                : [...baseOverlay.highlights, guideHighlight],
+            rings: extraRings === null ? baseOverlay.rings : [...baseOverlay.rings, ...extraRings],
           },
       seconds,
     );
@@ -630,9 +701,7 @@ export class Game implements UiActions {
     this.#labels?.show(this.#workLabels());
     this.#worldGuide?.show(guideVisual?.pin ?? null);
     this.#skyDrops?.show(this.#skyDropPins());
-    this.#popups?.update(seconds, this.#playing ? this.#island.id : null, (x, y, z) =>
-      this.#project(x, y, z),
-    );
+    this.#popups?.update(seconds, this.#playing ? this.#island.id : null, this.#projectBound);
 
     this.#frames += 1;
     if (time - this.#framesSince >= 1000) {
@@ -823,10 +892,12 @@ export class Game implements UiActions {
   #listener(): SessionListener {
     return {
       beforeStep: (sim) => {
+        this.#recap.capture(sim.world, this.#data);
         if (this.#quiet) return;
         this.#stage.capture(sim.world);
       },
       onEvent: (event) => {
+        this.#recap.record(event, this.#session.sim.world, this.#data);
         if (this.#quiet) return;
         this.#stage.onEvent(event);
         this.#sounds?.onEvent(event, this.#scene());
@@ -930,11 +1001,23 @@ export class Game implements UiActions {
     }
     if (live === undefined) this.#wardens = null;
     this.#watching = null;
+    this.#simSpeed = 1;
+    this.#recap.clear();
     this.#scenario = scenario;
     this.#session = live ?? this.#createSession(scenario, autoplay);
     this.#island = this.#islandOf(scenario);
     this.#rig.setLimits(this.#limitsOf(this.#island));
     this.#enter(screen);
+  }
+
+  /** True when the player can adjust simulation speed (local solo matches & raids). */
+  #canSpeed(): boolean {
+    return (
+      this.#scenario.live !== true &&
+      this.#scenario.kind !== 'builder' &&
+      this.#watching === null &&
+      this.#screen !== 'menu'
+    );
   }
 
   /** Sets up the screen, the controls and the camera for the match that has just been made. */
@@ -1078,6 +1161,23 @@ export class Game implements UiActions {
 
   #say(line: string): void {
     if (line === '') return;
+    const prev = this.#log[this.#log.length - 1];
+    if (prev !== undefined) {
+      if (prev === line) {
+        this.#log = [...this.#log.slice(0, -1), `${line} (×2)`];
+        this.#dirty = true;
+        return;
+      }
+      const prefix = `${line} (×`;
+      if (prev.startsWith(prefix) && prev.endsWith(')')) {
+        const count = Number(prev.slice(prefix.length, -1));
+        if (Number.isSafeInteger(count) && count >= 2) {
+          this.#log = [...this.#log.slice(0, -1), `${line} (×${count + 1})`];
+          this.#dirty = true;
+          return;
+        }
+      }
+    }
     this.#log = [...this.#log, line].slice(-LOG_LINES);
     this.#dirty = true;
   }
@@ -1532,6 +1632,118 @@ export class Game implements UiActions {
         );
         break;
       }
+      case 'squadLanded': {
+        const hero = this.#data.paragon(event.unitType);
+        if (hero !== undefined) {
+          popups.spawn(
+            event.island,
+            fixedToFloat(event.at.x),
+            2.2,
+            fixedToFloat(event.at.y),
+            `${hero.name.toUpperCase()} LANDS!`,
+            event.owner === local ? 'victory' : 'danger',
+            1.8,
+          );
+        }
+        break;
+      }
+      case 'paragonPowerUsed': {
+        const hero = this.#data.paragon(event.paragon);
+        const power = hero?.powers[event.slot];
+        if (power !== undefined) {
+          const spot = event.at ?? event.from;
+          popups.spawn(
+            event.island,
+            fixedToFloat(spot.x),
+            2.4,
+            fixedToFloat(spot.y),
+            `${power.name.toUpperCase()}!`,
+            event.player === local ? 'gold' : 'danger',
+            1.5,
+          );
+        }
+        break;
+      }
+      case 'sigilEarned': {
+        const heart = world.structures.find(
+          (s) => s.island === event.island && this.#data.structure(s.type)?.category === 'core',
+        );
+        const x = heart === undefined ? fixedToFloat(this.#island.centre.x) : heart.tile.tx + 2;
+        const z = heart === undefined ? fixedToFloat(this.#island.centre.y) : heart.tile.ty + 2;
+        popups.spawn(
+          event.island,
+          x,
+          4.2,
+          z,
+          `${SIGIL_NAMES[event.sigil].toUpperCase()} SIGIL!`,
+          event.island === local ? 'danger' : 'victory',
+          2.0,
+        );
+        break;
+      }
+      case 'structureCompleted': {
+        if (event.island !== local || this.#scenario.kind !== 'skirmish') break;
+        const def = this.#data.structure(event.structureType);
+        if (def === undefined || def.category === 'core' || def.category === 'wall') break;
+        const built = world.structures.find((s) => s.id === event.structure);
+        if (built === undefined) break;
+        const size = footprintOf(def, built.facing);
+        popups.spawn(
+          local,
+          built.tile.tx + size.w / 2,
+          def.heightMilli / 1000 + 1.4,
+          built.tile.ty + size.h / 2,
+          event.level <= 1
+            ? `${def.name.toUpperCase()} BUILT!`
+            : `${def.name.toUpperCase()} LV.${event.level}!`,
+          'gold',
+          1.7,
+        );
+        break;
+      }
+      case 'ascended': {
+        if (event.player !== local) break;
+        const heart = world.structures.find(
+          (s) => s.owner === local && this.#data.structure(s.type)?.category === 'core',
+        );
+        if (heart !== undefined) {
+          popups.spawn(
+            local,
+            heart.tile.tx + 2,
+            4.8,
+            heart.tile.ty + 2,
+            `ASCENSION TIER ${roman(event.tier)}!`,
+            'victory',
+            2.2,
+          );
+        }
+        break;
+      }
+      case 'researchCompleted': {
+        if (event.player !== local) break;
+        const subject =
+          (this.#data.unit(event.subject) ?? this.#data.invocation(event.subject))?.name ??
+          event.subject;
+        const spire =
+          world.structures.find(
+            (s) => s.owner === local && this.#data.structure(s.type)?.role === 'researches',
+          ) ??
+          world.structures.find(
+            (s) => s.owner === local && this.#data.structure(s.type)?.category === 'core',
+          );
+        if (spire !== undefined) {
+          popups.spawn(
+            local,
+            spire.tile.tx + 1.5,
+            3.4,
+            spire.tile.ty + 1.5,
+            `${subject.toUpperCase()} LV.${event.level}!`,
+            'aether',
+            1.9,
+          );
+        }
+        break;
+      }
       case 'warOrderCompleted': {
         if (event.player !== local) break;
         const heart = world.structures.find(
@@ -1710,7 +1922,11 @@ export class Game implements UiActions {
       // A replay shows a raid, not the watcher's own stores and clock at the time.
       topBar:
         inMatch && watching === null
-          ? buildTopBar(world, player, this.#scenario.kind, this.#settings.guide)
+          ? buildTopBar(world, player, this.#scenario.kind, this.#settings.guide, {
+              data: this.#data,
+              simSpeed: this.#canSpeed() ? this.#simSpeed : null,
+              muted: this.#settings.muted,
+            })
           : null,
       raid:
         this.#screen === 'raid' && player !== undefined && raid !== null
@@ -1719,6 +1935,7 @@ export class Game implements UiActions {
               armed,
               autoplay: this.#session.autoplay,
               bindings,
+              breakdown: raid.phase === 'ended' ? this.#recap.breakdownFor(raid.id) : null,
               check: (command) => this.#session.check(command),
             })
           : null,
@@ -1777,6 +1994,8 @@ export class Game implements UiActions {
               player,
               this.#settings.bindings,
               homeMapOf(world, this.#data, player, this.#homeYaw()),
+              this.#data,
+              (command) => this.#session.check(command),
             )
           : null,
       online: this.#online.model(),
@@ -1842,7 +2061,7 @@ export class Game implements UiActions {
     const target: GuideWorldTarget | undefined = this.#cachedGuide?.next?.worldTarget;
     if (target === undefined) return null;
     const world = this.#session.sim.world;
-    const box = this.#stage.canvas.getBoundingClientRect();
+    const box = this.#canvasBox ?? this.#refreshCanvasBox();
     this.#stage.camera.updateMatrixWorld();
 
     const makePin = (x: number, y: number, z: number, label: string): WorldGuidePin | null =>
@@ -1993,7 +2212,7 @@ export class Game implements UiActions {
 
   playProvingGround(): void {
     this.#seed = (this.#seed + 1) % MAX_SEED;
-    this.#start(provingGroundScenario(this.#seed), 'raid', false);
+    this.#start(provingGroundScenario(this.#seed, this.#settings.paragon), 'raid', false);
   }
 
   playSkirmish(): void {
@@ -2002,7 +2221,10 @@ export class Game implements UiActions {
     this.#openDrawerAt('economy');
     const durationMs = this.#settings.matchMinutes * MS_PER_MINUTE;
     this.#start(
-      withRivals(skirmishScenario(this.#seed, durationMs), this.#settings.rivals),
+      withRivals(
+        skirmishScenario(this.#seed, durationMs, this.#settings.paragon),
+        this.#settings.rivals,
+      ),
       'build',
       false,
     );
@@ -2013,7 +2235,10 @@ export class Game implements UiActions {
     this.#openDrawerAt('economy');
     const durationMs = this.#settings.matchMinutes * MS_PER_MINUTE;
     this.#start(
-      withRivals(freeForAllScenario(this.#seed, 4, durationMs), this.#settings.rivals),
+      withRivals(
+        freeForAllScenario(this.#seed, 4, durationMs, this.#settings.paragon),
+        this.#settings.rivals,
+      ),
       'build',
       false,
     );
@@ -2024,7 +2249,10 @@ export class Game implements UiActions {
     this.#openDrawerAt('economy');
     const durationMs = this.#settings.matchMinutes * MS_PER_MINUTE;
     this.#start(
-      withRivals(teamScenario(this.#seed, durationMs), this.#settings.rivals),
+      withRivals(
+        teamScenario(this.#seed, durationMs, this.#settings.paragon),
+        this.#settings.rivals,
+      ),
       'build',
       false,
     );
@@ -2043,7 +2271,11 @@ export class Game implements UiActions {
     const blueprint = this.#blueprint;
     if (blueprint === null) return;
     this.#seed = (this.#seed + 1) % MAX_SEED;
-    this.#start(ownRaidScenario(this.#seed, blueprint.tier, blueprint.layout), 'raid', false);
+    this.#start(
+      ownRaidScenario(this.#seed, blueprint.tier, blueprint.layout, this.#settings.paragon),
+      'raid',
+      false,
+    );
   }
 
   /**
@@ -2097,6 +2329,10 @@ export class Game implements UiActions {
 
   createOnline(kind: OnlineKind): void {
     this.#online.create(kind, this.#settings.matchMinutes * MS_PER_MINUTE);
+  }
+
+  quickMatchOnline(kind: OnlineKind): void {
+    this.#online.quickMatch(kind, this.#settings.matchMinutes * MS_PER_MINUTE);
   }
 
   joinOnline(): void {
@@ -2197,7 +2433,11 @@ export class Game implements UiActions {
       const defender = this.#scenario.setup.players[1];
       if (defender !== undefined) {
         this.#seed = (this.#seed + 1) % MAX_SEED;
-        this.#start(ownRaidScenario(this.#seed, defender.tier, defender.layout), 'raid', false);
+        this.#start(
+          ownRaidScenario(this.#seed, defender.tier, defender.layout, this.#settings.paragon),
+          'raid',
+          false,
+        );
         return;
       }
     }
@@ -2380,12 +2620,10 @@ export class Game implements UiActions {
     const blueprint = this.#standingBlueprint();
     if (blueprint === null) return;
     this.#blueprint = blueprint;
+    const saved = this.#account.blueprintSaved(blueprint);
     this.#say(
-      saveBlueprint(this.#store, blueprint)
-        ? 'Blueprint saved.'
-        : 'Blueprint kept for now. This browser would not save it.',
+      saved ? 'Blueprint saved.' : 'Blueprint kept for now. This browser would not save it.',
     );
-    this.#account.blueprintSaved(blueprint);
   }
 
   buildNext(): void {
@@ -2399,6 +2637,22 @@ export class Game implements UiActions {
     const tier = this.#player()?.tier ?? 1;
     this.#start(builderScenario(this.#seed, tier, EMPTY_LAYOUT), 'build', false);
     this.#say('The island is clear.');
+  }
+
+  applyPreset(preset: PresetId): void {
+    if (this.#scenario.kind !== 'builder') return;
+    const tier = this.#player()?.tier ?? 1;
+    const layout = buildPresetLayout(preset, tier, this.#data);
+    const view = this.#rig.goal;
+    this.#start(builderScenario(this.#seed, tier, layout), 'build', false);
+    this.#rig.flyTo(view);
+    this.#rig.snap();
+    const meta = PRESETS.find((entry) => entry.id === preset);
+    this.#say(
+      meta === undefined
+        ? 'Starter fortress loaded.'
+        : `${meta.name} loaded for tier ${roman(tier)}.`,
+    );
   }
 
   setTier(tier: number): void {
@@ -2418,9 +2672,21 @@ export class Game implements UiActions {
     if (blueprint === null) return;
     // What is raided is also what the builder comes back to.
     this.#blueprint = blueprint;
-    saveBlueprint(this.#store, blueprint);
     this.#account.blueprintSaved(blueprint);
     this.raidBlueprint();
+  }
+
+  cycleSimSpeed(): void {
+    if (!this.#canSpeed()) return;
+    this.#simSpeed = nextSimSpeed(this.#simSpeed);
+    this.#dirty = true;
+    this.#say(`Match speed set to ${this.#simSpeed}×.`);
+  }
+
+  toggleMute(): void {
+    const muted = !this.#settings.muted;
+    this.changeSetting('muted', muted);
+    this.#say(muted ? 'Sound muted.' : 'Sound unmuted.');
   }
 
   hideGuide(): void {

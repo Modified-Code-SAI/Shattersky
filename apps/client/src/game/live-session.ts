@@ -100,6 +100,9 @@ export class LiveSession implements MatchSession {
   readonly #record: TimedCommand[] = [];
   /** The ticks the server has confirmed and this session has not run yet, in order. */
   #waiting: TickMessage[] = [];
+  /** Ticks that arrived after a gap, kept so a snapshot recovery can use any that follow it. */
+  #afterGap: TickMessage[] = [];
+  #gap = false;
   #sim: Simulation;
   #seq = 0;
   #owed = 0;
@@ -221,23 +224,40 @@ export class LiveSession implements MatchSession {
         // The server sends every tick once, in order. One this session has
         // already run, or holds, is a stray and is dropped.
         const expected = this.#lastHeld() + 1;
-        if (message.tick === expected) this.#waiting.push(message);
-        else if (message.tick > expected) {
-          // A tick went missing, which a sound line never does. Running on
-          // would run commands on the wrong ticks, so the session waits for
-          // the server to set it right.
-          this.#listener.onLink({
-            state: 'error',
-            reason: `Tick ${expected} never came: waiting for the server to catch this game up.`,
-          });
+        if (!this.#gap && message.tick === expected) {
+          this.#waiting.push(message);
+        } else if (message.tick > expected || this.#gap) {
+          if (!this.#gap) {
+            this.#gap = true;
+            this.#listener.onLink({
+              state: 'error',
+              reason: `Tick ${expected} never came: waiting for the server to catch this game up.`,
+            });
+          }
+          if (message.tick > expected) {
+            this.#afterGap.push(message);
+            if (this.#afterGap.length > 128) this.#afterGap.shift();
+          }
+          // Answering a checksum tick with a different value tells the server we fell behind
+          // so it immediately sends a `desync` snapshot to rescue the session.
+          if (message.checksum !== null && !this.#closed) {
+            this.#link.send({
+              type: 'checksum',
+              tick: message.tick,
+              checksum: (message.checksum ^ 1) >>> 0,
+            });
+          }
         }
         break;
       }
       case 'desync': {
         this.#sim = restoreSim(message.snapshot, this.#data);
-        // Of what was waiting, only the ticks that follow the snapshot one by one still fit.
+        this.#gap = false;
+        // Of what was waiting or buffered after a gap, keep the contiguous ticks after the snapshot.
+        const candidates = [...this.#waiting, ...this.#afterGap].sort((a, b) => a.tick - b.tick);
+        this.#afterGap = [];
         const kept: TickMessage[] = [];
-        for (const entry of this.#waiting) {
+        for (const entry of candidates) {
           if (entry.tick === message.snapshot.tick + kept.length + 1) kept.push(entry);
         }
         this.#waiting = kept;

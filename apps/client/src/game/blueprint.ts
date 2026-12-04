@@ -22,7 +22,8 @@ export interface Blueprint {
   readonly layout: readonly StructureSetup[];
 }
 
-const STORAGE_KEY = 'shattersky.blueprint.v1';
+export const ACCOUNT_STORAGE_KEY = 'shattersky.account.v1';
+export const LEGACY_BLUEPRINT_KEY = 'shattersky.blueprint.v1';
 const MAX_PIECES = 400;
 
 /** The layout standing on an island right now. */
@@ -102,8 +103,16 @@ export function isBuildable(blueprint: Blueprint): boolean {
 export function loadBlueprint(store: KeyValueStore | null, data: DataIndex): Blueprint | null {
   if (store === null) return null;
   try {
-    const text = store.getItem(STORAGE_KEY);
-    return text === null ? null : sanitiseBlueprint(JSON.parse(text) as unknown, data);
+    const accountText = store.getItem(ACCOUNT_STORAGE_KEY);
+    if (accountText !== null) {
+      const parsed = JSON.parse(accountText) as unknown;
+      if (typeof parsed === 'object' && parsed !== null && 'blueprint' in parsed) {
+        const record = parsed as Record<string, unknown>;
+        return sanitiseBlueprint(record.blueprint, data);
+      }
+    }
+    const legacyText = store.getItem(LEGACY_BLUEPRINT_KEY);
+    return legacyText === null ? null : sanitiseBlueprint(JSON.parse(legacyText) as unknown, data);
   } catch {
     return null;
   }
@@ -113,7 +122,16 @@ export function loadBlueprint(store: KeyValueStore | null, data: DataIndex): Blu
 export function saveBlueprint(store: KeyValueStore | null, blueprint: Blueprint): boolean {
   if (store === null) return false;
   try {
-    store.setItem(STORAGE_KEY, JSON.stringify(blueprint));
+    let current: Record<string, unknown> = {};
+    const existingText = store.getItem(ACCOUNT_STORAGE_KEY);
+    if (existingText !== null) {
+      const parsed = JSON.parse(existingText) as unknown;
+      if (typeof parsed === 'object' && parsed !== null) {
+        current = parsed as Record<string, unknown>;
+      }
+    }
+    store.setItem(ACCOUNT_STORAGE_KEY, JSON.stringify({ ...current, blueprint }));
+    store.removeItem(LEGACY_BLUEPRINT_KEY);
     return true;
   } catch {
     return false;

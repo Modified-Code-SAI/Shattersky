@@ -42,6 +42,8 @@ export interface SeenStructure {
   readonly def: StructureDef;
   readonly level: number;
   readonly facing: Facing;
+  readonly mode: string | null;
+  readonly weapon: AttackDef | undefined;
   readonly hp: number;
   /** The ground it covers, in tiles. */
   readonly x0: number;
@@ -110,7 +112,11 @@ export function scout(world: WorldView, islandId: number, index: DataIndex): Sco
     const turned = structure.facing === 1 || structure.facing === 3;
     const w = turned ? def.footprint.h : def.footprint.w;
     const h = turned ? def.footprint.w : def.footprint.h;
-    const weapon = structure.state === 'active' ? def.weapon : undefined;
+    const modeWeapon =
+      structure.mode === null
+        ? undefined
+        : def.modes?.find((entry) => entry.id === structure.mode)?.weapon;
+    const weapon = structure.state === 'active' ? (modeWeapon ?? def.weapon) : undefined;
     const damage = def.levels[structure.level - 1]?.damage ?? 0;
     structures.push({
       id: structure.id,
@@ -118,6 +124,8 @@ export function scout(world: WorldView, islandId: number, index: DataIndex): Sco
       def,
       level: structure.level,
       facing: structure.facing,
+      mode: structure.mode,
+      weapon,
       hp: structure.hp,
       x0: structure.tile.tx,
       y0: structure.tile.ty,
@@ -162,7 +170,7 @@ export function distanceTo(structure: SeenStructure, point: Point): number {
 
 /** True when a defense can shoot at a unit of this kind standing at a point. */
 export function covers(defense: SeenStructure, point: Point, unit: UnitDef): boolean {
-  const weapon = defense.def.weapon;
+  const weapon = defense.weapon;
   if (weapon === undefined || defense.dps <= 0) return false;
   if (weapon.hits !== 'both' && weapon.hits !== unit.layer) return false;
   const reach = distanceTo(defense, point) - unit.radiusMilli / 1000;

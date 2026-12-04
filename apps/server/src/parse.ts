@@ -29,6 +29,8 @@ const MAX_DEPTH = 6;
 const MAX_ENTRIES = 64;
 /** The longest piece of text inside a command, a match code or a token. */
 const MAX_TEXT = 128;
+/** The longest Firebase ID token accepted on a lobby message. */
+const MAX_ID_TOKEN = 4096;
 /** The name a player gets who typed none. */
 export const DEFAULT_NAME = 'Warden';
 
@@ -102,6 +104,14 @@ function versionsOf(fields: Fields): { protocolVersion: number; contentVersion: 
   return { protocolVersion, contentVersion };
 }
 
+function optionalIdToken(value: unknown): { idToken?: string } | null {
+  if (value === undefined) return {};
+  if (typeof value === 'string' && value.length > 0 && value.length <= MAX_ID_TOKEN) {
+    return { idToken: value };
+  }
+  return null;
+}
+
 /**
  * Turns one text frame into a message, or null when it is not one. The result
  * holds only the fields the message has: anything else that was sent is left
@@ -118,10 +128,19 @@ export function parseClientMessage(text: string): ClientMessage | null {
   if (!isFields(value)) return null;
 
   switch (value.type) {
-    case 'createMatch': {
+    case 'createMatch':
+    case 'findMatch': {
       const versions = versionsOf(value);
+      const token = optionalIdToken(value.idToken);
       const { name, mode, seats, length, durationMs } = value;
-      if (versions === null || typeof name !== 'string' || name.length > MAX_TEXT) return null;
+      if (
+        versions === null ||
+        token === null ||
+        typeof name !== 'string' ||
+        name.length > MAX_TEXT
+      ) {
+        return null;
+      }
       if (!(ONLINE_MODES as readonly unknown[]).includes(mode)) return null;
       if (!isCount(seats) || seats < 2 || seats > MAX_PLAYERS) return null;
       if (length !== 'quick' && length !== 'standard') return null;
@@ -137,23 +156,40 @@ export function parseClientMessage(text: string): ClientMessage | null {
           return null;
         }
         return {
-          type: 'createMatch',
+          type: value.type,
           ...versions,
           name,
           mode: mode as OnlineMode,
           seats,
           length,
           durationMs,
+          ...token,
         };
       }
-      return { type: 'createMatch', ...versions, name, mode: mode as OnlineMode, seats, length };
+      return {
+        type: value.type,
+        ...versions,
+        name,
+        mode: mode as OnlineMode,
+        seats,
+        length,
+        ...token,
+      };
     }
     case 'joinMatch': {
       const versions = versionsOf(value);
+      const token = optionalIdToken(value.idToken);
       const { name, code } = value;
-      if (versions === null || typeof name !== 'string' || name.length > MAX_TEXT) return null;
+      if (
+        versions === null ||
+        token === null ||
+        typeof name !== 'string' ||
+        name.length > MAX_TEXT
+      ) {
+        return null;
+      }
       if (!isText(code)) return null;
-      return { type: 'joinMatch', ...versions, name, code };
+      return { type: 'joinMatch', ...versions, name, code, ...token };
     }
     case 'hello': {
       const versions = versionsOf(value);

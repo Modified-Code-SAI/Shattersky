@@ -6,7 +6,7 @@
  * button is lit is never worked out here: the simulation is asked, with
  * `check`, and its answer is turned into a sentence.
  */
-import type { DataIndex, ResourceAmounts, StructureDef, UnitDef } from '@shattersky/data';
+import type { DataIndex, ResourceAmounts, StructureDef } from '@shattersky/data';
 import {
   TICK_RATE,
   ticksFromMs,
@@ -17,9 +17,12 @@ import {
   type StructureView,
   type WorldView,
 } from '@shattersky/protocol';
+import { carryRoomOf, hasEconomy } from '@shattersky/sim';
 import { rejectionText } from '../game/tools/tool.ts';
 import { clock, roman } from './format.ts';
 import { signOf, type RoleSign } from './signs.ts';
+
+export { carryRoomOf, hasEconomy };
 
 /** Asks the simulation whether it would take a command right now. Null means yes. */
 export type Check = (command: Command) => RejectReason | null;
@@ -86,16 +89,6 @@ export function secondsOfMs(milliseconds: number): number {
 export function progressOf(left: number, total: number): number {
   if (total <= 0) return 1;
   return Math.min(1, Math.max(0, 1 - left / total));
-}
-
-/**
- * True in a match played for Renown, where building costs resources and takes
- * a Wisp's time. In the Proving ground and the builder everything is free and
- * done at once.
- */
-export function hasEconomy(world: WorldView): boolean {
-  const mode = world.match.mode;
-  return mode === 'duel' || mode === 'freeForAll' || mode === 'teams';
 }
 
 // ---------------------------------------------------------------------------
@@ -503,14 +496,6 @@ export interface SiegeModel {
   readonly cards: readonly AboardCardModel[];
   /** What is said under the cards: what to do next, or what stops every card alike. */
   readonly note: string | null;
-}
-
-/** The army capacity of the squad a unit type can carry. Zero for one that carries none. */
-export function carryRoomOf(def: UnitDef | undefined): number {
-  for (const trait of def?.traits ?? []) {
-    if (trait.kind === 'carriesSquad') return trait.capacity;
-  }
-  return 0;
 }
 
 /** The squads aboard in words: "1 Kindling squad aboard", or "nothing aboard". */

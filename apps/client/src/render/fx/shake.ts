@@ -12,17 +12,20 @@
  * the same way every time.
  */
 
-/** How far the camera is turned this frame, in radians. */
+/** How far the camera is turned this frame, in radians, plus subtle impact FOV punch in degrees. */
 export interface Turn {
   pitch: number;
   yaw: number;
   roll: number;
+  fov: number;
 }
 
 /** The most the camera is ever turned up or sideways: a little over half a degree. */
 const MOST_TURN = 0.01;
 /** And the most it is ever tipped. */
 const MOST_ROLL = 0.006;
+/** The most a massive shock (Heartfall, Starstrike, Ground Slam) kicks the field of view, in degrees. */
+const MOST_FOV = 1.35;
 /** How much of the level drains away each second. A full jolt lasts 0.6 seconds. */
 const DRAIN = 1.7;
 /** Below this the camera is left alone. */
@@ -67,6 +70,7 @@ export class Shake {
     out.pitch = MOST_TURN * felt * (Math.sin(t * 61) * 0.6 + Math.sin(t * 37 + 1.3) * 0.4);
     out.yaw = MOST_TURN * felt * (Math.sin(t * 53 + 2.1) * 0.6 + Math.sin(t * 29 + 0.4) * 0.4);
     out.roll = MOST_ROLL * felt * (Math.sin(t * 47 + 4.2) * 0.6 + Math.sin(t * 31 + 3.3) * 0.4);
+    out.fov = MOST_FOV * felt;
     return true;
   }
 }

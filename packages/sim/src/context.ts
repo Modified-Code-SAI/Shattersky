@@ -12,7 +12,7 @@ import type {
   UnitDef,
   UnitLevel,
 } from '@shattersky/data';
-import type { ResourcesView, SimEvent } from '@shattersky/protocol';
+import type { MatchMode, ResourcesView, SimEvent } from '@shattersky/protocol';
 import type { Mover, NavGrid } from './nav.ts';
 import type { SimIsland, SimPlayer, SimRaid, SimState, SimStructure, SimUnit } from './state.ts';
 
@@ -41,6 +41,11 @@ export interface Ctx {
    * is not there yet while the tick's commands are carried out.
    */
   unitsOn: SimUnit[][];
+  /**
+   * The structures on each island, by island and in rising id order. Rebuilt
+   * alongside `unitsOn` at the start of each tick's fighting.
+   */
+  structuresOn: SimStructure[][];
   /** True when a unit has died this tick and still has to leave the list. */
   unitsLeft: boolean;
 }
@@ -48,6 +53,15 @@ export interface Ctx {
 /** An empty set of worked-out answers. */
 export function newCache(keepRoutes = true): Ctx['cache'] {
   return { grids: [], movers: new Map(), forms: new Map(), keepRoutes };
+}
+
+/**
+ * Standing and destroyed structures on `islandId` in rising id order: uses the
+ * per-tick index during `step()`, or filters `state.structures` in bare tests.
+ */
+export function structuresOnIsland(ctx: Ctx, islandId: number): readonly SimStructure[] {
+  if (ctx.structuresOn.length > 0) return ctx.structuresOn[islandId] ?? [];
+  return ctx.state.structures.filter((structure) => structure.island === islandId);
 }
 
 /**
@@ -190,7 +204,7 @@ export function isTrap(index: DataIndex, structure: SimStructure): boolean {
  * takes time. In the Proving ground and the campaign, building, upgrading and
  * training are free and done at once, and nothing is produced.
  */
-export function hasEconomy(state: SimState): boolean {
+export function hasEconomy(state: { readonly match: { readonly mode: MatchMode } }): boolean {
   return state.match.mode !== 'provingGround' && state.match.mode !== 'campaign';
 }
 

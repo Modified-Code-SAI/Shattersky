@@ -30,6 +30,7 @@ interface Parts {
 export class WorkLabels {
   readonly #parent: HTMLElement;
   readonly #labels = new Map<number, Parts>();
+  readonly #seen = new Set<number>();
 
   constructor(parent: HTMLElement) {
     this.#parent = parent;
@@ -37,13 +38,16 @@ export class WorkLabels {
 
   /** Shows exactly these labels, each at its place. */
   show(works: readonly WorkLabel[]): void {
-    const seen = new Set<number>();
+    if (works.length === 0 && this.#labels.size === 0) return;
+    const seen = this.#seen;
+    seen.clear();
     for (const work of works) {
       seen.add(work.structure);
       const parts = this.#labels.get(work.structure) ?? this.#make(work);
       const sprung = work.kind === 'sprung';
-      parts.root.dataset.kind = work.kind;
-      parts.root.dataset.testid = `${sprung ? 'sprung' : 'work'}-${work.structureType}`;
+      if (parts.root.dataset.kind !== work.kind) parts.root.dataset.kind = work.kind;
+      const testid = `${sprung ? 'sprung' : 'work'}-${work.structureType}`;
+      if (parts.root.dataset.testid !== testid) parts.root.dataset.testid = testid;
       parts.root.style.transform = `translate(${work.x.toFixed(1)}px, ${work.y.toFixed(1)}px)`;
       parts.fill.style.width = `${(work.progress * 100).toFixed(1)}%`;
       const time = sprung ? SPRUNG_WORDS : clock(work.secondsLeft);
@@ -54,6 +58,12 @@ export class WorkLabels {
       parts.root.remove();
       this.#labels.delete(structure);
     }
+  }
+
+  dispose(): void {
+    for (const parts of this.#labels.values()) parts.root.remove();
+    this.#labels.clear();
+    this.#seen.clear();
   }
 
   #make(work: WorkLabel): Parts {

@@ -13,13 +13,15 @@
  * the real one. So the shadow is switched to drawing on request, and `update`
  * asks for it once each frame.
  */
-import { DirectionalLight, Vector3, type Scene } from 'three/webgpu';
+import { DirectionalLight, HemisphereLight, Vector3, type Scene } from 'three/webgpu';
 import { LAYER_SHADOW, LAYER_SOLID } from '../layers.ts';
 import type { LightState } from '../look.ts';
 import type { QualitySettings } from '../quality.ts';
 
 export class SunRig {
   readonly light: DirectionalLight;
+  /** Soft cool-sky / warm-meadow bounce fill so shaded stone and troops stay sculptural on all tiers. */
+  readonly fill: HemisphereLight;
 
   readonly #centre = new Vector3();
   #radius = 30;
@@ -33,7 +35,11 @@ export class SunRig {
     // giving the shadow the layers of whichever camera is drawing.
     this.light.shadow.camera.layers.set(LAYER_SOLID);
     this.light.shadow.camera.layers.enable(LAYER_SHADOW);
-    scene.add(this.light, this.light.target);
+
+    this.fill = new HemisphereLight(0x8ec4e6, 0x5d6e54, 0.32);
+    this.fill.name = 'sky-fill';
+
+    scene.add(this.light, this.light.target, this.fill);
     this.setQuality(quality);
   }
 
@@ -74,6 +80,11 @@ export class SunRig {
       .add(this.#centre);
     this.light.target.updateMatrixWorld();
     this.light.updateMatrixWorld();
+    // Subtle hemisphere bounce follows the sky zenith and cloud-sea horizon
+    // so shadow sides keep painterly cool-vs-warm depth without washing out creases.
+    this.fill.color.copy(light.zenith).lerp(light.cloudLight, 0.32);
+    this.fill.groundColor.copy(light.abyss).lerp(light.cloudShade, 0.35);
+    this.fill.intensity = 0.28 * light.skyLight;
     // Things move every frame, so the shadow is drawn afresh: once, by
     // whichever pass comes first.
     this.light.shadow.needsUpdate = true;
@@ -94,5 +105,12 @@ export class SunRig {
     const texel = (r * 2) / shadow.mapSize.x;
     shadow.bias = -0.00012;
     shadow.normalBias = texel * 1.6;
+  }
+
+  dispose(): void {
+    this.light.shadow.map?.dispose();
+    this.light.shadow.map = null;
+    this.light.dispose();
+    this.fill.dispose();
   }
 }

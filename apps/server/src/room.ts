@@ -45,6 +45,8 @@ export const LOBBY_SEAT_GRACE_MS = 60_000;
 export const EMPTY_ROOM_MS = 180_000;
 /** How long a room is kept after its match has ended. */
 export const OVER_ROOM_MS = 300_000;
+/** How long a quick-match lobby waits for more people before bots fill open seats. */
+export const QUICK_MATCH_WAIT_MS = 8_000;
 
 /** One player's connection, as the room sees it. */
 export interface Peer {
@@ -78,6 +80,12 @@ export interface RoomOptions {
   readonly length: MatchLength;
   /** Optional custom match time limit in milliseconds (3–60 min). */
   readonly durationMs?: number;
+  /** True when opened by quick-match matchmaking. */
+  readonly quickMatch?: boolean;
+  /** How long a quick-match lobby waits before auto-starting. */
+  readonly quickStartMs?: number;
+  /** Called once when the match reaches its natural end. */
+  readonly onMatchEnded?: (world: WorldView, members: readonly Member[]) => void;
   /** Seeds the match. A whole number from 0 to 4294967295. */
   readonly seed: number;
   readonly data: GameData;
@@ -96,6 +104,10 @@ export interface Member {
   seat: number;
   readonly name: string;
   readonly token: string;
+  /** Verified online account id, when authenticated. */
+  uid: string | null;
+  /** True when authenticated with a non-guest account. */
+  verified: boolean;
   /** Null while the connection is down. */
   peer: Peer | null;
   /** The number of the last command taken from this connection. */
@@ -125,6 +137,7 @@ export type RoomState = 'lobby' | 'running' | 'over';
 
 export class Room {
   readonly code: string;
+  readonly quickMatch: boolean;
   /** When the next tick is due, on the clock of whoever calls `tick`. */
   nextTickAt = 0;
 
@@ -137,11 +150,13 @@ export class Room {
   readonly #checksums = new Map<number, number>();
   /** Since when nobody has been connected. Null while somebody is. */
   #quietSince: number | null = null;
+  #quickStartAt: number | null = null;
   #overAt: number | null = null;
   #closed = false;
 
   constructor(options: RoomOptions) {
     this.code = options.code;
+    this.quickMatch = options.quickMatch === true;
     this.#options = options;
     this.#seats = Array.from({ length: options.seats }, () => ({
       member: null,
@@ -153,6 +168,29 @@ export class Room {
 
   get state(): RoomState {
     return this.#state;
+  }
+
+  get mode(): OnlineMode {
+    return this.#options.mode;
+  }
+
+  get seatCount(): number {
+    return this.#seats.length;
+  }
+
+  get length(): MatchLength {
+    return this.#options.length;
+  }
+
+  get durationMs(): number | undefined {
+    return this.#options.durationMs;
+  }
+
+  hasOpenSeat(): boolean {
+    return (
+      this.#state === 'lobby' &&
+      this.#seats.some((seat) => seat.member === null && seat.bot === null)
+    );
   }
 
   /** The tick the match has reached. Zero in the lobby. */
@@ -182,6 +220,7 @@ export class Room {
       mode: this.#options.mode,
       length: this.#options.length,
       ...(this.#options.durationMs === undefined ? {} : { durationMs: this.#options.durationMs }),
+      ...(this.quickMatch ? { quickMatch: true } : {}),
       seats: this.#seats.map((seat, index) => {
         const team = teamOf(this.#options.mode, index);
         if (seat.bot !== null) {
@@ -198,6 +237,7 @@ export class Room {
           kind: 'human',
           name: seat.member.name,
           connected: seat.member.peer !== null,
+          ...(seat.member.verified ? { verified: true } : {}),
         };
       }),
       host: this.#host?.seat ?? 0,
@@ -210,7 +250,7 @@ export class Room {
   // -------------------------------------------------------------------------
 
   /** Seats a new player in the first open seat, or says why not. */
-  join(name: string, peer: Peer): Member | NetErrorReason {
+  join(name: string, peer: Peer, now = 0): Member | NetErrorReason {
     if (this.#state !== 'lobby') return 'matchStarted';
     const index = this.#seats.findIndex((seat) => seat.member === null && seat.bot === null);
     const seat = this.#seats[index];
@@ -219,6 +259,8 @@ export class Room {
       seat: index,
       name,
       token: this.#options.newToken(),
+      uid: null,
+      verified: false,
       peer,
       lastSeq: 0,
       waiting: [],
@@ -232,7 +274,37 @@ export class Room {
     this.#quietSince = null;
     peer.send({ type: 'seated', player: member.seat, token: member.token, lobby: this.view() });
     this.#tellLobby(member);
+    if (this.quickMatch) {
+      if (!this.hasOpenSeat()) {
+        this.#quickStartAt = null;
+        this.#start(now);
+      } else {
+        this.#quickStartAt ??= now + (this.#options.quickStartMs ?? QUICK_MATCH_WAIT_MS);
+      }
+    }
     return member;
+  }
+
+  /** Marks a member's verified account identity once their token has been checked. */
+  markVerified(member: Member, uid: string, verified: boolean): void {
+    if (member.gone) return;
+    member.uid = uid;
+    if (member.verified === verified) return;
+    member.verified = verified;
+    if (this.#state === 'lobby') this.#broadcast({ type: 'lobby', lobby: this.view() });
+  }
+
+  /** Starts a quick-match lobby automatically once its wait window has elapsed. */
+  advanceLobby(now: number): void {
+    if (this.#state !== 'lobby' || !this.quickMatch || this.#quickStartAt === null) return;
+    const waitMs = this.#options.quickStartMs ?? QUICK_MATCH_WAIT_MS;
+    if (this.connected === 0) {
+      this.#quickStartAt = now + waitMs;
+      return;
+    }
+    if (now < this.#quickStartAt) return;
+    this.#quickStartAt = null;
+    this.#start(now);
   }
 
   /** Gives a seat back to the player whose token it is, on a new connection. */
@@ -245,6 +317,7 @@ export class Room {
     member.peer = peer;
     member.droppedAt = null;
     member.lastSeq = 0;
+    member.waiting = [];
     const seat = this.#seats[member.seat];
     if (seat?.standIn != null) {
       seat.standIn = null;
@@ -281,6 +354,7 @@ export class Room {
     if (member.gone) return;
     switch (message.type) {
       case 'createMatch':
+      case 'findMatch':
       case 'joinMatch':
       case 'hello':
         // A connection has one seat. To take another, open another connection.
@@ -510,6 +584,9 @@ export class Room {
     this.#state = 'over';
     this.#overAt = now;
     this.#options.log('matchEnded', { code: this.code, tick: this.tickNumber });
+    if (this.#sim?.world.match.phase === 'ended') {
+      this.#options.onMatchEnded?.(this.#sim.world, this.#members());
+    }
   }
 
   // -------------------------------------------------------------------------

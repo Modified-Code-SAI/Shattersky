@@ -290,8 +290,10 @@ export class Stage {
   #director: EffectDirector | null = null;
   /** The camera's shudder at heavy moments, and how far it turns the camera this frame. */
   readonly #shake = new Shake();
-  readonly #turn: Turn = { pitch: 0, yaw: 0, roll: 0 };
+  readonly #turn: Turn = { pitch: 0, yaw: 0, roll: 0, fov: 0 };
   #shaken = false;
+  /** Cached canvas rect so pointer raycasting avoids forced layout reflows each frame. */
+  #canvasBox: { left: number; top: number; width: number; height: number } | null = null;
   readonly #library: SurfaceLibrary;
   readonly #particles: Particles;
   /** Lightning and beams: the strokes of light of the defenses that chain. */
@@ -525,7 +527,22 @@ export class Stage {
         pulseReach: (type) => this.#pulses.get(type) ?? null,
         trapReach: (type) => this.#traps.get(type) ?? null,
         focus: (id) => {
-          const structure = this.#latest?.structures.find((one) => one.id === id);
+          const list = this.#latest?.structures;
+          if (list === undefined) return 0;
+          let low = 0;
+          let high = list.length - 1;
+          let structure: (typeof list)[number] | undefined;
+          while (low <= high) {
+            const mid = (low + high) >> 1;
+            const candidate = list[mid];
+            if (candidate === undefined) break;
+            if (candidate.id === id) {
+              structure = candidate;
+              break;
+            }
+            if (candidate.id < id) low = mid + 1;
+            else high = mid - 1;
+          }
           if (structure === undefined) return 0;
           return focusShare(this.#data.structure(structure.type), structure.mode, structure.focus);
         },
@@ -625,7 +642,9 @@ export class Stage {
     const island = this.#island;
     if (island !== null) {
       island.gridOpacity.value = Math.max(this.#gridAsked, this.marks.grid);
-      island.ringGlow.value = Math.max(this.#ringAsked, this.marks.ringGlow);
+      const ringBase = Math.max(this.#ringAsked, this.marks.ringGlow);
+      island.ringGlow.value =
+        ringBase > 0.001 ? ringBase * (0.86 + 0.28 * Math.sin(this.#time * 3.4)) : 0;
       const focus = this.marks.focus;
       island.gridFocus.value.set(focus.x, focus.z, focus.strength);
     }
@@ -645,16 +664,27 @@ export class Stage {
     // The shudder turns the camera for this picture only. The game's own aim
     // is put back at once, so picking and the camera's controls never see it.
     const camera = this.camera;
+    const baseFov = camera.fov;
+    let kickedFov = false;
     if (this.#shaken) {
       _aim.copy(camera.quaternion);
       camera.rotateX(this.#turn.pitch);
       camera.rotateY(this.#turn.yaw);
       camera.rotateZ(this.#turn.roll);
+      if (this.#turn.fov > 0.01) {
+        camera.fov = baseFov + this.#turn.fov;
+        camera.updateProjectionMatrix();
+        kickedFov = true;
+      }
       camera.updateMatrixWorld();
     }
     this.#post.render();
     if (this.#shaken) {
       camera.quaternion.copy(_aim);
+      if (kickedFov) {
+        camera.fov = baseFov;
+        camera.updateProjectionMatrix();
+      }
       camera.updateMatrixWorld();
     }
     this.stats.drawCalls = info.render.drawCalls;
@@ -681,6 +711,7 @@ export class Stage {
     if (structures !== null && structures.standingRevision !== this.#standingSeen) {
       this.#standingSeen = structures.standingRevision;
       this.#debris.setObstacles(structures.standing);
+      this.#grass?.setOccupied(structures.footprints);
     }
     this.#debris.update(seconds);
     this.#director?.update(seconds);
@@ -688,7 +719,6 @@ export class Stage {
     this.#particles.update(seconds, this.camera);
     this.#arcs.update(seconds);
     if (this.#grass !== null) {
-      this.#grass.setOccupied(this.#structures?.footprints ?? []);
       this.#grass.update(this.camera);
     }
     this.#sky.follow(this.camera);
@@ -708,6 +738,11 @@ export class Stage {
     this.#renderer.setSize(wide, high, false);
     this.camera.aspect = wide / high;
     this.camera.updateProjectionMatrix();
+    const rect = canvas.getBoundingClientRect();
+    this.#canvasBox =
+      rect.width > 0 && rect.height > 0
+        ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+        : null;
   }
 
   /**
@@ -807,6 +842,7 @@ export class Stage {
     this.#nextModels?.library.dispose();
     this.#nextModels = null;
     this.#post.dispose();
+    this.#sun.dispose();
     this.#sky.dispose();
     this.#cloudSea.dispose();
     this.#billow.dispose();
@@ -818,7 +854,12 @@ export class Stage {
 
   /** Points the ray through a point of the page. */
   #aim(clientX: number, clientY: number): void {
-    const box = this.#renderer.domElement.getBoundingClientRect();
+    let box = this.#canvasBox;
+    if (box === null) {
+      const rect = this.#renderer.domElement.getBoundingClientRect();
+      box = { left: rect.left, top: rect.top, width: rect.width || 1, height: rect.height || 1 };
+      if (rect.width > 0 && rect.height > 0) this.#canvasBox = box;
+    }
     this.#pointer.set(
       ((clientX - box.left) / box.width) * 2 - 1,
       -((clientY - box.top) / box.height) * 2 + 1,

@@ -63,6 +63,11 @@ export interface Cloud {
   /** Writes a Warden's saved document, whole. */
   save(uid: string, document: Record<string, unknown>): Promise<void>;
   /**
+   * Reads a Warden's live multiplayer standings (`standings/{uid}`), written by
+   * the match server, or null when they have none yet.
+   */
+  loadStandings?(uid: string): Promise<unknown>;
+  /**
    * Proof of who is signed in, for the match server to check. It is good for
    * about an hour. Null when nobody is signed in.
    */

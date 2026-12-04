@@ -12,9 +12,10 @@
  */
 import type { DataIndex } from '@shattersky/data';
 import {
+  ACCOUNT_STORAGE_KEY,
+  LEGACY_BLUEPRINT_KEY,
   loadBlueprint,
   sanitiseBlueprint,
-  saveBlueprint,
   type Blueprint,
 } from '../game/blueprint.ts';
 import type { KeyValueStore } from '../game/settings.ts';
@@ -35,8 +36,9 @@ import {
   type WardenSave,
   DEFAULT_NAME,
 } from './save.ts';
+import { sanitiseStandings, type LiveStandings } from './standings.ts';
 
-const STORAGE_KEY = 'shattersky.account.v1';
+const STORAGE_KEY = ACCOUNT_STORAGE_KEY;
 
 /** Where the Warden's save is kept right now. */
 export type Keeping =
@@ -72,6 +74,8 @@ export interface AccountModel {
    * and can be brought back.
    */
   readonly hasSetAside: boolean;
+  /** Live multiplayer standings from the match server, when signed in and ranked. */
+  readonly standings?: LiveStandings;
 }
 
 export interface AccountListener {
@@ -117,6 +121,7 @@ export class Account {
   #cloud: Cloud | null = null;
   #opening: Promise<Cloud> | null = null;
   #user: CloudUser | null = null;
+  #standings: LiveStandings | null = null;
   #busy = false;
   #keeping: Keeping = 'browser';
   #notice: string | null = null;
@@ -130,7 +135,6 @@ export class Account {
     this.#openCloud = options.openCloud;
     this.#now = options.now;
 
-    const blueprint = loadBlueprint(options.store, options.data);
     let saved: Record<string, unknown> = {};
     try {
       const text = options.store?.getItem(STORAGE_KEY) ?? null;
@@ -139,10 +143,18 @@ export class Account {
     } catch {
       // A damaged save is an empty one.
     }
+    const blueprint =
+      'blueprint' in saved
+        ? sanitiseBlueprint(saved.blueprint, options.data)
+        : loadBlueprint(options.store, options.data);
     this.#save = sanitiseSaveAround(saved, blueprint);
     if (typeof saved.owner === 'string' && saved.owner !== '') this.#owner = saved.owner;
     this.#wasSignedIn = saved.signedIn === true;
     this.#setAside = sanitiseBlueprint(saved.setAside, options.data);
+    // Migrate any pre-account blueprint key into the unified account save.
+    if (options.store?.getItem(LEGACY_BLUEPRINT_KEY) !== null && blueprint !== null) {
+      this.#writeLocal();
+    }
   }
 
   /** Who hears about changes. The game, once it exists. */
@@ -187,15 +199,16 @@ export class Account {
       record: this.#save.record,
       hasBlueprint: this.#save.blueprint !== null,
       hasSetAside: this.#setAside !== null,
+      ...(this.#standings === null ? {} : { standings: this.#standings }),
     };
   }
 
   // What the game tells the account
 
-  /** The player saved a blueprint. The game has written it to the browser already. */
-  blueprintSaved(blueprint: Blueprint): void {
+  /** The player saved a blueprint. Returns false when the browser refused storage. */
+  blueprintSaved(blueprint: Blueprint): boolean {
     this.#save = { ...this.#save, blueprint, blueprintAt: this.#now() };
-    this.#changed(false);
+    return this.#changed();
   }
 
   /** The player typed a new name. Returns false when nothing usable was typed. */
@@ -209,7 +222,7 @@ export class Account {
     if (name === this.#save.name) return true;
     this.#save = { ...this.#save, name, nameAt: this.#now() };
     this.#notice = null;
-    this.#changed(false);
+    this.#changed();
     return true;
   }
 
@@ -220,7 +233,7 @@ export class Account {
       record: withMatch(this.#save.record, over),
       recordAt: this.#now(),
     };
-    this.#changed(false);
+    this.#changed();
   }
 
   /** Swaps the blueprint in use with the one that was put aside at sign-in. */
@@ -230,7 +243,7 @@ export class Account {
     this.#setAside = this.#save.blueprint;
     this.#save = { ...this.#save, blueprint: back, blueprintAt: this.#now() };
     this.#notice = 'The stronghold this browser held is back. The other one is put aside.';
-    this.#changed(true);
+    this.#changed();
     this.#listener?.onBlueprint(back);
   }
 
@@ -300,6 +313,15 @@ export class Account {
     }
   }
 
+  /**
+   * Proof of who this player is when already signed in with Google. Returns
+   * null synchronously without opening the online service while signed out.
+   */
+  signedInToken(): Promise<string | null> | null {
+    if (this.#cloud === null || this.#user === null || this.#user.guest) return null;
+    return this.#cloud.idToken().catch(() => null);
+  }
+
   /** The id the online service gave this player. Null while nobody is signed in. */
   get uid(): string | null {
     return this.#user?.uid ?? null;
@@ -341,9 +363,10 @@ export class Account {
     this.#user = user;
     if (user === null) {
       this.#keeping = 'browser';
+      this.#standings = null;
       if (this.#wasSignedIn) {
         this.#wasSignedIn = false;
-        this.#writeLocal(false);
+        this.#writeLocal();
       }
       this.#listener?.onChange();
       return Promise.resolve();
@@ -354,10 +377,11 @@ export class Account {
   }
 
   /** After a change: writes the browser's copy, and sends it on when signed in. */
-  #changed(withBlueprint: boolean): void {
-    this.#writeLocal(withBlueprint);
+  #changed(): boolean {
+    const wrote = this.#writeLocal();
     if (this.#user !== null) this.#syncSoon();
     this.#listener?.onChange();
+    return wrote;
   }
 
   /** Queues one meeting of the browser's copy and the account's. Several asked for at once are one. */
@@ -425,11 +449,21 @@ export class Account {
     this.#save = merged;
     this.#owner = user.uid;
     this.#wasSignedIn = true;
-    this.#writeLocal(true);
+    this.#writeLocal();
     if (!sameBlueprint(before, merged.blueprint)) this.#listener?.onBlueprint(merged.blueprint);
 
     if (written === null || !sameSave(merged, theirs)) {
       await cloud.save(user.uid, saveToPlain(merged));
+    }
+    if (!user.guest && cloud.loadStandings !== undefined) {
+      try {
+        const rawStandings = await cloud.loadStandings(user.uid);
+        if (this.#user?.uid === user.uid) this.#standings = sanitiseStandings(rawStandings);
+      } catch {
+        // Standings are optional; a read failure must not block the Warden's save.
+      }
+    } else {
+      this.#standings = null;
     }
     // A change made while that was on its way has queued the next meeting already.
     if (!this.#syncWaiting) this.#keeping = 'account';
@@ -439,24 +473,24 @@ export class Account {
     const failure = failureOf(error);
     this.#notice = FAILURES[failure];
     if (failure === 'unreachable' || failure === 'refused') {
-      this.#keeping = this.#user !== null || this.#wasSignedIn ? 'waiting' : 'browser';
+      this.#keeping =
+        this.#user !== null || this.#wasSignedIn
+          ? 'waiting'
+          : this.#keeping === 'saving'
+            ? 'browser'
+            : this.#keeping;
     }
     this.#listener?.onChange();
   }
 
-  /** Writes the browser's copy. The blueprint has a place of its own, which the game also writes. */
-  #writeLocal(withBlueprint: boolean): void {
-    if (this.#store === null) return;
-    // The blueprint is left out: it is kept under its own key.
-    const { blueprint: _, ...rest } = saveToPlain(this.#save);
+  /** Writes the browser's unified copy, including the stronghold blueprint. */
+  #writeLocal(): boolean {
+    if (this.#store === null) return false;
     try {
-      if (withBlueprint && this.#save.blueprint !== null) {
-        saveBlueprint(this.#store, this.#save.blueprint);
-      }
       this.#store.setItem(
         STORAGE_KEY,
         JSON.stringify({
-          ...rest,
+          ...saveToPlain(this.#save),
           owner: this.#owner,
           signedIn: this.#wasSignedIn,
           setAside:
@@ -465,8 +499,11 @@ export class Account {
               : saveToPlain({ ...this.#save, blueprint: this.#setAside }).blueprint,
         }),
       );
+      this.#store.removeItem(LEGACY_BLUEPRINT_KEY);
+      return true;
     } catch {
       // Private windows and full disks refuse to save. The game carries on.
+      return false;
     }
   }
 }

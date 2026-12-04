@@ -9,7 +9,7 @@
  * A defense with a shot cost pays it from its Warden's stores as each attack
  * starts, in a match with an economy, and holds its fire while they run dry.
  */
-import type { AttackDef, StructureDef } from '@shattersky/data';
+import type { AttackDef, StructureDef, StructureModeDef } from '@shattersky/data';
 import type { RejectReason, SetStructureModeCommand } from '@shattersky/protocol';
 import { canPay, isWhole, pay } from './checks.ts';
 import { findById, hasEconomy, type Ctx } from './context.ts';
@@ -21,13 +21,29 @@ export function firstMode(def: StructureDef): string | null {
 }
 
 /**
+ * The mode a defense is in, from its `mode` in the state: the one named, or
+ * its first. Null for a structure with no modes.
+ */
+export function modeOf(def: StructureDef, mode: string | null): StructureModeDef | null {
+  const modes = def.modes;
+  if (modes === undefined) return null;
+  return modes.find((entry) => entry.id === mode) ?? modes[0] ?? null;
+}
+
+/**
  * The weapon a structure fights with in the mode it is in: the structure's
  * own in its first mode, and the mode's own in every other. Undefined for a
  * structure with no weapon.
  */
-export function weaponOf(def: StructureDef, structure: SimStructure): AttackDef | undefined {
-  const mode = def.modes?.find((entry) => entry.id === structure.mode);
-  return mode?.weapon ?? def.weapon;
+export function weaponOf(
+  def: StructureDef,
+  modeOrStructure: string | null | { readonly mode: string | null } = null,
+): AttackDef | undefined {
+  const mode =
+    typeof modeOrStructure === 'object' && modeOrStructure !== null
+      ? modeOrStructure.mode
+      : modeOrStructure;
+  return modeOf(def, mode)?.weapon ?? def.weapon;
 }
 
 /**

@@ -134,4 +134,54 @@ describe('the Warden bot', () => {
       expect(total).toBeCloseTo(1, 5);
     });
   });
+
+  it('garrisons halls, trains and loads siege carriers, and switches defense modes against air', () => {
+    const base = startingMatch(13, 'duel', 'standard', [0, 1]);
+    const setup = {
+      ...base,
+      players: base.players.map((player, seat) =>
+        seat === 0
+          ? {
+              ...player,
+              tier: 5,
+              resources: { skystone: 8000, aether: 8000, starshards: 20 },
+              squads: [
+                { unitType: 'kindling', count: 4 },
+                { unitType: 'glintshot', count: 4 },
+              ],
+              layout: [
+                { type: 'starheart', tile: { tx: 20, ty: 20 }, facing: 0 as const, level: 5 },
+                { type: 'musterField', tile: { tx: 14, ty: 20 }, facing: 0 as const, level: 5 },
+                { type: 'warHall', tile: { tx: 26, ty: 20 }, facing: 0 as const, level: 5 },
+                { type: 'skyDock', tile: { tx: 20, ty: 14 }, facing: 0 as const, level: 1 },
+                { type: 'garrisonHall', tile: { tx: 20, ty: 26 }, facing: 0 as const, level: 3 },
+                { type: 'aetherRepeater', tile: { tx: 14, ty: 14 }, facing: 0 as const, level: 1 },
+              ],
+            }
+          : {
+              ...player,
+              tier: 4,
+              squads: [{ unitType: 'thunderManta', count: 4 }],
+            },
+      ),
+    };
+    const bot = createWardenBot({ seat: 0, difficulty: 'veteran', seed: 21, builds: false });
+    // Note: builds: false leaves the stronghold untouched, whereas a regular bot manages it.
+    const standIn = playBotMatch(setup, [bot], 5 * TICK_RATE);
+    expect(
+      standIn.sim.world.structures.find((s) => s.owner === 0 && s.type === 'aetherRepeater')?.mode,
+    ).toBe('longReach');
+
+    const activeBot = createWardenBot({ seat: 0, difficulty: 'veteran', seed: 21 });
+    const { sim, rejected } = playBotMatch(setup, [activeBot], 45 * TICK_RATE);
+    expect(rejected.filter((entry) => !HARMLESS.has(entry.reason))).toEqual([]);
+    const p0 = sim.world.players[0]!;
+    // Switched Aether Repeater to anti-air mode because rival fields Thunder Mantas.
+    const repeater = sim.world.structures.find((s) => s.owner === 0 && s.type === 'aetherRepeater');
+    expect(repeater?.mode).toBe('skyAndGround');
+    // Garrisoned at least one squad inside the Garrison Hall.
+    expect(p0.garrison.reduce((sum, s) => sum + s.count, 0)).toBeGreaterThan(0);
+    // Trained a Siege Tortoise and loaded a squad aboard once ready.
+    expect(p0.carried.reduce((sum, s) => sum + s.count, 0)).toBeGreaterThan(0);
+  });
 });

@@ -61,6 +61,8 @@ export interface SeatView {
   readonly name: string | null;
   /** False while a person's connection is down. Always true for a bot. */
   readonly connected: boolean;
+  /** True when the Warden signed in with a verified account. Omitted otherwise. */
+  readonly verified?: boolean;
 }
 
 /** A match before and while it is played, as every player in it sees it. */
@@ -71,6 +73,8 @@ export interface LobbyView {
   readonly length: MatchLength;
   /** The match time limit in milliseconds (3–60 min). Omitted on legacy lobbies. */
   readonly durationMs?: number;
+  /** True when this lobby was opened for quick-match matchmaking. Omitted otherwise. */
+  readonly quickMatch?: boolean;
   /** One entry per seat, in seat order. */
   readonly seats: readonly SeatView[];
   /** The seat that may start the match. */
@@ -126,6 +130,18 @@ export type ClientMessage =
       readonly length: MatchLength;
       /** Optional custom match time limit in milliseconds (3–60 min). */
       readonly durationMs?: number;
+      /** Optional Firebase ID token proving a signed-in Warden account. */
+      readonly idToken?: string;
+    } & Versions)
+  /** First message: join an open quick-match queue or open one for others to join. */
+  | ({
+      readonly type: 'findMatch';
+      readonly name: string;
+      readonly mode: OnlineMode;
+      readonly seats: number;
+      readonly length: MatchLength;
+      readonly durationMs?: number;
+      readonly idToken?: string;
     } & Versions)
   /** First message: take a seat in a match somebody else opened. */
   | ({
@@ -133,6 +149,8 @@ export type ClientMessage =
       readonly name: string;
       /** The match code. Small letters are read as capitals. */
       readonly code: string;
+      /** Optional Firebase ID token proving a signed-in Warden account. */
+      readonly idToken?: string;
     } & Versions)
   /**
    * First message: take back a seat after the connection dropped. `matchId`

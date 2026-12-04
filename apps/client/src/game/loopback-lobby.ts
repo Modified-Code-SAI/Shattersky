@@ -119,10 +119,33 @@ export function createLoopbackLobby(options: LoopbackLobbyOptions = {}): () => P
           toMatch(message);
           return;
         }
+        const sitWithToken = (
+          seats: readonly SeatView[],
+          at: number,
+          name: string,
+          idToken?: string,
+        ): SeatView[] =>
+          seats.map((entry) =>
+            entry.seat === at
+              ? {
+                  ...entry,
+                  kind: 'human' as const,
+                  name,
+                  connected: true,
+                  ...(idToken === undefined ? {} : { verified: true }),
+                }
+              : entry,
+          );
+
         switch (message.type) {
           case 'createMatch': {
             seat = 0;
-            const seats = sit(seatsOf(message.seats, message.mode === 'teams'), 0, message.name);
+            const seats = sitWithToken(
+              seatsOf(message.seats, message.mode === 'teams'),
+              0,
+              message.name,
+              message.idToken,
+            );
             view = {
               code: LOOPBACK_CODE,
               mode: message.mode,
@@ -136,6 +159,29 @@ export function createLoopbackLobby(options: LoopbackLobbyOptions = {}): () => P
             fill();
             break;
           }
+          case 'findMatch': {
+            seat = 0;
+            const seats = sitWithToken(
+              seatsOf(message.seats, message.mode === 'teams'),
+              0,
+              message.name,
+              message.idToken,
+            );
+            view = {
+              code: LOOPBACK_CODE,
+              mode: message.mode,
+              length: message.length,
+              ...(message.durationMs === undefined ? {} : { durationMs: message.durationMs }),
+              quickMatch: true,
+              host: 0,
+              started: false,
+              seats,
+            };
+            say({ type: 'seated', player: 0, token: 'loopback', lobby: view });
+            fill();
+            later(start, wait * 2);
+            break;
+          }
           case 'joinMatch': {
             if (message.code === LOOPBACK_NO_MATCH) {
               say({ type: 'error', reason: 'noSuchMatch' });
@@ -143,7 +189,12 @@ export function createLoopbackLobby(options: LoopbackLobbyOptions = {}): () => P
             }
             // Brindle made this match, and starts it a moment after the player sits down.
             seat = 1;
-            const seats = sit(sit(seatsOf(2, false), 0, LOOPBACK_GUEST), 1, message.name);
+            const seats = sitWithToken(
+              sit(seatsOf(2, false), 0, LOOPBACK_GUEST),
+              1,
+              message.name,
+              message.idToken,
+            );
             view = {
               code: message.code,
               mode: 'duel',

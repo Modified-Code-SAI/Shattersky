@@ -21,6 +21,7 @@ import {
 } from '../game/input/bindings.ts';
 import type { AccountModel } from '../account/account.ts';
 import { keepingInShort } from './account-words.ts';
+import { PARAGON_IDS, PARAGON_THEMES, type ParagonId } from '../game/paragons.ts';
 import { RIVAL_NAMES } from '../game/rivals.ts';
 import { RIVAL_LEVELS, type RivalLevel } from '../game/settings.ts';
 import type { UiActions } from './actions.ts';
@@ -29,6 +30,7 @@ import { amount } from './format.ts';
 import { RoleSignIcon, SeatEmblem } from './Icons.tsx';
 import type { AwardKind, MatchOverModel } from './match-over.ts';
 import { Names, seatName, type SeatNames } from './names.ts';
+import { Portrait } from './Portrait.tsx';
 import { bestRaidInWords } from './replay.ts';
 import { ROLE_SIGNS, SIGN_MEANINGS } from './signs.ts';
 
@@ -37,25 +39,75 @@ export function Modal({
   title,
   testid,
   wide,
+  tone,
+  kicker,
   children,
 }: {
   title: string;
   testid: string;
   wide?: boolean;
+  tone?: 'won' | 'lost' | 'drawn';
+  kicker?: string;
   children: ComponentChildren;
 }) {
+  const toneClass = tone === undefined ? '' : ` modal-${tone}`;
   return (
     <div class="veil">
       <section
-        class={wide === true ? 'panel modal wide' : 'panel modal'}
+        class={`${wide === true ? 'panel modal wide' : 'panel modal'}${toneClass}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}
         data-testid={testid}
       >
+        {kicker === undefined ? null : <span class="modal-kicker">{kicker}</span>}
         <h2>{title}</h2>
         {children}
       </section>
+    </div>
+  );
+}
+
+/** Selects which of the four Paragon heroes leads your raids and defends your stronghold. */
+function ParagonPicker({ paragon, actions }: { paragon: ParagonId; actions: UiActions }) {
+  const active = GAME_DATA.paragons.find((entry) => entry.id === paragon) ?? GAME_DATA.paragons[0];
+  const powers = active === undefined ? '' : active.powers.map((p) => p.name).join(' · ');
+  return (
+    <div class="paragon-picker" data-testid="menu-paragon-picker">
+      <div class="paragon-picker-head">
+        <span class="dim">Paragon Champion</span>
+        {active === undefined ? null : (
+          <span class="paragon-active-label" data-testid="menu-paragon-active">
+            {active.name}, {active.title}
+          </span>
+        )}
+      </div>
+      <div class="paragon-row" role="group" aria-label="Choose your Paragon hero">
+        {PARAGON_IDS.map((id) => {
+          const theme = PARAGON_THEMES[id];
+          const selected = id === paragon;
+          return (
+            <button
+              key={id}
+              type="button"
+              class={selected ? 'paragon-btn on' : 'paragon-btn'}
+              aria-pressed={selected}
+              style={{ '--paragon-accent': theme.accent }}
+              onClick={() => actions.changeSetting('paragon', id)}
+              data-testid={`menu-paragon-${id}`}
+              title={`${GAME_DATA.paragons.find((p) => p.id === id)?.name ?? theme.shortName} — ${theme.roleTag}`}
+            >
+              <Portrait id={id} />
+              <span class="paragon-btn-name">{theme.shortName}</span>
+            </button>
+          );
+        })}
+      </div>
+      {active === undefined ? null : (
+        <p class="dim small" data-testid="menu-paragon-note">
+          {active.archetype} · Powers: {powers}
+        </p>
+      )}
     </div>
   );
 }
@@ -181,8 +233,51 @@ function TutorialSwitch({ guide, actions }: { guide: boolean; actions: UiActions
   );
 }
 
+/** Inline gilded Starheart & floating-isle crest for the title screen lockup. */
+function ShatterskyCrest() {
+  return (
+    <svg class="menu-crest" viewBox="0 0 48 48" aria-hidden="true">
+      <defs>
+        <linearGradient id="crest-gold" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#ffe7a6" />
+          <stop offset="55%" stop-color="#d8a245" />
+          <stop offset="100%" stop-color="#8b6220" />
+        </linearGradient>
+        <linearGradient id="crest-core" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#b8f4ff" />
+          <stop offset="100%" stop-color="#4ba9c8" />
+        </linearGradient>
+      </defs>
+      <circle
+        cx="24"
+        cy="24"
+        r="21"
+        fill="none"
+        stroke="url(#crest-gold)"
+        stroke-width="1.4"
+        stroke-opacity="0.7"
+      />
+      <path
+        d="M24 5L30.5 19.5L24 31L17.5 19.5Z"
+        fill="url(#crest-core)"
+        stroke="#fff3d2"
+        stroke-width="1.2"
+      />
+      <path d="M24 5L27 19.5L24 31L21 19.5Z" fill="#ffffff" fill-opacity="0.32" />
+      <path
+        d="M8 29L18 25L24 34L30 25L40 29L32 35L24 43L16 35Z"
+        fill="url(#crest-gold)"
+        stroke="#1e1a12"
+        stroke-width="0.9"
+      />
+      <path d="M12 20L16 18L14 23Z M36 20L32 18L34 23Z" fill="url(#crest-gold)" opacity="0.9" />
+    </svg>
+  );
+}
+
 export function MainMenu({
   hasBlueprint,
+  paragon,
   rivals,
   matchMinutes,
   guide,
@@ -190,6 +285,8 @@ export function MainMenu({
   actions,
 }: {
   hasBlueprint: boolean;
+  /** Chosen Paragon hero for raids and matches. */
+  paragon: ParagonId;
   /** How well the computer's Wardens play in the matches of this machine. */
   rivals: RivalLevel;
   /** Selected match time limit in whole minutes. */
@@ -201,8 +298,13 @@ export function MainMenu({
 }) {
   return (
     <nav class="panel menu" aria-label="Main menu" data-testid="menu">
-      <h1>Shattersky</h1>
-      <p class="tagline">Build a stronghold in the sky. Raid your rivals.</p>
+      <div class="menu-head">
+        <ShatterskyCrest />
+        <div class="menu-brand">
+          <h1>Shattersky</h1>
+          <p class="tagline">Build a stronghold in the sky. Raid your rivals.</p>
+        </div>
+      </div>
       <button
         type="button"
         class="quiet warden"
@@ -215,73 +317,90 @@ export function MainMenu({
         </span>
         <small>{keepingInShort(account)}</small>
       </button>
-      <div class="stack">
+      <div class="stack menu-modes">
         <button
           type="button"
-          class="primary"
+          class="primary menu-hero-cta"
           onClick={() => actions.playProvingGround()}
           data-testid="menu-play"
+          data-start="true"
         >
           Raid the Proving ground
           <small>Land your squads on a sample stronghold</small>
         </button>
-        <button type="button" onClick={() => actions.openPanel('online')} data-testid="menu-online">
-          Play online
-          <small>Make a match or join one with its code</small>
-        </button>
-        <button type="button" onClick={() => actions.playSkirmish()} data-testid="menu-skirmish">
-          Play a skirmish
-          <small>Gather, build, train an army and raid a rival</small>
-        </button>
-        <button
-          type="button"
-          onClick={() => actions.playFreeForAll()}
-          data-testid="menu-free-for-all"
-        >
-          Play a free-for-all
-          <small>Four Wardens, and everyone raids everyone</small>
-        </button>
-        <button type="button" onClick={() => actions.playTeamMatch()} data-testid="menu-team">
-          Play a team match
-          <small>Two against two, with a partner at your side</small>
-        </button>
-        <RivalPicker rivals={rivals} actions={actions} />
-        <TimeLimitPicker minutes={matchMinutes} actions={actions} prefix="menu" />
-        <TutorialSwitch guide={guide} actions={actions} />
-        <button type="button" onClick={() => actions.openBuilder()} data-testid="menu-build">
-          Build a stronghold
-          <small>Place buildings, paint walls, save a blueprint</small>
-        </button>
-        <button
-          type="button"
-          disabled={!hasBlueprint}
-          onClick={() => actions.raidBlueprint()}
-          data-testid="menu-raid-own"
-        >
-          Raid your own stronghold
-          <small>{hasBlueprint ? 'Test the blueprint you saved' : 'Save a blueprint first'}</small>
-        </button>
+        <div class="menu-grid">
+          <button
+            type="button"
+            onClick={() => actions.openPanel('online')}
+            data-testid="menu-online"
+          >
+            Play online
+            <small>Create or join with a code</small>
+          </button>
+          <button type="button" onClick={() => actions.playSkirmish()} data-testid="menu-skirmish">
+            Play a skirmish
+            <small>Build, train & raid a rival</small>
+          </button>
+          <button
+            type="button"
+            onClick={() => actions.playFreeForAll()}
+            data-testid="menu-free-for-all"
+          >
+            Play a free-for-all
+            <small>Four Wardens, every skyship</small>
+          </button>
+          <button type="button" onClick={() => actions.playTeamMatch()} data-testid="menu-team">
+            Play a team match
+            <small>Two against two with a partner</small>
+          </button>
+        </div>
+        <div class="menu-setup">
+          <ParagonPicker paragon={paragon} actions={actions} />
+          <RivalPicker rivals={rivals} actions={actions} />
+          <TimeLimitPicker minutes={matchMinutes} actions={actions} prefix="menu" />
+          <TutorialSwitch guide={guide} actions={actions} />
+        </div>
+        <div class="menu-grid">
+          <button type="button" onClick={() => actions.openBuilder()} data-testid="menu-build">
+            Build a stronghold
+            <small>Design & save a blueprint</small>
+          </button>
+          <button
+            type="button"
+            disabled={!hasBlueprint}
+            onClick={() => actions.raidBlueprint()}
+            data-testid="menu-raid-own"
+          >
+            Raid your own stronghold
+            <small>{hasBlueprint ? 'Test your saved blueprint' : 'Save a blueprint first'}</small>
+          </button>
+        </div>
       </div>
-      <div class="row">
-        <button type="button" onClick={() => actions.openPanel('help')} data-testid="menu-help">
-          How to play
-        </button>
-        <button
-          type="button"
-          onClick={() => actions.openPanel('settings')}
-          data-testid="menu-settings"
-        >
-          Settings
-        </button>
-        <button
-          type="button"
-          onClick={() => actions.openPanel('credits')}
-          data-testid="menu-credits"
-        >
-          Credits
-        </button>
+      <div class="menu-foot">
+        <div class="row">
+          <button type="button" onClick={() => actions.openPanel('codex')} data-testid="menu-codex">
+            Field Codex
+          </button>
+          <button type="button" onClick={() => actions.openPanel('help')} data-testid="menu-help">
+            How to play
+          </button>
+          <button
+            type="button"
+            onClick={() => actions.openPanel('settings')}
+            data-testid="menu-settings"
+          >
+            Settings
+          </button>
+          <button
+            type="button"
+            onClick={() => actions.openPanel('credits')}
+            data-testid="menu-credits"
+          >
+            Credits
+          </button>
+        </div>
+        <p class="dim small menu-note">WASD / Edge Pan · Drag Turn · Scroll Zoom · Esc Pause</p>
       </div>
-      <p class="dim small">An early build. The campaign arrives in a later milestone.</p>
     </nav>
   );
 }
@@ -433,8 +552,14 @@ export function MatchOver({
   const names = useContext(Names);
   const line = outcomeLine(model, names);
   const reason = endReasonLine(model);
+  const kicker =
+    model.outcome === 'won'
+      ? 'Sky Sovereignty'
+      : model.outcome === 'lost'
+        ? 'Match Concluded'
+        : 'Stalemate';
   return (
-    <Modal title={title} testid="match-over">
+    <Modal title={title} testid="match-over" tone={model.outcome} kicker={kicker}>
       <p data-testid="match-outcome">{line}</p>
       {reason === null ? null : (
         <p class="dim small" data-testid="match-end-reason">
@@ -485,7 +610,10 @@ export function MatchOver({
               data-testid={`standing-${entry.seat}`}
             >
               {entry.teamRows === 0 ? null : (
-                <td class="place" rowSpan={entry.teamRows}>
+                <td
+                  class={`place${entry.place <= 3 ? ` place-${entry.place}` : ''}`}
+                  rowSpan={entry.teamRows}
+                >
                   {entry.place}
                 </td>
               )}
@@ -542,6 +670,7 @@ export function MatchOver({
           class="primary"
           onClick={() => actions.restart()}
           data-testid="match-again"
+          data-start="true"
         >
           {live ? 'Play online again' : 'Play again'}
         </button>
@@ -609,6 +738,9 @@ export function PauseMenu({
             Start the raid again
           </button>
         )}
+        <button type="button" onClick={() => actions.openPanel('codex')} data-testid="pause-codex">
+          Field Codex
+        </button>
         <button type="button" onClick={() => actions.openPanel('help')}>
           How to play
         </button>

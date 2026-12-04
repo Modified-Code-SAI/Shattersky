@@ -53,14 +53,24 @@ function feedString(walk: Walk, text: string): void {
   for (let i = 0; i < text.length; i++) feed(walk, text.charCodeAt(i));
 }
 
-function visit(walk: Walk, value: unknown, path: string): void {
+function formatTrail(trail: readonly (string | number)[]): string {
+  let path = 'state';
+  for (const step of trail) {
+    path += typeof step === 'number' ? `[${step}]` : `.${step}`;
+  }
+  return path;
+}
+
+function visit(walk: Walk, value: unknown, trail: (string | number)[]): void {
   if (value === null) {
     feed(walk, TAG_NULL);
   } else if (typeof value === 'boolean') {
     feed(walk, value ? TAG_TRUE : TAG_FALSE);
   } else if (typeof value === 'number') {
     if (!Number.isSafeInteger(value)) {
-      throw new TypeError(`State holds ${value} at ${path}. Every number must be a whole number.`);
+      throw new TypeError(
+        `State holds ${value} at ${formatTrail(trail)}. Every number must be a whole number.`,
+      );
     }
     feed(walk, TAG_NUMBER);
     // The low 32 bits, then whatever is above them.
@@ -72,7 +82,11 @@ function visit(walk: Walk, value: unknown, path: string): void {
   } else if (Array.isArray(value)) {
     feed(walk, TAG_LIST);
     feed(walk, value.length);
-    for (let i = 0; i < value.length; i++) visit(walk, value[i], `${path}[${i}]`);
+    for (let i = 0; i < value.length; i++) {
+      trail.push(i);
+      visit(walk, value[i], trail);
+      trail.pop();
+    }
   } else if (typeof value === 'object') {
     const record = value as Record<string, unknown>;
     // Sorted, so the order fields were added in can never matter.
@@ -81,16 +95,18 @@ function visit(walk: Walk, value: unknown, path: string): void {
     feed(walk, keys.length);
     for (const key of keys) {
       feedString(walk, key);
-      visit(walk, record[key], `${path}.${key}`);
+      trail.push(key);
+      visit(walk, record[key], trail);
+      trail.pop();
     }
   } else {
-    throw new TypeError(`State holds a value of type ${typeof value} at ${path}.`);
+    throw new TypeError(`State holds a value of type ${typeof value} at ${formatTrail(trail)}.`);
   }
 }
 
 /** Boils plain data down to one whole number from 0 to 4294967295. */
 export function hashState(value: unknown): number {
   const walk: Walk = { hash: 0x5ca77e25 | 0, count: 0 };
-  visit(walk, value, 'state');
+  visit(walk, value, []);
   return finish(walk.hash, walk.count);
 }

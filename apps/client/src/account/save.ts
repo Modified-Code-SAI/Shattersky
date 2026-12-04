@@ -117,6 +117,7 @@ export function saveToPlain(save: WardenSave): Record<string, unknown> {
               tile: { tx: piece.tile.tx, ty: piece.tile.ty },
               facing: piece.facing,
               level: piece.level,
+              ...(piece.mode === undefined ? {} : { mode: piece.mode }),
             })),
           },
     blueprintAt: save.blueprintAt,
@@ -136,7 +137,8 @@ export function sameBlueprint(a: Blueprint | null, b: Blueprint | null): boolean
       piece.tile.tx === other.tile.tx &&
       piece.tile.ty === other.tile.ty &&
       piece.facing === other.facing &&
-      piece.level === other.level
+      piece.level === other.level &&
+      (piece.mode ?? null) === (other.mode ?? null)
     );
   });
 }

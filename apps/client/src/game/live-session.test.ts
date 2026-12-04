@@ -173,8 +173,8 @@ describe('LiveSession', () => {
     expect(session.sim.checksum()).toBe(server.checksum());
   });
 
-  it('drops a tick it already has, and will not run past one that went missing', () => {
-    const { link } = deadLink();
+  it('drops a tick it already has, will not run past one that went missing, and asks to be caught up', () => {
+    const { link, sent } = deadLink();
     const { session, said } = live(link, welcomeFor(0));
     link.onMessage(emptyTick(1));
     link.onMessage(emptyTick(1));
@@ -185,6 +185,20 @@ describe('LiveSession', () => {
     expect(said[0]?.state).toBe('error');
     session.settle();
     expect(session.sim.world.tick).toBe(1);
+
+    // When a checksum tick arrives during the gap, the session asks the server to resync it.
+    const server = createSim(SETUP);
+    for (let i = 0; i < 4; i++) server.step([]);
+    link.onMessage({ type: 'tick', tick: 4, commands: [], checksum: server.checksum() });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ type: 'checksum', tick: 4 });
+    const snapshot = server.snapshot();
+    server.step([]);
+    link.onMessage(emptyTick(5));
+    link.onMessage({ type: 'desync', tick: 4, snapshot });
+    session.settle();
+    expect(session.sim.world.tick).toBe(5);
+    expect(session.sim.checksum()).toBe(server.checksum());
   });
 
   it('passes on what the server refuses, and says so when the line is lost', () => {

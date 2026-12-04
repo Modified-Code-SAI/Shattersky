@@ -10,7 +10,13 @@ import { EMULATOR_SETTINGS, FIREBASE_SETTINGS } from './account/firebase-config.
 import { GameAudio, type LineId, type SoundReport } from './audio/index.ts';
 import { Game, type TestHooks } from './game/game.ts';
 import { playLoopback } from './game/loopback.ts';
-import { browserStore, loadSettings, tabStore, type KeyValueStore } from './game/settings.ts';
+import {
+  browserStore,
+  loadSettings,
+  qualityFromQuery,
+  tabStore,
+  type KeyValueStore,
+} from './game/settings.ts';
 import { createStage } from './game/stage.ts';
 import './style.css';
 import { App } from './ui/App.tsx';
@@ -71,7 +77,7 @@ async function main(): Promise<void> {
     canvas,
     data,
     forceWebGL: query.has('webgl'),
-    quality: loadSettings(store).quality,
+    quality: qualityFromQuery(query, loadSettings(store).quality),
   });
 
   const account = new Account({
@@ -102,6 +108,14 @@ async function main(): Promise<void> {
         String(model.settings.values.uiScale),
       );
       hudRoot.dataset.screen = model.screen;
+      document.body.dataset.state =
+        model.screen === 'menu'
+          ? 'title'
+          : model.matchOver !== null || model.raid?.phase === 'ended'
+            ? 'gameover'
+            : model.panel !== null
+              ? 'paused'
+              : 'playing';
       render(<App model={model} actions={game} />, hudRoot);
     },
   });
@@ -113,11 +127,14 @@ async function main(): Promise<void> {
       caption === null ? null : name === undefined ? caption.text : `${name}: ${caption.text}`,
     );
   };
-  window.shattersky = {
-    ...game.hooks(),
-    sound: () => audio.report(),
-    say: (line) => audio.say(line),
-  };
+  const localHost = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+  if (import.meta.env.DEV || localHost || query.has('test')) {
+    window.shattersky = {
+      ...game.hooks(),
+      sound: () => audio.report(),
+      say: (line) => audio.say(line),
+    };
+  }
   // Signed in the last time: signed in again, without holding up the game.
   account.start();
   // The live path with a match server in this page: for tests, and for trying it out.

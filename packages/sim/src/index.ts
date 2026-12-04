@@ -29,3 +29,6 @@ export {
   type BlueprintProblemKind,
   type BlueprintToCheck,
 } from './blueprint.ts';
+export { carryRoomOf, hasEconomy } from './context.ts';
+export { footprintOf } from './geometry.ts';
+export { modeOf, weaponOf } from './modes.ts';

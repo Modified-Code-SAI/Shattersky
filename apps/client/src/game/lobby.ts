@@ -128,7 +128,7 @@ export class Lobby {
   }
 
   /** Makes a match and takes its first seat. */
-  create(name: string, kind: OnlineKind, durationMs?: number): void {
+  create(name: string, kind: OnlineKind, durationMs?: number, idToken?: string): void {
     const { mode, seats } = KINDS[kind];
     const length =
       durationMs === undefined ? 'quick' : matchLengthForMinutes(durationMs / MS_PER_MINUTE);
@@ -140,12 +140,36 @@ export class Lobby {
       seats,
       length,
       ...(durationMs === undefined ? {} : { durationMs }),
+      ...(idToken === undefined ? {} : { idToken }),
+    });
+  }
+
+  /** Enters the quick-match queue for `kind`, pairing with waiting Wardens or starting shortly. */
+  quickMatch(name: string, kind: OnlineKind, durationMs?: number, idToken?: string): void {
+    const { mode, seats } = KINDS[kind];
+    const length =
+      durationMs === undefined ? 'quick' : matchLengthForMinutes(durationMs / MS_PER_MINUTE);
+    this.#begin({
+      type: 'findMatch',
+      ...VERSIONS,
+      name: tidyName(name),
+      mode,
+      seats,
+      length,
+      ...(durationMs === undefined ? {} : { durationMs }),
+      ...(idToken === undefined ? {} : { idToken }),
     });
   }
 
   /** Joins the match with this code. */
-  join(name: string, code: string): void {
-    this.#begin({ type: 'joinMatch', ...VERSIONS, name: tidyName(name), code: tidyCode(code) });
+  join(name: string, code: string, idToken?: string): void {
+    this.#begin({
+      type: 'joinMatch',
+      ...VERSIONS,
+      name: tidyName(name),
+      code: tidyCode(code),
+      ...(idToken === undefined ? {} : { idToken }),
+    });
   }
 
   /** Comes back to a seat after the line dropped, in the lobby or in the match. */

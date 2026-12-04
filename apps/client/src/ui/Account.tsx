@@ -100,6 +100,40 @@ export function AccountPanel({ model, actions }: { model: AccountModel; actions:
           </button>
         ) : null}
 
+        {model.hasBlueprint ? (
+          <p class="dim small" data-testid="account-blueprint">
+            Stronghold blueprint saved — press Build next in any match to place it step by step.
+          </p>
+        ) : null}
+
+        {model.standings === undefined ? null : (
+          <>
+            <h3>Live standings</h3>
+            <dl class="record" data-testid="account-standings">
+              <div>
+                <dt>Sky league</dt>
+                <dd data-testid="standings-league">{model.standings.league}</dd>
+              </div>
+              <div>
+                <dt>Rating</dt>
+                <dd data-testid="standings-rating">{amount(model.standings.rating)}</dd>
+              </div>
+              <div>
+                <dt>Live matches</dt>
+                <dd data-testid="standings-matches">{amount(model.standings.matches)}</dd>
+              </div>
+              <div>
+                <dt>Live wins</dt>
+                <dd data-testid="standings-won">{amount(model.standings.won)}</dd>
+              </div>
+              <div>
+                <dt>Live Renown</dt>
+                <dd data-testid="standings-renown">{amount(model.standings.renown)}</dd>
+              </div>
+            </dl>
+          </>
+        )}
+
         <h3>Your record</h3>
         <dl class="record" data-testid="account-record">
           {RECORD_KEYS.map((key) => (

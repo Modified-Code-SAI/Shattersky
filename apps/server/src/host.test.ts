@@ -2,11 +2,19 @@
  * Whole matches played against the host, with no sockets: several players in
  * one room, each with its own copy of the simulation, the way browsers have.
  */
+import { createSign, generateKeyPairSync } from 'node:crypto';
 import { GAME_DATA } from '@shattersky/data';
 import { MATCH_CODE_LENGTH, PROTOCOL_VERSION, TICK_MS, type Command } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
+import { createFirebaseVerifier } from './auth.ts';
 import { MatchHost, type HostOptions } from './host.ts';
-import { CHECKSUM_EVERY, EMPTY_ROOM_MS, LOBBY_SEAT_GRACE_MS, OVER_ROOM_MS } from './room.ts';
+import {
+  CHECKSUM_EVERY,
+  EMPTY_ROOM_MS,
+  LOBBY_SEAT_GRACE_MS,
+  OVER_ROOM_MS,
+  QUICK_MATCH_WAIT_MS,
+} from './room.ts';
 import { ScriptedPlayer } from './scripted-player.ts';
 
 const QUARRY: Command = {
@@ -574,5 +582,127 @@ describe('what no honest browser sends', () => {
     expect(anna.sim!.checksum()).toBe(room.checksum());
     expect(ben.sim!.checksum()).toBe(room.checksum());
     expect(anna.desyncs + ben.desyncs).toBe(0);
+  });
+});
+
+describe('quick-match matchmaking, verified accounts, and standings', () => {
+  it('pairs two Wardens who ask for quick match and starts the duel at once', () => {
+    const t = table();
+    const anna = t.sit();
+    const ben = t.sit();
+    anna.say({
+      type: 'findMatch',
+      protocolVersion: PROTOCOL_VERSION,
+      contentVersion: GAME_DATA.contentVersion,
+      name: 'Anna',
+      mode: 'duel',
+      seats: 2,
+      length: 'quick',
+    });
+    expect(anna.lobby?.quickMatch).toBe(true);
+    expect(anna.lobby?.started).toBe(false);
+
+    ben.say({
+      type: 'findMatch',
+      protocolVersion: PROTOCOL_VERSION,
+      contentVersion: GAME_DATA.contentVersion,
+      name: 'Ben',
+      mode: 'duel',
+      seats: 2,
+      length: 'quick',
+    });
+    expect(ben.lobby?.code).toBe(anna.lobby?.code);
+    expect(anna.lobby?.started).toBe(true);
+    expect(ben.lobby?.started).toBe(true);
+    expect(anna.sim).not.toBeNull();
+    expect(ben.sim).not.toBeNull();
+  });
+
+  it('auto-starts a waiting quick-match lobby with bots once the wait window passes', () => {
+    const t = table({
+      createBot: () => ({ act: () => [] }),
+    });
+    const anna = t.sit();
+    anna.say({
+      type: 'findMatch',
+      protocolVersion: PROTOCOL_VERSION,
+      contentVersion: GAME_DATA.contentVersion,
+      name: 'Anna',
+      mode: 'duel',
+      seats: 2,
+      length: 'quick',
+    });
+    expect(anna.sim).toBeNull();
+    t.wait(QUICK_MATCH_WAIT_MS - TICK_MS);
+    expect(anna.sim).toBeNull();
+    t.wait(TICK_MS * 2);
+    expect(anna.sim).not.toBeNull();
+    expect(anna.lobby?.seats.map((seat) => seat.kind)).toEqual(['human', 'bot']);
+  });
+
+  it('verifies RS256 Firebase tokens and updates Elo standings when a match ends', async () => {
+    const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const pem = publicKey.export({ type: 'spki', format: 'pem' }) as string;
+    const projectId = 'shattersky-5e4a6';
+    const verifyToken = createFirebaseVerifier(projectId, () =>
+      Promise.resolve({ certs: { k1: pem }, expiresAt: Date.now() + 60_000 }),
+    );
+    const signJwt = (uid: string): string => {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const header = Buffer.from(JSON.stringify({ alg: 'RS256', kid: 'k1' })).toString('base64url');
+      const payload = Buffer.from(
+        JSON.stringify({
+          aud: projectId,
+          iss: `https://securetoken.google.com/${projectId}`,
+          sub: uid,
+          iat: nowSec - 5,
+          exp: nowSec + 3600,
+          name: uid,
+          firebase: { sign_in_provider: 'google.com' },
+        }),
+      ).toString('base64url');
+      const signer = createSign('RSA-SHA256');
+      signer.update(`${header}.${payload}`);
+      signer.end();
+      const sig = signer.sign(privateKey).toString('base64url');
+      return `${header}.${payload}.${sig}`;
+    };
+
+    const t = table({ verifyToken });
+    const anna = t.sit();
+    const ben = t.sit();
+    const flushAsync = () => new Promise<void>((resolve) => setImmediate(resolve));
+    anna.say({
+      type: 'findMatch',
+      protocolVersion: PROTOCOL_VERSION,
+      contentVersion: GAME_DATA.contentVersion,
+      name: 'Anna',
+      mode: 'duel',
+      seats: 2,
+      length: 'quick',
+      idToken: signJwt('uid-anna'),
+    });
+    await flushAsync();
+    expect(anna.lobby?.seats[0]?.verified).toBe(true);
+
+    ben.say({
+      type: 'findMatch',
+      protocolVersion: PROTOCOL_VERSION,
+      contentVersion: GAME_DATA.contentVersion,
+      name: 'Ben',
+      mode: 'duel',
+      seats: 2,
+      length: 'quick',
+      idToken: signJwt('uid-ben'),
+    });
+    await flushAsync();
+
+    // Anna builds a Quarry; when time runs out they tie or score according to matchStandings.
+    anna.command(QUARRY);
+    t.run(17_000);
+    const annaStanding = t.host.standings.get('uid-anna');
+    const benStanding = t.host.standings.get('uid-ben');
+    expect(annaStanding?.matches).toBe(1);
+    expect(benStanding?.matches).toBe(1);
   });
 });

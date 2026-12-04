@@ -98,6 +98,7 @@ export function imaginedSetup(
           tile: { tx: structure.x0, ty: structure.y0 },
           facing: structure.facing,
           level: structure.level,
+          ...(structure.mode === null ? {} : { mode: structure.mode }),
         })),
         squads: [],
         paragon: scouted.guard,

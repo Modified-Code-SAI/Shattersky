@@ -200,7 +200,13 @@ function measurePointer(rect: DOMRect, vw: number, vh: number): PointerBox {
   const spaceRight = vw - rect.right;
 
   let side: ArrowSide;
-  if (rect.left > vw * 0.65 && spaceLeft >= 180) {
+  // Bottom dock cards (deck / drawer): always point downward from open space above
+  // so the badge never covers neighbouring cards in the dock.
+  if (rect.top > vh * 0.6 && spaceAbove >= 90) {
+    side = 'above';
+  } else if (rect.bottom < vh * 0.2 && spaceBelow >= 90) {
+    side = 'below';
+  } else if (rect.left > vw * 0.65 && spaceLeft >= 180) {
     side = 'left';
   } else if (rect.right < vw * 0.28 && spaceRight >= 180) {
     side = 'right';
@@ -227,13 +233,14 @@ function measurePointer(rect: DOMRect, vw: number, vh: number): PointerBox {
     ay = cy;
   }
 
+  const edgePad = side === 'above' || side === 'below' ? 96 : 24;
   return {
     left: rect.left,
     top: rect.top,
     width: rect.width,
     height: rect.height,
     side,
-    ax: Math.min(vw - 24, Math.max(24, ax)),
+    ax: Math.min(vw - edgePad, Math.max(edgePad, ax)),
     ay: Math.min(vh - 24, Math.max(24, ay)),
   };
 }
@@ -250,7 +257,6 @@ export function GuideUiPointer({ target }: { target: GuideUiTarget | null }) {
       setBox(null);
       return;
     }
-    let frame = 0;
     const update = (): void => {
       const el = document.querySelector(`[data-testid="${target.testid}"]`);
       if (el instanceof HTMLElement) {
@@ -273,10 +279,14 @@ export function GuideUiPointer({ target }: { target: GuideUiTarget | null }) {
       } else {
         setBox(null);
       }
-      frame = window.requestAnimationFrame(update);
     };
     update();
-    return () => window.cancelAnimationFrame(frame);
+    const timer = window.setInterval(update, 120);
+    window.addEventListener('resize', update);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('resize', update);
+    };
   }, [target?.testid, target?.label]);
 
   if (target === null || box === null) return null;

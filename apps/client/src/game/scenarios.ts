@@ -34,6 +34,7 @@ import {
   createSkirmishSetup,
   type TimedCommand,
 } from '@shattersky/sim';
+import { DEFAULT_PARAGON, paragonsForMatch, type ParagonId } from './paragons.ts';
 import type { SeatBot } from './session.ts';
 
 export type ScenarioKind = 'provingGround' | 'ownRaid' | 'builder' | 'skirmish';
@@ -102,27 +103,45 @@ const NOTHING = { skystone: 0, aether: 0, starshards: 0 } as const;
  * The simulation's showcase raid, script and all: squads, a Paragon and its
  * powers, and Invocations against a sample stronghold with a Paragon of its own.
  */
-export function provingGroundScenario(seed: number): Scenario {
+export function provingGroundScenario(seed: number, paragon?: ParagonId): Scenario {
+  const base = createShowcaseSetup(seed);
+  if (paragon === undefined || paragon === DEFAULT_PARAGON) {
+    return {
+      kind: 'provingGround',
+      setup: base,
+      localPlayer: 0,
+      viewIsland: 1,
+      script: createShowcaseScript(),
+      rivals: [],
+    };
+  }
+  const roster = paragonsForMatch(paragon, base.players.length);
   return {
     kind: 'provingGround',
-    setup: createShowcaseSetup(seed),
+    setup: {
+      ...base,
+      players: base.players.map((entry, idx) => ({
+        ...entry,
+        paragon: entry.paragon === null ? null : (roster[idx] ?? entry.paragon),
+      })),
+    },
     localPlayer: 0,
     viewIsland: 1,
-    script: createShowcaseScript(),
+    script: [],
     rivals: [],
   };
 }
 
 /** The same raiders the Proving ground has, for a raid on the player's own layout. */
-function raider(): PlayerSetup {
+function raider(paragon: ParagonId = DEFAULT_PARAGON): PlayerSetup {
   return {
     team: 0,
-    // Tier III unlocks all three of Orrin Vale's powers, and Titanform costs Starshards.
+    // Tier III unlocks all three Paragon powers, and ultimate powers cost Starshards.
     tier: 3,
     resources: { skystone: 0, aether: 0, starshards: 10 },
     layout: EMPTY_LAYOUT,
     squads: RAID_ARMY,
-    paragon: 'orrinVale',
+    paragon,
     invocations: RAID_INVOCATIONS,
   };
 }
@@ -132,6 +151,7 @@ export function ownRaidScenario(
   seed: number,
   tier: number,
   layout: readonly StructureSetup[],
+  paragon: ParagonId = DEFAULT_PARAGON,
 ): Scenario {
   return {
     kind: 'ownRaid',
@@ -139,7 +159,10 @@ export function ownRaidScenario(
       seed,
       mode: 'provingGround',
       length: 'standard',
-      players: [raider(), { team: 1, tier, resources: NOTHING, layout, squads: [], paragon: null }],
+      players: [
+        raider(paragon),
+        { team: 1, tier, resources: NOTHING, layout, squads: [], paragon: null },
+      ],
       openingRaids: [{ attacker: 0, defender: 1 }],
     },
     localPlayer: 0,
@@ -185,14 +208,27 @@ function withDuration(setup: MatchSetup, durationMs?: number): MatchSetup {
   };
 }
 
+/** Applies an optional Paragon roster across players when explicitly chosen. */
+function withParagons(setup: MatchSetup, paragon?: ParagonId): MatchSetup {
+  if (paragon === undefined) return setup;
+  const roster = paragonsForMatch(paragon, setup.players.length);
+  return {
+    ...setup,
+    players: setup.players.map((entry, idx) => ({
+      ...entry,
+      paragon: entry.paragon === null ? null : (roster[idx] ?? entry.paragon),
+    })),
+  };
+}
+
 /**
  * A quick duel with the economy in it. The player builds, trains and raids
  * from a Starheart, a Muster Field, a Sky Dock and a Paragon Sanctum. The
  * rival has the Proving ground's stronghold with the same three buildings
  * added, trains one squad and raids once, soon after the truce ends.
  */
-export function skirmishScenario(seed: number, durationMs?: number): Scenario {
-  const setup = withDuration(createSkirmishSetup(seed), durationMs);
+export function skirmishScenario(seed: number, durationMs?: number, paragon?: ParagonId): Scenario {
+  const setup = withParagons(withDuration(createSkirmishSetup(seed), durationMs), paragon);
   const timings =
     durationMs === undefined
       ? GAME_DATA.rules.match[setup.length]
@@ -362,6 +398,7 @@ export function freeForAllScenario(
   seed: number,
   seats: FreeForAllSeats,
   durationMs?: number,
+  paragon?: ParagonId,
 ): Scenario {
   const duel = createSkirmishSetup(seed);
   const [player, rival] = duel.players;
@@ -373,13 +410,16 @@ export function freeForAllScenario(
     { ...rival, team: 2, layout: mirrored(rival.layout, 'eastWest') },
     { ...rival, team: 3, layout: mirrored(rival.layout, 'northSouth') },
   ];
-  const setup = withDuration(
-    {
-      ...duel,
-      mode: 'freeForAll',
-      players: [{ ...player, team: 0 }, ...rivals.slice(0, seats - 1)],
-    },
-    durationMs,
+  const setup = withParagons(
+    withDuration(
+      {
+        ...duel,
+        mode: 'freeForAll',
+        players: [{ ...player, team: 0 }, ...rivals.slice(0, seats - 1)],
+      },
+      durationMs,
+    ),
+    paragon,
   );
   const openWarTick =
     durationMs === undefined
@@ -444,28 +484,31 @@ const PARTNER_HALL: StructureSetup = {
  * rounds, by the script above, until the bots can play a match. The partner
  * has a Garrison Hall besides.
  */
-export function teamScenario(seed: number, durationMs?: number): Scenario {
+export function teamScenario(seed: number, durationMs?: number, paragon?: ParagonId): Scenario {
   const duel = createSkirmishSetup(seed);
   const [player, rival] = duel.players;
   if (player === undefined || rival === undefined) {
     throw new Error('The skirmish has no two Wardens to build a team match from.');
   }
-  const setup = withDuration(
-    {
-      ...duel,
-      mode: 'teams',
-      players: [
-        { ...player, team: 0 },
-        {
-          ...rival,
-          team: 0,
-          layout: [...mirrored(rival.layout, 'northSouth'), PARTNER_HALL],
-        },
-        { ...rival, team: 1 },
-        { ...rival, team: 1, layout: mirrored(rival.layout, 'eastWest') },
-      ],
-    },
-    durationMs,
+  const setup = withParagons(
+    withDuration(
+      {
+        ...duel,
+        mode: 'teams',
+        players: [
+          { ...player, team: 0 },
+          {
+            ...rival,
+            team: 0,
+            layout: [...mirrored(rival.layout, 'northSouth'), PARTNER_HALL],
+          },
+          { ...rival, team: 1 },
+          { ...rival, team: 1, layout: mirrored(rival.layout, 'eastWest') },
+        ],
+      },
+      durationMs,
+    ),
+    paragon,
   );
   const openWarTick =
     durationMs === undefined

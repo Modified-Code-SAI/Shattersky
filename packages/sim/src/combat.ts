@@ -18,6 +18,7 @@ import {
   findById,
   inTheFight,
   newEntityId,
+  structuresOnIsland,
   touchRoutes,
   type Ctx,
 } from './context.ts';
@@ -298,9 +299,8 @@ export function strikeArea(
     strikeUnit(ctx, unit, blow, dx === 0 && dy === 0 ? facing : fx.atan2(dy, dx));
   }
   if (fromDefender || reaches === 'air') return;
-  for (const structure of state.structures) {
-    if (structure.island !== islandId || structure.state === 'destroyed') continue;
-    if (structure.hidden) continue;
+  for (const structure of structuresOnIsland(ctx, islandId)) {
+    if (structure.state === 'destroyed' || structure.hidden) continue;
     const def = index.structure(structure.type);
     if (def === undefined) continue;
     const rect = rectOf(def, structure.tile, structure.facing);
@@ -340,9 +340,8 @@ export function strikeCone(
     strikeUnit(ctx, unit, blow, dx === 0 && dy === 0 ? facing : fx.atan2(dy, dx));
   }
   if (fromDefender || reaches === 'air') return;
-  for (const structure of state.structures) {
-    if (structure.island !== islandId || structure.state === 'destroyed') continue;
-    if (structure.hidden) continue;
+  for (const structure of structuresOnIsland(ctx, islandId)) {
+    if (structure.state === 'destroyed' || structure.hidden) continue;
     const def = index.structure(structure.type);
     if (def === undefined) continue;
     const rect = rectOf(def, structure.tile, structure.facing);

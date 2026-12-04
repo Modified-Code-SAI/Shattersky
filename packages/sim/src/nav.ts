@@ -422,11 +422,18 @@ function buildField(grid: NavGrid, mover: Mover, goal: Goal): Field {
 function fieldFor(ctx: Ctx, grid: NavGrid, mover: Mover, goal: Goal): Field {
   const key = `${goal.key}|${mover.key}`;
   let field = grid.fields.get(key);
-  if (field === undefined) {
-    if (grid.fields.size >= MAX_FIELDS) grid.fields.clear();
-    field = buildField(grid, mover, goal);
-    if (ctx.cache.keepRoutes) grid.fields.set(key, field);
+  if (field !== undefined) {
+    // Move to the newest slot so frequently used routes stay cached.
+    grid.fields.delete(key);
+    grid.fields.set(key, field);
+    return field;
   }
+  if (grid.fields.size >= MAX_FIELDS) {
+    const oldest = grid.fields.keys().next().value;
+    if (oldest !== undefined) grid.fields.delete(oldest);
+  }
+  field = buildField(grid, mover, goal);
+  if (ctx.cache.keepRoutes) grid.fields.set(key, field);
   return field;
 }
 

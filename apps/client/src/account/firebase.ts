@@ -28,7 +28,7 @@ import {
   setDoc,
 } from 'firebase/firestore/lite';
 import { CloudError, type Cloud, type CloudFailure, type CloudUser } from './cloud.ts';
-import { WARDENS, type FirebaseSettings } from './firebase-config.ts';
+import { STANDINGS, WARDENS, type FirebaseSettings } from './firebase-config.ts';
 
 /** Where the emulator listens on a developer's machine, as `firebase.json` sets it. */
 const EMULATOR_HOST = '127.0.0.1';
@@ -152,6 +152,15 @@ export function openFirebase(
       try {
         // The rules ask for the server's own clock here, so nobody can back-date a save.
         await setDoc(doc(database, WARDENS, uid), { ...document, updatedAt: serverTimestamp() });
+      } catch (error) {
+        throw translate(error);
+      }
+    },
+
+    async loadStandings(uid) {
+      try {
+        const found = await getDoc(doc(database, STANDINGS, uid));
+        return found.exists() ? found.data() : null;
       } catch (error) {
         throw translate(error);
       }

@@ -1,6 +1,6 @@
 /**
- * The top bar: resources, Ascension tier, the match clock and phase, and every
- * player's Renown.
+ * The top bar: resources (with live per-minute income rates), Ascension tier,
+ * match clock and phase, solo speed control, quick mute, and every player's Renown.
  */
 import type { ComponentChildren } from 'preact';
 import { useContext } from 'preact/hooks';
@@ -30,17 +30,85 @@ function Resource({
   children: ComponentChildren;
 }) {
   const full = value.capacity > 0 && value.amount >= value.capacity;
+  const fill = value.capacity > 0 ? Math.max(0, Math.min(1, value.amount / value.capacity)) : 0;
+  const income = value.income ?? 0;
+  const rateNote = income > 0 ? ` (+${income}/min)` : '';
   return (
     <div
       class={`resource ${tone}${full ? ' full' : ''}`}
-      title={`${name}: ${value.amount} of ${value.capacity}${full ? '. Storage is full.' : ''}`}
+      title={`${name}: ${value.amount} of ${value.capacity}${rateNote}${full ? '. Storage is full.' : ''}`}
       data-testid={`resource-${tone}`}
     >
       {children}
-      <span class="value">{amount(value.amount)}</span>
-      <span class="capacity">/ {amount(value.capacity)}</span>
+      <span class="resource-read">
+        <span class="resource-nums">
+          <span class="value">{amount(value.amount)}</span>
+          <span class="capacity">/ {amount(value.capacity)}</span>
+          {income > 0 ? (
+            <span class="income" data-testid={`income-${tone}`}>
+              +{income}/m
+            </span>
+          ) : null}
+        </span>
+        {value.capacity > 0 ? (
+          <span class="resource-bar" aria-hidden="true">
+            <span style={{ width: `${(fill * 100).toFixed(1)}%` }} />
+          </span>
+        ) : null}
+      </span>
     </div>
   );
+}
+
+/** Clean inline speaker icon for the quick mute toggle. */
+function SoundIcon({ muted }: { muted: boolean }) {
+  return (
+    <svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
+      <path
+        d="M3.5 7.5H6.8L11 4V16L6.8 12.5H3.5Z"
+        fill="currentColor"
+        stroke="currentColor"
+        stroke-width="1.2"
+        stroke-linejoin="round"
+      />
+      {muted ? (
+        <path
+          d="M13.6 7.4L17.4 12.6M17.4 7.4L13.6 12.6"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+        />
+      ) : (
+        <>
+          <path
+            d="M13.5 7.5C14.7 8.8 14.7 11.2 13.5 12.5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          />
+          <path
+            d="M15.7 5.6C17.8 8 17.8 12 15.7 14.4"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linecap="round"
+            stroke-opacity="0.7"
+          />
+        </>
+      )}
+    </svg>
+  );
+}
+
+/** Visual tone for the current match phase badge. */
+function phaseTone(phase: string): 'founding' | 'open' | 'starfall' | 'calm' {
+  const lower = phase.toLowerCase();
+  if (lower.includes('starfall')) return 'starfall';
+  if (lower.includes('open war')) return 'open';
+  if (lower.includes('founding')) return 'founding';
+  return 'calm';
 }
 
 /** Whose Renown a number in the row is, in words. */
@@ -91,6 +159,7 @@ export function TopBar({ model, actions }: { model: TopBarModel; actions: UiActi
         </span>
         <span
           class="phase"
+          data-phase={phaseTone(model.phase)}
           title={model.phaseMeans === '' ? undefined : model.phaseMeans}
           data-testid="phase"
         >
@@ -109,6 +178,17 @@ export function TopBar({ model, actions }: { model: TopBarModel; actions: UiActi
           >
             <small>Total</small> {clock(model.totalSecondsLeft)}
           </span>
+        )}
+        {model.simSpeed === null ? null : (
+          <button
+            type="button"
+            class={model.simSpeed > 1 ? 'quiet speed-toggle fast' : 'quiet speed-toggle'}
+            onClick={() => actions.cycleSimSpeed()}
+            title="Change solo match speed (1×, 1.5×, 2×)"
+            data-testid="topbar-speed"
+          >
+            {model.simSpeed}×
+          </button>
         )}
       </div>
 
@@ -145,6 +225,17 @@ export function TopBar({ model, actions }: { model: TopBarModel; actions: UiActi
           data-testid="topbar-guide"
         >
           {model.guideOn ? 'Tutorial: On' : 'Tutorial: Off'}
+        </button>
+        <button
+          type="button"
+          class={model.muted ? 'quiet icon-btn muted' : 'quiet icon-btn'}
+          aria-pressed={model.muted}
+          aria-label={model.muted ? 'Unmute sound' : 'Mute sound'}
+          title={model.muted ? 'Unmute game sound (M)' : 'Mute game sound (M)'}
+          onClick={() => actions.toggleMute()}
+          data-testid="topbar-mute"
+        >
+          <SoundIcon muted={model.muted} />
         </button>
         <button
           type="button"

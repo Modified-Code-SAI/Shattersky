@@ -3,6 +3,7 @@ import type { StructureView, WorldView } from '@shattersky/protocol';
 import { MeshStandardNodeMaterial, Ray, Vector3 } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import type { ModelLibrary } from '../assets/models.ts';
+import type { Particles } from '../fx/particles.ts';
 import type { SurfaceLibrary } from '../materials/surface.ts';
 import { StructureLayer } from './structures.ts';
 
@@ -110,5 +111,37 @@ describe('a structure that is moved', () => {
     expect(layer.pick(downOnto(16.5, 12.5))?.id).toBe(9);
     const posts = layer.group.children.find((child) => child.name === 'wall posts');
     expect(posts?.visible).toBe(true);
+  });
+});
+
+describe('ambient structure effects', () => {
+  it('emits smoke and embers on damaged buildings and starlight motes around an intact Starheart', () => {
+    const lights: unknown[] = [];
+    const dusts: unknown[] = [];
+    const particles = {
+      count: 0,
+      random: () => 0.2,
+      light: (spawn: unknown) => lights.push(spawn),
+      dust: (spawn: unknown) => dusts.push(spawn),
+    };
+    const layer = new StructureLayer(
+      data,
+      plainSurfaces(),
+      NO_MODELS,
+      0,
+      particles as unknown as Particles,
+    );
+
+    // Critically damaged War Hall emits both smoke (dust) and glowing embers (light).
+    layer.sync(world([structure({ id: 10, hp: 20, maxHp: 100 })]), 0.3, 1);
+    expect(dusts.length).toBeGreaterThan(0);
+    expect(lights.length).toBeGreaterThan(0);
+
+    // Intact Starheart emits soft ambient crystal motes (light) without smoke.
+    lights.length = 0;
+    dusts.length = 0;
+    layer.sync(world([structure({ id: 11, type: 'starheart', hp: 1000, maxHp: 1000 })]), 0.5, 2);
+    expect(dusts.length).toBe(0);
+    expect(lights.length).toBeGreaterThan(0);
   });
 });

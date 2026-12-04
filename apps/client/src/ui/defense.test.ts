@@ -389,6 +389,33 @@ describe('the call home', () => {
     session.skip(OPEN_WAR_TICK + 2200);
     expect(homeCallOf(session.sim.world, player(), extras.bindings)).toBeNull();
   });
+
+  it('names the attacking seats and summarizes ready home defenses when given game data', () => {
+    const { session, player, extras } = match();
+    session.skip(SCOUTED);
+    const scoutCall = homeCallOf(
+      session.sim.world,
+      player(),
+      extras.bindings,
+      null,
+      data,
+      extras.check,
+    );
+    expect(scoutCall?.attackers.length).toBeGreaterThan(0);
+    expect(scoutCall?.readiness).toContain('on guard');
+
+    session.skip(ASSAULTED - SCOUTED);
+    const assaultCall = homeCallOf(
+      session.sim.world,
+      player(),
+      extras.bindings,
+      null,
+      data,
+      extras.check,
+    );
+    expect(assaultCall?.attackers.length).toBeGreaterThan(0);
+    expect(assaultCall?.readiness).toContain('on guard');
+  });
 });
 
 describe('a partner’s stronghold under raid', () => {

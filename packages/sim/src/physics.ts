@@ -112,53 +112,76 @@ export function leap(
   unit.state = 'airborne';
 }
 
+const _radius: number[] = [];
+const _weight: number[] = [];
+const _shoveX: number[] = [];
+const _shoveY: number[] = [];
+const _cellX: number[] = [];
+const _cellY: number[] = [];
+const _cells = new Map<number, number[]>();
+const _bucketPool: number[][] = [];
+const _groundStanding: SimUnit[] = [];
+const _airStanding: SimUnit[] = [];
+
 /** Units on the ground make room for each other. Light units give way to heavy ones. */
 function makeRoom(ctx: Ctx, units: readonly SimUnit[]): void {
   const count = units.length;
   if (count < 2) return;
-  const radius: number[] = [];
-  const weight: number[] = [];
-  const shoveX: number[] = [];
-  const shoveY: number[] = [];
+  _radius.length = count;
+  _weight.length = count;
+  _shoveX.length = count;
+  _shoveY.length = count;
   let widest = 0;
-  for (const unit of units) {
+  for (let i = 0; i < count; i++) {
+    const unit = units[i]!;
     const body = bodyOf(ctx, unit);
     const r = body === undefined ? 0 : radiusOf(body);
-    radius.push(r);
-    weight.push((body?.mass ?? 1) * (unit.state === 'attacking' ? PLANTED : 1));
-    shoveX.push(0);
-    shoveY.push(0);
+    _radius[i] = r;
+    _weight[i] = (body?.mass ?? 1) * (unit.state === 'attacking' ? PLANTED : 1);
+    _shoveX[i] = 0;
+    _shoveY[i] = 0;
     if (r > widest) widest = r;
   }
 
   // Sorted into square cells so that each unit is only checked against its neighbours.
   const cell = Math.max(fixedFromMilli(2000), widest * 2);
-  const cells = new Map<number, number[]>();
-  const cellX: number[] = [];
-  const cellY: number[] = [];
+  _cells.clear();
+  _cellX.length = count;
+  _cellY.length = count;
+  let bucketsUsed = 0;
   for (let i = 0; i < count; i++) {
     const unit = units[i]!;
     const cx = Math.floor(unit.pos.x / cell);
     const cy = Math.floor(unit.pos.y / cell);
-    cellX.push(cx);
-    cellY.push(cy);
+    _cellX[i] = cx;
+    _cellY[i] = cy;
     const key = cy * 4096 + cx;
-    const list = cells.get(key);
-    if (list === undefined) cells.set(key, [i]);
-    else list.push(i);
+    let list = _cells.get(key);
+    if (list === undefined) {
+      list = _bucketPool[bucketsUsed];
+      if (list === undefined) {
+        list = [];
+        _bucketPool.push(list);
+      } else {
+        list.length = 0;
+      }
+      bucketsUsed += 1;
+      _cells.set(key, list);
+    }
+    list.push(i);
   }
 
   for (let i = 0; i < count; i++) {
     const a = units[i]!;
     for (let oy = -1; oy <= 1; oy++) {
       for (let ox = -1; ox <= 1; ox++) {
-        const list = cells.get((cellY[i]! + oy) * 4096 + cellX[i]! + ox);
+        const list = _cells.get((_cellY[i]! + oy) * 4096 + _cellX[i]! + ox);
         if (list === undefined) continue;
         for (const j of list) {
           // Each pair once.
           if (j <= i) continue;
           const b = units[j]!;
-          const reach = radius[i]! + radius[j]!;
+          const reach = _radius[i]! + _radius[j]!;
           let dx = b.pos.x - a.pos.x;
           let dy = b.pos.y - a.pos.y;
           const distanceSq = dx * dx + dy * dy;
@@ -172,14 +195,14 @@ function makeRoom(ctx: Ctx, units: readonly SimUnit[]): void {
             distance = fx.ONE;
           }
           const give = Math.trunc(((reach - distance) * GIVE_PERMILLE) / 1000);
-          const total = weight[i]! + weight[j]!;
+          const total = _weight[i]! + _weight[j]!;
           // Each moves by the other's share of the weight.
-          const forA = Math.trunc((give * weight[j]!) / total);
+          const forA = Math.trunc((give * _weight[j]!) / total);
           const forB = give - forA;
-          shoveX[i] = shoveX[i]! - Math.trunc((dx * forA) / distance);
-          shoveY[i] = shoveY[i]! - Math.trunc((dy * forA) / distance);
-          shoveX[j] = shoveX[j]! + Math.trunc((dx * forB) / distance);
-          shoveY[j] = shoveY[j]! + Math.trunc((dy * forB) / distance);
+          _shoveX[i] = _shoveX[i]! - Math.trunc((dx * forA) / distance);
+          _shoveY[i] = _shoveY[i]! - Math.trunc((dy * forA) / distance);
+          _shoveX[j] = _shoveX[j]! + Math.trunc((dx * forB) / distance);
+          _shoveY[j] = _shoveY[j]! + Math.trunc((dy * forB) / distance);
         }
       }
     }
@@ -188,8 +211,8 @@ function makeRoom(ctx: Ctx, units: readonly SimUnit[]): void {
   // All shoves are worked out from where everyone stood, then applied together,
   // so the order units are looked at in cannot matter.
   for (let i = 0; i < count; i++) {
-    let sx = shoveX[i]!;
-    let sy = shoveY[i]!;
+    let sx = _shoveX[i]!;
+    let sy = _shoveY[i]!;
     if (sx === 0 && sy === 0) continue;
     const length = fx.isqrt(sx * sx + sy * sy);
     if (length > MAX_SHOVE) {
@@ -244,14 +267,16 @@ export function advancePhysics(ctx: Ctx): void {
     const island = state.islands[islandId];
     const here = ctx.unitsOn[islandId];
     if (island === undefined || here === undefined || here.length === 0) continue;
-    for (const layer of ['ground', 'air'] as const) {
-      const standing = here.filter((unit) => {
-        if (unit.hp <= 0 || unit.state === 'airborne' || unit.state === 'falling') return false;
-        return bodyOf(ctx, unit)?.layer === layer;
-      });
-      makeRoom(ctx, standing);
-      if (layer !== 'ground') continue;
-      for (const unit of standing) keepOnGround(ctx, unit, island);
+    _groundStanding.length = 0;
+    _airStanding.length = 0;
+    for (const unit of here) {
+      if (unit.hp <= 0 || unit.state === 'airborne' || unit.state === 'falling') continue;
+      const layer = bodyOf(ctx, unit)?.layer;
+      if (layer === 'ground') _groundStanding.push(unit);
+      else if (layer === 'air') _airStanding.push(unit);
     }
+    makeRoom(ctx, _groundStanding);
+    for (const unit of _groundStanding) keepOnGround(ctx, unit, island);
+    makeRoom(ctx, _airStanding);
   }
 }

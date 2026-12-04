@@ -12,6 +12,7 @@
  * - `ScriptedPlayer` is a player for such a script: it runs its own copy of
  *   the simulation, the way a browser does.
  */
+export { createFirebaseVerifier, type TokenVerifier, type VerifiedUser } from './auth.ts';
 export { DEFAULT_DIFFICULTY, wardenBots } from './bots.ts';
 export { MatchHost, type HostOptions, type Line } from './host.ts';
 export {
@@ -19,6 +20,7 @@ export {
   EMPTY_ROOM_MS,
   LOBBY_SEAT_GRACE_MS,
   OVER_ROOM_MS,
+  QUICK_MATCH_WAIT_MS,
   Room,
   type BotMaker,
   type Log,
@@ -38,3 +40,9 @@ export {
   type ServerOptions,
 } from './server.ts';
 export { createOnlineSetup, seatsAllowed, teamOf, type OnlineSetupOptions } from './setup.ts';
+export {
+  DEFAULT_SERVER_RATING,
+  StandingsBook,
+  serverLeagueFor,
+  type ServerStanding,
+} from './standings.ts';

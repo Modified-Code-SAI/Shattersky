@@ -43,6 +43,7 @@ export class SkyDropOverlay {
   readonly #parent: HTMLElement;
   readonly #onClaim: (dropId: EntityId) => void;
   readonly #nodes = new Map<EntityId, Parts>();
+  readonly #seen = new Set<EntityId>();
 
   constructor(parent: HTMLElement, onClaim: (dropId: EntityId) => void) {
     this.#parent = parent;
@@ -50,17 +51,20 @@ export class SkyDropOverlay {
   }
 
   show(pins: readonly SkyDropPin[]): void {
-    const seen = new Set<EntityId>();
+    if (pins.length === 0 && this.#nodes.size === 0) return;
+    const seen = this.#seen;
+    seen.clear();
     for (const pin of pins) {
       seen.add(pin.id);
       const parts = this.#nodes.get(pin.id) ?? this.#make(pin);
-      parts.root.dataset.kind = pin.kind;
+      if (parts.root.dataset.kind !== pin.kind) parts.root.dataset.kind = pin.kind;
       parts.root.disabled = !pin.claimable;
       parts.root.style.transform = `translate(${pin.x.toFixed(1)}px, ${pin.y.toFixed(1)}px)`;
       const rewardText = skyDropRewardLabel(pin.kind, pin.amount);
       if (parts.reward.textContent !== rewardText) parts.reward.textContent = rewardText;
       const timeText = `${Math.max(1, Math.ceil(pin.secondsLeft))}s`;
       if (parts.timer.textContent !== timeText) parts.timer.textContent = timeText;
+      parts.root.classList.toggle('urgent', pin.claimable && pin.secondsLeft <= 5);
     }
     for (const [id, parts] of this.#nodes) {
       if (seen.has(id)) continue;
@@ -72,6 +76,7 @@ export class SkyDropOverlay {
   dispose(): void {
     for (const parts of this.#nodes.values()) parts.root.remove();
     this.#nodes.clear();
+    this.#seen.clear();
   }
 
   #make(pin: SkyDropPin): Parts {

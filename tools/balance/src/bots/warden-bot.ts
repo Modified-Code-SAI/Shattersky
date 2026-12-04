@@ -25,10 +25,11 @@ import {
   indexGameData,
   type DataIndex,
   type GameData,
+  type ResourceAmounts,
   type UnitDef,
 } from '@shattersky/data';
 import { TICK_RATE, type Command, type PlayerView, type WorldView } from '@shattersky/protocol';
-import { nextInt, seedRng } from '@shattersky/sim';
+import { carryRoomOf, nextInt, seedRng, weaponOf } from '@shattersky/sim';
 import type { PatternId } from '../layouts/patterns.ts';
 import { createBuilderBot } from './builder-bot.ts';
 import { createDefenseBot } from './defense-bot.ts';
@@ -115,6 +116,8 @@ interface GeneralOptions {
   readonly difficulty: Difficulty;
   readonly seed: number;
   readonly index: DataIndex;
+  /** False for a stand-in bot, so a returning player finds their stronghold untouched. */
+  readonly managesStronghold: boolean;
   /** The Aether the builder at the same seat is saving for the next tier. */
   readonly saving: () => number;
 }
@@ -169,16 +172,48 @@ function createGeneral(options: GeneralOptions): Bot {
     return held;
   };
 
+  /** Cost of a unit at the level this Warden has researched it to. */
+  const unitCostOf = (player: PlayerView, unit: UnitDef): ResourceAmounts => {
+    const rank = player.research.find((entry) => entry.subject === unit.id)?.level ?? 1;
+    return (unit.levels[Math.min(rank, unit.levels.length) - 1] ?? unit.levels[0])?.cost ?? {};
+  };
+
+  /** Siege units this Warden holds: ready, away, queued in training, or healing. */
+  const siegeUnitsHeld = (player: PlayerView): number => {
+    let units = 0;
+    for (const stock of player.squads) {
+      if (index.unit(stock.unitType)?.slot === 'siege') units += stock.count;
+    }
+    for (const queued of player.training) {
+      if (index.unit(queued.unitType)?.slot === 'siege') units += 1;
+    }
+    for (const healing of player.healing) {
+      if (index.unit(healing.unitType)?.slot === 'siege') units += healing.count;
+    }
+    return units;
+  };
+
   /**
    * The next squad to train, of the troops up to `tier`, or undefined when
    * nothing fits or can be paid for.
    */
-  const nextSquad = (player: PlayerView, tier: number): UnitDef | undefined => {
+  const nextSquad = (
+    player: PlayerView,
+    tier: number,
+    budget: { skystone: number; aether: number; starshards: number },
+  ): UnitDef | undefined => {
     const room = player.armyCapacity - player.armyUsed;
     // Past half an army, a squad must leave the next tier's Aether alone.
     const kept = player.armyUsed < ARMY_BEFORE_SAVING * player.armyCapacity ? 0 : options.saving();
-    const fits = (unit: UnitDef): boolean =>
-      unit.capacity <= room && player.resources.aether >= (unit.levels[0]?.cost.aether ?? 0) + kept;
+    const fits = (unit: UnitDef): boolean => {
+      const cost = unitCostOf(player, unit);
+      return (
+        unit.capacity <= room &&
+        budget.aether >= (cost.aether ?? 0) + kept &&
+        budget.skystone >= (cost.skystone ?? 0) &&
+        budget.starshards >= (cost.starshards ?? 0)
+      );
+    };
     if (difficulty === 'novice') {
       const choices = unlocked(tier).filter(fits);
       // A healer alone wins nothing, so a novice at least never trains one first.
@@ -248,20 +283,195 @@ function createGeneral(options: GeneralOptions): Bot {
     // One tick after the builder's look, so that it sees what the builder spent.
     if (world.tick % pace !== 1) return [];
     const commands: Command[] = [];
-    // What is left of the Aether after what this call has already asked for.
-    let aether = player.resources.aether;
 
-    // Train, one squad at a time, with one more waiting behind it.
-    if (works(world, 'trainsSquads') && player.training.length < 2) {
-      const unit = nextSquad(player, trainsUpTo(world, player));
-      if (unit !== undefined) {
-        commands.push({ type: 'trainSquad', unitType: unit.id });
-        aether -= unit.levels[0]?.cost.aether ?? 0;
+    // 1. Claim Sky-Drop relics that landed on our island.
+    for (const drop of world.skyDrops) {
+      if (drop.island !== seat) continue;
+      commands.push({ type: 'claimSkyDrop', drop: drop.id });
+      if (difficulty === 'novice') break;
+    }
+
+    // 2. Switch multi-mode defenses to cover air when rivals field flyers.
+    if (difficulty !== 'novice' && options.managesStronghold && player.raidedBy === null) {
+      let rivalAirRoom = 0;
+      let rivalArmyRoom = 0;
+      for (const other of world.players) {
+        if (other.team === player.team) continue;
+        for (const stock of other.squads) {
+          const count = stock.count;
+          if (count === 0) continue;
+          const unit = index.unit(stock.unitType);
+          if (unit?.slot !== 'army') continue;
+          const cap = count * unit.capacity;
+          rivalArmyRoom += cap;
+          if (unit.layer === 'air') rivalAirRoom += cap;
+        }
+      }
+      const wantAntiAir =
+        rivalAirRoom >= 4 || (rivalArmyRoom > 0 && rivalAirRoom / rivalArmyRoom >= 0.2);
+      for (const structure of world.structures) {
+        if (structure.owner !== seat || structure.island !== seat) continue;
+        const def = index.structure(structure.type);
+        if (def?.modes === undefined || def.modes.length < 2) continue;
+        const currentModeId = structure.mode ?? def.modes[0]!.id;
+        const currentWeapon = weaponOf(def, currentModeId);
+        if (wantAntiAir) {
+          if (currentWeapon?.hits === 'ground') {
+            const airMode = def.modes.find((mode) => {
+              const w = weaponOf(def, mode.id);
+              return w?.hits === 'both' || w?.hits === 'air';
+            });
+            if (airMode !== undefined && airMode.id !== structure.mode) {
+              commands.push({
+                type: 'setStructureMode',
+                structure: structure.id,
+                mode: airMode.id,
+              });
+            }
+          }
+        } else if (rivalAirRoom === 0) {
+          const defaultMode = def.modes[0]!;
+          const defaultWeapon = weaponOf(def, defaultMode.id);
+          if (
+            structure.mode !== null &&
+            structure.mode !== defaultMode.id &&
+            defaultWeapon?.hits === 'ground'
+          ) {
+            commands.push({
+              type: 'setStructureMode',
+              structure: structure.id,
+              mode: defaultMode.id,
+            });
+          }
+        }
       }
     }
 
-    if (difficulty !== 'novice') {
-      // Research the troop it fields most that can still go up a level.
+    // What is left of the stores after what this call has already asked for.
+    const budget = {
+      skystone: player.resources.skystone,
+      aether: player.resources.aether,
+      starshards: player.resources.starshards,
+    };
+    const maxTier = trainsUpTo(world, player);
+    let queuedNow = 0;
+
+    // 3. Train a siege carrier when unlocked and a siege slot is free.
+    if (
+      difficulty !== 'novice' &&
+      works(world, 'trainsSquads') &&
+      player.training.length + queuedNow < 2 &&
+      siegeUnitsHeld(player) < index.data.rules.raid.siegeSlots
+    ) {
+      const siegeUnit = index.data.units.find((unit) => {
+        if (unit.slot !== 'siege' || unit.unlockTier > maxTier) return false;
+        const cost = unitCostOf(player, unit);
+        return (
+          budget.aether >= (cost.aether ?? 0) + options.saving() &&
+          budget.skystone >= (cost.skystone ?? 0) &&
+          budget.starshards >= (cost.starshards ?? 0)
+        );
+      });
+      if (siegeUnit !== undefined) {
+        const cost = unitCostOf(player, siegeUnit);
+        commands.push({ type: 'trainSquad', unitType: siegeUnit.id });
+        budget.aether -= cost.aether ?? 0;
+        budget.skystone -= cost.skystone ?? 0;
+        budget.starshards -= cost.starshards ?? 0;
+        queuedNow += 1;
+      }
+    }
+
+    // 4. Train army squads, one at a time, with one more waiting behind it.
+    if (works(world, 'trainsSquads') && player.training.length + queuedNow < 2) {
+      const unit = nextSquad(player, maxTier, budget);
+      if (unit !== undefined) {
+        const cost = unitCostOf(player, unit);
+        commands.push({ type: 'trainSquad', unitType: unit.id });
+        budget.aether -= cost.aether ?? 0;
+        budget.skystone -= cost.skystone ?? 0;
+        budget.starshards -= cost.starshards ?? 0;
+        queuedNow += 1;
+      }
+    }
+
+    // Track ready squads locally so loading/garrisoning and launching agree on this tick.
+    const readyCounts = new Map<string, number>();
+    for (const stock of player.squads) readyCounts.set(stock.unitType, stock.count);
+    let assignedCapacity = 0;
+
+    if (difficulty !== 'novice' && options.managesStronghold) {
+      // 5. Load a strike squad aboard any empty siege carrier at home.
+      if (player.raid === null) {
+        let carriers = 0;
+        let largestRoom = 0;
+        for (const stock of player.squads) {
+          const room = carryRoomOf(index.unit(stock.unitType));
+          if (room === 0 || stock.count === 0) continue;
+          carriers += stock.count;
+          largestRoom = Math.max(largestRoom, room);
+        }
+        const aboard = player.carried.reduce((sum, stock) => sum + stock.count, 0);
+        if (carriers > 0 && aboard < carriers) {
+          const passenger = index.data.units
+            .filter(
+              (unit) =>
+                unit.slot === 'army' &&
+                unit.capacity <= largestRoom &&
+                partOf(unit) !== 'healer' &&
+                (readyCounts.get(unit.id) ?? 0) >= 1,
+            )
+            .sort((a, b) => b.capacity - a.capacity)[0];
+          if (passenger !== undefined) {
+            commands.push({ type: 'loadSquad', unitType: passenger.id, host: seat });
+            readyCounts.set(passenger.id, (readyCounts.get(passenger.id) ?? 1) - 1);
+            assignedCapacity += passenger.capacity;
+          }
+        }
+      }
+
+      // 6. Garrison a defensive squad in the Garrison Hall once half an army stands ready.
+      if (
+        player.raidedBy === null &&
+        player.armyUsed - assignedCapacity >= ARMY_BEFORE_SAVING * player.armyCapacity
+      ) {
+        let garrisonCap = 0;
+        for (const structure of world.structures) {
+          if (structure.owner !== seat) continue;
+          if (structure.state !== 'active' && structure.state !== 'upgrading') continue;
+          const def = index.structure(structure.type);
+          if (def?.role !== 'holdsGarrison') continue;
+          garrisonCap += def.levels[structure.level - 1]?.garrisonCapacity ?? 0;
+        }
+        const garrisonUsed = player.garrison.reduce(
+          (sum, stock) => sum + stock.count * (index.unit(stock.unitType)?.capacity ?? 0),
+          0,
+        );
+        const freeGarrison = garrisonCap - garrisonUsed;
+        if (freeGarrison > 0) {
+          const guardRank = (unit: UnitDef): number => {
+            const part = partOf(unit);
+            return part === 'ranged' ? 0 : part === 'melee' ? 1 : part === 'tank' ? 2 : 3;
+          };
+          const guard = index.data.units
+            .filter(
+              (unit) =>
+                unit.slot === 'army' &&
+                unit.capacity <= freeGarrison &&
+                partOf(unit) !== 'healer' &&
+                partOf(unit) !== 'looter' &&
+                (readyCounts.get(unit.id) ?? 0) >= 1,
+            )
+            .sort((a, b) => guardRank(a) - guardRank(b) || b.capacity - a.capacity)[0];
+          if (guard !== undefined) {
+            commands.push({ type: 'garrisonSquad', unitType: guard.id, host: seat });
+            readyCounts.set(guard.id, (readyCounts.get(guard.id) ?? 1) - 1);
+            assignedCapacity += guard.capacity;
+          }
+        }
+      }
+
+      // 7. Research the troop it fields most that can still go up a level.
       if (player.researching === null && works(world, 'researches')) {
         const held = roomHeld(player);
         const subject = [...held.entries()]
@@ -273,28 +483,44 @@ function createGeneral(options: GeneralOptions): Bot {
             const next = unit.levels[level];
             if (next?.researchCost === undefined || level + 1 > player.tier) return false;
             return (
-              aether >= (next.researchCost.aether ?? 0) + RESEARCH_RESERVE + options.saving() &&
-              player.resources.skystone >= (next.researchCost.skystone ?? 0)
+              budget.aether >=
+                (next.researchCost.aether ?? 0) + RESEARCH_RESERVE + options.saving() &&
+              budget.skystone >= (next.researchCost.skystone ?? 0)
             );
           });
         if (subject !== undefined) {
           commands.push({ type: 'startResearch', subject: subject.id });
           const level = player.research.find((entry) => entry.subject === subject.id)?.level ?? 1;
-          aether -= subject.levels[level]?.researchCost?.aether ?? 0;
+          budget.aether -= subject.levels[level]?.researchCost?.aether ?? 0;
+          budget.skystone -= subject.levels[level]?.researchCost?.skystone ?? 0;
         }
       }
-      // Carry one of each of the pair of Invocations its seed picked, one asked for at a time.
+      // 8. Carry one of each of the pair of Invocations its seed picked, up to Forge capacity.
       if (works(world, 'preparesInvocations') && player.preparing.length === 0) {
-        const wanted = invocationsToBring(index.data.invocations, player.tier, options.seed).find(
-          (def) =>
-            !player.invocations.some((stock) => stock.invocation === def.id && stock.count > 0),
+        let forgeSlots = 0;
+        for (const structure of world.structures) {
+          if (structure.owner !== seat || structure.state !== 'active') continue;
+          const def = index.structure(structure.type);
+          if (def?.role !== 'preparesInvocations') continue;
+          const slots = def.levels[structure.level - 1]?.invocationSlots ?? 0;
+          if (slots > forgeSlots) forgeSlots = slots;
+        }
+        const carriedInvocations = player.invocations.reduce(
+          (sum, stock) => sum + stock.count,
+          player.preparing.length,
         );
-        if (
-          wanted !== undefined &&
-          aether >= (wanted.cost.aether ?? 0) + INVOCATION_RESERVE + options.saving() &&
-          player.resources.skystone >= (wanted.cost.skystone ?? 0)
-        ) {
-          commands.push({ type: 'prepareInvocation', invocation: wanted.id });
+        if (carriedInvocations < forgeSlots) {
+          const wanted = invocationsToBring(index.data.invocations, player.tier, options.seed).find(
+            (def) =>
+              !player.invocations.some((stock) => stock.invocation === def.id && stock.count > 0),
+          );
+          if (
+            wanted !== undefined &&
+            budget.aether >= (wanted.cost.aether ?? 0) + INVOCATION_RESERVE + options.saving() &&
+            budget.skystone >= (wanted.cost.skystone ?? 0)
+          ) {
+            commands.push({ type: 'prepareInvocation', invocation: wanted.id });
+          }
         }
       }
     }
@@ -306,16 +532,18 @@ function createGeneral(options: GeneralOptions): Bot {
     if (!peace && player.raid === null && world.tick >= player.skyshipReadyTick) {
       let ready = 0;
       let fighters = 0;
-      for (const stock of player.squads) {
-        const unit = index.unit(stock.unitType);
+      for (const [unitType, count] of readyCounts) {
+        if (count <= 0) continue;
+        const unit = index.unit(unitType);
         if (unit?.slot !== 'army') continue;
-        ready += unit.capacity * stock.count;
-        if (partOf(unit) !== 'healer') fighters += stock.count;
+        ready += unit.capacity * count;
+        if (partOf(unit) !== 'healer') fighters += count;
       }
       const enough = ready >= READY_SHARE[difficulty] * player.armyCapacity;
       // Nothing more is coming: the queue is empty and nobody is healing.
-      const all = ready > 0 && player.training.length === 0 && player.healing.length === 0;
-      const full = all && player.armyCapacity - player.armyUsed < 4;
+      const all =
+        ready > 0 && player.training.length + queuedNow === 0 && player.healing.length === 0;
+      const full = all && player.armyCapacity - (player.armyUsed - assignedCapacity) < 4;
       if (fighters > 0 && (enough || full) && works(world, 'launchesRaids')) {
         const rival = pickRival(world, player);
         if (rival !== undefined) {
@@ -353,6 +581,7 @@ export function createWardenBot(options: WardenBotOptions): Bot {
       difficulty,
       seed,
       index: indexGameData(data),
+      managesStronghold: options.builds !== false,
       saving: () => builder?.saving().aether ?? 0,
     }),
     createRaidBot({

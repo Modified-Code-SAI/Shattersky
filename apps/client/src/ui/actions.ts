@@ -3,6 +3,7 @@
  * and nothing else: it never touches the simulation or the controls directly.
  */
 import type { OnlineKind } from '../game/lobby.ts';
+import type { PresetId } from '../game/presets.ts';
 import type { Settings } from '../game/settings.ts';
 import type { DrawerTab } from '../game/tools/build-tool.ts';
 import type { Panel } from './model.ts';
@@ -29,6 +30,8 @@ export interface UiActions {
   setOnlineCode(code: string): void;
   /** Makes a match on the match server and takes its first seat. */
   createOnline(kind: OnlineKind): void;
+  /** Enters the quick-match matchmaking queue for `kind`. */
+  quickMatchOnline(kind: OnlineKind): void;
   /** Joins the match whose code has been typed. */
   joinOnline(): void;
   /** Starts the match. Only the Warden who made it can. */
@@ -109,10 +112,16 @@ export interface UiActions {
   buildNext(): void;
   /** Clears the island back to a lone Starheart. */
   startOver(): void;
+  /** Loads one of the curated starter fortress layouts into the Stronghold Builder. */
+  applyPreset(preset: PresetId): void;
   setTier(tier: number): void;
   /** Raids the stronghold as it stands in the builder. */
   raidThis(): void;
 
+  /** Cycles local match simulation speed (1x -> 1.5x -> 2x -> 1x). */
+  cycleSimSpeed(): void;
+  /** Quickly mutes or unmutes all game audio from the top bar. */
+  toggleMute(): void;
   /** Puts the guide away. Settings or the top bar brings it back. */
   hideGuide(): void;
   /** Switches the live in-game tutorial on or off in any mode. */
