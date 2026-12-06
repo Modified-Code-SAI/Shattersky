@@ -6,7 +6,7 @@
 import { createVerify } from 'node:crypto';
 
 const CERTS_URL =
-  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken%40system.gserviceaccount.com';
 const DEFAULT_CACHE_MS = 3_600_000;
 const CLOCK_SKEW_SEC = 300;
 

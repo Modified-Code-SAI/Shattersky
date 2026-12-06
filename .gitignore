@@ -19,6 +19,8 @@ blob-report/
 .env.*
 !.env.example
 *.local
+firebase-applet-config.json
+firebase_applet_config.xml
 
 # Reports and reference pictures from the quality checks (tools/quality)
 tools/quality/reports/

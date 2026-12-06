@@ -144,6 +144,8 @@ describe('the privacy scan', () => {
       'apps/server/serviceAccount.json',
       'apps/server/service-account-key.json',
       'shattersky-firebase-adminsdk-ab12c-0123456789.json',
+      'firebase-applet-config.json',
+      'firebase_applet_config.xml',
       'client_secret_1234.apps.googleusercontent.com.json',
       'apps/server/credentials.json',
     ]) {
@@ -168,6 +170,7 @@ describe('the privacy scan', () => {
 
   it('skips lock files and files that are not text', () => {
     expect(isScanned('pnpm-lock.yaml')).toBe(false);
+    expect(isScanned('bun.lock')).toBe(false);
     expect(isScanned('apps/client/public/models/units/kindling.glb')).toBe(false);
     expect(isScanned('docs/licences.md')).toBe(true);
     expect(isScanned('apps/client/public/favicon.svg')).toBe(true);

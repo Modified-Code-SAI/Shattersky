@@ -16,3 +16,5 @@ tools/quality/visual-reference
 .env
 .env.*
 *.local
+firebase-applet-config.json
+firebase_applet_config.xml
