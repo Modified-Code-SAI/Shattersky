@@ -48,10 +48,12 @@ import { feltFrom, Shake, type Turn } from './fx/shake.ts';
 import { Debris } from './fx/debris.ts';
 import { Marks } from './marks/marks.ts';
 import { Particles } from './fx/particles.ts';
+import { WeatherSystem } from './fx/weather.ts';
 import { createGpu, restartGpu, type BackendName } from './gpu.ts';
 import { LAYER_FINE } from './layers.ts';
 import { clothColour, SurfaceLibrary, TEAM_COLOURS } from './materials/surface.ts';
 import { SunRig } from './light/sun.ts';
+import { BIOMES, biomeOf, type BiomeId } from './biomes.ts';
 import { HIGHMEADOW, LightState, sampleLight, type Look } from './look.ts';
 import { PostPipeline } from './post/pipeline.ts';
 import { SHARPNESS, STANDARD_SHARPNESS, type SharpnessName } from './post/sharpness.ts';
@@ -80,6 +82,7 @@ import {
   type IslandShape,
 } from './terrain/island-shape.ts';
 import { Island, type IslandTextures } from './terrain/island.ts';
+import { applyBiomePalette } from './terrain/palette.ts';
 import { scatterShoulders } from './terrain/woods-shape.ts';
 import { Woods } from './terrain/woods.ts';
 
@@ -244,7 +247,9 @@ export class Stage {
   readonly #traps: ReadonlyMap<string, number>;
   /** The world as last brought in line, for effects that ask after a structure's state. */
   #latest: WorldView | null = null;
-  readonly #look: Look;
+  #biome: BiomeId = 'highmeadow';
+  #look: Look;
+  readonly #weather = new WeatherSystem();
   readonly #atmosphere = new Atmosphere();
   readonly #light = new LightState();
   readonly #sky: Sky;
@@ -286,6 +291,10 @@ export class Stage {
   #farView: QualitySettings['farView'] = 'none';
   #structures: StructureLayer | null = null;
   #crowd: Crowd | null = null;
+  readonly #paragonSkinTints = new Map<
+    string,
+    { readonly owner: number; readonly type: string; readonly hex: number }
+  >();
   #flight: Flight | null = null;
   #director: EffectDirector | null = null;
   /** The camera's shudder at heavy moments, and how far it turns the camera this frame. */
@@ -359,9 +368,11 @@ export class Stage {
     this.#pulses = pulseReaches(options.data.data);
     this.#traps = trapReaches(options.data.data);
     this.#look = options.look ?? HIGHMEADOW;
+    applyBiomePalette(BIOMES.highmeadow.terrain);
     this.#hints = hints;
     this.software = hints.software;
     this.#quality = settingsFor(quality, auto, hints);
+    this.#weather.setScale(hints.software ? 0.35 : quality === 'low' ? 0.5 : 1);
     this.#textures = textures;
     this.#surfaces = surfaces;
     this.#models = models;
@@ -440,6 +451,32 @@ export class Stage {
     return this.#lost;
   }
 
+  /** The active sky-island biome (Highmeadow, Suncrest, Frostspire, or Stormpeak). */
+  get biome(): BiomeId {
+    return this.#biome;
+  }
+
+  /** Switches terrain, cliff, foliage, sky, lighting, and weather to `biome`. */
+  setBiome(biome: BiomeId): void {
+    const profile = biomeOf(biome);
+    if (this.#biome === profile.id) return;
+    this.#biome = profile.id;
+    this.#look = profile.look;
+    applyBiomePalette(profile.terrain);
+    this.#post.setGrade(profile.look.grade);
+    this.#weather.setBiome(profile.weather);
+    // Re-photograph sky environment lighting on the next frame for the new sky palette.
+    this.#bakedAt = -1;
+  }
+
+  /** Applies an equipped Mastery 3D Crest Skin tint to a Paragon on the battlefield. */
+  setParagonSkinTint(owner: number, paragonType: string, hex: number | null): void {
+    const key = `${owner}:${paragonType}`;
+    if (hex === null) this.#paragonSkinTints.delete(key);
+    else this.#paragonSkinTints.set(key, { owner, type: paragonType, hex });
+    this.#crowd?.setSkinTint(owner, paragonType, hex);
+  }
+
   /**
    * Chooses which island is on screen and builds its terrain. Everything
    * drawn so far is dropped, so it is safe to call again for a new match.
@@ -509,6 +546,9 @@ export class Stage {
     this.scene.add(this.#structures.group);
     this.#crowd = new Crowd(this.#data, this.#atmosphere, this.#models, island.id);
     this.#crowd.occlusion = this.#quality.name === 'ultra';
+    for (const entry of this.#paragonSkinTints.values()) {
+      this.#crowd.setSkinTint(entry.owner, entry.type, entry.hex);
+    }
     this.scene.add(this.#crowd.group);
     this.#flight = new Flight(island.id, this.#particles);
     this.scene.add(this.#flight.group);
@@ -562,6 +602,7 @@ export class Stage {
     this.#sun.cover(new Vector3(centreX, -ISLAND_DEPTH * 0.5 + 6, centreZ), reach);
     this.#cloudSea.setShadow(new Vector3(centreX, -6, centreZ), rimRadius);
     this.#debris.setGround(centreX, centreZ, rimRadius);
+    this.#weather.setArea(centreX, centreZ, rimRadius);
     this.#aegis.place(centreX, centreZ, rimRadius, island.owner);
     this.#skyship.place(
       island.id,
@@ -715,6 +756,7 @@ export class Stage {
     }
     this.#debris.update(seconds);
     this.#director?.update(seconds);
+    this.#weather.update(seconds, this.#particles);
     this.#shaken = this.#shake.update(seconds, this.#turn);
     this.#particles.update(seconds, this.camera);
     this.#arcs.update(seconds);
@@ -1074,12 +1116,19 @@ export class Stage {
     if (this.#quality.farView !== this.#farView) this.#showFarView();
     if (this.#crowd !== null) this.#crowd.occlusion = name === 'ultra';
     this.#debris.most = this.#quality.maxDebris;
+    this.#weather.setScale(this.#hints.software ? 0.35 : name === 'low' ? 0.5 : 1);
     this.#bakedAt = -1;
     this.resize();
   }
 
   #updateLight(): void {
     sampleLight(this.#look, this.dayTime, this.#light);
+    const flash = this.#weather.flashBoost;
+    if (flash > 0.005) {
+      this.#light.sunIntensity += flash * 2.2;
+      this.#light.skyLight += flash * 0.45;
+      this.#light.exposure += flash * 0.14;
+    }
     this.#atmosphere.apply(this.#light);
     this.#atmosphere.time.value = this.#time;
     this.#sun.update(this.#light);

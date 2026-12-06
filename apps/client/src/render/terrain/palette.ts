@@ -5,9 +5,10 @@
  * The ground, the blades of grass that stand on it and the moss on the rock
  * all take their greens from here, so they always agree.
  */
-import { mix, smoothstep, texture, vec2, vec3 } from 'three/tsl';
-import type { Node, Texture } from 'three/webgpu';
-import { paint, wash } from '../materials/paint.ts';
+import { mix, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { Color, Vector3, type Node, type Texture } from 'three/webgpu';
+import type { BiomeTerrainPalette } from '../biomes.ts';
+import { wash } from '../materials/paint.ts';
 
 type Vec2Node = Node<'vec2'>;
 type Vec3Node = Node<'vec3'>;
@@ -37,18 +38,62 @@ export const ISLAND_COLOURS = {
   bark: 0x4d3c2c,
 } as const;
 
+const _scratchColor = new Color();
+
+function colourUniform(hex: number) {
+  _scratchColor.setHex(hex);
+  return uniform(new Vector3(_scratchColor.r, _scratchColor.g, _scratchColor.b));
+}
+
+function setHexLinear(target: Vector3, hex: number): void {
+  _scratchColor.setHex(hex);
+  target.set(_scratchColor.r, _scratchColor.g, _scratchColor.b);
+}
+
+/** Live TSL uniforms shared by Island ground/cliffs, Grass blades, and Woods foliage. */
+export const PALETTE_UNIFORMS = {
+  grassDry: colourUniform(ISLAND_COLOURS.grassDry),
+  grassMid: colourUniform(ISLAND_COLOURS.grassMid),
+  grassDeep: colourUniform(ISLAND_COLOURS.grassDeep),
+  grassRing: colourUniform(ISLAND_COLOURS.grassRing),
+  earth: colourUniform(ISLAND_COLOURS.earth),
+  sand: colourUniform(ISLAND_COLOURS.sand),
+  stone: colourUniform(ISLAND_COLOURS.stone),
+  stoneCool: colourUniform(ISLAND_COLOURS.stoneCool),
+  crease: colourUniform(ISLAND_COLOURS.crease),
+  leafTint: uniform(new Vector3(1, 1, 1)),
+} as const;
+
+/** Updates every terrain, cliff, grass, and foliage colour uniform for the active biome. */
+export function applyBiomePalette(terrain: BiomeTerrainPalette): void {
+  setHexLinear(PALETTE_UNIFORMS.grassDry.value, terrain.grassDry);
+  setHexLinear(PALETTE_UNIFORMS.grassMid.value, terrain.grassMid);
+  setHexLinear(PALETTE_UNIFORMS.grassDeep.value, terrain.grassDeep);
+  setHexLinear(PALETTE_UNIFORMS.grassRing.value, terrain.grassRing);
+  setHexLinear(PALETTE_UNIFORMS.earth.value, terrain.earth);
+  setHexLinear(PALETTE_UNIFORMS.sand.value, terrain.sand);
+  setHexLinear(PALETTE_UNIFORMS.stone.value, terrain.stone);
+  setHexLinear(PALETTE_UNIFORMS.stoneCool.value, terrain.stoneCool);
+  setHexLinear(PALETTE_UNIFORMS.crease.value, terrain.crease);
+  PALETTE_UNIFORMS.leafTint.value.set(
+    terrain.leafTint[0],
+    terrain.leafTint[1],
+    terrain.leafTint[2],
+  );
+}
+
 /**
  * The green of the meadow at one spot. `lush` runs from dry (0) to rich (1)
  * and `ring` from the meadow (0) to the landing ring (1).
  */
 export function meadowPaint(lush: FloatNode, ring: FloatNode): Vec3Node {
   let green = mix(
-    paint(ISLAND_COLOURS.grassDry),
-    paint(ISLAND_COLOURS.grassMid),
+    PALETTE_UNIFORMS.grassDry,
+    PALETTE_UNIFORMS.grassMid,
     smoothstep(0.36, 0.5, lush),
   );
-  green = mix(green, paint(ISLAND_COLOURS.grassDeep), smoothstep(0.5, 0.66, lush));
-  return mix(green, paint(ISLAND_COLOURS.grassRing), ring.mul(0.7));
+  green = mix(green, PALETTE_UNIFORMS.grassDeep, smoothstep(0.5, 0.66, lush));
+  return mix(green, PALETTE_UNIFORMS.grassRing, ring.mul(0.7));
 }
 
 /** Four sizes of soft irregularity read from the noise texture at a spot on the ground. */

@@ -267,10 +267,52 @@ function generic(spec: StandInSpec): StructureModel {
   return { body: body.build(), parts: [], rubble: rubbleHeap(spec.width, spec.depth, 5) };
 }
 
+function bastionTower(spec: StandInSpec): StructureModel {
+  const body = new ShapeBuilder();
+  const w = spec.width;
+  const r = w * 0.44;
+  // Heavy battered octagonal keep base
+  body.drum([0, 0, 0], r * 1.18, r * 1.06, 0.48, 8, STONE_DARK);
+  body.drum([0, 0.48, 0], r * 1.04, r * 0.88, 1.82, 8, MASONRY);
+  // Reinforced iron girdle bands & parapet ledge
+  body.drum([0, 1.25, 0], r * 0.99, r * 0.99, 0.14, 8, IRON);
+  body.drum([0, 2.3, 0], r * 1.12, r * 1.14, 0.24, 8, STONE);
+  // Eight stone crenellation merlons & 4 glowing bronze corner braziers
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2;
+    const mx = Math.cos(angle) * r * 0.98;
+    const mz = Math.sin(angle) * r * 0.98;
+    body.box([mx, 2.54, mz], [0.28, 0.36, 0.2], MASONRY_WARM, { yaw: -angle });
+    if (i % 2 === 1) {
+      const bx = Math.cos(angle) * r * 1.04;
+      const bz = Math.sin(angle) * r * 1.04;
+      body.drum([bx, 2.54, bz], 0.12, 0.16, 0.22, 6, BRASS);
+      body.crystal([bx, 2.74, bz], 0.1, 0.26, 5, EMBER);
+    }
+  }
+  // Timber platform & gilded banner
+  body.drum([0, 2.54, 0], r * 0.84, r * 0.84, 0.12, 8, TIMBER);
+  banner(body, r * 0.82, 2.54, 0, 1.1);
+
+  // Tracking twin-bolt turret head on the parapet
+  const head = new ShapeBuilder();
+  head.box([0, 0, 0], [0.58, 0.36, 0.62], TIMBER_DARK);
+  head.box([0, 0.18, 0], [0.68, 0.12, 0.68], BRASS);
+  head.box([-0.24, 0.12, 0.32], [0.14, 0.16, 0.72], IRON);
+  head.box([0.24, 0.12, 0.32], [0.14, 0.16, 0.72], IRON);
+  head.box([0, 0.2, 0.56], [0.82, 0.08, 0.12], BRASS);
+  return {
+    body: body.build(),
+    parts: [{ name: 'head', motion: 'yaw', geometry: head.build(), pivot: [0, 2.66, 0] }],
+    rubble: rubbleHeap(spec.width, spec.depth, 73),
+  };
+}
+
 const DESIGNS: Record<string, (spec: StandInSpec) => StructureModel> = {
   starheart,
   boltTurret,
   watchspire,
+  bastionTower,
   quarry,
   stoneVault,
   warHall,

@@ -79,15 +79,16 @@ function wallRing(
 
 const CITADEL_PIECES: readonly PieceSpec[] = [
   // Core defenses & army backbone (Tier I+)
+  { type: 'bastionTower', tx: 16, ty: 26 },
   { type: 'watchspire', tx: 21, ty: 17 },
   { type: 'boltTurret', tx: 17, ty: 21 },
   { type: 'boltTurret', tx: 25, ty: 21 },
   { type: 'warHall', tx: 16, ty: 16 },
   { type: 'paragonSanctum', tx: 25, ty: 16 },
-  { type: 'stoneVault', tx: 17, ty: 25 },
+  { type: 'stoneVault', tx: 20, ty: 24 },
   { type: 'aetherCistern', tx: 25, ty: 25 },
-  { type: 'quarry', tx: 12, ty: 21 },
-  { type: 'aetherWell', tx: 30, ty: 21 },
+  { type: 'quarry', tx: 17, ty: 23 },
+  { type: 'aetherWell', tx: 25, ty: 23 },
   { type: 'musterField', tx: 20, ty: 12 },
   { type: 'skyDock', tx: 20, ty: 29 },
   // Tier II–V heavy defenses & utility
@@ -127,7 +128,9 @@ const CITADEL_PIECES: readonly PieceSpec[] = [
 ];
 
 const BASTION_PIECES: readonly PieceSpec[] = [
-  // East & West defensive bastions
+  // East & West defensive bastions anchored by Bastion Towers touching walls
+  { type: 'bastionTower', tx: 16, ty: 21 },
+  { type: 'bastionTower', tx: 26, ty: 21 },
   { type: 'boltTurret', tx: 14, ty: 21 },
   { type: 'boltTurret', tx: 28, ty: 21 },
   { type: 'watchspire', tx: 15, ty: 18 },

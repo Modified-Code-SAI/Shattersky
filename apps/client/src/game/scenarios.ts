@@ -34,6 +34,8 @@ import {
   createSkirmishSetup,
   type TimedCommand,
 } from '@shattersky/sim';
+import type { DataIndex } from '@shattersky/data';
+import { buildCampaignLayout, type CampaignMission } from './campaign.ts';
 import { DEFAULT_PARAGON, paragonsForMatch, type ParagonId } from './paragons.ts';
 import type { SeatBot } from './session.ts';
 
@@ -162,6 +164,47 @@ export function ownRaidScenario(
       players: [
         raider(paragon),
         { team: 1, tier, resources: NOTHING, layout, squads: [], paragon: null },
+      ],
+      openingRaids: [{ attacker: 0, defender: 1 }],
+    },
+    localPlayer: 0,
+    viewIsland: 1,
+    script: [],
+    rivals: [],
+  };
+}
+
+/** A Sky-Conquest campaign island assault with custom army, defender layout, and optional boss Paragon. */
+export function campaignScenario(
+  mission: CampaignMission,
+  data: DataIndex,
+  paragon: ParagonId = DEFAULT_PARAGON,
+): Scenario {
+  const layout = buildCampaignLayout(mission, data);
+  return {
+    kind: 'ownRaid',
+    setup: {
+      seed: 4100 + mission.index * 97,
+      mode: 'provingGround',
+      length: 'standard',
+      players: [
+        {
+          team: 0,
+          tier: Math.max(3, mission.defenderTier),
+          resources: { skystone: 0, aether: 0, starshards: 10 },
+          layout: EMPTY_LAYOUT,
+          squads: mission.squads,
+          paragon,
+          invocations: mission.invocations,
+        },
+        {
+          team: 1,
+          tier: mission.defenderTier,
+          resources: NOTHING,
+          layout,
+          squads: [],
+          paragon: mission.defenderParagon,
+        },
       ],
       openingRaids: [{ attacker: 0, defender: 1 }],
     },

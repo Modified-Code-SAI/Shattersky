@@ -29,6 +29,7 @@ import {
   findById,
   inTheFight,
   levelOf,
+  synergyFor,
   touchRoutes,
   works,
   type Ctx,
@@ -433,10 +434,12 @@ export function advanceDefenses(ctx: Ctx): void {
       continue;
     }
 
-    // A Static Field of the island's foes makes it slower to reload.
+    // A Static Field slows reload; Forge Link & Garrison Watch speed it up.
     const reload = ticksFromMs(weapon.cooldownMs);
     const slow = state.zones.length > 0 ? staticSlowOf(ctx, structure.island, rect) : 1000;
-    structure.attackReadyTick = state.tick + Math.trunc((reload * slow) / 1000);
+    const synergyReload = synergyFor(ctx, structure).reloadPermille;
+    const effectiveReload = Math.max(1, Math.trunc((reload * slow * synergyReload) / 1_000_000));
+    structure.attackReadyTick = state.tick + effectiveReload;
     const windup = ticksFromMs(weapon.windupMs);
     if (windup === 0) {
       shoot(ctx, structure, def, weapon, rect, sweep);

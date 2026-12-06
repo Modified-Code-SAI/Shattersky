@@ -1,10 +1,11 @@
 /**
- * What a Warden's account keeps: a name, a stronghold blueprint and a record.
+ * What a Warden's account keeps: a name, a stronghold blueprint, Home Citadel
+ * biome, Sky-Conquest campaign progress, Paragon Mastery progress, and a record.
  *
- * Each of the three carries the moment it was last changed, so two copies of
- * the same account, one in this browser and one in the cloud, can be brought
- * together part by part. The same shape is kept in the browser's storage and,
- * once the Warden signs in, in their account.
+ * Each part carries the moment it was last changed, so two copies of the same
+ * account, one in this browser and one in the cloud, can be brought together
+ * part by part. The same shape is kept in the browser's storage and, once the
+ * Warden signs in, in their account.
  *
  * Nothing saved is trusted when it is read back, from either place: a save is
  * old data, and a save in the cloud may have been written by anyone who can
@@ -12,6 +13,18 @@
  */
 import type { DataIndex } from '@shattersky/data';
 import { sanitiseBlueprint, type Blueprint } from '../game/blueprint.ts';
+import {
+  emptyCampaignProgress,
+  normalizeCampaignProgress,
+  type CampaignProgress,
+} from '../game/campaign.ts';
+import {
+  emptyMasteryProgress,
+  normalizeMasteryProgress,
+  type MasteryProgress,
+} from '../game/mastery.ts';
+import { PARAGON_IDS } from '../game/paragons.ts';
+import { isBiomeId, type BiomeId } from '../render/biomes.ts';
 import {
   addRecords,
   emptyRecord,
@@ -27,6 +40,7 @@ export const SAVE_VERSION = 1;
 
 export const DEFAULT_NAME = 'Warden';
 export const NAME_MAX = 20;
+export const DEFAULT_CITADEL_BIOME: BiomeId = 'highmeadow';
 
 export interface WardenSave {
   /** The name the Warden chose. */
@@ -37,6 +51,15 @@ export interface WardenSave {
   readonly blueprintAt: number;
   readonly record: WardenRecord;
   readonly recordAt: number;
+  /** Home Citadel sky biome theme. Optional in legacy callers; defaults to Highmeadow. */
+  readonly citadelBiome?: BiomeId;
+  readonly citadelBiomeAt?: number;
+  /** Sky-Conquest 12-island campaign progress (stars earned per mission). */
+  readonly campaign?: CampaignProgress;
+  readonly campaignAt?: number;
+  /** Paragon Mastery XP and equipped 3D Crest skins. */
+  readonly mastery?: MasteryProgress;
+  readonly masteryAt?: number;
 }
 
 export function emptySave(): WardenSave {
@@ -47,6 +70,12 @@ export function emptySave(): WardenSave {
     blueprintAt: 0,
     record: emptyRecord(),
     recordAt: 0,
+    citadelBiome: DEFAULT_CITADEL_BIOME,
+    citadelBiomeAt: 0,
+    campaign: emptyCampaignProgress(),
+    campaignAt: 0,
+    mastery: emptyMasteryProgress(),
+    masteryAt: 0,
   };
 }
 
@@ -67,6 +96,72 @@ function moment(value: unknown): number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0;
 }
 
+function biomeOfSave(save: WardenSave): BiomeId {
+  return save.citadelBiome !== undefined && isBiomeId(save.citadelBiome)
+    ? save.citadelBiome
+    : DEFAULT_CITADEL_BIOME;
+}
+
+function campaignOfSave(save: WardenSave): CampaignProgress {
+  return save.campaign ?? emptyCampaignProgress();
+}
+
+function masteryOfSave(save: WardenSave): MasteryProgress {
+  return save.mastery ?? emptyMasteryProgress();
+}
+
+function isEmptyCampaign(campaign: CampaignProgress): boolean {
+  return Object.keys(campaign.stars).length === 0;
+}
+
+function isDefaultMastery(mastery: MasteryProgress): boolean {
+  return (
+    Object.values(mastery.xp).every((v) => v === 0) &&
+    Object.values(mastery.skins).every((skin) => skin === 'default')
+  );
+}
+
+function sameCampaign(a: CampaignProgress, b: CampaignProgress): boolean {
+  const keysA = Object.keys(a.stars);
+  const keysB = Object.keys(b.stars);
+  if (keysA.length !== keysB.length) return false;
+  return keysA.every((key) => a.stars[key] === b.stars[key]);
+}
+
+function sameMastery(a: MasteryProgress, b: MasteryProgress): boolean {
+  for (const id of PARAGON_IDS) {
+    if ((a.xp[id] ?? 0) !== (b.xp[id] ?? 0)) return false;
+    if ((a.skins[id] ?? 'default') !== (b.skins[id] ?? 'default')) return false;
+  }
+  return true;
+}
+
+function mergeCampaign(a: CampaignProgress, b: CampaignProgress): CampaignProgress {
+  const stars: Record<string, number> = { ...a.stars };
+  for (const [id, value] of Object.entries(b.stars)) {
+    stars[id] = Math.max(stars[id] ?? 0, value);
+  }
+  return { stars };
+}
+
+function mergeMastery(
+  a: MasteryProgress,
+  aAt: number,
+  b: MasteryProgress,
+  bAt: number,
+): MasteryProgress {
+  const xp: Record<string, number> = {};
+  const skins: Record<string, string> = {};
+  const preferB = bAt > aAt;
+  for (const id of PARAGON_IDS) {
+    xp[id] = Math.max(a.xp[id] ?? 0, b.xp[id] ?? 0);
+    skins[id] = preferB
+      ? (b.skins[id] ?? a.skins[id] ?? 'default')
+      : (a.skins[id] ?? b.skins[id] ?? 'default');
+  }
+  return normalizeMasteryProgress({ xp, skins });
+}
+
 /**
  * Turns whatever was saved into a save the game can use, around a blueprint
  * that has been checked already.
@@ -78,6 +173,9 @@ export function sanitiseSaveAround(saved: unknown, blueprint: Blueprint | null):
   >;
   const name = cleanName(from.name);
   const record = sanitiseRecord(from.record);
+  const citadelBiome = isBiomeId(from.citadelBiome) ? from.citadelBiome : DEFAULT_CITADEL_BIOME;
+  const campaign = normalizeCampaignProgress(from.campaign);
+  const mastery = normalizeMasteryProgress(from.mastery);
   return {
     name: name ?? DEFAULT_NAME,
     nameAt: name === null ? 0 : moment(from.nameAt),
@@ -85,6 +183,12 @@ export function sanitiseSaveAround(saved: unknown, blueprint: Blueprint | null):
     blueprintAt: blueprint === null ? 0 : moment(from.blueprintAt),
     record,
     recordAt: isEmptyRecord(record) ? 0 : moment(from.recordAt),
+    citadelBiome,
+    citadelBiomeAt: isBiomeId(from.citadelBiome) ? moment(from.citadelBiomeAt) : 0,
+    campaign,
+    campaignAt: isEmptyCampaign(campaign) ? 0 : moment(from.campaignAt),
+    mastery,
+    masteryAt: isDefaultMastery(mastery) ? 0 : moment(from.masteryAt),
   };
 }
 
@@ -103,6 +207,13 @@ export function versionOf(saved: unknown): number {
 
 /** The save as it is written, to the browser's storage and to the account alike. */
 export function saveToPlain(save: WardenSave): Record<string, unknown> {
+  const biome = biomeOfSave(save);
+  const biomeAt = save.citadelBiomeAt ?? 0;
+  const campaign = campaignOfSave(save);
+  const campaignAt = save.campaignAt ?? 0;
+  const mastery = masteryOfSave(save);
+  const masteryAt = save.masteryAt ?? 0;
+
   return {
     v: SAVE_VERSION,
     name: save.name,
@@ -123,6 +234,21 @@ export function saveToPlain(save: WardenSave): Record<string, unknown> {
     blueprintAt: save.blueprintAt,
     record: { ...save.record },
     recordAt: save.recordAt,
+    ...(biome !== DEFAULT_CITADEL_BIOME || biomeAt > 0
+      ? { citadelBiome: biome, citadelBiomeAt: biomeAt }
+      : {}),
+    ...(!isEmptyCampaign(campaign) || campaignAt > 0
+      ? { campaign: { stars: { ...campaign.stars } }, campaignAt }
+      : {}),
+    ...(!isDefaultMastery(mastery) || masteryAt > 0
+      ? {
+          mastery: {
+            xp: { ...mastery.xp },
+            skins: { ...mastery.skins },
+          },
+          masteryAt,
+        }
+      : {}),
   };
 }
 
@@ -150,14 +276,20 @@ export function sameSave(a: WardenSave, b: WardenSave): boolean {
     a.blueprintAt === b.blueprintAt &&
     a.recordAt === b.recordAt &&
     sameBlueprint(a.blueprint, b.blueprint) &&
-    sameRecord(a.record, b.record)
+    sameRecord(a.record, b.record) &&
+    biomeOfSave(a) === biomeOfSave(b) &&
+    (a.citadelBiomeAt ?? 0) === (b.citadelBiomeAt ?? 0) &&
+    sameCampaign(campaignOfSave(a), campaignOfSave(b)) &&
+    (a.campaignAt ?? 0) === (b.campaignAt ?? 0) &&
+    sameMastery(masteryOfSave(a), masteryOfSave(b)) &&
+    (a.masteryAt ?? 0) === (b.masteryAt ?? 0)
   );
 }
 
 /**
- * Two copies of one account's save as one. For the name and the blueprint the
- * copy changed last wins. A part never changed (moment 0) loses to any part
- * that was. The record takes the higher of each count.
+ * Two copies of one account's save as one. For the name, blueprint, and biome
+ * the copy changed last wins. Campaign stars and Paragon XP always keep the
+ * highest progress across devices. The record takes the higher of each count.
  */
 export function mergeSaves(a: WardenSave, b: WardenSave): WardenSave {
   const nameFromB = b.nameAt > a.nameAt;
@@ -165,6 +297,11 @@ export function mergeSaves(a: WardenSave, b: WardenSave): WardenSave {
     a.blueprint === null
       ? b.blueprint !== null
       : b.blueprint !== null && b.blueprintAt > a.blueprintAt;
+  const aBiomeAt = a.citadelBiomeAt ?? 0;
+  const bBiomeAt = b.citadelBiomeAt ?? 0;
+  const biomeFromB = bBiomeAt > aBiomeAt;
+  const aMasteryAt = a.masteryAt ?? 0;
+  const bMasteryAt = b.masteryAt ?? 0;
   return {
     name: nameFromB ? b.name : a.name,
     nameAt: nameFromB ? b.nameAt : a.nameAt,
@@ -172,17 +309,20 @@ export function mergeSaves(a: WardenSave, b: WardenSave): WardenSave {
     blueprintAt: blueprintFromB ? b.blueprintAt : a.blueprintAt,
     record: mergeRecords(a.record, b.record),
     recordAt: Math.max(a.recordAt, b.recordAt),
+    citadelBiome: biomeFromB ? biomeOfSave(b) : biomeOfSave(a),
+    citadelBiomeAt: biomeFromB ? bBiomeAt : aBiomeAt,
+    campaign: mergeCampaign(campaignOfSave(a), campaignOfSave(b)),
+    campaignAt: Math.max(a.campaignAt ?? 0, b.campaignAt ?? 0),
+    mastery: mergeMastery(masteryOfSave(a), aMasteryAt, masteryOfSave(b), bMasteryAt),
+    masteryAt: Math.max(aMasteryAt, bMasteryAt),
   };
 }
 
 /**
  * What a browser that was never signed in brings to an account it signs in
  * to. The account is what the Warden has on every machine, so it wins wherever
- * it holds something, and the browser fills in what the account lacks. The
- * two records share no match, so they are added up.
- *
- * `setAside` is the browser's own blueprint when the account's took its place,
- * so that nothing a player built is thrown away without a way back.
+ * it holds something, and the browser fills in what the account lacks. Campaign
+ * stars and Paragon Mastery always keep the best progress from both.
  */
 export function adoptAccount(
   browser: WardenSave,
@@ -190,6 +330,7 @@ export function adoptAccount(
 ): { save: WardenSave; setAside: Blueprint | null } {
   const keepName = account.nameAt === 0 && browser.nameAt > 0;
   const keepBlueprint = account.blueprint === null && browser.blueprint !== null;
+  const keepBiome = (account.citadelBiomeAt ?? 0) === 0 && (browser.citadelBiomeAt ?? 0) > 0;
   const setAside =
     account.blueprint !== null &&
     browser.blueprint !== null &&
@@ -204,6 +345,17 @@ export function adoptAccount(
       blueprintAt: keepBlueprint ? browser.blueprintAt : account.blueprintAt,
       record: addRecords(browser.record, account.record),
       recordAt: Math.max(browser.recordAt, account.recordAt),
+      citadelBiome: keepBiome ? biomeOfSave(browser) : biomeOfSave(account),
+      citadelBiomeAt: keepBiome ? (browser.citadelBiomeAt ?? 0) : (account.citadelBiomeAt ?? 0),
+      campaign: mergeCampaign(campaignOfSave(browser), campaignOfSave(account)),
+      campaignAt: Math.max(browser.campaignAt ?? 0, account.campaignAt ?? 0),
+      mastery: mergeMastery(
+        masteryOfSave(browser),
+        browser.masteryAt ?? 0,
+        masteryOfSave(account),
+        account.masteryAt ?? 0,
+      ),
+      masteryAt: Math.max(browser.masteryAt ?? 0, account.masteryAt ?? 0),
     },
     setAside,
   };

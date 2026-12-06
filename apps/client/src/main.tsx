@@ -92,6 +92,9 @@ async function main(): Promise<void> {
   audio.attach(window);
   audio.attachInterface(hudRoot);
 
+  let lastUiScale: number | null = null;
+  let lastScreen: string | null = null;
+  let lastBodyState: string | null = null;
   const game = new Game({
     stage,
     data,
@@ -103,12 +106,16 @@ async function main(): Promise<void> {
     labels: document.querySelector<HTMLElement>('#labels'),
     present: (model) => {
       // The interface's size is one number that every measurement in the style sheet follows.
-      document.documentElement.style.setProperty(
-        '--ui-scale',
-        String(model.settings.values.uiScale),
-      );
-      hudRoot.dataset.screen = model.screen;
-      document.body.dataset.state =
+      const uiScale = model.settings.values.uiScale;
+      if (uiScale !== lastUiScale) {
+        lastUiScale = uiScale;
+        document.documentElement.style.setProperty('--ui-scale', String(uiScale));
+      }
+      if (model.screen !== lastScreen) {
+        lastScreen = model.screen;
+        hudRoot.dataset.screen = model.screen;
+      }
+      const nextState =
         model.screen === 'menu'
           ? 'title'
           : model.matchOver !== null || model.raid?.phase === 'ended'
@@ -116,6 +123,10 @@ async function main(): Promise<void> {
             : model.panel !== null
               ? 'paused'
               : 'playing';
+      if (nextState !== lastBodyState) {
+        lastBodyState = nextState;
+        document.body.dataset.state = nextState;
+      }
       render(<App model={model} actions={game} />, hudRoot);
     },
   });

@@ -157,24 +157,28 @@ class Pool {
   add(spawn: Spawn): void {
     // When full, the newest replaces the oldest rather than being lost.
     const i = this.count < this.capacity - EXTRAS ? this.count++ : this.#oldest();
-    this.#position.set([spawn.x, spawn.y, spawn.z], i * 3);
-    this.#velocity.set([spawn.vx ?? 0, spawn.vy ?? 0, spawn.vz ?? 0], i * 3);
-    this.#time.set([0, Math.max(0.01, spawn.life), spawn.gravity ?? 0, spawn.drag ?? 0], i * 4);
-    this.#form.set(
-      [
-        spawn.size,
-        spawn.grow ?? spawn.size,
-        spawn.flat === true ? 1 : 0,
-        spawn.ring === true ? 1 : 0,
-      ],
-      i * 4,
-    );
+    const i3 = i * 3;
+    const i4 = i * 4;
+    this.#position[i3] = spawn.x;
+    this.#position[i3 + 1] = spawn.y;
+    this.#position[i3 + 2] = spawn.z;
+    this.#velocity[i3] = spawn.vx ?? 0;
+    this.#velocity[i3 + 1] = spawn.vy ?? 0;
+    this.#velocity[i3 + 2] = spawn.vz ?? 0;
+    this.#time[i4] = 0;
+    this.#time[i4 + 1] = Math.max(0.01, spawn.life);
+    this.#time[i4 + 2] = spawn.gravity ?? 0;
+    this.#time[i4 + 3] = spawn.drag ?? 0;
+    this.#form[i4] = spawn.size;
+    this.#form[i4 + 1] = spawn.grow ?? spawn.size;
+    this.#form[i4 + 2] = spawn.flat === true ? 1 : 0;
+    this.#form[i4 + 3] = spawn.ring === true ? 1 : 0;
     _colour.setHex(spawn.colour);
     const bright = spawn.bright ?? 1;
-    this.#paint.set(
-      [_colour.r * bright, _colour.g * bright, _colour.b * bright, spawn.alpha ?? 1],
-      i * 4,
-    );
+    this.#paint[i4] = _colour.r * bright;
+    this.#paint[i4 + 1] = _colour.g * bright;
+    this.#paint[i4 + 2] = _colour.b * bright;
+    this.#paint[i4 + 3] = spawn.alpha ?? 1;
   }
 
   /** Shows something for this frame only. Call it every frame for as long as it should show. */
@@ -191,10 +195,19 @@ class Pool {
   ): void {
     if (this.#extra >= EXTRAS) return;
     const i = this.#extra++;
+    const i4 = i * 4;
+    const i2 = i * 2;
     _colour.setHex(colour);
-    this.#extraPlace.set([x, y, z, size], i * 4);
-    this.#extraTint.set([_colour.r * bright, _colour.g * bright, _colour.b * bright, alpha], i * 4);
-    this.#extraShape.set([flat ? 1 : 0, ring ? 1 : 0], i * 2);
+    this.#extraPlace[i4] = x;
+    this.#extraPlace[i4 + 1] = y;
+    this.#extraPlace[i4 + 2] = z;
+    this.#extraPlace[i4 + 3] = size;
+    this.#extraTint[i4] = _colour.r * bright;
+    this.#extraTint[i4 + 1] = _colour.g * bright;
+    this.#extraTint[i4 + 2] = _colour.b * bright;
+    this.#extraTint[i4 + 3] = alpha;
+    this.#extraShape[i2] = flat ? 1 : 0;
+    this.#extraShape[i2 + 1] = ring ? 1 : 0;
   }
 
   /** Moves everything on and hands the result to the graphics card. */

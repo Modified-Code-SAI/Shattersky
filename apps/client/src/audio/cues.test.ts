@@ -6,6 +6,8 @@ import {
   CONE_SOUNDS,
   cuesFor,
   IMPACT_SOUNDS,
+  INVOCATION_SOUNDS,
+  PARAGON_POWER_SOUNDS,
   PULSE_SOUNDS,
   SHOT_SOUNDS,
   WINDUP_SOUNDS,
@@ -33,7 +35,7 @@ function sounds(event: object, who: Hearer = hearer()): string[] {
 }
 
 describe('which sound goes with which event', () => {
-  it('names only sounds that exist', () => {
+  it('names only sounds that exist and gives every Paragon power and Invocation a bespoke voice', () => {
     for (const table of [
       SHOT_SOUNDS,
       IMPACT_SOUNDS,
@@ -41,8 +43,18 @@ describe('which sound goes with which event', () => {
       PULSE_SOUNDS,
       WINDUP_SOUNDS,
       CHAIN_SOUNDS,
+      INVOCATION_SOUNDS,
+      PARAGON_POWER_SOUNDS,
     ]) {
       for (const sound of Object.values(table)) expect(SOUND_NAMES).toContain(sound);
+    }
+    for (const paragon of GAME_DATA.paragons) {
+      for (const power of paragon.powers) {
+        expect(Object.hasOwn(PARAGON_POWER_SOUNDS, power.id), power.id).toBe(true);
+      }
+    }
+    for (const invocation of GAME_DATA.invocations) {
+      expect(Object.hasOwn(INVOCATION_SOUNDS, invocation.id), invocation.id).toBe(true);
     }
   });
 

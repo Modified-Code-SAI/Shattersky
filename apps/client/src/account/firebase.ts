@@ -6,7 +6,7 @@
  * signs in and not before, so the rest of the game neither waits for it nor
  * needs the network.
  */
-import { initializeApp } from 'firebase/app';
+import { getApps, initializeApp } from 'firebase/app';
 import {
   connectAuthEmulator,
   getAuth,
@@ -20,15 +20,24 @@ import {
   type User,
 } from 'firebase/auth';
 import {
+  collection,
   connectFirestoreEmulator,
   doc,
   getDoc,
+  getDocs,
   getFirestore,
+  limit,
+  orderBy,
+  query,
   serverTimestamp,
   setDoc,
 } from 'firebase/firestore/lite';
 import { CloudError, type Cloud, type CloudFailure, type CloudUser } from './cloud.ts';
 import { STANDINGS, WARDENS, type FirebaseSettings } from './firebase-config.ts';
+
+const STRONGHOLDS = 'strongholds';
+const LEADERBOARD = 'leaderboard';
+const QUERY_LIMIT = 25;
 
 /** Where the emulator listens on a developer's machine, as `firebase.json` sets it. */
 const EMULATOR_HOST = '127.0.0.1';
@@ -48,6 +57,7 @@ const FAILURES: Record<string, CloudFailure> = {
   'permission-denied': 'refused',
   'invalid-argument': 'refused',
   'failed-precondition': 'refused',
+  'resource-exhausted': 'unreachable',
   unauthenticated: 'refused',
 };
 
@@ -83,7 +93,8 @@ export function openFirebase(
   emulator: boolean,
   appName?: string,
 ): Cloud {
-  const app = initializeApp(settings, appName);
+  const targetName = appName ?? '[DEFAULT]';
+  const app = getApps().find((a) => a.name === targetName) ?? initializeApp(settings, appName);
   const auth = getAuth(app);
   const database = getFirestore(app);
   if (emulator) {
@@ -161,6 +172,58 @@ export function openFirebase(
       try {
         const found = await getDoc(doc(database, STANDINGS, uid));
         return found.exists() ? found.data() : null;
+      } catch (error) {
+        throw translate(error);
+      }
+    },
+
+    async listStrongholds() {
+      try {
+        const snap = await getDocs(
+          query(
+            collection(database, STRONGHOLDS),
+            orderBy('updatedAt', 'desc'),
+            limit(QUERY_LIMIT),
+          ),
+        );
+        return snap.docs.map((entry) => ({ id: entry.id, data: entry.data() }));
+      } catch (error) {
+        throw translate(error);
+      }
+    },
+
+    async publishStronghold(id, document) {
+      try {
+        await setDoc(doc(database, STRONGHOLDS, id), {
+          ...document,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        throw translate(error);
+      }
+    },
+
+    async listLeaderboard() {
+      try {
+        const snap = await getDocs(
+          query(
+            collection(database, LEADERBOARD),
+            orderBy('campaignStars', 'desc'),
+            limit(QUERY_LIMIT),
+          ),
+        );
+        return snap.docs.map((entry) => ({ id: entry.id, data: entry.data() }));
+      } catch (error) {
+        throw translate(error);
+      }
+    },
+
+    async saveLeaderboard(uid, document) {
+      try {
+        await setDoc(doc(database, LEADERBOARD, uid), {
+          ...document,
+          updatedAt: serverTimestamp(),
+        });
       } catch (error) {
         throw translate(error);
       }

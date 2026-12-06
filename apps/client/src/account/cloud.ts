@@ -67,6 +67,14 @@ export interface Cloud {
    * the match server, or null when they have none yet.
    */
   loadStandings?(uid: string): Promise<unknown>;
+  /** Reads recent published community strongholds (bounded query). */
+  listStrongholds?(): Promise<readonly { readonly id: string; readonly data: unknown }[]>;
+  /** Publishes or updates a Warden's shared stronghold document (`strongholds/{uid}`). */
+  publishStronghold?(id: string, document: Record<string, unknown>): Promise<void>;
+  /** Reads top global leaderboard rows (bounded query). */
+  listLeaderboard?(): Promise<readonly { readonly id: string; readonly data: unknown }[]>;
+  /** Writes the signed-in Warden's public leaderboard summary (`leaderboard/{uid}`). */
+  saveLeaderboard?(uid: string, document: Record<string, unknown>): Promise<void>;
   /**
    * Proof of who is signed in, for the match server to check. It is good for
    * about an hour. Null when nobody is signed in.

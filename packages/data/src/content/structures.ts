@@ -160,6 +160,28 @@ export const STRUCTURES: readonly StructureDef[] = [
     levels: grown({ hp: 660, cost: { skystone: 180 }, buildMs: 15_000, damage: 54 }),
   },
   {
+    // A heavy armored corner tower that anchors adjacent walls and gates with
+    // Bastion Rampart plating while firing brisk defensive bolts at ground foes.
+    id: 'bastionTower',
+    name: 'Bastion Tower',
+    category: 'defense',
+    unlockTier: 3,
+    footprint: { w: 2, h: 2 },
+    heightMilli: 4200,
+    topples: false,
+    countsForDestruction: true,
+    hiddenFromRaiders: false,
+    maxCount: [0, 0, 2, 3, 4],
+    weapon: {
+      hits: 'ground',
+      rangeMilli: 5500,
+      cooldownMs: 1050,
+      windupMs: 150,
+      delivery: { kind: 'projectile', speedMilliPerSec: 19_000, arc: false, visual: 'bolt' },
+    },
+    levels: grown({ hp: 920, cost: { skystone: 190 }, buildMs: 14_000, damage: 24 }),
+  },
+  {
     // Lobs slow boulders that burst on the ground and throw troops about. It
     // cannot aim at anything close by, and a squad on the move is gone from
     // where the boulder comes down.

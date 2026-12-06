@@ -1,6 +1,7 @@
 /**
- * The Warden's account: their name, their stronghold blueprint and their
- * record, kept in this browser and, once they sign in, in the cloud.
+ * The Warden's account: their name, their stronghold blueprint, Home Citadel
+ * biome, Sky-Conquest campaign progress, Paragon Mastery, and record, kept in
+ * this browser and, once they sign in, in the cloud.
  *
  * The browser's copy always comes first. Every change is written there at
  * once, so the game never waits for the network and plays the same with none.
@@ -18,13 +19,43 @@ import {
   sanitiseBlueprint,
   type Blueprint,
 } from '../game/blueprint.ts';
+import {
+  emptyCampaignProgress,
+  recordMissionStars,
+  totalCampaignStars,
+  type CampaignProgress,
+} from '../game/campaign.ts';
+import {
+  PARAGON_SKINS,
+  awardMasteryXp,
+  emptyMasteryProgress,
+  equipParagonSkin,
+  rankForXp,
+  totalMasteryRank,
+  type MasteryProgress,
+} from '../game/mastery.ts';
+import type { ParagonId } from '../game/paragons.ts';
 import type { KeyValueStore } from '../game/settings.ts';
+import type { BiomeId } from '../render/biomes.ts';
 import type { MatchOverModel } from '../ui/match-over.ts';
 import { CloudError, failureOf, type Cloud, type CloudFailure, type CloudUser } from './cloud.ts';
+import {
+  cleanStrongholdTitle,
+  mergeLeaderboard,
+  mergeStrongholds,
+  sanitiseLeaderboardEntry,
+  sanitiseStronghold,
+  showcaseStrongholds,
+  type CommunityModel,
+  type LeaderboardEntry,
+  type SharedStronghold,
+} from './community.ts';
 import { withMatch, type WardenRecord } from './record.ts';
 import {
   adoptAccount,
   cleanName,
+  DEFAULT_CITADEL_BIOME,
+  DEFAULT_NAME,
   mergeSaves,
   sameBlueprint,
   sameSave,
@@ -34,11 +65,11 @@ import {
   SAVE_VERSION,
   versionOf,
   type WardenSave,
-  DEFAULT_NAME,
 } from './save.ts';
 import { sanitiseStandings, type LiveStandings } from './standings.ts';
 
 const STORAGE_KEY = ACCOUNT_STORAGE_KEY;
+const OWN_STRONGHOLD_KEY = 'shattersky.publishedStronghold.v1';
 
 /** Where the Warden's save is kept right now. */
 export type Keeping =
@@ -129,6 +160,17 @@ export class Account {
   #queue: Promise<void> = Promise.resolve();
   #syncWaiting = false;
 
+  /** Community Strongholds & Global Leaderboard cached state. */
+  #ownStronghold: SharedStronghold | null = null;
+  #cloudStrongholds: SharedStronghold[] = [];
+  #cloudLeaderboard: LeaderboardEntry[] = [];
+  #communityLoading = false;
+  #communityPublishing = false;
+  #communityNotice: string | null = null;
+  #communityCache: CommunityModel | null = null;
+  #lastLeaderboardKey: string | null = null;
+  #leaderboardQueued = false;
+
   constructor(options: AccountOptions) {
     this.#store = options.store;
     this.#data = options.data;
@@ -151,8 +193,17 @@ export class Account {
     if (typeof saved.owner === 'string' && saved.owner !== '') this.#owner = saved.owner;
     this.#wasSignedIn = saved.signedIn === true;
     this.#setAside = sanitiseBlueprint(saved.setAside, options.data);
+    // Load any previously published Home Citadel stored locally.
+    try {
+      const ownText = options.store?.getItem(OWN_STRONGHOLD_KEY) ?? null;
+      if (ownText !== null) {
+        this.#ownStronghold = sanitiseStronghold(JSON.parse(ownText), options.data);
+      }
+    } catch {
+      // Ignore damaged local stronghold cache.
+    }
     // Migrate any pre-account blueprint key into the unified account save.
-    if (options.store?.getItem(LEGACY_BLUEPRINT_KEY) !== null && blueprint !== null) {
+    if ((options.store?.getItem(LEGACY_BLUEPRINT_KEY) ?? null) !== null && blueprint !== null) {
       this.#writeLocal();
     }
   }
@@ -180,6 +231,18 @@ export class Account {
     return this.#save.name;
   }
 
+  get citadelBiome(): BiomeId {
+    return this.#save.citadelBiome ?? DEFAULT_CITADEL_BIOME;
+  }
+
+  get campaign(): CampaignProgress {
+    return this.#save.campaign ?? emptyCampaignProgress();
+  }
+
+  get mastery(): MasteryProgress {
+    return this.#save.mastery ?? emptyMasteryProgress();
+  }
+
   /** The name the Warden chose, or null while they still go by the one everybody starts with. */
   get chosenName(): string | null {
     const save = this.#save;
@@ -203,12 +266,99 @@ export class Account {
     };
   }
 
+  communityModel(): CommunityModel {
+    if (this.#communityCache !== null) return this.#communityCache;
+    const localEntry: LeaderboardEntry = {
+      uid: this.#user?.uid ?? 'local-warden',
+      name: this.#save.name,
+      campaignStars: totalCampaignStars(this.campaign),
+      masteryRank: totalMasteryRank(this.mastery),
+      wins: this.#save.record.won,
+      renown: this.#standings?.renown ?? this.#save.record.sigils,
+      citadelBiome: this.citadelBiome,
+      updatedAt: this.#now(),
+      local: true,
+    };
+    this.#communityCache = {
+      loading: this.#communityLoading,
+      publishing: this.#communityPublishing,
+      strongholds: mergeStrongholds(
+        this.#cloudStrongholds,
+        this.#ownStronghold,
+        showcaseStrongholds(this.#data),
+      ),
+      leaderboard: mergeLeaderboard(this.#cloudLeaderboard, localEntry),
+      notice: this.#communityNotice,
+    };
+    return this.#communityCache;
+  }
+
+  #invalidateCommunity(): void {
+    this.#communityCache = null;
+  }
+
   // What the game tells the account
 
   /** The player saved a blueprint. Returns false when the browser refused storage. */
   blueprintSaved(blueprint: Blueprint): boolean {
     this.#save = { ...this.#save, blueprint, blueprintAt: this.#now() };
     return this.#changed();
+  }
+
+  /** Changes the Home Citadel's sky biome and persists it. */
+  setCitadelBiome(biome: BiomeId): void {
+    if (this.citadelBiome === biome) return;
+    this.#save = { ...this.#save, citadelBiome: biome, citadelBiomeAt: this.#now() };
+    this.#changed();
+    this.#syncLeaderboardIfSignedIn();
+  }
+
+  /** Records the Sigil star rating earned on a Sky-Conquest campaign mission. */
+  recordCampaignResult(
+    missionId: string,
+    stars: number,
+  ): { readonly previous: number; readonly best: number; readonly improved: boolean } {
+    const previous = this.campaign.stars[missionId] ?? 0;
+    const next = recordMissionStars(this.campaign, missionId, stars);
+    const best = next.stars[missionId] ?? 0;
+    const improved = best > previous;
+    if (improved) {
+      this.#save = { ...this.#save, campaign: next, campaignAt: this.#now() };
+      this.#changed();
+      this.#syncLeaderboardIfSignedIn();
+    }
+    return { previous, best, improved };
+  }
+
+  /** Grants Mastery XP to the active Paragon and reports rank-ups or newly unlocked skins. */
+  awardParagonXp(
+    paragon: ParagonId,
+    deltaXp: number,
+  ): { readonly rank: number; readonly rankedUp: boolean; readonly unlockedSkin: string | null } {
+    const oldRank = rankForXp(this.mastery.xp[paragon] ?? 0);
+    const result = awardMasteryXp(this.mastery, paragon, deltaXp);
+    if (deltaXp > 0) {
+      this.#save = { ...this.#save, mastery: result.next, masteryAt: this.#now() };
+      this.#changed();
+      if (result.rankedUp) this.#syncLeaderboardIfSignedIn();
+    }
+    const newlyUnlocked = PARAGON_SKINS[paragon].find(
+      (skin) => skin.unlockRank > oldRank && skin.unlockRank <= result.newRank,
+    );
+    return {
+      rank: result.newRank,
+      rankedUp: result.rankedUp,
+      unlockedSkin: newlyUnlocked?.name ?? null,
+    };
+  }
+
+  /** Equips an unlocked 3D Crest Skin for a Paragon. */
+  equipParagonSkin(paragon: ParagonId, skinId: string): boolean {
+    const next = equipParagonSkin(this.mastery, paragon, skinId);
+    if (next === this.mastery) return false;
+    this.#save = { ...this.#save, mastery: next, masteryAt: this.#now() };
+    this.#changed();
+    return true;
   }
 
   /** The player typed a new name. Returns false when nothing usable was typed. */
@@ -223,6 +373,7 @@ export class Account {
     this.#save = { ...this.#save, name, nameAt: this.#now() };
     this.#notice = null;
     this.#changed();
+    this.#syncLeaderboardIfSignedIn();
     return true;
   }
 
@@ -234,6 +385,7 @@ export class Account {
       recordAt: this.#now(),
     };
     this.#changed();
+    this.#syncLeaderboardIfSignedIn();
   }
 
   /** Swaps the blueprint in use with the one that was put aside at sign-in. */
@@ -245,6 +397,170 @@ export class Account {
     this.#notice = 'The stronghold this browser held is back. The other one is put aside.';
     this.#changed();
     this.#listener?.onBlueprint(back);
+  }
+
+  // Community Strongholds & Global Leaderboard
+
+  async refreshCommunity(): Promise<void> {
+    if (this.#communityLoading) return;
+    this.#communityLoading = true;
+    this.#communityNotice = null;
+    this.#invalidateCommunity();
+    this.#listener?.onChange();
+    try {
+      if (this.#openCloud !== null) {
+        const cloud = this.#cloud ?? (await this.#connect());
+        const [strongholdsResult, leaderboardResult] = await Promise.allSettled([
+          cloud.listStrongholds !== undefined ? cloud.listStrongholds() : Promise.resolve([]),
+          cloud.listLeaderboard !== undefined ? cloud.listLeaderboard() : Promise.resolve([]),
+        ]);
+        if (strongholdsResult.status === 'fulfilled') {
+          this.#cloudStrongholds = strongholdsResult.value
+            .map((item) => sanitiseStronghold(item.data, this.#data, item.id))
+            .filter((item): item is SharedStronghold => item !== null);
+        }
+        if (leaderboardResult.status === 'fulfilled') {
+          this.#cloudLeaderboard = leaderboardResult.value
+            .map((item) => sanitiseLeaderboardEntry(item.data, item.id))
+            .filter((item): item is LeaderboardEntry => item !== null);
+        }
+        if (strongholdsResult.status === 'rejected' && leaderboardResult.status === 'rejected') {
+          this.#communityNotice = 'Showing local & curated showcase strongholds while offline.';
+        } else if (
+          strongholdsResult.status === 'rejected' ||
+          leaderboardResult.status === 'rejected'
+        ) {
+          this.#communityNotice = 'Some cloud rankings could not be reached; showing cached data.';
+        }
+      }
+    } catch {
+      this.#communityNotice = 'Showing local & curated showcase strongholds while offline.';
+    } finally {
+      this.#communityLoading = false;
+      this.#invalidateCommunity();
+      this.#listener?.onChange();
+    }
+  }
+
+  async publishStronghold(
+    typedTitle: string,
+    blueprint: Blueprint,
+    biome: BiomeId,
+    synergyCount: number,
+  ): Promise<SharedStronghold | null> {
+    const title = cleanStrongholdTitle(typedTitle);
+    if (title === null) {
+      this.#communityNotice = 'Give your stronghold a short title before publishing.';
+      this.#invalidateCommunity();
+      this.#listener?.onChange();
+      return null;
+    }
+    if (blueprint.layout.length === 0) {
+      this.#communityNotice =
+        'Place at least one structure in your Home Citadel before publishing.';
+      this.#invalidateCommunity();
+      this.#listener?.onChange();
+      return null;
+    }
+    const safeSynergies = Math.max(0, Math.min(100, Math.floor(synergyCount)));
+    this.#communityPublishing = true;
+    this.#communityNotice = null;
+    this.#invalidateCommunity();
+    this.#listener?.onChange();
+    const uid = this.#user?.uid ?? 'local-warden';
+    const entry: SharedStronghold = {
+      id: uid,
+      ownerUid: uid,
+      ownerName: this.#save.name,
+      title,
+      biome,
+      tier: blueprint.tier,
+      synergyCount: safeSynergies,
+      layout: blueprint.layout,
+      raids: this.#ownStronghold?.raids ?? 0,
+      defenses: this.#ownStronghold?.defenses ?? 0,
+      updatedAt: this.#now(),
+      own: true,
+    };
+    this.#ownStronghold = entry;
+    try {
+      this.#store?.setItem(OWN_STRONGHOLD_KEY, JSON.stringify(entry));
+    } catch {
+      // Ignore storage quota errors.
+    }
+    try {
+      if (
+        this.#cloud !== null &&
+        this.#user !== null &&
+        !this.#user.guest &&
+        this.#cloud.publishStronghold !== undefined
+      ) {
+        await this.#cloud.publishStronghold(uid, {
+          ownerUid: uid,
+          ownerName: this.#save.name,
+          title,
+          biome,
+          tier: blueprint.tier,
+          synergyCount: safeSynergies,
+          layout: blueprint.layout.map((piece) => ({
+            type: piece.type,
+            tile: { tx: piece.tile.tx, ty: piece.tile.ty },
+            facing: piece.facing,
+            level: piece.level,
+            ...(piece.mode === undefined ? {} : { mode: piece.mode }),
+          })),
+          raids: entry.raids,
+          defenses: entry.defenses,
+        });
+        this.#communityNotice = `"${title}" is live in the Community Strongholds gallery!`;
+      } else {
+        this.#communityNotice = `"${title}" saved to your Strongholds gallery. Sign in with Google to share it worldwide.`;
+      }
+    } catch {
+      this.#communityNotice = `"${title}" kept locally. Cloud publish will retry once your account is reachable.`;
+    } finally {
+      this.#communityPublishing = false;
+      this.#invalidateCommunity();
+      this.#listener?.onChange();
+    }
+    return entry;
+  }
+
+  #syncLeaderboardIfSignedIn(): void {
+    const cloud = this.#cloud;
+    const user = this.#user;
+    if (cloud === null || user === null || user.guest || cloud.saveLeaderboard === undefined)
+      return;
+    if (this.#leaderboardQueued) return;
+    this.#leaderboardQueued = true;
+    queueMicrotask(() => {
+      this.#leaderboardQueued = false;
+      const activeCloud = this.#cloud;
+      const activeUser = this.#user;
+      if (
+        activeCloud === null ||
+        activeUser === null ||
+        activeUser.guest ||
+        activeCloud.saveLeaderboard === undefined
+      ) {
+        return;
+      }
+      const doc = {
+        uid: activeUser.uid,
+        name: this.#save.name,
+        campaignStars: totalCampaignStars(this.campaign),
+        masteryRank: totalMasteryRank(this.mastery),
+        wins: this.#save.record.won,
+        renown: this.#standings?.renown ?? this.#save.record.sigils,
+        citadelBiome: this.citadelBiome,
+      };
+      const key = JSON.stringify(doc);
+      if (key === this.#lastLeaderboardKey) return;
+      this.#lastLeaderboardKey = key;
+      void activeCloud.saveLeaderboard(activeUser.uid, doc).catch(() => {
+        if (this.#lastLeaderboardKey === key) this.#lastLeaderboardKey = null;
+      });
+    });
   }
 
   // Signing in and out
@@ -361,6 +677,8 @@ export class Account {
   #setUser(user: CloudUser | null): Promise<void> {
     const same = user?.uid === this.#user?.uid;
     this.#user = user;
+    if (!same) this.#lastLeaderboardKey = null;
+    this.#invalidateCommunity();
     if (user === null) {
       this.#keeping = 'browser';
       this.#standings = null;
@@ -378,6 +696,7 @@ export class Account {
 
   /** After a change: writes the browser's copy, and sends it on when signed in. */
   #changed(): boolean {
+    this.#invalidateCommunity();
     const wrote = this.#writeLocal();
     if (this.#user !== null) this.#syncSoon();
     this.#listener?.onChange();
@@ -465,6 +784,8 @@ export class Account {
     } else {
       this.#standings = null;
     }
+    this.#invalidateCommunity();
+    this.#syncLeaderboardIfSignedIn();
     // A change made while that was on its way has queued the next meeting already.
     if (!this.#syncWaiting) this.#keeping = 'account';
   }

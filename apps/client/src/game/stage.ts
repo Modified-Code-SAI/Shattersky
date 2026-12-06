@@ -11,9 +11,11 @@
  */
 import { QUALITY_NAMES as PRESETS, type QualityName as Preset } from '../render/index.ts';
 
-export { createStage } from '../render/index.ts';
+export { BIOMES, BIOME_IDS, BIOME_LIST, biomeOf, createStage, isBiomeId } from '../render/index.ts';
 export type {
   BackendName,
+  BiomeId,
+  BiomeProfile,
   DeviceState,
   GroundPoint,
   Picked,

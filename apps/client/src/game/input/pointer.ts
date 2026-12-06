@@ -53,6 +53,7 @@ export class Pointer {
   shift = false;
   /** True while the pointer is over the 3D view and not over a panel. */
   overView = false;
+  #abort: AbortController | null = null;
 
   constructor(handlers: PointerHandlers) {
     this.#handlers = handlers;
@@ -68,19 +69,31 @@ export class Pointer {
   }
 
   attach(canvas: HTMLCanvasElement): void {
-    canvas.addEventListener('pointerdown', (event) => this.#onDown(canvas, event));
-    canvas.addEventListener('pointermove', (event) => this.#onMove(event));
-    canvas.addEventListener('pointerup', (event) => this.#onUp(event));
-    canvas.addEventListener('pointercancel', () => this.#abandon());
-    canvas.addEventListener('pointerenter', (event) => {
-      this.#track(event);
-      this.overView = true;
-    });
-    canvas.addEventListener('pointerleave', () => {
-      // A captured press keeps reporting moves even from outside the view.
-      if (this.#press === null) this.overView = false;
-    });
-    canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+    this.detach();
+    const controller = new AbortController();
+    this.#abort = controller;
+    const { signal } = controller;
+    canvas.addEventListener('pointerdown', (event) => this.#onDown(canvas, event), { signal });
+    canvas.addEventListener('pointermove', (event) => this.#onMove(event), { signal });
+    canvas.addEventListener('pointerup', (event) => this.#onUp(event), { signal });
+    canvas.addEventListener('pointercancel', () => this.#abandon(), { signal });
+    canvas.addEventListener(
+      'pointerenter',
+      (event) => {
+        this.#track(event);
+        this.overView = true;
+      },
+      { signal },
+    );
+    canvas.addEventListener(
+      'pointerleave',
+      () => {
+        // A captured press keeps reporting moves even from outside the view.
+        if (this.#press === null) this.overView = false;
+      },
+      { signal },
+    );
+    canvas.addEventListener('contextmenu', (event) => event.preventDefault(), { signal });
     canvas.addEventListener(
       'wheel',
       (event) => {
@@ -90,19 +103,39 @@ export class Pointer {
         // Browsers report a trackpad pinch as a wheel turn with Ctrl held.
         this.#handlers.wheel(event.deltaY * scale, this.spot, event.ctrlKey);
       },
-      { passive: false },
+      { passive: false, signal },
     );
     // Shift pressed or let go without moving the mouse still changes what a drag means.
-    window.addEventListener('keydown', (event) => {
-      if (event.key === 'Shift') this.shift = true;
-    });
-    window.addEventListener('keyup', (event) => {
-      if (event.key === 'Shift') this.shift = false;
-    });
-    window.addEventListener('blur', () => {
-      this.shift = false;
-      this.#abandon();
-    });
+    window.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key === 'Shift') this.shift = true;
+      },
+      { signal },
+    );
+    window.addEventListener(
+      'keyup',
+      (event) => {
+        if (event.key === 'Shift') this.shift = false;
+      },
+      { signal },
+    );
+    window.addEventListener(
+      'blur',
+      () => {
+        this.shift = false;
+        this.#abandon();
+      },
+      { signal },
+    );
+  }
+
+  detach(): void {
+    this.#abort?.abort();
+    this.#abort = null;
+    this.shift = false;
+    this.overView = false;
+    this.#press = null;
   }
 
   #track(event: MouseEvent): void {

@@ -31,6 +31,7 @@ import type { ModelLibrary } from '../assets/models.ts';
 import { wash } from '../materials/paint.ts';
 import type { Atmosphere } from '../sky/atmosphere.ts';
 import type { IslandShape } from './island-shape.ts';
+import { PALETTE_UNIFORMS } from './palette.ts';
 import { buildFoliageGeometry, type Scatter } from './woods-shape.ts';
 
 type Vec3Node = Node<'vec3'>;
@@ -130,8 +131,10 @@ function foliageMaterial(
   // The gaps between leaves go darker than the leaves go light, as the
   // inside of a crown does, and the crown as a whole keeps its tone.
   const leafLight = mix(float(1 - LEAF_DABS * 0.9), float(1 + LEAF_DABS * 0.8), dabs);
-  // A lighter leaf is a little yellower and a darker one a little bluer.
-  const leafHue = mix(vec3(0.95, 1.0, 1.05), vec3(1.06, 1.02, 0.9), dabs).mul(LEAF_WARMTH);
+  // A lighter leaf is a little yellower and a darker one a little bluer, then biome-tinted.
+  const leafHue = mix(vec3(0.95, 1.0, 1.05), vec3(1.06, 1.02, 0.9), dabs)
+    .mul(LEAF_WARMTH)
+    .mul(PALETTE_UNIFORMS.leafTint);
   // A leaf's green is at least as strong as its red, and bark's is about half
   // of it: bark stays plain.
   const leafy = smoothstep(0.75, 0.95, tint.g.div(max(tint.r, 0.001)));

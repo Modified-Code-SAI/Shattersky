@@ -20,6 +20,18 @@ import {
   type Bindings,
 } from '../game/input/bindings.ts';
 import type { AccountModel } from '../account/account.ts';
+import {
+  MAX_CAMPAIGN_STARS,
+  emptyCampaignProgress,
+  totalCampaignStars,
+  type CampaignProgress,
+} from '../game/campaign.ts';
+import {
+  emptyMasteryProgress,
+  equippedSkinFor,
+  masterySummaryFor,
+  type MasteryProgress,
+} from '../game/mastery.ts';
 import { keepingInShort } from './account-words.ts';
 import { PARAGON_IDS, PARAGON_THEMES, type ParagonId } from '../game/paragons.ts';
 import { RIVAL_NAMES } from '../game/rivals.ts';
@@ -69,13 +81,25 @@ export function Modal({
 }
 
 /** Selects which of the four Paragon heroes leads your raids and defends your stronghold. */
-function ParagonPicker({ paragon, actions }: { paragon: ParagonId; actions: UiActions }) {
+function ParagonPicker({
+  paragon,
+  mastery,
+  actions,
+}: {
+  paragon: ParagonId;
+  mastery: MasteryProgress;
+  actions: UiActions;
+}) {
   const active = GAME_DATA.paragons.find((entry) => entry.id === paragon) ?? GAME_DATA.paragons[0];
   const powers = active === undefined ? '' : active.powers.map((p) => p.name).join(' · ');
+  const summary = masterySummaryFor(mastery, paragon);
+  const equippedSkin = equippedSkinFor(mastery, paragon);
   return (
     <div class="paragon-picker" data-testid="menu-paragon-picker">
       <div class="paragon-picker-head">
-        <span class="dim">Paragon Champion</span>
+        <span class="dim">
+          Paragon Champion · Rank {summary.rank} ({summary.title})
+        </span>
         {active === undefined ? null : (
           <span class="paragon-active-label" data-testid="menu-paragon-active">
             {active.name}, {active.title}
@@ -86,6 +110,7 @@ function ParagonPicker({ paragon, actions }: { paragon: ParagonId; actions: UiAc
         {PARAGON_IDS.map((id) => {
           const theme = PARAGON_THEMES[id];
           const selected = id === paragon;
+          const rank = masterySummaryFor(mastery, id).rank;
           return (
             <button
               key={id}
@@ -95,17 +120,19 @@ function ParagonPicker({ paragon, actions }: { paragon: ParagonId; actions: UiAc
               style={{ '--paragon-accent': theme.accent }}
               onClick={() => actions.changeSetting('paragon', id)}
               data-testid={`menu-paragon-${id}`}
-              title={`${GAME_DATA.paragons.find((p) => p.id === id)?.name ?? theme.shortName} — ${theme.roleTag}`}
+              title={`${GAME_DATA.paragons.find((p) => p.id === id)?.name ?? theme.shortName} — ${theme.roleTag} (Mastery Rank ${rank})`}
             >
               <Portrait id={id} />
-              <span class="paragon-btn-name">{theme.shortName}</span>
+              <span class="paragon-btn-name">
+                {theme.shortName} <small class="paragon-rank-tag">R{rank}</small>
+              </span>
             </button>
           );
         })}
       </div>
       {active === undefined ? null : (
         <p class="dim small" data-testid="menu-paragon-note">
-          {active.archetype} · Powers: {powers}
+          {active.archetype} · Skin: {equippedSkin.name} · Powers: {powers}
         </p>
       )}
     </div>
@@ -282,6 +309,8 @@ export function MainMenu({
   matchMinutes,
   guide,
   account,
+  campaign = emptyCampaignProgress(),
+  mastery = emptyMasteryProgress(),
   actions,
 }: {
   hasBlueprint: boolean;
@@ -294,8 +323,11 @@ export function MainMenu({
   /** True while the live tutorial is switched on for all game modes. */
   guide: boolean;
   account: AccountModel;
+  campaign?: CampaignProgress;
+  mastery?: MasteryProgress;
   actions: UiActions;
 }) {
+  const campaignStars = totalCampaignStars(campaign);
   return (
     <nav class="panel menu" aria-label="Main menu" data-testid="menu">
       <div class="menu-head">
@@ -318,16 +350,29 @@ export function MainMenu({
         <small>{keepingInShort(account)}</small>
       </button>
       <div class="stack menu-modes">
-        <button
-          type="button"
-          class="primary menu-hero-cta"
-          onClick={() => actions.playProvingGround()}
-          data-testid="menu-play"
-          data-start="true"
-        >
-          Raid the Proving ground
-          <small>Land your squads on a sample stronghold</small>
-        </button>
+        <div class="menu-grid menu-hero-pair">
+          <button
+            type="button"
+            class="primary menu-hero-cta"
+            onClick={() => actions.openPanel('campaign')}
+            data-testid="menu-campaign"
+          >
+            Sky-Conquest
+            <small>
+              {campaignStars}/{MAX_CAMPAIGN_STARS} ★ · 12 islands & 4 Bosses
+            </small>
+          </button>
+          <button
+            type="button"
+            class="primary menu-hero-cta"
+            onClick={() => actions.playProvingGround()}
+            data-testid="menu-play"
+            data-start="true"
+          >
+            Quick Raid
+            <small>Assault the Proving ground</small>
+          </button>
+        </div>
         <div class="menu-grid">
           <button
             type="button"
@@ -355,26 +400,39 @@ export function MainMenu({
           </button>
         </div>
         <div class="menu-setup">
-          <ParagonPicker paragon={paragon} actions={actions} />
+          <ParagonPicker paragon={paragon} mastery={mastery} actions={actions} />
           <RivalPicker rivals={rivals} actions={actions} />
           <TimeLimitPicker minutes={matchMinutes} actions={actions} prefix="menu" />
           <TutorialSwitch guide={guide} actions={actions} />
         </div>
         <div class="menu-grid">
           <button type="button" onClick={() => actions.openBuilder()} data-testid="menu-build">
-            Build a stronghold
-            <small>Design & save a blueprint</small>
+            Home Citadel
+            <small>4 biomes, synergies & blueprint</small>
           </button>
           <button
             type="button"
-            disabled={!hasBlueprint}
+            onClick={() => actions.openPanel('community')}
+            data-testid="menu-community"
+          >
+            Community & Ranks
+            <small>Global leaderboard & strongholds</small>
+          </button>
+        </div>
+        {hasBlueprint ? (
+          <button
+            type="button"
+            class="quiet"
             onClick={() => actions.raidBlueprint()}
             data-testid="menu-raid-own"
           >
-            Raid your own stronghold
-            <small>{hasBlueprint ? 'Test your saved blueprint' : 'Save a blueprint first'}</small>
+            Raid your own Home Citadel
           </button>
-        </div>
+        ) : (
+          <button type="button" class="quiet" disabled data-testid="menu-raid-own">
+            Raid your own Home Citadel (save a blueprint first)
+          </button>
+        )}
       </div>
       <div class="menu-foot">
         <div class="row">

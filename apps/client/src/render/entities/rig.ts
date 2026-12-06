@@ -122,7 +122,7 @@ function through(t: number, points: readonly (readonly [number, number])[]): num
   return from[1];
 }
 
-export type Weapon = 'torch' | 'bow' | 'fists' | 'hammer' | 'wand';
+export type Weapon = 'torch' | 'bow' | 'fists' | 'hammer' | 'wand' | 'blades';
 
 function movements(weapon: Weapon): Record<ClipName, Movement> {
   const ranged = weapon === 'bow';
@@ -214,11 +214,12 @@ function movements(weapon: Weapon): Record<ClipName, Movement> {
               [0.45, 0.1],
               [1, 0],
             ]);
-            const both = weapon === 'fists' || weapon === 'hammer';
+            const both = weapon === 'fists' || weapon === 'hammer' || weapon === 'blades';
+            const slash = weapon === 'blades' ? -0.45 * Math.sin(t * Math.PI) : 0;
             return {
               shift: [0, -0.02 * Math.max(0, lean), lunge],
               bones: {
-                [CHEST]: [lean, both ? 0 : 0.25 * lean, 0],
+                [CHEST]: [lean, both ? slash : 0.25 * lean, 0],
                 [HEAD]: [-lean * 0.5, 0, 0],
                 [ARM_R]: [swing, 0, -0.12],
                 [ARM_L]: [both ? swing : 0.4 * lean, 0, 0.12],
@@ -325,8 +326,10 @@ export interface TroopLook {
   readonly shell?: boolean;
   /** A cape in the owner's colour. */
   readonly cape?: boolean;
-  /** The colour of the glowing stone at a wand's tip. Isolde Wren's violet if left out. */
+  /** The colour of the glowing stone at a wand's tip or storm blade edge. */
   readonly stone?: number;
+  /** Optional legendary Paragon crest or mantle silhouette. */
+  readonly crest?: 'storm' | 'halo' | 'sun' | 'titan';
 }
 
 /** Where each bone turns, for a figure one unit tall and of ordinary build. */
@@ -383,11 +386,59 @@ function figure(look: TroopLook): BufferGeometry {
   if (look.cape === true) {
     shape.box([0, 0.2, -0.13 * b], [0.36 * b, 0.56, 0.03], team, { taper: 0.8, pitch: 0.12 });
   }
+  const brass: Style = { surface: 'metal', tint: 0xd9b366, metal: 0.82 };
+  if (look.crest === 'titan') {
+    // Broad gilded pauldrons for Orrin Vale.
+    shape.box([0.23 * b, 0.67, 0], [0.16 * b, 0.12, 0.22 * b], brass, { taper: 0.85 });
+    shape.box([-0.23 * b, 0.67, 0], [0.16 * b, 0.12, 0.22 * b], brass, { taper: 0.85 });
+  } else if (look.crest === 'sun') {
+    // Radiant golden mantle over Sol Maren's shoulders.
+    shape.box([0, 0.71, -0.02], [0.46 * b, 0.07, 0.28 * b], brass, { taper: 1.08 });
+  }
 
   shape.bone = HEAD;
   shape.box([0, 0.75, 0], [0.24, 0.22, 0.22], skin, { taper: 0.94 });
-  // A hood or helmet.
-  if (look.weapon === 'fists' || look.weapon === 'hammer') {
+  // A hood, helmet, or legendary Paragon crest.
+  if (look.crest === 'storm') {
+    const stormGlow: Style = {
+      surface: 'plaster',
+      tint: look.stone ?? 0x74d8ff,
+      glow: 1.5,
+    };
+    shape.box([0, 0.91, -0.02], [0.23, 0.08, 0.24], iron, { taper: 0.82 });
+    shape.box([0.11, 0.96, -0.08], [0.04, 0.14, 0.18], stormGlow, { pitch: -0.45, taper: 0.4 });
+    shape.box([-0.11, 0.96, -0.08], [0.04, 0.14, 0.18], stormGlow, { pitch: -0.45, taper: 0.4 });
+  } else if (look.crest === 'halo') {
+    const arcaneGlow: Style = {
+      surface: 'plaster',
+      tint: look.stone ?? 0xb48cff,
+      glow: 1.7,
+    };
+    shape.drum([0, 0.9, -0.01], 0.16, 0, 0.18, 5, team);
+    // Floating arcane grav-crystals framing Isolde's crown.
+    shape.crystal([0, 1.07, -0.08], 0.045, 0.12, 5, arcaneGlow);
+    shape.crystal([0.16, 0.99, -0.07], 0.032, 0.08, 5, arcaneGlow);
+    shape.crystal([-0.16, 0.99, -0.07], 0.032, 0.08, 5, arcaneGlow);
+  } else if (look.crest === 'sun') {
+    const sunGlow: Style = {
+      surface: 'plaster',
+      tint: look.stone ?? 0xffd690,
+      glow: 1.75,
+    };
+    shape.box([0, 0.91, 0], [0.26, 0.07, 0.24], brass, { taper: 0.9 });
+    // Radiant sunburst crown prongs behind Sol Maren's brow.
+    shape.box([0, 1.02, -0.05], [0.05, 0.15, 0.04], sunGlow, { taper: 0.35 });
+    shape.box([0.13, 0.99, -0.05], [0.04, 0.12, 0.04], sunGlow, {
+      yaw: Math.PI / 2,
+      pitch: 0.45,
+      taper: 0.35,
+    });
+    shape.box([-0.13, 0.99, -0.05], [0.04, 0.12, 0.04], sunGlow, {
+      yaw: -Math.PI / 2,
+      pitch: 0.45,
+      taper: 0.35,
+    });
+  } else if (look.weapon === 'fists' || look.weapon === 'hammer') {
     shape.box([0, 0.9, 0], [0.27, 0.1, 0.25], iron, { taper: 0.8 });
     shape.drum([0.13, 0.94, 0], 0.04, 0, 0.12, 4, { surface: 'plaster', tint: 0xe9e2d0 });
     shape.drum([-0.13, 0.94, 0], 0.04, 0, 0.12, 4, { surface: 'plaster', tint: 0xe9e2d0 });
@@ -404,6 +455,14 @@ function figure(look: TroopLook): BufferGeometry {
       surface: 'plaster',
       tint: 0xf2ead8,
     });
+  } else if (look.weapon === 'blades') {
+    const bladeGlow: Style = {
+      surface: 'plaster',
+      tint: look.stone ?? 0x74d8ff,
+      glow: 1.65,
+    };
+    shape.box([shoulder, 0.38, 0.14], [0.03, 0.04, 0.42], iron, { taper: 0.55 });
+    shape.box([shoulder, 0.39, 0.2], [0.018, 0.025, 0.34], bladeGlow, { taper: 0.3 });
   }
 
   shape.bone = ARM_R;
@@ -419,12 +478,20 @@ function figure(look: TroopLook): BufferGeometry {
     });
   } else if (look.weapon === 'wand') {
     // A slim rod with a glowing stone at its tip, held pointing forward as a torch is.
-    shape.box([-shoulder, 0.39, 0.03], [0.025, 0.03, 0.38], wood);
-    shape.crystal([-shoulder, 0.405, 0.27], 0.05, 0.13, 5, {
+    shape.box([-shoulder, 0.39, 0.03], [0.025, 0.03, 0.42], look.crest === 'sun' ? brass : wood);
+    shape.crystal([-shoulder, 0.405, 0.31], 0.06, 0.15, 5, {
       surface: 'plaster',
       tint: look.stone ?? 0xb48cff,
-      glow: 1.6,
+      glow: 1.7,
     });
+  } else if (look.weapon === 'blades') {
+    const bladeGlow: Style = {
+      surface: 'plaster',
+      tint: look.stone ?? 0x74d8ff,
+      glow: 1.65,
+    };
+    shape.box([-shoulder, 0.38, 0.14], [0.03, 0.04, 0.42], iron, { taper: 0.55 });
+    shape.box([-shoulder, 0.39, 0.2], [0.018, 0.025, 0.34], bladeGlow, { taper: 0.3 });
   } else if (look.weapon === 'hammer') {
     shape.box([-shoulder, 0.39, 0.1], [0.04, 0.05, 0.62], wood);
     shape.box([-shoulder, 0.33, 0.5], [0.2, 0.17, 0.26], iron);
@@ -557,19 +624,20 @@ export const TROOP_LOOKS: Readonly<Record<string, Omit<TroopLook, 'height'>>> = 
     cloth: 0x7a7f8c,
     trim: 0x3a3f4c,
     cape: true,
+    crest: 'titan',
   },
-  // Until her model is made: slight and quick, in storm blue, with a cape in
-  // her Warden's colour.
+  // Slight and quick, in storm blue, wielding twin glowing lightning blades with a wind crest.
   vessaKirin: {
-    bulk: 0.82,
-    weapon: 'fists',
+    bulk: 0.84,
+    weapon: 'blades',
     skin: 0xe6bf9c,
-    cloth: 0x3f5f8c,
-    trim: 0x2b3650,
+    cloth: 0x365b8c,
+    trim: 0x25324e,
     cape: true,
+    stone: 0x78dcff,
+    crest: 'storm',
   },
-  // Until her model is made: slight, in deep violet-grey robes, with a wand
-  // whose stone glows her violet, and a cape in her Warden's colour.
+  // Slight, in deep violet-grey robes, framed by a floating grav-crystal halo and arcane wand.
   isoldeWren: {
     bulk: 0.84,
     weapon: 'wand',
@@ -577,17 +645,19 @@ export const TROOP_LOOKS: Readonly<Record<string, Omit<TroopLook, 'height'>>> = 
     cloth: 0x5a4c78,
     trim: 0x2f2a40,
     cape: true,
+    stone: 0xc292ff,
+    crest: 'halo',
   },
-  // Until her model is made: a steady guardian in ivory and gold, with a wand
-  // whose stone glows her morning gold, and a cape in her Warden's colour.
+  // A radiant guardian in ivory and gold, crowned with a solar halo and dawn staff.
   solMaren: {
-    bulk: 0.95,
+    bulk: 0.96,
     weapon: 'wand',
     skin: 0xe2b68e,
     cloth: 0xd9c9a0,
     trim: 0x8a6a3c,
     cape: true,
     stone: 0xffd690,
+    crest: 'sun',
   },
 };
 

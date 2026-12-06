@@ -19,6 +19,7 @@ import {
   inTheFight,
   newEntityId,
   structuresOnIsland,
+  synergyFor,
   touchRoutes,
   type Ctx,
 } from './context.ts';
@@ -257,6 +258,10 @@ export function strikeStructure(
   let amount = blow.damage;
   for (const bonus of blow.bonus) {
     if (bonus.category === def.category) amount = Math.trunc((amount * bonus.permille) / 1000);
+  }
+  const armorPermille = synergyFor(ctx, structure).damageTakenPermille;
+  if (armorPermille < 1000) {
+    amount = Math.max(1, Math.trunc((amount * armorPermille) / 1000));
   }
   damageStructure(ctx, structure, def, amount, blow.source, direction);
 }

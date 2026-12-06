@@ -218,9 +218,173 @@ const THEME_ORRIN: Line = [
   [[0, 62, 12]],
 ];
 
+/**
+ * Vessa Kirin, Stormstride: swift, syncopated storm runs that leap up fifths
+ * and crackle with restless energy.
+ */
+const THEME_VESSA: Line = [
+  [
+    [0, 62, 2],
+    [2, 65, 2],
+    [4, 69, 4],
+    [8, 67, 2],
+    [10, 65, 2],
+    [12, 69, 4],
+  ],
+  [
+    [0, 70, 2],
+    [2, 69, 2],
+    [4, 65, 4],
+    [8, 62, 2],
+    [10, 65, 2],
+    [12, 70, 4],
+  ],
+  [
+    [0, 67, 2],
+    [2, 69, 2],
+    [4, 70, 4],
+    [8, 67, 2],
+    [10, 65, 2],
+    [12, 62, 4],
+  ],
+  [
+    [0, 64, 4],
+    [4, 69, 4],
+    [8, 67, 2],
+    [10, 64, 2],
+    [12, 61, 4],
+  ],
+  [
+    [0, 62, 2],
+    [2, 69, 2],
+    [4, 65, 2],
+    [6, 69, 2],
+    [8, 70, 4],
+    [12, 69, 4],
+  ],
+  [
+    [0, 65, 2],
+    [2, 70, 2],
+    [4, 69, 4],
+    [8, 65, 4],
+    [12, 62, 4],
+  ],
+  [
+    [0, 67, 2],
+    [2, 70, 2],
+    [4, 67, 4],
+    [8, 69, 2],
+    [10, 64, 2],
+    [12, 61, 4],
+  ],
+  [
+    [0, 62, 4],
+    [4, 69, 8],
+  ],
+];
+
+/**
+ * Isolde Wren, the Weightless: floating, suspended intervals with rising
+ * minor-sixth leaps that drift above the battlefield.
+ */
+const THEME_ISOLDE: Line = [
+  [
+    [0, 62, 4],
+    [4, 70, 8],
+    [12, 69, 4],
+  ],
+  [
+    [0, 65, 6],
+    [6, 62, 2],
+    [8, 70, 8],
+  ],
+  [
+    [0, 67, 4],
+    [4, 62, 4],
+    [8, 65, 4],
+    [12, 67, 4],
+  ],
+  [
+    [0, 69, 6],
+    [6, 64, 6],
+    [12, 61, 4],
+  ],
+  [
+    [0, 62, 4],
+    [4, 69, 4],
+    [8, 70, 4],
+    [12, 65, 4],
+  ],
+  [
+    [0, 69, 8],
+    [8, 65, 4],
+    [12, 62, 4],
+  ],
+  [
+    [0, 67, 4],
+    [4, 70, 4],
+    [8, 69, 4],
+    [12, 64, 4],
+  ],
+  [[0, 62, 12]],
+];
+
+/**
+ * Sol Maren, Daybreak: noble, sunlit horn declarations built on open fifths
+ * and triumphant rising triads.
+ */
+const THEME_SOL: Line = [
+  [
+    [0, 62, 4],
+    [4, 69, 6],
+    [10, 65, 2],
+    [12, 69, 4],
+  ],
+  [
+    [0, 70, 8],
+    [8, 65, 4],
+    [12, 69, 4],
+  ],
+  [
+    [0, 67, 6],
+    [6, 62, 2],
+    [8, 67, 4],
+    [12, 70, 4],
+  ],
+  [
+    [0, 69, 10],
+    [10, 64, 2],
+    [12, 69, 4],
+  ],
+  [
+    [0, 62, 4],
+    [4, 65, 4],
+    [8, 69, 8],
+  ],
+  [
+    [0, 70, 4],
+    [4, 69, 4],
+    [8, 65, 4],
+    [12, 70, 4],
+  ],
+  [
+    [0, 67, 4],
+    [4, 65, 4],
+    [8, 69, 4],
+    [12, 61, 4],
+  ],
+  [
+    [0, 62, 6],
+    [6, 69, 6],
+  ],
+];
+
 /** Each Paragon's theme, by its id in the game data. A Paragon with none here fights to the main theme. */
 const PARAGON_THEMES: Readonly<Record<string, Line>> = {
   orrinVale: THEME_ORRIN,
+  vessaKirin: THEME_VESSA,
+  isoldeWren: THEME_ISOLDE,
+  solMaren: THEME_SOL,
 };
 
 /** True if a Paragon has a theme of its own. */

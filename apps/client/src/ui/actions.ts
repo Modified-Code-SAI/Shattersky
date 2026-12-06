@@ -2,10 +2,13 @@
  * Everything the interface can ask the game to do. The interface calls these
  * and nothing else: it never touches the simulation or the controls directly.
  */
+import type { SharedStronghold } from '../account/community.ts';
 import type { OnlineKind } from '../game/lobby.ts';
+import type { ParagonId } from '../game/paragons.ts';
 import type { PresetId } from '../game/presets.ts';
 import type { Settings } from '../game/settings.ts';
 import type { DrawerTab } from '../game/tools/build-tool.ts';
+import type { BiomeId } from '../render/biomes.ts';
 import type { Panel } from './model.ts';
 
 export interface UiActions {
@@ -146,6 +149,20 @@ export interface UiActions {
   bringBackBlueprint(): void;
   /** Tries again to reach the account, after it could not be reached. */
   retryAccount(): void;
+
+  // Campaign, Biomes, Mastery & Community
+  /** Switches the Home Citadel's 3D sky biome and persists it. */
+  setCitadelBiome(biome: BiomeId): void;
+  /** Launches one of the 12 Sky-Conquest campaign islands. */
+  launchCampaignMission(missionId: string): void;
+  /** Equips an unlocked 3D Crest Skin on a Paragon hero. */
+  equipParagonSkin(paragon: ParagonId, skinId: string): void;
+  /** Launches an immediate assault against a published community stronghold. */
+  raidStronghold(stronghold: SharedStronghold): void;
+  /** Publishes the Warden's Home Citadel to the Community Strongholds gallery. */
+  publishHomeCitadel(title: string): void;
+  /** Refreshes Community Strongholds and Global Leaderboard entries. */
+  refreshCommunity(): void;
 
   // Settings
   changeSetting<K extends keyof Settings>(key: K, value: Settings[K]): void;

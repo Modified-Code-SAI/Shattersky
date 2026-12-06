@@ -29,6 +29,8 @@ export interface WardenCardModel {
   readonly price: readonly PriceModel[];
   /** Seconds until it is ready again. Zero when it is. */
   readonly cooldown: number;
+  /** Fraction of cooldown remaining (`0..1`), for rendering a smooth sweep bar. */
+  readonly cooldownRatio?: number;
   /** True when the game would take it right now, once it is aimed. */
   readonly ready: boolean;
   /** Why it is not ready, as a sentence. Null when it is. */
@@ -171,13 +173,18 @@ export function wardenCards(
           ? null
           : wardenRefusal(world, data, player, def, reason, partner);
     const key = keysOf(extras.bindings, `wardenPower${place + 1}`)[0];
+    const cooldown = wardenWait(world, data, player, def.id);
+    const totalSeconds = def.cooldownMs / 1000;
+    const cooldownRatio =
+      cooldown > 0 && totalSeconds > 0 ? Math.min(1, cooldown / totalSeconds) : 0;
     return {
       id: def.id,
       name: def.name,
       does: wardenDoes(def),
       key: key === undefined ? '' : keyLabel(key),
       price: priceOf(def.cost, player.resources),
-      cooldown: wardenWait(world, data, player, def.id),
+      cooldown,
+      ...(cooldownRatio > 0 ? { cooldownRatio } : {}),
       ready: blocked === null,
       blocked,
       selected: extras.power === def.id,

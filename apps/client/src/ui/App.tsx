@@ -8,7 +8,9 @@ import { AccountPanel } from './Account.tsx';
 import type { UiActions } from './actions.ts';
 import { AidHud } from './AidHud.tsx';
 import { BuildHud } from './BuildHud.tsx';
+import { CampaignModal } from './CampaignModal.tsx';
 import { CodexPanel } from './Codex.tsx';
+import { CommunityModal } from './CommunityModal.tsx';
 import { hex } from './format.ts';
 import { Guide, GuideUiPointer, TutorialTour } from './Guide.tsx';
 import { HomeCall } from './HomeCall.tsx';
@@ -161,6 +163,8 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
           matchMinutes={model.settings.values.matchMinutes}
           guide={model.settings.values.guide}
           account={model.account}
+          campaign={model.campaign}
+          mastery={model.mastery}
           actions={actions}
         />
       ) : null}
@@ -180,7 +184,23 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
         <SettingsPanel model={model.settings} actions={actions} />
       ) : null}
       {model.panel === 'codex' ? (
-        <CodexPanel selectedParagon={model.settings.values.paragon} actions={actions} />
+        <CodexPanel
+          selectedParagon={model.settings.values.paragon}
+          mastery={model.mastery}
+          actions={actions}
+        />
+      ) : null}
+      {model.panel === 'campaign' ? (
+        <CampaignModal progress={model.campaign} actions={actions} />
+      ) : null}
+      {model.panel === 'community' ? (
+        <CommunityModal
+          community={model.community}
+          account={model.account}
+          citadelBiome={model.citadelBiome}
+          hasBlueprint={model.hasBlueprint}
+          actions={actions}
+        />
       ) : null}
       {model.panel === 'help' ? (
         <HelpPanel bindings={model.settings.values.bindings} actions={actions} />

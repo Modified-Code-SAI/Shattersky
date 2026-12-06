@@ -573,13 +573,23 @@ function provingGroundSteps(): readonly Step[] {
     },
     {
       id: 'pgParagon',
-      title: 'Drop your Hero (Orrin Vale)',
-      how: () =>
-        'Your Paragon is a mighty hero! Click Orrin Vale at the bottom, then click the sandy ring to drop him into the battle.',
-      actions: (seen) =>
-        seen.armedKind === 'paragon'
-          ? ['Click the sandy beach ring near your troops to land Orrin Vale!']
-          : ['1. Click Orrin Vale at the bottom', '2. Click the sandy ring to land him'],
+      title: 'Drop your Hero',
+      how: (seen) => {
+        const name =
+          seen.player.paragon === null
+            ? 'your Paragon'
+            : (seen.data.paragon(seen.player.paragon.type)?.name ?? 'your Paragon');
+        return `Your Paragon is a mighty hero! Click ${name} at the bottom, then click the sandy ring to drop them into the battle.`;
+      },
+      actions: (seen) => {
+        const name =
+          seen.player.paragon === null
+            ? 'your Paragon'
+            : (seen.data.paragon(seen.player.paragon.type)?.name ?? 'your Paragon');
+        return seen.armedKind === 'paragon'
+          ? [`Click the sandy beach ring near your troops to land ${name}!`]
+          : [`1. Click ${name} at the bottom`, '2. Click the sandy ring to land them'];
+      },
       why: () =>
         'Paragons are super tough and have 3 special powers. Right-click anywhere to steer them!',
       done: (seen) => {
@@ -612,8 +622,19 @@ function provingGroundSteps(): readonly Step[] {
               '1. Click a glowing Hero power button at the bottom',
               '2. If it asks for a target, click a building nearby',
             ],
-      why: () =>
-        'Boulder Hurl smashes turrets from afar, Ground Slam stuns nearby foes, and Titanform makes Orrin giant!',
+      why: (seen) => {
+        const type = seen.player.paragon?.type;
+        if (type === 'vessaKirin') {
+          return 'Lightning Dash blinks onto key targets, Static Field shocks nearby foes, and Tempest Run accelerates Vessa into a storm!';
+        }
+        if (type === 'isoldeWren') {
+          return 'Gravity Pulse disrupts defenses, Wreckage Toss hurls heavy debris, and Skyfall slams the ground from above!';
+        }
+        if (type === 'solMaren') {
+          return 'Hardlight Shield protects nearby allies, Radiance heals your push, and Dawnbreak sears enemy fortifications!';
+        }
+        return 'Boulder Hurl smashes turrets from afar, Ground Slam stuns nearby foes, and Titanform makes Orrin giant!';
+      },
       done: (seen) => {
         const p = seen.player.paragon;
         if (p === null) return true;

@@ -130,6 +130,44 @@ export function openStandIn(options: StandInOptions): StandIn {
       });
     },
 
+    listStrongholds() {
+      return Promise.resolve().then(() => {
+        reach();
+        const map = read<Record<string, unknown>>(cloud, 'shattersky.stand-in.strongholds', {});
+        return Object.entries(map).map(([id, data]) => ({ id, data }));
+      });
+    },
+
+    publishStronghold(id, document) {
+      return Promise.resolve().then(() => {
+        reach();
+        const map = read<Record<string, unknown>>(cloud, 'shattersky.stand-in.strongholds', {});
+        cloud.setItem(
+          'shattersky.stand-in.strongholds',
+          JSON.stringify({ ...map, [id]: { ...document, updatedAt: Date.now() } }),
+        );
+      });
+    },
+
+    listLeaderboard() {
+      return Promise.resolve().then(() => {
+        reach();
+        const map = read<Record<string, unknown>>(cloud, 'shattersky.stand-in.leaderboard', {});
+        return Object.entries(map).map(([id, data]) => ({ id, data }));
+      });
+    },
+
+    saveLeaderboard(uid, document) {
+      return Promise.resolve().then(() => {
+        reach();
+        const map = read<Record<string, unknown>>(cloud, 'shattersky.stand-in.leaderboard', {});
+        cloud.setItem(
+          'shattersky.stand-in.leaderboard',
+          JSON.stringify({ ...map, [uid]: { ...document, updatedAt: Date.now() } }),
+        );
+      });
+    },
+
     idToken() {
       return Promise.resolve().then(() => {
         const user = current();

@@ -496,4 +496,24 @@ describe('the account, signed in', () => {
     await account.signOut();
     expect(account.model().standings).toBeUndefined();
   });
+
+  it('memoizes communityModel between unchanged reads and reports offline notice when cloud queries fail', async () => {
+    const cloud = memoryStore();
+    const pc = computer(cloud);
+    const account = pc.open();
+    await account.signInWithGoogle();
+
+    const first = account.communityModel();
+    const second = account.communityModel();
+    expect(second).toBe(first);
+
+    account.rename('Vanguard');
+    const afterRename = account.communityModel();
+    expect(afterRename).not.toBe(first);
+    expect(afterRename.leaderboard.some((row) => row.local && row.name === 'Vanguard')).toBe(true);
+
+    pc.standIn.down = true;
+    await account.refreshCommunity();
+    expect(account.communityModel().notice).toContain('offline');
+  });
 });

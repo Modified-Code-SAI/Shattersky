@@ -14,6 +14,7 @@ import type { DataIndex } from '@shattersky/data';
 import type { SimEvent, WorldView } from '@shattersky/protocol';
 import { Vector3, type Camera } from 'three';
 import { Ambience, type Air } from './ambience.ts';
+import { calloutFor, type BattleCallout } from './callouts.ts';
 import { cuesFor, type Place } from './cues.ts';
 import { SoundEngine, type SoundReport } from './engine.ts';
 import type { LineId } from './lines.ts';
@@ -27,6 +28,7 @@ export type { SoundReport } from './engine.ts';
 export type { LineId } from './lines.ts';
 export type { SoundName } from './sounds.ts';
 export type { Caption } from './voice.ts';
+export { bossCallout, type BattleCallout } from './callouts.ts';
 
 /** The part of the player's settings that is about sound. Each volume runs from 0 to 1. */
 export interface SoundSettings {
@@ -56,6 +58,7 @@ export interface GameSounds {
   onEvent(event: SimEvent, scene: Scene): void;
   frame(scene: Scene): void;
   ui?(name: SoundName): void;
+  callout?(callout: BattleCallout): void;
 }
 
 /** At this distance from the camera, in tiles, a sound is at its full level. Further off it fades. */
@@ -152,6 +155,9 @@ export class GameAudio implements GameSounds {
   };
   #panel: string | null = null;
   #seenPanel = false;
+  #onCaption: ((caption: Caption | null) => void) | null = null;
+  #calloutClearTimer: ReturnType<typeof setTimeout> | null = null;
+  #lastCalloutAt = 0;
 
   constructor(data: DataIndex, engine: SoundEngine = new SoundEngine()) {
     this.#data = data;
@@ -163,6 +169,7 @@ export class GameAudio implements GameSounds {
 
   /** Told the words of each voice line as it starts, and `null` when it ends. */
   set onCaption(listener: ((caption: Caption | null) => void) | null) {
+    this.#onCaption = listener;
     this.#voice.onCaption = listener;
   }
 
@@ -213,12 +220,69 @@ export class GameAudio implements GameSounds {
 
   /** Speaks one voice line, as if the game had called for it. For tests and for trying a line out. */
   say(line: LineId): void {
+    this.#clearCalloutTimer();
     this.#voice.say({ lines: [line], weight: 3 });
+  }
+
+  #clearCalloutTimer(): void {
+    if (this.#calloutClearTimer !== null) {
+      clearTimeout(this.#calloutClearTimer);
+      this.#calloutClearTimer = null;
+    }
   }
 
   /** Plays one of the interface's own sounds. */
   ui(sound: SoundName): void {
     this.#engine.play(sound);
+  }
+
+  /** Displays a Paragon or Boss Commander callout subtitle with a subtle herald chime. */
+  callout(callout: BattleCallout): void {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - this.#lastCalloutAt < 2200 && callout.speaker !== 'bossCommander') return;
+    this.#lastCalloutAt = now;
+    if (this.#calloutClearTimer !== null) clearTimeout(this.#calloutClearTimer);
+    this.#onCaption?.({ speaker: 'announcer', text: callout.text });
+    this.#calloutClearTimer = setTimeout(() => {
+      this.#calloutClearTimer = null;
+      this.#onCaption?.(null);
+    }, callout.durationSec * 1000);
+    this.#playHeraldChime(callout.pitchHz);
+  }
+
+  #playHeraldChime(pitchHz: number): void {
+    const context = this.#engine.context;
+    const bus = this.#engine.voiceBus;
+    if (context === null || bus === null || context.state !== 'running') return;
+    if (this.#settings.muted || this.#settings.voiceVolume <= 0) return;
+    try {
+      const t0 = context.currentTime;
+      const osc = context.createOscillator();
+      const harm = context.createOscillator();
+      const gain = context.createGain();
+      osc.type = 'triangle';
+      harm.type = 'sine';
+      osc.frequency.setValueAtTime(pitchHz, t0);
+      osc.frequency.exponentialRampToValueAtTime(pitchHz * 1.25, t0 + 0.14);
+      harm.frequency.setValueAtTime(pitchHz * 1.5, t0);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(0.11, t0 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.34);
+      osc.connect(gain);
+      harm.connect(gain);
+      gain.connect(bus);
+      osc.start(t0);
+      harm.start(t0);
+      osc.stop(t0 + 0.36);
+      harm.stop(t0 + 0.36);
+      osc.onended = () => {
+        osc.disconnect();
+        harm.disconnect();
+        gain.disconnect();
+      };
+    } catch {
+      // Audio chimes never interrupt play.
+    }
   }
 
   onEvent(event: SimEvent, scene: Scene): void {
@@ -232,7 +296,13 @@ export class GameAudio implements GameSounds {
       // The raid behind the main menu is nobody's own: no one speaks of it.
       if (scene.screen !== 'menu') {
         const spoken = linesFor(event, hearer);
-        if (spoken !== null) this.#voice.say(spoken);
+        if (spoken !== null) {
+          this.#clearCalloutTimer();
+          this.#voice.say(spoken);
+        } else {
+          const callout = calloutFor(event, hearer);
+          if (callout !== null) this.callout(callout);
+        }
       }
       const cues = cuesFor(event, hearer);
       if (cues.length === 0) return;

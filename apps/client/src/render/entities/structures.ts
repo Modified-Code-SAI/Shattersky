@@ -651,13 +651,53 @@ export class StructureLayer {
       const settle = Math.min(1, (t - 0.45) / 0.4);
       building.rubble.scale.set(1, Math.max(0.05, settle), 1);
       building.box.max.y = 0.6;
+      // Destroyed ruins smolder with rising ash and fading cinders.
+      if (t >= 0.85 && seconds > 0 && this.#particles !== null && this.#particles.count < 420) {
+        building.ambient += seconds;
+        if (building.ambient >= 0.85) {
+          building.ambient = 0;
+          const random = this.#particles.random;
+          const x = building.root.position.x + (random() - 0.5) * 0.9;
+          const z = building.root.position.z + (random() - 0.5) * 0.9;
+          this.#particles.dust({
+            x,
+            y: 0.32,
+            z,
+            vx: (random() - 0.5) * 0.25 + 0.14,
+            vy: 0.55 + random() * 0.4,
+            vz: (random() - 0.5) * 0.25,
+            size: 0.42 + random() * 0.22,
+            grow: 1.05,
+            life: 1.5 + random() * 0.5,
+            colour: 0x262424,
+            alpha: 0.34,
+            drag: 0.4,
+          });
+          if (random() < 0.4) {
+            this.#particles.light({
+              x,
+              y: 0.28,
+              z,
+              vx: (random() - 0.5) * 0.4,
+              vy: 0.8 + random() * 0.6,
+              vz: (random() - 0.5) * 0.4,
+              size: 0.06 + random() * 0.04,
+              grow: 0.02,
+              life: 0.7 + random() * 0.35,
+              colour: 0xff7b2e,
+              bright: 1.85,
+              drag: 0.65,
+            });
+          }
+        }
+      }
       return;
     }
 
     body.visible = true;
     building.rubble.visible = false;
     body.position.y = 0;
-    body.rotation.set(0, 0, 0);
+    const hpRatio = structure.maxHp > 0 ? structure.hp / structure.maxHp : 1;
     if (structure.state === 'destroyed') {
       // A trap that has gone off: knocked askew by its own going off.
       body.rotation.set(
@@ -665,6 +705,13 @@ export class StructureLayer {
         0,
         SPENT_TILT * 0.6 * Math.cos(building.id * 1.9),
       );
+    } else if (hpRatio < 0.42) {
+      // Heavily damaged structures list subtly under fire so battle wear reads at a glance.
+      const wear = (0.42 - hpRatio) / 0.42;
+      const tilt = wear * 0.065;
+      body.rotation.set(Math.sin(building.id * 2.1) * tilt, 0, Math.cos(building.id * 1.7) * tilt);
+    } else {
+      body.rotation.set(0, 0, 0);
     }
     building.box.max.y = building.def.heightMilli / 1000;
 

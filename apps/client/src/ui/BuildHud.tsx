@@ -8,6 +8,7 @@
 import type { StructureCategory } from '@shattersky/data';
 import { PRESETS } from '../game/presets.ts';
 import type { DrawerTab, FrontMeaning } from '../game/tools/build-tool.ts';
+import { BIOME_LIST } from '../render/biomes.ts';
 import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
 import type { DefenseModel, DefenseParagonModel, WardenCardModel } from './defense.ts';
@@ -164,6 +165,16 @@ function Selection({ selection, actions }: { selection: SelectionModel; actions:
           {selection.weapon}
         </p>
       )}
+      {selection.synergies !== undefined && selection.synergies.length > 0 ? (
+        <ul class="synergy-list" data-testid="selection-synergies" aria-label="Active synergies">
+          {selection.synergies.map((badge) => (
+            <li key={badge.kind} class={`synergy-item syn-${badge.kind}`}>
+              <strong>{badge.name}</strong>
+              <span>{badge.effect}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {selection.modes === null ? null : <Modes modes={selection.modes} actions={actions} />}
       {selection.holdsFire === null ? null : (
         <p class="why" data-testid="selection-holds-fire">
@@ -521,21 +532,24 @@ function DrawerTabs({
 /** One Warden power as a card that takes it in hand. Used at home and on a partner's stronghold. */
 export function WardenCard({ power, actions }: { power: WardenCardModel; actions: UiActions }) {
   const cost = power.price.length > 0 ? ` Costs ${priceInWords(power.price)}.` : '';
+  const cooling = power.cooldown > 0;
+  const sweep = Math.max(0.04, Math.min(1, power.cooldownRatio ?? 1));
   return (
     <button
       type="button"
-      class={`card power warden${power.selected ? ' selected' : ''}`}
+      class={`card power warden${power.selected ? ' selected' : ''}${cooling ? ' cooling' : ''}`}
       disabled={!power.ready && !power.selected}
       onClick={() => actions.armWardenPower(power.id)}
       data-testid={`warden-${power.id}`}
       title={`${power.name}. ${power.does}${cost}${power.blocked === null ? '' : ` ${power.blocked}`}`}
     >
+      {cooling ? (
+        <span class="cd-sweep" aria-hidden="true" style={{ transform: `scaleX(${sweep})` }} />
+      ) : null}
       {power.key === '' ? null : <span class="key">{power.key}</span>}
       <span class="name">{power.name}</span>
       <span class="role">{power.does}</span>
-      <span class="count">
-        {power.cooldown > 0 ? `${power.cooldown}s` : <Price price={power.price} />}
-      </span>
+      <span class="count">{cooling ? `${power.cooldown}s` : <Price price={power.price} />}</span>
     </button>
   );
 }
@@ -562,9 +576,18 @@ function Defender({ paragon, actions }: { paragon: DefenseParagonModel; actions:
         <span class="name">{paragon.name}</span>
         <span class="role">{home ? `${paragon.hp} of ${paragon.maxHp}` : paragon.line}</span>
         {home ? (
-          <span class="bar" aria-hidden="true">
-            <span style={{ width: `${(paragon.hp / Math.max(1, paragon.maxHp)) * 100}%` }} />
-          </span>
+          <div
+            class={`hp-meter ${
+              paragon.hp / Math.max(1, paragon.maxHp) <= 0.35
+                ? 'critical'
+                : paragon.hp / Math.max(1, paragon.maxHp) < 0.75
+                  ? 'warn'
+                  : 'healthy'
+            }`}
+            aria-hidden="true"
+          >
+            <Bar share={paragon.hp / Math.max(1, paragon.maxHp)} />
+          </div>
         ) : null}
       </div>
       <div class="powers">
@@ -693,26 +716,54 @@ export function BuildHud({
       </section>
 
       <aside class="panel plan" aria-label="Your stronghold">
-        <h2>Stronghold</h2>
+        <h2>{model.sandbox ? 'Home Citadel' : 'Stronghold'}</h2>
         {model.sandbox ? (
-          <div class="tiers" role="group" aria-label="Ascension tier">
-            {TIERS.map((tier) => (
-              <button
-                type="button"
-                key={tier}
-                class={tier === model.tier ? 'tier selected' : 'tier'}
-                aria-pressed={tier === model.tier}
-                onClick={() => actions.setTier(tier)}
-                data-testid={`tier-${tier}`}
-                title={`Build with the limits of Ascension tier ${roman(tier)}`}
-              >
-                {roman(tier)}
-              </button>
-            ))}
-          </div>
+          <>
+            <div class="tiers" role="group" aria-label="Ascension tier">
+              {TIERS.map((tier) => (
+                <button
+                  type="button"
+                  key={tier}
+                  class={tier === model.tier ? 'tier selected' : 'tier'}
+                  aria-pressed={tier === model.tier}
+                  onClick={() => actions.setTier(tier)}
+                  data-testid={`tier-${tier}`}
+                  title={`Build with the limits of Ascension tier ${roman(tier)}`}
+                >
+                  {roman(tier)}
+                </button>
+              ))}
+            </div>
+            <div class="biome-picker" role="group" aria-label="Home Citadel sky biome">
+              {BIOME_LIST.map((entry) => {
+                const active = (model.biome ?? 'highmeadow') === entry.id;
+                return (
+                  <button
+                    type="button"
+                    key={entry.id}
+                    class={active ? 'biome-btn selected' : 'biome-btn'}
+                    aria-pressed={active}
+                    style={{ '--biome-accent': entry.accentHex }}
+                    onClick={() => actions.setCitadelBiome(entry.id)}
+                    data-testid={`citadel-biome-${entry.id}`}
+                    title={`${entry.name}: ${entry.subtitle}`}
+                  >
+                    <span class="biome-swatch" aria-hidden="true" />
+                    <span>{entry.shortName}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </>
         ) : null}
         <p class="dim" data-testid="structure-count">
           {model.structures.count} of {model.structures.limit} buildings
+          {model.synergyCount !== undefined && model.synergyCount > 0 ? (
+            <span class="synergy-summary" data-testid="synergy-count">
+              {' '}
+              · {model.synergyCount} {model.synergyCount === 1 ? 'synergy' : 'synergies'}
+            </span>
+          ) : null}
         </p>
         {!model.sandbox && model.buildNext !== null ? (
           <BuildNext next={model.buildNext} actions={actions} />
@@ -766,14 +817,27 @@ export function BuildHud({
             >
               Raid this stronghold
             </button>
-            <button
-              type="button"
-              class="quiet"
-              onClick={() => actions.startOver()}
-              data-testid="build-clear"
-            >
-              Clear the island
-            </button>
+            <div class="citadel-foot-row">
+              <button
+                type="button"
+                class="quiet"
+                onClick={() => {
+                  actions.saveBlueprint();
+                  actions.openPanel('community');
+                }}
+                data-testid="build-publish"
+              >
+                Share Citadel
+              </button>
+              <button
+                type="button"
+                class="quiet"
+                onClick={() => actions.startOver()}
+                data-testid="build-clear"
+              >
+                Clear island
+              </button>
+            </div>
           </div>
         ) : model.chart === null ? null : (
           <SkyChart chart={model.chart} actions={actions} />

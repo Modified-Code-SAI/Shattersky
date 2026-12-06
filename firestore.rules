@@ -1,18 +1,26 @@
 rules_version = '2';
 
-// Who may read and write what in Shattersky's database.
+// Who may read and write what in Shattersky's database (project shattersky-5e4a6).
 //
 // Every browser that opens the game can talk to the database directly, so
 // these rules are the only thing that stands between one player and another
 // player's data. The match server uses the Admin SDK, which these rules do
 // not bind.
 //
-// They are tested by `pnpm rules`. What they protect is explained in
-// docs/accounts.md.
+// Deploy these rules to your Firebase project `shattersky-5e4a6` via the
+// Firebase Console (Firestore -> Rules) or `firebase deploy --only firestore:rules`.
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
     function signedInAs(uid) {
       return request.auth != null && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
     }
 
     // A moment a part of the save was changed, in milliseconds since 1970.
@@ -23,6 +31,10 @@ service cloud.firestore {
     // One number of a Warden's record.
     function isCount(value) {
       return value is int && value >= 0 && value <= 1000000000;
+    }
+
+    function isBiome(value) {
+      return value in ['highmeadow', 'suncrest', 'frostspire', 'stormpeak'];
     }
 
     function isRecord(record) {
@@ -36,9 +48,7 @@ service cloud.firestore {
         && isCount(record.cleanDefenses);
     }
 
-    // A stronghold layout. Its pieces are not looked at one by one here: the
-    // game checks every piece when it reads a blueprint, and the match server
-    // checks it again before a match uses it.
+    // A stronghold layout. Its pieces are validated client-side and server-side on load.
     function isBlueprint(blueprint) {
       return blueprint is map
         && blueprint.keys().hasOnly(['tier', 'layout'])
@@ -49,9 +59,28 @@ service cloud.firestore {
         && blueprint.layout.size() <= 400;
     }
 
+    function isCampaign(campaign) {
+      return campaign is map
+        && campaign.keys().hasOnly(['stars'])
+        && campaign.stars is map
+        && campaign.stars.size() <= 32;
+    }
+
+    function isMastery(mastery) {
+      return mastery is map
+        && mastery.keys().hasOnly(['xp', 'skins'])
+        && mastery.xp is map
+        && mastery.xp.size() <= 16
+        && mastery.skins is map
+        && mastery.skins.size() <= 16;
+    }
+
     function isSave(save) {
-      return save.keys().hasOnly(
-          ['v', 'name', 'nameAt', 'blueprint', 'blueprintAt', 'record', 'recordAt', 'updatedAt'])
+      return save.keys().hasOnly([
+          'v', 'name', 'nameAt', 'blueprint', 'blueprintAt', 'record', 'recordAt',
+          'citadelBiome', 'citadelBiomeAt', 'campaign', 'campaignAt',
+          'mastery', 'masteryAt', 'updatedAt'
+        ])
         && save.v == 1
         && save.name is string
         && save.name.size() >= 1
@@ -61,27 +90,85 @@ service cloud.firestore {
         && isMoment(save.blueprintAt)
         && isRecord(save.record)
         && isMoment(save.recordAt)
+        && (!('citadelBiome' in save) || isBiome(save.citadelBiome))
+        && (!('citadelBiomeAt' in save) || isMoment(save.citadelBiomeAt))
+        && (!('campaign' in save) || isCampaign(save.campaign))
+        && (!('campaignAt' in save) || isMoment(save.campaignAt))
+        && (!('mastery' in save) || isMastery(save.mastery))
+        && (!('masteryAt' in save) || isMoment(save.masteryAt))
         // The server's own clock, so that nobody can back-date a save.
         && save.updatedAt == request.time;
     }
 
-    // A Warden's own save: their name, their blueprint and their record of
-    // matches played alone. Only that Warden reads it or writes it, one
-    // document at a time. Nobody can list the Wardens.
+    function isSharedStronghold(doc, strongholdId) {
+      return doc.keys().hasOnly([
+          'ownerUid', 'ownerName', 'title', 'biome', 'tier', 'synergyCount',
+          'layout', 'raids', 'defenses', 'updatedAt'
+        ])
+        && doc.ownerUid == request.auth.uid
+        && strongholdId == request.auth.uid
+        && doc.ownerName is string && doc.ownerName.size() >= 1 && doc.ownerName.size() <= 64
+        && doc.title is string && doc.title.size() >= 1 && doc.title.size() <= 64
+        && isBiome(doc.biome)
+        && doc.tier is int && doc.tier >= 1 && doc.tier <= 5
+        && doc.synergyCount is int && doc.synergyCount >= 0 && doc.synergyCount <= 100
+        && doc.layout is list && doc.layout.size() >= 1 && doc.layout.size() <= 400
+        && isCount(doc.raids)
+        && isCount(doc.defenses)
+        && doc.updatedAt == request.time;
+    }
+
+    function isLeaderboardRow(doc, uid) {
+      return doc.keys().hasOnly([
+          'uid', 'name', 'campaignStars', 'masteryRank', 'wins',
+          'renown', 'citadelBiome', 'updatedAt'
+        ])
+        && doc.uid == uid
+        && doc.name is string && doc.name.size() >= 1 && doc.name.size() <= 64
+        && doc.campaignStars is int && doc.campaignStars >= 0 && doc.campaignStars <= 36
+        && doc.masteryRank is int && doc.masteryRank >= 4 && doc.masteryRank <= 40
+        && isCount(doc.wins)
+        && isCount(doc.renown)
+        && isBiome(doc.citadelBiome)
+        && doc.updatedAt == request.time;
+    }
+
+    // A Warden's private save: only that Warden reads or writes it, one doc at a time.
     match /wardens/{uid} {
       allow get: if signedInAs(uid);
-      allow create, update: if signedInAs(uid) && isSave(request.resource.data);
+      allow create, update: if signedInAs(uid) && isValidId(uid) && isSave(request.resource.data);
       allow delete: if signedInAs(uid);
     }
 
-    // What a Warden earned in live matches: results, ratings, leagues and
-    // unlocks. A Warden may read their own. No browser may write it: only the
-    // match server does, so that progress cannot be faked.
+    // Server-authoritative live multiplayer standings.
     match /standings/{uid} {
       allow get: if signedInAs(uid);
       allow write: if false;
     }
 
-    // Anything not named above is closed.
+    // Shareable Community Strongholds: public bounded browse, owner-only publish/delete.
+    match /strongholds/{strongholdId} {
+      allow get: if isValidId(strongholdId);
+      allow list: if request.query.limit != null && request.query.limit <= 25;
+      allow create, update: if signedIn()
+        && isValidId(strongholdId)
+        && isSharedStronghold(request.resource.data, strongholdId);
+      allow delete: if signedInAs(strongholdId);
+    }
+
+    // Global Warden Leaderboard: public bounded browse, owner-only self-update.
+    match /leaderboard/{uid} {
+      allow get: if isValidId(uid);
+      allow list: if request.query.limit != null && request.query.limit <= 25;
+      allow create, update: if signedInAs(uid)
+        && isValidId(uid)
+        && isLeaderboardRow(request.resource.data, uid);
+      allow delete: if signedInAs(uid);
+    }
+
+    // Global default-deny catch-all.
+    match /{document=**} {
+      allow read, write: if false;
+    }
   }
 }

@@ -1002,8 +1002,7 @@ button.quiet:hover:not(:disabled) {
   flex-direction: column;
   align-items: center;
   gap: 0.2rem;
-  margin-left: -50%;
-  margin-top: -5.4rem;
+  padding-bottom: 0.35rem;
   pointer-events: none;
   filter: drop-shadow(0 0.4rem 0.8rem rgb(0 0 0 / 75%));
 }
@@ -1690,7 +1689,29 @@ button.quiet:hover:not(:disabled) {
 }
 
 .card.power {
+  position: relative;
   min-width: 6rem;
+  overflow: hidden;
+}
+
+.card.power > :not(.cd-sweep) {
+  position: relative;
+  z-index: 1;
+}
+
+.card.power .cd-sweep {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  transform-origin: left center;
+  background: linear-gradient(90deg, rgb(214 166 86 / 22%), rgb(244 205 120 / 34%));
+  border-right: 1px solid rgb(244 205 120 / 55%);
+  pointer-events: none;
+  transition: transform 240ms linear;
+}
+
+.card.power.cooling {
+  border-color: rgb(224 196 138 / 28%);
 }
 
 /* What something costs, and the seconds it takes. A part turns red when the player cannot pay it. */
@@ -1737,20 +1758,73 @@ button.quiet:hover:not(:disabled) {
   min-width: 10rem;
 }
 
-.card .bar {
+.card.hero .hp-meter {
   grid-area: bar;
-  display: block;
-  height: 0.3rem;
   margin-top: 0.3rem;
+}
+
+.card.hero.paragon-fighting:disabled,
+.card.hero.paragon-landing:disabled {
+  opacity: 1;
+  border-color: rgb(143 209 137 / 52%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 245 215 / 14%),
+    0 0 0.75rem rgb(143 209 137 / 14%);
+}
+
+.card.hero.paragon-fallen:disabled {
+  opacity: 0.74;
+  border-color: rgb(230 124 116 / 45%);
+}
+
+.bar {
+  position: relative;
+  display: block;
+  height: 0.34rem;
   border-radius: 999px;
   background: var(--surface-sunken);
   overflow: hidden;
 }
 
-.card .bar > span {
+.bar > .bar-trail {
+  position: absolute;
+  inset: 0 auto 0 0;
   display: block;
   height: 100%;
+  border-radius: inherit;
+  background: rgb(255 224 156 / 58%);
+  transition: width 680ms cubic-bezier(0.22, 0.8, 0.32, 1) 180ms;
+}
+
+.bar > .bar-fill {
+  position: relative;
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent-bright);
+  transition: width 140ms ease-out;
+}
+
+.card .bar {
+  grid-area: bar;
+  height: 0.32rem;
+  margin-top: 0.3rem;
+}
+
+.card .bar > .bar-fill {
   background: var(--good);
+}
+
+.hp-meter.healthy .bar > .bar-fill {
+  background: linear-gradient(90deg, #5cb870, var(--good));
+}
+
+.hp-meter.warn .bar > .bar-fill {
+  background: linear-gradient(90deg, #cf8e34, var(--accent-bright));
+}
+
+.hp-meter.critical .bar > .bar-fill {
+  background: linear-gradient(90deg, #c94c42, var(--bad));
 }
 
 /* Laptop widths: the same cards, packed closer, so the deck stays one row. */
@@ -4053,7 +4127,7 @@ dl.keys dd {
 
 #hud[data-screen='raid'] .war-banner,
 #hud[data-screen='aid'] .war-banner {
-  top: 10.8rem;
+  top: 12.8rem;
 }
 
 .war-banner.tone-crimson,
@@ -4345,14 +4419,77 @@ dl.keys dd {
   font-weight: 700;
 }
 
-.codex-tabs button.on {
-  border-color: var(--accent);
-  background: var(--accent-glow);
+.codex-tabs button.on,
+.codex-tabs button.on:hover:not(:disabled),
+.codex-tabs button[aria-selected='true'],
+.codex-tabs button[aria-selected='true']:hover:not(:disabled) {
+  border-color: var(--accent-bright);
+  background: linear-gradient(180deg, rgb(244 205 120 / 34%), rgb(207 155 62 / 22%));
+  color: var(--accent-bright);
+  box-shadow:
+    inset 0 1px 0 rgb(255 245 215 / 26%),
+    0 2px 10px rgb(207 155 62 / 18%);
+}
+
+.codex-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.7rem;
+}
+
+.codex-search {
+  flex: 1 1 13rem;
+  min-width: 0;
+  padding: 0.38rem 0.68rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-small);
+  background: var(--surface-sunken);
+  color: var(--ink);
+  font-size: 0.86rem;
+}
+
+.codex-search::placeholder {
+  color: var(--ink-dim);
+}
+
+.codex-tiers {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.codex-tiers button {
+  padding: 0.32rem 0.56rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.codex-tiers button.on,
+.codex-tiers button.on:hover:not(:disabled),
+.codex-tiers button[aria-pressed='true'],
+.codex-tiers button[aria-pressed='true']:hover:not(:disabled) {
+  border-color: var(--accent-bright);
+  background: linear-gradient(180deg, rgb(244 205 120 / 34%), rgb(207 155 62 / 22%));
   color: var(--accent-bright);
 }
 
+.codex-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 2rem 1rem;
+  border: 1px dashed var(--edge);
+  border-radius: var(--radius-small);
+  background: var(--surface-sunken);
+  color: var(--ink-dim);
+  text-align: center;
+}
+
 .codex-body {
-  max-height: min(62vh, 34rem);
+  max-height: min(56vh, 31rem);
   padding-right: 0.35rem;
 }
 
@@ -4522,6 +4659,503 @@ dl.keys dd {
   align-items: baseline;
   gap: 0.5rem;
   font-size: 0.8rem;
+}
+
+/* ============================================================================
+ * Tactical Synergies, Home Citadel Biome Picker, Sky-Conquest Campaign,
+ * Community Strongholds, Global Leaderboard & Paragon Mastery Skins
+ * ============================================================================ */
+
+.synergy-summary {
+  color: var(--accent-bright);
+  font-weight: 700;
+}
+
+.synergy-list {
+  margin: 0.45rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+
+.synergy-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.45rem;
+  padding: 0.26rem 0.45rem;
+  border-radius: 0.3rem;
+  border-left: 3px solid var(--accent);
+  background: rgb(255 255 255 / 5%);
+  font-size: 0.78rem;
+}
+
+.synergy-item strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.synergy-item span {
+  color: var(--accent-bright);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.synergy-item.syn-forgeLink {
+  border-left-color: #f4c152;
+}
+
+.synergy-item.syn-bastionRampart {
+  border-left-color: #5fd6e8;
+}
+
+.synergy-item.syn-heartwellAura {
+  border-left-color: #6fe39c;
+}
+
+.synergy-item.syn-garrisonWatch {
+  border-left-color: #f28c63;
+}
+
+.biome-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.3rem;
+  margin: 0.35rem 0 0.45rem;
+}
+
+.biome-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.32rem 0.48rem;
+  font-size: 0.78rem;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.biome-btn.selected {
+  border-color: var(--biome-accent, var(--accent-bright));
+  background: var(--surface-sunken);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.biome-swatch {
+  display: inline-block;
+  flex: none;
+  width: 0.62rem;
+  height: 0.62rem;
+  border-radius: 2px;
+  background: var(--biome-accent, var(--accent));
+  border: 1px solid rgb(255 255 255 / 32%);
+}
+
+.menu-hero-pair {
+  gap: 0.45rem;
+}
+
+.paragon-rank-tag {
+  font-size: 0.68rem;
+  color: var(--accent-bright);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sky-Conquest Campaign Archipelago */
+
+.campaign-summary {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  gap: 0.8rem 1.2rem;
+  align-items: center;
+  padding: 0.6rem 0.85rem;
+  margin-bottom: 0.65rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-small);
+  background: var(--surface-sunken);
+}
+
+.campaign-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.campaign-stat strong {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  color: var(--accent-bright);
+  font-variant-numeric: tabular-nums;
+}
+
+.campaign-biome-note span:last-child {
+  font-size: 0.84rem;
+  color: var(--ink);
+}
+
+.campaign-biomes {
+  margin-bottom: 0.65rem;
+}
+
+.biome-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.biome-tab small {
+  color: var(--ink-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.biome-tab.on {
+  border-color: var(--biome-accent, var(--accent-bright));
+}
+
+.campaign-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.7rem;
+  padding-bottom: 0.25rem;
+}
+
+.campaign-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.8rem;
+  border: 1px solid var(--edge);
+  border-top: 3px solid var(--biome-accent, var(--accent));
+  border-radius: var(--radius-small);
+  background: var(--surface-sunken);
+}
+
+.campaign-card.boss {
+  border-color: rgb(235 162 82 / 58%);
+  background: linear-gradient(180deg, rgb(44 30 22 / 92%), rgb(20 22 28 / 95%));
+}
+
+.campaign-card.locked {
+  opacity: 0.62;
+}
+
+.campaign-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.campaign-island-num {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--biome-accent, var(--accent-bright));
+}
+
+.campaign-card h3 {
+  margin: 0.14rem 0 0;
+  font-size: 1.02rem;
+}
+
+.campaign-card-head p {
+  margin: 0.16rem 0 0;
+}
+
+.campaign-stars {
+  display: inline-flex;
+  gap: 0.12rem;
+  font-size: 1rem;
+  flex: none;
+}
+
+.campaign-stars .star {
+  color: rgb(255 255 255 / 18%);
+}
+
+.campaign-stars .star.lit {
+  color: #f4c654;
+}
+
+.campaign-brief {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.42;
+  color: var(--ink);
+}
+
+.campaign-mutator {
+  padding: 0.42rem 0.55rem;
+  border-radius: 0.3rem;
+  border: 1px solid rgb(255 255 255 / 10%);
+  background: rgb(0 0 0 / 24%);
+  font-size: 0.79rem;
+  line-height: 1.35;
+}
+
+.campaign-mutator strong {
+  color: var(--accent-bright);
+}
+
+.campaign-card-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--edge);
+}
+
+/* Community Strongholds & Global Leaderboard */
+
+.community-refresh {
+  margin-left: auto;
+}
+
+.community-notice {
+  margin: 0 0 0.55rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: var(--radius-small);
+  border: 1px solid rgb(214 166 86 / 45%);
+  background: rgb(214 166 86 / 12%);
+  font-size: 0.84rem;
+  color: var(--ink);
+}
+
+.publish-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.65rem 0.8rem;
+  margin-bottom: 0.65rem;
+  border: 1px solid var(--edge-strong);
+  border-radius: var(--radius-small);
+  background: var(--surface-sunken);
+}
+
+.publish-bar-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.publish-bar-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.publish-bar-controls input {
+  width: 14rem;
+  padding: 0.42rem 0.6rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-small);
+  background: rgb(11 14 20 / 85%);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.86rem;
+}
+
+.biome-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.65rem;
+}
+
+.biome-filter-row button {
+  padding: 0.28rem 0.65rem;
+  font-size: 0.8rem;
+}
+
+.biome-filter-row button.on {
+  border-color: var(--accent-bright);
+  background: var(--accent-glow);
+  color: var(--accent-bright);
+  font-weight: 700;
+}
+
+.community-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.stronghold-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.72rem 0.82rem;
+  border: 1px solid var(--edge);
+  border-left: 3px solid var(--biome-accent, var(--accent));
+  border-radius: var(--radius-small);
+  background: var(--surface-sunken);
+}
+
+.stronghold-card.own {
+  border-color: var(--accent-bright);
+}
+
+.stronghold-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.stronghold-head h3 {
+  margin: 0;
+  font-size: 0.98rem;
+}
+
+.stronghold-head p {
+  margin: 0.14rem 0 0;
+}
+
+.stronghold-biome {
+  flex: none;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--biome-accent, var(--accent-bright));
+}
+
+.stronghold-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  font-size: 0.8rem;
+  color: #cfe0f5;
+  font-variant-numeric: tabular-nums;
+}
+
+.stronghold-foot {
+  margin-top: auto;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.leaderboard-wrap {
+  padding-bottom: 0.3rem;
+}
+
+.leaderboard-table {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.leaderboard-note {
+  margin: 0.65rem 0 0;
+}
+
+/* Paragon Mastery & 3D Crest Skins inside Field Codex */
+
+.mastery-box {
+  margin-top: 0.35rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--edge);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.mastery-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+}
+
+.mastery-head strong {
+  color: var(--accent-bright);
+}
+
+.mastery-bar {
+  height: 0.34rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 12%);
+  overflow: hidden;
+}
+
+.mastery-bar > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--paragon-accent, var(--accent)), var(--accent-bright));
+}
+
+.skin-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.34rem;
+}
+
+.skin-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.3rem 0.36rem;
+  font-size: 0.68rem;
+  line-height: 1.2;
+  text-align: left;
+  justify-content: flex-start;
+  min-width: 0;
+}
+
+.skin-btn.on {
+  border-color: var(--paragon-accent, var(--accent-bright));
+  background: var(--accent-glow);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.skin-swatch {
+  flex: none;
+  width: 0.64rem;
+  height: 0.64rem;
+  border-radius: 2px;
+  border: 1px solid rgb(255 255 255 / 35%);
+}
+
+.skin-label {
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+.citadel-foot-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem;
+  width: 100%;
+}
+
+.citadel-foot-row > button {
+  width: 100%;
+  justify-content: center;
+}
+
+@media (max-width: 900px) {
+  .campaign-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .community-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .campaign-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

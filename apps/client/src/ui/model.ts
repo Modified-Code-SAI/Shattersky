@@ -18,12 +18,17 @@ import type {
   StructureState,
   WorldView,
 } from '@shattersky/protocol';
+import { computeIslandSynergies, type SynergyBadge } from '@shattersky/sim';
 import type { AccountModel } from '../account/account.ts';
+import type { CommunityModel } from '../account/community.ts';
 import { nextStep, type Blueprint } from '../game/blueprint.ts';
+import type { CampaignMission, CampaignProgress } from '../game/campaign.ts';
 import type { Bindings } from '../game/input/bindings.ts';
+import type { MasteryProgress } from '../game/mastery.ts';
 import type { ScenarioKind } from '../game/scenarios.ts';
 import type { RaidBreakdownModel } from '../game/raid-recap.ts';
 import type { Settings } from '../game/settings.ts';
+import type { BiomeId } from '../render/biomes.ts';
 import {
   buildDrawer,
   countedStructures,
@@ -86,7 +91,16 @@ export { keyOf, secondsUntil, type PowerCardModel, type PriceModel };
  * a raid after the match.
  */
 export type Screen = 'menu' | 'raid' | 'build' | 'aid' | 'replay';
-export type Panel = 'settings' | 'help' | 'pause' | 'credits' | 'account' | 'online' | 'codex';
+export type Panel =
+  | 'settings'
+  | 'help'
+  | 'pause'
+  | 'credits'
+  | 'account'
+  | 'online'
+  | 'codex'
+  | 'campaign'
+  | 'community';
 
 /** The three marks a raid can earn, as the design names them. */
 export const SIGIL_NAMES: Record<Sigil, string> = {
@@ -178,6 +192,7 @@ export interface TopBarOptions {
   readonly data?: DataIndex;
   readonly simSpeed?: SimSpeed | null;
   readonly muted?: boolean;
+  readonly phaseLabel?: string | null;
 }
 
 export function buildTopBar(
@@ -214,7 +229,7 @@ export function buildTopBar(
     wisps: economy
       ? { free: Math.max(0, player.wisps - player.wispsBusy), total: player.wisps }
       : null,
-    phase: clocked ? PHASE_NAMES[world.match.phase] : SOLO_NAMES[kind],
+    phase: clocked ? PHASE_NAMES[world.match.phase] : (options.phaseLabel ?? SOLO_NAMES[kind]),
     phaseMeans: clocked ? PHASE_MEANINGS[world.match.phase] : '',
     secondsLeft: clocked ? secondsUntil(world, world.match.phaseEndsTick) : null,
     totalSecondsLeft,
@@ -567,6 +582,8 @@ export interface SelectionModel extends ServiceModels {
    * hold too little for one: a sentence saying it holds its fire. Else null.
    */
   readonly holdsFire: string | null;
+  /** Active tactical adjacency synergies empowering this structure. */
+  readonly synergies?: readonly SynergyBadge[];
 }
 
 /** The next step toward the saved blueprint, as the "Build next" button shows it. */
@@ -626,6 +643,10 @@ export interface BuildModel {
    * is not null nothing can be built, and its cards take the drawer's place.
    */
   readonly defense: DefenseModel | null;
+  /** Total active tactical layout synergy links across the stronghold. */
+  readonly synergyCount?: number;
+  /** Active sky biome of the Home Citadel when in sandbox builder mode. */
+  readonly biome?: BiomeId;
 }
 
 export interface BuildExtras {
@@ -643,6 +664,8 @@ export interface BuildExtras {
   readonly bindings: Bindings;
   /** True in the builder. See `BuildModel.sandbox`. */
   readonly sandbox: boolean;
+  /** Active Home Citadel biome in sandbox builder mode. */
+  readonly biome?: BiomeId;
   /**
    * Asks the simulation whether it would take a command from the player right
    * now. Null means yes.
@@ -758,6 +781,8 @@ export function buildBuildModel(
   // The builder has no match around it, so nobody ever raids it.
   const defense = extras.sandbox ? null : defenseOf(world, data, player, extras);
 
+  const islandSynergies = computeIslandSynergies(world.structures, data, player.id);
+
   let selection: SelectionModel | null = null;
   const structure =
     extras.selected === null
@@ -765,6 +790,7 @@ export function buildBuildModel(
       : world.structures.find((entry) => entry.id === extras.selected);
   const def = structure === undefined ? undefined : data.structure(structure.type);
   if (structure !== undefined && def !== undefined) {
+    const activeSynergies = islandSynergies.byId.get(structure.id)?.badges ?? [];
     selection = {
       name: def.name,
       category: def.category,
@@ -783,6 +809,7 @@ export function buildBuildModel(
       upgrade: upgradeOf(world, data, player, structure, extras.check),
       modes: modesOf(def, structure, extras.check),
       holdsFire: holdsFireOf(world, def, player),
+      ...(activeSynergies.length > 0 ? { synergies: activeSynergies } : {}),
       // The builder has no match around it: nothing is prepared, researched or defended there.
       ...(extras.sandbox ? NO_SERVICE : serviceOf(world, data, player, structure, extras.check)),
     };
@@ -814,6 +841,8 @@ export function buildBuildModel(
     // The builder is one island alone: there is no sky around it to chart.
     chart: extras.sandbox ? null : skyChartOf(world, data, player, extras.check),
     defense,
+    synergyCount: islandSynergies.links.length,
+    ...(extras.biome === undefined ? {} : { biome: extras.biome }),
   };
 }
 
@@ -904,4 +933,14 @@ export interface UiModel {
   readonly warBanner: WarBannerModel | null;
   /** True during Starfall (final double-Renown phase) for atmospheric battle edge glow. */
   readonly starfall: boolean;
+  /** Saved Home Citadel biome theme. */
+  readonly citadelBiome: BiomeId;
+  /** Sky-Conquest 12-island solo campaign progress. */
+  readonly campaign: CampaignProgress;
+  /** Paragon Mastery XP & equipped 3D Crest Skins. */
+  readonly mastery: MasteryProgress;
+  /** Community Strongholds gallery & Global Warden Leaderboard. */
+  readonly community: CommunityModel;
+  /** Currently active Sky-Conquest campaign mission during a campaign raid, or null. */
+  readonly activeMission: CampaignMission | null;
 }

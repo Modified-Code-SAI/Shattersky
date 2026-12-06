@@ -19,7 +19,7 @@ export interface WorldGuidePin {
   readonly angleDeg: number;
 }
 
-const EDGE_PAD = 72;
+const EDGE_PAD = 120;
 
 /**
  * Turns a raw screen projection into a pin that stays comfortably visible
@@ -32,9 +32,9 @@ export function clampGuidePin(
   height: number,
 ): WorldGuidePin | null {
   if (raw === null || width <= 0 || height <= 0) return null;
-  const minX = EDGE_PAD;
-  const maxX = Math.max(minX, width - EDGE_PAD);
-  const minY = 92;
+  const minX = Math.min(EDGE_PAD, width / 2);
+  const maxX = Math.max(minX, width - minX);
+  const minY = Math.min(112, height / 2);
   const maxY = Math.max(minY, height - 150);
   const offscreen = raw.x < minX || raw.x > maxX || raw.y < minY || raw.y > maxY;
   if (!offscreen) {
@@ -95,7 +95,7 @@ export class WorldGuideArrow {
       this.#visible = true;
     }
     this.#root.classList.toggle('offscreen', pin.offscreen);
-    this.#root.style.transform = `translate(${pin.x.toFixed(1)}px, ${pin.y.toFixed(1)}px)`;
+    this.#root.style.transform = `translate(${pin.x.toFixed(1)}px, ${pin.y.toFixed(1)}px) translate(-50%, -100%)`;
     if (this.#badge.textContent !== pin.label) this.#badge.textContent = pin.label;
     this.#arrow.style.transform = pin.offscreen ? `rotate(${pin.angleDeg.toFixed(1)}deg)` : '';
   }

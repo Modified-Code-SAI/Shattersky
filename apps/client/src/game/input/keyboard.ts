@@ -24,16 +24,34 @@ function isTyping(target: EventTarget | null): boolean {
 export class Keyboard {
   readonly #options: KeyboardOptions;
   readonly #held = new HeldKeys();
+  #abort: AbortController | null = null;
 
   constructor(options: KeyboardOptions) {
     this.#options = options;
   }
 
   attach(target: Window): void {
-    target.addEventListener('keydown', (event) => this.#onDown(event));
-    target.addEventListener('keyup', (event) => this.#onUp(event));
-    // A key let go while the window is elsewhere never reports it.
-    target.addEventListener('blur', () => this.#held.clear());
+    this.detach();
+    const controller = new AbortController();
+    this.#abort = controller;
+    const { signal } = controller;
+    target.addEventListener('keydown', (event) => this.#onDown(event), { signal });
+    target.addEventListener('keyup', (event) => this.#onUp(event), { signal });
+    // A key let go while the window is elsewhere or hidden never reports it.
+    target.addEventListener('blur', () => this.#held.clear(), { signal });
+    target.document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (target.document.hidden) this.#held.clear();
+      },
+      { signal },
+    );
+  }
+
+  detach(): void {
+    this.#abort?.abort();
+    this.#abort = null;
+    this.#held.clear();
   }
 
   /**

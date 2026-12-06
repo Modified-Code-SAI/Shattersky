@@ -46,6 +46,11 @@ export const STRUCTURE_ABOUT: Readonly<Record<string, About>> = {
     use: 'Build it early as your answer to flyers. Put it near the middle, so it covers much of your island.',
     weak: 'Tough troops such as the Cragback, which take many of its shots to bring down.',
   },
+  bastionTower: {
+    does: 'An armored corner keep that fires twin bolts and reinforces touching Walls and Gates against siege fire.',
+    use: 'Anchor wall corners and chokepoints with Bastion Towers, or place one beside a War Hall or Garrison Hall for faster fire.',
+    weak: 'Airborne flyers, which its ground crossbows cannot target.',
+  },
   cometcaster: {
     does: 'Lobs heavy boulders that hurt everyone where they land and knock them back.',
     use: 'Great against crowds of small troops packed together, such as Kindlings.',

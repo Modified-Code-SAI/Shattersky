@@ -385,7 +385,7 @@ describe('the skirmish', () => {
     // Both strongholds are whole again.
     expect(sim.world.raids.map((raid) => raid.phase)).toEqual(['ended', 'ended']);
     expect(sim.world.structures.every((structure) => structure.state === 'active')).toBe(true);
-    expect(sim.checksum()).toMatchInlineSnapshot(`4292618962`);
+    expect(sim.checksum()).toMatchInlineSnapshot(`3489323063`);
   });
 
   it('carries on from a snapshot taken in the middle of anything', () => {

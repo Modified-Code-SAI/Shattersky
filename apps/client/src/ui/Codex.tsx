@@ -1,7 +1,7 @@
 /**
  * The Field Codex: an interactive encyclopedia of every Paragon hero, troop,
  * stronghold structure, and Invocation in Shattersky, drawn live from
- * `GAME_DATA` and `about.ts`.
+ * `GAME_DATA` and `about.ts`, with live search and Ascension Tier filtering.
  */
 import { useState } from 'preact/hooks';
 import {
@@ -12,9 +12,16 @@ import {
   type StructureDef,
   type UnitDef,
 } from '@shattersky/data';
+import { emptyMasteryProgress, masterySummaryFor, type MasteryProgress } from '../game/mastery.ts';
 import { PARAGON_THEMES, isParagonId, type ParagonId } from '../game/paragons.ts';
 import type { UiActions } from './actions.ts';
 import { aboutParagon, aboutStructure, aboutUnit } from './about.ts';
+import {
+  INVOCATION_NOTES,
+  WARDEN_NOTES,
+  matchesCodexQuery,
+  matchesCodexTier,
+} from './codex-filter.ts';
 import { roman } from './format.ts';
 import { Modal } from './Menus.tsx';
 import { Portrait } from './Portrait.tsx';
@@ -29,6 +36,8 @@ const TABS: readonly { readonly id: CodexTab; readonly label: string }[] = [
   { id: 'invocations', label: 'Invocations' },
 ];
 
+const TIER_CHOICES: readonly AscensionTier[] = [1, 2, 3, 4, 5];
+
 const STRUCTURE_GROUPS: readonly {
   readonly id: StructureCategory;
   readonly label: string;
@@ -40,22 +49,6 @@ const STRUCTURE_GROUPS: readonly {
   { id: 'wall', label: 'Walls & Gates' },
   { id: 'core', label: 'Core' },
 ];
-
-const INVOCATION_NOTES: Readonly<Record<string, string>> = {
-  starstrike:
-    'Calls down a blazing meteor strike that blasts structures and troops in a wide area.',
-  mendingLight: 'Bathes an area in golden light, steadily healing your ground squads inside.',
-  galeSurge: 'Unleashes a violent gust in the chosen direction, shoving units and bending shots.',
-  aegisVeil: 'Wraps nearby raiders in a shimmering shield that absorbs incoming defense fire.',
-  frostbind: 'Freezes defenses inside the ring, sharply slowing their fire rate and movement.',
-  riftStep: 'Opens a sky-rift that accelerates allied troops surging through the target zone.',
-};
-
-const WARDEN_NOTES: Readonly<Record<string, string>> = {
-  mend: 'Instantly repairs a damaged structure on your island while under raid.',
-  ward: 'Shields a chosen structure so it takes no damage for several seconds.',
-  thunderclap: 'Strikes a spot on your island with thunder, stunning nearby raiders.',
-};
 
 function formatDps(damage: number, cooldownMs: number): string {
   if (damage <= 0 || cooldownMs <= 0) return '—';
@@ -79,16 +72,48 @@ function costLine(cost: {
   return parts.length === 0 ? 'Free' : parts.join(' · ');
 }
 
+function EmptyCodex({ onReset }: { onReset: () => void }) {
+  return (
+    <div class="codex-empty" data-testid="codex-empty">
+      <p>No entries match the current filter.</p>
+      <button type="button" onClick={onReset} data-testid="codex-reset">
+        Reset filters
+      </button>
+    </div>
+  );
+}
+
 function ParagonsTab({
   selectedParagon,
+  mastery,
+  query,
+  onReset,
   actions,
 }: {
   selectedParagon: ParagonId;
+  mastery: MasteryProgress;
+  query: string;
+  onReset: () => void;
   actions: UiActions;
 }) {
+  const items = GAME_DATA.paragons.filter((paragon: ParagonDef) => {
+    const about = aboutParagon(paragon.id);
+    return matchesCodexQuery(
+      [
+        paragon.name,
+        paragon.title,
+        paragon.archetype,
+        about?.does,
+        about?.use,
+        ...paragon.powers.map((power) => power.name),
+      ],
+      query,
+    );
+  });
+  if (items.length === 0) return <EmptyCodex onReset={onReset} />;
   return (
     <div class="codex-grid codex-paragons" data-testid="codex-paragons">
-      {GAME_DATA.paragons.map((paragon: ParagonDef) => {
+      {items.map((paragon: ParagonDef) => {
         const about = aboutParagon(paragon.id);
         const lv1 = paragon.levels[0];
         const chosen = paragon.id === selectedParagon;
@@ -143,6 +168,66 @@ function ParagonsTab({
                 </li>
               ))}
             </ul>
+            {isParagonId(paragon.id)
+              ? (() => {
+                  const id = paragon.id;
+                  const summary = masterySummaryFor(mastery, id);
+                  const pct = Math.round(summary.progress * 100);
+                  return (
+                    <div class="mastery-box" data-testid={`codex-mastery-${id}`}>
+                      <div class="mastery-head">
+                        <strong>
+                          Rank {summary.rank} · {summary.title}
+                        </strong>
+                        <span class="dim small">
+                          {summary.nextRankXp === 0
+                            ? `${summary.xp} XP (Max)`
+                            : `${summary.currentRankXp} / ${summary.nextRankXp} XP`}
+                        </span>
+                      </div>
+                      <div class="mastery-bar" aria-hidden="true">
+                        <span style={{ width: `${pct}%` }} />
+                      </div>
+                      <div
+                        class="skin-row"
+                        role="group"
+                        aria-label={`${paragon.name} 3D Crest Skins`}
+                      >
+                        {summary.skins.map((skin) => {
+                          const unlocked = skin.unlocked;
+                          const equipped = summary.equippedSkinId === skin.id;
+                          return (
+                            <button
+                              key={skin.id}
+                              type="button"
+                              class={`skin-btn${equipped ? ' on' : ''}`}
+                              disabled={!unlocked}
+                              aria-pressed={equipped}
+                              onClick={() => actions.equipParagonSkin(id, skin.id)}
+                              data-testid={`skin-${id}-${skin.id}`}
+                              title={
+                                unlocked
+                                  ? `${skin.name}: ${skin.flavor}`
+                                  : `${skin.name} — Unlocks at Mastery Rank ${skin.unlockRank}`
+                              }
+                            >
+                              <span
+                                class="skin-swatch"
+                                style={{ backgroundColor: skin.swatchHex }}
+                                aria-hidden="true"
+                              />
+                              <span class="skin-label">
+                                {skin.name}
+                                {!unlocked ? ` (R${skin.unlockRank})` : ''}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()
+              : null}
           </article>
         );
       })}
@@ -150,10 +235,33 @@ function ParagonsTab({
   );
 }
 
-function TroopsTab() {
+function TroopsTab({
+  query,
+  tier,
+  onReset,
+}: {
+  query: string;
+  tier: AscensionTier | null;
+  onReset: () => void;
+}) {
+  const items = GAME_DATA.units.filter((unit: UnitDef) => {
+    if (!matchesCodexTier(unit.unlockTier, tier)) return false;
+    const about = aboutUnit(unit.id);
+    return matchesCodexQuery(
+      [
+        unit.name,
+        unit.role,
+        unit.layer === 'air' ? 'flying air' : 'ground',
+        about?.does,
+        about?.weak,
+      ],
+      query,
+    );
+  });
+  if (items.length === 0) return <EmptyCodex onReset={onReset} />;
   return (
     <div class="codex-grid codex-troops" data-testid="codex-troops">
-      {GAME_DATA.units.map((unit: UnitDef) => {
+      {items.map((unit: UnitDef) => {
         const about = aboutUnit(unit.id);
         const lv1 = unit.levels[0];
         const sign = signOf(unit);
@@ -200,107 +308,161 @@ function TroopsTab() {
   );
 }
 
-function StructuresTab() {
+function StructuresTab({
+  query,
+  tier,
+  onReset,
+}: {
+  query: string;
+  tier: AscensionTier | null;
+  onReset: () => void;
+}) {
+  const groups = STRUCTURE_GROUPS.map((group) => ({
+    group,
+    items: GAME_DATA.structures.filter((structure: StructureDef) => {
+      if (structure.category !== group.id) return false;
+      if (!matchesCodexTier(structure.unlockTier, tier)) return false;
+      const about = aboutStructure(structure.id);
+      return matchesCodexQuery(
+        [structure.name, group.label, structure.produces, structure.weapon?.hits, about?.does],
+        query,
+      );
+    }),
+  })).filter((entry) => entry.items.length > 0);
+
+  if (groups.length === 0) return <EmptyCodex onReset={onReset} />;
+
   return (
     <div class="codex-sections" data-testid="codex-structures">
-      {STRUCTURE_GROUPS.map((group) => {
-        const items = GAME_DATA.structures.filter((s: StructureDef) => s.category === group.id);
-        if (items.length === 0) return null;
-        return (
-          <section key={group.id} class="codex-group">
-            <h3>{group.label}</h3>
-            <div class="codex-grid codex-structures-grid">
-              {items.map((structure: StructureDef) => {
-                const about = aboutStructure(structure.id);
-                const lv1 = structure.levels[0];
-                const weaponStat =
-                  structure.weapon !== undefined && lv1?.damage !== undefined && lv1.damage > 0
-                    ? ` · ${formatDps(lv1.damage, structure.weapon.cooldownMs)} (${structure.weapon.hits})`
-                    : '';
-                const prodStat =
-                  structure.produces !== undefined && (lv1?.producedPerMinute ?? 0) > 0
-                    ? ` · +${lv1?.producedPerMinute}/m ${structure.produces}`
-                    : '';
-                return (
-                  <article key={structure.id} class="codex-card compact">
-                    <div class="codex-title">
-                      <h4>
-                        {structure.name}{' '}
-                        <span class="codex-tier">{tierBadge(structure.unlockTier)}</span>
-                      </h4>
-                      <p class="codex-stats">
-                        {lv1 === undefined ? '' : `${lv1.hp} HP`}
-                        {weaponStat}
-                        {prodStat}
-                        {lv1 === undefined ? '' : ` · ${costLine(lv1.cost)}`}
-                      </p>
-                    </div>
-                    {about === null ? null : <p class="small">{about.does}</p>}
-                  </article>
-                );
-              })}
-            </div>
-          </section>
-        );
-      })}
+      {groups.map(({ group, items }) => (
+        <section key={group.id} class="codex-group">
+          <h3>{group.label}</h3>
+          <div class="codex-grid codex-structures-grid">
+            {items.map((structure: StructureDef) => {
+              const about = aboutStructure(structure.id);
+              const lv1 = structure.levels[0];
+              const weaponStat =
+                structure.weapon !== undefined && lv1?.damage !== undefined && lv1.damage > 0
+                  ? ` · ${formatDps(lv1.damage, structure.weapon.cooldownMs)} (${structure.weapon.hits})`
+                  : '';
+              const prodStat =
+                structure.produces !== undefined && (lv1?.producedPerMinute ?? 0) > 0
+                  ? ` · +${lv1?.producedPerMinute}/m ${structure.produces}`
+                  : '';
+              return (
+                <article key={structure.id} class="codex-card compact">
+                  <div class="codex-title">
+                    <h4>
+                      {structure.name}{' '}
+                      <span class="codex-tier">{tierBadge(structure.unlockTier)}</span>
+                    </h4>
+                    <p class="codex-stats">
+                      {lv1 === undefined ? '' : `${lv1.hp} HP`}
+                      {weaponStat}
+                      {prodStat}
+                      {lv1 === undefined ? '' : ` · ${costLine(lv1.cost)}`}
+                    </p>
+                  </div>
+                  {about === null ? null : <p class="small">{about.does}</p>}
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }
 
-function InvocationsTab() {
+function InvocationsTab({
+  query,
+  tier,
+  onReset,
+}: {
+  query: string;
+  tier: AscensionTier | null;
+  onReset: () => void;
+}) {
+  const invocations = GAME_DATA.invocations.filter(
+    (inv) =>
+      matchesCodexTier(inv.unlockTier, tier) &&
+      matchesCodexQuery([inv.name, INVOCATION_NOTES[inv.id]], query),
+  );
+  const wardens =
+    tier !== null
+      ? []
+      : GAME_DATA.wardenPowers.filter((power) =>
+          matchesCodexQuery([power.name, WARDEN_NOTES[power.id]], query),
+        );
+
+  if (invocations.length === 0 && wardens.length === 0) return <EmptyCodex onReset={onReset} />;
+
   return (
     <div class="codex-sections" data-testid="codex-invocations">
-      <section class="codex-group">
-        <h3>Raid Invocations</h3>
-        <div class="codex-grid codex-structures-grid">
-          {GAME_DATA.invocations.map((inv) => (
-            <article key={inv.id} class="codex-card compact">
-              <div class="codex-title">
-                <h4>
-                  {inv.name} <span class="codex-tier">{tierBadge(inv.unlockTier)}</span>
-                </h4>
-                <p class="codex-stats">
-                  {costLine(inv.cost)} · {Math.round(inv.prepareMs / 1000)}s prepare
-                  {inv.durationMs === undefined ? '' : ` · ${Math.round(inv.durationMs / 1000)}s`}
+      {invocations.length === 0 ? null : (
+        <section class="codex-group">
+          <h3>Raid Invocations</h3>
+          <div class="codex-grid codex-structures-grid">
+            {invocations.map((inv) => (
+              <article key={inv.id} class="codex-card compact">
+                <div class="codex-title">
+                  <h4>
+                    {inv.name} <span class="codex-tier">{tierBadge(inv.unlockTier)}</span>
+                  </h4>
+                  <p class="codex-stats">
+                    {costLine(inv.cost)} · {Math.round(inv.prepareMs / 1000)}s prepare
+                    {inv.durationMs === undefined ? '' : ` · ${Math.round(inv.durationMs / 1000)}s`}
+                  </p>
+                </div>
+                <p class="small">
+                  {INVOCATION_NOTES[inv.id] ?? 'Cast from your skyship during an active raid.'}
                 </p>
-              </div>
-              <p class="small">
-                {INVOCATION_NOTES[inv.id] ?? 'Cast from your skyship during an active raid.'}
-              </p>
-            </article>
-          ))}
-        </div>
-      </section>
-      <section class="codex-group">
-        <h3>Warden Defense Powers</h3>
-        <div class="codex-grid codex-structures-grid">
-          {GAME_DATA.wardenPowers.map((power) => (
-            <article key={power.id} class="codex-card compact">
-              <div class="codex-title">
-                <h4>{power.name}</h4>
-                <p class="codex-stats">
-                  {costLine(power.cost)} · {Math.round(power.cooldownMs / 1000)}s cooldown
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+      {wardens.length === 0 ? null : (
+        <section class="codex-group">
+          <h3>Warden Defense Powers</h3>
+          <div class="codex-grid codex-structures-grid">
+            {wardens.map((power) => (
+              <article key={power.id} class="codex-card compact">
+                <div class="codex-title">
+                  <h4>{power.name}</h4>
+                  <p class="codex-stats">
+                    {costLine(power.cost)} · {Math.round(power.cooldownMs / 1000)}s cooldown
+                  </p>
+                </div>
+                <p class="small">
+                  {WARDEN_NOTES[power.id] ?? 'Used while defending your island from a raid.'}
                 </p>
-              </div>
-              <p class="small">
-                {WARDEN_NOTES[power.id] ?? 'Used while defending your island from a raid.'}
-              </p>
-            </article>
-          ))}
-        </div>
-      </section>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
 
 export function CodexPanel({
   selectedParagon,
+  mastery = emptyMasteryProgress(),
   actions,
 }: {
   selectedParagon: ParagonId;
+  mastery?: MasteryProgress;
   actions: UiActions;
 }) {
   const [tab, setTab] = useState<CodexTab>('paragons');
+  const [query, setQuery] = useState('');
+  const [tier, setTier] = useState<AscensionTier | null>(null);
+
+  const resetFilters = (): void => {
+    setQuery('');
+    setTier(null);
+  };
 
   return (
     <Modal title="Field Codex" testid="codex" kicker="Shattersky Reference" wide>
@@ -311,7 +473,7 @@ export function CodexPanel({
             type="button"
             role="tab"
             aria-selected={tab === entry.id}
-            class={tab === entry.id ? 'on' : undefined}
+            class={tab === entry.id ? 'on' : ''}
             onClick={() => setTab(entry.id)}
             data-testid={`codex-tab-${entry.id}`}
           >
@@ -319,15 +481,57 @@ export function CodexPanel({
           </button>
         ))}
       </div>
+      <div class="codex-toolbar">
+        <input
+          type="search"
+          class="codex-search"
+          value={query}
+          onInput={(event) => setQuery(event.currentTarget.value)}
+          placeholder="Search name, role, or ability…"
+          aria-label="Search Field Codex"
+          data-testid="codex-search"
+        />
+        {tab === 'paragons' ? null : (
+          <div class="codex-tiers" role="group" aria-label="Filter by Ascension tier">
+            <button
+              type="button"
+              class={tier === null ? 'on' : ''}
+              aria-pressed={tier === null}
+              onClick={() => setTier(null)}
+              data-testid="codex-tier-all"
+            >
+              All
+            </button>
+            {TIER_CHOICES.map((value) => (
+              <button
+                key={value}
+                type="button"
+                class={tier === value ? 'on' : ''}
+                aria-pressed={tier === value}
+                onClick={() => setTier(tier === value ? null : value)}
+                data-testid={`codex-tier-${value}`}
+              >
+                {roman(value)}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       <div class="scroll codex-body">
         {tab === 'paragons' ? (
-          <ParagonsTab selectedParagon={selectedParagon} actions={actions} />
+          <ParagonsTab
+            selectedParagon={selectedParagon}
+            mastery={mastery}
+            query={query}
+            onReset={resetFilters}
+            actions={actions}
+          />
         ) : tab === 'troops' ? (
-          <TroopsTab />
+          <TroopsTab query={query} tier={tier} onReset={resetFilters} />
         ) : tab === 'structures' ? (
-          <StructuresTab />
+          <StructuresTab query={query} tier={tier} onReset={resetFilters} />
         ) : (
-          <InvocationsTab />
+          <InvocationsTab query={query} tier={tier} onReset={resetFilters} />
         )}
       </div>
       <div class="row">

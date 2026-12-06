@@ -10,7 +10,17 @@
 import { RESOURCES, type ResourceAmounts, type StructureDef } from '@shattersky/data';
 import { ticksFromMs, type RejectReason, type UpgradeStructureCommand } from '@shattersky/protocol';
 import { canPay, isWhole, pay } from './checks.ts';
-import { findById, hasEconomy, isTrap, levelOf, touchRoutes, works, type Ctx } from './context.ts';
+import {
+  findById,
+  hasEconomy,
+  invalidateSynergies,
+  isTrap,
+  levelOf,
+  synergyFor,
+  touchRoutes,
+  works,
+  type Ctx,
+} from './context.ts';
 import { countHoldings } from './create.ts';
 import type { SimPlayer, SimState, SimStructure } from './state.ts';
 
@@ -69,6 +79,7 @@ function startWork(
   // It does not work until the Wisp is done.
   structure.target = null;
   structure.strikeTick = null;
+  invalidateSynergies(ctx, structure.island);
   const owner = state.players[structure.owner];
   if (owner === undefined) return;
   countWisps(state, owner);
@@ -195,7 +206,6 @@ function finishWork(ctx: Ctx, structure: SimStructure): void {
       structure.hp = Math.max(1, structure.hp + hp - structure.maxHp);
     }
     structure.maxHp = hp;
-    touchRoutes(state.islands[structure.island]);
 
     const tier = def.category === 'core' ? index.tier(owner.tier + 1) : undefined;
     if (tier !== undefined) {
@@ -205,6 +215,8 @@ function finishWork(ctx: Ctx, structure: SimStructure): void {
       ascended = true;
     }
   }
+  // Refresh the island synergy cache as soon as construction or an upgrade completes.
+  invalidateSynergies(ctx, structure.island);
   countWisps(state, owner);
   countHoldings(state, index, owner);
   events.push({
@@ -323,7 +335,10 @@ export function advanceEconomy(ctx: Ctx): void {
     const def = index.structure(structure.type);
     const owner = state.players[structure.owner];
     if (def?.produces === undefined || owner === undefined) continue;
-    owner.produced[def.produces] += levelOf(def, structure.level)?.producedPerMinute ?? 0;
+    const baseRate = levelOf(def, structure.level)?.producedPerMinute ?? 0;
+    const yieldPermille = synergyFor(ctx, structure).yieldPermille;
+    owner.produced[def.produces] +=
+      yieldPermille === 1000 ? baseRate : Math.trunc((baseRate * yieldPermille) / 1000);
   }
   if (!produces) return;
 

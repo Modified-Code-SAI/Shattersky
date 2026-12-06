@@ -32,3 +32,14 @@ export {
 export { carryRoomOf, hasEconomy } from './context.ts';
 export { footprintOf } from './geometry.ts';
 export { modeOf, weaponOf } from './modes.ts';
+export {
+  NEUTRAL_SYNERGY,
+  computeIslandSynergies,
+  previewPlacementSynergies,
+  type IslandSynergies,
+  type StructureSynergy,
+  type SynergyBadge,
+  type SynergyKind,
+  type SynergyLink,
+  type SynergyStructure,
+} from './synergies.ts';

@@ -165,6 +165,7 @@ function turnToward(actor: Actor, wanted: number, share: number): void {
 
 interface Actor {
   readonly id: number;
+  readonly type: string;
   readonly kind: Kind;
   owner: number;
   /** Where it stood at the previous step, and at the latest. */
@@ -639,6 +640,8 @@ export class Crowd {
   #lookedUpAt = -1;
   /** Which hall each garrison troop came out of, by the unit's id. */
   readonly #cameFrom = new Map<number, number>();
+  /** Custom 3D Crest Skin cloth/crest colour overrides keyed by owner -> unit type. */
+  readonly #skinTints = new Map<number, Map<string, Color>>();
   #frame = 0;
   #occlusion = false;
 
@@ -648,6 +651,22 @@ export class Crowd {
     this.#models = models;
     this.#island = island;
     this.group.name = 'troops';
+  }
+
+  /** Overrides a Paragon's 3D crest/cloth tint for an equipped Mastery skin (null clears). */
+  setSkinTint(owner: number, type: string, hex: number | null): void {
+    let byType = this.#skinTints.get(owner);
+    if (hex === null) {
+      if (byType === undefined) return;
+      byType.delete(type);
+      if (byType.size === 0) this.#skinTints.delete(owner);
+      return;
+    }
+    if (byType === undefined) {
+      byType = new Map<string, Color>();
+      this.#skinTints.set(owner, byType);
+    }
+    byType.set(type, clothColour(hex));
   }
 
   /**
@@ -834,7 +853,9 @@ export class Crowd {
       if (actor.death === null) actor.gone = phantomComing(actor.gone, seconds);
       this.#advance(actor, seconds);
       const [rowA, rowB, mixAmount] = this.#rows(actor);
-      const colour = TEAM_RGB[actor.owner % TEAM_RGB.length] ?? TEAM_RGB[0];
+      const custom =
+        this.#skinTints.size > 0 ? this.#skinTints.get(actor.owner)?.get(actor.type) : undefined;
+      const colour = custom ?? TEAM_RGB[actor.owner % TEAM_RGB.length] ?? TEAM_RGB[0];
       if (colour !== undefined) actor.kind.write(actor, rowA, rowB, mixAmount, colour);
     }
     for (const kind of this.#kinds.values()) kind.end();
@@ -908,6 +929,7 @@ export class Crowd {
     const clip = this.#landed.has(unit.id) ? kind.clips.land : kind.clips.idle;
     return {
       id: unit.id,
+      type: unit.type,
       kind,
       owner: unit.owner,
       fromX: x,

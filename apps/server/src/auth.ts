@@ -53,7 +53,7 @@ export function createFirebaseVerifier(
   let pending: Promise<CertCache> | null = null;
 
   const fetchGoogleCerts = async (): Promise<CertCache> => {
-    const response = await fetch(CERTS_URL);
+    const response = await fetch(CERTS_URL, { signal: AbortSignal.timeout(10_000) });
     if (!response.ok) throw new Error(`Certificate fetch returned ${response.status}`);
     const body: unknown = await response.json();
     if (typeof body !== 'object' || body === null || Array.isArray(body)) {

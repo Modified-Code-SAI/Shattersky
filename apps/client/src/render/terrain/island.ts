@@ -39,14 +39,7 @@ import {
   type Texture,
 } from 'three/webgpu';
 import type { MaterialLayers } from '../assets/textures.ts';
-import {
-  GRAIN_BLUR,
-  GRAIN_STRENGTH,
-  GRAIN_STRETCH,
-  grainOf,
-  paint,
-  wash,
-} from '../materials/paint.ts';
+import { GRAIN_BLUR, GRAIN_STRENGTH, GRAIN_STRETCH, grainOf, wash } from '../materials/paint.ts';
 import type { NoiseField } from './cover.ts';
 import {
   ISLAND_DETAIL,
@@ -55,7 +48,7 @@ import {
   type IslandDetail,
   type IslandShape,
 } from './island-shape.ts';
-import { ISLAND_COLOURS, groundNoise, meadowAt, meadowFacing, meadowPaint } from './palette.ts';
+import { PALETTE_UNIFORMS, groundNoise, meadowAt, meadowFacing, meadowPaint } from './palette.ts';
 import { buildBoulderGeometry, type Scatter } from './woods-shape.ts';
 
 type Vec2Node = Node<'vec2'>;
@@ -164,9 +157,9 @@ export class Island {
     const meadow = ring.oneMinus();
 
     const green = meadowAt(at, ring);
-    const earth = wash(paint(ISLAND_COLOURS.earth), broad.b, clump.g);
-    const sand = wash(paint(ISLAND_COLOURS.sand), patch.b, clump.g);
-    const stone = wash(paint(ISLAND_COLOURS.stone), patch.g, clump.b);
+    const earth = wash(PALETTE_UNIFORMS.earth, broad.b, clump.g);
+    const sand = wash(PALETTE_UNIFORMS.sand, patch.b, clump.g);
+    const stone = wash(PALETTE_UNIFORMS.stone, patch.g, clump.b);
 
     // The landing ring: drier grass, with sandy earth showing through in
     // places and a few flat pale stones. It is still a meadow, as green to
@@ -255,8 +248,8 @@ export class Island {
     const dab: Vec4Node = texture(noise, world.xz.mul(0.19).add(world.y.mul(0.13)));
     // Warm beige in some beds, cooler and greyer in others.
     let colour: Vec3Node = mix(
-      paint(ISLAND_COLOURS.stone),
-      paint(ISLAND_COLOURS.stoneCool),
+      PALETTE_UNIFORMS.stone,
+      PALETTE_UNIFORMS.stoneCool,
       smoothstep(0.4, 0.62, drift.r),
     );
     colour = wash(colour, drift.a, dab.r).mul(stoneGrain);
@@ -264,7 +257,7 @@ export class Island {
     // deeper, so boulder tops come out warm beige and not chalk white.
     colour = colour.mul(mix(float(1), float(0.74), smoothstep(0.25, 0.9, facing.y)));
     // Creases hold dirt and shadow.
-    colour = mix(colour, paint(ISLAND_COLOURS.crease), crease.mul(0.7));
+    colour = mix(colour, PALETTE_UNIFORMS.crease, crease.mul(0.7));
     // The underside sits in its own shade and cools toward the tip.
     colour = colour.mul(mix(vec3(1), vec3(0.66, 0.72, 0.82), smoothstep(0.1, 0.9, depth)));
 

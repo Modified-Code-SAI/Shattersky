@@ -28,6 +28,7 @@ import type {
   OverlayState,
   OverlayView,
   RingMark,
+  SynergyLinkMark,
 } from '../../game/overlay.ts';
 import { LAYER_FINE } from '../layers.ts';
 import {
@@ -80,6 +81,12 @@ const FRONTS: Record<FrontMark['tone'], Color> = {
   good: GHOST_GOOD,
   bad: BAD,
   selected: HIGHLIGHTS.selected,
+};
+const SYNERGIES: Record<SynergyLinkMark['kind'], Color> = {
+  forgeLink: new Color(0xffd35c),
+  bastionRampart: new Color(0x7fd8ff),
+  heartwellAura: new Color(0x6ff0a8),
+  garrisonWatch: new Color(0xff9f68),
 };
 
 /** How wide a landing ring is, in tiles from its middle. */
@@ -387,6 +394,27 @@ export class Marks implements OverlayView {
         along.colour.value.copy(HIGHLIGHTS.target);
         along.shape.value.set(length, 0.13, 0.75, 1.2);
         along.look.value.set(Math.min(1, length * 0.3), 0.45, 0.38, 0.25);
+      }
+    }
+
+    if (state.synergyLinks !== undefined) {
+      for (const link of state.synergyLinks) {
+        const length = Math.hypot(link.toX - link.fromX, link.toZ - link.fromZ);
+        if (length <= 0.4) continue;
+        const beam = this.#arrows.next(
+          (link.fromX + link.toX) / 2,
+          LIFT.arrow,
+          (link.fromZ + link.toZ) / 2,
+          length / 2 + MARGIN,
+          0.32 + MARGIN,
+          turnToward(link.fromX, link.fromZ, link.toX, link.toZ),
+        );
+        beam.colour.value.copy(SYNERGIES[link.kind]);
+        beam.shape.value.set(length, 0.1, 0.52, 0.9);
+        beam.look.value.set(0.28, 0.55, 0.28, 0.65);
+        beam.alpha.value = link.preview
+          ? 0.8 + Math.sin(this.#seconds * 6) * 0.2
+          : 0.78 + Math.sin(this.#seconds * 3.5) * 0.14;
       }
     }
 

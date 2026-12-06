@@ -24,7 +24,7 @@ function section(
 }
 
 /** Every Paragon with a theme, and none. */
-const HEROES = [null, 'orrinVale'] as const;
+const HEROES = [null, 'orrinVale', 'vessaKirin', 'isoldeWren', 'solMaren'] as const;
 
 describe('the score', () => {
   it.each(MOODS)('%s keeps every note inside its bar and its key', (mood) => {
@@ -96,19 +96,27 @@ describe('the score', () => {
     }
   });
 
-  it('gives Orrin Vale a theme of his own in a fight, and only there', () => {
-    expect(hasTheme('orrinVale')).toBe(true);
+  it('gives every Paragon a distinct theme of its own in a fight, and only there', () => {
+    const paragons = ['orrinVale', 'vessaKirin', 'isoldeWren', 'solMaren'] as const;
     expect(hasTheme('constructor')).toBe(false);
     const horns = (mood: (typeof MOODS)[number], hero: string | null): number[] =>
       section(mood, 0, hero).flatMap((bar) =>
         bar.filter((note) => note.voice === 'brass').map((note) => note.note),
       );
-    expect(horns('assault', 'orrinVale')).not.toEqual(horns('assault', null));
-    expect(horns('starfall', 'orrinVale')).toEqual(horns('assault', 'orrinVale'));
-    // At home and while scouted the music is the same whoever is about.
-    for (const mood of ['menu', 'calm', 'tense'] as const) {
-      expect(section(mood, 0, 'orrinVale')).toEqual(section(mood, 0, null));
+    const seen = new Set<string>();
+    const mainHorns = horns('assault', null);
+    for (const hero of paragons) {
+      expect(hasTheme(hero), hero).toBe(true);
+      const line = horns('assault', hero);
+      expect(line).not.toEqual(mainHorns);
+      expect(horns('starfall', hero)).toEqual(line);
+      seen.add(line.join(','));
+      // At home and while scouted the music is the same whoever is about.
+      for (const mood of ['menu', 'calm', 'tense'] as const) {
+        expect(section(mood, 0, hero)).toEqual(section(mood, 0, null));
+      }
     }
+    expect(seen.size).toBe(paragons.length);
     // A Paragon with no theme yet fights to the main one.
     expect(section('assault', 0, 'somebodyNew')).toEqual(section('assault', 0, null));
   });

@@ -4,6 +4,7 @@
  */
 import { SIGILS, type RaidEndReason, type Sigil } from '@shattersky/protocol';
 import type { UiActions } from './actions.ts';
+import { Bar } from './Bar.tsx';
 import { amount, clock, roman } from './format.ts';
 import { AetherIcon, SigilIcon, SkystoneIcon, StarshardIcon } from './Icons.tsx';
 import type { RaidBreakdownModel, RaidContribution } from '../game/raid-recap.ts';
@@ -80,15 +81,20 @@ export function PowerCard({
       : power.price.length > 0
         ? `${power.name}. Costs ${priceInWords(power.price)}.`
         : power.name;
+  const cooling = power.cooldown > 0;
+  const sweep = Math.max(0.04, Math.min(1, power.cooldownRatio ?? 1));
   return (
     <button
       type="button"
-      class={`card power${power.selected ? ' selected' : ''}`}
+      class={`card power${power.selected ? ' selected' : ''}${cooling ? ' cooling' : ''}`}
       disabled={!power.ready}
       onClick={onPick}
       data-testid={testid}
       title={title}
     >
+      {cooling ? (
+        <span class="cd-sweep" aria-hidden="true" style={{ transform: `scaleX(${sweep})` }} />
+      ) : null}
       {power.key === '' ? null : <span class="key">{power.key}</span>}
       <span class="name">{power.name}</span>
       {power.lockedUntilTier !== null ? (
@@ -96,7 +102,7 @@ export function PowerCard({
       ) : (
         <Price price={power.price} class="role" />
       )}
-      {power.cooldown > 0 ? (
+      {cooling ? (
         <span class="count">{power.cooldown}s</span>
       ) : power.count === null ? null : (
         <span class="count">×{power.count}</span>
@@ -126,7 +132,7 @@ function ParagonCard({ paragon, actions }: { paragon: ParagonCardModel; actions:
           'Pick it, then click the sandy ring to land your Paragon. Once it is down, a right click sends it to a spot, or at a building or a defender.',
         ])}
         side="above"
-        class={`card hero${paragon.selected ? ' selected' : ''}`}
+        class={`card hero paragon-${paragon.state}${paragon.selected ? ' selected' : ''}`}
         disabled={paragon.state !== 'ready'}
         onClick={() => actions.armParagon()}
         data-testid="paragon"
@@ -135,9 +141,18 @@ function ParagonCard({ paragon, actions }: { paragon: ParagonCardModel; actions:
         <span class="name">{paragon.name}</span>
         <span class="role">{status}</span>
         {paragon.state === 'fighting' ? (
-          <span class="bar" aria-hidden="true">
-            <span style={{ width: `${(paragon.hp / Math.max(1, paragon.maxHp)) * 100}%` }} />
-          </span>
+          <div
+            class={`hp-meter ${
+              paragon.hp / Math.max(1, paragon.maxHp) <= 0.35
+                ? 'critical'
+                : paragon.hp / Math.max(1, paragon.maxHp) < 0.75
+                  ? 'warn'
+                  : 'healthy'
+            }`}
+            aria-hidden="true"
+          >
+            <Bar share={paragon.hp / Math.max(1, paragon.maxHp)} />
+          </div>
         ) : null}
       </TipButton>
       <div class="powers">

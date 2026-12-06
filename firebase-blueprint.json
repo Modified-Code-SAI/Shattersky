@@ -1,0 +1,131 @@
+{
+  "projectId": "shattersky-5e4a6",
+  "entities": {
+    "WardenSave": {
+      "title": "WardenSave",
+      "description": "Private player progression document storing display name, Home Citadel blueprint and biome, Sky-Conquest campaign stars, Paragon Mastery XP and equipped skins, and match record.",
+      "type": "object",
+      "properties": {
+        "v": { "type": "integer" },
+        "name": { "type": "string" },
+        "nameAt": { "type": "integer" },
+        "blueprint": { "type": ["object", "null"] },
+        "blueprintAt": { "type": "integer" },
+        "record": { "type": "object" },
+        "recordAt": { "type": "integer" },
+        "citadelBiome": {
+          "type": "string",
+          "enum": ["highmeadow", "suncrest", "frostspire", "stormpeak"]
+        },
+        "citadelBiomeAt": { "type": "integer" },
+        "campaign": { "type": "object" },
+        "campaignAt": { "type": "integer" },
+        "mastery": { "type": "object" },
+        "masteryAt": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "v",
+        "name",
+        "nameAt",
+        "blueprint",
+        "blueprintAt",
+        "record",
+        "recordAt",
+        "updatedAt"
+      ]
+    },
+    "SharedStronghold": {
+      "title": "SharedStronghold",
+      "description": "Publicly raidable Home Citadel stronghold published by a signed-in Warden.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "title": { "type": "string" },
+        "biome": {
+          "type": "string",
+          "enum": ["highmeadow", "suncrest", "frostspire", "stormpeak"]
+        },
+        "tier": { "type": "integer" },
+        "synergyCount": { "type": "integer" },
+        "layout": { "type": "array" },
+        "raids": { "type": "integer" },
+        "defenses": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerUid",
+        "ownerName",
+        "title",
+        "biome",
+        "tier",
+        "synergyCount",
+        "layout",
+        "raids",
+        "defenses",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public global leaderboard summary row for a Warden.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "campaignStars": { "type": "integer" },
+        "masteryRank": { "type": "integer" },
+        "wins": { "type": "integer" },
+        "renown": { "type": "integer" },
+        "citadelBiome": {
+          "type": "string",
+          "enum": ["highmeadow", "suncrest", "frostspire", "stormpeak"]
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "name",
+        "campaignStars",
+        "masteryRank",
+        "wins",
+        "renown",
+        "citadelBiome",
+        "updatedAt"
+      ]
+    },
+    "Standing": {
+      "title": "Standing",
+      "description": "Server-authoritative ranked multiplayer standing written only by the match server Admin SDK.",
+      "type": "object",
+      "properties": {
+        "rating": { "type": "integer" },
+        "matches": { "type": "integer" },
+        "won": { "type": "integer" },
+        "renown": { "type": "integer" }
+      }
+    }
+  },
+  "auth": {
+    "providers": ["google.com", "anonymous"]
+  },
+  "firestore": {
+    "/wardens/{uid}": {
+      "schema": "WardenSave",
+      "description": "Private Warden progression document (owner read/write only, no listing)."
+    },
+    "/standings/{uid}": {
+      "schema": "Standing",
+      "description": "Server-written multiplayer ratings (owner read only)."
+    },
+    "/strongholds/{strongholdId}": {
+      "schema": "SharedStronghold",
+      "description": "Publicly browseable and raidable Community Strongholds gallery (owner publish/delete, bounded list <= 25)."
+    },
+    "/leaderboard/{uid}": {
+      "schema": "LeaderboardEntry",
+      "description": "Public Global Warden Leaderboard (owner update, bounded list <= 25)."
+    }
+  }
+}

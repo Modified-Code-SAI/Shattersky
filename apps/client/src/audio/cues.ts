@@ -65,6 +65,8 @@ export const SHOT_SOUNDS: Readonly<Record<string, SoundName>> = {
   glintBolt: 'shotGlint',
   flareShot: 'shotFlare',
   blastEgg: 'shotEgg',
+  gravityMote: 'shotGravity',
+  dawnRay: 'shotDawn',
 };
 
 /** What each kind of shot sounds like when it arrives. */
@@ -77,6 +79,11 @@ export const IMPACT_SOUNDS: Readonly<Record<string, SoundName>> = {
   flareShot: 'explosionFire',
   blastEgg: 'explosion',
   starstrike: 'explosion',
+  gravityMote: 'impactGravity',
+  dawnRay: 'impactSpark',
+  boulder: 'explosion',
+  wreckage: 'explosion',
+  skyfall: 'explosion',
 };
 
 /** The voice of each breath or wave. */
@@ -89,6 +96,7 @@ export const CONE_SOUNDS: Readonly<Record<string, SoundName>> = {
 /** The voice of each shockwave that goes out all round. */
 export const PULSE_SOUNDS: Readonly<Record<string, SoundName>> = {
   repulsorWave: 'pulseWave',
+  starheartPulse: 'pulseHeart',
 };
 
 /** The voice of each kind of lightning or beam that leaps from raider to raider. */
@@ -115,15 +123,30 @@ export const WINDUP_SOUNDS: Readonly<Record<string, SoundName>> = {
  */
 const WINDUP_HEARD = 5;
 
-const INVOCATION_SOUNDS: Readonly<Record<string, SoundName>> = {
+export const INVOCATION_SOUNDS: Readonly<Record<string, SoundName>> = {
   starstrike: 'castStarstrike',
   mendingLight: 'castMending',
+  battleHymn: 'castHymn',
+  stasis: 'castStasis',
+  tremor: 'castTremor',
+  lightstep: 'castLightstep',
+  veil: 'castVeil',
+  gust: 'castGust',
 };
 
-const PARAGON_POWER_SOUNDS: Readonly<Record<string, SoundName>> = {
+export const PARAGON_POWER_SOUNDS: Readonly<Record<string, SoundName>> = {
   boulderHurl: 'powerHurl',
   groundSlam: 'powerSlam',
   titanform: 'powerTitan',
+  lightningDash: 'powerDash',
+  staticField: 'powerStatic',
+  tempestRun: 'powerTempest',
+  gravityWell: 'powerGravity',
+  wreckageHurl: 'powerWreckage',
+  skyfall: 'powerSkyfall',
+  hardlightWall: 'powerHardlight',
+  radiance: 'powerRadiance',
+  dawnbreak: 'powerDawnbreak',
 };
 
 const WARDEN_POWER_SOUNDS: Readonly<Record<string, SoundName>> = {

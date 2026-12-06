@@ -106,6 +106,17 @@ export interface RingMark {
   readonly tone: 'cast' | 'range' | 'blocked' | 'guide';
 }
 
+/** A glowing tactical tether on the ground connecting two synergistic structures. */
+export interface SynergyLinkMark {
+  readonly kind: 'forgeLink' | 'bastionRampart' | 'heartwellAura' | 'garrisonWatch';
+  readonly fromX: number;
+  readonly fromZ: number;
+  readonly toX: number;
+  readonly toZ: number;
+  /** True when previewing a piece in hand before dropping it. */
+  readonly preview?: boolean;
+}
+
 export interface OverlayState {
   readonly landings: readonly LandingMark[];
   readonly arrow: ArrowMark | null;
@@ -115,6 +126,8 @@ export interface OverlayState {
   readonly cones: readonly ConeMark[];
   readonly reaches: readonly ReachMark[];
   readonly rings: readonly RingMark[];
+  /** Active or previewed stronghold adjacency synergy beams on the ground. */
+  readonly synergyLinks?: readonly SynergyLinkMark[];
   /** True while building, when the tile grid should stand out. */
   readonly showGrid: boolean;
 }
@@ -128,6 +141,7 @@ export const NO_OVERLAY: OverlayState = {
   cones: [],
   reaches: [],
   rings: [],
+  synergyLinks: [],
   showGrid: false,
 };
 

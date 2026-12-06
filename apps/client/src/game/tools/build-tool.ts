@@ -33,6 +33,7 @@ import {
   tileLine,
   toVec2,
 } from '../ground.ts';
+import { computeIslandSynergies, previewPlacementSynergies } from '@shattersky/sim';
 import {
   NO_OVERLAY,
   type ConeMark,
@@ -42,6 +43,7 @@ import {
   type OverlayState,
   type ReachMark,
   type RingMark,
+  type SynergyLinkMark,
 } from '../overlay.ts';
 import type { GroundPoint } from '../stage.ts';
 import {
@@ -672,7 +674,8 @@ export class BuildTool implements Tool {
     const fronts: FrontMark[] = [];
     const cones: ConeMark[] = [];
     const reaches: ReachMark[] = [];
-    const { session, data } = this.#host;
+    const synergyLinks: SynergyLinkMark[] = [];
+    const { session, data, island } = this.#host;
     const power = this.#powerDef();
     if (power !== undefined) return this.#aimOverlay(power);
     const heroPower = this.heroPower;
@@ -700,6 +703,8 @@ export class BuildTool implements Tool {
       if (reach !== null) reaches.push({ ...reach, tone });
     };
 
+    const worldStructures = session.sim.world.structures;
+
     if (this.#paint !== null && this.#piece !== null) {
       ghosts.push(...this.#paintMarks(this.#piece, this.#paint));
     } else if (this.#piece !== null && this.#hover !== null) {
@@ -709,6 +714,22 @@ export class BuildTool implements Tool {
         const valid = session.check(this.#placeCommand(def.id, tile, this.#facing)) === null;
         ghosts.push(this.#ghost(def, tile, this.#facing, valid));
         front(def, tile, this.#facing, valid ? 'good' : 'bad');
+        if (valid) {
+          for (const link of previewPlacementSynergies(worldStructures, data, island.id, {
+            type: def.id,
+            tile,
+            facing: this.#facing,
+          })) {
+            synergyLinks.push({
+              kind: link.kind,
+              fromX: link.fromX,
+              fromZ: link.fromZ,
+              toX: link.toX,
+              toZ: link.toZ,
+              preview: true,
+            });
+          }
+        }
       }
     }
 
@@ -720,6 +741,24 @@ export class BuildTool implements Tool {
         const valid = session.check(this.#moveCommand(grab)) === null;
         ghosts.push(this.#ghost(def, grab.tile, grab.facing, valid));
         front(def, grab.tile, grab.facing, valid ? 'good' : 'bad', selected.mode);
+        if (valid) {
+          for (const link of previewPlacementSynergies(
+            worldStructures,
+            data,
+            island.id,
+            { type: def.id, tile: grab.tile, facing: grab.facing },
+            selected.id,
+          )) {
+            synergyLinks.push({
+              kind: link.kind,
+              fromX: link.fromX,
+              fromZ: link.fromZ,
+              toX: link.toX,
+              toZ: link.toZ,
+              preview: true,
+            });
+          }
+        }
       }
     }
     if (selected !== null) {
@@ -728,6 +767,18 @@ export class BuildTool implements Tool {
       // While it is carried, the arrow goes with it. Otherwise it shows how it stands.
       if (def !== undefined && grab?.lifted !== true) {
         front(def, selected.tile, selected.facing, 'selected', selected.mode);
+        const islandSyn = computeIslandSynergies(worldStructures, data, island.id);
+        for (const link of islandSyn.links) {
+          if (link.fromId === selected.id || link.toId === selected.id) {
+            synergyLinks.push({
+              kind: link.kind,
+              fromX: link.fromX,
+              fromZ: link.fromZ,
+              toX: link.toX,
+              toZ: link.toZ,
+            });
+          }
+        }
       }
     }
 
@@ -735,6 +786,20 @@ export class BuildTool implements Tool {
       const under = this.#ownStructureAt(this.#hover);
       if (under !== null && under.id !== this.#selected) {
         highlights.push(this.#highlight(under, 'hover'));
+        if (selected === null) {
+          const islandSyn = computeIslandSynergies(worldStructures, data, island.id);
+          for (const link of islandSyn.links) {
+            if (link.fromId === under.id || link.toId === under.id) {
+              synergyLinks.push({
+                kind: link.kind,
+                fromX: link.fromX,
+                fromZ: link.fromZ,
+                toX: link.toX,
+                toZ: link.toZ,
+              });
+            }
+          }
+        }
       }
     }
 
@@ -746,6 +811,7 @@ export class BuildTool implements Tool {
       fronts,
       cones,
       reaches,
+      synergyLinks,
       showGrid: !this.defending,
     };
   }

@@ -19,6 +19,8 @@ export interface PowerCardModel {
   readonly ready: boolean;
   /** Seconds until it is ready again. Zero when it is, or when it is locked. */
   readonly cooldown: number;
+  /** Fraction of cooldown remaining (`0..1`), for rendering a smooth sweep bar. */
+  readonly cooldownRatio?: number;
   /** How many are prepared, for an Invocation. Null for a Paragon power. */
   readonly count: number | null;
   /** What each use costs. Empty when it is free. */
@@ -69,6 +71,10 @@ export function paragonPowerCards(
   return def.powers.map((power) => {
     const cooldown = secondsUntil(world, readyTicks[power.slot] ?? 0);
     const unlocked = power.unlockTier <= player.tier;
+    const shownCooldown = unlocked ? cooldown : 0;
+    const totalSeconds = power.cooldownMs / 1000;
+    const cooldownRatio =
+      shownCooldown > 0 && totalSeconds > 0 ? Math.min(1, shownCooldown / totalSeconds) : 0;
     // Asked as if aimed at the Paragon's own feet, which is always in range.
     const refusal = extras.check({
       type: 'useParagonPower',
@@ -82,7 +88,8 @@ export function paragonPowerCards(
       key: keyOf(extras.bindings, `paragonPower${power.slot + 1}`),
       selected: extras.inHand === power.slot,
       ready: unit !== undefined && wouldTake(refusal),
-      cooldown: unlocked ? cooldown : 0,
+      cooldown: shownCooldown,
+      ...(cooldownRatio > 0 ? { cooldownRatio } : {}),
       count: null,
       price: priceOf(power.cost, player.resources),
       lockedUntilTier: unlocked ? null : power.unlockTier,

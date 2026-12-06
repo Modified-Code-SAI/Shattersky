@@ -15,6 +15,12 @@ import type {
 import type { MatchMode, ResourcesView, SimEvent } from '@shattersky/protocol';
 import type { Mover, NavGrid } from './nav.ts';
 import type { SimIsland, SimPlayer, SimRaid, SimState, SimStructure, SimUnit } from './state.ts';
+import {
+  NEUTRAL_SYNERGY,
+  computeIslandSynergies,
+  type IslandSynergies,
+  type StructureSynergy,
+} from './synergies.ts';
 
 export interface Ctx {
   readonly state: SimState;
@@ -32,6 +38,8 @@ export interface Ctx {
     readonly movers: Map<string, Mover>;
     /** A Paragon's changed form, such as Titanform, as a body of its own. By Paragon type. */
     readonly forms: Map<string, ParagonDef>;
+    /** Cached adjacency synergy map per island, refreshed only when structures change. */
+    readonly synergies: ({ readonly version: number; readonly map: IslandSynergies } | undefined)[];
     /** False makes every route be worked out afresh. Only tests switch it off. */
     keepRoutes: boolean;
   };
@@ -52,7 +60,29 @@ export interface Ctx {
 
 /** An empty set of worked-out answers. */
 export function newCache(keepRoutes = true): Ctx['cache'] {
-  return { grids: [], movers: new Map(), forms: new Map(), keepRoutes };
+  return { grids: [], movers: new Map(), forms: new Map(), synergies: [], keepRoutes };
+}
+
+/** Returns the cached deterministic tactical synergies for one structure. */
+export function synergyFor(ctx: Ctx, structure: SimStructure): StructureSynergy {
+  const island = ctx.state.islands[structure.island];
+  if (island === undefined) return NEUTRAL_SYNERGY;
+  const cached = ctx.cache.synergies[structure.island];
+  if (cached?.version === island.navRevision) {
+    return cached.map.byId.get(structure.id) ?? NEUTRAL_SYNERGY;
+  }
+  const map = computeIslandSynergies(
+    structuresOnIsland(ctx, structure.island),
+    ctx.index,
+    structure.island,
+  );
+  ctx.cache.synergies[structure.island] = { version: island.navRevision, map };
+  return map.byId.get(structure.id) ?? NEUTRAL_SYNERGY;
+}
+
+/** Drops the cached synergy map for one island without disturbing pathfinding routes. */
+export function invalidateSynergies(ctx: Ctx, islandId: number): void {
+  ctx.cache.synergies[islandId] = undefined;
 }
 
 /**

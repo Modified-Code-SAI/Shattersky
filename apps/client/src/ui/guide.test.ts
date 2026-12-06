@@ -588,4 +588,70 @@ describe('the live tutorial pointers and all game modes', () => {
     expect(fighting?.title).toContain('Boulder Hurl');
     expect(fighting?.uiTarget?.testid).toBe('power-1');
   });
+
+  it('adapts Proving Ground hero and power tips to whichever Paragon the player selected', () => {
+    const match = play();
+    match.place('warHall', 20, 13);
+    match.session.skip(OPEN_WAR_TICK);
+    match.send({ type: 'trainSquad', unitType: 'kindling' });
+    match.session.skip(200);
+    match.send({ type: 'startRaid', target: 1 });
+    const raid = match.session.sim.world.raids[0]!;
+    match.session.skip((raid.phaseEndsTick ?? 0) - match.session.sim.world.tick + 1);
+    const world = match.session.sim.world;
+    const player = match.player();
+    const vessaPlayer = {
+      ...player,
+      squads: [],
+      paragon:
+        player.paragon === null
+          ? null
+          : { ...player.paragon, type: 'vessaKirin' as const, powerReadyTicks: [0, 0, 0] as const },
+    };
+
+    const heroUnitId = vessaPlayer.paragon?.unit;
+    const baseUnit = world.units[0]!;
+    const withSquadLanded = {
+      ...world,
+      units: [
+        ...world.units,
+        {
+          ...baseUnit,
+          id: 9999,
+          owner: player.id,
+          island: 1,
+          kind: 'raider' as const,
+          type: 'kindling' as const,
+        },
+      ],
+    };
+
+    const dropStep = guideOf(withSquadLanded, data, vessaPlayer, {
+      check: (command) => match.session.check(command),
+      view: 'raid',
+      names: null,
+      scenario: 'provingGround',
+    }).next;
+    expect(dropStep?.id).toBe('pgParagon');
+    expect(dropStep?.how).toContain('Vessa Kirin');
+    expect(dropStep?.how).not.toContain('Orrin');
+
+    const powerStep = guideOf(
+      {
+        ...withSquadLanded,
+        units: withSquadLanded.units.map((u) => (u.id === heroUnitId ? { ...u, island: 1 } : u)),
+      },
+      data,
+      vessaPlayer,
+      {
+        check: (command) => match.session.check(command),
+        view: 'raid',
+        names: null,
+        scenario: 'provingGround',
+      },
+    ).next;
+    expect(powerStep?.id).toBe('pgPower');
+    expect(powerStep?.why).toContain('Lightning Dash');
+    expect(powerStep?.why).not.toContain('Boulder Hurl');
+  });
 });

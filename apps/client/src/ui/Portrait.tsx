@@ -129,11 +129,45 @@ function HeroCrest({ id }: { id: string }) {
       </svg>
     );
   }
+  if (id === 'bastionTower') {
+    return (
+      <svg class="hero-crest" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <radialGradient id="hc-bastion-bg" cx="50%" cy="40%" r="62%">
+            <stop offset="0%" stop-color="#3f4c5e" />
+            <stop offset="100%" stop-color="#141923" />
+          </radialGradient>
+          <linearGradient id="hc-bastion-stone" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#e3d5bc" />
+            <stop offset="65%" stop-color="#a8987c" />
+            <stop offset="100%" stop-color="#6b604e" />
+          </linearGradient>
+        </defs>
+        <rect width="64" height="64" rx="10" fill="url(#hc-bastion-bg)" />
+        <path
+          d="M14 50L18 22H24V15H30V22H34V15H40V22H46L50 50H14Z"
+          fill="url(#hc-bastion-stone)"
+          stroke="#f5ecd9"
+          stroke-width="1.3"
+          stroke-linejoin="round"
+        />
+        <rect x="20" y="25" width="24" height="4" rx="1" fill="#d8a245" />
+        <path
+          d="M27 50V38C27 35 37 35 37 38V50Z"
+          fill="#232936"
+          stroke="#d8a245"
+          stroke-width="1.2"
+        />
+        <circle cx="24" cy="34" r="2.2" fill="#ffe7a6" />
+        <circle cx="40" cy="34" r="2.2" fill="#ffe7a6" />
+      </svg>
+    );
+  }
   return null;
 }
 
 function hasHeroCrest(id: string): boolean {
-  return id === 'vessaKirin' || id === 'isoldeWren' || id === 'solMaren';
+  return id === 'vessaKirin' || id === 'isoldeWren' || id === 'solMaren' || id === 'bastionTower';
 }
 
 export function Portrait({

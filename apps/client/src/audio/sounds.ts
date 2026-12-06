@@ -1043,6 +1043,134 @@ const SOUND_LIST = {
   // Powers
   // -------------------------------------------------------------------------
 
+  /** Isolde Wren casts a mote of heavy gravity. */
+  shotGravity: {
+    make: (r) =>
+      mix(r, 0.34, [
+        tone(r, 0.3, 420, 145).swell(0.03, 0.22).gain(0.75),
+        tone(r, 0.26, 845, 290, 'triangle').tremolo(28, 0.5).swell(0.02, 0.18).gain(0.4),
+        whoosh(r, 0.28, 1200, 320, 180, 2.2).swell(0.04, 0.2).gain(0.55),
+      ]),
+    level: 0.36,
+    gap: 0.08,
+    vary: 0.08,
+  },
+  /** Sol Maren strikes with a ray of sunlight. */
+  shotDawn: {
+    make: (r) =>
+      mix(r, 0.32, [
+        tone(r, 0.24, 1760, 1320).swell(0.01, 0.2).gain(0.55),
+        ping(r, 2640, 0.07).gain(0.65),
+        noise(r, 0.2, 181).bandpass(3600, 2000, 3).decay(0.004, 0.06).gain(0.45),
+      ]),
+    level: 0.32,
+    gap: 0.08,
+    vary: 0.06,
+  },
+  /** A gravity mote collapses on impact. */
+  impactGravity: {
+    make: (r) =>
+      mix(r, 0.28, [
+        thump(r, 140, 48, 0.055).gain(0.85),
+        tone(r, 0.2, 520, 140, 'triangle').decay(0.003, 0.06).gain(0.45),
+        whoosh(r, 0.18, 900, 240, 182, 1.8).decay(0.003, 0.05).gain(0.55),
+      ]),
+    level: 0.34,
+    gap: 0.07,
+    vary: 0.1,
+  },
+  /** The Starheart releases a resonant defensive pulse. */
+  pulseHeart: {
+    make: (r) =>
+      mix(r, 0.95, [
+        thump(r, 105, 38, 0.16).gain(0.7),
+        bell(r, n(62), 0.35, 0.9).gain(0.65),
+        whoosh(r, 0.55, 360, 2400, 183, 1.4).swell(0.03, 0.42).gain(1.0),
+      ]),
+    level: 0.62,
+    gap: 0.15,
+    vary: 0.04,
+  },
+
+  /** Battle Hymn: a rousing horn call and war drum. */
+  castHymn: {
+    make: (r) =>
+      mix(r, 1.15, [
+        call(
+          r,
+          [
+            [57, 0, 0.28],
+            [62, 0.22, 0.68],
+            [69, 0.22, 0.68],
+          ],
+          5.5,
+        ).gain(0.55),
+        [drum(r, 68, 0.14, 184).gain(0.8), 0.22],
+      ]),
+    level: 0.46,
+    gap: 0.3,
+    vary: 0.02,
+  },
+  /** Stasis: time freezes in a downward crystalline lock. */
+  castStasis: {
+    make: (r) =>
+      mix(r, 1.0, [
+        tone(r, 0.65, 1380, 240).swell(0.03, 0.52).gain(0.5),
+        tone(r, 0.65, 694, 121, 'triangle').swell(0.03, 0.52).gain(0.45),
+        [bell(r, n(86), 0.24, 0.5).gain(0.65), 0.18],
+        noise(r, 0.5, 185).bandpass(4200, 1200, 4).decay(0.01, 0.16).gain(0.35),
+      ]),
+    level: 0.42,
+    gap: 0.3,
+    vary: 0.03,
+  },
+  /** Tremor: the island bedrock shudders and splits. */
+  castTremor: {
+    make: (r) =>
+      mix(r, 1.35, [
+        thump(r, 95, 34, 0.22).gain(0.85),
+        noise(r, 1.2, 186).lowpass(360).tremolo(11, 0.65).decay(0.03, 0.38).gain(1.35),
+        cracks(r, 0.9, 10, 187).gain(1.1),
+      ]).drive(1.7),
+    level: 0.68,
+    gap: 0.3,
+    vary: 0.04,
+  },
+  /** Lightstep: buoyant low-gravity lift. */
+  castLightstep: {
+    make: (r) =>
+      mix(r, 0.9, [
+        whoosh(r, 0.65, 520, 3200, 188, 2.0).swell(0.18, 0.38).gain(0.9),
+        chime(r, [74, 79, 86], 0.06, 0.18).gain(0.75),
+      ]),
+    level: 0.38,
+    gap: 0.3,
+    vary: 0.04,
+  },
+  /** Veil: shrouding troops in silent mist. */
+  castVeil: {
+    make: (r) =>
+      mix(r, 1.05, [
+        noise(r, 0.95, 189).bandpass(2200, 4400, 2.2).swell(0.28, 0.55).gain(0.9),
+        tone(r, 0.9, 330, 260).swell(0.25, 0.55).gain(0.38),
+        [ping(r, n(88), 0.18).gain(0.45), 0.2],
+      ]),
+    level: 0.36,
+    gap: 0.3,
+    vary: 0.03,
+  },
+  /** Gust: a sweeping directional wall of wind. */
+  castGust: {
+    make: (r) =>
+      mix(r, 1.05, [
+        whoosh(r, 0.95, 320, 1950, 190, 1.1).swell(0.14, 0.68).gain(1.3),
+        noise(r, 0.9, 191).bandpass(1600, 2900, 5.5).swell(0.2, 0.55).gain(0.45),
+        thump(r, 120, 52, 0.1).gain(0.4),
+      ]),
+    level: 0.52,
+    gap: 0.3,
+    vary: 0.05,
+  },
   /** Starstrike is called down. */
   castStarstrike: {
     make: (r) =>
@@ -1118,6 +1246,134 @@ const SOUND_LIST = {
         [drum(r, 60, 0.2, 126), 0.95],
       ]),
     level: 0.6,
+    gap: 0.5,
+    vary: 0,
+  },
+  /** Vessa Kirin streaks forward in a Lightning Dash. */
+  powerDash: {
+    make: (r) =>
+      mix(r, 0.55, [
+        noise(r, 0.08, 192).highpass(2000).decay(0.0006, 0.016).gain(1.2),
+        whoosh(r, 0.42, 3400, 720, 193, 1.5).decay(0.006, 0.11).gain(1.3),
+        tone(r, 0.3, 1480, 320, 'saw').lowpass(3200).tremolo(78, 0.8).decay(0.002, 0.08).gain(0.55),
+      ]).drive(1.5),
+    level: 0.62,
+    gap: 0.15,
+    vary: 0.06,
+  },
+  /** Vessa Kirin deploys a crackling Static Field. */
+  powerStatic: {
+    make: (r) =>
+      mix(r, 0.95, [
+        tone(r, 0.8, 220, 560, 'saw').lowpass(1800).tremolo(54, 0.75).swell(0.08, 0.55).gain(0.55),
+        scatter(
+          r,
+          0.75,
+          9,
+          194,
+          (roll, i) =>
+            noise(r, 0.05, 195 + i)
+              .bandpass(1800 + roll() * 2600, 1100 + roll() * 900, 2.5)
+              .decay(0.0005, 0.01)
+              .gain(0.65),
+          0.55,
+        ),
+        thump(r, 150, 62, 0.09).gain(0.55),
+      ]),
+    level: 0.54,
+    gap: 0.25,
+    vary: 0.05,
+  },
+  /** Vessa Kirin unleashes Tempest Run across the stronghold. */
+  powerTempest: {
+    make: (r) =>
+      mix(r, 1.35, [
+        noise(r, 0.14, 205).highpass(1400).decay(0.0005, 0.03).gain(1.3),
+        whoosh(r, 1.15, 600, 3200, 206, 1.3).swell(0.12, 0.75).gain(1.1),
+        [noise(r, 0.12, 207).highpass(1600).decay(0.0005, 0.025).gain(1.2), 0.24],
+        [noise(r, 0.12, 208).highpass(1800).decay(0.0005, 0.025).gain(1.1), 0.48],
+        thump(r, 110, 42, 0.2).gain(0.75),
+      ]).drive(1.8),
+    level: 0.76,
+    gap: 0.4,
+    vary: 0.03,
+  },
+  /** Isolde Wren opens a pulling Gravity Well. */
+  powerGravity: {
+    make: (r) =>
+      mix(r, 1.15, [
+        tone(r, 1.0, 290, 74).swell(0.18, 0.65).gain(0.75),
+        tone(r, 0.95, 584, 149, 'triangle').tremolo(18, 0.55).swell(0.22, 0.55).gain(0.45),
+        whoosh(r, 0.9, 2200, 260, 209, 2.0).swell(0.25, 0.5).gain(0.95),
+      ]),
+    level: 0.58,
+    gap: 0.25,
+    vary: 0.04,
+  },
+  /** Isolde Wren rips wreckage aloft and hurls it. */
+  powerWreckage: {
+    make: (r) =>
+      mix(r, 0.95, [
+        cracks(r, 0.42, 7, 210).gain(1.1),
+        tone(r, 0.55, 160, 440, 'triangle').swell(0.2, 0.25).gain(0.55),
+        [whoosh(r, 0.45, 240, 1400, 211, 1.2).swell(0.14, 0.24).gain(1.25), 0.34],
+      ]),
+    level: 0.58,
+    gap: 0.2,
+    vary: 0.05,
+  },
+  /** Isolde Wren pulls a boulder down from the sky: Skyfall. */
+  powerSkyfall: {
+    make: (r) =>
+      mix(r, 1.55, [
+        whoosh(r, 0.95, 2800, 260, 212, 1.6).swell(0.45, 0.35).gain(1.1),
+        tone(r, 0.95, 760, 110).swell(0.45, 0.35).gain(0.55),
+        [blast(r, 0.9, 213), 0.62],
+      ]).drive(1.4),
+    level: 0.82,
+    gap: 0.4,
+    vary: 0.03,
+  },
+  /** Sol Maren raises a Hardlight Wall barrier. */
+  powerHardlight: {
+    make: (r) =>
+      mix(r, 0.95, [
+        chime(r, [74, 81, 86], 0.05, 0.26, bell).gain(0.75),
+        tone(r, 0.75, 440, 880).swell(0.18, 0.45).gain(0.45),
+        noise(r, 0.65, 214).bandpass(3200, 6200, 4).swell(0.2, 0.35).gain(0.35),
+      ]),
+    level: 0.48,
+    gap: 0.25,
+    vary: 0.03,
+  },
+  /** Sol Maren releases a healing pulse of Radiance. */
+  powerRadiance: {
+    make: (r) =>
+      mix(r, 1.25, [
+        choir(r, [62, 69, 74], 1.1).gain(0.55),
+        chime(r, [74, 78, 81, 86], 0.06, 0.32, bell).gain(0.65),
+      ]),
+    level: 0.5,
+    gap: 0.3,
+    vary: 0.02,
+  },
+  /** Sol Maren invokes Dawnbreak: radiant invulnerability and dazzling light. */
+  powerDawnbreak: {
+    make: (r) =>
+      mix(r, 1.65, [
+        call(
+          r,
+          [
+            [62, 0, 0.9],
+            [69, 0.06, 0.95],
+            [74, 0.14, 1.05],
+          ],
+          6,
+        ).gain(0.45),
+        [chime(r, [81, 86, 90, 93], 0.07, 0.42, bell).gain(0.6), 0.12],
+        thump(r, 120, 48, 0.18).gain(0.55),
+      ]),
+    level: 0.7,
     gap: 0.5,
     vary: 0,
   },

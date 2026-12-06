@@ -374,10 +374,10 @@ export class Room {
         this.#leave(member);
         return;
       case 'command':
-        this.#takeCommand(member, message.seq, message.command);
+        this.#takeCommand(member, message.seq, message.command, now);
         return;
       case 'checksum':
-        this.#compare(member, message.tick, message.checksum);
+        this.#compare(member, message.tick, message.checksum, now);
         return;
       case 'ping':
         member.peer?.send({ type: 'pong', sentAt: message.sentAt });
@@ -474,19 +474,19 @@ export class Room {
     return null;
   }
 
-  #takeCommand(member: Member, seq: number, command: Command): void {
+  #takeCommand(member: Member, seq: number, command: Command, now: number): void {
     if (this.#state !== 'running') return;
     // A number that does not rise is a repeat, or a command sent twice.
     if (seq <= member.lastSeq) return;
     member.lastSeq = seq;
     if (member.waiting.length >= MAX_WAITING) {
-      this.#cutOff(member, 'Too many commands at once.');
+      this.#cutOff(member, 'Too many commands at once.', now);
       return;
     }
     member.waiting.push({ player: member.seat, seq, command });
   }
 
-  #compare(member: Member, tick: number, checksum: number): void {
+  #compare(member: Member, tick: number, checksum: number, now: number): void {
     const sim = this.#sim;
     if (sim === null || tick <= member.syncedAt) return;
     const mine = this.#checksums.get(tick);
@@ -494,7 +494,7 @@ export class Room {
     member.desyncs += 1;
     this.#options.log('desync', { code: this.code, seat: member.seat, tick });
     if (member.desyncs > MAX_DESYNCS) {
-      this.#cutOff(member, 'This browser keeps falling out of step with the match.');
+      this.#cutOff(member, 'This browser keeps falling out of step with the match.', now);
       return;
     }
     member.syncedAt = sim.world.tick;
@@ -652,10 +652,12 @@ export class Room {
   }
 
   /** Ends the connection of a member who misbehaves. They keep their seat. */
-  #cutOff(member: Member, reason: string): void {
+  #cutOff(member: Member, reason: string, now: number): void {
     const peer = member.peer;
     member.peer = null;
+    member.droppedAt = now;
     member.waiting = [];
+    if (this.connected === 0) this.#quietSince = now;
     peer?.close(reason);
     this.#tellLobby(null);
   }
