@@ -136,7 +136,7 @@ test('signs in and finds the stronghold saved on another computer', async ({ pag
   await expect(page.getByTestId('account-notice')).toContainText('Signed out');
   await expect(page.getByTestId('account-sign-in')).toBeVisible();
   await page.getByTestId('close-panel').click();
-  await expect(page.getByTestId('menu-warden')).toHaveText('Skyward the Second');
+  await expect(page.getByTestId('menu-warden')).toHaveText('Skyward Second');
   await expect(page.getByTestId('menu-raid-own')).toBeEnabled();
 
   expect(errors).toEqual([]);

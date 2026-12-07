@@ -681,7 +681,12 @@ export class Game implements UiActions {
     let advanceMs = Math.min(MAX_CATCH_UP_MS, passed) * speed;
     if (this.#hitstop > 0) {
       this.#hitstop = Math.max(0, this.#hitstop - seconds);
-      if (this.#scenario.live !== true && !this.#clockHeld && this.#watching === null) {
+      if (
+        this.#scenario.live !== true &&
+        !this.#clockHeld &&
+        this.#watching === null &&
+        passed <= 100
+      ) {
         advanceMs = 0;
       }
     }
