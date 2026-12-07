@@ -149,8 +149,6 @@ export interface GameOptions {
 const LOG_LINES = 6;
 /** How long a finished raid stays on screen before the next one, when nobody is playing. */
 const REPLAY_DELAY_MS = 7000;
-/** Passive tick-driven HUD refresh cadence (~5 Hz); user actions and discrete events flush immediately. */
-const HUD_TICK_INTERVAL_MS = 200;
 const MAX_SEED = 4294967296;
 /**
  * The most time one frame may move what is drawn: the camera, the marks on
@@ -345,8 +343,6 @@ export class Game implements UiActions {
   #activeStronghold: SharedStronghold | null = null;
 
   #dirty = true;
-  #tickDirty = false;
-  #lastHudAt = Number.NEGATIVE_INFINITY;
   #lastTime: number | null = null;
   #lastTick = -1;
   #endedAt: number | null = null;
@@ -505,12 +501,12 @@ export class Game implements UiActions {
       },
     });
 
-    if (this.#settings.showReadout) this.#ensureSelfCheck();
+    this.#ensureSelfCheck();
   }
 
   /**
-   * Runs the reference raid once on this machine and compares the checksum
-   * with the one every other machine gets, only when the technical readout is opened.
+   * Runs the reference raid once asynchronously after startup and compares
+   * the checksum with the one every other machine gets.
    */
   #ensureSelfCheck(): void {
     if (this.#selfCheck !== null || this.#selfCheckTimer !== null) return;
@@ -682,11 +678,8 @@ export class Game implements UiActions {
     const world = this.#session.sim.world;
     if (world.tick !== this.#lastTick) {
       this.#lastTick = world.tick;
-      if (this.#screen !== 'menu') {
-        this.#tickDirty = true;
-        if (this.#settings.showReadout || this.#clockHeld || world.match.phase === 'ended') {
-          this.#dirty = true;
-        }
+      if (this.#screen !== 'menu' || this.#settings.showReadout || this.#clockHeld) {
+        this.#dirty = true;
       }
     }
     const watching = this.#watching;
@@ -715,11 +708,8 @@ export class Game implements UiActions {
       if (this.#session.autoplay && time - this.#endedAt > REPLAY_DELAY_MS) this.#replay();
     }
 
-    const dueForTickHud = this.#tickDirty && time - this.#lastHudAt >= HUD_TICK_INTERVAL_MS;
-    if (this.#dirty || dueForTickHud) {
+    if (this.#dirty) {
       this.#dirty = false;
-      this.#tickDirty = false;
-      this.#lastHudAt = time;
       const model = this.#model(time);
       if (typeof document !== 'undefined' && document.body !== null) {
         const nextState = shellStateOf(this.#screen, this.#panel, world, raid?.phase === 'ended');
