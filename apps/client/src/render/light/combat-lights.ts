@@ -10,7 +10,7 @@ import { PointLight, type Scene } from 'three/webgpu';
 import type { QualityName } from '../quality.ts';
 
 /** Maximum number of simultaneous dynamic combat point lights in the pool. */
-export const MAX_COMBAT_LIGHTS = 6;
+export const MAX_COMBAT_LIGHTS = 4;
 
 interface LightSlot {
   readonly light: PointLight;
@@ -18,28 +18,32 @@ interface LightSlot {
   duration: number;
   peak: number;
   active: boolean;
+  attached: boolean;
 }
 
 /** How many combat point lights are allowed at a given quality tier. */
 export function combatLightLimit(quality: QualityName): number {
   if (quality === 'ultra' || quality === 'high') return MAX_COMBAT_LIGHTS;
-  if (quality === 'medium') return 3;
+  if (quality === 'medium') return 2;
   return 0;
 }
 
 export class CombatLights {
+  readonly #scene: Scene;
   readonly #slots: LightSlot[] = [];
   #limit: number;
 
   constructor(scene: Scene, quality: QualityName = 'high') {
+    this.#scene = scene;
     this.#limit = combatLightLimit(quality);
     for (let i = 0; i < MAX_COMBAT_LIGHTS; i++) {
       const light = new PointLight(0xffffff, 0, 12, 2);
       light.name = `combat light ${i}`;
       light.castShadow = false;
       light.visible = false;
-      scene.add(light);
-      this.#slots.push({ light, age: 0, duration: 0.3, peak: 0, active: false });
+      const attached = i < this.#limit;
+      if (attached) scene.add(light);
+      this.#slots.push({ light, age: 0, duration: 0.3, peak: 0, active: false, attached });
     }
   }
 
@@ -58,12 +62,20 @@ export class CombatLights {
   /** Adjusts the active light pool size for a quality preset change. */
   setQuality(quality: QualityName): void {
     this.#limit = combatLightLimit(quality);
-    for (let i = this.#limit; i < this.#slots.length; i++) {
+    for (let i = 0; i < this.#slots.length; i++) {
       const slot = this.#slots[i];
       if (slot === undefined) continue;
-      slot.active = false;
-      slot.light.intensity = 0;
-      slot.light.visible = false;
+      const shouldAttach = i < this.#limit;
+      if (shouldAttach && !slot.attached) {
+        this.#scene.add(slot.light);
+        slot.attached = true;
+      } else if (!shouldAttach && slot.attached) {
+        slot.active = false;
+        slot.light.intensity = 0;
+        slot.light.visible = false;
+        this.#scene.remove(slot.light);
+        slot.attached = false;
+      }
     }
   }
 
