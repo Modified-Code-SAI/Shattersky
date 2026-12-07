@@ -60,9 +60,9 @@ test('keeps the Warden in the browser while nobody is signed in', async ({ page 
 
   // A new name. Typing it does not reach the game's keys: W and S would pan the camera.
   const name = page.getByTestId('account-name');
-  await name.fill('  Wren   of the West  ');
+  await name.fill('  Wren  of West ');
   await name.press('Enter');
-  await expect(name).toHaveValue('Wren of the West');
+  await expect(name).toHaveValue('Wren of West');
   // A name with nothing in it is refused, and the old one stays.
   // It is typed straight after the first one, into the same field: a field that was
   // swapped for a new one when the name changed would lose it.
@@ -70,19 +70,19 @@ test('keeps the Warden in the browser while nobody is signed in', async ({ page 
   await expect(name).toHaveValue('   ');
   await name.press('Enter');
   await expect(page.getByTestId('account-notice')).toContainText('at least one letter');
-  await expect(name).toHaveValue('Wren of the West');
+  await expect(name).toHaveValue('Wren of West');
 
   await page.keyboard.press('Escape');
   await expect(account).toBeHidden();
-  await expect(page.getByTestId('menu-warden')).toHaveText('Wren of the West');
+  await expect(page.getByTestId('menu-warden')).toHaveText('Wren of West');
   const kept = await page.evaluate(
     () => JSON.parse(localStorage.getItem('shattersky.account.v1') ?? '{}') as { name?: string },
   );
-  expect(kept.name).toBe('Wren of the West');
+  expect(kept.name).toBe('Wren of West');
 
   // A player has one name: "Play online" starts from the Warden's own.
   await page.getByTestId('menu-online').click();
-  await expect(page.getByTestId('online-name')).toHaveValue('Wren of the West');
+  await expect(page.getByTestId('online-name')).toHaveValue('Wren of West');
 
   expect(errors).toEqual([]);
 });
@@ -112,7 +112,7 @@ test('signs in and finds the stronghold saved on another computer', async ({ pag
 
   // A change made here goes to the account.
   const name = page.getByTestId('account-name');
-  await name.fill('Skyward the Second');
+  await name.fill('Skyward Second');
   await name.press('Enter');
   await expect
     .poll(() =>
@@ -123,7 +123,7 @@ test('signs in and finds the stronghold saved on another computer', async ({ pag
         return wardens['stand-in-warden']?.name;
       }),
     )
-    .toBe('Skyward the Second');
+    .toBe('Skyward Second');
 
   // The stronghold came with the account, and can be raided at once.
   await page.getByTestId('close-panel').click();

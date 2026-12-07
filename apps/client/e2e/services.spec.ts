@@ -200,8 +200,9 @@ test('shows which way a Launch Plate throws, and what the Research Spire could r
   await expect(page.getByTestId('research-note')).toBeHidden();
   await expect(page.getByTestId('research-kindling')).toContainText('120');
   await expect(page.getByTestId('research-kindling')).toContainText('30s');
-  // The Invocations have no second level yet.
-  await expect(page.getByTestId('research-starstrike')).toContainText('Highest level');
+  // Invocations also have upgrade levels whose cost and research time are listed.
+  await expect(page.getByTestId('research-starstrike')).toContainText('240');
+  await expect(page.getByTestId('research-starstrike')).toContainText('30s');
 
   expect(errors).toEqual([]);
 });

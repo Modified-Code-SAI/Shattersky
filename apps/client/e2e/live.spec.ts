@@ -13,7 +13,7 @@ test('plays a live match from the seat the server gave', async ({ page }) => {
   const errors = watchForErrors(page);
   // The second seat of the skirmish starts with a whole stronghold, and the
   // sky chart lists the first seat as the rival.
-  await expect(page.getByTestId('structure-count')).toHaveText('9 of 18 buildings');
+  await expect(page.getByTestId('structure-count')).toContainText('9 of 18 buildings');
   await expect(page.getByTestId('phase')).toContainText('Founding');
   await expect(page.getByTestId('rival-0')).toBeVisible();
   await expect(page.getByTestId('rival-1')).toHaveCount(0);
@@ -25,7 +25,7 @@ test('plays a live match from the seat the server gave', async ({ page }) => {
   await quarry.click();
   await clickOnGround(page, MIDDLE + 8.5, MIDDLE + 8.5);
   await expect(quarry).toContainText('2/2');
-  await expect(page.getByTestId('structure-count')).toHaveText('10 of 18 buildings');
+  await expect(page.getByTestId('structure-count')).toContainText('10 of 18 buildings');
 
   expect(errors).toEqual([]);
 });

@@ -4,7 +4,7 @@
  */
 import { Fragment } from 'preact';
 import { memo } from 'preact/compat';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import {
   ACTIONS,
   KEYS_PER_ACTION,
@@ -162,6 +162,11 @@ export const SettingsPanel = memo(function SettingsPanel({
 }) {
   const values = model.values;
   const [confirmReset, setConfirmReset] = useState(false);
+  useEffect(() => {
+    if (!confirmReset) return;
+    const timer = window.setTimeout(() => setConfirmReset(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [confirmReset]);
   return (
     <Modal title="Settings" testid="settings" wide onClose={() => actions.closePanel()}>
       <div class="scroll">
@@ -312,7 +317,6 @@ export const SettingsPanel = memo(function SettingsPanel({
             setConfirmReset(false);
             actions.resetBindings();
           }}
-          onBlur={() => setConfirmReset(false)}
           data-testid="reset-keys"
         >
           {confirmReset ? 'Click again to reset all keys' : 'Put every key back'}
