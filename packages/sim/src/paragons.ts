@@ -7,7 +7,7 @@
  * one of a kind: there is one for each Warden, it is steered, and it is never
  * gone for good.
  */
-import type { DataIndex } from '@shattersky/data';
+import type { DataIndex, ParagonDef } from '@shattersky/data';
 import {
   fixedFromMilli,
   ticksFromMs,
@@ -24,6 +24,7 @@ import {
   defendsIsland,
   findById,
   hasEconomy,
+  hasMutator,
   hasWorking,
   inTheFight,
   insertById,
@@ -166,17 +167,73 @@ export function paragonUnit(state: SimState, player: SimPlayer): SimUnit | undef
   return id === null ? undefined : findById(state.units, id);
 }
 
+/** True when `bossEnrage` applies to this seat's defending Paragon. */
+export function isEnragedBoss(state: SimState, player: SimPlayer): boolean {
+  if (!hasMutator(state, 'bossEnrage')) return false;
+  if (state.players.length === 1) return true;
+  return player.team !== state.players[0]?.team;
+}
+
+/** Max HP of a Paragon at `level`, including `bossEnrage` (+35% HP) for enraged bosses. */
+export function paragonMaxHp(
+  state: SimState,
+  def: ParagonDef,
+  level: number,
+  player: SimPlayer,
+): number {
+  const idx = Math.min(Math.max(1, level), def.levels.length) - 1;
+  const base = def.levels[idx]?.hp ?? def.levels[0]?.hp ?? 1;
+  return isEnragedBoss(state, player) ? Math.trunc((base * 1350) / 1000) : base;
+}
+
+/**
+ * Scales a Paragon's power damage or heal cleanly from `def.levels[level - 1]`
+ * relative to `def.levels[0]`. Level 1 returns `base` unchanged.
+ */
+export function scaleParagonPower(ctx: Ctx, unit: SimUnit, base: number): number {
+  if (base <= 0 || unit.level <= 1) return base;
+  const def = ctx.index.paragon(unit.type);
+  const first = def?.levels[0]?.damage;
+  const current = def?.levels[Math.min(unit.level, def.levels.length) - 1]?.damage;
+  if (first === undefined || current === undefined || first <= 0) return base;
+  return Math.trunc((base * current) / first);
+}
+
+/**
+ * Upgrades a Warden's Paragon to match their new Starheart tier, preserving
+ * existing damage while granting the gained max HP delta.
+ */
+export function upgradeParagon(state: SimState, index: DataIndex, player: SimPlayer): void {
+  const paragon = player.paragon;
+  if (paragon === null) return;
+  const def = index.paragon(paragon.type);
+  if (def === undefined) return;
+  const targetLevel = Math.min(Math.max(1, player.tier), def.levels.length);
+  const unit =
+    paragonUnit(state, player) ??
+    state.landings.find((landing) => landing.passenger !== null && landing.owner === player.id)
+      ?.passenger ??
+    undefined;
+  if (unit === undefined || unit.level >= targetLevel) return;
+  const nextMaxHp = paragonMaxHp(state, def, targetLevel, player);
+  const gained = Math.max(0, nextMaxHp - unit.maxHp);
+  unit.level = targetLevel;
+  unit.maxHp = nextMaxHp;
+  unit.hp = Math.min(nextMaxHp, Math.max(1, unit.hp + gained));
+}
+
 /** A new Paragon unit at home, at full strength. Returns undefined for a seat with none. */
 function spawnAtHome(state: SimState, index: DataIndex, player: SimPlayer): SimUnit | undefined {
   const paragon = player.paragon;
   const def = paragon === null ? undefined : index.paragon(paragon.type);
-  const hp = def?.levels[0]?.hp;
-  if (paragon === null || def === undefined || hp === undefined) return undefined;
+  if (paragon === null || def === undefined || def.levels.length === 0) return undefined;
+  const level = Math.min(Math.max(1, player.tier), def.levels.length);
+  const hp = paragonMaxHp(state, def, level, player);
   const spot = homeSpot(state, index, player.id);
   const unit = newUnit(state, {
     kind: 'paragon',
     type: def.id,
-    level: 1,
+    level,
     owner: player.id,
     island: player.id,
     squad: null,

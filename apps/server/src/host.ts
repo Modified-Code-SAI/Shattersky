@@ -18,11 +18,18 @@ import {
   type OnlineMode,
   type WorldView,
 } from '@shattersky/protocol';
-import type { TokenVerifier } from './auth.ts';
+import type { TokenVerifier, VerifiedUser } from './auth.ts';
 import { cleanCode, cleanName, parseClientMessage } from './parse.ts';
-import { Room, type BotMaker, type Log, type Member, type Peer } from './room.ts';
+import {
+  QUICK_MATCH_WAIT_MS,
+  Room,
+  type BotMaker,
+  type Log,
+  type Member,
+  type Peer,
+} from './room.ts';
 import { seatsAllowed } from './setup.ts';
-import { StandingsBook } from './standings.ts';
+import { DEFAULT_SERVER_RATING, StandingsBook } from './standings.ts';
 
 /**
  * The letters of a match code. No vowels, so a code never spells a word, and
@@ -38,6 +45,10 @@ const MAX_LAG_TICKS = 10;
 const SWEEP_EVERY_MS = 1000;
 /** A connection that sends this many messages nobody understands is closed. */
 const MAX_BAD_MESSAGES = 8;
+/** Starting Elo gap accepted for a freshly opened quick-match lobby. */
+const INITIAL_ELO_GAP = 150;
+/** Expanded Elo gap accepted before the final open-matching fallback window. */
+const WIDE_ELO_GAP = 800;
 
 export interface HostOptions {
   /** The game data matches are played with. The game's own by default. */
@@ -48,7 +59,9 @@ export interface HostOptions {
   readonly tickMs?: number;
   /** The most rooms at one time. */
   readonly maxRooms?: number;
-  /** Optional wait before a quick-match lobby fills remaining seats with bots. */
+  /** Optional wait before a quick-match lobby fills remaining seats with bots (default 15_000 ms). */
+  readonly quickMatchWaitMs?: number;
+  /** Alias for `quickMatchWaitMs`, kept for backwards compatibility. */
   readonly quickStartMs?: number;
   /** Verifies Firebase ID tokens sent by signed-in Wardens. */
   readonly verifyToken?: TokenVerifier | null;
@@ -91,20 +104,22 @@ export class MatchHost {
   readonly #createBot: BotMaker | null;
   readonly #tickMs: number;
   readonly #maxRooms: number;
-  readonly #quickStartMs: number | undefined;
+  readonly #quickMatchWaitMs: number;
   readonly #verifyToken: TokenVerifier | null;
   readonly #log: Log;
   readonly #newCode: () => string;
   readonly #newToken: () => string;
   readonly #newSeed: () => number;
   #nextSweepAt = 0;
+  #draining = false;
 
   constructor(options: HostOptions = {}) {
     this.#data = options.data ?? GAME_DATA;
     this.#createBot = options.createBot ?? null;
     this.#tickMs = options.tickMs ?? TICK_MS;
     this.#maxRooms = options.maxRooms ?? 200;
-    this.#quickStartMs = options.quickStartMs;
+    this.#quickMatchWaitMs =
+      options.quickMatchWaitMs ?? options.quickStartMs ?? QUICK_MATCH_WAIT_MS;
     this.#verifyToken = options.verifyToken ?? null;
     this.standings = options.standings ?? new StandingsBook();
     this.#log = options.log ?? (() => undefined);
@@ -116,6 +131,25 @@ export class MatchHost {
   /** How many rooms there are: lobbies, matches under way and ones just ended. */
   get rooms(): number {
     return this.#rooms.size;
+  }
+
+  /** How many rooms are still in lobby or actively running (excludes ended/closed rooms). */
+  get activeRooms(): number {
+    let active = 0;
+    for (const room of this.#rooms.values()) {
+      if (!room.closed && room.state !== 'over') active += 1;
+    }
+    return active;
+  }
+
+  /** True while the host is draining and refusing new matches. */
+  get draining(): boolean {
+    return this.#draining;
+  }
+
+  /** Toggles draining mode: refuses new matches while letting live ones finish. */
+  setDraining(draining: boolean): void {
+    this.#draining = draining;
   }
 
   /** How many people are connected to a room. */
@@ -135,6 +169,8 @@ export class MatchHost {
     let room: Room | null = null;
     let member: Member | null = null;
     let badMessages = 0;
+    let disconnected = false;
+    let pendingMatch = false;
 
     const refuse = (reason: NetErrorReason): void => peer.send({ type: 'error', reason });
     const countBad = (reason: NetErrorReason): void => {
@@ -150,7 +186,12 @@ export class MatchHost {
       message.protocolVersion === PROTOCOL_VERSION &&
       message.contentVersion === this.#data.contentVersion;
 
-    const seat = (found: Room, result: Member | NetErrorReason, idToken?: string): void => {
+    const seat = (
+      found: Room,
+      result: Member | NetErrorReason,
+      idToken?: string,
+      verifiedUser?: VerifiedUser | null,
+    ): void => {
       if (typeof result === 'string') {
         if (result === 'badToken' || result === 'noSuchMatch') countBad(result);
         else refuse(result);
@@ -158,10 +199,60 @@ export class MatchHost {
       }
       room = found;
       member = result;
-      this.#verify(found, result, idToken);
+      if (verifiedUser !== undefined) {
+        if (verifiedUser !== null) {
+          found.markVerified(result, verifiedUser.uid, !verifiedUser.guest);
+          if (!verifiedUser.guest) void this.standings.load(verifiedUser.uid);
+        }
+      } else {
+        this.#verify(found, result, idToken);
+      }
+    };
+
+    const enterQuickMatch = (
+      message: Extract<ClientMessage, { type: 'findMatch' }>,
+      verifiedUser: VerifiedUser | null,
+      now: number,
+    ): void => {
+      if (disconnected || room !== null) return;
+      if (this.#draining) {
+        refuse('serverBusy');
+        return;
+      }
+      const playerRating =
+        verifiedUser !== null && !verifiedUser.guest
+          ? (this.standings.get(verifiedUser.uid)?.rating ?? DEFAULT_SERVER_RATING)
+          : DEFAULT_SERVER_RATING;
+      const waiting = this.#findQuickRoom(
+        message.mode,
+        message.seats,
+        message.length,
+        message.durationMs,
+        playerRating,
+        now,
+      );
+      if (waiting !== undefined) {
+        seat(waiting, waiting.join(cleanName(message.name), peer, now), undefined, verifiedUser);
+        return;
+      }
+      const created = this.#openRoom(message, true);
+      if (created === null) {
+        refuse('serverBusy');
+        return;
+      }
+      this.#log('quickMatchOpened', {
+        code: created.code,
+        mode: message.mode,
+        seats: message.seats,
+      });
+      seat(created, created.join(cleanName(message.name), peer, now), undefined, verifiedUser);
     };
 
     const first = (message: ClientMessage, now: number): void => {
+      if (pendingMatch && message.type !== 'ping') {
+        countBad('badMessage');
+        return;
+      }
       switch (message.type) {
         case 'ping':
           peer.send({ type: 'pong', sentAt: message.sentAt });
@@ -169,6 +260,7 @@ export class MatchHost {
         case 'createMatch': {
           if (!versionsMatch(message)) return refuse('wrongVersion');
           if (!seatsAllowed(message.mode, message.seats)) return refuse('badMessage');
+          if (this.#draining) return refuse('serverBusy');
           const created = this.#openRoom(message, false);
           if (created === null) return refuse('serverBusy');
           this.#log('matchCreated', {
@@ -182,24 +274,58 @@ export class MatchHost {
         case 'findMatch': {
           if (!versionsMatch(message)) return refuse('wrongVersion');
           if (!seatsAllowed(message.mode, message.seats)) return refuse('badMessage');
-          const waiting = this.#findQuickRoom(
-            message.mode,
-            message.seats,
-            message.length,
-            message.durationMs,
-          );
-          if (waiting !== undefined) {
-            seat(waiting, waiting.join(cleanName(message.name), peer, now), message.idToken);
+          if (this.#draining) return refuse('serverBusy');
+          if (message.idToken === undefined || this.#verifyToken === null) {
+            enterQuickMatch(message, null, now);
             return;
           }
-          const created = this.#openRoom(message, true);
-          if (created === null) return refuse('serverBusy');
-          this.#log('quickMatchOpened', {
-            code: created.code,
-            mode: message.mode,
-            seats: message.seats,
-          });
-          seat(created, created.join(cleanName(message.name), peer, now), message.idToken);
+          let checked: ReturnType<TokenVerifier>;
+          try {
+            checked = this.#verifyToken(message.idToken);
+          } catch (error) {
+            this.#log('tokenVerifyFailed', {
+              error: error instanceof Error ? error.message : 'unknown',
+            });
+            enterQuickMatch(message, null, now);
+            return;
+          }
+          if (checked instanceof Promise) {
+            pendingMatch = true;
+            void checked
+              .then(
+                async (user) => {
+                  if (user !== null && !user.guest && this.standings.hasStore) {
+                    await this.standings.load(user.uid);
+                  }
+                  return user;
+                },
+                (error: unknown) => {
+                  this.#log('tokenVerifyFailed', {
+                    error: error instanceof Error ? error.message : 'unknown',
+                  });
+                  return null;
+                },
+              )
+              .then((user) => {
+                pendingMatch = false;
+                enterQuickMatch(message, user, now);
+              });
+            return;
+          }
+          if (
+            checked !== null &&
+            !checked.guest &&
+            this.standings.hasStore &&
+            this.standings.get(checked.uid) === undefined
+          ) {
+            pendingMatch = true;
+            void this.standings.load(checked.uid).then(() => {
+              pendingMatch = false;
+              enterQuickMatch(message, checked, now);
+            });
+            return;
+          }
+          enterQuickMatch(message, checked, now);
           return;
         }
         case 'joinMatch': {
@@ -247,6 +373,8 @@ export class MatchHost {
         }
       },
       closed: (now) => {
+        disconnected = true;
+        pendingMatch = false;
         if (room !== null && member !== null) {
           room.drop(member, peer, now);
           if (room.closed) this.#evictClosed(room);
@@ -335,8 +463,9 @@ export class MatchHost {
       length: spec.length,
       ...(spec.durationMs === undefined ? {} : { durationMs: spec.durationMs }),
       ...(quickMatch ? { quickMatch: true } : {}),
-      ...(this.#quickStartMs === undefined ? {} : { quickStartMs: this.#quickStartMs }),
-      onMatchEnded: (world, members) => this.#recordStandings(created, world, members),
+      quickStartMs: this.#quickMatchWaitMs,
+      onMatchEnded: (world, members, abandonedUids) =>
+        this.#recordStandings(created, world, members, abandonedUids),
       seed: this.#newSeed(),
       data: this.#data,
       newToken: this.#newToken,
@@ -348,19 +477,51 @@ export class MatchHost {
     return created;
   }
 
+  /**
+   * Picks the best waiting quick-match room for a player at `playerRating`.
+   * Prefers the smallest Elo difference and widens the acceptable gap as a
+   * room waits longer before bot-fill.
+   */
   #findQuickRoom(
     mode: OnlineMode,
     seats: number,
     length: MatchLength,
     durationMs: number | undefined,
+    playerRating: number,
+    now: number,
   ): Room | undefined {
+    const widenWindow = Math.max(1, this.#quickMatchWaitMs * 0.8);
+    const ratingOf = (uid: string | null): number =>
+      uid === null
+        ? DEFAULT_SERVER_RATING
+        : (this.standings.get(uid)?.rating ?? DEFAULT_SERVER_RATING);
+
+    let bestRoom: Room | undefined;
+    let bestGap = Number.POSITIVE_INFINITY;
+    let bestOpenedAt = Number.POSITIVE_INFINITY;
+
     for (const room of this.#rooms.values()) {
       if (!room.quickMatch || !room.hasOpenSeat()) continue;
       if (room.mode !== mode || room.seatCount !== seats || room.length !== length) continue;
       if (room.durationMs !== durationMs) continue;
-      return room;
+
+      const roomRating = room.averageRating(ratingOf);
+      const eloGap = Math.abs(roomRating - playerRating);
+      const openedAt = room.openedAt ?? now;
+      const waitMs = Math.max(0, now - openedAt);
+      const maxGap =
+        waitMs >= widenWindow
+          ? Number.POSITIVE_INFINITY
+          : INITIAL_ELO_GAP + Math.floor((waitMs / widenWindow) * (WIDE_ELO_GAP - INITIAL_ELO_GAP));
+      if (eloGap > maxGap) continue;
+
+      if (eloGap < bestGap || (eloGap === bestGap && openedAt < bestOpenedAt)) {
+        bestRoom = room;
+        bestGap = eloGap;
+        bestOpenedAt = openedAt;
+      }
     }
-    return undefined;
+    return bestRoom;
   }
 
   #verify(room: Room, member: Member, idToken: string | undefined): void {
@@ -379,7 +540,10 @@ export class MatchHost {
     if (checked instanceof Promise) {
       void checked.then(
         (user) => {
-          if (user !== null) room.markVerified(member, user.uid, !user.guest);
+          if (user !== null) {
+            room.markVerified(member, user.uid, !user.guest);
+            if (!user.guest) void this.standings.load(user.uid);
+          }
         },
         (error: unknown) => {
           this.#log('tokenVerifyFailed', {
@@ -391,23 +555,33 @@ export class MatchHost {
       );
       return;
     }
-    if (checked !== null) room.markVerified(member, checked.uid, !checked.guest);
+    if (checked !== null) {
+      room.markVerified(member, checked.uid, !checked.guest);
+      if (!checked.guest) void this.standings.load(checked.uid);
+    }
   }
 
-  #recordStandings(room: Room, world: WorldView, members: readonly Member[]): void {
+  #recordStandings(
+    room: Room,
+    world: WorldView,
+    members: readonly Member[],
+    abandonedUids: ReadonlySet<string>,
+  ): void {
     // Only ranked quick-match games with verified opponents on opposing teams update Elo.
     if (!room.quickMatch) return;
     const uidBySeat = new Map<number, string>();
+    const nameByUid = new Map<string, string>();
     const verifiedTeams = new Set<number>();
     for (const member of members) {
       if (member.verified && member.uid !== null) {
         uidBySeat.set(member.seat, member.uid);
+        nameByUid.set(member.uid, member.name);
         const player = world.players[member.seat];
         if (player !== undefined) verifiedTeams.add(player.team);
       }
     }
     if (uidBySeat.size < 2 || verifiedTeams.size < 2) return;
-    const updated = this.standings.recordMatch(world, uidBySeat);
+    const updated = this.standings.recordMatch(world, uidBySeat, abandonedUids, nameByUid);
     for (const standing of updated.values()) {
       this.#log('standingUpdated', {
         rating: standing.rating,

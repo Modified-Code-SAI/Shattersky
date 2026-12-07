@@ -7,9 +7,18 @@
  * of it touches the game: the rubble is for the eye alone.
  */
 
-/** The kinds of piece: a block of masonry, a dark stone, a timber beam and a roof tile. */
-export const PIECE_KINDS = ['block', 'stone', 'beam', 'tile'] as const;
+/** The kinds of piece: masonry block, stone, timber beam, roof tile, and glowing crystal shard. */
+export const PIECE_KINDS = ['block', 'stone', 'beam', 'tile', 'crystal'] as const;
 export type PieceKind = (typeof PIECE_KINDS)[number];
+
+/** Structures rich in sky-crystals that shatter into luminous crystal shards on collapse. */
+export const CRYSTAL_STRUCTURES: ReadonlySet<string> = new Set([
+  'starheart',
+  'prismTower',
+  'shardReliquary',
+  'starOrrery',
+  'researchSpire',
+]);
 
 /** One piece of rubble as it breaks loose. Distances are in tiles and times in seconds. */
 export interface Piece {
@@ -52,6 +61,8 @@ export interface Fall {
   readonly topple: number | null;
   /** True for a piece of wall, which throws a few stones and no more. */
   readonly wall: boolean;
+  /** Optional structure type id so crystal spires shed luminous crystal shards. */
+  readonly structureType?: string;
 }
 
 /** How long a building takes to come down, which the pieces keep time with. */
@@ -81,12 +92,22 @@ function sizeOf(kind: PieceKind, random: () => number, grown: number): [number, 
       return [0.1 + random() * 0.04, 0.09 + random() * 0.04, (0.5 + random() * 0.45) * grown];
     case 'tile':
       return [0.2 + random() * 0.12, 0.045, 0.22 + random() * 0.12];
+    case 'crystal': {
+      const width = (0.14 + random() * 0.12) * grown;
+      return [width, (0.34 + random() * 0.26) * grown, width];
+    }
   }
 }
 
 function kindOf(fall: Fall, random: () => number): PieceKind {
   const pick = random();
   if (fall.wall) return pick < 0.6 ? 'stone' : 'block';
+  if (fall.structureType !== undefined && CRYSTAL_STRUCTURES.has(fall.structureType)) {
+    if (pick < 0.45) return 'crystal';
+    if (pick < 0.72) return 'block';
+    if (pick < 0.9) return 'stone';
+    return 'tile';
+  }
   if (pick < 0.4) return 'block';
   if (pick < 0.65) return 'stone';
   if (pick < 0.85) return 'beam';

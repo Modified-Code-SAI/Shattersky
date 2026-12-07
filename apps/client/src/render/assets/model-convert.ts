@@ -48,7 +48,7 @@ const ROLES: Readonly<Record<string, Role>> = {
   sky_team: { surface: 'plaster', team: 1, glow: 0, metal: 0 },
   sky_metal: { surface: 'metal', team: 0, glow: 0, metal: 0.85 },
   sky_glow: { surface: 'plaster', team: 0, glow: 0.8, metal: 0 },
-  sky_crystal: { surface: 'plaster', team: 0, glow: 0.55, metal: 0 },
+  sky_crystal: { surface: 'plaster', team: 0, glow: 0.65, metal: 0.38 },
   sky_water: { surface: 'plaster', team: 0, glow: 0.15, metal: 0 },
   sky_cloud: { surface: 'plaster', team: 0, glow: 0, metal: 0 },
   sky_unit: { surface: 'plaster', team: 0, glow: 0, metal: 0 },

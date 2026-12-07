@@ -21,12 +21,16 @@ import {
   type Angle,
   type EntityId,
   type Fixed,
+  type RejectReason,
+  type SetTargetPriorityCommand,
 } from '@shattersky/protocol';
 import { bodyOf, radiusOf } from './bodies.ts';
+import { isTargetPriority, isWhole } from './checks.ts';
 import { strikeArea, strikeUnit } from './combat.ts';
 import {
   defendsIsland,
   findById,
+  hasMutator,
   inTheFight,
   levelOf,
   structuresOnIsland,
@@ -53,7 +57,7 @@ import { dazzled } from './sol.ts';
 import { staticSlowOf } from './vessa.ts';
 import { veiled } from './zones.ts';
 import { breathe, coneLength, fire } from './projectiles.ts';
-import type { SimStructure, SimUnit } from './state.ts';
+import type { SimPlayer, SimStructure, SimUnit } from './state.ts';
 
 /** The ground a weapon that does not aim strikes: always the same, wherever the raiders are. */
 type Sweep =
@@ -129,7 +133,42 @@ function inRange(
   return distanceSq >= near * near;
 }
 
-/** The nearest raider a weapon can reach. Equal distances go to the lower id. */
+/** True when a structure aims at individual raiders and supports target priority. */
+function supportsTargetPriority(def: StructureDef): boolean {
+  const weapon = def.weapon;
+  if (weapon === undefined || def.massWatch !== undefined) return false;
+  if (weapon.delivery.kind === 'pulse') return false;
+  if (weapon.delivery.kind === 'cone' && weapon.delivery.fixed === true) return false;
+  return true;
+}
+
+export function checkSetTargetPriority(
+  ctx: Ctx,
+  player: SimPlayer,
+  command: SetTargetPriorityCommand,
+): RejectReason | null {
+  if (!isWhole(command.structure) || !isTargetPriority(command.priority)) return 'malformed';
+  const structure = findById(ctx.state.structures, command.structure);
+  if (structure === undefined) return 'unknownTarget';
+  if (structure.owner !== player.id) return 'notYours';
+  if (player.raidedBy !== null) return 'underRaid';
+  const def = ctx.index.structure(structure.type);
+  if (def === undefined || !supportsTargetPriority(def)) return 'unknownType';
+  return null;
+}
+
+export function applySetTargetPriority(ctx: Ctx, command: SetTargetPriorityCommand): void {
+  const structure = findById(ctx.state.structures, command.structure);
+  if (structure === undefined) return;
+  structure.targetPriority = command.priority;
+}
+
+/**
+ * Picks a raider in range according to the structure's `targetPriority`:
+ * - `'nearest'`: smallest squared distance (ties: lower id)
+ * - `'strongest'`: highest current HP (ties: closest, then lower id)
+ * - `'weakest'`: lowest current HP (ties: closest, then lower id)
+ */
 function acquire(
   ctx: Ctx,
   structure: SimStructure,
@@ -137,15 +176,26 @@ function acquire(
   rect: Rect,
   sweep: Sweep | undefined,
 ): SimUnit | undefined {
+  const priority = sweep !== undefined ? 'nearest' : structure.targetPriority;
   let best: SimUnit | undefined;
   let bestDistance = 0;
+  let bestHp = 0;
   for (const unit of ctx.unitsOn[structure.island] ?? []) {
     if (!inTheFight(unit) || defendsIsland(ctx.state, unit)) continue;
     if (!inRange(ctx, weapon, rect, unit, sweep)) continue;
     const distance = distanceSqToRect(rect, unit.pos);
-    if (best === undefined || distance < bestDistance) {
+    const better =
+      best === undefined
+        ? true
+        : priority === 'strongest'
+          ? unit.hp > bestHp || (unit.hp === bestHp && distance < bestDistance)
+          : priority === 'weakest'
+            ? unit.hp < bestHp || (unit.hp === bestHp && distance < bestDistance)
+            : distance < bestDistance;
+    if (better) {
       best = unit;
       bestDistance = distance;
+      bestHp = unit.hp;
     }
   }
   return best;
@@ -238,7 +288,10 @@ function shoot(
   rect: Rect,
   sweep: Sweep | undefined,
 ): void {
-  const damage = levelOf(def, structure.level)?.damage ?? 0;
+  const baseDamage = levelOf(def, structure.level)?.damage ?? 0;
+  const damage = hasMutator(ctx.state, 'overchargedSpires')
+    ? Math.trunc((baseDamage * 1250) / 1000)
+    : baseDamage;
   const centre = rectCentre(rect);
   // Shots leave from near the top.
   const from = { x: centre.x, y: centre.y, z: fx.scale(fixedFromMilli(def.heightMilli), 4, 5) };
@@ -436,11 +489,14 @@ export function advanceDefenses(ctx: Ctx): void {
       continue;
     }
 
-    // A Static Field slows reload; Forge Link & Garrison Watch speed it up.
+    // A Static Field slows reload; Forge Link, Garrison Watch & overchargedSpires speed it up.
     const reload = ticksFromMs(weapon.cooldownMs);
     const slow = state.zones.length > 0 ? staticSlowOf(ctx, structure.island, rect) : 1000;
     const synergyReload = synergyFor(ctx, structure).reloadPermille;
-    const effectiveReload = Math.max(1, Math.trunc((reload * slow * synergyReload) / 1_000_000));
+    let effectiveReload = Math.max(1, Math.trunc((reload * slow * synergyReload) / 1_000_000));
+    if (hasMutator(state, 'overchargedSpires')) {
+      effectiveReload = Math.max(1, Math.trunc((effectiveReload * 800) / 1000));
+    }
     structure.attackReadyTick = state.tick + effectiveReload;
     const windup = ticksFromMs(weapon.windupMs);
     if (windup === 0) {

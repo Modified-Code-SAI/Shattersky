@@ -94,6 +94,22 @@ export const PARAGON_SKINS: Readonly<Record<ParagonId, readonly ParagonSkin[]>> 
       rigHex: 0xe04f3a,
       flavor: 'Volcanic Stormpeak crest glowing with ember-forged trim.',
     },
+    {
+      id: 'starforgedBastion',
+      name: 'Starforged Bastion',
+      unlockRank: 8,
+      swatchHex: '#7de6ff',
+      rigHex: 0x7de6ff,
+      flavor: 'Aether-veined marble gauntlets etched by Highmeadow archons.',
+    },
+    {
+      id: 'mythicMountain',
+      name: 'Mythic Sovereign',
+      unlockRank: 10,
+      swatchHex: '#ffe38a',
+      rigHex: 0xffe38a,
+      flavor: 'Radiant Starheart gold heraldry reserved for Rank 10 masters.',
+    },
   ],
   vessaKirin: [
     {
@@ -119,6 +135,22 @@ export const PARAGON_SKINS: Readonly<Record<ParagonId, readonly ParagonSkin[]>> 
       swatchHex: '#b478ff',
       rigHex: 0xb478ff,
       flavor: 'Ultraviolet thunderhead regalia reserved for lightning masters.',
+    },
+    {
+      id: 'solarArc',
+      name: 'Solar Arc',
+      unlockRank: 8,
+      swatchHex: '#ffbe55',
+      rigHex: 0xffbe55,
+      flavor: 'Blinding gold lightning weave forged in upper-sky storms.',
+    },
+    {
+      id: 'mythicTempest',
+      name: 'Mythic Sovereign',
+      unlockRank: 10,
+      swatchHex: '#d8f8ff',
+      rigHex: 0xd8f8ff,
+      flavor: 'Pure prismatic star-lightning cloak earned at Rank 10.',
     },
   ],
   isoldeWren: [
@@ -146,6 +178,22 @@ export const PARAGON_SKINS: Readonly<Record<ParagonId, readonly ParagonSkin[]>> 
       rigHex: 0xf071c4,
       flavor: 'Radiant starfall magenta crest pulsing with gravity distortion.',
     },
+    {
+      id: 'voidNebula',
+      name: 'Celestial Nebula',
+      unlockRank: 8,
+      swatchHex: '#7d8eff',
+      rigHex: 0x7d8eff,
+      flavor: 'Deep sapphire starfield vestments ringed with orbital motes.',
+    },
+    {
+      id: 'mythicGravity',
+      name: 'Mythic Sovereign',
+      unlockRank: 10,
+      swatchHex: '#f7d9ff',
+      rigHex: 0xf7d9ff,
+      flavor: 'Luminous starlight mantle of a Rank 10 gravity archon.',
+    },
   ],
   solMaren: [
     {
@@ -171,6 +219,22 @@ export const PARAGON_SKINS: Readonly<Record<ParagonId, readonly ParagonSkin[]>> 
       swatchHex: '#ff7d47',
       rigHex: 0xff7d47,
       flavor: 'Blazing corona crest worn only by immortal guardians.',
+    },
+    {
+      id: 'auroraShield',
+      name: 'Aurora Bulwark',
+      unlockRank: 8,
+      swatchHex: '#6be5d8',
+      rigHex: 0x6be5d8,
+      flavor: 'Prism-tempered dawnlight plate shimmered by polar skies.',
+    },
+    {
+      id: 'mythicDawn',
+      name: 'Mythic Sovereign',
+      unlockRank: 10,
+      swatchHex: '#fff0b3',
+      rigHex: 0xfff0b3,
+      flavor: 'Crown-light regalia of a Rank 10 Daybreak master.',
     },
   ],
 };

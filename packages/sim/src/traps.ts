@@ -41,6 +41,7 @@ import { knockBack, removeUnit, strikeUnit } from './combat.ts';
 import {
   defendsIsland,
   hasEconomy,
+  hasMutator,
   inTheFight,
   levelOf,
   newEntityId,
@@ -105,12 +106,15 @@ function goOff(ctx: Ctx, structure: SimStructure, def: StructureDef, trap: TrapD
   const facing = facingOf(structure);
   const reached = raidersNear(ctx, structure, trap, at, fixedFromMilli(trap.radiusMilli), true);
   const effect = trap.effect;
+  const volatile = hasMutator(state, 'volatileTraps');
 
   if (effect.kind === 'blast') {
+    const baseDamage = levelOf(def, structure.level)?.damage ?? 0;
+    const baseKnockback = effect.knockback ?? 0;
     const blow = {
-      damage: levelOf(def, structure.level)?.damage ?? 0,
+      damage: volatile ? Math.trunc((baseDamage * 1500) / 1000) : baseDamage,
       bonus: [],
-      knockback: effect.knockback ?? 0,
+      knockback: volatile ? Math.trunc((baseKnockback * 1500) / 1000) : baseKnockback,
       source: structure.id,
     };
     for (const { unit } of reached) {
@@ -120,11 +124,12 @@ function goOff(ctx: Ctx, structure: SimStructure, def: StructureDef, trap: TrapD
       strikeUnit(ctx, unit, blow, dx === 0 && dy === 0 ? facing : fx.atan2(dy, dx));
     }
   } else if (effect.kind === 'launch') {
+    const push = volatile ? Math.trunc((effect.push * 1500) / 1000) : effect.push;
     for (const { unit, body } of reached) {
       // It flings what stands on it. A unit already in the air passes over.
       if (unit.state === 'airborne') continue;
       if (body.traits.some((trait) => trait.kind === 'immuneToLaunch')) continue;
-      knockBack(ctx, unit, body, effect.push, facing);
+      knockBack(ctx, unit, body, push, facing);
     }
   } else if (effect.kind === 'vortex') {
     const zone = leaveZone(ctx, structure, trap, at, effect.holdMs, VORTEX);

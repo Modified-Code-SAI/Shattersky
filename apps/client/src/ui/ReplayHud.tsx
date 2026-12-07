@@ -33,6 +33,30 @@ export function ReplayHud({ model, actions }: { model: ReplayModel; actions: UiA
           <Sigils earned={model.sigils} />
         </div>
         <Loot loot={model.loot} />
+        {model.startTick !== undefined &&
+        model.endTick !== undefined &&
+        model.endTick > model.startTick ? (
+          <div class="replay-scrubber" data-testid="replay-scrubber">
+            <input
+              type="range"
+              min={model.startTick}
+              max={model.endTick}
+              step={20}
+              value={Math.min(
+                model.endTick,
+                Math.max(model.startTick, model.currentTick ?? model.startTick),
+              )}
+              aria-label="Replay timeline"
+              onInput={(event) => actions.seekReplay?.(Number(event.currentTarget.value))}
+            />
+            <div class="replay-scrubber-meta">
+              <span>
+                {clock(Math.floor(((model.currentTick ?? model.startTick) - model.startTick) / 20))}
+              </span>
+              <span>{clock(Math.floor((model.endTick - model.startTick) / 20))}</span>
+            </div>
+          </div>
+        ) : null}
         {ended ? null : (
           <div class="row">
             <button

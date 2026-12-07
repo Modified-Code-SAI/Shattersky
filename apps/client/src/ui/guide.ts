@@ -1745,10 +1745,10 @@ function skyDropTip(seen: Seen): GuideTip | null {
  * walls, traps, defenses, and training instead of waiting idly for raiding to unlock.
  */
 function foundingPrepTip(seen: Seen): GuideTip | null {
-  const ascend = ascendTip(seen);
-  if (ascend !== null) return ascend;
   const drop = skyDropTip(seen);
   if (drop !== null) return drop;
+  const ascend = ascendTip(seen);
+  if (ascend !== null) return ascend;
   const hall = warHallTip(seen);
   if (hall !== null) return hall;
   const services = forgeTip(seen) ?? researchTip(seen) ?? garrisonTip(seen);
@@ -1785,10 +1785,10 @@ function renownNeededLine(seen: Seen): string {
 /** What to do once the first steps are done and no raid is going on. */
 function nextTip(seen: Seen): GuideTip {
   const { world, player } = seen;
-  const ascend = ascendTip(seen);
-  if (ascend !== null) return ascend;
   const drop = skyDropTip(seen);
   if (drop !== null) return drop;
+  const ascend = ascendTip(seen);
+  if (ascend !== null) return ascend;
   const hall = warHallTip(seen);
   if (hall !== null) return hall;
   const rearm = rearmTip(seen);

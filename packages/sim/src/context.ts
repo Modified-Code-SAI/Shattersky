@@ -12,7 +12,7 @@ import type {
   UnitDef,
   UnitLevel,
 } from '@shattersky/data';
-import type { MatchMode, ResourcesView, SimEvent } from '@shattersky/protocol';
+import type { CampaignMutatorId, MatchMode, ResourcesView, SimEvent } from '@shattersky/protocol';
 import type { Mover, NavGrid } from './nav.ts';
 import type { SimIsland, SimPlayer, SimRaid, SimState, SimStructure, SimUnit } from './state.ts';
 import {
@@ -280,4 +280,21 @@ export function carryRoomOf(def: UnitDef | undefined): number {
 /** True while a unit can be aimed at and hurt: alive, and not on its way over the rim. */
 export function inTheFight(unit: SimUnit): boolean {
   return unit.hp > 0 && unit.state !== 'falling';
+}
+
+/** True when a deterministic campaign/match mutator is active in this match. */
+export function hasMutator(
+  state: { readonly mutators: readonly CampaignMutatorId[] },
+  mutator: CampaignMutatorId,
+): boolean {
+  return state.mutators.includes(mutator);
+}
+
+/** Effective max HP of a structure at `level`, including active mutators (e.g. `reinforcedWalls`). */
+export function structureMaxHp(state: SimState, def: StructureDef, level: number): number {
+  const base = levelOf(def, level)?.hp ?? 1;
+  if (def.category === 'wall' && hasMutator(state, 'reinforcedWalls')) {
+    return Math.trunc((base * 1500) / 1000);
+  }
+  return base;
 }

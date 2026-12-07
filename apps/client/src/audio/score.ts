@@ -15,6 +15,7 @@
  * Notes are numbered by the semitone: 60 is middle C, 62 the D above it.
  * Time is counted in steps, sixteen to a bar.
  */
+import type { Biome } from './ambience.ts';
 import { dice } from './dsp.ts';
 
 /** What the music is doing, following play. */
@@ -67,6 +68,10 @@ const A = [45, 57, 61, 64];
 const D_MINOR = [50, 57, 62, 65];
 const B_FLAT = [46, 53, 62, 65];
 const G_MINOR = [43, 58, 62, 67];
+// Biome modal color chords: Phrygian bII (Eb), Lydian II (E major), brooding C minor.
+const E_FLAT = [51, 58, 63, 67];
+const E_MAJOR = [52, 56, 64, 68];
+const C_MINOR = [48, 55, 60, 63];
 
 type Chord = readonly number[];
 
@@ -91,6 +96,74 @@ const DARK: readonly (readonly Chord[])[] = [
   [G_MINOR, A],
   [D_MINOR],
 ];
+
+const SUNCREST_BRIGHT: readonly (readonly Chord[])[] = [
+  [D],
+  [E_FLAT],
+  [G_MINOR],
+  [A],
+  [D],
+  [E_FLAT],
+  [G_MINOR, E_FLAT],
+  [D],
+];
+const SUNCREST_DARK: readonly (readonly Chord[])[] = [
+  [D_MINOR],
+  [E_FLAT],
+  [G_MINOR],
+  [A],
+  [D_MINOR],
+  [E_FLAT],
+  [G_MINOR, A],
+  [D_MINOR],
+];
+const FROSTSPIRE_BRIGHT: readonly (readonly Chord[])[] = [
+  [D],
+  [E_MAJOR],
+  [B_MINOR],
+  [A],
+  [D],
+  [E_MAJOR],
+  [E_MAJOR, A],
+  [D],
+];
+const STORMPEAK_BRIGHT: readonly (readonly Chord[])[] = [
+  [D_MINOR],
+  [C_MINOR],
+  [B_FLAT],
+  [A],
+  [D_MINOR],
+  [E_FLAT],
+  [G_MINOR, A],
+  [D_MINOR],
+];
+const STORMPEAK_DARK: readonly (readonly Chord[])[] = [
+  [D_MINOR],
+  [E_FLAT],
+  [C_MINOR],
+  [A],
+  [D_MINOR],
+  [B_FLAT],
+  [E_FLAT, A],
+  [D_MINOR],
+];
+
+function chordsFor(dark: boolean, biome: Biome, place: number): readonly Chord[] {
+  if (biome === 'suncrest') return (dark ? SUNCREST_DARK : SUNCREST_BRIGHT)[place]!;
+  if (biome === 'frostspire') return (dark ? DARK : FROSTSPIRE_BRIGHT)[place]!;
+  if (biome === 'stormpeak') return (dark ? STORMPEAK_DARK : STORMPEAK_BRIGHT)[place]!;
+  return (dark ? DARK : BRIGHT)[place]!;
+}
+
+/** Inflects a melody note into the biome's modal color (Phrygian b2, Lydian #4, Stormpeak minor). */
+function colorNote(note: number, biome: Biome, dark: boolean): number {
+  if (biome === 'highmeadow') return note;
+  const degree = (((note - 62) % 12) + 12) % 12;
+  if (biome === 'suncrest' && degree === 2) return note - 1; // E -> Eb (Phrygian b2)
+  if (biome === 'frostspire' && !dark && degree === 5) return note + 1; // G -> G# (Lydian #4)
+  if (biome === 'stormpeak' && !dark && degree === 4) return note - 1; // F# -> F (darker minor)
+  return note;
+}
 
 /** The theme: for each bar, notes as `[step, pitch, steps held]`. */
 type Line = readonly (readonly (readonly [number, number, number])[])[];
@@ -417,26 +490,31 @@ const DRUM_HIGH = [0, 0, 0, 0, 0.7, 0, 0, 0, 0, 0, 0, 0, 0.8, 0.4, 0, 0];
 
 /**
  * Every note of one bar. `bar` counts from the moment the mood began, so a
- * mood always opens on the first bar of the theme. The same mood, bar, seed
- * and hero give the same notes. `hero` is the Paragon fighting on the island
- * on screen, or null: under an assault and in Starfall its theme takes the
- * place of the main one.
+ * mood always opens on the first bar of the theme. The same mood, bar, seed,
+ * hero, biome and danger give the same notes. `hero` is the Paragon fighting
+ * on the island on screen, or null: under an assault and in Starfall its theme
+ * takes the place of the main one. `biome` colors the harmonic mode, and
+ * `danger` (0..1) adds a taut urgency pulse layer when the Starheart is
+ * critically wounded or the raid timer is running out.
  */
 export function barNotes(
   mood: Mood,
   bar: number,
   seed: number,
   hero: string | null = null,
+  biome: Biome = 'highmeadow',
+  danger = 0,
 ): ScoreNote[] {
   const dark = isDark(mood);
   const section = Math.floor(bar / BARS_PER_SECTION);
   const place = bar % BARS_PER_SECTION;
-  const chords = (dark ? DARK : BRIGHT)[place]!;
+  const chords = chordsFor(dark, biome, place);
   const theme = (dark ? THEME_DARK : THEME_BRIGHT)[place]!;
   const roll = dice(seed * 7919 + bar * 104729 + MOODS.indexOf(mood));
+  const clampedDanger = Number.isFinite(danger) ? Math.max(0, Math.min(1, danger)) : 0;
   const notes: ScoreNote[] = [];
   const add = (voice: Voice, note: number, at: number, steps: number, gain: number): void => {
-    notes.push({ voice, note, at, steps, gain });
+    notes.push({ voice, note, at, steps, gain: Math.min(1, Math.max(0.05, gain)) });
   };
 
   // The held chord under everything.
@@ -457,9 +535,23 @@ export function barNotes(
     }
     // The low string of the harp marks each bar.
     add('harp', chords[0]![0]! - 12, 0, 12, 0.9);
+    // Biome calm colorings: desert pulse, frosty crystalline overtones, volcanic low rumble.
+    if (biome === 'suncrest') {
+      add('tick', 0, 6, 1, 0.35);
+      add('tick', 0, 14, 1, 0.3);
+    } else if (biome === 'frostspire') {
+      const high = chordAt(chords, 4)[3]! + 12;
+      add('harp', Math.min(78, high), 4, 8, 0.42);
+      add('harp', Math.min(78, chordAt(chords, 12)[2]! + 12), 12, 6, 0.35);
+    } else if (biome === 'stormpeak') {
+      add('drumLow', 0, 0, 1, 0.35);
+      add('cello', chords[0]![0]!, 0, 8, 0.45);
+    }
     // The flute has the theme: always at the menu, every other time round at home.
     if (mood === 'menu' || section % 2 === 1) {
-      for (const [at, note, steps] of theme) add('flute', note, at, steps, 1);
+      for (const [at, note, steps] of theme) {
+        add('flute', colorNote(note, biome, dark), at, steps, 1);
+      }
     }
     return notes;
   }
@@ -477,6 +569,17 @@ export function barNotes(
         const rungs = ladder(chordAt(chords, step));
         add('harp', rungs[3 + Math.floor(roll() * 3)]!, step, 8, 0.5);
       }
+    }
+    if (biome === 'stormpeak') {
+      // Brooding low horn pedal under Stormpeak tension.
+      add('brass', chords[0]![0]! + 7, 0, 8, 0.45);
+    } else if (biome === 'frostspire') {
+      add('harp', Math.min(78, chordAt(chords, 8)[3]! + 12), 8, 6, 0.38);
+    }
+    if (clampedDanger > 0.25) {
+      for (const step of [1, 5, 9, 13]) add('tick', 0, step, 1, 0.25 + 0.45 * clampedDanger);
+      add('drumLow', 0, 8, 1, 0.35 + 0.35 * clampedDanger);
+      add('drumLow', 0, 11, 1, 0.3 + 0.3 * clampedDanger);
     }
     return notes;
   }
@@ -506,11 +609,24 @@ export function barNotes(
     add('drumLow', 0, 4, 1, 0.75);
     add('drumLow', 0, 12, 1, 0.8);
   } else {
-    for (const [at, note, steps] of theme) add('brass', note - 12, at, steps, 1);
+    for (const [at, note, steps] of theme) {
+      add('brass', colorNote(note - 12, biome, dark), at, steps, 1);
+    }
     // The second time round, the flute joins the horns an octave above them.
     if (section % 2 === 1) {
-      for (const [at, note, steps] of theme) add('flute', note, at, steps, 0.7);
+      for (const [at, note, steps] of theme) {
+        add('flute', colorNote(note, biome, dark), at, steps, 0.7);
+      }
     }
+  }
+
+  if (biome === 'frostspire') {
+    // Icy crystalline bell harmonics glinting above combat.
+    add('harp', Math.min(78, chordAt(chords, 0)[3]! + 12), 0, 6, 0.35);
+    add('harp', Math.min(78, chordAt(chords, 8)[2]! + 12), 8, 6, 0.32);
+  } else if (biome === 'stormpeak') {
+    // Extra volcanic drum weight on the upbeat.
+    add('drumLow', 0, 10, 1, 0.52);
   }
 
   if (mood === 'starfall') {
@@ -521,6 +637,21 @@ export function barNotes(
     if (heroTheme === null) {
       add('drumLow', 0, 4, 1, 0.5);
       add('drumLow', 0, 12, 1, 0.6);
+    }
+  }
+
+  // Urgency pulse layer when Starheart is critical or raid timer < 15s.
+  if (clampedDanger > 0.25) {
+    const pulseGain = 0.25 + 0.55 * clampedDanger;
+    for (let step = 1; step < STEPS_PER_BAR; step += 2) {
+      add('tick', 0, step, 1, pulseGain);
+    }
+    add('drumLow', 0, 2, 1, 0.38 + 0.4 * clampedDanger);
+    add('drumLow', 0, 10, 1, 0.42 + 0.42 * clampedDanger);
+    if (clampedDanger > 0.5) {
+      const root = chordAt(chords, 4)[0]!;
+      add('cello', Math.min(60, root + 12), 4, 1, 0.45 + 0.3 * clampedDanger);
+      add('cello', Math.min(60, chordAt(chords, 12)[0]! + 12), 12, 1, 0.48 + 0.3 * clampedDanger);
     }
   }
   return notes;

@@ -15,9 +15,69 @@
     <meta name="theme-color" content="#15233f" />
     <title>Shattersky</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <style>
+      #boot-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1rem;
+        background: radial-gradient(circle at 50% 35%, #233a61 0%, #111b2e 65%, #0a101c 100%);
+        color: #f3ecdd;
+        font-family:
+          'Segoe UI',
+          system-ui,
+          -apple-system,
+          sans-serif;
+        transition:
+          opacity 280ms ease,
+          visibility 280ms ease;
+      }
+      #boot-splash.boot-done {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+      #boot-splash h1 {
+        margin: 0;
+        font-family: 'Palatino Linotype', Palatino, Georgia, serif;
+        font-size: clamp(2rem, 5vw, 3.2rem);
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: #f4cd78;
+        text-shadow: 0 4px 24px rgba(244, 205, 120, 0.35);
+      }
+      #boot-splash .boot-sub {
+        margin: 0;
+        font-size: 0.95rem;
+        color: #b8c4d9;
+      }
+      #boot-splash .boot-bar {
+        width: min(280px, 72vw);
+        height: 6px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.12);
+        overflow: hidden;
+      }
+      #boot-splash .boot-fill {
+        width: 22%;
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #cf9b3e, #7fd7eb);
+        transition: width 240ms ease;
+      }
+    </style>
   </head>
   <body>
-    <canvas id="scene" aria-label="The island under raid"></canvas>
+    <div id="boot-splash" role="status" aria-live="polite" data-testid="boot-splash">
+      <h1>Shattersky</h1>
+      <p class="boot-sub" id="boot-status">Awakening the Starheart &amp; 3D sky-islands…</p>
+      <div class="boot-bar"><div class="boot-fill" id="boot-fill"></div></div>
+    </div>
+    <canvas id="scene" aria-label="Shattersky 3D stronghold"></canvas>
     <div id="labels" aria-hidden="true"></div>
     <div id="hud"></div>
     <script type="module" src="/src/main.tsx"></script>

@@ -19,6 +19,14 @@ export const SHIP_LENGTH = 9;
 export const HATCH = { x: 0, y: -1.4, z: 0 } as const;
 /** Where the ship's engine glows, measured the same way. */
 export const ENGINE = { x: 0, y: -1.5, z: -3.4 } as const;
+/** Where the port and starboard side rotors spin on brass outriggers. */
+export const PORT_ROTOR = { x: -1.92, y: 0.05, z: -1.65 } as const;
+export const STARBOARD_ROTOR = { x: 1.92, y: 0.05, z: -1.65 } as const;
+/** Where the shimmering crystal thruster ring spins around the stern engine. */
+export const THRUSTER_RING = { x: ENGINE.x, y: ENGINE.y + 0.1, z: ENGINE.z - 0.1 } as const;
+/** Where the swaying bow and stern lanterns hang. */
+export const BOW_LANTERN = { x: 0, y: 1.62, z: 4.55 } as const;
+export const STERN_LANTERN = { x: 0, y: 0.92, z: -4.45 } as const;
 
 /** How high above the island's top the ship waits. */
 export const HOVER_HEIGHT = 15;
@@ -374,6 +382,19 @@ export function buildSkyship(): ShipShape {
     tint: 0xffd98a,
     glow: 1,
   });
+  // Brass outriggers holding the spinning port & starboard rotors.
+  for (const side of [-1, 1]) {
+    builder.block([side * 1.48, 0.05, -1.65], [0.95, 0.14, 0.18], {
+      surface: 'metal',
+      tint: BRASS,
+      metal: 0.82,
+    });
+    builder.block([side * 1.92, 0.05, -1.52], [0.22, 0.22, 0.28], {
+      surface: 'metal',
+      tint: BRASS,
+      metal: 0.85,
+    });
+  }
   // The engine under the stern: a brass cradle round a stone that glows.
   builder.block([ENGINE.x, ENGINE.y + 0.55, ENGINE.z], [0.9, 0.3, 0.9], {
     surface: 'metal',
@@ -386,6 +407,58 @@ export function buildSkyship(): ShipShape {
     glow: 1,
   });
 
+  return builder.build();
+}
+
+/** A 4-blade brass-and-canvas propeller rotor centred on the origin, spinning about Z. */
+export function buildRotorShape(): ShipShape {
+  const builder = new Builder();
+  const brass: Finish = { surface: 'metal', tint: BRASS, metal: 0.85 };
+  const blade: Finish = { surface: 'timber', tint: CANVAS_LIGHT };
+  const tip: Finish = { surface: 'metal', tint: 0x9fe8ff, glow: 0.85, metal: 0.3 };
+  builder.block([0, 0, 0], [0.24, 0.24, 0.18], brass);
+  // Four symmetrical blades radiating along +X, -X, +Y, -Y.
+  builder.block([0.52, 0, 0], [0.82, 0.18, 0.04], blade);
+  builder.block([-0.52, 0, 0], [0.82, 0.18, 0.04], blade);
+  builder.block([0, 0.52, 0], [0.18, 0.82, 0.04], blade);
+  builder.block([0, -0.52, 0], [0.18, 0.82, 0.04], blade);
+  builder.block([0.92, 0, 0], [0.1, 0.16, 0.05], tip);
+  builder.block([-0.92, 0, 0], [0.1, 0.16, 0.05], tip);
+  builder.block([0, 0.92, 0], [0.16, 0.1, 0.05], tip);
+  builder.block([0, -0.92, 0], [0.16, 0.1, 0.05], tip);
+  return builder.build();
+}
+
+/** Shimmering 8-segment brass and glowing crystal thruster ring centred on the origin. */
+export function buildThrusterRingShape(): ShipShape {
+  const builder = new Builder();
+  const brass: Finish = { surface: 'metal', tint: BRASS, metal: 0.86 };
+  const crystal: Finish = { surface: 'plaster', tint: 0x92ecff, glow: 0.95, metal: 0.35 };
+  const count = 8;
+  const radius = 0.72;
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2;
+    const x = Math.cos(a) * radius;
+    const y = Math.sin(a) * radius;
+    const isCrystal = i % 2 === 0;
+    builder.block(
+      [x, y, 0],
+      isCrystal ? [0.18, 0.18, 0.22] : [0.24, 0.14, 0.14],
+      isCrystal ? crystal : brass,
+    );
+  }
+  return builder.build();
+}
+
+/** A hanging brass-framed glowing lantern suspended from its top pivot [0, 0, 0]. */
+export function buildLanternShape(): ShipShape {
+  const builder = new Builder();
+  const brass: Finish = { surface: 'metal', tint: BRASS, metal: 0.85 };
+  const ember: Finish = { surface: 'plaster', tint: 0xffd67a, glow: 1.25 };
+  builder.block([0, -0.14, 0], [0.04, 0.28, 0.04], brass);
+  builder.block([0, -0.3, 0], [0.24, 0.07, 0.24], brass);
+  builder.block([0, -0.46, 0], [0.2, 0.26, 0.2], ember);
+  builder.block([0, -0.61, 0], [0.22, 0.06, 0.22], brass);
   return builder.build();
 }
 

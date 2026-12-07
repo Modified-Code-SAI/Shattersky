@@ -66,6 +66,18 @@ export interface EffectLookup {
   trapReach?(structureType: string): number | null;
   /** Whether a structure is still standing (false once destroyed). */
   structureStanding?(id: number): boolean;
+  /** Flashes a dynamic combat point light at `(x, y, z)`. */
+  flashLight?(
+    x: number,
+    y: number,
+    z: number,
+    colour: number,
+    intensity: number,
+    distance: number,
+    duration: number,
+  ): void;
+  /** Places a lingering ground scorch or crater decal at `(x, z)`. */
+  scorch?(x: number, z: number, radius: number, hot?: boolean): void;
 }
 
 /** Shudders the camera for something heavy at a spot. `amount` is how heavy, from 0 to 1. */
@@ -262,11 +274,17 @@ export class EffectDirector {
 
   onEvent(event: SimEvent): void {
     if (!('island' in event) || event.island !== this.#island) return;
-    const busy = this.#particles.count > BUSY;
+    const cap = typeof this.#particles.capacity === 'number' ? this.#particles.capacity : 1408;
+    const busy = this.#particles.count > Math.max(BUSY, Math.floor(cap * 0.55));
     switch (event.type) {
-      case 'squadLanded':
-        this.#impact(toFloat(event.at.x), toFloat(event.at.y), 2.4, team(event.owner));
+      case 'squadLanded': {
+        const lx = toFloat(event.at.x);
+        const lz = toFloat(event.at.y);
+        const colour = team(event.owner);
+        this.#impact(lx, lz, 2.4, colour);
+        this.#lookup.flashLight?.(lx, 1.4, lz, colour, 16, 13, 0.36);
         break;
+      }
       case 'unitDamaged': {
         if (busy) break;
         const at = this.#lookup.unit(event.unit, _at);
@@ -346,6 +364,14 @@ export class EffectDirector {
         if (size === null) break;
         this.#collapse(_at.x, _at.z, size.width, size.depth, size.height);
         const isHeart = event.structureType === 'starheart';
+        if (!size.wall) {
+          this.#lookup.scorch?.(
+            _at.x,
+            _at.z,
+            Math.max(1.2, Math.max(size.width, size.depth) * 0.65),
+            isHeart,
+          );
+        }
         if (isHeart) {
           // Heartfall: a luminous golden-azure shockwave, soaring starshard motes, and a deep tremor.
           const hx = _at.x;
@@ -358,10 +384,22 @@ export class EffectDirector {
           });
           this.#sparks(hx, size.height * 0.5, hz, busy ? 14 : 28, STARHEART_GOLD, 7.5, 0.18);
           if (!busy) motes(this.#particles, hx, hz, 1.8, 16, 0xa8e6ff, 2.2);
+          this.#lookup.flashLight?.(hx, size.height * 0.7, hz, STARHEART_GOLD, 42, 28, 0.95);
           this.#jolt(hx, hz, 1);
         } else {
           // A piece of wall going down is not felt. A tower is, across the island.
           const bulk = Math.max(size.width, size.depth) * 0.08 + size.height * 0.04;
+          if (!size.wall) {
+            this.#lookup.flashLight?.(
+              _at.x,
+              Math.max(1.0, size.height * 0.45),
+              _at.z,
+              0xffc078,
+              18,
+              15,
+              0.46,
+            );
+          }
           this.#jolt(_at.x, _at.z, size.wall ? 0.2 : Math.min(0.85, 0.3 + bulk));
         }
         // Blocks and beams fly out as it comes down, where the machine can afford them.
@@ -373,6 +411,7 @@ export class EffectDirector {
           height: size.height,
           topple: event.toppleDirection === null ? null : angleToRadians(event.toppleDirection),
           wall: size.wall,
+          structureType: event.structureType,
         });
         break;
       }
@@ -448,6 +487,15 @@ export class EffectDirector {
         // The line of a ring is at nine tenths of its size.
         this.#ring(x, z, radius / 0.9, colour, 0.4);
         flash(this.#particles, x, 0.9, z, radius * 0.9, colour, 3.5, 0.22);
+        this.#lookup.flashLight?.(
+          x,
+          1.2,
+          z,
+          colour,
+          event.visual === 'starheartPulse' ? 28 : 18,
+          Math.max(10, radius * 2.5),
+          0.42,
+        );
         if (!busy) dustCrown(this.#particles, x, z, 0.8, radius * 2.2, 14, DUST);
         if (event.visual === 'starheartPulse') {
           // The heart of the stronghold answers: a second, white ring on the

@@ -11,12 +11,14 @@ import type { SimEvent } from './events.ts';
 import type { ParagonTypeId, PlayerId, StructureTypeId, TeamId } from './ids.ts';
 import type { Facing, TilePos } from './space.ts';
 import type {
+  CampaignMutatorId,
   InvocationStockView,
   MatchLength,
   MatchMode,
   ResearchLevelView,
   ResourcesView,
   SquadStockView,
+  TargetPriority,
   WorldView,
 } from './state.ts';
 
@@ -46,6 +48,10 @@ export interface StructureSetup {
    * starts in. Leave it out for its first mode, and for every other structure.
    */
   readonly mode?: string;
+  /**
+   * For an aiming defense: initial targeting priority. Defaults to `'nearest'`.
+   */
+  readonly targetPriority?: TargetPriority;
 }
 
 /** What one seat starts the match with. */
@@ -105,6 +111,8 @@ export interface MatchSetup {
    * When omitted, timed matches use `renownTargetFor(mode, totalMs)`. Null disables early win.
    */
   readonly renownTarget?: number | null;
+  /** Optional deterministic match mutators (defaults to empty). */
+  readonly mutators?: readonly CampaignMutatorId[];
   /** One entry per seat, 1 to 4 of them. The position in the list is the seat. */
   readonly players: readonly PlayerSetup[];
   /**

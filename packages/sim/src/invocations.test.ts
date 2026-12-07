@@ -111,8 +111,8 @@ describe('Battle Hymn', () => {
       { tier: 5, layout: [at('starheart', 20, 32), at('quarry', 24, 9), at('quarry', 13, 9)] },
     );
 
-  it('is a zone of Ascension III that lasts eight seconds', () => {
-    expect(HYMN).toMatchObject({ unlockTier: 3, targeting: 'point', durationMs: 8000 });
+  it('is a zone of Ascension III that lasts nine seconds', () => {
+    expect(HYMN).toMatchObject({ unlockTier: 3, targeting: 'point', durationMs: 9000 });
     expect(DAMAGE).toBeGreaterThan(1000);
     expect(SPEED).toBeGreaterThan(1000);
     // A blow that is raised must not come out as a round number by luck.
@@ -231,7 +231,9 @@ describe('Battle Hymn', () => {
     const blows = ofType(events, 'unitDamaged').filter((event) => event.unit === raider.id);
     expect(blows.length).toBeGreaterThan(1);
     expect(new Set(blows.map((event) => event.amount))).toEqual(
-      new Set([vaulter.levels[0]!.damage]),
+      new Set([
+        Math.trunc((vaulter.levels[0]!.damage * (HYMN.params.damageTakenPermille ?? 1000)) / 1000),
+      ]),
     );
     expect(blows.every((event) => event.source === guard.id)).toBe(true);
   });
@@ -239,7 +241,9 @@ describe('Battle Hymn', () => {
   it('raises a blow struck at a guard of the island as well', () => {
     // A hymn whose two numbers differ, so that a blow raised by the wrong one shows.
     const data = dataWith({
-      invocations: { battleHymn: { params: { damagePermille: 2100, speedPermille: SPEED } } },
+      invocations: {
+        battleHymn: { params: { ...HYMN.params, damagePermille: 2100, speedPermille: SPEED } },
+      },
     });
     const sim = createSim(setup(), data);
     // A guard held still, and a raider beside it that has turned on it, as a
@@ -312,7 +316,9 @@ describe('Battle Hymn', () => {
 
   it('never weakens: a number below a thousand leaves blows and steps as they are', () => {
     const data = dataWith({
-      invocations: { battleHymn: { params: { damagePermille: 800, speedPermille: 500 } } },
+      invocations: {
+        battleHymn: { params: { ...HYMN.params, damagePermille: 800, speedPermille: 500 } },
+      },
     });
     const sim = createSim(setup(), data);
     const kindling = raiderIn(sim, 'kindling', 23_700, 10_000);

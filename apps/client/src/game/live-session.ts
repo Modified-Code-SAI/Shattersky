@@ -107,6 +107,8 @@ export class LiveSession implements MatchSession {
   #seq = 0;
   #owed = 0;
   #closed = false;
+  #pingMs: number | null = null;
+  #pendingPingAt: number | null = null;
 
   constructor(options: LiveSessionOptions, listener: LiveListener) {
     const { welcome } = options;
@@ -150,6 +152,18 @@ export class LiveSession implements MatchSession {
   /** How many confirmed ticks are waiting to be run. */
   get behind(): number {
     return this.#waiting.length;
+  }
+
+  /** Latest measured WebSocket round-trip latency in milliseconds, or null before first pong. */
+  get pingMs(): number | null {
+    return this.#pingMs;
+  }
+
+  /** Sends a lightweight latency probe to the match server. */
+  ping(now = Date.now()): void {
+    if (this.#closed) return;
+    this.#pendingPingAt = now;
+    this.#link.send({ type: 'ping', sentAt: now });
   }
 
   /**
@@ -285,8 +299,14 @@ export class LiveSession implements MatchSession {
         break;
       case 'seated':
       case 'welcome':
-      case 'pong':
         break;
+      case 'pong': {
+        const base = this.#pendingPingAt ?? message.sentAt;
+        const rtt = Math.max(1, Math.min(9999, Math.round(Date.now() - base)));
+        this.#pingMs = this.#pingMs === null ? rtt : Math.round(this.#pingMs * 0.6 + rtt * 0.4);
+        this.#pendingPingAt = null;
+        break;
+      }
     }
   }
 

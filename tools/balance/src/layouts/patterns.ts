@@ -142,13 +142,14 @@ const PATTERNS: Readonly<Record<PatternId, Pattern>> = {
     plot.place('starheart', middle - 2, middle - 2);
     plot.wallRing(plot.boxOf(plot.entries[0]!), 0, 1);
     const forts = around(plot, kit.defenses, middle, middle, 8500, start, 2);
-    // The tallest first: a tower is the one most worth a wall of its own.
-    const byHeight = [...forts].sort(
+    // Bastion Towers first (for Bastion Rampart), then the tallest towers.
+    const byPriority = [...forts].sort(
       (a, b) =>
+        (b.type === 'bastionTower' ? 1 : 0) - (a.type === 'bastionTower' ? 1 : 0) ||
         (plot.index.structure(b.type)?.heightMilli ?? 0) -
-        (plot.index.structure(a.type)?.heightMilli ?? 0),
+          (plot.index.structure(a.type)?.heightMilli ?? 0),
     );
-    for (const fort of byHeight) plot.wallRing(plot.boxOf(fort), 0, 0);
+    for (const fort of byPriority) plot.wallRing(plot.boxOf(fort), 0, 0);
     nearCore(plot, kit.guards);
     around(plot, kit.others, middle, middle, 12_500, start + ANGLE_TURN / 8, 1);
   },

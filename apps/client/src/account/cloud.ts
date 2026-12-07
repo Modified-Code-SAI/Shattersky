@@ -62,6 +62,8 @@ export interface Cloud {
   load(uid: string): Promise<unknown>;
   /** Writes a Warden's saved document, whole. */
   save(uid: string, document: Record<string, unknown>): Promise<void>;
+  /** Deletes a Warden's saved document (`wardens/{uid}`). */
+  deleteSave?(uid: string): Promise<void>;
   /**
    * Reads a Warden's live multiplayer standings (`standings/{uid}`), written by
    * the match server, or null when they have none yet.
@@ -71,6 +73,8 @@ export interface Cloud {
   listStrongholds?(): Promise<readonly { readonly id: string; readonly data: unknown }[]>;
   /** Publishes or updates a Warden's shared stronghold document (`strongholds/{uid}`). */
   publishStronghold?(id: string, document: Record<string, unknown>): Promise<void>;
+  /** Unpublishes / deletes a Warden's shared stronghold document (`strongholds/{uid}`). */
+  deleteStronghold?(id: string): Promise<void>;
   /** Reads top global leaderboard rows (bounded query). */
   listLeaderboard?(): Promise<readonly { readonly id: string; readonly data: unknown }[]>;
   /** Writes the signed-in Warden's public leaderboard summary (`leaderboard/{uid}`). */

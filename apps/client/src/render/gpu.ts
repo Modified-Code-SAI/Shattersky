@@ -127,10 +127,24 @@ export async function createGpu(
 
 /**
  * Starts the graphics again on a canvas that has drawn before, after the
- * graphics card stopped answering. The canvas keeps the kind of graphics it
- * began with, because a canvas can only ever be used for one of the two. It
- * throws when the card is not back yet.
+ * graphics card stopped answering. By default the canvas keeps the kind of
+ * graphics it began with. When `allowFallback` is true and WebGPU fails to
+ * recover, it replaces the canvas with a fresh clone and falls back cleanly
+ * to WebGL 2.
  */
-export function restartGpu(canvas: HTMLCanvasElement, backend: BackendName): Promise<Gpu> {
-  return start(canvas, backend === 'WebGL 2');
+export async function restartGpu(
+  canvas: HTMLCanvasElement,
+  backend: BackendName,
+  allowFallback = false,
+): Promise<Gpu> {
+  const webgl = backend === 'WebGL 2';
+  try {
+    return await start(canvas, webgl);
+  } catch (error) {
+    if (webgl || !allowFallback) throw error;
+    console.warn('WebGPU device recovery failed. Falling back to WebGL 2.', error);
+    const fresh = canvas.cloneNode(false) as HTMLCanvasElement;
+    canvas.replaceWith(fresh);
+    return start(fresh, true);
+  }
 }

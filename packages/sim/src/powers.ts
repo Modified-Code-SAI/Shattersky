@@ -27,6 +27,7 @@ import { damageStructure, knockBack, standing, strikeArea } from './combat.ts';
 import {
   defendsIsland,
   findById,
+  hasMutator,
   inTheFight,
   isTrap,
   newEntityId,
@@ -46,7 +47,7 @@ import {
   type Rect,
 } from './geometry.ts';
 import { quarterOf } from './nav.ts';
-import { paragonUnit } from './paragons.ts';
+import { isEnragedBoss, paragonUnit, scaleParagonPower } from './paragons.ts';
 import { arcApex, flightTicksFor, launch } from './projectiles.ts';
 import { invocationAt } from './research.ts';
 import type { SimPlayer, SimUnit, SimZone } from './state.ts';
@@ -175,7 +176,15 @@ export function applyParagonPower(
   if (paragon === null || unit === undefined || power === undefined) return;
 
   pay(player, power.cost);
-  paragon.powerReadyTicks[command.slot] = state.tick + ticksFromMs(power.cooldownMs);
+  let cooldownTicks = ticksFromMs(power.cooldownMs);
+  if (
+    hasMutator(state, 'bossEnrage') &&
+    defendsIsland(state, unit) &&
+    isEnragedBoss(state, player)
+  ) {
+    cooldownTicks = Math.max(1, Math.trunc((cooldownTicks * 700) / 1000));
+  }
+  paragon.powerReadyTicks[command.slot] = state.tick + cooldownTicks;
 
   let at: { x: Fixed; y: Fixed } | null = null;
   if (power.targeting === 'point' && command.at !== null) {
@@ -305,7 +314,7 @@ function hurlBoulder(
     flightTicks,
     apex: arcApex(ctx, flightTicks),
     target: null,
-    damage: param(power, 'damage'),
+    damage: scaleParagonPower(ctx, unit, param(power, 'damage')),
     bonus: [{ category: 'wall', permille: param(power, 'wallDamagePermille') }],
     splash: fixedFromMilli(power.radiusMilli ?? 0),
     // A rock that bursts on the ground.
@@ -317,7 +326,7 @@ function hurlBoulder(
 /** Ground Slam: a shockwave around the Paragon that hurts its enemies and throws them outward. */
 function slamGround(ctx: Ctx, unit: SimUnit, power: ParagonPowerDef): void {
   const blow = {
-    damage: param(power, 'damage'),
+    damage: scaleParagonPower(ctx, unit, param(power, 'damage')),
     bonus: [],
     knockback: param(power, 'knockback'),
     source: unit.id,
@@ -602,10 +611,11 @@ export function hymnOf(
   ctx: Ctx,
   unit: SimUnit,
   body: Body,
-  what: 'damagePermille' | 'speedPermille',
+  what: 'damagePermille' | 'speedPermille' | 'attackSpeedPermille' | 'damageTakenPermille',
 ): number {
   const { state, index } = ctx;
-  let most = 1000;
+  const minimize = what === 'damageTakenPermille';
+  let best = 1000;
   for (const zone of state.zones) {
     if (zone.behaviour !== 'battleHymn' || zone.island !== unit.island) continue;
     if (defendsIsland(state, unit) !== seatDefends(state, zone.owner, zone.island)) continue;
@@ -613,9 +623,14 @@ export function hymnOf(
     const known = index.invocation(zone.ability);
     if (known === undefined) continue;
     const def = invocationAt(known, researchLevel(state.players[zone.owner], known.id));
-    most = Math.max(most, param(def, what));
+    const value = param(def, what);
+    if (minimize) {
+      if (value > 0) best = Math.min(best, value);
+    } else {
+      best = Math.max(best, value);
+    }
   }
-  return most;
+  return best;
 }
 
 /**
@@ -652,7 +667,8 @@ function heal(ctx: Ctx, zone: SimZone, tickOfZone: number): void {
  * A Gust blows in beats: on the tick it is cast and every so often after it,
  * for as long as it lasts. Each beat throws every unit that stands in it the
  * way the wind goes, whichever side it is on, as a knockback does: the light
- * ones far and the heavy ones not at all.
+ * ones far and the heavy ones not at all. Enemy troops caught in the blast are
+ * also briefly disrupted.
  */
 function blow(ctx: Ctx, zone: SimZone, tickOfZone: number): void {
   const { state, index } = ctx;
@@ -662,11 +678,16 @@ function blow(ctx: Ctx, zone: SimZone, tickOfZone: number): void {
   const def = invocationAt(known, researchLevel(state.players[zone.owner], known.id));
   if (tickOfZone % Math.max(1, ticksFromMs(param(def, 'everyMs'))) !== 0) return;
   const push = param(def, 'push');
+  const stunTicks = ticksFromMs(param(def, 'stunMs'));
+  const casterDefends = seatDefends(state, zone.owner, zone.island);
   for (const unit of ctx.unitsOn[zone.island] ?? []) {
     if (!inTheFight(unit)) continue;
     const body = bodyOf(ctx, unit);
     if (body === undefined || !zoneReaches(zone, unit.pos, body)) continue;
     knockBack(ctx, unit, body, push, zone.direction);
+    if (stunTicks > 0 && defendsIsland(state, unit) !== casterDefends) {
+      stunUnit(unit, state.tick + stunTicks);
+    }
   }
   // And the shots in it, whoever fired them.
   const radiusSq = zone.radius * zone.radius;

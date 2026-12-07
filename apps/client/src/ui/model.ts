@@ -96,6 +96,7 @@ export type Panel =
   | 'help'
   | 'pause'
   | 'credits'
+  | 'legal'
   | 'account'
   | 'online'
   | 'codex'
@@ -157,8 +158,10 @@ export interface TopBarModel {
   readonly renownTarget: number | null;
   /** True while the live in-game tutorial is switched on. */
   readonly guideOn: boolean;
-  /** Local match speed multiplier (1x, 1.5x, 2x), or null in online/builder/replay views. */
+  /** Local match speed multiplier (0.5x, 1x, 1.5x, 2x), or null in online/builder/replay views. */
   readonly simSpeed: SimSpeed | null;
+  /** Measured round-trip network latency in milliseconds during live matches, or null/undefined. */
+  readonly pingMs?: number | null;
   /** True while all game audio is muted. */
   readonly muted: boolean;
   readonly players: readonly RenownModel[];
@@ -193,6 +196,7 @@ export interface TopBarOptions {
   readonly simSpeed?: SimSpeed | null;
   readonly muted?: boolean;
   readonly phaseLabel?: string | null;
+  readonly pingMs?: number | null;
 }
 
 export function buildTopBar(
@@ -239,6 +243,7 @@ export function buildTopBar(
     renownTarget: world.match.renownTarget,
     guideOn,
     simSpeed: options.simSpeed ?? null,
+    ...(options.pingMs === undefined ? {} : { pingMs: options.pingMs }),
     muted: options.muted ?? false,
     players: renownRow(world, player),
   };
@@ -987,7 +992,7 @@ export interface UiModel {
   readonly starfall: boolean;
   /** Saved Home Citadel biome theme. */
   readonly citadelBiome: BiomeId;
-  /** Sky-Conquest 12-island solo campaign progress. */
+  /** Sky-Conquest 20-island solo campaign progress. */
   readonly campaign: CampaignProgress;
   /** Paragon Mastery XP & equipped 3D Crest Skins. */
   readonly mastery: MasteryProgress;

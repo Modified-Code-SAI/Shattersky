@@ -36,16 +36,40 @@ describe('the sound effects', () => {
     }
   });
 
-  it('builds every sound ahead of time, the long ones last and at half the detail', () => {
+  it('builds every sound ahead of time: celebratory bells at full rate, mellow horns at half rate', () => {
     const order = warmOrder();
     expect([...order].sort()).toEqual([...SOUND_NAMES].sort());
     expect(order.indexOf('uiClick')).toBeLessThan(order.indexOf('ascended'));
-    expect(rateFor('ascended', 48000)).toBe(24000);
+    // Crisp celebratory bells and chimes stay at full sample rate for sparkle.
+    for (const chime of [
+      'complete',
+      'ascended',
+      'sigil1',
+      'sigil2',
+      'sigil3',
+      'victory',
+    ] as const) {
+      expect(rateFor(chime, 48000), chime).toBe(48000);
+    }
+    // Mellow low horns still build at half rate and preserve duration.
+    expect(rateFor('hornScouted', 48000)).toBe(24000);
     expect(rateFor('hitStone', 48000)).toBe(48000);
-    // Built at half the detail, a long sound still lasts as long.
-    const full = buildSound('sigil1', 48000).length / 48000;
-    const half = buildSound('sigil1', 24000).length / 24000;
+    const full = buildSound('hornScouted', 48000).length / 48000;
+    const half = buildSound('hornScouted', 24000).length / 24000;
     expect(half).toBeCloseTo(full, 2);
+  });
+
+  it('builds subtly distinct deterministic micro-variants for frequent combat hits and shots', () => {
+    for (const name of ['hitUnit', 'hitStone', 'shotBolt', 'death'] as const) {
+      const v0 = buildSound(name, 22050, 0);
+      const v1 = buildSound(name, 22050, 1);
+      const v2 = buildSound(name, 22050, 2);
+      expect(v0).toEqual(buildSound(name, 22050, 0));
+      expect(v0).not.toEqual(v1);
+      expect(v1).not.toEqual(v2);
+      expect(peakOf(v1)).toBeGreaterThan(0.5);
+      expect(peakOf(v2)).toBeGreaterThan(0.5);
+    }
   });
 
   it('keeps the interface quieter than the battle', () => {
@@ -64,6 +88,12 @@ describe('the instruments', () => {
       expect(peakOf(data)).toBeLessThanOrEqual(0.91);
       expect(loudnessOf(data)).toBeGreaterThan(0.02);
     }
+  });
+
+  it('keeps at least 6 base notes for cello, brass, and choir to avoid formant distortion', () => {
+    expect(INSTRUMENTS.cello.bases.length).toBeGreaterThanOrEqual(6);
+    expect(INSTRUMENTS.brass.bases.length).toBeGreaterThanOrEqual(6);
+    expect(INSTRUMENTS.choir.bases.length).toBeGreaterThanOrEqual(6);
   });
 
   it('plays a note from the nearest one it has', () => {

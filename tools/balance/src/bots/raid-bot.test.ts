@@ -410,4 +410,36 @@ describe('the raiding bot', () => {
       expect(landing.at.x).toBeLessThan(seen.centre.x);
     }
   });
+
+  it('retreats surviving troops when remaining force under fire cannot earn another Sigil', () => {
+    const setup: MatchSetup = {
+      seed: 19,
+      mode: 'duel',
+      length: 'quick',
+      players: [
+        {
+          team: 0,
+          tier: 2,
+          resources: NOTHING,
+          layout: [{ type: 'starheart', tile: { tx: 20, ty: 20 }, facing: 0, level: 2 }],
+          // One tiny Kindling squad against a full Tier 2 fortress cannot take any Sigil.
+          squads: [{ unitType: 'kindling', count: 1 }],
+          paragon: null,
+        },
+        {
+          team: 1,
+          tier: 2,
+          resources: NOTHING,
+          layout: buildStronghold({ pattern: 'keep', tier: 2, seed: 3 }),
+          squads: [],
+          paragon: null,
+        },
+      ],
+      openingRaids: [{ attacker: 0, defender: 1 }],
+    };
+    const bot = createRaidBot({ seat: 0, difficulty: 'veteran', seed: 19, trials: 1 });
+    const report = runRaid({ setup, script: [], drive: driveBots([bot]) });
+    expect(report.rejected).toEqual([]);
+    expect(report.ended).toBe(true);
+  });
 });

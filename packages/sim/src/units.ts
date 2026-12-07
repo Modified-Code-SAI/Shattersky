@@ -41,6 +41,7 @@ import { damageStructure, standing, strikeArea, strikeStructure, strikeUnit } fr
 import {
   defendsIsland,
   findById,
+  hasMutator,
   inTheFight,
   researchLevel,
   structuresOnIsland,
@@ -65,7 +66,8 @@ import { leap } from './physics.ts';
 import { finishCast, hymnOf } from './powers.ts';
 import { fire } from './projectiles.ts';
 import type { SimLanding, SimStructure, SimUnit } from './state.ts';
-import { lightstepOver } from './zones.ts';
+import { staticUnitSlowOf } from './vessa.ts';
+import { lightstepOver, lightstepSpeedOf } from './zones.ts';
 
 /** Close enough to count as arrived: about a thousandth of a tile. */
 const NEAR = 64 as Fixed;
@@ -228,21 +230,26 @@ function chooseGoal(ctx: Ctx, unit: SimUnit, body: Body): SimStructure | undefin
 
 /**
  * How much the Battle Hymns a unit stands in raise one of its numbers, in
- * thousandths: the damage of a blow, or the length of a step.
+ * thousandths: the damage of a blow, the length of a step, or attack speed.
  */
 function hymn(
   ctx: Ctx,
   unit: SimUnit,
   body: Body,
-  what: 'damagePermille' | 'speedPermille',
+  what: 'damagePermille' | 'speedPermille' | 'attackSpeedPermille',
 ): number {
   // Nearly always there is no zone at all.
   return ctx.state.zones.length === 0 ? 1000 : hymnOf(ctx, unit, body, what);
 }
 
-/** How far a unit walks this tick: its own step, longer in a Battle Hymn. */
+/** How far a unit walks this tick: its own step, boosted by Battle Hymn and Lightstep. */
 function stepFor(ctx: Ctx, unit: SimUnit, body: Body): Fixed {
-  return fx.scale(stepOf(body), hymn(ctx, unit, body, 'speedPermille'), 1000);
+  const base = stepOf(body);
+  if (ctx.state.zones.length === 0) return base;
+  const speed = Math.trunc(
+    (hymnOf(ctx, unit, body, 'speedPermille') * lightstepSpeedOf(ctx, unit, body)) / 1000,
+  );
+  return speed === 1000 ? base : fx.scale(base, speed, 1000);
 }
 
 /** Walks a unit one step toward a point, without overshooting it. */
@@ -288,7 +295,14 @@ function attack(
   const dy = fx.sub(at.y, unit.pos.y);
   // Right on the spot, which only a flyer can be, there is nowhere to turn to.
   if (dx !== 0 || dy !== 0) unit.facing = fx.atan2(dy, dx);
-  unit.attackReadyTick = state.tick + ticksFromMs(weapon.cooldownMs);
+  let cooldown = ticksFromMs(weapon.cooldownMs);
+  if (state.zones.length > 0) {
+    const haste = hymnOf(ctx, unit, body, 'attackSpeedPermille');
+    if (haste > 1000) cooldown = Math.max(1, Math.trunc((cooldown * 1000) / haste));
+    const slow = staticUnitSlowOf(ctx, unit, body);
+    if (slow > 1000) cooldown = Math.trunc((cooldown * slow) / 1000);
+  }
+  unit.attackReadyTick = state.tick + cooldown;
   unit.strikeTarget = target;
   events.push({
     tick: state.tick,
@@ -457,7 +471,10 @@ function crossWalls(
     walkToward(unit, from.x, from.y, stepFor(ctx, unit, body));
     return;
   }
-  const ticks = ticksFromMs(how.ms);
+  let ticks = ticksFromMs(how.ms);
+  if (how.way === 'leap' && hasMutator(state, 'lowGravity')) {
+    ticks = Math.max(1, Math.trunc((ticks * 1250) / 1000));
+  }
   unit.facing = fx.atan2(fx.sub(to.y, start.y), fx.sub(to.x, start.x));
   if (how.way === 'leap') {
     leap(ctx, unit, to, ticks);

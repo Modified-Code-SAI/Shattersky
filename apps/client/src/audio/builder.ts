@@ -16,7 +16,12 @@ import type { SoundName } from './sounds.ts';
 
 /** One thing to build, at so many samples a second. */
 export type BuildJob =
-  | { readonly kind: 'sound'; readonly name: SoundName; readonly rate: number }
+  | {
+      readonly kind: 'sound';
+      readonly name: SoundName;
+      readonly rate: number;
+      readonly variant?: number;
+    }
   | {
       readonly kind: 'note';
       readonly voice: SampledVoice;

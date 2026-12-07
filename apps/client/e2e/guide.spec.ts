@@ -73,7 +73,7 @@ test('selects a custom match time limit, shows pointing arrows, screen tour, and
   await holdClock(page);
   await page.getByTestId('menu-skirmish').click();
   await expect(page.getByTestId('match-total-clock')).toContainText('5:00');
-  await expect(page.getByTestId('renown-goal')).toHaveText('/ 5');
+  await expect(page.getByTestId('renown-goal')).toHaveText('/ 8');
   await expect(page.getByTestId('war-order')).toBeVisible();
   await expect(page.getByTestId('war-order-title')).toHaveText('Muster for War');
   await expect(page.getByTestId('guide-arrow')).toBeVisible();

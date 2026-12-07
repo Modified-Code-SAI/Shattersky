@@ -26,13 +26,20 @@ export interface Settings {
   quality: QualityName;
   /** Show the technical readout: renderer, tick, checksum. */
   showReadout: boolean;
-  /** How loud everything is, the music, the sound effects and the voices. 0 is silent, 1 is full. */
+  /** How loud everything is, the music, the sound effects, ambience and the voices. 0 is silent, 1 is full. */
   volume: number;
   musicVolume: number;
   effectsVolume: number;
+  ambienceVolume: number;
   voiceVolume: number;
   /** Show the words of every voice line while it is spoken. */
   subtitles: boolean;
+  /** Scale factor for voice subtitles (0.8..1.6). */
+  subtitleScale: number;
+  /** Colourblind-safe palette preset for team colours and tactical indicators. */
+  colorblindMode: ColorblindMode;
+  /** Stronger panel edges, text contrast, and focus outlines. */
+  highContrast: boolean;
   /** Silences everything, and keeps the volumes as they were. */
   muted: boolean;
   /** How well the computer's Wardens play in a match on this machine. */
@@ -56,6 +63,9 @@ export interface Settings {
   paragon: ParagonId;
 }
 
+export const COLORBLIND_MODES = ['none', 'deuteranopia', 'protanopia', 'tritanopia'] as const;
+export type ColorblindMode = (typeof COLORBLIND_MODES)[number];
+
 /**
  * How well the computer's Wardens play. `practice` is a rival that follows a
  * script. The other three are the levels of the bots in `@shattersky/balance`.
@@ -65,6 +75,7 @@ export type RivalLevel = (typeof RIVAL_LEVELS)[number];
 
 export const SPEED_RANGE = { min: 0.4, max: 2.5, step: 0.1 } as const;
 export const UI_SCALE_RANGE = { min: 0.8, max: 1.6, step: 0.05 } as const;
+export const SUBTITLE_SCALE_RANGE = { min: 0.8, max: 1.6, step: 0.1 } as const;
 export const VOLUME_RANGE = { min: 0, max: 1, step: 0.05 } as const;
 export const MATCH_MINUTES_RANGE = {
   min: MIN_MATCH_MINUTES,
@@ -101,8 +112,12 @@ export function defaultSettings(): Settings {
     volume: 0.8,
     musicVolume: 0.6,
     effectsVolume: 0.8,
+    ambienceVolume: 0.75,
     voiceVolume: 0.9,
     subtitles: true,
+    subtitleScale: 1,
+    colorblindMode: 'none',
+    highContrast: false,
     muted: false,
     rivals: 'novice',
     matchMinutes: DEFAULT_MATCH_MINUTES,
@@ -136,8 +151,17 @@ export function sanitiseSettings(saved: unknown): Settings {
   settings.volume = numberIn(record.volume, VOLUME_RANGE, settings.volume);
   settings.musicVolume = numberIn(record.musicVolume, VOLUME_RANGE, settings.musicVolume);
   settings.effectsVolume = numberIn(record.effectsVolume, VOLUME_RANGE, settings.effectsVolume);
+  settings.ambienceVolume = numberIn(record.ambienceVolume, VOLUME_RANGE, settings.ambienceVolume);
   settings.voiceVolume = numberIn(record.voiceVolume, VOLUME_RANGE, settings.voiceVolume);
   if (typeof record.subtitles === 'boolean') settings.subtitles = record.subtitles;
+  settings.subtitleScale = numberIn(
+    record.subtitleScale,
+    SUBTITLE_SCALE_RANGE,
+    settings.subtitleScale,
+  );
+  const cb = COLORBLIND_MODES.find((mode) => mode === record.colorblindMode);
+  if (cb !== undefined) settings.colorblindMode = cb;
+  if (typeof record.highContrast === 'boolean') settings.highContrast = record.highContrast;
   if (typeof record.muted === 'boolean') settings.muted = record.muted;
   const rivals = RIVAL_LEVELS.find((level) => level === record.rivals);
   if (rivals !== undefined) settings.rivals = rivals;

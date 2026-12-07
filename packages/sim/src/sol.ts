@@ -18,6 +18,7 @@ import {
 } from './context.ts';
 import * as fx from './fx.ts';
 import { distanceSqToRect, rectOf, type Rect } from './geometry.ts';
+import { scaleParagonPower } from './paragons.ts';
 import type { SimProjectile, SimUnit, SimZone } from './state.ts';
 import { zoneReaches } from './zones.ts';
 
@@ -218,7 +219,7 @@ export function stopShots(ctx: Ctx): void {
  */
 export function pulseRadiance(ctx: Ctx, unit: SimUnit, power: ParagonPowerDef): void {
   const { state, events } = ctx;
-  const amount = param(power, 'heal');
+  const amount = scaleParagonPower(ctx, unit, param(power, 'heal'));
   if (amount <= 0) return;
   const radius = fixedFromMilli(power.radiusMilli ?? 0);
   const side = defendsIsland(state, unit);

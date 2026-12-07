@@ -5296,3 +5296,217 @@ dl.keys dd {
     animation: none !important;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Accessibility: colourblind palettes, high contrast, subtitle scale & mobile
+   ------------------------------------------------------------------------ */
+
+:root[data-colorblind='deuteranopia'] {
+  --good: #5cb8ff;
+  --bad: #f08a24;
+  --seat-0: #e69f00;
+  --seat-1: #56b4e9;
+  --seat-2: #cc79a7;
+  --seat-3: #0072b2;
+}
+
+:root[data-colorblind='protanopia'] {
+  --good: #6ec4ff;
+  --bad: #e6a825;
+  --seat-0: #d55e00;
+  --seat-1: #56b4e9;
+  --seat-2: #f0e442;
+  --seat-3: #009e73;
+}
+
+:root[data-colorblind='tritanopia'] {
+  --good: #65d6ad;
+  --bad: #ff6b6b;
+  --seat-0: #ff6b6b;
+  --seat-1: #4ecdc4;
+  --seat-2: #ffe66d;
+  --seat-3: #a882dd;
+}
+
+:root[data-high-contrast='true'] {
+  --surface: rgb(6 9 14 / 97%);
+  --surface-top: rgb(14 19 28 / 98%);
+  --edge: rgb(248 220 156 / 68%);
+  --edge-strong: rgb(255 232 175 / 92%);
+  --ink: #ffffff;
+  --ink-dim: #e2dfd5;
+}
+
+:root[data-high-contrast='true'] button:focus-visible,
+:root[data-high-contrast='true'] input:focus-visible,
+:root[data-high-contrast='true'] select:focus-visible {
+  outline: 3px solid #ffdf73;
+  outline-offset: 2px;
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --edge: rgb(248 220 156 / 62%);
+    --ink: #ffffff;
+    --ink-dim: #e2dfd5;
+  }
+}
+
+.caption {
+  font-size: calc(0.95rem * var(--subtitle-scale, 1));
+}
+
+.ping-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  border: 1px solid var(--edge);
+  background: var(--surface-sunken);
+  color: var(--ink-dim);
+}
+
+.ping-badge.good {
+  color: var(--good);
+}
+
+.ping-badge.warn {
+  color: var(--accent-bright);
+}
+
+.ping-badge.bad {
+  color: var(--bad);
+}
+
+.tactical-minimap {
+  position: fixed;
+  right: max(0.75rem, env(safe-area-inset-right));
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  z-index: var(--z-hud);
+  padding: 0.45rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  align-items: center;
+  min-width: 7.4rem;
+}
+
+.tactical-minimap-head {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  font-size: 0.72rem;
+  color: var(--ink-dim);
+}
+
+.replay-scrubber {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: 0.35rem;
+}
+
+.replay-scrubber input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent-bright);
+}
+
+.replay-scrubber-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  color: var(--ink-dim);
+  font-family: var(--font-mono);
+}
+
+.legal-copy h3 {
+  margin: 0.9rem 0 0.35rem;
+  color: var(--accent-bright);
+}
+
+.legal-copy p,
+.legal-copy li {
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.blueprint-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.35rem;
+}
+
+.blueprint-slots button {
+  padding: 0.22rem 0.5rem;
+  font-size: 0.76rem;
+}
+
+.quest-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.quest-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: var(--radius-small);
+  background: var(--surface-sunken);
+  border: 1px solid var(--edge);
+}
+
+.quest-row.done {
+  border-color: var(--good);
+}
+
+/* Safe-area padding and compact mobile HUD resilience */
+@supports (padding: max(0px)) {
+  .topbar {
+    padding-top: max(0.45rem, env(safe-area-inset-top));
+    padding-left: max(0.7rem, env(safe-area-inset-left));
+    padding-right: max(0.7rem, env(safe-area-inset-right));
+  }
+}
+
+@media (max-width: 760px) {
+  .drawer {
+    max-width: min(92vw, 22rem);
+    max-height: 46vh;
+  }
+
+  .plan {
+    display: none;
+  }
+
+  .tactical-minimap {
+    display: none;
+  }
+}
+
+.campaign-mutator-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.35rem;
+}
+
+.mutator-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--accent-bright);
+  background: color-mix(in srgb, var(--biome-accent, var(--accent)) 18%, var(--surface-sunken));
+  border: 1px solid color-mix(in srgb, var(--biome-accent, var(--accent)) 45%, var(--edge));
+}

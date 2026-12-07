@@ -28,6 +28,7 @@ import {
 } from '@shattersky/protocol';
 import { footprintOf } from '@shattersky/sim';
 import {
+  abs,
   attribute,
   cameraViewMatrix,
   cos,
@@ -36,9 +37,9 @@ import {
   floor,
   fract,
   int,
-  max,
   ivec2,
-  abs,
+  length,
+  max,
   mix,
   normalGeometry,
   normalize,
@@ -55,6 +56,7 @@ import {
   vec3,
 } from 'three/tsl';
 import {
+  BufferAttribute,
   type Color,
   DoubleSide,
   DynamicDrawUsage,
@@ -64,6 +66,7 @@ import {
   Mesh,
   MeshBasicNodeMaterial,
   MeshStandardNodeMaterial,
+  NormalBlending,
   type BufferGeometry,
   type Node,
   type Ray,
@@ -132,6 +135,10 @@ const PHANTOM_RGB = clothColour(PHANTOM);
 const PHANTOM_KEY = ':phantom';
 /** How long the pale flash of a hit lasts. */
 const FLASH_SECONDS = 0.16;
+/** How long the subtle hit-flinch squash and recoil lasts. */
+const FLINCH_SECONDS = 0.17;
+/** Fallback clip names for Orrin Vale's three ability slots. */
+const ORRIN_SLOT_CLIPS = ['boulderHurl', 'groundSlam', 'titanform'] as const;
 /** How long the fallen lie before they sink away, and how long sinking takes. */
 const LIE_SECONDS = 1.6;
 const SINK_SECONDS = 0.7;
@@ -190,6 +197,10 @@ interface Actor {
   fadeRow: number;
   fade: number;
   flash: number;
+  /** Brief squash & knockback recoil impulse (0..1) when struck. */
+  flinch: number;
+  /** True while playing a dedicated Paragon ability cast clip. */
+  casting: boolean;
   /** 1 while it is hidden under a veil of its own side, 0 in the open, and between as it passes. */
   veil: number;
   /** How far a phantom has thinned into the air: 0 is all there, 1 is gone. Always 0 for a troop. */
@@ -340,7 +351,20 @@ class Kind {
   write(actor: Actor, rowA: number, rowB: number, blend: number, colour: Color): void {
     if (this.count >= this.#capacity) this.#resize(this.#capacity * 2);
     const i = this.count++;
-    this.#place.setXYZW(i, actor.x, actor.y, actor.z, actor.yaw);
+    let x = actor.x;
+    let z = actor.z;
+    let across = actor.scale;
+    let upward = actor.scale * actor.squash;
+    if (actor.death === null && actor.flinch > 0.005) {
+      // Elastic squash-and-recoil pulse when struck.
+      const pulse = Math.sin(actor.flinch * Math.PI);
+      across *= 1 + pulse * 0.08;
+      upward *= 1 - pulse * 0.11;
+      const push = pulse * 0.085 * actor.scale;
+      x -= Math.sin(actor.yaw) * push;
+      z -= Math.cos(actor.yaw) * push;
+    }
+    this.#place.setXYZW(i, x, actor.y, z, actor.yaw);
     // The blend rides in the fraction of the second row's number, so that
     // everything a soldier needs fits in three attributes. A hit's flash and
     // a veil share one number: the flash above zero, the veil below it, and
@@ -353,9 +377,9 @@ class Kind {
       rowA,
       rowB + Math.min(0.998, Math.max(0, blend)),
       shown ? actor.flash : -below,
-      actor.scale,
+      across,
     );
-    this.#look.setXYZW(i, colour.r, colour.g, colour.b, actor.scale * actor.squash);
+    this.#look.setXYZW(i, colour.r, colour.g, colour.b, upward);
   }
 
   end(): void {
@@ -552,7 +576,9 @@ function troopMaterial(rig: Rig, atmosphere: Atmosphere): MeshStandardNodeMateri
 
   material.positionNode = pose.position;
   const outward = varying(pose.turn(normalGeometry));
-  material.normalNode = transformNormalByViewMatrix(normalize(outward), cameraViewMatrix);
+  const worldNormal = normalize(outward);
+  const viewNormal = normalize(transformNormalByViewMatrix(worldNormal, cameraViewMatrix));
+  material.normalNode = viewNormal;
 
   // A troop's shadow is cast by boxes that stand in for it (see
   // shadow-shape.ts), and its own skin lies just inside them. Asked at the
@@ -577,10 +603,20 @@ function troopMaterial(rig: Rig, atmosphere: Atmosphere): MeshStandardNodeMateri
   material.colorNode = colour;
   material.roughnessNode = mix(float(0.82), float(0.45), paint.z);
   material.metalnessNode = paint.z;
+
+  // Crisp Fresnel rim light separates troop silhouettes cleanly against grass and stone.
+  const fresnel = pow(abs(dot(viewNormal, positionViewDirection)).oneMinus(), float(2.8));
+  const upBias = smoothstep(-0.2, 0.7, worldNormal.y).mul(0.65).add(0.35);
+  const rim = mix(atmosphere.horizon.rgb, atmosphere.sunColour.rgb, 0.35)
+    .mul(fresnel)
+    .mul(upBias)
+    .mul(0.24);
+
   material.emissiveNode = tint
     .mul(paint.y)
     .mul(atmosphere.glow)
     .mul(1.6)
+    .add(rim)
     .add(vec3(1.0, 0.8, 0.5).mul(flash.mul(0.3)));
   return material;
 }
@@ -634,6 +670,98 @@ function phantomMaterial(rig: Rig, atmosphere: Atmosphere): MeshStandardNodeMate
   return material;
 }
 
+const DISC_QUAD = new Float32Array([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1]);
+const DISC_INDEX = new Uint16Array([0, 2, 1, 0, 3, 2]);
+const CONTACT_SHADOW_Y = 0.025;
+
+/**
+ * Soft dark contact shadow discs lying on the ground under every living troop.
+ * Drawn in a single instanced command so units feel grounded on every quality tier.
+ */
+class ContactShadows {
+  readonly mesh: Mesh;
+  readonly #material: MeshBasicNodeMaterial;
+  #capacity = 0;
+  #count = 0;
+  #place!: InstancedBufferAttribute;
+
+  constructor() {
+    const material = new MeshBasicNodeMaterial();
+    const place: Vec4Node = attribute('shadowPlace', 'vec4');
+    const corner = positionGeometry.xz;
+    material.positionNode = vec3(
+      place.x.add(corner.x.mul(place.z)),
+      float(CONTACT_SHADOW_Y),
+      place.y.add(corner.y.mul(place.z)),
+    );
+    const falloff = pow(smoothstep(1, 0.08, length(corner)), float(1.7));
+    material.colorNode = vec3(0.05, 0.06, 0.09);
+    material.opacityNode = falloff.mul(place.w);
+    material.transparent = true;
+    material.depthWrite = false;
+    material.blending = NormalBlending;
+    material.polygonOffset = true;
+    material.polygonOffsetFactor = -1;
+    material.polygonOffsetUnits = -1;
+    this.#material = material;
+
+    this.mesh = new Mesh(new InstancedBufferGeometry(), material);
+    this.mesh.name = 'troop contact shadows';
+    this.mesh.frustumCulled = false;
+    this.mesh.layers.set(LAYER_FINE);
+    this.mesh.renderOrder = 2;
+    this.mesh.visible = false;
+    this.#resize(64);
+  }
+
+  begin(): void {
+    this.#count = 0;
+  }
+
+  write(x: number, z: number, radius: number, alpha: number): void {
+    if (alpha <= 0.01) return;
+    if (this.#count >= this.#capacity) this.#resize(this.#capacity * 2);
+    this.#place.setXYZW(this.#count++, x, z, radius, alpha);
+  }
+
+  end(): void {
+    const geometry = this.mesh.geometry as InstancedBufferGeometry;
+    geometry.instanceCount = this.#count;
+    this.mesh.visible = this.#count > 0;
+    if (this.#count > 0) this.#place.needsUpdate = true;
+  }
+
+  prime(): void {
+    if (this.#count > 0) return;
+    this.#place.setXYZW(0, 0, -1000, 1e-6, 0);
+    (this.mesh.geometry as InstancedBufferGeometry).instanceCount = 1;
+    this.mesh.visible = true;
+    this.#place.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    this.#material.dispose();
+  }
+
+  #resize(capacity: number): void {
+    const geometry = new InstancedBufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(DISC_QUAD, 3));
+    geometry.setIndex(new BufferAttribute(DISC_INDEX, 1));
+    const values = new Float32Array(capacity * 4);
+    if (this.#capacity > 0) values.set(this.#place.array);
+    this.#place = new InstancedBufferAttribute(values, 4);
+    this.#place.setUsage(DynamicDrawUsage);
+    geometry.setAttribute('shadowPlace', this.#place);
+    geometry.instanceCount = this.#count;
+    const old = this.mesh.geometry;
+    this.mesh.geometry = geometry;
+    old.dispose();
+    this.#capacity = capacity;
+  }
+}
+
 export class Crowd {
   readonly group = new Group();
 
@@ -664,6 +792,7 @@ export class Crowd {
   /** Scratch buffers reused every frame to avoid per-actor allocations. */
   readonly #veils: ZoneView[] = [];
   readonly #rowsOut: [number, number, number] = [0, 0, 0];
+  readonly #contactShadows = new ContactShadows();
   #gaitOut: GaitChoice | null = null;
   #frame = 0;
   #occlusion = false;
@@ -674,6 +803,7 @@ export class Crowd {
     this.#models = models;
     this.#island = island;
     this.group.name = 'troops';
+    this.group.add(this.#contactShadows.mesh);
   }
 
   /** Overrides a Paragon's 3D crest/cloth tint for an equipped Mastery skin (null clears). */
@@ -709,6 +839,43 @@ export class Crowd {
   }
 
   /**
+   * Plays a Paragon's bespoke ability animation clip (such as Orrin Vale's
+   * `boulderHurl`, `groundSlam`, or `titanform`, or a procedural hero's `cast0..2`).
+   * Returns true if a matching clip was started.
+   */
+  playPower(
+    unitId: number,
+    power: string,
+    slot: 0 | 1 | 2 = 0,
+    aim?: { readonly x: number; readonly z: number } | null,
+  ): boolean {
+    const actor = this.#actors.get(unitId);
+    if (actor?.death !== null) return false;
+    const clips = actor.kind.rig.clips;
+    const orrinFallback = actor.type === 'orrinVale' ? ORRIN_SLOT_CLIPS[slot] : undefined;
+    const clip =
+      clips.get(power) ??
+      (orrinFallback === undefined ? undefined : clips.get(orrinFallback)) ??
+      clips.get(`cast${slot}`);
+    if (clip === undefined) return false;
+    if (aim !== null && aim !== undefined) {
+      const dx = aim.x - actor.x;
+      const dz = aim.z - actor.z;
+      if (dx * dx + dz * dz > 1e-4) turnToward(actor, Math.atan2(dx, dz), 1);
+    }
+    const powerDef = this.#data
+      .paragon(actor.type)
+      ?.powers.find((entry) => entry.id === power || entry.slot === slot);
+    const windup = (powerDef?.windupMs ?? 0) / 1000;
+    const rate =
+      clip.hit > 0 && windup > 0.05 ? Math.min(2.2, Math.max(0.55, clip.hit / windup)) : 1;
+    this.#play(actor, clip, rate);
+    actor.rateAfter = 1;
+    actor.casting = true;
+    return true;
+  }
+
+  /**
    * Readies the graphics card's programs for troops before any come. Troops
    * of one make share their programs, so one kind of each make, and its
    * phantoms, is drawn too small to see in the next picture: whichever troop
@@ -716,6 +883,7 @@ export class Crowd {
    * make them. Call it after `sync`. The next frame puts them away again.
    */
   prime(): void {
+    this.#contactShadows.prime();
     const makes = new Set<string>();
     for (const def of [...this.#data.data.units, ...this.#data.data.paragons]) {
       const loaded = this.#models.rig(def.id);
@@ -750,6 +918,12 @@ export class Crowd {
         if (event.island !== this.#island) break;
         for (const id of event.units) this.#cameFrom.set(id, event.structure);
         break;
+      case 'paragonPowerUsed': {
+        if (event.island !== this.#island) break;
+        const aim = event.at === null ? null : { x: toFloat(event.at.x), z: toFloat(event.at.y) };
+        this.playPower(event.unit, event.power, event.slot, aim);
+        break;
+      }
       case 'unitAttacked': {
         const actor = this.#actors.get(event.unit);
         if (actor?.death !== null) break;
@@ -783,7 +957,10 @@ export class Crowd {
       }
       case 'unitDamaged': {
         const actor = this.#actors.get(event.unit);
-        if (actor !== undefined) actor.flash = 1;
+        if (actor !== undefined) {
+          actor.flash = 1;
+          actor.flinch = Math.min(1, actor.flinch + 0.78);
+        }
         break;
       }
       case 'unitDied': {
@@ -791,6 +968,8 @@ export class Crowd {
         if (actor?.death !== null) break;
         actor.death = event.cause;
         actor.deadFor = 0;
+        actor.casting = false;
+        actor.flinch = 0;
         // It carries on from where it was drawn, at the speed it had.
         actor.vx = (actor.toX - actor.fromX) * TICKS_PER_SECOND;
         actor.vz = (actor.toZ - actor.fromZ) * TICKS_PER_SECOND;
@@ -833,6 +1012,8 @@ export class Crowd {
         actor.home = null;
         actor.squash = 1;
         actor.scale = 1;
+        actor.flinch = 0;
+        actor.casting = false;
         this.#play(actor, actor.kind.clips.idle, 1);
       }
       actor.seen = frame;
@@ -864,6 +1045,7 @@ export class Crowd {
     }
 
     for (const kind of this.#kinds.values()) kind.begin();
+    this.#contactShadows.begin();
     for (const actor of this.#actors.values()) {
       if (actor.seen !== frame) {
         if (actor.death === null || !this.#afterDeath(actor, seconds)) {
@@ -873,6 +1055,7 @@ export class Crowd {
         }
       }
       actor.flash = Math.max(0, actor.flash - seconds / FLASH_SECONDS);
+      actor.flinch = Math.max(0, actor.flinch - seconds / FLINCH_SECONDS);
       const hidden =
         veils.length > 0 && actor.death === null && !actor.kind.spectral && veiledBy(actor, veils);
       const step = seconds / VEIL_SECONDS;
@@ -886,8 +1069,25 @@ export class Crowd {
       if (colour !== undefined) {
         actor.kind.write(actor, this.#rowsOut[0], this.#rowsOut[1], this.#rowsOut[2], colour);
       }
+      if (!actor.kind.spectral && actor.y > -0.4) {
+        // Soft ground contact disc that fades smoothly with height, veil, and death sink.
+        const heightFade = Math.max(0, 1 - Math.max(0, actor.y) / 6.5);
+        const deathFade =
+          actor.death === null
+            ? 1
+            : actor.death === 'fell'
+              ? 0
+              : Math.max(0, 1 - Math.max(0, actor.deadFor - LIE_SECONDS * 0.6) / SINK_SECONDS);
+        const alpha = 0.42 * heightFade * deathFade * (1 - actor.veil * 0.55);
+        const radius =
+          Math.max(0.32, actor.kind.radius * 1.45) *
+          actor.scale *
+          (1 + Math.max(0, actor.y) * 0.08);
+        this.#contactShadows.write(actor.x, actor.z, radius, alpha);
+      }
     }
     for (const kind of this.#kinds.values()) kind.end();
+    this.#contactShadows.end();
   }
 
   /** The nearest living soldier that a ray passes through. */
@@ -939,6 +1139,7 @@ export class Crowd {
 
   dispose(): void {
     this.group.removeFromParent();
+    this.#contactShadows.dispose();
     for (const kind of this.#kinds.values()) kind.dispose();
     this.#kinds.clear();
     for (const rig of this.#standInRigs.values()) {
@@ -985,6 +1186,8 @@ export class Crowd {
       fadeRow: clip.start,
       fade: 1,
       flash: 0,
+      flinch: 0,
+      casting: false,
       veil: 0,
       gone: kind.spectral ? 1 : 0,
       squash: 1,
@@ -1224,6 +1427,7 @@ export class Crowd {
     actor.at = 0;
     actor.rate = rate;
     actor.rateAfter = rate;
+    actor.casting = false;
   }
 
   /** Chooses the movement that fits what the simulation says the unit is doing. */
@@ -1245,6 +1449,9 @@ export class Crowd {
     ) {
       // Back on its feet: it lands in a crouch first.
       this.#play(actor, clips.land, 1.4);
+    } else if (busy && actor.casting) {
+      // Let a Paragon's bespoke ability cast clip play out cleanly unless interrupted.
+      return;
     } else if (state === 'moving') {
       // Coming down from a throw or a leap, or out of a blink, is finished first.
       const arriving =
@@ -1265,7 +1472,10 @@ export class Crowd {
     const rate = clip.hit > 0 && actor.at >= clip.hit ? actor.rateAfter : actor.rate;
     actor.at += seconds * rate;
     if (clip.loop) actor.at %= clip.seconds;
-    else if (actor.at > clip.seconds) actor.at = clip.seconds;
+    else if (actor.at >= clip.seconds) {
+      actor.at = clip.seconds;
+      actor.casting = false;
+    }
     if (actor.fade < 1) actor.fade = Math.min(1, actor.fade + seconds / FADE_SECONDS);
   }
 

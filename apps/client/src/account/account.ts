@@ -35,6 +35,15 @@ import {
   type MasteryProgress,
 } from '../game/mastery.ts';
 import type { ParagonId } from '../game/paragons.ts';
+import {
+  advanceQuestsFromMatch,
+  appendHistory,
+  emptyQuests,
+  questViews,
+  type MatchHistoryEntry,
+  type QuestProgressView,
+  type QuestState,
+} from '../game/quests.ts';
 import type { KeyValueStore } from '../game/settings.ts';
 import type { BiomeId } from '../render/biomes.ts';
 import type { MatchOverModel } from '../ui/match-over.ts';
@@ -107,6 +116,10 @@ export interface AccountModel {
   readonly hasSetAside: boolean;
   /** Live multiplayer standings from the match server, when signed in and ranked. */
   readonly standings?: LiveStandings;
+  /** Persistent Warden quests progress. */
+  readonly quests?: readonly QuestProgressView[];
+  /** Recent completed match history. */
+  readonly history?: readonly MatchHistoryEntry[];
 }
 
 export interface AccountListener {
@@ -169,8 +182,6 @@ export class Account {
   #communityPublishing = false;
   #communityNotice: string | null = null;
   #communityCache: CommunityModel | null = null;
-  #lastLeaderboardKey: string | null = null;
-  #leaderboardQueued = false;
   /** Serializes interactive auth mutations (Google sign-in, guest sign-in, sign-out). */
   #authQueue: Promise<void> = Promise.resolve();
 
@@ -269,6 +280,8 @@ export class Account {
       hasBlueprint: this.#save.blueprint !== null,
       hasSetAside: this.#setAside !== null,
       ...(this.#standings === null ? {} : { standings: this.#standings }),
+      quests: this.questViews,
+      history: this.history,
     };
   }
 
@@ -383,15 +396,122 @@ export class Account {
     return true;
   }
 
-  /** A match was played to the end. */
-  matchEnded(over: MatchOverModel): void {
+  /** Up to 5 per-tier saved blueprints (`tier1`..`tier5`). */
+  get blueprintSlots(): Readonly<Record<string, Blueprint>> {
+    return this.#save.blueprints ?? {};
+  }
+
+  /** Saves a blueprint into one of the 5 tier slots (`tier1`..`tier5`) and sets it active. */
+  saveBlueprintSlot(tier: number, blueprint: Blueprint): boolean {
+    const clamped = Math.max(1, Math.min(5, Math.floor(tier)));
+    const key = `tier${clamped}`;
+    const nextSlots = { ...(this.#save.blueprints ?? {}), [key]: blueprint };
+    const now = this.#now();
+    this.#save = {
+      ...this.#save,
+      blueprint,
+      blueprintAt: now,
+      blueprints: nextSlots,
+      blueprintsAt: now,
+    };
+    return this.#changed();
+  }
+
+  /** Returns the saved blueprint for `tier` (1..5), or null if empty. */
+  blueprintSlot(tier: number): Blueprint | null {
+    const clamped = Math.max(1, Math.min(5, Math.floor(tier)));
+    return this.#save.blueprints?.[`tier${clamped}`] ?? null;
+  }
+
+  get quests(): QuestState {
+    return this.#save.quests ?? emptyQuests();
+  }
+
+  get questViews(): readonly QuestProgressView[] {
+    return questViews(this.quests);
+  }
+
+  get history(): readonly MatchHistoryEntry[] {
+    return this.#save.history ?? [];
+  }
+
+  /** Exports the Warden's local save as formatted JSON for GDPR data portability. */
+  exportSaveJson(): string {
+    return JSON.stringify(saveToPlain(this.#save), null, 2);
+  }
+
+  /** Deletes local and cloud save data and unpublishes any shared stronghold. */
+  async deleteAccountData(): Promise<void> {
+    const uid = this.#user?.uid ?? null;
+    try {
+      if (uid !== null && this.#cloud !== null) {
+        if (this.#cloud.deleteStronghold !== undefined) {
+          await this.#cloud.deleteStronghold(uid).catch(() => undefined);
+        }
+        if (this.#cloud.deleteSave !== undefined) {
+          await this.#cloud.deleteSave(uid).catch(() => undefined);
+        }
+      }
+    } finally {
+      this.#ownStronghold = null;
+      this.#writeOwnStronghold(null);
+      this.#setAside = null;
+      this.#save = {
+        name: DEFAULT_NAME,
+        nameAt: 0,
+        blueprint: null,
+        blueprintAt: 0,
+        blueprints: {},
+        blueprintsAt: 0,
+        record: { matches: 0, won: 0, raids: 0, sigils: 0, destroyed: 0, cleanDefenses: 0 },
+        recordAt: 0,
+        citadelBiome: DEFAULT_CITADEL_BIOME,
+        citadelBiomeAt: 0,
+        campaign: emptyCampaignProgress(),
+        campaignAt: 0,
+        mastery: emptyMasteryProgress(),
+        masteryAt: 0,
+        quests: emptyQuests(),
+        questsAt: 0,
+        history: [],
+        historyAt: 0,
+      };
+      try {
+        this.#store?.removeItem(STORAGE_KEY);
+        this.#store?.removeItem(LEGACY_BLUEPRINT_KEY);
+      } catch {
+        // Ignore storage errors.
+      }
+      this.#notice = 'Your local and cloud Warden save data has been cleared.';
+      this.#invalidateCommunity();
+      this.#listener?.onBlueprint(null);
+      this.#listener?.onChange();
+    }
+  }
+
+  /** A match was played to the end. Advances record, quests, and match history. */
+  matchEnded(over: MatchOverModel, mode = 'Skirmish', paragon: ParagonId = 'orrinVale'): void {
+    const now = this.#now();
+    const questResult = advanceQuestsFromMatch(this.quests, over);
+    const nextHistory = appendHistory(this.history, over, mode, paragon, now);
+    let nextMastery = this.mastery;
+    let nextMasteryAt = this.#save.masteryAt ?? 0;
+    if (questResult.bonusXp > 0) {
+      nextMastery = awardMasteryXp(nextMastery, paragon, questResult.bonusXp).next;
+      nextMasteryAt = now;
+    }
     this.#save = {
       ...this.#save,
       record: withMatch(this.#save.record, over),
-      recordAt: this.#now(),
+      recordAt: now,
+      quests: questResult.next,
+      questsAt: now,
+      history: nextHistory,
+      historyAt: now,
+      mastery: nextMastery,
+      masteryAt: nextMasteryAt,
     };
     this.#changed();
-    this.#syncLeaderboardIfSignedIn();
   }
 
   /** Swaps the blueprint in use with the one that was put aside at sign-in. */
@@ -414,10 +534,8 @@ export class Account {
     this.#invalidateCommunity();
     this.#listener?.onChange();
     try {
-      if (
-        this.#openCloud !== null &&
-        (this.#cloud !== null || this.#wasSignedIn || this.#user !== null)
-      ) {
+      // Strongholds and leaderboards allow public bounded reads even when signed out.
+      if (this.#openCloud !== null) {
         const cloud = this.#cloud ?? (await this.#connect());
         const [strongholdsResult, leaderboardResult] = await Promise.allSettled([
           cloud.listStrongholds !== undefined ? cloud.listStrongholds() : Promise.resolve([]),
@@ -518,6 +636,27 @@ export class Account {
     return entry;
   }
 
+  /** Removes the Warden's published Community Stronghold locally and in the cloud. */
+  async unpublishStronghold(): Promise<void> {
+    const uid = this.#user !== null && !this.#user.guest ? this.#user.uid : null;
+    this.#ownStronghold = null;
+    this.#pendingStrongholdPublish = false;
+    this.#writeOwnStronghold(null);
+    if (uid !== null && this.#cloud?.deleteStronghold !== undefined) {
+      try {
+        await this.#cloud.deleteStronghold(uid);
+        this.#cloudStrongholds = this.#cloudStrongholds.filter((s) => s.ownerUid !== uid);
+        this.#communityNotice = 'Your published stronghold was removed from the gallery.';
+      } catch {
+        this.#communityNotice = 'Removed locally; cloud removal will sync when reachable.';
+      }
+    } else {
+      this.#communityNotice = 'Your published stronghold was removed.';
+    }
+    this.#invalidateCommunity();
+    this.#listener?.onChange();
+  }
+
   #strongholdPayload(entry: SharedStronghold): Record<string, unknown> {
     return {
       ownerUid: entry.ownerUid,
@@ -548,40 +687,9 @@ export class Account {
   }
 
   #syncLeaderboardIfSignedIn(): void {
-    const cloud = this.#cloud;
-    const user = this.#user;
-    if (cloud === null || user === null || user.guest || cloud.saveLeaderboard === undefined)
-      return;
-    if (this.#leaderboardQueued) return;
-    this.#leaderboardQueued = true;
-    queueMicrotask(() => {
-      this.#leaderboardQueued = false;
-      const activeCloud = this.#cloud;
-      const activeUser = this.#user;
-      if (
-        activeCloud === null ||
-        activeUser === null ||
-        activeUser.guest ||
-        activeCloud.saveLeaderboard === undefined
-      ) {
-        return;
-      }
-      const doc = {
-        uid: activeUser.uid,
-        name: this.#save.name,
-        campaignStars: totalCampaignStars(this.campaign),
-        masteryRank: totalMasteryRank(this.mastery),
-        wins: this.#save.record.won,
-        renown: this.#standings?.renown ?? this.#save.record.sigils,
-        citadelBiome: this.citadelBiome,
-      };
-      const key = JSON.stringify(doc);
-      if (key === this.#lastLeaderboardKey) return;
-      this.#lastLeaderboardKey = key;
-      void activeCloud.saveLeaderboard(activeUser.uid, doc).catch(() => {
-        if (this.#lastLeaderboardKey === key) this.#lastLeaderboardKey = null;
-      });
-    });
+    // Global leaderboard writes are server-authoritative (match server Admin SDK only);
+    // local player stats are blended client-side in `mergeLeaderboard` without writing directly.
+    this.#invalidateCommunity();
   }
 
   // Signing in and out
@@ -717,7 +825,6 @@ export class Account {
   #setUser(user: CloudUser | null): Promise<void> {
     const same = user?.uid === this.#user?.uid && user?.guest === this.#user?.guest;
     this.#user = user;
-    if (!same) this.#lastLeaderboardKey = null;
     this.#invalidateCommunity();
     if (user === null) {
       this.#keeping = 'browser';

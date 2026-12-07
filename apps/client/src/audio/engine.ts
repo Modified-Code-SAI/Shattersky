@@ -9,14 +9,26 @@
  *
  * How the sound flows:
  *
- *   effects ─┐
- *   music ───┤
- *   voice ───┼─► master ─► limiter ─► speakers
- *   echo ────┘   (a little of the effects and the music goes round the echo)
+ *   effects ──┐ (ducked by VO & climax impacts; distant shots send to echo)
+ *   climax ───┤ (priority-1 hits punch through impact ducking)
+ *   music ────┼─► master ─► limiter ─► speakers
+ *   voice ────┤
+ *   ui ───────┤ (completely dry: zero echo send, zero ducking)
+ *   ambience ─┤ (independent gain, zero sky convolver mud)
+ *   echo ─────┘
  */
 import { BUILDS_AT_ONCE, SampleBuilder } from './builder.ts';
 import { dice } from './dsp.ts';
-import { buildSound, rateFor, SOUNDS, type SoundName, warmOrder } from './sounds.ts';
+import {
+  buildSound,
+  priorityOf,
+  rateFor,
+  SOUNDS,
+  type SoundName,
+  type SoundPriority,
+  variantCount,
+  warmOrder,
+} from './sounds.ts';
 
 export interface Levels {
   /** Everything, from 0 to 1. */
@@ -25,7 +37,11 @@ export interface Levels {
   readonly effects: number;
   readonly voice: number;
   readonly muted: boolean;
+  /** Optional independent ambience volume (0..1). Defaults to effects when omitted. */
+  readonly ambience?: number;
 }
+
+export type SoundBus = 'effects' | 'ui' | 'ambience';
 
 export interface PlayOptions {
   /** Louder or softer than the sound's own level. 1 leaves it alone. */
@@ -36,6 +52,17 @@ export interface PlayOptions {
   readonly rate?: number;
   /** Seconds from now. */
   readonly delay?: number;
+  /**
+   * Normalized distance from the camera (0 = close & crisp, 1 = far edge of island).
+   * Drives low-pass air absorption and distance-scaled sky reverb send.
+   */
+  readonly distance?: number;
+  /** Target mix bus. Defaults to `'effects'`. */
+  readonly bus?: SoundBus;
+  /** Explicit echo send override (0..1). Ignored on `'ui'` bus (always dry). */
+  readonly echo?: number;
+  /** Optional tag for cancelling scheduled windup/cast audio via `cancelTag`. */
+  readonly tag?: string;
 }
 
 /** What the engine has been doing, for tests and the technical readout. */
@@ -63,14 +90,27 @@ export interface SoundReport {
   readonly spoken: number;
 }
 
-/** The most sounds at once. Past this, quiet ones drop; past HARD_MAX_VOICES, all drop. */
+/** The most sounds at once. Past this, quiet low-priority ones drop; past HARD_MAX_VOICES, lower priorities are stolen. */
 const MAX_VOICES = 28;
 const HARD_MAX_VOICES = 48;
-/** How much of the effects goes round the echo. */
-const EFFECTS_ECHO = 0.1;
-/** While a voice speaks, the music and the effects step back to this share of themselves. */
+/** Default echo send for non-spatial signals (horns, sigils) on the effects bus. */
+const SIGNAL_ECHO = 0.12;
+/** While a voice speaks, the music, effects, and ambience step back to this share of themselves. */
 const MUSIC_UNDER_VOICE = 0.5;
 const EFFECTS_UNDER_VOICE = 0.8;
+const AMBIENCE_UNDER_VOICE = 0.65;
+/** Air absorption rolloff bounds: crisp 18 kHz up close, warm 2.5 kHz at max distance. */
+const AIR_NEAR_HZ = 18000;
+const AIR_FAR_HZ = 2500;
+
+interface ActiveVoice {
+  readonly id: number;
+  readonly priority: SoundPriority;
+  readonly startedAt: number;
+  readonly endsAt: number;
+  readonly tag: string | undefined;
+  readonly stop: (now: number) => void;
+}
 
 type ContextMaker = () => AudioContext | null;
 
@@ -79,6 +119,11 @@ function browserContext(): AudioContext | null {
     (globalThis as { AudioContext?: typeof AudioContext }).AudioContext ??
     (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   return make === undefined ? null : new make({ latencyHint: 'interactive' });
+}
+
+function clamp01(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(1, value));
 }
 
 /** The echo of a wide open sky: a smooth fading hiss, different in each ear. */
@@ -101,27 +146,47 @@ function echoOf(context: AudioContext): AudioBuffer {
   return buffer;
 }
 
+function initialWarmList(): [SoundName, number][] {
+  const entries: [SoundName, number][] = [];
+  for (const name of warmOrder()) {
+    const count = variantCount(name);
+    for (let v = 0; v < count; v += 1) {
+      entries.push([name, v]);
+    }
+  }
+  return entries.reverse();
+}
+
 export class SoundEngine {
   readonly #make: ContextMaker;
   readonly #roll = dice(7);
-  readonly #buffers = new Map<SoundName, AudioBuffer>();
+  readonly #buffers = new Map<string, AudioBuffer>();
   readonly #last = new Map<SoundName, number>();
+  readonly #variantTurn = new Map<SoundName, number>();
   #context: AudioContext | null = null;
   #master: GainNode | null = null;
   #effects: GainNode | null = null;
   #music: GainNode | null = null;
   #voice: GainNode | null = null;
+  #ui: GainNode | null = null;
+  #ambience: GainNode | null = null;
+  #climax: GainNode | null = null;
   #echo: AudioNode | null = null;
   #levels: Levels = { master: 0.8, music: 0.6, effects: 0.8, voice: 0.9, muted: false };
+  #ambienceGain = 1;
   #ducked = false;
-  #voices = 0;
+  #impactDuckStrength = 0;
+  #impactDuckTimer: ReturnType<typeof setTimeout> | null = null;
+  #activeVoices: ActiveVoice[] = [];
+  #nextVoiceId = 1;
   #played = 0;
   #dropped = 0;
+  #stolen = 0;
   #broken = false;
   /** When the audio was last asked to start, by the machine's clock in milliseconds. */
   #askedAt = Number.NEGATIVE_INFINITY;
   #hidden = false;
-  #toWarm: SoundName[] = warmOrder().reverse();
+  #toWarm: [SoundName, number][] = initialWarmList();
   /** How many sounds are being built in the background. */
   #warming = 0;
   readonly #builder: SampleBuilder;
@@ -156,6 +221,16 @@ export class SoundEngine {
     return this.#voice;
   }
 
+  /** Dedicated dry UI bus: straight to master, zero echo send, zero VO/combat ducking. */
+  get uiBus(): GainNode | null {
+    return this.#ui;
+  }
+
+  /** Dedicated ambience bus: independent gain control, routed to master without convolver mud. */
+  get ambienceBus(): GainNode | null {
+    return this.#ambience;
+  }
+
   /** Where anything that wants an echo sends a share of itself. */
   get echo(): AudioNode | null {
     return this.#echo;
@@ -163,6 +238,18 @@ export class SoundEngine {
 
   get running(): boolean {
     return this.#context?.state === 'running';
+  }
+
+  /** Number of currently active voices tracked by the mixer. */
+  get activeVoiceCount(): number {
+    const context = this.#context;
+    if (context !== null) this.#pruneFinished(context.currentTime);
+    return this.#activeVoices.length;
+  }
+
+  /** Number of lower-priority voices stolen so higher-priority climax sounds could play. */
+  get stolenCount(): number {
+    return this.#stolen;
   }
 
   /**
@@ -203,23 +290,76 @@ export class SoundEngine {
     this.#applyLevels();
   }
 
-  /** Makes room for a voice: the music and the effects step back while `on`, and come back after. */
+  /** Independent gain control (0..1) for the ambience bus. */
+  setAmbienceGain(gain: number): void {
+    if (!Number.isFinite(gain)) return;
+    this.#ambienceGain = clamp01(gain);
+    this.#applyLevels(0.05);
+  }
+
+  /** Makes room for a voice: the music, effects, and ambience step back while `on`, and come back after. */
   duck(on: boolean): void {
     if (this.#ducked === on) return;
     this.#ducked = on;
     this.#applyLevels(0.12);
   }
 
+  /**
+   * Brief combat impact sidechain ducking: climax explosions momentarily dip
+   * music, ambience, and background effects by 20–30% for 120–220ms so big
+   * hits punch cleanly through the mix.
+   */
+  impactDuck(strength = 0.25, holdMs = 170): void {
+    if (this.#context === null || !this.#ready(this.#context)) return;
+    if (!Number.isFinite(strength) || strength <= 0) return;
+    const clampedStrength = Math.min(0.45, Math.max(0, strength));
+    const clampedHold = Math.min(350, Math.max(80, Number.isFinite(holdMs) ? holdMs : 170));
+    this.#impactDuckStrength = Math.max(this.#impactDuckStrength, clampedStrength);
+    this.#applyLevels(0.012);
+    if (this.#impactDuckTimer !== null) {
+      clearTimeout(this.#impactDuckTimer);
+    }
+    this.#impactDuckTimer = setTimeout(() => {
+      this.#impactDuckTimer = null;
+      this.#impactDuckStrength = 0;
+      this.#applyLevels(0.14);
+    }, clampedHold);
+  }
+
+  /**
+   * Cancels any scheduled or playing voices matching `tag` (e.g., a Paragon
+   * windup boom whose caster died or was stunned before impact).
+   */
+  cancelTag(tag: string): number {
+    const context = this.#context;
+    const now = context?.currentTime ?? 0;
+    let cancelled = 0;
+    const remaining: ActiveVoice[] = [];
+    for (const voice of this.#activeVoices) {
+      if (voice.tag === tag) {
+        voice.stop(now);
+        cancelled += 1;
+      } else {
+        remaining.push(voice);
+      }
+    }
+    this.#activeVoices = remaining;
+    return cancelled;
+  }
+
   /** Plays a sound effect. Safe to call at any time, as often as the game likes. */
   play(name: SoundName, options: PlayOptions = {}): void {
     const context = this.#context;
-    const effects = this.#effects;
-    if (context === null || effects === null || !this.#ready(context)) {
+    const busKind: SoundBus = options.bus ?? 'effects';
+    const targetBus = this.#busFor(busKind, priorityOf(name));
+    if (context === null || targetBus === null || !this.#ready(context)) {
       this.#dropped += 1;
       return;
     }
     const def = SOUNDS[name];
+    const priority = priorityOf(name);
     const now = context.currentTime;
+    this.#pruneFinished(now);
     const start = now + Math.max(0, options.delay ?? 0);
     const last = this.#last.get(name);
     if (last !== undefined && Math.abs(start - last) < def.gap) {
@@ -227,22 +367,57 @@ export class SoundEngine {
       return;
     }
     const gain = def.level * (options.gain ?? 1);
+    if (gain <= 0.001) {
+      this.#dropped += 1;
+      return;
+    }
     if (
-      gain <= 0.001 ||
-      this.#voices >= HARD_MAX_VOICES ||
-      (this.#voices >= MAX_VOICES && def.level < 0.5)
+      busKind !== 'ui' &&
+      this.#activeVoices.length >= MAX_VOICES &&
+      priority === 3 &&
+      def.level < 0.5
     ) {
       this.#dropped += 1;
       return;
     }
+    if (this.#activeVoices.length >= HARD_MAX_VOICES) {
+      const stolen = this.#stealLowerPriority(priority, now);
+      if (!stolen) {
+        this.#dropped += 1;
+        return;
+      }
+    }
     try {
       const source = context.createBufferSource();
-      source.buffer = this.#bufferOf(name, context);
+      const buffer = this.#bufferOf(name, context);
+      source.buffer = buffer;
       const wander = def.vary === 0 ? 1 : 1 + (this.#roll() * 2 - 1) * def.vary;
-      source.playbackRate.value = (options.rate ?? 1) * wander;
+      const playbackRate = Math.max(0.25, Math.min(4, (options.rate ?? 1) * wander));
+      source.playbackRate.value = playbackRate;
+
       const volume = context.createGain();
       volume.gain.value = gain;
-      source.connect(volume);
+      const nodes: AudioNode[] = [volume];
+      let head: AudioNode = source;
+
+      // Distance-based low-pass air absorption on spatialized effects (never on dry UI).
+      const dist = options.distance === undefined ? undefined : clamp01(options.distance);
+      if (
+        busKind === 'effects' &&
+        dist !== undefined &&
+        dist > 0.05 &&
+        typeof context.createBiquadFilter === 'function'
+      ) {
+        const air = context.createBiquadFilter();
+        air.type = 'lowpass';
+        air.Q.value = 0.6;
+        air.frequency.value = AIR_NEAR_HZ * (AIR_FAR_HZ / AIR_NEAR_HZ) ** dist;
+        head.connect(air);
+        head = air;
+        nodes.push(air);
+      }
+
+      head.connect(volume);
       let out: AudioNode = volume;
       const pan = options.pan ?? 0;
       if (pan !== 0 && typeof context.createStereoPanner === 'function') {
@@ -250,16 +425,89 @@ export class SoundEngine {
         panner.pan.value = Math.max(-1, Math.min(1, pan));
         volume.connect(panner);
         out = panner;
+        nodes.push(panner);
       }
-      out.connect(effects);
-      source.onended = () => {
-        this.#voices = Math.max(0, this.#voices - 1);
-        source.disconnect();
-        volume.disconnect();
-        if (out !== volume) out.disconnect();
+      out.connect(targetBus);
+
+      // Distance-scaled reverb send: close hits stay punchy & dry, distant shots carry airy sky reverb.
+      // UI bus has ZERO reverb send; ambience bus skips convolver unless explicitly requested.
+      const echoNode = this.#echo;
+      if (echoNode !== null && busKind !== 'ui') {
+        const echoAmount =
+          options.echo !== undefined
+            ? clamp01(options.echo)
+            : busKind === 'ambience'
+              ? 0
+              : dist !== undefined
+                ? dist > 0.06
+                  ? 0.02 + 0.3 * dist
+                  : 0
+                : SIGNAL_ECHO;
+        if (echoAmount > 0.005) {
+          const send = context.createGain();
+          send.gain.value = echoAmount;
+          out.connect(send);
+          send.connect(echoNode);
+          nodes.push(send);
+        }
+      }
+
+      const voiceId = this.#nextVoiceId;
+      this.#nextVoiceId += 1;
+      const duration =
+        typeof buffer.duration === 'number' &&
+        Number.isFinite(buffer.duration) &&
+        buffer.duration > 0
+          ? buffer.duration / playbackRate
+          : 0.4;
+      const endsAt = start + duration + 0.05;
+      let cleaned = false;
+      const cleanup = (): void => {
+        if (cleaned) return;
+        cleaned = true;
+        this.#removeVoice(voiceId);
+        try {
+          source.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+        for (const node of nodes) {
+          try {
+            node.disconnect();
+          } catch {
+            // Already disconnected.
+          }
+        }
       };
+
+      const stopVoice = (stopAt: number): void => {
+        if (cleaned) return;
+        try {
+          if (start > stopAt) {
+            // Scheduled in the future (e.g., windup boom): stop immediately before it begins.
+            volume.gain.value = 0;
+            source.stop(stopAt);
+          } else {
+            // Already sounding: tiny click-free fade out.
+            volume.gain.setTargetAtTime(0, stopAt, 0.005);
+            source.stop(stopAt + 0.025);
+          }
+        } catch {
+          // Already stopped.
+        }
+        cleanup();
+      };
+
+      source.onended = cleanup;
       source.start(start);
-      this.#voices += 1;
+      this.#activeVoices.push({
+        id: voiceId,
+        priority: busKind === 'ui' ? 2 : priority,
+        startedAt: start,
+        endsAt,
+        tag: options.tag,
+        stop: stopVoice,
+      });
       if (last === undefined || start > last) this.#last.set(name, start);
       this.#played += 1;
     } catch {
@@ -280,26 +528,33 @@ export class SoundEngine {
     if (context === null) return;
     let room = this.#builder.background ? BUILDS_AT_ONCE - this.#warming : 1 - this.#warming;
     while (room > 0) {
-      let name = this.#toWarm.pop();
+      let next = this.#toWarm.pop();
       // A sound that was played before its turn is built already.
-      while (name !== undefined && this.#buffers.has(name)) name = this.#toWarm.pop();
-      if (name === undefined) return;
-      this.#warmOne(context, name);
+      while (next !== undefined && this.#buffers.has(this.#keyOf(next[0], next[1]))) {
+        next = this.#toWarm.pop();
+      }
+      if (next === undefined) return;
+      this.#warmOne(context, next[0], next[1]);
       // Built here on the page: that is enough for one frame.
       room = this.#builder.background ? room - 1 : 0;
     }
   }
 
-  #warmOne(context: AudioContext, name: SoundName): void {
+  #warmOne(context: AudioContext, name: SoundName, variant: number): void {
     const rate = rateFor(name, context.sampleRate);
+    const key = this.#keyOf(name, variant);
     this.#warming += 1;
-    this.#builder.build({ kind: 'sound', name, rate }, (samples) => {
+    const job =
+      variant === 0
+        ? ({ kind: 'sound', name, rate } as const)
+        : ({ kind: 'sound', name, rate, variant } as const);
+    this.#builder.build(job, (samples) => {
       this.#warming -= 1;
-      if (!this.#buffers.has(name)) {
+      if (!this.#buffers.has(key)) {
         try {
           this.#buffers.set(
-            name,
-            this.#bufferFrom(context, samples ?? buildSound(name, rate), rate),
+            key,
+            this.#bufferFrom(context, samples ?? buildSound(name, rate, variant), rate),
           );
         } catch {
           // It will be tried again when it is played.
@@ -310,7 +565,7 @@ export class SoundEngine {
     });
   }
 
-  /** True once every sound is built. */
+  /** True once every sound (and variant) is built. */
   get warmed(): boolean {
     return this.#toWarm.length === 0 && this.#warming === 0;
   }
@@ -328,6 +583,12 @@ export class SoundEngine {
 
   /** Releases the synthesis worker, audio nodes, and underlying AudioContext. */
   dispose(): void {
+    if (this.#impactDuckTimer !== null) {
+      clearTimeout(this.#impactDuckTimer);
+      this.#impactDuckTimer = null;
+    }
+    this.#impactDuckStrength = 0;
+    this.#activeVoices = [];
     this.#builder.dispose();
     const context = this.#context;
     this.#context = null;
@@ -335,15 +596,70 @@ export class SoundEngine {
     this.#effects?.disconnect();
     this.#music?.disconnect();
     this.#voice?.disconnect();
+    this.#ui?.disconnect();
+    this.#ambience?.disconnect();
+    this.#climax?.disconnect();
     this.#echo?.disconnect();
     this.#master = null;
     this.#effects = null;
     this.#music = null;
     this.#voice = null;
+    this.#ui = null;
+    this.#ambience = null;
+    this.#climax = null;
     this.#echo = null;
     if (context !== null && typeof context.close === 'function') {
       void context.close().catch(() => undefined);
     }
+  }
+
+  #busFor(bus: SoundBus, priority: SoundPriority): GainNode | null {
+    if (bus === 'ui') return this.#ui;
+    if (bus === 'ambience') return this.#ambience;
+    return priority === 1 ? (this.#climax ?? this.#effects) : this.#effects;
+  }
+
+  #pruneFinished(now: number): void {
+    if (this.#activeVoices.length === 0) return;
+    let anyExpired = false;
+    for (const voice of this.#activeVoices) {
+      if (voice.endsAt <= now) {
+        anyExpired = true;
+        break;
+      }
+    }
+    if (!anyExpired) return;
+    this.#activeVoices = this.#activeVoices.filter((voice) => voice.endsAt > now);
+  }
+
+  #removeVoice(id: number): void {
+    const index = this.#activeVoices.findIndex((voice) => voice.id === id);
+    if (index >= 0) this.#activeVoices.splice(index, 1);
+  }
+
+  /** Steals the oldest strictly lower-priority voice when at HARD_MAX_VOICES. */
+  #stealLowerPriority(incomingPriority: SoundPriority, now: number): boolean {
+    let victimIndex = -1;
+    for (let i = 0; i < this.#activeVoices.length; i += 1) {
+      const candidate = this.#activeVoices[i]!;
+      if (candidate.priority <= incomingPriority) continue;
+      if (victimIndex < 0) {
+        victimIndex = i;
+        continue;
+      }
+      const best = this.#activeVoices[victimIndex]!;
+      if (
+        candidate.priority > best.priority ||
+        (candidate.priority === best.priority && candidate.startedAt < best.startedAt)
+      ) {
+        victimIndex = i;
+      }
+    }
+    if (victimIndex < 0) return false;
+    const [victim] = this.#activeVoices.splice(victimIndex, 1);
+    victim?.stop(now);
+    this.#stolen += 1;
+    return true;
   }
 
   /**
@@ -357,13 +673,29 @@ export class SoundEngine {
     return context.state === 'suspended' && !this.#hidden && Date.now() - this.#askedAt < 400;
   }
 
+  #keyOf(name: SoundName, variant: number): string {
+    return `${name}:${variant}`;
+  }
+
+  #pickVariant(name: SoundName): number {
+    const count = variantCount(name);
+    if (count <= 1) return 0;
+    const prev = this.#variantTurn.get(name);
+    const step = prev === undefined ? 0 : 1 + Math.floor(this.#roll() * (count - 1));
+    const next = prev === undefined ? 0 : (prev + step) % count;
+    this.#variantTurn.set(name, next);
+    return next;
+  }
+
   #bufferOf(name: SoundName, context: AudioContext): AudioBuffer {
-    const made = this.#buffers.get(name);
+    const variant = this.#pickVariant(name);
+    const key = this.#keyOf(name, variant);
+    const made = this.#buffers.get(key);
     if (made !== undefined) return made;
     // A long mellow sound is built at half the detail. The browser stretches it back as it plays.
     const rate = rateFor(name, context.sampleRate);
-    const buffer = this.#bufferFrom(context, buildSound(name, rate), rate);
-    this.#buffers.set(name, buffer);
+    const buffer = this.#bufferFrom(context, buildSound(name, rate, variant), rate);
+    this.#buffers.set(key, buffer);
     return buffer;
   }
 
@@ -379,6 +711,7 @@ export class SoundEngine {
       this.#broken = true;
       return;
     }
+    // Preserve core gain node creation order: master (0), effects (1), music (2), voice (3).
     const master = context.createGain();
     // Many sounds at once must not crackle: the limiter holds the loudest moments down.
     const limiter = context.createDynamicsCompressor();
@@ -397,6 +730,18 @@ export class SoundEngine {
     music.connect(master);
     voice.connect(master);
 
+    // Dedicated dry UI bus: straight to master, zero echo send, zero ducking.
+    const ui = context.createGain();
+    ui.connect(master);
+
+    // Dedicated ambience bus: independent gain, straight to master without convolver mud.
+    const ambience = context.createGain();
+    ambience.connect(master);
+
+    // Dedicated climax bus: priority-1 impacts stay un-ducked while background ducks under them.
+    const climax = context.createGain();
+    climax.connect(master);
+
     const echo = context.createConvolver();
     echo.buffer = echoOf(context);
     const echoIn = context.createGain();
@@ -405,16 +750,15 @@ export class SoundEngine {
     echoIn.connect(echo);
     echo.connect(echoOut);
     echoOut.connect(master);
-    const effectsSend = context.createGain();
-    effectsSend.gain.value = EFFECTS_ECHO;
-    effects.connect(effectsSend);
-    effectsSend.connect(echoIn);
 
     this.#context = context;
     this.#master = master;
     this.#effects = effects;
     this.#music = music;
     this.#voice = voice;
+    this.#ui = ui;
+    this.#ambience = ambience;
+    this.#climax = climax;
     this.#echo = echoIn;
     // Set initial gain instantaneously so starting muted never bleeds a transient.
     this.#applyLevels(0);
@@ -436,10 +780,18 @@ export class SoundEngine {
         node.gain.setTargetAtTime(value, now, glide);
       }
     };
+    const impactBg = 1 - this.#impactDuckStrength * 0.8;
+    const impactMusic = 1 - this.#impactDuckStrength;
+    const effectsBase = levels.effects ** 2;
+    const ambienceBase = (levels.ambience ?? levels.effects) ** 2 * this.#ambienceGain ** 2;
     // The ear hears loudness in steps, not in a line: half a slider should sound half as loud.
     set(this.#master, levels.muted ? 0 : levels.master ** 2);
-    set(this.#effects, levels.effects ** 2 * (this.#ducked ? EFFECTS_UNDER_VOICE : 1));
-    set(this.#music, levels.music ** 2 * (this.#ducked ? MUSIC_UNDER_VOICE : 1));
+    set(this.#effects, effectsBase * (this.#ducked ? EFFECTS_UNDER_VOICE : 1) * impactBg);
+    set(this.#music, levels.music ** 2 * (this.#ducked ? MUSIC_UNDER_VOICE : 1) * impactMusic);
     set(this.#voice, levels.voice ** 2);
+    // Dry UI bus never ducks under VO or combat impacts.
+    set(this.#ui, effectsBase);
+    set(this.#ambience, ambienceBase * (this.#ducked ? AMBIENCE_UNDER_VOICE : 1) * impactMusic);
+    set(this.#climax, effectsBase * (this.#ducked ? EFFECTS_UNDER_VOICE : 1));
   }
 }

@@ -4,21 +4,25 @@
  * A line is a small sound file. The files are fetched and made ready a few at
  * a time once the audio has started, so that a line is there when it is
  * wanted. One voice speaks at a time: news that arrives while a line is being
- * said waits its turn, and news that has waited too long is no longer news
- * and is left out. While a line is spoken the music steps back, and the words
- * are handed to the game to show on screen.
+ * said waits its turn, and a line whose file is still loading is held up to
+ * 2.5 seconds rather than dropped. While a line is spoken the music steps
+ * back, and the words are handed to the game to show on screen.
  *
  * Like everything in this folder, it does nothing before the audio has
  * started. A file that is missing or cannot be read is a line that is not
  * said: nothing throws and nothing is logged.
  */
+import type { CalloutSpeaker } from './callouts.ts';
 import type { SoundEngine } from './engine.ts';
 import { LINE_IDS, VOICE_LINES, type LineId, type Speaker } from './lines.ts';
 import type { Spoken } from './speech.ts';
 
+/** Anyone whose spoken words can appear in the caption bar. */
+export type CaptionSpeaker = Speaker | CalloutSpeaker;
+
 /** The words being spoken, for the game to show while they are heard. */
 export interface Caption {
-  readonly speaker: Speaker;
+  readonly speaker: CaptionSpeaker;
   readonly text: string;
 }
 
@@ -29,6 +33,8 @@ export type LineLoader = (line: LineId) => Promise<ArrayBuffer>;
 const VOICE_LEVEL = 0.9;
 /** News that has waited this many seconds is left out. */
 const STALE = 4;
+/** A queued line whose MP3 is still fetching is held up to this many seconds before dropping. */
+const LOAD_WAIT = 2.5;
 /** How many lines may wait while one is spoken. */
 const WAITING = 2;
 /** The breath between one line and the next, in seconds. */
@@ -74,6 +80,11 @@ export class VoicePlayer {
     this.#load = load;
   }
 
+  /** True while a pre-recorded voice line is actively playing. */
+  get speaking(): boolean {
+    return this.#speaking;
+  }
+
   /** How many lines have been spoken since the page opened. */
   get said(): number {
     return this.#said;
@@ -94,14 +105,7 @@ export class VoicePlayer {
     // With no sound there is no voice, and nothing is saved up for later.
     if (context?.state !== 'running' || spoken.lines.length === 0) return;
     // Prioritize requested lines so an early event doesn't wait for the whole voice bank.
-    for (const line of spoken.lines) {
-      if (this.#ready.has(line)) continue;
-      const idx = this.#toLoad.indexOf(line);
-      if (idx >= 0) {
-        this.#toLoad.splice(idx, 1);
-        this.#toLoad.push(line);
-      }
-    }
+    this.#prioritize(spoken.lines);
     this.#queue.push({ spoken, at: context.currentTime });
     if (this.#queue.length > WAITING) {
       // The least of the news is left out, and of equals the oldest.
@@ -129,14 +133,9 @@ export class VoicePlayer {
       }
       if (now < this.#until + BREATH) return;
       this.#queue = this.#queue.filter((entry) => now - entry.at <= STALE);
-      const next = this.#takeNext();
-      if (next === null) return;
-      const line = this.#choose(next.spoken, now);
-      const buffer = line === null ? undefined : this.#ready.get(line);
-      if (line === null || buffer === undefined || buffer === 'loading' || buffer === 'failed') {
-        // Not ready, or said a moment ago: this news goes unsaid.
-        return;
-      }
+      const picked = this.#pickReadyOrHold(now);
+      if (picked === null) return;
+      const { line, buffer } = picked;
       const source = context.createBufferSource();
       source.buffer = buffer;
       const volume = context.createGain();
@@ -175,33 +174,71 @@ export class VoicePlayer {
     this.#toLoad = [];
   }
 
-  /** The news that matters most, and of equals the oldest. */
-  #takeNext(): Waiting | null {
-    if (this.#queue.length === 0) return null;
-    let best = 0;
-    for (let i = 1; i < this.#queue.length; i += 1) {
-      if (this.#queue[i]!.spoken.weight > this.#queue[best]!.spoken.weight) best = i;
+  #prioritize(lines: readonly LineId[]): void {
+    for (const line of lines) {
+      if (this.#ready.has(line)) continue;
+      const idx = this.#toLoad.indexOf(line);
+      if (idx >= 0) {
+        this.#toLoad.splice(idx, 1);
+        this.#toLoad.push(line);
+      }
     }
-    return this.#queue.splice(best, 1)[0] ?? null;
   }
 
   /**
-   * One of the ways to say it, taken in turn. Null if every way was said a
-   * moment ago, or if it is small talk from someone who has only just spoken:
-   * a Paragon that used three powers in a row remarks on one of them.
+   * Inspects queued entries in priority order. If an eligible line's MP3 is
+   * already decoded, removes the entry and returns it. If still fetching and
+   * within `LOAD_WAIT` (2.5s), keeps the entry queued instead of dropping it.
    */
-  #choose(spoken: Spoken, now: number): LineId | null {
+  #pickReadyOrHold(now: number): { readonly line: LineId; readonly buffer: AudioBuffer } | null {
+    while (this.#queue.length > 0) {
+      let best = 0;
+      for (let i = 1; i < this.#queue.length; i += 1) {
+        if (this.#queue[i]!.spoken.weight > this.#queue[best]!.spoken.weight) best = i;
+      }
+      const entry = this.#queue[best]!;
+      const candidates = this.#eligibleLines(entry.spoken, now);
+      if (candidates.length === 0) {
+        // Every way was said a moment ago, or small-talk cooldown active.
+        this.#queue.splice(best, 1);
+        continue;
+      }
+      let hasPending = false;
+      for (const { line, step } of candidates) {
+        const state = this.#ready.get(line);
+        if (state !== undefined && state !== 'loading' && state !== 'failed') {
+          this.#queue.splice(best, 1);
+          this.#turn += step;
+          return { line, buffer: state };
+        }
+        if (state === undefined || state === 'loading') {
+          hasPending = true;
+        }
+      }
+      if (hasPending && now - entry.at <= LOAD_WAIT) {
+        // Hold this line up to 2.5 seconds until its MP3 finishes fetching/decoding.
+        this.#prioritize(entry.spoken.lines);
+        return null;
+      }
+      // Every eligible line failed to load or waited past LOAD_WAIT: drop cleanly.
+      this.#queue.splice(best, 1);
+    }
+    return null;
+  }
+
+  /** Eligible lines for `spoken` in turn order, without advancing `#turn` until one plays. */
+  #eligibleLines(spoken: Spoken, now: number): { readonly line: LineId; readonly step: number }[] {
     const { lines, weight } = spoken;
+    const out: { readonly line: LineId; readonly step: number }[] = [];
     for (let i = 0; i < lines.length; i += 1) {
       const line = lines[(this.#turn + i) % lines.length]!;
       const last = this.#lastSaid.get(line);
       if (last !== undefined && now - last < REST) continue;
       const spoke = this.#lastSpoke.get(VOICE_LINES[line].speaker);
       if (weight <= 1 && spoke !== undefined && now - spoke < SMALL_TALK_REST) continue;
-      this.#turn += i + 1;
-      return line;
+      out.push({ line, step: i + 1 });
     }
-    return null;
+    return out;
   }
 
   /** Starts fetching the next line that has not been fetched: one more a frame, a few at once. */

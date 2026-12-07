@@ -21,7 +21,7 @@ scope.onmessage = (event) => {
   try {
     samples =
       job.kind === 'sound'
-        ? buildSound(job.name, job.rate)
+        ? buildSound(job.name, job.rate, job.variant ?? 0)
         : buildNote(job.voice, job.rate, job.base);
   } catch {
     samples = null;

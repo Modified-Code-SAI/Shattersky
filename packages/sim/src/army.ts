@@ -9,12 +9,15 @@
 import type { DataIndex } from '@shattersky/data';
 import {
   ticksFromMs,
+  type CancelTrainingCommand,
+  type DismissSquadCommand,
   type PlayerId,
   type RejectReason,
   type TrainSquadCommand,
 } from '@shattersky/protocol';
-import { canPay, pay } from './checks.ts';
+import { canPay, grantClamped, isWhole, pay } from './checks.ts';
 import {
+  carryRoomOf,
   hasEconomy,
   hasWorking,
   inTheFight,
@@ -124,6 +127,68 @@ export function applyTrain(ctx: Ctx, player: SimPlayer, command: TrainSquadComma
     events.push({ tick: state.tick, type: 'squadTrained', player: player.id, unitType: def.id });
   }
   countArmy(index, player);
+}
+
+export function checkCancelTraining(
+  _ctx: Ctx,
+  player: SimPlayer,
+  command: CancelTrainingCommand,
+): RejectReason | null {
+  const idx = command.index;
+  if (idx !== null && (!isWhole(idx) || idx < 0)) return 'malformed';
+  if (player.training.length === 0) return 'unknownTarget';
+  const target = idx ?? player.training.length - 1;
+  if (target < 0 || target >= player.training.length) return 'unknownTarget';
+  return null;
+}
+
+export function applyCancelTraining(
+  ctx: Ctx,
+  player: SimPlayer,
+  command: CancelTrainingCommand,
+): void {
+  const { state, index } = ctx;
+  const target = command.index ?? player.training.length - 1;
+  const entry = player.training[target];
+  if (entry === undefined) return;
+  player.training.splice(target, 1);
+  if (hasEconomy(state)) {
+    const def = index.unit(entry.unitType);
+    const level = def === undefined ? undefined : unitLevelOf(def, researchLevel(player, def.id));
+    if (level !== undefined) grantClamped(player, level.cost, 1000);
+  }
+  countArmy(index, player);
+}
+
+export function checkDismissSquad(
+  ctx: Ctx,
+  player: SimPlayer,
+  command: DismissSquadCommand,
+): RejectReason | null {
+  const { index } = ctx;
+  if (typeof command.unitType !== 'string') return 'malformed';
+  const def = index.unit(command.unitType);
+  if (def === undefined) return 'unknownType';
+  if (player.raid !== null) return 'alreadyRaiding';
+  const stock = player.squads.find((entry) => entry.unitType === def.id);
+  if ((stock?.count ?? 0) < 1) return 'noSquadReady';
+  // Do not dismiss the last ready siege carrier while a squad is still aboard it.
+  if (carryRoomOf(def) > 0) {
+    let carriers = 0;
+    for (const s of player.squads) {
+      if (carryRoomOf(index.unit(s.unitType)) > 0) carriers += s.count;
+    }
+    const aboard = player.carried.reduce((sum, s) => sum + s.count, 0);
+    if (aboard > carriers - 1) return 'siegeFull';
+  }
+  return null;
+}
+
+export function applyDismissSquad(ctx: Ctx, player: SimPlayer, command: DismissSquadCommand): void {
+  const stock = player.squads.find((entry) => entry.unitType === command.unitType);
+  if (stock === undefined || stock.count < 1) return;
+  stock.count -= 1;
+  countArmy(ctx.index, player);
 }
 
 /** Runs every Warden's army at home for one tick: healing, and the training queue. */

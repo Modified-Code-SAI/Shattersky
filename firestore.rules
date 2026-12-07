@@ -26,6 +26,12 @@ rules_version = '2';
 //   - campaignAt: int (optional, 0..request.time.toMillis()+300000)
 //   - mastery: map (optional) - { xp: map <= 16 entries, skins: map <= 16 entries }
 //   - masteryAt: int (optional, 0..request.time.toMillis()+300000)
+//   - blueprints: map (optional, <= 5 entries) - per-tier blueprint slots
+//   - blueprintsAt: int (optional, 0..request.time.toMillis()+300000)
+//   - quests: map (optional, <= 16 entries) - active/completed quest progress
+//   - questsAt: int (optional, 0..request.time.toMillis()+300000)
+//   - history: list (optional, <= 25 items) - recent match history entries
+//   - historyAt: int (optional, 0..request.time.toMillis()+300000)
 //   - updatedAt: timestamp (required, == request.time) - server write clock
 //
 // Collection: standings
@@ -50,17 +56,18 @@ rules_version = '2';
 //
 // Collection: leaderboard
 // Document ID: {uid} (Firebase Auth UID)
-// Access: Public get (valid ID) & bounded list (limit 1..25); non-anonymous owner-only
-//         create/update/delete. No PII stored.
-// Fields:
-//   - uid: string (required, immutable, == uid == request.auth.uid)
+// Access: Public get (valid ID) & bounded list (limit 1..25); writes strictly denied to
+//         clients (server-authoritative via Admin SDK / match server only). No PII stored.
+// Fields (written by Admin SDK / match server):
+//   - uid: string (required, == document ID)
 //   - name: string (required, 1..64 chars)
-//   - campaignStars: int (required, 0..36)
-//   - masteryRank: int (required, 4..40)
-//   - wins: int (required, 0..1e9)
-//   - renown: int (required, 0..1e9)
-//   - citadelBiome: string (required, BiomeId enum)
-//   - updatedAt: timestamp (required, == request.time)
+//   - campaignStars: int (0..36)
+//   - masteryRank: int (4..40)
+//   - wins: int (0..1e9)
+//   - renown: int (0..1e9)
+//   - rating: int (optional, Elo rating)
+//   - citadelBiome: string (BiomeId enum)
+//   - updatedAt: timestamp
 //
 // Deploy via Firebase Console (Firestore -> Rules) or `firebase deploy --only firestore:rules`.
 // ===============================================================
@@ -83,6 +90,7 @@ service cloud.firestore {
     function isNonAnonymous() {
       return isAuthenticated()
         && 'firebase' in request.auth.token
+        && request.auth.token.firebase is map
         && 'sign_in_provider' in request.auth.token.firebase
         && request.auth.token.firebase.sign_in_provider is string
         && request.auth.token.firebase.sign_in_provider.size() > 0
@@ -105,7 +113,7 @@ service cloud.firestore {
     }
 
     function isBiome(value) {
-      return value in ['highmeadow', 'suncrest', 'frostspire', 'stormpeak'];
+      return value is string && value in ['highmeadow', 'suncrest', 'frostspire', 'stormpeak'];
     }
 
     // ===============================================================
@@ -137,6 +145,11 @@ service cloud.firestore {
         && blueprint.layout.size() <= 400;
     }
 
+    // Up to 5 per-tier stronghold blueprint slots.
+    function isBlueprintSlots(blueprints) {
+      return blueprints is map && blueprints.size() <= 5;
+    }
+
     function isCampaign(campaign) {
       return campaign is map
         && campaign.keys().hasAll(['stars'])
@@ -155,6 +168,16 @@ service cloud.firestore {
         && mastery.skins.size() <= 16;
     }
 
+    // Bounded quest progression map (up to 16 entries).
+    function isQuests(quests) {
+      return quests is map && quests.size() <= 16;
+    }
+
+    // Bounded recent match history list (up to 25 entries).
+    function isHistory(history) {
+      return history is list && history.size() <= 25;
+    }
+
     function isSave(save) {
       return save is map
         && save.keys().hasAll([
@@ -163,8 +186,10 @@ service cloud.firestore {
         && save.keys().hasOnly([
             'v', 'name', 'nameAt', 'blueprint', 'blueprintAt', 'record', 'recordAt',
             'citadelBiome', 'citadelBiomeAt', 'campaign', 'campaignAt',
-            'mastery', 'masteryAt', 'updatedAt'
+            'mastery', 'masteryAt', 'blueprints', 'blueprintsAt',
+            'quests', 'questsAt', 'history', 'historyAt', 'updatedAt'
           ])
+        && save.v is int
         && save.v == 1
         && save.name is string
         && save.name.size() >= 1
@@ -180,6 +205,12 @@ service cloud.firestore {
         && (!('campaignAt' in save) || isMoment(save.campaignAt))
         && (!('mastery' in save) || isMastery(save.mastery))
         && (!('masteryAt' in save) || isMoment(save.masteryAt))
+        && (!('blueprints' in save) || isBlueprintSlots(save.blueprints))
+        && (!('blueprintsAt' in save) || isMoment(save.blueprintsAt))
+        && (!('quests' in save) || isQuests(save.quests))
+        && (!('questsAt' in save) || isMoment(save.questsAt))
+        && (!('history' in save) || isHistory(save.history))
+        && (!('historyAt' in save) || isMoment(save.historyAt))
         // The server's own clock, so that nobody can back-date a save.
         && save.updatedAt == request.time;
     }
@@ -194,6 +225,7 @@ service cloud.firestore {
             'ownerUid', 'ownerName', 'title', 'biome', 'tier', 'synergyCount',
             'layout', 'raids', 'defenses', 'updatedAt'
           ])
+        && doc.ownerUid is string
         && doc.ownerUid == request.auth.uid
         && strongholdId == request.auth.uid
         && doc.ownerName is string && doc.ownerName.size() >= 1 && doc.ownerName.size() <= 64
@@ -204,26 +236,6 @@ service cloud.firestore {
         && doc.layout is list && doc.layout.size() >= 1 && doc.layout.size() <= 400
         && isCount(doc.raids)
         && isCount(doc.defenses)
-        && doc.updatedAt == request.time;
-    }
-
-    function isLeaderboardRow(doc, uid) {
-      return doc is map
-        && doc.keys().hasAll([
-            'uid', 'name', 'campaignStars', 'masteryRank', 'wins',
-            'renown', 'citadelBiome', 'updatedAt'
-          ])
-        && doc.keys().hasOnly([
-            'uid', 'name', 'campaignStars', 'masteryRank', 'wins',
-            'renown', 'citadelBiome', 'updatedAt'
-          ])
-        && doc.uid == uid
-        && doc.name is string && doc.name.size() >= 1 && doc.name.size() <= 64
-        && doc.campaignStars is int && doc.campaignStars >= 0 && doc.campaignStars <= 36
-        && doc.masteryRank is int && doc.masteryRank >= 4 && doc.masteryRank <= 40
-        && isCount(doc.wins)
-        && isCount(doc.renown)
-        && isBiome(doc.citadelBiome)
         && doc.updatedAt == request.time;
     }
 
@@ -268,22 +280,14 @@ service cloud.firestore {
       allow delete: if isNonAnonymous() && isOwner(strongholdId) && isValidId(strongholdId);
     }
 
-    // Global Warden Leaderboard: public bounded browse, non-anonymous owner-only self-update.
+    // Global Warden Leaderboard: public bounded browse; strictly server-authoritative writes
+    // (Admin SDK / match server only) so clients cannot forge stars, mastery, wins, renown, or rating.
     match /leaderboard/{uid} {
       allow get: if isValidId(uid);
       allow list: if request.query.limit != null
         && request.query.limit >= 1
         && request.query.limit <= 25;
-      allow create: if isNonAnonymous()
-        && isOwner(uid)
-        && isValidId(uid)
-        && isLeaderboardRow(request.resource.data, uid);
-      allow update: if isNonAnonymous()
-        && isOwner(uid)
-        && isValidId(uid)
-        && isLeaderboardRow(request.resource.data, uid)
-        && request.resource.data.uid == resource.data.uid;
-      allow delete: if isNonAnonymous() && isOwner(uid) && isValidId(uid);
+      allow write: if false;
     }
 
     // Global default-deny catch-all.

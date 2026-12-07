@@ -14,6 +14,7 @@ export class WeatherSystem {
   #centreZ = 22;
   #radius = 22;
   #carry = 0;
+  #meteorCarry = 0;
   #scale = 1;
   #flashCooldown = 6;
   #flash = 0;
@@ -40,7 +41,7 @@ export class WeatherSystem {
     return this.#flash;
   }
 
-  update(seconds: number, particles: Particles): void {
+  update(seconds: number, particles: Particles, dayTime = 0): void {
     if (this.#weather.stormFlash) {
       this.#flash = Math.max(0, this.#flash - seconds * 3.8);
       this.#flashCooldown -= seconds;
@@ -52,9 +53,26 @@ export class WeatherSystem {
       this.#flash = 0;
     }
 
+    // Scale headroom cleanly with the active particle pool size.
+    const cap = typeof particles.capacity === 'number' ? particles.capacity : 1408;
+    const headroom = Math.max(760, Math.floor(cap * 0.58));
+
+    // As dusk approaches Starfall (dayTime >= 0.85), blazing meteors streak across the upper sky.
+    if (dayTime >= 0.85 && particles.count < headroom) {
+      const intensity = Math.min(1, (dayTime - 0.85) / 0.15);
+      const meteorRate = (0.45 + intensity * 1.4) * this.#scale;
+      this.#meteorCarry += seconds * meteorRate;
+      if (this.#meteorCarry >= 1) {
+        this.#meteorCarry -= 1;
+        this.#spawnMeteor(particles);
+      }
+    } else {
+      this.#meteorCarry = 0;
+    }
+
     if (this.#weather.kind === 'clear' || this.#weather.rate <= 0) return;
     // Keep headroom in the shared particle pools for combat VFX.
-    if (particles.count > 760) return;
+    if (particles.count > headroom) return;
 
     this.#carry += seconds * this.#weather.rate * this.#scale;
     const spawnCount = Math.min(8, Math.floor(this.#carry));
@@ -120,6 +138,46 @@ export class WeatherSystem {
           drag: 0.12,
         });
       }
+    }
+  }
+
+  /** Spawns a high-altitude Starfall meteor streaking diagonally across the dusk sky. */
+  #spawnMeteor(particles: Particles): void {
+    const random = particles.random;
+    const azimuth = random() * Math.PI * 2;
+    const dist = this.#radius * (1.25 + random() * 1.8);
+    const startX = this.#centreX + Math.cos(azimuth) * dist;
+    const startZ = this.#centreZ + Math.sin(azimuth) * dist;
+    const startY = 28 + random() * 22;
+    const heading = azimuth + Math.PI * (0.55 + random() * 0.55);
+    const speed = 34 + random() * 18;
+    const vx = Math.cos(heading) * speed;
+    const vz = Math.sin(heading) * speed;
+    const vy = -(10 + random() * 8);
+    const life = 0.75 + random() * 0.45;
+    const golden = random() > 0.35;
+    const tailColour = golden ? 0xffc670 : 0x9ce8ff;
+
+    // Bright meteor head plus a stepped luminous streak tail moving together across the sky.
+    const knots = 6;
+    for (let k = 0; k < knots; k++) {
+      const lag = k * 0.035;
+      const fade = 1 - k / knots;
+      particles.light({
+        x: startX - vx * lag,
+        y: startY - vy * lag,
+        z: startZ - vz * lag,
+        vx,
+        vy,
+        vz,
+        size: k === 0 ? 0.85 : 0.55 * fade + 0.15,
+        grow: k === 0 ? 0.2 : 0.06,
+        life: life * (0.72 + 0.28 * fade),
+        colour: k === 0 ? 0xfff8e2 : tailColour,
+        bright: k === 0 ? 5.2 : 2.8 * fade + 0.8,
+        alpha: 0.92 * fade + 0.08,
+        drag: 0.04,
+      });
     }
   }
 }

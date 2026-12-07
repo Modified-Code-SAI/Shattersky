@@ -124,4 +124,30 @@ describe('names and codes', () => {
   it('reads a code however it was typed', () => {
     expect(cleanCode(' bc dfg\n')).toBe('BCDFG');
   });
+
+  it('blocks egregious slurs and strips bidi/combining spam while keeping creative Warden names', () => {
+    // Blocked egregious slurs, leetspeak obfuscations, and hate symbols fall back to DEFAULT_NAME.
+    expect(cleanName('n1gg3r')).toBe(DEFAULT_NAME);
+    expect(cleanName('f 4 g g 0 t')).toBe(DEFAULT_NAME);
+    expect(cleanName('Nazi')).toBe(DEFAULT_NAME);
+    expect(cleanName('卐Sky')).toBe(DEFAULT_NAME);
+
+    // Strips bidi override characters and caps excessive combining marks (Zalgo).
+    expect(cleanName('Sky\u202Eblade')).toBe('Skyblade');
+    expect(cleanName('A\u0301\u0302\u0303\u0304\u0305B')).toBe('A\u0301\u0302B');
+
+    // Preserves normal creative Warden names without false positives.
+    for (const safe of [
+      'Knight',
+      'Nightfall',
+      'Cassandra',
+      'Tycoon',
+      'Spiced',
+      'Con',
+      'Stormwarden',
+      'Bastion',
+    ]) {
+      expect(cleanName(safe)).toBe(safe);
+    }
+  });
 });

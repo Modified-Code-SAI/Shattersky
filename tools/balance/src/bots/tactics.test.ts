@@ -672,49 +672,54 @@ describe('the Invocations a raiding bot brings', () => {
   const ids = (tier: number, choice: number, invocations = GAME_DATA.invocations): string[] =>
     invocationsToBring(invocations, tier, choice).map((def) => def.id);
 
-  it('brings nothing before tier II, and a Starstrike and a Mending Light at tiers II and III', () => {
+  it('brings nothing before tier II, Starstrike + Mending Light at tier II, and rotates Battle Hymn & Lightstep at tier III', () => {
     expect(ids(1, 0)).toEqual([]);
     for (const choice of [0, 1, 2, 3, 7, -5]) {
       expect(ids(2, choice)).toEqual(['starstrike', 'mendingLight']);
-      expect(ids(3, choice)).toEqual(['starstrike', 'mendingLight']);
     }
+    const tier3 = [0, 1, 2].map((choice) => ids(3, choice).sort().join('+'));
+    expect(tier3).toEqual([
+      'mendingLight+starstrike',
+      'battleHymn+starstrike',
+      'lightstep+starstrike',
+    ]);
   });
 
-  it('brings one strike and one aid from tier IV, each pair in turn', () => {
-    const pairs = [0, 1, 2, 3].map((choice) => ids(4, choice).sort().join('+'));
-    expect(pairs).toEqual([
+  it('brings one strike and one aid from tier IV and V across all 8 Invocations', () => {
+    const tier4 = [0, 1, 2, 3, 4, 5, 6, 7].map((choice) => ids(4, choice).sort().join('+'));
+    expect(tier4).toEqual([
       'mendingLight+starstrike',
       'mendingLight+tremor',
+      'battleHymn+starstrike',
+      'battleHymn+tremor',
       'starstrike+stasis',
       'stasis+tremor',
+      'lightstep+starstrike',
+      'lightstep+tremor',
     ]);
-    // At tier V the Veil is a third aid.
-    const later = [0, 1, 2, 3, 4, 5].map((choice) => ids(5, choice).sort().join('+'));
-    expect(later).toEqual([
-      'mendingLight+starstrike',
-      'mendingLight+tremor',
-      'starstrike+stasis',
-      'stasis+tremor',
-      'starstrike+veil',
-      'tremor+veil',
+    // At tier V all 2 strikes x 6 aids = 12 pairs rotate, covering all 8 Invocations.
+    const tier5Seen = new Set<string>();
+    const tier5Pairs = new Set<string>();
+    for (let choice = 0; choice < 12; choice++) {
+      const pair = ids(5, choice);
+      expect(pair).toHaveLength(2);
+      for (const id of pair) tier5Seen.add(id);
+      tier5Pairs.add(pair.sort().join('+'));
+    }
+    expect(tier5Pairs.size).toBe(12);
+    expect([...tier5Seen].sort()).toEqual([
+      'battleHymn',
+      'gust',
+      'lightstep',
+      'mendingLight',
+      'starstrike',
+      'stasis',
+      'tremor',
+      'veil',
     ]);
-    // The pairs come round again, and a choice below zero still picks one.
-    expect(ids(4, 4)).toEqual(ids(4, 0));
+    // The pairs wrap around, and negative choices still pick a valid pair.
+    expect(ids(4, 8)).toEqual(ids(4, 0));
     expect(ids(5, -1)).toHaveLength(2);
-  });
-
-  it('brings a lesser aid only when no other aid is in the game', () => {
-    for (const choice of [0, 1, 2, 3, 4, 5]) {
-      for (const id of ids(5, choice)) {
-        expect(['battleHymn', 'lightstep', 'gust']).not.toContain(id);
-      }
-    }
-    const lesserOnly = GAME_DATA.invocations.filter(
-      (def) => !['mendingLight', 'stasis', 'veil'].includes(def.id),
-    );
-    expect(ids(3, 0, lesserOnly)).toEqual(['starstrike', 'battleHymn']);
-    expect(ids(3, 1, lesserOnly)).toEqual(['starstrike', 'lightstep']);
-    expect(ids(5, 4, lesserOnly).sort()).toEqual(['gust', 'starstrike']);
   });
 
   it('brings only the strike when no aid is unlocked, and leaves out what it cannot cast', () => {
@@ -723,7 +728,105 @@ describe('the Invocations a raiding bot brings', () => {
         !['mendingLight', 'stasis', 'battleHymn', 'lightstep', 'veil', 'gust'].includes(def.id),
     );
     expect(ids(5, 1, strikesOnly)).toEqual(['tremor']);
-    for (const id of ids(5, 3))
-      expect(['starstrike', 'mendingLight', 'tremor', 'stasis', 'veil']).toContain(id);
+    for (const id of ids(5, 3)) {
+      expect([
+        'starstrike',
+        'mendingLight',
+        'tremor',
+        'stasis',
+        'veil',
+        'battleHymn',
+        'lightstep',
+        'gust',
+      ]).toContain(id);
+    }
+  });
+});
+
+describe('upgraded defensive tactics', () => {
+  it('uses defensive Paragon Ultimates, Vessa Static Field, and active defensive orderParagon micro', () => {
+    const base = setupOf({ seed: 1, tier: 3, home: 'vessaKirin', aether: 300 });
+    const setup: MatchSetup = {
+      ...base,
+      players: [
+        base.players[0]!,
+        {
+          ...base.players[1]!,
+          // Give defender Starshards so Vessa's Tempest Run ultimate (slot 2) can fire.
+          resources: { skystone: 0, aether: 300, starshards: 20 },
+        },
+      ],
+    };
+    const sent: { seat: number; command: Command }[] = [];
+    const listen = (bot: Bot): Bot => ({
+      seat: bot.seat,
+      act(world) {
+        const cmds = bot.act(world);
+        for (const cmd of cmds) sent.push({ seat: bot.seat, command: cmd });
+        return cmds;
+      },
+    });
+    const used = new Set<string>();
+    const report = runRaid({
+      setup,
+      script: [],
+      drive: driveBots([
+        listen(createRaidBot({ seat: 0, difficulty: 'veteran', seed: 101 })),
+        listen(createDefenseBot({ seat: 1, difficulty: 'veteran' })),
+      ]),
+      onTick: (_sim, events) => {
+        for (const e of events) {
+          if (e.type === 'paragonPowerUsed' && e.player === 1) used.add(e.power);
+        }
+      },
+    });
+    expect(report.rejected).toEqual([]);
+    // Defender actively steered its Paragon via orderParagon.
+    expect(sent.some((entry) => entry.seat === 1 && entry.command.type === 'orderParagon')).toBe(
+      true,
+    );
+    // Vessa used her defensive Static Field or Tempest Run ultimate (or both).
+    expect(used.has('staticField') || used.has('tempestRun')).toBe(true);
+  });
+
+  it('casts defensive Warden powers on a teammate island under raid in 2v2', () => {
+    const base = setupOf({ seed: 2, tier: 2, guard: false, aether: 0 });
+    // Seat 0 (team 0) raids seat 1 (team 1, no Aether). Seat 2 (team 1, veteran ally with Aether) helps!
+    const setup: MatchSetup = {
+      ...base,
+      mode: 'teams',
+      players: [
+        { ...base.players[0]!, team: 0 },
+        { ...base.players[1]!, team: 1, resources: { skystone: 0, aether: 0, starshards: 0 } },
+        {
+          team: 1,
+          tier: 2,
+          resources: { skystone: 0, aether: 400, starshards: 0 },
+          layout: [{ type: 'starheart', tile: { tx: 20, ty: 20 }, facing: 0, level: 2 }],
+          squads: [],
+          paragon: null,
+        },
+      ],
+      openingRaids: [{ attacker: 0, defender: 1 }],
+    };
+    const allyCasts: string[] = [];
+    const report = runRaid({
+      setup,
+      script: [],
+      drive: driveBots([
+        createRaidBot({ seat: 0, difficulty: 'veteran', seed: 102 }),
+        createDefenseBot({ seat: 1, difficulty: 'veteran' }),
+        createDefenseBot({ seat: 2, difficulty: 'veteran' }),
+      ]),
+      onTick: (_sim, events) => {
+        for (const e of events) {
+          if (e.type === 'wardenPowerUsed' && e.player === 2 && e.island === 1) {
+            allyCasts.push(e.power);
+          }
+        }
+      },
+    });
+    expect(report.rejected).toEqual([]);
+    expect(allyCasts.length).toBeGreaterThan(0);
   });
 });

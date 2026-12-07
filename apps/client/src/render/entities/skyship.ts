@@ -14,9 +14,17 @@ import type { Particles } from '../fx/particles.ts';
 import { clothColour, TEAM_COLOURS, type SurfaceLibrary } from '../materials/surface.ts';
 import { SHOULDER_REACH } from '../terrain/island-shape.ts';
 import {
+  BOW_LANTERN,
   ENGINE,
   HATCH,
+  PORT_ROTOR,
+  STARBOARD_ROTOR,
+  STERN_LANTERN,
+  THRUSTER_RING,
+  buildLanternShape,
+  buildRotorShape,
   buildSkyship,
+  buildThrusterRingShape,
   neighbourOf,
   paintCloth,
   skyshipPose,
@@ -34,6 +42,28 @@ const WHOLE = 1e6;
 
 const _cloth = new Color();
 const _engine = new Vector3();
+const _lantern = new Vector3();
+
+function shapeGeometry(shape: ShipShape): { geometry: BufferGeometry; colours: BufferAttribute } {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(shape.positions, 3));
+  geometry.setAttribute('normal', new BufferAttribute(shape.normals, 3));
+  const colours = new BufferAttribute(shape.colours, 3);
+  geometry.setAttribute('color', colours);
+  geometry.setAttribute('surface', new BufferAttribute(shape.surfaces, 1));
+  geometry.setAttribute('paint', new BufferAttribute(shape.paints, 3));
+  geometry.computeBoundingSphere();
+  return { geometry, colours };
+}
+
+function initSurfaceMesh(mesh: Mesh): void {
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.userData.flash = 0;
+  mesh.userData.built = WHOLE;
+  mesh.userData.weave = -1;
+  mesh.userData.tier = 0;
+}
 
 export class Skyship {
   readonly group = new Group();
@@ -41,6 +71,12 @@ export class Skyship {
   readonly #particles: Particles;
   readonly #shape: ShipShape;
   readonly #mesh: Mesh;
+  readonly #portRotor: Mesh;
+  readonly #starboardRotor: Mesh;
+  readonly #thrusterRing: Mesh;
+  readonly #bowLantern: Mesh;
+  readonly #sternLantern: Mesh;
+  readonly #geometries: BufferGeometry[] = [];
   readonly #colours: BufferAttribute;
   readonly #pose: ShipPose = { x: 0, y: 0, z: 0, yaw: 0, roll: 0 };
   readonly #hatch = new Vector3();
@@ -59,28 +95,58 @@ export class Skyship {
   #raider = -1;
   /** True until the first frame after an island came on screen. */
   #first = true;
+  #rotorAngle = 0;
 
   constructor(library: SurfaceLibrary, particles: Particles) {
     this.#particles = particles;
     this.#shape = buildSkyship();
-    const shape = this.#shape;
-    const geometry = new BufferGeometry();
-    geometry.setAttribute('position', new BufferAttribute(shape.positions, 3));
-    geometry.setAttribute('normal', new BufferAttribute(shape.normals, 3));
-    this.#colours = new BufferAttribute(shape.colours, 3);
-    geometry.setAttribute('color', this.#colours);
-    geometry.setAttribute('surface', new BufferAttribute(shape.surfaces, 1));
-    geometry.setAttribute('paint', new BufferAttribute(shape.paints, 3));
-    geometry.computeBoundingSphere();
-    this.#mesh = new Mesh(geometry, library.material({ space: 'object' }));
+    const material = library.material({ space: 'object' });
+    const hull = shapeGeometry(this.#shape);
+    this.#colours = hull.colours;
+    this.#geometries.push(hull.geometry);
+    this.#mesh = new Mesh(hull.geometry, material);
     this.#mesh.name = 'skyship';
-    this.#mesh.castShadow = true;
-    this.#mesh.receiveShadow = true;
-    this.#mesh.userData.flash = 0;
-    this.#mesh.userData.built = WHOLE;
-    this.#mesh.userData.weave = -1;
+    initSurfaceMesh(this.#mesh);
+
+    const rotorGeo = shapeGeometry(buildRotorShape()).geometry;
+    const ringGeo = shapeGeometry(buildThrusterRingShape()).geometry;
+    const lanternGeo = shapeGeometry(buildLanternShape()).geometry;
+    this.#geometries.push(rotorGeo, ringGeo, lanternGeo);
+
+    this.#portRotor = new Mesh(rotorGeo, material);
+    this.#portRotor.name = 'skyship:portRotor';
+    this.#portRotor.position.set(PORT_ROTOR.x, PORT_ROTOR.y, PORT_ROTOR.z);
+    initSurfaceMesh(this.#portRotor);
+
+    this.#starboardRotor = new Mesh(rotorGeo, material);
+    this.#starboardRotor.name = 'skyship:starboardRotor';
+    this.#starboardRotor.position.set(STARBOARD_ROTOR.x, STARBOARD_ROTOR.y, STARBOARD_ROTOR.z);
+    initSurfaceMesh(this.#starboardRotor);
+
+    this.#thrusterRing = new Mesh(ringGeo, material);
+    this.#thrusterRing.name = 'skyship:thrusterRing';
+    this.#thrusterRing.position.set(THRUSTER_RING.x, THRUSTER_RING.y, THRUSTER_RING.z);
+    initSurfaceMesh(this.#thrusterRing);
+
+    this.#bowLantern = new Mesh(lanternGeo, material);
+    this.#bowLantern.name = 'skyship:bowLantern';
+    this.#bowLantern.position.set(BOW_LANTERN.x, BOW_LANTERN.y, BOW_LANTERN.z);
+    initSurfaceMesh(this.#bowLantern);
+
+    this.#sternLantern = new Mesh(lanternGeo, material);
+    this.#sternLantern.name = 'skyship:sternLantern';
+    this.#sternLantern.position.set(STERN_LANTERN.x, STERN_LANTERN.y, STERN_LANTERN.z);
+    initSurfaceMesh(this.#sternLantern);
+
     this.group.name = 'skyship';
-    this.group.add(this.#mesh);
+    this.group.add(
+      this.#mesh,
+      this.#portRotor,
+      this.#starboardRotor,
+      this.#thrusterRing,
+      this.#bowLantern,
+      this.#sternLantern,
+    );
     this.group.visible = false;
   }
 
@@ -168,18 +234,43 @@ export class Skyship {
     this.group.visible = true;
     this.group.position.set(pose.x, pose.y, pose.z);
     this.group.rotation.set(0, pose.yaw, pose.roll, 'YXZ');
+
+    // Counter-rotating propellers spin faster while cruising and hum steadily at station.
+    const thrust = 0.55 + this.#away * 0.45;
+    this.#rotorAngle += seconds * (7.5 + this.#away * 12);
+    this.#portRotor.rotation.z = this.#rotorAngle;
+    this.#starboardRotor.rotation.z = -this.#rotorAngle;
+    // Shimmering crystal thruster ring slowly turns and breathes around the stern engine.
+    this.#thrusterRing.rotation.z = -time * (1.8 + this.#away * 3.4);
+    this.#thrusterRing.scale.setScalar(1 + Math.sin(time * 4.4) * 0.045);
+
+    // Hanging lanterns sway gently in the high-altitude breeze.
+    const sway = Math.sin(time * 2.1) * 0.14;
+    const pitch = Math.cos(time * 1.65) * 0.08 + this.#away * 0.25;
+    this.#bowLantern.rotation.set(pitch, 0, sway);
+    this.#bowLantern.position.y = BOW_LANTERN.y + Math.sin(time * 2.4) * 0.03;
+    this.#sternLantern.rotation.set(pitch * 0.7, 0, -sway * 0.85);
+    this.#sternLantern.position.y = STERN_LANTERN.y + Math.sin(time * 2.4 + 1.2) * 0.03;
+
     this.group.updateMatrixWorld();
     this.#hatch.set(HATCH.x, HATCH.y, HATCH.z).applyMatrix4(this.group.matrixWorld);
 
     // The engine's light, stronger while the ship is under way.
     _engine.set(ENGINE.x, ENGINE.y, ENGINE.z).applyMatrix4(this.group.matrixWorld);
-    const push = 0.55 + this.#away * 0.45;
-    this.#particles.show(_engine.x, _engine.y, _engine.z, 2.2, 0x8fe2ff, 1.6, 0.5 * push);
-    this.#particles.show(_engine.x, _engine.y, _engine.z, 0.8, 0xe8fbff, 4, 0.9 * push);
+    this.#particles.show(_engine.x, _engine.y, _engine.z, 2.3, 0x8fe2ff, 1.65, 0.52 * thrust);
+    this.#particles.show(_engine.x, _engine.y, _engine.z, 0.85, 0xe8fbff, 4.2, 0.92 * thrust);
+
+    // Soft warm glow halos on the swaying bow and stern lanterns.
+    const flicker = 0.85 + Math.sin(time * 7.3) * 0.12;
+    _lantern.set(0, -0.46, 0).applyMatrix4(this.#bowLantern.matrixWorld);
+    this.#particles.show(_lantern.x, _lantern.y, _lantern.z, 0.9, 0xffd57a, 1.6, 0.55 * flicker);
+    _lantern.set(0, -0.46, 0).applyMatrix4(this.#sternLantern.matrixWorld);
+    this.#particles.show(_lantern.x, _lantern.y, _lantern.z, 0.8, 0xffc966, 1.4, 0.45 * flicker);
   }
 
   dispose(): void {
     this.group.removeFromParent();
-    this.#mesh.geometry.dispose();
+    for (const geometry of this.#geometries) geometry.dispose();
+    this.#geometries.length = 0;
   }
 }

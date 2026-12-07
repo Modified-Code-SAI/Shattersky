@@ -39,6 +39,8 @@ export class Shake {
   strength = 1;
   #level = 0;
   #time = 0;
+  #kickPitch = 0;
+  #kickYaw = 0;
 
   /** How shaken the camera is now, from 0 to 1. */
   get level(): number {
@@ -47,12 +49,26 @@ export class Shake {
 
   /**
    * Something heavy happened. `amount` is how heavy, from 0 to 1: a piece of
-   * wall falling is 0.2, which is not felt, and a star landing 0.9, which moves
+   * wall falling is 0.2, which is barely felt, and a star landing 0.9, which moves
    * the picture by about a hundredth of its height. Jolts add up, to 1 at most.
+   * Optional `dirX` and `dirZ` add a crisp directional impulse toward/away from impact.
    */
-  jolt(amount: number): void {
+  jolt(amount: number, dirX?: number, dirZ?: number): void {
     if (!(amount > 0)) return;
     this.#level = Math.min(1, this.#level + amount);
+    if (
+      dirX !== undefined &&
+      dirZ !== undefined &&
+      Number.isFinite(dirX) &&
+      Number.isFinite(dirZ)
+    ) {
+      const len = Math.hypot(dirX, dirZ);
+      if (len > 1e-4) {
+        const kick = Math.min(1, amount);
+        this.#kickYaw = Math.max(-1, Math.min(1, this.#kickYaw + (dirX / len) * kick));
+        this.#kickPitch = Math.max(-1, Math.min(1, this.#kickPitch + (dirZ / len) * kick));
+      }
+    }
   }
 
   /**
@@ -60,15 +76,31 @@ export class Shake {
    * `out`. Returns false, and writes nothing, when the camera should be left alone.
    */
   update(seconds: number, out: Turn): boolean {
+    const dt = Math.max(0, seconds);
     const level = this.#level;
-    this.#level = Math.max(0, level - DRAIN * Math.max(0, seconds));
-    this.#time += Math.max(0, seconds);
-    const felt = level * level * Math.min(1, Math.max(0, this.strength));
+    const kickPitch = this.#kickPitch;
+    const kickYaw = this.#kickYaw;
+    this.#level = Math.max(0, level - DRAIN * dt);
+    const kickDecay = Math.max(0, 1 - DRAIN * 2.4 * dt);
+    this.#kickPitch = kickPitch * kickDecay;
+    this.#kickYaw = kickYaw * kickDecay;
+    this.#time += dt;
+    // Gentle linear+quadratic blend: keeps tiny thuds (<=0.2) subtle while making
+    // mid-tier impacts (0.4-0.75) noticeably punchier.
+    const mid = Math.min(1, Math.max(0, (level - 0.18) / 0.32));
+    const curve = level * level * (1 - 0.38 * mid) + level * (0.38 * mid);
+    const scale = Math.min(1, Math.max(0, this.strength));
+    const felt = curve * scale;
     if (felt < STILL * STILL) return false;
     const t = this.#time;
+    const dirScale = MOST_TURN * 0.28 * felt;
     // Two waves on each turn, at speeds that never fall into step with each other.
-    out.pitch = MOST_TURN * felt * (Math.sin(t * 61) * 0.6 + Math.sin(t * 37 + 1.3) * 0.4);
-    out.yaw = MOST_TURN * felt * (Math.sin(t * 53 + 2.1) * 0.6 + Math.sin(t * 29 + 0.4) * 0.4);
+    out.pitch =
+      MOST_TURN * felt * (Math.sin(t * 61) * 0.6 + Math.sin(t * 37 + 1.3) * 0.4) +
+      kickPitch * dirScale;
+    out.yaw =
+      MOST_TURN * felt * (Math.sin(t * 53 + 2.1) * 0.6 + Math.sin(t * 29 + 0.4) * 0.4) +
+      kickYaw * dirScale;
     out.roll = MOST_ROLL * felt * (Math.sin(t * 47 + 4.2) * 0.6 + Math.sin(t * 31 + 3.3) * 0.4);
     out.fov = MOST_FOV * felt;
     return true;

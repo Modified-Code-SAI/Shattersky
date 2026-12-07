@@ -1,20 +1,38 @@
 /**
- * Sky-Conquest Campaign: a 12-island archipelago spanning all four sky biomes
+ * Sky-Conquest Campaign: a 20-island archipelago spanning all four sky biomes
  * (Highmeadow, Suncrest Mesa, Frostspire, and Stormpeak), culminating in four
- * Boss Fortresses guarded by rival Boss Commanders and Paragons.
+ * Boss Fortresses guarded by active DefenseBot AI, rival Boss Commanders,
+ * real deterministic gameplay mutators, and progressive unlocks of all 13
+ * units and all 8 Invocations.
  *
  * Pure data, fortress builders, and progression helpers — 100% deterministic
  * and unit-tested without browser or renderer dependencies.
  */
+import { buildStronghold, type Difficulty, type PatternId } from '@shattersky/balance';
 import type { DataIndex } from '@shattersky/data';
-import type { InvocationStockView, SquadStockView, StructureSetup } from '@shattersky/protocol';
+import type {
+  CampaignMutatorId,
+  InvocationStockView,
+  SquadStockView,
+  StructureSetup,
+} from '@shattersky/protocol';
 import type { BiomeId } from '../render/biomes.ts';
 import type { ParagonId } from './paragons.ts';
 import { buildPresetLayout, type PresetId } from './presets.ts';
 
+export const MUTATOR_LABELS: Readonly<Record<CampaignMutatorId, string>> = {
+  overchargedSpires: 'Overcharged Spires (+25% defense power)',
+  reinforcedWalls: 'Reinforced Walls (+50% wall HP)',
+  rapidAether: 'Rapid Aether (+40% Aether regen)',
+  highWinds: 'High Winds (crosswind pushes flyers & shots)',
+  volatileTraps: 'Volatile Traps (+50% trap blast & knockback)',
+  lowGravity: 'Low Gravity (amplified knockback & leaps)',
+  bossEnrage: 'Boss Enrage (+35% Boss Paragon HP & cooldown haste)',
+};
+
 export interface CampaignMission {
   readonly id: string;
-  /** 1-based archipelago island index (1..12). */
+  /** 1-based archipelago island index (1..20). */
   readonly index: number;
   readonly biome: BiomeId;
   readonly name: string;
@@ -22,12 +40,18 @@ export interface CampaignMission {
   readonly isBoss: boolean;
   readonly bossId?: string;
   readonly commander: string;
-  /** Tactical theme or boss fortress modifier shown on briefing cards. */
+  /** Human-readable tactical briefing shown on mission cards. */
   readonly mutator: string;
+  /** Real deterministic gameplay mutators applied in packages/sim. */
+  readonly mutatorIds: readonly CampaignMutatorId[];
   /** Ascension tier of the defending stronghold (1..5). */
   readonly defenderTier: number;
-  /** Base fortress archetype enhanced with Bastion & Forge synergy pieces. */
+  /** Base preset archetype (used when `pattern` is omitted). */
   readonly preset: PresetId;
+  /** Distinct stronghold layout pattern from @shattersky/balance for fortress variety. */
+  readonly pattern?: PatternId;
+  /** Active DefenseBot AI skill defending this island (`null` on first tutorial outpost). */
+  readonly defenderAi: Difficulty | null;
   /** Defending Paragon guarding the island (null on early outposts). */
   readonly defenderParagon: ParagonId | null;
   /** Assault squads granted to the player for this mission. */
@@ -50,7 +74,7 @@ export function emptyCampaignProgress(): CampaignProgress {
 }
 
 export const CAMPAIGN_MISSIONS: readonly CampaignMission[] = [
-  // --- Region 1: Highmeadow ---
+  // --- Region 1: Highmeadow (Islands 1–5) ---
   {
     id: 'hm-1',
     index: 1,
@@ -59,9 +83,11 @@ export const CAMPAIGN_MISSIONS: readonly CampaignMission[] = [
     subtitle: 'Outer frontier outpost guarding the Highmeadow approach',
     isBoss: false,
     commander: 'Captain Rowan',
-    mutator: 'Standard Outpost — Light watchspires and open approach',
+    mutator: 'Standard Outpost — Learn comet landings & squad focus-fire',
+    mutatorIds: [],
     defenderTier: 1,
     preset: 'citadel',
+    defenderAi: null,
     defenderParagon: null,
     squads: [
       { unitType: 'kindling', count: 3 },
@@ -79,14 +105,18 @@ export const CAMPAIGN_MISSIONS: readonly CampaignMission[] = [
     index: 2,
     biome: 'highmeadow',
     name: 'Clover Bastion',
-    subtitle: 'Twin stone wings anchored by reinforced wall gates',
+    subtitle: 'Reinforced stone walls shielding a recessed Starheart',
     isBoss: false,
     commander: 'Warden Lyra',
-    mutator: 'Twin Bastions — Flanking towers shield the recessed Starheart',
+    mutator: 'Reinforced Walls — Send Tuskrams to shatter stone gates',
+    mutatorIds: ['reinforcedWalls'],
     defenderTier: 2,
     preset: 'bastion',
+    pattern: 'keep',
+    defenderAi: 'novice',
     defenderParagon: null,
     squads: [
+      { unitType: 'tuskram', count: 2 },
       { unitType: 'kindling', count: 3 },
       { unitType: 'glintshot', count: 3 },
       { unitType: 'cragback', count: 2 },
@@ -98,254 +128,521 @@ export const CAMPAIGN_MISSIONS: readonly CampaignMission[] = [
     baseXp: 110,
   },
   {
-    id: 'hm-3',
+    id: 'hm-2a',
     index: 3,
+    biome: 'highmeadow',
+    name: 'Bramble Vaults',
+    subtitle: 'Exposed outer quarries and vaults guarded by nimble outposts',
+    isBoss: false,
+    commander: 'Quartermaster Fenn',
+    mutator: 'Rapid Aether — Deploy Magpies and Flarecasters to overwhelm defenses',
+    mutatorIds: ['rapidAether'],
+    defenderTier: 2,
+    preset: 'funnel',
+    pattern: 'outposts',
+    defenderAi: 'novice',
+    defenderParagon: null,
+    squads: [
+      { unitType: 'magpie', count: 2 },
+      { unitType: 'flarecaster', count: 2 },
+      { unitType: 'cragback', count: 2 },
+      { unitType: 'glintshot', count: 2 },
+    ],
+    invocations: [
+      { invocation: 'starstrike', count: 1 },
+      { invocation: 'battleHymn', count: 1 },
+    ],
+    baseXp: 125,
+  },
+  {
+    id: 'hm-2b',
+    index: 4,
+    biome: 'highmeadow',
+    name: 'Meadow Vault-Ring',
+    subtitle: 'Walled inner square begging to be leaped over',
+    isBoss: false,
+    commander: 'Herald Brenna',
+    mutator: 'Low Gravity — Vaulters and Lightstep leap clean over stone walls',
+    mutatorIds: ['lowGravity'],
+    defenderTier: 3,
+    preset: 'bastion',
+    pattern: 'bastions',
+    defenderAi: 'veteran',
+    defenderParagon: null,
+    squads: [
+      { unitType: 'vaulter', count: 2 },
+      { unitType: 'flarecaster', count: 2 },
+      { unitType: 'cragback', count: 2 },
+      { unitType: 'mendwing', count: 1 },
+    ],
+    invocations: [
+      { invocation: 'lightstep', count: 1 },
+      { invocation: 'mendingLight', count: 1 },
+    ],
+    baseXp: 145,
+  },
+  {
+    id: 'hm-3',
+    index: 5,
     biome: 'highmeadow',
     name: 'Crown of Highmeadow',
     subtitle: 'Boss Fortress of the Emerald Reach',
     isBoss: true,
     bossId: 'highmeadowBoss',
     commander: 'Warden Aurelia',
-    mutator: 'Overcharged Spires — High-level core guarded by Orrin Vale',
+    mutator: 'Overcharged Spires & Boss Enrage — Guarded by Orrin Vale',
+    mutatorIds: ['overchargedSpires', 'bossEnrage'],
     defenderTier: 3,
     preset: 'citadel',
+    pattern: 'keep',
+    defenderAi: 'veteran',
     defenderParagon: 'orrinVale',
     squads: [
-      { unitType: 'kindling', count: 3 },
-      { unitType: 'glintshot', count: 3 },
       { unitType: 'cragback', count: 2 },
+      { unitType: 'tuskram', count: 2 },
+      { unitType: 'flarecaster', count: 2 },
+      { unitType: 'glintshot', count: 3 },
       { unitType: 'mendwing', count: 1 },
     ],
     invocations: [
       { invocation: 'starstrike', count: 2 },
+      { invocation: 'battleHymn', count: 1 },
       { invocation: 'mendingLight', count: 1 },
     ],
-    baseXp: 165,
+    baseXp: 185,
   },
 
-  // --- Region 2: Suncrest Mesa ---
+  // --- Region 2: Suncrest Mesa (Islands 6–10) ---
   {
     id: 'sc-1',
-    index: 4,
+    index: 6,
     biome: 'suncrest',
     name: 'Ochre Gatehouse',
     subtitle: 'Dust-swept chokepoint cut into red sandstone',
     isBoss: false,
     commander: 'Outrider Tariq',
-    mutator: 'Killbox Approach — Mine-lined southern corridor',
-    defenderTier: 2,
+    mutator: 'Volatile Traps — Bait mines before sending Thunder Mantas overhead',
+    mutatorIds: ['volatileTraps'],
+    defenderTier: 3,
     preset: 'funnel',
+    pattern: 'corner',
+    defenderAi: 'novice',
     defenderParagon: null,
     squads: [
+      { unitType: 'thunderManta', count: 2 },
       { unitType: 'kindling', count: 3 },
-      { unitType: 'glintshot', count: 3 },
       { unitType: 'cragback', count: 2 },
       { unitType: 'mendwing', count: 1 },
     ],
     invocations: [
       { invocation: 'starstrike', count: 1 },
       { invocation: 'mendingLight', count: 1 },
+      { invocation: 'stasis', count: 1 },
     ],
-    baseXp: 130,
+    baseXp: 145,
   },
   {
     id: 'sc-2',
-    index: 5,
+    index: 7,
     biome: 'suncrest',
     name: 'Mirage Citadel',
     subtitle: 'Forge-linked sandstone ring shimmering in heat haze',
     isBoss: false,
     commander: 'Artificer Nadira',
-    mutator: 'Forge-Linked Battery — Turrets clustered for rapid fire',
+    mutator: 'Overcharged Spires & Rapid Aether — Freeze linked batteries with Stasis',
+    mutatorIds: ['overchargedSpires', 'rapidAether'],
     defenderTier: 3,
     preset: 'bastion',
+    pattern: 'twin',
+    defenderAi: 'veteran',
     defenderParagon: null,
     squads: [
-      { unitType: 'kindling', count: 3 },
-      { unitType: 'glintshot', count: 2 },
+      { unitType: 'phasewalker', count: 2 },
+      { unitType: 'flarecaster', count: 2 },
       { unitType: 'cragback', count: 3 },
       { unitType: 'mendwing', count: 1 },
     ],
     invocations: [
-      { invocation: 'starstrike', count: 2 },
-      { invocation: 'mendingLight', count: 1 },
+      { invocation: 'stasis', count: 2 },
+      { invocation: 'tremor', count: 1 },
     ],
-    baseXp: 150,
+    baseXp: 165,
+  },
+  {
+    id: 'sc-2a',
+    index: 8,
+    biome: 'suncrest',
+    name: 'Dune Spire',
+    subtitle: 'Sprawling sandstone terraces swept by hot desert gusts',
+    isBoss: false,
+    commander: 'Wind-Caller Zayd',
+    mutator: 'High Winds — Aim Gust to bend enemy fire and push defenders off-rim',
+    mutatorIds: ['highWinds'],
+    defenderTier: 3,
+    preset: 'citadel',
+    pattern: 'sprawl',
+    defenderAi: 'veteran',
+    defenderParagon: null,
+    squads: [
+      { unitType: 'vaulter', count: 2 },
+      { unitType: 'thunderManta', count: 2 },
+      { unitType: 'glintshot', count: 3 },
+      { unitType: 'mendwing', count: 1 },
+    ],
+    invocations: [
+      { invocation: 'gust', count: 2 },
+      { invocation: 'battleHymn', count: 1 },
+    ],
+    baseXp: 180,
+  },
+  {
+    id: 'sc-2b',
+    index: 9,
+    biome: 'suncrest',
+    name: 'Red Canyon Keep',
+    subtitle: 'Tight mesa fortress built to crack light raiders',
+    isBoss: false,
+    commander: 'Marshal Samira',
+    mutator: 'Reinforced Walls & Volatile Traps — Crack cores with Tremor and Veil',
+    mutatorIds: ['reinforcedWalls', 'volatileTraps'],
+    defenderTier: 4,
+    preset: 'funnel',
+    pattern: 'keep',
+    defenderAi: 'veteran',
+    defenderParagon: null,
+    squads: [
+      { unitType: 'phasewalker', count: 2 },
+      { unitType: 'tuskram', count: 2 },
+      { unitType: 'cragback', count: 3 },
+      { unitType: 'flarecaster', count: 2 },
+    ],
+    invocations: [
+      { invocation: 'tremor', count: 2 },
+      { invocation: 'veil', count: 1 },
+    ],
+    baseXp: 195,
   },
   {
     id: 'sc-3',
-    index: 6,
+    index: 10,
     biome: 'suncrest',
     name: 'Sunblade Sanctum',
     subtitle: 'Boss Fortress of the Suncrest Mesa',
     isBoss: true,
     bossId: 'suncrestBoss',
     commander: 'Khalid Sunblade',
-    mutator: 'Sandstorm Bastion — Reinforced walls & Vessa Kirin garrison',
+    mutator: 'Sandstorm Bastion — Reinforced walls, High Winds & Vessa Kirin',
+    mutatorIds: ['reinforcedWalls', 'highWinds', 'bossEnrage'],
     defenderTier: 4,
     preset: 'funnel',
+    pattern: 'bastions',
+    defenderAi: 'master',
     defenderParagon: 'vessaKirin',
     squads: [
-      { unitType: 'kindling', count: 4 },
-      { unitType: 'glintshot', count: 4 },
+      { unitType: 'skywhale', count: 1 },
+      { unitType: 'phasewalker', count: 2 },
       { unitType: 'cragback', count: 3 },
+      { unitType: 'glintshot', count: 3 },
       { unitType: 'mendwing', count: 2 },
     ],
     invocations: [
-      { invocation: 'starstrike', count: 2 },
-      { invocation: 'mendingLight', count: 2 },
+      { invocation: 'stasis', count: 2 },
+      { invocation: 'mendingLight', count: 1 },
+      { invocation: 'starstrike', count: 1 },
     ],
-    baseXp: 210,
+    baseXp: 230,
   },
 
-  // --- Region 3: Frostspire ---
+  // --- Region 3: Frostspire (Islands 11–15) ---
   {
     id: 'fs-1',
-    index: 7,
+    index: 11,
     biome: 'frostspire',
     name: 'Rimewatch Keep',
     subtitle: 'Snow-laden curtain walls perched above the cloud sea',
     isBoss: false,
     commander: 'Sentinel Freya',
-    mutator: 'Glacial Ramparts — Bastion-anchored outer perimeter',
-    defenderTier: 3,
+    mutator: 'High Winds — Glacial gales test your aerial timing',
+    mutatorIds: ['highWinds'],
+    defenderTier: 4,
     preset: 'citadel',
+    pattern: 'outposts',
+    defenderAi: 'veteran',
     defenderParagon: null,
     squads: [
-      { unitType: 'kindling', count: 3 },
-      { unitType: 'glintshot', count: 3 },
+      { unitType: 'skywhale', count: 1 },
+      { unitType: 'thunderManta', count: 2 },
       { unitType: 'cragback', count: 2 },
-      { unitType: 'mendwing', count: 1 },
+      { unitType: 'mendwing', count: 2 },
     ],
     invocations: [
-      { invocation: 'starstrike', count: 2 },
-      { invocation: 'mendingLight', count: 1 },
+      { invocation: 'stasis', count: 2 },
+      { invocation: 'veil', count: 1 },
     ],
-    baseXp: 170,
+    baseXp: 195,
   },
   {
     id: 'fs-2',
-    index: 8,
+    index: 12,
     biome: 'frostspire',
     name: 'Aurora Hold',
     subtitle: 'Split glacial bastions with heavy anti-air cover',
     isBoss: false,
     commander: 'Runesmith Soren',
-    mutator: 'Twin Frost Wings — Crossfire arcs cover both flanks',
+    mutator: 'Low Gravity & Overcharged Spires — Unleash the Colossus',
+    mutatorIds: ['lowGravity', 'overchargedSpires'],
     defenderTier: 4,
     preset: 'bastion',
+    pattern: 'twin',
+    defenderAi: 'veteran',
     defenderParagon: null,
     squads: [
-      { unitType: 'kindling', count: 4 },
-      { unitType: 'glintshot', count: 4 },
-      { unitType: 'cragback', count: 3 },
+      { unitType: 'colossus', count: 1 },
+      { unitType: 'flarecaster', count: 3 },
+      { unitType: 'vaulter', count: 2 },
       { unitType: 'mendwing', count: 2 },
     ],
     invocations: [
-      { invocation: 'starstrike', count: 2 },
-      { invocation: 'mendingLight', count: 2 },
+      { invocation: 'lightstep', count: 1 },
+      { invocation: 'battleHymn', count: 2 },
+      { invocation: 'mendingLight', count: 1 },
     ],
-    baseXp: 195,
+    baseXp: 215,
+  },
+  {
+    id: 'fs-2a',
+    index: 13,
+    biome: 'frostspire',
+    name: 'Icefang Corner',
+    subtitle: 'Cliff-hugging keep primed for rim knockbacks',
+    isBoss: false,
+    commander: 'Husk-Captain Tor',
+    mutator: 'Low Gravity & High Winds — Heavy armor holds the rim',
+    mutatorIds: ['lowGravity', 'highWinds'],
+    defenderTier: 4,
+    preset: 'citadel',
+    pattern: 'corner',
+    defenderAi: 'veteran',
+    defenderParagon: null,
+    squads: [
+      { unitType: 'colossus', count: 1 },
+      { unitType: 'phasewalker', count: 2 },
+      { unitType: 'glintshot', count: 4 },
+      { unitType: 'mendwing', count: 2 },
+    ],
+    invocations: [
+      { invocation: 'gust', count: 1 },
+      { invocation: 'stasis', count: 2 },
+      { invocation: 'tremor', count: 1 },
+    ],
+    baseXp: 230,
+  },
+  {
+    id: 'fs-2b',
+    index: 14,
+    biome: 'frostspire',
+    name: 'Permafrost Vault',
+    subtitle: 'Labyrinthine snow-choked bastion with hidden Ambush Coils',
+    isBoss: false,
+    commander: 'Cryo-Seer Astrid',
+    mutator: 'Reinforced Walls & Rapid Aether — Drive a Siege Tortoise straight through',
+    mutatorIds: ['reinforcedWalls', 'rapidAether'],
+    defenderTier: 5,
+    preset: 'bastion',
+    pattern: 'sprawl',
+    defenderAi: 'veteran',
+    defenderParagon: null,
+    squads: [
+      { unitType: 'siegeTortoise', count: 1 },
+      { unitType: 'cragback', count: 3 },
+      { unitType: 'flarecaster', count: 3 },
+      { unitType: 'mendwing', count: 2 },
+    ],
+    invocations: [
+      { invocation: 'veil', count: 2 },
+      { invocation: 'battleHymn', count: 1 },
+      { invocation: 'mendingLight', count: 1 },
+    ],
+    baseXp: 245,
   },
   {
     id: 'fs-3',
-    index: 9,
+    index: 15,
     biome: 'frostspire',
     name: 'Glacier Throne',
     subtitle: 'Boss Fortress of the Frostspire Peaks',
     isBoss: true,
     bossId: 'frostspireBoss',
     commander: 'Jarl Kael of the Glacier',
-    mutator: 'Glacial Bulwark — Tier IV fortress guarded by Isolde Wren',
-    defenderTier: 4,
+    mutator: 'Glacial Bulwark — Low Gravity, Reinforced Walls & Isolde Wren',
+    mutatorIds: ['lowGravity', 'reinforcedWalls', 'bossEnrage'],
+    defenderTier: 5,
     preset: 'citadel',
+    pattern: 'keep',
+    defenderAi: 'master',
     defenderParagon: 'isoldeWren',
     squads: [
-      { unitType: 'kindling', count: 5 },
+      { unitType: 'colossus', count: 1 },
+      { unitType: 'siegeTortoise', count: 1 },
+      { unitType: 'phasewalker', count: 2 },
       { unitType: 'glintshot', count: 4 },
-      { unitType: 'cragback', count: 3 },
       { unitType: 'mendwing', count: 2 },
     ],
     invocations: [
-      { invocation: 'starstrike', count: 2 },
+      { invocation: 'stasis', count: 2 },
+      { invocation: 'tremor', count: 1 },
       { invocation: 'mendingLight', count: 2 },
     ],
-    baseXp: 250,
+    baseXp: 275,
   },
 
-  // --- Region 4: Stormpeak ---
+  // --- Region 4: Stormpeak (Islands 16–20) ---
   {
     id: 'sp-1',
-    index: 10,
+    index: 16,
     biome: 'stormpeak',
     name: 'Cinder Gate',
     subtitle: 'Volcanic chokepoint bathed in rising ash and sparks',
     isBoss: false,
     commander: 'Ashwarden Drax',
-    mutator: 'Cinder Killbox — Dense trap corridor with siege batteries',
+    mutator: 'Volatile Traps & High Winds — Dense trap corridor with siege batteries',
+    mutatorIds: ['volatileTraps', 'highWinds'],
     defenderTier: 4,
     preset: 'funnel',
+    pattern: 'outposts',
+    defenderAi: 'veteran',
     defenderParagon: null,
     squads: [
-      { unitType: 'kindling', count: 5 },
-      { unitType: 'glintshot', count: 4 },
-      { unitType: 'cragback', count: 3 },
+      { unitType: 'colossus', count: 1 },
+      { unitType: 'skywhale', count: 1 },
+      { unitType: 'tuskram', count: 2 },
+      { unitType: 'flarecaster', count: 3 },
       { unitType: 'mendwing', count: 2 },
     ],
     invocations: [
       { invocation: 'starstrike', count: 2 },
-      { invocation: 'mendingLight', count: 2 },
+      { invocation: 'stasis', count: 2 },
     ],
-    baseXp: 225,
+    baseXp: 250,
   },
   {
     id: 'sp-2',
-    index: 11,
+    index: 17,
     biome: 'stormpeak',
     name: 'Basalt Crucible',
     subtitle: 'Twin obsidian keeps guarding the inner caldera',
     isBoss: false,
     commander: 'Pyre-General Cassia',
-    mutator: 'Volcanic Forge Link — High-tier batteries linked at full power',
+    mutator: 'Overcharged Spires, Rapid Aether & Volatile Traps',
+    mutatorIds: ['overchargedSpires', 'rapidAether', 'volatileTraps'],
     defenderTier: 5,
     preset: 'bastion',
+    pattern: 'twin',
+    defenderAi: 'master',
     defenderParagon: null,
     squads: [
-      { unitType: 'kindling', count: 5 },
-      { unitType: 'glintshot', count: 5 },
-      { unitType: 'cragback', count: 4 },
+      { unitType: 'colossus', count: 1 },
+      { unitType: 'siegeTortoise', count: 1 },
+      { unitType: 'thunderManta', count: 2 },
+      { unitType: 'phasewalker', count: 3 },
       { unitType: 'mendwing', count: 2 },
     ],
     invocations: [
-      { invocation: 'starstrike', count: 3 },
+      { invocation: 'tremor', count: 2 },
+      { invocation: 'veil', count: 2 },
+      { invocation: 'mendingLight', count: 1 },
+    ],
+    baseXp: 275,
+  },
+  {
+    id: 'sp-2a',
+    index: 18,
+    biome: 'stormpeak',
+    name: 'Magma Bastions',
+    subtitle: 'Walled volcanic sub-forts interlocking around the caldera',
+    isBoss: false,
+    commander: 'Forge-Lord Malakor',
+    mutator: 'Reinforced Walls & Overcharged Spires — Break every fort in sequence',
+    mutatorIds: ['reinforcedWalls', 'overchargedSpires'],
+    defenderTier: 5,
+    preset: 'bastion',
+    pattern: 'bastions',
+    defenderAi: 'master',
+    defenderParagon: null,
+    squads: [
+      { unitType: 'skywhale', count: 2 },
+      { unitType: 'vaulter', count: 2 },
+      { unitType: 'magpie', count: 2 },
+      { unitType: 'flarecaster', count: 3 },
+      { unitType: 'mendwing', count: 2 },
+    ],
+    invocations: [
+      { invocation: 'gust', count: 1 },
+      { invocation: 'lightstep', count: 1 },
+      { invocation: 'battleHymn', count: 2 },
+      { invocation: 'stasis', count: 1 },
+    ],
+    baseXp: 295,
+  },
+  {
+    id: 'sp-2b',
+    index: 19,
+    biome: 'stormpeak',
+    name: 'Caldera Rim',
+    subtitle: 'High-altitude volcanic bastion overlooking the endless abyss',
+    isBoss: false,
+    commander: 'Storm-Marshal Vex',
+    mutator: 'Low Gravity, High Winds & Volatile Traps',
+    mutatorIds: ['lowGravity', 'highWinds', 'volatileTraps'],
+    defenderTier: 5,
+    preset: 'funnel',
+    pattern: 'corner',
+    defenderAi: 'master',
+    defenderParagon: null,
+    squads: [
+      { unitType: 'colossus', count: 2 },
+      { unitType: 'phasewalker', count: 3 },
+      { unitType: 'glintshot', count: 4 },
+      { unitType: 'mendwing', count: 2 },
+    ],
+    invocations: [
+      { invocation: 'starstrike', count: 2 },
+      { invocation: 'veil', count: 1 },
       { invocation: 'mendingLight', count: 2 },
     ],
-    baseXp: 260,
+    baseXp: 315,
   },
   {
     id: 'sp-3',
-    index: 12,
+    index: 20,
     biome: 'stormpeak',
     name: 'Citadel of the Sovereign',
     subtitle: 'Final Boss Fortress atop Stormpeak Caldera',
     isBoss: true,
     bossId: 'stormpeakBoss',
     commander: 'Obsidian Sovereign Vorn',
-    mutator: 'Obsidian Core — Max-tier Citadel guarded by Sol Maren',
+    mutator: 'Obsidian Core — Full-tier Citadel with Sol Maren & Master Defender AI',
+    mutatorIds: ['overchargedSpires', 'reinforcedWalls', 'volatileTraps', 'bossEnrage'],
     defenderTier: 5,
     preset: 'citadel',
+    pattern: 'keep',
+    defenderAi: 'master',
     defenderParagon: 'solMaren',
     squads: [
-      { unitType: 'kindling', count: 6 },
-      { unitType: 'glintshot', count: 5 },
-      { unitType: 'cragback', count: 4 },
+      { unitType: 'colossus', count: 2 },
+      { unitType: 'siegeTortoise', count: 1 },
+      { unitType: 'skywhale', count: 1 },
+      { unitType: 'phasewalker', count: 3 },
+      { unitType: 'flarecaster', count: 3 },
       { unitType: 'mendwing', count: 2 },
     ],
     invocations: [
-      { invocation: 'starstrike', count: 3 },
-      { invocation: 'mendingLight', count: 2 },
+      { invocation: 'starstrike', count: 2 },
+      { invocation: 'stasis', count: 1 },
+      { invocation: 'tremor', count: 1 },
+      { invocation: 'mendingLight', count: 1 },
     ],
-    baseXp: 350,
+    baseXp: 400,
   },
 ];
 
@@ -401,14 +698,22 @@ export function bossesDefeated(progress: CampaignProgress): number {
 }
 
 /**
- * Generates the guaranteed-legal defender stronghold layout for a campaign
- * mission, upgrading boss fortress structures to match the mission's tier.
+ * Generates a distinct, guaranteed-legal defender stronghold layout for each
+ * campaign island, combining @shattersky/balance stronghold patterns with
+ * tier-appropriate upgrades.
  */
 export function buildCampaignLayout(mission: CampaignMission, data: DataIndex): StructureSetup[] {
-  const base = buildPresetLayout(mission.preset, mission.defenderTier, data);
+  const base: readonly StructureSetup[] =
+    mission.pattern !== undefined
+      ? buildStronghold({
+          pattern: mission.pattern,
+          tier: mission.defenderTier,
+          seed: 7100 + mission.index * 131,
+        })
+      : buildPresetLayout(mission.preset, mission.defenderTier, data);
   const boostLevel = mission.isBoss
-    ? Math.min(3, mission.defenderTier)
-    : Math.min(2, mission.defenderTier);
+    ? Math.min(5, mission.defenderTier)
+    : Math.min(4, Math.max(1, mission.defenderTier - 1));
   return base.map((piece) => {
     const def = data.structure(piece.type);
     const maxLvl = def?.levels.length ?? 1;

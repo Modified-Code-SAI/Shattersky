@@ -4,18 +4,28 @@
  */
 import { createSign, generateKeyPairSync } from 'node:crypto';
 import { GAME_DATA } from '@shattersky/data';
-import { MATCH_CODE_LENGTH, PROTOCOL_VERSION, TICK_MS, type Command } from '@shattersky/protocol';
+import {
+  MATCH_CODE_LENGTH,
+  PROTOCOL_VERSION,
+  TICK_MS,
+  type Command,
+  type ServerMessage,
+} from '@shattersky/protocol';
+import { createSim } from '@shattersky/sim';
 import { describe, expect, it } from 'vitest';
 import { createFirebaseVerifier } from './auth.ts';
 import { MatchHost, type HostOptions } from './host.ts';
 import {
   CHECKSUM_EVERY,
+  CHECKSUM_TIMEOUT_TICKS,
   EMPTY_ROOM_MS,
   LOBBY_SEAT_GRACE_MS,
   OVER_ROOM_MS,
   QUICK_MATCH_WAIT_MS,
 } from './room.ts';
 import { ScriptedPlayer } from './scripted-player.ts';
+import { createOnlineSetup } from './setup.ts';
+import { ABANDON_RATING_PENALTY, MIN_RATING, StandingsBook } from './standings.ts';
 
 const QUARRY: Command = {
   type: 'placeStructure',
@@ -712,5 +722,296 @@ describe('quick-match matchmaking, verified accounts, and standings', () => {
     anna.command(QUARRY);
     t.wait(200);
     expect(anna.sim!.world.tick).toBe(endedTick);
+  });
+
+  it('resets member desync count when a player cleanly rejoins', () => {
+    const { ben, code, run, host, clock } = duel();
+
+    // Accumulate 4 desyncs (just below MAX_DESYNCS = 5).
+    ben.lying = true;
+    run(CHECKSUM_EVERY * 4);
+    expect(ben.desyncs).toBe(4);
+    expect(ben.closedBecause).toBeNull();
+
+    // Clean rejoin resets the server's desync counter to 0.
+    ben.lying = false;
+    ben.disconnect();
+    ben.connect(host, clock);
+    ben.comeBack(code, ben.token!);
+    expect(ben.closedBecause).toBeNull();
+
+    // Another 4 desyncs after rejoining still stay within MAX_DESYNCS (would have disconnected at 2 before fix).
+    ben.lying = true;
+    run(CHECKSUM_EVERY * 4);
+    expect(ben.closedBecause).toBeNull();
+    expect(ben.desyncs).toBe(8);
+  });
+
+  it('logs checksumTimeout, sends a resync snapshot, and disconnects silent clients that stay unacknowledged', () => {
+    const logs: { event: string; details: Readonly<Record<string, string | number>> }[] = [];
+    const t = table({
+      log: (event, details) => logs.push({ event, details }),
+    });
+    const anna = t.sit();
+    anna.create('Anna', 'duel', 2);
+    const code = anna.lobby!.code;
+
+    // Seat 1 is a raw peer that joins the lobby but never replies with checksums.
+    const silentReceived: ServerMessage[] = [];
+    let silentClosed: string | null = null;
+    const silentLine = t.host.connect({
+      send: (message) => silentReceived.push(message),
+      close: (reason) => {
+        silentClosed = reason;
+      },
+    });
+    silentLine.receive(
+      JSON.stringify({
+        type: 'joinMatch',
+        protocolVersion: PROTOCOL_VERSION,
+        contentVersion: GAME_DATA.contentVersion,
+        name: 'Silent',
+        code,
+      }),
+      t.clock(),
+    );
+
+    anna.start();
+    // Advance just past CHECKSUM_TIMEOUT_TICKS (300 -> checked at tick 320).
+    t.run(CHECKSUM_TIMEOUT_TICKS + CHECKSUM_EVERY);
+
+    const timeoutsAfterFirst = logs.filter((entry) => entry.event === 'checksumTimeout');
+    expect(timeoutsAfterFirst).toHaveLength(1);
+    expect(timeoutsAfterFirst[0]?.details.seat).toBe(1);
+    expect(silentReceived.some((msg) => msg.type === 'desync')).toBe(true);
+    expect(silentClosed).toBeNull();
+
+    // Stay silent for another full timeout window: server escalates and disconnects seat 1.
+    t.run(CHECKSUM_TIMEOUT_TICKS + CHECKSUM_EVERY);
+    expect(logs.filter((entry) => entry.event === 'checksumTimeout')).toHaveLength(2);
+    expect(silentClosed).not.toBeNull();
+    // Honest player Anna was never penalized or desynced.
+    expect(anna.desyncs).toBe(0);
+    expect(anna.closedBecause).toBeNull();
+  });
+
+  it('penalizes mid-match leavers and timed-out disconnects in Elo standings, never rewarding bot wins', () => {
+    // 1. Direct StandingsBook check: abandoned player on winning team still loses Elo & gets 0 wins/renown.
+    const sim = createSim(
+      createOnlineSetup({ mode: 'duel', seats: 2, length: 'quick', durationMs: 180_000, seed: 9 }),
+      GAME_DATA,
+    );
+    while (sim.world.match.phase !== 'ended') sim.step([]);
+    const fakeWorld = {
+      ...sim.world,
+      players: sim.world.players.map((player, index) =>
+        index === 0 ? { ...player, renown: 250 } : { ...player, renown: 10 },
+      ),
+    };
+    const book = new StandingsBook({
+      'uid-leaver': {
+        uid: 'uid-leaver',
+        rating: 1200,
+        league: 'Silver',
+        matches: 5,
+        won: 3,
+        renown: 50,
+      },
+      'uid-low': {
+        uid: 'uid-low',
+        rating: MIN_RATING + 5,
+        league: 'Copper',
+        matches: 1,
+        won: 0,
+        renown: 0,
+      },
+    });
+    const result = book.recordMatch(
+      fakeWorld,
+      new Map([
+        [0, 'uid-leaver'],
+        [1, 'uid-low'],
+      ]),
+      new Set(['uid-leaver', 'uid-low']),
+    );
+    // Seat 0 won the match (250 renown vs 10), yet because uid-leaver abandoned, they take a loss and -16 Elo!
+    expect(result.get('uid-leaver')).toEqual({
+      uid: 'uid-leaver',
+      rating: 1200 - ABANDON_RATING_PENALTY,
+      league: 'Silver',
+      matches: 6,
+      won: 3,
+      renown: 50,
+    });
+    // Rating penalty is clamped at MIN_RATING.
+    expect(result.get('uid-low')?.rating).toBe(MIN_RATING);
+
+    // 2. End-to-end MatchHost check: explicit mid-match `leave` triggers abandon penalty.
+    const verifySync = (token: string) => ({ uid: token, name: token, guest: false });
+    const t = table({
+      verifyToken: verifySync,
+      createBot: () => ({ act: () => [] }),
+    });
+    const anna = t.sit();
+    const ben = t.sit();
+    const findMsg = (name: string, uid: string) => ({
+      type: 'findMatch' as const,
+      protocolVersion: PROTOCOL_VERSION,
+      contentVersion: GAME_DATA.contentVersion,
+      name,
+      mode: 'duel' as const,
+      seats: 2,
+      length: 'quick' as const,
+      durationMs: 180_000,
+      idToken: uid,
+    });
+    anna.say(findMsg('Anna', 'uid-anna'));
+    ben.say(findMsg('Ben', 'uid-ben'));
+    t.run(20);
+    // Ben explicitly leaves mid-match.
+    ben.say({ type: 'leave' });
+    // Run to natural match end (3 minutes = 3600 ticks).
+    t.run(3700);
+    expect(t.host.standings.get('uid-ben')).toMatchObject({
+      rating: 1200 - ABANDON_RATING_PENALTY,
+      matches: 1,
+      won: 0,
+    });
+    expect(t.host.standings.get('uid-anna')?.rating).toBe(1200);
+
+    // 3. Disconnect past botTakeoverMs and never rejoin also triggers abandon penalty.
+    const t2 = table({
+      verifyToken: verifySync,
+      createBot: () => ({ act: () => [] }),
+    });
+    const cy = t2.sit();
+    const dee = t2.sit();
+    cy.say(findMsg('Cy', 'uid-cy'));
+    dee.say(findMsg('Dee', 'uid-dee'));
+    t2.run(20);
+    dee.disconnect();
+    // Run past botTakeoverMs and to match end without Dee ever rejoining.
+    t2.run(3700);
+    expect(t2.host.standings.get('uid-dee')).toMatchObject({
+      rating: 1200 - ABANDON_RATING_PENALTY,
+      matches: 1,
+      won: 0,
+    });
+  });
+
+  it('pairs quick-match players by closest Elo bucket and widens acceptable gap over wait time', () => {
+    const standings = new StandingsBook({
+      'uid-mid': {
+        uid: 'uid-mid',
+        rating: 1200,
+        league: 'Silver',
+        matches: 10,
+        won: 5,
+        renown: 0,
+      },
+      'uid-high': {
+        uid: 'uid-high',
+        rating: 1700,
+        league: 'Sunstone',
+        matches: 20,
+        won: 16,
+        renown: 0,
+      },
+      'uid-high2': {
+        uid: 'uid-high2',
+        rating: 1680,
+        league: 'Sunstone',
+        matches: 18,
+        won: 14,
+        renown: 0,
+      },
+      'uid-mid2': {
+        uid: 'uid-mid2',
+        rating: 1230,
+        league: 'Silver',
+        matches: 9,
+        won: 4,
+        renown: 0,
+      },
+    });
+    const t = table({
+      standings,
+      quickMatchWaitMs: 10_000,
+      verifyToken: (token) => ({ uid: token, name: token, guest: false }),
+      createBot: () => ({ act: () => [] }),
+    });
+    const find = (name: string, uid: string) => ({
+      type: 'findMatch' as const,
+      protocolVersion: PROTOCOL_VERSION,
+      contentVersion: GAME_DATA.contentVersion,
+      name,
+      mode: 'duel' as const,
+      seats: 2,
+      length: 'quick' as const,
+      idToken: uid,
+    });
+
+    // Mid-rated player (1200) opens room 1 first.
+    const mid = t.sit();
+    mid.say(find('Mid', 'uid-mid'));
+    const midCode = mid.lobby!.code;
+
+    // High-rated player (1700) arrives immediately: 500 Elo gap > initial 150, so opens room 2 instead of blind FIFO.
+    const high = t.sit();
+    high.say(find('High', 'uid-high'));
+    const highCode = high.lobby!.code;
+    expect(highCode).not.toBe(midCode);
+
+    // Another high-rated player (1680) arrives: chooses the closer 1700 room over the older 1200 room!
+    const high2 = t.sit();
+    high2.say(find('High2', 'uid-high2'));
+    expect(high2.lobby!.code).toBe(highCode);
+    expect(high.lobby!.started).toBe(true);
+
+    // Another mid-rated player (1230) arrives: joins the 1200 room.
+    const mid2 = t.sit();
+    mid2.say(find('Mid2', 'uid-mid2'));
+    expect(mid2.lobby!.code).toBe(midCode);
+    expect(mid.lobby!.started).toBe(true);
+
+    // Widening window: a 1700 player waits 8s (80% of 10s quickMatchWaitMs) and then matches a 1200 player.
+    const t2 = table({
+      standings,
+      quickMatchWaitMs: 10_000,
+      verifyToken: (token) => ({ uid: token, name: token, guest: false }),
+      createBot: () => ({ act: () => [] }),
+    });
+    const veteran = t2.sit();
+    veteran.say(find('Veteran', 'uid-high'));
+    const vetCode = veteran.lobby!.code;
+
+    t2.wait(8_500);
+    expect(veteran.sim).toBeNull();
+    const newcomer = t2.sit();
+    newcomer.say(find('Newcomer', 'uid-mid'));
+    expect(newcomer.lobby!.code).toBe(vetCode);
+    expect(veteran.lobby!.started).toBe(true);
+  });
+
+  it('uses QUICK_MATCH_WAIT_MS = 15_000ms by default and respects quickMatchWaitMs overrides', () => {
+    expect(QUICK_MATCH_WAIT_MS).toBe(15_000);
+    const t = table({
+      quickMatchWaitMs: 1_500,
+      createBot: () => ({ act: () => [] }),
+    });
+    const anna = t.sit();
+    anna.say({
+      type: 'findMatch',
+      protocolVersion: PROTOCOL_VERSION,
+      contentVersion: GAME_DATA.contentVersion,
+      name: 'Anna',
+      mode: 'duel',
+      seats: 2,
+      length: 'quick',
+    });
+    t.wait(1_400);
+    expect(anna.sim).toBeNull();
+    t.wait(200);
+    expect(anna.sim).not.toBeNull();
   });
 });

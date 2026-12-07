@@ -1,9 +1,11 @@
 import { GAME_DATA, indexGameData } from '@shattersky/data';
 import { TICK_RATE, type WorldView } from '@shattersky/protocol';
+import { computeIslandSynergies } from '@shattersky/sim';
 import { describe, expect, it } from 'vitest';
 import { assertLegalLayout, type Layout } from '../layouts/layout.ts';
+import { buildStronghold } from '../layouts/patterns.ts';
 import { playBotMatch, startingMatch } from './bot-match.ts';
-import { createBuilderBot } from './builder-bot.ts';
+import { createBuilderBot, optimizePlanSynergies } from './builder-bot.ts';
 import { DIFFICULTIES } from './raid-bot.ts';
 
 const INDEX = indexGameData(GAME_DATA);
@@ -138,5 +140,26 @@ describe('the builder bot', () => {
     );
     expect(rejected).toEqual([]);
     expect(sim.world.structures.length).toBe(8);
+  });
+
+  it('optimizes strongholds for Bastion Tower and adjacency synergies while staying legal', () => {
+    for (const pattern of ['bastions', 'outposts', 'sprawl', 'twin'] as const) {
+      const raw = buildStronghold({ pattern, tier: 4, seed: 7 });
+      const opt = optimizePlanSynergies(raw, GAME_DATA, INDEX);
+      assertLegalLayout(opt, 4, GAME_DATA, `Optimized ${pattern}`);
+      const toSynergy = (layout: Layout) =>
+        layout.map((entry, i) => ({
+          id: i + 1,
+          type: entry.type,
+          island: 0,
+          tile: entry.tile,
+          facing: entry.facing,
+          state: 'active' as const,
+        }));
+      const before = computeIslandSynergies(toSynergy(raw), INDEX, 0);
+      const after = computeIslandSynergies(toSynergy(opt), INDEX, 0);
+      expect(after.links.length, pattern).toBeGreaterThanOrEqual(before.links.length);
+      expect(after.links.length, pattern).toBeGreaterThan(0);
+    }
   });
 });

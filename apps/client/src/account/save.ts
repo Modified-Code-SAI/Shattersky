@@ -25,6 +25,16 @@ import {
   type MasteryProgress,
 } from '../game/mastery.ts';
 import { PARAGON_IDS } from '../game/paragons.ts';
+import { moderatePublicText } from '../game/profanity.ts';
+import {
+  emptyQuests,
+  mergeHistory,
+  mergeQuests,
+  sanitiseHistory,
+  sanitiseQuests,
+  type MatchHistoryEntry,
+  type QuestState,
+} from '../game/quests.ts';
 import { isBiomeId, type BiomeId } from '../render/biomes.ts';
 import {
   addRecords,
@@ -43,6 +53,8 @@ export const DEFAULT_NAME = 'Warden';
 export const NAME_MAX = MAX_NAME_LENGTH;
 export const DEFAULT_CITADEL_BIOME: BiomeId = 'highmeadow';
 
+export type BlueprintSlots = Readonly<Record<string, Blueprint>>;
+
 export interface WardenSave {
   /** The name the Warden chose. */
   readonly name: string;
@@ -50,17 +62,26 @@ export interface WardenSave {
   readonly nameAt: number;
   readonly blueprint: Blueprint | null;
   readonly blueprintAt: number;
+  /** Up to 5 per-tier blueprint slots (`tier1`..`tier5`). */
+  readonly blueprints?: BlueprintSlots;
+  readonly blueprintsAt?: number;
   readonly record: WardenRecord;
   readonly recordAt: number;
   /** Home Citadel sky biome theme. Optional in legacy callers; defaults to Highmeadow. */
   readonly citadelBiome?: BiomeId;
   readonly citadelBiomeAt?: number;
-  /** Sky-Conquest 12-island campaign progress (stars earned per mission). */
+  /** Sky-Conquest campaign progress (stars earned per mission). */
   readonly campaign?: CampaignProgress;
   readonly campaignAt?: number;
   /** Paragon Mastery XP and equipped 3D Crest skins. */
   readonly mastery?: MasteryProgress;
   readonly masteryAt?: number;
+  /** Persistent Warden Quest progress. */
+  readonly quests?: QuestState;
+  readonly questsAt?: number;
+  /** Recent completed match history (up to 25 entries). */
+  readonly history?: readonly MatchHistoryEntry[];
+  readonly historyAt?: number;
 }
 
 export function emptySave(): WardenSave {
@@ -69,6 +90,8 @@ export function emptySave(): WardenSave {
     nameAt: 0,
     blueprint: null,
     blueprintAt: 0,
+    blueprints: {},
+    blueprintsAt: 0,
     record: emptyRecord(),
     recordAt: 0,
     citadelBiome: DEFAULT_CITADEL_BIOME,
@@ -77,12 +100,17 @@ export function emptySave(): WardenSave {
     campaignAt: 0,
     mastery: emptyMasteryProgress(),
     masteryAt: 0,
+    quests: emptyQuests(),
+    questsAt: 0,
+    history: [],
+    historyAt: 0,
   };
 }
 
 /**
  * A name as the game will show it: no line breaks or control characters, no
- * run of spaces, at most 20 characters. Null when nothing is left.
+ * run of spaces, moderated for public display, at most MAX_NAME_LENGTH characters.
+ * Null when nothing is left.
  */
 export function cleanName(typed: unknown): string | null {
   if (typeof typed !== 'string') return null;
@@ -90,7 +118,8 @@ export function cleanName(typed: unknown): string | null {
     .slice(0, NAME_MAX)
     .join('')
     .trim();
-  return name === '' ? null : name;
+  if (name === '') return null;
+  return moderatePublicText(name);
 }
 
 function moment(value: unknown): number {
@@ -163,11 +192,69 @@ function mergeMastery(
   return normalizeMasteryProgress({ xp, skins });
 }
 
+const SLOT_KEYS = ['tier1', 'tier2', 'tier3', 'tier4', 'tier5'] as const;
+
+function blueprintToPlain(bp: Blueprint): Record<string, unknown> {
+  return {
+    tier: bp.tier,
+    layout: bp.layout.map((piece) => ({
+      type: piece.type,
+      tile: { tx: piece.tile.tx, ty: piece.tile.ty },
+      facing: piece.facing,
+      level: piece.level,
+      ...(piece.mode === undefined ? {} : { mode: piece.mode }),
+    })),
+  };
+}
+
+function sanitiseBlueprintSlots(raw: unknown, data: DataIndex | null): BlueprintSlots {
+  if (typeof raw !== 'object' || raw === null || data === null) return {};
+  const out: Record<string, Blueprint> = {};
+  for (const key of SLOT_KEYS) {
+    const bp = sanitiseBlueprint((raw as Record<string, unknown>)[key], data);
+    if (bp !== null) out[key] = bp;
+  }
+  return out;
+}
+
+function sameBlueprintSlots(a: BlueprintSlots | undefined, b: BlueprintSlots | undefined): boolean {
+  const mapA = a ?? {};
+  const mapB = b ?? {};
+  for (const key of SLOT_KEYS) {
+    if (!sameBlueprint(mapA[key] ?? null, mapB[key] ?? null)) return false;
+  }
+  return true;
+}
+
+function sameQuests(a: QuestState | undefined, b: QuestState | undefined): boolean {
+  const mapA = a ?? {};
+  const mapB = b ?? {};
+  const keys = new Set([...Object.keys(mapA), ...Object.keys(mapB)]);
+  for (const k of keys) {
+    if ((mapA[k] ?? 0) !== (mapB[k] ?? 0)) return false;
+  }
+  return true;
+}
+
+function sameHistory(
+  a: readonly MatchHistoryEntry[] | undefined,
+  b: readonly MatchHistoryEntry[] | undefined,
+): boolean {
+  const listA = a ?? [];
+  const listB = b ?? [];
+  if (listA.length !== listB.length) return false;
+  return listA.every((item, i) => item.id === listB[i]?.id);
+}
+
 /**
  * Turns whatever was saved into a save the game can use, around a blueprint
  * that has been checked already.
  */
-export function sanitiseSaveAround(saved: unknown, blueprint: Blueprint | null): WardenSave {
+export function sanitiseSaveAround(
+  saved: unknown,
+  blueprint: Blueprint | null,
+  blueprints: BlueprintSlots = {},
+): WardenSave {
   const from = (typeof saved === 'object' && saved !== null ? saved : {}) as Record<
     string,
     unknown
@@ -177,11 +264,15 @@ export function sanitiseSaveAround(saved: unknown, blueprint: Blueprint | null):
   const citadelBiome = isBiomeId(from.citadelBiome) ? from.citadelBiome : DEFAULT_CITADEL_BIOME;
   const campaign = normalizeCampaignProgress(from.campaign);
   const mastery = normalizeMasteryProgress(from.mastery);
+  const quests = sanitiseQuests(from.quests);
+  const history = sanitiseHistory(from.history);
   return {
     name: name ?? DEFAULT_NAME,
     nameAt: name === null ? 0 : moment(from.nameAt),
     blueprint,
     blueprintAt: blueprint === null ? 0 : moment(from.blueprintAt),
+    blueprints,
+    blueprintsAt: Object.keys(blueprints).length === 0 ? 0 : moment(from.blueprintsAt),
     record,
     recordAt: isEmptyRecord(record) ? 0 : moment(from.recordAt),
     citadelBiome,
@@ -190,6 +281,10 @@ export function sanitiseSaveAround(saved: unknown, blueprint: Blueprint | null):
     campaignAt: isEmptyCampaign(campaign) ? 0 : moment(from.campaignAt),
     mastery,
     masteryAt: isDefaultMastery(mastery) ? 0 : moment(from.masteryAt),
+    quests,
+    questsAt: Object.keys(quests).length === 0 ? 0 : moment(from.questsAt),
+    history,
+    historyAt: history.length === 0 ? 0 : moment(from.historyAt),
   };
 }
 
@@ -197,7 +292,11 @@ export function sanitiseSaveAround(saved: unknown, blueprint: Blueprint | null):
 export function sanitiseSave(saved: unknown, data: DataIndex): WardenSave {
   if (typeof saved !== 'object' || saved === null) return emptySave();
   const from = saved as Record<string, unknown>;
-  return sanitiseSaveAround(from, sanitiseBlueprint(from.blueprint, data));
+  return sanitiseSaveAround(
+    from,
+    sanitiseBlueprint(from.blueprint, data),
+    sanitiseBlueprintSlots(from.blueprints, data),
+  );
 }
 
 /** The version a save was written with. 0 when it does not say. */
@@ -214,25 +313,28 @@ export function saveToPlain(save: WardenSave): Record<string, unknown> {
   const campaignAt = save.campaignAt ?? 0;
   const mastery = masteryOfSave(save);
   const masteryAt = save.masteryAt ?? 0;
+  const blueprints = save.blueprints ?? {};
+  const blueprintsAt = save.blueprintsAt ?? 0;
+  const quests = save.quests ?? {};
+  const questsAt = save.questsAt ?? 0;
+  const history = save.history ?? [];
+  const historyAt = save.historyAt ?? 0;
+
+  const plainSlots: Record<string, unknown> = {};
+  for (const key of SLOT_KEYS) {
+    const slot = blueprints[key];
+    if (slot !== undefined) plainSlots[key] = blueprintToPlain(slot);
+  }
 
   return {
     v: SAVE_VERSION,
     name: save.name,
     nameAt: save.nameAt,
-    blueprint:
-      save.blueprint === null
-        ? null
-        : {
-            tier: save.blueprint.tier,
-            layout: save.blueprint.layout.map((piece) => ({
-              type: piece.type,
-              tile: { tx: piece.tile.tx, ty: piece.tile.ty },
-              facing: piece.facing,
-              level: piece.level,
-              ...(piece.mode === undefined ? {} : { mode: piece.mode }),
-            })),
-          },
+    blueprint: save.blueprint === null ? null : blueprintToPlain(save.blueprint),
     blueprintAt: save.blueprintAt,
+    ...(Object.keys(plainSlots).length > 0 || blueprintsAt > 0
+      ? { blueprints: plainSlots, blueprintsAt }
+      : {}),
     record: { ...save.record },
     recordAt: save.recordAt,
     ...(biome !== DEFAULT_CITADEL_BIOME || biomeAt > 0
@@ -249,6 +351,10 @@ export function saveToPlain(save: WardenSave): Record<string, unknown> {
           },
           masteryAt,
         }
+      : {}),
+    ...(Object.keys(quests).length > 0 || questsAt > 0 ? { quests: { ...quests }, questsAt } : {}),
+    ...(history.length > 0 || historyAt > 0
+      ? { history: history.map((item) => ({ ...item })), historyAt }
       : {}),
   };
 }
@@ -277,20 +383,26 @@ export function sameSave(a: WardenSave, b: WardenSave): boolean {
     a.blueprintAt === b.blueprintAt &&
     a.recordAt === b.recordAt &&
     sameBlueprint(a.blueprint, b.blueprint) &&
+    sameBlueprintSlots(a.blueprints, b.blueprints) &&
+    (a.blueprintsAt ?? 0) === (b.blueprintsAt ?? 0) &&
     sameRecord(a.record, b.record) &&
     biomeOfSave(a) === biomeOfSave(b) &&
     (a.citadelBiomeAt ?? 0) === (b.citadelBiomeAt ?? 0) &&
     sameCampaign(campaignOfSave(a), campaignOfSave(b)) &&
     (a.campaignAt ?? 0) === (b.campaignAt ?? 0) &&
     sameMastery(masteryOfSave(a), masteryOfSave(b)) &&
-    (a.masteryAt ?? 0) === (b.masteryAt ?? 0)
+    (a.masteryAt ?? 0) === (b.masteryAt ?? 0) &&
+    sameQuests(a.quests, b.quests) &&
+    (a.questsAt ?? 0) === (b.questsAt ?? 0) &&
+    sameHistory(a.history, b.history) &&
+    (a.historyAt ?? 0) === (b.historyAt ?? 0)
   );
 }
 
 /**
  * Two copies of one account's save as one. For the name, blueprint, and biome
- * the copy changed last wins. Campaign stars and Paragon XP always keep the
- * highest progress across devices. The record takes the higher of each count.
+ * the copy changed last wins. Campaign stars, quests, history, and Paragon XP
+ * always keep the best combined progress across devices.
  */
 export function mergeSaves(a: WardenSave, b: WardenSave): WardenSave {
   const nameFromB = b.nameAt > a.nameAt;
@@ -298,6 +410,12 @@ export function mergeSaves(a: WardenSave, b: WardenSave): WardenSave {
     a.blueprint === null
       ? b.blueprint !== null
       : b.blueprint !== null && b.blueprintAt > a.blueprintAt;
+  const aSlotsAt = a.blueprintsAt ?? 0;
+  const bSlotsAt = b.blueprintsAt ?? 0;
+  const mergedSlots: Record<string, Blueprint> = {
+    ...(bSlotsAt > aSlotsAt ? a.blueprints : b.blueprints),
+    ...(bSlotsAt > aSlotsAt ? b.blueprints : a.blueprints),
+  };
   const aBiomeAt = a.citadelBiomeAt ?? 0;
   const bBiomeAt = b.citadelBiomeAt ?? 0;
   const biomeFromB = bBiomeAt > aBiomeAt;
@@ -308,6 +426,8 @@ export function mergeSaves(a: WardenSave, b: WardenSave): WardenSave {
     nameAt: nameFromB ? b.nameAt : a.nameAt,
     blueprint: blueprintFromB ? b.blueprint : a.blueprint,
     blueprintAt: blueprintFromB ? b.blueprintAt : a.blueprintAt,
+    blueprints: mergedSlots,
+    blueprintsAt: Math.max(aSlotsAt, bSlotsAt),
     record: mergeRecords(a.record, b.record),
     recordAt: Math.max(a.recordAt, b.recordAt),
     citadelBiome: biomeFromB ? biomeOfSave(b) : biomeOfSave(a),
@@ -316,6 +436,10 @@ export function mergeSaves(a: WardenSave, b: WardenSave): WardenSave {
     campaignAt: Math.max(a.campaignAt ?? 0, b.campaignAt ?? 0),
     mastery: mergeMastery(masteryOfSave(a), aMasteryAt, masteryOfSave(b), bMasteryAt),
     masteryAt: Math.max(aMasteryAt, bMasteryAt),
+    quests: mergeQuests(a.quests ?? emptyQuests(), b.quests ?? emptyQuests()),
+    questsAt: Math.max(a.questsAt ?? 0, b.questsAt ?? 0),
+    history: mergeHistory(a.history ?? [], b.history ?? []),
+    historyAt: Math.max(a.historyAt ?? 0, b.historyAt ?? 0),
   };
 }
 
@@ -323,7 +447,7 @@ export function mergeSaves(a: WardenSave, b: WardenSave): WardenSave {
  * What a browser that was never signed in brings to an account it signs in
  * to. The account is what the Warden has on every machine, so it wins wherever
  * it holds something, and the browser fills in what the account lacks. Campaign
- * stars and Paragon Mastery always keep the best progress from both.
+ * stars, quests, match history, and Paragon Mastery always keep the best progress from both.
  */
 export function adoptAccount(
   browser: WardenSave,
@@ -338,12 +462,18 @@ export function adoptAccount(
     !sameBlueprint(account.blueprint, browser.blueprint)
       ? browser.blueprint
       : null;
+  const mergedSlots: Record<string, Blueprint> = {
+    ...(browser.blueprints ?? {}),
+    ...(account.blueprints ?? {}),
+  };
   return {
     save: {
       name: keepName ? browser.name : account.name,
       nameAt: keepName ? browser.nameAt : account.nameAt,
       blueprint: keepBlueprint ? browser.blueprint : account.blueprint,
       blueprintAt: keepBlueprint ? browser.blueprintAt : account.blueprintAt,
+      blueprints: mergedSlots,
+      blueprintsAt: Math.max(browser.blueprintsAt ?? 0, account.blueprintsAt ?? 0),
       record: addRecords(browser.record, account.record),
       recordAt: Math.max(browser.recordAt, account.recordAt),
       citadelBiome: keepBiome ? biomeOfSave(browser) : biomeOfSave(account),
@@ -357,6 +487,10 @@ export function adoptAccount(
         account.masteryAt ?? 0,
       ),
       masteryAt: Math.max(browser.masteryAt ?? 0, account.masteryAt ?? 0),
+      quests: mergeQuests(browser.quests ?? emptyQuests(), account.quests ?? emptyQuests()),
+      questsAt: Math.max(browser.questsAt ?? 0, account.questsAt ?? 0),
+      history: mergeHistory(browser.history ?? [], account.history ?? []),
+      historyAt: Math.max(browser.historyAt ?? 0, account.historyAt ?? 0),
     },
     setAside,
   };

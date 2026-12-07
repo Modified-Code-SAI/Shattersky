@@ -16,6 +16,7 @@ import { bodyOf, knockbackResistOf, radiusOf, type Body } from './bodies.ts';
 import {
   defendsIsland,
   findById,
+  hasMutator,
   inTheFight,
   newEntityId,
   structuresOnIsland,
@@ -35,6 +36,7 @@ import {
 } from './geometry.ts';
 import { quarterOf } from './nav.ts';
 import { paragonLost } from './paragons.ts';
+import { hymnOf } from './powers.ts';
 import { structureFell } from './raids.ts';
 import { releaseSquad } from './siege.ts';
 import { dawnlit } from './sol.ts';
@@ -99,10 +101,14 @@ export function damageUnit(
   cause: UnitDeathCause = 'slain',
 ): void {
   if (!inTheFight(unit) || amount <= 0) return;
-  // In a Dawnbreak of its own side nothing harms it.
+  // In a Dawnbreak of its own side nothing harms it; in a Battle Hymn it takes less harm.
   if (ctx.state.zones.length > 0) {
     const body = bodyOf(ctx, unit);
-    if (body !== undefined && dawnlit(ctx, unit, body)) return;
+    if (body !== undefined) {
+      if (dawnlit(ctx, unit, body)) return;
+      const taken = hymnOf(ctx, unit, body, 'damageTakenPermille');
+      if (taken < 1000) amount = Math.max(1, Math.trunc((amount * taken) / 1000));
+    }
   }
   const left = Math.max(0, unit.hp - amount);
   ctx.events.push({
@@ -155,7 +161,10 @@ export function knockBack(
   if (!inTheFight(unit) || push <= 0) return;
   const physics = ctx.index.data.rules.physics;
   const kept = 1000 - knockbackResistOf(body);
-  const speedMilli = Math.trunc((push * kept) / (body.mass * 1000));
+  const effectivePush = hasMutator(ctx.state, 'lowGravity')
+    ? Math.trunc((push * 1300) / 1000)
+    : push;
+  const speedMilli = Math.trunc((effectivePush * kept) / (body.mass * 1000));
   if (speedMilli <= 0 || speedMilli < physics.knockbackMinMilliPerSec) return;
 
   const speed = fixedFromMilli(speedMilli);

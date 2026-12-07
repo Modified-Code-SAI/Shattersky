@@ -182,13 +182,46 @@ function Selection({ selection, actions }: { selection: SelectionModel; actions:
         </p>
       )}
       {work === null ? null : (
-        <p class="work" data-testid="selection-work">
+        <div class="work" data-testid="selection-work">
           <span>
             {WORK_NAMES[work.kind]} · {clock(work.secondsLeft)}
           </span>
           <Bar share={work.progress} />
-        </p>
+          {actions.cancelSelectedWork !== undefined &&
+          (work.kind === 'building' || work.kind === 'upgrading') ? (
+            <button
+              type="button"
+              class="quiet"
+              onClick={() => actions.cancelSelectedWork?.()}
+              data-testid="cancel-work"
+              title="Cancel this construction or upgrade and recover 75% of the cost"
+            >
+              Cancel (75% refund)
+            </button>
+          ) : null}
+        </div>
       )}
+      {selection.category === 'defense' && actions.setTargetPriority !== undefined ? (
+        <div
+          class="blueprint-slots"
+          role="group"
+          aria-label="Target priority"
+          data-testid="target-priority"
+        >
+          {(['nearest', 'strongest', 'weakest'] as const).map((prio) => (
+            <button
+              key={prio}
+              type="button"
+              class="quiet"
+              onClick={() => actions.setTargetPriority?.(prio)}
+              data-testid={`priority-${prio}`}
+              title={`Prioritise ${prio} enemy in range`}
+            >
+              {prio[0]!.toUpperCase() + prio.slice(1)}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {selection.sprung ? (
         <p class="work" data-testid="selection-sprung">
           It has gone off. Re-arm it to set it again.
@@ -366,14 +399,44 @@ function Army({
         </TipLine>
       )}
       {first === undefined ? null : (
-        <p class="work" data-testid="training">
+        <div class="work" data-testid="training">
           <span>
             Training {first.name} · {clock(first.secondsLeft)}
             {army.queue.length > 1 ? `, and ${army.queue.length - 1} more` : ''}
           </span>
           <Bar share={first.progress} />
-        </p>
+          {actions.cancelTraining !== undefined ? (
+            <button
+              type="button"
+              class="quiet"
+              onClick={() => actions.cancelTraining?.(0)}
+              data-testid="cancel-training"
+              title="Cancel this training slot and recover 75% of the cost"
+            >
+              Cancel
+            </button>
+          ) : null}
+        </div>
       )}
+      {actions.dismissSquad !== undefined && cards.some((card) => card.count > 0) ? (
+        <div class="blueprint-slots" role="group" aria-label="Dismiss ready squads">
+          {cards
+            .filter((card) => card.count > 0)
+            .slice(0, 3)
+            .map((card) => (
+              <button
+                key={card.unitType}
+                type="button"
+                class="quiet"
+                onClick={() => actions.dismissSquad?.(card.unitType)}
+                data-testid={`dismiss-${card.unitType}`}
+                title={`Dismiss one ready ${card.name} squad to free army room`}
+              >
+                Dismiss {card.name}
+              </button>
+            ))}
+        </div>
+      ) : null}
       {army.healing.map((entry, index) => (
         <p class="dim note" key={`${entry.unitType}-${index}`} data-testid="healing">
           {entry.count} {entry.name} {entry.count === 1 ? 'squad' : 'squads'} healing ·{' '}
@@ -448,6 +511,22 @@ function Siege({ siege, actions }: { siege: SiegeModel; actions: UiActions }) {
           ))}
         </div>
       )}
+      {actions.unloadSiege !== undefined && siege.aboard.length > 0 ? (
+        <div class="blueprint-slots" role="group" aria-label="Unload siege">
+          {siege.aboard.map((entry) => (
+            <button
+              key={entry.unitType}
+              type="button"
+              class="quiet"
+              onClick={() => actions.unloadSiege?.(entry.unitType)}
+              data-testid={`unload-siege-${entry.unitType}`}
+              title={`Return one ${entry.name} squad from the ${siege.name} to your ready army`}
+            >
+              Unload {entry.name}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {siege.note === null ? null : (
         <p class={siege.cards.length > 0 ? 'why' : 'dim note'} data-testid="siege-note">
           {siege.note}
@@ -803,6 +882,28 @@ export function BuildHud({
             <button type="button" onClick={() => actions.saveBlueprint()} data-testid="build-save">
               Save as blueprint
             </button>
+            {actions.saveBlueprintSlot !== undefined && actions.loadBlueprintSlot !== undefined ? (
+              <div class="blueprint-slots" role="group" aria-label="Tier blueprint slots">
+                <button
+                  type="button"
+                  class="quiet"
+                  onClick={() => actions.saveBlueprintSlot?.(model.tier)}
+                  data-testid="blueprint-slot-save"
+                  title={`Save current layout into Tier ${roman(model.tier)} slot`}
+                >
+                  Save T{roman(model.tier)} slot
+                </button>
+                <button
+                  type="button"
+                  class="quiet"
+                  onClick={() => actions.loadBlueprintSlot?.(model.tier)}
+                  data-testid="blueprint-slot-load"
+                  title={`Load saved Tier ${roman(model.tier)} slot`}
+                >
+                  Load T{roman(model.tier)} slot
+                </button>
+              </div>
+            ) : null}
             <button
               type="button"
               class="primary"

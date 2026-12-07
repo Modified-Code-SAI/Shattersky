@@ -422,10 +422,13 @@ describe('Hurl', () => {
     const [shot] = stateOf(sim).projectiles.filter((one) => one.id === thrown!.projectile);
     expect(shot!.apex).toBeGreaterThan(0);
 
+    const hurlDamage = Math.trunc(
+      (HURL.params.damage! * ISOLDE.levels[1]!.damage) / ISOLDE.levels[0]!.damage,
+    );
     const flight = runTicks(sim, thrown!.landTick - stateOf(sim).tick + 1);
-    expect(blowsOn(flight, target.id, isolde.id)).toContain(HURL.params.damage);
-    expect(blowsOn(flight, beside.id, isolde.id)).toContain(HURL.params.damage);
-    expect(blowsOn(flight, away.id, isolde.id)).not.toContain(HURL.params.damage);
+    expect(blowsOn(flight, target.id, isolde.id)).toContain(hurlDamage);
+    expect(blowsOn(flight, beside.id, isolde.id)).toContain(hurlDamage);
+    expect(blowsOn(flight, away.id, isolde.id)).not.toContain(hurlDamage);
   });
 
   it('throws nothing when the wreckage is rebuilt during her wind-up', () => {
@@ -453,9 +456,12 @@ describe('Hurl', () => {
     runTicks(sim, ticksFromMs(HURL.windupMs!));
     isolde.stunnedUntilTick = 100_000;
     const flight = runTicks(sim, 40);
+    const hurlDamage = Math.trunc(
+      (HURL.params.damage! * ISOLDE.levels[1]!.damage) / ISOLDE.levels[0]!.damage,
+    );
     const hits = ofType(flight, 'structureDamaged').filter((e) => e.structure === wall!.id);
     expect(hits.map((e) => e.amount)).toEqual([
-      (HURL.params.damage! * HURL.params.wallDamagePermille!) / 1000,
+      Math.trunc((hurlDamage * HURL.params.wallDamagePermille!) / 1000),
     ]);
   });
 });
@@ -490,12 +496,17 @@ describe('Skyfall', () => {
     });
     expect(boulder!.from.z).toBeGreaterThan(fixedFromInt(20));
 
+    const skyfallDamage = Math.trunc(
+      (SKYFALL.params.damage! * ISOLDE.levels[2]!.damage) / ISOLDE.levels[0]!.damage,
+    );
     // Nothing until it lands.
     const falling = runTicks(sim, ticksFromMs(SKYFALL.params.fallMs!) - 1);
-    expect(falling.filter((e) => e.type === 'unitDamaged' && e.amount === 450)).toEqual([]);
+    expect(falling.filter((e) => e.type === 'unitDamaged' && e.amount === skyfallDamage)).toEqual(
+      [],
+    );
     const landing = sim.step([]);
     for (const unit of [under, flyer, edge]) {
-      expect(blowsOn(landing, unit.id, isolde.id)).toEqual([SKYFALL.params.damage]);
+      expect(blowsOn(landing, unit.id, isolde.id)).toEqual([skyfallDamage]);
     }
     expect(blowsOn(landing, away.id, isolde.id)).toEqual([]);
     // It throws what it hits.
@@ -512,13 +523,16 @@ describe('Skyfall', () => {
     runTicks(sim, ticksFromMs(SKYFALL.windupMs!));
     isolde.stunnedUntilTick = 100_000;
     const fall = runTicks(sim, ticksFromMs(SKYFALL.params.fallMs!) + 1);
+    const skyfallDamage = Math.trunc(
+      (SKYFALL.params.damage! * ISOLDE.levels[2]!.damage) / ISOLDE.levels[0]!.damage,
+    );
     const amounts = (id: number) =>
       ofType(fall, 'structureDamaged')
         .filter((e) => e.structure === id)
         .map((e) => e.amount);
-    expect(amounts(vault!.id)).toEqual([SKYFALL.params.damage]);
+    expect(amounts(vault!.id)).toEqual([skyfallDamage]);
     expect(amounts(wall!.id)).toEqual([
-      (SKYFALL.params.damage! * SKYFALL.params.wallDamagePermille!) / 1000,
+      Math.trunc((skyfallDamage * SKYFALL.params.wallDamagePermille!) / 1000),
     ]);
   });
 });

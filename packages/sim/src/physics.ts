@@ -15,7 +15,7 @@
 import { TICK_RATE, fixedFromMilli, ticksFromMs, type Fixed } from '@shattersky/protocol';
 import { bodyOf, leapsWalls, radiusOf, restHeightOf } from './bodies.ts';
 import { removeUnit } from './combat.ts';
-import { defendsIsland, findById, type Ctx } from './context.ts';
+import { defendsIsland, findById, hasMutator, type Ctx } from './context.ts';
 import * as fx from './fx.ts';
 import { clampInsideRim } from './geometry.ts';
 import { MAX_BODY, gridOf, pushOut, tileAt } from './nav.ts';
@@ -32,7 +32,8 @@ const PLANTED = 8;
 /** How much speed gravity adds each tick. */
 function gravityPerTick(ctx: Ctx): Fixed {
   const gravity = fixedFromMilli(ctx.index.data.rules.physics.gravityMilliPerSec2);
-  return fx.scale(gravity, 1, TICK_RATE * TICK_RATE);
+  const perTick = fx.scale(gravity, 1, TICK_RATE * TICK_RATE);
+  return hasMutator(ctx.state, 'lowGravity') ? fx.scale(perTick, 650, 1000) : perTick;
 }
 
 function pastRim(island: SimIsland, unit: SimUnit): boolean {

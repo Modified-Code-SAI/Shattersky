@@ -33,6 +33,7 @@ const STYLES: Record<PieceKind, Style> = {
   stone: { surface: 'stone', tint: 0x94846e },
   beam: { surface: 'timber', tint: 0x5a4330 },
   tile: { surface: 'roof', tint: 0xc27560 },
+  crystal: { surface: 'plaster', tint: 0x8be4ff, glow: 1.35, metal: 0.35 },
 };
 
 /**
@@ -46,6 +47,8 @@ function shapeOf(kind: PieceKind): BufferGeometry {
     builder
       .drum([0, -0.5, 0], 0.36, 0.5, 0.45, 6, STYLES.stone)
       .drum([0, -0.05, 0], 0.5, 0.3, 0.55, 6, STYLES.stone);
+  } else if (kind === 'crystal') {
+    builder.crystal([0, -0.5, 0], 0.48, 1, 5, STYLES.crystal);
   } else {
     builder.box([0, -0.5, 0], [1, 1, 1], STYLES[kind], { taper: kind === 'tile' ? 1 : 0.86 });
   }
@@ -262,6 +265,7 @@ export class Debris {
       mesh.userData.flash = 0;
       mesh.userData.built = WHOLE;
       mesh.userData.weave = -1;
+      mesh.userData.tier = 0;
       // Small and short-lived: it stays out of the cheap first pass, and is
       // drawn into the sun's shadow by name (see layers.ts).
       mesh.layers.set(LAYER_FINE);

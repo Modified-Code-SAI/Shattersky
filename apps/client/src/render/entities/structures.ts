@@ -35,6 +35,7 @@ import {
   type StructureModel,
   type WallPieces,
 } from './stand-ins.ts';
+import { ShapeBuilder, type Style } from './shapes.ts';
 import {
   dropDepth,
   fireParts,
@@ -62,6 +63,34 @@ const SPENT_TILT = 0.14;
 const RISE_SECONDS = 0.9;
 /** The light of a Builder Wisp and of the line it weaves. */
 const WISP_LIGHT = 0xa8ecff;
+/** Turret types that visibly elevate their barrels toward aerial or lofted targets. */
+const ELEVATING_TURRETS: ReadonlySet<string> = new Set([
+  'stormpiercer',
+  'cometcaster',
+  'watchspire',
+  'aetherRepeater',
+  'boltTurret',
+]);
+
+/** Builds a compact 4-barrel gatling crystal-brass rotor aligned along +Z for Aether Repeaters. */
+function buildRepeaterBarrel(): BufferGeometry {
+  const shape = new ShapeBuilder();
+  const brass: Style = { surface: 'metal', tint: 0xcfa85e, metal: 0.85 };
+  const steel: Style = { surface: 'metal', tint: 0x5d6878, metal: 0.82 };
+  const aether: Style = { surface: 'plaster', tint: 0x7fd2ff, glow: 0.9, metal: 0.32 };
+  // Central brass hub & glowing aether core rod.
+  shape.drum([0, 0, -0.15], 0.15, 0.15, 0.12, 8, brass, { pitch: Math.PI / 2 });
+  shape.drum([0, 0, 0.44], 0.14, 0.14, 0.08, 8, brass, { pitch: Math.PI / 2 });
+  shape.drum([0, 0, -0.08], 0.065, 0.055, 0.68, 6, aether, { pitch: Math.PI / 2 });
+  // Four symmetrical rotary barrels around the core.
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const bx = Math.cos(a) * 0.11;
+    const by = Math.sin(a) * 0.11;
+    shape.drum([bx, by, -0.12], 0.036, 0.03, 0.78, 6, steel, { pitch: Math.PI / 2 });
+  }
+  return shape.build();
+}
 
 interface Building {
   readonly id: number;
@@ -74,6 +103,8 @@ interface Building {
     /** For a part that shows a store filling: its place in the row, from 1. 0 otherwise. */
     readonly step: number;
   }[];
+  /** Optional spinning rotary barrel assembly mounted on an Aether Repeater's head. */
+  readonly barrel: Mesh | null;
   readonly rubble: Mesh;
   readonly box: Box3;
   /** Where it is drawn: the tile under its south-west corner, and its facing. */
@@ -86,8 +117,14 @@ interface Building {
   fallen: boolean;
   /** The way a toppling building falls, as a turn about the vertical axis. Null to sink in place. */
   topple: number | null;
-  /** Where the moving part is turned to, and where it wants to be. */
+  /** Where the moving part is turned to (yaw) and tilted vertically (pitch). */
   aim: number;
+  pitch: number;
+  /** Firing recoil kickback (0..1) that snaps back on each shot. */
+  recoil: number;
+  /** Rotary barrel spin velocity and accumulated roll angle for rapid-fire repeaters. */
+  spinRate: number;
+  barrelRoll: number;
   /** Where its rising and dropping parts are in their movements. */
   readonly moving: PartState;
   /** How many parts show its store filling. */
@@ -98,7 +135,7 @@ interface Building {
   rise: number;
   /** Counts up to the next spark of the Wisp at work on it. */
   spark: number;
-  /** Counts up to the next ambient puff (damage smoke or Starheart mote). */
+  /** Counts up to the next ambient puff (damage smoke, Starheart mote, or L4-L5 aura). */
   ambient: number;
 }
 
@@ -107,6 +144,7 @@ interface WallTile {
   /** Its tile. A wall piece can be moved, so these follow the world. */
   x: number;
   z: number;
+  level: number;
   readonly gate: boolean;
   readonly height: number;
   fallen: boolean;
@@ -122,6 +160,7 @@ interface WallTile {
 class Batch {
   mesh: InstancedMesh;
   flash: InstancedBufferAttribute;
+  tier: InstancedBufferAttribute;
   count = 0;
 
   readonly #geometry: BufferGeometry;
@@ -137,6 +176,7 @@ class Batch {
     const made = this.#make(64);
     this.mesh = made.mesh;
     this.flash = made.flash;
+    this.tier = made.tier;
   }
 
   begin(): void {
@@ -144,10 +184,11 @@ class Batch {
   }
 
   /** Adds one piece and returns its place in the batch. */
-  add(matrix: Matrix4): number {
+  add(matrix: Matrix4, tier = 0): number {
     if (this.count >= this.mesh.instanceMatrix.count) this.#grow();
     this.mesh.setMatrixAt(this.count, matrix);
     this.flash.setX(this.count, 0);
+    this.tier.setX(this.count, tier);
     return this.count++;
   }
 
@@ -156,6 +197,7 @@ class Batch {
     this.mesh.visible = this.count > 0;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.flash.needsUpdate = true;
+    this.tier.needsUpdate = true;
     this.mesh.computeBoundingSphere();
   }
 
@@ -165,13 +207,20 @@ class Batch {
     this.mesh.geometry.dispose();
   }
 
-  #make(capacity: number): { mesh: InstancedMesh; flash: InstancedBufferAttribute } {
-    // Each batch needs its own copy of the shape, because the flash amounts
-    // are stored alongside it.
+  #make(capacity: number): {
+    mesh: InstancedMesh;
+    flash: InstancedBufferAttribute;
+    tier: InstancedBufferAttribute;
+  } {
+    // Each batch needs its own copy of the shape, because the flash and tier
+    // amounts are stored alongside it.
     const geometry = this.#geometry.clone();
     const flash = new InstancedBufferAttribute(new Float32Array(capacity), 1);
     flash.setUsage(DynamicDrawUsage);
     geometry.setAttribute('flash', flash);
+    const tier = new InstancedBufferAttribute(new Float32Array(capacity), 1);
+    tier.setUsage(DynamicDrawUsage);
+    geometry.setAttribute('tier', tier);
     const mesh = new InstancedMesh(geometry, this.#library.material({ space: 'world' }), capacity);
     mesh.name = this.#name;
     mesh.castShadow = true;
@@ -179,7 +228,7 @@ class Batch {
     mesh.count = 0;
     mesh.visible = false;
     this.#group.add(mesh);
-    return { mesh, flash };
+    return { mesh, flash, tier };
   }
 
   #grow(): void {
@@ -187,11 +236,13 @@ class Batch {
     const made = this.#make(old.instanceMatrix.count * 2);
     made.mesh.instanceMatrix.array.set(old.instanceMatrix.array);
     made.flash.array.set(this.flash.array);
+    made.tier.array.set(this.tier.array);
     old.removeFromParent();
     old.dispose();
     old.geometry.dispose();
     this.mesh = made.mesh;
     this.flash = made.flash;
+    this.tier = made.tier;
   }
 }
 
@@ -234,6 +285,7 @@ export class StructureLayer {
   readonly #wallRubble: Batch;
   readonly #seen = new Set<number>();
   readonly #standingWalls = new Map<number, WallTile>();
+  #repeaterBarrelGeo: BufferGeometry | null = null;
   #wallKey = 0;
   /** Which seat is watching. Hidden structures show only to their owner. */
   viewer = 0;
@@ -276,9 +328,21 @@ export class StructureLayer {
         break;
       }
       case 'projectileFired': {
-        // A part that drops when its building fires.
+        // A part that drops when its building fires, plus firing recoil and barrel spin.
         const building = this.#buildings.get(event.source);
-        if (building !== undefined) fireParts(building.moving);
+        if (building !== undefined) {
+          fireParts(building.moving);
+          building.recoil = 1;
+          if (building.def.id === 'aetherRepeater') {
+            building.spinRate = Math.min(28, building.spinRate + 9.5);
+          }
+        }
+        break;
+      }
+      case 'chainStruck':
+      case 'coneStruck': {
+        const building = this.#buildings.get(event.source);
+        if (building !== undefined) building.recoil = Math.max(building.recoil, 0.75);
         break;
       }
       case 'structureWindup': {
@@ -336,9 +400,11 @@ export class StructureLayer {
       if (def.category === 'wall') {
         const fallen = structure.state === 'destroyed';
         const { tx, ty } = structure.tile;
+        const level = Math.max(1, structure.level);
         wallKey = (Math.imul(wallKey, 31) + structure.id) | 0;
         wallKey = (Math.imul(wallKey, 31) + tx) | 0;
         wallKey = (Math.imul(wallKey, 31) + ty) | 0;
+        wallKey = (Math.imul(wallKey, 31) + level) | 0;
         wallKey = (Math.imul(wallKey, 31) + (fallen ? 1 : 2)) | 0;
         let wall = this.#walls.get(structure.id);
         if (wall === undefined) {
@@ -346,6 +412,7 @@ export class StructureLayer {
             id: structure.id,
             x: structure.tile.tx,
             z: structure.tile.ty,
+            level,
             gate: def.passableByOwner === true,
             height: def.heightMilli / 1000,
             fallen,
@@ -359,6 +426,7 @@ export class StructureLayer {
         }
         wall.x = tx;
         wall.z = ty;
+        wall.level = level;
         wall.fallen = fallen;
         continue;
       }
@@ -601,14 +669,26 @@ export class StructureLayer {
       made.userData.flash = 0;
       made.userData.built = WHOLE;
       made.userData.weave = -1;
+      made.userData.tier = 0;
       return made;
     };
     const body = mesh(model.body);
     let shown = 0;
+    let barrel: Mesh | null = null;
     const parts = model.parts.map((part) => {
       const made = mesh(part.geometry);
       made.position.set(part.pivot[0], part.pivot[1], part.pivot[2]);
       body.add(made);
+      if (def.id === 'aetherRepeater' && part.motion === 'yaw' && barrel === null) {
+        if (this.#repeaterBarrelGeo === null) {
+          this.#repeaterBarrelGeo = buildRepeaterBarrel();
+          this.#own.push(this.#repeaterBarrelGeo);
+        }
+        barrel = mesh(this.#repeaterBarrelGeo);
+        barrel.name = 'aetherRepeater:barrel';
+        barrel.position.set(0, 0.72, 0.72);
+        made.add(barrel);
+      }
       // Parts that show a store filling are numbered in the order the model lists them.
       // A part that comes with a level is not one of them.
       const heap = part.motion === 'show' && (part.fromLevel ?? 0) === 0;
@@ -629,6 +709,7 @@ export class StructureLayer {
       root,
       body,
       parts,
+      barrel,
       rubble,
       box: new Box3(),
       tx: 0,
@@ -639,6 +720,10 @@ export class StructureLayer {
       fallen: false,
       topple: null,
       aim: 0,
+      pitch: 0,
+      recoil: 0,
+      spinRate: 0,
+      barrelRoll: 0,
       moving: restingParts(),
       steps: shown,
       top,
@@ -657,17 +742,34 @@ export class StructureLayer {
     seconds: number,
     time: number,
   ): void {
+    const level = Math.min(5, Math.max(1, structure.level));
+    const tier = (level - 1) / 4;
     building.flash = Math.max(0, building.flash - seconds / FLASH_SECONDS);
+    building.recoil = Math.max(0, building.recoil - seconds * 5.8);
     building.body.userData.flash = building.flash;
-    for (const { mesh } of building.parts) mesh.userData.flash = building.flash;
+    building.body.userData.tier = tier;
+    building.rubble.userData.tier = tier;
+    for (const { mesh } of building.parts) {
+      mesh.userData.flash = building.flash;
+      mesh.userData.tier = tier;
+    }
+    if (building.barrel !== null) {
+      building.barrel.userData.flash = building.flash;
+      building.barrel.userData.tier = tier;
+    }
 
     const body = building.body;
     if (building.fallen) {
+      body.scale.set(1, 1, 1);
       body.userData.built = WHOLE;
       body.userData.weave = -1;
       for (const { mesh } of building.parts) {
         mesh.userData.built = WHOLE;
         mesh.userData.weave = -1;
+      }
+      if (building.barrel !== null) {
+        building.barrel.userData.built = WHOLE;
+        building.barrel.userData.weave = -1;
       }
       building.collapse = Math.min(1, building.collapse + seconds / COLLAPSE_SECONDS);
       const t = building.collapse;
@@ -736,6 +838,14 @@ export class StructureLayer {
     body.visible = true;
     building.rubble.visible = false;
     body.position.y = 0;
+    // Standing non-trap buildings grow subtly grander in stature from Level 1 to Level 5.
+    if (building.def.category === 'trap') {
+      body.scale.set(1, 1, 1);
+    } else {
+      const xz = 1 + (level - 1) * 0.01;
+      const yScale = 1 + (level - 1) * 0.026;
+      body.scale.set(xz, yScale, xz);
+    }
     const hpRatio = structure.maxHp > 0 ? structure.hp / structure.maxHp : 1;
     if (structure.state === 'destroyed') {
       // A trap that has gone off: knocked askew by its own going off.
@@ -778,9 +888,21 @@ export class StructureLayer {
       mesh.userData.built = built;
       mesh.userData.weave = weave;
     }
+    if (building.barrel !== null) {
+      building.barrel.userData.built = built;
+      building.barrel.userData.weave = weave;
+    }
 
     if (structure.state === 'active' && seconds > 0) {
       this.#ambientFx(building, structure, seconds, time);
+    }
+
+    // Spin the Aether Repeater's rotary barrels rapidly during sustained fire and wind down when idle.
+    if (building.barrel !== null) {
+      const floorRate = structure.target !== null && structure.state === 'active' ? 6.5 : 0;
+      building.spinRate = Math.max(floorRate, building.spinRate - seconds * 7.5);
+      building.barrelRoll += building.spinRate * seconds;
+      building.barrel.rotation.z = building.barrelRoll;
     }
 
     const full = building.steps > 0 ? storeFill(building.def, structure, world) : 0;
@@ -804,8 +926,9 @@ export class StructureLayer {
         // The first heap shows as soon as anything is stored, the last when nearly full.
         mesh.visible = full > (step - 1) / building.steps + 0.02;
       } else {
-        // Turn to face the target, the short way round, and not instantly.
+        // Turn to face the target, elevate pitch toward aerial/arc targets, and kick back on fire.
         const target = structure.target === null ? null : findUnit(world, structure.target);
+        let wantPitch = 0;
         if (target !== null) {
           const dx = toFloat(target.pos.x) - building.root.position.x;
           const dz = toFloat(target.pos.y) - building.root.position.z;
@@ -813,8 +936,26 @@ export class StructureLayer {
           let turn = want - building.aim;
           turn = ((((turn + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
           building.aim += turn * Math.min(1, seconds * 9);
+
+          if (ELEVATING_TURRETS.has(building.def.id)) {
+            const dist = Math.max(0.5, Math.hypot(dx, dz));
+            const targetY = toFloat(target.height) + 0.55;
+            let elev = Math.atan2(targetY - part.pivot[1], dist);
+            if (building.def.id === 'cometcaster') elev += 0.34;
+            const maxUp = building.def.id === 'stormpiercer' ? 0.78 : 0.56;
+            wantPitch = -Math.max(-0.32, Math.min(maxUp, elev));
+          }
         }
+        building.pitch += (wantPitch - building.pitch) * Math.min(1, seconds * 8);
+        const kick = building.recoil * building.recoil * 0.22;
+        mesh.position.set(
+          part.pivot[0] - Math.sin(building.aim) * kick,
+          part.pivot[1],
+          part.pivot[2] - Math.cos(building.aim) * kick,
+        );
+        mesh.rotation.order = 'YXZ';
         mesh.rotation.y = building.aim;
+        mesh.rotation.x = building.pitch - building.recoil * 0.14;
       }
     }
   }
@@ -864,8 +1005,9 @@ export class StructureLayer {
 
   /**
    * Living ambient feedback on standing structures: damaged buildings shed
-   * rising smoke and hot embers when critical, while an intact Starheart
-   * breathes soft golden-azure crystal motes.
+   * rising smoke and hot embers when critical, an intact Starheart breathes
+   * golden-azure crystal motes, and L4-L5 upgraded buildings radiate faint
+   * arcane shard sparks.
    */
   #ambientFx(building: Building, structure: StructureView, seconds: number, time: number): void {
     const particles = this.#particles;
@@ -873,7 +1015,8 @@ export class StructureLayer {
 
     const hpRatio = structure.maxHp > 0 ? structure.hp / structure.maxHp : 1;
     const isCore = building.def.category === 'core';
-    if (hpRatio >= 0.58 && !isCore) return;
+    const highTier = structure.level >= 4 && building.def.category !== 'trap';
+    if (hpRatio >= 0.58 && !isCore && !highTier) return;
 
     building.ambient += seconds;
     const random = particles.random;
@@ -923,29 +1066,56 @@ export class StructureLayer {
       return;
     }
 
-    // Healthy Starheart: serene rising starlight motes around the central spire.
-    if (building.ambient < 0.46) return;
+    if (isCore) {
+      // Healthy Starheart: serene rising starlight motes around the central spire.
+      if (building.ambient < 0.46) return;
+      building.ambient = 0;
+      const angle = time * 0.85 + random() * Math.PI * 2;
+      const radius = 0.85 + random() * 1.15;
+      particles.light({
+        x: building.root.position.x + Math.cos(angle) * radius,
+        y: 0.7 + random() * Math.max(1.2, building.top * 0.65),
+        z: building.root.position.z + Math.sin(angle) * radius,
+        vx: -Math.sin(angle) * 0.22,
+        vy: 0.45 + random() * 0.45,
+        vz: Math.cos(angle) * 0.22,
+        size: 0.08 + random() * 0.05,
+        grow: 0.02,
+        life: 1.35 + random() * 0.65,
+        colour: random() < 0.62 ? 0x9ceeff : 0xffe494,
+        bright: 1.9,
+        alpha: 0.82,
+        drag: 0.35,
+      });
+      return;
+    }
+
+    // L4-L5 upgraded buildings: subtle rising golden-cyan rune aura motes.
+    const auraInterval = structure.level >= 5 ? 0.9 : 1.55;
+    if (building.ambient < auraInterval) return;
     building.ambient = 0;
-    const angle = time * 0.85 + random() * Math.PI * 2;
-    const radius = 0.85 + random() * 1.15;
+    const angle = time * 0.65 + random() * Math.PI * 2;
+    const radius =
+      Math.max(building.box.max.x - building.box.min.x, building.box.max.z - building.box.min.z) *
+      (0.32 + random() * 0.18);
     particles.light({
       x: building.root.position.x + Math.cos(angle) * radius,
-      y: 0.7 + random() * Math.max(1.2, building.top * 0.65),
+      y: Math.max(0.7, building.top * (0.45 + random() * 0.35)),
       z: building.root.position.z + Math.sin(angle) * radius,
-      vx: -Math.sin(angle) * 0.22,
-      vy: 0.45 + random() * 0.45,
-      vz: Math.cos(angle) * 0.22,
-      size: 0.08 + random() * 0.05,
-      grow: 0.02,
-      life: 1.35 + random() * 0.65,
-      colour: random() < 0.62 ? 0x9ceeff : 0xffe494,
-      bright: 1.9,
-      alpha: 0.82,
-      drag: 0.35,
+      vx: -Math.sin(angle) * 0.12,
+      vy: 0.35 + random() * 0.35,
+      vz: Math.cos(angle) * 0.12,
+      size: 0.06 + random() * 0.04,
+      grow: 0.015,
+      life: 1.1 + random() * 0.5,
+      colour: structure.level >= 5 ? (random() < 0.5 ? 0xffe494 : 0x8be4ff) : 0xffe08a,
+      bright: 1.75,
+      alpha: 0.72,
+      drag: 0.3,
     });
   }
 
-  /** Lays out every wall piece again. Only runs when a wall is added, removed or knocked down. */
+  /** Lays out every wall piece again. Only runs when a wall is added, removed, upgraded or knocked down. */
   #rebuildWalls(): void {
     const standing = this.#standingWalls;
     standing.clear();
@@ -954,18 +1124,26 @@ export class StructureLayer {
     }
     for (const batch of [this.#posts, this.#arms, this.#gates, this.#wallRubble]) batch.begin();
 
-    const place = (x: number, z: number, yaw: number): Matrix4 =>
-      _matrix.compose(_position.set(x, 0, z), _turn.setFromAxisAngle(_up, yaw), _scale);
+    const place = (x: number, z: number, yaw: number, sxz = 1, sy = 1): Matrix4 =>
+      _matrix.compose(
+        _position.set(x, 0, z),
+        _turn.setFromAxisAngle(_up, yaw),
+        _scale.set(sxz, sy, sxz),
+      );
 
     for (const wall of this.#walls.values()) {
       const x = wall.x + 0.5;
       const z = wall.z + 0.5;
+      const level = Math.min(5, Math.max(1, wall.level));
+      const tier = (level - 1) / 4;
+      const wallXZ = 1 + (level - 1) * 0.015;
+      const wallY = 1 + (level - 1) * 0.045;
       wall.postAt = -1;
       wall.gateAt = -1;
       wall.rubbleAt = -1;
       wall.armsAt = [];
       if (wall.fallen) {
-        wall.rubbleAt = this.#wallRubble.add(place(x, z, wall.id * 1.3));
+        wall.rubbleAt = this.#wallRubble.add(place(x, z, wall.id * 1.3), tier);
         continue;
       }
       const east = standing.has(((wall.x + 129) << 10) | (wall.z + 128));
@@ -975,15 +1153,15 @@ export class StructureLayer {
       if (wall.gate) {
         // A gate opens across the line of the wall it sits in.
         const alongZ = (north || south) && !(east || west);
-        wall.gateAt = this.#gates.add(place(x, z, alongZ ? Math.PI / 2 : 0));
+        wall.gateAt = this.#gates.add(place(x, z, alongZ ? Math.PI / 2 : 0, wallXZ, wallY), tier);
         continue;
       }
-      wall.postAt = this.#posts.add(place(x, z, 0));
+      wall.postAt = this.#posts.add(place(x, z, 0, wallXZ, wallY), tier);
       // The span piece reaches toward +X. A turn of -90 degrees points it north.
-      if (east) wall.armsAt.push(this.#arms.add(place(x, z, 0)));
-      if (north) wall.armsAt.push(this.#arms.add(place(x, z, -Math.PI / 2)));
-      if (west) wall.armsAt.push(this.#arms.add(place(x, z, Math.PI)));
-      if (south) wall.armsAt.push(this.#arms.add(place(x, z, Math.PI / 2)));
+      if (east) wall.armsAt.push(this.#arms.add(place(x, z, 0, 1, wallY), tier));
+      if (north) wall.armsAt.push(this.#arms.add(place(x, z, -Math.PI / 2, 1, wallY), tier));
+      if (west) wall.armsAt.push(this.#arms.add(place(x, z, Math.PI, 1, wallY), tier));
+      if (south) wall.armsAt.push(this.#arms.add(place(x, z, Math.PI / 2, 1, wallY), tier));
     }
     for (const batch of [this.#posts, this.#arms, this.#gates, this.#wallRubble]) batch.end();
   }

@@ -4,8 +4,8 @@
  * The game tells this file three things: what happened (`onEvent`), what the
  * player is looking at (`frame`), and how loud they want it (`setLevels`).
  * Everything else is in here: which sound goes with which event (`cues.ts`),
- * the sounds themselves (`sounds.ts`), the music (`score.ts`, `music.ts`) and
- * the browser's audio (`engine.ts`).
+ * the sounds themselves (`sounds.ts`), the music (`score.ts`, `music.ts`),
+ * biome ambience (`ambience.ts`), and the browser's audio (`engine.ts`).
  *
  * Nothing in here can stop the game. With no audio, before the first click,
  * or with the page hidden, every call does nothing and returns.
@@ -13,8 +13,8 @@
 import type { DataIndex } from '@shattersky/data';
 import type { SimEvent, WorldView } from '@shattersky/protocol';
 import { Vector3, type Camera } from 'three';
-import { Ambience, type Air } from './ambience.ts';
-import { calloutFor, type BattleCallout } from './callouts.ts';
+import { Ambience, type Air, type Biome } from './ambience.ts';
+import { calloutFor, heraldMotifFor, type BattleCallout } from './callouts.ts';
 import { cuesFor, type Place } from './cues.ts';
 import { SoundEngine, type SoundReport } from './engine.ts';
 import type { LineId } from './lines.ts';
@@ -24,11 +24,18 @@ import type { SoundName } from './sounds.ts';
 import { linesFor } from './speech.ts';
 import { VoicePlayer, type Caption } from './voice.ts';
 
+export type { Air, Biome } from './ambience.ts';
 export type { SoundReport } from './engine.ts';
 export type { LineId } from './lines.ts';
 export type { SoundName } from './sounds.ts';
-export type { Caption } from './voice.ts';
-export { bossCallout, type BattleCallout } from './callouts.ts';
+export type { Caption, CaptionSpeaker } from './voice.ts';
+export {
+  bossCallout,
+  heraldMotifFor,
+  type BattleCallout,
+  type HeraldMotif,
+  type HeraldNote,
+} from './callouts.ts';
 
 /** The part of the player's settings that is about sound. Each volume runs from 0 to 1. */
 export interface SoundSettings {
@@ -37,6 +44,8 @@ export interface SoundSettings {
   readonly effectsVolume: number;
   readonly voiceVolume: number;
   readonly muted: boolean;
+  /** Optional independent ambience bus volume (0..1). */
+  readonly ambienceVolume?: number;
 }
 
 /** What the player is looking at this frame. */
@@ -58,18 +67,29 @@ export interface GameSounds {
   onEvent(event: SimEvent, scene: Scene): void;
   frame(scene: Scene): void;
   ui?(name: SoundName): void;
+  hoverUi?(): void;
   callout?(callout: BattleCallout): void;
+  setBiome?(biome: Biome): void;
+  setAmbienceVolume?(level: number): void;
+  triggerThunder?(intensity?: number): void;
+  playRubbleSettle?(place?: Place | null, intensity?: number, camera?: Camera): void;
+  playStreakTick?(streak: number): void;
+  setDangerIntensity?(intensity: number): void;
   dispose?(): void;
 }
 
 /** At this distance from the camera, in tiles, a sound is at its full level. Further off it fades. */
 const NEAR = 24;
+/** Distance past NEAR at which air absorption and distant sky echo reach full intensity. */
+const FAR_SPAN = 46;
 /** However far the camera pulls back, the island is never quieter than this. */
 const FAR_FLOOR = 0.32;
 /** How far to one side a sound at the edge of the screen is heard. 1 would be one speaker only. */
 const PAN_WIDTH = 0.6;
 /** The raid that plays behind the main menu is heard from a distance. */
 const MENU_DUCK = 0.3;
+/** Simulation runs at 20 ticks per second. */
+const TICKS_PER_SECOND = 20;
 
 /**
  * The music for a moment of play: calm at home, tense while a scout is over
@@ -140,6 +160,35 @@ export function clickSound(element: {
   return 'uiClick';
 }
 
+/** Climax combat sounds that punch through the mix with brief sidechain ducking. */
+function impactDuckFor(
+  sound: SoundName,
+  distance: number | undefined,
+): { readonly strength: number; readonly holdMs: number } | null {
+  if (sound === 'collapseHeart' || sound === 'impactSkyfall') {
+    return { strength: 0.3, holdMs: 220 };
+  }
+  if (
+    sound === 'powerSlam' ||
+    sound === 'thunderclap' ||
+    sound === 'landingParagon' ||
+    sound === 'powerDawnbreak' ||
+    sound === 'powerTempest'
+  ) {
+    return { strength: 0.24, holdMs: 170 };
+  }
+  if (sound === 'sigil3' || sound === 'victory') {
+    return { strength: 0.2, holdMs: 150 };
+  }
+  if (
+    (sound === 'collapse' || sound === 'explosion' || sound === 'impactStarRain') &&
+    (distance ?? 0) < 0.45
+  ) {
+    return { strength: 0.16, holdMs: 120 };
+  }
+  return null;
+}
+
 export class GameAudio implements GameSounds {
   readonly #engine: SoundEngine;
   readonly #music: MusicPlayer;
@@ -147,6 +196,7 @@ export class GameAudio implements GameSounds {
   readonly #voice: VoicePlayer;
   readonly #data: DataIndex;
   readonly #spot = new Vector3();
+  readonly #sunlanceFocus = new Map<number, { count: number; lastTick: number }>();
   #settings: SoundSettings = {
     volume: 0.8,
     musicVolume: 0.6,
@@ -156,9 +206,11 @@ export class GameAudio implements GameSounds {
   };
   #panel: string | null = null;
   #seenPanel = false;
+  #manualDanger = 0;
   #onCaption: ((caption: Caption | null) => void) | null = null;
   #captionOwner: 'voice' | 'callout' | null = null;
   #calloutClearTimer: ReturnType<typeof setTimeout> | null = null;
+  #calloutDuckTimer: ReturnType<typeof setTimeout> | null = null;
   #lastCalloutAt = 0;
   #calloutTurn = 0;
   #listeners: AbortController | null = null;
@@ -213,12 +265,13 @@ export class GameAudio implements GameSounds {
     );
   }
 
-  /** Gives the interface its clicks: every button, tab and choice under `root`. */
+  /** Gives the interface its clicks and hover ticks: every button, tab and choice under `root`. */
   attachInterface(root: HTMLElement): void {
     this.#uiListeners?.abort();
     const controller = new AbortController();
     this.#uiListeners = controller;
     const { signal } = controller;
+    let lastHovered: Element | null = null;
     root.addEventListener(
       'click',
       (event) => {
@@ -227,6 +280,19 @@ export class GameAudio implements GameSounds {
         if (element === null) return;
         const sound = clickSound(element);
         if (sound !== null) this.ui(sound);
+      },
+      { signal },
+    );
+    root.addEventListener(
+      'pointerover',
+      (event) => {
+        if (!(event.target instanceof Element)) return;
+        const element = event.target.closest('button, [role="tab"]');
+        if (element === lastHovered) return;
+        lastHovered = element;
+        if (element !== null && !(element as HTMLButtonElement).disabled) {
+          this.hoverUi();
+        }
       },
       { signal },
     );
@@ -249,6 +315,7 @@ export class GameAudio implements GameSounds {
     this.#uiListeners = null;
     this.#clearCalloutTimer();
     this.#captionOwner = null;
+    this.#sunlanceFocus.clear();
     this.#voice.dispose();
     this.#music.dispose();
     this.#ambience.dispose();
@@ -263,7 +330,51 @@ export class GameAudio implements GameSounds {
       effects: settings.effectsVolume,
       voice: settings.voiceVolume,
       muted: settings.muted,
+      ...(settings.ambienceVolume === undefined ? {} : { ambience: settings.ambienceVolume }),
     });
+  }
+
+  /** Sets the island biome for both ambience soundscape and modal musical color. */
+  setBiome(biome: Biome): void {
+    this.#ambience.setBiome(biome);
+    this.#music.setBiome(biome);
+  }
+
+  /** Independent gain control (0..1) for the ambience bus. */
+  setAmbienceVolume(level: number): void {
+    this.#engine.setAmbienceGain(level);
+  }
+
+  /** Triggers a distant rolling thunder rumble (ideal for Stormpeak lightning hooks). */
+  triggerThunder(intensity = 1): void {
+    this.#ambience.triggerThunder(intensity);
+  }
+
+  /** Plays a soft stone rubble bounce/settle foley cue, optionally spatialized. */
+  playRubbleSettle(place: Place | null = null, intensity = 1, camera?: Camera): void {
+    const safeIntensity = Number.isFinite(intensity) ? Math.max(0.15, Math.min(1.2, intensity)) : 1;
+    const heard = place !== null && camera !== undefined ? this.#hear(place, camera) : null;
+    this.#engine.play('rubbleBounce', {
+      gain: safeIntensity * (heard?.gain ?? 1),
+      pan: heard?.pan ?? 0,
+      distance: heard?.distance,
+    });
+  }
+
+  /** Plays a crisp pitch-escalating combo/loot chime on the dry UI bus. */
+  playStreakTick(streak: number): void {
+    const step = Number.isFinite(streak) ? Math.max(0, Math.min(12, Math.round(streak) - 1)) : 0;
+    this.#engine.play('streakTick', {
+      bus: 'ui',
+      rate: 2 ** (step / 12),
+    });
+  }
+
+  /** Sets explicit musical danger/urgency intensity (0..1) for wounded Starheart / final countdowns. */
+  setDangerIntensity(intensity: number): void {
+    if (!Number.isFinite(intensity)) return;
+    this.#manualDanger = Math.max(0, Math.min(1, intensity));
+    this.#music.setDangerIntensity(this.#manualDanger);
   }
 
   /** Speaks one voice line, as if the game had called for it. For tests and for trying a line out. */
@@ -277,21 +388,41 @@ export class GameAudio implements GameSounds {
       clearTimeout(this.#calloutClearTimer);
       this.#calloutClearTimer = null;
     }
+    if (this.#calloutDuckTimer !== null) {
+      clearTimeout(this.#calloutDuckTimer);
+      this.#calloutDuckTimer = null;
+      if (!this.#voice.speaking) this.#engine.duck(false);
+    }
   }
 
-  /** Plays one of the interface's own sounds. */
+  /** Plays one of the interface's own sounds on the completely dry UI bus. */
   ui(sound: SoundName): void {
-    this.#engine.play(sound);
+    this.#engine.play(sound, { bus: 'ui' });
   }
 
-  /** Displays a Paragon or Boss Commander callout subtitle with a subtle herald chime. */
+  /** Plays an ultra-soft subtle hover tick on the dry UI bus. */
+  hoverUi(): void {
+    this.#engine.play('uiHover', { bus: 'ui' });
+  }
+
+  /**
+   * Displays a Paragon or Boss Commander callout subtitle with a distinct
+   * multi-note heroic herald motif, accurate speaker attribution, and brief VO ducking.
+   */
   callout(callout: BattleCallout): void {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (now - this.#lastCalloutAt < 2200 && callout.speaker !== 'bossCommander') return;
     this.#lastCalloutAt = now;
     this.#clearCalloutTimer();
     this.#captionOwner = 'callout';
-    this.#onCaption?.({ speaker: 'announcer', text: callout.text });
+    // Avoid duplicating "Paragon Name: " when consumers prepend `data.paragon(speaker).name`.
+    const isParagon = this.#data.paragon(callout.speaker) !== undefined;
+    const prefix = `${callout.speakerName}: `;
+    const captionText =
+      isParagon && callout.text.startsWith(prefix)
+        ? callout.text.slice(prefix.length)
+        : callout.text;
+    this.#onCaption?.({ speaker: callout.speaker, text: captionText });
     this.#calloutClearTimer = setTimeout(() => {
       this.#calloutClearTimer = null;
       if (this.#captionOwner === 'callout') {
@@ -299,39 +430,93 @@ export class GameAudio implements GameSounds {
         this.#onCaption?.(null);
       }
     }, callout.durationSec * 1000);
-    this.#playHeraldChime(callout.pitchHz);
+    this.#playHeraldMotif(callout);
   }
 
-  #playHeraldChime(pitchHz: number): void {
+  #playHeraldMotif(callout: BattleCallout): void {
     const context = this.#engine.context;
     const bus = this.#engine.voiceBus;
     if (context === null || bus === null || context.state !== 'running') return;
     if (this.#settings.muted || this.#settings.voiceVolume <= 0) return;
     try {
+      const motif = heraldMotifFor(callout);
       const t0 = context.currentTime;
-      const osc = context.createOscillator();
-      const harm = context.createOscillator();
-      const gain = context.createGain();
-      osc.type = 'triangle';
-      harm.type = 'sine';
-      osc.frequency.setValueAtTime(pitchHz, t0);
-      osc.frequency.exponentialRampToValueAtTime(pitchHz * 1.25, t0 + 0.14);
-      harm.frequency.setValueAtTime(pitchHz * 1.5, t0);
-      gain.gain.setValueAtTime(0.0001, t0);
-      gain.gain.linearRampToValueAtTime(0.11, t0 + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.34);
-      osc.connect(gain);
-      harm.connect(gain);
-      gain.connect(bus);
-      osc.start(t0);
-      harm.start(t0);
-      osc.stop(t0 + 0.36);
-      harm.stop(t0 + 0.36);
-      osc.onended = () => {
-        osc.disconnect();
-        harm.disconnect();
-        gain.disconnect();
+      const filter = context.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = motif.filterHz;
+      filter.Q.value = 0.7;
+      filter.connect(bus);
+
+      let maxEnd = 0;
+      let remaining = 0;
+      const onVoiceDone = (): void => {
+        remaining -= 1;
+        if (remaining <= 0) {
+          try {
+            filter.disconnect();
+          } catch {
+            // Already disconnected.
+          }
+        }
       };
+
+      for (const note of motif.notes) {
+        const start = t0 + note.delaySec;
+        const end = start + note.durationSec;
+        if (note.delaySec + note.durationSec > maxEnd) {
+          maxEnd = note.delaySec + note.durationSec;
+        }
+        const gain = context.createGain();
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.linearRampToValueAtTime(
+          note.gain,
+          start + Math.min(0.025, note.durationSec * 0.2),
+        );
+        gain.gain.exponentialRampToValueAtTime(0.0001, end);
+        gain.connect(filter);
+
+        const osc = context.createOscillator();
+        osc.type = note.wave;
+        osc.frequency.setValueAtTime(note.hz, start);
+        osc.connect(gain);
+
+        let overtoneOsc: OscillatorNode | null = null;
+        let overtoneGain: GainNode | null = null;
+        if (note.overtone !== undefined) {
+          overtoneOsc = context.createOscillator();
+          overtoneOsc.type = 'sine';
+          overtoneOsc.frequency.setValueAtTime(note.hz * note.overtone, start);
+          overtoneGain = context.createGain();
+          overtoneGain.gain.value = 0.28;
+          overtoneOsc.connect(overtoneGain);
+          overtoneGain.connect(gain);
+          overtoneOsc.start(start);
+          overtoneOsc.stop(end + 0.02);
+        }
+
+        remaining += 1;
+        osc.onended = () => {
+          try {
+            osc.disconnect();
+            overtoneOsc?.disconnect();
+            overtoneGain?.disconnect();
+            gain.disconnect();
+          } catch {
+            // Already disconnected.
+          }
+          onVoiceDone();
+        };
+        osc.start(start);
+        osc.stop(end + 0.02);
+      }
+
+      // Briefly duck music & background effects during the herald motif so it reads clearly.
+      this.#engine.duck(true);
+      const duckMs = Math.max(450, Math.round((maxEnd + 0.2) * 1000));
+      this.#calloutDuckTimer = setTimeout(() => {
+        this.#calloutDuckTimer = null;
+        if (!this.#voice.speaking) this.#engine.duck(false);
+      }, duckMs);
     } catch {
       // Audio chimes never interrupt play.
     }
@@ -339,6 +524,13 @@ export class GameAudio implements GameSounds {
 
   onEvent(event: SimEvent, scene: Scene): void {
     try {
+      // Cancel pending delayed windups if the caster died, was thrown/stunned, or the tower fell.
+      if (event.type === 'unitDied' || event.type === 'unitKnockedBack') {
+        this.#engine.cancelTag(`caster:${event.unit}`);
+      } else if (event.type === 'structureDestroyed') {
+        this.#engine.cancelTag(`structure:${event.structure}`);
+      }
+
       const hearer = {
         world: scene.world,
         localPlayer: scene.localPlayer,
@@ -361,13 +553,48 @@ export class GameAudio implements GameSounds {
       }
       const cues = cuesFor(event, hearer);
       if (cues.length === 0) return;
+
+      // Track consecutive Sunlance focus beam ticks per structure so pitch & intensity ramp smoothly.
+      let sunlanceRamp: { readonly rate: number; readonly gain: number } | null = null;
+      if (event.type === 'projectileFired' && event.visual === 'sunlanceBeam') {
+        const prev = this.#sunlanceFocus.get(event.source);
+        const count =
+          prev !== undefined && event.tick - prev.lastTick <= TICKS_PER_SECOND
+            ? Math.min(10, prev.count + 1)
+            : 0;
+        this.#sunlanceFocus.set(event.source, { count, lastTick: event.tick });
+        sunlanceRamp = {
+          rate: 0.94 + count * 0.054,
+          gain: 0.86 + count * 0.042,
+        };
+      }
+
       const duck = scene.screen === 'menu' ? MENU_DUCK : 1;
       for (const cue of cues) {
         const heard = cue.at === null ? null : this.#hear(cue.at, scene.camera);
+        const rate =
+          sunlanceRamp !== null && cue.sound === 'shotSunlance'
+            ? Math.max(cue.rate ?? 0.94, sunlanceRamp.rate)
+            : cue.rate;
+        const cueGain =
+          sunlanceRamp !== null && cue.sound === 'shotSunlance'
+            ? Math.max(cue.gain, sunlanceRamp.gain)
+            : cue.gain;
+
+        if (scene.screen !== 'menu') {
+          const impact = impactDuckFor(cue.sound, heard?.distance);
+          if (impact !== null && cue.delay === 0) {
+            this.#engine.impactDuck(impact.strength, impact.holdMs);
+          }
+        }
+
         this.#engine.play(cue.sound, {
-          gain: cue.gain * duck * (heard?.gain ?? 1),
+          gain: cueGain * duck * (heard?.gain ?? 1),
           pan: heard?.pan ?? 0,
           delay: cue.delay,
+          rate,
+          distance: heard?.distance,
+          tag: cue.tag,
         });
       }
     } catch {
@@ -386,8 +613,16 @@ export class GameAudio implements GameSounds {
       const silent = this.#settings.muted || this.#settings.musicVolume <= 0;
       this.#music.setMood(silent ? null : mood);
       this.#music.setHero(heroOf(scene));
+      this.#music.setDangerIntensity(Math.max(this.#manualDanger, this.#dangerOf(scene, mood)));
       this.#music.frame();
-      this.#ambience.frame(airOf(mood, scene.camera.position.y));
+
+      const baseAir = airOf(mood, scene.camera.position.y);
+      const worldHums = this.#worldHumsOf(scene, mood);
+      this.#ambience.frame({
+        ...baseAir,
+        starheartFocus: worldHums.starheartFocus,
+        waterFocus: worldHums.waterFocus,
+      });
       this.#voice.frame();
       // One thing is built at a time, so that no frame is held up: the instruments first.
       if (!this.#music.building) {
@@ -411,16 +646,77 @@ export class GameAudio implements GameSounds {
     };
   }
 
-  /** How loud and how far to one side a place on the island is heard, from where the camera is. */
-  #hear(place: Place, camera: Camera): { gain: number; pan: number } {
+  /**
+   * Computes automatic urgency intensity (0..1) when the Starheart is critically
+   * wounded (< 35% HP) or an active raid has under 15 seconds remaining.
+   */
+  #dangerOf(scene: Scene, mood: Mood): number {
+    if (mood === 'menu' || mood === 'calm') return 0;
+    let danger = 0;
+    const { world, localPlayer, island } = scene;
+    for (const raid of world.raids) {
+      if (raid.phase !== 'assault') continue;
+      const mine = raid.defender === localPlayer || raid.attackers.includes(localPlayer);
+      if (!mine && raid.island !== island) continue;
+      if (
+        typeof world.tick === 'number' &&
+        raid.phaseEndsTick !== null &&
+        typeof raid.phaseEndsTick === 'number'
+      ) {
+        const secsLeft = (raid.phaseEndsTick - world.tick) / TICKS_PER_SECOND;
+        if (secsLeft >= 0 && secsLeft < 15) {
+          danger = Math.max(danger, 0.4 + 0.6 * (1 - secsLeft / 15));
+        }
+      }
+    }
+    for (const structure of world.structures) {
+      if (structure.island !== island || structure.state === 'destroyed') continue;
+      if (this.#data.structure(structure.type)?.category !== 'core') continue;
+      if (structure.maxHp > 0 && structure.hp > 0) {
+        const ratio = structure.hp / structure.maxHp;
+        if (ratio < 0.35) {
+          danger = Math.max(danger, 0.35 + 0.65 * (1 - ratio / 0.35));
+        }
+      }
+    }
+    return danger;
+  }
+
+  /** Computes Starheart crystalline hum & waterfall-brook murmur factors when calm/building. */
+  #worldHumsOf(
+    scene: Scene,
+    mood: Mood,
+  ): { readonly starheartFocus: number; readonly waterFocus: number } {
+    if (mood !== 'calm' && mood !== 'menu') {
+      return { starheartFocus: 0, waterFocus: 0 };
+    }
+    let sx = 22;
+    let sz = 22;
+    for (const structure of scene.world.structures) {
+      if (structure.island !== scene.island || structure.state === 'destroyed') continue;
+      if (this.#data.structure(structure.type)?.category === 'core') {
+        sx = structure.tile.tx + 1.5;
+        sz = structure.tile.ty + 1.5;
+        break;
+      }
+    }
+    const dist = scene.camera.position.distanceTo(this.#spot.set(sx, 2, sz));
+    const starheartFocus = Math.max(0, Math.min(1, (48 - dist) / 34));
+    const waterFocus = Math.max(0, Math.min(1, (38 - scene.camera.position.y) / 26)) * 0.85;
+    return { starheartFocus, waterFocus };
+  }
+
+  /** How loud, how far to one side, and how distant a place on the island is heard from the camera. */
+  #hear(place: Place, camera: Camera): { gain: number; pan: number; distance: number } {
     const spot = this.#spot.set(place.x, place.y, place.z);
-    const distance = camera.position.distanceTo(spot);
+    const rawDistance = camera.position.distanceTo(spot);
     // Transform into camera view space (+x right, +y up, -z forward) so sounds behind the camera never invert left/right.
     spot.applyMatrix4(camera.matrixWorldInverse);
     const horiz = Math.hypot(spot.x, spot.z);
     const panUnit = horiz > 1e-4 && Number.isFinite(horiz) ? spot.x / horiz : 0;
     const behind = spot.z > 0;
-    const near = Math.max(FAR_FLOOR, Math.min(1, NEAR / Math.max(NEAR, distance)));
-    return { gain: near * (behind ? 0.7 : 1), pan: panUnit * PAN_WIDTH };
+    const near = Math.max(FAR_FLOOR, Math.min(1, NEAR / Math.max(NEAR, rawDistance)));
+    const distance = Math.max(0, Math.min(1, (rawDistance - NEAR) / FAR_SPAN));
+    return { gain: near * (behind ? 0.7 : 1), pan: panUnit * PAN_WIDTH, distance };
   }
 }

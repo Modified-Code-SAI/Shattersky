@@ -22,6 +22,7 @@ import {
 import {
   collection,
   connectFirestoreEmulator,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -202,6 +203,22 @@ export function openFirebase(
           ...document,
           updatedAt: serverTimestamp(),
         });
+      } catch (error) {
+        throw translate(error);
+      }
+    },
+
+    async deleteStronghold(id) {
+      try {
+        await deleteDoc(doc(database, STRONGHOLDS, id));
+      } catch (error) {
+        throw translate(error);
+      }
+    },
+
+    async deleteSave(uid) {
+      try {
+        await deleteDoc(doc(database, WARDENS, uid));
       } catch (error) {
         throw translate(error);
       }

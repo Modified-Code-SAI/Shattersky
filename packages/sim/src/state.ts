@@ -15,6 +15,7 @@
 import type { TargetLayers } from '@shattersky/data';
 import type {
   Angle,
+  CampaignMutatorId,
   CarriedStockView,
   EntityId,
   Fixed,
@@ -32,6 +33,7 @@ import type {
   SquadStockView,
   SquadTarget,
   StructureView,
+  TargetPriority,
   UnitView,
   WarOrderView,
   ZoneView,
@@ -93,6 +95,11 @@ export interface SimPlayer extends Omit<Mutable<PlayerView>, 'squads' | 'garriso
    * a minute has 1200 ticks.
    */
   produced: SimResources;
+  /**
+   * Deterministic permille accumulator for Wisp Lodge build/upgrade speed boosts.
+   * Every 1000 accumulated shaves 1 extra tick off active work on this island.
+   */
+  wispBonus: number;
 }
 
 export interface SimIsland extends Mutable<IslandView> {
@@ -105,7 +112,9 @@ export interface SimIsland extends Mutable<IslandView> {
   navRevision: number;
 }
 
-export interface SimStructure extends Mutable<StructureView> {
+export interface SimStructure extends Omit<Mutable<StructureView>, 'targetPriority'> {
+  /** Targeting priority for aiming defenses (always set, defaults to `'nearest'`). */
+  targetPriority: TargetPriority;
   /** The first tick on which its weapon may start its next attack. */
   attackReadyTick: number;
   /** The tick on which the attack it has started lets fly. Null between attacks. */
@@ -279,6 +288,8 @@ export interface SimRaid extends Mutable<RaidView> {
 export interface SimState {
   tick: number;
   match: SimMatch;
+  /** Active deterministic match mutators (empty in standard matches). */
+  mutators: CampaignMutatorId[];
   players: SimPlayer[];
   islands: SimIsland[];
   structures: SimStructure[];

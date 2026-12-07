@@ -1,12 +1,14 @@
 /**
- * Sky-Conquest Archipelago: 12-island, 4-biome solo campaign culminating in
- * four Boss Fortresses with unique commander mutators and 1-3 Sigil ratings.
+ * Sky-Conquest Archipelago: 20-island, 4-biome solo campaign culminating in
+ * four Boss Fortresses with real deterministic mutators, active DefenseBot AI,
+ * and 1-3 Sigil ratings.
  */
 import { memo } from 'preact/compat';
 import { useState } from 'preact/hooks';
 import {
   CAMPAIGN_MISSIONS,
   MAX_CAMPAIGN_STARS,
+  MUTATOR_LABELS,
   bossesDefeated,
   isMissionUnlocked,
   missionsInBiome,
@@ -56,7 +58,7 @@ export const CampaignModal = memo(function CampaignModal({
     <Modal
       title="Sky-Conquest Archipelago"
       testid="campaign"
-      kicker="12-Island Solo Campaign"
+      kicker="20-Island Solo Campaign"
       wide
       onClose={() => actions.closePanel()}
     >
@@ -84,6 +86,7 @@ export const CampaignModal = memo(function CampaignModal({
             (sum, m) => sum + (progress.stars[m.id] ?? 0),
             0,
           );
+          const regionMax = regionMissions.length * 3;
           const active = entry.id === biome;
           return (
             <button
@@ -98,7 +101,9 @@ export const CampaignModal = memo(function CampaignModal({
             >
               <span class="biome-swatch" aria-hidden="true" />
               <span>{entry.shortName}</span>
-              <small>{regionStars}/9 ★</small>
+              <small>
+                {regionStars}/{regionMax} ★
+              </small>
             </button>
           );
         })}
@@ -108,6 +113,7 @@ export const CampaignModal = memo(function CampaignModal({
         {missions.map((mission) => {
           const unlocked = isMissionUnlocked(mission.id, progress);
           const earned = progress.stars[mission.id] ?? 0;
+          const squadTotal = mission.squads.reduce((sum, s) => sum + s.count, 0);
           return (
             <article
               key={mission.id}
@@ -120,10 +126,12 @@ export const CampaignModal = memo(function CampaignModal({
                   <span class="campaign-island-num">
                     Island {mission.index}
                     {mission.isBoss ? ' · BOSS FORTRESS' : ''}
+                    {mission.defenderAi !== null ? ` · ${mission.defenderAi.toUpperCase()} AI` : ''}
                   </span>
                   <h3>{mission.name}</h3>
                   <p class="dim small">
-                    {mission.commander} · Tier {roman(mission.defenderTier)} Stronghold
+                    {mission.commander} · Tier {roman(mission.defenderTier)} Stronghold ·{' '}
+                    {squadTotal} squads
                   </p>
                 </div>
                 <Stars earned={earned} />
@@ -132,7 +140,20 @@ export const CampaignModal = memo(function CampaignModal({
               <p class="campaign-brief">{mission.subtitle}</p>
 
               <div class="campaign-mutator">
-                <strong>Modifier:</strong> <span>{mission.mutator}</span>
+                <strong>Briefing:</strong> <span>{mission.mutator}</span>
+                {mission.mutatorIds.length > 0 ? (
+                  <div class="campaign-mutator-tags">
+                    {mission.mutatorIds.map((id) => (
+                      <span
+                        key={id}
+                        class="mutator-pill"
+                        data-testid={`mutator-${mission.id}-${id}`}
+                      >
+                        {MUTATOR_LABELS[id]}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
               </div>
 
               <div class="campaign-card-foot">

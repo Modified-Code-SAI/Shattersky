@@ -9,16 +9,25 @@
  *   keeps (see older-builds.ts). The folder `engines` next to this file when
  *   it is left out, which is where the container has them.
  * - `FIREBASE_PROJECT_ID`: optional Firebase project id (`shattersky-5e4a6`)
- *   used to verify signed-in Warden ID tokens with public Google certificates.
+ *   used to verify signed-in Warden ID tokens and persist standings/leaderboard
+ *   to Cloud Firestore when running on Cloud Run.
+ * - `DRAIN_TIMEOUT_MS`: graceful shutdown drain window in milliseconds
+ *   (default `10000`) before remaining active matches are closed.
  */
 import { fileURLToPath } from 'node:url';
 import { GAME_DATA } from '@shattersky/data';
 import { PROTOCOL_VERSION } from '@shattersky/protocol';
 import { createFirebaseVerifier } from './auth.ts';
 import { wardenBots } from './bots.ts';
+import { createFirestoreStore } from './firestore-store.ts';
 import { findOlderBuilds } from './older-builds.ts';
 import type { Log } from './room.ts';
-import { DEFAULT_ALLOWED_ORIGINS, MATCH_PATH, startServer } from './server.ts';
+import {
+  DEFAULT_ALLOWED_ORIGINS,
+  DEFAULT_DRAIN_TIMEOUT_MS,
+  MATCH_PATH,
+  startServer,
+} from './server.ts';
 import { StandingsBook } from './standings.ts';
 
 const rawPort = (process.env.PORT ?? '8080').trim();
@@ -38,6 +47,15 @@ if (rawHops === '' || !Number.isInteger(trustedProxyHops) || trustedProxyHops < 
   process.exit(2);
 }
 
+const rawDrainMs = (process.env.DRAIN_TIMEOUT_MS ?? String(DEFAULT_DRAIN_TIMEOUT_MS)).trim();
+const drainTimeoutMs = Number(rawDrainMs);
+if (rawDrainMs === '' || !Number.isInteger(drainTimeoutMs) || drainTimeoutMs < 0) {
+  console.error(
+    JSON.stringify({ event: 'invalidConfig', field: 'DRAIN_TIMEOUT_MS', value: rawDrainMs }),
+  );
+  process.exit(2);
+}
+
 const allowLocalOrigins =
   process.env.ALLOW_LOCAL_ORIGINS === undefined
     ? !onCloudRun
@@ -53,7 +71,15 @@ const log: Log = (event, details) => console.log(JSON.stringify({ event, ...deta
 
 const firebaseProjectId = (process.env.FIREBASE_PROJECT_ID ?? '').trim();
 const verifyToken = firebaseProjectId === '' ? null : createFirebaseVerifier(firebaseProjectId);
-const standings = new StandingsBook();
+const firestoreStore =
+  firebaseProjectId === ''
+    ? undefined
+    : createFirestoreStore({
+        projectId: firebaseProjectId,
+        enabled: onCloudRun,
+        log,
+      });
+const standings = new StandingsBook({}, undefined, firestoreStore);
 
 const olderBuilds = findOlderBuilds(
   process.env.OLDER_BUILDS_DIR ?? fileURLToPath(new URL('./engines/', import.meta.url)),
@@ -90,10 +116,10 @@ let shuttingDown = false;
 const shutdown = (signal: string): void => {
   if (shuttingDown) return;
   shuttingDown = true;
-  log('shuttingDown', { signal });
-  const forceExit = setTimeout(() => process.exit(1), 5_000);
+  log('shuttingDown', { signal, drainTimeoutMs });
+  const forceExit = setTimeout(() => process.exit(1), drainTimeoutMs + 5_000);
   forceExit.unref();
-  void server.close().then(
+  void server.beginDrain(drainTimeoutMs).then(
     () => process.exit(0),
     (error: unknown) => {
       log('shutdownFailed', { error: error instanceof Error ? error.message : 'unknown' });

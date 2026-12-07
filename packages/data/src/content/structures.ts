@@ -733,9 +733,9 @@ export const STRUCTURES: readonly StructureDef[] = [
     levels: grown({ hp: 560, cost: { skystone: 100 }, buildMs: 10_000 }),
   },
   {
-    // Home of the builder Wisps. No rule looks at it: a Warden's Wisps come
-    // with their tier. Every number but the size is a placeholder for the
-    // balance thread.
+    // Home of the builder Wisps. While standing and operational, speeds up all
+    // building construction and upgrades on your island by +15% per lodge level
+    // (capped at +75% at level 5).
     id: 'wispLodge',
     name: 'Wisp Lodge',
     category: 'army',

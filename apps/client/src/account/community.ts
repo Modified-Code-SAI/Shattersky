@@ -12,6 +12,7 @@ import { computeIslandSynergies } from '@shattersky/sim';
 import { sanitiseBlueprint, type Blueprint } from '../game/blueprint.ts';
 import { buildPresetLayout, type PresetId } from '../game/presets.ts';
 import { isBiomeId, type BiomeId } from '../render/biomes.ts';
+import { moderatePublicText } from '../game/profanity.ts';
 import { cleanName } from './save.ts';
 
 export const STRONGHOLD_TITLE_MAX = 36;
@@ -67,7 +68,7 @@ export function cleanStrongholdTitle(typed: unknown): string | null {
     .slice(0, STRONGHOLD_TITLE_MAX)
     .join('')
     .trim();
-  return cleaned === '' ? null : cleaned;
+  return cleaned === '' ? null : moderatePublicText(cleaned);
 }
 
 function safeCount(value: unknown, max = 1_000_000): number {

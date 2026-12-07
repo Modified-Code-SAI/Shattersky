@@ -41,6 +41,10 @@ const MAX_UNSENT_BYTES = 4_000_000;
 const MAX_EARLY_MESSAGES = 16;
 /** Brief window for close frames to flush during shutdown before terminating sockets. */
 const SHUTDOWN_FLUSH_MS = 200;
+/** Default graceful drain timeout before forcing remaining matches closed. */
+export const DEFAULT_DRAIN_TIMEOUT_MS = 10_000;
+/** How often graceful drain checks whether active rooms have finished. */
+const DRAIN_POLL_MS = 20;
 
 /**
  * What the server needs from whatever holds the matches of one build of the
@@ -51,7 +55,9 @@ export interface Engine {
   connect(peer: Peer): Line;
   advance(now: number): void;
   readonly rooms: number;
+  readonly activeRooms?: number;
   readonly players: number;
+  setDraining?(draining: boolean): void;
   closeAll(reason: string): void;
 }
 
@@ -64,7 +70,8 @@ export interface ServerOptions extends HostOptions {
   /**
    * The sites whose pages may connect. A page served from this machine itself
    * (localhost) may connect when `allowLocalOrigins` is true, and so may a
-   * program that is not a browser.
+   * program that is not a browser. When `allowLocalOrigins` is false and
+   * `allowedOrigins` is non-empty, requests omitting `Origin` are also rejected.
    */
   readonly allowedOrigins?: readonly string[];
   /** Whether localhost / 127.0.0.1 / [::1] origins bypass `allowedOrigins`. Defaults to true. */
@@ -93,7 +100,13 @@ export interface RunningServer {
   /** The port it listens on. */
   readonly port: number;
   readonly host: MatchHost;
-  /** Stops listening and ends every connection. */
+  /**
+   * Marks the server as draining (refusing new room creation / quick-match
+   * joins while letting existing matches finish cleanly), waiting up to
+   * `timeoutMs` for active rooms to reach 0 before closing.
+   */
+  beginDrain(timeoutMs?: number): Promise<void>;
+  /** Stops listening and ends every connection immediately. */
   close(): Promise<void>;
 }
 
@@ -170,7 +183,9 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
   const loading = new Map<number, Promise<Engine>>();
   const running = new Map<number, Engine>();
   const broken = new Set<number>();
+  const startedAt = performance.now();
   let draining = false;
+  let shuttingDown = false;
 
   const retireOlderBuild = (version: number, engine: Engine, error: unknown): void => {
     broken.add(version);
@@ -231,12 +246,33 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
   };
 
   const everyEngine = (): Engine[] => [host, ...running.values()];
+  const totalActiveRooms = (): number =>
+    everyEngine().reduce((sum, engine) => sum + (engine.activeRooms ?? engine.rooms), 0);
 
   const http = createServer((request, response) => {
     const path = (request.url ?? '/').split('?')[0];
-    // Ask at `/`. `/healthz` also answers on a developer's machine, but never on
-    // Google Cloud Run, which keeps that path for itself and answers 404.
-    if (request.method !== 'GET' || (path !== '/' && path !== '/healthz')) {
+    if (request.method === 'GET' && path === '/metrics') {
+      response
+        .writeHead(200, {
+          'content-type': 'application/json',
+          'cache-control': 'no-store',
+          'access-control-allow-origin': '*',
+        })
+        .end(
+          JSON.stringify({
+            ok: !draining,
+            draining,
+            activeRooms: totalActiveRooms(),
+            connections: sockets.clients.size,
+            protocolVersion: PROTOCOL_VERSION,
+            contentVersion: data.contentVersion,
+            uptimeMs: Math.max(0, Math.round(performance.now() - startedAt)),
+          }),
+        );
+      return;
+    }
+    // Ask at `/`, `/health`, or `/healthz` (Cloud Run reserves `/healthz` itself).
+    if (request.method !== 'GET' || (path !== '/' && path !== '/health' && path !== '/healthz')) {
       response.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
       return;
     }
@@ -280,13 +316,17 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
   http.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     const path = (request.url ?? '/').split('?')[0];
     if (path !== MATCH_PATH) return turnAway(socket, '404 Not Found');
-    if (draining) return turnAway(socket, '503 Service Unavailable');
+    if (shuttingDown || (draining && totalActiveRooms() === 0)) {
+      return turnAway(socket, '503 Service Unavailable');
+    }
     const origin = request.headers.origin;
-    if (
-      origin !== undefined &&
-      !allowed.includes(origin) &&
-      !(allowLocalOrigins && isLocal(origin))
-    ) {
+    if (origin === undefined) {
+      // In production (allowLocalOrigins: false) with an explicit allowlist,
+      // reject omitted Origin headers so non-browser scripts cannot bypass origin checks.
+      if (!allowLocalOrigins && allowed.length > 0) {
+        return turnAway(socket, '403 Forbidden');
+      }
+    } else if (!allowed.includes(origin) && !(allowLocalOrigins && isLocal(origin))) {
       return turnAway(socket, '403 Forbidden');
     }
     if (sockets.clients.size >= maxConnections) return turnAway(socket, '503 Service Unavailable');
@@ -518,13 +558,26 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
       }, HEARTBEAT_MS);
 
       let closing: Promise<void> | null = null;
+      let drainPromise: Promise<void> | null = null;
+      let drainTimer: ReturnType<typeof setInterval> | null = null;
+
+      const clearDrainTimer = (): void => {
+        if (drainTimer !== null) {
+          clearInterval(drainTimer);
+          drainTimer = null;
+        }
+      };
+
       const close = (): Promise<void> => {
         if (closing !== null) return closing;
         draining = true;
+        shuttingDown = true;
+        clearDrainTimer();
         clearInterval(clock);
         clearInterval(heartbeat);
         for (const engine of everyEngine()) {
           try {
+            engine.setDraining?.(true);
             engine.closeAll('The match server is restarting.');
           } catch {
             // Ignore secondary failure during shutdown.
@@ -546,9 +599,50 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
         return closing;
       };
 
+      const beginDrain = (timeoutMs = DEFAULT_DRAIN_TIMEOUT_MS): Promise<void> => {
+        if (closing !== null) return closing;
+        if (drainPromise !== null) return drainPromise;
+        draining = true;
+        for (const engine of everyEngine()) {
+          try {
+            engine.setDraining?.(true);
+          } catch {
+            // Ignore secondary failure from an older build.
+          }
+        }
+        const safeTimeoutMs = Math.max(0, Math.floor(timeoutMs));
+        const active = totalActiveRooms();
+        log('draining', { activeRooms: active, timeoutMs: safeTimeoutMs });
+        if (active === 0 || safeTimeoutMs === 0) {
+          drainPromise = close();
+          return drainPromise;
+        }
+        const deadline = performance.now() + safeTimeoutMs;
+        drainPromise = new Promise<void>((resolve, reject) => {
+          const finishDrain = (): void => {
+            clearDrainTimer();
+            log('drainFinished', { remainingRooms: totalActiveRooms() });
+            close().then(resolve, reject);
+          };
+          drainTimer = setInterval(() => {
+            if (closing !== null) {
+              clearDrainTimer();
+              closing.then(resolve, reject);
+              return;
+            }
+            if (totalActiveRooms() === 0 || performance.now() >= deadline) {
+              finishDrain();
+            }
+          }, DRAIN_POLL_MS);
+          drainTimer.unref();
+        });
+        return drainPromise;
+      };
+
       resolve({
         port: (http.address() as AddressInfo).port,
         host,
+        beginDrain,
         close,
       });
     });

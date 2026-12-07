@@ -11,11 +11,11 @@ export interface ResourceIncome {
   readonly starshards: number;
 }
 
-export const SIM_SPEEDS = [1, 1.5, 2] as const;
+export const SIM_SPEEDS = [1, 1.5, 2, 0.5] as const;
 
 export type SimSpeed = (typeof SIM_SPEEDS)[number];
 
-/** Cycles local match simulation speed: 1x -> 1.5x -> 2x -> 1x. */
+/** Cycles local match simulation speed: 1x -> 1.5x -> 2x -> 0.5x -> 1x. */
 export function nextSimSpeed(current: SimSpeed): SimSpeed {
   const index = SIM_SPEEDS.indexOf(current);
   return SIM_SPEEDS[(index + 1) % SIM_SPEEDS.length] ?? 1;

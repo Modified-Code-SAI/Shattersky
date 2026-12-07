@@ -20,21 +20,24 @@ import {
   smoothstep,
   texture,
   transformNormalByViewMatrix,
+  uniform,
   uv,
   vec2,
   vec3,
 } from 'three/tsl';
 import {
+  Color,
   DoubleSide,
   Group,
   Mesh,
   MeshStandardNodeMaterial,
+  Vector3,
   type Node,
   type Texture,
 } from 'three/webgpu';
+import type { BiomeId } from '../biomes.ts';
 import type { Particles } from '../fx/particles.ts';
 import { LAYER_FINE } from '../layers.ts';
-import { paint } from '../materials/paint.ts';
 import type { Atmosphere } from '../sky/atmosphere.ts';
 import {
   FALL_SECONDS,
@@ -64,9 +67,108 @@ export const WATER_COLOURS = {
   pebble: 0x9a8a6c,
 } as const;
 
+export interface BrookBiomeLook {
+  readonly deep: number;
+  readonly shallow: number;
+  readonly foam: number;
+  readonly fall: number;
+  /** Multiplier on stream scroll speed (near-zero for frozen ice, slower for molten lava). */
+  readonly flowSpeed: number;
+  /** Surface roughness of the stream bed (low for glacier ice, higher for cooling magma). */
+  readonly roughness: number;
+  /** Emissive strength on the stream surface (0 for water, high for glowing volcanic lava). */
+  readonly surfaceGlow: number;
+  /** Waterfall spray & mist colour. */
+  readonly mist: number;
+  /** True when the falls shed glowing volcanic sparks instead of cool water spray. */
+  readonly molten: boolean;
+}
+
+/** Biome-specific looks for the island's stream and waterfall. */
+export const BROOK_BIOMES: Readonly<Record<BiomeId, BrookBiomeLook>> = {
+  highmeadow: {
+    deep: WATER_COLOURS.deep,
+    shallow: WATER_COLOURS.shallow,
+    foam: WATER_COLOURS.foam,
+    fall: WATER_COLOURS.fall,
+    flowSpeed: 1.0,
+    roughness: 0.45,
+    surfaceGlow: 0,
+    mist: 0xe6f3ee,
+    molten: false,
+  },
+  suncrest: {
+    deep: 0x177c75,
+    shallow: 0x5ec7a7,
+    foam: 0xfbf0d4,
+    fall: 0x74d1c2,
+    flowSpeed: 0.85,
+    roughness: 0.42,
+    surfaceGlow: 0,
+    mist: 0xf4ebd6,
+    molten: false,
+  },
+  frostspire: {
+    deep: 0x5394bf,
+    shallow: 0xaad9f2,
+    foam: 0xf2fbff,
+    fall: 0xbce6ff,
+    flowSpeed: 0.06,
+    roughness: 0.16,
+    surfaceGlow: 0.1,
+    mist: 0xdff4ff,
+    molten: false,
+  },
+  stormpeak: {
+    deep: 0x3b120c,
+    shallow: 0xd93a14,
+    foam: 0xffc845,
+    fall: 0xff6e1a,
+    flowSpeed: 0.36,
+    roughness: 0.62,
+    surfaceGlow: 1.45,
+    mist: 0x45322e,
+    molten: true,
+  },
+};
+
+const _scratch = new Color();
+
+function brookColourUniform(hex: number) {
+  _scratch.setHex(hex);
+  return uniform(new Vector3(_scratch.r, _scratch.g, _scratch.b));
+}
+
+function setBrookHex(target: Vector3, hex: number): void {
+  _scratch.setHex(hex);
+  target.set(_scratch.r, _scratch.g, _scratch.b);
+}
+
+/** Live TSL uniforms shared by the island brook material across all cached grounds. */
+export const BROOK_UNIFORMS = {
+  deep: brookColourUniform(BROOK_BIOMES.highmeadow.deep),
+  shallow: brookColourUniform(BROOK_BIOMES.highmeadow.shallow),
+  foam: brookColourUniform(BROOK_BIOMES.highmeadow.foam),
+  fall: brookColourUniform(BROOK_BIOMES.highmeadow.fall),
+  flowSpeed: uniform(BROOK_BIOMES.highmeadow.flowSpeed),
+  roughness: uniform(BROOK_BIOMES.highmeadow.roughness),
+  surfaceGlow: uniform(BROOK_BIOMES.highmeadow.surfaceGlow),
+} as const;
+
+/** Updates all live brook shader uniforms to match `biome`. */
+export function applyBrookBiome(biome: BiomeId): void {
+  const look = BROOK_BIOMES[biome];
+  setBrookHex(BROOK_UNIFORMS.deep.value, look.deep);
+  setBrookHex(BROOK_UNIFORMS.shallow.value, look.shallow);
+  setBrookHex(BROOK_UNIFORMS.foam.value, look.foam);
+  setBrookHex(BROOK_UNIFORMS.fall.value, look.fall);
+  BROOK_UNIFORMS.flowSpeed.value = look.flowSpeed;
+  BROOK_UNIFORMS.roughness.value = look.roughness;
+  BROOK_UNIFORMS.surfaceGlow.value = look.surfaceGlow;
+}
+
 /** How many puffs of spray and mist the fall gives off each second. */
 const PUFFS_A_SECOND = 6;
-const MIST = 0xe6f3ee;
 
 export class Brook {
   readonly group = new Group();
@@ -75,6 +177,7 @@ export class Brook {
   readonly #material: MeshStandardNodeMaterial | null = null;
   readonly #ownsMaterial: boolean;
   readonly #fall: BrookFall | null = null;
+  #biome: BiomeId = 'highmeadow';
   /** Counts up to the next puff. */
   #due = 0;
 
@@ -100,6 +203,12 @@ export class Brook {
     this.group.add(this.#mesh);
   }
 
+  /** Switches stream colours, flow speed, ice/lava shader look, and fall mist to `biome`. */
+  setBiome(biome: BiomeId): void {
+    this.#biome = biome;
+    applyBrookBiome(biome);
+  }
+
   /**
    * Gives off spray where the water leaps from the coast, and mist where the
    * fall thins away, so that it ends in a soft cloud and not at a line.
@@ -107,8 +216,11 @@ export class Brook {
   update(seconds: number, particles: Particles): void {
     const fall = this.#fall;
     if (fall === null) return;
+    const look = BROOK_BIOMES[this.#biome];
+    // Frozen Frostspire falls drift slowly; water and molten falls emit active mist/steam.
+    const rate = this.#biome === 'frostspire' ? PUFFS_A_SECOND * 0.35 : PUFFS_A_SECOND;
     // After a long pause, do not make up for all the puffs that were missed.
-    this.#due = Math.min(3, this.#due + seconds * PUFFS_A_SECOND);
+    this.#due = Math.min(3, this.#due + seconds * rate);
     const random = particles.random;
     while (this.#due >= 1) {
       this.#due -= 1;
@@ -119,7 +231,22 @@ export class Brook {
       const side = (random() * 2 - 1) * wide;
       const x = fall.x + fall.outX * out - fall.outZ * side;
       const z = fall.z + fall.outZ * out + fall.outX * side;
-      if (spray) {
+      if (look.molten && spray) {
+        particles.light({
+          x,
+          y: fall.y - drop + 0.12,
+          z,
+          vx: fall.outX * (0.7 + random() * 0.7),
+          vy: 0.7 + random() * 1.1,
+          vz: fall.outZ * (0.7 + random() * 0.7),
+          size: 0.16 + random() * 0.14,
+          grow: 0.04,
+          life: 0.7 + random() * 0.45,
+          colour: random() < 0.5 ? 0xff7b24 : 0xffcc4d,
+          bright: 2.6,
+          gravity: 1.8,
+        });
+      } else if (spray) {
         particles.dust({
           x,
           y: fall.y - drop + 0.1,
@@ -130,7 +257,7 @@ export class Brook {
           size: 0.3 + random() * 0.25,
           grow: 0.9,
           life: 0.6 + random() * 0.4,
-          colour: MIST,
+          colour: look.mist,
           alpha: 0.4,
           gravity: 2.5,
         });
@@ -140,14 +267,14 @@ export class Brook {
           y: fall.y - drop,
           z,
           vx: fall.outX * 0.5,
-          // It goes on down with the water for a while, slowing as it spreads.
-          vy: -(2.5 + random() * 2.5),
+          // Molten ash steam drifts gently upward; cool mist falls with the water.
+          vy: look.molten ? 0.6 + random() * 0.8 : -(2.5 + random() * 2.5),
           vz: fall.outZ * 0.5,
           size: 1.6 + random() * 1.2,
           grow: 4.5,
           life: 2.4 + random() * 1.4,
-          colour: MIST,
-          alpha: 0.2,
+          colour: look.mist,
+          alpha: look.molten ? 0.28 : 0.2,
           drag: 0.6,
         });
       }
@@ -181,9 +308,8 @@ export function createBrookMaterial(
   const falling: FloatNode = mark.x;
   const bank: FloatNode = mark.y;
   const solid: FloatNode = mark.z;
-  // The pattern rides along with the water: a point further downstream shows
-  // now what a point upstream showed a moment ago.
-  const ride: FloatNode = flow.y.sub(atmosphere.time);
+  // The pattern rides along with the stream at the active biome's flow speed.
+  const ride: FloatNode = flow.y.sub(atmosphere.time.mul(BROOK_UNIFORMS.flowSpeed));
   // The pool at the head is nearly still. The stream below it runs.
   const running = smoothstep(1.4, 3.6, flow.y);
 
@@ -203,20 +329,19 @@ export function createBrookMaterial(
     falling,
   );
 
-  // Deep in the middle, pale in the shallows.
+  // Deep in the middle, pale in the shallows, driven by active biome uniforms.
   const shallows = smoothstep(0.35, 1.0, clamp(abs(across), 0, 1));
-  let water: Vec3Node = mix(paint(WATER_COLOURS.deep), paint(WATER_COLOURS.shallow), shallows);
+  let water: Vec3Node = mix(BROOK_UNIFORMS.deep, BROOK_UNIFORMS.shallow, shallows);
   water = water.mul(mix(float(0.92), float(1.1), ripple));
-  water = mix(water, paint(WATER_COLOURS.fall), falling.mul(0.5));
-  // Threads of foam: hardly any on the pool, a few on the stream, more at the
-  // banks, and most of the fall.
+  water = mix(water, BROOK_UNIFORMS.fall, falling.mul(0.5));
+  // Threads of foam / frost veins / bright magma cracks.
   const foamFrom = mix(mix(float(0.74), float(0.63), running), float(0.5), falling);
   const foam = smoothstep(
     foamFrom.sub(0.05),
     foamFrom.add(0.05),
     ripple.add(shallows.mul(0.1)),
   ).mul(mix(float(0.6), float(0.95), falling));
-  water = mix(water, paint(WATER_COLOURS.foam), foam);
+  water = mix(water, BROOK_UNIFORMS.foam, foam);
 
   // The banks: wet pebbles and sand driven by active biome palette.
   const ground: Vec4Node = texture(noise, positionWorld.xz.mul(0.9));
@@ -240,14 +365,23 @@ export function createBrookMaterial(
     .mul(sheer)
     .mul(smoothstep(0, 0.12, solid));
 
-  // Still water is smooth and catches the sun. Foam and pebbles do not.
-  material.roughnessNode = mix(mix(float(0.5), float(0.9), foam), float(0.95), onBank);
+  // Still water/ice catches the sun; foam and pebbles stay matte.
+  material.roughnessNode = mix(
+    mix(BROOK_UNIFORMS.roughness, float(0.9), foam),
+    float(0.95),
+    onBank,
+  );
   material.metalnessNode = float(0);
-  // Falling water is full of air and scatters the light, so it never goes
-  // dull, even against a cliff in shade.
-  material.emissiveNode = mix(paint(WATER_COLOURS.fall), paint(WATER_COLOURS.foam), foam).mul(
+  // Falling water scatters light; Stormpeak lava fissures glow incandescently across the stream!
+  const fallGlow: Vec3Node = mix(BROOK_UNIFORMS.fall, BROOK_UNIFORMS.foam, foam).mul(
     falling.mul(0.22).mul(atmosphere.glow),
   );
+  const magmaGlow: Vec3Node = mix(BROOK_UNIFORMS.shallow, BROOK_UNIFORMS.foam, foam)
+    .mul(ripple.mul(0.65).add(0.35))
+    .mul(onBank.oneMinus())
+    .mul(BROOK_UNIFORMS.surfaceGlow)
+    .mul(atmosphere.glow);
+  material.emissiveNode = fallGlow.add(magmaGlow);
   // Small ripples tip the surface this way and that, so the light plays on it.
   const tip = vec3(first.g.sub(0.5), 0, second.r.sub(0.5)).mul(
     onBank

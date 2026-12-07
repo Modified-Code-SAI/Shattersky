@@ -392,7 +392,9 @@ describe('Radiance', () => {
     const sim = raidOn([], 2);
     const sol = hold(solOf(sim, 0));
     const reach = RADIANCE.radiusMilli!;
-    const heal = RADIANCE.params.heal!;
+    const heal = Math.trunc(
+      (RADIANCE.params.heal! * SOL.levels[1]!.damage) / SOL.levels[0]!.damage,
+    );
     const deep = held(sim, 'cragback', MIDDLE + 2_000, 3_000);
     const scratched = held(sim, 'kindling', MIDDLE, 3_000 + reach);
     const flyer = held(sim, 'thunderManta', MIDDLE - 2_000, 3_000);

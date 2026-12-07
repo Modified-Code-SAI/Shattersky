@@ -208,6 +208,9 @@ describe('what a replay shows', () => {
       loot: { skystone: 30, aether: 0, starshards: 0 },
       paused: true,
       speed: 2,
+      currentTick: 390,
+      startTick: 0,
+      endTick: 390,
     });
   });
 

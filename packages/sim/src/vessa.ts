@@ -16,7 +16,7 @@ import {
   type EntityId,
   type Fixed,
 } from '@shattersky/protocol';
-import { bodyOf, radiusOf } from './bodies.ts';
+import { bodyOf, radiusOf, type Body } from './bodies.ts';
 import { standing, strikeStructure, strikeUnit, type Blow } from './combat.ts';
 import {
   defendsIsland,
@@ -30,7 +30,9 @@ import {
 import * as fx from './fx.ts';
 import { closestPointOnRect, distanceSqToRect, rectCentre, rectOf, type Rect } from './geometry.ts';
 import { MAX_BODY, gridOf, type NavGrid } from './nav.ts';
+import { scaleParagonPower } from './paragons.ts';
 import type { SimIsland, SimUnit } from './state.ts';
+import { zoneReaches } from './zones.ts';
 
 /** How far apart the spots are that a dash looks at on its way. */
 const STEP = fixedFromMilli(250);
@@ -117,9 +119,14 @@ function distanceSqToLine(
   return across * across;
 }
 
-/** A Paragon's blow from one of these powers: the power's damage, and no push. */
-function blowOf(unit: SimUnit, power: ParagonPowerDef): Blow {
-  return { damage: param(power, 'damage'), bonus: [], knockback: 0, source: unit.id };
+/** A Paragon's blow from one of these powers: the power's scaled damage, and no push. */
+function blowOf(ctx: Ctx, unit: SimUnit, power: ParagonPowerDef): Blow {
+  return {
+    damage: scaleParagonPower(ctx, unit, param(power, 'damage')),
+    bonus: [],
+    knockback: 0,
+    source: unit.id,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -171,7 +178,7 @@ export function lightningDash(
   // What she passed: every enemy on its feet that the line reaches.
   const width = fixedFromMilli(power.radiusMilli ?? 0);
   const until = state.tick + ticksFromMs(param(power, 'stunMs'));
-  const blow = blowOf(unit, power);
+  const blow = blowOf(ctx, unit, power);
   const struck: EntityId[] = [];
   for (const other of ctx.unitsOn[unit.island] ?? []) {
     if (!inTheFight(other) || defendsIsland(state, other) === defending) continue;
@@ -237,6 +244,24 @@ export function staticSlowOf(ctx: Ctx, islandId: number, rect: Rect): number {
   return most;
 }
 
+/**
+ * How many thousandths as long an enemy unit's attack takes to cycle in an
+ * opposing Static Field: 1000 for one in none. Lets a defending Vessa slow
+ * enemy raiders' attack speed as well as slowing defenses on a raid.
+ */
+export function staticUnitSlowOf(ctx: Ctx, unit: SimUnit, body: Body): number {
+  const { state } = ctx;
+  const side = defendsIsland(state, unit);
+  let most = 1000;
+  for (const zone of state.zones) {
+    if (zone.behaviour !== 'staticField' || zone.island !== unit.island) continue;
+    if (seatDefends(state, zone.owner, zone.island) === side) continue;
+    if (!zoneReaches(zone, unit.pos, body)) continue;
+    most = Math.max(most, zone.amount);
+  }
+  return most;
+}
+
 // ---------------------------------------------------------------------------
 // Tempest Run
 // ---------------------------------------------------------------------------
@@ -281,7 +306,7 @@ function nextMark(
   const reach = fixedFromMilli(param(power, 'reachMilli'));
   const defending = defendsIsland(state, unit);
   const own = radiusOf(body);
-  const blow = blowOf(unit, power);
+  const blow = blowOf(ctx, unit, power);
   let best: Mark | undefined;
   let bestSq = reach * reach;
 

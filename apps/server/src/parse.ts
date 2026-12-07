@@ -63,7 +63,15 @@ const COMMAND_KEYS: Readonly<Record<CommandType, readonly string[]>> = {
   useParagonPower: ['type', 'slot', 'at', 'target'],
   retreat: ['type'],
   useWardenPower: ['type', 'power', 'island', 'at', 'structure'],
-  claimSkyDrop: ['type', 'dropId'],
+  claimSkyDrop: ['type', 'drop', 'dropId'],
+  cancelWork: ['type', 'structure'],
+  cancelTraining: ['type', 'index'],
+  cancelInvocation: ['type', 'index'],
+  cancelResearch: ['type'],
+  dismissSquad: ['type', 'unitType'],
+  unloadGarrison: ['type', 'unitType'],
+  unloadSiege: ['type', 'unitType'],
+  setTargetPriority: ['type', 'structure', 'priority'],
 };
 
 function isFields(value: unknown): value is Fields {
@@ -112,17 +120,91 @@ function sanitizeCommand(value: unknown): Command | null {
   return clean as unknown as Command;
 }
 
+/** Hate symbols blocked unconditionally in Warden names. */
+const BLOCKED_SYMBOLS = /[卐卍]/u;
+
 /**
- * A name as the other players will see it: no control characters, single
- * spaces, and no longer than the game shows. An empty name becomes "Warden".
+ * Unambiguous egregious slurs matched after leetspeak/diacritic/separator
+ * normalization (never matches normal creative Warden names).
+ */
+const COMPACT_SLUR_PATTERNS: readonly RegExp[] = [
+  /n+i+g{2,}e+r+/u,
+  /n+i+g{2,}a+s?\b/u,
+  /f+a+g{2,}o+t+/u,
+  /r+e+t+a+r+d+/u,
+  /t+r+a+n{2,}y+/u,
+  /w+e+t+b+a+c+k+/u,
+  /h+e+i+l+h+i+t+l+e+r+/u,
+];
+
+/**
+ * Shorter slurs/hate terms matched only on whole normalized word tokens to
+ * avoid false positives inside ordinary names (e.g. "Tycoon", "Spiced", "Con").
+ */
+const TOKEN_SLUR_PATTERNS: readonly RegExp[] = [
+  /^k+i+k+e+s?$/u,
+  /^c+h+i+n+k+s?$/u,
+  /^s+p+i+c+s?$/u,
+  /^c+o{2,}n+s?$/u,
+  /^f+a+g+s?$/u,
+  /^n+a+z+i+s?$/u,
+];
+
+const LEET_MAP: Readonly<Record<string, string>> = {
+  '0': 'o',
+  '1': 'i',
+  '3': 'e',
+  '4': 'a',
+  '5': 's',
+  '7': 't',
+  '@': 'a',
+  $: 's',
+  '!': 'i',
+};
+
+function normalizeForFilter(text: string): string {
+  return text
+    .normalize('NFKD')
+    .replace(/[\p{Mn}\p{Me}]/gu, '')
+    .toLowerCase()
+    .replace(/[013457@$!]/g, (ch) => LEET_MAP[ch] ?? ch);
+}
+
+function hasBlockedLanguage(name: string): boolean {
+  if (BLOCKED_SYMBOLS.test(name)) return true;
+  const normalized = normalizeForFilter(name);
+  const compact = normalized.replace(/[^a-z]/g, '');
+  if (compact !== '') {
+    for (const pattern of COMPACT_SLUR_PATTERNS) {
+      if (pattern.test(compact)) return true;
+    }
+  }
+  const tokens = normalized.split(/[^a-z]+/).filter((token) => token !== '');
+  for (const token of tokens) {
+    // Collapse 3+ consecutive letters to 2 so elongated slurs still match whole tokens.
+    const squeezed = token.replace(/(.)\1{2,}/g, '$1$1');
+    for (const pattern of TOKEN_SLUR_PATTERNS) {
+      if (pattern.test(token) || pattern.test(squeezed)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * A name as the other players will see it: no control or invisible format
+ * characters, capped combining marks, single spaces, no egregious slurs, and
+ * no longer than the game shows. An empty or blocked name becomes "Warden".
  */
 export function cleanName(name: string): string {
-  const spaced = name
+  const cleaned = name
     .replace(/\s+/gu, ' ')
-    .replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cs}]/gu, '')
+    .replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Cn}]/gu, '')
+    .replace(/([\p{Mn}\p{Me}]{2})[\p{Mn}\p{Me}]+/gu, '$1')
+    .replace(/\s+/gu, ' ')
     .trim();
-  const cut = Array.from(spaced).slice(0, MAX_NAME_LENGTH).join('').trim();
-  return cut === '' ? DEFAULT_NAME : cut;
+  const cut = Array.from(cleaned).slice(0, MAX_NAME_LENGTH).join('').trim();
+  if (cut === '' || hasBlockedLanguage(cut)) return DEFAULT_NAME;
+  return cut;
 }
 
 /** A match code as the server keeps it: capitals, no spaces. */
