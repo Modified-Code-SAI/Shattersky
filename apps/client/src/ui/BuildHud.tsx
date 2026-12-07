@@ -5,6 +5,7 @@
  * stronghold is raided the drawer holds the Warden's powers instead of pieces,
  * and the Paragon that guards the island with its own powers.
  */
+import { useState } from 'preact/hooks';
 import type { StructureCategory } from '@shattersky/data';
 import { PRESETS } from '../game/presets.ts';
 import type { DrawerTab, FrontMeaning } from '../game/tools/build-tool.ts';
@@ -20,7 +21,7 @@ import {
   type SiegeModel,
   type WorkModel,
 } from './economy.ts';
-import { clock, roman } from './format.ts';
+import { clock, hpTone, roman } from './format.ts';
 import type { HomeParagonModel } from './home-paragon.ts';
 import type {
   BuildModel,
@@ -150,14 +151,13 @@ function Modes({ modes, actions }: { modes: ModesModel; actions: UiActions }) {
 function Selection({ selection, actions }: { selection: SelectionModel; actions: UiActions }) {
   const { work, upgrade } = selection;
   const hpShare = selection.hp / Math.max(1, selection.maxHp);
-  const hpTone = hpShare <= 0.35 ? 'critical' : hpShare < 0.75 ? 'warn' : 'healthy';
   return (
     <div class="selection" data-testid="selection">
       <h3>{selection.name}</h3>
       <p class="dim">
         Level {selection.level} · {selection.hp} of {selection.maxHp} hit points
       </p>
-      <div class={`hp-meter ${hpTone}`} aria-hidden="true">
+      <div class={`hp-meter ${hpTone(hpShare)}`} aria-hidden="true">
         <Bar share={hpShare} />
       </div>
       {selection.weapon === null ? null : (
@@ -374,8 +374,8 @@ function Army({
           <Bar share={first.progress} />
         </p>
       )}
-      {army.healing.map((entry) => (
-        <p class="dim note" key={`${entry.unitType}-${entry.secondsLeft}`} data-testid="healing">
+      {army.healing.map((entry, index) => (
+        <p class="dim note" key={`${entry.unitType}-${index}`} data-testid="healing">
           {entry.count} {entry.name} {entry.count === 1 ? 'squad' : 'squads'} healing ·{' '}
           {clock(entry.secondsLeft)}
         </p>
@@ -577,13 +577,7 @@ function Defender({ paragon, actions }: { paragon: DefenseParagonModel; actions:
         <span class="role">{home ? `${paragon.hp} of ${paragon.maxHp}` : paragon.line}</span>
         {home ? (
           <div
-            class={`hp-meter ${
-              paragon.hp / Math.max(1, paragon.maxHp) <= 0.35
-                ? 'critical'
-                : paragon.hp / Math.max(1, paragon.maxHp) < 0.75
-                  ? 'warn'
-                  : 'healthy'
-            }`}
+            class={`hp-meter ${hpTone(paragon.hp / Math.max(1, paragon.maxHp))}`}
             aria-hidden="true"
           >
             <Bar share={paragon.hp / Math.max(1, paragon.maxHp)} />
@@ -829,14 +823,7 @@ export function BuildHud({
               >
                 Share Citadel
               </button>
-              <button
-                type="button"
-                class="quiet"
-                onClick={() => actions.startOver()}
-                data-testid="build-clear"
-              >
-                Clear island
-              </button>
+              <ClearIslandButton actions={actions} />
             </div>
           </div>
         ) : model.chart === null ? null : (
@@ -844,5 +831,27 @@ export function BuildHud({
         )}
       </aside>
     </>
+  );
+}
+
+function ClearIslandButton({ actions }: { actions: UiActions }) {
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <button
+      type="button"
+      class={confirm ? 'danger' : 'quiet'}
+      onClick={() => {
+        if (!confirm) {
+          setConfirm(true);
+          return;
+        }
+        setConfirm(false);
+        actions.startOver();
+      }}
+      onBlur={() => setConfirm(false)}
+      data-testid="build-clear"
+    >
+      {confirm ? 'Confirm clear?' : 'Clear island'}
+    </button>
   );
 }

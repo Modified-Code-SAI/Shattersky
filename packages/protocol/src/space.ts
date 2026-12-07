@@ -53,6 +53,9 @@ export function angleToRadians(angle: Angle): number {
 
 /** Converts radians to an `Angle`. For player input only. */
 export function angleFromRadians(radians: number): Angle {
+  if (!Number.isFinite(radians)) {
+    throw new RangeError(`Expected a finite angle in radians, got ${radians}`);
+  }
   const turns = radians / (Math.PI * 2);
   return Math.round((turns - Math.floor(turns)) * ANGLE_TURN) % ANGLE_TURN;
 }

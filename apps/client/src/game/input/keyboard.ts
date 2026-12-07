@@ -87,8 +87,9 @@ export class Keyboard {
     if (action === null) return;
     // Bound keys belong to the game: Tab must not move focus, Space must not press a button.
     event.preventDefault();
-    this.#held.press(event.code, event.timeStamp);
-    if (!event.repeat && actionDef(action)?.held !== true) {
+    if (actionDef(action)?.held === true) {
+      this.#held.press(event.code, event.timeStamp);
+    } else if (!event.repeat) {
       this.#options.onAction(action, event.timeStamp);
     }
   }

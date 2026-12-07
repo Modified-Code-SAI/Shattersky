@@ -320,6 +320,11 @@ describe('a Paragon on a raid', () => {
     // The quarry is nearer, but he is sent to the vault.
     expect(sim.check(from(0, attack(2)))).toBeNull();
     expect(sim.check(from(0, attack(999)))).toBe('unknownTarget');
+    // Cannot target a structure standing on a different island (the attacker's own island).
+    const ownStructure = sim.world.structures.find((s) => s.island === 0);
+    if (ownStructure !== undefined) {
+      expect(sim.check(from(0, attack(ownStructure.id)))).toBe('unknownTarget');
+    }
     const events = [...sim.step([from(0, attack(2))]), ...runTicks(sim, 500)];
     expect(ofType(events, 'structureDestroyed')[0]).toMatchObject({ structureType: 'stoneVault' });
   });

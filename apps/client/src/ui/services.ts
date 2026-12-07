@@ -30,11 +30,7 @@ import {
   type Check,
   type PriceModel,
 } from './economy.ts';
-import { roman } from './format.ts';
-
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
-}
+import { plural, roman } from './format.ts';
 
 /**
  * True for one of the player's buildings that stands, whether at work or

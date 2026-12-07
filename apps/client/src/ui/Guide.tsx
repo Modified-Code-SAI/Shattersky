@@ -8,7 +8,7 @@
  * - `TutorialTour`: the on-demand "What is everything?" interactive overlay
  *   that labels every part of the screen in plain, friendly words.
  */
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { UiActions } from './actions.ts';
 import type { GuideModel, GuideUiTarget } from './guide.ts';
 
@@ -19,18 +19,25 @@ const MODE_HEADINGS: Record<GuideModel['mode'], readonly [string, string]> = {
   builder: ['Builder Tutorial', 'Builder Coach'],
 };
 
-/** Speaks a short tutorial cue using browser speech synthesis, when switched on. */
-function useReadAloud(text: string | null, enabled: boolean): void {
+/**
+ * Speaks a short tutorial cue using browser speech synthesis, when switched on.
+ * Keyed on `stepKey` (stable step identity) rather than live countdown prose so
+ * speech never restarts every second while a timer ticks.
+ */
+function useReadAloud(stepKey: string | null, text: string | null, enabled: boolean): void {
+  const latestText = useRef<string | null>(text);
+  latestText.current = text;
   useEffect(() => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     const synth = window.speechSynthesis;
-    if (!enabled || text === null || text === '') {
+    const toSpeak = latestText.current;
+    if (!enabled || stepKey === null || toSpeak === null || toSpeak === '') {
       synth.cancel();
       return;
     }
     try {
       synth.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
+      const utterance = new SpeechSynthesisUtterance(toSpeak);
       utterance.rate = 0.96;
       utterance.pitch = 1.02;
       synth.speak(utterance);
@@ -44,7 +51,7 @@ function useReadAloud(text: string | null, enabled: boolean): void {
         // Ignore cleanup errors.
       }
     };
-  }, [text, enabled]);
+  }, [stepKey, enabled]);
 }
 
 export function Guide({
@@ -63,20 +70,21 @@ export function Guide({
   actions: UiActions;
 }) {
   const { next } = model;
+  const stepKey = next === null ? null : `${model.mode}:${next.id}:${next.title}`;
   const spokenText =
     next === null
       ? null
       : `${next.title}. ${next.actions.length > 0 ? next.actions.join('. ') : next.how}`;
-  useReadAloud(spokenText, readAloud && !muted && !tourOpen);
+  useReadAloud(stepKey, spokenText, readAloud && !muted && !tourOpen);
 
   if (next === null) return null;
   const [learningHead, coachHead] = MODE_HEADINGS[model.mode];
+  const readAloudLabel = readAloud ? 'Stop reading tutorial aloud' : 'Read tutorial steps aloud';
 
   return (
     <section
       class={next.urgent ? 'panel guide urgent' : 'panel guide'}
       aria-label="Live tutorial"
-      aria-live="polite"
       data-testid="guide"
     >
       <div class="head dim small">
@@ -93,11 +101,12 @@ export function Guide({
             type="button"
             class={readAloud ? 'quiet icon-btn on' : 'quiet icon-btn'}
             aria-pressed={readAloud}
+            aria-label={readAloudLabel}
             onClick={() => actions.toggleReadAloud()}
-            title={readAloud ? 'Stop reading tutorial aloud' : 'Read tutorial steps aloud'}
+            title={readAloudLabel}
             data-testid="guide-read-aloud"
           >
-            {readAloud ? '🔊' : '🔈'}
+            <span aria-hidden="true">{readAloud ? '🔊' : '🔈'}</span>
           </button>
         </div>
       </div>
@@ -108,7 +117,7 @@ export function Guide({
         </p>
       )}
 
-      <h3 data-testid="guide-step" data-step={next.id}>
+      <h3 aria-live="polite" data-testid="guide-step" data-step={next.id}>
         {next.title}
       </h3>
 
@@ -248,6 +257,7 @@ function measurePointer(rect: DOMRect, vw: number, vh: number): PointerBox {
 /**
  * Draws a bright pulsing ring around the exact target UI element and a big
  * animated arrow pointing straight at it. Never blocks clicks (`pointer-events: none`).
+ * Driven by ResizeObserver + MutationObserver + scroll/resize rather than polling.
  */
 export function GuideUiPointer({ target }: { target: GuideUiTarget | null }) {
   const [box, setBox] = useState<PointerBox | null>(null);
@@ -257,9 +267,21 @@ export function GuideUiPointer({ target }: { target: GuideUiTarget | null }) {
       setBox(null);
       return;
     }
+    const selector = `[data-testid="${target.testid}"]`;
+    let observed: HTMLElement | null = null;
+    let raf: number | null = null;
+    const resizeObserver =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => schedule());
+
     const update = (): void => {
-      const el = document.querySelector(`[data-testid="${target.testid}"]`);
+      raf = null;
+      const el = document.querySelector(selector);
       if (el instanceof HTMLElement) {
+        if (observed !== el) {
+          if (observed !== null) resizeObserver?.unobserve(observed);
+          observed = el;
+          resizeObserver?.observe(el);
+        }
         const rect = el.getBoundingClientRect();
         if (rect.width > 0 && rect.height > 0) {
           const next = measurePointer(rect, window.innerWidth, window.innerHeight);
@@ -277,15 +299,38 @@ export function GuideUiPointer({ target }: { target: GuideUiTarget | null }) {
           setBox(null);
         }
       } else {
+        if (observed !== null) {
+          resizeObserver?.unobserve(observed);
+          observed = null;
+        }
         setBox(null);
       }
     };
+
+    const schedule = (): void => {
+      if (raf !== null) return;
+      raf = window.requestAnimationFrame(update);
+    };
+
     update();
-    const timer = window.setInterval(update, 120);
-    window.addEventListener('resize', update);
+
+    const root = document.getElementById('hud') ?? document.body;
+    const mutationObserver =
+      typeof MutationObserver === 'undefined' ? null : new MutationObserver(() => schedule());
+    mutationObserver?.observe(root, { childList: true, subtree: true, attributes: true });
+    // Also observe #labels for Sky-Drop buttons projected into the 3D overlay layer.
+    const labelsRoot = document.getElementById('labels');
+    if (labelsRoot !== null && labelsRoot !== root) {
+      mutationObserver?.observe(labelsRoot, { childList: true, subtree: true, attributes: true });
+    }
+    window.addEventListener('resize', schedule, { passive: true });
+    window.addEventListener('scroll', schedule, { passive: true, capture: true });
     return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('resize', update);
+      if (raf !== null) window.cancelAnimationFrame(raf);
+      resizeObserver?.disconnect();
+      mutationObserver?.disconnect();
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('scroll', schedule, true);
     };
   }, [target?.testid, target?.label]);
 
@@ -430,11 +475,34 @@ interface MeasuredTourCard {
 
 export function TutorialTour({ live, actions }: { live: boolean; actions: UiActions }) {
   const [cards, setCards] = useState<readonly MeasuredTourCard[]>([]);
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Tab') {
+        event.preventDefault();
+        closeRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      if (previous !== null && document.contains(previous)) previous.focus();
+    };
+  }, []);
 
   useEffect(() => {
     const measure = (): void => {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
+      const rootScale =
+        Number.parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue('--ui-scale'),
+        ) || 1;
+      const halfCardW = Math.min(vw * 0.44, 130 * rootScale);
+      const cardH = 82 * rootScale;
       const found: MeasuredTourCard[] = [];
       for (const spot of TOUR_SPOTS) {
         const el = document.querySelector(`[data-testid="${spot.testid}"]`);
@@ -443,25 +511,25 @@ export function TutorialTour({ live, actions }: { live: boolean; actions: UiActi
         if (r.width <= 0 || r.height <= 0) continue;
         const cx =
           spot.place === 'left'
-            ? Math.max(145, r.left - 138)
-            : Math.min(vw - 135, Math.max(135, r.left + r.width / 2));
+            ? Math.max(halfCardW + 12, r.left - halfCardW - 14)
+            : Math.min(vw - halfCardW - 12, Math.max(halfCardW + 12, r.left + r.width / 2));
         const y =
           spot.place === 'below'
             ? r.bottom + 14
             : spot.place === 'left'
-              ? Math.min(vh - 90, Math.max(96, r.top + r.height / 2))
-              : Math.max(96, r.top - 14);
+              ? Math.min(vh - cardH, Math.max(cardH, r.top + r.height / 2))
+              : Math.max(cardH, r.top - 14);
         found.push({
           spot,
           x: cx,
-          y: Math.min(vh - 80, y),
+          y: Math.min(vh - cardH, y),
           rect: { left: r.left, top: r.top, width: r.width, height: r.height },
         });
       }
       setCards(found);
     };
     measure();
-    window.addEventListener('resize', measure);
+    window.addEventListener('resize', measure, { passive: true });
     return () => window.removeEventListener('resize', measure);
   }, []);
 
@@ -472,6 +540,9 @@ export function TutorialTour({ live, actions }: { live: boolean; actions: UiActi
       aria-modal="true"
       aria-label="What is everything on screen"
       data-testid="tutorial-tour"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) actions.toggleTour();
+      }}
     >
       {cards.map(({ spot, x, y, rect }) => (
         <div key={spot.id}>
@@ -510,6 +581,7 @@ export function TutorialTour({ live, actions }: { live: boolean; actions: UiActi
             : 'The game is paused while you look around.'}
         </p>
         <button
+          ref={closeRef}
           type="button"
           class="primary"
           onClick={() => actions.toggleTour()}

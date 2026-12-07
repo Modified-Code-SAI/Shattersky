@@ -445,6 +445,8 @@ export class Marks implements OverlayView {
    * likeness. The next `show`, or `settle`, puts them away.
    */
   prime(sample: string): void {
+    // Do not clobber real player marks already drawn for this frame.
+    if (this.#ghostsUsed > 0 || this.grid > 0 || this.ringGlow > 0) return;
     this.show(
       {
         landings: [{ x: 0, z: 0, valid: true }],
@@ -458,6 +460,14 @@ export class Marks implements OverlayView {
             size: { w: 1, h: 1 },
             height: 1,
             valid: true,
+          },
+          {
+            structureType: sample,
+            tile: { tx: 2, ty: 0 },
+            facing: 0,
+            size: { w: 1, h: 1 },
+            height: 1,
+            valid: false,
           },
         ],
         fronts: [],

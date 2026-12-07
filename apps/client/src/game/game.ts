@@ -149,6 +149,8 @@ export interface GameOptions {
 const LOG_LINES = 6;
 /** How long a finished raid stays on screen before the next one, when nobody is playing. */
 const REPLAY_DELAY_MS = 7000;
+/** Passive tick-driven HUD refresh cadence (~5 Hz); user actions and discrete events flush immediately. */
+const HUD_TICK_INTERVAL_MS = 200;
 const MAX_SEED = 4294967296;
 /**
  * The most time one frame may move what is drawn: the camera, the marks on
@@ -343,6 +345,8 @@ export class Game implements UiActions {
   #activeStronghold: SharedStronghold | null = null;
 
   #dirty = true;
+  #tickDirty = false;
+  #lastHudAt = Number.NEGATIVE_INFINITY;
   #lastTime: number | null = null;
   #lastTick = -1;
   #endedAt: number | null = null;
@@ -355,6 +359,7 @@ export class Game implements UiActions {
   /** Cached canvas rect to avoid repeated synchronous layout reads per frame. */
   #canvasBox: { left: number; top: number; width: number; height: number } | null = null;
   #listeners: AbortController | null = null;
+  #unlistenAccount: (() => void) | null = null;
   #selfCheckTimer: number | null = null;
   readonly #projectBound = (x: number, y: number, z: number): { x: number; y: number } | null =>
     this.#project(x, y, z);
@@ -370,7 +375,7 @@ export class Game implements UiActions {
     this.#settings = loadSettings(options.store);
     this.#account = options.account;
     this.#blueprint = options.account.blueprint;
-    options.account.listen({
+    this.#unlistenAccount = options.account.listen({
       onChange: () => {
         this.#dirty = true;
       },
@@ -500,13 +505,20 @@ export class Game implements UiActions {
       },
     });
 
-    // Runs the reference raid once on this machine and compares the checksum
-    // with the one every other machine gets.
+    if (this.#settings.showReadout) this.#ensureSelfCheck();
+  }
+
+  /**
+   * Runs the reference raid once on this machine and compares the checksum
+   * with the one every other machine gets, only when the technical readout is opened.
+   */
+  #ensureSelfCheck(): void {
+    if (this.#selfCheck !== null || this.#selfCheckTimer !== null) return;
     this.#selfCheckTimer = window.setTimeout(() => {
       this.#selfCheckTimer = null;
       this.#selfCheck = runDemoReference() === DEMO_REFERENCE.checksum;
       this.#dirty = true;
-    }, 300);
+    }, 50);
   }
 
   /** Starts listening to the keyboard, the pointer and the window. */
@@ -563,16 +575,22 @@ export class Game implements UiActions {
     fit();
   }
 
-  /** Tears down window listeners, pending timers, and floating DOM overlays. */
+  /** Tears down window listeners, pending timers, network links, audio, and floating DOM overlays. */
   dispose(): void {
     this.#listeners?.abort();
     this.#listeners = null;
+    this.#unlistenAccount?.();
+    this.#unlistenAccount = null;
     this.#keyboard.detach();
     this.#pointer.detach();
     if (this.#selfCheckTimer !== null) {
       window.clearTimeout(this.#selfCheckTimer);
       this.#selfCheckTimer = null;
     }
+    this.#online.dispose();
+    if (this.#session instanceof LiveSession) this.#session.detach();
+    if (this.#watching?.match instanceof LiveSession) this.#watching.match.detach();
+    this.#sounds?.dispose?.();
     this.#labels?.dispose();
     this.#worldGuide?.dispose();
     this.#skyDrops?.dispose();
@@ -664,12 +682,20 @@ export class Game implements UiActions {
     const world = this.#session.sim.world;
     if (world.tick !== this.#lastTick) {
       this.#lastTick = world.tick;
-      this.#dirty = true;
+      if (this.#screen !== 'menu') {
+        this.#tickDirty = true;
+        if (this.#settings.showReadout || this.#clockHeld || world.match.phase === 'ended') {
+          this.#dirty = true;
+        }
+      }
     }
     const watching = this.#watching;
     if (watching !== null && watching.endedTick === null) {
       const watched = world.raids.find((entry) => entry.id === watching.raid);
-      if (watched?.phase === 'ended') watching.endedTick = world.tick;
+      if (watched?.phase === 'ended') {
+        watching.endedTick = world.tick;
+        this.#dirty = true;
+      }
     }
     // Something in those ticks asked for another island, such as a raid setting out.
     if (this.#turnTo !== null) {
@@ -682,12 +708,18 @@ export class Game implements UiActions {
 
     const raid = this.#raid();
     if (raid?.phase === 'ended') {
-      this.#endedAt ??= time;
+      if (this.#endedAt === null) {
+        this.#endedAt = time;
+        this.#dirty = true;
+      }
       if (this.#session.autoplay && time - this.#endedAt > REPLAY_DELAY_MS) this.#replay();
     }
 
-    if (this.#dirty) {
+    const dueForTickHud = this.#tickDirty && time - this.#lastHudAt >= HUD_TICK_INTERVAL_MS;
+    if (this.#dirty || dueForTickHud) {
       this.#dirty = false;
+      this.#tickDirty = false;
+      this.#lastHudAt = time;
       const model = this.#model(time);
       if (typeof document !== 'undefined' && document.body !== null) {
         const nextState = shellStateOf(this.#screen, this.#panel, world, raid?.phase === 'ended');
@@ -704,6 +736,7 @@ export class Game implements UiActions {
     this.#stage.dayTime = stepDayTime(this.#stage.dayTime, targetDay, seconds);
 
     this.#moveCamera(time, seconds);
+    this.#stage.camera.updateMatrixWorld();
     this.#feedPointer();
     const baseOverlay = this.#playing ? (this.#tool?.overlay() ?? NO_OVERLAY) : NO_OVERLAY;
     const guideVisual = this.#guideWorldVisual();
@@ -750,7 +783,7 @@ export class Game implements UiActions {
       this.#framesPerSecond = Math.round((this.#frames * 1000) / (time - this.#framesSince));
       this.#frames = 0;
       this.#framesSince = time;
-      this.#dirty = true;
+      if (this.#settings.showReadout) this.#dirty = true;
     }
   }
 
@@ -879,7 +912,6 @@ export class Game implements UiActions {
     const world = this.#session.sim.world;
     if (this.#screen === 'menu' || !hasEconomy(world)) return [];
     const labels: WorkLabel[] = [];
-    this.#stage.camera.updateMatrixWorld();
     for (const work of worksOf(world, this.#data, this.#island.owner)) {
       const structure = world.structures.find((entry) => entry.id === work.structure);
       const def = structure === undefined ? undefined : this.#data.structure(structure.type);
@@ -934,13 +966,13 @@ export class Game implements UiActions {
   #listener(): SessionListener {
     return {
       beforeStep: (sim) => {
-        this.#recap.capture(sim.world, this.#data);
         if (this.#quiet) return;
+        if (this.#watching === null) this.#recap.capture(sim.world, this.#data);
         this.#stage.capture(sim.world);
       },
       onEvent: (event) => {
-        this.#recap.record(event, this.#session.sim.world, this.#data);
         if (this.#quiet) return;
+        if (this.#watching === null) this.#recap.record(event, this.#session.sim.world, this.#data);
         this.#stage.onEvent(event);
         this.#sounds?.onEvent(event, this.#scene());
         this.#describe(event);
@@ -1597,9 +1629,11 @@ export class Game implements UiActions {
 
     const popups = this.#popups;
     if (popups === null) return;
+    const viewedIsland = this.#island.id;
 
     switch (event.type) {
       case 'skyDropClaimed': {
+        if (event.island !== viewedIsland) break;
         const tone: PopupTone =
           event.kind === 'aether'
             ? 'aether'
@@ -1620,17 +1654,20 @@ export class Game implements UiActions {
         break;
       }
       case 'structureDestroyed': {
-        const x = event.tile.tx + 1;
-        const z = event.tile.ty + 1;
+        if (event.island !== viewedIsland) break;
+        const def = this.#data.structure(event.structureType);
+        const x = event.tile.tx + (def?.footprint.w ?? 2) / 2;
+        const z = event.tile.ty + (def?.footprint.h ?? 2) / 2;
         if (event.structureType === 'starheart') {
           popups.spawn(event.island, x, 3.2, z, 'HEARTFALL!', 'victory', 2.0);
-          if (event.island === this.#island.id) this.#hitstop = Math.max(this.#hitstop, 0.055);
+          this.#hitstop = Math.max(this.#hitstop, 0.055);
         } else if (event.toppleDirection !== null) {
           popups.spawn(event.island, x, 2.8, z, 'TOPPLED!', 'gold', 1.7);
         }
         break;
       }
       case 'trapSprung':
+        if (event.island !== viewedIsland) break;
         popups.spawn(
           event.island,
           fixedToFloat(event.at.x),
@@ -1642,7 +1679,7 @@ export class Game implements UiActions {
         );
         break;
       case 'unitDied':
-        if (event.cause === 'fell') {
+        if (event.island === viewedIsland && event.cause === 'fell') {
           popups.spawn(
             event.island,
             fixedToFloat(event.at.x),
@@ -1655,6 +1692,7 @@ export class Game implements UiActions {
         }
         break;
       case 'garrisonSallied':
+        if (event.island !== viewedIsland) break;
         popups.spawn(
           event.island,
           fixedToFloat(event.at.x),
@@ -1667,7 +1705,7 @@ export class Game implements UiActions {
         break;
       case 'lootTaken': {
         const raid = world.raids.find((r) => r.id === event.raid);
-        if (raid?.attackers.includes(local) !== true) break;
+        if (raid?.island !== viewedIsland || !raid.attackers.includes(local)) break;
         if (event.amount <= 0 || this.#clockNow - this.#lastLootPopupAt < 900) break;
         const resName =
           event.resource === 'aether'
@@ -1683,12 +1721,14 @@ export class Game implements UiActions {
               : 'gold';
         const structure = world.structures.find((s) => s.id === event.structure);
         if (structure === undefined) break;
+        const def = this.#data.structure(structure.type);
+        const size = def === undefined ? { w: 2, h: 2 } : footprintOf(def, structure.facing);
         this.#lastLootPopupAt = this.#clockNow;
         popups.spawn(
           raid.island,
-          structure.tile.tx + 1,
+          structure.tile.tx + size.w / 2,
           1.8,
-          structure.tile.ty + 1,
+          structure.tile.ty + size.h / 2,
           `+${event.amount} ${resName}`,
           tone,
           1.45,
@@ -1696,6 +1736,7 @@ export class Game implements UiActions {
         break;
       }
       case 'squadLanded': {
+        if (event.island !== viewedIsland) break;
         const hero = this.#data.paragon(event.unitType);
         if (hero !== undefined) {
           popups.spawn(
@@ -2154,7 +2195,7 @@ export class Game implements UiActions {
     const size = footprintOf(def, 0);
     const cx = Math.floor(this.#island.sizeTiles / 2);
     const cy = Math.floor(this.#island.sizeTiles / 2);
-    let spot: { readonly x: number; readonly z: number } = { x: cx + 5, z: cy + 4 };
+    let spot: { readonly x: number; readonly z: number } | null = null;
     outer: for (let radius = 3; radius <= 12; radius += 1) {
       for (let dy = -radius; dy <= radius; dy += 2) {
         for (let dx = -radius; dx <= radius; dx += 2) {
@@ -2190,7 +2231,6 @@ export class Game implements UiActions {
     if (target === undefined) return null;
     const world = this.#session.sim.world;
     const box = this.#canvasBox ?? this.#refreshCanvasBox();
-    this.#stage.camera.updateMatrixWorld();
 
     const makePin = (x: number, y: number, z: number, label: string): WorldGuidePin | null =>
       clampGuidePin(this.#project(x, y, z), label, box.width, box.height);
@@ -2307,7 +2347,6 @@ export class Game implements UiActions {
     if (!this.#playing || this.#tourOpen) return [];
     const world = this.#session.sim.world;
     if (world.skyDrops.length === 0) return [];
-    this.#stage.camera.updateMatrixWorld();
     const local = this.#session.localPlayer;
     const aiming =
       this.#tool?.placing === true ||
@@ -2456,8 +2495,10 @@ export class Game implements UiActions {
     if (same && this.#watching === null && this.#screen !== 'menu') {
       // Back in the match in hand, whose line had dropped: it goes on from the
       // server's snapshot, and the screen, the camera and the log stay as they were.
+      if (this.#session instanceof LiveSession) this.#session.detach();
       this.#scenario = scenario;
       this.#session = session;
+      this.#applyParagonSkins();
       const island = session.sim.world.islands.find((entry) => entry.id === this.#island.id);
       if (island !== undefined) this.#island = island;
       this.#lastTick = -1;
@@ -2572,6 +2613,10 @@ export class Game implements UiActions {
     if (this.#scenario.live === true) {
       this.toMenu();
       this.openPanel('online');
+      return;
+    }
+    if (this.#scenario.kind === 'builder') {
+      this.openBuilder();
       return;
     }
     if (this.#scenario.kind === 'skirmish') {
@@ -2994,7 +3039,7 @@ export class Game implements UiActions {
     }
   }
 
-  /** Grants campaign stars and Paragon Mastery XP after completing a solo raid. */
+  /** Grants campaign stars and Paragon Mastery XP after completing a raid. */
   #grantPostRaidProgress(sigils: number): void {
     const mission = this.#activeMission;
     if (mission !== null) {
@@ -3016,7 +3061,9 @@ export class Game implements UiActions {
       }
       return;
     }
-    // Proving Ground, Community Stronghold, or Home Citadel test raids still award Mastery XP.
+    // Retreating with zero Sigils inside a skirmish must not farm Mastery XP.
+    if (this.#scenario.kind === 'skirmish' && sigils <= 0) return;
+    // Proving Ground, Community Stronghold, Home Citadel, or successful skirmish raids award Mastery XP.
     const xp = 45 + sigils * 35;
     this.#awardActiveParagonXp(xp);
   }
@@ -3057,6 +3104,7 @@ export class Game implements UiActions {
     saveSettings(this.#store, this.#settings);
     if (key === 'quality') this.#stage.setQuality(this.#settings.quality);
     if (key === 'screenShake') this.#stage.setShake(this.#settings.screenShake ? 1 : 0);
+    if (key === 'showReadout' && value === true) this.#ensureSelfCheck();
     this.#sounds?.setLevels(this.#settings);
     this.#dirty = true;
   }
@@ -3086,7 +3134,9 @@ export class Game implements UiActions {
   /** The stronghold standing in the builder, as a blueprint. */
   #standingBlueprint(): Blueprint | null {
     const player = this.#player();
-    if (this.#buildTool === null || player === undefined) return null;
+    if (this.#scenario.kind !== 'builder' || this.#buildTool === null || player === undefined) {
+      return null;
+    }
     const blueprint = {
       tier: player.tier,
       layout: layoutOf(this.#session.sim.world, this.#island.id),

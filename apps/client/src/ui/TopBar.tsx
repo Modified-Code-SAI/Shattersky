@@ -3,6 +3,7 @@
  * match clock and phase, solo speed control, quick mute, and every player's Renown.
  */
 import type { ComponentChildren } from 'preact';
+import { memo } from 'preact/compat';
 import { useContext } from 'preact/hooks';
 import type { UiActions } from './actions.ts';
 import { amount, clock, roman } from './format.ts';
@@ -118,7 +119,13 @@ function sideName(side: RenownModel, names: SeatNames): string {
   return side.local ? 'You and your partner, together' : `${wardens}, together`;
 }
 
-export function TopBar({ model, actions }: { model: TopBarModel; actions: UiActions }) {
+export const TopBar = memo(function TopBar({
+  model,
+  actions,
+}: {
+  model: TopBarModel;
+  actions: UiActions;
+}) {
   const names = useContext(Names);
   return (
     <header class="panel topbar" data-testid="topbar">
@@ -248,4 +255,4 @@ export function TopBar({ model, actions }: { model: TopBarModel; actions: UiActi
       </div>
     </header>
   );
-}
+});

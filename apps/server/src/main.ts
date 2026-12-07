@@ -19,8 +19,30 @@ import { wardenBots } from './bots.ts';
 import { findOlderBuilds } from './older-builds.ts';
 import type { Log } from './room.ts';
 import { DEFAULT_ALLOWED_ORIGINS, MATCH_PATH, startServer } from './server.ts';
+import { StandingsBook } from './standings.ts';
 
-const port = Number(process.env.PORT ?? 8080);
+const rawPort = (process.env.PORT ?? '8080').trim();
+const port = Number(rawPort);
+if (rawPort === '' || !Number.isInteger(port) || port < 0 || port > 65535) {
+  console.error(JSON.stringify({ event: 'invalidConfig', field: 'PORT', value: rawPort }));
+  process.exit(2);
+}
+
+const onCloudRun = process.env.K_SERVICE !== undefined;
+const rawHops = (process.env.TRUSTED_PROXY_HOPS ?? (onCloudRun ? '1' : '0')).trim();
+const trustedProxyHops = Number(rawHops);
+if (rawHops === '' || !Number.isInteger(trustedProxyHops) || trustedProxyHops < 0) {
+  console.error(
+    JSON.stringify({ event: 'invalidConfig', field: 'TRUSTED_PROXY_HOPS', value: rawHops }),
+  );
+  process.exit(2);
+}
+
+const allowLocalOrigins =
+  process.env.ALLOW_LOCAL_ORIGINS === undefined
+    ? !onCloudRun
+    : process.env.ALLOW_LOCAL_ORIGINS.trim().toLowerCase() === 'true';
+
 const origins = (process.env.ALLOWED_ORIGINS ?? '')
   .split(',')
   .map((origin) => origin.trim())
@@ -29,18 +51,24 @@ const origins = (process.env.ALLOWED_ORIGINS ?? '')
 // One line of JSON per event: Google Cloud's log viewer reads these as they are.
 const log: Log = (event, details) => console.log(JSON.stringify({ event, ...details }));
 
+const firebaseProjectId = (process.env.FIREBASE_PROJECT_ID ?? '').trim();
+const verifyToken = firebaseProjectId === '' ? null : createFirebaseVerifier(firebaseProjectId);
+const standings = new StandingsBook();
+
 const olderBuilds = findOlderBuilds(
   process.env.OLDER_BUILDS_DIR ?? fileURLToPath(new URL('./engines/', import.meta.url)),
   log,
+  { verifyToken, standings },
 );
-
-const firebaseProjectId = (process.env.FIREBASE_PROJECT_ID ?? '').trim();
 
 const server = await startServer({
   port,
   allowedOrigins: origins.length > 0 ? origins : DEFAULT_ALLOWED_ORIGINS,
+  allowLocalOrigins,
+  trustedProxyHops,
   olderBuilds,
-  ...(firebaseProjectId === '' ? {} : { verifyToken: createFirebaseVerifier(firebaseProjectId) }),
+  verifyToken,
+  standings,
   // A seat nobody takes is played by the server.
   createBot: wardenBots(),
   log,
@@ -58,8 +86,22 @@ console.log(
 );
 
 // Cloud Run asks the server to stop before it takes the machine away.
+let shuttingDown = false;
+const shutdown = (signal: string): void => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  log('shuttingDown', { signal });
+  const forceExit = setTimeout(() => process.exit(1), 5_000);
+  forceExit.unref();
+  void server.close().then(
+    () => process.exit(0),
+    (error: unknown) => {
+      log('shutdownFailed', { error: error instanceof Error ? error.message : 'unknown' });
+      process.exit(1);
+    },
+  );
+};
+
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-  process.once(signal, () => {
-    void server.close().then(() => process.exit(0));
-  });
+  process.once(signal, () => shutdown(signal));
 }

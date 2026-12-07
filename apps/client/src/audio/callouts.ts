@@ -106,18 +106,17 @@ export const BOSS_CALLOUTS: Readonly<Record<string, BossCalloutScript>> = {
 
 let calloutTurn = 0;
 
-function pickLine(lines: readonly string[] | undefined): string | null {
+function pickLine(lines: readonly string[] | undefined, turn?: number): string | null {
   if (lines === undefined || lines.length === 0) return null;
-  const chosen = lines[calloutTurn % lines.length] ?? lines[0] ?? null;
-  calloutTurn += 1;
-  return chosen;
+  const index = turn ?? calloutTurn++;
+  return lines[index % lines.length] ?? lines[0] ?? null;
 }
 
 /**
  * Resolves a spoken battle callout for events involving Paragons without
  * pre-recorded `.mp3` voice packs (`vessaKirin`, `isoldeWren`, `solMaren`).
  */
-export function calloutFor(event: SimEvent, hearer: Hearer): BattleCallout | null {
+export function calloutFor(event: SimEvent, hearer: Hearer, turn?: number): BattleCallout | null {
   if (
     event.type !== 'squadLanded' &&
     event.type !== 'paragonPowerUsed' &&
@@ -134,17 +133,17 @@ export function calloutFor(event: SimEvent, hearer: Hearer): BattleCallout | nul
 
   if (event.type === 'squadLanded') {
     paragonId = event.unitType;
-    line = pickLine(PARAGON_CALLOUTS[paragonId]?.lands);
+    line = pickLine(PARAGON_CALLOUTS[paragonId]?.lands, turn);
   } else if (event.type === 'paragonPowerUsed') {
     paragonId = event.paragon;
-    line = pickLine(PARAGON_CALLOUTS[paragonId]?.powers[event.power]);
+    line = pickLine(PARAGON_CALLOUTS[paragonId]?.powers[event.power], turn);
   } else if (event.type === 'unitDied') {
     if (event.cause === 'retreated' || event.cause === 'faded') return null;
     paragonId = event.unitType;
-    line = pickLine(PARAGON_CALLOUTS[paragonId]?.falls);
+    line = pickLine(PARAGON_CALLOUTS[paragonId]?.falls, turn);
   } else {
     paragonId = event.paragon;
-    line = pickLine(PARAGON_CALLOUTS[paragonId]?.rises);
+    line = pickLine(PARAGON_CALLOUTS[paragonId]?.rises, turn);
   }
 
   const bank = PARAGON_CALLOUTS[paragonId];

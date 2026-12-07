@@ -2,6 +2,7 @@
  * The "Play online" window: the Warden's name, making a match or joining one
  * by its code, and the lobby with its seats until the match starts.
  */
+import { useEffect, useState } from 'preact/hooks';
 import { MAX_NAME_LENGTH } from '@shattersky/protocol';
 import type { OnlineKind } from '../game/lobby.ts';
 import type { UiActions } from './actions.ts';
@@ -77,11 +78,32 @@ function Seats({ lobby, actions }: { lobby: OnlineLobbyModel; actions: UiActions
   );
 }
 
+function CopyButton({ text, label, testid }: { text: string; label: string; testid: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  const copy = (): void => {
+    void navigator.clipboard?.writeText(text).then(
+      () => setCopied(true),
+      () => undefined,
+    );
+  };
+  return (
+    <button type="button" class="quiet copy-btn" onClick={copy} data-testid={testid}>
+      {copied ? 'Copied' : label}
+    </button>
+  );
+}
+
 function Lobby({ lobby, actions }: { lobby: OnlineLobbyModel; actions: UiActions }) {
   return (
     <>
       <p class="code">
-        Match code <strong data-testid="online-code">{lobby.code}</strong>
+        Match code <strong data-testid="online-code">{lobby.code}</strong>{' '}
+        <CopyButton text={lobby.code} label="Copy code" testid="online-copy-code" />
       </p>
       <p class="dim" data-testid="online-kind">
         {lobby.title}
@@ -94,15 +116,18 @@ function Lobby({ lobby, actions }: { lobby: OnlineLobbyModel; actions: UiActions
       {lobby.link === null ? null : (
         <label class="link dim small">
           Or send this link
-          <input
-            type="text"
-            readOnly
-            value={lobby.link}
-            onFocus={(event) => {
-              if (event.target instanceof HTMLInputElement) event.target.select();
-            }}
-            data-testid="online-link"
-          />
+          <span class="link-row">
+            <input
+              type="text"
+              readOnly
+              value={lobby.link}
+              onFocus={(event) => {
+                if (event.target instanceof HTMLInputElement) event.target.select();
+              }}
+              data-testid="online-link"
+            />
+            <CopyButton text={lobby.link} label="Copy link" testid="online-copy-link" />
+          </span>
         </label>
       )}
       <div class="row">
@@ -248,7 +273,7 @@ export function OnlinePanel({
   actions: UiActions;
 }) {
   return (
-    <Modal title="Play online" testid="online">
+    <Modal title="Play online" testid="online" onClose={() => actions.closePanel()}>
       <div class="online">
         {model.standIn ? (
           <p class="dim small" data-testid="online-stand-in">

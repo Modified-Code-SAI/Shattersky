@@ -17,17 +17,12 @@
 import type { InvocationDef, ResourceAmounts } from '@shattersky/data';
 import { ticksFromMs, type RejectReason, type StartResearchCommand } from '@shattersky/protocol';
 import { canPay, pay } from './checks.ts';
-import { hasEconomy, researchLevel, works, type Ctx } from './context.ts';
+import { hasEconomy, hasWorking, researchLevel, type Ctx } from './context.ts';
 import type { SimPlayer } from './state.ts';
 
 /** True while a Warden has a building that researches, standing and at work. */
 function canResearch(ctx: Ctx, player: SimPlayer): boolean {
-  const { state, index } = ctx;
-  for (const structure of state.structures) {
-    if (structure.owner !== player.id || !works(structure)) continue;
-    if (index.structure(structure.type)?.role === 'researches') return true;
-  }
-  return false;
+  return hasWorking(ctx.state, ctx.index, player.id, 'researches');
 }
 
 /** What can be researched: a unit type or an Invocation, by the tier that unlocks it. */
@@ -56,13 +51,6 @@ function stepTo(ctx: Ctx, subject: string, level: number): Step | undefined {
   const upgrade = ctx.index.invocation(subject)?.upgrades?.[level - 2];
   if (upgrade === undefined) return undefined;
   return { cost: upgrade.researchCost, ticks: ticksFromMs(upgrade.researchMs) };
-}
-
-/** How high the game data lets a unit type or an Invocation be researched. */
-export function highestLevel(ctx: Ctx, subject: string): number {
-  const unit = ctx.index.unit(subject);
-  if (unit !== undefined) return unit.levels.length;
-  return 1 + (ctx.index.invocation(subject)?.upgrades?.length ?? 0);
 }
 
 /** Sets the level a Warden has researched something to, and says so. */

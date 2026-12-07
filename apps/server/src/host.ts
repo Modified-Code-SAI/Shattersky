@@ -137,13 +137,25 @@ export class MatchHost {
     let badMessages = 0;
 
     const refuse = (reason: NetErrorReason): void => peer.send({ type: 'error', reason });
+    const countBad = (reason: NetErrorReason): void => {
+      badMessages += 1;
+      if (badMessages >= MAX_BAD_MESSAGES) {
+        peer.close('Too many messages that make no sense.');
+      } else {
+        refuse(reason);
+      }
+    };
 
     const versionsMatch = (message: { protocolVersion: number; contentVersion: number }) =>
       message.protocolVersion === PROTOCOL_VERSION &&
       message.contentVersion === this.#data.contentVersion;
 
     const seat = (found: Room, result: Member | NetErrorReason, idToken?: string): void => {
-      if (typeof result === 'string') return refuse(result);
+      if (typeof result === 'string') {
+        if (result === 'badToken' || result === 'noSuchMatch') countBad(result);
+        else refuse(result);
+        return;
+      }
       room = found;
       member = result;
       this.#verify(found, result, idToken);
@@ -193,20 +205,20 @@ export class MatchHost {
         case 'joinMatch': {
           if (!versionsMatch(message)) return refuse('wrongVersion');
           const found = this.#rooms.get(cleanCode(message.code));
-          if (found === undefined) return refuse('noSuchMatch');
+          if (found === undefined || found.closed) return countBad('noSuchMatch');
           seat(found, found.join(cleanName(message.name), peer, now), message.idToken);
           return;
         }
         case 'hello': {
           if (!versionsMatch(message)) return refuse('wrongVersion');
           const found = this.#rooms.get(cleanCode(message.matchId));
-          if (found === undefined) return refuse('noSuchMatch');
+          if (found === undefined || found.closed) return countBad('noSuchMatch');
           seat(found, found.rejoin(message.token, peer));
           return;
         }
         default:
           // Everything else needs a seat first.
-          refuse('badMessage');
+          countBad('badMessage');
       }
     };
 
@@ -214,9 +226,7 @@ export class MatchHost {
       receive: (text, now) => {
         const message = parseClientMessage(text);
         if (message === null) {
-          badMessages += 1;
-          if (badMessages > MAX_BAD_MESSAGES) peer.close('Too many messages that make no sense.');
-          else refuse('badMessage');
+          countBad('badMessage');
           return;
         }
         // A member who left, or whose seat another connection took, starts over.
@@ -224,11 +234,23 @@ export class MatchHost {
           room = null;
           member = null;
         }
-        if (room === null || member === null) first(message, now);
-        else room.handle(member, message, now);
+        if (room === null || member === null) {
+          first(message, now);
+          return;
+        }
+        const current = room;
+        current.handle(member, message, now);
+        if (current.closed) {
+          this.#evictClosed(current);
+          room = null;
+          member = null;
+        }
       },
       closed: (now) => {
-        if (room !== null && member !== null) room.drop(member, peer, now);
+        if (room !== null && member !== null) {
+          room.drop(member, peer, now);
+          if (room.closed) this.#evictClosed(room);
+        }
         room = null;
         member = null;
       },
@@ -240,22 +262,37 @@ export class MatchHost {
    * and then tidies the rooms. Call it often: several times a tick.
    */
   advance(now: number): void {
-    for (const room of this.#rooms.values()) {
-      if (room.state === 'lobby') room.advanceLobby(now);
-      if (room.state !== 'running') continue;
-      // Nobody is watching: the match waits for someone to come back.
-      if (room.connected === 0) {
-        room.nextTickAt = now + this.#tickMs;
+    for (const [code, room] of this.#rooms) {
+      if (room.closed) {
+        this.#rooms.delete(code);
+        this.#log('roomClosed', { code });
         continue;
       }
-      let ran = 0;
-      while (now >= room.nextTickAt && ran < MAX_CATCH_UP_TICKS && room.state === 'running') {
-        room.tick(now);
-        room.nextTickAt += this.#tickMs;
-        ran += 1;
+      try {
+        if (room.state === 'lobby') room.advanceLobby(now);
+        if (room.state !== 'running') continue;
+        // Nobody is watching: the match waits for someone to come back.
+        if (room.connected === 0) {
+          room.nextTickAt = now + this.#tickMs;
+          continue;
+        }
+        let ran = 0;
+        while (now >= room.nextTickAt && ran < MAX_CATCH_UP_TICKS && room.state === 'running') {
+          room.tick(now);
+          room.nextTickAt += this.#tickMs;
+          ran += 1;
+        }
+        // Too far behind to catch up in bursts: let the match run late instead.
+        if (now - room.nextTickAt > this.#tickMs * MAX_LAG_TICKS) room.nextTickAt = now;
+      } catch (error) {
+        this.#log('roomFailed', {
+          code,
+          error: error instanceof Error ? error.message : 'unknown',
+        });
+        room.close('This match encountered an error.');
+        this.#rooms.delete(code);
+        this.#log('roomClosed', { code });
       }
-      // Too far behind to catch up in bursts: let the match run late instead.
-      if (now - room.nextTickAt > this.#tickMs * MAX_LAG_TICKS) room.nextTickAt = now;
     }
 
     if (now < this.#nextSweepAt) return;
@@ -272,6 +309,12 @@ export class MatchHost {
   closeAll(reason: string): void {
     for (const room of this.#rooms.values()) room.close(reason);
     this.#rooms.clear();
+  }
+
+  #evictClosed(room: Room): void {
+    if (this.#rooms.get(room.code) !== room) return;
+    this.#rooms.delete(room.code);
+    this.#log('roomClosed', { code: room.code });
   }
 
   #openRoom(
@@ -293,7 +336,7 @@ export class MatchHost {
       ...(spec.durationMs === undefined ? {} : { durationMs: spec.durationMs }),
       ...(quickMatch ? { quickMatch: true } : {}),
       ...(this.#quickStartMs === undefined ? {} : { quickStartMs: this.#quickStartMs }),
-      onMatchEnded: (world, members) => this.#recordStandings(world, members),
+      onMatchEnded: (world, members) => this.#recordStandings(created, world, members),
       seed: this.#newSeed(),
       data: this.#data,
       newToken: this.#newToken,
@@ -322,27 +365,48 @@ export class MatchHost {
 
   #verify(room: Room, member: Member, idToken: string | undefined): void {
     if (idToken === undefined || this.#verifyToken === null) return;
-    const checked = this.#verifyToken(idToken);
+    let checked: ReturnType<TokenVerifier>;
+    try {
+      checked = this.#verifyToken(idToken);
+    } catch (error) {
+      this.#log('tokenVerifyFailed', {
+        code: room.code,
+        seat: member.seat,
+        error: error instanceof Error ? error.message : 'unknown',
+      });
+      return;
+    }
     if (checked instanceof Promise) {
       void checked.then(
         (user) => {
           if (user !== null) room.markVerified(member, user.uid, !user.guest);
         },
-        () => undefined,
+        (error: unknown) => {
+          this.#log('tokenVerifyFailed', {
+            code: room.code,
+            seat: member.seat,
+            error: error instanceof Error ? error.message : 'unknown',
+          });
+        },
       );
       return;
     }
     if (checked !== null) room.markVerified(member, checked.uid, !checked.guest);
   }
 
-  #recordStandings(world: WorldView, members: readonly Member[]): void {
+  #recordStandings(room: Room, world: WorldView, members: readonly Member[]): void {
+    // Only ranked quick-match games with verified opponents on opposing teams update Elo.
+    if (!room.quickMatch) return;
     const uidBySeat = new Map<number, string>();
+    const verifiedTeams = new Set<number>();
     for (const member of members) {
-      if (member.verified && member.uid !== null && !member.gone) {
+      if (member.verified && member.uid !== null) {
         uidBySeat.set(member.seat, member.uid);
+        const player = world.players[member.seat];
+        if (player !== undefined) verifiedTeams.add(player.team);
       }
     }
-    if (uidBySeat.size === 0) return;
+    if (uidBySeat.size < 2 || verifiedTeams.size < 2) return;
     const updated = this.standings.recordMatch(world, uidBySeat);
     for (const standing of updated.values()) {
       this.#log('standingUpdated', {

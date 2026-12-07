@@ -65,6 +65,19 @@
   --plan-width: 16.5rem;
   --shadow: 0 0.65rem 1.85rem rgb(0 0 0 / 50%), 0 0.12rem 0.35rem rgb(0 0 0 / 35%);
 
+  /* Stacking layers — top-level roots isolate their own z-index planes */
+  --z-scene: 0;
+  --z-labels: 10;
+  --z-hud: 20;
+  --z-tips: 70;
+  --z-vignette: 2;
+  --z-banner: 15;
+  --z-caption: 25;
+  --z-guide-pointer: 35;
+  --z-notice: 40;
+  --z-veil: 50;
+  --z-tour: 60;
+
   /* Fonts. Only ones that come with the player's own system. */
   --font: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
   --font-display: 'Palatino Linotype', Palatino, 'Book Antiqua', 'URW Palladio L', Georgia, serif;
@@ -101,6 +114,7 @@ body {
 #scene {
   position: fixed;
   inset: 0;
+  z-index: var(--z-scene);
   width: 100%;
   height: 100%;
   display: block;
@@ -112,6 +126,8 @@ body {
 #hud {
   position: fixed;
   inset: 0;
+  z-index: var(--z-hud);
+  isolation: isolate;
   pointer-events: none;
   font-size: 1rem;
   line-height: 1.35;
@@ -122,6 +138,8 @@ body {
 #labels {
   position: fixed;
   inset: 0;
+  z-index: var(--z-labels);
+  isolation: isolate;
   overflow: hidden;
   pointer-events: none;
   user-select: none;
@@ -286,7 +304,8 @@ button:active:not(:disabled) {
 
 button:focus-visible,
 select:focus-visible,
-input:focus-visible {
+input:focus-visible,
+[tabindex='0']:focus-visible {
   outline: 2px solid var(--accent-bright);
   outline-offset: 2px;
 }
@@ -317,6 +336,18 @@ button.primary:hover:not(:disabled) {
 button.primary small,
 .stack button.primary small {
   color: rgb(30 26 18 / 78%);
+}
+
+button.danger {
+  background: linear-gradient(180deg, rgb(172 64 56 / 92%), rgb(124 38 34 / 94%));
+  border-color: rgb(246 146 138 / 78%);
+  color: #fff3f0;
+  font-weight: 700;
+}
+
+button.danger:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgb(198 76 66 / 96%), rgb(146 46 40 / 96%));
+  border-color: #ffb8b0;
 }
 
 button.quiet {
@@ -678,6 +709,10 @@ button.quiet:hover:not(:disabled) {
   position: static;
 }
 
+.corner-toggle {
+  display: none;
+}
+
 /* High-contrast, super-readable live tutorial card. */
 .guide {
   padding: 0.62rem 0.85rem 0.6rem;
@@ -857,7 +892,7 @@ button.quiet:hover:not(:disabled) {
 .guide-pointer-layer {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: var(--z-guide-pointer);
   pointer-events: none;
 }
 
@@ -954,41 +989,41 @@ button.quiet:hover:not(:disabled) {
 
 @keyframes bounce-down {
   from {
-    margin-top: -0.55rem;
+    translate: 0 -0.55rem;
   }
 
   to {
-    margin-top: 0.1rem;
+    translate: 0 0.1rem;
   }
 }
 
 @keyframes bounce-up {
   from {
-    margin-top: 0.55rem;
+    translate: 0 0.55rem;
   }
 
   to {
-    margin-top: -0.1rem;
+    translate: 0 -0.1rem;
   }
 }
 
 @keyframes bounce-right {
   from {
-    margin-left: -0.55rem;
+    translate: -0.55rem 0;
   }
 
   to {
-    margin-left: 0.1rem;
+    translate: 0.1rem 0;
   }
 }
 
 @keyframes bounce-left {
   from {
-    margin-left: 0.55rem;
+    translate: 0.55rem 0;
   }
 
   to {
-    margin-left: -0.1rem;
+    translate: -0.1rem 0;
   }
 }
 
@@ -1025,7 +1060,7 @@ button.quiet:hover:not(:disabled) {
 .tour-overlay {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: var(--z-tour);
   background: rgb(9 13 20 / 74%);
 }
 
@@ -1118,6 +1153,7 @@ button.quiet:hover:not(:disabled) {
   position: absolute;
   left: 50%;
   bottom: 24%;
+  z-index: var(--z-caption);
   transform: translateX(-50%);
   max-width: min(44rem, 80vw);
   margin: 0;
@@ -1141,7 +1177,7 @@ button.quiet:hover:not(:disabled) {
   gap: 1rem;
   max-width: min(40rem, 90vw);
   padding: 0.7rem 1rem;
-  z-index: 5;
+  z-index: var(--z-notice);
 }
 
 .graphics-notice p {
@@ -2443,7 +2479,7 @@ button.quiet:hover:not(:disabled) {
   overflow: hidden;
 }
 
-.plan .work .bar > span {
+.plan .work .bar > .bar-fill {
   display: block;
   height: 100%;
   background: var(--accent-bright);
@@ -3263,6 +3299,23 @@ button.quiet:hover:not(:disabled) {
   gap: 0.3rem;
 }
 
+.online .link-row {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.online .link-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.online .copy-btn {
+  flex: none;
+  padding: 0.34rem 0.68rem;
+  font-size: 0.85rem;
+}
+
 .online .join {
   display: flex;
   gap: 0.5rem;
@@ -3279,6 +3332,7 @@ button.quiet:hover:not(:disabled) {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
   gap: 0.65rem;
   padding: 0.5rem 0.85rem;
   background: var(--surface-sunken);
@@ -3356,6 +3410,7 @@ button.quiet:hover:not(:disabled) {
 .veil {
   position: fixed;
   inset: 0;
+  z-index: var(--z-veil);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3384,6 +3439,34 @@ button.quiet:hover:not(:disabled) {
   padding: 1.25rem 1.45rem;
   border-top: 2px solid var(--edge-strong);
   animation: modal-in 180ms cubic-bezier(0.2, 0.85, 0.3, 1) both;
+}
+
+.modal-close {
+  position: absolute;
+  top: 0.7rem;
+  right: 0.75rem;
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0.1rem 0.45rem;
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+.modal:has(.modal-close) > h2 {
+  padding-right: 2.2rem;
+}
+
+.raid-mission {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--accent-bright);
+}
+
+.result-mission {
+  margin: 0 0 0.5rem;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--accent-bright);
 }
 
 @keyframes modal-in {
@@ -3763,10 +3846,38 @@ dl.keys dd {
   }
 }
 
+@media (max-width: 1150px) {
+  :root {
+    --plan-width: clamp(14rem, 22vw, 16.5rem);
+  }
+}
+
 @media (max-width: 1000px) {
-  .corner,
   .topbar .capacity {
     display: none;
+  }
+
+  .corner:not(.expanded) {
+    display: none;
+  }
+
+  .corner.expanded {
+    display: flex;
+    max-width: min(22rem, calc(100vw - 1.2rem));
+    z-index: 22;
+  }
+
+  .corner-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    position: fixed;
+    left: var(--gap);
+    bottom: var(--gap);
+    z-index: 23;
+    pointer-events: auto;
+    padding: 0.42rem 0.72rem;
+    font-size: 0.85rem;
   }
 
   .topbar .resources,
@@ -3783,6 +3894,7 @@ dl.keys dd {
 #tips {
   position: fixed;
   inset: 0;
+  z-index: var(--z-tips);
   pointer-events: none;
   line-height: 1.35;
   user-select: none;
@@ -4106,7 +4218,7 @@ dl.keys dd {
   position: fixed;
   top: 4.4rem;
   left: 50%;
-  z-index: 15;
+  z-index: var(--z-banner);
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
@@ -4192,7 +4304,7 @@ dl.keys dd {
 .starfall-vignette {
   position: fixed;
   inset: 0;
-  z-index: 2;
+  z-index: var(--z-vignette);
   pointer-events: none;
   box-shadow: inset 0 0 70px rgb(214 96 52 / 24%);
   animation: starfall-pulse 2.6s ease-in-out infinite;
@@ -4914,6 +5026,26 @@ dl.keys dd {
 
 /* Community Strongholds & Global Leaderboard */
 
+.community-tabbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-bottom: 0.55rem;
+}
+
+.community-tabbar .codex-tabs {
+  margin-bottom: 0;
+}
+
+.community-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 1.4rem 1rem;
+  text-align: center;
+}
+
 .community-refresh {
   margin-left: auto;
 }
@@ -5104,7 +5236,7 @@ dl.keys dd {
   align-items: center;
   gap: 0.28rem;
   padding: 0.3rem 0.36rem;
-  font-size: 0.68rem;
+  font-size: 0.78rem;
   line-height: 1.2;
   text-align: left;
   justify-content: flex-start;

@@ -164,3 +164,53 @@ export function wardable(
 /** Said when a power is asked for while no raid is on. */
 export const AT_PEACE =
   'Warden powers are for defending. They wake when your stronghold is raided.';
+
+/**
+ * Checks whether a Warden power can be armed right now on `islandId`.
+ * Returns `true` when ready to arm, or reports the refusal reason via `say` and returns `false`.
+ */
+export function checkWardenPowerArm(
+  world: WorldView,
+  data: DataIndex,
+  player: PlayerView,
+  def: WardenPowerDef,
+  islandId: number,
+  check: (command: Command) => RejectReason | null,
+  say: (line: string) => void,
+  partner = false,
+): boolean {
+  const probe = wardenProbe(world, def, islandId);
+  const reason = probe === null ? 'unknownTarget' : check(probe);
+  if (reason !== null) {
+    say(wardenRefusal(world, data, player, def, reason, partner));
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Attempts to execute a Warden power at `point` on `islandId`.
+ * Returns `'used'` if sent, `'keep'` if the click missed a target, or `'clear'` if uncastable (cooldown/resources).
+ */
+export function executeWardenPower(
+  world: WorldView,
+  data: DataIndex,
+  player: PlayerView,
+  def: WardenPowerDef,
+  islandId: number,
+  viewer: number,
+  point: GroundPoint,
+  check: (command: Command) => RejectReason | null,
+  send: (command: Command) => void,
+  say: (line: string) => void,
+  partner = false,
+): 'used' | 'keep' | 'clear' {
+  const target = wardenAim(world, data, def, islandId, viewer, point);
+  const reason = target === null ? 'unknownTarget' : check(wardenCommand(def, islandId, target));
+  if (target === null || reason !== null) {
+    say(wardenRefusal(world, data, player, def, reason ?? 'unknownTarget', partner));
+    return reason !== 'unknownTarget' ? 'clear' : 'keep';
+  }
+  send(wardenCommand(def, islandId, target));
+  return 'used';
+}

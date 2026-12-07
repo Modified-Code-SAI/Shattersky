@@ -254,9 +254,17 @@ export function endRaid(ctx: Ctx, raid: SimRaid, reason: RaidEndReason): void {
     structure.target = null;
     structure.focus = 0;
     structure.strikeTick = null;
+    const def = index.structure(structure.type);
+    // A trap whose fuse was lit when the raid ended cools down and hides again.
+    if (structure.fuseTick !== null) {
+      structure.fuseTick = null;
+      if (structure.state !== 'destroyed' && def?.hiddenFromRaiders === true) {
+        structure.hidden = true;
+      }
+    }
     // A defense that lay in wait and was woken goes back into hiding.
     if (structure.state === 'destroyed' || structure.hidden) continue;
-    if (index.structure(structure.type)?.ambush === undefined) continue;
+    if (def?.ambush === undefined) continue;
     structure.hidden = true;
     hid = true;
   }

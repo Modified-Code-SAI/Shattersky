@@ -166,7 +166,8 @@ test('builds with the limits of the tier that is picked', async ({ page }) => {
   ]);
   await expect(page.getByTestId('piece-wall')).toContainText('5/100');
 
-  // Clearing the island leaves the lone Starheart.
+  // Clearing the island requires confirmation and leaves the lone Starheart.
+  await page.getByTestId('build-clear').click();
   await page.getByTestId('build-clear').click();
   await expect(page.getByTestId('piece-wall')).toContainText('0/100');
   await expect(page.getByTestId('log')).toContainText('The island is clear.');

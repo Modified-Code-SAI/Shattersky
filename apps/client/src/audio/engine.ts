@@ -63,8 +63,9 @@ export interface SoundReport {
   readonly spoken: number;
 }
 
-/** The most sounds at once. Past this, the quiet ones are left out. */
+/** The most sounds at once. Past this, quiet ones drop; past HARD_MAX_VOICES, all drop. */
 const MAX_VOICES = 28;
+const HARD_MAX_VOICES = 48;
 /** How much of the effects goes round the echo. */
 const EFFECTS_ECHO = 0.1;
 /** While a voice speaks, the music and the effects step back to this share of themselves. */
@@ -80,9 +81,9 @@ function browserContext(): AudioContext | null {
   return make === undefined ? null : new make({ latencyHint: 'interactive' });
 }
 
-/** The echo of a wide open sky: a few seconds of fading hiss, different in each ear. */
+/** The echo of a wide open sky: a smooth fading hiss, different in each ear. */
 function echoOf(context: AudioContext): AudioBuffer {
-  const seconds = 2.4;
+  const seconds = 1.6;
   const length = Math.round(context.sampleRate * seconds);
   const buffer = context.createBuffer(2, length, context.sampleRate);
   for (let channel = 0; channel < 2; channel += 1) {
@@ -94,7 +95,7 @@ function echoOf(context: AudioContext): AudioBuffer {
       // The echo grows duller as it fades, as a real one does.
       const keep = 0.25 + 0.6 * t;
       smooth = smooth * keep + (roll() * 2 - 1) * (1 - keep);
-      data[i] = smooth * Math.exp(-5.5 * t) * Math.min(1, i / 400);
+      data[i] = smooth * Math.exp(-5.2 * t) * Math.min(1, i / 400);
     }
   }
   return buffer;
@@ -221,12 +222,16 @@ export class SoundEngine {
     const now = context.currentTime;
     const start = now + Math.max(0, options.delay ?? 0);
     const last = this.#last.get(name);
-    if (last !== undefined && start - last < def.gap) {
+    if (last !== undefined && Math.abs(start - last) < def.gap) {
       this.#dropped += 1;
       return;
     }
     const gain = def.level * (options.gain ?? 1);
-    if (gain <= 0.001 || (this.#voices >= MAX_VOICES && def.level < 0.5)) {
+    if (
+      gain <= 0.001 ||
+      this.#voices >= HARD_MAX_VOICES ||
+      (this.#voices >= MAX_VOICES && def.level < 0.5)
+    ) {
       this.#dropped += 1;
       return;
     }
@@ -255,7 +260,7 @@ export class SoundEngine {
       };
       source.start(start);
       this.#voices += 1;
-      this.#last.set(name, start);
+      if (last === undefined || start > last) this.#last.set(name, start);
       this.#played += 1;
     } catch {
       this.#dropped += 1;
@@ -319,6 +324,26 @@ export class SoundEngine {
       built: this.#buffers.size,
       background: this.#builder.background,
     };
+  }
+
+  /** Releases the synthesis worker, audio nodes, and underlying AudioContext. */
+  dispose(): void {
+    this.#builder.dispose();
+    const context = this.#context;
+    this.#context = null;
+    this.#master?.disconnect();
+    this.#effects?.disconnect();
+    this.#music?.disconnect();
+    this.#voice?.disconnect();
+    this.#echo?.disconnect();
+    this.#master = null;
+    this.#effects = null;
+    this.#music = null;
+    this.#voice = null;
+    this.#echo = null;
+    if (context !== null && typeof context.close === 'function') {
+      void context.close().catch(() => undefined);
+    }
   }
 
   /**
@@ -391,7 +416,8 @@ export class SoundEngine {
     this.#music = music;
     this.#voice = voice;
     this.#echo = echoIn;
-    this.#applyLevels();
+    // Set initial gain instantaneously so starting muted never bleeds a transient.
+    this.#applyLevels(0);
   }
 
   #applyLevels(glide = 0.03): void {
@@ -402,7 +428,13 @@ export class SoundEngine {
     // A short glide, so that dragging a slider does not click.
     const set = (node: GainNode | null, value: number): void => {
       // A level that is not a number is left as it was: the browser would throw on it.
-      if (Number.isFinite(value)) node?.gain.setTargetAtTime(value, now, glide);
+      if (!Number.isFinite(value) || node === null) return;
+      if (glide <= 0) {
+        node.gain.value = value;
+        node.gain.setValueAtTime(value, now);
+      } else {
+        node.gain.setTargetAtTime(value, now, glide);
+      }
     };
     // The ear hears loudness in steps, not in a line: half a slider should sound half as loud.
     set(this.#master, levels.muted ? 0 : levels.master ** 2);

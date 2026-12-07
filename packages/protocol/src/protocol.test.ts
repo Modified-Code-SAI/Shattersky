@@ -31,6 +31,9 @@ describe('fixed-point conversions', () => {
   it('goes to ordinary numbers and back', () => {
     expect(fixedToFloat(fixedFromFloat(12.5))).toBe(12.5);
     expect(Number.isInteger(fixedFromFloat(0.1))).toBe(true);
+    expect(() => fixedFromInt(1.5)).toThrow(RangeError);
+    expect(() => fixedFromFloat(Number.NaN)).toThrow(RangeError);
+    expect(() => fixedFromFloat(Number.POSITIVE_INFINITY)).toThrow(RangeError);
   });
 });
 
@@ -54,6 +57,7 @@ describe('angles', () => {
     expect(angleFromRadians(-Math.PI / 2)).toBe((ANGLE_TURN * 3) / 4);
     expect(angleFromRadians(Math.PI * 2)).toBe(0);
     expect(angleToRadians(ANGLE_TURN / 2)).toBeCloseTo(Math.PI);
+    expect(() => angleFromRadians(Number.NaN)).toThrow(RangeError);
   });
 });
 

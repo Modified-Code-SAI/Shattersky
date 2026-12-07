@@ -21,7 +21,7 @@ export function wardenBots(difficulty: Difficulty = DEFAULT_DIFFICULTY): BotMake
     createWardenBot({
       seat,
       difficulty,
-      seed: (seed + (seat + 1) * 2654435761) % 0x1_0000_0000,
+      seed: (seed + (seat + 1) * 2654435761) >>> 0,
       // A stand-in trains, raids and defends, and leaves the stronghold as it found it.
       builds: !standsIn,
     });

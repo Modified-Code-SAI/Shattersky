@@ -5,6 +5,7 @@
  * publish their own Home Citadel layout, and track their standing on the
  * Global Warden Leaderboard.
  */
+import { memo } from 'preact/compat';
 import { useState } from 'preact/hooks';
 import type { AccountModel } from '../account/account.ts';
 import {
@@ -19,7 +20,7 @@ import { Modal } from './Menus.tsx';
 
 type CommunityTab = 'strongholds' | 'leaderboard';
 
-export function CommunityModal({
+export const CommunityModal = memo(function CommunityModal({
   community,
   account,
   citadelBiome,
@@ -34,7 +35,8 @@ export function CommunityModal({
 }) {
   const [tab, setTab] = useState<CommunityTab>('strongholds');
   const [biomeFilter, setBiomeFilter] = useState<BiomeId | 'all'>('all');
-  const [title, setTitle] = useState(`${account.name}'s Citadel`);
+  const existingOwn = community.strongholds.find((entry) => entry.own === true);
+  const [title, setTitle] = useState(() => existingOwn?.title ?? `${account.name}'s Citadel`);
 
   const visibleStrongholds = filterStrongholds(community.strongholds, biomeFilter);
 
@@ -49,28 +51,31 @@ export function CommunityModal({
       testid="community"
       kicker="Global Strongholds & Standings"
       wide
+      onClose={() => actions.closePanel()}
     >
-      <div class="codex-tabs" role="tablist" aria-label="Community sections">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'strongholds'}
-          class={tab === 'strongholds' ? 'on' : ''}
-          onClick={() => setTab('strongholds')}
-          data-testid="community-tab-strongholds"
-        >
-          Strongholds Gallery ({community.strongholds.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'leaderboard'}
-          class={tab === 'leaderboard' ? 'on' : ''}
-          onClick={() => setTab('leaderboard')}
-          data-testid="community-tab-leaderboard"
-        >
-          Global Leaderboard
-        </button>
+      <div class="community-tabbar">
+        <div class="codex-tabs" role="tablist" aria-label="Community sections">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'strongholds'}
+            class={tab === 'strongholds' ? 'on' : ''}
+            onClick={() => setTab('strongholds')}
+            data-testid="community-tab-strongholds"
+          >
+            Strongholds Gallery ({community.strongholds.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'leaderboard'}
+            class={tab === 'leaderboard' ? 'on' : ''}
+            onClick={() => setTab('leaderboard')}
+            data-testid="community-tab-leaderboard"
+          >
+            Global Leaderboard
+          </button>
+        </div>
         <button
           type="button"
           class="quiet community-refresh"
@@ -146,46 +151,62 @@ export function CommunityModal({
           </div>
 
           <div class="scroll community-grid" data-testid="community-strongholds">
-            {visibleStrongholds.map((fortress) => {
-              const biomeMeta = BIOMES[fortress.biome];
-              return (
-                <article
-                  key={fortress.id}
-                  class={`stronghold-card${fortress.own === true ? ' own' : ''}`}
-                  style={{ '--biome-accent': biomeMeta.accentHex }}
-                  data-testid={`stronghold-${fortress.id}`}
-                >
-                  <div class="stronghold-head">
-                    <div>
-                      <h3>{fortress.title}</h3>
-                      <p class="dim small">
-                        by {fortress.ownerName}
-                        {fortress.own === true ? ' (You)' : ''}
-                      </p>
+            {visibleStrongholds.length === 0 ? (
+              <div class="community-empty" data-testid="community-empty">
+                <p class="dim">
+                  No strongholds in{' '}
+                  {biomeFilter === 'all' ? 'this gallery' : BIOMES[biomeFilter].name} yet.
+                </p>
+                {biomeFilter !== 'all' ? (
+                  <button type="button" class="quiet" onClick={() => setBiomeFilter('all')}>
+                    Show all biomes
+                  </button>
+                ) : null}
+              </div>
+            ) : (
+              visibleStrongholds.map((fortress) => {
+                const biomeMeta = BIOMES[fortress.biome];
+                return (
+                  <article
+                    key={fortress.id}
+                    class={`stronghold-card${fortress.own === true ? ' own' : ''}`}
+                    style={{ '--biome-accent': biomeMeta.accentHex }}
+                    data-testid={`stronghold-${fortress.id}`}
+                  >
+                    <div class="stronghold-head">
+                      <div>
+                        <h3>{fortress.title}</h3>
+                        <p class="dim small">
+                          by {fortress.ownerName}
+                          {fortress.own === true ? ' (You)' : ''}
+                        </p>
+                      </div>
+                      <span class="stronghold-biome">{biomeMeta.shortName}</span>
                     </div>
-                    <span class="stronghold-biome">{biomeMeta.shortName}</span>
-                  </div>
-                  <div class="stronghold-stats">
-                    <span>Tier {roman(fortress.tier)}</span>
-                    <span>{fortress.layout.length} structures</span>
-                    <span>{fortress.synergyCount} synergies</span>
-                    <span>
-                      {fortress.defenses}/{fortress.raids} defended
-                    </span>
-                  </div>
-                  <div class="stronghold-foot">
-                    <button
-                      type="button"
-                      class="primary"
-                      onClick={() => actions.raidStronghold(fortress)}
-                      data-testid={`raid-stronghold-${fortress.id}`}
-                    >
-                      Raid Stronghold
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
+                    <div class="stronghold-stats">
+                      <span>Tier {roman(fortress.tier)}</span>
+                      <span>{fortress.layout.length} structures</span>
+                      <span>{fortress.synergyCount} synergies</span>
+                      {fortress.raids > 0 ? (
+                        <span>
+                          {fortress.defenses}/{fortress.raids} defended
+                        </span>
+                      ) : null}
+                    </div>
+                    <div class="stronghold-foot">
+                      <button
+                        type="button"
+                        class="primary"
+                        onClick={() => actions.raidStronghold(fortress)}
+                        data-testid={`raid-stronghold-${fortress.id}`}
+                      >
+                        Raid Stronghold
+                      </button>
+                    </div>
+                  </article>
+                );
+              })
+            )}
           </div>
         </>
       ) : (
@@ -250,4 +271,4 @@ export function CommunityModal({
       </div>
     </Modal>
   );
-}
+});

@@ -312,8 +312,10 @@ function leap(ctx: Ctx, shot: Shot): void {
     const at = points[i] ?? tip;
     const dx = fx.sub(at.x, from.x);
     const dy = fx.sub(at.y, from.y);
-    if (dx !== 0 || dy !== 0) heading = fx.atan2(dy, dx);
-    strikeUnit(ctx, unit, blow, heading);
+    const linkHeading =
+      dx !== 0 || dy !== 0 ? fx.atan2(dy, dx) : fork ? (shot.facing ?? 0) : heading;
+    if (!fork) heading = linkHeading;
+    strikeUnit(ctx, unit, blow, linkHeading);
   });
 }
 
@@ -385,13 +387,15 @@ function land(ctx: Ctx, shot: SimProjectile): void {
     return;
   }
   const unit = findById(state.units, shot.target);
-  if (unit !== undefined) {
+  if (unit?.island === shot.island) {
     strikeUnit(ctx, unit, blow, heading);
     return;
   }
   const structure = findById(state.structures, shot.target);
   const def = structure === undefined ? undefined : index.structure(structure.type);
-  if (standing(structure) && def !== undefined) strikeStructure(ctx, structure, def, blow, heading);
+  if (standing(structure) && structure.island === shot.island && def !== undefined) {
+    strikeStructure(ctx, structure, def, blow, heading);
+  }
 }
 
 /** Lands every shot that has arrived. */
@@ -417,7 +421,7 @@ export function aimProjectiles(ctx: Ctx): void {
   for (const shot of state.projectiles) {
     if (shot.target === null) continue;
     const unit = findById(state.units, shot.target);
-    if (unit === undefined || !inTheFight(unit)) continue;
+    if (unit?.island !== shot.island || !inTheFight(unit)) continue;
     const half = fx.scale(fixedFromMilli(bodyOf(ctx, unit)?.heightMilli ?? 0), 1, 2);
     shot.to.x = unit.pos.x;
     shot.to.y = unit.pos.y;

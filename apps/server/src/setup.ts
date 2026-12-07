@@ -53,7 +53,7 @@ export function createOnlineSetup(options: OnlineSetupOptions): MatchSetup {
   if (start === undefined) throw new Error('The skirmish has no first Warden to copy.');
   const players: PlayerSetup[] = [];
   for (let seat = 0; seat < options.seats; seat++) {
-    players.push({ ...start, team: teamOf(options.mode, seat) });
+    players.push({ ...structuredClone(start), team: teamOf(options.mode, seat) });
   }
   return {
     seed: options.seed,

@@ -19,7 +19,7 @@ import {
   type WorldView,
 } from '@shattersky/protocol';
 import type { GameData } from '@shattersky/data';
-import { commandsForTick, createSim, type TimedCommand } from '@shattersky/sim';
+import { createSim, type TimedCommand } from '@shattersky/sim';
 
 export interface SessionListener {
   /** Called just before the simulation steps, while the old positions still stand. */
@@ -111,6 +111,8 @@ export class Session implements MatchSession {
   readonly #botSeqs = new Map<PlayerId, number>();
   readonly #listener: SessionListener;
   readonly #record: TimedCommand[] = [];
+  #scriptCursor = 0;
+  #rivalsCursor = 0;
   #queue: PlayerCommand[] = [];
   // The player's own commands count from here, clear of any script's numbers.
   #seq = 1000;
@@ -120,8 +122,8 @@ export class Session implements MatchSession {
     this.sim = createSim(options.setup, options.data);
     this.localPlayer = options.localPlayer;
     this.autoplay = options.autoplay;
-    this.#script = options.script;
-    this.#rivals = options.rivals ?? [];
+    this.#script = [...options.script].sort((a, b) => a.tick - b.tick);
+    this.#rivals = [...(options.rivals ?? [])].sort((a, b) => a.tick - b.tick);
     this.#bots = options.bots ?? [];
     this.#listener = listener;
   }
@@ -203,8 +205,28 @@ export class Session implements MatchSession {
     const commands = this.#queue;
     this.#queue = [];
     const tick = this.sim.world.tick + 1;
-    if (this.autoplay) commands.push(...commandsForTick(this.#script, tick));
-    if (this.#rivals.length > 0) commands.push(...commandsForTick(this.#rivals, tick));
+    if (this.autoplay) {
+      while (this.#scriptCursor < this.#script.length) {
+        const entry = this.#script[this.#scriptCursor]!;
+        if (entry.tick < tick) {
+          this.#scriptCursor += 1;
+          continue;
+        }
+        if (entry.tick > tick) break;
+        commands.push(entry.command);
+        this.#scriptCursor += 1;
+      }
+    }
+    while (this.#rivalsCursor < this.#rivals.length) {
+      const entry = this.#rivals[this.#rivalsCursor]!;
+      if (entry.tick < tick) {
+        this.#rivalsCursor += 1;
+        continue;
+      }
+      if (entry.tick > tick) break;
+      commands.push(entry.command);
+      this.#rivalsCursor += 1;
+    }
     for (const bot of this.#bots) commands.push(...this.#ask(bot));
     for (const command of commands) this.#record.push({ tick, command });
     this.#listener.beforeStep(this.sim);

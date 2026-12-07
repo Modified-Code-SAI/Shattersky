@@ -96,25 +96,29 @@ export class Island {
   readonly #ground: Mesh;
   readonly #rock: Mesh;
   readonly #boulders: Mesh;
+  readonly #ownsRockMaterial: boolean;
 
   constructor(
     shape: IslandShape,
     scatter: Scatter,
     textures: IslandTextures,
     detail: IslandDetail = ISLAND_DETAIL.full,
+    sharedRockMaterial?: MeshStandardNodeMaterial,
   ) {
     this.group.name = 'island';
+    this.#ownsRockMaterial = sharedRockMaterial === undefined;
     this.#ground = new Mesh(buildTopGeometry(shape, detail), this.#groundMaterial(shape, textures));
     this.#ground.name = 'island ground';
     this.#ground.receiveShadow = true;
     // The play ground throws its shadow onto the shoulders below it.
     this.#ground.castShadow = true;
-    this.#rock = new Mesh(buildRockGeometry(shape, detail), this.#rockMaterial(textures));
+    const rockMaterial = sharedRockMaterial ?? createRockMaterial(textures);
+    this.#rock = new Mesh(buildRockGeometry(shape, detail), rockMaterial);
     this.#rock.name = 'island rock';
     this.#rock.receiveShadow = true;
     this.#rock.castShadow = true;
     // Loose boulders on the shoulders are the same stone as the cliffs.
-    this.#boulders = new Mesh(buildBoulderGeometry(scatter, shape.seed), this.#rock.material);
+    this.#boulders = new Mesh(buildBoulderGeometry(scatter, shape.seed), rockMaterial);
     this.#boulders.name = 'island boulders';
     this.#boulders.receiveShadow = true;
     this.#boulders.castShadow = true;
@@ -123,10 +127,10 @@ export class Island {
 
   dispose(): void {
     this.#boulders.geometry.dispose();
-    for (const mesh of [this.#ground, this.#rock]) {
-      mesh.geometry.dispose();
-      (mesh.material as MeshStandardNodeMaterial).dispose();
-    }
+    this.#ground.geometry.dispose();
+    (this.#ground.material as MeshStandardNodeMaterial).dispose();
+    this.#rock.geometry.dispose();
+    if (this.#ownsRockMaterial) (this.#rock.material as MeshStandardNodeMaterial).dispose();
   }
 
   #groundMaterial(shape: IslandShape, { layers, noise }: IslandTextures): MeshStandardNodeMaterial {
@@ -225,59 +229,55 @@ export class Island {
       .add(vec3(1.0, 0.95, 0.8).mul(grid.mul(0.16)));
     return material;
   }
+}
 
-  #rockMaterial({ layers, noise }: IslandTextures): MeshStandardNodeMaterial {
-    const material = new MeshStandardNodeMaterial();
-    const world: Vec3Node = positionWorld;
-    const facing: Vec3Node = normalize(normalWorldGeometry);
-    const painted: Vec3Node = attribute('color', 'vec3');
-    const crease = painted.x;
-    const moss = painted.y;
-    const depth = painted.z;
+export function createRockMaterial({ layers, noise }: IslandTextures): MeshStandardNodeMaterial {
+  const material = new MeshStandardNodeMaterial();
+  const world: Vec3Node = positionWorld;
+  const facing: Vec3Node = normalize(normalWorldGeometry);
+  const painted: Vec3Node = attribute('color', 'vec3');
+  const crease = painted.x;
+  const moss = painted.y;
+  const depth = painted.z;
 
-    // The stone's grain is projected along each axis and the three are mixed
-    // by which way the rock faces, so it never smears down a cliff.
-    const share = pow(facing.abs(), vec3(5));
-    const shares = share.div(share.x.add(share.y).add(share.z));
-    const stoneGrain = grain(layers, 'rock', world.zy)
-      .mul(shares.x)
-      .add(grain(layers, 'rock', world.xz).mul(shares.y))
-      .add(grain(layers, 'rock', world.xy).mul(shares.z));
+  // The stone's grain is projected along each axis and the three are mixed
+  // by which way the rock faces, so it never smears down a cliff.
+  const share = pow(facing.abs(), vec3(5));
+  const shares = share.div(share.x.add(share.y).add(share.z));
+  const stoneGrain = grain(layers, 'rock', world.zy)
+    .mul(shares.x)
+    .add(grain(layers, 'rock', world.xz).mul(shares.y))
+    .add(grain(layers, 'rock', world.xy).mul(shares.z));
 
-    const drift: Vec4Node = texture(noise, world.xz.mul(0.031).add(world.y.mul(0.017)));
-    const dab: Vec4Node = texture(noise, world.xz.mul(0.19).add(world.y.mul(0.13)));
-    // Warm beige in some beds, cooler and greyer in others.
-    let colour: Vec3Node = mix(
-      PALETTE_UNIFORMS.stone,
-      PALETTE_UNIFORMS.stoneCool,
-      smoothstep(0.4, 0.62, drift.r),
-    );
-    colour = wash(colour, drift.a, dab.r).mul(stoneGrain);
-    // Rock that faces the sky takes the sun squarely. It is painted a shade
-    // deeper, so boulder tops come out warm beige and not chalk white.
-    colour = colour.mul(mix(float(1), float(0.74), smoothstep(0.25, 0.9, facing.y)));
-    // Creases hold dirt and shadow.
-    colour = mix(colour, PALETTE_UNIFORMS.crease, crease.mul(0.7));
-    // The underside sits in its own shade and cools toward the tip.
-    colour = colour.mul(mix(vec3(1), vec3(0.66, 0.72, 0.82), smoothstep(0.1, 0.9, depth)));
+  const drift: Vec4Node = texture(noise, world.xz.mul(0.031).add(world.y.mul(0.017)));
+  const dab: Vec4Node = texture(noise, world.xz.mul(0.19).add(world.y.mul(0.13)));
+  // Warm beige in some beds, cooler and greyer in others.
+  let colour: Vec3Node = mix(
+    PALETTE_UNIFORMS.stone,
+    PALETTE_UNIFORMS.stoneCool,
+    smoothstep(0.4, 0.62, drift.r),
+  );
+  colour = wash(colour, drift.a, dab.r).mul(stoneGrain);
+  // Rock that faces the sky takes the sun squarely. It is painted a shade
+  // deeper, so boulder tops come out warm beige and not chalk white.
+  colour = colour.mul(mix(float(1), float(0.74), smoothstep(0.25, 0.9, facing.y)));
+  // Creases hold dirt and shadow.
+  colour = mix(colour, PALETTE_UNIFORMS.crease, crease.mul(0.7));
+  // The underside sits in its own shade and cools toward the tip.
+  colour = colour.mul(mix(vec3(1), vec3(0.66, 0.72, 0.82), smoothstep(0.1, 0.9, depth)));
 
-    // Grass and moss spill over the lip, mostly where the rock faces the sky.
-    const mossy = smoothstep(
-      0.4,
-      0.66,
-      moss.add(drift.g.sub(0.5).mul(0.55)).add(facing.y.mul(0.3)),
-    );
-    // A dark damp line where the green gives out.
-    const damp = smoothstep(0.16, 0.4, moss.add(drift.g.sub(0.5).mul(0.55))).mul(mossy.oneMinus());
-    colour = colour.mul(mix(vec3(1), vec3(0.72, 0.68, 0.6), damp));
-    const green = wash(meadowPaint(drift.b, float(0.5)), dab.g, dab.b).mul(0.9);
-    colour = mix(colour, green, mossy);
+  // Grass and moss spill over the lip, mostly where the rock faces the sky.
+  const mossy = smoothstep(0.4, 0.66, moss.add(drift.g.sub(0.5).mul(0.55)).add(facing.y.mul(0.3)));
+  // A dark damp line where the green gives out.
+  const damp = smoothstep(0.16, 0.4, moss.add(drift.g.sub(0.5).mul(0.55))).mul(mossy.oneMinus());
+  colour = colour.mul(mix(vec3(1), vec3(0.72, 0.68, 0.6), damp));
+  const green = wash(meadowPaint(drift.b, float(0.5)), dab.g, dab.b).mul(0.9);
+  colour = mix(colour, green, mossy);
 
-    material.colorNode = colour;
-    material.roughnessNode = float(0.9);
-    material.metalnessNode = float(0);
-    material.aoNode = mix(float(1), float(0.55), crease);
-    material.normalNode = transformNormalByViewMatrix(facing, cameraViewMatrix);
-    return material;
-  }
+  material.colorNode = colour;
+  material.roughnessNode = float(0.9);
+  material.metalnessNode = float(0);
+  material.aoNode = mix(float(1), float(0.55), crease);
+  material.normalNode = transformNormalByViewMatrix(facing, cameraViewMatrix);
+  return material;
 }

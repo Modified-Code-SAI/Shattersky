@@ -21,6 +21,7 @@ import {
   matchTimingsFor,
   ticksFromMs,
   type Command,
+  type Facing,
   type InvocationStockView,
   type MatchSetup,
   type PlayerSetup,
@@ -313,11 +314,26 @@ function mirrored(
   const size = GAME_DATA.rules.island.sizeTiles;
   return layout.map((piece) => {
     const footprint = GAME_DATA.structures.find((def) => def.id === piece.type)?.footprint;
-    const w = footprint?.w ?? 1;
-    const h = footprint?.h ?? 1;
+    const baseW = footprint?.w ?? 1;
+    const baseH = footprint?.h ?? 1;
+    const rotated = piece.facing === 1 || piece.facing === 3;
+    const w = rotated ? baseH : baseW;
+    const h = rotated ? baseW : baseH;
+    const facing: Facing =
+      axis === 'eastWest'
+        ? piece.facing === 0
+          ? 2
+          : piece.facing === 2
+            ? 0
+            : piece.facing
+        : piece.facing === 1
+          ? 3
+          : piece.facing === 3
+            ? 1
+            : piece.facing;
     return axis === 'eastWest'
-      ? { ...piece, tile: { tx: size - piece.tile.tx - w, ty: piece.tile.ty } }
-      : { ...piece, tile: { tx: piece.tile.tx, ty: size - piece.tile.ty - h } };
+      ? { ...piece, facing, tile: { tx: size - piece.tile.tx - w, ty: piece.tile.ty } }
+      : { ...piece, facing, tile: { tx: piece.tile.tx, ty: size - piece.tile.ty - h } };
   });
 }
 

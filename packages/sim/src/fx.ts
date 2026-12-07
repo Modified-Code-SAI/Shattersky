@@ -81,7 +81,9 @@ export function floorToInt(a: Fixed): number {
  * number from 0 to 2^53.
  */
 export function isqrt(n: number): number {
-  if (n < 0) throw new RangeError('Square root of a negative number');
+  if (!Number.isSafeInteger(n) || n < 0) {
+    throw new RangeError('Square root requires a non-negative safe integer');
+  }
   // Math.sqrt gives a first guess. The loops make the answer exact.
   let root = Math.floor(Math.sqrt(n));
   while (root * root > n) root -= 1;

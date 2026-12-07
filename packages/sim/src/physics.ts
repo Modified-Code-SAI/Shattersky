@@ -17,6 +17,7 @@ import { bodyOf, leapsWalls, radiusOf, restHeightOf } from './bodies.ts';
 import { removeUnit } from './combat.ts';
 import { defendsIsland, findById, type Ctx } from './context.ts';
 import * as fx from './fx.ts';
+import { clampInsideRim } from './geometry.ts';
 import { MAX_BODY, gridOf, pushOut, tileAt } from './nav.ts';
 import type { SimIsland, SimUnit } from './state.ts';
 import { lightstepped } from './zones.ts';
@@ -234,12 +235,9 @@ function keepOnGround(ctx: Ctx, unit: SimUnit, island: SimIsland): void {
   pushOut(grid, defendsIsland(ctx.state, unit) ? 'defender' : 'raider', unit.pos, radius);
   // Nobody walks or is jostled off the edge. Only a throw does that.
   const edge = fx.sub(island.rimRadius, fx.min(radius, MAX_BODY));
-  const dx = fx.sub(unit.pos.x, island.centre.x);
-  const dy = fx.sub(unit.pos.y, island.centre.y);
-  if (fx.lengthSq(dx, dy) <= edge * edge) return;
-  const distance = fx.length(dx, dy);
-  unit.pos.x = fx.add(island.centre.x, fx.scale(dx, edge, distance));
-  unit.pos.y = fx.add(island.centre.y, fx.scale(dy, edge, distance));
+  const kept = clampInsideRim(island, unit.pos, edge);
+  unit.pos.x = kept.x;
+  unit.pos.y = kept.y;
 }
 
 /** Runs the physics of one tick. */
@@ -279,4 +277,6 @@ export function advancePhysics(ctx: Ctx): void {
     for (const unit of _groundStanding) keepOnGround(ctx, unit, island);
     makeRoom(ctx, _airStanding);
   }
+  _groundStanding.length = 0;
+  _airStanding.length = 0;
 }

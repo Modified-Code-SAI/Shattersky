@@ -17,6 +17,7 @@ export interface ServerStanding {
 export const DEFAULT_SERVER_RATING = 1200;
 const MIN_RATING = 100;
 const BASE_K = 32;
+const MAX_RECORDS = 50_000;
 
 export function serverLeagueFor(rating: number): string {
   if (rating < 1100) return 'Copper';
@@ -73,7 +74,9 @@ export class StandingsBook {
       );
     }
 
+    const firstPlaceTeams = teams.filter((standing) => standing.place === 1).length;
     const kPerRival = BASE_K / Math.max(1, teams.length - 1);
+    const seenUids = new Set<string>();
 
     for (const standing of teams) {
       const myTeamRating = teamRating.get(standing.team) ?? DEFAULT_SERVER_RATING;
@@ -86,10 +89,12 @@ export class StandingsBook {
         delta += kPerRival * (actual - expected);
       }
       const roundedDelta = Math.round(delta);
+      const outrightWin = standing.place === 1 && firstPlaceTeams === 1;
 
       for (const seat of standing.players) {
         const uid = uidBySeat.get(seat);
-        if (uid === undefined) continue;
+        if (uid === undefined || seenUids.has(uid)) continue;
+        seenUids.add(uid);
         const previous = this.#records.get(uid) ?? {
           uid,
           rating: DEFAULT_SERVER_RATING,
@@ -105,9 +110,15 @@ export class StandingsBook {
           rating,
           league: serverLeagueFor(rating),
           matches: previous.matches + 1,
-          won: previous.won + (standing.place === 1 ? 1 : 0),
+          won: previous.won + (outrightWin ? 1 : 0),
           renown: previous.renown + Math.max(0, player?.renown ?? 0),
         };
+        // Evict oldest entry when bounded cache is full (Map preserves insertion order).
+        if (this.#records.has(uid)) this.#records.delete(uid);
+        else if (this.#records.size >= MAX_RECORDS) {
+          const oldest = this.#records.keys().next().value;
+          if (oldest !== undefined) this.#records.delete(oldest);
+        }
         this.#records.set(uid, next);
         updated.set(uid, next);
         this.#onUpdate?.(uid, next);

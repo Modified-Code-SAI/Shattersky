@@ -6,7 +6,7 @@ const onBuildServer = process.env.CI !== undefined;
  * Set SHATTERSKY_URL to run the same tests against a published copy of the
  * game instead of the one built here, for example the play link:
  *
- *   SHATTERSKY_URL=https://modified-code-sai.github.io/Shattersky/ pnpm test:e2e
+ *   SHATTERSKY_URL=https://modified-code-sai.github.io/Shattersky/ npm run test:e2e
  *
  * The address must end in a slash.
  */
@@ -103,7 +103,7 @@ export default defineConfig({
           // at once. Vite's own guard against a second copy is turned off: it
           // can take a preview that was stopped a moment ago for one still
           // running, and then refuses to start.
-          command: 'pnpm exec vite preview --port 4173 --strictPort --bypass-lock',
+          command: 'npx vite preview --port 4173 --strictPort --bypass-lock',
           url: 'http://localhost:4173',
           reuseExistingServer: !onBuildServer,
           timeout: 60_000,

@@ -94,7 +94,6 @@ async function main(): Promise<void> {
 
   let lastUiScale: number | null = null;
   let lastScreen: string | null = null;
-  let lastBodyState: string | null = null;
   const game = new Game({
     stage,
     data,
@@ -114,18 +113,6 @@ async function main(): Promise<void> {
       if (model.screen !== lastScreen) {
         lastScreen = model.screen;
         hudRoot.dataset.screen = model.screen;
-      }
-      const nextState =
-        model.screen === 'menu'
-          ? 'title'
-          : model.matchOver !== null || model.raid?.phase === 'ended'
-            ? 'gameover'
-            : model.panel !== null
-              ? 'paused'
-              : 'playing';
-      if (nextState !== lastBodyState) {
-        lastBodyState = nextState;
-        document.body.dataset.state = nextState;
       }
       render(<App model={model} actions={game} />, hudRoot);
     },

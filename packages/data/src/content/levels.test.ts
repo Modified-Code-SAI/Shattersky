@@ -61,10 +61,12 @@ describe('levels 2 to 5', () => {
     ).toMatchObject({ researchCost: { skystone: 600, aether: 600 } });
   });
 
-  it('gives every unit five levels, and every structure but the Launch Plate', () => {
+  it('gives every unit, Paragon, and upgradeable structure five levels', () => {
+    const singleLevelTraps = new Set(['launchPlate', 'whirlwindSnare', 'phantomCage']);
     for (const unit of GAME_DATA.units) expect(unit.levels, unit.id).toHaveLength(5);
+    for (const paragon of GAME_DATA.paragons) expect(paragon.levels, paragon.id).toHaveLength(5);
     for (const def of GAME_DATA.structures) {
-      expect(def.levels, def.id).toHaveLength(def.id === 'launchPlate' ? 1 : 5);
+      expect(def.levels, def.id).toHaveLength(singleLevelTraps.has(def.id) ? 1 : 5);
     }
   });
 });

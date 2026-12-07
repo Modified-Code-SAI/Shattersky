@@ -2,10 +2,10 @@
  * The portrait studio: a workshop page that draws one troop, Paragon or
  * building alone, on a clear background, for the pictures on the cards.
  *
- * It is not part of the game and is not published with it. `pnpm portraits`
+ * It is not part of the game and is not published with it. `npm run portraits`
  * opens it in a browser out of sight and saves what it draws as the files in
  * `src/ui/portraits/` (troops and Paragons) and `src/ui/buildings/`
- * (buildings, defenses, traps and walls). Opened by hand at `portraits.html` while `pnpm dev`
+ * (buildings, defenses, traps and walls). Opened by hand at `portraits.html` while `npm run dev`
  * runs, it shows every picture on a card-coloured sheet, to judge them.
  * `portraits.html?poses` shows each model in several stances, to choose one.
  *
@@ -57,6 +57,7 @@ export interface Pose {
 }
 
 interface ClipEntry {
+  readonly clip?: string;
   readonly durationMs?: number;
   readonly hitMs?: number;
 }
@@ -135,18 +136,19 @@ const KNEES_UP = 0.66;
 const TONE = 0.72;
 
 function materialFor(name: string): Material {
-  if (name === 'sky_glow') {
+  const base = name.replace(/\.\d+$/, '');
+  if (base === 'sky_glow') {
     const glow = new MeshBasicNodeMaterial();
     glow.vertexColors = true;
     return glow;
   }
   const material = new MeshStandardNodeMaterial();
   material.vertexColors = true;
-  const metal = name === 'sky_metal';
+  const metal = base === 'sky_metal';
   material.roughness = metal ? 0.5 : 0.92;
   material.metalness = metal ? 0.55 : 0;
   // Cloth in the owner's colour is modelled in grey: its light and dark shade the colour.
-  material.color = name.endsWith('_team') ? CLOTH.clone() : new Color(TONE, TONE, TONE);
+  material.color = base.endsWith('_team') ? CLOTH.clone() : new Color(TONE, TONE, TONE);
   return material;
 }
 
@@ -165,6 +167,8 @@ export interface Studio {
   candidates(id: string): readonly Pose[];
   /** Draws one model and gives the picture back as a WebP file in a data address. */
   draw(id: string, pose?: Pose): Promise<string>;
+  /** Releases GPU resources owned by the studio. */
+  dispose(): void;
 }
 
 export async function createStudio(): Promise<Studio> {
@@ -182,7 +186,11 @@ export async function createStudio(): Promise<Studio> {
   renderer.setClearColor(0x000000, 0);
 
   const scene = new Scene();
-  const room = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04);
+  const pmrem = new PMREMGenerator(renderer);
+  const envScene = new RoomEnvironment();
+  const room = pmrem.fromScene(envScene, 0.04);
+  envScene.dispose();
+  pmrem.dispose();
   scene.environment = room.texture;
   scene.environmentIntensity = 0.3;
   scene.add(new HemisphereLight(0xdfe9ff, 0x7a6650, 1.15));
@@ -238,6 +246,17 @@ export async function createStudio(): Promise<Studio> {
       });
     }
     const made = new Map<string, Material>();
+    const originals = new Set<Material>();
+    const allMeshes: Mesh[] = [];
+    figure.traverse((object) => {
+      if (!isMesh(object)) return;
+      allMeshes.push(object);
+      if (Array.isArray(object.material)) {
+        for (const mat of object.material) originals.add(mat);
+      } else {
+        originals.add(object.material);
+      }
+    });
     const meshes: Mesh[] = [];
     figure.traverseVisible((object) => {
       if (!isMesh(object)) return;
@@ -254,7 +273,8 @@ export async function createStudio(): Promise<Studio> {
       object.material = material;
     });
 
-    const clip = gltf.animations.find((animation) => animation.name === pose.clip);
+    const clipName = entry?.clips?.[pose.clip]?.clip ?? pose.clip;
+    const clip = gltf.animations.find((animation) => animation.name === clipName);
     const mixer = new AnimationMixer(figure);
     if (clip !== undefined) {
       mixer.clipAction(clip).play();
@@ -341,7 +361,8 @@ export async function createStudio(): Promise<Studio> {
     scene.remove(figure);
     mixer.stopAllAction();
     for (const material of made.values()) material.dispose();
-    for (const mesh of meshes) mesh.geometry.dispose();
+    for (const material of originals) material.dispose();
+    for (const mesh of allMeshes) mesh.geometry.dispose();
     return small.toDataURL('image/webp', 0.9);
   };
 
@@ -351,6 +372,10 @@ export async function createStudio(): Promise<Studio> {
     poseOf,
     candidates,
     draw,
+    dispose: () => {
+      room.dispose();
+      void renderer.dispose();
+    },
   };
 }
 

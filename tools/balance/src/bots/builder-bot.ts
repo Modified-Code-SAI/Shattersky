@@ -205,7 +205,14 @@ export function createBuilderBot(options: BuilderBotOptions): BuilderBot {
   };
 
   const earliestAscent = (world: WorldView, tier: number): number => {
-    const share = ASCENT_SHARE[difficulty] * (world.match.length === 'quick' ? QUICK_SHARE : 1);
+    const standardMs = 21 * 60_000;
+    const lengthShare =
+      world.match.durationMs !== null
+        ? Math.max(0.2, Math.min(1.5, world.match.durationMs / standardMs))
+        : world.match.length === 'quick'
+          ? QUICK_SHARE
+          : 1;
+    const share = ASCENT_SHARE[difficulty] * lengthShare;
     return Math.round((TYPICAL_ASCENT_S[tier] ?? 0) * share * TICK_RATE);
   };
 

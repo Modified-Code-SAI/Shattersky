@@ -23,7 +23,7 @@ export function HomeMap({ map }: { map: HomeMapModel }) {
           <circle class="ground" cx={cx} cy={cy} r={map.buildRadius} />
           {map.pieces.map((piece) => (
             <rect
-              key={`${piece.x},${piece.y}`}
+              key={`${piece.x},${piece.y},${piece.w},${piece.h}`}
               class={piece.wall ? `piece wall ${piece.look}` : `piece ${piece.look}`}
               x={piece.x}
               y={piece.y}

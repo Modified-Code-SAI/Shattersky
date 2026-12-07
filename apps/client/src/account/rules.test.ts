@@ -2,7 +2,7 @@
  * The security rules of the database (`firestore.rules`), tried against the
  * Firebase emulator: what a Warden may read and write, and what nobody may.
  *
- * These tests need the emulator, so `pnpm test` passes them by. `pnpm rules`
+ * These tests need the emulator, so `npm test` passes them by. `npm run rules`
  * starts the emulator and runs them, one file after the other: this file
  * empties the emulator's database before each test.
  */
@@ -12,7 +12,18 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { collection, doc, getDoc, getDocs, serverTimestamp, setDoc } from 'firebase/firestore';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+} from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
 import type { Blueprint } from '../game/blueprint.ts';
 import { WARDENS } from './firebase-config.ts';
@@ -24,6 +35,9 @@ import RULES from '../../../../firestore.rules?raw';
 
 /** Where the emulator listens. Undefined when none is running. */
 const emulator = emulatorHosts().firestore;
+
+const STRONGHOLDS = 'strongholds';
+const LEADERBOARD = 'leaderboard';
 
 const BLUEPRINT: Blueprint = {
   tier: 2,
@@ -45,6 +59,41 @@ function written(more: Record<string, unknown> = {}): Record<string, unknown> {
       record: { matches: 3, won: 2, raids: 5, sigils: 9, destroyed: 40, cleanDefenses: 1 },
       recordAt: 1_700_000_001_000,
     }),
+    updatedAt: serverTimestamp(),
+    ...more,
+  };
+}
+
+/** A published stronghold document exactly as the game writes it. */
+function strongholdDoc(
+  ownerUid: string,
+  more: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    ownerUid,
+    ownerName: 'Wren',
+    title: 'Emerald Star-Ring',
+    biome: 'highmeadow',
+    tier: 2,
+    synergyCount: 3,
+    layout: BLUEPRINT.layout,
+    raids: 0,
+    defenses: 0,
+    updatedAt: serverTimestamp(),
+    ...more,
+  };
+}
+
+/** A leaderboard row exactly as the game writes it. */
+function leaderboardDoc(uid: string, more: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    uid,
+    name: 'Wren',
+    campaignStars: 18,
+    masteryRank: 14,
+    wins: 12,
+    renown: 75,
+    citadelBiome: 'highmeadow',
     updatedAt: serverTimestamp(),
     ...more,
   };
@@ -73,9 +122,12 @@ describe.skipIf(emulator === undefined)('the database rules', () => {
     await env.cleanup();
   });
 
-  const as = (uid: string) => env.authenticatedContext(uid).firestore();
+  const as = (uid: string) =>
+    env.authenticatedContext(uid, { firebase: { sign_in_provider: 'google.com' } }).firestore();
   const guest = (uid: string) =>
     env.authenticatedContext(uid, { firebase: { sign_in_provider: 'anonymous' } }).firestore();
+  const emptyProvider = (uid: string) =>
+    env.authenticatedContext(uid, { firebase: { sign_in_provider: '' as never } }).firestore();
   const nobody = () => env.unauthenticatedContext().firestore();
 
   it('let a Warden write their own save and read it back', async () => {
@@ -84,16 +136,21 @@ describe.skipIf(emulator === undefined)('the database rules', () => {
     await assertSucceeds(getDoc(mine));
     // And write it again, changed, and with no blueprint.
     await assertSucceeds(setDoc(mine, written({ name: 'Wren of the West', blueprint: null })));
+    await assertSucceeds(deleteDoc(mine));
   });
 
   it('let a guest keep a save too', async () => {
-    await assertSucceeds(setDoc(doc(guest('visitor'), WARDENS, 'visitor'), written()));
+    const mine = doc(guest('visitor'), WARDENS, 'visitor');
+    await assertSucceeds(setDoc(mine, written()));
+    await assertSucceeds(getDoc(mine));
+    await assertSucceeds(deleteDoc(mine));
   });
 
   it("keep everyone else out of a Warden's save", async () => {
     await setDoc(doc(as('wren'), WARDENS, 'wren'), written());
     await assertFails(getDoc(doc(as('rook'), WARDENS, 'wren')));
     await assertFails(setDoc(doc(as('rook'), WARDENS, 'wren'), written()));
+    await assertFails(deleteDoc(doc(as('rook'), WARDENS, 'wren')));
     await assertFails(getDoc(doc(nobody(), WARDENS, 'wren')));
     await assertFails(setDoc(doc(nobody(), WARDENS, 'wren'), written()));
     await assertFails(setDoc(doc(nobody(), WARDENS, 'anyone'), written()));
@@ -107,6 +164,8 @@ describe.skipIf(emulator === undefined)('the database rules', () => {
 
   it('refuse a save that is not shaped like one', async () => {
     const mine = doc(as('wren'), WARDENS, 'wren');
+    const missingRecord = written();
+    delete missingRecord.record;
     const refused: Record<string, unknown>[] = [
       written({ admin: true }),
       written({ v: 2 }),
@@ -115,6 +174,8 @@ describe.skipIf(emulator === undefined)('the database rules', () => {
       written({ name: 7 }),
       written({ nameAt: -1 }),
       written({ nameAt: 1.5 }),
+      // Timestamps forged beyond the 5-minute clock-skew allowance are rejected.
+      written({ nameAt: Date.now() + 600_000 }),
       written({ blueprint: 'a castle' }),
       written({ blueprint: { tier: 9, layout: [] } }),
       written({ blueprint: { tier: 1, layout: [], secret: 1 } }),
@@ -124,6 +185,10 @@ describe.skipIf(emulator === undefined)('the database rules', () => {
       }),
       written({
         record: { matches: 1.5, won: 0, raids: 0, sigils: 0, destroyed: 0, cleanDefenses: 0 },
+      }),
+      // Wins may never exceed total matches played.
+      written({
+        record: { matches: 2, won: 3, raids: 0, sigils: 0, destroyed: 0, cleanDefenses: 0 },
       }),
       written({ record: { matches: 1 } }),
       written({
@@ -137,6 +202,7 @@ describe.skipIf(emulator === undefined)('the database rules', () => {
           rating: 3000,
         },
       }),
+      missingRecord,
       // A save may not say when it was written. The server does.
       written({ updatedAt: 5 }),
       written({ updatedAt: new Date(0) }),
@@ -155,6 +221,120 @@ describe.skipIf(emulator === undefined)('the database rules', () => {
     await assertFails(setDoc(doc(as('wren'), 'standings', 'wren'), { rating: 3000 }));
     await assertFails(getDoc(doc(as('rook'), 'standings', 'wren')));
     await assertFails(getDoc(doc(nobody(), 'standings', 'wren')));
+  });
+
+  it('let non-anonymous owners publish, update, and delete strongholds while blocking guests and tampering', async () => {
+    const mine = doc(as('wren'), STRONGHOLDS, 'wren');
+
+    // Guests and tokens without a verified sign_in_provider cannot publish strongholds.
+    await assertFails(
+      setDoc(doc(guest('visitor'), STRONGHOLDS, 'visitor'), strongholdDoc('visitor')),
+    );
+    await assertFails(
+      setDoc(doc(emptyProvider('wren'), STRONGHOLDS, 'wren'), strongholdDoc('wren')),
+    );
+    await assertFails(setDoc(doc(nobody(), STRONGHOLDS, 'wren'), strongholdDoc('wren')));
+
+    // Cannot create with forged raids or defenses counters.
+    await assertFails(setDoc(mine, strongholdDoc('wren', { raids: 5 })));
+    await assertFails(setDoc(mine, strongholdDoc('wren', { defenses: 1 })));
+
+    // Valid create succeeds.
+    await assertSucceeds(setDoc(mine, strongholdDoc('wren')));
+
+    // Public single-doc reads and bounded list queries (<= 25) succeed.
+    await assertSucceeds(getDoc(doc(nobody(), STRONGHOLDS, 'wren')));
+    await assertSucceeds(
+      getDocs(query(collection(nobody(), STRONGHOLDS), orderBy('updatedAt', 'desc'), limit(25))),
+    );
+    // Unbounded list queries and limits above 25 are refused.
+    await assertFails(getDocs(collection(nobody(), STRONGHOLDS)));
+    await assertFails(getDocs(query(collection(nobody(), STRONGHOLDS), limit(26))));
+
+    // Simulate the match server incrementing raids/defenses via Admin SDK.
+    await env.withSecurityRulesDisabled(async (server) => {
+      await setDoc(
+        doc(server.firestore(), STRONGHOLDS, 'wren'),
+        strongholdDoc('wren', { raids: 12, defenses: 9 }),
+      );
+    });
+
+    // Owner may update metadata/layout while preserving server-recorded counters.
+    await assertSucceeds(
+      setDoc(mine, strongholdDoc('wren', { title: 'Stormpeak Bastion', raids: 12, defenses: 9 })),
+    );
+    // Owner cannot tamper with raids or defenses on update.
+    await assertFails(setDoc(mine, strongholdDoc('wren', { raids: 13, defenses: 9 })));
+    await assertFails(setDoc(mine, strongholdDoc('wren', { raids: 12, defenses: 10 })));
+    await assertFails(setDoc(mine, strongholdDoc('wren', { raids: 0, defenses: 0 })));
+    // Invalid schema updates are blocked (empty layout, extra key, invalid biome).
+    await assertFails(setDoc(mine, strongholdDoc('wren', { layout: [], raids: 12, defenses: 9 })));
+    await assertFails(setDoc(mine, strongholdDoc('wren', { extra: true, raids: 12, defenses: 9 })));
+    await assertFails(
+      setDoc(mine, strongholdDoc('wren', { biome: 'volcano', raids: 12, defenses: 9 })),
+    );
+
+    // Other users and guests cannot overwrite or delete another Warden's stronghold.
+    await assertFails(
+      setDoc(
+        doc(as('rook'), STRONGHOLDS, 'wren'),
+        strongholdDoc('rook', { raids: 12, defenses: 9 }),
+      ),
+    );
+    await assertFails(deleteDoc(doc(as('rook'), STRONGHOLDS, 'wren')));
+    await assertFails(deleteDoc(doc(guest('wren'), STRONGHOLDS, 'wren')));
+
+    // Non-anonymous owner can delete their own stronghold.
+    await assertSucceeds(deleteDoc(mine));
+  });
+
+  it('let non-anonymous owners maintain their leaderboard row while blocking guests and invalid shapes', async () => {
+    const mine = doc(as('wren'), LEADERBOARD, 'wren');
+
+    // Guests, bare tokens, and unauthenticated clients cannot write leaderboard rows.
+    await assertFails(
+      setDoc(doc(guest('visitor'), LEADERBOARD, 'visitor'), leaderboardDoc('visitor')),
+    );
+    await assertFails(
+      setDoc(doc(emptyProvider('wren'), LEADERBOARD, 'wren'), leaderboardDoc('wren')),
+    );
+    await assertFails(setDoc(doc(nobody(), LEADERBOARD, 'wren'), leaderboardDoc('wren')));
+
+    // Valid create and update succeed.
+    await assertSucceeds(setDoc(mine, leaderboardDoc('wren')));
+    await assertSucceeds(setDoc(mine, leaderboardDoc('wren', { campaignStars: 24, wins: 15 })));
+
+    // Public reads and bounded list queries (<= 25) succeed; unbounded and limit(26) fail.
+    await assertSucceeds(getDoc(doc(nobody(), LEADERBOARD, 'wren')));
+    await assertSucceeds(
+      getDocs(
+        query(collection(nobody(), LEADERBOARD), orderBy('campaignStars', 'desc'), limit(25)),
+      ),
+    );
+    await assertFails(getDocs(collection(nobody(), LEADERBOARD)));
+    await assertFails(getDocs(query(collection(nobody(), LEADERBOARD), limit(26))));
+
+    // Invalid shapes and cross-user writes/deletes are refused.
+    const missingName = leaderboardDoc('wren');
+    delete missingName.name;
+    const refused: Record<string, unknown>[] = [
+      leaderboardDoc('rook'),
+      leaderboardDoc('wren', { campaignStars: 37 }),
+      leaderboardDoc('wren', { masteryRank: 3 }),
+      leaderboardDoc('wren', { masteryRank: 41 }),
+      leaderboardDoc('wren', { citadelBiome: 'void' }),
+      leaderboardDoc('wren', { extra: 1 }),
+      leaderboardDoc('wren', { updatedAt: 123 }),
+      missingName,
+    ];
+    for (const row of refused) await assertFails(setDoc(mine, row));
+
+    await assertFails(setDoc(doc(as('rook'), LEADERBOARD, 'wren'), leaderboardDoc('wren')));
+    await assertFails(deleteDoc(doc(as('rook'), LEADERBOARD, 'wren')));
+    await assertFails(deleteDoc(doc(guest('wren'), LEADERBOARD, 'wren')));
+
+    // Non-anonymous owner can delete their own row.
+    await assertSucceeds(deleteDoc(mine));
   });
 
   it('keep everything else closed', async () => {

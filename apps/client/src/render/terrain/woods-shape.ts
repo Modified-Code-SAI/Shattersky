@@ -579,9 +579,21 @@ function plant(
       spot.y + y * size,
       spot.z + (z * c - x * s) * size,
     );
-    const nx = normal.getX(i);
-    const nz = normal.getZ(i);
-    gather.normals.push(nx * c + nz * s, normal.getY(i), nz * c - nx * s);
+    // Inverse-transpose normal correction for non-uniform horizontal/vertical scaling.
+    const yScale =
+      t <= HEAD_FROM
+        ? 1 - habit.shorten
+        : t >= HEAD_BY
+          ? 1
+          : 1 - habit.shorten + (habit.shorten * (t - HEAD_FROM)) / (HEAD_BY - HEAD_FROM);
+    const nx = normal.getX(i) / Math.max(0.01, wider);
+    const ny = normal.getY(i) / Math.max(0.01, yScale);
+    const nz = normal.getZ(i) / Math.max(0.01, wider);
+    const nLen = Math.hypot(nx, ny, nz) || 1;
+    const rx = (nx * c + nz * s) / nLen;
+    const ry = ny / nLen;
+    const rz = (nz * c - nx * s) / nLen;
+    gather.normals.push(rx, ry, rz);
     gather.colours.push(colour.getX(i) * tone, colour.getY(i) * tone, colour.getZ(i) * tone);
     const up = Math.min(1, Math.max(0, y / (shortened(1, habit.shorten) * top)));
     gather.sways.push(sway * up * Math.sqrt(up));

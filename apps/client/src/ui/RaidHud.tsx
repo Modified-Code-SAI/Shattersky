@@ -3,11 +3,12 @@
  * and its powers, Invocations, the raid clock, Sigils earned and loot taken.
  */
 import { SIGILS, type RaidEndReason, type Sigil } from '@shattersky/protocol';
+import type { CampaignMission } from '../game/campaign.ts';
+import type { RaidBreakdownModel, RaidContribution } from '../game/raid-recap.ts';
 import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
-import { amount, clock, roman } from './format.ts';
+import { amount, clock, hpTone, roman } from './format.ts';
 import { AetherIcon, SigilIcon, SkystoneIcon, StarshardIcon } from './Icons.tsx';
-import type { RaidBreakdownModel, RaidContribution } from '../game/raid-recap.ts';
 import {
   SIGIL_NAMES,
   type ParagonCardModel,
@@ -125,6 +126,7 @@ function ParagonCard({ paragon, actions }: { paragon: ParagonCardModel; actions:
       : paragon.state === 'fallen'
         ? `Revives in ${paragon.revivesIn}s`
         : PARAGON_STATUS[paragon.state];
+  const share = paragon.hp / Math.max(1, paragon.maxHp);
   return (
     <div class="paragon" aria-label="Your Paragon">
       <TipButton
@@ -141,17 +143,8 @@ function ParagonCard({ paragon, actions }: { paragon: ParagonCardModel; actions:
         <span class="name">{paragon.name}</span>
         <span class="role">{status}</span>
         {paragon.state === 'fighting' ? (
-          <div
-            class={`hp-meter ${
-              paragon.hp / Math.max(1, paragon.maxHp) <= 0.35
-                ? 'critical'
-                : paragon.hp / Math.max(1, paragon.maxHp) < 0.75
-                  ? 'warn'
-                  : 'healthy'
-            }`}
-            aria-hidden="true"
-          >
-            <Bar share={paragon.hp / Math.max(1, paragon.maxHp)} />
+          <div class={`hp-meter ${hpTone(share)}`} aria-hidden="true">
+            <Bar share={share} />
           </div>
         ) : null}
       </TipButton>
@@ -236,11 +229,14 @@ function RaidBreakdown({ breakdown }: { breakdown: RaidBreakdownModel }) {
 export function RaidHud({
   model,
   guided,
+  mission = null,
   actions,
 }: {
   model: RaidModel;
   /** The troop the guide's hint names: its squad card glows while it has squads to land. */
   guided: string | null;
+  /** Active Sky-Conquest campaign mission when assaulting a campaign island. */
+  mission?: CampaignMission | null;
   actions: UiActions;
 }) {
   const ended = model.phase === 'ended';
@@ -258,12 +254,26 @@ export function RaidHud({
       : model.sigils.length > 0
         ? 'result-victory'
         : 'result-defeat';
+  const missionXp =
+    mission === null
+      ? 0
+      : model.sigils.length > 0
+        ? Math.round(mission.baseXp * (model.sigils.length / 3))
+        : 35;
   return (
     <>
       <section class="panel raid" aria-label="Raid status">
         <div class="clock" data-testid="clock">
           {ended ? 'Raid over' : `${phase} ${clock(model.secondsLeft)}`}
         </div>
+        {mission === null ? null : (
+          <p class="dim small raid-mission" data-testid="raid-mission" title={mission.mutator}>
+            <strong>
+              Island {mission.index}: {mission.name}
+            </strong>
+            {mission.mutator !== '' ? ` · ${mission.mutator}` : ''}
+          </p>
+        )}
         <div class="progress">
           <span data-testid="destroyed">
             {model.destroyed} of {model.destructible} destroyed
@@ -318,11 +328,13 @@ export function RaidHud({
           aria-label="How the raid ended"
         >
           <span class="result-kicker">
-            {model.sigils.length >= 3
-              ? 'Total Victory'
-              : model.sigils.length > 0
-                ? 'Raid Victory'
-                : 'Raid Complete'}
+            {mission !== null
+              ? `${mission.isBoss ? 'Boss Fortress' : `Island ${mission.index}`} · ${mission.name}`
+              : model.sigils.length >= 3
+                ? 'Total Victory'
+                : model.sigils.length > 0
+                  ? 'Raid Victory'
+                  : 'Raid Complete'}
           </span>
           <h2>{model.endReason === null ? 'Raid over' : END_TITLES[model.endReason]}</h2>
           <div class="earned">
@@ -333,6 +345,13 @@ export function RaidHud({
               ? 'No Sigils earned.'
               : `Sigils earned: ${model.sigils.map((sigil) => SIGIL_NAMES[sigil]).join(', ')}.`}
           </p>
+          {mission === null ? null : (
+            <p class="dim small" data-testid="result-mission">
+              {model.sigils.length > 0
+                ? `${model.sigils.length}/3 ★ Campaign Sigils · +${missionXp} Paragon Mastery XP`
+                : `Attempt complete · +${missionXp} Paragon Mastery XP`}
+            </p>
+          )}
           {model.kind === 'skirmish' && model.sigils.length > model.renownSigils ? (
             <p data-testid="result-built">
               The stronghold was barely built, so only {model.renownSigils} of them earned Renown.

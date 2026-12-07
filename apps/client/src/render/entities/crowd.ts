@@ -49,7 +49,6 @@ import {
   sin,
   smoothstep,
   textureLoad,
-  time,
   transformNormalByViewMatrix,
   uniform,
   varying,
@@ -76,7 +75,7 @@ import { PHANTOM } from '../fx/zone-looks.ts';
 import { LAYER_FINE, LAYER_SHADOW, LAYER_SOLID } from '../layers.ts';
 import { clothColour, TEAM_COLOURS } from '../materials/surface.ts';
 import type { Atmosphere } from '../sky/atmosphere.ts';
-import { gaitFor, leapRate } from './gait.ts';
+import { gaitFor, leapRate, type GaitChoice } from './gait.ts';
 import {
   groundOf,
   hallAt,
@@ -311,7 +310,9 @@ class Kind {
     this.gaits = [this.clips.walk, rig.clips.get('run'), rig.clips.get('charge')].filter(
       (gait) => gait !== undefined,
     );
-    this.#material = stats.spectral ? phantomMaterial(rig) : troopMaterial(rig, atmosphere);
+    this.#material = stats.spectral
+      ? phantomMaterial(rig, atmosphere)
+      : troopMaterial(rig, atmosphere);
     this.mesh = new Mesh(new InstancedBufferGeometry(), this.#material);
     this.mesh.name = `troops:${name}`;
     // Troops can be anywhere, so the usual "is it on screen" test is skipped.
@@ -391,9 +392,11 @@ class Kind {
 
   dispose(): void {
     this.mesh.removeFromParent();
+    detachShared(this.mesh.geometry, this.rig.geometry);
     this.mesh.geometry.dispose();
     this.#material.dispose();
     this.shadow.removeFromParent();
+    detachShared(this.shadow.geometry, this.#shadowShape);
     this.shadow.geometry.dispose();
     this.#shadowShape.dispose();
     this.#shadowMaterial.dispose();
@@ -438,11 +441,26 @@ class Kind {
     }
     const old = this.mesh.geometry;
     this.mesh.geometry = geometry;
+    // Detach shared rig attributes before disposing so we never free rig.geometry buffers.
+    detachShared(old, shape);
     old.dispose();
     const oldBoxes = this.shadow.geometry;
     this.shadow.geometry = boxes;
+    detachShared(oldBoxes, this.#shadowShape);
     oldBoxes.dispose();
     this.#capacity = capacity;
+  }
+}
+
+/** Removes attributes and index shared with `source` before disposing a wrapper geometry. */
+function detachShared(wrapper: BufferGeometry, source: BufferGeometry): void {
+  for (const name of Object.keys(source.attributes)) {
+    if (wrapper.getAttribute(name) === source.getAttribute(name)) {
+      wrapper.deleteAttribute(name);
+    }
+  }
+  if (wrapper.getIndex() === source.getIndex()) {
+    wrapper.setIndex(null);
   }
 }
 
@@ -574,7 +592,7 @@ function troopMaterial(rig: Rig, atmosphere: Atmosphere): MeshStandardNodeMateri
  * reads, but nothing shades it. It thins away as the soldier's number below
  * zero grows, and flashes pale when struck.
  */
-function phantomMaterial(rig: Rig): MeshStandardNodeMaterial {
+function phantomMaterial(rig: Rig, atmosphere: Atmosphere): MeshStandardNodeMaterial {
   const material = new MeshStandardNodeMaterial();
   const pose = troopPose(rig);
   const anim = pose.anim;
@@ -594,7 +612,7 @@ function phantomMaterial(rig: Rig): MeshStandardNodeMaterial {
   const up = varying(positionGeometry.y.div(uniform(rig.height)));
   // Brightest where it turns away from the eye: its outline.
   const rim = pow(abs(dot(normalize(facing), positionViewDirection)).oneMinus(), float(2.2));
-  const shimmer = sin(up.mul(11).sub(time.mul(2.6)))
+  const shimmer = sin(up.mul(11).sub(atmosphere.time.mul(2.6)))
     .mul(0.5)
     .add(0.5);
   const spectral = vec3(PHANTOM_RGB.r, PHANTOM_RGB.g, PHANTOM_RGB.b);
@@ -624,6 +642,7 @@ export class Crowd {
   readonly #models: ModelLibrary;
   readonly #island: number;
   readonly #kinds = new Map<string, Kind>();
+  readonly #standInRigs = new Map<string, Rig>();
   readonly #actors = new Map<number, Actor>();
   /** Units that have just come down in a comet, and should rise from a crouch. */
   readonly #landed = new Set<number>();
@@ -642,6 +661,10 @@ export class Crowd {
   readonly #cameFrom = new Map<number, number>();
   /** Custom 3D Crest Skin cloth/crest colour overrides keyed by owner -> unit type. */
   readonly #skinTints = new Map<number, Map<string, Color>>();
+  /** Scratch buffers reused every frame to avoid per-actor allocations. */
+  readonly #veils: ZoneView[] = [];
+  readonly #rowsOut: [number, number, number] = [0, 0, 0];
+  #gaitOut: GaitChoice | null = null;
   #frame = 0;
   #occlusion = false;
 
@@ -832,10 +855,13 @@ export class Crowd {
     this.#landed.clear();
 
     // The veils on this island, each with whose troops it hides.
-    const veils = world.zones.filter(
-      (zone) =>
-        zone.island === this.#island && VEILS.has(zone.ability) && zone.endTick > world.tick,
-    );
+    const veils = this.#veils;
+    veils.length = 0;
+    for (const zone of world.zones) {
+      if (zone.island === this.#island && VEILS.has(zone.ability) && zone.endTick > world.tick) {
+        veils.push(zone);
+      }
+    }
 
     for (const kind of this.#kinds.values()) kind.begin();
     for (const actor of this.#actors.values()) {
@@ -847,16 +873,19 @@ export class Crowd {
         }
       }
       actor.flash = Math.max(0, actor.flash - seconds / FLASH_SECONDS);
-      const hidden = actor.death === null && !actor.kind.spectral && veiledBy(actor, veils);
+      const hidden =
+        veils.length > 0 && actor.death === null && !actor.kind.spectral && veiledBy(actor, veils);
       const step = seconds / VEIL_SECONDS;
       actor.veil = hidden ? Math.min(1, actor.veil + step) : Math.max(0, actor.veil - step);
       if (actor.death === null) actor.gone = phantomComing(actor.gone, seconds);
       this.#advance(actor, seconds);
-      const [rowA, rowB, mixAmount] = this.#rows(actor);
+      this.#rows(actor);
       const custom =
         this.#skinTints.size > 0 ? this.#skinTints.get(actor.owner)?.get(actor.type) : undefined;
       const colour = custom ?? TEAM_RGB[actor.owner % TEAM_RGB.length] ?? TEAM_RGB[0];
-      if (colour !== undefined) actor.kind.write(actor, rowA, rowB, mixAmount, colour);
+      if (colour !== undefined) {
+        actor.kind.write(actor, this.#rowsOut[0], this.#rowsOut[1], this.#rowsOut[2], colour);
+      }
     }
     for (const kind of this.#kinds.values()) kind.end();
   }
@@ -912,8 +941,14 @@ export class Crowd {
     this.group.removeFromParent();
     for (const kind of this.#kinds.values()) kind.dispose();
     this.#kinds.clear();
+    for (const rig of this.#standInRigs.values()) {
+      rig.geometry.dispose();
+      rig.poses.dispose();
+    }
+    this.#standInRigs.clear();
     this.#actors.clear();
     this.#cameFrom.clear();
+    this.#veils.length = 0;
     this.#world = null;
     this.#halls = [];
     this.#ground = null;
@@ -979,16 +1014,24 @@ export class Crowd {
     const def = this.#data.unit(type) ?? this.#data.paragon(type);
     if (def === undefined) return null;
     const loaded = this.#models.rig(type);
-    const rig =
-      loaded ??
-      buildStandInRig({
-        ...(TROOP_LOOKS[type] ?? DEFAULT_TROOP_LOOK),
-        height: def.heightMilli / 1000,
-      });
+    let rig: Rig;
+    if (loaded !== null) {
+      rig = loaded;
+    } else {
+      let cached = this.#standInRigs.get(type);
+      if (cached === undefined) {
+        cached = buildStandInRig({
+          ...(TROOP_LOOKS[type] ?? DEFAULT_TROOP_LOOK),
+          height: def.heightMilli / 1000,
+        });
+        this.#standInRigs.set(type, cached);
+      }
+      rig = cached;
+    }
     kind = new Kind(
       key,
       rig,
-      loaded === null,
+      false,
       {
         radius: def.radiusMilli / 1000,
         // A unit with no attack, such as a healer, never plays the attack clip.
@@ -1209,7 +1252,8 @@ export class Crowd {
       if (busy && arriving) return;
       // The legs keep time with how fast it is really going.
       const speed = Math.hypot(actor.toX - actor.fromX, actor.toZ - actor.fromZ) * TICKS_PER_SECOND;
-      const gait = gaitFor(actor.kind.gaits, actor.kind.rig.height, speed);
+      this.#gaitOut ??= { clip: clips.walk, rate: 1 };
+      const gait = gaitFor(actor.kind.gaits, actor.kind.rig.height, speed, this.#gaitOut);
       if (gait !== null) this.#play(actor, gait.clip, gait.rate);
     } else if (!busy) {
       this.#play(actor, clips.idle, 1);
@@ -1236,16 +1280,22 @@ export class Crowd {
     return actor.clip.start + Math.round(this.#pose(actor));
   }
 
-  /** The two rows of the pose texture to stand between, and how far between. */
-  #rows(actor: Actor): readonly [number, number, number] {
+  /** Writes the two pose texture rows and blend factor into `#rowsOut`. */
+  #rows(actor: Actor): void {
+    const out = this.#rowsOut;
     if (actor.fade < 1) {
       const t = actor.fade;
-      return [actor.fadeRow, this.#nearestRow(actor), t * t * (3 - 2 * t)];
+      out[0] = actor.fadeRow;
+      out[1] = this.#nearestRow(actor);
+      out[2] = t * t * (3 - 2 * t);
+      return;
     }
     const pose = this.#pose(actor);
     const low = Math.floor(pose);
     const high = Math.min(actor.clip.frames - 1, low + 1);
-    return [actor.clip.start + low, actor.clip.start + high, pose - low];
+    out[0] = actor.clip.start + low;
+    out[1] = actor.clip.start + high;
+    out[2] = pose - low;
   }
 
   /**

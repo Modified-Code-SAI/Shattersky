@@ -32,6 +32,7 @@
  * The same options always print the same report, on any machine.
  */
 import { availableParallelism } from 'node:os';
+import { parseArgs } from 'node:util';
 import { Worker } from 'node:worker_threads';
 import { GAME_DATA, type GameData } from '@shattersky/data';
 import { analyse, breaksTheRule } from './balance/analyse.ts';
@@ -42,64 +43,106 @@ import { withChanges } from './balance/what-if.ts';
 import { DIFFICULTIES, type Difficulty } from './bots/raid-bot.ts';
 import { PATTERN_IDS, type PatternId } from './layouts/patterns.ts';
 
-const args = process.argv.slice(2);
-
 function fail(message: string): never {
   console.error(message);
   process.exit(1);
 }
 
-/** The values that follow an option. `--set a=1 --set b=2` gives both. */
-function valuesOf(name: string): string[] {
-  const values: string[] = [];
-  args.forEach((arg, i) => {
-    if (arg === name && args[i + 1] !== undefined) values.push(args[i + 1]!);
+let parsed: ReturnType<typeof parseArgs>;
+try {
+  parsed = parseArgs({
+    strict: true,
+    allowPositionals: false,
+    options: {
+      tiers: { type: 'string' },
+      patterns: { type: 'string' },
+      seeds: { type: 'string' },
+      'first-seed': { type: 'string' },
+      threads: { type: 'string' },
+      bot: { type: 'string' },
+      paragons: { type: 'string' },
+      paragon: { type: 'string' },
+      invocations: { type: 'string', multiple: true },
+      without: { type: 'string', multiple: true },
+      set: { type: 'string', multiple: true },
+      json: { type: 'boolean', default: false },
+      gate: { type: 'boolean', default: false },
+      'troops-only': { type: 'boolean', default: false },
+      'no-traps': { type: 'boolean', default: false },
+      'no-duels': { type: 'boolean', default: false },
+    },
   });
-  return values;
+} catch (error) {
+  fail(error instanceof Error ? error.message : String(error));
 }
 
-function wholeNumber(name: string, fallback: number, least: number): number {
-  const text = valuesOf(name).at(-1);
+const opt = parsed.values as {
+  tiers?: string;
+  patterns?: string;
+  seeds?: string;
+  'first-seed'?: string;
+  threads?: string;
+  bot?: string;
+  paragons?: string;
+  paragon?: string;
+  invocations?: string[];
+  without?: string[];
+  set?: string[];
+  json: boolean;
+  gate: boolean;
+  'troops-only': boolean;
+  'no-traps': boolean;
+  'no-duels': boolean;
+};
+
+function wholeNumber(
+  name: string,
+  text: string | undefined,
+  fallback: number,
+  least: number,
+): number {
   if (text === undefined) return fallback;
-  const value = Number(text);
-  if (!Number.isSafeInteger(value) || value < least) {
+  const trimmed = text.trim();
+  const value = Number(trimmed);
+  if (trimmed === '' || !Number.isSafeInteger(value) || value < least) {
     fail(`${name} takes a whole number of at least ${least}.`);
   }
   return value;
 }
 
-const tiers = (valuesOf('--tiers').at(-1) ?? '1,2').split(',').map(Number);
+const tiers = (opt.tiers ?? '1,2').split(',').map(Number);
 if (tiers.some((tier) => !Number.isSafeInteger(tier) || tier < 1 || tier > 5)) {
   fail('--tiers takes Ascension tiers from 1 to 5, for example --tiers 1,2.');
 }
-const patterns = (valuesOf('--patterns').at(-1)?.split(',') ?? [...PATTERN_IDS]) as PatternId[];
+const patterns = (opt.patterns?.split(',') ?? [...PATTERN_IDS]) as PatternId[];
 if (patterns.some((pattern) => !PATTERN_IDS.includes(pattern))) {
   fail(`--patterns takes any of: ${PATTERN_IDS.join(', ')}.`);
 }
-const seeds = wholeNumber('--seeds', 4, 1);
-const firstSeed = wholeNumber('--first-seed', 1, 0);
-const threads = wholeNumber('--threads', Math.max(1, availableParallelism() - 1), 1);
-const difficulty = (valuesOf('--bot').at(-1) ?? 'veteran') as Difficulty;
+const seeds = wholeNumber('--seeds', opt.seeds, 4, 1);
+const firstSeed = wholeNumber('--first-seed', opt['first-seed'], 1, 0);
+const threads = wholeNumber('--threads', opt.threads, Math.max(1, availableParallelism() - 1), 1);
+const difficulty = (opt.bot ?? 'veteran') as Difficulty;
 if (!DIFFICULTIES.includes(difficulty)) fail(`--bot takes one of: ${DIFFICULTIES.join(', ')}.`);
-const asJson = args.includes('--json');
-const gate = args.includes('--gate');
-const powers = !args.includes('--troops-only');
-const traps = !args.includes('--no-traps');
-const duels = !args.includes('--no-duels');
-const paragons = valuesOf('--paragons').at(-1) as ParagonSides | undefined;
+const asJson = opt.json;
+const gate = opt.gate;
+const powers = !opt['troops-only'];
+const traps = !opt['no-traps'];
+const duels = !opt['no-duels'];
+const paragons = opt.paragons as ParagonSides | undefined;
 if (paragons !== undefined && !PARAGON_SIDES.includes(paragons)) {
   fail(`--paragons takes one of: ${PARAGON_SIDES.join(', ')}.`);
 }
 if (paragons !== undefined && !powers) fail('--troops-only leaves no Paragon to place.');
 
+const setChanges = opt.set ?? [];
 let data: GameData;
 try {
-  data = withChanges(GAME_DATA, valuesOf('--set'));
+  data = withChanges(GAME_DATA, setChanges);
 } catch (error) {
   fail(error instanceof Error ? error.message : String(error));
 }
 
-const onlyParagon = valuesOf('--paragon').at(-1);
+const onlyParagon = opt.paragon;
 if (onlyParagon !== undefined) {
   if (!data.paragons.some((paragon) => paragon.id === onlyParagon)) {
     fail(`--paragon takes a Paragon id, and there is no Paragon "${onlyParagon}".`);
@@ -107,7 +150,7 @@ if (onlyParagon !== undefined) {
   data = { ...data, paragons: data.paragons.filter((paragon) => paragon.id === onlyParagon) };
 }
 
-const onlyInvocations = valuesOf('--invocations').flatMap((value) => value.split(','));
+const onlyInvocations = (opt.invocations ?? []).flatMap((value) => value.split(','));
 if (onlyInvocations.length > 0) {
   for (const id of onlyInvocations) {
     if (!data.invocations.some((invocation) => invocation.id === id)) {
@@ -120,7 +163,7 @@ if (onlyInvocations.length > 0) {
   };
 }
 
-const without = valuesOf('--without').flatMap((value) => value.split(','));
+const without = (opt.without ?? []).flatMap((value) => value.split(','));
 for (const id of without) {
   if (!data.units.some((unit) => unit.id === id)) {
     fail(`--without takes unit ids, and there is no unit "${id}".`);
@@ -191,7 +234,7 @@ const report = analyse(records, costs, looters);
 if (asJson) {
   console.log(JSON.stringify(report, null, 2));
 } else {
-  const changed = valuesOf('--set');
+  const changed = setChanges;
   const title =
     `Balance run: ${records.length} raids, ${difficulty} bot, tiers ${tiers.join(' and ')}, ` +
     `${seeds} variations of each stronghold, content version ${data.contentVersion}` +

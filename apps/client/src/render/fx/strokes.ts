@@ -83,6 +83,8 @@ export function sparks(
       grow: size * 0.2,
       life: 0.3 + random() * 0.35,
       colour,
+      bright: 2.8,
+      gravity: 14,
     });
   }
 }

@@ -23,6 +23,7 @@ while (Date.now() - started < GIVE_UP_AFTER_MS) {
     // A different address each time, so no server in between answers from memory.
     const response = await fetch(`${address}version.json?fresh=${Date.now()}`, {
       cache: 'no-store',
+      signal: AbortSignal.timeout(15_000),
     });
     if (response.ok) {
       const stamp = (await response.json()) as { commit?: string };

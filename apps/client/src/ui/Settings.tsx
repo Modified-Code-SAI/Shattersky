@@ -3,6 +3,8 @@
  * interface is, the graphics preset, and which key does what.
  */
 import { Fragment } from 'preact';
+import { memo } from 'preact/compat';
+import { useState } from 'preact/hooks';
 import {
   ACTIONS,
   KEYS_PER_ACTION,
@@ -151,10 +153,17 @@ function KeyRows({
   );
 }
 
-export function SettingsPanel({ model, actions }: { model: SettingsModel; actions: UiActions }) {
+export const SettingsPanel = memo(function SettingsPanel({
+  model,
+  actions,
+}: {
+  model: SettingsModel;
+  actions: UiActions;
+}) {
   const values = model.values;
+  const [confirmReset, setConfirmReset] = useState(false);
   return (
-    <Modal title="Settings" testid="settings" wide>
+    <Modal title="Settings" testid="settings" wide onClose={() => actions.closePanel()}>
       <div class="scroll">
         <h3>Sound</h3>
         <Slider
@@ -292,8 +301,21 @@ export function SettingsPanel({ model, actions }: { model: SettingsModel; action
         </table>
       </div>
       <div class="row">
-        <button type="button" onClick={() => actions.resetBindings()} data-testid="reset-keys">
-          Put every key back
+        <button
+          type="button"
+          class={confirmReset ? 'danger' : undefined}
+          onClick={() => {
+            if (!confirmReset) {
+              setConfirmReset(true);
+              return;
+            }
+            setConfirmReset(false);
+            actions.resetBindings();
+          }}
+          onBlur={() => setConfirmReset(false)}
+          data-testid="reset-keys"
+        >
+          {confirmReset ? 'Click again to reset all keys' : 'Put every key back'}
         </button>
         <button
           type="button"
@@ -306,4 +328,4 @@ export function SettingsPanel({ model, actions }: { model: SettingsModel; action
       </div>
     </Modal>
   );
-}
+});

@@ -381,7 +381,12 @@ export const STRUCTURES: readonly StructureDef[] = [
     ],
     // 5 Aether a second while it fires.
     shotCost: { aether: 2 },
-    levels: grown({ hp: 900, cost: { skystone: 420, aether: 140 }, buildMs: 28_000, damage: 8 }),
+    levels: grown({ hp: 900, cost: { skystone: 420, aether: 140 }, buildMs: 28_000, damage: 8 }, [
+      { damage: 9 },
+      { damage: 10 },
+      { damage: 11 },
+      { damage: 12 },
+    ]),
   },
   {
     // A tall lens that turns sunlight into a beam, on the ground and in the
@@ -435,7 +440,12 @@ export const STRUCTURES: readonly StructureDef[] = [
         },
       },
     ],
-    levels: grown({ hp: 1000, cost: { skystone: 480, aether: 180 }, buildMs: 30_000, damage: 3 }),
+    levels: grown({ hp: 1000, cost: { skystone: 480, aether: 180 }, buildMs: 30_000, damage: 3 }, [
+      { damage: 4 },
+      { damage: 5 },
+      { damage: 6 },
+      { damage: 7 },
+    ]),
   },
   {
     // A ring drops down the pylon and a shockwave goes out all round it:
@@ -530,7 +540,12 @@ export const STRUCTURES: readonly StructureDef[] = [
         visual: 'prismBeam',
       },
     },
-    levels: grown({ hp: 480, cost: { skystone: 300, aether: 80 }, buildMs: 22_000, damage: 7 }),
+    levels: grown({ hp: 480, cost: { skystone: 300, aether: 80 }, buildMs: 22_000, damage: 7 }, [
+      { damage: 8 },
+      { damage: 9 },
+      { damage: 10 },
+      { damage: 11 },
+    ]),
   },
   {
     id: 'quarry',
@@ -752,7 +767,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     role: 'preparesInvocations',
     levels: [
       { hp: 640, cost: { skystone: 200, aether: 100 }, buildMs: 15_000, invocationSlots: 2 },
-      { hp: 640, cost: { skystone: 200, aether: 100 }, buildMs: 15_000, invocationSlots: 2 },
+      { hp: 720, cost: { skystone: 260, aether: 140 }, buildMs: 17_500, invocationSlots: 2 },
       { hp: 800, cost: { skystone: 350, aether: 200 }, buildMs: 20_000, invocationSlots: 3 },
       { hp: 960, cost: { skystone: 500, aether: 350 }, buildMs: 25_000, invocationSlots: 4 },
       { hp: 1120, cost: { skystone: 700, aether: 500 }, buildMs: 30_000, invocationSlots: 5 },
@@ -930,7 +945,7 @@ export const STRUCTURES: readonly StructureDef[] = [
       effect: { kind: 'vortex', holdMs: 3000, pullMilliPerSec: 2000 },
       rearmCost: { skystone: 40 },
     },
-    levels: grown({ hp: 1, cost: { skystone: 150 }, buildMs: 0 }),
+    levels: [{ hp: 1, cost: { skystone: 150 }, buildMs: 0 }],
   },
   {
     // Ghostly Phasewalkers come out of it and fight for the island until they
@@ -956,6 +971,6 @@ export const STRUCTURES: readonly StructureDef[] = [
       effect: { kind: 'phantoms', unitType: 'phasewalker', count: 2, lifeMs: 8000 },
       rearmCost: { skystone: 60 },
     },
-    levels: grown({ hp: 1, cost: { skystone: 200 }, buildMs: 0 }),
+    levels: [{ hp: 1, cost: { skystone: 200 }, buildMs: 0 }],
   },
 ];

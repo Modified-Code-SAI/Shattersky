@@ -48,6 +48,8 @@ interface Side {
 interface Voices {
   readonly sides: readonly Side[];
   readonly whistle: { readonly level: AudioParam; readonly pitch: AudioParam };
+  readonly sources: readonly AudioBufferSourceNode[];
+  readonly nodes: readonly AudioNode[];
 }
 
 /** A few seconds of hiss with more low in it than high, as moving air has, that goes round with no seam. */
@@ -114,8 +116,25 @@ export class Ambience {
     }
   }
 
+  dispose(): void {
+    const voices = this.#voices;
+    this.#voices = null;
+    if (voices === null) return;
+    for (const source of voices.sources) {
+      try {
+        source.stop();
+      } catch {
+        // Already stopped.
+      }
+      source.disconnect();
+    }
+    for (const node of voices.nodes) node.disconnect();
+  }
+
   #build(context: AudioContext, bus: AudioNode): Voices {
     const hiss = hissOf(context);
+    const sources: AudioBufferSourceNode[] = [];
+    const nodes: AudioNode[] = [];
     const stream = (speed: number, from: number, q: number, pan: number) => {
       const source = context.createBufferSource();
       source.buffer = hiss;
@@ -129,11 +148,14 @@ export class Ambience {
       gain.gain.value = 0;
       source.connect(filter);
       filter.connect(gain);
+      sources.push(source);
+      nodes.push(filter, gain);
       if (pan !== 0 && typeof context.createStereoPanner === 'function') {
         const panner = context.createStereoPanner();
         panner.pan.value = pan;
         gain.connect(panner);
         panner.connect(bus);
+        nodes.push(panner);
       } else {
         gain.connect(bus);
       }
@@ -150,13 +172,15 @@ export class Ambience {
     return {
       sides: [side(0.93, -0.6), side(1.06, 0.6)],
       whistle: stream(1, 1100, 14, 0),
+      sources,
+      nodes,
     };
   }
 
   /** Gives each side a new gust when its time has come, and follows a change in the air at once. */
   #blow(voices: Voices, wind: number, now: number): void {
     const changed = Math.abs(wind - this.#wind) > 0.01;
-    this.#wind = wind;
+    if (changed) this.#wind = wind;
     let moved = changed;
     for (const side of voices.sides) {
       const due = now >= side.next;

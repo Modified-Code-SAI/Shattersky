@@ -110,6 +110,7 @@ test('changes a key, keeps it after a reload, and puts it back', async ({ page }
   await expect(page.getByTestId('bind-panForward-0')).toHaveText('I');
 
   await page.getByTestId('reset-keys').click();
+  await page.getByTestId('reset-keys').click();
   await expect(page.getByTestId('bind-panForward-0')).toHaveText('W');
   await expect(page.getByTestId('bind-rotateRight-0')).toHaveText('E');
 });

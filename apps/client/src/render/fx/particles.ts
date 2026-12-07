@@ -122,6 +122,7 @@ class Pool {
   readonly #extraTint = new Float32Array(EXTRAS * 4);
   readonly #extraShape = new Float32Array(EXTRAS * 2);
   #extra = 0;
+  #evictCursor = 0;
 
   constructor(capacity: number, material: MeshBasicNodeMaterial, fadeIn: number, name: string) {
     this.capacity = capacity;
@@ -155,8 +156,15 @@ class Pool {
   }
 
   add(spawn: Spawn): void {
-    // When full, the newest replaces the oldest rather than being lost.
-    const i = this.count < this.capacity - EXTRAS ? this.count++ : this.#oldest();
+    // When full, overwrite in O(1) ring order rather than scanning every active particle.
+    const maxActive = this.capacity - EXTRAS;
+    let i: number;
+    if (this.count < maxActive) {
+      i = this.count++;
+    } else {
+      i = this.#evictCursor % maxActive;
+      this.#evictCursor = (i + 1) % maxActive;
+    }
     const i3 = i * 3;
     const i4 = i * 4;
     this.#position[i3] = spawn.x;
@@ -208,6 +216,19 @@ class Pool {
     this.#extraTint[i4 + 3] = alpha;
     this.#extraShape[i2] = flat ? 1 : 0;
     this.#extraShape[i2 + 1] = ring ? 1 : 0;
+  }
+
+  /** Draws one tiny hidden particle directly into slot 0 for shader warm-up when empty. */
+  prime(): void {
+    if (this.mesh.visible) return;
+    this.#place.setXYZW(0, 0, -1000, 0, 1e-6);
+    this.#tint.setXYZW(0, 0, 0, 0, 0);
+    this.#shape.setXY(0, 0, 0);
+    this.#geometry.instanceCount = 1;
+    this.mesh.visible = true;
+    this.#place.needsUpdate = true;
+    this.#tint.needsUpdate = true;
+    this.#shape.needsUpdate = true;
   }
 
   /** Moves everything on and hands the result to the graphics card. */
@@ -295,6 +316,7 @@ class Pool {
   clear(): void {
     this.count = 0;
     this.#extra = 0;
+    this.#evictCursor = 0;
     this.#geometry.instanceCount = 0;
     this.mesh.visible = false;
   }
@@ -302,19 +324,6 @@ class Pool {
   dispose(): void {
     this.mesh.removeFromParent();
     this.#geometry.dispose();
-  }
-
-  #oldest(): number {
-    let oldest = 0;
-    let most = -1;
-    for (let i = 0; i < this.count; i++) {
-      const share = (this.#time[i * 4] ?? 0) / (this.#time[i * 4 + 1] ?? 1);
-      if (share > most) {
-        most = share;
-        oldest = i;
-      }
-    }
-    return oldest;
   }
 }
 
@@ -371,11 +380,13 @@ export class Particles {
    * first appears. They last that frame only.
    */
   prime(): void {
-    this.#lights.show(0, -1000, 0, 1e-6, 0, 0, 0, false, false);
-    this.#dust.show(0, -1000, 0, 1e-6, 0, 0, 0, false, false);
+    this.#lights.prime();
+    this.#dust.prime();
   }
 
   update(seconds: number, camera: Camera): void {
+    // Ensure matrixWorld reflects the latest camera move before reading billboard axes.
+    camera.updateMatrixWorld();
     // The first two columns of the camera's own turn are its right and its up.
     const e = camera.matrixWorld.elements;
     this.#right.value.set(e[0] ?? 1, e[1] ?? 0, e[2] ?? 0);

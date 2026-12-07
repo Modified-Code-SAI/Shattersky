@@ -47,7 +47,7 @@ function takeName(field: HTMLInputElement, actions: UiActions): void {
 export function AccountPanel({ model, actions }: { model: AccountModel; actions: UiActions }) {
   const signedIn = model.signedIn;
   return (
-    <Modal title="Your Warden" testid="account">
+    <Modal title="Your Warden" testid="account" onClose={() => actions.closePanel()}>
       <div class="account">
         <label class="field name">
           <span>Name</span>

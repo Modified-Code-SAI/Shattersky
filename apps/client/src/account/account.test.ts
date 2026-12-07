@@ -125,14 +125,14 @@ describe('the account, signed out', () => {
       hasBlueprint: false,
     });
 
-    expect(account.rename('  Austin   of the\nIsles ')).toBe(true);
+    expect(account.rename('  Austin   of\nIsles ')).toBe(true);
     pc.build(account, FIRST);
     account.matchEnded(matchOver('won', { raids: 2, sigils: 5, destroyed: 9, cleanDefenses: 1 }));
     account.matchEnded(matchOver('lost', { raids: 1, sigils: 1 }));
 
     // The page is loaded again.
     const again = pc.open();
-    expect(again.name).toBe('Austin of the Isles');
+    expect(again.name).toBe('Austin of Isles');
     expect(again.blueprint).toEqual(FIRST);
     expect(again.model().record).toEqual({
       matches: 2,
@@ -151,7 +151,7 @@ describe('the account, signed out', () => {
     expect(account.name).toBe('Warden');
     expect(account.model().notice).toContain('at least one letter');
     expect(account.rename('A'.repeat(60))).toBe(true);
-    expect(account.name).toBe('A'.repeat(20));
+    expect(account.name).toBe('A'.repeat(16));
   });
 
   it('takes a blueprint saved before accounts existed and migrates it into the account save', () => {
@@ -515,5 +515,40 @@ describe('the account, signed in', () => {
     pc.standIn.down = true;
     await account.refreshCommunity();
     expect(account.communityModel().notice).toContain('offline');
+  });
+
+  it('notifies listeners on clearNotice(), supports listen() unsubscribe, and clears ownStronghold on sign-out', async () => {
+    const cloud = memoryStore();
+    const pc = computer(cloud);
+    const account = pc.open();
+    let notifications = 0;
+    const unlisten = account.listen({
+      onChange: () => {
+        notifications += 1;
+      },
+      onBlueprint: () => undefined,
+    });
+
+    // Trigger a validation notice, then verify clearNotice() clears it and notifies listeners.
+    expect(account.rename('   ')).toBe(false);
+    expect(account.model().notice).not.toBeNull();
+    const beforeClear = notifications;
+    account.clearNotice();
+    expect(account.model().notice).toBeNull();
+    expect(notifications).toBe(beforeClear + 1);
+
+    // Publishing a stronghold sets ownStronghold; signing out clears it.
+    await account.signInWithGoogle();
+    pc.build(account, FIRST);
+    expect(await account.publishStronghold('Citadel Alpha', FIRST, 'highmeadow', 2)).not.toBeNull();
+    expect(account.communityModel().strongholds.find((s) => s.own)?.title).toBe('Citadel Alpha');
+    await account.signOut();
+    expect(account.communityModel().strongholds.find((s) => s.own)).toBeUndefined();
+
+    // Unsubscribing stops further notifications.
+    const afterSignOut = notifications;
+    unlisten();
+    account.rename('Quiet');
+    expect(notifications).toBe(afterSignOut);
   });
 });

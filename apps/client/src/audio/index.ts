@@ -59,6 +59,7 @@ export interface GameSounds {
   frame(scene: Scene): void;
   ui?(name: SoundName): void;
   callout?(callout: BattleCallout): void;
+  dispose?(): void;
 }
 
 /** At this distance from the camera, in tiles, a sound is at its full level. Further off it fades. */
@@ -156,8 +157,12 @@ export class GameAudio implements GameSounds {
   #panel: string | null = null;
   #seenPanel = false;
   #onCaption: ((caption: Caption | null) => void) | null = null;
+  #captionOwner: 'voice' | 'callout' | null = null;
   #calloutClearTimer: ReturnType<typeof setTimeout> | null = null;
   #lastCalloutAt = 0;
+  #calloutTurn = 0;
+  #listeners: AbortController | null = null;
+  #uiListeners: AbortController | null = null;
 
   constructor(data: DataIndex, engine: SoundEngine = new SoundEngine()) {
     this.#data = data;
@@ -165,12 +170,21 @@ export class GameAudio implements GameSounds {
     this.#music = new MusicPlayer(engine);
     this.#ambience = new Ambience(engine);
     this.#voice = new VoicePlayer(engine);
+    this.#voice.onCaption = (caption) => {
+      if (caption !== null) {
+        this.#clearCalloutTimer();
+        this.#captionOwner = 'voice';
+        this.#onCaption?.(caption);
+      } else if (this.#captionOwner === 'voice') {
+        this.#captionOwner = null;
+        this.#onCaption?.(null);
+      }
+    };
   }
 
   /** Told the words of each voice line as it starts, and `null` when it ends. */
   set onCaption(listener: ((caption: Caption | null) => void) | null) {
     this.#onCaption = listener;
-    this.#voice.onCaption = listener;
   }
 
   /**
@@ -178,33 +192,67 @@ export class GameAudio implements GameSounds {
    * browser lets sound begin, and for the page being hidden.
    */
   attach(page: Window): void {
+    this.#listeners?.abort();
+    const controller = new AbortController();
+    this.#listeners = controller;
+    const { signal } = controller;
     const gestures = ['pointerdown', 'keydown', 'touchend', 'click'] as const;
     const unlock = (): void => {
       this.#engine.unlock();
       if (!this.#engine.running) return;
       for (const gesture of gestures) page.removeEventListener(gesture, unlock, true);
     };
-    for (const gesture of gestures) page.addEventListener(gesture, unlock, true);
-    page.document.addEventListener('visibilitychange', () => {
-      this.#engine.setHidden(page.document.hidden);
-    });
+    for (const gesture of gestures)
+      page.addEventListener(gesture, unlock, { capture: true, signal });
+    page.document.addEventListener(
+      'visibilitychange',
+      () => {
+        this.#engine.setHidden(page.document.hidden);
+      },
+      { signal },
+    );
   }
 
   /** Gives the interface its clicks: every button, tab and choice under `root`. */
   attachInterface(root: HTMLElement): void {
-    root.addEventListener('click', (event) => {
-      if (!(event.target instanceof Element)) return;
-      const element = event.target.closest('button, [role="tab"], select, input, a');
-      if (element === null) return;
-      const sound = clickSound(element);
-      if (sound !== null) this.ui(sound);
-    });
+    this.#uiListeners?.abort();
+    const controller = new AbortController();
+    this.#uiListeners = controller;
+    const { signal } = controller;
+    root.addEventListener(
+      'click',
+      (event) => {
+        if (!(event.target instanceof Element)) return;
+        const element = event.target.closest('button, [role="tab"], select, input, a');
+        if (element === null) return;
+        const sound = clickSound(element);
+        if (sound !== null) this.ui(sound);
+      },
+      { signal },
+    );
     // A slider let go, a box ticked, a choice made from a list.
-    root.addEventListener('change', (event) => {
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) {
-        this.ui('uiSelect');
-      }
-    });
+    root.addEventListener(
+      'change',
+      (event) => {
+        if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) {
+          this.ui('uiSelect');
+        }
+      },
+      { signal },
+    );
+  }
+
+  dispose(): void {
+    this.#listeners?.abort();
+    this.#listeners = null;
+    this.#uiListeners?.abort();
+    this.#uiListeners = null;
+    this.#clearCalloutTimer();
+    this.#captionOwner = null;
+    this.#voice.dispose();
+    this.#music.dispose();
+    this.#ambience.dispose();
+    this.#engine.dispose();
   }
 
   setLevels(settings: SoundSettings): void {
@@ -241,11 +289,15 @@ export class GameAudio implements GameSounds {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (now - this.#lastCalloutAt < 2200 && callout.speaker !== 'bossCommander') return;
     this.#lastCalloutAt = now;
-    if (this.#calloutClearTimer !== null) clearTimeout(this.#calloutClearTimer);
+    this.#clearCalloutTimer();
+    this.#captionOwner = 'callout';
     this.#onCaption?.({ speaker: 'announcer', text: callout.text });
     this.#calloutClearTimer = setTimeout(() => {
       this.#calloutClearTimer = null;
-      this.#onCaption?.(null);
+      if (this.#captionOwner === 'callout') {
+        this.#captionOwner = null;
+        this.#onCaption?.(null);
+      }
     }, callout.durationSec * 1000);
     this.#playHeraldChime(callout.pitchHz);
   }
@@ -300,8 +352,11 @@ export class GameAudio implements GameSounds {
           this.#clearCalloutTimer();
           this.#voice.say(spoken);
         } else {
-          const callout = calloutFor(event, hearer);
-          if (callout !== null) this.callout(callout);
+          const callout = calloutFor(event, hearer, this.#calloutTurn);
+          if (callout !== null) {
+            this.#calloutTurn += 1;
+            this.callout(callout);
+          }
         }
       }
       const cues = cuesFor(event, hearer);
@@ -335,7 +390,10 @@ export class GameAudio implements GameSounds {
       this.#ambience.frame(airOf(mood, scene.camera.position.y));
       this.#voice.frame();
       // One thing is built at a time, so that no frame is held up: the instruments first.
-      if (!this.#music.building) this.#engine.warm();
+      if (!this.#music.building) {
+        if (!this.#engine.warmed) this.#engine.warm();
+        else this.#engine.builder.retireIfIdle();
+      }
     } catch {
       // As above.
     }
@@ -357,11 +415,12 @@ export class GameAudio implements GameSounds {
   #hear(place: Place, camera: Camera): { gain: number; pan: number } {
     const spot = this.#spot.set(place.x, place.y, place.z);
     const distance = camera.position.distanceTo(spot);
-    spot.project(camera);
-    // Behind the camera, or far off to one side: still heard, from that side, and a little softer.
-    const across = Number.isFinite(spot.x) ? Math.max(-1.3, Math.min(1.3, spot.x)) : 0;
-    const off = Math.abs(across) > 1 || Math.abs(spot.y) > 1 || spot.z > 1;
+    // Transform into camera view space (+x right, +y up, -z forward) so sounds behind the camera never invert left/right.
+    spot.applyMatrix4(camera.matrixWorldInverse);
+    const horiz = Math.hypot(spot.x, spot.z);
+    const panUnit = horiz > 1e-4 && Number.isFinite(horiz) ? spot.x / horiz : 0;
+    const behind = spot.z > 0;
     const near = Math.max(FAR_FLOOR, Math.min(1, NEAR / Math.max(NEAR, distance)));
-    return { gain: near * (off ? 0.7 : 1), pan: (across / 1.3) * PAN_WIDTH };
+    return { gain: near * (behind ? 0.7 : 1), pan: panUnit * PAN_WIDTH };
   }
 }

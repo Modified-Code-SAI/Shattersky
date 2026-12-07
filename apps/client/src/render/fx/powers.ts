@@ -506,9 +506,10 @@ export function showPower(tools: ShowTools, cast: Cast, busy: boolean): boolean 
       const climbs = Math.max(0.6, cast.height * 0.7);
       // The building is put right: light climbs its walls for as long as the mending takes.
       ring(particles, x, z, around * 1.6, MENDING, 0.5);
-      steadily(later, facts.duration, 0.3, () =>
-        motes(particles, x, z, around, busy ? 2 : 5, MENDING, climbs, 0.85),
-      );
+      steadily(later, facts.duration, 0.3, () => {
+        if (!cast.holds()) return;
+        motes(particles, x, z, around, busy ? 2 : 5, MENDING, climbs, 0.85);
+      });
       return true;
     }
 
@@ -528,6 +529,7 @@ export function showPower(tools: ShowTools, cast: Cast, busy: boolean): boolean 
       });
       closingRing(particles, x, z, around * 2.2, WARD, 0.3);
       steadily(later, facts.duration, 0.7, () => {
+        if (!cast.holds()) return;
         ring(particles, x, z, around * 1.5, WARD, 0.65);
         if (!busy) motes(particles, x, z, around, 3, WARD, Math.max(0.6, cast.height), 0.85);
       });

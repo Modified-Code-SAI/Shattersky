@@ -66,7 +66,7 @@ function TipBody({ tip }: { tip: TipModel }) {
   );
 }
 
-/** The pop-up itself, placed beside its card every time it is drawn. */
+/** The pop-up itself, placed beside its card when opened or when its content/side changes. */
 function TipPopup({
   tip,
   anchor,
@@ -91,7 +91,7 @@ function TipPopup({
     element.style.left = `${spot.left}px`;
     element.style.top = `${spot.top}px`;
     element.dataset.side = spot.side;
-  });
+  }, [tip, anchor, side]);
   return createPortal(
     <div ref={box} class="tip" role="tooltip" data-testid="tip">
       <TipBody tip={tip} />
@@ -100,11 +100,19 @@ function TipPopup({
   );
 }
 
+function chain<E>(first: ((event: E) => void) | undefined, second: (event: E) => void) {
+  if (first === undefined) return second;
+  return (event: E): void => {
+    first(event);
+    second(event);
+  };
+}
+
 /**
  * Opens and closes a card's pop-up. Spread `events` on the card and give it
  * `anchor` as its ref; draw a `TipPopup` while `open` is true.
  */
-function useTip() {
+function useTip(disabled = false) {
   const anchor = useRef<HTMLElement>(null);
   const [open, setOpen] = useState(false);
   const timer = useRef<number | null>(null);
@@ -130,6 +138,10 @@ function useTip() {
   };
   // A card taken off the page takes its timer with it.
   useEffect(() => wait, []);
+  // Disabled buttons stop receiving pointerleave/blur in browsers, so close immediately.
+  useEffect(() => {
+    if (disabled) hide();
+  }, [disabled]);
   const events = {
     onPointerEnter: (event: PointerEvent): void => {
       if (event.pointerType === 'touch') show(HOLD_MS);
@@ -163,15 +175,35 @@ export function TipButton({
   tip,
   side,
   children,
+  onPointerEnter,
+  onPointerLeave,
+  onPointerCancel,
+  onFocus,
+  onBlur,
+  onKeyDown,
   ...rest
 }: ButtonProps & { tip: TipModel; side: TipSide; children?: ComponentChildren }) {
-  const { anchor, open, events } = useTip();
+  const { anchor, open, events } = useTip(Boolean(rest.disabled));
   return (
     <>
       <button
         type="button"
         {...rest}
-        {...events}
+        onPointerEnter={chain(
+          onPointerEnter as ((e: PointerEvent) => void) | undefined,
+          events.onPointerEnter,
+        )}
+        onPointerLeave={chain(
+          onPointerLeave as ((e: PointerEvent) => void) | undefined,
+          events.onPointerLeave,
+        )}
+        onPointerCancel={chain(
+          onPointerCancel as ((e: PointerEvent) => void) | undefined,
+          events.onPointerCancel,
+        )}
+        onFocus={chain(onFocus as ((e: FocusEvent) => void) | undefined, events.onFocus)}
+        onBlur={chain(onBlur as ((e: FocusEvent) => void) | undefined, events.onBlur)}
+        onKeyDown={chain(onKeyDown as ((e: KeyboardEvent) => void) | undefined, events.onKeyDown)}
         ref={anchor as RefObject<HTMLButtonElement | null>}
         aria-description={tipText(tip)}
       >
@@ -187,18 +219,40 @@ export function TipLine({
   tip,
   side,
   children,
+  onPointerEnter,
+  onPointerLeave,
+  onPointerCancel,
+  onFocus,
+  onBlur,
+  onKeyDown,
+  tabIndex = 0,
   ...rest
 }: Omit<HTMLAttributes<HTMLParagraphElement>, 'title' | 'ref' | 'children'> & {
   tip: TipModel;
   side: TipSide;
   children?: ComponentChildren;
 }) {
-  const { anchor, open, events } = useTip();
+  const { anchor, open, events } = useTip(false);
   return (
     <>
       <p
         {...rest}
-        {...events}
+        tabIndex={tabIndex}
+        onPointerEnter={chain(
+          onPointerEnter as ((e: PointerEvent) => void) | undefined,
+          events.onPointerEnter,
+        )}
+        onPointerLeave={chain(
+          onPointerLeave as ((e: PointerEvent) => void) | undefined,
+          events.onPointerLeave,
+        )}
+        onPointerCancel={chain(
+          onPointerCancel as ((e: PointerEvent) => void) | undefined,
+          events.onPointerCancel,
+        )}
+        onFocus={chain(onFocus as ((e: FocusEvent) => void) | undefined, events.onFocus)}
+        onBlur={chain(onBlur as ((e: FocusEvent) => void) | undefined, events.onBlur)}
+        onKeyDown={chain(onKeyDown as ((e: KeyboardEvent) => void) | undefined, events.onKeyDown)}
         ref={anchor as RefObject<HTMLParagraphElement | null>}
         aria-description={tipText(tip)}
       >

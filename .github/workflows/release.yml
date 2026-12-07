@@ -34,15 +34,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v6
-
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
-          cache: pnpm
+          cache: npm
 
       - name: Install
-        run: pnpm install --frozen-lockfile
+        run: npm ci
 
       - name: Read the version
         id: version
@@ -68,28 +66,28 @@ jobs:
           fi
 
       - name: Type check, lint, format check and unit tests
-        run: pnpm check
+        run: npm run check
 
       - name: Determinism soak
-        run: pnpm soak --raids 500
+        run: npm run soak -- --raids 500
 
       - name: Live match soak
-        run: pnpm soak:live --matches 500
+        run: npm run soak:live -- --matches 500
 
       - name: Build the client
-        run: pnpm build
+        run: npm run build
 
       - name: Release checks
-        run: pnpm release:check --built
+        run: npm run release:check -- --built
 
       - name: Install the test browser
-        run: pnpm --filter @shattersky/client exec playwright install --with-deps chromium
+        run: npm exec --workspace=@shattersky/client -- playwright install --with-deps chromium
 
       - name: Browser tests
-        run: pnpm test:e2e
+        run: npm run test:e2e
 
       - name: Performance budgets
-        run: pnpm perf
+        run: npm run perf
 
       - name: Pack the game
         run: |

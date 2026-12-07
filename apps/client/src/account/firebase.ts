@@ -84,6 +84,9 @@ function userOf(user: User): CloudUser {
   return { uid: user.uid, name: name ?? null, guest: user.isAnonymous };
 }
 
+/** App names already wired to the local emulators (connecting twice throws). */
+const emulatorApps = new Set<string>();
+
 /**
  * Opens the service. `appName` is for tests that open it more than once: the
  * game opens it once, under Firebase's own default name.
@@ -97,7 +100,8 @@ export function openFirebase(
   const app = getApps().find((a) => a.name === targetName) ?? initializeApp(settings, appName);
   const auth = getAuth(app);
   const database = getFirestore(app);
-  if (emulator) {
+  if (emulator && !emulatorApps.has(targetName)) {
+    emulatorApps.add(targetName);
     connectAuthEmulator(auth, `http://${EMULATOR_HOST}:${AUTH_EMULATOR_PORT}`, {
       disableWarnings: true,
     });

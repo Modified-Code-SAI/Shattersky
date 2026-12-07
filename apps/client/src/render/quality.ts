@@ -23,8 +23,6 @@ export interface QualitySettings {
   readonly shadowCascades: number;
   /** Width of each shadow map in pixels. */
   readonly shadowMapSize: number;
-  /** How far from the camera shadows reach, in metres. */
-  readonly shadowDistance: number;
   /** Soft darkening where surfaces meet. */
   readonly ambientOcclusion: boolean;
   /** Share of the screen size the ambient occlusion is worked out at. */
@@ -51,8 +49,6 @@ export interface QualitySettings {
   readonly farView: 'full' | 'reduced' | 'none';
   /** Texture sharpness at grazing angles. */
   readonly anisotropy: number;
-  /** Whether water shows the scene bent through it and reflected on it. */
-  readonly waterRefraction: boolean;
   /**
    * How far the painterly brush reaches, as a share of the picture's height.
    * 0 leaves the brush out. See post/painterly.ts.
@@ -67,7 +63,6 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
     renderScale: 1,
     shadowCascades: 4,
     shadowMapSize: 2048,
-    shadowDistance: 220,
     ambientOcclusion: true,
     ambientOcclusionScale: 1,
     bloom: true,
@@ -80,7 +75,6 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
     maxDebris: 600,
     farView: 'full',
     anisotropy: 16,
-    waterRefraction: true,
     brush: 0.0038,
   },
   high: {
@@ -89,7 +83,6 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
     renderScale: 1,
     shadowCascades: 3,
     shadowMapSize: 2048,
-    shadowDistance: 180,
     ambientOcclusion: true,
     ambientOcclusionScale: 0.5,
     bloom: true,
@@ -102,7 +95,6 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
     maxDebris: 400,
     farView: 'full',
     anisotropy: 8,
-    waterRefraction: true,
     brush: 0.0038,
   },
   medium: {
@@ -111,7 +103,6 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
     renderScale: 1,
     shadowCascades: 2,
     shadowMapSize: 1536,
-    shadowDistance: 130,
     ambientOcclusion: false,
     ambientOcclusionScale: 0.5,
     bloom: true,
@@ -124,7 +115,6 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
     maxDebris: 200,
     farView: 'reduced',
     anisotropy: 4,
-    waterRefraction: false,
     brush: 0.0034,
   },
   low: {
@@ -133,7 +123,6 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
     renderScale: 0.75,
     shadowCascades: 1,
     shadowMapSize: 1024,
-    shadowDistance: 90,
     ambientOcclusion: false,
     ambientOcclusionScale: 0.5,
     bloom: false,
@@ -146,7 +135,6 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
     maxDebris: 80,
     farView: 'reduced',
     anisotropy: 2,
-    waterRefraction: false,
     brush: 0,
   },
 };
@@ -240,44 +228,69 @@ export function settingsFor(
 /**
  * Watches frame times and says when the preset should move down or up.
  *
+ * It is refresh-rate-aware: a 60 Hz display hitting steady 16.7 ms frames with
+ * low CPU work time can step up, and a 30 Hz battery-capped display running
+ * smoothly at ~33.3 ms with low CPU work time is not falsely downgraded.
+ *
  * It only acts on steady evidence: about three seconds of slow frames to step
  * down, and a long run of fast ones to step back up. After stepping down it
  * will not step up past where it struggled, so it cannot flip back and forth.
  */
 export class QualityGovernor {
-  /** Frames slower than this many milliseconds on average ask for less. */
+  /** Frames slower than this many milliseconds on average (at 60 Hz+) ask for less. */
   static readonly SLOW_MS = 22;
-  /** Frames faster than this on average leave room for more. */
-  static readonly FAST_MS = 9;
+  /** Frames at or below this on average (with headroom in workMs) leave room for more. */
+  static readonly FAST_MS = 17.5;
+  /** CPU work per frame below this shows real headroom when vsync-capped at 60 Hz. */
+  static readonly HEADROOM_WORK_MS = 8;
 
-  #average = 16;
+  #average = 16.67;
+  #workAverage = 4;
   #slowFor = 0;
   #fastFor = 0;
   #ceiling = 0;
 
   /**
-   * Call once per frame with the time the frame took and the preset in use.
+   * Call once per frame with the time since the last frame, the preset in use,
+   * and optionally the stage's own CPU work time in milliseconds.
    * Returns the preset to switch to, or null to stay.
    */
-  update(frameMs: number, current: QualityName): QualityName | null {
+  update(frameMs: number, current: QualityName, workMs?: number): QualityName | null {
     // A stall such as a hidden tab says nothing about the machine.
     if (frameMs > 250) return null;
     this.#average += (frameMs - this.#average) * 0.05;
+    if (workMs !== undefined && Number.isFinite(workMs)) {
+      this.#workAverage += (workMs - this.#workAverage) * 0.08;
+    }
     const seconds = frameMs / 1000;
-    this.#slowFor = this.#average > QualityGovernor.SLOW_MS ? this.#slowFor + seconds : 0;
-    this.#fastFor = this.#average < QualityGovernor.FAST_MS ? this.#fastFor + seconds : 0;
+    // Detect a smooth 30 Hz vsync cap (~33.3 ms intervals with low CPU work) so battery mode
+    // is not mistakenly treated as GPU overload.
+    const cappedAt30Hz =
+      workMs !== undefined &&
+      this.#average >= 30 &&
+      this.#average <= 36 &&
+      this.#workAverage < QualityGovernor.HEADROOM_WORK_MS;
+    const isSlow = !cappedAt30Hz && this.#average > QualityGovernor.SLOW_MS;
+    const hasHeadroom =
+      workMs === undefined
+        ? this.#average < 9
+        : this.#workAverage < QualityGovernor.HEADROOM_WORK_MS;
+    const isFast = this.#average <= QualityGovernor.FAST_MS && hasHeadroom;
+
+    this.#slowFor = isSlow ? this.#slowFor + seconds : 0;
+    this.#fastFor = isFast ? this.#fastFor + seconds : 0;
 
     const index = QUALITY_NAMES.indexOf(current);
     if (this.#slowFor > 3 && index < QUALITY_NAMES.length - 1) {
       this.#slowFor = 0;
       this.#fastFor = 0;
       this.#ceiling = index + 1;
-      this.#average = 16;
+      this.#average = 16.67;
       return QUALITY_NAMES[index + 1] ?? null;
     }
     if (this.#fastFor > 20 && index > this.#ceiling) {
       this.#fastFor = 0;
-      this.#average = 16;
+      this.#average = 16.67;
       return QUALITY_NAMES[index - 1] ?? null;
     }
     return null;

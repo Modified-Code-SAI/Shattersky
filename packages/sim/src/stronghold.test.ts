@@ -70,6 +70,7 @@ function ctxOf(sim: Simulation, data = GAME_DATA): Ctx {
     events: [],
     cache: newCache(),
     unitsOn: [],
+    raidersOn: [],
     structuresOn: [],
     unitsLeft: false,
   };

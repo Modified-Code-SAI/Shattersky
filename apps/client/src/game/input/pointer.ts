@@ -32,8 +32,9 @@ export interface PointerHandlers {
 
 /** A press that moves less than this many pixels is a click. */
 const CLICK_SLOP = 6;
-/** Pixels of scroll that one line of wheel travel stands for. */
+/** Pixels of scroll that one line or one page of wheel travel stands for. */
 const LINE_HEIGHT = 16;
+const PAGE_HEIGHT = 400;
 
 type Press =
   | { readonly kind: 'controls'; readonly id: number; readonly x: number; readonly y: number }
@@ -47,6 +48,9 @@ export class Pointer {
   #moved = false;
   #lastX = 0;
   #lastY = 0;
+  #inside = false;
+  readonly #touches = new Map<number, { x: number; y: number }>();
+  #pinchDist: number | null = null;
   /** Where the pointer is, in window coordinates. */
   clientX = 0;
   clientY = 0;
@@ -76,11 +80,12 @@ export class Pointer {
     canvas.addEventListener('pointerdown', (event) => this.#onDown(canvas, event), { signal });
     canvas.addEventListener('pointermove', (event) => this.#onMove(event), { signal });
     canvas.addEventListener('pointerup', (event) => this.#onUp(event), { signal });
-    canvas.addEventListener('pointercancel', () => this.#abandon(), { signal });
+    canvas.addEventListener('pointercancel', (event) => this.#onCancel(event), { signal });
     canvas.addEventListener(
       'pointerenter',
       (event) => {
         this.#track(event);
+        this.#inside = true;
         this.overView = true;
       },
       { signal },
@@ -88,6 +93,7 @@ export class Pointer {
     canvas.addEventListener(
       'pointerleave',
       () => {
+        this.#inside = false;
         // A captured press keeps reporting moves even from outside the view.
         if (this.#press === null) this.overView = false;
       },
@@ -99,7 +105,12 @@ export class Pointer {
       (event) => {
         event.preventDefault();
         this.#track(event);
-        const scale = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE_HEIGHT : 1;
+        const scale =
+          event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? PAGE_HEIGHT
+            : event.deltaMode === WheelEvent.DOM_DELTA_LINE
+              ? LINE_HEIGHT
+              : 1;
         // Browsers report a trackpad pinch as a wheel turn with Ctrl held.
         this.#handlers.wheel(event.deltaY * scale, this.spot, event.ctrlKey);
       },
@@ -124,6 +135,9 @@ export class Pointer {
       'blur',
       () => {
         this.shift = false;
+        this.#inside = false;
+        this.#touches.clear();
+        this.#pinchDist = null;
         this.#abandon();
       },
       { signal },
@@ -134,8 +148,11 @@ export class Pointer {
     this.#abort?.abort();
     this.#abort = null;
     this.shift = false;
+    this.#inside = false;
     this.overView = false;
     this.#press = null;
+    this.#touches.clear();
+    this.#pinchDist = null;
   }
 
   #track(event: MouseEvent): void {
@@ -145,8 +162,25 @@ export class Pointer {
   }
 
   #onDown(canvas: HTMLCanvasElement, event: PointerEvent): void {
+    if (event.pointerType === 'touch') {
+      this.#touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (this.#touches.size >= 2) {
+        this.#abandon();
+        const pts = [...this.#touches.values()];
+        const a = pts[0]!;
+        const b = pts[1]!;
+        this.#pinchDist = Math.hypot(b.x - a.x, b.y - a.y);
+        try {
+          canvas.setPointerCapture(event.pointerId);
+        } catch {
+          // Synthetic events may not support pointer capture.
+        }
+        return;
+      }
+    }
     if (this.#press !== null) return;
     this.#track(event);
+    this.#inside = true;
     this.overView = true;
     const at = { id: event.pointerId, x: event.clientX, y: event.clientY };
     this.#moved = false;
@@ -169,10 +203,33 @@ export class Pointer {
     } else {
       return;
     }
-    canvas.setPointerCapture(event.pointerId);
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // Synthetic events or detached targets may not support pointer capture.
+    }
   }
 
   #onMove(event: PointerEvent): void {
+    if (event.pointerType === 'touch' && this.#touches.has(event.pointerId)) {
+      this.#touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (this.#touches.size >= 2) {
+        const pts = [...this.#touches.values()];
+        const a = pts[0]!;
+        const b = pts[1]!;
+        const dist = Math.hypot(b.x - a.x, b.y - a.y);
+        if (this.#pinchDist !== null) {
+          const delta = this.#pinchDist - dist;
+          if (Math.abs(delta) > 0.5) {
+            this.clientX = (a.x + b.x) / 2;
+            this.clientY = (a.y + b.y) / 2;
+            this.#handlers.wheel(delta, this.spot, true);
+          }
+        }
+        this.#pinchDist = dist;
+        return;
+      }
+    }
     this.#track(event);
     const press = this.#press;
     if (press?.id !== event.pointerId) return;
@@ -186,7 +243,7 @@ export class Pointer {
     // whole path even when few frames are drawn along the way.
     if (press.kind === 'controls') this.#handlers.drag(this.spot);
     if (!this.#moved) return;
-    if (press.kind === 'camera' || press.kind === 'maybeClick') {
+    if (press.kind === 'camera' || press.kind === 'maybeClick' || press.kind === 'secondary') {
       this.#handlers.orbit(event.clientX - this.#lastX, event.clientY - this.#lastY);
     }
     this.#lastX = event.clientX;
@@ -194,10 +251,15 @@ export class Pointer {
   }
 
   #onUp(event: PointerEvent): void {
+    if (event.pointerType === 'touch') {
+      this.#touches.delete(event.pointerId);
+      if (this.#touches.size < 2) this.#pinchDist = null;
+    }
     this.#track(event);
     const press = this.#press;
     if (press?.id !== event.pointerId) return;
     this.#press = null;
+    if (!this.#inside) this.overView = false;
     const moved = this.#moved;
     switch (press.kind) {
       case 'controls':
@@ -214,7 +276,16 @@ export class Pointer {
     }
   }
 
+  #onCancel(event: PointerEvent): void {
+    if (event.pointerType === 'touch') {
+      this.#touches.delete(event.pointerId);
+      if (this.#touches.size < 2) this.#pinchDist = null;
+    }
+    this.#abandon();
+  }
+
   #abandon(): void {
+    if (!this.#inside) this.overView = false;
     if (this.#press === null) return;
     const wasControls = this.#press.kind === 'controls';
     this.#press = null;

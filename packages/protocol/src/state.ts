@@ -85,7 +85,7 @@ export function matchLengthForMinutes(minutes: number): MatchLength {
 export function matchTimingsFor(length: MatchLength, durationMs?: number | null): MatchTimings {
   const quick: MatchTimings = { foundingMs: 180_000, openWarMs: 510_000, starfallMs: 150_000 };
   const standard: MatchTimings = { foundingMs: 180_000, openWarMs: 840_000, starfallMs: 240_000 };
-  if (durationMs === undefined || durationMs === null) {
+  if (durationMs === undefined || durationMs === null || !Number.isFinite(durationMs)) {
     return length === 'standard' ? standard : quick;
   }
   if (durationMs === quick.foundingMs + quick.openWarMs + quick.starfallMs) return quick;
@@ -118,7 +118,8 @@ export function matchTimingsFor(length: MatchLength, durationMs?: number | null)
  */
 export function renownTargetFor(mode: MatchMode, durationMs: number): number | null {
   if (mode === 'provingGround' || mode === 'campaign') return null;
-  const minutes = Math.max(MIN_MATCH_MINUTES, Math.round(durationMs / MS_PER_MINUTE));
+  const safeMs = Number.isFinite(durationMs) ? durationMs : DEFAULT_MATCH_MINUTES * MS_PER_MINUTE;
+  const minutes = Math.max(MIN_MATCH_MINUTES, Math.round(safeMs / MS_PER_MINUTE));
   const solo = Math.max(5, Math.round(minutes * 0.7));
   return mode === 'teams' ? Math.round(solo * 1.5) : solo;
 }

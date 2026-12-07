@@ -14,9 +14,11 @@ import {
   attribute,
   cameraPosition,
   cameraViewMatrix,
+  clamp,
   cos,
   dot,
   float,
+  length,
   max,
   mix,
   normalize,
@@ -26,6 +28,7 @@ import {
   pow,
   sin,
   smoothstep,
+  sqrt,
   texture,
   transformNormalByViewMatrix,
   uniform,
@@ -141,7 +144,9 @@ export class Grass {
   readonly #material: MeshStandardNodeMaterial;
   readonly #occupancy: DataTexture;
   readonly #occupied = new Uint8Array(OCCUPANCY_SIZE * OCCUPANCY_SIZE);
-  readonly #widen = uniform(1);
+  readonly #occOriginX: number;
+  readonly #occOriginZ: number;
+  readonly #thinByUniform = uniform(100);
   #thinBy = 100;
   #occupancyKey = '';
 
@@ -153,6 +158,8 @@ export class Grass {
     quality: QualitySettings,
   ) {
     this.#shape = shape;
+    this.#occOriginX = Math.floor(shape.centreX - OCCUPANCY_SIZE / 2);
+    this.#occOriginZ = Math.floor(shape.centreZ - OCCUPANCY_SIZE / 2);
     this.group.name = 'grass';
 
     this.#occupancy = new DataTexture(
@@ -188,11 +195,16 @@ export class Grass {
     if (key === this.#occupancyKey) return;
     this.#occupancyKey = key;
     this.#occupied.fill(0);
+    const ox = this.#occOriginX;
+    const oz = this.#occOriginZ;
     for (const f of footprints) {
       for (let z = f.z; z < f.z + f.depth; z++) {
+        const tz = z - oz;
+        if (tz < 0 || tz >= OCCUPANCY_SIZE) continue;
         for (let x = f.x; x < f.x + f.width; x++) {
-          if (x < 0 || z < 0 || x >= OCCUPANCY_SIZE || z >= OCCUPANCY_SIZE) continue;
-          this.#occupied[z * OCCUPANCY_SIZE + x] = 255;
+          const tx = x - ox;
+          if (tx < 0 || tx >= OCCUPANCY_SIZE) continue;
+          this.#occupied[tz * OCCUPANCY_SIZE + tx] = 255;
         }
       }
     }
@@ -201,17 +213,13 @@ export class Grass {
 
   /** Thins the grass as the camera pulls away. Call once a frame. */
   update(camera: Camera): void {
-    let nearest = Infinity;
+    const span = Math.max(1, this.#thinBy - 26);
     for (const patch of this.#patches) {
       const distance = camera.position.distanceTo(patch.centre);
-      nearest = Math.min(nearest, distance);
       // All of it up close, a third of it from far away.
-      const share = 1 - 0.67 * Math.min(1, Math.max(0, (distance - 26) / (this.#thinBy - 26)));
+      const share = 1 - 0.67 * Math.min(1, Math.max(0, (distance - 26) / span));
       patch.geometry.instanceCount = Math.max(1, Math.floor(patch.total * share));
     }
-    // Fewer tufts are drawn wider, so the meadow keeps its cover.
-    const nearShare = 1 - 0.67 * Math.min(1, Math.max(0, (nearest - 26) / (this.#thinBy - 26)));
-    this.#widen.value = 1 / Math.sqrt(nearShare);
   }
 
   dispose(): void {
@@ -230,6 +238,7 @@ export class Grass {
 
   #plant(noise: NoiseField, quality: QualitySettings): void {
     this.#thinBy = quality.grassDistance;
+    this.#thinByUniform.value = Math.max(27, quality.grassDistance);
     const perTile = quality.grassDensity;
     if (perTile <= 0) return;
     const shape = this.#shape;
@@ -315,8 +324,9 @@ export class Grass {
     const size = place.w;
     const height = positionLocal.y;
 
-    // Nothing grows where a building stands.
-    const built = texture(this.#occupancy, root.div(OCCUPANCY_SIZE)).r;
+    // Nothing grows where a building stands (anchored around the island centre).
+    const occUv = root.sub(vec2(this.#occOriginX, this.#occOriginZ)).div(OCCUPANCY_SIZE);
+    const built = texture(this.#occupancy, occUv).r;
     const standing = smoothstep(0.55, 0.2, built);
 
     // Gusts are read from the drifting noise, so whole swathes lean together,
@@ -331,10 +341,17 @@ export class Grass {
     );
     const lean = gust.add(shiver).mul(strength).mul(height.mul(height)).mul(0.11);
 
+    // Per-tuft widening compensates smoothly for distance thinning without stretching foreground blades.
+    const dist = length(cameraPosition.sub(vec3(root.x, 0, root.y)));
+    const share = float(1).sub(
+      clamp(dist.sub(26).div(this.#thinByUniform.sub(26)), 0, 1).mul(0.67),
+    );
+    const widen = float(1).div(sqrt(share));
+
     const c = cos(turn);
     const s = sin(turn);
-    const wide = positionLocal.x.mul(size).mul(this.#widen);
-    const deep = positionLocal.z.mul(size).mul(this.#widen);
+    const wide = positionLocal.x.mul(size).mul(widen);
+    const deep = positionLocal.z.mul(size).mul(widen);
     const tall = size.mul(BLADE_HEIGHT).mul(standing);
     material.positionNode = vec3(
       root.x.add(c.mul(wide).sub(s.mul(deep))).add(windDirection.x.mul(lean)),

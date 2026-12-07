@@ -63,6 +63,13 @@ describe('square roots', () => {
     expect(fx.isqrt(root * root + 1)).toBe(root);
   });
 
+  it('throws RangeError for negative and non-finite inputs without hanging', () => {
+    expect(() => fx.isqrt(-1)).toThrow(RangeError);
+    expect(() => fx.isqrt(Number.NaN)).toThrow(RangeError);
+    expect(() => fx.isqrt(Number.POSITIVE_INFINITY)).toThrow(RangeError);
+    expect(() => fx.isqrt(Number.NEGATIVE_INFINITY)).toThrow(RangeError);
+  });
+
   it('measures lengths', () => {
     expect(fx.length(fixedFromInt(3), fixedFromInt(4))).toBe(fixedFromInt(5));
     expect(fx.length(fixedFromInt(44), fixedFromInt(44))).toBe(4078003);

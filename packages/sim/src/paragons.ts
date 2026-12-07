@@ -17,7 +17,7 @@ import {
   type OrderParagonCommand,
   type RejectReason,
 } from '@shattersky/protocol';
-import { newUnit, restHeightOf } from './bodies.ts';
+import { bodyOf, newUnit, restHeightOf } from './bodies.ts';
 import { isPoint, isRecord, isWhole } from './checks.ts';
 import {
   activeRaidOn,
@@ -444,7 +444,17 @@ export function checkOrderParagon(
   const foe = findById(state.units, target);
   if (foe !== undefined) {
     if (foe.island !== unit.island || !inTheFight(foe)) return 'unknownTarget';
-    return defendsIsland(state, foe) === defending ? 'unknownTarget' : null;
+    if (defendsIsland(state, foe) === defending) return 'unknownTarget';
+    const weapon = bodyOf(ctx, unit)?.attack;
+    const foeBody = bodyOf(ctx, foe);
+    if (
+      weapon === undefined ||
+      foeBody === undefined ||
+      (weapon.hits !== 'both' && weapon.hits !== foeBody.layer)
+    ) {
+      return 'unknownTarget';
+    }
+    return null;
   }
   // Only a raiding Paragon attacks structures, and only ones it can see.
   const structure = findById(state.structures, target);

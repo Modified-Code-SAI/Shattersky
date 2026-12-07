@@ -18,6 +18,7 @@ import {
   Scene,
   Vector2,
   Vector3,
+  type MeshStandardNodeMaterial,
   type WebGPURenderer,
 } from 'three/webgpu';
 import {
@@ -69,10 +70,10 @@ import {
 import { Atmosphere } from './sky/atmosphere.ts';
 import { planBackdrop } from './sky/backdrop-plan.ts';
 import { FAR_DETAIL } from './sky/backdrop-shape.ts';
-import { Backdrop } from './sky/backdrop.ts';
+import { Backdrop, createFarMaterial } from './sky/backdrop.ts';
 import { CloudSea } from './sky/cloud-sea.ts';
 import { Sky } from './sky/sky.ts';
-import { Brook } from './terrain/brook.ts';
+import { Brook, createBrookMaterial } from './terrain/brook.ts';
 import { NoiseField } from './terrain/cover.ts';
 import { Grass } from './terrain/grass.ts';
 import {
@@ -81,10 +82,10 @@ import {
   SHOULDER_REACH,
   type IslandShape,
 } from './terrain/island-shape.ts';
-import { Island, type IslandTextures } from './terrain/island.ts';
+import { createRockMaterial, Island, type IslandTextures } from './terrain/island.ts';
 import { applyBiomePalette } from './terrain/palette.ts';
 import { scatterShoulders } from './terrain/woods-shape.ts';
-import { Woods } from './terrain/woods.ts';
+import { createFoliageMaterial, Woods } from './terrain/woods.ts';
 
 export interface StageOptions {
   readonly canvas: HTMLCanvasElement;
@@ -272,6 +273,11 @@ export class Stage {
   readonly #pointer = new Vector2();
   readonly #hit = new Vector3();
   readonly #observer: ResizeObserver;
+  readonly #onViewportChange: () => void;
+  readonly #rockMaterial: MeshStandardNodeMaterial;
+  readonly #foliageMaterial: MeshStandardNodeMaterial;
+  readonly #brookMaterial: MeshStandardNodeMaterial;
+  readonly #farMaterial: MeshStandardNodeMaterial;
 
   #quality: QualitySettings;
   readonly #hints: MachineHints;
@@ -323,6 +329,8 @@ export class Stage {
   readonly #skyship: Skyship;
   /** The structure layer's list of what stands, as last passed to the rubble. */
   #standingSeen = -1;
+  /** The structure layer's footprints (including traps), as last passed to the grass. */
+  #footprintSeen = -1;
   /** The seat whose eyes the picture is seen through. It decides which hidden things show. */
   #viewer = 0;
   #sharpness: SharpnessName;
@@ -378,6 +386,10 @@ export class Stage {
     this.#models = models;
     this.#modelsFor = quality;
     this.#library = new SurfaceLibrary(surfaces, this.#atmosphere, textures.noise);
+    this.#rockMaterial = createRockMaterial(textures);
+    this.#foliageMaterial = createFoliageMaterial(textures.noise, this.#billow, this.#atmosphere);
+    this.#brookMaterial = createBrookMaterial(textures.noise, this.#atmosphere);
+    this.#farMaterial = createFarMaterial(textures.noise, this.#atmosphere);
     this.stats = { frameMs: 16.7, workMs: 0, drawCalls: 0, triangles: 0, quality, auto };
     this.#shake.strength = options.shake ?? (asksForLessMotion() ? 0 : 1);
     this.#sharpness = options.sharpness ?? STANDARD_SHARPNESS;
@@ -419,6 +431,11 @@ export class Stage {
       SHARPNESS[this.#sharpness],
     );
 
+    this.#onViewportChange = () => {
+      this.#canvasBox = null;
+    };
+    window.addEventListener('scroll', this.#onViewportChange, { passive: true });
+    window.addEventListener('resize', this.#onViewportChange, { passive: true });
     this.#observer = new ResizeObserver(() => this.resize());
     this.#observer.observe(renderer.domElement);
     this.resize();
@@ -566,6 +583,7 @@ export class Stage {
         ship: (out) => this.#skyship.centre(out),
         pulseReach: (type) => this.#pulses.get(type) ?? null,
         trapReach: (type) => this.#traps.get(type) ?? null,
+        structureStanding: (id) => structures.isStanding(id),
         focus: (id) => {
           const list = this.#latest?.structures;
           if (list === undefined) return 0;
@@ -613,6 +631,7 @@ export class Stage {
       planBackdrop(shape).filter((floating) => floating.kind === 'island'),
     );
     this.#standingSeen = -1;
+    this.#footprintSeen = -1;
   }
 
   /**
@@ -671,7 +690,7 @@ export class Stage {
       const between = startedAt - this.#lastFrameAt;
       this.stats.frameMs += (between - this.stats.frameMs) * 0.08;
       if (this.stats.auto) {
-        const next = this.#governor.update(between, this.#quality.name);
+        const next = this.#governor.update(between, this.#quality.name, this.stats.workMs);
         if (next !== null) this.#applyQuality(next);
       }
     }
@@ -747,12 +766,17 @@ export class Stage {
     this.#flight?.sync(world, blend, this.#time);
     this.#aegis.update(world, world.tick - 1 + blend, seconds, this.#time);
     this.#brook?.update(seconds, this.#particles);
-    // Rubble bounces off whatever stands. The list is passed on only when it changes.
+    // Rubble bounces off whatever stands; grass clears under all visible footprints (including traps).
     const structures = this.#structures;
-    if (structures !== null && structures.standingRevision !== this.#standingSeen) {
-      this.#standingSeen = structures.standingRevision;
-      this.#debris.setObstacles(structures.standing);
-      this.#grass?.setOccupied(structures.footprints);
+    if (structures !== null) {
+      if (structures.standingRevision !== this.#standingSeen) {
+        this.#standingSeen = structures.standingRevision;
+        this.#debris.setObstacles(structures.standing);
+      }
+      if (structures.footprintRevision !== this.#footprintSeen) {
+        this.#footprintSeen = structures.footprintRevision;
+        this.#grass?.setOccupied(structures.footprints);
+      }
     }
     this.#debris.update(seconds);
     this.#director?.update(seconds);
@@ -868,6 +892,8 @@ export class Stage {
   dispose(): void {
     this.#disposed = true;
     this.#observer.disconnect();
+    window.removeEventListener('scroll', this.#onViewportChange);
+    window.removeEventListener('resize', this.#onViewportChange);
     for (const ground of this.#grounds.values()) disposeGround(ground);
     this.#grounds.clear();
     this.#structures?.dispose();
@@ -880,6 +906,10 @@ export class Stage {
     this.marks.dispose();
     this.#skyship.dispose();
     this.#library.dispose();
+    this.#rockMaterial.dispose();
+    this.#foliageMaterial.dispose();
+    this.#brookMaterial.dispose();
+    this.#farMaterial.dispose();
     this.#models.dispose();
     this.#nextModels?.library.dispose();
     this.#nextModels = null;
@@ -960,6 +990,7 @@ export class Stage {
       }
       this.#renderer = gpu.renderer;
       this.#watchDevice(gpu.renderer);
+      this.#sun.resetShadow();
       this.#sky.rebind(gpu.renderer);
       this.#post.rebind(gpu.renderer);
       // The sky's light on the world is photographed again on the next frame.
@@ -1004,6 +1035,7 @@ export class Stage {
       FAR_DETAIL[farView],
       this.#textures.noise,
       this.#atmosphere,
+      this.#farMaterial,
     );
   }
 
@@ -1013,12 +1045,13 @@ export class Stage {
     return {
       shape,
       woods: this.#plantWoods(shape, scatter),
-      brook: new Brook(shape, this.#textures.noise, this.#atmosphere),
+      brook: new Brook(shape, this.#textures.noise, this.#atmosphere, this.#brookMaterial),
       island: new Island(
         shape,
         scatter,
         this.#textures,
         this.#quality.name === 'low' ? ISLAND_DETAIL.reduced : ISLAND_DETAIL.full,
+        this.#rockMaterial,
       ),
       grass: new Grass(
         shape,
@@ -1042,6 +1075,7 @@ export class Stage {
       this.#billow,
       this.#atmosphere,
       this.#models,
+      this.#foliageMaterial,
     );
   }
 
@@ -1065,14 +1099,20 @@ export class Stage {
     if (this.#nextModels !== null) return;
     if (this.#fetchingFor !== null && sameDetail(this.#fetchingFor, name)) return;
     this.#fetchingFor = name;
-    void loadModels({ quality: name }).then((library) => {
-      if (this.#disposed || this.#fetchingFor !== name) {
-        library.dispose();
-        return;
-      }
-      this.#fetchingFor = null;
-      this.#nextModels = { quality: name, library };
-    });
+    void loadModels({ quality: name }).then(
+      (library) => {
+        if (this.#disposed || this.#fetchingFor !== name) {
+          library.dispose();
+          return;
+        }
+        this.#fetchingFor = null;
+        this.#nextModels = { quality: name, library };
+      },
+      (error: unknown) => {
+        if (this.#fetchingFor === name) this.#fetchingFor = null;
+        console.warn('Could not load models for the chosen quality preset.', error);
+      },
+    );
   }
 
   /** Puts in models fetched for another preset. Called only as an island is shown. */
@@ -1107,6 +1147,14 @@ export class Stage {
     if (settings === this.#quality) return;
     this.#quality = settings;
     this.stats.quality = name;
+    if (this.#textures.layers.colour.anisotropy !== settings.anisotropy) {
+      this.#textures.layers.colour.anisotropy = settings.anisotropy;
+      this.#textures.layers.colour.needsUpdate = true;
+    }
+    if (this.#surfaces.colour.anisotropy !== settings.anisotropy) {
+      this.#surfaces.colour.anisotropy = settings.anisotropy;
+      this.#surfaces.colour.needsUpdate = true;
+    }
     this.#followModels(name);
     this.#sun.setQuality(this.#quality);
     this.#post.setQuality(this.#quality);
@@ -1156,30 +1204,43 @@ export async function createStage(options: StageOptions): Promise<Stage> {
   const asked = options.quality ?? 'auto';
   const quality = asked === 'auto' ? startingQuality(gpu.hints) : asked;
   const anisotropy = QUALITY[quality].anisotropy;
-  const [layers, surfaces, models] = await Promise.all([
-    loadMaterialLayers('terrain', TEXTURE_SIZE, anisotropy),
-    loadMaterialLayers('surfaces', TEXTURE_SIZE, anisotropy),
-    // The models are loaded at the detail the starting quality calls for, and
-    // follow the preset when it changes (see `#followModels`).
-    loadModels({ quality }),
-  ]);
-  const noise = createNoiseTexture();
-  const pixels = noise.image.data as Uint8Array;
-  const textures: IslandTextures = {
-    layers,
-    noise,
-    noiseField: new NoiseField(pixels, noise.image.width),
-  };
-  return new Stage(
-    gpu.renderer,
-    gpu.backend,
-    options,
-    quality,
-    asked === 'auto',
-    gpu.hints,
-    gpu.card,
-    textures,
-    surfaces,
-    models,
-  );
+  let layers: MaterialLayers | null = null;
+  let surfaces: MaterialLayers | null = null;
+  let models: ModelLibrary | null = null;
+  let noise: ReturnType<typeof createNoiseTexture> | null = null;
+  try {
+    [layers, surfaces, models] = await Promise.all([
+      loadMaterialLayers('terrain', TEXTURE_SIZE, anisotropy),
+      loadMaterialLayers('surfaces', TEXTURE_SIZE, anisotropy),
+      // The models are loaded at the detail the starting quality calls for, and
+      // follow the preset when it changes (see `#followModels`).
+      loadModels({ quality }),
+    ]);
+    noise = createNoiseTexture();
+    const pixels = noise.image.data as Uint8Array;
+    const textures: IslandTextures = {
+      layers,
+      noise,
+      noiseField: new NoiseField(pixels, noise.image.width),
+    };
+    return new Stage(
+      gpu.renderer,
+      gpu.backend,
+      options,
+      quality,
+      asked === 'auto',
+      gpu.hints,
+      gpu.card,
+      textures,
+      surfaces,
+      models,
+    );
+  } catch (error) {
+    if (layers !== null) disposeMaterialLayers(layers);
+    if (surfaces !== null) disposeMaterialLayers(surfaces);
+    models?.dispose();
+    noise?.dispose();
+    void gpu.renderer.dispose();
+    throw error;
+  }
 }

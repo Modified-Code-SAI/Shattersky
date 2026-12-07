@@ -12,6 +12,7 @@
  * sign in.
  */
 import type { DataIndex } from '@shattersky/data';
+import { MAX_NAME_LENGTH } from '@shattersky/protocol';
 import { sanitiseBlueprint, type Blueprint } from '../game/blueprint.ts';
 import {
   emptyCampaignProgress,
@@ -39,7 +40,7 @@ import {
 export const SAVE_VERSION = 1;
 
 export const DEFAULT_NAME = 'Warden';
-export const NAME_MAX = 20;
+export const NAME_MAX = MAX_NAME_LENGTH;
 export const DEFAULT_CITADEL_BIOME: BiomeId = 'highmeadow';
 
 export interface WardenSave {

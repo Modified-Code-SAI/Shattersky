@@ -97,17 +97,18 @@ export function SigilIcon({ earned }: { earned: boolean }) {
   );
 }
 
+const SEAT_SHAPES: readonly ComponentChildren[] = [
+  <path d="M8 1.5 14.5 8 8 14.5 1.5 8z" />,
+  <path d="M8 2 14.5 13.5h-13z" />,
+  <circle cx="8" cy="8" r="6" />,
+  <path d="M2.5 2.5h11v11h-11z" />,
+];
+
 /**
  * A seat's emblem. Each seat has a colour and a shape of its own, so the two
  * never have to be told apart by colour alone.
  */
 export function SeatEmblem({ seat }: { seat: number }) {
-  const shapes = [
-    <path d="M8 1.5 14.5 8 8 14.5 1.5 8z" />,
-    <path d="M8 2 14.5 13.5h-13z" />,
-    <circle cx="8" cy="8" r="6" />,
-    <path d="M2.5 2.5h11v11h-11z" />,
-  ];
   return (
     <svg
       class={`emblem seat-${seat % 4}`}
@@ -117,7 +118,7 @@ export function SeatEmblem({ seat }: { seat: number }) {
       fill="currentColor"
       aria-hidden="true"
     >
-      {shapes[seat % 4]}
+      {SEAT_SHAPES[seat % 4]}
     </svg>
   );
 }

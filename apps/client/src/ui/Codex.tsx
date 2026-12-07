@@ -3,6 +3,7 @@
  * stronghold structure, and Invocation in Shattersky, drawn live from
  * `GAME_DATA` and `about.ts`, with live search and Ascension Tier filtering.
  */
+import { memo } from 'preact/compat';
 import { useState } from 'preact/hooks';
 import {
   GAME_DATA,
@@ -446,7 +447,7 @@ function InvocationsTab({
   );
 }
 
-export function CodexPanel({
+export const CodexPanel = memo(function CodexPanel({
   selectedParagon,
   mastery = emptyMasteryProgress(),
   actions,
@@ -465,7 +466,13 @@ export function CodexPanel({
   };
 
   return (
-    <Modal title="Field Codex" testid="codex" kicker="Shattersky Reference" wide>
+    <Modal
+      title="Field Codex"
+      testid="codex"
+      kicker="Shattersky Reference"
+      wide
+      onClose={() => actions.closePanel()}
+    >
       <div class="codex-tabs" role="tablist" aria-label="Codex sections">
         {TABS.map((entry) => (
           <button
@@ -546,4 +553,4 @@ export function CodexPanel({
       </div>
     </Modal>
   );
-}
+});

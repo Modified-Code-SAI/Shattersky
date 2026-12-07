@@ -79,7 +79,7 @@ if (report.failureCount > 0) {
   }
   const first = report.failures[0];
   if (first !== undefined) {
-    console.log(`Play one again with: pnpm soak --seed ${first.seed} --raids 1`);
+    console.log(`Play one again with: npm run soak -- --seed ${first.seed} --raids 1`);
   }
   console.log('');
 }

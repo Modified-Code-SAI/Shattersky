@@ -218,6 +218,18 @@ export class LiveSession implements MatchSession {
     this.#link.close();
   }
 
+  /**
+   * Detaches from the underlying link without sending `leave`, used when a
+   * fresh reconnected session replaces this one.
+   */
+  detach(): void {
+    if (this.#closed) return;
+    this.#closed = true;
+    this.#link.onMessage = () => undefined;
+    this.#link.onClose = () => undefined;
+    this.#link.close();
+  }
+
   #take(message: ServerMessage): void {
     switch (message.type) {
       case 'tick': {

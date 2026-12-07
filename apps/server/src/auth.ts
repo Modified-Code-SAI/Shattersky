@@ -8,6 +8,7 @@ import { createVerify } from 'node:crypto';
 const CERTS_URL =
   'https://www.googleapis.com/robot/v1/metadata/x509/securetoken%40system.gserviceaccount.com';
 const DEFAULT_CACHE_MS = 3_600_000;
+const FORCE_REFRESH_COOLDOWN_MS = 60_000;
 const CLOCK_SKEW_SEC = 300;
 
 export interface VerifiedUser {
@@ -49,8 +50,17 @@ export function createFirebaseVerifier(
   projectId: string,
   loadCerts?: () => Promise<CertCache>,
 ): TokenVerifier {
-  let cache: CertCache | null = null;
-  let pending: Promise<CertCache> | null = null;
+  let cache: { certs: Map<string, string>; expiresAt: number } | null = null;
+  let pending: Promise<{ certs: Map<string, string>; expiresAt: number }> | null = null;
+  let lastForceRefreshAt = 0;
+
+  const toCertMap = (raw: Readonly<Record<string, string>>): Map<string, string> => {
+    const map = new Map<string, string>();
+    for (const [kid, pem] of Object.entries(raw)) {
+      if (typeof pem === 'string') map.set(kid, pem);
+    }
+    return map;
+  };
 
   const fetchGoogleCerts = async (): Promise<CertCache> => {
     const response = await fetch(CERTS_URL, { signal: AbortSignal.timeout(10_000) });
@@ -69,13 +79,19 @@ export function createFirebaseVerifier(
     };
   };
 
-  const getCerts = async (forceRefresh: boolean): Promise<Readonly<Record<string, string>>> => {
-    if (!forceRefresh && cache !== null && Date.now() < cache.expiresAt) return cache.certs;
+  const getCerts = async (forceRefresh: boolean): Promise<Map<string, string>> => {
+    const now = Date.now();
+    if (!forceRefresh && cache !== null && now < cache.expiresAt) return cache.certs;
+    if (forceRefresh && cache !== null && now - lastForceRefreshAt < FORCE_REFRESH_COOLDOWN_MS) {
+      return cache.certs;
+    }
+    if (forceRefresh) lastForceRefreshAt = now;
     pending ??= (loadCerts ?? fetchGoogleCerts)()
       .then((loaded) => {
-        cache = loaded;
+        const entry = { certs: toCertMap(loaded.certs), expiresAt: loaded.expiresAt };
+        cache = entry;
         pending = null;
-        return loaded;
+        return entry;
       })
       .catch((error: unknown) => {
         pending = null;
@@ -96,20 +112,32 @@ export function createFirebaseVerifier(
     if (header.alg !== 'RS256' || typeof header.kid !== 'string' || header.kid === '') return null;
 
     const nowSec = Math.floor(Date.now() / 1000);
-    const { aud, iss, sub, exp, iat, name, firebase } = payload;
+    const { aud, iss, sub, exp, iat, auth_time: authTime, name, firebase } = payload;
     if (aud !== projectId || iss !== `https://securetoken.google.com/${projectId}`) return null;
     if (typeof sub !== 'string' || sub.length === 0 || sub.length > 128) return null;
-    if (typeof exp !== 'number' || exp <= nowSec - CLOCK_SKEW_SEC) return null;
-    if (typeof iat !== 'number' || iat > nowSec + CLOCK_SKEW_SEC) return null;
+    if (typeof exp !== 'number' || !Number.isFinite(exp) || exp <= nowSec - CLOCK_SKEW_SEC) {
+      return null;
+    }
+    if (typeof iat !== 'number' || !Number.isFinite(iat) || iat > nowSec + CLOCK_SKEW_SEC) {
+      return null;
+    }
+    if (
+      authTime !== undefined &&
+      (typeof authTime !== 'number' ||
+        !Number.isFinite(authTime) ||
+        authTime > nowSec + CLOCK_SKEW_SEC)
+    ) {
+      return null;
+    }
 
-    let certs: Readonly<Record<string, string>>;
+    let certs: Map<string, string>;
     try {
       certs = await getCerts(false);
-      if (certs[header.kid] === undefined) certs = await getCerts(true);
+      if (!certs.has(header.kid)) certs = await getCerts(true);
     } catch {
       return null;
     }
-    const cert = certs[header.kid];
+    const cert = certs.get(header.kid);
     if (cert === undefined) return null;
 
     try {

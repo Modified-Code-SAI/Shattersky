@@ -4,6 +4,7 @@
  * It draws what the model says and calls the game's actions. It holds no
  * state of its own, so what is on screen is always what the game last said.
  */
+import { useRef, useState } from 'preact/hooks';
 import { AccountPanel } from './Account.tsx';
 import type { UiActions } from './actions.ts';
 import { AidHud } from './AidHud.tsx';
@@ -24,8 +25,33 @@ import { SettingsPanel } from './Settings.tsx';
 import { TopBar } from './TopBar.tsx';
 import { StarfallVignette, WarBanner, WarOrderCard } from './WarHud.tsx';
 
-/** The last few things that happened, newest at the bottom. */
+/** The last few things that happened, newest at the bottom, with stable monotonic keys. */
 function Log({ lines }: { lines: readonly string[] }) {
+  const tracker = useRef<{ nextId: number; entries: { id: number; text: string }[] }>({
+    nextId: 1,
+    entries: [],
+  });
+  const prev = tracker.current.entries;
+  for (let shift = 0; shift <= prev.length; shift += 1) {
+    const len = prev.length - shift;
+    if (len > lines.length) continue;
+    let matches = true;
+    for (let i = 0; i < len; i += 1) {
+      if (prev[shift + i]?.text !== lines[i]) {
+        matches = false;
+        break;
+      }
+    }
+    if (matches) {
+      const kept = prev.slice(shift);
+      for (let i = len; i < lines.length; i += 1) {
+        kept.push({ id: tracker.current.nextId++, text: lines[i] ?? '' });
+      }
+      tracker.current.entries = kept;
+      break;
+    }
+  }
+  const keyed = tracker.current.entries;
   return (
     <section
       class={lines.length === 0 ? 'panel log empty' : 'panel log'}
@@ -33,8 +59,8 @@ function Log({ lines }: { lines: readonly string[] }) {
       aria-live="polite"
     >
       <ul data-testid="log">
-        {lines.map((line, i) => (
-          <li key={`${i}-${line}`}>{line}</li>
+        {keyed.map((entry) => (
+          <li key={entry.id}>{entry.text}</li>
         ))}
       </ul>
     </section>
@@ -101,9 +127,15 @@ function Readout({ model }: { model: ReadoutModel }) {
 }
 
 export function App({ model, actions }: { model: UiModel; actions: UiActions }) {
+  const [cornerOpen, setCornerOpen] = useState(false);
   const inMatch = model.screen !== 'menu';
   const showGuide = model.guide !== null && model.panel === null && model.matchOver === null;
   const uiTarget = showGuide && !model.tourOpen ? (model.guide?.next?.uiTarget ?? null) : null;
+  const hasCornerContent =
+    inMatch &&
+    ((model.warOrder !== null && model.panel === null && model.matchOver === null) ||
+      (showGuide && model.guide !== null) ||
+      model.log.length > 0);
   return (
     <Names.Provider value={model.names}>
       {inMatch && model.starfall ? (
@@ -118,7 +150,12 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
         <WarBanner banner={model.warBanner} />
       ) : null}
       {model.raid === null ? null : (
-        <RaidHud model={model.raid} guided={model.guide?.next?.unit ?? null} actions={actions} />
+        <RaidHud
+          model={model.raid}
+          guided={model.guide?.next?.unit ?? null}
+          mission={model.activeMission}
+          actions={actions}
+        />
       )}
       {model.build === null ? null : (
         <BuildHud
@@ -137,7 +174,19 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
       {model.tourOpen && model.panel === null && inMatch ? (
         <TutorialTour live={model.live} actions={actions} />
       ) : null}
-      <div class="corner">
+      {hasCornerContent ? (
+        <button
+          type="button"
+          class={cornerOpen ? 'panel corner-toggle on' : 'panel corner-toggle'}
+          aria-expanded={cornerOpen}
+          aria-label={cornerOpen ? 'Hide guide and log' : 'Show guide and log'}
+          onClick={() => setCornerOpen((was) => !was)}
+          data-testid="corner-toggle"
+        >
+          {cornerOpen ? 'Hide Guide' : 'Guide & Log'}
+        </button>
+      ) : null}
+      <div class={cornerOpen ? 'corner expanded' : 'corner'}>
         {inMatch && model.warOrder !== null && model.panel === null && model.matchOver === null ? (
           <WarOrderCard order={model.warOrder} />
         ) : null}

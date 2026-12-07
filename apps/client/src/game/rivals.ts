@@ -40,7 +40,9 @@ export function withRivals(scenario: Scenario, level: RivalLevel): Scenario {
   const local = scenario.setup.players[scenario.localPlayer];
   if (local === undefined) return scenario;
   const players = scenario.setup.players.map((player, seat) =>
-    seat === scenario.localPlayer ? player : { ...local, team: player.team },
+    seat === scenario.localPlayer
+      ? player
+      : { ...local, team: player.team, paragon: player.paragon },
   );
   const bots = players.flatMap((_, seat) =>
     seat === scenario.localPlayer

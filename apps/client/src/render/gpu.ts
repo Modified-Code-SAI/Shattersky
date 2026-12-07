@@ -70,7 +70,12 @@ async function start(canvas: HTMLCanvasElement, forceWebGL: boolean): Promise<Gp
     powerPreference: 'high-performance',
   });
   // Throws when the browser cannot provide the graphics it was asked for.
-  await renderer.init();
+  try {
+    await renderer.init();
+  } catch (error) {
+    void renderer.dispose().catch(() => undefined);
+    throw error;
+  }
 
   // Brightness and colour are finished by the post-processing chain, by hand.
   renderer.outputColorSpace = SRGBColorSpace;

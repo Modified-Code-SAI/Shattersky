@@ -25,7 +25,7 @@ import {
 import { advanceArmy } from './army.ts';
 import { advanceTopples } from './combat.ts';
 import { applyCommand, checkCommand } from './commands.ts';
-import { newCache, type Ctx } from './context.ts';
+import { defendsIsland, newCache, type Ctx } from './context.ts';
 import { createState, teamRenown } from './create.ts';
 import { advanceDefenses } from './defenses.ts';
 import { advanceEconomy } from './economy.ts';
@@ -95,8 +95,8 @@ function checkRenownVictory(ctx: Ctx): void {
   }
 }
 
-/** Moves the match clock: Founding, Open war, Starfall, the end. */
-function advanceMatch(ctx: Ctx): void {
+/** Moves the match clock: Founding, Open war, Starfall, the end. Returns true if the match ended. */
+function advanceMatch(ctx: Ctx): boolean {
   const { state, events, index } = ctx;
   const match = state.match;
 
@@ -106,7 +106,7 @@ function advanceMatch(ctx: Ctx): void {
     }
   }
 
-  if (match.phaseEndsTick === null || state.tick < match.phaseEndsTick) return;
+  if (match.phaseEndsTick === null || state.tick < match.phaseEndsTick) return false;
   const lengths =
     match.durationMs !== null
       ? matchTimingsFor(match.length, match.durationMs)
@@ -121,17 +121,23 @@ function advanceMatch(ctx: Ctx): void {
     for (const player of state.players) player.shieldEndsTick = null;
   } else {
     endMatch(ctx, 'timeUp');
-    return;
+    return true;
   }
   events.push({ tick: state.tick, type: 'matchPhaseChanged', phase: match.phase });
+  return false;
 }
 
 /** Sorts the units and structures by the island they stand on, for the rules that look around them. */
 function gatherUnits(ctx: Ctx): void {
   const { state } = ctx;
   const unitsByIsland: SimUnit[][] = state.islands.map(() => []);
-  for (const unit of state.units) unitsByIsland[unit.island]?.push(unit);
+  const raidersByIsland: SimUnit[][] = state.islands.map(() => []);
+  for (const unit of state.units) {
+    unitsByIsland[unit.island]?.push(unit);
+    if (!defendsIsland(state, unit)) raidersByIsland[unit.island]?.push(unit);
+  }
   ctx.unitsOn = unitsByIsland;
+  ctx.raidersOn = raidersByIsland;
 
   const structuresByIsland: SimStructure[][] = state.islands.map(() => []);
   for (const structure of state.structures) structuresByIsland[structure.island]?.push(structure);
@@ -165,6 +171,7 @@ class Sim implements Simulation {
       events: [],
       cache: newCache(options.keepRoutes ?? true),
       unitsOn: [],
+      raidersOn: [],
       structuresOn: [],
       unitsLeft: false,
     };
@@ -186,10 +193,18 @@ class Sim implements Simulation {
 
     const events: SimEvent[] = [];
     ctx.events = events;
+    // Clear previous tick's per-island indices before commands or economy can
+    // read structuresOnIsland() and stamp stale synergies onto a new navRevision.
+    ctx.unitsOn = [];
+    ctx.raidersOn = [];
+    ctx.structuresOn = [];
     state.tick += 1;
 
     // By seat, then in the order each seat sent them. The same on every machine.
-    const ordered = [...commands].sort((a, b) => a.player - b.player || a.seq - b.seq);
+    const ordered =
+      commands.length <= 1
+        ? commands
+        : [...commands].sort((a, b) => a.player - b.player || a.seq - b.seq);
     for (const command of ordered) {
       const reason = checkCommand(ctx, command);
       if (reason === null) {
@@ -207,7 +222,7 @@ class Sim implements Simulation {
     }
 
     if (state.match.phase !== 'ended') {
-      advanceMatch(ctx);
+      if (advanceMatch(ctx)) return events;
       advanceEconomy(ctx);
       advanceArmy(ctx);
       advanceForges(ctx);
@@ -294,6 +309,9 @@ export function restoreSim(
   }
   assertValidGameData(data);
   const state = clone(snapshot.state) as SimState;
+  if (snapshot.tick !== state.tick) {
+    throw new Error(`Snapshot tick ${snapshot.tick} does not match state tick ${state.tick}`);
+  }
   // Refuses anything that is not plain whole-number data before it can run.
   hashState(state);
   return new Sim(state, data, options);

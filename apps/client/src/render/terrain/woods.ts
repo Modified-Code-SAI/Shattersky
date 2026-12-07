@@ -43,6 +43,7 @@ export class Woods {
 
   readonly #mesh: Mesh;
   readonly #material: MeshStandardNodeMaterial;
+  readonly #ownsMaterial: boolean;
 
   constructor(
     shape: IslandShape,
@@ -51,9 +52,11 @@ export class Woods {
     billow: Texture,
     atmosphere: Atmosphere,
     models: ModelLibrary,
+    sharedMaterial?: MeshStandardNodeMaterial,
   ) {
     this.group.name = 'woods';
-    this.#material = foliageMaterial(noise, billow, atmosphere);
+    this.#ownsMaterial = sharedMaterial === undefined;
+    this.#material = sharedMaterial ?? createFoliageMaterial(noise, billow, atmosphere);
     const kind = (name: string): BufferGeometry[] =>
       models
         .terrainNames(name)
@@ -70,7 +73,7 @@ export class Woods {
   dispose(): void {
     this.group.removeFromParent();
     this.#mesh.geometry.dispose();
-    this.#material.dispose();
+    if (this.#ownsMaterial) this.#material.dispose();
   }
 }
 
@@ -92,7 +95,7 @@ const LEAF_WARMTH = vec3(1.06, 1.12, 0.78);
  */
 const LEAF_SCALE = 0.3;
 
-function foliageMaterial(
+export function createFoliageMaterial(
   noise: Texture,
   billow: Texture,
   atmosphere: Atmosphere,

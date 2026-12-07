@@ -2,7 +2,7 @@
  * Builds the match engines of the last few content versions, for the
  * container. See `older-builds.ts` for why and how.
  *
- *   pnpm --filter @shattersky/server older-builds
+ *   npm run --workspace=@shattersky/server older-builds
  *
  * Options, all with a default:
  *   --repository <address or folder>   where main's history is read from
@@ -32,7 +32,14 @@ for (let i = 0; i < args.length; i += 1) {
   }
   if (arg === '--repository') repository = value;
   else if (arg === '--out') out = value;
-  else keep = Math.max(0, Math.floor(Number(value)));
+  else {
+    const parsed = Number(value);
+    if (value.trim() === '' || !Number.isInteger(parsed) || parsed < 0) {
+      console.error(`--keep needs a whole number, 0 or more: ${value}`);
+      process.exit(2);
+    }
+    keep = parsed;
+  }
   i += 1;
 }
 

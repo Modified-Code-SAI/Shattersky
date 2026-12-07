@@ -54,6 +54,15 @@ export function createLoopbackLobby(options: LoopbackLobbyOptions = {}): () => P
     let seat = 0;
     /** Once the match runs, what the player sends goes to it. */
     let toMatch: ((message: ClientMessage) => void) | null = null;
+    let tickTimer: number | null = null;
+
+    const cleanup = (): void => {
+      open = false;
+      if (tickTimer !== null) {
+        window.clearInterval(tickTimer);
+        tickTimer = null;
+      }
+    };
 
     const say = (message: ServerMessage): void => {
       if (open) link.onMessage(message);
@@ -76,7 +85,7 @@ export function createLoopbackLobby(options: LoopbackLobbyOptions = {}): () => P
       );
 
     const start = (): void => {
-      if (view === null) return;
+      if (!open || view === null || view.started) return;
       const setup = setupFor(view);
       const server = createLoopback(setup);
       const joined = server.join(seat);
@@ -88,7 +97,7 @@ export function createLoopbackLobby(options: LoopbackLobbyOptions = {}): () => P
       say({ type: 'lobby', lobby: view });
       say(joined.welcome);
       if (options.onStart !== undefined) options.onStart(() => server.tick());
-      else window.setInterval(() => server.tick(), TICK_MS);
+      else tickTimer = window.setInterval(() => server.tick(), TICK_MS);
     };
 
     /**
@@ -242,7 +251,7 @@ export function createLoopbackLobby(options: LoopbackLobbyOptions = {}): () => P
             else start();
             break;
           case 'leave':
-            open = false;
+            cleanup();
             break;
           default:
             break;
@@ -251,7 +260,7 @@ export function createLoopbackLobby(options: LoopbackLobbyOptions = {}): () => P
       onMessage: () => undefined,
       onClose: () => undefined,
       close: () => {
-        open = false;
+        cleanup();
       },
     };
     return Promise.resolve(link);

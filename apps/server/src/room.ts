@@ -12,6 +12,7 @@
  * along. A browser that answers with a different one gets the room's whole
  * state back as a snapshot and carries on from that.
  */
+import { timingSafeEqual } from 'node:crypto';
 import type { GameData } from '@shattersky/data';
 import type {
   ClientMessage,
@@ -48,9 +49,17 @@ export const OVER_ROOM_MS = 300_000;
 /** How long a quick-match lobby waits for more people before bots fill open seats. */
 export const QUICK_MATCH_WAIT_MS = 8_000;
 
+function sameToken(a: string, b: string): boolean {
+  const left = Buffer.from(a, 'utf8');
+  const right = Buffer.from(b, 'utf8');
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
 /** One player's connection, as the room sees it. */
 export interface Peer {
   send(message: ServerMessage): void;
+  /** Optional pre-serialized frame sender used by room broadcasts to avoid repeated JSON.stringify. */
+  sendRaw?(text: string): void;
   /** Ends the connection. `reason` is a short sentence for the other end. */
   close(reason: string): void;
 }
@@ -144,6 +153,7 @@ export class Room {
   readonly #options: RoomOptions;
   #state: RoomState = 'lobby';
   #seats: Seat[];
+  #participants: readonly Member[] = [];
   #host: Member | null = null;
   #setup: MatchSetup | null = null;
   #sim: Simulation | null = null;
@@ -170,6 +180,10 @@ export class Room {
     return this.#state;
   }
 
+  get closed(): boolean {
+    return this.#closed;
+  }
+
   get mode(): OnlineMode {
     return this.#options.mode;
   }
@@ -188,6 +202,7 @@ export class Room {
 
   hasOpenSeat(): boolean {
     return (
+      !this.#closed &&
       this.#state === 'lobby' &&
       this.#seats.some((seat) => seat.member === null && seat.bot === null)
     );
@@ -251,6 +266,7 @@ export class Room {
 
   /** Seats a new player in the first open seat, or says why not. */
   join(name: string, peer: Peer, now = 0): Member | NetErrorReason {
+    if (this.#closed || this.#state === 'over') return 'matchOver';
     if (this.#state !== 'lobby') return 'matchStarted';
     const index = this.#seats.findIndex((seat) => seat.member === null && seat.bot === null);
     const seat = this.#seats[index];
@@ -287,16 +303,29 @@ export class Room {
 
   /** Marks a member's verified account identity once their token has been checked. */
   markVerified(member: Member, uid: string, verified: boolean): void {
-    if (member.gone) return;
+    if (member.gone || this.#closed) return;
+    if (this.#members().some((other) => other !== member && !other.gone && other.uid === uid)) {
+      this.#options.log('duplicateAccount', { code: this.code, seat: member.seat });
+      return;
+    }
     member.uid = uid;
     if (member.verified === verified) return;
     member.verified = verified;
-    if (this.#state === 'lobby') this.#broadcast({ type: 'lobby', lobby: this.view() });
+    if (this.#state === 'lobby' || this.#state === 'running') {
+      this.#broadcast({ type: 'lobby', lobby: this.view() });
+    }
   }
 
   /** Starts a quick-match lobby automatically once its wait window has elapsed. */
   advanceLobby(now: number): void {
-    if (this.#state !== 'lobby' || !this.quickMatch || this.#quickStartAt === null) return;
+    if (
+      this.#closed ||
+      this.#state !== 'lobby' ||
+      !this.quickMatch ||
+      this.#quickStartAt === null
+    ) {
+      return;
+    }
     const waitMs = this.#options.quickStartMs ?? QUICK_MATCH_WAIT_MS;
     if (this.connected === 0) {
       this.#quickStartAt = now + waitMs;
@@ -304,12 +333,16 @@ export class Room {
     }
     if (now < this.#quickStartAt) return;
     this.#quickStartAt = null;
-    this.#start(now);
+    const refused = this.#start(now);
+    if (refused === 'needsPlayers') {
+      this.#quickStartAt = now + waitMs;
+    }
   }
 
   /** Gives a seat back to the player whose token it is, on a new connection. */
   rejoin(token: string, peer: Peer): Member | NetErrorReason {
-    const member = this.#members().find((each) => !each.gone && each.token === token);
+    if (this.#closed) return 'matchOver';
+    const member = this.#members().find((each) => !each.gone && sameToken(each.token, token));
     if (member === undefined) return 'badToken';
     if (member.peer !== null && member.peer !== peer) {
       member.peer.close('This seat was taken up from another connection.');
@@ -351,7 +384,7 @@ export class Room {
 
   /** Takes one message from a member who is seated here. */
   handle(member: Member, message: ClientMessage, now: number): void {
-    if (member.gone) return;
+    if (member.gone || this.#closed) return;
     switch (message.type) {
       case 'createMatch':
       case 'findMatch':
@@ -364,6 +397,7 @@ export class Room {
         this.#takeSeat(member, message.seat);
         return;
       case 'startMatch': {
+        if (this.#state === 'over') return this.#refuse(member, 'matchOver');
         if (this.#state !== 'lobby') return this.#refuse(member, 'matchStarted');
         if (this.#host !== member) return this.#refuse(member, 'notHost');
         const refused = this.#start(now);
@@ -386,6 +420,7 @@ export class Room {
   }
 
   #takeSeat(member: Member, wanted: number): void {
+    if (this.#state === 'over') return this.#refuse(member, 'matchOver');
     if (this.#state !== 'lobby') return this.#refuse(member, 'matchStarted');
     const from = this.#seats[member.seat];
     const to = this.#seats[wanted];
@@ -414,19 +449,24 @@ export class Room {
     const seat = this.#seats[member.seat];
     if (this.#state === 'lobby') {
       if (seat !== undefined) seat.member = null;
-      if (this.#host === member) this.#host = this.#members()[0] ?? null;
+      if (this.#host === member) {
+        const remaining = this.#members();
+        this.#host = remaining.find((each) => each.peer !== null) ?? remaining[0] ?? null;
+      }
     } else if (this.#state === 'running' && seat !== undefined) {
       // The Warden is gone for good, so a bot plays the seat from here on.
-      const { createBot, seed } = this.#options;
       seat.standIn = null;
-      if (createBot !== null) {
-        seat.bot = createBot(member.seat, seed, false);
+      const bot = this.#makeBot(member.seat, false);
+      if (bot !== null) {
+        seat.bot = bot;
         this.#options.log('botTookSeat', { code: this.code, seat: member.seat });
       }
     }
     this.#tellLobby(null);
     peer?.close('You left the match.');
-    if (this.#members().every((each) => each.gone)) this.#closed = true;
+    if (this.#members().every((each) => each.gone)) {
+      this.close('Everyone left the match.');
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -442,19 +482,34 @@ export class Room {
       if (mode !== 'freeForAll' || this.#seats.length - open.length < 2) return 'needsPlayers';
       this.#seats = this.#seats.filter((seat) => seat.member !== null);
     }
-    this.#seats.forEach((seat, index) => {
-      if (seat.member !== null) seat.member.seat = index;
-      else if (createBot !== null) seat.bot = createBot(index, seed, false);
-    });
 
-    this.#setup = createOnlineSetup({
+    const setup = createOnlineSetup({
       mode,
       seats: this.#seats.length,
       length,
       ...(durationMs === undefined ? {} : { durationMs }),
       seed,
     });
-    this.#sim = createSim(this.#setup, data);
+    let sim: Simulation;
+    try {
+      sim = createSim(setup, data);
+    } catch (error) {
+      this.#options.log('simulationFailed', {
+        code: this.code,
+        tick: 0,
+        error: error instanceof Error ? error.message : 'unknown',
+      });
+      return 'matchOver';
+    }
+
+    this.#seats.forEach((seat, index) => {
+      if (seat.member !== null) seat.member.seat = index;
+      else if (createBot !== null) seat.bot = this.#makeBot(index, false);
+    });
+
+    this.#participants = this.#members();
+    this.#setup = setup;
+    this.#sim = sim;
     this.#state = 'running';
     this.nextTickAt = now + this.#options.tickMs;
     this.#options.log('matchStarted', { code: this.code, mode, seats: this.#seats.length });
@@ -474,6 +529,21 @@ export class Room {
     return null;
   }
 
+  #makeBot(seat: number, standsIn: boolean): SeatBot | null {
+    const { createBot, seed } = this.#options;
+    if (createBot === null) return null;
+    try {
+      return createBot(seat, seed, standsIn);
+    } catch (error) {
+      this.#options.log('botFailed', {
+        code: this.code,
+        seat,
+        error: error instanceof Error ? error.message : 'unknown',
+      });
+      return { act: () => [] };
+    }
+  }
+
   #takeCommand(member: Member, seq: number, command: Command, now: number): void {
     if (this.#state !== 'running') return;
     // A number that does not rise is a repeat, or a command sent twice.
@@ -488,7 +558,7 @@ export class Room {
 
   #compare(member: Member, tick: number, checksum: number, now: number): void {
     const sim = this.#sim;
-    if (sim === null || tick <= member.syncedAt) return;
+    if (sim === null || this.#state !== 'running' || tick <= member.syncedAt) return;
     const mine = this.#checksums.get(tick);
     if (mine === undefined || mine === checksum) return;
     member.desyncs += 1;
@@ -507,7 +577,7 @@ export class Room {
    */
   tick(now: number): void {
     const sim = this.#sim;
-    if (sim === null || this.#state !== 'running') return;
+    if (sim === null || this.#state !== 'running' || this.#closed) return;
 
     const commands: PlayerCommand[] = [];
     this.#seats.forEach((seat, index) => {
@@ -555,12 +625,12 @@ export class Room {
    * for as long as the game's rules allow. It plays until they come back.
    */
   #standInIfAway(seat: Seat, index: number, now: number): void {
-    const { createBot, seed, data } = this.#options;
+    const { createBot, data } = this.#options;
     const member = seat.member;
     if (createBot === null || member === null || seat.bot !== null || seat.standIn !== null) return;
     if (member.gone || member.peer !== null || member.droppedAt === null) return;
     if (now - member.droppedAt < data.rules.disconnect.botTakeoverMs) return;
-    seat.standIn = createBot(index, seed, true);
+    seat.standIn = this.#makeBot(index, true);
     this.#options.log('standInBegan', { code: this.code, seat: index });
   }
 
@@ -585,7 +655,15 @@ export class Room {
     this.#overAt = now;
     this.#options.log('matchEnded', { code: this.code, tick: this.tickNumber });
     if (this.#sim?.world.match.phase === 'ended') {
-      this.#options.onMatchEnded?.(this.#sim.world, this.#members());
+      const participants = this.#participants.length > 0 ? this.#participants : this.#members();
+      try {
+        this.#options.onMatchEnded?.(this.#sim.world, participants);
+      } catch (error) {
+        this.#options.log('standingsFailed', {
+          code: this.code,
+          error: error instanceof Error ? error.message : 'unknown',
+        });
+      }
     }
   }
 
@@ -600,7 +678,10 @@ export class Room {
    * match ended some time ago.
    */
   sweep(now: number): boolean {
-    if (this.#closed) return true;
+    if (this.#closed) {
+      this.close('The match is over.');
+      return true;
+    }
     if (this.#state === 'lobby') {
       for (const member of this.#members()) {
         if (member.droppedAt !== null && now - member.droppedAt >= LOBBY_SEAT_GRACE_MS) {
@@ -621,12 +702,20 @@ export class Room {
   /** Ends every connection and the room with them. */
   close(reason: string): void {
     this.#closed = true;
-    for (const member of this.#members()) {
-      const peer = member.peer;
-      member.peer = null;
-      member.gone = true;
-      peer?.close(reason);
+    for (const seat of this.#seats) {
+      seat.bot = null;
+      seat.standIn = null;
+      if (seat.member !== null) {
+        const peer = seat.member.peer;
+        seat.member.peer = null;
+        seat.member.gone = true;
+        seat.member.waiting = [];
+        peer?.close(reason);
+      }
     }
+    this.#sim = null;
+    this.#setup = null;
+    this.#checksums.clear();
   }
 
   #members(): Member[] {
@@ -636,14 +725,33 @@ export class Room {
   }
 
   #broadcast(message: ServerMessage): void {
-    for (const member of this.#members()) member.peer?.send(message);
+    let raw: string | null = null;
+    for (const member of this.#members()) {
+      const peer = member.peer;
+      if (peer === null) continue;
+      if (peer.sendRaw !== undefined) {
+        raw ??= JSON.stringify(message);
+        peer.sendRaw(raw);
+      } else {
+        peer.send(message);
+      }
+    }
   }
 
   /** Sends the lobby to everyone but `except`, who has just been sent it. */
   #tellLobby(except: Member | null): void {
     const message: ServerMessage = { type: 'lobby', lobby: this.view() };
+    let raw: string | null = null;
     for (const member of this.#members()) {
-      if (member !== except) member.peer?.send(message);
+      if (member === except) continue;
+      const peer = member.peer;
+      if (peer === null) continue;
+      if (peer.sendRaw !== undefined) {
+        raw ??= JSON.stringify(message);
+        peer.sendRaw(raw);
+      } else {
+        peer.send(message);
+      }
     }
   }
 

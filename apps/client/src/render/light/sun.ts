@@ -107,6 +107,13 @@ export class SunRig {
     shadow.normalBias = texel * 1.6;
   }
 
+  /** Releases the cached shadow render target after GPU device loss so the new renderer allocates a fresh one. */
+  resetShadow(): void {
+    this.light.shadow.map?.dispose();
+    this.light.shadow.map = null;
+    this.light.shadow.needsUpdate = true;
+  }
+
   dispose(): void {
     this.light.shadow.map?.dispose();
     this.light.shadow.map = null;

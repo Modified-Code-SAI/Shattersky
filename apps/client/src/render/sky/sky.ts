@@ -33,6 +33,9 @@ export class Sky {
   #renderer: WebGPURenderer;
   #pmrem: PMREMGenerator;
   readonly #lightScene = new Scene();
+  readonly #lightDome: Mesh;
+  readonly #visibleMaterial: MeshBasicNodeMaterial;
+  readonly #lightingMaterial: MeshBasicNodeMaterial;
   #target: CubeRenderTarget | null = null;
   #size = 0;
 
@@ -43,6 +46,7 @@ export class Sky {
     const direction = normalize(positionLocal);
 
     const visible = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, fog: false });
+    this.#visibleMaterial = visible;
     // High, thin cloud drifting far overhead. It is painted on the dome as
     // if on a flat ceiling, so it gathers toward the horizon as real cloud does.
     const ceiling = vec2(direction.x, direction.z).div(max(direction.y, 0).add(0.12));
@@ -70,13 +74,15 @@ export class Sky {
     // arrives as a light of its own, and shows sunlit cloud below eye level,
     // because that is what really lies under an island: it bounces light up.
     const lighting = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, fog: false });
+    this.#lightingMaterial = lighting;
     const sky = atmosphere.sky(direction, { sunDisc: false });
     const cloudFloor = mix(atmosphere.cloudShade.rgb, atmosphere.cloudLight.rgb, 0.55)
       .mul(atmosphere.skyLight)
       .mul(0.7)
       .add(atmosphere.sunLight.mul(0.035));
     lighting.colorNode = mix(sky, cloudFloor, smoothstep(0.02, -0.25, direction.y));
-    this.#lightScene.add(new Mesh(new IcosahedronGeometry(10, 4), lighting));
+    this.#lightDome = new Mesh(new IcosahedronGeometry(10, 4), lighting);
+    this.#lightScene.add(this.#lightDome);
   }
 
   /** Keeps the dome centred on the camera so its edge can never be reached. */
@@ -122,7 +128,13 @@ export class Sky {
 
   dispose(): void {
     this.#target?.dispose();
+    this.#target = null;
     this.#pmrem.dispose();
+    this.dome.removeFromParent();
     this.dome.geometry.dispose();
+    this.#visibleMaterial.dispose();
+    this.#lightDome.removeFromParent();
+    this.#lightDome.geometry.dispose();
+    this.#lightingMaterial.dispose();
   }
 }

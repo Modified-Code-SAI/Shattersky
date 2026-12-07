@@ -35,6 +35,7 @@ import {
   type Texture,
 } from 'three/webgpu';
 import type { WorldView } from '@shattersky/protocol';
+import { LAYER_FINE } from '../layers.ts';
 import { TEAM_COLOURS } from '../materials/surface.ts';
 import { SHOULDER_REACH } from '../terrain/island-shape.ts';
 
@@ -61,7 +62,10 @@ const OWNERS_SHARE = 0.4;
  * `now` is the moment being drawn, in simulation steps.
  */
 export function shieldSeconds(world: WorldView, seat: number, now = world.tick): number | null {
-  const ends = world.players[seat]?.shieldEndsTick ?? null;
+  const byId = world.players.find((each) => each.id === seat);
+  const byIndex = world.players[seat];
+  const player = byId ?? (byIndex?.id === undefined ? byIndex : undefined);
+  const ends = player?.shieldEndsTick ?? null;
   if (ends === null || ends <= now) return null;
   return (ends - now) / TICKS_A_SECOND;
 }
@@ -146,6 +150,7 @@ export class Aegis {
     this.mesh.name = 'aegis';
     this.mesh.visible = false;
     this.mesh.frustumCulled = false;
+    this.mesh.layers.set(LAYER_FINE);
     // Drawn after everything solid and after the water, so it lies over them.
     this.mesh.renderOrder = 5;
   }

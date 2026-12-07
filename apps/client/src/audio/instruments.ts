@@ -7,7 +7,7 @@
  * The held chord and the flute are not here: the player makes those as it
  * goes, because their notes last as long as the music asks.
  */
-import { Clip, drum, horn, noise, noteHz, pluck, tone, wobble } from './dsp.ts';
+import { choirVoice, type Clip, drum, horn, noise, noteHz, pluck, tone, wobble } from './dsp.ts';
 import type { Voice } from './score.ts';
 
 export type SampledVoice = Exclude<Voice, 'pad' | 'flute'>;
@@ -61,23 +61,7 @@ export const INSTRUMENTS: Record<SampledVoice, Instrument> = {
   /** Voices on an open "aah": bright waves through the bands of a sung vowel. */
   choir: {
     bases: [55, 60, 65],
-    make: (rate, note) => {
-      const hz = noteHz(note);
-      const seconds = 3;
-      const out = new Clip(rate, seconds);
-      out.add(
-        wobble(rate, seconds, hz, 4.6, 0.006, 'saw')
-          .add(wobble(rate, seconds, hz * 1.006, 5.1, 0.005, 'saw'))
-          .bandpass(760, 760, 4),
-      );
-      out.add(wobble(rate, seconds, hz * 0.997, 4.3, 0.006, 'saw').bandpass(1150, 1150, 5), 0, 0.5);
-      out.add(
-        wobble(rate, seconds, hz * 1.002, 5.6, 0.005, 'saw').bandpass(2700, 2700, 6),
-        0,
-        0.15,
-      );
-      return out.swell(0.35, 0.3);
-    },
+    make: (rate, note) => choirVoice(rate, noteHz(note), 3, 0, true).swell(0.35, 0.3),
     level: 0.2,
     held: true,
     release: 0.35,

@@ -31,10 +31,16 @@ export const DEFAULT_ALLOWED_ORIGINS: readonly string[] = ['https://modified-cod
 
 /** How often every connection is checked for signs of life, in milliseconds. */
 const HEARTBEAT_MS = 25_000;
+/** How long an unseated connection may linger before sending its opening message. */
+const DEFAULT_HANDSHAKE_TIMEOUT_MS = 15_000;
+/** Maximum incoming text frames accepted from one connection per second. */
+const MAX_MESSAGES_PER_SECOND = 200;
 /** A connection with this much unsent data is too slow to keep up, and is dropped. */
 const MAX_UNSENT_BYTES = 4_000_000;
 /** The most messages kept for a connection while the build it asked for is loaded. */
 const MAX_EARLY_MESSAGES = 16;
+/** Brief window for close frames to flush during shutdown before terminating sockets. */
+const SHUTDOWN_FLUSH_MS = 200;
 
 /**
  * What the server needs from whatever holds the matches of one build of the
@@ -57,9 +63,20 @@ export interface ServerOptions extends HostOptions {
   readonly port: number;
   /**
    * The sites whose pages may connect. A page served from this machine itself
-   * (localhost) always may, and so may a program that is not a browser.
+   * (localhost) may connect when `allowLocalOrigins` is true, and so may a
+   * program that is not a browser.
    */
   readonly allowedOrigins?: readonly string[];
+  /** Whether localhost / 127.0.0.1 / [::1] origins bypass `allowedOrigins`. Defaults to true. */
+  readonly allowLocalOrigins?: boolean;
+  /**
+   * Number of trusted reverse-proxy hops in front of this server (e.g. 1 on
+   * Cloud Run). When 0 (default), `X-Forwarded-For` is ignored to prevent IP
+   * spoofing.
+   */
+  readonly trustedProxyHops?: number;
+  /** Maximum time an unseated connection may wait before its first match message. */
+  readonly handshakeTimeoutMs?: number;
   /** The most connections at one time. */
   readonly maxConnections?: number;
   /** The most connections from one network address at one time. */
@@ -90,26 +107,46 @@ function isLocal(origin: string): boolean {
   }
 }
 
-/** The client's network address, behind a proxy or straight from the socket. */
-function clientAddress(request: IncomingMessage): string {
-  const forwarded = request.headers['x-forwarded-for'];
-  const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0]?.trim();
-  return first && first !== '' ? first : (request.socket.remoteAddress ?? 'unknown');
+/** The client's network address, respecting only the configured number of trusted proxy hops. */
+function clientAddress(request: IncomingMessage, trustedProxyHops: number): string {
+  if (trustedProxyHops > 0) {
+    const forwarded = request.headers['x-forwarded-for'];
+    const raw = Array.isArray(forwarded) ? forwarded.join(',') : (forwarded ?? '');
+    const hops = raw
+      .split(',')
+      .map((part) => part.trim())
+      .filter((part) => part !== '');
+    if (hops.length > 0) {
+      return hops[Math.max(0, hops.length - trustedProxyHops)] ?? 'unknown';
+    }
+  }
+  return request.socket.remoteAddress ?? 'unknown';
 }
 
 /**
- * The content version a connection's first message names, or null when it
- * names none. Only read to choose the build: the build itself checks the rest.
+ * Inspects an opening frame before binding a connection to a build engine.
+ * Answers versionless `ping` directly and extracts `contentVersion` otherwise.
  */
-function askedVersion(text: string): number | null {
-  if (text.length > MAX_MESSAGE_LENGTH) return null;
+function inspectOpening(text: string): { pingSentAt: number | null; version: number | null } {
+  if (text.length > MAX_MESSAGE_LENGTH) return { pingSentAt: null, version: null };
   try {
     const message: unknown = JSON.parse(text);
-    if (typeof message !== 'object' || message === null) return null;
-    const version = (message as Record<string, unknown>).contentVersion;
-    return typeof version === 'number' && Number.isSafeInteger(version) ? version : null;
+    if (typeof message !== 'object' || message === null) return { pingSentAt: null, version: null };
+    const record = message as Record<string, unknown>;
+    if (
+      record.type === 'ping' &&
+      typeof record.sentAt === 'number' &&
+      Number.isFinite(record.sentAt)
+    ) {
+      return { pingSentAt: record.sentAt, version: null };
+    }
+    const version = record.contentVersion;
+    return {
+      pingSentAt: null,
+      version: typeof version === 'number' && Number.isSafeInteger(version) ? version : null,
+    };
   } catch {
-    return null;
+    return { pingSentAt: null, version: null };
   }
 }
 
@@ -118,6 +155,9 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
   const host = new MatchHost(options);
   const data = options.data ?? GAME_DATA;
   const allowed = options.allowedOrigins ?? DEFAULT_ALLOWED_ORIGINS;
+  const allowLocalOrigins = options.allowLocalOrigins ?? true;
+  const trustedProxyHops = Math.max(0, Math.floor(options.trustedProxyHops ?? 0));
+  const handshakeTimeoutMs = options.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS;
   const maxConnections = options.maxConnections ?? 1000;
   const maxConnectionsPerIp = options.maxConnectionsPerIp ?? 32;
   const tickMs = options.tickMs ?? TICK_MS;
@@ -130,19 +170,45 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
   const loading = new Map<number, Promise<Engine>>();
   const running = new Map<number, Engine>();
   const broken = new Set<number>();
+  let draining = false;
+
+  const retireOlderBuild = (version: number, engine: Engine, error: unknown): void => {
+    broken.add(version);
+    running.delete(version);
+    loading.delete(version);
+    log('olderBuildFailed', {
+      contentVersion: version,
+      error: error instanceof Error ? error.message : 'unknown',
+    });
+    try {
+      engine.closeAll('This version of the game is no longer played here. Reload the page.');
+    } catch {
+      // Ignore secondary cleanup failure from a broken older build.
+    }
+  };
 
   /** The matches a connection belongs to, from the build its first message names. */
-  const engineFor = (version: number | null): Engine | Promise<Engine> => {
-    if (version === null || version === data.contentVersion || broken.has(version)) return host;
+  const engineFor = (
+    version: number | null,
+  ): { engine: Engine | Promise<Engine>; version: number | null } => {
+    if (version === null || version === data.contentVersion || broken.has(version)) {
+      return { engine: host, version: null };
+    }
     const load = older.get(version);
     // A build this server does not keep: its own host says `wrongVersion`.
-    if (load === undefined) return host;
+    if (load === undefined) return { engine: host, version: null };
     let engine = loading.get(version);
     if (engine === undefined) {
       engine = load().then(
         (loaded) => {
-          if (broken.has(version)) {
-            loaded.closeAll('This version of the game is no longer played here. Reload the page.');
+          if (broken.has(version) || draining) {
+            try {
+              loaded.closeAll(
+                'This version of the game is no longer played here. Reload the page.',
+              );
+            } catch {
+              // Ignore secondary cleanup failure.
+            }
             return host;
           }
           running.set(version, loaded);
@@ -161,7 +227,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
       );
       loading.set(version, engine);
     }
-    return engine;
+    return { engine, version };
   };
 
   const everyEngine = (): Engine[] => [host, ...running.values()];
@@ -172,6 +238,16 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     // Google Cloud Run, which keeps that path for itself and answers 404.
     if (request.method !== 'GET' || (path !== '/' && path !== '/healthz')) {
       response.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
+      return;
+    }
+    if (draining) {
+      response
+        .writeHead(503, {
+          'content-type': 'application/json',
+          'cache-control': 'no-store',
+          'access-control-allow-origin': '*',
+        })
+        .end(JSON.stringify({ name: 'shattersky-match', status: 'draining' }));
       return;
     }
     response
@@ -204,135 +280,276 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
   http.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     const path = (request.url ?? '/').split('?')[0];
     if (path !== MATCH_PATH) return turnAway(socket, '404 Not Found');
+    if (draining) return turnAway(socket, '503 Service Unavailable');
     const origin = request.headers.origin;
-    if (origin !== undefined && !allowed.includes(origin) && !isLocal(origin)) {
+    if (
+      origin !== undefined &&
+      !allowed.includes(origin) &&
+      !(allowLocalOrigins && isLocal(origin))
+    ) {
       return turnAway(socket, '403 Forbidden');
     }
     if (sockets.clients.size >= maxConnections) return turnAway(socket, '503 Service Unavailable');
-    const ip = clientAddress(request);
+    const ip = clientAddress(request, trustedProxyHops);
     const activeFromIp = perIp.get(ip) ?? 0;
     if (activeFromIp >= maxConnectionsPerIp) return turnAway(socket, '429 Too Many Requests');
     sockets.handleUpgrade(request, socket, head, (ws) => sockets.emit('connection', ws, request));
   });
 
   sockets.on('connection', (ws: WebSocket, request: IncomingMessage) => {
-    const ip = clientAddress(request);
+    const ip = clientAddress(request, trustedProxyHops);
     perIp.set(ip, (perIp.get(ip) ?? 0) + 1);
     alive.add(ws);
-    const peer: Peer = {
-      send: (message: ServerMessage) => {
-        if (ws.readyState !== ws.OPEN) return;
-        if (ws.bufferedAmount > MAX_UNSENT_BYTES) {
-          // It will come back with `hello` and get a snapshot.
-          ws.terminate();
-          return;
+
+    let line: Line | null = null;
+    let boundVersion: number | null = null;
+    let boundEngine: Engine | null = null;
+    let early: string[] = [];
+    let gone = false;
+    let closedByServer = false;
+    let windowStart = performance.now();
+    let windowCount = 0;
+
+    const clearHandshakeTimer = (): void => {
+      if (handshakeTimer !== null) {
+        clearTimeout(handshakeTimer);
+        handshakeTimer = null;
+      }
+    };
+
+    let handshakeTimer: ReturnType<typeof setTimeout> | null =
+      handshakeTimeoutMs > 0
+        ? setTimeout(() => {
+            handshakeTimer = null;
+            if (!gone && line === null && early.length === 0) {
+              closedByServer = true;
+              if (ws.readyState === ws.OPEN) ws.close(1008, 'Timed out waiting for match request.');
+            }
+          }, handshakeTimeoutMs)
+        : null;
+
+    const sendRaw = (payload: string): void => {
+      if (ws.readyState !== ws.OPEN || closedByServer) return;
+      if (ws.bufferedAmount > MAX_UNSENT_BYTES) {
+        // It will come back with `hello` and get a snapshot.
+        closedByServer = true;
+        ws.terminate();
+        return;
+      }
+      ws.send(payload, (error) => {
+        if (error != null && !gone) {
+          log('sendFailed', { error: error.message });
         }
-        ws.send(JSON.stringify(message));
-      },
+      });
+    };
+
+    const peer: Peer = {
+      send: (message: ServerMessage) => sendRaw(JSON.stringify(message)),
+      sendRaw,
       close: (reason: string) => {
+        closedByServer = true;
+        early = [];
+        clearHandshakeTimer();
         if (ws.readyState === ws.OPEN) ws.close(1000, reason.slice(0, 120));
       },
     };
-    // The first message names the build of the game the page plays. Until it
-    // has arrived, and that build is loaded, what the page sends is kept here.
-    let line: Line | null = null;
-    let early: string[] = [];
-    let gone = false;
-    const handTo = (engine: Engine): void => {
-      if (gone) return;
-      const mine = engine.connect(peer);
-      line = mine;
-      const now = performance.now();
-      for (const text of early) mine.receive(text, now);
-      early = [];
+
+    const handTo = (engine: Engine, version: number | null): void => {
+      if (gone || closedByServer) return;
+      clearHandshakeTimer();
+      try {
+        const mine = engine.connect(peer);
+        line = mine;
+        boundEngine = engine;
+        boundVersion = engine === host ? null : version;
+        const now = performance.now();
+        const queued = early;
+        early = [];
+        for (const text of queued) {
+          if (gone || closedByServer) break;
+          mine.receive(text, now);
+        }
+      } catch (error) {
+        if (engine !== host && version !== null) {
+          retireOlderBuild(version, engine, error);
+        } else {
+          log('connectionFailed', { error: error instanceof Error ? error.message : 'unknown' });
+        }
+        peer.close('This match encountered an error.');
+      }
     };
+
     ws.on('message', (frame, isBinary) => {
+      if (gone || closedByServer) return;
       if (isBinary) {
+        closedByServer = true;
+        clearHandshakeTimer();
         ws.close(1003, 'Text only.');
         return;
       }
-      const text = Array.isArray(frame)
-        ? Buffer.concat(frame).toString('utf8')
-        : Buffer.from(frame as ArrayBuffer).toString('utf8');
+      const now = performance.now();
+      if (now - windowStart >= 1000) {
+        windowStart = now;
+        windowCount = 1;
+      } else {
+        windowCount += 1;
+        if (windowCount > MAX_MESSAGES_PER_SECOND) {
+          closedByServer = true;
+          clearHandshakeTimer();
+          ws.close(1008, 'Too many messages too quickly.');
+          return;
+        }
+      }
+
+      const text = Buffer.isBuffer(frame)
+        ? frame.toString('utf8')
+        : Array.isArray(frame)
+          ? Buffer.concat(frame).toString('utf8')
+          : Buffer.from(frame).toString('utf8');
+
       if (line !== null) {
-        line.receive(text, performance.now());
+        try {
+          line.receive(text, now);
+        } catch (error) {
+          if (boundEngine !== null && boundVersion !== null) {
+            retireOlderBuild(boundVersion, boundEngine, error);
+          } else {
+            log('receiveFailed', { error: error instanceof Error ? error.message : 'unknown' });
+          }
+          peer.close('This match encountered an error.');
+        }
         return;
       }
+
+      if (early.length === 0) {
+        const opening = inspectOpening(text);
+        if (opening.pingSentAt !== null) {
+          peer.send({ type: 'pong', sentAt: opening.pingSentAt });
+          return;
+        }
+        clearHandshakeTimer();
+        early.push(text);
+        const target = engineFor(opening.version);
+        if (target.engine instanceof Promise) {
+          void target.engine.then(
+            (loaded) => handTo(loaded, target.version),
+            (error: unknown) => {
+              log('olderBuildFailed', {
+                contentVersion: target.version ?? 0,
+                error: error instanceof Error ? error.message : 'unknown',
+              });
+              handTo(host, null);
+            },
+          );
+        } else {
+          handTo(target.engine, target.version);
+        }
+        return;
+      }
+
       early.push(text);
       if (early.length > MAX_EARLY_MESSAGES) {
+        closedByServer = true;
+        early = [];
         ws.close(1008, 'Too much before the match was found.');
-        return;
       }
-      if (early.length > 1) return;
-      const engine = engineFor(askedVersion(text));
-      if (engine instanceof Promise) void engine.then(handTo);
-      else handTo(engine);
     });
+
     ws.on('pong', () => alive.add(ws));
     ws.on('close', () => {
       gone = true;
+      early = [];
+      clearHandshakeTimer();
       const left = (perIp.get(ip) ?? 1) - 1;
       if (left <= 0) perIp.delete(ip);
       else perIp.set(ip, left);
-      line?.closed(performance.now());
-    });
-    // A broken connection also closes, and that is where it is handled.
-    ws.on('error', () => undefined);
-  });
-
-  // The clock. It looks several times a tick, so a tick is never far late.
-  const clock = setInterval(
-    () => {
-      const now = performance.now();
-      host.advance(now);
-      for (const [version, engine] of running) {
+      if (line !== null) {
         try {
-          engine.advance(now);
+          line.closed(performance.now());
         } catch (error) {
-          // An older build that breaks is let go. It must not stop the others.
-          broken.add(version);
-          running.delete(version);
-          loading.delete(version);
-          log('olderBuildFailed', {
-            contentVersion: version,
-            error: error instanceof Error ? error.message : 'unknown',
-          });
-          engine.closeAll('This version of the game is no longer played here. Reload the page.');
+          if (boundEngine !== null && boundVersion !== null) {
+            retireOlderBuild(boundVersion, boundEngine, error);
+          } else {
+            log('closeFailed', { error: error instanceof Error ? error.message : 'unknown' });
+          }
         }
       }
-    },
-    Math.max(1, Math.min(10, tickMs / 4)),
-  );
-
-  // A connection that did not answer the last ping is dead: end it, so the
-  // seat shows as disconnected and the player can take it back.
-  const heartbeat = setInterval(() => {
-    for (const ws of sockets.clients) {
-      if (!alive.has(ws)) {
-        ws.terminate();
-        continue;
+    });
+    ws.on('error', (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ECONNRESET' && error.code !== 'EPIPE') {
+        log('socketError', { error: error.message });
       }
-      alive.delete(ws);
-      ws.ping();
-    }
-  }, HEARTBEAT_MS);
+    });
+  });
 
   return new Promise((resolve, reject) => {
     http.once('error', reject);
     http.listen(options.port, () => {
       http.off('error', reject);
-      resolve({
-        port: (http.address() as AddressInfo).port,
-        host,
-        close: () =>
-          new Promise<void>((done) => {
-            clearInterval(clock);
-            clearInterval(heartbeat);
-            for (const engine of everyEngine()) engine.closeAll('The match server is restarting.');
+
+      // The clock. It looks several times a tick, so a tick is never far late.
+      const clock = setInterval(
+        () => {
+          const now = performance.now();
+          host.advance(now);
+          for (const [version, engine] of running) {
+            try {
+              engine.advance(now);
+            } catch (error) {
+              // An older build that breaks is let go. It must not stop the others.
+              retireOlderBuild(version, engine, error);
+            }
+          }
+        },
+        Math.max(1, Math.min(10, tickMs / 4)),
+      );
+
+      // A connection that did not answer the last ping is dead: end it, so the
+      // seat shows as disconnected and the player can take it back.
+      const heartbeat = setInterval(() => {
+        for (const ws of sockets.clients) {
+          if (!alive.has(ws)) {
+            ws.terminate();
+            continue;
+          }
+          alive.delete(ws);
+          ws.ping();
+        }
+      }, HEARTBEAT_MS);
+
+      let closing: Promise<void> | null = null;
+      const close = (): Promise<void> => {
+        if (closing !== null) return closing;
+        draining = true;
+        clearInterval(clock);
+        clearInterval(heartbeat);
+        for (const engine of everyEngine()) {
+          try {
+            engine.closeAll('The match server is restarting.');
+          } catch {
+            // Ignore secondary failure during shutdown.
+          }
+        }
+        closing = new Promise<void>((done) => {
+          const finish = (): void => {
             for (const ws of sockets.clients) ws.terminate();
             sockets.close(() => http.close(() => done()));
             http.closeAllConnections();
-          }),
+          };
+          if (sockets.clients.size === 0) {
+            finish();
+            return;
+          }
+          const flush = setTimeout(finish, SHUTDOWN_FLUSH_MS);
+          flush.unref();
+        });
+        return closing;
+      };
+
+      resolve({
+        port: (http.address() as AddressInfo).port,
+        host,
+        close,
       });
     });
   });

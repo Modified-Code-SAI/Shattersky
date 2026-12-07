@@ -406,6 +406,30 @@ export function drum(rate: number, hz: number, tau: number, seed: number): Clip 
 }
 
 /**
+ * A single choir voice on an open "aah": detuned sawtooth waves shaped through
+ * vowel formants.
+ */
+export function choirVoice(
+  rate: number,
+  hz: number,
+  seconds: number,
+  vibratoOffset = 0,
+  thirdFormant = false,
+): Clip {
+  const out = new Clip(rate, seconds);
+  out.add(
+    wobble(rate, seconds, hz, 4.6 + vibratoOffset, 0.006, 'saw')
+      .add(wobble(rate, seconds, hz * 1.006, 5.1, 0.005, 'saw'))
+      .bandpass(760, 760, 4),
+  );
+  out.add(wobble(rate, seconds, hz * 0.997, 4.3, 0.006, 'saw').bandpass(1150, 1150, 5), 0, 0.5);
+  if (thirdFormant) {
+    out.add(wobble(rate, seconds, hz * 1.002, 5.6, 0.005, 'saw').bandpass(2700, 2700, 6), 0, 0.15);
+  }
+  return out;
+}
+
+/**
  * Many small sounds scattered over a stretch of time: sparks, coins, falling
  * stones. `make` builds each one, and is told a dice to shape it with.
  */

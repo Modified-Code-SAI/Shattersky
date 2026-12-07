@@ -136,7 +136,7 @@ export function playJob(job: Job, data: GameData = GAME_DATA): RaidRecord {
           structureTypes.set(structure.id, structure.type);
       }
       for (const event of events) {
-        if (event.type === 'squadLanded') {
+        if (event.type === 'squadLanded' || event.type === 'squadReleased') {
           for (const unit of event.units) unitTypes.set(unit, event.unitType);
         } else if (event.type === 'paragonPowerUsed' || event.type === 'wardenPowerUsed') {
           used(event.power);

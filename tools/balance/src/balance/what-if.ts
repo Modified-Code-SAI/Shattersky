@@ -17,7 +17,7 @@ function step(holder: unknown, key: string, path: string): unknown {
     if (/^\d+$/.test(key)) return holder[Number(key)] as unknown;
     throw new Error(`"${path}": nothing in the list is called "${key}"`);
   }
-  if (typeof holder === 'object' && holder !== null && key in holder) {
+  if (typeof holder === 'object' && holder !== null && Object.hasOwn(holder, key)) {
     return (holder as Record<string, unknown>)[key];
   }
   throw new Error(`"${path}": there is no "${key}"`);
@@ -33,10 +33,12 @@ export function withChanges(data: GameData, changes: readonly string[]): GameDat
   const copy = JSON.parse(JSON.stringify(data)) as GameData;
   for (const change of changes) {
     const [path, text, ...rest] = change.split('=');
-    const value = Number(text);
+    const trimmed = text?.trim();
+    const value = Number(trimmed);
     if (
       path === undefined ||
-      text === undefined ||
+      trimmed === undefined ||
+      trimmed === '' ||
       rest.length > 0 ||
       !Number.isSafeInteger(value)
     ) {

@@ -56,6 +56,8 @@ export class WorldGuideArrow {
   readonly #badge: HTMLSpanElement;
   readonly #arrow: SVGSVGElement;
   #visible = false;
+  #lastRootTransform = '';
+  #lastArrowTransform = '';
 
   constructor(parent: HTMLElement) {
     const root = document.createElement('div');
@@ -95,9 +97,17 @@ export class WorldGuideArrow {
       this.#visible = true;
     }
     this.#root.classList.toggle('offscreen', pin.offscreen);
-    this.#root.style.transform = `translate(${pin.x.toFixed(1)}px, ${pin.y.toFixed(1)}px) translate(-50%, -100%)`;
+    const rootTransform = `translate(${pin.x.toFixed(1)}px, ${pin.y.toFixed(1)}px) translate(-50%, -100%)`;
+    if (this.#lastRootTransform !== rootTransform) {
+      this.#lastRootTransform = rootTransform;
+      this.#root.style.transform = rootTransform;
+    }
     if (this.#badge.textContent !== pin.label) this.#badge.textContent = pin.label;
-    this.#arrow.style.transform = pin.offscreen ? `rotate(${pin.angleDeg.toFixed(1)}deg)` : '';
+    const arrowTransform = pin.offscreen ? `rotate(${pin.angleDeg.toFixed(1)}deg)` : '';
+    if (this.#lastArrowTransform !== arrowTransform) {
+      this.#lastArrowTransform = arrowTransform;
+      this.#arrow.style.transform = arrowTransform;
+    }
   }
 
   dispose(): void {

@@ -19,7 +19,7 @@ import {
 } from '@shattersky/protocol';
 import { carryRoomOf, hasEconomy } from '@shattersky/sim';
 import { rejectionText } from '../game/tools/tool.ts';
-import { clock, roman } from './format.ts';
+import { clock, plural, roman } from './format.ts';
 import { signOf, type RoleSign } from './signs.ts';
 
 export { carryRoomOf, hasEconomy };
@@ -213,10 +213,6 @@ export interface UpgradeModel {
   readonly blocked: string | null;
   /** What it brings, for Ascension. Empty for an ordinary upgrade. */
   readonly gains: readonly string[];
-}
-
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
 }
 
 /** What reaching a tier brings on top of the tier before it. */

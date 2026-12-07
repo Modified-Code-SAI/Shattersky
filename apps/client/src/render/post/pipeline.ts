@@ -82,6 +82,7 @@ export class PostPipeline {
   #gradeBrush = 0.85;
   #quality: QualitySettings;
   #sharpness: Sharpness;
+  #disposables: { dispose(): void }[] = [];
   #pipeline: RenderPipeline;
 
   constructor(
@@ -119,14 +120,14 @@ export class PostPipeline {
   /**
    * Changes how clearly small things read. It takes effect on the next
    * picture, so two levels can be flipped between. Nothing is rebuilt unless
-   * the brush is being put down or picked up again: a level that does not
-   * paint is drawn without the brush's pass.
+   * the brush or edge-sharpening pass is being put down or picked up again.
    */
   setSharpness(sharpness: Sharpness): void {
     const brushed = this.#brushed();
+    const sharpened = this.#sharpened();
     this.#sharpness = sharpness;
     this.#holdBrush();
-    if (this.#brushed() !== brushed) this.#rebuild();
+    if (this.#brushed() !== brushed || this.#sharpened() !== sharpened) this.#rebuild();
   }
 
   /** Rebuilds the chain for a different preset. */
@@ -149,10 +150,17 @@ export class PostPipeline {
   }
 
   dispose(): void {
+    this.#disposeNodes();
     this.#pipeline.dispose();
   }
 
+  #disposeNodes(): void {
+    for (const resource of this.#disposables) resource.dispose();
+    this.#disposables = [];
+  }
+
   #rebuild(): void {
+    this.#disposeNodes();
     this.#pipeline.dispose();
     this.#pipeline = this.#build(this.#quality);
   }
@@ -160,6 +168,11 @@ export class PostPipeline {
   /** Whether the brush's pass is part of the chain: the preset has a brush and the level paints with it. */
   #brushed(): boolean {
     return this.#quality.brush > 0 && holdsBrush(this.#sharpness);
+  }
+
+  /** Whether edge sharpening runs: the preset supports it and sharpness asks for non-zero edges. */
+  #sharpened(): boolean {
+    return this.#quality.brush > 0 && this.#sharpness.edges > 0;
   }
 
   /** Sets the brush and the edges from the preset, the look and the sharpness level together. */
@@ -175,8 +188,12 @@ export class PostPipeline {
     const scene = this.#scene;
     const camera = this.#camera;
     const temporal = quality.antiAliasing === 'temporal';
+    const track = (resource: { dispose(): void }): void => {
+      this.#disposables.push(resource);
+    };
 
     const scenePass = pass(scene, camera);
+    track(scenePass);
     scenePass.setResolutionScale(quality.renderScale);
     if (temporal) scenePass.setMRT(mrt({ output, velocity }));
 
@@ -188,6 +205,7 @@ export class PostPipeline {
       // things to draw for each camera, and this pass runs in the middle of
       // the main one, so sharing the camera would scramble that list.
       const prePass = pass(scene, this.#twin);
+      track(prePass);
       prePass.setResolutionScale(quality.renderScale);
       prePass.transparent = false;
       // Solid things only. Grass and effects are skipped: see layers.ts.
@@ -196,6 +214,7 @@ export class PostPipeline {
       prePass.setLayers(solid);
       prePass.setMRT(mrt({ output: normalView }));
       const occlusion = steadyAO(prePass.getTextureNode('depth'), prePass.getTextureNode(), camera);
+      track(occlusion);
       occlusion.resolutionScale = quality.ambientOcclusionScale;
       occlusion.radius.value = 0.9;
       occlusion.thickness.value = 1.2;
@@ -206,17 +225,20 @@ export class PostPipeline {
 
     let colour: Node<'vec4'> = scenePass.getTextureNode('output');
     if (temporal) {
-      colour = traa(
+      const temporalNode = traa(
         colour,
         scenePass.getTextureNode('depth'),
         scenePass.getTextureNode('velocity'),
         camera,
       );
+      track(temporalNode);
+      colour = temporalNode;
     }
 
     if (quality.bloom) {
       // Only what is brighter than white glows: the sun, Aether, glints on water.
       const glow = bloom(colour, 1, 0.6, 1.0);
+      track(glow);
       glow.strength = this.#bloomStrength;
       glow.radius = this.#bloomRadius;
       glow.smoothWidth.value = 0.6;
@@ -231,14 +253,21 @@ export class PostPipeline {
       // How far away each point of the picture is, in tiles.
       const distance = scenePass.getViewZNode().negate();
       const hold = { reach: this.#brushReach, near: this.#brushNear, amount: this.#brushAmount };
-      graded = painterly(graded, hold, distance);
+      graded = painterly(graded, hold, distance, track);
     }
     let final: Node = workingToColorSpace(graded, SRGBColorSpace);
 
-    if (quality.antiAliasing === 'fxaa') final = fxaa(final);
-    else if (quality.antiAliasing === 'smaa') final = smaa(final);
-    // Last, the edges are firmed up. The cheapest preset goes without, as it does without the brush.
-    if (quality.brush > 0) final = sharpenEdges(final, this.#edges);
+    if (quality.antiAliasing === 'fxaa') {
+      const aa = fxaa(final);
+      track(aa);
+      final = aa;
+    } else if (quality.antiAliasing === 'smaa') {
+      const aa = smaa(final);
+      track(aa);
+      final = aa;
+    }
+    // Last, the edges are firmed up when enabled. Skipped when edges === 0 to avoid an unused RTT copy.
+    if (this.#sharpened()) final = sharpenEdges(final, this.#edges, track);
 
     const pipeline = new RenderPipeline(this.#renderer);
     // Tone mapping and the screen's colour space are applied above, by hand.
@@ -251,7 +280,8 @@ export class PostPipeline {
   #grade(colour: Node<'vec3'>): Node<'vec3'> {
     const grey = 0.18;
     // Contrast pivots on mid-grey, so darks deepen and lights lift together.
-    let graded: Node<'vec3'> = pow(max(colour, 0).div(grey), vec3(this.#contrast)).mul(grey);
+    // Clamp away from 0 so WebGL 2 pow(0, contrast) is never undefined.
+    let graded: Node<'vec3'> = pow(max(colour, 1e-5).div(grey), vec3(this.#contrast)).mul(grey);
     graded = saturation(graded, this.#saturation);
     graded = vibrance(graded, this.#vibrance);
     const light = luminance(graded).clamp(0, 1);

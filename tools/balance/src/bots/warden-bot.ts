@@ -118,8 +118,8 @@ interface GeneralOptions {
   readonly index: DataIndex;
   /** False for a stand-in bot, so a returning player finds their stronghold untouched. */
   readonly managesStronghold: boolean;
-  /** The Aether the builder at the same seat is saving for the next tier. */
-  readonly saving: () => number;
+  /** The resources the builder at the same seat is saving for the next tier. */
+  readonly saving: () => ResourceAmounts;
 }
 
 /** The part of a Warden bot that raises the army and sends it out. */
@@ -203,15 +203,16 @@ function createGeneral(options: GeneralOptions): Bot {
     budget: { skystone: number; aether: number; starshards: number },
   ): UnitDef | undefined => {
     const room = player.armyCapacity - player.armyUsed;
-    // Past half an army, a squad must leave the next tier's Aether alone.
-    const kept = player.armyUsed < ARMY_BEFORE_SAVING * player.armyCapacity ? 0 : options.saving();
+    // Past half an army, a squad must leave the next tier's saved resources alone.
+    const saved =
+      player.armyUsed < ARMY_BEFORE_SAVING * player.armyCapacity ? {} : options.saving();
     const fits = (unit: UnitDef): boolean => {
       const cost = unitCostOf(player, unit);
       return (
         unit.capacity <= room &&
-        budget.aether >= (cost.aether ?? 0) + kept &&
-        budget.skystone >= (cost.skystone ?? 0) &&
-        budget.starshards >= (cost.starshards ?? 0)
+        budget.aether >= (cost.aether ?? 0) + (saved.aether ?? 0) &&
+        budget.skystone >= (cost.skystone ?? 0) + (saved.skystone ?? 0) &&
+        budget.starshards >= (cost.starshards ?? 0) + (saved.starshards ?? 0)
       );
     };
     if (difficulty === 'novice') {
@@ -356,20 +357,22 @@ function createGeneral(options: GeneralOptions): Bot {
     const maxTier = trainsUpTo(world, player);
     let queuedNow = 0;
 
-    // 3. Train a siege carrier when unlocked and a siege slot is free.
+    // 3. Train a siege carrier when unlocked, at home, and a siege slot is free.
     if (
       difficulty !== 'novice' &&
+      player.raid === null &&
       works(world, 'trainsSquads') &&
       player.training.length + queuedNow < 2 &&
       siegeUnitsHeld(player) < index.data.rules.raid.siegeSlots
     ) {
+      const saved = options.saving();
       const siegeUnit = index.data.units.find((unit) => {
         if (unit.slot !== 'siege' || unit.unlockTier > maxTier) return false;
         const cost = unitCostOf(player, unit);
         return (
-          budget.aether >= (cost.aether ?? 0) + options.saving() &&
-          budget.skystone >= (cost.skystone ?? 0) &&
-          budget.starshards >= (cost.starshards ?? 0)
+          budget.aether >= (cost.aether ?? 0) + (saved.aether ?? 0) &&
+          budget.skystone >= (cost.skystone ?? 0) + (saved.skystone ?? 0) &&
+          budget.starshards >= (cost.starshards ?? 0) + (saved.starshards ?? 0)
         );
       });
       if (siegeUnit !== undefined) {
@@ -472,6 +475,7 @@ function createGeneral(options: GeneralOptions): Bot {
       }
 
       // 7. Research the troop it fields most that can still go up a level.
+      const saved = options.saving();
       if (player.researching === null && works(world, 'researches')) {
         const held = roomHeld(player);
         const subject = [...held.entries()]
@@ -484,8 +488,9 @@ function createGeneral(options: GeneralOptions): Bot {
             if (next?.researchCost === undefined || level + 1 > player.tier) return false;
             return (
               budget.aether >=
-                (next.researchCost.aether ?? 0) + RESEARCH_RESERVE + options.saving() &&
-              budget.skystone >= (next.researchCost.skystone ?? 0)
+                (next.researchCost.aether ?? 0) + RESEARCH_RESERVE + (saved.aether ?? 0) &&
+              budget.skystone >= (next.researchCost.skystone ?? 0) + (saved.skystone ?? 0) &&
+              budget.starshards >= (next.researchCost.starshards ?? 0) + (saved.starshards ?? 0)
             );
           });
         if (subject !== undefined) {
@@ -493,6 +498,7 @@ function createGeneral(options: GeneralOptions): Bot {
           const level = player.research.find((entry) => entry.subject === subject.id)?.level ?? 1;
           budget.aether -= subject.levels[level]?.researchCost?.aether ?? 0;
           budget.skystone -= subject.levels[level]?.researchCost?.skystone ?? 0;
+          budget.starshards -= subject.levels[level]?.researchCost?.starshards ?? 0;
         }
       }
       // 8. Carry one of each of the pair of Invocations its seed picked, up to Forge capacity.
@@ -516,8 +522,9 @@ function createGeneral(options: GeneralOptions): Bot {
           );
           if (
             wanted !== undefined &&
-            budget.aether >= (wanted.cost.aether ?? 0) + INVOCATION_RESERVE + options.saving() &&
-            budget.skystone >= (wanted.cost.skystone ?? 0)
+            budget.aether >= (wanted.cost.aether ?? 0) + INVOCATION_RESERVE + (saved.aether ?? 0) &&
+            budget.skystone >= (wanted.cost.skystone ?? 0) + (saved.skystone ?? 0) &&
+            budget.starshards >= (wanted.cost.starshards ?? 0) + (saved.starshards ?? 0)
           ) {
             commands.push({ type: 'prepareInvocation', invocation: wanted.id });
           }
@@ -582,7 +589,7 @@ export function createWardenBot(options: WardenBotOptions): Bot {
       seed,
       index: indexGameData(data),
       managesStronghold: options.builds !== false,
-      saving: () => builder?.saving().aether ?? 0,
+      saving: () => builder?.saving() ?? {},
     }),
     createRaidBot({
       seat,

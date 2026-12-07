@@ -7,8 +7,15 @@
  */
 import type { ParagonPowerDef } from '@shattersky/data';
 import { fixedFromMilli, ticksFromMs, type Fixed, type Vec3 } from '@shattersky/protocol';
-import { bodyOf, type Body } from './bodies.ts';
-import { defendsIsland, inTheFight, newEntityId, seatDefends, type Ctx } from './context.ts';
+import { bodyOf, radiusOf, type Body } from './bodies.ts';
+import {
+  defendsIsland,
+  inTheFight,
+  newEntityId,
+  seatDefends,
+  structuresOnIsland,
+  type Ctx,
+} from './context.ts';
 import * as fx from './fx.ts';
 import { distanceSqToRect, rectOf, type Rect } from './geometry.ts';
 import type { SimProjectile, SimUnit, SimZone } from './state.ts';
@@ -213,14 +220,21 @@ export function pulseRadiance(ctx: Ctx, unit: SimUnit, power: ParagonPowerDef): 
   const { state, events } = ctx;
   const amount = param(power, 'heal');
   if (amount <= 0) return;
-  const zone = zoneOf(ctx, unit, power, unit.pos);
+  const radius = fixedFromMilli(power.radiusMilli ?? 0);
   const side = defendsIsland(state, unit);
   const healed: number[] = [];
   for (const ally of ctx.unitsOn[unit.island] ?? []) {
     if (!inTheFight(ally) || ally.hp >= ally.maxHp) continue;
     if (defendsIsland(state, ally) !== side) continue;
     const body = bodyOf(ctx, ally);
-    if (body === undefined || !zoneReaches(zone, ally.pos, body)) continue;
+    if (body === undefined) continue;
+    const reach = radius + radiusOf(body);
+    if (
+      fx.lengthSq(fx.sub(ally.pos.x, unit.pos.x), fx.sub(ally.pos.y, unit.pos.y)) >
+      reach * reach
+    ) {
+      continue;
+    }
     ally.hp = Math.min(ally.maxHp, ally.hp + amount);
     healed.push(ally.id);
   }
@@ -253,9 +267,8 @@ export function callDawnbreak(ctx: Ctx, unit: SimUnit, power: ParagonPowerDef): 
   state.zones.push(zone);
   if (!defendsIsland(state, unit)) return;
   const radiusSq = zone.radius * zone.radius;
-  for (const structure of state.structures) {
-    if (structure.island !== zone.island || structure.state === 'destroyed') continue;
-    if (structure.hidden) continue;
+  for (const structure of structuresOnIsland(ctx, zone.island)) {
+    if (structure.state === 'destroyed' || structure.hidden) continue;
     const def = index.structure(structure.type);
     if (def === undefined) continue;
     if (distanceSqToRect(rectOf(def, structure.tile, structure.facing), zone.at) > radiusSq) {

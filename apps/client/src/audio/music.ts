@@ -8,6 +8,7 @@
  * second, and the old chord fades out under it.
  */
 import { BUILDS_AT_ONCE } from './builder.ts';
+import { noteHz } from './dsp.ts';
 import type { SoundEngine } from './engine.ts';
 import { buildNote, INSTRUMENTS, nearestBase, type SampledVoice } from './instruments.ts';
 import {
@@ -30,19 +31,17 @@ const MUSIC_ECHO = 0.34;
 interface Graph {
   readonly context: AudioContext;
   readonly input: GainNode;
+  readonly send: GainNode | null;
   readonly pad: BiquadFilterNode;
   readonly flute: BiquadFilterNode;
+  readonly wobble: OscillatorNode;
   readonly vibrato: GainNode;
 }
 
 interface Held {
   readonly gain: GainNode;
-  readonly sources: readonly OscillatorNode[];
+  readonly sources: readonly AudioScheduledSourceNode[];
   readonly ends: number;
-}
-
-function hz(note: number): number {
-  return 440 * 2 ** ((note - 69) / 12);
 }
 
 export class MusicPlayer {
@@ -131,14 +130,36 @@ export class MusicPlayer {
     }
   }
 
+  dispose(): void {
+    const graph = this.#graph;
+    this.#graph = null;
+    if (graph !== null) {
+      this.#fadeHeld(graph.context.currentTime);
+      try {
+        graph.wobble.stop();
+      } catch {
+        // Already stopped.
+      }
+      graph.wobble.disconnect();
+      graph.vibrato.disconnect();
+      graph.pad.disconnect();
+      graph.flute.disconnect();
+      graph.send?.disconnect();
+      graph.input.disconnect();
+    }
+    this.#held = [];
+    this.#toBuild = [];
+  }
+
   #build(context: AudioContext): Graph | null {
     const bus = this.#engine.musicBus;
     if (bus === null) return null;
     const input = context.createGain();
     input.connect(bus);
     const echo = this.#engine.echo;
+    let send: GainNode | null = null;
     if (echo !== null) {
-      const send = context.createGain();
+      send = context.createGain();
       send.gain.value = MUSIC_ECHO;
       input.connect(send);
       send.connect(echo);
@@ -161,7 +182,7 @@ export class MusicPlayer {
     vibrato.gain.value = 9;
     wobble.connect(vibrato);
     wobble.start();
-    this.#graph = { context, input, pad, flute, vibrato };
+    this.#graph = { context, input, send, pad, flute, wobble, vibrato };
     return this.#graph;
   }
 
@@ -261,7 +282,7 @@ export class MusicPlayer {
     for (const cents of [-6, 6]) {
       const wave = context.createOscillator();
       wave.type = 'sawtooth';
-      wave.frequency.value = hz(note.note);
+      wave.frequency.value = noteHz(note.note);
       wave.detune.value = cents;
       wave.connect(gain);
       wave.start(time);
@@ -284,19 +305,18 @@ export class MusicPlayer {
     gain.gain.value = 0;
     gain.gain.setValueAtTime(0, time);
     gain.gain.linearRampToValueAtTime(level, time + 0.06);
-    gain.gain.setTargetAtTime(level * 0.8, time + 0.06, 0.3);
-    gain.gain.setValueAtTime(level * 0.8, end);
+    gain.gain.linearRampToValueAtTime(level * 0.8, end);
     gain.gain.linearRampToValueAtTime(0, end + 0.14);
     gain.connect(graph.flute);
     const body = context.createOscillator();
     body.type = 'triangle';
-    body.frequency.value = hz(note.note);
+    body.frequency.value = noteHz(note.note);
     graph.vibrato.connect(body.detune);
     body.connect(gain);
     // A little of the octave above gives the note its breath.
     const upper = context.createOscillator();
     upper.type = 'sine';
-    upper.frequency.value = hz(note.note) * 2;
+    upper.frequency.value = noteHz(note.note) * 2;
     const upperGain = context.createGain();
     upperGain.gain.value = 0.16;
     upper.connect(upperGain);
@@ -350,6 +370,7 @@ export class MusicPlayer {
       gain.gain.setValueAtTime(level, time + seconds);
       gain.gain.linearRampToValueAtTime(0, time + seconds + instrument.release);
       source.stop(time + seconds + instrument.release + 0.02);
+      this.#held.push({ gain, sources: [source], ends: time + seconds + instrument.release });
     }
     this.#count += 1;
   }

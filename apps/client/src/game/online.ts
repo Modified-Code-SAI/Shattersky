@@ -142,6 +142,8 @@ export class Online {
   #saved: SavedSeat | null;
   /** How many tries to come back have failed in a row. Null while nobody is trying by itself. */
   #retries: number | null = null;
+  /** Monotonic counter invalidating stale async idToken lookups after leave/forget/new action. */
+  #tokenAttempt = 0;
 
   constructor(options: OnlineOptions) {
     this.#options = options;
@@ -262,6 +264,7 @@ export class Online {
   }
 
   #withToken(run: (idToken?: string) => void): void {
+    const attempt = ++this.#tokenAttempt;
     const getToken = this.#options.idToken;
     if (getToken === undefined) {
       run(undefined);
@@ -273,8 +276,12 @@ export class Online {
       return;
     }
     void maybe.then(
-      (token) => run(token ?? undefined),
-      () => run(undefined),
+      (token) => {
+        if (this.#tokenAttempt === attempt) run(token ?? undefined);
+      },
+      () => {
+        if (this.#tokenAttempt === attempt) run(undefined);
+      },
     );
   }
 
@@ -289,6 +296,7 @@ export class Online {
   /** Goes back to the seat that is kept, in the lobby or in the match. */
   comeBack(): void {
     if (this.#server === null || this.#saved === null) return;
+    this.#tokenAttempt += 1;
     this.#retries = null;
     this.#lobby.rejoin(this.#saved);
   }
@@ -300,6 +308,7 @@ export class Online {
    */
   comeBackByItself(): boolean {
     if (this.#server === null || this.#saved === null) return false;
+    this.#tokenAttempt += 1;
     this.#retries = 0;
     this.#lobby.rejoin(this.#saved);
     return true;
@@ -307,6 +316,7 @@ export class Online {
 
   /** Leaves the lobby and gives up the seat, or gives up a try. */
   leave(): void {
+    this.#tokenAttempt += 1;
     this.#retries = null;
     // Leaving a lobby gives the seat up for good. A try given up leaves a kept seat alone.
     if (this.#lobby.state.stage === 'lobby') this.#keep(null);
@@ -315,9 +325,17 @@ export class Online {
 
   /** The player walked out of a match for good: its seat is not kept. */
   forget(): void {
+    this.#tokenAttempt += 1;
     this.#retries = null;
     this.#keep(null);
     if (this.#lobby.state.stage !== 'idle') this.#lobby.leave();
+  }
+
+  /** Tears down any in-flight lobby attempts or reconnect timers. */
+  dispose(): void {
+    this.#tokenAttempt += 1;
+    this.#retries = null;
+    this.#lobby.leave();
   }
 
   #keep(saved: SavedSeat | null): void {
@@ -332,16 +350,34 @@ export class Online {
     if (server === null) return Promise.reject(new Error('There is no match server to call.'));
     return new Promise((resolve, reject) => {
       let waiting = true;
-      // A line that takes too long is given up, and closed if it opens after all.
+      let closedSocket = false;
+      let rawSocket: SocketLike | null = null;
+      const makeSocket = (url: string): SocketLike => {
+        const socket =
+          this.#options.socket !== undefined
+            ? this.#options.socket(url)
+            : (new WebSocket(url) as unknown as SocketLike);
+        rawSocket = socket;
+        return socket;
+      };
+      // A line that takes too long is given up, and the pending socket is closed immediately.
       this.#later(() => {
         if (!waiting) return;
         waiting = false;
+        if (rawSocket !== null) {
+          closedSocket = true;
+          try {
+            rawSocket.close();
+          } catch {
+            // Ignore close errors on an aborted socket.
+          }
+        }
         reject(new Error('The match server took too long to answer.'));
       }, OPEN_TIMEOUT_MS);
-      webSocketLink(server, this.#options.socket).then(
+      webSocketLink(server, makeSocket).then(
         (link) => {
           if (waiting) resolve(link);
-          else link.close();
+          else if (!closedSocket) link.close();
           waiting = false;
         },
         (error: unknown) => {

@@ -16,13 +16,13 @@ const { values } = parseArgs({
   options: {
     matches: { type: 'string', default: '100' },
     seed: { type: 'string', default: '1' },
-    ticks: { type: 'string', default: '2400' },
+    ticks: { type: 'string' },
   },
 });
 
 const matches = Number(values.matches);
 const firstSeed = Number(values.seed);
-const ticks = Number(values.ticks);
+const ticks = values.ticks === undefined ? undefined : Number(values.ticks);
 if (!Number.isSafeInteger(matches) || matches < 1) {
   console.error('--matches must be a whole number, 1 or more.');
   process.exit(2);
@@ -31,7 +31,7 @@ if (!Number.isSafeInteger(firstSeed) || firstSeed < 0 || firstSeed > 4294967295)
   console.error('--seed must be a whole number from 0 to 4294967295.');
   process.exit(2);
 }
-if (!Number.isSafeInteger(ticks) || ticks < 1) {
+if (ticks !== undefined && (!Number.isSafeInteger(ticks) || ticks < 1)) {
   console.error('--ticks must be a whole number, 1 or more.');
   process.exit(2);
 }
@@ -45,7 +45,11 @@ function table(title: string, counts: Readonly<Record<string, number>>): void {
 
 const machine = `${platform()} ${arch()} ${release()}, Node ${process.versions.node}`;
 const started = process.hrtime.bigint();
-const report = runLiveSoak({ firstSeed, matches, ticks });
+const report = runLiveSoak({
+  firstSeed,
+  matches,
+  ...(ticks === undefined ? {} : { ticks }),
+});
 const seconds = Number(process.hrtime.bigint() - started) / 1e9;
 
 console.log(`Live match soak: ${matches} matches from seed ${firstSeed}, on ${machine}`);
@@ -78,7 +82,7 @@ if (report.failureCount > 0) {
   }
   const first = report.failures[0];
   if (first !== undefined) {
-    console.log(`To play the first again: pnpm soak:live --seed ${first.seed} --matches 1`);
+    console.log(`To play the first again: npm run soak:live -- --seed ${first.seed} --matches 1`);
   }
 } else {
   console.log('Every player stayed in step with the server in every match.');

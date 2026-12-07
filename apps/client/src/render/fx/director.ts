@@ -64,6 +64,8 @@ export interface EffectLookup {
   pulseReach?(structureType: string): number | null;
   /** How far a trap of this type reaches when it goes off, in tiles. Null if it is no trap. */
   trapReach?(structureType: string): number | null;
+  /** Whether a structure is still standing (false once destroyed). */
+  structureStanding?(id: number): boolean;
 }
 
 /** Shudders the camera for something heavy at a spot. `amount` is how heavy, from 0 to 1. */
@@ -804,13 +806,14 @@ export class EffectDirector {
       }
       case 'wardenPowerUsed': {
         // Used on a building, or on a spot of the ground.
-        const size = event.structure === null ? null : this.#lookup.structure(event.structure, _at);
-        if (size !== null) {
+        const structureId = event.structure;
+        const size = structureId === null ? null : this.#lookup.structure(structureId, _at);
+        if (size !== null && structureId !== null) {
           const at = { x: _at.x, z: _at.z };
           this.#power(event.power, event.player, at, at, {
             size: Math.max(size.width, size.depth),
             height: size.height,
-            holds: always,
+            holds: () => this.#lookup.structureStanding?.(structureId) ?? true,
             busy,
           });
         } else if (event.at !== null) {
@@ -887,7 +890,6 @@ export class EffectDirector {
   /** A comet striking the ground: a flash, a ring racing outward, and a crown of dust. */
   #impact(x: number, z: number, radius: number, colour: number): void {
     const particles = this.#particles;
-    const random = particles.random;
     particles.light({
       x,
       y: 0.6,
@@ -899,26 +901,7 @@ export class EffectDirector {
       bright: 5,
     });
     this.#ring(x, z, radius * 1.9, colour, 0.5);
-    const count = 12;
-    for (let i = 0; i < count; i++) {
-      const angle = ((i + random() * 0.6) / count) * Math.PI * 2;
-      const speed = 2.6 + random() * 1.6;
-      particles.dust({
-        x: x + Math.cos(angle) * 0.4,
-        y: 0.2,
-        z: z + Math.sin(angle) * 0.4,
-        vx: Math.cos(angle) * speed,
-        vy: 0.5 + random() * 0.6,
-        vz: Math.sin(angle) * speed,
-        size: 0.5,
-        grow: 1.5 + random() * 0.7,
-        life: 0.9 + random() * 0.5,
-        colour: DUST,
-        alpha: 0.6,
-        drag: 2.6,
-        gravity: -0.3,
-      });
-    }
+    dustCrown(particles, x, z, 0.4, 3.6, 12, DUST);
     this.#sparks(x, 0.3, z, 14, 0xffc890, 5.5, 0.14);
     this.#jolt(x, z, 0.45);
   }

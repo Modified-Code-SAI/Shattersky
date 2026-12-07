@@ -47,6 +47,7 @@ import {
 } from '../overlay.ts';
 import type { GroundPoint } from '../stage.ts';
 import {
+  checkParagonPowerReady,
   paragonNameOf,
   paragonOrderAt,
   paragonPowerCommand,
@@ -64,13 +65,11 @@ import {
 } from './tool.ts';
 import {
   AT_PEACE,
+  checkWardenPowerArm,
+  executeWardenPower,
   raidOn,
   wardable,
-  wardenAim,
   wardenCommand,
-  wardenProbe,
-  wardenRefusal,
-  type WardenTarget,
 } from './warden.ts';
 
 /** One piece on offer in the build drawer. */
@@ -267,6 +266,21 @@ export class BuildTool implements Tool {
   #power: string | null = null;
   /** The Paragon's power in hand, waiting to be aimed. */
   #heroPower: PowerSlot | null = null;
+  #synCache: {
+    readonly structures: WorldView['structures'];
+    readonly island: number;
+    readonly result: ReturnType<typeof computeIslandSynergies>;
+  } | null = null;
+  #previewSynCache: {
+    readonly structures: WorldView['structures'];
+    readonly island: number;
+    readonly type: string;
+    readonly tx: number;
+    readonly ty: number;
+    readonly facing: Facing;
+    readonly excludeId: EntityId | undefined;
+    readonly links: readonly SynergyLinkMark[];
+  } | null = null;
 
   constructor(host: ToolHost, tab: DrawerTab = 'defense') {
     this.#host = host;
@@ -299,8 +313,9 @@ export class BuildTool implements Tool {
     return found ?? null;
   }
 
-  /** True while a piece is in hand or a structure is picked out: the turn key then turns it. */
+  /** True while a piece is in hand or a structure is picked out at peace: the turn key then turns it. */
   get placing(): boolean {
+    if (this.defending) return false;
     return this.#piece !== null || this.#grab?.lifted === true || this.#selected !== null;
   }
 
@@ -344,15 +359,20 @@ export class BuildTool implements Tool {
       this.#host.changed();
       return true;
     }
-    const world = session.sim.world;
-    const probe = wardenProbe(world, def, island.id);
-    const reason = probe === null ? 'unknownTarget' : session.check(probe);
-    if (reason !== null) {
-      this.#host.say(wardenRefusal(world, data, player, def, reason));
+    if (
+      !checkWardenPowerArm(
+        session.sim.world,
+        data,
+        player,
+        def,
+        island.id,
+        (cmd) => session.check(cmd),
+        (line) => this.#host.say(line),
+      )
+    ) {
       return false;
     }
     this.putAway();
-    this.#selected = null;
     this.#power = id;
     this.#host.changed();
     return true;
@@ -387,17 +407,11 @@ export class BuildTool implements Tool {
       this.#send({ type: 'useParagonPower', slot, at: null, target: null });
     } else {
       // Asked as if aimed at the Paragon's own feet: is the power itself ready?
-      const reason = this.#host.session.check({
-        type: 'useParagonPower',
-        slot,
-        at: unit.pos,
-        target: null,
-      });
-      if (reason === 'locked' || reason === 'onCooldown' || reason === 'notEnoughResources') {
+      const reason = checkParagonPowerReady(this.#host, slot, unit.pos);
+      if (reason !== null) {
         this.#host.say(rejectionText(reason));
       } else {
         this.putAway();
-        this.#selected = null;
         this.#heroPower = slot;
       }
     }
@@ -407,7 +421,7 @@ export class BuildTool implements Tool {
 
   /**
    * Puts down whatever is in hand: a piece, a wall half painted, a structure
-   * being carried, a power. The game calls it when a raid on the stronghold
+   * being carried, a power, or a selection. The game calls it when a raid on the stronghold
    * begins and ends, because what the hand may hold changes then.
    */
   putAway(): void {
@@ -415,11 +429,13 @@ export class BuildTool implements Tool {
       this.#piece !== null ||
       this.#paint !== null ||
       this.#grab !== null ||
+      this.#selected !== null ||
       this.#power !== null ||
       this.#heroPower !== null;
     this.#piece = null;
     this.#paint = null;
     this.#grab = null;
+    this.#selected = null;
     this.#power = null;
     this.#heroPower = null;
     if (had) this.#host.changed();
@@ -507,7 +523,10 @@ export class BuildTool implements Tool {
   }
 
   wantsPress(info: PointerInfo): boolean {
-    if (this.#piece !== null || this.power !== null || this.heroPower !== null) return true;
+    if (this.power !== null || this.heroPower !== null) return true;
+    // During a raid on home, buildings cannot be placed or dragged: dragging orbits the camera instead.
+    if (this.defending) return false;
+    if (this.#piece !== null) return true;
     return info.ground !== null && this.#ownStructureAt(info.ground) !== null;
   }
 
@@ -524,6 +543,7 @@ export class BuildTool implements Tool {
     if (info.ground === null) return;
     // A power is used where the button comes up, so the press itself does nothing.
     if (this.power !== null || this.heroPower !== null) return;
+    if (this.defending) return;
     if (this.#piece !== null) {
       if (this.#isPainted(this.#piece)) this.#paint = [tileAt(info.ground)];
       return;
@@ -578,7 +598,17 @@ export class BuildTool implements Tool {
     this.#host.changed();
   }
 
-  click(): void {
+  click(info: PointerInfo): void {
+    // While defending, a plain click on a building still lets the player inspect it.
+    if (this.defending && info.ground !== null) {
+      const under = this.#ownStructureAt(info.ground);
+      const next = under?.id ?? null;
+      if (next !== this.#selected) {
+        this.#selected = next;
+        this.#host.changed();
+      }
+      return;
+    }
     // A click on open ground lets go of the selection.
     if (this.#selected !== null) {
       this.#selected = null;
@@ -626,6 +656,7 @@ export class BuildTool implements Tool {
 
   act(action: string): boolean {
     if (action === 'rotatePiece') {
+      if (this.defending) return false;
       if (this.#grab?.lifted === true) this.#grab.facing = nextFacing(this.#grab.facing);
       else if (this.#piece !== null) this.#facing = nextFacing(this.#facing);
       else if (this.#selected !== null) this.rotateSelected();
@@ -635,7 +666,7 @@ export class BuildTool implements Tool {
     }
     if (action === 'removePiece') {
       // Not in the middle of a carry: the key means the piece that is standing.
-      if (this.#grab !== null || this.#selected === null) return false;
+      if (this.defending || this.#grab !== null || this.#selected === null) return false;
       this.removeSelected();
       return true;
     }
@@ -715,20 +746,9 @@ export class BuildTool implements Tool {
         ghosts.push(this.#ghost(def, tile, this.#facing, valid));
         front(def, tile, this.#facing, valid ? 'good' : 'bad');
         if (valid) {
-          for (const link of previewPlacementSynergies(worldStructures, data, island.id, {
-            type: def.id,
-            tile,
-            facing: this.#facing,
-          })) {
-            synergyLinks.push({
-              kind: link.kind,
-              fromX: link.fromX,
-              fromZ: link.fromZ,
-              toX: link.toX,
-              toZ: link.toZ,
-              preview: true,
-            });
-          }
+          synergyLinks.push(
+            ...this.#previewSynergies(worldStructures, island.id, def.id, tile, this.#facing),
+          );
         }
       }
     }
@@ -742,22 +762,16 @@ export class BuildTool implements Tool {
         ghosts.push(this.#ghost(def, grab.tile, grab.facing, valid));
         front(def, grab.tile, grab.facing, valid ? 'good' : 'bad', selected.mode);
         if (valid) {
-          for (const link of previewPlacementSynergies(
-            worldStructures,
-            data,
-            island.id,
-            { type: def.id, tile: grab.tile, facing: grab.facing },
-            selected.id,
-          )) {
-            synergyLinks.push({
-              kind: link.kind,
-              fromX: link.fromX,
-              fromZ: link.fromZ,
-              toX: link.toX,
-              toZ: link.toZ,
-              preview: true,
-            });
-          }
+          synergyLinks.push(
+            ...this.#previewSynergies(
+              worldStructures,
+              island.id,
+              def.id,
+              grab.tile,
+              grab.facing,
+              selected.id,
+            ),
+          );
         }
       }
     }
@@ -767,7 +781,7 @@ export class BuildTool implements Tool {
       // While it is carried, the arrow goes with it. Otherwise it shows how it stands.
       if (def !== undefined && grab?.lifted !== true) {
         front(def, selected.tile, selected.facing, 'selected', selected.mode);
-        const islandSyn = computeIslandSynergies(worldStructures, data, island.id);
+        const islandSyn = this.#islandSynergies(worldStructures, island.id);
         for (const link of islandSyn.links) {
           if (link.fromId === selected.id || link.toId === selected.id) {
             synergyLinks.push({
@@ -787,7 +801,7 @@ export class BuildTool implements Tool {
       if (under !== null && under.id !== this.#selected) {
         highlights.push(this.#highlight(under, 'hover'));
         if (selected === null) {
-          const islandSyn = computeIslandSynergies(worldStructures, data, island.id);
+          const islandSyn = this.#islandSynergies(worldStructures, island.id);
           for (const link of islandSyn.links) {
             if (link.fromId === under.id || link.toId === under.id) {
               synergyLinks.push({
@@ -818,6 +832,67 @@ export class BuildTool implements Tool {
 
   // -------------------------------------------------------------------------
 
+  #islandSynergies(
+    structures: WorldView['structures'],
+    islandId: number,
+  ): ReturnType<typeof computeIslandSynergies> {
+    const cached = this.#synCache;
+    if (cached !== null && cached.structures === structures && cached.island === islandId) {
+      return cached.result;
+    }
+    const result = computeIslandSynergies(structures, this.#host.data, islandId);
+    this.#synCache = { structures, island: islandId, result };
+    return result;
+  }
+
+  #previewSynergies(
+    structures: WorldView['structures'],
+    islandId: number,
+    type: string,
+    tile: TilePos,
+    facing: Facing,
+    excludeId?: EntityId,
+  ): readonly SynergyLinkMark[] {
+    const cached = this.#previewSynCache;
+    if (
+      cached !== null &&
+      cached.structures === structures &&
+      cached.island === islandId &&
+      cached.type === type &&
+      cached.tx === tile.tx &&
+      cached.ty === tile.ty &&
+      cached.facing === facing &&
+      cached.excludeId === excludeId
+    ) {
+      return cached.links;
+    }
+    const links: SynergyLinkMark[] = previewPlacementSynergies(
+      structures,
+      this.#host.data,
+      islandId,
+      { type, tile, facing },
+      excludeId,
+    ).map((link) => ({
+      kind: link.kind,
+      fromX: link.fromX,
+      fromZ: link.fromZ,
+      toX: link.toX,
+      toZ: link.toZ,
+      preview: true,
+    }));
+    this.#previewSynCache = {
+      structures,
+      island: islandId,
+      type,
+      tx: tile.tx,
+      ty: tile.ty,
+      facing,
+      excludeId,
+      links,
+    };
+    return links;
+  }
+
   /** The data of the power in hand. */
   #powerDef(): WardenPowerDef | undefined {
     const id = this.power;
@@ -831,13 +906,6 @@ export class BuildTool implements Tool {
     const { session, data } = this.#host;
     const local = session.localPlayer;
     return wardable(session.sim.world, data, local, local, point);
-  }
-
-  /** What a power is aimed at from a spot. Null when a power for buildings has none under it. */
-  #aim(def: WardenPowerDef, point: GroundPoint): WardenTarget | null {
-    const { session, data } = this.#host;
-    const local = session.localPlayer;
-    return wardenAim(session.sim.world, data, def, local, local, point);
   }
 
   /** The marks while a power is aimed: the building it would fall on, or the circle it would fill. */
@@ -868,18 +936,19 @@ export class BuildTool implements Tool {
     const def = data.data.wardenPowers.find((entry) => entry.id === id);
     const player = localPlayerOf(this.#host);
     if (def === undefined || player === undefined) return;
-    const world = session.sim.world;
-    const target = this.#aim(def, point);
-    const reason =
-      target === null ? 'unknownTarget' : session.check(wardenCommand(def, island.id, target));
-    if (target === null || reason !== null) {
-      this.#host.say(wardenRefusal(world, data, player, def, reason ?? 'unknownTarget'));
-      // Out of Aether or still waking: there is nothing left to aim.
-      if (reason !== 'unknownTarget') this.#power = null;
-      return;
-    }
-    session.send(wardenCommand(def, island.id, target));
-    this.#power = null;
+    const outcome = executeWardenPower(
+      session.sim.world,
+      data,
+      player,
+      def,
+      island.id,
+      session.localPlayer,
+      point,
+      (cmd) => session.check(cmd),
+      (cmd) => session.send(cmd),
+      (line) => this.#host.say(line),
+    );
+    if (outcome !== 'keep') this.#power = null;
   }
 
   /** Brings the wall being painted, or the structure being carried, to where the pointer is. */
@@ -968,15 +1037,31 @@ export class BuildTool implements Tool {
     return Math.max(0, (def.maxCount[player.tier - 1] ?? 0) - owned);
   }
 
-  /** One mark per painted tile: good while it fits and the limit allows, bad after. */
+  /** One mark per painted tile: good while it fits, the limit allows, and resources cover it. */
   #paintMarks(type: string, tiles: readonly TilePos[]): GhostMark[] {
     const def = this.#host.data.structure(type);
     if (def === undefined) return [];
     let room = this.#roomFor(type);
+    const world = this.#host.session.sim.world;
+    const player = localPlayerOf(this.#host);
+    const free = world.match.mode === 'provingGround';
+    const cost = def.levels[0]?.cost;
+    let skystone = player?.resources.skystone ?? 0;
+    let aether = player?.resources.aether ?? 0;
+    let starshards = player?.resources.starshards ?? 0;
+    const stepStone = free ? 0 : (cost?.skystone ?? 0);
+    const stepAether = free ? 0 : (cost?.aether ?? 0);
+    const stepShards = free ? 0 : (cost?.starshards ?? 0);
     return tiles.map((tile) => {
       const fits = this.#host.session.check(this.#placeCommand(type, tile, this.#facing)) === null;
-      const valid = fits && room > 0;
-      if (valid) room -= 1;
+      const canAfford = skystone >= stepStone && aether >= stepAether && starshards >= stepShards;
+      const valid = fits && room > 0 && canAfford;
+      if (valid) {
+        room -= 1;
+        skystone -= stepStone;
+        aether -= stepAether;
+        starshards -= stepShards;
+      }
       return this.#ghost(def, tile, this.#facing, valid);
     });
   }

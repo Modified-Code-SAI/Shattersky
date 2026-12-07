@@ -224,7 +224,7 @@ export function startWeather(
         px -= aheadX * radius * 0.5;
         pz -= aheadZ * radius * 0.5;
         const speed = 5 + random() * 2;
-        if (i % 4 === 3) {
+        if (random() < 0.25) {
           particles.dust({
             x: px,
             y: 0.3 + random() * 0.3,
@@ -276,7 +276,7 @@ export function startWeather(
         const vx = turnX * speed + inX * SWIRL_IN;
         const vz = turnZ * speed + inZ * SWIRL_IN;
         const y = 0.2 + random() * 1.3;
-        if (i % 3 === 2) {
+        if (random() < 1 / 3) {
           particles.dust({
             x: px,
             y: 0.25 + random() * 0.3,
@@ -338,7 +338,7 @@ export function startWeather(
       }
       case 'pull': {
         // Now and then a ripple closes on the middle, as if the ground were drawn in.
-        if (i % 6 === 5) {
+        if (random() < 1 / 6) {
           particles.light({
             x,
             y: 0.1,
@@ -378,7 +378,7 @@ export function startWeather(
       case 'dawn': {
         // Now and then a glint of sun catches the air: a small star that
         // swells and is gone.
-        if (i % 4 === 3) {
+        if (random() < 0.25) {
           particles.light({
             x: px,
             y: 0.4 + random() * 1.8,

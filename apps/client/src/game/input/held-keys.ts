@@ -52,7 +52,7 @@ export class HeldKeys {
   clear(): void {
     this.#since.clear();
     this.#owed.clear();
-    this.#read = new Map();
+    this.#read.clear();
   }
 
   /**
@@ -68,12 +68,11 @@ export class HeldKeys {
       this.#owe(code, now - since);
       this.#since.set(code, now);
     }
-    const read = new Map<string, number>();
+    this.#read.clear();
     if (counting) {
-      for (const [code, held] of this.#owed) read.set(code, Math.min(held, LONGEST_HOLD_MS));
+      for (const [code, held] of this.#owed) this.#read.set(code, Math.min(held, LONGEST_HOLD_MS));
     }
     this.#owed.clear();
-    this.#read = read;
   }
 
   /** How long a key was held, in milliseconds, as the last reading found it. */

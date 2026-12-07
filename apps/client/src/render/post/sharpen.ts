@@ -25,8 +25,13 @@ const MOST = 0.25 - 1 / 16;
  * `picture` must already be in screen brightness, 0 to 1, as the eye sees it.
  * `amount` runs from 0, which leaves the picture exactly as it is, to 1.
  */
-export function sharpenEdges(picture: Node, amount: FloatNode): Node<'vec4'> {
+export function sharpenEdges(
+  picture: Node,
+  amount: FloatNode,
+  track?: (resource: { dispose(): void }) => void,
+): Node<'vec4'> {
   const image = convertToTexture(picture);
+  track?.(image);
   const at = uv();
   // The typings do not say that a texture's size is a pair of whole numbers.
   const step = vec2(1).div(vec2(textureSize(image) as unknown as Node<'ivec2'>));

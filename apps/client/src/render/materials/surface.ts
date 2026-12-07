@@ -21,7 +21,6 @@ import {
   attribute,
   float,
   int,
-  luminance,
   max,
   mix,
   normalGeometry,
@@ -177,7 +176,7 @@ export class SurfaceLibrary {
     let colour: Vec3Node = wash(tint, strokes.r, strokes.b).mul(grain);
     // Cloth in the owner's colour is modelled in grey: its light and dark shade the colour.
     const shade = max(tint.r, max(tint.g, tint.b));
-    colour = mix(colour, this.teamColour.rgb.mul(luminance(grain)).mul(shade), team);
+    colour = mix(colour, this.teamColour.rgb.mul(grain).mul(shade), team);
     // Dirt gathers where a building meets the ground, and height bleaches a little.
     // Buildings stand on the island's level top, so height above it is the world's.
     if (!inWorld) {

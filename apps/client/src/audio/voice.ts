@@ -93,6 +93,15 @@ export class VoicePlayer {
     const context = this.#engine.context;
     // With no sound there is no voice, and nothing is saved up for later.
     if (context?.state !== 'running' || spoken.lines.length === 0) return;
+    // Prioritize requested lines so an early event doesn't wait for the whole voice bank.
+    for (const line of spoken.lines) {
+      if (this.#ready.has(line)) continue;
+      const idx = this.#toLoad.indexOf(line);
+      if (idx >= 0) {
+        this.#toLoad.splice(idx, 1);
+        this.#toLoad.push(line);
+      }
+    }
     this.#queue.push({ spoken, at: context.currentTime });
     if (this.#queue.length > WAITING) {
       // The least of the news is left out, and of equals the oldest.
@@ -134,7 +143,10 @@ export class VoicePlayer {
       volume.gain.value = VOICE_LEVEL;
       source.connect(volume);
       volume.connect(bus);
-      source.onended = () => volume.disconnect();
+      source.onended = () => {
+        source.disconnect();
+        volume.disconnect();
+      };
       source.start();
       this.#speaking = true;
       this.#until = now + buffer.duration;
@@ -145,8 +157,22 @@ export class VoicePlayer {
       this.onCaption?.(VOICE_LINES[line]);
     } catch {
       // A line that cannot be spoken is left out. The game plays on.
-      this.#speaking = false;
+      if (this.#speaking) {
+        this.#speaking = false;
+        this.#engine.duck(false);
+        this.onCaption?.(null);
+      }
     }
+  }
+
+  dispose(): void {
+    if (this.#speaking) {
+      this.#speaking = false;
+      this.#engine.duck(false);
+      this.onCaption?.(null);
+    }
+    this.#queue = [];
+    this.#toLoad = [];
   }
 
   /** The news that matters most, and of equals the oldest. */

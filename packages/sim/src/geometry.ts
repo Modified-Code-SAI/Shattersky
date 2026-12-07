@@ -130,38 +130,35 @@ export function coneReachesRect(cone: Cone, rect: Rect): boolean {
   const farY = fx.add(cone.y, fx.mul(cone.ay, cone.length));
   const sideX = fx.neg(fx.mul(cone.ay, cone.half));
   const sideY = fx.mul(cone.ax, cone.half);
-  const corners = [
-    { x: cone.x, y: cone.y },
-    { x: fx.add(farX, sideX), y: fx.add(farY, sideY) },
-    { x: fx.sub(farX, sideX), y: fx.sub(farY, sideY) },
-  ] as const;
+  const x0 = cone.x;
+  const y0 = cone.y;
+  const x1 = fx.add(farX, sideX);
+  const y1 = fx.add(farY, sideY);
+  const x2 = fx.sub(farX, sideX);
+  const y2 = fx.sub(farY, sideY);
 
-  const xs = corners.map((corner) => corner.x);
-  const ys = corners.map((corner) => corner.y);
-  if (Math.max(...xs) < rect.x0 || Math.min(...xs) > rect.x1) return false;
-  if (Math.max(...ys) < rect.y0 || Math.min(...ys) > rect.y1) return false;
+  const minX = x0 < x1 ? (x0 < x2 ? x0 : x2) : x1 < x2 ? x1 : x2;
+  const maxX = x0 > x1 ? (x0 > x2 ? x0 : x2) : x1 > x2 ? x1 : x2;
+  if (maxX < rect.x0 || minX > rect.x1) return false;
+  const minY = y0 < y1 ? (y0 < y2 ? y0 : y2) : y1 < y2 ? y1 : y2;
+  const maxY = y0 > y1 ? (y0 > y2 ? y0 : y2) : y1 > y2 ? y1 : y2;
+  if (maxY < rect.y0 || minY > rect.y1) return false;
 
-  const rectCorners = [
-    { x: rect.x0, y: rect.y0 },
-    { x: rect.x1, y: rect.y0 },
-    { x: rect.x1, y: rect.y1 },
-    { x: rect.x0, y: rect.y1 },
-  ];
-  for (let i = 0; i < 3; i++) {
-    const a = corners[i]!;
-    const b = corners[(i + 1) % 3]!;
-    const c = corners[(i + 2) % 3]!;
-    // A line across the side from a to b. `inside` is the side of it the cone is on.
-    const nx = fx.sub(a.y, b.y);
-    const ny = fx.sub(b.x, a.x);
-    const sideOf = (point: Vec2): number =>
-      fx.mul(nx, fx.sub(point.x, a.x)) + fx.mul(ny, fx.sub(point.y, a.y));
-    const inside = sideOf(c);
-    const apart = rectCorners.every((corner) =>
-      inside >= 0 ? sideOf(corner) < 0 : sideOf(corner) > 0,
-    );
-    if (apart) return false;
-  }
+  const separated = (ax: Fixed, ay: Fixed, bx: Fixed, by: Fixed, cx: Fixed, cy: Fixed): boolean => {
+    const nx = fx.sub(ay, by);
+    const ny = fx.sub(bx, ax);
+    const inside = fx.mul(nx, fx.sub(cx, ax)) + fx.mul(ny, fx.sub(cy, ay));
+    const s00 = fx.mul(nx, fx.sub(rect.x0, ax)) + fx.mul(ny, fx.sub(rect.y0, ay));
+    const s10 = fx.mul(nx, fx.sub(rect.x1, ax)) + fx.mul(ny, fx.sub(rect.y0, ay));
+    const s11 = fx.mul(nx, fx.sub(rect.x1, ax)) + fx.mul(ny, fx.sub(rect.y1, ay));
+    const s01 = fx.mul(nx, fx.sub(rect.x0, ax)) + fx.mul(ny, fx.sub(rect.y1, ay));
+    return inside >= 0
+      ? s00 < 0 && s10 < 0 && s11 < 0 && s01 < 0
+      : s00 > 0 && s10 > 0 && s11 > 0 && s01 > 0;
+  };
+  if (separated(x0, y0, x1, y1, x2, y2)) return false;
+  if (separated(x1, y1, x2, y2, x0, y0)) return false;
+  if (separated(x2, y2, x0, y0, x1, y1)) return false;
   return true;
 }
 
@@ -180,6 +177,22 @@ export function tilesOverlap(
 /** Squared distance from a point to the centre of an island. */
 export function distanceSqToCentre(island: SimIsland, point: Vec2): number {
   return fx.lengthSq(fx.sub(point.x, island.centre.x), fx.sub(point.y, island.centre.y));
+}
+
+/** Pulls a point inside `edge` of the island's centre when it lies past it. */
+export function clampInsideRim(
+  island: SimIsland,
+  point: Vec2,
+  edge: Fixed,
+): { x: Fixed; y: Fixed } {
+  const dx = fx.sub(point.x, island.centre.x);
+  const dy = fx.sub(point.y, island.centre.y);
+  if (fx.lengthSq(dx, dy) <= edge * edge) return { x: point.x, y: point.y };
+  const distance = fx.length(dx, dy);
+  return {
+    x: fx.add(island.centre.x, fx.scale(dx, edge, distance)),
+    y: fx.add(island.centre.y, fx.scale(dy, edge, distance)),
+  };
 }
 
 /** True when a point lies in the landing ring: outside the build area, inside the rim. */

@@ -198,7 +198,9 @@ export function publicKeysIn(text: string): string[] {
 
 /** Files the scan skips: other people's lock data, and files that are not text. */
 export function isScanned(file: string): boolean {
-  if (file === 'pnpm-lock.yaml' || file === 'bun.lock') return false;
+  if (file === 'package-lock.json' || file === 'pnpm-lock.yaml' || file === 'bun.lock') {
+    return false;
+  }
   return !/\.(?:glb|gltf|bin|ktx2|png|jpe?g|webp|avif|gif|ogg|mp3|wav|flac|woff2?|ttf|otf|hdr|exr|mp4|webm|zip|pdf)$/i.test(
     file,
   );

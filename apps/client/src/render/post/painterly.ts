@@ -51,8 +51,14 @@ export interface BrushHold {
  * `distance` is how far from the camera the surface at each point is, in
  * tiles. It is what makes the brush finer up close.
  */
-export function painterly(picture: Node, hold: BrushHold, distance: FloatNode): Node<'vec4'> {
+export function painterly(
+  picture: Node,
+  hold: BrushHold,
+  distance: FloatNode,
+  track?: (resource: { dispose(): void }) => void,
+): Node<'vec4'> {
   const image = convertToTexture(picture);
+  track?.(image);
   const at = uv();
   // The typings do not say that a texture's size is a pair of whole numbers.
   const size = vec2(textureSize(image) as unknown as Node<'ivec2'>);

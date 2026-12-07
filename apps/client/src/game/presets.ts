@@ -7,6 +7,7 @@
  */
 import type { DataIndex, StructureDef } from '@shattersky/data';
 import type { Facing, StructureSetup } from '@shattersky/protocol';
+import { footprintOf } from './ground.ts';
 
 export const PRESET_IDS = ['citadel', 'bastion', 'funnel'] as const;
 
@@ -98,7 +99,7 @@ const CITADEL_PIECES: readonly PieceSpec[] = [
   { type: 'boltTurret', tx: 25, ty: 29 },
   { type: 'boltTurret', tx: 16, ty: 29 },
   { type: 'sunlance', tx: 13, ty: 17 },
-  { type: 'galeHorn', tx: 29, ty: 17, facing: 1 },
+  { type: 'galeHorn', tx: 29, ty: 17, facing: 0 },
   { type: 'repulsorPylon', tx: 13, ty: 25 },
   { type: 'prismTower', tx: 29, ty: 25 },
   { type: 'shardReliquary', tx: 13, ty: 13 },
@@ -119,8 +120,8 @@ const CITADEL_PIECES: readonly PieceSpec[] = [
   // Hidden traps guarding the approaches
   { type: 'snapmine', tx: 21, ty: 14 },
   { type: 'snapmine', tx: 22, ty: 29 },
-  { type: 'launchPlate', tx: 14, ty: 21, facing: 3 },
-  { type: 'launchPlate', tx: 29, ty: 22, facing: 1 },
+  { type: 'launchPlate', tx: 14, ty: 21, facing: 2 },
+  { type: 'launchPlate', tx: 29, ty: 22, facing: 0 },
   { type: 'skyburstMine', tx: 24, ty: 14 },
   { type: 'skyburstMine', tx: 19, ty: 29 },
   { type: 'greatCharge', tx: 14, ty: 18 },
@@ -150,8 +151,8 @@ const BASTION_PIECES: readonly PieceSpec[] = [
   { type: 'stormpiercer', tx: 21, ty: 31 },
   { type: 'boltTurret', tx: 11, ty: 17 },
   { type: 'boltTurret', tx: 31, ty: 17 },
-  { type: 'galeHorn', tx: 11, ty: 25, facing: 3 },
-  { type: 'galeHorn', tx: 31, ty: 25, facing: 1 },
+  { type: 'galeHorn', tx: 11, ty: 25, facing: 2 },
+  { type: 'galeHorn', tx: 31, ty: 25, facing: 0 },
   { type: 'sunlance', tx: 18, ty: 18 },
   { type: 'aetherRepeater', tx: 25, ty: 18 },
   { type: 'shardReliquary', tx: 21, ty: 34 },
@@ -183,7 +184,7 @@ const BASTION_PIECES: readonly PieceSpec[] = [
   // Traps in the central breach
   { type: 'snapmine', tx: 21, ty: 25 },
   { type: 'snapmine', tx: 22, ty: 25 },
-  { type: 'launchPlate', tx: 21, ty: 30, facing: 2 },
+  { type: 'launchPlate', tx: 21, ty: 30, facing: 1 },
   { type: 'greatCharge', tx: 22, ty: 24 },
   { type: 'skyburstMine', tx: 14, ty: 16 },
   { type: 'skyburstMine', tx: 29, ty: 16 },
@@ -213,7 +214,7 @@ const FUNNEL_PIECES: readonly PieceSpec[] = [
   { type: 'watchspire', tx: 29, ty: 15 },
   { type: 'sunlance', tx: 17, ty: 28 },
   { type: 'prismTower', tx: 25, ty: 28 },
-  { type: 'galeHorn', tx: 21, ty: 25, facing: 2 },
+  { type: 'galeHorn', tx: 21, ty: 25, facing: 1 },
   { type: 'repulsorPylon', tx: 21, ty: 28 },
   { type: 'ambushCoil', tx: 19, ty: 25 },
   { type: 'ambushCoil', tx: 23, ty: 25 },
@@ -244,8 +245,8 @@ const FUNNEL_PIECES: readonly PieceSpec[] = [
   // Dense killbox trap corridor
   { type: 'snapmine', tx: 21, ty: 27 },
   { type: 'snapmine', tx: 22, ty: 27 },
-  { type: 'launchPlate', tx: 20, ty: 29, facing: 2 },
-  { type: 'launchPlate', tx: 23, ty: 29, facing: 2 },
+  { type: 'launchPlate', tx: 20, ty: 29, facing: 1 },
+  { type: 'launchPlate', tx: 23, ty: 29, facing: 1 },
   { type: 'whirlwindSnare', tx: 21, ty: 30 },
   { type: 'greatCharge', tx: 22, ty: 30 },
   { type: 'skyburstMine', tx: 18, ty: 27 },
@@ -319,7 +320,8 @@ export function buildPresetLayout(
     const counted = countsTowardLimit(def);
     if (counted && totalCounted >= structureLimit) return;
 
-    const { w, h } = def.footprint;
+    const facing: Facing = spec.facing ?? 0;
+    const { w, h } = footprintOf(def, facing);
     if (!insideBuildRadius(spec.tx, spec.ty, w, h, sizeTiles, buildRadiusMilli)) return;
 
     for (let dx = 0; dx < w; dx++) {
@@ -340,7 +342,7 @@ export function buildPresetLayout(
     layout.push({
       type: def.id,
       tile: { tx: spec.tx, ty: spec.ty },
-      facing: spec.facing ?? 0,
+      facing,
       level: pieceLevel,
     });
   };

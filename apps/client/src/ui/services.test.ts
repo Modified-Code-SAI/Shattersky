@@ -338,10 +338,11 @@ describe('the Invocation Forge', () => {
 
 // ---------------------------------------------------------------------------
 
-/** The game's own data with every unit cut to its first level, so nothing can be researched. */
+/** The game's own data with every unit and invocation cut to its first level, so nothing can be researched. */
 const FLAT: GameData = {
   ...GAME_DATA,
   units: GAME_DATA.units.map((unit) => ({ ...unit, levels: unit.levels.slice(0, 1) })),
+  invocations: GAME_DATA.invocations.map((invocation) => ({ ...invocation, upgrades: [] })),
 };
 
 /**
@@ -358,7 +359,7 @@ const LEVELLED: GameData = {
     if (unit.id === 'glintshot') return { ...unit, levels: [first, higher, higher] };
     return unit;
   }),
-  invocations: GAME_DATA.invocations.map((invocation) =>
+  invocations: FLAT.invocations.map((invocation) =>
     invocation.id === 'starstrike'
       ? {
           ...invocation,

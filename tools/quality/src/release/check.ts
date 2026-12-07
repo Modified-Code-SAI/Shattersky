@@ -193,10 +193,14 @@ if (existsSync(dist)) {
     ],
   );
 } else if (mustBeBuilt) {
-  section('Size of the built game', ['The client has not been built. Run pnpm build first.'], '');
+  section(
+    'Size of the built game',
+    ['The client has not been built. Run npm run build first.'],
+    '',
+  );
 } else {
   console.log('Size of the built game');
-  console.log('  Skipped: the client has not been built. Run pnpm build to include it.');
+  console.log('  Skipped: the client has not been built. Run npm run build to include it.');
   console.log('');
 }
 

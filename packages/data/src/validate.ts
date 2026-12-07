@@ -585,6 +585,15 @@ function checkRules(data: GameData, report: Report): void {
   }
   if (physics.rimFallMs < DATA_TICK_MS)
     report('rules.physics.rimFallMs', 'must be at least one tick');
+  if (physics.toppleMs < DATA_TICK_MS) {
+    report('rules.physics.toppleMs', 'must be at least one tick');
+  }
+  if (data.rules.paragon.reviveMs < DATA_TICK_MS) {
+    report('rules.paragon.reviveMs', 'must be at least one tick');
+  }
+  if (data.rules.renown.builtUpPermille > 1000) {
+    report('rules.renown.builtUpPermille', 'must not be more than 1000');
+  }
   if (island.sizeTiles < 1) report('rules.island.sizeTiles', 'must be at least 1');
   if (island.rimRadiusMilli * 2 > island.sizeTiles * 1000) {
     report('rules.island.rimRadiusMilli', 'the rim must fit inside the island square');

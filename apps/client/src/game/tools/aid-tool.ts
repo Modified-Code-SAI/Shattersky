@@ -12,12 +12,11 @@ import { NO_OVERLAY, type HighlightMark, type OverlayState, type RingMark } from
 import type { GroundPoint } from '../stage.ts';
 import { localPlayerOf, type PointerInfo, type Tool, type ToolHost } from './tool.ts';
 import {
+  checkWardenPowerArm,
+  executeWardenPower,
   raidOn,
   wardable,
-  wardenAim,
   wardenCommand,
-  wardenProbe,
-  wardenRefusal,
 } from './warden.ts';
 
 /** Said when a power is asked for after the raid on the partner has ended. */
@@ -65,11 +64,18 @@ export class AidTool implements Tool {
       this.#host.changed();
       return true;
     }
-    const world = session.sim.world;
-    const probe = wardenProbe(world, def, island.id);
-    const reason = probe === null ? 'unknownTarget' : session.check(probe);
-    if (reason !== null) {
-      this.#host.say(wardenRefusal(world, data, player, def, reason, true));
+    if (
+      !checkWardenPowerArm(
+        session.sim.world,
+        data,
+        player,
+        def,
+        island.id,
+        (cmd) => session.check(cmd),
+        (line) => this.#host.say(line),
+        true,
+      )
+    ) {
       return false;
     }
     this.#power = id;
@@ -171,17 +177,19 @@ export class AidTool implements Tool {
     const def: WardenPowerDef | undefined = data.data.wardenPowers.find((entry) => entry.id === id);
     const player = localPlayerOf(this.#host);
     if (def === undefined || player === undefined) return;
-    const world = session.sim.world;
-    const target = wardenAim(world, data, def, island.id, session.localPlayer, point);
-    const reason =
-      target === null ? 'unknownTarget' : session.check(wardenCommand(def, island.id, target));
-    if (target === null || reason !== null) {
-      this.#host.say(wardenRefusal(world, data, player, def, reason ?? 'unknownTarget', true));
-      // Out of Aether or still waking: there is nothing left to aim.
-      if (reason !== 'unknownTarget') this.#power = null;
-      return;
-    }
-    session.send(wardenCommand(def, island.id, target));
-    this.#power = null;
+    const outcome = executeWardenPower(
+      session.sim.world,
+      data,
+      player,
+      def,
+      island.id,
+      session.localPlayer,
+      point,
+      (cmd) => session.check(cmd),
+      (cmd) => session.send(cmd),
+      (line) => this.#host.say(line),
+      true,
+    );
+    if (outcome !== 'keep') this.#power = null;
   }
 }

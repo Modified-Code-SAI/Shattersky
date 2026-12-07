@@ -51,7 +51,7 @@ export function targetDayTime(
 /** Smoothly eases `current` toward `target` over `seconds`. */
 export function stepDayTime(current: number, target: number, seconds: number): number {
   if (seconds <= 0) return current;
-  const alpha = Math.min(1, seconds * 1.35);
+  const alpha = 1 - Math.exp(-1.35 * seconds);
   const next = current + (target - current) * alpha;
   return Math.abs(target - next) < 0.0005 ? target : next;
 }

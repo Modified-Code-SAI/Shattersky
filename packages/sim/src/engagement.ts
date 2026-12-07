@@ -322,12 +322,21 @@ export function advanceEngagement(ctx: Ctx): void {
         credit(event.player, 'ironBastion', 1);
         break;
       case 'structureDestroyed': {
-        const raid = state.raids.find(
+        const active = state.raids.find(
           (entry) => entry.island === event.island && entry.phase !== 'ended',
         );
-        if (raid === undefined) break;
+        let attackers: readonly number[] | undefined = active?.attackers;
+        if (attackers === undefined) {
+          for (const other of events) {
+            if (other.type === 'raidEnded' && other.island === event.island) {
+              attackers = other.attackers;
+              break;
+            }
+          }
+        }
+        if (attackers === undefined) break;
         const def = index.structure(event.structureType);
-        for (const attacker of raid.attackers) {
+        for (const attacker of attackers) {
           if (def?.category === 'defense') credit(attacker, 'firstBlood', 1);
           if (def?.countsForDestruction === true) {
             credit(attacker, 'siegeBreaker', 1);

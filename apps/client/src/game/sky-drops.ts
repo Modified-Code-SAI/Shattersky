@@ -19,13 +19,20 @@ export interface SkyDropPin {
   readonly claimable: boolean;
 }
 
+export const SKY_DROP_NAMES: Readonly<Record<SkyDropKind, string>> = {
+  skystone: 'Skystone Meteor',
+  aether: 'Aether Crystal',
+  starshards: 'Starshard Comet',
+  chrono: 'Chrono Spark',
+};
+
 const DROP_META: Readonly<
   Record<SkyDropKind, { readonly icon: string; readonly name: string; readonly suffix: string }>
 > = {
-  skystone: { icon: '◆', name: 'Skystone Meteor', suffix: 'Skystone' },
-  aether: { icon: '✦', name: 'Aether Crystal', suffix: 'Aether' },
-  starshards: { icon: '★', name: 'Starshard Comet', suffix: 'Starshards' },
-  chrono: { icon: '⚡', name: 'Chrono Spark', suffix: 's Faster' },
+  skystone: { icon: '◆', name: SKY_DROP_NAMES.skystone, suffix: 'Skystone' },
+  aether: { icon: '✦', name: SKY_DROP_NAMES.aether, suffix: 'Aether' },
+  starshards: { icon: '★', name: SKY_DROP_NAMES.starshards, suffix: 'Starshards' },
+  chrono: { icon: '⚡', name: SKY_DROP_NAMES.chrono, suffix: 's Faster' },
 };
 
 export function skyDropRewardLabel(kind: SkyDropKind, amount: number): string {
@@ -37,6 +44,8 @@ interface Parts {
   readonly root: HTMLButtonElement;
   readonly reward: HTMLSpanElement;
   readonly timer: HTMLSpanElement;
+  lastTransform: string;
+  lastClaimable: boolean;
 }
 
 export class SkyDropOverlay {
@@ -59,7 +68,18 @@ export class SkyDropOverlay {
       const parts = this.#nodes.get(pin.id) ?? this.#make(pin);
       if (parts.root.dataset.kind !== pin.kind) parts.root.dataset.kind = pin.kind;
       parts.root.disabled = !pin.claimable;
-      parts.root.style.transform = `translate(${pin.x.toFixed(1)}px, ${pin.y.toFixed(1)}px)`;
+      if (parts.lastClaimable !== pin.claimable) {
+        parts.lastClaimable = pin.claimable;
+        const meta = DROP_META[pin.kind];
+        parts.root.title = pin.claimable
+          ? `Click to claim ${meta.name} (${skyDropRewardLabel(pin.kind, pin.amount)})!`
+          : meta.name;
+      }
+      const transform = `translate(${pin.x.toFixed(1)}px, ${pin.y.toFixed(1)}px)`;
+      if (parts.lastTransform !== transform) {
+        parts.lastTransform = transform;
+        parts.root.style.transform = transform;
+      }
       const rewardText = skyDropRewardLabel(pin.kind, pin.amount);
       if (parts.reward.textContent !== rewardText) parts.reward.textContent = rewardText;
       const timeText = `${Math.max(1, Math.ceil(pin.secondsLeft))}s`;
@@ -116,7 +136,13 @@ export class SkyDropOverlay {
     });
 
     this.#parent.append(root);
-    const parts = { root, reward, timer };
+    const parts: Parts = {
+      root,
+      reward,
+      timer,
+      lastTransform: '',
+      lastClaimable: pin.claimable,
+    };
     this.#nodes.set(pin.id, parts);
     return parts;
   }

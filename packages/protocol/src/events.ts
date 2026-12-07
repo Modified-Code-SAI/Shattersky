@@ -927,3 +927,8 @@ export const EVENT_TYPES = [
   'skyDropClaimed',
   'warOrderCompleted',
 ] as const satisfies readonly SimEventType[];
+
+// Compile-time guard: adding to SimEvent without updating EVENT_TYPES fails typecheck.
+type MissingEventType = Exclude<SimEventType, (typeof EVENT_TYPES)[number]>;
+const _assertNoMissingEvents: MissingEventType extends never ? true : never = true;
+void _assertNoMissingEvents;

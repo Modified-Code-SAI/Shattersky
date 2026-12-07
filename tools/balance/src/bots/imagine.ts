@@ -43,6 +43,8 @@ export interface RaidKit {
   readonly invocations: readonly InvocationStockView[];
   /** What the raider holds, for powers that cost something. */
   readonly resources: ResourcesView;
+  readonly research?: readonly { readonly subject: string; readonly level: number }[];
+  readonly carried?: readonly SquadStockView[];
 }
 
 /** Squads only: no Paragon, no Invocations. */
@@ -73,6 +75,8 @@ export function imaginedSetup(
   seed: number,
   kit: RaidKit = SQUADS_ONLY,
 ): MatchSetup {
+  const squads = army.filter((stock) => stock.count > 0).map((stock) => ({ ...stock }));
+  const hasCarrier = squads.some((stock) => stock.unitType === 'siegeTortoise');
   return {
     seed,
     mode: 'provingGround',
@@ -83,11 +87,21 @@ export function imaginedSetup(
         tier: kit.tier,
         resources: kit.resources,
         layout: [],
-        squads: army.filter((stock) => stock.count > 0).map((stock) => ({ ...stock })),
+        squads,
         paragon: kit.paragon,
         invocations: kit.invocations
           .filter((stock) => stock.count > 0)
           .map((stock) => ({ ...stock })),
+        ...(kit.research !== undefined && kit.research.length > 0
+          ? {
+              research: kit.research
+                .filter((entry) => entry.level <= kit.tier)
+                .map((e) => ({ ...e })),
+            }
+          : {}),
+        ...(hasCarrier && kit.carried !== undefined && kit.carried.length > 0
+          ? { carried: kit.carried.filter((stock) => stock.count > 0).map((s) => ({ ...s })) }
+          : {}),
       },
       {
         team: 1,

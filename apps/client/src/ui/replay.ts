@@ -15,6 +15,7 @@ import type {
   WorldView,
 } from '@shattersky/protocol';
 import { secondsUntil } from './economy.ts';
+import { capital } from './format.ts';
 import { seatName, type SeatNames } from './names.ts';
 
 /** A Warden as a line of text names them: by seat, as "you", or as "your partner". */
@@ -142,10 +143,6 @@ export function replayOf(
 function nameOf(who: SeatName, names: SeatNames): string {
   if (who.local) return 'you';
   return who.partner ? 'your partner' : seatName(who.seat, names);
-}
-
-function capital(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /**

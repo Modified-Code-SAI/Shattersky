@@ -260,7 +260,7 @@ export function strikeStructure(
     if (bonus.category === def.category) amount = Math.trunc((amount * bonus.permille) / 1000);
   }
   const armorPermille = synergyFor(ctx, structure).damageTakenPermille;
-  if (armorPermille < 1000) {
+  if (amount > 0 && armorPermille < 1000) {
     amount = Math.max(1, Math.trunc((amount * armorPermille) / 1000));
   }
   damageStructure(ctx, structure, def, amount, blow.source, direction);

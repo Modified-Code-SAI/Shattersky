@@ -380,12 +380,12 @@ function strikeFoe(ctx: Ctx, unit: SimUnit, body: Body, weapon: AttackDef, foe: 
   const { state } = ctx;
   const foeBody = bodyOf(ctx, foe);
   if (foeBody === undefined || !inTheFight(foe) || foe.island !== unit.island) return;
-  const damage = Math.trunc(
-    (blowDamage(unit, body) * hymn(ctx, unit, body, 'damagePermille')) / 1000,
-  );
   const fromDefender = defendsIsland(state, unit);
 
   if (weapon.delivery.kind !== 'melee') {
+    const damage = Math.trunc(
+      (blowDamage(unit, body) * hymn(ctx, unit, body, 'damagePermille')) / 1000,
+    );
     fire(ctx, {
       attack: weapon,
       damage,
@@ -401,9 +401,12 @@ function strikeFoe(ctx: Ctx, unit: SimUnit, body: Body, weapon: AttackDef, foe: 
     return;
   }
 
-  // A blow misses a unit that got clear of it during the wind-up.
+  // A blow misses a unit that got clear of it during the wind-up (keep any charge).
   const reach = radiusOf(body) + fixedFromMilli(weapon.rangeMilli) + radiusOf(foeBody) + BLOW_SLACK;
   if (distanceSq(unit, foe) > reach * reach) return;
+  const damage = Math.trunc(
+    (blowDamage(unit, body) * hymn(ctx, unit, body, 'damagePermille')) / 1000,
+  );
   const dx = fx.sub(foe.pos.x, unit.pos.x);
   const dy = fx.sub(foe.pos.y, unit.pos.y);
   const heading = dx === 0 && dy === 0 ? unit.facing : fx.atan2(dy, dx);
@@ -734,24 +737,33 @@ function guardTurn(ctx: Ctx, turn: Turn): void {
 // ---------------------------------------------------------------------------
 
 /**
- * The nearest unit of a healer's own side that stands on the ground, wounded
- * or whole as asked. Equal distances go to the lower id.
+ * The nearest wounded ally on the ground, or the nearest whole ally on the
+ * ground when nobody is wounded. Equal distances go to the lower id.
  */
-function nearestAlly(ctx: Ctx, unit: SimUnit, wounded: boolean): SimUnit | undefined {
+function nearestAlly(ctx: Ctx, unit: SimUnit): SimUnit | undefined {
   const { state } = ctx;
   const side = defendsIsland(state, unit);
-  let best: SimUnit | undefined;
-  let bestDistance = 0;
+  let bestWounded: SimUnit | undefined;
+  let bestWoundedDist = 0;
+  let bestWhole: SimUnit | undefined;
+  let bestWholeDist = 0;
   for (const other of ctx.unitsOn[unit.island] ?? []) {
     if (other === unit || !inTheFight(other) || defendsIsland(state, other) !== side) continue;
-    if (wounded !== other.hp < other.maxHp) continue;
     if (bodyOf(ctx, other)?.layer !== 'ground') continue;
     const distance = distanceSq(unit, other);
-    if (best !== undefined && distance >= bestDistance) continue;
-    best = other;
-    bestDistance = distance;
+    if (other.hp < other.maxHp) {
+      if (bestWounded === undefined || distance < bestWoundedDist) {
+        bestWounded = other;
+        bestWoundedDist = distance;
+      }
+    } else if (bestWounded === undefined) {
+      if (bestWhole === undefined || distance < bestWholeDist) {
+        bestWhole = other;
+        bestWholeDist = distance;
+      }
+    }
   }
-  return best;
+  return bestWounded ?? bestWhole;
 }
 
 /**
@@ -768,7 +780,7 @@ function mendTurn(ctx: Ctx, turn: Turn, mending: Mending): void {
   unit.order = null;
   unit.goal = null;
   unit.foe = null;
-  const ally = nearestAlly(ctx, unit, true) ?? nearestAlly(ctx, unit, false);
+  const ally = nearestAlly(ctx, unit);
   const allyBody = ally === undefined ? undefined : bodyOf(ctx, ally);
   if (ally === undefined || allyBody === undefined) {
     standDown(unit);

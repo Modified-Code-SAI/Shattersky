@@ -366,4 +366,18 @@ describe('after the raid', () => {
     expect(second).toMatchObject({ state: 'active', hidden: true });
     expect(state.players[0]!.resources.skystone).toBe(0);
   });
+
+  it('cancels an unexploded trap fuse when the raid ends before it detonates', () => {
+    const sim = createSim(duel({}, { layout: [...HOME, at('snapmine', 28, 20)] }));
+    const mine = stateOf(sim).structures[1]!;
+    // Simulate a raider having just tripped the fuse right before retreating.
+    mine.fuseTick = sim.world.tick + 10;
+    mine.hidden = false;
+
+    sim.step([from(0, { type: 'retreat' })]);
+    expect(sim.world.raids[0]?.phase).toBe('ended');
+    expect(mine.state).toBe('active');
+    expect(mine.fuseTick).toBeNull();
+    expect(mine.hidden).toBe(true);
+  });
 });

@@ -123,6 +123,28 @@ export class SampleBuilder {
     }
   }
 
+  /** Terminates the background worker once no jobs remain in flight. */
+  retireIfIdle(): void {
+    if (this.#waiting.size > 0 || this.#worker === null || this.#worker === undefined) return;
+    try {
+      this.#worker.terminate();
+    } catch {
+      // Already gone.
+    }
+    this.#worker = null;
+  }
+
+  /** Immediately terminates the background worker and drops pending callbacks. */
+  dispose(): void {
+    try {
+      this.#worker?.terminate();
+    } catch {
+      // Already gone.
+    }
+    this.#worker = null;
+    this.#waiting.clear();
+  }
+
   /** The worker broke: everything it owed is built on the page, and so is everything after. */
   #fail(): void {
     try {

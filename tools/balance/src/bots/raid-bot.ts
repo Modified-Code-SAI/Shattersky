@@ -236,6 +236,8 @@ function kitOf(world: WorldView, player: PlayerView, index: DataIndex): RaidKit 
         stock.count > 0 && (index.invocation(stock.invocation)?.unlockTier ?? 9) <= player.tier,
     ),
     resources: player.resources,
+    research: player.research,
+    carried: player.carried,
   };
 }
 

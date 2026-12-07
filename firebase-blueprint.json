@@ -101,6 +101,7 @@
       "type": "object",
       "properties": {
         "rating": { "type": "integer" },
+        "league": { "type": "string" },
         "matches": { "type": "integer" },
         "won": { "type": "integer" },
         "renown": { "type": "integer" }

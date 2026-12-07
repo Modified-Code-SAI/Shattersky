@@ -26,3 +26,26 @@ export function amount(value: number): string {
   if (value < 1_000_000) return `${(value / 1000).toFixed(value < 100_000 ? 1 : 0)}k`;
   return `${(value / 1_000_000).toFixed(1)}m`;
 }
+
+/** Formats a singular or plural count phrase. */
+export function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+/** Uppercases the first character of a string. */
+export function capital(text: string): string {
+  return text === '' ? '' : text.slice(0, 1).toUpperCase() + text.slice(1);
+}
+
+/** Health meter colour tone from a [0, 1] health ratio. */
+export function hpTone(share: number): 'critical' | 'warn' | 'healthy' {
+  return share <= 0.35 ? 'critical' : share < 0.75 ? 'warn' : 'healthy';
+}
+
+/** Returns the single blocking reason shared by every card, or null if mixed/unblocked. */
+export function sharedReason(cards: readonly { readonly blocked: string | null }[]): string | null {
+  if (cards.length === 0) return null;
+  const first = cards[0]?.blocked ?? null;
+  if (first === null) return null;
+  return cards.every((card) => card.blocked === first) ? first : null;
+}

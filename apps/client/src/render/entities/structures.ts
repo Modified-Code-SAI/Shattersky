@@ -205,8 +205,10 @@ const _wallBox = new Box3();
 
 export class StructureLayer {
   readonly group = new Group();
-  /** The tiles that are built on, for the grass. Refreshed by `sync`. */
+  /** The tiles that are built on, for the grass. Updated when `footprintRevision` changes. */
   readonly footprints: Footprint[] = [];
+  footprintRevision = 0;
+  #footprintKey = 0;
   /**
    * Every building and piece of wall that stands, for rubble to bounce off.
    * Ruins and traps are left out. `standingRevision` goes up when it changes.
@@ -306,9 +308,9 @@ export class StructureLayer {
   sync(world: WorldView, seconds: number, time: number): void {
     const seen = this.#seen;
     seen.clear();
-    this.footprints.length = 0;
     let wallKey = 1;
     let standingKey = 1;
+    let footprintKey = 1;
 
     for (const structure of world.structures) {
       if (structure.island !== this.#island) continue;
@@ -319,7 +321,10 @@ export class StructureLayer {
       const turned = structure.facing === 1 || structure.facing === 3;
       const width = turned ? def.footprint.h : def.footprint.w;
       const depth = turned ? def.footprint.w : def.footprint.h;
-      this.footprints.push({ x: structure.tile.tx, z: structure.tile.ty, width, depth });
+      footprintKey = (Math.imul(footprintKey, 31) + structure.id) | 0;
+      footprintKey = (Math.imul(footprintKey, 31) + structure.tile.tx) | 0;
+      footprintKey = (Math.imul(footprintKey, 31) + structure.tile.ty) | 0;
+      footprintKey = (Math.imul(footprintKey, 31) + structure.facing) | 0;
       if (structure.state !== 'destroyed' && def.category !== 'trap') {
         // Where it stands counts too: a building moved stands somewhere else.
         standingKey = (Math.imul(standingKey, 31) + structure.id) | 0;
@@ -411,6 +416,18 @@ export class StructureLayer {
       this.#standingKey = standingKey;
       this.#listStanding(world);
     }
+    if (footprintKey !== this.#footprintKey) {
+      this.#footprintKey = footprintKey;
+      this.#listFootprints(world);
+    }
+  }
+
+  /** Whether a structure is currently drawn and standing (not fallen/ruined). */
+  isStanding(id: number): boolean {
+    const building = this.#buildings.get(id);
+    if (building !== undefined) return !building.fallen;
+    const wall = this.#walls.get(id);
+    return wall !== undefined && !wall.fallen;
   }
 
   /** Lists afresh what stands on the island. Called only when something rose or fell. */
@@ -431,6 +448,22 @@ export class StructureLayer {
         depth,
         height: def.heightMilli / 1000,
       });
+    }
+  }
+
+  /** Lists afresh the occupied grass tiles, including visible traps. */
+  #listFootprints(world: WorldView): void {
+    this.footprints.length = 0;
+    this.footprintRevision += 1;
+    for (const structure of world.structures) {
+      if (structure.island !== this.#island) continue;
+      const def = this.#data.structure(structure.type);
+      if (def === undefined) continue;
+      if (structure.hidden && structure.owner !== this.viewer) continue;
+      const turned = structure.facing === 1 || structure.facing === 3;
+      const width = turned ? def.footprint.h : def.footprint.w;
+      const depth = turned ? def.footprint.w : def.footprint.h;
+      this.footprints.push({ x: structure.tile.tx, z: structure.tile.ty, width, depth });
     }
   }
 
@@ -630,6 +663,12 @@ export class StructureLayer {
 
     const body = building.body;
     if (building.fallen) {
+      body.userData.built = WHOLE;
+      body.userData.weave = -1;
+      for (const { mesh } of building.parts) {
+        mesh.userData.built = WHOLE;
+        mesh.userData.weave = -1;
+      }
       building.collapse = Math.min(1, building.collapse + seconds / COLLAPSE_SECONDS);
       const t = building.collapse;
       if (building.topple !== null) {

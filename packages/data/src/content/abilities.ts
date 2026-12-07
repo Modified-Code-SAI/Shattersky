@@ -1,4 +1,12 @@
-import type { InvocationDef, ParagonDef, WardenPowerDef } from '../format.ts';
+import type { InvocationDef, ParagonDef, ParagonLevel, WardenPowerDef } from '../format.ts';
+import { tenthMore } from './levels.ts';
+
+function paragonLevels(first: ParagonLevel): readonly ParagonLevel[] {
+  return [1, 2, 3, 4, 5].map((level) => ({
+    hp: tenthMore(first.hp, level),
+    damage: tenthMore(first.damage, level),
+  }));
+}
 
 /**
  * The four Paragons: Orrin Vale, the first, for the milestone 1 reference
@@ -77,7 +85,7 @@ export const PARAGONS: readonly ParagonDef[] = [
         params: { damagePermille: 2000, sizePermille: 3000 },
       },
     ],
-    levels: [{ hp: 800, damage: 50 }],
+    levels: paragonLevels({ hp: 800, damage: 50 }),
   },
   {
     id: 'vessaKirin',
@@ -149,7 +157,7 @@ export const PARAGONS: readonly ParagonDef[] = [
     // First tuned numbers: 1000 hit points and 36 damage, where she had 600 and
     // 30. A raid with her then earns about what one with Orrin Vale does: her
     // toughness counted, and stronger powers hardly did. See docs/balance.md.
-    levels: [{ hp: 1000, damage: 36 }],
+    levels: paragonLevels({ hp: 1000, damage: 36 }),
   },
   {
     id: 'isoldeWren',
@@ -234,7 +242,7 @@ export const PARAGONS: readonly ParagonDef[] = [
         params: { damage: 450, fallMs: 1500, knockback: 480_000, wallDamagePermille: 2000 },
       },
     ],
-    levels: [{ hp: 650, damage: 40 }],
+    levels: paragonLevels({ hp: 650, damage: 40 }),
   },
   {
     id: 'solMaren',
@@ -305,7 +313,7 @@ export const PARAGONS: readonly ParagonDef[] = [
         params: {},
       },
     ],
-    levels: [{ hp: 800, damage: 35 }],
+    levels: paragonLevels({ hp: 800, damage: 35 }),
   },
 ];
 
@@ -326,6 +334,12 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     radiusMilli: 2500,
     behaviour: 'starstrike',
     params: { damage: 350, fallMs: 1000, knockback: 400_000 },
+    upgrades: [
+      { params: { damage: 385 }, researchCost: { aether: 240 }, researchMs: 30_000 },
+      { params: { damage: 420 }, researchCost: { aether: 420 }, researchMs: 45_000 },
+      { params: { damage: 455 }, researchCost: { aether: 640 }, researchMs: 60_000 },
+      { params: { damage: 490 }, researchCost: { aether: 900 }, researchMs: 75_000 },
+    ],
   },
   {
     // A zone that heals your troops.
@@ -340,6 +354,12 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     durationMs: 8000,
     behaviour: 'mendingLight',
     params: { healPerSecond: 40 },
+    upgrades: [
+      { params: { healPerSecond: 44 }, researchCost: { aether: 220 }, researchMs: 30_000 },
+      { params: { healPerSecond: 48 }, researchCost: { aether: 380 }, researchMs: 45_000 },
+      { params: { healPerSecond: 52 }, researchCost: { aether: 580 }, researchMs: 60_000 },
+      { params: { healPerSecond: 56 }, researchCost: { aether: 820 }, researchMs: 75_000 },
+    ],
   },
   {
     // A zone that raises the damage and the speed of your troops.
@@ -354,6 +374,28 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     durationMs: 8000,
     behaviour: 'battleHymn',
     params: { damagePermille: 1300, speedPermille: 1300 },
+    upgrades: [
+      {
+        params: { damagePermille: 1350, speedPermille: 1340 },
+        researchCost: { aether: 280 },
+        researchMs: 30_000,
+      },
+      {
+        params: { damagePermille: 1400, speedPermille: 1380 },
+        researchCost: { aether: 460 },
+        researchMs: 45_000,
+      },
+      {
+        params: { damagePermille: 1450, speedPermille: 1420 },
+        researchCost: { aether: 680 },
+        researchMs: 60_000,
+      },
+      {
+        params: { damagePermille: 1500, speedPermille: 1460 },
+        researchCost: { aether: 940 },
+        researchMs: 75_000,
+      },
+    ],
   },
   {
     // Freezes the defenses in a zone for 4 seconds. Tuned numbers: it reaches 4
@@ -371,6 +413,12 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     durationMs: 4000,
     behaviour: 'stasis',
     params: {},
+    upgrades: [
+      { params: {}, durationMs: 4400, researchCost: { aether: 360 }, researchMs: 30_000 },
+      { params: {}, durationMs: 4800, researchCost: { aether: 540 }, researchMs: 45_000 },
+      { params: {}, durationMs: 5200, researchCost: { aether: 760 }, researchMs: 60_000 },
+      { params: {}, durationMs: 5600, researchCost: { aether: 1020 }, researchMs: 75_000 },
+    ],
   },
   {
     // The ground shakes: structures lose a share of the strength they have left,
@@ -390,6 +438,28 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     radiusMilli: 3500,
     behaviour: 'tremor',
     params: { sharePermille: 700, wallSharePermille: 750 },
+    upgrades: [
+      {
+        params: { sharePermille: 730, wallSharePermille: 800 },
+        researchCost: { aether: 360 },
+        researchMs: 30_000,
+      },
+      {
+        params: { sharePermille: 760, wallSharePermille: 850 },
+        researchCost: { aether: 540 },
+        researchMs: 45_000,
+      },
+      {
+        params: { sharePermille: 790, wallSharePermille: 900 },
+        researchCost: { aether: 760 },
+        researchMs: 60_000,
+      },
+      {
+        params: { sharePermille: 820, wallSharePermille: 950 },
+        researchCost: { aether: 1020 },
+        researchMs: 75_000,
+      },
+    ],
   },
   {
     // Low gravity: the caster's ground troops in it bound over walls in their way.
@@ -404,6 +474,12 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     durationMs: 8000,
     behaviour: 'lightstep',
     params: { leapMs: 1000 },
+    upgrades: [
+      { params: {}, durationMs: 9000, researchCost: { aether: 280 }, researchMs: 30_000 },
+      { params: {}, durationMs: 10_000, researchCost: { aether: 460 }, researchMs: 45_000 },
+      { params: {}, durationMs: 11_000, researchCost: { aether: 680 }, researchMs: 60_000 },
+      { params: {}, durationMs: 12_000, researchCost: { aether: 940 }, researchMs: 75_000 },
+    ],
   },
   {
     // Hides the caster's troops in it from every defense. Tuned numbers: it
@@ -421,6 +497,12 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     durationMs: 12_000,
     behaviour: 'veil',
     params: {},
+    upgrades: [
+      { params: {}, durationMs: 13_000, researchCost: { aether: 440 }, researchMs: 30_000 },
+      { params: {}, durationMs: 14_000, researchCost: { aether: 660 }, researchMs: 45_000 },
+      { params: {}, durationMs: 15_000, researchCost: { aether: 880 }, researchMs: 60_000 },
+      { params: {}, durationMs: 16_000, researchCost: { aether: 1120 }, researchMs: 75_000 },
+    ],
   },
   {
     // A wind that is aimed: it throws every unit in it along, a beat at a time.
@@ -435,6 +517,32 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     durationMs: 4000,
     behaviour: 'gust',
     params: { push: 200_000, everyMs: 500 },
+    upgrades: [
+      {
+        params: { push: 220_000 },
+        durationMs: 4500,
+        researchCost: { aether: 400 },
+        researchMs: 30_000,
+      },
+      {
+        params: { push: 240_000 },
+        durationMs: 5000,
+        researchCost: { aether: 600 },
+        researchMs: 45_000,
+      },
+      {
+        params: { push: 260_000 },
+        durationMs: 5500,
+        researchCost: { aether: 820 },
+        researchMs: 60_000,
+      },
+      {
+        params: { push: 280_000 },
+        durationMs: 6000,
+        researchCost: { aether: 1060 },
+        researchMs: 75_000,
+      },
+    ],
   },
 ];
 

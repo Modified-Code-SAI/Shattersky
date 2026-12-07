@@ -454,3 +454,11 @@ export const REJECT_REASONS = [
   'noWreckage',
   'needsUpgrade',
 ] as const satisfies readonly RejectReason[];
+
+// Compile-time guard: adding to Command or RejectReason without updating the fixed lists fails typecheck.
+type MissingCommandType = Exclude<CommandType, (typeof COMMAND_TYPES)[number]>;
+type MissingRejectReason = Exclude<RejectReason, (typeof REJECT_REASONS)[number]>;
+const _assertNoMissingCommands: MissingCommandType extends never ? true : never = true;
+const _assertNoMissingReasons: MissingRejectReason extends never ? true : never = true;
+void _assertNoMissingCommands;
+void _assertNoMissingReasons;

@@ -24,6 +24,7 @@ import {
   isTrap,
   newEntityId,
   seatDefends,
+  structuresOnIsland,
   type Ctx,
 } from './context.ts';
 import * as fx from './fx.ts';
@@ -312,8 +313,8 @@ function nextMark(
 
   // On a raid, the structures she can see as well: not walls, and not traps.
   if (!defending) {
-    for (const structure of state.structures) {
-      if (structure.island !== unit.island || !standing(structure) || structure.hidden) continue;
+    for (const structure of structuresOnIsland(ctx, unit.island)) {
+      if (!standing(structure) || structure.hidden) continue;
       if (struck.includes(structure.id) || isTrap(index, structure)) continue;
       const def = index.structure(structure.type);
       if (def === undefined || def.category === 'wall') continue;
@@ -326,12 +327,22 @@ function nextMark(
         continue;
       }
       const edge = closestPointOnRect(rect, unit.pos);
-      // Standing on its edge, or inside it: she comes at it from its middle.
-      const from = distanceSq === 0 ? rectCentre(rect) : unit.pos;
-      const spot =
-        distanceSq === 0
-          ? beside(edge, from, own, unit.facing)
-          : beside(edge, unit.pos, own, unit.facing);
+      let spot: { x: Fixed; y: Fixed; facing: Angle };
+      if (distanceSq === 0) {
+        // Standing on its edge, or inside it: step outward from its middle and face back in.
+        const centre = rectCentre(rect);
+        const outX = fx.sub(edge.x, centre.x);
+        const outY = fx.sub(edge.y, centre.y);
+        const away =
+          outX === 0 && outY === 0 ? (unit.facing + HALF_TURN) % ANGLE_TURN : fx.atan2(outY, outX);
+        spot = {
+          x: fx.add(edge.x, fx.mul(fx.cos(away), own)),
+          y: fx.add(edge.y, fx.mul(fx.sin(away), own)),
+          facing: (away + HALF_TURN) % ANGLE_TURN,
+        };
+      } else {
+        spot = beside(edge, unit.pos, own, unit.facing);
+      }
       bestSq = distanceSq;
       best = {
         id: structure.id,

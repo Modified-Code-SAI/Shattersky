@@ -12,6 +12,7 @@
  */
 import {
   type BufferGeometry,
+  DynamicDrawUsage,
   Group,
   InstancedMesh,
   Matrix4,
@@ -69,6 +70,7 @@ export class Debris {
   readonly #library: SurfaceLibrary;
   readonly #random = seededRandom(24601);
   readonly #meshes: InstancedMesh[] = [];
+  readonly #counts: number[] = [];
   #world: DebrisWorld | null = null;
   #physics: Awaited<ReturnType<typeof loadPhysics>> | null = null;
   #most: number;
@@ -127,7 +129,7 @@ export class Debris {
     this.#world?.setGround(centreX, centreZ, radius);
     // A new island: the old one's rubble does not come along.
     this.#world?.clear();
-    this.#waiting = [];
+    this.#waiting.length = 0;
   }
 
   /** Says what stands on the island for rubble to bounce off. */
@@ -152,18 +154,19 @@ export class Debris {
     if (world === null) return;
 
     if (this.#waiting.length > 0) {
-      const still: Waiting[] = [];
+      let write = 0;
       for (const waiting of this.#waiting) {
         waiting.left -= seconds;
         if (waiting.left <= 0) world.add(waiting.piece);
-        else still.push(waiting);
+        else this.#waiting[write++] = waiting;
       }
-      this.#waiting = still;
+      this.#waiting.length = write;
     }
 
     world.step(seconds);
 
-    const counts = this.#meshes.map(() => 0);
+    const counts = this.#counts;
+    for (let i = 0; i < counts.length; i++) counts[i] = 0;
     if (world.count > 0) {
       for (let slot = 0; slot < world.most; slot++) {
         if (!world.alive(slot)) continue;
@@ -225,7 +228,7 @@ export class Debris {
     this.#clearMeshes();
     this.#world?.dispose();
     this.#world = null;
-    this.#waiting = [];
+    this.#waiting.length = 0;
   }
 
   /** Makes the physics world and the drawing commands afresh, for the budget as it stands. */
@@ -233,7 +236,7 @@ export class Debris {
     this.#world?.dispose();
     this.#world = null;
     this.#clearMeshes();
-    this.#waiting = [];
+    this.#waiting.length = 0;
     if (this.#physics === null || this.#most === 0) return;
 
     const world = new DebrisWorld(this.#physics, this.#most);
@@ -254,6 +257,7 @@ export class Debris {
       mesh.receiveShadow = true;
       // The pieces are all over the island, which is nearly always in view.
       mesh.frustumCulled = false;
+      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       // What the buildings' material asks of whatever it draws.
       mesh.userData.flash = 0;
       mesh.userData.built = WHOLE;
@@ -263,6 +267,7 @@ export class Debris {
       mesh.layers.set(LAYER_FINE);
       mesh.layers.enable(LAYER_SHADOW);
       this.#meshes.push(mesh);
+      this.#counts.push(0);
       this.group.add(mesh);
     }
     this.#unready = true;
@@ -275,5 +280,6 @@ export class Debris {
       mesh.dispose();
     }
     this.#meshes.length = 0;
+    this.#counts.length = 0;
   }
 }

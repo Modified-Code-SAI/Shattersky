@@ -5,7 +5,7 @@
  */
 import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
-import { clock, roman } from './format.ts';
+import { clock, roman, sharedReason } from './format.ts';
 import { Portrait } from './Portrait.tsx';
 import { Price, priceInWords, secondsInWords } from './Price.tsx';
 import { TipButton } from './Tip.tsx';
@@ -17,16 +17,6 @@ import {
   type RearmModel,
   type ResearchModel,
 } from './services.ts';
-
-/**
- * What stops every card alike, to be said once under them. Null when nothing
- * stops them, or when they are stopped by different things: each card then
- * says its own in its tooltip.
- */
-function sharedReason(cards: readonly { readonly blocked: string | null }[]): string | null {
-  const first = cards[0]?.blocked ?? null;
-  return first !== null && cards.every((card) => card.blocked === first) ? first : null;
-}
 
 /** Preparing Invocations: what each costs, how many are ready, and the queue. */
 export function Forge({ forge, actions }: { forge: ForgeModel; actions: UiActions }) {

@@ -45,6 +45,11 @@ interface PushNote {
   readonly label: EntityLabel;
 }
 
+interface CastNote {
+  readonly tick: number;
+  readonly label: SourceLabel;
+}
+
 interface RaidRecap {
   readonly raidId: number;
   readonly islandId: number;
@@ -55,12 +60,14 @@ interface RaidRecap {
   readonly lastHitUnit: Map<number, EntityLabel>;
   readonly attackerStats: Map<string, MutableContribution>;
   readonly defenderStats: Map<string, MutableContribution>;
-  lastCastInvocation: SourceLabel | null;
-  lastCastWardenPower: SourceLabel | null;
+  lastCastInvocation: CastNote | null;
+  lastCastWardenPower: CastNote | null;
   lastPush: PushNote | null;
 }
 
 const TOP_CONTRIBUTORS = 3;
+/** Max ticks after an invocation/warden cast that an unsourced hit may still be attributed to it (covers delayed fallMs like Starstrike). */
+const CAST_CREDIT_WINDOW_TICKS = 60;
 
 function createRaidRecap(
   raidId: number,
@@ -150,6 +157,11 @@ function topContributions(table: Map<string, MutableContribution>): RaidContribu
   return items.slice(0, TOP_CONTRIBUTORS);
 }
 
+function recentCast(note: CastNote | null, tick: number): SourceLabel | null {
+  if (note === null || tick - note.tick > CAST_CREDIT_WINDOW_TICKS) return null;
+  return note.label;
+}
+
 export class RaidRecapTracker {
   readonly #raids = new Map<number, RaidRecap>();
   readonly #islandRaid = new Map<number, number>();
@@ -207,6 +219,13 @@ export class RaidRecapTracker {
       this.#raids.set(event.raid, recap);
       this.#islandRaid.set(event.island, event.raid);
       this.#seedIsland(recap, world, data);
+      return;
+    }
+
+    if (event.type === 'raidEnded') {
+      if (this.#islandRaid.get(event.island) === event.raid) {
+        this.#islandRaid.delete(event.island);
+      }
       return;
     }
 
@@ -287,16 +306,22 @@ export class RaidRecapTracker {
       case 'invocationCast': {
         const def = data.invocation(event.invocation);
         recap.lastCastInvocation = {
-          id: event.invocation,
-          name: def?.name ?? event.invocation,
+          tick: event.tick,
+          label: {
+            id: event.invocation,
+            name: def?.name ?? event.invocation,
+          },
         };
         break;
       }
       case 'wardenPowerUsed': {
         const def = data.data.wardenPowers.find((entry) => entry.id === event.power);
         recap.lastCastWardenPower = {
-          id: event.power,
-          name: def?.name ?? event.power,
+          tick: event.tick,
+          label: {
+            id: event.power,
+            name: def?.name ?? event.power,
+          },
         };
         break;
       }
@@ -309,7 +334,7 @@ export class RaidRecapTracker {
               ? fromEntity
               : null
             : event.source === null
-              ? recap.lastCastInvocation
+              ? recentCast(recap.lastCastInvocation, event.tick)
               : null;
         if (attackerSource !== null) {
           entryIn(recap.attackerStats, attackerSource).damage += event.amount;
@@ -336,7 +361,7 @@ export class RaidRecapTracker {
                 ? fromEntity
                 : null
               : event.source === null
-                ? recap.lastCastWardenPower
+                ? recentCast(recap.lastCastWardenPower, event.tick)
                 : null;
           if (defenderSource !== null) {
             entryIn(recap.defenderStats, defenderSource).damage += event.amount;
@@ -349,7 +374,7 @@ export class RaidRecapTracker {
                 ? fromEntity
                 : null
               : event.source === null
-                ? recap.lastCastInvocation
+                ? recentCast(recap.lastCastInvocation, event.tick)
                 : null;
           if (attackerSource !== null) {
             entryIn(recap.attackerStats, attackerSource).damage += event.amount;

@@ -7,7 +7,7 @@
  * anything in hand: that is each tool's own business.
  */
 import type { AbilityDef } from '@shattersky/data';
-import type { Command, ParagonOrder, UnitView } from '@shattersky/protocol';
+import type { Command, ParagonOrder, RejectReason, UnitView, Vec2 } from '@shattersky/protocol';
 import {
   clampToIsland,
   distance,
@@ -48,6 +48,25 @@ export function paragonPowerOf(host: ToolHost, slot: PowerSlot): AbilityDef | un
   const paragon = localPlayerOf(host)?.paragon;
   if (paragon == null) return undefined;
   return host.data.paragon(paragon.type)?.powers[slot];
+}
+
+/**
+ * Checks whether a targeted Paragon power can be armed right now by probing it
+ * at the Paragon's feet. Returns null when ready to aim, or the refusal reason.
+ */
+export function checkParagonPowerReady(
+  host: ToolHost,
+  slot: PowerSlot,
+  at: Vec2,
+): RejectReason | null {
+  const reason = host.session.check({
+    type: 'useParagonPower',
+    slot,
+    at,
+    target: null,
+  });
+  if (reason === null || reason === 'unknownTarget') return null;
+  return reason;
 }
 
 /**

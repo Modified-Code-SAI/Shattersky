@@ -1,11 +1,11 @@
 /**
  * Plays a short match on a running match server and says how it went.
  *
- *   pnpm server:check                              the live server
- *   pnpm server:check http://localhost:8080        one on this machine
- *   pnpm server:check --wait 15                    wait up to 15 minutes for the
- *                                                  server to run this code's build
- *   pnpm server:check --tries 2                    play again once if it fails
+ *   npm run server:check                              the live server
+ *   npm run server:check -- http://localhost:8080     one on this machine
+ *   npm run server:check -- --wait 15                 wait up to 15 minutes for the
+ *                                                     server to run this code's build
+ *   npm run server:check -- --tries 2                 play again once if it fails
  *
  * It ends with an error when the match could not be played. See
  * `live-check.ts` for what it plays.
@@ -20,13 +20,20 @@ const args = process.argv.slice(2);
 for (let i = 0; i < args.length; i += 1) {
   const arg = args[i] ?? '';
   if (arg === '--wait' || arg === '--tries') {
-    const value = Number(args[i + 1]);
-    if (!Number.isFinite(value) || value < 0) {
+    const raw = args[i + 1];
+    const value = Number(raw);
+    if (raw === undefined || raw.trim() === '' || !Number.isFinite(value) || value < 0) {
       console.error(`${arg} needs a number after it.`);
       process.exit(2);
     }
     if (arg === '--wait') waitMinutes = value;
-    else tries = Math.max(1, Math.floor(value));
+    else {
+      if (!Number.isInteger(value) || value < 1) {
+        console.error('--tries needs a whole number, at least 1.');
+        process.exit(2);
+      }
+      tries = value;
+    }
     i += 1;
   } else if (arg.startsWith('http://') || arg.startsWith('https://')) {
     address = arg;

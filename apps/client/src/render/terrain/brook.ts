@@ -44,7 +44,7 @@ import {
   type BrookFall,
 } from './brook-shape.ts';
 import { brookCourse, type IslandShape } from './island-shape.ts';
-import { ISLAND_COLOURS } from './palette.ts';
+import { PALETTE_UNIFORMS } from './palette.ts';
 
 type Vec2Node = Node<'vec2'>;
 type Vec3Node = Node<'vec3'>;
@@ -73,18 +73,25 @@ export class Brook {
 
   readonly #mesh: Mesh | null = null;
   readonly #material: MeshStandardNodeMaterial | null = null;
+  readonly #ownsMaterial: boolean;
   readonly #fall: BrookFall | null = null;
   /** Counts up to the next puff. */
   #due = 0;
 
-  constructor(shape: IslandShape, noise: Texture, atmosphere: Atmosphere) {
+  constructor(
+    shape: IslandShape,
+    noise: Texture,
+    atmosphere: Atmosphere,
+    sharedMaterial?: MeshStandardNodeMaterial,
+  ) {
     this.group.name = 'brook';
+    this.#ownsMaterial = sharedMaterial === undefined;
     const course = brookCourse(shape);
     const geometry = buildBrookGeometry(shape);
     // An island with no shoulder wide enough has no brook.
     if (course === null || geometry === null) return;
     this.#fall = brookFall(shape, course);
-    this.#material = brookMaterial(noise, atmosphere);
+    this.#material = sharedMaterial ?? createBrookMaterial(noise, atmosphere);
     this.#mesh = new Mesh(geometry, this.#material);
     this.#mesh.name = 'brook water';
     this.#mesh.receiveShadow = true;
@@ -150,11 +157,14 @@ export class Brook {
   dispose(): void {
     this.group.removeFromParent();
     this.#mesh?.geometry.dispose();
-    this.#material?.dispose();
+    if (this.#ownsMaterial) this.#material?.dispose();
   }
 }
 
-function brookMaterial(noise: Texture, atmosphere: Atmosphere): MeshStandardNodeMaterial {
+export function createBrookMaterial(
+  noise: Texture,
+  atmosphere: Atmosphere,
+): MeshStandardNodeMaterial {
   const material = new MeshStandardNodeMaterial();
   material.transparent = true;
   material.depthWrite = false;
@@ -208,12 +218,12 @@ function brookMaterial(noise: Texture, atmosphere: Atmosphere): MeshStandardNode
   ).mul(mix(float(0.6), float(0.95), falling));
   water = mix(water, paint(WATER_COLOURS.foam), foam);
 
-  // The banks: wet pebbles and sand, breaking up raggedly into the grass.
+  // The banks: wet pebbles and sand driven by active biome palette.
   const ground: Vec4Node = texture(noise, positionWorld.xz.mul(0.9));
   const ragged: Vec4Node = texture(noise, positionWorld.xz.mul(0.37).add(vec2(0.13, 0.57)));
   const pebbles: Vec3Node = mix(
-    paint(WATER_COLOURS.pebble),
-    paint(ISLAND_COLOURS.sand),
+    PALETTE_UNIFORMS.sand.mul(0.82),
+    PALETTE_UNIFORMS.sand,
     ground.r,
   ).mul(mix(float(0.82), float(1.08), ground.b));
   const onBank = smoothstep(0.0, 0.1, bank);

@@ -29,6 +29,7 @@ import {
   findById,
   inTheFight,
   levelOf,
+  structuresOnIsland,
   synergyFor,
   touchRoutes,
   works,
@@ -178,14 +179,15 @@ function densest(
   const blast = fixedFromMilli(weapon.splashRadiusMilli ?? 0);
   const seen: SimUnit[] = [];
   const reach: number[] = [];
-  for (const unit of ctx.unitsOn[structure.island] ?? []) {
-    if (!inTheFight(unit) || defendsIsland(ctx.state, unit)) continue;
+  for (const unit of ctx.raidersOn[structure.island] ?? []) {
+    if (!inTheFight(unit)) continue;
     if (!inRange(ctx, weapon, rect, unit, undefined)) continue;
     const body = bodyOf(ctx, unit);
     if (body === undefined) continue;
     seen.push(unit);
     reach.push(blast + radiusOf(body));
   }
+  if (seen.length <= 1 || blast === 0) return seen[0];
   let best: SimUnit | undefined;
   let most = 0;
   for (const middle of seen) {
@@ -335,8 +337,8 @@ function disturbed(
     if (distanceSqToRect(rect, unit.pos) <= reach * reach) return true;
   }
   if (!raiders) return false;
-  for (const other of state.structures) {
-    if (other.island !== structure.island || other.state === 'destroyed' || other.hidden) continue;
+  for (const other of structuresOnIsland(ctx, structure.island)) {
+    if (other.state === 'destroyed' || other.hidden) continue;
     if (index.structure(other.type)?.countsForDestruction === true) return false;
   }
   return true;
@@ -374,7 +376,7 @@ export function advanceDefenses(ctx: Ctx): void {
     // One whose weapon comes with growth has none until then.
     if (structure.level < (def.weaponFromLevel ?? 1)) continue;
     // Nothing to do on an island with no raiders on it.
-    if ((ctx.unitsOn[structure.island]?.length ?? 0) === 0) {
+    if ((ctx.raidersOn[structure.island]?.length ?? 0) === 0) {
       aimAt(structure, null);
       structure.strikeTick = null;
       continue;

@@ -2,6 +2,7 @@
  * Sky-Conquest Archipelago: 12-island, 4-biome solo campaign culminating in
  * four Boss Fortresses with unique commander mutators and 1-3 Sigil ratings.
  */
+import { memo } from 'preact/compat';
 import { useState } from 'preact/hooks';
 import {
   CAMPAIGN_MISSIONS,
@@ -29,7 +30,7 @@ function Stars({ earned }: { earned: number }) {
   );
 }
 
-export function CampaignModal({
+export const CampaignModal = memo(function CampaignModal({
   progress,
   actions,
 }: {
@@ -52,7 +53,13 @@ export function CampaignModal({
   const biomeMeta = BIOMES[biome];
 
   return (
-    <Modal title="Sky-Conquest Archipelago" testid="campaign" kicker="12-Island Solo Campaign" wide>
+    <Modal
+      title="Sky-Conquest Archipelago"
+      testid="campaign"
+      kicker="12-Island Solo Campaign"
+      wide
+      onClose={() => actions.closePanel()}
+    >
       <div class="campaign-summary" data-testid="campaign-summary">
         <div class="campaign-stat">
           <span class="dim small">Campaign Sigils</span>
@@ -163,4 +170,4 @@ export function CampaignModal({
       </div>
     </Modal>
   );
-}
+});

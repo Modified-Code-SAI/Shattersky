@@ -61,6 +61,6 @@ export default defineConfig({
     // Two pages: the game, and the look lab for judging the renderer alone.
     rollupOptions: { input: { main: page('index.html'), lab: page('lab.html') } },
   },
-  server: { host: '0.0.0.0', port: 3000, allowedHosts: true },
-  preview: { host: '0.0.0.0', port: 3000 },
+  server: { host: '127.0.0.1', port: 5173 },
+  preview: { host: '127.0.0.1', port: 4173 },
 });

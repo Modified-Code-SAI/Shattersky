@@ -28,6 +28,7 @@ import {
   defendsIsland,
   findById,
   inTheFight,
+  isTrap,
   newEntityId,
   raidOf,
   researchLevel,
@@ -93,9 +94,21 @@ const WARDEN_RULES: readonly string[] = ['mend', 'ward', 'thunderclap'];
 
 /** How high above the ground a Starstrike's shard starts its fall. */
 const SHARD_HEIGHT = fixedFromInt(20);
+/** Safe aim bound (1000 tiles), keeping dx^2 + dy^2 well inside Number.MAX_SAFE_INTEGER. */
+const MAX_AIM_COORD = fixedFromInt(1000);
 
-function param(def: AbilityDef, key: string): number {
+export function param(def: AbilityDef, key: string): number {
   return def.params[key] ?? 0;
+}
+
+/** Stuns a unit until at least `until` and cancels any in-flight attack or cast. */
+export function stunUnit(unit: SimUnit, until: number): void {
+  unit.stunnedUntilTick = Math.max(unit.stunnedUntilTick, until);
+  unit.strikeTick = null;
+  unit.strikeTarget = null;
+  unit.cast = null;
+  // One that is in the air is stunned from the moment it lands.
+  if (unit.state !== 'airborne') unit.state = 'stunned';
 }
 
 // ---------------------------------------------------------------------------
@@ -110,7 +123,12 @@ export function checkParagonPower(
   const { state, index } = ctx;
   const slot: unknown = command.slot;
   if (slot !== 0 && slot !== 1 && slot !== 2) return 'malformed';
-  if (command.at !== null && !isPoint(command.at)) return 'malformed';
+  if (command.at !== null) {
+    if (!isPoint(command.at)) return 'malformed';
+    if (Math.abs(command.at.x) > MAX_AIM_COORD || Math.abs(command.at.y) > MAX_AIM_COORD) {
+      return 'malformed';
+    }
+  }
   if (command.target !== null && !isWhole(command.target)) return 'malformed';
   const paragon = player.paragon;
   const power = paragon === null ? undefined : index.paragon(paragon.type)?.powers[slot];
@@ -122,6 +140,15 @@ export function checkParagonPower(
   const unit = paragonUnit(state, player);
   // Fallen or on its way to a raid, thrown, stunned, or busy with another power.
   if (unit === undefined || !inTheFight(unit) || unit.state === 'airborne') return 'onCooldown';
+  if (power.targeting === 'point' && command.at !== null && power.rangeMilli === undefined) {
+    const island = state.islands[unit.island];
+    if (
+      island === undefined ||
+      distanceSqToCentre(island, command.at) > island.rimRadius * island.rimRadius
+    ) {
+      return 'unknownTarget';
+    }
+  }
   if (state.tick < unit.stunnedUntilTick || unit.cast !== null) return 'onCooldown';
   if (state.tick < (paragon.powerReadyTicks[slot] ?? 0)) return 'onCooldown';
   if (!canPay(player, power.cost)) return 'notEnoughResources';
@@ -468,7 +495,9 @@ export function checkWardenPower(
   if (def.targeting === 'structure') {
     if (command.structure === null) return 'malformed';
     const structure = findById(state.structures, command.structure);
-    if (structure?.island !== command.island || !standing(structure)) return 'unknownTarget';
+    if (structure?.island !== command.island || !standing(structure) || isTrap(index, structure)) {
+      return 'unknownTarget';
+    }
   } else {
     if (command.at === null) return 'malformed';
     if (distanceSqToCentre(island, command.at) > island.rimRadius * island.rimRadius) {
@@ -511,7 +540,9 @@ export function applyWardenPower(
   }
   const structureDef = structure === undefined ? undefined : index.structure(structure.type);
   if (structure === undefined || structureDef === undefined) return;
-  if (def.behaviour === 'ward') structure.wardedUntilTick = endTick;
+  if (def.behaviour === 'ward') {
+    structure.wardedUntilTick = Math.max(structure.wardedUntilTick, endTick);
+  }
 
   // Mend and Ward both show as a zone that covers the structure while they last.
   const { w, h } = footprintOf(structureDef, structure.facing);
@@ -551,12 +582,7 @@ function thunderclap(
     if (body === undefined) continue;
     const reach = radius + radiusOf(body);
     if (fx.lengthSq(fx.sub(unit.pos.x, at.x), fx.sub(unit.pos.y, at.y)) > reach * reach) continue;
-    unit.stunnedUntilTick = Math.max(unit.stunnedUntilTick, until);
-    unit.strikeTick = null;
-    unit.strikeTarget = null;
-    unit.cast = null;
-    // One that is in the air is stunned from the moment it lands.
-    if (unit.state !== 'airborne') unit.state = 'stunned';
+    stunUnit(unit, until);
   }
 }
 
@@ -583,10 +609,7 @@ export function hymnOf(
   for (const zone of state.zones) {
     if (zone.behaviour !== 'battleHymn' || zone.island !== unit.island) continue;
     if (defendsIsland(state, unit) !== seatDefends(state, zone.owner, zone.island)) continue;
-    const reach = zone.radius + radiusOf(body);
-    const dx = fx.sub(unit.pos.x, zone.at.x);
-    const dy = fx.sub(unit.pos.y, zone.at.y);
-    if (fx.lengthSq(dx, dy) > reach * reach) continue;
+    if (!zoneReaches(zone, unit.pos, body)) continue;
     const known = index.invocation(zone.ability);
     if (known === undefined) continue;
     const def = invocationAt(known, researchLevel(state.players[zone.owner], known.id));
@@ -620,11 +643,7 @@ function heal(ctx: Ctx, zone: SimZone, tickOfZone: number): void {
     if (!inTheFight(unit) || unit.hp >= unit.maxHp) continue;
     if (defendsIsland(state, unit) !== side) continue;
     const body = bodyOf(ctx, unit);
-    if (body === undefined) continue;
-    const reach = zone.radius + radiusOf(body);
-    const dx = fx.sub(unit.pos.x, zone.at.x);
-    const dy = fx.sub(unit.pos.y, zone.at.y);
-    if (fx.lengthSq(dx, dy) > reach * reach) continue;
+    if (body === undefined || !zoneReaches(zone, unit.pos, body)) continue;
     unit.hp = Math.min(unit.maxHp, unit.hp + share);
   }
 }

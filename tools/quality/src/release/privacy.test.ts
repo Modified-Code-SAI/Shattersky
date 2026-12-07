@@ -169,6 +169,7 @@ describe('the privacy scan', () => {
   });
 
   it('skips lock files and files that are not text', () => {
+    expect(isScanned('package-lock.json')).toBe(false);
     expect(isScanned('pnpm-lock.yaml')).toBe(false);
     expect(isScanned('bun.lock')).toBe(false);
     expect(isScanned('apps/client/public/models/units/kindling.glb')).toBe(false);

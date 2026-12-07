@@ -25,6 +25,8 @@ interface Parts {
   readonly root: HTMLElement;
   readonly fill: HTMLElement;
   readonly time: HTMLElement;
+  lastTransform: string;
+  lastWidth: string;
 }
 
 export class WorkLabels {
@@ -48,8 +50,16 @@ export class WorkLabels {
       if (parts.root.dataset.kind !== work.kind) parts.root.dataset.kind = work.kind;
       const testid = `${sprung ? 'sprung' : 'work'}-${work.structureType}`;
       if (parts.root.dataset.testid !== testid) parts.root.dataset.testid = testid;
-      parts.root.style.transform = `translate(${work.x.toFixed(1)}px, ${work.y.toFixed(1)}px)`;
-      parts.fill.style.width = `${(work.progress * 100).toFixed(1)}%`;
+      const transform = `translate(${work.x.toFixed(1)}px, ${work.y.toFixed(1)}px)`;
+      if (parts.lastTransform !== transform) {
+        parts.lastTransform = transform;
+        parts.root.style.transform = transform;
+      }
+      const width = `${(work.progress * 100).toFixed(1)}%`;
+      if (parts.lastWidth !== width) {
+        parts.lastWidth = width;
+        parts.fill.style.width = width;
+      }
       const time = sprung ? SPRUNG_WORDS : clock(work.secondsLeft);
       if (parts.time.textContent !== time) parts.time.textContent = time;
     }
@@ -77,7 +87,7 @@ export class WorkLabels {
     time.className = 'time';
     root.append(bar, time);
     this.#parent.append(root);
-    const parts = { root, fill, time };
+    const parts: Parts = { root, fill, time, lastTransform: '', lastWidth: '' };
     this.#labels.set(work.structure, parts);
     return parts;
   }

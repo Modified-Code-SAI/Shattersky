@@ -23,22 +23,36 @@ export function paceOf(clip: Clip, height: number): number {
  * fast to play it. Of the movements it has, the one whose own pace is nearest
  * is chosen, so a Tuskram at full tilt gallops and a slowed one walks.
  */
+export interface GaitChoice {
+  clip: Clip;
+  rate: number;
+}
+
 export function gaitFor(
   gaits: readonly Clip[],
   height: number,
   speed: number,
-): { clip: Clip; rate: number } | null {
-  let best: { clip: Clip; rate: number } | null = null;
+  out?: GaitChoice,
+): GaitChoice | null {
+  let bestClip: Clip | null = null;
+  let bestRate = 1;
   let bestOff = Infinity;
   for (const clip of gaits) {
     const exact = speed / paceOf(clip, height);
     // How far from its own pace it would have to be played, faster or slower alike.
     const off = exact > 0 ? Math.abs(Math.log(exact)) : Infinity;
-    if (best !== null && off >= bestOff) continue;
-    best = { clip, rate: Math.min(FASTEST, Math.max(SLOWEST, exact)) };
+    if (bestClip !== null && off >= bestOff) continue;
+    bestClip = clip;
+    bestRate = Math.min(FASTEST, Math.max(SLOWEST, exact));
     bestOff = off;
   }
-  return best;
+  if (bestClip === null) return null;
+  if (out !== undefined) {
+    out.clip = bestClip;
+    out.rate = bestRate;
+    return out;
+  }
+  return { clip: bestClip, rate: bestRate };
 }
 
 /**

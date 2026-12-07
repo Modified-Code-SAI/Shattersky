@@ -103,7 +103,12 @@ export function playLoopback(game: LivePlayer, query: URLSearchParams): void {
   const seat = Number.isInteger(asked) && asked >= 0 && asked < setup.players.length ? asked : 0;
   const server = createLoopback(setup);
   const { link, welcome } = server.join(seat);
-  game.playLive(link, welcome);
   // The server keeps the match's time: twenty ticks a second.
-  window.setInterval(() => server.tick(), TICK_MS);
+  const timer = window.setInterval(() => server.tick(), TICK_MS);
+  const closeLink = link.close.bind(link);
+  link.close = () => {
+    window.clearInterval(timer);
+    closeLink();
+  };
+  game.playLive(link, welcome);
 }

@@ -16,8 +16,14 @@ WORKDIR /repo
 RUN apt-get update \
   && apt-get install -y --no-install-recommends git ca-certificates \
   && rm -rf /var/lib/apt/lists/*
+COPY package.json package-lock.json ./
+COPY packages/protocol/package.json packages/protocol/
+COPY packages/data/package.json packages/data/
+COPY packages/sim/package.json packages/sim/
+COPY tools/balance/package.json tools/balance/
+COPY apps/server/package.json apps/server/
+RUN npm ci --workspace=@shattersky/server --workspace=@shattersky/balance --workspace=@shattersky/sim --workspace=@shattersky/protocol --workspace=@shattersky/data
 COPY . .
-RUN npm install
 RUN npm run bundle --workspace=@shattersky/server
 # The play link is published some time after this server is rebuilt, so for a
 # while a player's page is a build behind. The server keeps the match engines

@@ -29,7 +29,7 @@ import {
   type Vec2,
 } from '@shattersky/protocol';
 import { newUnit, restHeightOf } from './bodies.ts';
-import { newCache, type Ctx } from './context.ts';
+import { defendsIsland, newCache, type Ctx } from './context.ts';
 import { createState } from './create.ts';
 import type { SimState, SimUnit } from './state.ts';
 
@@ -244,6 +244,7 @@ export function ctxFor(setup: MatchSetup, data: GameData = GAME_DATA): Ctx {
     events: [],
     cache: newCache(),
     unitsOn: [],
+    raidersOn: [],
     structuresOn: [],
     unitsLeft: false,
   };
@@ -279,5 +280,8 @@ export function raiderIn(sim: Simulation, type: string, x: number, y: number): S
 export function gather(ctx: Ctx): void {
   ctx.unitsOn = ctx.state.islands.map((island) =>
     ctx.state.units.filter((unit) => unit.island === island.id),
+  );
+  ctx.raidersOn = ctx.state.islands.map((island) =>
+    ctx.state.units.filter((unit) => unit.island === island.id && !defendsIsland(ctx.state, unit)),
   );
 }

@@ -207,7 +207,9 @@ export function buildTopBar(
     world.match.matchEndsTick === null ? null : secondsUntil(world, world.match.matchEndsTick);
   const economy = hasEconomy(world);
   const rates =
-    economy && options.data !== undefined ? incomePerMinute(world, player.id, options.data) : null;
+    economy && options.data !== undefined
+      ? cachedIncomePerMinute(world, player.id, options.data)
+      : null;
   return {
     skystone: {
       amount: player.resources.skystone,
@@ -741,6 +743,54 @@ function buildNextOf(
   };
 }
 
+/** Lightweight signature of active/owned structures on an island for caching derived HUD models. */
+function islandStructuresKey(world: WorldView, islandId: number): string {
+  let key = `${islandId}:`;
+  for (const s of world.structures) {
+    if (s.island !== islandId) continue;
+    key += `${s.id},${s.type},${s.tile.tx},${s.tile.ty},${s.facing},${s.level},${s.state};`;
+  }
+  return key;
+}
+
+let cachedIncomeKey = '';
+let cachedIncomeData: DataIndex | null = null;
+let cachedIncomeResult: ReturnType<typeof incomePerMinute> | null = null;
+
+function cachedIncomePerMinute(
+  world: WorldView,
+  playerId: number,
+  data: DataIndex,
+): ReturnType<typeof incomePerMinute> {
+  const key = `${islandStructuresKey(world, playerId)}|${world.match.phase}`;
+  if (cachedIncomeResult !== null && cachedIncomeData === data && cachedIncomeKey === key) {
+    return cachedIncomeResult;
+  }
+  cachedIncomeData = data;
+  cachedIncomeKey = key;
+  cachedIncomeResult = incomePerMinute(world, playerId, data);
+  return cachedIncomeResult;
+}
+
+let cachedSynergyKey = '';
+let cachedSynergyData: DataIndex | null = null;
+let cachedSynergies: ReturnType<typeof computeIslandSynergies> | null = null;
+
+function synergiesForIsland(
+  world: WorldView,
+  data: DataIndex,
+  islandId: number,
+): ReturnType<typeof computeIslandSynergies> {
+  const key = islandStructuresKey(world, islandId);
+  if (cachedSynergies !== null && cachedSynergyData === data && cachedSynergyKey === key) {
+    return cachedSynergies;
+  }
+  cachedSynergyData = data;
+  cachedSynergyKey = key;
+  cachedSynergies = computeIslandSynergies(world.structures, data, islandId);
+  return cachedSynergies;
+}
+
 export function buildBuildModel(
   world: WorldView,
   data: DataIndex,
@@ -751,9 +801,11 @@ export function buildBuildModel(
   let placeInTab = 0;
   const cards = buildDrawer(world, data, player).map((card) => {
     const tab = tabOf(card);
-    if (tab === extras.tab) placeInTab += 1;
-    const place = tab === extras.tab ? placeInTab : 0;
+    const visible = tab === extras.tab;
+    if (visible) placeInTab += 1;
+    const place = visible ? placeInTab : 0;
     const def = data.structure(card.type);
+    const selected = card.type === extras.piece;
     const cost: PlaceCostModel =
       def === undefined
         ? { price: [], buildSeconds: 0, blocked: null }
@@ -763,7 +815,7 @@ export function buildBuildModel(
       ...cost,
       // Lit exactly when one more could be placed somewhere right now.
       available: card.available && cost.blocked === null,
-      selected: card.type === extras.piece,
+      selected,
       tab,
       key: place >= 1 && place <= 9 ? keyOf(extras.bindings, `slot${place}`) : '',
       weapon: def === undefined ? null : strikeLine(def, 1),
@@ -781,7 +833,7 @@ export function buildBuildModel(
   // The builder has no match around it, so nobody ever raids it.
   const defense = extras.sandbox ? null : defenseOf(world, data, player, extras);
 
-  const islandSynergies = computeIslandSynergies(world.structures, data, player.id);
+  const islandSynergies = synergiesForIsland(world, data, player.id);
 
   let selection: SelectionModel | null = null;
   const structure =

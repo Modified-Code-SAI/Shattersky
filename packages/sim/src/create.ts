@@ -457,6 +457,9 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       if (def === undefined) {
         fail(`seat ${seat} has a garrison of an unknown unit "${stock.unitType}"`);
       }
+      if (def.slot === 'siege') {
+        fail(`seat ${seat} cannot garrison siege unit "${def.id}"`);
+      }
       if (!isCount(stock.count))
         fail(`seat ${seat} has a bad number of ${def.id} squads in its garrison`);
       if (inHall.has(def.id)) fail(`seat ${seat} lists ${def.id} twice in its garrison`);
@@ -549,6 +552,9 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       raid.attackers.sort((a, b) => a - b);
       attacker.raid = raid.id;
       continue;
+    }
+    if (attacker.team === defender.team) {
+      fail(`seat ${attacker.id} cannot open a raid on teammate seat ${defender.id}`);
     }
     openRaid(state, index, attacker.id, defender.id, 'assault');
   }

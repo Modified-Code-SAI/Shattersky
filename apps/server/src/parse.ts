@@ -15,13 +15,19 @@ import {
   MIN_MATCH_MINUTES,
   MS_PER_MINUTE,
   ONLINE_MODES,
+  TICK_MS,
   type ClientMessage,
   type Command,
+  type CommandType,
   type OnlineMode,
 } from '@shattersky/protocol';
 
 /** The longest text frame the server reads, in characters. */
 export const MAX_MESSAGE_LENGTH = 16_384;
+/** The longest command frame accepted, preventing broadcast amplification. */
+const MAX_COMMAND_LENGTH = 1024;
+/** Maximum uint32 checksum value. */
+const MAX_UINT32 = 0xffff_ffff;
 
 /** How deep a command's data may nest. */
 const MAX_DEPTH = 6;
@@ -35,6 +41,30 @@ const MAX_ID_TOKEN = 4096;
 export const DEFAULT_NAME = 'Warden';
 
 type Fields = Readonly<Record<string, unknown>>;
+
+/** Allowed top-level keys for every command type (strips arbitrary junk fields before relay). */
+const COMMAND_KEYS: Readonly<Record<CommandType, readonly string[]>> = {
+  placeStructure: ['type', 'structureType', 'tile', 'facing'],
+  moveStructure: ['type', 'structure', 'tile', 'facing'],
+  removeStructure: ['type', 'structure'],
+  upgradeStructure: ['type', 'structure'],
+  setStructureMode: ['type', 'structure', 'mode'],
+  rearmTraps: ['type'],
+  trainSquad: ['type', 'unitType'],
+  prepareInvocation: ['type', 'invocation'],
+  startResearch: ['type', 'subject'],
+  garrisonSquad: ['type', 'unitType', 'host'],
+  loadSquad: ['type', 'unitType', 'host'],
+  startRaid: ['type', 'target'],
+  landSquad: ['type', 'unitType', 'at', 'firstTarget'],
+  landParagon: ['type', 'at'],
+  castInvocation: ['type', 'invocation', 'at', 'direction'],
+  orderParagon: ['type', 'order'],
+  useParagonPower: ['type', 'slot', 'at', 'target'],
+  retreat: ['type'],
+  useWardenPower: ['type', 'power', 'island', 'at', 'structure'],
+  claimSkyDrop: ['type', 'dropId'],
+};
 
 function isFields(value: unknown): value is Fields {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -67,16 +97,19 @@ function isPlain(value: unknown, depth: number): boolean {
 }
 
 /**
- * True when the value has the outline of a command: a type the game knows,
- * and small plain data. The simulation checks the rest. It refuses a type it
- * does not know by stopping, so one must never reach it.
+ * Validates and sanitizes a command: keeps only known fields for its command
+ * type so padded junk properties are never relayed to other players.
  */
-function isCommand(value: unknown): value is Command {
-  return (
-    isFields(value) &&
-    (COMMAND_TYPES as readonly unknown[]).includes(value.type) &&
-    isPlain(value, 0)
-  );
+function sanitizeCommand(value: unknown): Command | null {
+  if (!isFields(value)) return null;
+  if (!(COMMAND_TYPES as readonly unknown[]).includes(value.type)) return null;
+  if (!isPlain(value, 0)) return null;
+  const allowed = COMMAND_KEYS[value.type as CommandType];
+  const clean: Record<string, unknown> = {};
+  for (const key of allowed) {
+    if (Object.hasOwn(value, key)) clean[key] = value[key];
+  }
+  return clean as unknown as Command;
 }
 
 /**
@@ -133,14 +166,7 @@ export function parseClientMessage(text: string): ClientMessage | null {
       const versions = versionsOf(value);
       const token = optionalIdToken(value.idToken);
       const { name, mode, seats, length, durationMs } = value;
-      if (
-        versions === null ||
-        token === null ||
-        typeof name !== 'string' ||
-        name.length > MAX_TEXT
-      ) {
-        return null;
-      }
+      if (versions === null || token === null || !isText(name)) return null;
       if (!(ONLINE_MODES as readonly unknown[]).includes(mode)) return null;
       if (!isCount(seats) || seats < 2 || seats > MAX_PLAYERS) return null;
       if (length !== 'quick' && length !== 'standard') return null;
@@ -151,20 +177,10 @@ export function parseClientMessage(text: string): ClientMessage | null {
           !isCount(durationMs) ||
           durationMs < minMs ||
           durationMs > maxMs ||
-          durationMs % 50 !== 0
+          durationMs % TICK_MS !== 0
         ) {
           return null;
         }
-        return {
-          type: value.type,
-          ...versions,
-          name,
-          mode: mode as OnlineMode,
-          seats,
-          length,
-          durationMs,
-          ...token,
-        };
       }
       return {
         type: value.type,
@@ -173,6 +189,7 @@ export function parseClientMessage(text: string): ClientMessage | null {
         mode: mode as OnlineMode,
         seats,
         length,
+        ...(durationMs === undefined ? {} : { durationMs }),
         ...token,
       };
     }
@@ -180,15 +197,7 @@ export function parseClientMessage(text: string): ClientMessage | null {
       const versions = versionsOf(value);
       const token = optionalIdToken(value.idToken);
       const { name, code } = value;
-      if (
-        versions === null ||
-        token === null ||
-        typeof name !== 'string' ||
-        name.length > MAX_TEXT
-      ) {
-        return null;
-      }
-      if (!isText(code)) return null;
+      if (versions === null || token === null || !isText(name) || !isText(code)) return null;
       return { type: 'joinMatch', ...versions, name, code, ...token };
     }
     case 'hello': {
@@ -204,11 +213,17 @@ export function parseClientMessage(text: string): ClientMessage | null {
       return { type: 'startMatch' };
     case 'leave':
       return { type: 'leave' };
-    case 'command':
-      if (!isCount(value.seq) || value.seq < 1 || !isCommand(value.command)) return null;
-      return { type: 'command', seq: value.seq, command: value.command };
+    case 'command': {
+      if (text.length > MAX_COMMAND_LENGTH) return null;
+      if (!isCount(value.seq) || value.seq < 1) return null;
+      const command = sanitizeCommand(value.command);
+      if (command === null) return null;
+      return { type: 'command', seq: value.seq, command };
+    }
     case 'checksum':
-      if (!isCount(value.tick) || !isCount(value.checksum)) return null;
+      if (!isCount(value.tick) || !isCount(value.checksum) || value.checksum > MAX_UINT32) {
+        return null;
+      }
       return { type: 'checksum', tick: value.tick, checksum: value.checksum };
     case 'ping':
       if (typeof value.sentAt !== 'number' || !Number.isFinite(value.sentAt)) return null;

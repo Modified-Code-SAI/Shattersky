@@ -697,12 +697,20 @@ describe('quick-match matchmaking, verified accounts, and standings', () => {
     });
     await flushAsync();
 
-    // Anna builds a Quarry; when time runs out they tie or score according to matchStandings.
+    // Anna builds a Quarry; when time runs out with 0 Renown each, both score a draw (0 wins).
     anna.command(QUARRY);
     t.run(17_000);
     const annaStanding = t.host.standings.get('uid-anna');
     const benStanding = t.host.standings.get('uid-ben');
     expect(annaStanding?.matches).toBe(1);
     expect(benStanding?.matches).toBe(1);
+    expect(annaStanding?.won).toBe(0);
+    expect(benStanding?.won).toBe(0);
+
+    // Commands arriving after the match has ended are safely ignored.
+    const endedTick = anna.sim!.world.tick;
+    anna.command(QUARRY);
+    t.wait(200);
+    expect(anna.sim!.world.tick).toBe(endedTick);
   });
 });

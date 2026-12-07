@@ -187,8 +187,10 @@ export function advanceTraps(ctx: Ctx): void {
   fadePhantoms(ctx);
   for (const zone of state.zones) if (zone.behaviour === VORTEX) whirl(ctx, zone, true);
   for (const structure of state.structures) {
-    // Only an island with units on it has anything to do. Most have none.
-    if (structure.fuseTick === null && (ctx.unitsOn[structure.island]?.length ?? 0) === 0) continue;
+    // Only an island with raiders on it has anything to do. Most have none.
+    if (structure.fuseTick === null && (ctx.raidersOn[structure.island]?.length ?? 0) === 0) {
+      continue;
+    }
     const def = index.structure(structure.type);
     const trap = def?.trap;
     if (def === undefined || trap === undefined) continue;
@@ -261,18 +263,18 @@ export function drawIn(
  * been cleared away with the other zones before the traps' turn.
  */
 function whirl(ctx: Ctx, zone: SimZone, pull: boolean): void {
-  const { state, index } = ctx;
+  const { index } = ctx;
   const trap = index.structure(zone.ability)?.trap;
   if (trap?.effect.kind !== 'vortex') return;
   const step = pull ? fx.scale(fixedFromMilli(trap.effect.pullMilliPerSec), 1, TICK_RATE) : fx.ZERO;
-  for (const unit of ctx.unitsOn[zone.island] ?? []) {
-    if (!inTheFight(unit) || defendsIsland(state, unit) || unit.state === 'airborne') continue;
+  for (const unit of ctx.raidersOn[zone.island] ?? []) {
+    if (!inTheFight(unit) || unit.state === 'airborne') continue;
     const body = bodyOf(ctx, unit);
     if (body === undefined) continue;
     if (trap.hits !== 'both' && trap.hits !== body.layer) continue;
     if (!zoneReaches(zone, unit.pos, body)) continue;
     hold(unit, zone.endTick);
-    if (step > 0) drawIn(ctx, zone.at, unit, body, step, 'raider');
+    if (step > 0) drawIn(ctx, zone.at, unit, body, step, body.layer === 'air' ? null : 'raider');
   }
 }
 
@@ -318,6 +320,7 @@ function release(
       hp,
     });
     state.units.push(unit);
+    ctx.unitsOn[unit.island]?.push(unit);
   }
 }
 

@@ -181,6 +181,8 @@ export function releaseSquad(ctx: Ctx, carrier: SimUnit): void {
       hp,
     });
     state.units.push(unit);
+    ctx.unitsOn[unit.island]?.push(unit);
+    ctx.raidersOn[unit.island]?.push(unit);
     ids.push(unit.id);
   }
   hold.units = ids;

@@ -1,22 +1,92 @@
 rules_version = '2';
 
-// Who may read and write what in Shattersky's database (project shattersky-5e4a6).
+// ===============================================================
+// Assumed Data Model (project: shattersky-5e4a6)
+// ===============================================================
 //
-// Every browser that opens the game can talk to the database directly, so
-// these rules are the only thing that stands between one player and another
-// player's data. The match server uses the Admin SDK, which these rules do
-// not bind.
+// Every browser that opens the game can talk to Cloud Firestore directly, so
+// these rules are the only boundary between players. The match server uses the
+// Admin SDK, which bypasses these rules.
 //
-// Deploy these rules to your Firebase project `shattersky-5e4a6` via the
-// Firebase Console (Firestore -> Rules) or `firebase deploy --only firestore:rules`.
+// Collection: wardens
+// Document ID: {uid} (Firebase Auth UID, 1..128 chars, [a-zA-Z0-9_-])
+// Access: Private owner-only get/create/update/delete (Google & anonymous guests). No list.
+// Fields:
+//   - v: int (required, == 1) - schema version
+//   - name: string (required, 1..64 chars) - Warden display name
+//   - nameAt: int (required, 0..request.time.toMillis()+300000) - last name update ms
+//   - blueprint: map|null (required) - { tier: int 1..5, layout: list <= 400 }
+//   - blueprintAt: int (required, 0..request.time.toMillis()+300000) - last blueprint update ms
+//   - record: map (required) - { matches, won, raids, sigils, destroyed, cleanDefenses }
+//     all int 0..1e9, with won <= matches
+//   - recordAt: int (required, 0..request.time.toMillis()+300000) - last record update ms
+//   - citadelBiome: string (optional, BiomeId enum) - Home Citadel sky biome
+//   - citadelBiomeAt: int (optional, 0..request.time.toMillis()+300000)
+//   - campaign: map (optional) - { stars: map <= 32 entries }
+//   - campaignAt: int (optional, 0..request.time.toMillis()+300000)
+//   - mastery: map (optional) - { xp: map <= 16 entries, skins: map <= 16 entries }
+//   - masteryAt: int (optional, 0..request.time.toMillis()+300000)
+//   - updatedAt: timestamp (required, == request.time) - server write clock
+//
+// Collection: standings
+// Document ID: {uid} (Firebase Auth UID)
+// Access: Owner-only get; writes strictly denied to clients (Admin SDK only). No list.
+//
+// Collection: strongholds
+// Document ID: {strongholdId} (== owner's Firebase Auth UID)
+// Access: Public get (valid ID) & bounded list (limit 1..25); non-anonymous owner-only
+//         create/update/delete. No PII stored.
+// Fields:
+//   - ownerUid: string (required, immutable, == request.auth.uid == strongholdId)
+//   - ownerName: string (required, 1..64 chars)
+//   - title: string (required, 1..64 chars)
+//   - biome: string (required, BiomeId enum)
+//   - tier: int (required, 1..5)
+//   - synergyCount: int (required, 0..100)
+//   - layout: list (required, 1..400 items)
+//   - raids: int (required, 0 on create, immutable by client on update)
+//   - defenses: int (required, 0 on create, immutable by client on update)
+//   - updatedAt: timestamp (required, == request.time)
+//
+// Collection: leaderboard
+// Document ID: {uid} (Firebase Auth UID)
+// Access: Public get (valid ID) & bounded list (limit 1..25); non-anonymous owner-only
+//         create/update/delete. No PII stored.
+// Fields:
+//   - uid: string (required, immutable, == uid == request.auth.uid)
+//   - name: string (required, 1..64 chars)
+//   - campaignStars: int (required, 0..36)
+//   - masteryRank: int (required, 4..40)
+//   - wins: int (required, 0..1e9)
+//   - renown: int (required, 0..1e9)
+//   - citadelBiome: string (required, BiomeId enum)
+//   - updatedAt: timestamp (required, == request.time)
+//
+// Deploy via Firebase Console (Firestore -> Rules) or `firebase deploy --only firestore:rules`.
+// ===============================================================
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() {
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
       return request.auth != null;
     }
 
-    function signedInAs(uid) {
-      return request.auth != null && request.auth.uid == uid;
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    // Verified non-anonymous account (e.g. Google sign-in). Blocks anonymous guests
+    // and tokens missing a verified Firebase sign_in_provider claim.
+    function isNonAnonymous() {
+      return isAuthenticated()
+        && 'firebase' in request.auth.token
+        && 'sign_in_provider' in request.auth.token.firebase
+        && request.auth.token.firebase.sign_in_provider is string
+        && request.auth.token.firebase.sign_in_provider.size() > 0
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
 
     function isValidId(id) {
@@ -24,11 +94,12 @@ service cloud.firestore {
     }
 
     // A moment a part of the save was changed, in milliseconds since 1970.
+    // Bounded to prevent far-future timestamp forgery (5-minute clock skew allowance).
     function isMoment(value) {
-      return value is int && value >= 0;
+      return value is int && value >= 0 && value <= request.time.toMillis() + 300000;
     }
 
-    // One number of a Warden's record.
+    // One number of a Warden's record or standing.
     function isCount(value) {
       return value is int && value >= 0 && value <= 1000000000;
     }
@@ -37,11 +108,17 @@ service cloud.firestore {
       return value in ['highmeadow', 'suncrest', 'frostspire', 'stormpeak'];
     }
 
+    // ===============================================================
+    // Domain Validators (called on both create and update)
+    // ===============================================================
+
     function isRecord(record) {
       return record is map
+        && record.keys().hasAll(['matches', 'won', 'raids', 'sigils', 'destroyed', 'cleanDefenses'])
         && record.keys().hasOnly(['matches', 'won', 'raids', 'sigils', 'destroyed', 'cleanDefenses'])
         && isCount(record.matches)
         && isCount(record.won)
+        && record.won <= record.matches
         && isCount(record.raids)
         && isCount(record.sigils)
         && isCount(record.destroyed)
@@ -51,6 +128,7 @@ service cloud.firestore {
     // A stronghold layout. Its pieces are validated client-side and server-side on load.
     function isBlueprint(blueprint) {
       return blueprint is map
+        && blueprint.keys().hasAll(['tier', 'layout'])
         && blueprint.keys().hasOnly(['tier', 'layout'])
         && blueprint.tier is int
         && blueprint.tier >= 1
@@ -61,6 +139,7 @@ service cloud.firestore {
 
     function isCampaign(campaign) {
       return campaign is map
+        && campaign.keys().hasAll(['stars'])
         && campaign.keys().hasOnly(['stars'])
         && campaign.stars is map
         && campaign.stars.size() <= 32;
@@ -68,6 +147,7 @@ service cloud.firestore {
 
     function isMastery(mastery) {
       return mastery is map
+        && mastery.keys().hasAll(['xp', 'skins'])
         && mastery.keys().hasOnly(['xp', 'skins'])
         && mastery.xp is map
         && mastery.xp.size() <= 16
@@ -76,11 +156,15 @@ service cloud.firestore {
     }
 
     function isSave(save) {
-      return save.keys().hasOnly([
-          'v', 'name', 'nameAt', 'blueprint', 'blueprintAt', 'record', 'recordAt',
-          'citadelBiome', 'citadelBiomeAt', 'campaign', 'campaignAt',
-          'mastery', 'masteryAt', 'updatedAt'
-        ])
+      return save is map
+        && save.keys().hasAll([
+            'v', 'name', 'nameAt', 'blueprint', 'blueprintAt', 'record', 'recordAt', 'updatedAt'
+          ])
+        && save.keys().hasOnly([
+            'v', 'name', 'nameAt', 'blueprint', 'blueprintAt', 'record', 'recordAt',
+            'citadelBiome', 'citadelBiomeAt', 'campaign', 'campaignAt',
+            'mastery', 'masteryAt', 'updatedAt'
+          ])
         && save.v == 1
         && save.name is string
         && save.name.size() >= 1
@@ -101,10 +185,15 @@ service cloud.firestore {
     }
 
     function isSharedStronghold(doc, strongholdId) {
-      return doc.keys().hasOnly([
-          'ownerUid', 'ownerName', 'title', 'biome', 'tier', 'synergyCount',
-          'layout', 'raids', 'defenses', 'updatedAt'
-        ])
+      return doc is map
+        && doc.keys().hasAll([
+            'ownerUid', 'ownerName', 'title', 'biome', 'tier', 'synergyCount',
+            'layout', 'raids', 'defenses', 'updatedAt'
+          ])
+        && doc.keys().hasOnly([
+            'ownerUid', 'ownerName', 'title', 'biome', 'tier', 'synergyCount',
+            'layout', 'raids', 'defenses', 'updatedAt'
+          ])
         && doc.ownerUid == request.auth.uid
         && strongholdId == request.auth.uid
         && doc.ownerName is string && doc.ownerName.size() >= 1 && doc.ownerName.size() <= 64
@@ -119,10 +208,15 @@ service cloud.firestore {
     }
 
     function isLeaderboardRow(doc, uid) {
-      return doc.keys().hasOnly([
-          'uid', 'name', 'campaignStars', 'masteryRank', 'wins',
-          'renown', 'citadelBiome', 'updatedAt'
-        ])
+      return doc is map
+        && doc.keys().hasAll([
+            'uid', 'name', 'campaignStars', 'masteryRank', 'wins',
+            'renown', 'citadelBiome', 'updatedAt'
+          ])
+        && doc.keys().hasOnly([
+            'uid', 'name', 'campaignStars', 'masteryRank', 'wins',
+            'renown', 'citadelBiome', 'updatedAt'
+          ])
         && doc.uid == uid
         && doc.name is string && doc.name.size() >= 1 && doc.name.size() <= 64
         && doc.campaignStars is int && doc.campaignStars >= 0 && doc.campaignStars <= 36
@@ -133,37 +227,63 @@ service cloud.firestore {
         && doc.updatedAt == request.time;
     }
 
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
     // A Warden's private save: only that Warden reads or writes it, one doc at a time.
+    // Both Google-authenticated users and anonymous guests may store their own save.
     match /wardens/{uid} {
-      allow get: if signedInAs(uid);
-      allow create, update: if signedInAs(uid) && isValidId(uid) && isSave(request.resource.data);
-      allow delete: if signedInAs(uid);
+      allow get: if isOwner(uid) && isValidId(uid);
+      allow create, update: if isOwner(uid) && isValidId(uid) && isSave(request.resource.data);
+      allow delete: if isOwner(uid) && isValidId(uid);
     }
 
-    // Server-authoritative live multiplayer standings.
+    // Server-authoritative live multiplayer standings (Admin SDK writes only).
     match /standings/{uid} {
-      allow get: if signedInAs(uid);
+      allow get: if isOwner(uid) && isValidId(uid);
       allow write: if false;
     }
 
-    // Shareable Community Strongholds: public bounded browse, owner-only publish/delete.
+    // Shareable Community Strongholds: public bounded browse, non-anonymous owner-only publish/delete.
+    // Client cannot forge raids or defenses counters on create or update.
     match /strongholds/{strongholdId} {
       allow get: if isValidId(strongholdId);
-      allow list: if request.query.limit != null && request.query.limit <= 25;
-      allow create, update: if signedIn()
+      allow list: if request.query.limit != null
+        && request.query.limit >= 1
+        && request.query.limit <= 25;
+      allow create: if isNonAnonymous()
+        && isOwner(strongholdId)
         && isValidId(strongholdId)
-        && isSharedStronghold(request.resource.data, strongholdId);
-      allow delete: if signedInAs(strongholdId);
+        && isSharedStronghold(request.resource.data, strongholdId)
+        && request.resource.data.raids == 0
+        && request.resource.data.defenses == 0;
+      allow update: if isNonAnonymous()
+        && isOwner(strongholdId)
+        && isValidId(strongholdId)
+        && isSharedStronghold(request.resource.data, strongholdId)
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.raids == resource.data.raids
+        && request.resource.data.defenses == resource.data.defenses;
+      allow delete: if isNonAnonymous() && isOwner(strongholdId) && isValidId(strongholdId);
     }
 
-    // Global Warden Leaderboard: public bounded browse, owner-only self-update.
+    // Global Warden Leaderboard: public bounded browse, non-anonymous owner-only self-update.
     match /leaderboard/{uid} {
       allow get: if isValidId(uid);
-      allow list: if request.query.limit != null && request.query.limit <= 25;
-      allow create, update: if signedInAs(uid)
+      allow list: if request.query.limit != null
+        && request.query.limit >= 1
+        && request.query.limit <= 25;
+      allow create: if isNonAnonymous()
+        && isOwner(uid)
         && isValidId(uid)
         && isLeaderboardRow(request.resource.data, uid);
-      allow delete: if signedInAs(uid);
+      allow update: if isNonAnonymous()
+        && isOwner(uid)
+        && isValidId(uid)
+        && isLeaderboardRow(request.resource.data, uid)
+        && request.resource.data.uid == resource.data.uid;
+      allow delete: if isNonAnonymous() && isOwner(uid) && isValidId(uid);
     }
 
     // Global default-deny catch-all.

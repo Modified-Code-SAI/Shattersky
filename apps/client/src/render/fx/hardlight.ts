@@ -43,6 +43,7 @@ import {
   MeshBasicNodeMaterial,
   type Node,
 } from 'three/webgpu';
+import { LAYER_FINE } from '../layers.ts';
 
 type FloatNode = Node<'float'>;
 
@@ -142,6 +143,7 @@ export class HardlightWalls {
     this.mesh.frustumCulled = false;
     this.mesh.count = 0;
     this.mesh.visible = false;
+    this.mesh.layers.set(LAYER_FINE);
     // Drawn after everything solid and after the water, so it lies over them.
     this.mesh.renderOrder = 5;
   }

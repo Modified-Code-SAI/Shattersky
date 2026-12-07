@@ -23,6 +23,9 @@ export const FIXED_ONE = 65536 as Fixed;
 
 /** Converts a whole number, such as a tile count, to `Fixed`. Exact. */
 export function fixedFromInt(value: number): Fixed {
+  if (!Number.isSafeInteger(value)) {
+    throw new RangeError(`Expected a whole number, got ${value}`);
+  }
   return (value * 65536) as Fixed;
 }
 
@@ -39,6 +42,9 @@ export function fixedFromMilli(milli: number): Fixed {
  * spot a click landed on. Never use it inside the simulation.
  */
 export function fixedFromFloat(value: number): Fixed {
+  if (!Number.isFinite(value)) {
+    throw new RangeError(`Expected a finite number, got ${value}`);
+  }
   return Math.round(value * 65536) as Fixed;
 }
 

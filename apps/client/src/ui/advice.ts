@@ -15,6 +15,7 @@
 import type { AttackDef, DataIndex, GameData, UnitDef } from '@shattersky/data';
 import type { PlayerView, WorldView } from '@shattersky/protocol';
 import { weaponOf } from '../game/modes.ts';
+import { capital } from './format.ts';
 import { SIGN_MEANINGS, signOf } from './signs.ts';
 
 /** What a raider sees of a rival's island. */
@@ -127,11 +128,6 @@ const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'e
 /** A count in words, as far as nine: "three". */
 export function inWords(count: number): string {
   return NUMBERS[count] ?? String(count);
-}
-
-/** First letter up: "Brindle's", "The Gale Horn". */
-function capital(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 // ---------------------------------------------------------------------------

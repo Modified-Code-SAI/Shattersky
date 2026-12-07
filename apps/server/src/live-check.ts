@@ -167,7 +167,12 @@ function dial(url: string, data: GameData, timeoutMs: number): Promise<Line> {
     ws.on('message', (frame) => {
       const now = performance.now();
       try {
-        const message = JSON.parse((frame as Buffer).toString('utf8')) as ServerMessage;
+        const text = Buffer.isBuffer(frame)
+          ? frame.toString('utf8')
+          : Array.isArray(frame)
+            ? Buffer.concat(frame).toString('utf8')
+            : Buffer.from(frame).toString('utf8');
+        const message = JSON.parse(text) as ServerMessage;
         player.take(message);
         if (message.type === 'tick') {
           line.firstTickAt ??= now;
@@ -188,8 +193,18 @@ function dial(url: string, data: GameData, timeoutMs: number): Promise<Line> {
     ws.on('close', (_code, reason) => {
       player.closedBecause = reason.toString('utf8');
     });
-    ws.once('open', () => resolve(line));
-    ws.once('error', (error) => reject(new Error(`Could not open ${url} (${words(error)}).`)));
+    let opened = false;
+    ws.on('error', (error) => {
+      if (!opened) {
+        reject(new Error(`Could not open ${url} (${words(error)}).`));
+      } else {
+        line.broke ??= words(error);
+      }
+    });
+    ws.once('open', () => {
+      opened = true;
+      resolve(line);
+    });
   });
 }
 
@@ -257,9 +272,11 @@ export async function checkLiveServer(options: LiveCheckOptions): Promise<LiveRe
           `${answer.protocolVersion}. This code is content version ${data.contentVersion} and ` +
           `protocol ${PROTOCOL_VERSION}, so the game would be turned away.`;
       }
-      if (performance.now() + ASK_AGAIN_MS > deadline) throw new Error(problem);
-      say(`${problem} Asking again in ${ASK_AGAIN_MS / 1000} seconds.`);
-      await sleep(ASK_AGAIN_MS);
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) throw new Error(problem);
+      const waitNext = Math.min(ASK_AGAIN_MS, remaining);
+      say(`${problem} Asking again in ${Math.max(1, Math.round(waitNext / 1000))} seconds.`);
+      await sleep(waitNext);
     }
     const older = report.status?.alsoPlays ?? [];
     say(
@@ -365,7 +382,10 @@ export async function checkLiveServer(options: LiveCheckOptions): Promise<LiveRe
   } catch (error) {
     report.problem = words(error);
   } finally {
-    // Give the goodbyes a moment to leave, then hang up.
+    // Give the goodbyes a moment to leave, then hang up cleanly.
+    for (const line of lines) {
+      if (line.ws.readyState === WebSocket.OPEN) line.ws.close(1000, 'Live check complete.');
+    }
     await sleep(50);
     for (const line of lines) line.ws.terminate();
   }

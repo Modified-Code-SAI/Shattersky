@@ -162,6 +162,7 @@ export class Account {
 
   /** Community Strongholds & Global Leaderboard cached state. */
   #ownStronghold: SharedStronghold | null = null;
+  #pendingStrongholdPublish = false;
   #cloudStrongholds: SharedStronghold[] = [];
   #cloudLeaderboard: LeaderboardEntry[] = [];
   #communityLoading = false;
@@ -170,6 +171,8 @@ export class Account {
   #communityCache: CommunityModel | null = null;
   #lastLeaderboardKey: string | null = null;
   #leaderboardQueued = false;
+  /** Serializes interactive auth mutations (Google sign-in, guest sign-in, sign-out). */
+  #authQueue: Promise<void> = Promise.resolve();
 
   constructor(options: AccountOptions) {
     this.#store = options.store;
@@ -208,9 +211,12 @@ export class Account {
     }
   }
 
-  /** Who hears about changes. The game, once it exists. */
-  listen(listener: AccountListener): void {
+  /** Who hears about changes. Returns an unsubscribe handle. */
+  listen(listener: AccountListener): () => void {
     this.#listener = listener;
+    return () => {
+      if (this.#listener === listener) this.#listener = null;
+    };
   }
 
   /**
@@ -408,7 +414,10 @@ export class Account {
     this.#invalidateCommunity();
     this.#listener?.onChange();
     try {
-      if (this.#openCloud !== null) {
+      if (
+        this.#openCloud !== null &&
+        (this.#cloud !== null || this.#wasSignedIn || this.#user !== null)
+      ) {
         const cloud = this.#cloud ?? (await this.#connect());
         const [strongholdsResult, leaderboardResult] = await Promise.allSettled([
           cloud.listStrongholds !== undefined ? cloud.listStrongholds() : Promise.resolve([]),
@@ -467,7 +476,7 @@ export class Account {
     this.#communityNotice = null;
     this.#invalidateCommunity();
     this.#listener?.onChange();
-    const uid = this.#user?.uid ?? 'local-warden';
+    const uid = this.#user !== null && !this.#user.guest ? this.#user.uid : 'local-warden';
     const entry: SharedStronghold = {
       id: uid,
       ownerUid: uid,
@@ -477,17 +486,13 @@ export class Account {
       tier: blueprint.tier,
       synergyCount: safeSynergies,
       layout: blueprint.layout,
-      raids: this.#ownStronghold?.raids ?? 0,
-      defenses: this.#ownStronghold?.defenses ?? 0,
+      raids: this.#ownStronghold?.ownerUid === uid ? this.#ownStronghold.raids : 0,
+      defenses: this.#ownStronghold?.ownerUid === uid ? this.#ownStronghold.defenses : 0,
       updatedAt: this.#now(),
       own: true,
     };
     this.#ownStronghold = entry;
-    try {
-      this.#store?.setItem(OWN_STRONGHOLD_KEY, JSON.stringify(entry));
-    } catch {
-      // Ignore storage quota errors.
-    }
+    this.#writeOwnStronghold(entry);
     try {
       if (
         this.#cloud !== null &&
@@ -495,28 +500,15 @@ export class Account {
         !this.#user.guest &&
         this.#cloud.publishStronghold !== undefined
       ) {
-        await this.#cloud.publishStronghold(uid, {
-          ownerUid: uid,
-          ownerName: this.#save.name,
-          title,
-          biome,
-          tier: blueprint.tier,
-          synergyCount: safeSynergies,
-          layout: blueprint.layout.map((piece) => ({
-            type: piece.type,
-            tile: { tx: piece.tile.tx, ty: piece.tile.ty },
-            facing: piece.facing,
-            level: piece.level,
-            ...(piece.mode === undefined ? {} : { mode: piece.mode }),
-          })),
-          raids: entry.raids,
-          defenses: entry.defenses,
-        });
+        await this.#cloud.publishStronghold(uid, this.#strongholdPayload(entry));
+        this.#pendingStrongholdPublish = false;
         this.#communityNotice = `"${title}" is live in the Community Strongholds gallery!`;
       } else {
+        this.#pendingStrongholdPublish = true;
         this.#communityNotice = `"${title}" saved to your Strongholds gallery. Sign in with Google to share it worldwide.`;
       }
     } catch {
+      this.#pendingStrongholdPublish = true;
       this.#communityNotice = `"${title}" kept locally. Cloud publish will retry once your account is reachable.`;
     } finally {
       this.#communityPublishing = false;
@@ -524,6 +516,35 @@ export class Account {
       this.#listener?.onChange();
     }
     return entry;
+  }
+
+  #strongholdPayload(entry: SharedStronghold): Record<string, unknown> {
+    return {
+      ownerUid: entry.ownerUid,
+      ownerName: entry.ownerName,
+      title: entry.title,
+      biome: entry.biome,
+      tier: entry.tier,
+      synergyCount: entry.synergyCount,
+      layout: entry.layout.map((piece) => ({
+        type: piece.type,
+        tile: { tx: piece.tile.tx, ty: piece.tile.ty },
+        facing: piece.facing,
+        level: piece.level,
+        ...(piece.mode === undefined ? {} : { mode: piece.mode }),
+      })),
+      raids: entry.raids,
+      defenses: entry.defenses,
+    };
+  }
+
+  #writeOwnStronghold(entry: SharedStronghold | null): void {
+    try {
+      if (entry === null) this.#store?.removeItem(OWN_STRONGHOLD_KEY);
+      else this.#store?.setItem(OWN_STRONGHOLD_KEY, JSON.stringify(entry));
+    } catch {
+      // Ignore storage quota errors.
+    }
   }
 
   #syncLeaderboardIfSignedIn(): void {
@@ -565,43 +586,60 @@ export class Account {
 
   // Signing in and out
 
+  #serializeAuth<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.#authQueue.then(work, work);
+    this.#authQueue = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }
+
   async signInWithGoogle(): Promise<void> {
     if (this.#openCloud === null || this.#busy) return;
-    this.#busy = true;
-    this.#notice = null;
-    this.#listener?.onChange();
-    try {
-      const cloud = await this.#connect();
-      await this.#setUser(await cloud.signInWithGoogle());
-    } catch (error) {
-      this.#failed(error);
-    } finally {
-      this.#busy = false;
+    await this.#serializeAuth(async () => {
+      if (this.#busy) return;
+      this.#busy = true;
+      this.#notice = null;
       this.#listener?.onChange();
-    }
+      try {
+        const cloud = await this.#connect();
+        await this.#setUser(await cloud.signInWithGoogle());
+      } catch (error) {
+        this.#failed(error);
+      } finally {
+        this.#busy = false;
+        this.#listener?.onChange();
+      }
+    });
   }
 
   async signOut(): Promise<void> {
     if (this.#cloud === null || this.#busy) return;
-    this.#busy = true;
-    this.#listener?.onChange();
-    try {
-      // What is on its way to the account gets there first.
-      await this.#queue;
-      await this.#cloud.signOut();
-      await this.#setUser(null);
-      this.#notice = 'Signed out. Your stronghold stays saved in this browser.';
-    } catch (error) {
-      this.#failed(error);
-    } finally {
-      this.#busy = false;
+    await this.#serializeAuth(async () => {
+      if (this.#cloud === null || this.#busy) return;
+      this.#busy = true;
       this.#listener?.onChange();
-    }
+      try {
+        // What is on its way to the account gets there first.
+        await this.#queue;
+        await this.#cloud.signOut();
+        await this.#setUser(null);
+        this.#notice = 'Signed out. Your stronghold stays saved in this browser.';
+      } catch (error) {
+        this.#failed(error);
+      } finally {
+        this.#busy = false;
+        this.#listener?.onChange();
+      }
+    });
   }
 
   /** Forgets the sentence about what just happened. */
   clearNotice(): void {
+    if (this.#notice === null) return;
     this.#notice = null;
+    this.#listener?.onChange();
   }
 
   /** Tries again to reach the account, after a failure. */
@@ -620,13 +658,15 @@ export class Account {
    */
   async idToken(): Promise<string | null> {
     if (this.#openCloud === null) return null;
-    try {
-      const cloud = await this.#connect();
-      if (this.#user === null) await this.#setUser(await cloud.signInAsGuest());
-      return await cloud.idToken();
-    } catch {
-      return null;
-    }
+    return this.#serializeAuth(async () => {
+      try {
+        const cloud = await this.#connect();
+        if (this.#user === null) await this.#setUser(await cloud.signInAsGuest());
+        return await cloud.idToken();
+      } catch {
+        return null;
+      }
+    });
   }
 
   /**
@@ -675,19 +715,34 @@ export class Account {
 
   /** Takes in who is signed in now. Resolves when their save has been brought together. */
   #setUser(user: CloudUser | null): Promise<void> {
-    const same = user?.uid === this.#user?.uid;
+    const same = user?.uid === this.#user?.uid && user?.guest === this.#user?.guest;
     this.#user = user;
     if (!same) this.#lastLeaderboardKey = null;
     this.#invalidateCommunity();
     if (user === null) {
       this.#keeping = 'browser';
       this.#standings = null;
+      if (this.#ownStronghold !== null && this.#ownStronghold.ownerUid !== 'local-warden') {
+        this.#ownStronghold = null;
+        this.#pendingStrongholdPublish = false;
+        this.#writeOwnStronghold(null);
+      }
       if (this.#wasSignedIn) {
         this.#wasSignedIn = false;
         this.#writeLocal();
       }
       this.#listener?.onChange();
       return Promise.resolve();
+    }
+    if (
+      !user.guest &&
+      this.#ownStronghold !== null &&
+      this.#ownStronghold.ownerUid !== 'local-warden' &&
+      this.#ownStronghold.ownerUid !== user.uid
+    ) {
+      this.#ownStronghold = null;
+      this.#pendingStrongholdPublish = false;
+      this.#writeOwnStronghold(null);
     }
     if (!same || this.#keeping !== 'account') this.#syncSoon();
     this.#listener?.onChange();
@@ -759,9 +814,14 @@ export class Account {
         this.#notice = 'Signed in. Your account is loaded.';
       }
     } else {
-      // This browser's copy belongs to another account. It is not handed on.
+      // This browser's copy belongs to another account. Neither its save nor its blueprint is handed on.
       merged = theirs;
-      this.#setAside = before !== null && !sameBlueprint(before, theirs.blueprint) ? before : null;
+      this.#setAside = null;
+      if (this.#ownStronghold !== null && this.#ownStronghold.ownerUid !== user.uid) {
+        this.#ownStronghold = null;
+        this.#pendingStrongholdPublish = false;
+        this.#writeOwnStronghold(null);
+      }
       this.#notice = 'Signed in. Your account is loaded.';
     }
 
@@ -774,12 +834,42 @@ export class Account {
     if (written === null || !sameSave(merged, theirs)) {
       await cloud.save(user.uid, saveToPlain(merged));
     }
-    if (!user.guest && cloud.loadStandings !== undefined) {
-      try {
-        const rawStandings = await cloud.loadStandings(user.uid);
-        if (this.#user?.uid === user.uid) this.#standings = sanitiseStandings(rawStandings);
-      } catch {
-        // Standings are optional; a read failure must not block the Warden's save.
+    if (!user.guest) {
+      // Reconcile any offline stronghold published as 'local-warden' to this Google UID and retry cloud publish.
+      if (this.#ownStronghold?.ownerUid === 'local-warden') {
+        const reconciled: SharedStronghold = {
+          ...this.#ownStronghold,
+          id: user.uid,
+          ownerUid: user.uid,
+          ownerName: this.#save.name,
+          raids: 0,
+          defenses: 0,
+          updatedAt: this.#now(),
+        };
+        this.#ownStronghold = reconciled;
+        this.#pendingStrongholdPublish = true;
+        this.#writeOwnStronghold(reconciled);
+      }
+      if (
+        this.#pendingStrongholdPublish &&
+        this.#ownStronghold !== null &&
+        this.#ownStronghold.ownerUid === user.uid &&
+        cloud.publishStronghold !== undefined
+      ) {
+        try {
+          await cloud.publishStronghold(user.uid, this.#strongholdPayload(this.#ownStronghold));
+          this.#pendingStrongholdPublish = false;
+        } catch {
+          // Keep #pendingStrongholdPublish true so a later sync retries it.
+        }
+      }
+      if (cloud.loadStandings !== undefined) {
+        try {
+          const rawStandings = await cloud.loadStandings(user.uid);
+          if (this.#user?.uid === user.uid) this.#standings = sanitiseStandings(rawStandings);
+        } catch {
+          // Standings are optional; a read failure must not block the Warden's save.
+        }
       }
     } else {
       this.#standings = null;

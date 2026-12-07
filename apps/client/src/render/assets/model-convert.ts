@@ -436,6 +436,7 @@ export function convertRig(
   if (!clips.has('idle')) {
     // A model with no movements still stands: its resting pose is its idle.
     mixer.stopAllAction();
+    skeleton.pose();
     const start = rows.length;
     writePose();
     writePose();
@@ -457,15 +458,29 @@ export function convertRig(
   let height = 0;
   if (pose !== undefined) {
     for (let i = 0; i < merge.count; i++) {
-      const at = Math.round(merge.skins[i * 4] ?? 0) * 3 * 4 + 4;
+      const b0 = Math.round(merge.skins[i * 4] ?? 0) * 12 + 4;
+      const w0 = merge.skins[i * 4 + 2] ?? 1;
       const x = merge.positions[i * 3] ?? 0;
       const y = merge.positions[i * 3 + 1] ?? 0;
       const z = merge.positions[i * 3 + 2] ?? 0;
-      const posed =
-        (pose[at] ?? 0) * x +
-        (pose[at + 1] ?? 1) * y +
-        (pose[at + 2] ?? 0) * z +
-        (pose[at + 3] ?? 0);
+      let posed =
+        ((pose[b0] ?? 0) * x +
+          (pose[b0 + 1] ?? 1) * y +
+          (pose[b0 + 2] ?? 0) * z +
+          (pose[b0 + 3] ?? 0)) *
+        w0;
+      if (twoBones) {
+        const b1 = Math.round(merge.skins[i * 4 + 1] ?? 0) * 12 + 4;
+        const w1 = merge.skins[i * 4 + 3] ?? 0;
+        if (w1 > 0) {
+          posed +=
+            ((pose[b1] ?? 0) * x +
+              (pose[b1 + 1] ?? 1) * y +
+              (pose[b1 + 2] ?? 0) * z +
+              (pose[b1 + 3] ?? 0)) *
+            w1;
+        }
+      }
       if (posed > height) height = posed;
     }
   }

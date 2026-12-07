@@ -56,7 +56,7 @@ function workshop(layout: readonly StructureSetup[] = EMPTY_LAYOUT, tier = 1) {
         tool.press(info);
         tool.release(info);
       } else {
-        tool.click();
+        tool.click(info);
       }
       session.advance(TICK_MS);
     },
@@ -705,7 +705,7 @@ function stronghold() {
         tool.press(info);
         tool.release(info);
       } else {
-        tool.click();
+        tool.click(info);
       }
       session.skip(1);
     },
@@ -740,6 +740,18 @@ describe('defending with the Warden powers', () => {
     tool.act('wardenPower3');
     expect(tool.power).toBeNull();
     expect(said).toEqual([]);
+  });
+
+  it('reports placing=false while defending and lets rotatePiece fall through to paragonPower3', () => {
+    const { tool, session, middleOf, clickAt } = stronghold();
+    tool.pick('wall');
+    expect(tool.placing).toBe(true);
+    session.skip(SCOUTED);
+    expect(tool.defending).toBe(true);
+    expect(tool.placing).toBe(false);
+    clickAt(middleOf('starheart'));
+    expect(tool.act('rotatePiece')).toBe(false);
+    expect(tool.act('paragonPower3')).toBe(true);
   });
 
   it('uses Mend on the building that is clicked, for its price, and then makes it wait', () => {

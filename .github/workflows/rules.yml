@@ -11,7 +11,7 @@ on:
       - firebase.json
       - apps/client/src/account/**
       - apps/client/package.json
-      - pnpm-lock.yaml
+      - package-lock.json
       - .github/workflows/rules.yml
   pull_request:
     paths:
@@ -19,7 +19,7 @@ on:
       - firebase.json
       - apps/client/src/account/**
       - apps/client/package.json
-      - pnpm-lock.yaml
+      - package-lock.json
       - .github/workflows/rules.yml
   workflow_dispatch:
 
@@ -38,18 +38,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Reads the pnpm version from "packageManager" in package.json.
-      - uses: pnpm/action-setup@v6
-
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
-          cache: pnpm
+          cache: npm
 
       - name: Install
-        run: pnpm install --frozen-lockfile
+        run: npm ci
 
       # The emulator is a Java program. The build server has Java already.
       # Its project id starts with "demo-", so it can never reach a real project.
       - name: Rules and sign-in code on the Firebase emulator
-        run: pnpm rules
+        run: npm run rules

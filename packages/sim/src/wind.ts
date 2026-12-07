@@ -57,8 +57,8 @@ export function bendShots(
     const dy = fx.scale(ay, left, 1);
     shot.to = { x: fx.add(shot.to.x, dx), y: fx.add(shot.to.y, dy), z: shot.to.z };
     shot.from = {
-      x: fx.sub(shot.from.x, fx.scale(dx, came, left)),
-      y: fx.sub(shot.from.y, fx.scale(dy, came, left)),
+      x: fx.sub(shot.from.x, fx.scale(ax, came, 1)),
+      y: fx.sub(shot.from.y, fx.scale(ay, came, 1)),
       z: shot.from.z,
     };
     shot.target = null;

@@ -24,54 +24,51 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Reads the pnpm version from "packageManager" in package.json.
-      - uses: pnpm/action-setup@v6
-
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
-          cache: pnpm
+          cache: npm
 
       - name: Install
-        run: pnpm install --frozen-lockfile
+        run: npm ci
 
       - name: Type check
-        run: pnpm typecheck
+        run: npm run typecheck
 
       - name: Lint
-        run: pnpm lint
+        run: npm run lint
 
       - name: Format check
-        run: pnpm format:check
+        run: npm run format:check
 
       # Includes the determinism test, on a different machine from any developer's.
       - name: Unit tests
-        run: pnpm test
+        run: npm test
 
       - name: Headless raid
-        run: pnpm raid
+        run: npm run raid
 
       # A hundred raids fed random and hostile commands. The long run is nightly.
       - name: Determinism soak
-        run: pnpm soak --raids 100
+        run: npm run soak -- --raids 100
 
       # A hundred matches on the match server, with players who drop out, come
       # back and send nonsense. Everyone must stay in step with the server.
       - name: Live match soak
-        run: pnpm soak:live --matches 100
+        run: npm run soak:live -- --matches 100
 
       - name: Build the client
-        run: pnpm build
+        run: npm run build
 
       # The licence log, personal details and secrets, and the size budgets.
       - name: Release checks
-        run: pnpm release:check --built
+        run: npm run release:check -- --built
 
       - name: Install the test browser
-        run: pnpm --filter @shattersky/client exec playwright install --with-deps chromium
+        run: npm exec --workspace=@shattersky/client -- playwright install --with-deps chromium
 
       - name: Browser tests
-        run: pnpm test:e2e
+        run: npm run test:e2e
 
       - name: Keep the browser test report
         if: failure()
@@ -122,21 +119,18 @@ jobs:
           echo "::error::The match server's container did not answer within 30 seconds."
           exit 1
 
-      # Reads the pnpm version from "packageManager" in package.json.
-      - uses: pnpm/action-setup@v6
-
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
-          cache: pnpm
+          cache: npm
 
       - name: Install what the check needs
-        run: pnpm install --frozen-lockfile --filter "@shattersky/server..."
+        run: npm ci --workspace=@shattersky/server --workspace=@shattersky/balance --workspace=@shattersky/sim --workspace=@shattersky/protocol --workspace=@shattersky/data
 
       # Two players find each other on the server in the container, over real
       # WebSockets, play, and one of them loses the line and comes back.
       - name: Play a match on it
-        run: pnpm server:check http://localhost:8080
+        run: npm run server:check -- http://localhost:8080
 
       - name: What the server wrote
         if: always()
@@ -178,26 +172,24 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v6
-
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
-          cache: pnpm
+          cache: npm
 
       - name: Install
-        run: pnpm install --frozen-lockfile
+        run: npm ci
 
       - name: Install the test browser
-        run: pnpm --filter @shattersky/client exec playwright install --with-deps chromium
+        run: npm exec --workspace=@shattersky/client -- playwright install --with-deps chromium
 
       - name: Wait for the play link to serve this build
-        run: pnpm --filter @shattersky/quality release:wait "$SHATTERSKY_URL" "$GITHUB_SHA"
+        run: npm run release:wait --workspace=@shattersky/quality -- "$SHATTERSKY_URL" "$GITHUB_SHA"
         env:
           SHATTERSKY_URL: ${{ needs.publish.outputs.page_url }}
 
       - name: Browser tests against the play link
-        run: pnpm test:e2e
+        run: npm run test:e2e
         env:
           SHATTERSKY_URL: ${{ needs.publish.outputs.page_url }}
           EXPECT_COMMIT: ${{ github.sha }}

@@ -129,16 +129,19 @@ export class Skyship {
     const raid = world.raids.find((r) => r.island === this.#island && r.phase !== 'ended');
     const raider = raid?.attackers[0];
     if (raid !== undefined && raider !== undefined) {
-      // Every island has its own ground, so the simulation does not say where
-      // one lies from another. The far view does: each other seat has a neighbour.
-      const home = this.#homes[neighbourOf(raider, this.#owner) % Math.max(1, this.#homes.length)];
-      this.#station = stationFor(
-        this.#centreX,
-        this.#centreZ,
-        this.#standOff,
-        home?.x ?? this.#centreX + 1,
-        home?.z ?? this.#centreZ,
-      );
+      if (this.#station === null || raider !== this.#raider) {
+        // Every island has its own ground, so the simulation does not say where
+        // one lies from another. The far view does: each other seat has a neighbour.
+        const home =
+          this.#homes[neighbourOf(raider, this.#owner) % Math.max(1, this.#homes.length)];
+        this.#station = stationFor(
+          this.#centreX,
+          this.#centreZ,
+          this.#standOff,
+          home?.x ?? this.#centreX + 1,
+          home?.z ?? this.#centreZ,
+        );
+      }
       if (raider !== this.#raider) {
         this.#raider = raider;
         clothColour(TEAM_COLOURS[raider % TEAM_COLOURS.length] ?? 0xffffff, _cloth);

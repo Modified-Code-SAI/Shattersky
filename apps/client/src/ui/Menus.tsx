@@ -2,7 +2,8 @@
  * The main menu, the pause menu and the "how to play" page.
  */
 import { Fragment, type ComponentChildren } from 'preact';
-import { useContext } from 'preact/hooks';
+import { memo } from 'preact/compat';
+import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { GAME_DATA } from '@shattersky/data';
 import {
   MATCH_TIME_PRESETS,
@@ -46,6 +47,9 @@ import { Portrait } from './Portrait.tsx';
 import { bestRaidInWords } from './replay.ts';
 import { ROLE_SIGNS, SIGN_MEANINGS } from './signs.ts';
 
+const FOCUSABLE =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 /** A window that sits over the game and takes the keyboard. */
 export function Modal({
   title,
@@ -53,6 +57,7 @@ export function Modal({
   wide,
   tone,
   kicker,
+  onClose,
   children,
 }: {
   title: string;
@@ -60,18 +65,82 @@ export function Modal({
   wide?: boolean;
   tone?: 'won' | 'lost' | 'drawn';
   kicker?: string;
+  onClose?: () => void;
   children: ComponentChildren;
 }) {
+  const panelRef = useRef<HTMLElement>(null);
+  const pressedBackdrop = useRef(false);
+
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const panel = panelRef.current;
+    if (panel !== null && !panel.contains(document.activeElement)) {
+      const first = panel.querySelector<HTMLElement>(FOCUSABLE);
+      (first ?? panel).focus();
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Tab' || panel === null) return;
+      const items = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+        (el) => el.offsetParent !== null,
+      );
+      if (items.length === 0) {
+        event.preventDefault();
+        panel.focus();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (first === undefined || last === undefined) return;
+      if (event.shiftKey) {
+        if (document.activeElement === first || !panel.contains(document.activeElement)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (document.activeElement === last || !panel.contains(document.activeElement)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      if (previous !== null && document.contains(previous)) previous.focus();
+    };
+  }, []);
+
   const toneClass = tone === undefined ? '' : ` modal-${tone}`;
   return (
-    <div class="veil">
+    <div
+      class="veil"
+      onPointerDown={(event) => {
+        pressedBackdrop.current = event.target === event.currentTarget;
+      }}
+      onPointerUp={(event) => {
+        if (pressedBackdrop.current && event.target === event.currentTarget) onClose?.();
+        pressedBackdrop.current = false;
+      }}
+    >
       <section
+        ref={panelRef}
+        tabIndex={-1}
         class={`${wide === true ? 'panel modal wide' : 'panel modal'}${toneClass}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}
         data-testid={testid}
       >
+        {onClose === undefined ? null : (
+          <button
+            type="button"
+            class="quiet modal-close"
+            onClick={onClose}
+            aria-label={`Close ${title}`}
+            title="Close"
+            data-testid="modal-close"
+          >
+            ×
+          </button>
+        )}
         {kicker === undefined ? null : <span class="modal-kicker">{kicker}</span>}
         <h2>{title}</h2>
         {children}
@@ -178,6 +247,25 @@ export function TimeLimitPicker({
   actions: UiActions;
   prefix?: string;
 }) {
+  const [draft, setDraft] = useState(String(minutes));
+  const [editing, setEditing] = useState(false);
+
+  useEffect(() => {
+    if (!editing) setDraft(String(minutes));
+  }, [minutes, editing]);
+
+  const commit = (raw: string): void => {
+    const trimmed = raw.trim();
+    const parsed = Number(trimmed);
+    if (trimmed !== '' && Number.isFinite(parsed)) {
+      const clamped = clampMatchMinutes(parsed);
+      actions.changeSetting('matchMinutes', clamped);
+      setDraft(String(clamped));
+    } else {
+      setDraft(String(minutes));
+    }
+  };
+
   const soloGoal = renownTargetFor('duel', minutes * MS_PER_MINUTE);
   const teamGoal = renownTargetFor('teams', minutes * MS_PER_MINUTE);
   return (
@@ -190,7 +278,11 @@ export function TimeLimitPicker({
             type="button"
             class={minutes === preset ? 'on' : undefined}
             aria-pressed={minutes === preset}
-            onClick={() => actions.changeSetting('matchMinutes', preset)}
+            onClick={() => {
+              setEditing(false);
+              setDraft(String(preset));
+              actions.changeSetting('matchMinutes', preset);
+            }}
             data-testid={`${prefix}-time-${preset}`}
           >
             {preset}m
@@ -205,12 +297,31 @@ export function TimeLimitPicker({
             min={MIN_MATCH_MINUTES}
             max={MAX_MATCH_MINUTES}
             step={1}
-            value={minutes}
+            value={draft}
             aria-label="Custom time limit in minutes"
-            onChange={(event) => {
-              const parsed = Number(event.currentTarget.value);
-              if (Number.isFinite(parsed)) {
+            onFocus={() => setEditing(true)}
+            onInput={(event) => {
+              const raw = event.currentTarget.value;
+              setDraft(raw);
+              const parsed = Number(raw);
+              if (
+                raw.trim() !== '' &&
+                Number.isFinite(parsed) &&
+                parsed >= MIN_MATCH_MINUTES &&
+                parsed <= MAX_MATCH_MINUTES
+              ) {
                 actions.changeSetting('matchMinutes', clampMatchMinutes(parsed));
+              }
+            }}
+            onChange={(event) => commit(event.currentTarget.value)}
+            onBlur={(event) => {
+              setEditing(false);
+              commit(event.currentTarget.value);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                setEditing(false);
+                commit(event.currentTarget.value);
               }
             }}
             data-testid={`${prefix}-time-custom`}
@@ -302,7 +413,7 @@ function ShatterskyCrest() {
   );
 }
 
-export function MainMenu({
+export const MainMenu = memo(function MainMenu({
   hasBlueprint,
   paragon,
   rivals,
@@ -461,7 +572,7 @@ export function MainMenu({
       </div>
     </nav>
   );
-}
+});
 
 /**
  * Who and what the game is made with. The licence of the tool that shaped the
@@ -469,9 +580,9 @@ export function MainMenu({
  * the public sees it, and that no link with its maker is implied. The whole
  * list, with every licence, is `docs/licences.md`.
  */
-export function CreditsPanel({ actions }: { actions: UiActions }) {
+export const CreditsPanel = memo(function CreditsPanel({ actions }: { actions: UiActions }) {
   return (
-    <Modal title="Credits" testid="credits" wide>
+    <Modal title="Credits" testid="credits" wide onClose={() => actions.closePanel()}>
       <div class="scroll">
         <h3>The characters</h3>
         <p data-testid="credits-characters">
@@ -517,7 +628,7 @@ export function CreditsPanel({ actions }: { actions: UiActions }) {
       </div>
     </Modal>
   );
-}
+});
 
 const OUTCOMES: Record<MatchOverModel['outcome'], readonly [string, string]> = {
   won: ['Victory', 'You hold the most Renown. The sky is yours.'],
@@ -768,7 +879,11 @@ export function PauseMenu({
   actions: UiActions;
 }) {
   return (
-    <Modal title={live && !replay ? 'Menu' : 'Paused'} testid="pause-menu">
+    <Modal
+      title={live && !replay ? 'Menu' : 'Paused'}
+      testid="pause-menu"
+      onClose={() => actions.closePanel()}
+    >
       {live && !replay ? (
         <p class="dim" data-testid="pause-live">
           The match goes on while this window is open.
@@ -849,9 +964,15 @@ export function keysText(bindings: Bindings, action: string): string {
 /** The choices that win raids, from the game data: they do not change during a match. */
 const CHOICES = winningChoices(GAME_DATA);
 
-export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: UiActions }) {
+export const HelpPanel = memo(function HelpPanel({
+  bindings,
+  actions,
+}: {
+  bindings: Bindings;
+  actions: UiActions;
+}) {
   return (
-    <Modal title="How to play" testid="help" wide>
+    <Modal title="How to play" testid="help" wide onClose={() => actions.closePanel()}>
       <div class="scroll">
         <h3>The match in short</h3>
         <p data-testid="help-short">
@@ -1043,4 +1164,4 @@ export function HelpPanel({ bindings, actions }: { bindings: Bindings; actions: 
       </div>
     </Modal>
   );
-}
+});

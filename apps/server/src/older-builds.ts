@@ -20,8 +20,10 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import type { TokenVerifier } from './auth.ts';
 import type { Log } from './room.ts';
 import type { Engine, EngineLoader } from './server.ts';
+import type { StandingsBook } from './standings.ts';
 
 /** The file whose `contentVersion` names a build of the game. */
 export const VERSION_FILE = 'packages/data/src/content/index.ts';
@@ -43,10 +45,17 @@ const HISTORY_DEPTH = 600;
 /** The most commits whose version is read before giving up. */
 const MAX_CANDIDATES = 60;
 
+/** Extra host options forwarded to older build engines when supported. */
+export interface OlderEngineOptions {
+  readonly verifyToken?: TokenVerifier | null;
+  readonly standings?: StandingsBook;
+  readonly quickStartMs?: number;
+}
+
 /** What an engine file gives: the version it plays and a way to start its host. */
 interface EngineModule {
   contentVersion: number;
-  createEngine(options: { log: Log }): Engine;
+  createEngine(options: { log: Log } & OlderEngineOptions): Engine;
 }
 
 /** A commit of main and the content version the game had there. */
@@ -98,7 +107,13 @@ export function engineEntry(serverSource: string, hasBots: boolean): string {
     hasBots ? `import { wardenBots } from ${from('bots.ts')};` : '',
     `export const contentVersion = GAME_DATA.contentVersion;`,
     `export function createEngine(options) {`,
-    `  return new MatchHost({ log: options.log, createBot: ${hasBots ? 'wardenBots()' : 'null'} });`,
+    `  return new MatchHost({`,
+    `    log: options.log,`,
+    `    createBot: ${hasBots ? 'wardenBots()' : 'null'},`,
+    `    ...(options.verifyToken === undefined ? {} : { verifyToken: options.verifyToken }),`,
+    `    ...(options.standings === undefined ? {} : { standings: options.standings }),`,
+    `    ...(options.quickStartMs === undefined ? {} : { quickStartMs: options.quickStartMs }),`,
+    `  });`,
     `}`,
     '',
   ].join('\n');
@@ -108,7 +123,11 @@ export function engineEntry(serverSource: string, hasBots: boolean): string {
  * Lists the older builds in a folder of engine files. Each is loaded when it
  * is first asked for. A folder that is not there holds none.
  */
-export function findOlderBuilds(folder: string, log: Log): Map<number, EngineLoader> {
+export function findOlderBuilds(
+  folder: string,
+  log: Log,
+  options: OlderEngineOptions = {},
+): Map<number, EngineLoader> {
   const builds = new Map<number, EngineLoader>();
   let files: string[];
   try {
@@ -120,18 +139,25 @@ export function findOlderBuilds(folder: string, log: Log): Map<number, EngineLoa
     const found = /^v(\d+)\.mjs$/.exec(file);
     if (found?.[1] === undefined) continue;
     const version = Number(found[1]);
-    builds.set(version, () => loadEngine(join(folder, file), version, log));
+    if (!Number.isSafeInteger(version) || file !== engineFile(version)) continue;
+    builds.set(version, () => loadEngine(join(folder, file), version, log, options));
   }
   return builds;
 }
 
 /** Loads one engine file and starts its host. Its log lines name the build. */
-export async function loadEngine(file: string, version: number, log: Log): Promise<Engine> {
+export async function loadEngine(
+  file: string,
+  version: number,
+  log: Log,
+  options: OlderEngineOptions = {},
+): Promise<Engine> {
   const loaded = (await import(pathToFileURL(file).href)) as EngineModule;
   if (loaded.contentVersion !== version) {
     throw new Error(`${file} plays content version ${loaded.contentVersion}, not ${version}.`);
   }
   return loaded.createEngine({
+    ...options,
     log: (event, details) => log(event, { ...details, build: version }),
   });
 }
@@ -145,7 +171,7 @@ export interface BuildOlderOptions {
   readonly keep: number;
   /** The folder the engine files are written to. */
   readonly out: string;
-  /** A folder to work in. It is emptied first. */
+  /** A folder to work in. It is emptied first and removed when finished. */
   readonly work: string;
   /** Is given a line for each thing that happens. */
   readonly say?: (line: string) => void;
@@ -161,10 +187,11 @@ export interface BuildOlderOptions {
  */
 export async function buildOlderEngines(options: BuildOlderOptions): Promise<number[]> {
   const say = options.say ?? (() => undefined);
-  const history = join(resolve(options.work), 'history');
+  const work = resolve(options.work);
+  const history = join(work, 'history');
   const out = resolve(options.out);
-  rmSync(options.work, { recursive: true, force: true });
-  mkdirSync(options.work, { recursive: true });
+  rmSync(work, { recursive: true, force: true });
+  mkdirSync(work, { recursive: true });
   mkdirSync(out, { recursive: true });
 
   const git = (...args: string[]): string =>
@@ -174,99 +201,104 @@ export async function buildOlderEngines(options: BuildOlderOptions): Promise<num
       maxBuffer: 64 * 1024 * 1024,
     });
 
-  // 1. Main's history, with no files yet. The network gets three tries.
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      rmSync(history, { recursive: true, force: true });
-      execFileSync(
-        'git',
-        [
-          'clone',
-          '--quiet',
-          '--filter=blob:none',
-          '--no-checkout',
-          '--single-branch',
-          '--branch',
-          'main',
-          `--depth=${HISTORY_DEPTH}`,
-          options.repository,
-          history,
-        ],
-        { stdio: ['ignore', 'inherit', 'inherit'] },
-      );
-      break;
-    } catch (error) {
-      if (attempt >= 3) throw error;
-      say(`Main's history could not be fetched. Trying again.`);
+  try {
+    // 1. Main's history, with no files yet. The network gets three tries.
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        rmSync(history, { recursive: true, force: true });
+        execFileSync(
+          'git',
+          [
+            'clone',
+            '--quiet',
+            '--filter=blob:none',
+            '--no-checkout',
+            '--single-branch',
+            '--branch',
+            'main',
+            `--depth=${HISTORY_DEPTH}`,
+            '--',
+            options.repository,
+            history,
+          ],
+          { stdio: ['ignore', 'inherit', 'inherit'] },
+        );
+        break;
+      } catch (error) {
+        if (attempt >= 3) throw error;
+        say(`Main's history could not be fetched. Trying again.`);
+      }
     }
-  }
 
-  // 2. The newest commit of each older version. A version ends where the
-  //    version file next changes, so only those places are looked at.
-  const changes = git('log', '--first-parent', '--format=%H', 'main', '--', VERSION_FILE)
-    .split('\n')
-    .filter((line) => line !== '');
-  const places = ['main', ...changes.map((commit) => `${commit}^`)].slice(0, MAX_CANDIDATES);
-  const candidates: BuildAt[] = [];
-  for (const place of places) {
-    let version: number | null;
-    try {
-      version = versionIn(git('show', `${place}:${VERSION_FILE}`));
-    } catch {
-      // History ends here, or the file was somewhere else then.
-      break;
-    }
-    if (version === null) break;
-    candidates.push({ commit: git('rev-parse', place).trim(), version });
-    if (chooseBuilds(candidates, options.current, options.keep).length >= options.keep) break;
-  }
-  const builds = chooseBuilds(candidates, options.current, options.keep);
-  if (builds.length === 0) {
-    say(`Main's history holds no content version older than ${options.current}.`);
-    return [];
-  }
-
-  // 3. Bundle each one from its own source.
-  const { build } = await import('esbuild');
-  git('sparse-checkout', 'set', '--no-cone', ...ENGINE_SOURCES);
-  const written: number[] = [];
-  for (const { commit, version } of builds) {
-    const file = join(out, engineFile(version));
-    try {
-      git('checkout', '--quiet', '--force', '--detach', commit);
-      const serverSource = join(history, 'apps/server/src');
-      if (!existsSync(join(serverSource, 'host.ts'))) {
-        // Nothing older has a match server either.
-        say(`Version ${version} and those before it are from before the match server.`);
+    // 2. The newest commit of each older version. A version ends where the
+    //    version file next changes, so only those places are looked at.
+    const changes = git('log', '--first-parent', '--format=%H', 'main', '--', VERSION_FILE)
+      .split('\n')
+      .filter((line) => line !== '');
+    const places = ['main', ...changes.map((commit) => `${commit}^`)].slice(0, MAX_CANDIDATES);
+    const candidates: BuildAt[] = [];
+    for (const place of places) {
+      let version: number | null;
+      try {
+        version = versionIn(git('show', `${place}:${VERSION_FILE}`));
+      } catch {
+        // History ends here, or the file was somewhere else then.
         break;
       }
-      const entry = join(resolve(options.work), `entry-v${version}.mjs`);
-      writeFileSync(entry, engineEntry(serverSource, existsSync(join(serverSource, 'bots.ts'))));
-      await build({
-        entryPoints: [entry],
-        outfile: file,
-        bundle: true,
-        platform: 'node',
-        format: 'esm',
-        target: 'node22',
-        logLevel: 'warning',
-        alias: workspaceEntries(history),
-      });
-      // Start it once, to be sure the server will be able to.
-      const engine = await loadEngine(file, version, () => undefined);
-      engine.advance(0);
-      engine.closeAll('Only a try.');
-      written.push(version);
-      say(`Version ${version}: built from ${commit.slice(0, 7)}.`);
-    } catch (error) {
-      rmSync(file, { force: true });
-      say(
-        `Version ${version} (${commit.slice(0, 7)}) could not be built, and is left out: ` +
-          (error instanceof Error ? error.message : String(error)),
-      );
+      if (version === null) break;
+      candidates.push({ commit: git('rev-parse', place).trim(), version });
+      if (chooseBuilds(candidates, options.current, options.keep).length >= options.keep) break;
     }
+    const builds = chooseBuilds(candidates, options.current, options.keep);
+    if (builds.length === 0) {
+      say(`Main's history holds no content version older than ${options.current}.`);
+      return [];
+    }
+
+    // 3. Bundle each one from its own source.
+    const { build } = await import('esbuild');
+    git('sparse-checkout', 'set', '--no-cone', ...ENGINE_SOURCES);
+    const written: number[] = [];
+    for (const { commit, version } of builds) {
+      const file = join(out, engineFile(version));
+      try {
+        git('checkout', '--quiet', '--force', '--detach', commit);
+        const serverSource = join(history, 'apps/server/src');
+        if (!existsSync(join(serverSource, 'host.ts'))) {
+          // Nothing older has a match server either.
+          say(`Version ${version} and those before it are from before the match server.`);
+          break;
+        }
+        const entry = join(work, `entry-v${version}.mjs`);
+        writeFileSync(entry, engineEntry(serverSource, existsSync(join(serverSource, 'bots.ts'))));
+        await build({
+          entryPoints: [entry],
+          outfile: file,
+          bundle: true,
+          platform: 'node',
+          format: 'esm',
+          target: 'node22',
+          logLevel: 'warning',
+          alias: workspaceEntries(history),
+        });
+        // Start it once, to be sure the server will be able to.
+        const engine = await loadEngine(file, version, () => undefined);
+        engine.advance(0);
+        engine.closeAll('Only a try.');
+        written.push(version);
+        say(`Version ${version}: built from ${commit.slice(0, 7)}.`);
+      } catch (error) {
+        rmSync(file, { force: true });
+        say(
+          `Version ${version} (${commit.slice(0, 7)}) could not be built, and is left out: ` +
+            (error instanceof Error ? error.message : String(error)),
+        );
+      }
+    }
+    return written;
+  } finally {
+    rmSync(work, { recursive: true, force: true });
   }
-  return written;
 }
 
 /**

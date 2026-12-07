@@ -36,6 +36,8 @@ function mix(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
+const INV_HALF_UINT32 = 1 / 2147483648;
+
 /** Smooth noise in three dimensions. Returns -1 to 1. */
 export function noise3(x: number, y: number, z: number, seed = 0): number {
   const xi = Math.floor(x);
@@ -44,12 +46,18 @@ export function noise3(x: number, y: number, z: number, seed = 0): number {
   const xf = smooth(x - xi);
   const yf = smooth(y - yi);
   const zf = smooth(z - zi);
-  const corner = (dx: number, dy: number, dz: number): number =>
-    hash3(xi + dx, yi + dy, zi + dz, seed) / 2147483648 - 1;
-  const x00 = mix(corner(0, 0, 0), corner(1, 0, 0), xf);
-  const x10 = mix(corner(0, 1, 0), corner(1, 1, 0), xf);
-  const x01 = mix(corner(0, 0, 1), corner(1, 0, 1), xf);
-  const x11 = mix(corner(0, 1, 1), corner(1, 1, 1), xf);
+  const c000 = hash3(xi, yi, zi, seed) * INV_HALF_UINT32 - 1;
+  const c100 = hash3(xi + 1, yi, zi, seed) * INV_HALF_UINT32 - 1;
+  const c010 = hash3(xi, yi + 1, zi, seed) * INV_HALF_UINT32 - 1;
+  const c110 = hash3(xi + 1, yi + 1, zi, seed) * INV_HALF_UINT32 - 1;
+  const c001 = hash3(xi, yi, zi + 1, seed) * INV_HALF_UINT32 - 1;
+  const c101 = hash3(xi + 1, yi, zi + 1, seed) * INV_HALF_UINT32 - 1;
+  const c011 = hash3(xi, yi + 1, zi + 1, seed) * INV_HALF_UINT32 - 1;
+  const c111 = hash3(xi + 1, yi + 1, zi + 1, seed) * INV_HALF_UINT32 - 1;
+  const x00 = mix(c000, c100, xf);
+  const x10 = mix(c010, c110, xf);
+  const x01 = mix(c001, c101, xf);
+  const x11 = mix(c011, c111, xf);
   return mix(mix(x00, x10, yf), mix(x01, x11, yf), zf);
 }
 

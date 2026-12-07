@@ -50,6 +50,12 @@ export interface Ctx {
    */
   unitsOn: SimUnit[][];
   /**
+   * The attacking units (raiders) on each island, by island and in rising id
+   * order. Allows defenses and traps to skip peaceful islands in O(1) even
+   * while a defending Paragon stands at home.
+   */
+  raidersOn: SimUnit[][];
+  /**
    * The structures on each island, by island and in rising id order. Rebuilt
    * alongside `unitsOn` at the start of each tick's fighting.
    */

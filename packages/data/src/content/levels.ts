@@ -18,7 +18,12 @@
  * What a level does besides (more Skystone a minute, more room in a store, a
  * skyship that is back sooner) is written out where the structure is.
  */
-import type { ResourceAmounts, StructureLevel, UnitLevel } from '../format.ts';
+import {
+  DATA_TICK_MS,
+  type ResourceAmounts,
+  type StructureLevel,
+  type UnitLevel,
+} from '../format.ts';
 
 /** One level for each Ascension tier. */
 const HIGHEST_LEVEL = 5;
@@ -49,11 +54,13 @@ export function grown(
 ): StructureLevel[] {
   const levels: StructureLevel[] = [first];
   for (let level = 2; level <= HIGHEST_LEVEL; level++) {
+    const rawBuildMs = (first.buildMs * (level + 1)) / 2;
+    const buildMs = Math.round(rawBuildMs / DATA_TICK_MS) * DATA_TICK_MS;
     levels.push({
       ...first,
       hp: tenthMore(first.hp, level),
       cost: share(first.cost, level, 2),
-      buildMs: (first.buildMs * (level + 1)) / 2,
+      buildMs,
       ...(first.damage === undefined ? {} : { damage: tenthMore(first.damage, level) }),
       ...more[level - 2],
     });

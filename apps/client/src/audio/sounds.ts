@@ -18,6 +18,7 @@
  */
 import {
   bell,
+  choirVoice,
   type Clip,
   drum,
   horn,
@@ -36,8 +37,6 @@ export interface SoundDef {
   readonly level: number;
   readonly gap: number;
   readonly vary: number;
-  /** True for the interface's own sounds, which come from no place on the island. */
-  readonly flat?: boolean;
   /**
    * True for a long, mellow sound: bells, horns, voices. It is built at half
    * the usual detail, which nobody can hear in such a sound and which takes
@@ -152,12 +151,7 @@ function call(
 function choir(rate: number, notes: readonly number[], seconds: number): Clip {
   const out = mix(rate, seconds, []);
   for (const [index, note] of notes.entries()) {
-    const voice = wobble(rate, seconds, n(note), 4.6 + index * 0.4, 0.006, 'saw').add(
-      wobble(rate, seconds, n(note) * 1.006, 5.1, 0.005, 'saw'),
-    );
-    out.add(voice.bandpass(760, 760, 4).gain(1));
-    const upper = wobble(rate, seconds, n(note) * 0.997, 4.3, 0.006, 'saw');
-    out.add(upper.bandpass(1150, 1150, 5).gain(0.5));
+    out.add(choirVoice(rate, n(note), seconds, index * 0.4, false));
   }
   return out.swell(seconds * 0.35, seconds * 0.4);
 }
@@ -182,7 +176,6 @@ const SOUND_LIST = {
     level: 0.22,
     gap: 0.03,
     vary: 0.03,
-    flat: true,
   },
   /** A tab, a card, a choice among several. */
   uiSelect: {
@@ -194,7 +187,6 @@ const SOUND_LIST = {
     level: 0.22,
     gap: 0.03,
     vary: 0.03,
-    flat: true,
   },
   /** Starting something: a match, a raid. */
   uiConfirm: {
@@ -202,7 +194,6 @@ const SOUND_LIST = {
     level: 0.3,
     gap: 0.1,
     vary: 0,
-    flat: true,
   },
   /** A window opens. */
   uiOpen: {
@@ -210,7 +201,6 @@ const SOUND_LIST = {
     level: 0.16,
     gap: 0.05,
     vary: 0.04,
-    flat: true,
   },
   /** A window closes. */
   uiClose: {
@@ -218,7 +208,6 @@ const SOUND_LIST = {
     level: 0.14,
     gap: 0.05,
     vary: 0.04,
-    flat: true,
   },
   /** The game said no: not enough Skystone, no room, not yet. */
   uiDenied: {
@@ -229,7 +218,6 @@ const SOUND_LIST = {
     level: 0.17,
     gap: 0.25,
     vary: 0,
-    flat: true,
   },
 
   // -------------------------------------------------------------------------
@@ -393,7 +381,6 @@ const SOUND_LIST = {
     gap: 2,
     vary: 0,
     long: true,
-    flat: true,
   },
   /** The horn of the raid: your own skyship is over a rival. */
   hornRaid: {
@@ -411,7 +398,6 @@ const SOUND_LIST = {
     gap: 2,
     vary: 0,
     long: true,
-    flat: true,
   },
   /** The scout is over: squads may land. */
   assault: {
@@ -424,7 +410,6 @@ const SOUND_LIST = {
     level: 0.7,
     gap: 1,
     vary: 0,
-    flat: true,
   },
   /** The first Sigil of a raid: Breach. */
   sigil1: {
@@ -433,7 +418,6 @@ const SOUND_LIST = {
     gap: 0.3,
     vary: 0,
     long: true,
-    flat: true,
   },
   /** The second: Heartfall. */
   sigil2: {
@@ -442,7 +426,6 @@ const SOUND_LIST = {
     gap: 0.3,
     vary: 0,
     long: true,
-    flat: true,
   },
   /** The third: Ruin. */
   sigil3: {
@@ -456,7 +439,6 @@ const SOUND_LIST = {
     gap: 0.3,
     vary: 0,
     long: true,
-    flat: true,
   },
   /** A raid that went your way is over. */
   victory: {
@@ -480,7 +462,6 @@ const SOUND_LIST = {
     gap: 2,
     vary: 0,
     long: true,
-    flat: true,
   },
   /** A raid that went against you is over. */
   raidOver: {
@@ -501,7 +482,6 @@ const SOUND_LIST = {
     gap: 2,
     vary: 0,
     long: true,
-    flat: true,
   },
   /** A store gives up its share. */
   loot: {
@@ -553,7 +533,6 @@ const SOUND_LIST = {
     gap: 3,
     vary: 0,
     long: true,
-    flat: true,
   },
   /** Starfall: the last minutes of the match. */
   phaseStarfall: {
@@ -568,7 +547,6 @@ const SOUND_LIST = {
     gap: 3,
     vary: 0,
     long: true,
-    flat: true,
   },
   /** The match is over. */
   matchEnd: {
@@ -592,7 +570,6 @@ const SOUND_LIST = {
     gap: 3,
     vary: 0,
     long: true,
-    flat: true,
   },
 
   // -------------------------------------------------------------------------
@@ -1641,7 +1618,6 @@ const SOUND_LIST = {
     level: 0.22,
     gap: 0.35,
     vary: 0.02,
-    flat: true,
   },
   /** A glowing Sky-Drop relic crashes onto the island with a crystal chime. */
   skyDropLand: {
@@ -1655,7 +1631,6 @@ const SOUND_LIST = {
     level: 0.34,
     gap: 0.35,
     vary: 0.04,
-    flat: true,
   },
   /** Shattering and claiming a Sky-Drop relic: sparkling rising burst. */
   skyDropClaim: {
@@ -1669,7 +1644,6 @@ const SOUND_LIST = {
     level: 0.36,
     gap: 0.2,
     vary: 0.05,
-    flat: true,
   },
   /** A triumphant war-horn & bell flourish when a tactical War Order is completed. */
   warOrderDone: {
@@ -1683,7 +1657,6 @@ const SOUND_LIST = {
     level: 0.38,
     gap: 0.4,
     vary: 0.02,
-    flat: true,
   },
 } as const satisfies Record<string, SoundDef>;
 

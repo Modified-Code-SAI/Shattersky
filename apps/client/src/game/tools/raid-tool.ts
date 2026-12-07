@@ -34,6 +34,7 @@ import { NO_OVERLAY, type OverlayState, type RingMark } from '../overlay.ts';
 import type { GroundPoint } from '../stage.ts';
 import {
   TARGET_REACH,
+  checkParagonPowerReady,
   paragonNameOf,
   paragonOrderAt,
   paragonPowerCommand,
@@ -282,13 +283,8 @@ export class RaidTool implements Tool {
       this.#send({ type: 'useParagonPower', slot, at: null, target: null });
     } else {
       // Asked as if aimed at the Paragon's own feet: is the power itself ready?
-      const reason = this.#host.session.check({
-        type: 'useParagonPower',
-        slot,
-        at: unit.pos,
-        target: null,
-      });
-      if (reason === 'locked' || reason === 'onCooldown' || reason === 'notEnoughResources') {
+      const reason = checkParagonPowerReady(this.#host, slot, unit.pos);
+      if (reason !== null) {
         this.#host.say(rejectionText(reason));
       } else {
         this.arm({ kind: 'power', slot });
@@ -365,6 +361,38 @@ export class RaidTool implements Tool {
     return squads.find((entry) => entry.unitType === unitType)?.count ?? 0;
   }
 
+  /** Max squads of `unitType` that may still be landed in one drag (respecting joint-raid half cap). */
+  #maxLandable(unitType: string): number {
+    let limit = this.#stockOf(unitType);
+    if (limit <= 0) return 0;
+    const { session, data, island } = this.#host;
+    const player = localPlayerOf(this.#host);
+    const def = data.unit(unitType);
+    if (player === undefined || def?.slot !== 'army' || def.capacity <= 0) {
+      return limit;
+    }
+    const raid = session.sim.world.raids.find(
+      (entry) =>
+        entry.island === island.id &&
+        entry.phase !== 'ended' &&
+        entry.attackers.includes(player.id),
+    );
+    if (raid === undefined || raid.attackers.length <= 1) return limit;
+    const capOf = (id: string): number => {
+      const unit = data.unit(id);
+      return unit?.slot === 'army' ? unit.capacity : 0;
+    };
+    let atHomeCap = 0;
+    for (const stock of player.squads) atHomeCap += stock.count * capOf(stock.unitType);
+    for (const entry of player.training) atHomeCap += capOf(entry.unitType);
+    for (const entry of player.healing) atHomeCap += entry.count * capOf(entry.unitType);
+    const landedCap = Math.max(0, player.armyUsed - atHomeCap);
+    const halfCap = Math.floor((data.tier(player.tier)?.armyCapacity ?? 0) / 2);
+    const room = Math.max(0, Math.floor((halfCap - landedCap) / def.capacity));
+    limit = Math.min(limit, room);
+    return limit;
+  }
+
   #landCommand(unitType: string, spot: GroundPoint, firstTarget: SquadTarget | null): Command {
     return { type: 'landSquad', unitType, at: toVec2(spot), firstTarget };
   }
@@ -376,7 +404,7 @@ export class RaidTool implements Tool {
 
   #lineSpots(unitType: string, aim: Aim): GroundPoint[] {
     const shape = shapeOf(this.#host.island);
-    return landingLine(shape, aim.start, aim.current, this.#stockOf(unitType));
+    return landingLine(shape, aim.start, aim.current, this.#maxLandable(unitType));
   }
 
   /**

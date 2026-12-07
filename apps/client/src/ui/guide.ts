@@ -11,6 +11,7 @@
 import type { DataIndex, StructureDef } from '@shattersky/data';
 import type { EntityId, PlayerView, RaidView, WorldView } from '@shattersky/protocol';
 import type { ScenarioKind } from '../game/scenarios.ts';
+import { SKY_DROP_NAMES, skyDropRewardLabel } from '../game/sky-drops.ts';
 import { DRAWER_TABS, buildDrawer, tabOf, type DrawerTab } from '../game/tools/build-tool.ts';
 import {
   counterAdvice,
@@ -442,10 +443,15 @@ const STEPS: readonly Step[] = [
           ? null
           : upgradeOf(seen.world, seen.data, seen.player, heart, seen.check);
       if (heart !== undefined && seen.selectedStructureId === heart.id) {
+        const tier2Cost = seen.data.structure('starheart')?.levels[1]?.cost;
+        const costText =
+          tier2Cost === undefined
+            ? 'enough Skystone & Aether'
+            : `${tier2Cost.skystone} Skystone & ${tier2Cost.aether} Aether`;
         return next?.ready
           ? ['Click the Ascend button on the right to level up your island to Tier II!']
           : [
-              'Save up 300 Skystone & 200 Aether (your Quarry & Aether Well make it automatically)',
+              `Save up ${costText} (your Quarry & Aether Well make it automatically)`,
               'Then click the Ascend button on the right!',
             ];
       }
@@ -454,8 +460,12 @@ const STEPS: readonly Step[] = [
         '2. Click Ascend on the right',
       ];
     },
-    why: () =>
-      'Tier II gives you a 3rd Builder Wisp, bigger army room (35!), stronger troops, skyship spells, and Research!',
+    why: (seen) => {
+      const tier2 = seen.data.tier(2);
+      const room =
+        tier2 === undefined ? 'bigger army room' : `bigger army room (${tier2.armyCapacity}!)`;
+      return `Tier II gives you a 3rd Builder Wisp, ${room}, stronger troops, skyship spells, and Research!`;
+    },
     done: (seen) => seen.player.tier >= 2,
     point: (seen) => {
       const heart = ownStructure(seen, (type) => seen.data.structure(type)?.category === 'core');
@@ -535,281 +545,271 @@ export const GUIDE_STEPS: readonly string[] = STEPS.map((step) => step.id);
 // Dedicated walkthroughs for Proving Ground / Own Raid & Stronghold Builder
 // ---------------------------------------------------------------------------
 
-function provingGroundSteps(): readonly Step[] {
-  return [
-    {
-      id: 'pgLandSquad',
-      title: 'Drop your first squad',
-      how: () =>
-        'Pick a troop card at the bottom, then click anywhere on the sandy beach ring around the enemy island to drop them in!',
-      actions: (seen) =>
-        seen.armedKind === 'squad'
-          ? ['Click the sandy beach ring around the island to drop your troops!']
-          : [
-              '1. Click a troop card at the bottom of the screen',
-              '2. Click the sandy ring around the island',
-            ],
-      why: () => 'Troops fall from the sky like comets and automatically march at enemy buildings.',
-      done: (seen) =>
-        seen.world.units.some((u) => u.owner === seen.player.id && u.kind === 'raider') ||
-        seen.world.landings.some(
-          (l) => l.owner === seen.player.id && seen.data.paragon(l.unitType) === undefined,
-        ) ||
-        seen.world.raids.some((r) => r.destroyed > 0),
-      point: (seen) => {
-        if (seen.armedKind === 'squad') {
-          return { worldTarget: { kind: 'landingRing', label: 'Click sandy ring to drop!' } };
-        }
-        const first = seen.player.squads.find((s) => s.count > 0);
-        return first === undefined
-          ? {}
-          : {
-              uiTarget: {
-                testid: `squad-${first.unitType}`,
-                label: `Pick ${seen.data.unit(first.unitType)?.name ?? 'troops'}!`,
-              },
-            };
-      },
+const PROVING_GROUND_STEPS: readonly Step[] = [
+  {
+    id: 'pgLandSquad',
+    title: 'Drop your first squad',
+    how: () =>
+      'Pick a troop card at the bottom, then click anywhere on the sandy beach ring around the enemy island to drop them in!',
+    actions: (seen) =>
+      seen.armedKind === 'squad'
+        ? ['Click the sandy beach ring around the island to drop your troops!']
+        : [
+            '1. Click a troop card at the bottom of the screen',
+            '2. Click the sandy ring around the island',
+          ],
+    why: () => 'Troops fall from the sky like comets and automatically march at enemy buildings.',
+    done: (seen) =>
+      seen.world.units.some((u) => u.owner === seen.player.id && u.kind === 'raider') ||
+      seen.world.landings.some(
+        (l) => l.owner === seen.player.id && seen.data.paragon(l.unitType) === undefined,
+      ) ||
+      seen.world.raids.some((r) => r.destroyed > 0),
+    point: (seen) => {
+      if (seen.armedKind === 'squad') {
+        return { worldTarget: { kind: 'landingRing', label: 'Click sandy ring to drop!' } };
+      }
+      const first = seen.player.squads.find((s) => s.count > 0);
+      return first === undefined
+        ? {}
+        : {
+            uiTarget: {
+              testid: `squad-${first.unitType}`,
+              label: `Pick ${seen.data.unit(first.unitType)?.name ?? 'troops'}!`,
+            },
+          };
     },
-    {
-      id: 'pgParagon',
-      title: 'Drop your Hero',
-      how: (seen) => {
-        const name =
-          seen.player.paragon === null
-            ? 'your Paragon'
-            : (seen.data.paragon(seen.player.paragon.type)?.name ?? 'your Paragon');
-        return `Your Paragon is a mighty hero! Click ${name} at the bottom, then click the sandy ring to drop them into the battle.`;
-      },
-      actions: (seen) => {
-        const name =
-          seen.player.paragon === null
-            ? 'your Paragon'
-            : (seen.data.paragon(seen.player.paragon.type)?.name ?? 'your Paragon');
-        return seen.armedKind === 'paragon'
-          ? [`Click the sandy beach ring near your troops to land ${name}!`]
-          : [`1. Click ${name} at the bottom`, '2. Click the sandy ring to land them'];
-      },
-      why: () =>
-        'Paragons are super tough and have 3 special powers. Right-click anywhere to steer them!',
-      done: (seen) => {
-        const p = seen.player.paragon;
-        if (p === null) return true;
-        const unit = p.unit === null ? undefined : seen.world.units.find((u) => u.id === p.unit);
-        const landing = seen.world.landings.some(
-          (l) => l.owner === seen.player.id && l.unitType === p.type,
-        );
-        return (
-          landing ||
-          p.revivesTick !== null ||
-          (unit?.island !== undefined && unit.island !== seen.player.id)
-        );
-      },
-      point: (seen) =>
-        seen.armedKind === 'paragon'
-          ? { worldTarget: { kind: 'landingRing', label: 'Click sandy ring for Hero!' } }
-          : { uiTarget: { testid: 'paragon', label: 'Pick your Hero!' } },
+  },
+  {
+    id: 'pgParagon',
+    title: 'Drop your Hero',
+    how: (seen) => {
+      const name =
+        seen.player.paragon === null
+          ? 'your Paragon'
+          : (seen.data.paragon(seen.player.paragon.type)?.name ?? 'your Paragon');
+      return `Your Paragon is a mighty hero! Click ${name} at the bottom, then click the sandy ring to drop them into the battle.`;
     },
-    {
-      id: 'pgPower',
-      title: 'Fire a Hero Power',
-      how: () =>
-        'Once your Hero is on the ground, click one of their glowing power buttons next to their portrait to unleash a special attack!',
-      actions: (seen) =>
-        seen.armedKind === 'power'
-          ? ['Click an enemy building inside the white circle to blast it!']
-          : [
-              '1. Click a glowing Hero power button at the bottom',
-              '2. If it asks for a target, click a building nearby',
-            ],
-      why: (seen) => {
-        const type = seen.player.paragon?.type;
-        if (type === 'vessaKirin') {
-          return 'Lightning Dash blinks onto key targets, Static Field shocks nearby foes, and Tempest Run accelerates Vessa into a storm!';
-        }
-        if (type === 'isoldeWren') {
-          return 'Gravity Pulse disrupts defenses, Wreckage Toss hurls heavy debris, and Skyfall slams the ground from above!';
-        }
-        if (type === 'solMaren') {
-          return 'Hardlight Shield protects nearby allies, Radiance heals your push, and Dawnbreak sears enemy fortifications!';
-        }
-        return 'Boulder Hurl smashes turrets from afar, Ground Slam stuns nearby foes, and Titanform makes Orrin giant!';
-      },
-      done: (seen) => {
-        const p = seen.player.paragon;
-        if (p === null) return true;
-        if (p.revivesTick !== null) return true;
-        return p.powerReadyTicks.some((tick) => tick > 0);
-      },
-      point: (seen) => {
-        if (seen.armedKind === 'power') {
-          return { worldTarget: { kind: 'raidTarget', label: 'Click a target building!' } };
-        }
-        return { uiTarget: { testid: 'power-1', label: 'Try a Hero Power!' } };
-      },
+    actions: (seen) => {
+      const name =
+        seen.player.paragon === null
+          ? 'your Paragon'
+          : (seen.data.paragon(seen.player.paragon.type)?.name ?? 'your Paragon');
+      return seen.armedKind === 'paragon'
+        ? [`Click the sandy beach ring near your troops to land ${name}!`]
+        : [`1. Click ${name} at the bottom`, '2. Click the sandy ring to land them'];
     },
-    {
-      id: 'pgInvocation',
-      title: 'Cast a Skyship Spell',
-      how: () =>
-        'Invocations are spells fired straight from your skyship! Click Starstrike or Mending Light at the bottom, then click anywhere on the island.',
-      actions: (seen) =>
-        seen.armedKind === 'invocation'
-          ? ['Click any enemy defense (or wounded troops) on the island to cast!']
-          : [
-              '1. Click Starstrike or Mending Light at the bottom',
-              '2. Click where you want it to land on the island',
-            ],
-      why: () =>
-        'Starstrike blasts tough defenses anywhere on the map, and Mending Light heals your squad mid-fight.',
-      done: (seen) => {
-        const total = seen.player.invocations.reduce((sum, inv) => sum + inv.count, 0);
-        return total < 2 || seen.world.zones.some((z) => z.owner === seen.player.id);
-      },
-      point: (seen) => {
-        if (seen.armedKind === 'invocation') {
-          return { worldTarget: { kind: 'raidTarget', label: 'Click on the island to cast!' } };
-        }
-        const inv = seen.player.invocations.find((i) => i.count > 0);
-        return inv === undefined
-          ? {}
-          : {
-              uiTarget: {
-                testid: `invocation-${inv.invocation}`,
-                label: `Cast ${seen.data.invocation(inv.invocation)?.name ?? 'Spell'}!`,
-              },
-            };
-      },
+    why: () =>
+      'Paragons are super tough and have 3 special powers. Right-click anywhere to steer them!',
+    done: (seen) => {
+      const p = seen.player.paragon;
+      if (p === null) return true;
+      const unit = p.unit === null ? undefined : seen.world.units.find((u) => u.id === p.unit);
+      const landing = seen.world.landings.some(
+        (l) => l.owner === seen.player.id && l.unitType === p.type,
+      );
+      return (
+        landing ||
+        p.revivesTick !== null ||
+        (unit?.island !== undefined && unit.island !== seen.player.id)
+      );
     },
-    {
-      id: 'pgSigil',
-      title: 'Earn a Sigil (Destroy the base!)',
-      how: () =>
-        'Drop your remaining troops! Knock down half the buildings for Breach, the glowing Starheart crystal for Heartfall, or everything for Ruin.',
-      actions: (seen) =>
-        readySquads(seen.player) > 0
-          ? [
-              '1. Drop your remaining troops onto the sandy ring',
-              '2. Tip: Drag from the sandy ring to a building to aim them!',
-            ]
-          : ['Watch your army smash the base—right-click to steer your Hero!'],
-      why: () => 'Each Sigil you earn in a real match gives you +1 Renown toward victory!',
-      done: (seen) => seen.world.raids.some((r) => r.sigils.length > 0),
-      point: (seen) => {
-        if (seen.armedKind === 'squad') {
-          return { worldTarget: { kind: 'landingRing', label: 'Click sandy ring!' } };
-        }
-        const first = seen.player.squads.find((s) => s.count > 0);
-        if (first !== undefined) {
-          return { uiTarget: { testid: `squad-${first.unitType}`, label: 'Drop more troops!' } };
-        }
-        const heart = seen.world.structures.find(
-          (s) => s.island !== seen.player.id && seen.data.structure(s.type)?.category === 'core',
-        );
-        return heart === undefined
-          ? {}
-          : {
-              worldTarget: {
-                kind: 'structure',
-                structure: heart.id,
-                label: 'Target the Starheart!',
-              },
-            };
-      },
+    point: (seen) =>
+      seen.armedKind === 'paragon'
+        ? { worldTarget: { kind: 'landingRing', label: 'Click sandy ring for Hero!' } }
+        : { uiTarget: { testid: 'paragon', label: 'Pick your Hero!' } },
+  },
+  {
+    id: 'pgPower',
+    title: 'Fire a Hero Power',
+    how: () =>
+      'Once your Hero is on the ground, click one of their glowing power buttons next to their portrait to unleash a special attack!',
+    actions: (seen) =>
+      seen.armedKind === 'power'
+        ? ['Click an enemy building inside the white circle to blast it!']
+        : [
+            '1. Click a glowing Hero power button at the bottom',
+            '2. If it asks for a target, click a building nearby',
+          ],
+    why: (seen) => {
+      const type = seen.player.paragon?.type;
+      if (type === 'vessaKirin') {
+        return 'Lightning Dash blinks onto key targets, Static Field shocks nearby foes, and Tempest Run accelerates Vessa into a storm!';
+      }
+      if (type === 'isoldeWren') {
+        return 'Gravity Pulse disrupts defenses, Wreckage Toss hurls heavy debris, and Skyfall slams the ground from above!';
+      }
+      if (type === 'solMaren') {
+        return 'Hardlight Shield protects nearby allies, Radiance heals your push, and Dawnbreak sears enemy fortifications!';
+      }
+      return 'Boulder Hurl smashes turrets from afar, Ground Slam stuns nearby foes, and Titanform makes Orrin giant!';
     },
-  ];
-}
+    done: (seen) => {
+      const p = seen.player.paragon;
+      if (p === null) return true;
+      if (p.revivesTick !== null) return true;
+      return p.powerReadyTicks.some((tick) => tick > 0);
+    },
+    point: (seen) => {
+      if (seen.armedKind === 'power') {
+        return { worldTarget: { kind: 'raidTarget', label: 'Click a target building!' } };
+      }
+      return { uiTarget: { testid: 'power-1', label: 'Try a Hero Power!' } };
+    },
+  },
+  {
+    id: 'pgInvocation',
+    title: 'Cast a Skyship Spell',
+    how: () =>
+      'Invocations are spells fired straight from your skyship! Click Starstrike or Mending Light at the bottom, then click anywhere on the island.',
+    actions: (seen) =>
+      seen.armedKind === 'invocation'
+        ? ['Click any enemy defense (or wounded troops) on the island to cast!']
+        : [
+            '1. Click Starstrike or Mending Light at the bottom',
+            '2. Click where you want it to land on the island',
+          ],
+    why: () =>
+      'Starstrike blasts tough defenses anywhere on the map, and Mending Light heals your squad mid-fight.',
+    done: (seen) =>
+      seen.world.zones.some((z) => z.owner === seen.player.id) ||
+      seen.player.invocations.every((inv) => inv.count === 0) ||
+      seen.player.invocations.some((inv) => inv.count === 0),
+    point: (seen) => {
+      if (seen.armedKind === 'invocation') {
+        return { worldTarget: { kind: 'raidTarget', label: 'Click on the island to cast!' } };
+      }
+      const inv = seen.player.invocations.find((i) => i.count > 0);
+      return inv === undefined
+        ? {}
+        : {
+            uiTarget: {
+              testid: `invocation-${inv.invocation}`,
+              label: `Cast ${seen.data.invocation(inv.invocation)?.name ?? 'Spell'}!`,
+            },
+          };
+    },
+  },
+  {
+    id: 'pgSigil',
+    title: 'Earn a Sigil (Destroy the base!)',
+    how: () =>
+      'Drop your remaining troops! Knock down half the buildings for Breach, the glowing Starheart crystal for Heartfall, or everything for Ruin.',
+    actions: (seen) =>
+      readySquads(seen.player) > 0
+        ? [
+            '1. Drop your remaining troops onto the sandy ring',
+            '2. Tip: Drag from the sandy ring to a building to aim them!',
+          ]
+        : ['Watch your army smash the base—right-click to steer your Hero!'],
+    why: () => 'Each Sigil you earn in a real match gives you +1 Renown toward victory!',
+    done: (seen) => seen.world.raids.some((r) => r.sigils.length > 0),
+    point: (seen) => {
+      if (seen.armedKind === 'squad') {
+        return { worldTarget: { kind: 'landingRing', label: 'Click sandy ring!' } };
+      }
+      const first = seen.player.squads.find((s) => s.count > 0);
+      if (first !== undefined) {
+        return { uiTarget: { testid: `squad-${first.unitType}`, label: 'Drop more troops!' } };
+      }
+      const heart = seen.world.structures.find(
+        (s) => s.island !== seen.player.id && seen.data.structure(s.type)?.category === 'core',
+      );
+      return heart === undefined
+        ? {}
+        : {
+            worldTarget: {
+              kind: 'structure',
+              structure: heart.id,
+              label: 'Target the Starheart!',
+            },
+          };
+    },
+  },
+];
 
-function builderSteps(): readonly Step[] {
-  return [
-    {
-      id: 'bldDefense',
-      title: 'Place a defense turret',
-      how: () =>
-        'Pick a defense like the Bolt Turret in the drawer at the bottom, then click open green grass near your Starheart crystal.',
-      actions: (seen) =>
-        seen.pickedPiece === 'boltTurret'
-          ? ['Click open green grass near your Starheart crystal to place it!']
-          : ['1. Click Bolt Turret at the bottom', '2. Click open green grass on your island'],
-      why: () =>
-        'Putting turrets around your Starheart forces raiders to fight through fire from every side.',
-      done: (seen) => has(seen, (type) => seen.data.structure(type)?.category === 'defense'),
-      piece: 'boltTurret',
-      point: (seen) => piecePoint(seen, 'boltTurret', 'Click grass to place turret!'),
+const BUILDER_STEPS: readonly Step[] = [
+  {
+    id: 'bldDefense',
+    title: 'Place a defense turret',
+    how: () =>
+      'Pick a defense like the Bolt Turret in the drawer at the bottom, then click open green grass near your Starheart crystal.',
+    actions: (seen) =>
+      seen.pickedPiece === 'boltTurret'
+        ? ['Click open green grass near your Starheart crystal to place it!']
+        : ['1. Click Bolt Turret at the bottom', '2. Click open green grass on your island'],
+    why: () =>
+      'Putting turrets around your Starheart forces raiders to fight through fire from every side.',
+    done: (seen) => has(seen, (type) => seen.data.structure(type)?.category === 'defense'),
+    piece: 'boltTurret',
+    point: (seen) => piecePoint(seen, 'boltTurret', 'Click grass to place turret!'),
+  },
+  {
+    id: 'bldWall',
+    title: 'Paint a line of walls',
+    how: () =>
+      'Open the Walls tab, pick Wall, then press and drag across the grass to paint a whole row of walls in one smooth stroke!',
+    actions: (seen) =>
+      seen.pickedPiece === 'wall'
+        ? ['Hold the mouse button and drag on the grass to paint a line of walls!']
+        : seen.openTab === 'walls'
+          ? ['1. Click Wall at the bottom', '2. Press and drag on the grass to paint a row']
+          : ['1. Click the Walls tab at the bottom', '2. Pick Wall, then press and drag on grass'],
+    why: () => 'Walls slow raiders down so your turrets get lots of free shots at them.',
+    done: (seen) => has(seen, (type) => seen.data.structure(type)?.category === 'wall'),
+    piece: 'wall',
+    point: (seen) => piecePoint(seen, 'wall', 'Hold & drag on grass to paint walls!'),
+  },
+  {
+    id: 'bldSelect',
+    title: 'Click a building to move or turn it',
+    how: () =>
+      'Right-click to put away your brush, then click any building on your island. You can drag it to a new spot, turn it, or remove it.',
+    actions: (seen) =>
+      seen.selectedStructureId !== null && seen.selectedStructureId !== undefined
+        ? ['Drag the building to move it, or click Turn on the right!']
+        : [
+            '1. Right-click to clear your hand if holding a piece',
+            '2. Click any building on your island to select it',
+          ],
+    why: () =>
+      'Turning directional defenses (like Launch Plates and Gale Horns) aims where they throw or blow raiders!',
+    done: (seen) => seen.selectedStructureId !== null && seen.selectedStructureId !== undefined,
+    point: (seen) => {
+      const piece = ownStructure(seen, (type) => seen.data.structure(type)?.category === 'defense');
+      return piece === undefined
+        ? {}
+        : {
+            worldTarget: {
+              kind: 'structure',
+              structure: piece.id,
+              label: 'Click this building!',
+            },
+          };
     },
-    {
-      id: 'bldWall',
-      title: 'Paint a line of walls',
-      how: () =>
-        'Open the Walls tab, pick Wall, then press and drag across the grass to paint a whole row of walls in one smooth stroke!',
-      actions: (seen) =>
-        seen.pickedPiece === 'wall'
-          ? ['Hold the mouse button and drag on the grass to paint a line of walls!']
-          : seen.openTab === 'walls'
-            ? ['1. Click Wall at the bottom', '2. Press and drag on the grass to paint a row']
-            : [
-                '1. Click the Walls tab at the bottom',
-                '2. Pick Wall, then press and drag on grass',
-              ],
-      why: () => 'Walls slow raiders down so your turrets get lots of free shots at them.',
-      done: (seen) => has(seen, (type) => seen.data.structure(type)?.category === 'wall'),
-      piece: 'wall',
-      point: (seen) => piecePoint(seen, 'wall', 'Hold & drag on grass to paint walls!'),
-    },
-    {
-      id: 'bldSelect',
-      title: 'Click a building to move or turn it',
-      how: () =>
-        'Right-click to put away your brush, then click any building on your island. You can drag it to a new spot, turn it, or remove it.',
-      actions: (seen) =>
-        seen.selectedStructureId !== null && seen.selectedStructureId !== undefined
-          ? ['Drag the building to move it, or click Turn on the right!']
-          : [
-              '1. Right-click to clear your hand if holding a piece',
-              '2. Click any building on your island to select it',
-            ],
-      why: () =>
-        'Turning directional defenses (like Launch Plates and Gale Horns) aims where they throw or blow raiders!',
-      done: (seen) => seen.selectedStructureId !== null && seen.selectedStructureId !== undefined,
-      point: (seen) => {
-        const piece = ownStructure(
-          seen,
-          (type) => seen.data.structure(type)?.category === 'defense',
-        );
-        return piece === undefined
-          ? {}
-          : {
-              worldTarget: {
-                kind: 'structure',
-                structure: piece.id,
-                label: 'Click this building!',
-              },
-            };
-      },
-    },
-    {
-      id: 'bldSave',
-      title: 'Save your stronghold blueprint',
-      how: () =>
-        'When you like your layout, click Save blueprint on the right! Your real matches can auto-follow it with "Build next".',
-      actions: () => ['Click Save blueprint on the right panel!'],
-      why: () =>
-        'Saving lets you test-raid your own stronghold right away and reuse this layout in matches.',
-      done: (seen) => seen.hasBlueprint === true,
-      point: () => ({ uiTarget: { testid: 'build-save', label: 'Save Blueprint!' } }),
-    },
-    {
-      id: 'bldTest',
-      title: 'Test-raid your own base',
-      how: () =>
-        'Click Raid this stronghold on the right to attack your own design and spot any weak sides!',
-      actions: () => ['Click Raid this stronghold on the right!'],
-      why: () => 'Testing your own base is the fastest way to become a master base builder.',
-      done: () => false,
-      point: () => ({ uiTarget: { testid: 'build-raid', label: 'Test your base!' } }),
-    },
-  ];
-}
+  },
+  {
+    id: 'bldSave',
+    title: 'Save your stronghold blueprint',
+    how: () =>
+      'When you like your layout, click Save blueprint on the right! Your real matches can auto-follow it with "Build next".',
+    actions: () => ['Click Save blueprint on the right panel!'],
+    why: () =>
+      'Saving lets you test-raid your own stronghold right away and reuse this layout in matches.',
+    done: (seen) => seen.hasBlueprint === true,
+    point: () => ({ uiTarget: { testid: 'build-save', label: 'Save Blueprint!' } }),
+  },
+  {
+    id: 'bldTest',
+    title: 'Test-raid your own base',
+    how: () =>
+      'Click Raid this stronghold on the right to attack your own design and spot any weak sides!',
+    actions: () => ['Click Raid this stronghold on the right!'],
+    why: () => 'Testing your own base is the fastest way to become a master base builder.',
+    done: () => false,
+    point: () => ({ uiTarget: { testid: 'build-raid', label: 'Test your base!' } }),
+  },
+];
 
 // ---------------------------------------------------------------------------
 // What cannot wait: raids
@@ -1327,7 +1327,9 @@ function rearmTip(seen: Seen): GuideTip | null {
 
 /** Expert tip: prepare an Invocation when the player has an Invocation Forge and none prepared. */
 function forgeTip(seen: Seen): GuideTip | null {
-  if (seen.player.invocations.length > 0 || seen.player.preparing.length > 0) return null;
+  if (seen.player.invocations.some((inv) => inv.count > 0) || seen.player.preparing.length > 0) {
+    return null;
+  }
   const forge = ownStructure(
     seen,
     (type) => seen.data.structure(type)?.role === 'preparesInvocations',
@@ -1722,21 +1724,10 @@ function skyDropTip(seen: Seen): GuideTip | null {
   const drop = seen.world.skyDrops.find((entry) => entry.island === seen.player.id);
   if (drop === undefined) return null;
   const reward =
-    drop.kind === 'skystone'
-      ? `+${drop.amount} Skystone`
-      : drop.kind === 'aether'
-        ? `+${drop.amount} Aether`
-        : drop.kind === 'starshards'
-          ? `+${drop.amount} Starshards`
-          : `-${drop.amount}s faster Skyship & builds`;
-  const name =
-    drop.kind === 'skystone'
-      ? 'Skystone Meteor'
-      : drop.kind === 'aether'
-        ? 'Aether Crystal'
-        : drop.kind === 'starshards'
-          ? 'Starshard Comet'
-          : 'Chrono Spark';
+    drop.kind === 'chrono'
+      ? `-${drop.amount}s faster Skyship & builds`
+      : skyDropRewardLabel(drop.kind, drop.amount);
+  const name = SKY_DROP_NAMES[drop.kind];
   return {
     id: 'skyDrop',
     title: `Claim the ${name}!`,
@@ -2030,7 +2021,7 @@ export function guideOf(
   const seen: Seen = { world, data, player, ...extras, scenario };
 
   if (scenario === 'provingGround' || scenario === 'ownRaid') {
-    const pg = provingGroundSteps();
+    const pg = PROVING_GROUND_STEPS;
     const steps = pg.map((step) => ({ id: step.id, title: step.title, done: step.done(seen) }));
     const at = steps.findIndex((step) => !step.done);
     const step = at < 0 ? undefined : pg[at];
@@ -2058,7 +2049,7 @@ export function guideOf(
   }
 
   if (scenario === 'builder') {
-    const bld = builderSteps();
+    const bld = BUILDER_STEPS;
     const steps = bld.map((step) => ({ id: step.id, title: step.title, done: step.done(seen) }));
     const at = steps.findIndex((step) => !step.done);
     const step = at < 0 ? undefined : bld[at];

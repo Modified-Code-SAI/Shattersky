@@ -214,12 +214,13 @@ const SHOWCASE_SPECS: readonly {
   },
 ];
 
-let cachedShowcases: readonly SharedStronghold[] | null = null;
+const showcaseCache = new WeakMap<DataIndex, readonly SharedStronghold[]>();
 
 /** Built-in curated strongholds across all 4 biomes so players can always raid community layouts. */
 export function showcaseStrongholds(data: DataIndex): readonly SharedStronghold[] {
-  if (cachedShowcases !== null) return cachedShowcases;
-  cachedShowcases = SHOWCASE_SPECS.map((spec, idx) => {
+  const cached = showcaseCache.get(data);
+  if (cached !== undefined) return cached;
+  const built = SHOWCASE_SPECS.map((spec, idx) => {
     const layout = buildPresetLayout(spec.preset, spec.tier, data);
     const synergyCount = countLayoutSynergies(layout, data);
     return {
@@ -237,7 +238,8 @@ export function showcaseStrongholds(data: DataIndex): readonly SharedStronghold[
       showcase: true,
     };
   });
-  return cachedShowcases;
+  showcaseCache.set(data, built);
+  return built;
 }
 
 export const SHOWCASE_LEADERBOARD: readonly LeaderboardEntry[] = [
