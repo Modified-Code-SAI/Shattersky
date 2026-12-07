@@ -4,7 +4,7 @@
  */
 import { Fragment } from 'preact';
 import { memo } from 'preact/compat';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   ACTIONS,
   KEYS_PER_ACTION,
@@ -187,9 +187,14 @@ export const SettingsPanel = memo(function SettingsPanel({
 }) {
   const values = model.values;
   const [confirmReset, setConfirmReset] = useState(false);
+  const confirmResetRef = useRef(false);
   useEffect(() => {
+    confirmResetRef.current = confirmReset;
     if (!confirmReset) return;
-    const timer = window.setTimeout(() => setConfirmReset(false), 4000);
+    const timer = window.setTimeout(() => {
+      confirmResetRef.current = false;
+      setConfirmReset(false);
+    }, 15_000);
     return () => window.clearTimeout(timer);
   }, [confirmReset]);
   return (
@@ -373,10 +378,12 @@ export const SettingsPanel = memo(function SettingsPanel({
           type="button"
           class={confirmReset ? 'danger' : undefined}
           onClick={() => {
-            if (!confirmReset) {
+            if (!confirmResetRef.current) {
+              confirmResetRef.current = true;
               setConfirmReset(true);
               return;
             }
+            confirmResetRef.current = false;
             setConfirmReset(false);
             actions.resetBindings();
           }}

@@ -291,6 +291,7 @@ class Kind {
       spectral: boolean;
     },
     atmosphere: Atmosphere,
+    simplified = false,
   ) {
     this.rig = rig;
     this.#ownsRig = ownsRig;
@@ -323,7 +324,7 @@ class Kind {
     );
     this.#material = stats.spectral
       ? phantomMaterial(rig, atmosphere)
-      : troopMaterial(rig, atmosphere);
+      : troopMaterial(rig, atmosphere, simplified);
     this.mesh = new Mesh(new InstancedBufferGeometry(), this.#material);
     this.mesh.name = `troops:${name}`;
     // Troops can be anywhere, so the usual "is it on screen" test is skipped.
@@ -566,7 +567,11 @@ function troopShadowMaterial(rig: Rig): MeshBasicNodeMaterial {
 }
 
 /** The material of the troops themselves. */
-function troopMaterial(rig: Rig, atmosphere: Atmosphere): MeshStandardNodeMaterial {
+function troopMaterial(
+  rig: Rig,
+  atmosphere: Atmosphere,
+  simplified = false,
+): MeshStandardNodeMaterial {
   const material = new MeshStandardNodeMaterial();
   const pose = troopPose(rig);
   const anim = pose.anim;
@@ -604,20 +609,19 @@ function troopMaterial(rig: Rig, atmosphere: Atmosphere): MeshStandardNodeMateri
   material.roughnessNode = mix(float(0.82), float(0.45), paint.z);
   material.metalnessNode = paint.z;
 
-  // Crisp Fresnel rim light separates troop silhouettes cleanly against grass and stone.
-  const fresnel = pow(abs(dot(viewNormal, positionViewDirection)).oneMinus(), float(2.8));
-  const upBias = smoothstep(-0.2, 0.7, worldNormal.y).mul(0.65).add(0.35);
-  const rim = mix(atmosphere.horizon.rgb, atmosphere.sunColour.rgb, 0.35)
-    .mul(fresnel)
-    .mul(upBias)
-    .mul(0.24);
+  let emissive = tint.mul(paint.y).mul(atmosphere.glow).mul(1.6);
+  if (!simplified) {
+    // Crisp Fresnel rim light separates troop silhouettes cleanly against grass and stone.
+    const fresnel = pow(abs(dot(viewNormal, positionViewDirection)).oneMinus(), float(2.8));
+    const upBias = smoothstep(-0.2, 0.7, worldNormal.y).mul(0.65).add(0.35);
+    const rim = mix(atmosphere.horizon.rgb, atmosphere.sunColour.rgb, 0.35)
+      .mul(fresnel)
+      .mul(upBias)
+      .mul(0.24);
+    emissive = emissive.add(rim);
+  }
 
-  material.emissiveNode = tint
-    .mul(paint.y)
-    .mul(atmosphere.glow)
-    .mul(1.6)
-    .add(rim)
-    .add(vec3(1.0, 0.8, 0.5).mul(flash.mul(0.3)));
+  material.emissiveNode = emissive.add(vec3(1.0, 0.8, 0.5).mul(flash.mul(0.3)));
   return material;
 }
 
@@ -792,18 +796,27 @@ export class Crowd {
   /** Scratch buffers reused every frame to avoid per-actor allocations. */
   readonly #veils: ZoneView[] = [];
   readonly #rowsOut: [number, number, number] = [0, 0, 0];
-  readonly #contactShadows = new ContactShadows();
+  readonly #contactShadows: ContactShadows | null;
+  readonly #software: boolean;
   #gaitOut: GaitChoice | null = null;
   #frame = 0;
   #occlusion = false;
 
-  constructor(data: DataIndex, atmosphere: Atmosphere, models: ModelLibrary, island: number) {
+  constructor(
+    data: DataIndex,
+    atmosphere: Atmosphere,
+    models: ModelLibrary,
+    island: number,
+    software = false,
+  ) {
     this.#data = data;
     this.#atmosphere = atmosphere;
     this.#models = models;
     this.#island = island;
+    this.#software = software;
+    this.#contactShadows = software ? null : new ContactShadows();
     this.group.name = 'troops';
-    this.group.add(this.#contactShadows.mesh);
+    if (this.#contactShadows !== null) this.group.add(this.#contactShadows.mesh);
   }
 
   /** Overrides a Paragon's 3D crest/cloth tint for an equipped Mastery skin (null clears). */
@@ -883,7 +896,7 @@ export class Crowd {
    * make them. Call it after `sync`. The next frame puts them away again.
    */
   prime(): void {
-    this.#contactShadows.prime();
+    this.#contactShadows?.prime();
     const makes = new Set<string>();
     for (const def of [...this.#data.data.units, ...this.#data.data.paragons]) {
       const loaded = this.#models.rig(def.id);
@@ -1045,7 +1058,7 @@ export class Crowd {
     }
 
     for (const kind of this.#kinds.values()) kind.begin();
-    this.#contactShadows.begin();
+    this.#contactShadows?.begin();
     for (const actor of this.#actors.values()) {
       if (actor.seen !== frame) {
         if (actor.death === null || !this.#afterDeath(actor, seconds)) {
@@ -1069,7 +1082,7 @@ export class Crowd {
       if (colour !== undefined) {
         actor.kind.write(actor, this.#rowsOut[0], this.#rowsOut[1], this.#rowsOut[2], colour);
       }
-      if (!actor.kind.spectral && actor.y > -0.4) {
+      if (this.#contactShadows !== null && !actor.kind.spectral && actor.y > -0.4) {
         // Soft ground contact disc that fades smoothly with height, veil, and death sink.
         const heightFade = Math.max(0, 1 - Math.max(0, actor.y) / 6.5);
         const deathFade =
@@ -1087,7 +1100,7 @@ export class Crowd {
       }
     }
     for (const kind of this.#kinds.values()) kind.end();
-    this.#contactShadows.end();
+    this.#contactShadows?.end();
   }
 
   /** The nearest living soldier that a ray passes through. */
@@ -1139,7 +1152,7 @@ export class Crowd {
 
   dispose(): void {
     this.group.removeFromParent();
-    this.#contactShadows.dispose();
+    this.#contactShadows?.dispose();
     for (const kind of this.#kinds.values()) kind.dispose();
     this.#kinds.clear();
     for (const rig of this.#standInRigs.values()) {
@@ -1245,6 +1258,7 @@ export class Crowd {
         spectral,
       },
       this.#atmosphere,
+      this.#software,
     );
     this.#kinds.set(key, kind);
     kind.mesh.layers.set(this.#layerOf(kind));

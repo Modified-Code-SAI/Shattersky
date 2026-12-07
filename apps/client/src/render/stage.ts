@@ -396,7 +396,7 @@ export class Stage {
     this.#surfaces = surfaces;
     this.#models = models;
     this.#modelsFor = quality;
-    this.#library = new SurfaceLibrary(surfaces, this.#atmosphere, textures.noise);
+    this.#library = new SurfaceLibrary(surfaces, this.#atmosphere, textures.noise, hints.software);
     this.#rockMaterial = createRockMaterial(textures);
     this.#foliageMaterial = createFoliageMaterial(textures.noise, this.#billow, this.#atmosphere);
     this.#brookMaterial = createBrookMaterial(textures.noise, this.#atmosphere);
@@ -584,7 +584,7 @@ export class Stage {
     );
     this.#structures.viewer = this.#viewer;
     this.scene.add(this.#structures.group);
-    this.#crowd = new Crowd(this.#data, this.#atmosphere, this.#models, island.id);
+    this.#crowd = new Crowd(this.#data, this.#atmosphere, this.#models, island.id, this.software);
     this.#crowd.occlusion = this.#quality.name === 'ultra';
     for (const entry of this.#paragonSkinTints.values()) {
       this.#crowd.setSkinTint(entry.owner, entry.type, entry.hex);
@@ -611,7 +611,7 @@ export class Stage {
           this.#combatLights.flash(x, y, z, colour, intensity, distance, duration);
         },
         scorch: (x, z, radius, hot) => {
-          this.#scorch.add(x, z, radius, { hot: hot === true });
+          if (!this.software) this.#scorch.add(x, z, radius, { hot: hot === true });
         },
         focus: (id) => {
           const list = this.#latest?.structures;
@@ -744,7 +744,7 @@ export class Stage {
     if (!this.#primed) {
       this.#primed = true;
       this.#arcs.prime();
-      this.#scorch.prime();
+      if (!this.software) this.#scorch.prime();
       this.#flight?.prime();
       this.#aegis.prime();
       this.#crowd?.prime();

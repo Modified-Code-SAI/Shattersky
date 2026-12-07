@@ -112,12 +112,14 @@ export class SurfaceLibrary {
   readonly #layers: MaterialLayers;
   readonly #atmosphere: Atmosphere;
   readonly #noise: Texture;
+  readonly #simplified: boolean;
   readonly #materials = new Map<string, MeshStandardNodeMaterial>();
 
-  constructor(layers: MaterialLayers, atmosphere: Atmosphere, noise: Texture) {
+  constructor(layers: MaterialLayers, atmosphere: Atmosphere, noise: Texture, simplified = false) {
     this.#layers = layers;
     this.#atmosphere = atmosphere;
     this.#noise = noise;
+    this.#simplified = simplified;
     for (const name of SURFACE_NAMES) {
       if (!layers.names.includes(name)) throw new Error(`The ${name} texture is missing.`);
     }
@@ -225,53 +227,65 @@ export class SurfaceLibrary {
       colour = colour.mul(line.mul(0.7).oneMinus());
     }
 
-    // Faceted crystal detection (`sky_crystal` carries both glow > 0.2 and metal > 0.2).
-    const crystal: FloatNode = smoothstep(0.15, 0.3, glow).mul(smoothstep(0.15, 0.3, metal));
-    // Crisp Fresnel rim for stylized silhouette separation and faceted crystal sheen.
-    const worldNormal: Vec3Node = normalize(normalWorldGeometry);
-    const viewNormal: Vec3Node = normalize(
-      transformNormalByViewMatrix(worldNormal, cameraViewMatrix),
-    );
-    const fresnel: FloatNode = pow(
-      abs(dot(viewNormal, positionViewDirection)).oneMinus(),
-      float(3.0),
-    );
-    const upBias: FloatNode = smoothstep(-0.15, 0.65, worldNormal.y).mul(0.6).add(0.4);
-    const rimColour: Vec3Node = mix(
-      this.#atmosphere.horizon.rgb,
-      this.#atmosphere.sunColour.rgb,
-      0.32,
-    );
-
     const tierMetal = bronzeAccent.mul(inWorld ? 0.28 : 0.18);
     const baseMetal = clamp(metal.add(tierMetal), 0, 1);
     const baseRoughness = mix(pick(ROUGHNESS), float(0.42), baseMetal);
     material.colorNode = colour;
-    // Crystals stay razor-crisp and glossy so facets catch bright specular glints.
-    material.roughnessNode = mix(baseRoughness, float(0.14), crystal);
-    material.metalnessNode = mix(baseMetal, float(0.28), crystal);
 
-    // L4-L5 arcane rune / gilded crenellation luminance along the upper crown & edges.
-    const runeTier = smoothstep(0.62, 1.0, tier);
-    const runeCrest = upperBand.mul(fresnel.mul(0.7).add(0.3)).mul(runeTier);
-    const runeGlow: Vec3Node = mix(vec3(0.48, 0.84, 1.0), vec3(1.0, 0.82, 0.42), bronzeAccent)
-      .mul(runeCrest)
-      .mul(inWorld ? 0.62 : 0.42)
-      .mul(this.#atmosphere.glow);
+    let light: Vec3Node;
+    if (this.#simplified) {
+      material.roughnessNode = baseRoughness;
+      material.metalnessNode = baseMetal;
+      light = tint
+        .mul(glow)
+        .mul(this.#atmosphere.glow)
+        .mul(1.25)
+        .add(vec3(1.0, 0.8, 0.5).mul(flash.mul(0.35)));
+    } else {
+      // Faceted crystal detection (`sky_crystal` carries both glow > 0.2 and metal > 0.2).
+      const crystal: FloatNode = smoothstep(0.15, 0.3, glow).mul(smoothstep(0.15, 0.3, metal));
+      // Crisp Fresnel rim for stylized silhouette separation and faceted crystal sheen.
+      const worldNormal: Vec3Node = normalize(normalWorldGeometry);
+      const viewNormal: Vec3Node = normalize(
+        transformNormalByViewMatrix(worldNormal, cameraViewMatrix),
+      );
+      const fresnel: FloatNode = pow(
+        abs(dot(viewNormal, positionViewDirection)).oneMinus(),
+        float(3.0),
+      );
+      const upBias: FloatNode = smoothstep(-0.15, 0.65, worldNormal.y).mul(0.6).add(0.4);
+      const rimColour: Vec3Node = mix(
+        this.#atmosphere.horizon.rgb,
+        this.#atmosphere.sunColour.rgb,
+        0.32,
+      );
 
-    const crystalRim: Vec3Node = tint
-      .mul(fresnel.mul(1.45).add(0.2))
-      .mul(crystal)
-      .mul(this.#atmosphere.glow);
+      // Crystals stay razor-crisp and glossy so facets catch bright specular glints.
+      material.roughnessNode = mix(baseRoughness, float(0.14), crystal);
+      material.metalnessNode = mix(baseMetal, float(0.28), crystal);
 
-    let light: Vec3Node = tint
-      .mul(glow)
-      .mul(this.#atmosphere.glow)
-      .mul(1.25)
-      .add(crystalRim)
-      .add(rimColour.mul(fresnel).mul(upBias).mul(0.14))
-      .add(runeGlow)
-      .add(vec3(1.0, 0.8, 0.5).mul(flash.mul(0.35)));
+      // L4-L5 arcane rune / gilded crenellation luminance along the upper crown & edges.
+      const runeTier = smoothstep(0.62, 1.0, tier);
+      const runeCrest = upperBand.mul(fresnel.mul(0.7).add(0.3)).mul(runeTier);
+      const runeGlow: Vec3Node = mix(vec3(0.48, 0.84, 1.0), vec3(1.0, 0.82, 0.42), bronzeAccent)
+        .mul(runeCrest)
+        .mul(inWorld ? 0.62 : 0.42)
+        .mul(this.#atmosphere.glow);
+
+      const crystalRim: Vec3Node = tint
+        .mul(fresnel.mul(1.45).add(0.2))
+        .mul(crystal)
+        .mul(this.#atmosphere.glow);
+
+      light = tint
+        .mul(glow)
+        .mul(this.#atmosphere.glow)
+        .mul(1.25)
+        .add(crystalRim)
+        .add(rimColour.mul(fresnel).mul(upBias).mul(0.14))
+        .add(runeGlow)
+        .add(vec3(1.0, 0.8, 0.5).mul(flash.mul(0.35)));
+    }
     if (!inWorld) {
       // A building going up is drawn only as high as it has been built so far:
       // each one keeps that height in its own `userData.built` (see `entities/work.ts`).

@@ -5,7 +5,7 @@
  * stronghold is raided the drawer holds the Warden's powers instead of pieces,
  * and the Paragon that guards the island with its own powers.
  */
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { StructureCategory } from '@shattersky/data';
 import { PRESETS } from '../game/presets.ts';
 import type { DrawerTab, FrontMeaning } from '../game/tools/build-tool.ts';
@@ -937,9 +937,14 @@ export function BuildHud({
 
 function ClearIslandButton({ actions }: { actions: UiActions }) {
   const [confirm, setConfirm] = useState(false);
+  const confirmRef = useRef(false);
   useEffect(() => {
+    confirmRef.current = confirm;
     if (!confirm) return;
-    const timer = window.setTimeout(() => setConfirm(false), 4000);
+    const timer = window.setTimeout(() => {
+      confirmRef.current = false;
+      setConfirm(false);
+    }, 15_000);
     return () => window.clearTimeout(timer);
   }, [confirm]);
   return (
@@ -947,10 +952,12 @@ function ClearIslandButton({ actions }: { actions: UiActions }) {
       type="button"
       class={confirm ? 'danger' : 'quiet'}
       onClick={() => {
-        if (!confirm) {
+        if (!confirmRef.current) {
+          confirmRef.current = true;
           setConfirm(true);
           return;
         }
+        confirmRef.current = false;
         setConfirm(false);
         actions.startOver();
       }}

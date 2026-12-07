@@ -64,26 +64,59 @@ jobs:
       - name: Release checks
         run: npm run release:check -- --built
 
-      - name: Install the test browser
-        run: npm exec --workspace=@shattersky/client -- playwright install --with-deps chromium
-
-      - name: Browser tests
-        run: npm run test:e2e
-
-      - name: Keep the browser test report
-        if: failure()
+      - name: Upload built client for browser tests
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
-          path: apps/client/playwright-report
-          retention-days: 7
-          if-no-files-found: ignore
+          name: client-dist
+          path: apps/client/dist
+          retention-days: 1
 
       - name: Hand the built client to the publish job
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
         with:
           path: apps/client/dist
+
+  browser:
+    name: Browser tests (${{ matrix.shard }}/2)
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Download built client
+        uses: actions/download-artifact@v8
+        with:
+          name: client-dist
+          path: apps/client/dist
+
+      - name: Install the test browser
+        run: npm exec --workspace=@shattersky/client -- playwright install --with-deps chromium
+
+      - name: Browser tests
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/2
+
+      - name: Keep the browser test report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-shard-${{ matrix.shard }}
+          path: apps/client/playwright-report
+          retention-days: 7
+          if-no-files-found: ignore
 
   # The match server as a container. Google Cloud Run builds the Dockerfile at
   # the top of the repository after every merge to main, and nothing else builds
@@ -138,7 +171,7 @@ jobs:
 
   publish:
     name: Publish to GitHub Pages
-    needs: check
+    needs: [check, browser]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -165,10 +198,14 @@ jobs:
   # Opens the play link the way a player would, and makes sure it serves the
   # build that was just published and that the build works there.
   verify:
-    name: Check the published game
+    name: Check the published game (${{ matrix.shard }}/2)
     needs: publish
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
 
@@ -189,7 +226,7 @@ jobs:
           SHATTERSKY_URL: ${{ needs.publish.outputs.page_url }}
 
       - name: Browser tests against the play link
-        run: npm run test:e2e
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/2
         env:
           SHATTERSKY_URL: ${{ needs.publish.outputs.page_url }}
           EXPECT_COMMIT: ${{ github.sha }}
@@ -198,7 +235,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report-published
+          name: playwright-report-published-shard-${{ matrix.shard }}
           path: apps/client/playwright-report
           retention-days: 7
           if-no-files-found: ignore

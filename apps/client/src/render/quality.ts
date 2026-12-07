@@ -155,8 +155,8 @@ export const QUALITY: Readonly<Record<QualityName, QualitySettings>> = {
  */
 export const SOFTWARE_QUALITY: QualitySettings = {
   ...QUALITY.low,
-  maxPixelRatio: 0.5,
-  renderScale: 0.6,
+  maxPixelRatio: 0.35,
+  renderScale: 0.5,
   shadowCascades: 0,
   antiAliasing: 'none',
   farView: 'none',
