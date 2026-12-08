@@ -81,3 +81,21 @@ export function lightstepOver(
   }
   return undefined;
 }
+
+/**
+ * Movement speed multiplier in thousandths from allied Lightstep zones for
+ * ground units: 1000 when in none.
+ */
+export function lightstepSpeedOf(ctx: Ctx, unit: SimUnit, body: Body): number {
+  const { state, index } = ctx;
+  if (body.layer !== 'ground') return 1000;
+  let most = 1000;
+  for (const zone of state.zones) {
+    if (!ownZone(ctx, zone, unit, 'lightstep') || !zoneReaches(zone, unit.pos, body)) continue;
+    const known = index.invocation(zone.ability);
+    if (known === undefined) continue;
+    const def = invocationAt(known, researchLevel(state.players[zone.owner], known.id));
+    most = Math.max(most, def.params.speedPermille ?? 1000);
+  }
+  return most;
+}

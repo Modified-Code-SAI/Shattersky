@@ -11,8 +11,13 @@
  * waiting for the next one if it did not.
  */
 import type { DataIndex, UnitDef } from '@shattersky/data';
-import type { LoadSquadCommand, PlayerId, RejectReason } from '@shattersky/protocol';
-import { countArmy } from './army.ts';
+import type {
+  LoadSquadCommand,
+  PlayerId,
+  RejectReason,
+  UnloadSiegeCommand,
+} from '@shattersky/protocol';
+import { countArmy, stockOf } from './army.ts';
 import { newUnit, restHeightOf, squadSpot } from './bodies.ts';
 import { isWhole } from './checks.ts';
 import {
@@ -64,7 +69,7 @@ export function squadsAboard(host: SimPlayer): number {
 }
 
 // ---------------------------------------------------------------------------
-// Sending a squad aboard
+// Sending a squad aboard / unloading back to army
 // ---------------------------------------------------------------------------
 
 export function checkLoad(
@@ -109,6 +114,37 @@ export function applyLoad(ctx: Ctx, player: SimPlayer, command: LoadSquadCommand
     host: host.id,
     unitType: def.id,
   });
+}
+
+export function checkUnloadSiege(
+  ctx: Ctx,
+  player: SimPlayer,
+  command: UnloadSiegeCommand,
+): RejectReason | null {
+  if (typeof command.unitType !== 'string') return 'malformed';
+  const def = ctx.index.unit(command.unitType);
+  if (def === undefined) return 'unknownType';
+  if (player.raid !== null) return 'alreadyRaiding';
+  const stock =
+    player.carried.find(
+      (entry) => entry.owner === player.id && entry.unitType === def.id && entry.count >= 1,
+    ) ?? player.carried.find((entry) => entry.unitType === def.id && entry.count >= 1);
+  if (stock === undefined) return 'noSquadReady';
+  if (player.armyUsed + def.capacity > player.armyCapacity) return 'armyFull';
+  return null;
+}
+
+export function applyUnloadSiege(ctx: Ctx, player: SimPlayer, command: UnloadSiegeCommand): void {
+  const def = ctx.index.unit(command.unitType);
+  if (def === undefined) return;
+  const stock =
+    player.carried.find(
+      (entry) => entry.owner === player.id && entry.unitType === def.id && entry.count >= 1,
+    ) ?? player.carried.find((entry) => entry.unitType === def.id && entry.count >= 1);
+  if (stock === undefined) return;
+  stock.count -= 1;
+  stockOf(player, def.id).count += 1;
+  countArmy(ctx.index, player);
 }
 
 // ---------------------------------------------------------------------------

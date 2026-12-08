@@ -24,14 +24,19 @@ const MODE_HEADINGS: Record<GuideModel['mode'], readonly [string, string]> = {
  * Keyed on `stepKey` (stable step identity) rather than live countdown prose so
  * speech never restarts every second while a timer ticks.
  */
-function useReadAloud(stepKey: string | null, text: string | null, enabled: boolean): void {
+function useReadAloud(
+  stepKey: string | null,
+  text: string | null,
+  enabled: boolean,
+  volume: number,
+): void {
   const latestText = useRef<string | null>(text);
   latestText.current = text;
   useEffect(() => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     const synth = window.speechSynthesis;
     const toSpeak = latestText.current;
-    if (!enabled || stepKey === null || toSpeak === null || toSpeak === '') {
+    if (!enabled || stepKey === null || toSpeak === null || toSpeak === '' || volume <= 0) {
       synth.cancel();
       return;
     }
@@ -40,6 +45,7 @@ function useReadAloud(stepKey: string | null, text: string | null, enabled: bool
       const utterance = new SpeechSynthesisUtterance(toSpeak);
       utterance.rate = 0.96;
       utterance.pitch = 1.02;
+      utterance.volume = Math.max(0, Math.min(1, volume));
       synth.speak(utterance);
     } catch {
       // Headless browsers or locked audio policies may refuse speech. Carry on quietly.
@@ -51,13 +57,14 @@ function useReadAloud(stepKey: string | null, text: string | null, enabled: bool
         // Ignore cleanup errors.
       }
     };
-  }, [stepKey, enabled]);
+  }, [stepKey, enabled, volume]);
 }
 
 export function Guide({
   model,
   readAloud,
   muted,
+  voiceVolume = 0.9,
   celebration,
   tourOpen,
   actions,
@@ -65,6 +72,7 @@ export function Guide({
   model: GuideModel;
   readAloud: boolean;
   muted: boolean;
+  voiceVolume?: number;
   celebration: string | null;
   tourOpen: boolean;
   actions: UiActions;
@@ -75,7 +83,7 @@ export function Guide({
     next === null
       ? null
       : `${next.title}. ${next.actions.length > 0 ? next.actions.join('. ') : next.how}`;
-  useReadAloud(stepKey, spokenText, readAloud && !muted && !tourOpen);
+  useReadAloud(stepKey, spokenText, readAloud && !muted && !tourOpen, voiceVolume);
 
   if (next === null) return null;
   const [learningHead, coachHead] = MODE_HEADINGS[model.mode];
@@ -273,8 +281,11 @@ export function GuideUiPointer({ target }: { target: GuideUiTarget | null }) {
     const resizeObserver =
       typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => schedule());
 
+    let lastMeasure = 0;
+    let throttleTimer: number | null = null;
     const update = (): void => {
       raf = null;
+      lastMeasure = typeof performance === 'undefined' ? Date.now() : performance.now();
       const el = document.querySelector(selector);
       if (el instanceof HTMLElement) {
         if (observed !== el) {
@@ -308,7 +319,16 @@ export function GuideUiPointer({ target }: { target: GuideUiTarget | null }) {
     };
 
     const schedule = (): void => {
-      if (raf !== null) return;
+      if (raf !== null || throttleTimer !== null) return;
+      const now = typeof performance === 'undefined' ? Date.now() : performance.now();
+      const wait = Math.max(0, 64 - (now - lastMeasure));
+      if (wait > 0) {
+        throttleTimer = window.setTimeout(() => {
+          throttleTimer = null;
+          raf = window.requestAnimationFrame(update);
+        }, wait);
+        return;
+      }
       raf = window.requestAnimationFrame(update);
     };
 
@@ -317,16 +337,17 @@ export function GuideUiPointer({ target }: { target: GuideUiTarget | null }) {
     const root = document.getElementById('hud') ?? document.body;
     const mutationObserver =
       typeof MutationObserver === 'undefined' ? null : new MutationObserver(() => schedule());
-    mutationObserver?.observe(root, { childList: true, subtree: true, attributes: true });
-    // Also observe #labels for Sky-Drop buttons projected into the 3D overlay layer.
+    // Observe structural DOM changes only (not 60 FPS transform/style attribute writes).
+    mutationObserver?.observe(root, { childList: true, subtree: true });
     const labelsRoot = document.getElementById('labels');
     if (labelsRoot !== null && labelsRoot !== root) {
-      mutationObserver?.observe(labelsRoot, { childList: true, subtree: true, attributes: true });
+      mutationObserver?.observe(labelsRoot, { childList: true });
     }
     window.addEventListener('resize', schedule, { passive: true });
     window.addEventListener('scroll', schedule, { passive: true, capture: true });
     return () => {
       if (raf !== null) window.cancelAnimationFrame(raf);
+      if (throttleTimer !== null) window.clearTimeout(throttleTimer);
       resizeObserver?.disconnect();
       mutationObserver?.disconnect();
       window.removeEventListener('resize', schedule);
@@ -476,15 +497,27 @@ interface MeasuredTourCard {
 export function TutorialTour({ live, actions }: { live: boolean; actions: UiActions }) {
   const [cards, setCards] = useState<readonly MeasuredTourCard[]>([]);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Tab') {
+      if (event.key !== 'Tab' || overlayRef.current === null) return;
+      const items = Array.from(
+        overlayRef.current.querySelectorAll<HTMLElement>('[tabindex="0"], button:not([disabled])'),
+      );
+      if (items.length <= 1) {
         event.preventDefault();
         closeRef.current?.focus();
+        return;
       }
+      const idx = items.indexOf(document.activeElement as HTMLElement);
+      event.preventDefault();
+      const nextIdx = event.shiftKey
+        ? (idx - 1 + items.length) % items.length
+        : (idx + 1) % items.length;
+      items[nextIdx]?.focus();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
@@ -503,7 +536,12 @@ export function TutorialTour({ live, actions }: { live: boolean; actions: UiActi
         ) || 1;
       const halfCardW = Math.min(vw * 0.44, 130 * rootScale);
       const cardH = 82 * rootScale;
-      const found: MeasuredTourCard[] = [];
+      const found: {
+        spot: TourSpot;
+        x: number;
+        y: number;
+        rect: { left: number; top: number; width: number; height: number };
+      }[] = [];
       for (const spot of TOUR_SPOTS) {
         const el = document.querySelector(`[data-testid="${spot.testid}"]`);
         if (!(el instanceof HTMLElement)) continue;
@@ -526,6 +564,27 @@ export function TutorialTour({ live, actions }: { live: boolean; actions: UiActi
           rect: { left: r.left, top: r.top, width: r.width, height: r.height },
         });
       }
+      // Simple collision relaxation so callout cards never stack over one another on compact screens.
+      const minDx = halfCardW * 1.85;
+      const minDy = cardH * 0.96;
+      for (let pass = 0; pass < 4; pass++) {
+        for (let i = 0; i < found.length; i++) {
+          for (let j = i + 1; j < found.length; j++) {
+            const a = found[i]!;
+            const b = found[j]!;
+            if (Math.abs(a.x - b.x) < minDx && Math.abs(a.y - b.y) < minDy) {
+              const push = (minDy - Math.abs(a.y - b.y)) * 0.52 + 2;
+              if (a.y <= b.y) {
+                a.y = Math.max(cardH * 0.6, a.y - push);
+                b.y = Math.min(vh - cardH * 0.6, b.y + push);
+              } else {
+                a.y = Math.min(vh - cardH * 0.6, a.y + push);
+                b.y = Math.max(cardH * 0.6, b.y - push);
+              }
+            }
+          }
+        }
+      }
       setCards(found);
     };
     measure();
@@ -535,6 +594,7 @@ export function TutorialTour({ live, actions }: { live: boolean; actions: UiActi
 
   return (
     <div
+      ref={overlayRef}
       class="tour-overlay"
       role="dialog"
       aria-modal="true"
@@ -559,6 +619,7 @@ export function TutorialTour({ live, actions }: { live: boolean; actions: UiActi
             class={`tour-callout place-${spot.place}`}
             style={{ left: `${x}px`, top: `${y}px` }}
             data-testid={`tour-${spot.id}`}
+            tabIndex={0}
           >
             <strong>{spot.title}</strong>
             <span>{spot.body}</span>

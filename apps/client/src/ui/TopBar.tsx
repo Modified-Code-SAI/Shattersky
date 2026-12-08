@@ -191,12 +191,21 @@ export const TopBar = memo(function TopBar({
             type="button"
             class={model.simSpeed > 1 ? 'quiet speed-toggle fast' : 'quiet speed-toggle'}
             onClick={() => actions.cycleSimSpeed()}
-            title="Change solo match speed (1×, 1.5×, 2×)"
+            title="Change solo match speed (1×, 1.5×, 2×, 0.5× slow-mo)"
             data-testid="topbar-speed"
           >
             {model.simSpeed}×
           </button>
         )}
+        {model.pingMs !== undefined && model.pingMs !== null ? (
+          <span
+            class={`ping-badge ${model.pingMs < 90 ? 'good' : model.pingMs < 180 ? 'warn' : 'bad'}`}
+            title={`Match server round-trip latency: ${Math.round(model.pingMs)} ms`}
+            data-testid="topbar-ping"
+          >
+            {Math.round(model.pingMs)} ms
+          </span>
+        ) : null}
       </div>
 
       <div class="renown" aria-label="Renown" data-testid="topbar-renown">

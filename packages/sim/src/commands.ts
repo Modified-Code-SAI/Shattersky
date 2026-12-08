@@ -27,7 +27,14 @@ import {
   type StartRaidCommand,
   type TilePos,
 } from '@shattersky/protocol';
-import { applyTrain, checkTrain } from './army.ts';
+import {
+  applyCancelTraining,
+  applyDismissSquad,
+  applyTrain,
+  checkCancelTraining,
+  checkDismissSquad,
+  checkTrain,
+} from './army.ts';
 import { isFacing, isPoint, isSquadTarget, isTile, isWhole } from './checks.ts';
 import {
   activeRaidOn,
@@ -41,16 +48,29 @@ import {
   type Ctx,
 } from './context.ts';
 import { countHoldings, newStructure, openRaid, tilesFree } from './create.ts';
+import { applySetTargetPriority, checkSetTargetPriority } from './defenses.ts';
 import { applyClaimSkyDrop, checkClaimSkyDrop } from './engagement.ts';
 import {
+  applyCancelWork,
   applyUpgrade,
   checkBuildCost,
+  checkCancelWork,
   checkUpgrade,
   countWisps,
   startBuilding,
 } from './economy.ts';
-import { applyPrepare, checkPrepare } from './forge.ts';
-import { applyGarrison, checkGarrison } from './garrison.ts';
+import {
+  applyCancelInvocation,
+  applyPrepare,
+  checkCancelInvocation,
+  checkPrepare,
+} from './forge.ts';
+import {
+  applyGarrison,
+  applyUnloadGarrison,
+  checkGarrison,
+  checkUnloadGarrison,
+} from './garrison.ts';
 import { distanceSqToCentre, footprintOf, inBuildArea, inLandingRing } from './geometry.ts';
 import { applySetMode, checkSetMode } from './modes.ts';
 import {
@@ -68,8 +88,13 @@ import {
   checkWardenPower,
 } from './powers.ts';
 import { endRaid, leaveRaid } from './raids.ts';
-import { applyResearch, checkResearch } from './research.ts';
-import { applyLoad, checkLoad, takeAlong } from './siege.ts';
+import {
+  applyCancelResearch,
+  applyResearch,
+  checkCancelResearch,
+  checkResearch,
+} from './research.ts';
+import { applyLoad, applyUnloadSiege, checkLoad, checkUnloadSiege, takeAlong } from './siege.ts';
 import type { SimIsland, SimPlayer } from './state.ts';
 import { applyRearm, checkRearm } from './traps.ts';
 
@@ -421,8 +446,24 @@ export function checkCommand(ctx: Ctx, playerCommand: PlayerCommand): RejectReas
       return checkWardenPower(ctx, player, command);
     case 'setStructureMode':
       return checkSetMode(ctx, player, command);
+    case 'setTargetPriority':
+      return checkSetTargetPriority(ctx, player, command);
     case 'claimSkyDrop':
       return checkClaimSkyDrop(ctx, player, command);
+    case 'cancelWork':
+      return checkCancelWork(ctx, player, command);
+    case 'cancelTraining':
+      return checkCancelTraining(ctx, player, command);
+    case 'cancelInvocation':
+      return checkCancelInvocation(ctx, player, command);
+    case 'cancelResearch':
+      return checkCancelResearch(ctx, player);
+    case 'dismissSquad':
+      return checkDismissSquad(ctx, player, command);
+    case 'unloadGarrison':
+      return checkUnloadGarrison(ctx, player, command);
+    case 'unloadSiege':
+      return checkUnloadSiege(ctx, player, command);
     default:
       return 'notImplemented';
   }
@@ -488,8 +529,32 @@ export function applyCommand(ctx: Ctx, playerCommand: PlayerCommand): void {
     case 'setStructureMode':
       applySetMode(ctx, command);
       break;
+    case 'setTargetPriority':
+      applySetTargetPriority(ctx, command);
+      break;
     case 'claimSkyDrop':
       applyClaimSkyDrop(ctx, player, command);
+      break;
+    case 'cancelWork':
+      applyCancelWork(ctx, player, command);
+      break;
+    case 'cancelTraining':
+      applyCancelTraining(ctx, player, command);
+      break;
+    case 'cancelInvocation':
+      applyCancelInvocation(ctx, player, command);
+      break;
+    case 'cancelResearch':
+      applyCancelResearch(ctx, player);
+      break;
+    case 'dismissSquad':
+      applyDismissSquad(ctx, player, command);
+      break;
+    case 'unloadGarrison':
+      applyUnloadGarrison(ctx, player, command);
+      break;
+    case 'unloadSiege':
+      applyUnloadSiege(ctx, player, command);
       break;
     case 'retreat': {
       // From a raid shared with a partner, a Warden leaves it alone.

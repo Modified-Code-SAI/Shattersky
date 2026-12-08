@@ -138,10 +138,23 @@ export class Pointer {
         this.#inside = false;
         this.#touches.clear();
         this.#pinchDist = null;
+        this.#pinchMid = null;
+        this.#clearLongPress();
         this.#abandon();
       },
       { signal },
     );
+  }
+
+  #pinchMid: { x: number; y: number } | null = null;
+  #longPressTimer: number | null = null;
+  #longPressFired = false;
+
+  #clearLongPress(): void {
+    if (this.#longPressTimer !== null) {
+      window.clearTimeout(this.#longPressTimer);
+      this.#longPressTimer = null;
+    }
   }
 
   detach(): void {
@@ -153,6 +166,9 @@ export class Pointer {
     this.#press = null;
     this.#touches.clear();
     this.#pinchDist = null;
+    this.#pinchMid = null;
+    this.#longPressFired = false;
+    this.#clearLongPress();
   }
 
   #track(event: MouseEvent): void {
@@ -165,11 +181,13 @@ export class Pointer {
     if (event.pointerType === 'touch') {
       this.#touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
       if (this.#touches.size >= 2) {
+        this.#clearLongPress();
         this.#abandon();
         const pts = [...this.#touches.values()];
         const a = pts[0]!;
         const b = pts[1]!;
         this.#pinchDist = Math.hypot(b.x - a.x, b.y - a.y);
+        this.#pinchMid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
         try {
           canvas.setPointerCapture(event.pointerId);
         } catch {
@@ -184,6 +202,8 @@ export class Pointer {
     this.overView = true;
     const at = { id: event.pointerId, x: event.clientX, y: event.clientY };
     this.#moved = false;
+    this.#longPressFired = false;
+    this.#clearLongPress();
     this.#lastX = event.clientX;
     this.#lastY = event.clientY;
 
@@ -197,6 +217,15 @@ export class Pointer {
         this.#handlers.press(this.spot);
       } else {
         this.#press = { kind: 'maybeClick', ...at };
+        if (event.pointerType === 'touch') {
+          this.#longPressTimer = window.setTimeout(() => {
+            this.#longPressTimer = null;
+            if (this.#press?.id === event.pointerId && !this.#moved) {
+              this.#longPressFired = true;
+              this.#handlers.secondary(this.spot);
+            }
+          }, 420);
+        }
       }
     } else if (event.button === 2) {
       this.#press = { kind: 'secondary', ...at };
@@ -218,15 +247,25 @@ export class Pointer {
         const a = pts[0]!;
         const b = pts[1]!;
         const dist = Math.hypot(b.x - a.x, b.y - a.y);
+        const midX = (a.x + b.x) / 2;
+        const midY = (a.y + b.y) / 2;
         if (this.#pinchDist !== null) {
           const delta = this.#pinchDist - dist;
           if (Math.abs(delta) > 0.5) {
-            this.clientX = (a.x + b.x) / 2;
-            this.clientY = (a.y + b.y) / 2;
+            this.clientX = midX;
+            this.clientY = midY;
             this.#handlers.wheel(delta, this.spot, true);
           }
         }
+        if (this.#pinchMid !== null) {
+          const dx = midX - this.#pinchMid.x;
+          const dy = midY - this.#pinchMid.y;
+          if (Math.hypot(dx, dy) > 1.2) {
+            this.#handlers.orbit(dx, dy);
+          }
+        }
         this.#pinchDist = dist;
+        this.#pinchMid = { x: midX, y: midY };
         return;
       }
     }
@@ -235,6 +274,7 @@ export class Pointer {
     if (press?.id !== event.pointerId) return;
     if (!this.#moved && Math.hypot(event.clientX - press.x, event.clientY - press.y) > CLICK_SLOP) {
       this.#moved = true;
+      this.#clearLongPress();
       // The slop itself is not part of the turn.
       this.#lastX = event.clientX;
       this.#lastY = event.clientY;
@@ -251,9 +291,13 @@ export class Pointer {
   }
 
   #onUp(event: PointerEvent): void {
+    this.#clearLongPress();
     if (event.pointerType === 'touch') {
       this.#touches.delete(event.pointerId);
-      if (this.#touches.size < 2) this.#pinchDist = null;
+      if (this.#touches.size < 2) {
+        this.#pinchDist = null;
+        this.#pinchMid = null;
+      }
     }
     this.#track(event);
     const press = this.#press;
@@ -261,12 +305,14 @@ export class Pointer {
     this.#press = null;
     if (!this.#inside) this.overView = false;
     const moved = this.#moved;
+    const firedLong = this.#longPressFired;
+    this.#longPressFired = false;
     switch (press.kind) {
       case 'controls':
         this.#handlers.release(this.spot, moved);
         break;
       case 'maybeClick':
-        if (!moved) this.#handlers.click(this.spot);
+        if (!moved && !firedLong) this.#handlers.click(this.spot);
         break;
       case 'secondary':
         if (!moved) this.#handlers.secondary(this.spot);
@@ -277,14 +323,20 @@ export class Pointer {
   }
 
   #onCancel(event: PointerEvent): void {
+    this.#clearLongPress();
     if (event.pointerType === 'touch') {
       this.#touches.delete(event.pointerId);
-      if (this.#touches.size < 2) this.#pinchDist = null;
+      if (this.#touches.size < 2) {
+        this.#pinchDist = null;
+        this.#pinchMid = null;
+      }
     }
     this.#abandon();
   }
 
   #abandon(): void {
+    this.#longPressFired = false;
+    this.#clearLongPress();
     if (!this.#inside) this.overView = false;
     if (this.#press === null) return;
     const wasControls = this.#press.kind === 'controls';

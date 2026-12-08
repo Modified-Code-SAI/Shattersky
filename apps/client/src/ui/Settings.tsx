@@ -4,7 +4,7 @@
  */
 import { Fragment } from 'preact';
 import { memo } from 'preact/compat';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   ACTIONS,
   KEYS_PER_ACTION,
@@ -12,7 +12,15 @@ import {
   keysOf,
   type ActionGroup,
 } from '../game/input/bindings.ts';
-import { SPEED_RANGE, UI_SCALE_RANGE, VOLUME_RANGE, type Settings } from '../game/settings.ts';
+import {
+  COLORBLIND_MODES,
+  SPEED_RANGE,
+  SUBTITLE_SCALE_RANGE,
+  UI_SCALE_RANGE,
+  VOLUME_RANGE,
+  type ColorblindMode,
+  type Settings,
+} from '../game/settings.ts';
 import { QUALITY_NAMES, type QualityName } from '../game/stage.ts';
 import type { UiActions } from './actions.ts';
 import { ACTION_GROUPS, Modal } from './Menus.tsx';
@@ -26,6 +34,13 @@ const QUALITY_LABELS: Record<QualityName, string> = {
   low: 'Low',
 };
 
+const COLORBLIND_LABELS: Record<ColorblindMode, string> = {
+  none: 'Default',
+  deuteranopia: 'Deuteranopia (Red-Green)',
+  protanopia: 'Protanopia (Red-Weak)',
+  tritanopia: 'Tritanopia (Blue-Yellow)',
+};
+
 const PLACES = Array.from({ length: KEYS_PER_ACTION }, (_, place) => place);
 
 type SliderKey =
@@ -33,9 +48,11 @@ type SliderKey =
   | 'rotateSpeed'
   | 'zoomSpeed'
   | 'uiScale'
+  | 'subtitleScale'
   | 'volume'
   | 'musicVolume'
   | 'effectsVolume'
+  | 'ambienceVolume'
   | 'voiceVolume';
 
 function Slider({
@@ -75,7 +92,15 @@ function Toggle({
   values,
   actions,
 }: {
-  name: 'edgePan' | 'showReadout' | 'muted' | 'subtitles' | 'guide' | 'readAloud' | 'screenShake';
+  name:
+    | 'edgePan'
+    | 'showReadout'
+    | 'muted'
+    | 'subtitles'
+    | 'highContrast'
+    | 'guide'
+    | 'readAloud'
+    | 'screenShake';
   label: string;
   values: Settings;
   actions: UiActions;
@@ -162,9 +187,14 @@ export const SettingsPanel = memo(function SettingsPanel({
 }) {
   const values = model.values;
   const [confirmReset, setConfirmReset] = useState(false);
+  const confirmResetRef = useRef(false);
   useEffect(() => {
+    confirmResetRef.current = confirmReset;
     if (!confirmReset) return;
-    const timer = window.setTimeout(() => setConfirmReset(false), 4000);
+    const timer = window.setTimeout(() => {
+      confirmResetRef.current = false;
+      setConfirmReset(false);
+    }, 15_000);
     return () => window.clearTimeout(timer);
   }, [confirmReset]);
   return (
@@ -193,6 +223,13 @@ export const SettingsPanel = memo(function SettingsPanel({
           actions={actions}
         />
         <Slider
+          name="ambienceVolume"
+          label="Ambience & weather"
+          range={VOLUME_RANGE}
+          values={values}
+          actions={actions}
+        />
+        <Slider
           name="voiceVolume"
           label="Voices"
           range={VOLUME_RANGE}
@@ -203,6 +240,13 @@ export const SettingsPanel = memo(function SettingsPanel({
         <Toggle
           name="subtitles"
           label="Show the words of voice lines"
+          values={values}
+          actions={actions}
+        />
+        <Slider
+          name="subtitleScale"
+          label="Subtitle size"
+          range={SUBTITLE_SCALE_RANGE}
           values={values}
           actions={actions}
         />
@@ -242,7 +286,7 @@ export const SettingsPanel = memo(function SettingsPanel({
           actions={actions}
         />
 
-        <h3>Display</h3>
+        <h3>Display &amp; Accessibility</h3>
         <Slider
           name="uiScale"
           label="Interface size"
@@ -268,6 +312,30 @@ export const SettingsPanel = memo(function SettingsPanel({
           </select>
           <output />
         </label>
+        <label class="field">
+          <span>Colourblind palette</span>
+          <select
+            value={values.colorblindMode}
+            onChange={(event) => {
+              const chosen = COLORBLIND_MODES.find((mode) => mode === event.currentTarget.value);
+              if (chosen !== undefined) actions.changeSetting('colorblindMode', chosen);
+            }}
+            data-testid="setting-colorblindMode"
+          >
+            {COLORBLIND_MODES.map((mode) => (
+              <option key={mode} value={mode}>
+                {COLORBLIND_LABELS[mode]}
+              </option>
+            ))}
+          </select>
+          <output />
+        </label>
+        <Toggle
+          name="highContrast"
+          label="High contrast edges and focus outlines"
+          values={values}
+          actions={actions}
+        />
         <Toggle
           name="guide"
           label="Show the live in-game tutorial in every game mode (arrows, highlights & step-by-step coach)"
@@ -310,10 +378,12 @@ export const SettingsPanel = memo(function SettingsPanel({
           type="button"
           class={confirmReset ? 'danger' : undefined}
           onClick={() => {
-            if (!confirmReset) {
+            if (!confirmResetRef.current) {
+              confirmResetRef.current = true;
               setConfirmReset(true);
               return;
             }
+            confirmResetRef.current = false;
             setConfirmReset(false);
             actions.resetBindings();
           }}

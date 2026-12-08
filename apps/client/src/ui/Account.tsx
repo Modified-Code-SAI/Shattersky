@@ -2,6 +2,7 @@
  * The Warden's own window: their name, whether they are signed in, where
  * their stronghold is kept, and their record.
  */
+import { useEffect, useState } from 'preact/hooks';
 import type { AccountModel } from '../account/account.ts';
 import { RECORD_KEYS, type WardenRecord } from '../account/record.ts';
 import { NAME_MAX } from '../account/save.ts';
@@ -145,6 +146,46 @@ export function AccountPanel({ model, actions }: { model: AccountModel; actions:
         </dl>
         <p class="dim small">Matches you play to the end are counted here.</p>
 
+        {model.quests !== undefined && model.quests.length > 0 ? (
+          <>
+            <h3>Warden Quests</h3>
+            <div class="quest-list" data-testid="account-quests">
+              {model.quests.map((quest) => (
+                <div key={quest.id} class={quest.done ? 'quest-row done' : 'quest-row'}>
+                  <div>
+                    <strong>{quest.title}</strong>
+                    <div class="dim small">{quest.detail}</div>
+                  </div>
+                  <span class="small">
+                    {quest.done ? '✓ Complete' : `${quest.current}/${quest.goal}`} · +
+                    {quest.xpReward} XP
+                  </span>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : null}
+
+        {model.history !== undefined && model.history.length > 0 ? (
+          <>
+            <h3>Recent matches</h3>
+            <div class="quest-list" data-testid="account-history">
+              {model.history.slice(0, 5).map((entry) => (
+                <div key={entry.id} class="quest-row">
+                  <span>
+                    <strong>{entry.mode}</strong> · {entry.outcome.toUpperCase()}
+                  </span>
+                  <span class="dim small">
+                    {entry.renown} Renown · {entry.sigils} Sigils
+                  </span>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : null}
+
+        <AccountDataControls actions={actions} />
+
         <div class="row">
           {model.online && model.keeping === 'waiting' ? (
             <button
@@ -187,5 +228,53 @@ export function AccountPanel({ model, actions }: { model: AccountModel; actions:
         </div>
       </div>
     </Modal>
+  );
+}
+
+function AccountDataControls({ actions }: { actions: UiActions }) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  useEffect(() => {
+    if (!confirmDelete) return;
+    const timer = window.setTimeout(() => setConfirmDelete(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [confirmDelete]);
+  return (
+    <div class="row" data-testid="account-data-controls">
+      {actions.exportAccountData === undefined ? null : (
+        <button
+          type="button"
+          class="quiet"
+          onClick={() => actions.exportAccountData?.()}
+          data-testid="account-export"
+        >
+          Export save JSON
+        </button>
+      )}
+      {actions.deleteAccountData === undefined ? null : (
+        <button
+          type="button"
+          class={confirmDelete ? 'danger' : 'quiet'}
+          onClick={() => {
+            if (confirmDelete) {
+              setConfirmDelete(false);
+              actions.deleteAccountData?.();
+            } else {
+              setConfirmDelete(true);
+            }
+          }}
+          data-testid="account-delete"
+        >
+          {confirmDelete ? 'Confirm: Erase all save data?' : 'Delete save data'}
+        </button>
+      )}
+      <button
+        type="button"
+        class="quiet"
+        onClick={() => actions.openPanel('legal')}
+        data-testid="account-legal"
+      >
+        Privacy &amp; Terms
+      </button>
+    </div>
   );
 }

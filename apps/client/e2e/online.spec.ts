@@ -48,6 +48,8 @@ test('makes a match, shows its lobby and starts it', async ({ page }) => {
   await expect(page.getByTestId('pause-restart')).toHaveCount(0);
   await expect(page.getByTestId('pause-quit')).toContainText('Leave the match');
   await page.getByTestId('pause-quit').click();
+  await expect(page.getByTestId('pause-quit')).toContainText('Confirm: Leave the match now?');
+  await page.getByTestId('pause-quit').click();
   await page.getByTestId('menu-online').click();
   await expect(page.getByTestId('online-name')).toHaveValue('Ash of the Vale');
   await expect(page.getByTestId('online-come-back')).toHaveCount(0);

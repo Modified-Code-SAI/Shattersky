@@ -206,9 +206,12 @@ describe('Ground Slam', () => {
     expect(sim.world.tick).toBe(start + ticksFromMs(SLAM.windupMs!));
 
     const orrin = paragonOf(sim, 1)!;
+    const slamDamage = Math.trunc(
+      (SLAM.params.damage! * ORRIN.levels[1]!.damage) / ORRIN.levels[0]!.damage,
+    );
     expect(ofType(events, 'unitDamaged')).toMatchObject([
-      { unit: east.id, amount: 120, hp: 380, source: orrin.id },
-      { unit: south.id, amount: 120, hp: 380, source: orrin.id },
+      { unit: east.id, amount: slamDamage, hp: 500 - slamDamage, source: orrin.id },
+      { unit: south.id, amount: slamDamage, hp: 500 - slamDamage, source: orrin.id },
     ]);
     // 480,000 of push on a mass of 40 is 12 tiles a second.
     expect(ofType(events, 'unitKnockedBack')).toMatchObject([
@@ -254,8 +257,9 @@ describe('Titanform', () => {
     expect(ofType(events, 'unitAttacked').some((event) => wallIds.has(event.target))).toBe(false);
     const blows = ofType(events, 'structureDamaged').filter((event) => event.structure === 1);
     expect(blows.length).toBeGreaterThan(0);
-    const blow = Math.trunc((ORRIN.levels[0]!.damage * TITAN.params.damagePermille!) / 1000);
-    expect(blow).toBe(ORRIN.levels[0]!.damage * 2);
+    const baseBlow = ORRIN.levels[2]!.damage;
+    const blow = Math.trunc((baseBlow * TITAN.params.damagePermille!) / 1000);
+    expect(blow).toBe(baseBlow * 2);
     expect(blows[0]).toMatchObject({ amount: blow, source: orrin.id });
     // Given time, the quarry behind the walls comes down too.
     const fallen = ofType([...events, ...runTicks(sim, 200)], 'structureDestroyed');
@@ -268,7 +272,7 @@ describe('Titanform', () => {
     // In his usual form he stops at the wall and breaks a piece of it.
     const events = runTicks(sim, 160);
     const first = ofType(events, 'structureDamaged')[0]!;
-    expect(first).toMatchObject({ amount: ORRIN.levels[0]!.damage, source: orrin.id });
+    expect(first).toMatchObject({ amount: ORRIN.levels[2]!.damage, source: orrin.id });
     expect(
       stateOf(sim).structures.find((structure) => structure.id === first.structure)!.type,
     ).toBe('wall');

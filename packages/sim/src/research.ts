@@ -16,9 +16,12 @@
  */
 import type { InvocationDef, ResourceAmounts } from '@shattersky/data';
 import { ticksFromMs, type RejectReason, type StartResearchCommand } from '@shattersky/protocol';
-import { canPay, pay } from './checks.ts';
+import { canPay, grantClamped, pay } from './checks.ts';
 import { hasEconomy, hasWorking, researchLevel, type Ctx } from './context.ts';
 import type { SimPlayer } from './state.ts';
+
+/** Refund share when cancelling active research (75%). */
+const CANCEL_RESEARCH_REFUND_PERMILLE = 750;
 
 /** True while a Warden has a building that researches, standing and at work. */
 function canResearch(ctx: Ctx, player: SimPlayer): boolean {
@@ -103,6 +106,21 @@ export function applyResearch(ctx: Ctx, player: SimPlayer, command: StartResearc
     level: next,
     ticksLeft: Math.max(1, step.ticks),
   };
+}
+
+export function checkCancelResearch(_ctx: Ctx, player: SimPlayer): RejectReason | null {
+  if (player.researching === null) return 'unknownTarget';
+  return null;
+}
+
+export function applyCancelResearch(ctx: Ctx, player: SimPlayer): void {
+  const current = player.researching;
+  if (current === null) return;
+  player.researching = null;
+  if (hasEconomy(ctx.state)) {
+    const step = stepTo(ctx, current.subject, current.level);
+    if (step !== undefined) grantClamped(player, step.cost, CANCEL_RESEARCH_REFUND_PERMILLE);
+  }
 }
 
 /** Runs every Warden's research for one tick. */

@@ -3,14 +3,17 @@
  */
 import { RESOURCES, type DataIndex, type MatchRules, type StructureDef } from '@shattersky/data';
 import {
+  CAMPAIGN_MUTATORS,
   MAX_MATCH_MINUTES,
   MAX_PLAYERS,
   MIN_MATCH_MINUTES,
   MS_PER_MINUTE,
+  TARGET_PRIORITIES,
   fixedFromMilli,
   matchTimingsFor,
   renownTargetFor,
   ticksFromMs,
+  type CampaignMutatorId,
   type Facing,
   type MatchSetup,
   type PlayerId,
@@ -25,6 +28,7 @@ import {
   holds,
   levelOf,
   newEntityId,
+  structureMaxHp,
 } from './context.ts';
 import { FIRST_SKY_DROP_TICK, initialWarOrder } from './engagement.ts';
 import { footprintOf, inBuildArea, tilesOverlap } from './geometry.ts';
@@ -208,7 +212,7 @@ export function newStructure(
   facing: Facing,
   level: number,
 ): SimStructure {
-  const hp = levelOf(def, level)?.hp ?? 1;
+  const hp = structureMaxHp(state, def, level);
   return {
     id: newEntityId(state),
     type: def.id,
@@ -225,6 +229,7 @@ export function newStructure(
     target: null,
     mode: firstMode(def),
     focus: 0,
+    targetPriority: 'nearest',
     attackReadyTick: 0,
     strikeTick: null,
     wardedUntilTick: 0,
@@ -282,6 +287,19 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
     fail(`renownTarget must be a positive whole number or null, got ${setup.renownTarget}`);
   }
 
+  const mutators: CampaignMutatorId[] = [];
+  if (setup.mutators !== undefined) {
+    if (!Array.isArray(setup.mutators)) fail('mutators must be a list');
+    for (const entry of setup.mutators as readonly unknown[]) {
+      if (typeof entry !== 'string' || !(CAMPAIGN_MUTATORS as readonly string[]).includes(entry)) {
+        fail(`unknown mutator "${String(entry)}"`);
+      }
+    }
+    for (const known of CAMPAIGN_MUTATORS) {
+      if (setup.mutators.includes(known)) mutators.push(known);
+    }
+  }
+
   const timed = setup.mode !== 'provingGround' && setup.mode !== 'campaign';
   const timings = timed
     ? setup.durationMs !== undefined
@@ -314,6 +332,7 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       renownTarget,
       endReason: null,
     },
+    mutators,
     players: [],
     islands: [],
     structures: [],
@@ -370,6 +389,14 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
         const mode = def.modes?.find((each) => each.id === entry.mode);
         if (mode === undefined) fail(`seat ${seat} has ${where} in a mode it does not have`);
         structure.mode = mode.id;
+      }
+      if (entry.targetPriority !== undefined) {
+        if (!(TARGET_PRIORITIES as readonly string[]).includes(entry.targetPriority)) {
+          fail(
+            `seat ${seat} has ${where} with unknown target priority "${String(entry.targetPriority)}"`,
+          );
+        }
+        structure.targetPriority = entry.targetPriority;
       }
       state.structures.push(structure);
     }
@@ -527,6 +554,7 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       raidedBy: null,
       warOrder: initialWarOrder(state),
       produced: { skystone: 0, aether: 0, starshards: 0 },
+      wispBonus: 0,
     };
     state.players.push(simPlayer);
   });

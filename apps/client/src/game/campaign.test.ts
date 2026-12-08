@@ -19,13 +19,28 @@ import { campaignScenario } from './scenarios.ts';
 const DATA = indexGameData(GAME_DATA);
 
 describe('Sky-Conquest campaign', () => {
-  it('defines 12 islands with 3 missions and 1 Boss Fortress in each of the 4 biomes', () => {
-    expect(CAMPAIGN_MISSIONS).toHaveLength(12);
-    expect(MAX_CAMPAIGN_STARS).toBe(36);
+  it('defines 20 islands with 5 missions and 1 Boss Fortress in each of the 4 biomes', () => {
+    expect(CAMPAIGN_MISSIONS).toHaveLength(20);
+    expect(MAX_CAMPAIGN_STARS).toBe(60);
     for (const biome of BIOME_IDS) {
       const inBiome = missionsInBiome(biome);
-      expect(inBiome).toHaveLength(3);
+      expect(inBiome).toHaveLength(5);
       expect(inBiome.filter((m) => m.isBoss)).toHaveLength(1);
+    }
+  });
+
+  it('showcases all 13 units and all 8 Invocations across the campaign', () => {
+    const units = new Set<string>();
+    const invocations = new Set<string>();
+    for (const mission of CAMPAIGN_MISSIONS) {
+      for (const s of mission.squads) units.add(s.unitType);
+      for (const inv of mission.invocations) invocations.add(inv.invocation);
+    }
+    for (const unit of GAME_DATA.units) {
+      expect(units.has(unit.id), `Campaign should showcase unit ${unit.id}`).toBe(true);
+    }
+    for (const inv of GAME_DATA.invocations) {
+      expect(invocations.has(inv.id), `Campaign should showcase invocation ${inv.id}`).toBe(true);
     }
   });
 
@@ -42,14 +57,16 @@ describe('Sky-Conquest campaign', () => {
     progress = recordMissionStars(progress, 'hm-1', 1);
     expect(progress.stars['hm-1']).toBe(2);
 
-    // Completing Boss Fortress increments bossesDefeated.
+    // Completing Boss Fortress increments bossesDefeated and unlocks next biome.
     progress = recordMissionStars(progress, 'hm-2', 3);
+    progress = recordMissionStars(progress, 'hm-2a', 2);
+    progress = recordMissionStars(progress, 'hm-2b', 2);
     progress = recordMissionStars(progress, 'hm-3', 3);
     expect(bossesDefeated(progress)).toBe(1);
     expect(isMissionUnlocked('sc-1', progress)).toBe(true);
   });
 
-  it('generates valid deterministic simulation layouts for every single campaign island', () => {
+  it('generates valid deterministic simulation layouts with real mutators and DefenseBot AI', () => {
     for (const mission of CAMPAIGN_MISSIONS) {
       const layout = buildCampaignLayout(mission, DATA);
       expect(layout.length, mission.id).toBeGreaterThan(5);
@@ -58,6 +75,10 @@ describe('Sky-Conquest campaign', () => {
       const scenario = campaignScenario(mission, DATA);
       const sim = createSim(scenario.setup, GAME_DATA);
       expect(sim.world.raids).toHaveLength(1);
+      expect([...(sim.world.mutators ?? [])].sort()).toEqual([...mission.mutatorIds].sort());
+      if (mission.isBoss) {
+        expect(scenario.bots?.length).toBe(1);
+      }
     }
   });
 

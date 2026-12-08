@@ -568,7 +568,7 @@ describe('the match clock and raids', () => {
     const sim = createSim(setup);
     expect(sim.world.match.durationMs).toBe(5 * 60_000);
     expect(sim.world.match.matchEndsTick).toBe(5 * 60 * TICK_RATE);
-    expect(sim.world.match.renownTarget).toBe(5);
+    expect(sim.world.match.renownTarget).toBe(8);
     const phases: string[] = [];
     while (sim.world.match.phase !== 'ended') {
       for (const event of ofType(sim.step([]), 'matchPhaseChanged')) phases.push(event.phase);

@@ -14,11 +14,20 @@
  */
 export { createFirebaseVerifier, type TokenVerifier, type VerifiedUser } from './auth.ts';
 export { DEFAULT_DIFFICULTY, wardenBots } from './bots.ts';
+export {
+  METADATA_TOKEN_URL,
+  createFirestoreStore,
+  createNoopStandingsStore,
+  type FirestoreStoreOptions,
+  type StandingsStore,
+} from './firestore-store.ts';
 export { MatchHost, type HostOptions, type Line } from './host.ts';
 export {
   CHECKSUM_EVERY,
+  CHECKSUM_TIMEOUT_TICKS,
   EMPTY_ROOM_MS,
   LOBBY_SEAT_GRACE_MS,
+  MAX_CHECKSUM_TIMEOUTS,
   OVER_ROOM_MS,
   QUICK_MATCH_WAIT_MS,
   Room,
@@ -34,6 +43,7 @@ export { cleanCode, cleanName, parseClientMessage } from './parse.ts';
 export { ScriptedPlayer } from './scripted-player.ts';
 export {
   DEFAULT_ALLOWED_ORIGINS,
+  DEFAULT_DRAIN_TIMEOUT_MS,
   MATCH_PATH,
   startServer,
   type RunningServer,
@@ -41,7 +51,9 @@ export {
 } from './server.ts';
 export { createOnlineSetup, seatsAllowed, teamOf, type OnlineSetupOptions } from './setup.ts';
 export {
+  ABANDON_RATING_PENALTY,
   DEFAULT_SERVER_RATING,
+  MIN_RATING,
   StandingsBook,
   serverLeagueFor,
   type ServerStanding,

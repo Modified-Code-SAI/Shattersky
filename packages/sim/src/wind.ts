@@ -10,8 +10,18 @@
  * early on its way is carried far and one about to come down hardly at all.
  */
 import { TICK_RATE, fixedFromMilli, type Angle, type Vec2 } from '@shattersky/protocol';
-import type { Ctx } from './context.ts';
+import { bodyOf, knockbackResistOf, radiusOf } from './bodies.ts';
+import { defendsIsland, hasMutator, inTheFight, type Ctx } from './context.ts';
 import * as fx from './fx.ts';
+import { clampInsideRim } from './geometry.ts';
+import { MAX_BODY, clearLine, gridOf } from './nav.ts';
+
+/** Ambient crosswind direction (East, angle 0) and speeds for the `highWinds` mutator. */
+const HIGH_WIND_DIRECTION: Angle = 0;
+const HIGH_WIND_AIR_STEP = fx.scale(fixedFromMilli(750), 1, TICK_RATE);
+const HIGH_WIND_LIGHT_STEP = fx.scale(fixedFromMilli(400), 1, TICK_RATE);
+const HIGH_WIND_SHOT_PUSH = 120_000;
+const HIGH_WIND_SHOT_PERIOD = 10;
 
 /**
  * Bends every shot on an island that a wind reaches where it is now. `side`
@@ -76,5 +86,55 @@ export function bendShots(
       to: { ...shot.to },
       direction,
     });
+  }
+}
+
+/**
+ * Constant ambient island crosswind for the `highWinds` campaign mutator:
+ * steadily nudges flying and light ground troops eastward (respecting walls
+ * and rim bounds) and gently bends projectiles in flight.
+ */
+export function advanceHighWinds(ctx: Ctx): void {
+  const { state } = ctx;
+  if (!hasMutator(state, 'highWinds')) return;
+  for (const unit of state.units) {
+    if (!inTheFight(unit) || unit.state === 'airborne') continue;
+    const body = bodyOf(ctx, unit);
+    if (body === undefined) continue;
+    const isAir = body.layer === 'air';
+    if (!isAir && body.mass > 100) continue;
+    const baseStep = isAir ? HIGH_WIND_AIR_STEP : HIGH_WIND_LIGHT_STEP;
+    const drift = fx.scale(baseStep, 1000 - knockbackResistOf(body), 1000);
+    if (drift <= 0) continue;
+    const island = state.islands[unit.island];
+    if (island === undefined) continue;
+    const nextX = fx.add(unit.pos.x, drift);
+    if (isAir) {
+      const kept = clampInsideRim(island, { x: nextX, y: unit.pos.y }, island.rimRadius);
+      unit.pos.x = kept.x;
+      unit.pos.y = kept.y;
+    } else {
+      const grid = gridOf(ctx, unit.island);
+      if (grid === undefined) continue;
+      const side = defendsIsland(state, unit) ? 'defender' : 'raider';
+      const edge = fx.sub(island.rimRadius, fx.min(radiusOf(body), MAX_BODY));
+      const kept = clampInsideRim(island, { x: nextX, y: unit.pos.y }, edge);
+      if (clearLine(grid, side, unit.pos.x, unit.pos.y, kept.x, kept.y)) {
+        unit.pos.x = kept.x;
+        unit.pos.y = kept.y;
+      }
+    }
+  }
+  if (state.projectiles.length > 0 && state.tick % HIGH_WIND_SHOT_PERIOD === 0) {
+    for (const island of state.islands) {
+      bendShots(
+        ctx,
+        island.id,
+        () => true,
+        HIGH_WIND_SHOT_PUSH,
+        () => HIGH_WIND_DIRECTION,
+        null,
+      );
+    }
   }
 }

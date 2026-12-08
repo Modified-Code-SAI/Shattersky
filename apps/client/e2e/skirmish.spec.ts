@@ -278,9 +278,9 @@ test('raids with the Paragon alone, and tells the two Paragons apart', async ({ 
   await expect(paragon).toContainText(/\d+ of \d+/);
   await expect(hint).toContainText('Right click sends Orrin Vale');
 
-  // Meanwhile the rival comes with the same hero, and the log says whose is whose.
+  // Meanwhile the rival comes with their own hero, and the log says whose is whose.
   await skipTicks(page, seconds(10));
-  await expect(log).toContainText("The rival's Orrin Vale landed on your stronghold.");
+  await expect(log).toContainText("The rival's Vessa Kirin landed on your stronghold.");
 
   expect(errors).toEqual([]);
 });

@@ -120,7 +120,7 @@ export function renownTargetFor(mode: MatchMode, durationMs: number): number | n
   if (mode === 'provingGround' || mode === 'campaign') return null;
   const safeMs = Number.isFinite(durationMs) ? durationMs : DEFAULT_MATCH_MINUTES * MS_PER_MINUTE;
   const minutes = Math.max(MIN_MATCH_MINUTES, Math.round(safeMs / MS_PER_MINUTE));
-  const solo = Math.max(5, Math.round(minutes * 0.7));
+  const solo = Math.max(8, Math.round(minutes * 1.15));
   return mode === 'teams' ? Math.round(solo * 1.5) : solo;
 }
 
@@ -393,6 +393,16 @@ export interface IslandView {
  */
 export type StructureState = 'building' | 'active' | 'upgrading' | 'destroyed';
 
+/** How a single-target defense picks its next raider in range. */
+export type TargetPriority = 'nearest' | 'strongest' | 'weakest';
+
+/** Every defense targeting priority, in a fixed order. */
+export const TARGET_PRIORITIES = [
+  'nearest',
+  'strongest',
+  'weakest',
+] as const satisfies readonly TargetPriority[];
+
 export interface StructureView {
   readonly id: EntityId;
   readonly type: StructureTypeId;
@@ -430,6 +440,11 @@ export interface StructureView {
    * other structure.
    */
   readonly focus: number;
+  /**
+   * Targeting priority for aiming defenses: nearest (default), strongest (highest HP),
+   * or weakest (lowest HP). Omitted or `'nearest'` when default.
+   */
+  readonly targetPriority?: TargetPriority;
 }
 
 // ---------------------------------------------------------------------------
@@ -632,6 +647,31 @@ export interface SkyDropView {
 }
 
 // ---------------------------------------------------------------------------
+// Campaign mutators
+// ---------------------------------------------------------------------------
+
+/** Deterministic gameplay mutators for Campaign and custom challenge matches. */
+export type CampaignMutatorId =
+  | 'overchargedSpires'
+  | 'reinforcedWalls'
+  | 'rapidAether'
+  | 'highWinds'
+  | 'volatileTraps'
+  | 'lowGravity'
+  | 'bossEnrage';
+
+/** Every Campaign mutator, in a fixed canonical order. */
+export const CAMPAIGN_MUTATORS = [
+  'overchargedSpires',
+  'reinforcedWalls',
+  'rapidAether',
+  'highWinds',
+  'volatileTraps',
+  'lowGravity',
+  'bossEnrage',
+] as const satisfies readonly CampaignMutatorId[];
+
+// ---------------------------------------------------------------------------
 // The whole world
 // ---------------------------------------------------------------------------
 
@@ -640,6 +680,8 @@ export interface WorldView {
   /** How many ticks have run. Starts at 0. */
   readonly tick: number;
   readonly match: MatchView;
+  /** Active deterministic match mutators (empty in standard matches). */
+  readonly mutators?: readonly CampaignMutatorId[];
   /** By seat. */
   readonly players: readonly PlayerView[];
   /** By seat. */

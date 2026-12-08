@@ -296,14 +296,20 @@ export const CAST_BY_BOTS: readonly string[] = [
 export const STRIKES: readonly string[] = ['starstrike', 'tremor'];
 
 /** The Invocations a bot casts to help its troops, by rule: one of these goes in every kit. */
-export const AIDS: readonly string[] = ['mendingLight', 'stasis', 'veil'];
+export const AIDS: readonly string[] = [
+  'mendingLight',
+  'battleHymn',
+  'lightstep',
+  'stasis',
+  'veil',
+  'gust',
+];
 
 /**
- * Invocations a bot can cast to help its troops, but brings only when no aid
- * above is in the game: balance runs showed each worth far less than a
- * Mending Light, whatever their numbers. See docs/balance.md.
+ * Fallback aids used only if none of `AIDS` are unlocked. Now empty because
+ * reworked Battle Hymn, Lightstep and Gust belong to the full `AIDS` rotation.
  */
-export const LESSER_AIDS: readonly string[] = ['battleHymn', 'lightstep', 'gust'];
+export const LESSER_AIDS: readonly string[] = [];
 
 /** True for an Invocation the raiding bot can cast. */
 export function castByBots(def: AbilityDef): boolean {
@@ -974,15 +980,17 @@ function weightOf(unit: UnitView, index: DataIndex): number {
   return def === undefined ? 1 : def.capacity / Math.max(1, def.squadSize);
 }
 
-/** The tactics of one seat's defense. It keeps to the seat's own island. */
+/** The tactics of one seat's defense: its own island, and Warden power aid for a partner's. */
 export function createDefenseTactics(options: DefenseTacticsOptions): DefenseTactics {
   const { seat, index, skilled } = options;
   const every = skilled ? SKILLED_EVERY : UNSKILLED_EVERY;
-  /** Each structure's hit points at the last look, to tell what is under attack. */
-  let before = new Map<number, number>();
-  /** The tick each structure was last seen to have lost hit points. */
-  let lastHurt = new Map<number, number>();
+  /** Per-island structure hit points at the last look, to tell what is under attack. */
+  const beforeByIsland = new Map<number, Map<number, number>>();
+  /** Per-island tick each structure was last seen to have lost hit points. */
+  const lastHurtByIsland = new Map<number, Map<number, number>>();
   let busyUntil = 0;
+  let defendTarget: number | null = null;
+  let lastOrderTick = -Infinity;
 
   /**
    * The spot where a blast of a radius catches the most raiders, by weight.
@@ -1011,8 +1019,10 @@ export function createDefenseTactics(options: DefenseTacticsOptions): DefenseTac
   const wardenPowers = (
     world: WorldView,
     player: PlayerView,
+    targetIsland: number,
     scouted: Scouted,
     raiders: readonly UnitView[],
+    lastHurt: Map<number, number>,
   ): Command[] => {
     const commands: Command[] = [];
     const spent = { aether: 0, skystone: 0, starshards: 0 };
@@ -1032,8 +1042,8 @@ export function createDefenseTactics(options: DefenseTacticsOptions): DefenseTac
       commands.push({
         type: 'useWardenPower',
         power: def.id,
-        island: seat,
-        at: spot === null ? null : toVec(spot),
+        island: targetIsland,
+        at: spot === null ? null : toVec(onTheIsland(scouted, spot)),
         structure,
       });
     };
@@ -1088,6 +1098,7 @@ export function createDefenseTactics(options: DefenseTacticsOptions): DefenseTac
     unit: UnitView,
     scouted: Scouted,
     raiders: readonly UnitView[],
+    lastHurt: Map<number, number>,
   ): Command | undefined => {
     const def = index.paragon(unit.type);
     const view = player.paragon;
@@ -1095,17 +1106,22 @@ export function createDefenseTactics(options: DefenseTacticsOptions): DefenseTac
     const here = at(unit);
     // A raider standing still to fight will be there when the blow lands.
     const still = (target: UnitView): number => (target.state === 'attacking' ? 1 : 0.35);
-    for (const slot of [0, 1] as const) {
+    // Ultimate first when a high-value moment arrives, then active powers.
+    for (const slot of [2, 0, 1] as const) {
       const power = def.powers[slot];
       if (power === undefined || power.unlockTier > player.tier) continue;
       if (world.tick < (view.powerReadyTicks[slot] ?? 0) || !canPay(player, power.cost)) continue;
       const damage = param(power, 'damage');
       const use = (spot: Point | null): Command => {
-        busyUntil = world.tick + 2 + ticksFromMs(power.windupMs ?? 0);
+        const run =
+          power.behaviour === 'tempestRun'
+            ? param(power, 'strikes') * ticksFromMs(param(power, 'everyMs'))
+            : 0;
+        busyUntil = world.tick + 2 + ticksFromMs(power.windupMs ?? 0) + run;
         return {
           type: 'useParagonPower',
           slot,
-          at: spot === null ? null : toVec(spot),
+          at: spot === null ? null : toVec(onTheIsland(scouted, spot)),
           target: null,
         };
       };
@@ -1123,6 +1139,16 @@ export function createDefenseTactics(options: DefenseTacticsOptions): DefenseTac
         );
         // Most of its damage twice over: three Kindlings, or a tank and a friend.
         if (aim !== undefined && aim.worth >= damage * 0.8) return use(aim.spot);
+      } else if (power.behaviour === 'skyfall') {
+        // Isolde's ultimate: drop a boulder onto a dense pack of raiders.
+        const range = tilesOf(power.rangeMilli);
+        const aim = thickest(
+          raiders,
+          tilesOf(power.radiusMilli),
+          (target) => Math.min(target.hp, damage) * still(target),
+          (spot) => distance(here, spot) <= range,
+        );
+        if (aim !== undefined && aim.worth >= damage * 1.5) return use(aim.spot);
       } else if (power.behaviour === 'groundSlam') {
         const radius = tilesOf(power.radiusMilli);
         let harm = 0;
@@ -1130,6 +1156,16 @@ export function createDefenseTactics(options: DefenseTacticsOptions): DefenseTac
           if (distance(here, at(target)) <= radius) harm += Math.min(target.hp, damage);
         }
         if (harm >= damage * 2.5) return use(null);
+      } else if (power.behaviour === 'titanform') {
+        // Orrin's ultimate: transform when a strong push or rival Paragon closes in.
+        let nearWeight = 0;
+        let rivalParagon = false;
+        for (const target of raiders) {
+          if (distance(here, at(target)) > 5) continue;
+          nearWeight += weightOf(target, index);
+          if (target.kind === 'paragon') rivalParagon = true;
+        }
+        if (rivalParagon || nearWeight >= 5) return use(null);
       } else if (power.behaviour === 'lightningDash') {
         // Through the thick of them: the line strikes and stuns what it passes.
         const range = tilesOf(power.rangeMilli);
@@ -1140,6 +1176,30 @@ export function createDefenseTactics(options: DefenseTacticsOptions): DefenseTac
           (spot) => distance(here, spot) <= range,
         );
         if (aim !== undefined && aim.worth >= damage * 1.5) return use(aim.spot);
+      } else if (power.behaviour === 'staticField') {
+        // Vessa's Static Field slows enemy raiders' attack speed while defending.
+        const radius = tilesOf(power.radiusMilli);
+        let nearWeight = 0;
+        let attackers = 0;
+        for (const target of raiders) {
+          if (distance(here, at(target)) > radius) continue;
+          nearWeight += weightOf(target, index);
+          if (target.state === 'attacking') attackers += 1;
+        }
+        if (nearWeight >= 3 || attackers >= 2) return use(null);
+      } else if (power.behaviour === 'tempestRun') {
+        // Vessa's ultimate: chain-strike a swarm of raiders within reach.
+        const reach = tilesOf(param(power, 'reachMilli'));
+        let count = 0;
+        let weight = 0;
+        for (const target of raiders) {
+          if (distance(here, at(target)) > reach) continue;
+          count += 1;
+          weight += weightOf(target, index);
+        }
+        if (count >= Math.max(3, Math.floor(param(power, 'strikes') / 2)) || weight >= 6) {
+          return use(null);
+        }
       } else if (power.behaviour === 'gravityWell') {
         // Where the raiders are thickest under the guns: drawn together, they
         // are there for the splash of every defense that reaches them.
@@ -1186,44 +1246,192 @@ export function createDefenseTactics(options: DefenseTacticsOptions): DefenseTac
           hurt += Math.min(ally.maxHp - ally.hp, heal);
         }
         if (hurt >= heal) return use(null);
+      } else if (power.behaviour === 'dawnbreak') {
+        // Sol Maren's ultimate: wards nearby threatened structures and shields allies.
+        const radius = tilesOf(power.radiusMilli);
+        const threatened = scouted.structures.some((structure) => {
+          if (structure.dps <= 0 && structure.def.category !== 'core') return false;
+          if (distanceTo(structure, here) > radius) return false;
+          const maxHp = Math.max(1, structure.def.levels[structure.level - 1]?.hp ?? structure.hp);
+          return (
+            world.tick - (lastHurt.get(structure.id) ?? -Infinity) <= 2 * TICK_RATE &&
+            structure.hp <= maxHp * 0.6
+          );
+        });
+        const nearRaiders = raiders.some((raider) => distance(here, at(raider)) <= radius + 2);
+        const hurtAlly =
+          nearRaiders &&
+          world.units.some(
+            (ally) =>
+              ally.island === seat &&
+              inTheFight(ally) &&
+              world.players[ally.owner]?.team === player.team &&
+              distance(here, at(ally)) <= radius &&
+              ally.hp <= ally.maxHp * 0.5,
+          );
+        if (threatened || hurtAlly) return use(null);
       }
     }
     return undefined;
   };
 
+  /** Steer our defending Paragon onto priority raiders or toward threatened defenses. */
+  const steerParagon = (
+    world: WorldView,
+    unit: UnitView,
+    scouted: Scouted,
+    raiders: readonly UnitView[],
+    lastHurt: Map<number, number>,
+  ): Command | undefined => {
+    if (raiders.length === 0) return undefined;
+    const def = index.paragon(unit.type);
+    const weapon = def?.attack;
+    if (def === undefined || weapon === undefined) return undefined;
+    const here = at(unit);
+
+    const priorityIds = new Set<number>();
+    for (const structure of scouted.structures) {
+      if (structure.dps > 0 || structure.def.category === 'core') priorityIds.add(structure.id);
+    }
+
+    let bestFoe: UnitView | undefined;
+    let bestScore = -Infinity;
+    for (const raider of raiders) {
+      const foeBody =
+        raider.kind === 'paragon' ? index.paragon(raider.type) : index.unit(raider.type);
+      if (foeBody === undefined) continue;
+      if (weapon.hits !== 'both' && weapon.hits !== foeBody.layer) continue;
+      let score = weightOf(raider, index) * 2 - distance(here, at(raider)) * 3;
+      if (raider.kind === 'paragon') score += 40;
+      else if (foeBody.attack === undefined) score += 25;
+      if (raider.target !== null && priorityIds.has(raider.target)) score += 20;
+      if (score > bestScore) {
+        bestScore = score;
+        bestFoe = raider;
+      }
+    }
+
+    if (bestFoe !== undefined) {
+      if (bestFoe.id !== defendTarget || world.tick - lastOrderTick >= 20) {
+        defendTarget = bestFoe.id;
+        lastOrderTick = world.tick;
+        return { type: 'orderParagon', order: { kind: 'attack', target: bestFoe.id } };
+      }
+      return undefined;
+    }
+
+    // No directly hittable raider (e.g. ground Paragon vs flyers): move near threatened buildings
+    // so aura/defensive powers cover the fight.
+    if (world.tick - lastOrderTick < 20) return undefined;
+    const pressed = scouted.structures
+      .filter(
+        (structure) =>
+          (structure.dps > 0 || structure.def.category === 'core') &&
+          world.tick - (lastHurt.get(structure.id) ?? -Infinity) <= 2 * TICK_RATE,
+      )
+      .sort((a, b) => b.dps - a.dps || a.id - b.id)[0];
+    const dest = pressed !== undefined ? { x: pressed.cx, y: pressed.cy } : at(raiders[0]!);
+    if (distance(here, dest) <= 3) return undefined;
+    defendTarget = null;
+    lastOrderTick = world.tick;
+    return { type: 'orderParagon', order: { kind: 'move', to: toVec(onTheIsland(scouted, dest)) } };
+  };
+
   return {
     act(world) {
       const player = world.players[seat];
-      const raid =
-        player === undefined || player.raidedBy === null
-          ? undefined
-          : world.raids.find((entry) => entry.id === player.raidedBy);
-      if (player === undefined || raid?.phase !== 'assault') {
-        before = new Map();
-        lastHurt = new Map();
+      if (player === undefined) {
+        beforeByIsland.clear();
+        lastHurtByIsland.clear();
+        defendTarget = null;
         return [];
       }
-      if (world.tick % every !== 0) return [];
 
-      const scouted = scout(world, seat, index);
-      for (const structure of scouted.structures) {
-        if (structure.hp < (before.get(structure.id) ?? structure.hp)) {
-          lastHurt.set(structure.id, world.tick);
+      const assaultIslands: number[] = [];
+      const underAssault = (owner: PlayerView): boolean => {
+        if (owner.raidedBy === null) return false;
+        const raid = world.raids.find((entry) => entry.id === owner.raidedBy);
+        return raid?.phase === 'assault';
+      };
+      if (underAssault(player)) assaultIslands.push(seat);
+      if (skilled) {
+        for (const ally of world.players) {
+          if (ally.id !== seat && ally.team === player.team && underAssault(ally)) {
+            assaultIslands.push(ally.id);
+          }
         }
       }
-      const raiders = world.units.filter(
-        (unit) =>
-          unit.island === seat &&
-          world.players[unit.owner]?.team !== player.team &&
-          inTheFight(unit),
-      );
-      const commands = wardenPowers(world, player, scouted, raiders);
-      const unit = paragonOf(world, player);
-      if (skilled && unit?.island === seat && upright(unit) && world.tick >= busyUntil) {
-        const power = paragonPowers(world, player, unit, scouted, raiders);
-        if (power !== undefined) commands.push(power);
+
+      const activeSet = new Set(assaultIslands);
+      for (const id of beforeByIsland.keys()) {
+        if (!activeSet.has(id)) {
+          beforeByIsland.delete(id);
+          lastHurtByIsland.delete(id);
+        }
       }
-      before = new Map(scouted.structures.map((structure) => [structure.id, structure.hp]));
+      if (!activeSet.has(seat)) defendTarget = null;
+      if (assaultIslands.length === 0) return [];
+      if (world.tick % every !== 0) return [];
+
+      // Update HP tracking across all active friendly islands under assault.
+      const scoutedByIsland = new Map<number, Scouted>();
+      const raidersByIsland = new Map<number, UnitView[]>();
+      for (const islandId of assaultIslands) {
+        const scouted = scout(world, islandId, index);
+        scoutedByIsland.set(islandId, scouted);
+        const before = beforeByIsland.get(islandId) ?? new Map<number, number>();
+        let lastHurt = lastHurtByIsland.get(islandId);
+        if (lastHurt === undefined) {
+          lastHurt = new Map<number, number>();
+          lastHurtByIsland.set(islandId, lastHurt);
+        }
+        for (const structure of scouted.structures) {
+          if (structure.hp < (before.get(structure.id) ?? structure.hp)) {
+            lastHurt.set(structure.id, world.tick);
+          }
+        }
+        beforeByIsland.set(
+          islandId,
+          new Map(scouted.structures.map((structure) => [structure.id, structure.hp])),
+        );
+        raidersByIsland.set(
+          islandId,
+          world.units.filter(
+            (unit) =>
+              unit.island === islandId &&
+              world.players[unit.owner]?.team !== player.team &&
+              inTheFight(unit),
+          ),
+        );
+      }
+
+      // Cast Warden powers on our own island first, or assist a teammate's island in 2v2.
+      const primaryIsland = assaultIslands[0]!;
+      const commands = wardenPowers(
+        world,
+        player,
+        primaryIsland,
+        scoutedByIsland.get(primaryIsland)!,
+        raidersByIsland.get(primaryIsland)!,
+        lastHurtByIsland.get(primaryIsland)!,
+      );
+
+      // Paragon powers and micro apply strictly on our own island when our Paragon is home.
+      if (activeSet.has(seat)) {
+        const unit = paragonOf(world, player);
+        const ownScouted = scoutedByIsland.get(seat)!;
+        const ownRaiders = raidersByIsland.get(seat)!;
+        const ownLastHurt = lastHurtByIsland.get(seat)!;
+        if (skilled && unit?.island === seat && upright(unit) && world.tick >= busyUntil) {
+          const power = paragonPowers(world, player, unit, ownScouted, ownRaiders, ownLastHurt);
+          if (power !== undefined) {
+            commands.push(power);
+          } else {
+            const order = steerParagon(world, unit, ownScouted, ownRaiders, ownLastHurt);
+            if (order !== undefined) commands.push(order);
+          }
+        }
+      }
       return commands;
     },
   };

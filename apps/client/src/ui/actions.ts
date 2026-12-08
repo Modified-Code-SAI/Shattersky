@@ -163,6 +163,23 @@ export interface UiActions {
   publishHomeCitadel(title: string): void;
   /** Refreshes Community Strongholds and Global Leaderboard entries. */
   refreshCommunity(): void;
+  /** Removes the Warden's published Community Stronghold. */
+  unpublishStronghold?(): void;
+
+  // Extended RTS controls, Replays, Multi-Blueprints & Data Rights
+  seekReplay?(tick: number): void;
+  cancelSelectedWork?(): void;
+  cancelTraining?(index?: number): void;
+  cancelInvocation?(index?: number): void;
+  cancelResearch?(): void;
+  dismissSquad?(unitType: string): void;
+  unloadGarrison?(unitType: string): void;
+  unloadSiege?(unitType: string): void;
+  setTargetPriority?(priority: 'nearest' | 'strongest' | 'weakest'): void;
+  saveBlueprintSlot?(tier: number): void;
+  loadBlueprintSlot?(tier: number): void;
+  exportAccountData?(): void;
+  deleteAccountData?(): void;
 
   // Settings
   changeSetting<K extends keyof Settings>(key: K, value: Settings[K]): void;

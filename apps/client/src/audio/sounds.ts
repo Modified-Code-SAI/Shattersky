@@ -32,17 +32,24 @@ import {
   wobble,
 } from './dsp.ts';
 
+export type SoundPriority = 1 | 2 | 3;
+
 export interface SoundDef {
-  readonly make: (rate: number) => Clip;
+  readonly make: (rate: number, variant?: number) => Clip;
   readonly level: number;
   readonly gap: number;
   readonly vary: number;
   /**
-   * True for a long, mellow sound: bells, horns, voices. It is built at half
-   * the usual detail, which nobody can hear in such a sound and which takes
-   * half as long. The browser plays it back at the right pitch all the same.
+   * True for a long, mellow sound (low horns, choirs) built at half the usual
+   * detail. Crisp bells and chimes stay at full sample rate for sparkle.
    */
   readonly long?: boolean;
+  /** True for rare celebratory cues warmed after immediate UI/combat sounds, while staying full-rate. */
+  readonly deferred?: boolean;
+  /** Voice stealing priority: 1 = climax (never dropped for lower), 2 = important, 3 = frequent/foley. */
+  readonly priority?: SoundPriority;
+  /** Number of subtly distinct micro-variants built with different noise seeds / transient tone. */
+  readonly variants?: number;
 }
 
 /**
@@ -218,6 +225,46 @@ const SOUND_LIST = {
     level: 0.17,
     gap: 0.25,
     vary: 0,
+    priority: 2,
+  },
+  /** Ultra-soft subtle tick when hovering an interactive control. */
+  uiHover: {
+    make: (r) =>
+      mix(r, 0.032, [
+        tone(r, 0.025, 1680, 1420).decay(0.001, 0.006).gain(0.7),
+        click(r, 4200, 230).gain(0.45),
+      ]),
+    level: 0.08,
+    gap: 0.055,
+    vary: 0.04,
+    priority: 3,
+  },
+  /** A defense switches firing mode: mechanical detent plus arcane resonance. */
+  modeToggle: {
+    make: (r) =>
+      mix(r, 0.22, [
+        click(r, 2600, 231).gain(1.1),
+        thump(r, 280, 160, 0.018).gain(0.7),
+        [ping(r, n(79), 0.065).gain(0.65), 0.035],
+        [bell(r, n(86), 0.09, 0.9).gain(0.4), 0.055],
+      ]),
+    level: 0.34,
+    gap: 0.08,
+    vary: 0.03,
+    priority: 2,
+  },
+  /** Pitch-escalating crystalline combo/loot chime helper. */
+  streakTick: {
+    make: (r) =>
+      mix(r, 0.26, [
+        bell(r, n(74), 0.08, 0.85).gain(0.8),
+        ping(r, n(86), 0.06).gain(0.55),
+        click(r, 4000, 232).gain(0.22),
+      ]),
+    level: 0.28,
+    gap: 0.04,
+    vary: 0.02,
+    priority: 2,
   },
 
   // -------------------------------------------------------------------------
@@ -287,11 +334,12 @@ const SOUND_LIST = {
   /** A building is finished. */
   complete: {
     make: (r) =>
-      chime(r, [74, 78, 81, 86], 0.075, 0.3, (rate, hz, tau) => bell(rate, hz, tau, 0.5)),
+      chime(r, [74, 78, 81, 86], 0.075, 0.3, (rate, hz, tau) => bell(rate, hz, tau, 0.65)),
     level: 0.36,
     gap: 0.2,
     vary: 0.02,
-    long: true,
+    deferred: true,
+    priority: 2,
   },
   /** The Starheart reaches a new tier. */
   ascended: {
@@ -313,7 +361,8 @@ const SOUND_LIST = {
     level: 0.6,
     gap: 1,
     vary: 0,
-    long: true,
+    deferred: true,
+    priority: 1,
   },
   /** The Starheart knits a broken building back together. */
   rebuilt: {
@@ -381,6 +430,7 @@ const SOUND_LIST = {
     gap: 2,
     vary: 0,
     long: true,
+    priority: 1,
   },
   /** The horn of the raid: your own skyship is over a rival. */
   hornRaid: {
@@ -398,6 +448,45 @@ const SOUND_LIST = {
     gap: 2,
     vary: 0,
     long: true,
+    priority: 1,
+  },
+  /** A partner joined an ongoing raid: rallying rising horn-chime. */
+  raidJoined: {
+    make: (r) =>
+      mix(r, 1.0, [
+        call(
+          r,
+          [
+            [57, 0, 0.24],
+            [64, 0.18, 0.6],
+          ],
+          5,
+        ).gain(0.45),
+        [bell(r, n(76), 0.26, 0.9).gain(0.55), 0.18],
+      ]),
+    level: 0.36,
+    gap: 0.5,
+    vary: 0.02,
+    priority: 2,
+  },
+  /** A Warden left a shared raid: muted descending horn-chime. */
+  raidLeft: {
+    make: (r) =>
+      mix(r, 1.0, [
+        call(
+          r,
+          [
+            [62, 0, 0.26],
+            [55, 0.22, 0.58],
+          ],
+          3,
+        ).gain(0.42),
+        [ping(r, n(67), 0.24).gain(0.45), 0.22],
+      ]),
+    level: 0.32,
+    gap: 0.5,
+    vary: 0.02,
+    priority: 2,
   },
   /** The scout is over: squads may land. */
   assault: {
@@ -410,6 +499,7 @@ const SOUND_LIST = {
     level: 0.7,
     gap: 1,
     vary: 0,
+    priority: 1,
   },
   /** The first Sigil of a raid: Breach. */
   sigil1: {
@@ -417,7 +507,8 @@ const SOUND_LIST = {
     level: 0.42,
     gap: 0.3,
     vary: 0,
-    long: true,
+    deferred: true,
+    priority: 1,
   },
   /** The second: Heartfall. */
   sigil2: {
@@ -425,7 +516,8 @@ const SOUND_LIST = {
     level: 0.44,
     gap: 0.3,
     vary: 0,
-    long: true,
+    deferred: true,
+    priority: 1,
   },
   /** The third: Ruin. */
   sigil3: {
@@ -438,7 +530,8 @@ const SOUND_LIST = {
     level: 0.48,
     gap: 0.3,
     vary: 0,
-    long: true,
+    deferred: true,
+    priority: 1,
   },
   /** A raid that went your way is over. */
   victory: {
@@ -457,11 +550,13 @@ const SOUND_LIST = {
           6,
         ).gain(0.5),
         [drum(r, 60, 0.2, 23).gain(0.7), 0.48],
+        [chime(r, [74, 81, 86], 0.08, 0.55, bell).gain(0.38), 0.46],
       ]),
     level: 0.5,
     gap: 2,
     vary: 0,
-    long: true,
+    deferred: true,
+    priority: 1,
   },
   /** A raid that went against you is over. */
   raidOver: {
@@ -482,6 +577,7 @@ const SOUND_LIST = {
     gap: 2,
     vary: 0,
     long: true,
+    priority: 1,
   },
   /** A store gives up its share. */
   loot: {
@@ -533,6 +629,7 @@ const SOUND_LIST = {
     gap: 3,
     vary: 0,
     long: true,
+    priority: 1,
   },
   /** Starfall: the last minutes of the match. */
   phaseStarfall: {
@@ -547,6 +644,7 @@ const SOUND_LIST = {
     gap: 3,
     vary: 0,
     long: true,
+    priority: 1,
   },
   /** The match is over. */
   matchEnd: {
@@ -570,6 +668,7 @@ const SOUND_LIST = {
     gap: 3,
     vary: 0,
     long: true,
+    priority: 1,
   },
 
   // -------------------------------------------------------------------------
@@ -610,6 +709,7 @@ const SOUND_LIST = {
     level: 0.85,
     gap: 0.2,
     vary: 0.03,
+    priority: 1,
   },
   /** A small or quick troop swings. */
   swingLight: {
@@ -617,6 +717,7 @@ const SOUND_LIST = {
     level: 0.2,
     gap: 0.06,
     vary: 0.12,
+    priority: 3,
   },
   /** A big troop swings. */
   swingHeavy: {
@@ -628,40 +729,63 @@ const SOUND_LIST = {
     level: 0.34,
     gap: 0.08,
     vary: 0.1,
+    priority: 3,
   },
   /** A troop is struck. */
   hitUnit: {
-    make: (r) =>
-      mix(r, 0.14, [
-        thump(r, 230, 115, 0.02),
-        noise(r, 0.05, 47).bandpass(1100, 800, 1).decay(0.001, 0.012).gain(0.5),
-      ]),
+    make: (r, v = 0) => {
+      const shift = 1 + (v - 1) * 0.06;
+      return mix(r, 0.14, [
+        thump(r, 230 * shift, 115 * shift, 0.02),
+        noise(r, 0.05, 47 + v * 31)
+          .bandpass(1100 * shift, 800 * shift, 1 + v * 0.15)
+          .decay(0.001, 0.012)
+          .gain(0.5 + v * 0.05),
+      ]);
+    },
     level: 0.3,
     gap: 0.07,
     vary: 0.14,
+    priority: 3,
+    variants: 3,
   },
   /** A building is struck: stone takes the blow. */
   hitStone: {
-    make: (r) =>
-      mix(r, 0.2, [
-        thump(r, 170, 88, 0.03),
-        noise(r, 0.06, 48).bandpass(2300, 1500, 2).decay(0.0008, 0.01).gain(0.7),
-        tone(r, 0.04, 3100, 2700).decay(0.0005, 0.006).gain(0.15),
-      ]),
+    make: (r, v = 0) => {
+      const shift = 1 + (v - 1) * 0.07;
+      return mix(r, 0.2, [
+        thump(r, 170 * shift, 88 * shift, 0.03),
+        noise(r, 0.06, 48 + v * 37)
+          .bandpass(2300 * shift, 1500 * shift, 2)
+          .decay(0.0008, 0.01)
+          .gain(0.7),
+        tone(r, 0.04, 3100 * shift, 2700 * shift)
+          .decay(0.0005, 0.006)
+          .gain(0.15 + v * 0.03),
+      ]);
+    },
     level: 0.34,
     gap: 0.08,
     vary: 0.16,
+    priority: 3,
+    variants: 3,
   },
   /** A troop falls. */
   death: {
-    make: (r) =>
-      mix(r, 0.3, [
-        whoosh(r, 0.22, 800, 260, 49).decay(0.004, 0.05),
-        tone(r, 0.1, 310, 130).decay(0.002, 0.03).gain(0.5),
-      ]),
+    make: (r, v = 0) => {
+      const shift = 1 + (v - 1) * 0.07;
+      return mix(r, 0.3, [
+        whoosh(r, 0.22, 800 * shift, 260 * shift, 49 + v * 29).decay(0.004, 0.05),
+        tone(r, 0.1, 310 * shift, 130 * shift)
+          .decay(0.002, 0.03)
+          .gain(0.5),
+      ]);
+    },
     level: 0.3,
     gap: 0.07,
     vary: 0.15,
+    priority: 3,
+    variants: 3,
   },
   /** A troop goes over the rim of the island. */
   fall: {
@@ -673,6 +797,7 @@ const SOUND_LIST = {
     level: 0.12,
     gap: 0.12,
     vary: 0.12,
+    priority: 3,
   },
   /** A toppling building lands on a troop. */
   crushed: {
@@ -684,6 +809,7 @@ const SOUND_LIST = {
     level: 0.45,
     gap: 0.08,
     vary: 0.1,
+    priority: 2,
   },
   /** A troop is thrown through the air. */
   knockback: {
@@ -691,6 +817,7 @@ const SOUND_LIST = {
     level: 0.24,
     gap: 0.09,
     vary: 0.12,
+    priority: 3,
   },
   /** A Vaulter goes over a wall. */
   leap: {
@@ -698,6 +825,7 @@ const SOUND_LIST = {
     level: 0.24,
     gap: 0.08,
     vary: 0.1,
+    priority: 3,
   },
   /** A Phasewalker steps through a wall. */
   blink: {
@@ -709,6 +837,7 @@ const SOUND_LIST = {
     level: 0.24,
     gap: 0.08,
     vary: 0.08,
+    priority: 3,
   },
   /** A Mendwing's mend takes hold. */
   mend: {
@@ -721,6 +850,7 @@ const SOUND_LIST = {
     level: 0.2,
     gap: 0.25,
     vary: 0.05,
+    priority: 3,
   },
   /** A Garrison Hall's squads come out to fight. */
   sally: {
@@ -734,6 +864,7 @@ const SOUND_LIST = {
     level: 0.5,
     gap: 1,
     vary: 0,
+    priority: 2,
   },
   /** A siege unit breaks open and the squad inside comes out. */
   release: {
@@ -741,6 +872,7 @@ const SOUND_LIST = {
     level: 0.5,
     gap: 0.2,
     vary: 0.06,
+    priority: 2,
   },
 
   // -------------------------------------------------------------------------
@@ -749,15 +881,21 @@ const SOUND_LIST = {
 
   /** The Bolt Turret: a heavy crossbow. */
   shotBolt: {
-    make: (r) =>
-      mix(r, 0.25, [
-        click(r, 2200, 70),
-        pluck(r, 196, 0.2, 0.9, 71).decay(0.001, 0.05).gain(0.8),
-        thump(r, 135, 80, 0.025).gain(0.7),
-      ]),
+    make: (r, v = 0) => {
+      const shift = 1 + (v - 1) * 0.05;
+      return mix(r, 0.25, [
+        click(r, 2200 * shift, 70 + v * 23),
+        pluck(r, 196 * shift, 0.2, 0.9, 71 + v * 29)
+          .decay(0.001, 0.05)
+          .gain(0.8),
+        thump(r, 135 * shift, 80 * shift, 0.025).gain(0.7),
+      ]);
+    },
     level: 0.5,
     gap: 0.06,
     vary: 0.06,
+    priority: 3,
+    variants: 3,
   },
   /** The Watchspire: a bolt of light. */
   shotSpire: {
@@ -769,6 +907,7 @@ const SOUND_LIST = {
     level: 0.26,
     gap: 0.06,
     vary: 0.07,
+    priority: 3,
   },
   /** The Stormpiercer: lightning that reaches the sky. */
   shotStorm: {
@@ -781,6 +920,7 @@ const SOUND_LIST = {
     level: 0.5,
     gap: 0.07,
     vary: 0.07,
+    priority: 2,
   },
   /** The Cometcaster: a great arm throws a boulder. */
   shotComet: {
@@ -793,6 +933,53 @@ const SOUND_LIST = {
     level: 0.55,
     gap: 0.1,
     vary: 0.05,
+    priority: 2,
+  },
+  /** The Star Orrery: celestial starlight salvo launch. */
+  shotStarRain: {
+    make: (r) =>
+      mix(r, 0.62, [
+        chime(r, [81, 88, 93], 0.035, 0.14, bell).gain(0.55),
+        whoosh(r, 0.46, 900, 3400, 234, 1.8).swell(0.06, 0.34).gain(1.0),
+        thump(r, 150, 68, 0.06).gain(0.45),
+      ]),
+    level: 0.48,
+    gap: 0.09,
+    vary: 0.05,
+    priority: 2,
+  },
+  /** The Aether Repeater: crisp high-tech rapid arcane pulse. */
+  shotRepeater: {
+    make: (r, v = 0) => {
+      const shift = 1 + (v - 0.5) * 0.05;
+      return mix(r, 0.15, [
+        click(r, 3200 * shift, 235 + v * 19).gain(0.9),
+        tone(r, 0.09, 1420 * shift, 460 * shift, 'triangle')
+          .decay(0.001, 0.022)
+          .gain(0.75),
+        tone(r, 0.06, 2840 * shift, 1280 * shift)
+          .decay(0.001, 0.014)
+          .gain(0.4),
+      ]);
+    },
+    level: 0.32,
+    gap: 0.045,
+    vary: 0.06,
+    priority: 3,
+    variants: 2,
+  },
+  /** The Sunlance: searing focused solar beam tick. */
+  shotSunlance: {
+    make: (r) =>
+      mix(r, 0.34, [
+        tone(r, 0.28, 720, 760, 'saw').bandpass(1350, 1750, 2.2).swell(0.015, 0.16).gain(0.75),
+        tone(r, 0.26, 1440, 1520).tremolo(48, 0.4).swell(0.01, 0.16).gain(0.45),
+        noise(r, 0.24, 236).bandpass(3200, 4800, 3.2).swell(0.01, 0.16).gain(0.45),
+      ]).drive(1.4),
+    level: 0.38,
+    gap: 0.05,
+    vary: 0.02,
+    priority: 2,
   },
   /** A Glintshot's bow. */
   shotGlint: {
@@ -804,6 +991,7 @@ const SOUND_LIST = {
     level: 0.34,
     gap: 0.05,
     vary: 0.1,
+    priority: 3,
   },
   /** A Flarecaster's fire. */
   shotFlare: {
@@ -815,6 +1003,7 @@ const SOUND_LIST = {
     level: 0.34,
     gap: 0.08,
     vary: 0.08,
+    priority: 3,
   },
   /** A Thunder Manta lets its blast egg fall. */
   shotEgg: {
@@ -826,6 +1015,7 @@ const SOUND_LIST = {
     level: 0.11,
     gap: 0.08,
     vary: 0.1,
+    priority: 3,
   },
   /** Any shot the game has no voice for yet. */
   shotPlain: {
@@ -837,6 +1027,32 @@ const SOUND_LIST = {
     level: 0.26,
     gap: 0.06,
     vary: 0.1,
+    priority: 3,
+  },
+  /** A Hardlight Wall deflects an enemy shot: crystalline barrier ricochet ping. */
+  shotBlocked: {
+    make: (r) =>
+      mix(r, 0.28, [
+        bell(r, 2340, 0.075, 1.2).gain(0.7),
+        tone(r, 0.12, 3400, 1950).decay(0.001, 0.03).gain(0.5),
+        noise(r, 0.06, 237).highpass(4500).decay(0.0005, 0.014).gain(0.45),
+      ]),
+    level: 0.32,
+    gap: 0.05,
+    vary: 0.1,
+    priority: 3,
+  },
+  /** A Gale wind bends a projectile off-course: airy curved Doppler whistle. */
+  shotBent: {
+    make: (r) =>
+      mix(r, 0.28, [
+        whoosh(r, 0.26, 850, 2600, 238, 2.2).swell(0.05, 0.16).gain(1.1),
+        tone(r, 0.22, 620, 1280).swell(0.06, 0.14).gain(0.35),
+      ]),
+    level: 0.26,
+    gap: 0.06,
+    vary: 0.1,
+    priority: 3,
   },
   /** A small shot arrives. */
   impact: {
@@ -848,6 +1064,7 @@ const SOUND_LIST = {
     level: 0.24,
     gap: 0.06,
     vary: 0.14,
+    priority: 3,
   },
   /** A bolt of light arrives. */
   impactSpark: {
@@ -858,6 +1075,49 @@ const SOUND_LIST = {
     level: 0.22,
     gap: 0.06,
     vary: 0.12,
+    priority: 3,
+  },
+  /** A Star Orrery starfall meteor bursts in crystalline fire. */
+  impactStarRain: {
+    make: (r) =>
+      mix(r, 0.85, [
+        blast(r, 0.55, 239).gain(0.75),
+        scatter(
+          r,
+          0.55,
+          10,
+          240,
+          (roll) => bell(r, 1800 + roll() * 3400, 0.06 + roll() * 0.08, 0.9).gain(0.45),
+          0.18,
+        ),
+        ping(r, n(86), 0.18).gain(0.4),
+      ]),
+    level: 0.64,
+    gap: 0.08,
+    vary: 0.08,
+    priority: 2,
+  },
+  /** Isolde Wren's Skyfall meteor strikes the earth: cataclysmic celestial impact. */
+  impactSkyfall: {
+    make: (r) =>
+      mix(r, 2.4, [
+        blast(r, 1.15, 241),
+        thump(r, 95, 28, 0.34).gain(0.85),
+        cracks(r, 1.3, 14, 242).gain(0.55),
+        [bell(r, n(50), 0.7, 1.1).gain(0.42), 0.02],
+        scatter(
+          r,
+          1.1,
+          12,
+          243,
+          (roll) => bell(r, 1500 + roll() * 3200, 0.08 + roll() * 0.12, 0.8).gain(0.28),
+          0.35,
+        ),
+      ]).drive(1.7),
+    level: 0.96,
+    gap: 0.3,
+    vary: 0.02,
+    priority: 1,
   },
   /** A boulder, a mine or a blast egg goes off. */
   explosion: {
@@ -865,6 +1125,7 @@ const SOUND_LIST = {
     level: 0.8,
     gap: 0.09,
     vary: 0.08,
+    priority: 2,
   },
   /** Fire bursts where a flare lands. */
   explosionFire: {
@@ -876,6 +1137,7 @@ const SOUND_LIST = {
     level: 0.5,
     gap: 0.08,
     vary: 0.1,
+    priority: 2,
   },
   /** The Gale Horn: a wall of wind. */
   coneGale: {
@@ -891,6 +1153,7 @@ const SOUND_LIST = {
     level: 0.55,
     gap: 0.12,
     vary: 0.05,
+    priority: 2,
   },
   /** The Shard Scatterer: a spray of crystal. */
   coneShard: {
@@ -910,6 +1173,7 @@ const SOUND_LIST = {
     level: 0.4,
     gap: 0.1,
     vary: 0.07,
+    priority: 2,
   },
   /** The Skywhale's breath. */
   coneBreath: {
@@ -922,6 +1186,7 @@ const SOUND_LIST = {
     level: 0.5,
     gap: 0.15,
     vary: 0.05,
+    priority: 2,
   },
 
   /** The Repulsor Pylon: a shockwave all round it. */
@@ -935,6 +1200,7 @@ const SOUND_LIST = {
     level: 0.55,
     gap: 0.1,
     vary: 0.05,
+    priority: 2,
   },
 
   // -------------------------------------------------------------------------
@@ -953,6 +1219,7 @@ const SOUND_LIST = {
     level: 0.75,
     gap: 0.1,
     vary: 0.1,
+    priority: 2,
   },
   /** A piece of wall comes down. */
   collapseWall: {
@@ -965,6 +1232,26 @@ const SOUND_LIST = {
     level: 0.5,
     gap: 0.07,
     vary: 0.14,
+    priority: 2,
+  },
+  /** Soft stone clack as shattered rubble bounces and settles. */
+  rubbleBounce: {
+    make: (r, v = 0) => {
+      const shift = 1 + (v - 1) * 0.08;
+      return mix(r, 0.11, [
+        noise(r, 0.05, 244 + v * 17)
+          .bandpass(1500 * shift, 780 * shift, 1.8)
+          .decay(0.0006, 0.011)
+          .gain(0.95),
+        thump(r, 210 * shift, 110 * shift, 0.016).gain(0.55),
+        click(r, 2800 * shift, 245 + v * 13).gain(0.35),
+      ]);
+    },
+    level: 0.24,
+    gap: 0.045,
+    vary: 0.14,
+    priority: 3,
+    variants: 3,
   },
   /** The Starheart breaks. */
   collapseHeart: {
@@ -985,6 +1272,7 @@ const SOUND_LIST = {
     level: 0.9,
     gap: 1,
     vary: 0,
+    priority: 1,
   },
 
   // -------------------------------------------------------------------------
@@ -1002,6 +1290,7 @@ const SOUND_LIST = {
     level: 0.5,
     gap: 0.08,
     vary: 0.06,
+    priority: 2,
   },
   /** The Launch Plate throws what stood on it. */
   spring: {
@@ -1014,6 +1303,34 @@ const SOUND_LIST = {
     level: 0.45,
     gap: 0.1,
     vary: 0.06,
+    priority: 2,
+  },
+  /** The Whirlwind Snare pulls raiders inward in a swirling cyclonic vortex. */
+  trapVortex: {
+    make: (r) =>
+      mix(r, 1.15, [
+        whoosh(r, 1.05, 340, 1950, 246, 2.4).tremolo(7.5, 0.45).swell(0.12, 0.62).gain(1.1),
+        tone(r, 0.95, 220, 440, 'triangle').tremolo(9, 0.4).swell(0.15, 0.55).gain(0.35),
+        noise(r, 0.95, 247).bandpass(1600, 720, 4).swell(0.12, 0.58).gain(0.45),
+      ]),
+    level: 0.48,
+    gap: 0.15,
+    vary: 0.06,
+    priority: 2,
+  },
+  /** The Phantom Cage releases eerie spectral defenders. */
+  trapPhantoms: {
+    make: (r) =>
+      mix(r, 1.0, [
+        tone(r, 0.85, 880, 310).tremolo(18, 0.55).swell(0.08, 0.58).gain(0.55),
+        tone(r, 0.85, 1325, 468, 'triangle').swell(0.08, 0.55).gain(0.35),
+        noise(r, 0.7, 248).bandpass(2800, 1100, 3.5).swell(0.06, 0.48).gain(0.55),
+        [ping(r, n(87), 0.22).gain(0.45), 0.06],
+      ]),
+    level: 0.44,
+    gap: 0.15,
+    vary: 0.06,
+    priority: 2,
   },
 
   // -------------------------------------------------------------------------
@@ -1208,6 +1525,7 @@ const SOUND_LIST = {
     level: 0.95,
     gap: 0.3,
     vary: 0.03,
+    priority: 1,
   },
   /** Orrin Vale grows to Titanform. */
   powerTitan: {
@@ -1225,6 +1543,7 @@ const SOUND_LIST = {
     level: 0.6,
     gap: 0.5,
     vary: 0,
+    priority: 1,
   },
   /** Vessa Kirin streaks forward in a Lightning Dash. */
   powerDash: {
@@ -1237,6 +1556,36 @@ const SOUND_LIST = {
     level: 0.62,
     gap: 0.15,
     vary: 0.06,
+    priority: 2,
+  },
+  /** Crackling lightning streak when a Paragon dashes through enemy lines (`paragonDashed`). */
+  dashStrike: {
+    make: (r) =>
+      mix(r, 0.42, [
+        noise(r, 0.06, 249).highpass(2200).decay(0.0005, 0.012).gain(1.25),
+        whoosh(r, 0.34, 4200, 900, 250, 1.7).decay(0.004, 0.08).gain(1.2),
+        scatter(
+          r,
+          0.28,
+          6,
+          251,
+          (roll, i) =>
+            noise(r, 0.04, 252 + i)
+              .bandpass(2100 + roll() * 2400, 1000, 2.8)
+              .decay(0.0005, 0.008)
+              .gain(0.75),
+          0.2,
+        ),
+        tone(r, 0.22, 1760, 440, 'saw')
+          .lowpass(3600)
+          .tremolo(84, 0.85)
+          .decay(0.002, 0.06)
+          .gain(0.45),
+      ]).drive(1.5),
+    level: 0.56,
+    gap: 0.08,
+    vary: 0.08,
+    priority: 2,
   },
   /** Vessa Kirin deploys a crackling Static Field. */
   powerStatic: {
@@ -1260,6 +1609,7 @@ const SOUND_LIST = {
     level: 0.54,
     gap: 0.25,
     vary: 0.05,
+    priority: 2,
   },
   /** Vessa Kirin unleashes Tempest Run across the stronghold. */
   powerTempest: {
@@ -1274,6 +1624,7 @@ const SOUND_LIST = {
     level: 0.76,
     gap: 0.4,
     vary: 0.03,
+    priority: 1,
   },
   /** Isolde Wren opens a pulling Gravity Well. */
   powerGravity: {
@@ -1286,6 +1637,7 @@ const SOUND_LIST = {
     level: 0.58,
     gap: 0.25,
     vary: 0.04,
+    priority: 2,
   },
   /** Isolde Wren rips wreckage aloft and hurls it. */
   powerWreckage: {
@@ -1298,18 +1650,25 @@ const SOUND_LIST = {
     level: 0.58,
     gap: 0.2,
     vary: 0.05,
+    priority: 2,
   },
-  /** Isolde Wren pulls a boulder down from the sky: Skyfall. */
+  /**
+   * Isolde Wren summons Skyfall: ominous gravitational cast swell ONLY.
+   * The actual meteor detonation plays via `impactSkyfall` on `projectileLanded`.
+   */
   powerSkyfall: {
     make: (r) =>
-      mix(r, 1.55, [
-        whoosh(r, 0.95, 2800, 260, 212, 1.6).swell(0.45, 0.35).gain(1.1),
-        tone(r, 0.95, 760, 110).swell(0.45, 0.35).gain(0.55),
-        [blast(r, 0.9, 213), 0.62],
-      ]).drive(1.4),
-    level: 0.82,
+      mix(r, 1.15, [
+        whoosh(r, 1.05, 2900, 260, 212, 1.8).swell(0.48, 0.32).gain(1.05),
+        tone(r, 1.05, 580, 92).swell(0.45, 0.35).gain(0.65),
+        tone(r, 0.95, 1165, 185, 'triangle').tremolo(22, 0.5).swell(0.35, 0.38).gain(0.35),
+        [bell(r, n(62), 0.45, 0.9).gain(0.35), 0.12],
+        [bell(r, n(69), 0.4, 0.8).gain(0.3), 0.28],
+      ]),
+    level: 0.72,
     gap: 0.4,
     vary: 0.03,
+    priority: 1,
   },
   /** Sol Maren raises a Hardlight Wall barrier. */
   powerHardlight: {
@@ -1322,6 +1681,7 @@ const SOUND_LIST = {
     level: 0.48,
     gap: 0.25,
     vary: 0.03,
+    priority: 2,
   },
   /** Sol Maren releases a healing pulse of Radiance. */
   powerRadiance: {
@@ -1333,6 +1693,7 @@ const SOUND_LIST = {
     level: 0.5,
     gap: 0.3,
     vary: 0.02,
+    priority: 2,
   },
   /** Sol Maren invokes Dawnbreak: radiant invulnerability and dazzling light. */
   powerDawnbreak: {
@@ -1353,6 +1714,7 @@ const SOUND_LIST = {
     level: 0.7,
     gap: 0.5,
     vary: 0,
+    priority: 1,
   },
   /** Any Paragon power the game has no voice for yet. */
   power: {
@@ -1364,6 +1726,7 @@ const SOUND_LIST = {
     level: 0.5,
     gap: 0.2,
     vary: 0.04,
+    priority: 2,
   },
   /** A Warden mends a building from afar. */
   wardenMend: {
@@ -1376,6 +1739,7 @@ const SOUND_LIST = {
     level: 0.34,
     gap: 0.2,
     vary: 0.03,
+    priority: 2,
   },
   /** A Warden wards a building. */
   wardenWard: {
@@ -1391,6 +1755,7 @@ const SOUND_LIST = {
     level: 0.4,
     gap: 0.2,
     vary: 0.03,
+    priority: 2,
   },
   /** A Warden's Thunderclap. */
   thunderclap: {
@@ -1405,6 +1770,7 @@ const SOUND_LIST = {
     level: 0.9,
     gap: 0.3,
     vary: 0.05,
+    priority: 1,
   },
   /** Any Warden power the game has no voice for yet. */
   wardenPower: {
@@ -1413,6 +1779,7 @@ const SOUND_LIST = {
     level: 0.36,
     gap: 0.2,
     vary: 0.03,
+    priority: 2,
   },
   /** A fallen Paragon stands again at its Sanctum. */
   revive: {
@@ -1428,6 +1795,7 @@ const SOUND_LIST = {
     gap: 1,
     vary: 0,
     long: true,
+    priority: 2,
   },
   // -------------------------------------------------------------------------
   // A defense about to strike
@@ -1443,6 +1811,7 @@ const SOUND_LIST = {
     level: 0.3,
     gap: 0.3,
     vary: 0.05,
+    priority: 3,
   },
   /** A weapon gathers its charge: a hum that climbs. */
   windupCharge: {
@@ -1455,6 +1824,35 @@ const SOUND_LIST = {
     level: 0.2,
     gap: 0.25,
     vary: 0.05,
+    priority: 3,
+  },
+  /** The Starheart gathers radiant harmonic energy before releasing a defensive pulse. */
+  windupStarheart: {
+    make: (r) =>
+      mix(r, 0.58, [
+        tone(r, 0.55, 293.66, 587.33).swell(0.46, 0.06).gain(0.55),
+        tone(r, 0.55, 440, 880, 'triangle').swell(0.48, 0.06).gain(0.42),
+        noise(r, 0.54, 258).bandpass(1800, 4800, 3.8).swell(0.46, 0.05).gain(0.32),
+        [bell(r, n(74), 0.16, 0.85).gain(0.45), 0.18],
+      ]),
+    level: 0.32,
+    gap: 0.25,
+    vary: 0.03,
+    priority: 2,
+  },
+  /** The Star Orrery aligns its rings in a celestial harmonic swell before starfall. */
+  windupStarRain: {
+    make: (r) =>
+      mix(r, 0.72, [
+        tone(r, 0.68, 330, 990).swell(0.56, 0.08).gain(0.48),
+        tone(r, 0.68, 496, 1480, 'triangle').tremolo(16, 0.35).swell(0.54, 0.08).gain(0.34),
+        chime(r, [74, 81, 86], 0.14, 0.14, ping).gain(0.5),
+        noise(r, 0.65, 259).bandpass(2200, 5400, 4.2).swell(0.55, 0.06).gain(0.28),
+      ]),
+    level: 0.28,
+    gap: 0.3,
+    vary: 0.04,
+    priority: 2,
   },
   /** A heavy weapon is drawn back: a ratchet that quickens. */
   windupLoad: {
@@ -1476,6 +1874,7 @@ const SOUND_LIST = {
     level: 0.3,
     gap: 0.3,
     vary: 0.06,
+    priority: 3,
   },
 
   /** Lightning leaps from one raider to the next. */
@@ -1501,6 +1900,7 @@ const SOUND_LIST = {
     level: 0.55,
     gap: 0.1,
     vary: 0.08,
+    priority: 2,
   },
   /** A split beam strikes several raiders at once. */
   chainBeam: {
@@ -1514,6 +1914,21 @@ const SOUND_LIST = {
     level: 0.22,
     gap: 0.1,
     vary: 0.06,
+    priority: 2,
+  },
+  /** The Sunlance in multi-target split mode: searing forked solar beams. */
+  chainSunlance: {
+    make: (r) =>
+      mix(r, 0.44, [
+        tone(r, 0.38, 920, 1180, 'saw').bandpass(1700, 2400, 2.4).swell(0.01, 0.24).gain(0.65),
+        tone(r, 0.38, 1840, 1480).tremolo(52, 0.45).swell(0.01, 0.26).gain(0.45),
+        noise(r, 0.34, 260).bandpass(3400, 5200, 3.0).swell(0.01, 0.24).gain(0.42),
+        ping(r, 2760, 0.06).gain(0.45),
+      ]).drive(1.35),
+    level: 0.34,
+    gap: 0.08,
+    vary: 0.05,
+    priority: 2,
   },
   /** A defense that lay in wait rises out of the ground. */
   woke: {
@@ -1528,6 +1943,7 @@ const SOUND_LIST = {
     level: 0.5,
     gap: 0.2,
     vary: 0.05,
+    priority: 2,
   },
 
   // -------------------------------------------------------------------------
@@ -1548,6 +1964,7 @@ const SOUND_LIST = {
     level: 0.3,
     gap: 0.3,
     vary: 0.05,
+    priority: 3,
   },
   /** The survivors of a raid come home. */
   returned: {
@@ -1559,6 +1976,7 @@ const SOUND_LIST = {
     level: 0.3,
     gap: 1,
     vary: 0.02,
+    priority: 2,
   },
 
   // -------------------------------------------------------------------------
@@ -1576,6 +1994,7 @@ const SOUND_LIST = {
     level: 0.075,
     gap: 0.4,
     vary: 0.12,
+    priority: 3,
   },
   /** A bird that trills: many short notes, falling a little. */
   birdTrill: {
@@ -1589,6 +2008,7 @@ const SOUND_LIST = {
     level: 0.06,
     gap: 0.4,
     vary: 0.1,
+    priority: 3,
   },
   /** A bird with a song: a few long notes, then a flourish. */
   birdSong: {
@@ -1606,6 +2026,66 @@ const SOUND_LIST = {
     level: 0.07,
     gap: 0.6,
     vary: 0.1,
+    priority: 3,
+  },
+  /** Delicate alpine crystalline ice chime for Frostspire ambience. */
+  iceChime: {
+    make: (r) =>
+      mix(r, 1.35, [
+        bell(r, n(86), 0.24, 0.7).gain(0.7),
+        [bell(r, n(93), 0.28, 0.75).gain(0.6), 0.14],
+        [ping(r, n(98), 0.22).gain(0.45), 0.3],
+      ]),
+    level: 0.08,
+    gap: 0.8,
+    vary: 0.12,
+    priority: 3,
+  },
+  /** Warm dry desert sand/dust shimmer sweep for Suncrest ambience. */
+  sandShimmer: {
+    make: (r) =>
+      mix(r, 0.9, [
+        noise(r, 0.85, 261).bandpass(2600, 4100, 3.5).swell(0.32, 0.42).gain(1.0),
+        noise(r, 0.7, 262).bandpass(1300, 1900, 2.2).swell(0.24, 0.38).gain(0.5),
+      ]),
+    level: 0.07,
+    gap: 1.0,
+    vary: 0.1,
+    priority: 3,
+  },
+  /** Soft volcanic ember pop and crackle for Stormpeak ambience. */
+  emberCrackle: {
+    make: (r) =>
+      scatter(
+        r,
+        0.55,
+        7,
+        263,
+        (roll, i) =>
+          noise(r, 0.035, 264 + i)
+            .bandpass(1800 + roll() * 3200, 900 + roll() * 1100, 2.4)
+            .decay(0.0005, 0.005 + roll() * 0.008)
+            .gain(0.55 + roll() * 0.45),
+        0.42,
+      ),
+    level: 0.09,
+    gap: 0.5,
+    vary: 0.14,
+    priority: 3,
+  },
+  /** Distant rolling storm thunder for Stormpeak weather & lightning hooks. */
+  distantThunder: {
+    make: (r) =>
+      mix(r, 3.2, [
+        noise(r, 3.1, 272).bandpass(130, 68, 0.85).tremolo(4.2, 0.55).swell(0.18, 2.1).gain(1.4),
+        noise(r, 2.4, 273).lowpass(360, 110).tremolo(6.8, 0.5).swell(0.08, 1.8).gain(1.1),
+        thump(r, 78, 32, 0.38).gain(0.6),
+      ]).drive(1.4),
+    level: 0.28,
+    gap: 2.0,
+    vary: 0.08,
+    long: true,
+    priority: 3,
   },
   /** A cheerful rising chime when the player finishes a tutorial step. */
   tutorialDone: {
@@ -1618,6 +2098,7 @@ const SOUND_LIST = {
     level: 0.22,
     gap: 0.35,
     vary: 0.02,
+    priority: 2,
   },
   /** A glowing Sky-Drop relic crashes onto the island with a crystal chime. */
   skyDropLand: {
@@ -1631,6 +2112,7 @@ const SOUND_LIST = {
     level: 0.34,
     gap: 0.35,
     vary: 0.04,
+    priority: 2,
   },
   /** Shattering and claiming a Sky-Drop relic: sparkling rising burst. */
   skyDropClaim: {
@@ -1644,6 +2126,7 @@ const SOUND_LIST = {
     level: 0.36,
     gap: 0.2,
     vary: 0.05,
+    priority: 2,
   },
   /** A triumphant war-horn & bell flourish when a tactical War Order is completed. */
   warOrderDone: {
@@ -1657,6 +2140,7 @@ const SOUND_LIST = {
     level: 0.38,
     gap: 0.4,
     vary: 0.02,
+    priority: 2,
   },
 } as const satisfies Record<string, SoundDef>;
 
@@ -1666,12 +2150,24 @@ export const SOUNDS: Readonly<Record<SoundName, SoundDef>> = SOUND_LIST;
 
 export const SOUND_NAMES = Object.keys(SOUND_LIST) as SoundName[];
 
+/** How many micro-variants a sound builds (1 for standard sounds, 2-3 for rapid hits/shots). */
+export function variantCount(name: SoundName): number {
+  return Math.max(1, SOUNDS[name].variants ?? 1);
+}
+
+/** Voice-stealing priority for a sound: 1 = climax, 2 = important, 3 = frequent/foley. */
+export function priorityOf(name: SoundName): SoundPriority {
+  const def = SOUNDS[name];
+  if (def.priority !== undefined) return def.priority;
+  return def.level >= 0.7 ? 2 : 3;
+}
+
 /**
  * Builds one sound, with its loudest moment just under full. `rate` is how
  * many samples a second the result has: see `rateFor`.
  */
-export function buildSound(name: SoundName, rate: number): Float32Array {
-  return SOUNDS[name].make(rate).tail(0.005).normalise(0.92).data;
+export function buildSound(name: SoundName, rate: number, variant = 0): Float32Array {
+  return SOUNDS[name].make(rate, variant).tail(0.005).normalise(0.92).data;
 }
 
 /** The sample rate to build a sound at, for a browser that plays at `rate`. */
@@ -1681,10 +2177,14 @@ export function rateFor(name: SoundName, rate: number): number {
 
 /**
  * The order to build the sounds in ahead of time: the short ones a player
- * hears in the first seconds come first, the long rare ones last.
+ * hears in the first seconds come first, the long or deferred rare ones last.
  */
 export function warmOrder(): SoundName[] {
-  const long = SOUND_NAMES.filter((name) => SOUNDS[name].long === true);
-  const short = SOUND_NAMES.filter((name) => SOUNDS[name].long !== true);
-  return [...short, ...long];
+  const late = SOUND_NAMES.filter(
+    (name) => SOUNDS[name].long === true || SOUNDS[name].deferred === true,
+  );
+  const early = SOUND_NAMES.filter(
+    (name) => SOUNDS[name].long !== true && SOUNDS[name].deferred !== true,
+  );
+  return [...early, ...late];
 }

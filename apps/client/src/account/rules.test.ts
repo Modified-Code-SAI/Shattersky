@@ -288,10 +288,11 @@ describe.skipIf(emulator === undefined)('the database rules', () => {
     await assertSucceeds(deleteDoc(mine));
   });
 
-  it('let non-anonymous owners maintain their leaderboard row while blocking guests and invalid shapes', async () => {
+  it('let only the match server write leaderboard rows while allowing bounded public reads', async () => {
     const mine = doc(as('wren'), LEADERBOARD, 'wren');
 
-    // Guests, bare tokens, and unauthenticated clients cannot write leaderboard rows.
+    // Clients (signed-in Google users, guests, bare tokens, and unauthenticated) cannot write leaderboard rows.
+    await assertFails(setDoc(mine, leaderboardDoc('wren')));
     await assertFails(
       setDoc(doc(guest('visitor'), LEADERBOARD, 'visitor'), leaderboardDoc('visitor')),
     );
@@ -300,12 +301,14 @@ describe.skipIf(emulator === undefined)('the database rules', () => {
     );
     await assertFails(setDoc(doc(nobody(), LEADERBOARD, 'wren'), leaderboardDoc('wren')));
 
-    // Valid create and update succeed.
-    await assertSucceeds(setDoc(mine, leaderboardDoc('wren')));
-    await assertSucceeds(setDoc(mine, leaderboardDoc('wren', { campaignStars: 24, wins: 15 })));
+    // Simulate match server writing authoritative leaderboard row via Admin SDK.
+    await env.withSecurityRulesDisabled(async (server) => {
+      await setDoc(doc(server.firestore(), LEADERBOARD, 'wren'), leaderboardDoc('wren'));
+    });
 
-    // Public reads and bounded list queries (<= 25) succeed; unbounded and limit(26) fail.
+    // Public single-doc reads and bounded list queries (<= 25) succeed; unbounded and limit(26) fail.
     await assertSucceeds(getDoc(doc(nobody(), LEADERBOARD, 'wren')));
+    await assertSucceeds(getDoc(mine));
     await assertSucceeds(
       getDocs(
         query(collection(nobody(), LEADERBOARD), orderBy('campaignStars', 'desc'), limit(25)),
@@ -314,27 +317,44 @@ describe.skipIf(emulator === undefined)('the database rules', () => {
     await assertFails(getDocs(collection(nobody(), LEADERBOARD)));
     await assertFails(getDocs(query(collection(nobody(), LEADERBOARD), limit(26))));
 
-    // Invalid shapes and cross-user writes/deletes are refused.
-    const missingName = leaderboardDoc('wren');
-    delete missingName.name;
-    const refused: Record<string, unknown>[] = [
-      leaderboardDoc('rook'),
-      leaderboardDoc('wren', { campaignStars: 37 }),
-      leaderboardDoc('wren', { masteryRank: 3 }),
-      leaderboardDoc('wren', { masteryRank: 41 }),
-      leaderboardDoc('wren', { citadelBiome: 'void' }),
-      leaderboardDoc('wren', { extra: 1 }),
-      leaderboardDoc('wren', { updatedAt: 123 }),
-      missingName,
-    ];
-    for (const row of refused) await assertFails(setDoc(mine, row));
-
-    await assertFails(setDoc(doc(as('rook'), LEADERBOARD, 'wren'), leaderboardDoc('wren')));
+    // Clients cannot update or delete server-authored leaderboard rows.
+    await assertFails(setDoc(mine, leaderboardDoc('wren', { campaignStars: 36, wins: 999 })));
+    await assertFails(deleteDoc(mine));
     await assertFails(deleteDoc(doc(as('rook'), LEADERBOARD, 'wren')));
-    await assertFails(deleteDoc(doc(guest('wren'), LEADERBOARD, 'wren')));
+  });
 
-    // Non-anonymous owner can delete their own row.
-    await assertSucceeds(deleteDoc(mine));
+  it('allow optional multi-slot blueprints, quests, and match history on wardens saves with bounds', async () => {
+    const mine = doc(as('wren'), WARDENS, 'wren');
+    await assertSucceeds(
+      setDoc(
+        mine,
+        written({
+          blueprints: { tier1: BLUEPRINT, tier2: BLUEPRINT },
+          blueprintsAt: 1_700_000_002_000,
+          quests: { q1: 2, q2: 5 },
+          questsAt: 1_700_000_002_000,
+          history: [{ id: 'm1', outcome: 'won', renown: 12 }],
+          historyAt: 1_700_000_002_000,
+        }),
+      ),
+    );
+    // Reject oversized optional collections.
+    await assertFails(
+      setDoc(
+        mine,
+        written({
+          blueprints: { a: 1, b: 2, c: 3, d: 4, e: 5, f: 6 },
+        }),
+      ),
+    );
+    await assertFails(
+      setDoc(
+        mine,
+        written({
+          history: Array.from({ length: 26 }, (_, i) => ({ id: `m${i}` })),
+        }),
+      ),
+    );
   });
 
   it('keep everything else closed', async () => {

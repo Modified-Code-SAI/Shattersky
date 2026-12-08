@@ -34,6 +34,7 @@ declare global {
 }
 
 function fail(message: string): void {
+  document.getElementById('boot-splash')?.remove();
   const box = document.createElement('div');
   box.className = 'fatal';
   box.textContent = message;
@@ -64,11 +65,35 @@ function cloudOpener(
   return async () => (await import('./account/firebase.ts')).openFirebase(settings, emulator);
 }
 
+function setBootProgress(pct: number, text: string): void {
+  const fill = document.getElementById('boot-fill');
+  const status = document.getElementById('boot-status');
+  if (fill !== null) fill.style.width = `${Math.min(100, Math.max(0, pct))}%`;
+  if (status !== null) status.textContent = text;
+}
+
+function dismissBootSplash(): void {
+  const splash = document.getElementById('boot-splash');
+  if (splash === null || splash.classList.contains('boot-done')) return;
+  setBootProgress(100, 'Ready');
+  splash.classList.add('boot-done');
+  window.setTimeout(() => splash.remove(), 340);
+}
+
+const SCREEN_ARIA: Readonly<Record<string, string>> = {
+  menu: 'Shattersky main menu over live sky-island preview',
+  home: 'Home Citadel 3D stronghold builder',
+  skirmish: 'Active Shattersky stronghold battle',
+  raid: 'Sky-island raid battlefield',
+  replay: 'Replay of a Shattersky raid',
+};
+
 async function main(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#scene');
   const hudRoot = document.querySelector<HTMLElement>('#hud');
   if (canvas === null || hudRoot === null) throw new Error('The page is missing its canvas.');
 
+  setBootProgress(38, 'Loading game rules and 3D stage…');
   const query = new URLSearchParams(window.location.search);
   const data = indexGameData(GAME_DATA);
   const store = browserStore();
@@ -79,6 +104,7 @@ async function main(): Promise<void> {
     forceWebGL: query.has('webgl'),
     quality: qualityFromQuery(query, loadSettings(store).quality),
   });
+  setBootProgress(78, 'Preparing account, audio, and interface…');
 
   const account = new Account({
     store,
@@ -93,6 +119,9 @@ async function main(): Promise<void> {
   audio.attachInterface(hudRoot);
 
   let lastUiScale: number | null = null;
+  let lastSubtitleScale: number | null = null;
+  let lastColorblind: string | null = null;
+  let lastHighContrast: boolean | null = null;
   let lastScreen: string | null = null;
   const game = new Game({
     stage,
@@ -105,16 +134,32 @@ async function main(): Promise<void> {
     labels: document.querySelector<HTMLElement>('#labels'),
     present: (model) => {
       // The interface's size is one number that every measurement in the style sheet follows.
-      const uiScale = model.settings.values.uiScale;
-      if (uiScale !== lastUiScale) {
-        lastUiScale = uiScale;
-        document.documentElement.style.setProperty('--ui-scale', String(uiScale));
+      const vals = model.settings.values;
+      if (vals.uiScale !== lastUiScale) {
+        lastUiScale = vals.uiScale;
+        document.documentElement.style.setProperty('--ui-scale', String(vals.uiScale));
+      }
+      if (vals.subtitleScale !== lastSubtitleScale) {
+        lastSubtitleScale = vals.subtitleScale;
+        document.documentElement.style.setProperty('--subtitle-scale', String(vals.subtitleScale));
+      }
+      if (vals.colorblindMode !== lastColorblind) {
+        lastColorblind = vals.colorblindMode;
+        if (vals.colorblindMode === 'none') delete document.documentElement.dataset.colorblind;
+        else document.documentElement.dataset.colorblind = vals.colorblindMode;
+      }
+      if (vals.highContrast !== lastHighContrast) {
+        lastHighContrast = vals.highContrast;
+        if (vals.highContrast) document.documentElement.dataset.highContrast = 'true';
+        else delete document.documentElement.dataset.highContrast;
       }
       if (model.screen !== lastScreen) {
         lastScreen = model.screen;
         hudRoot.dataset.screen = model.screen;
+        canvas.setAttribute('aria-label', SCREEN_ARIA[model.screen] ?? 'Shattersky 3D stronghold');
       }
       render(<App model={model} actions={game} />, hudRoot);
+      dismissBootSplash();
     },
   });
   game.attach();

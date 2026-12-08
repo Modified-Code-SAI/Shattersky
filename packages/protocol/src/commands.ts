@@ -21,6 +21,7 @@ import type {
   WardenPowerId,
 } from './ids.ts';
 import type { Angle, Facing, TilePos, Vec2 } from './space.ts';
+import { TARGET_PRIORITIES, type TargetPriority } from './state.ts';
 
 // ---------------------------------------------------------------------------
 // Building the stronghold
@@ -259,6 +260,86 @@ export interface ClaimSkyDropCommand {
 }
 
 // ---------------------------------------------------------------------------
+// Queue, structure & army management
+// ---------------------------------------------------------------------------
+
+/**
+ * Cancel an in-progress construction or upgrade on your own island, refunding
+ * 75% of its cost (clamped to storage). Cancelling an unbuilt level-1 structure
+ * removes it; cancelling an upgrade returns it to active at its current level.
+ * Not while your stronghold is under raid.
+ */
+export interface CancelWorkCommand {
+  readonly type: 'cancelWork';
+  readonly structure: EntityId;
+}
+
+/**
+ * Cancel a queued squad in the War Hall training queue with a 100% refund
+ * (clamped to storage). Null cancels the last queued squad.
+ */
+export interface CancelTrainingCommand {
+  readonly type: 'cancelTraining';
+  /** 0-based index into `player.training`, or null to cancel the last queued squad. */
+  readonly index: number | null;
+}
+
+/**
+ * Cancel a queued Invocation in the Invocation Forge queue with a 100% refund
+ * (clamped to storage). Null cancels the last queued Invocation.
+ */
+export interface CancelInvocationCommand {
+  readonly type: 'cancelInvocation';
+  /** 0-based index into `player.preparing`, or null to cancel the last queued Invocation. */
+  readonly index: number | null;
+}
+
+/**
+ * Cancel active research in the Research Spire, refunding 75% of its cost
+ * (clamped to storage).
+ */
+export interface CancelResearchCommand {
+  readonly type: 'cancelResearch';
+}
+
+/**
+ * Dismiss one ready squad of `unitType` from your army to free army capacity
+ * (or a siege slot). Not while you are away on a raid.
+ */
+export interface DismissSquadCommand {
+  readonly type: 'dismissSquad';
+  readonly unitType: UnitTypeId;
+}
+
+/**
+ * Unload one squad of `unitType` from your Garrison Hall back into your army,
+ * if army capacity allows and your stronghold is not under raid.
+ */
+export interface UnloadGarrisonCommand {
+  readonly type: 'unloadGarrison';
+  readonly unitType: UnitTypeId;
+}
+
+/**
+ * Unload one carried squad of `unitType` from your Siege Tortoise back into
+ * your army, if army capacity allows and you are not away on a raid.
+ */
+export interface UnloadSiegeCommand {
+  readonly type: 'unloadSiege';
+  readonly unitType: UnitTypeId;
+}
+
+/**
+ * Set the targeting priority of one of your single-target defense structures.
+ * Done at once, costs nothing and needs no Wisp. Not while under raid.
+ */
+export interface SetTargetPriorityCommand {
+  readonly type: 'setTargetPriority';
+  readonly structure: EntityId;
+  readonly priority: TargetPriority;
+}
+
+// ---------------------------------------------------------------------------
 // The full set
 // ---------------------------------------------------------------------------
 
@@ -283,7 +364,15 @@ export type Command =
   | UseParagonPowerCommand
   | RetreatCommand
   | UseWardenPowerCommand
-  | ClaimSkyDropCommand;
+  | ClaimSkyDropCommand
+  | CancelWorkCommand
+  | CancelTrainingCommand
+  | CancelInvocationCommand
+  | CancelResearchCommand
+  | DismissSquadCommand
+  | UnloadGarrisonCommand
+  | UnloadSiegeCommand
+  | SetTargetPriorityCommand;
 
 /** The name of a command, for example `landSquad`. */
 export type CommandType = Command['type'];
@@ -310,7 +399,126 @@ export const COMMAND_TYPES = [
   'retreat',
   'useWardenPower',
   'claimSkyDrop',
+  'cancelWork',
+  'cancelTraining',
+  'cancelInvocation',
+  'cancelResearch',
+  'dismissSquad',
+  'unloadGarrison',
+  'unloadSiege',
+  'setTargetPriority',
 ] as const satisfies readonly CommandType[];
+
+function isWholeNum(v: unknown): v is number {
+  return typeof v === 'number' && Number.isSafeInteger(v);
+}
+
+function isObj(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function isVec2Val(v: unknown): boolean {
+  return isObj(v) && isWholeNum(v.x) && isWholeNum(v.y);
+}
+
+function isTileVal(v: unknown): boolean {
+  return isObj(v) && isWholeNum(v.tx) && isWholeNum(v.ty);
+}
+
+function isFacingVal(v: unknown): boolean {
+  return v === 0 || v === 1 || v === 2 || v === 3;
+}
+
+/**
+ * Validates that an untrusted value has the shape and whole-number field types
+ * of a known `Command`. Does not check game rules (which `Simulation.check` does).
+ */
+export function validateCommand(value: unknown): value is Command {
+  if (!isObj(value) || typeof value.type !== 'string') return false;
+  switch (value.type) {
+    case 'placeStructure':
+      return (
+        typeof value.structureType === 'string' &&
+        isTileVal(value.tile) &&
+        isFacingVal(value.facing)
+      );
+    case 'moveStructure':
+      return isWholeNum(value.structure) && isTileVal(value.tile) && isFacingVal(value.facing);
+    case 'removeStructure':
+    case 'upgradeStructure':
+    case 'cancelWork':
+      return isWholeNum(value.structure);
+    case 'setStructureMode':
+      return isWholeNum(value.structure) && typeof value.mode === 'string';
+    case 'setTargetPriority':
+      return (
+        isWholeNum(value.structure) &&
+        typeof value.priority === 'string' &&
+        (TARGET_PRIORITIES as readonly string[]).includes(value.priority)
+      );
+    case 'rearmTraps':
+    case 'retreat':
+    case 'cancelResearch':
+      return true;
+    case 'trainSquad':
+    case 'dismissSquad':
+    case 'unloadGarrison':
+    case 'unloadSiege':
+      return typeof value.unitType === 'string';
+    case 'prepareInvocation':
+      return typeof value.invocation === 'string';
+    case 'startResearch':
+      return typeof value.subject === 'string';
+    case 'garrisonSquad':
+    case 'loadSquad':
+      return typeof value.unitType === 'string' && isWholeNum(value.host);
+    case 'startRaid':
+      return isWholeNum(value.target);
+    case 'landSquad': {
+      if (typeof value.unitType !== 'string' || !isVec2Val(value.at)) return false;
+      const ft = value.firstTarget;
+      if (ft === null) return true;
+      if (!isObj(ft)) return false;
+      if (ft.kind === 'structure') return isWholeNum(ft.structure);
+      return ft.kind === 'point' && isVec2Val(ft.at);
+    }
+    case 'landParagon':
+      return isVec2Val(value.at);
+    case 'castInvocation':
+      return (
+        typeof value.invocation === 'string' &&
+        isVec2Val(value.at) &&
+        (value.direction === null || isWholeNum(value.direction))
+      );
+    case 'orderParagon': {
+      const order = value.order;
+      if (!isObj(order)) return false;
+      if (order.kind === 'move') return isVec2Val(order.to);
+      if (order.kind === 'attack') return isWholeNum(order.target);
+      return false;
+    }
+    case 'useParagonPower':
+      return (
+        (value.slot === 0 || value.slot === 1 || value.slot === 2) &&
+        (value.at === null || isVec2Val(value.at)) &&
+        (value.target === null || isWholeNum(value.target))
+      );
+    case 'useWardenPower':
+      return (
+        typeof value.power === 'string' &&
+        isWholeNum(value.island) &&
+        (value.at === null || isVec2Val(value.at)) &&
+        (value.structure === null || isWholeNum(value.structure))
+      );
+    case 'claimSkyDrop':
+      return isWholeNum(value.drop);
+    case 'cancelTraining':
+    case 'cancelInvocation':
+      return value.index === null || (isWholeNum(value.index) && value.index >= 0);
+    default:
+      return false;
+  }
+}
 
 /** A command together with who sent it. */
 export interface PlayerCommand {

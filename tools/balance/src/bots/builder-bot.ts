@@ -41,6 +41,13 @@ import {
   type StructureView,
   type WorldView,
 } from '@shattersky/protocol';
+import {
+  computeIslandSynergies,
+  previewPlacementSynergies,
+  type SynergyKind,
+  type SynergyLink,
+  type SynergyStructure,
+} from '@shattersky/sim';
 import { footprint, insideBuildArea, type Layout } from '../layouts/layout.ts';
 import { buildStronghold, type PatternId } from '../layouts/patterns.ts';
 import type { Bot, Difficulty } from './raid-bot.ts';
@@ -106,14 +113,233 @@ const QUICK_SHARE = 0.6;
 /** How often it asks again for a piece the game did not take before it gives the piece up. */
 const TRIES = 3;
 
+const SYNERGY_ANCHORS = new Set([
+  'invocationForge',
+  'researchSpire',
+  'stoneVault',
+  'aetherCistern',
+  'garrisonHall',
+  'paragonSanctum',
+]);
+
 /** What is bought first: 0 before 1, and so on. */
 function rankOf(def: StructureDef): number {
   if (def.produces !== undefined && def.category !== 'core') return 0;
   if (def.role === 'trainsSquads') return 1;
-  if (def.category === 'defense') return 2;
-  if (def.category === 'trap') return 4;
-  if (def.category === 'wall') return 5;
-  return 3;
+  if (def.id === 'wispLodge') return 2;
+  if (def.id === 'bastionTower') return 3;
+  if (def.category === 'defense') return 4;
+  if (SYNERGY_ANCHORS.has(def.id)) return 5;
+  if (def.category === 'trap') return 7;
+  if (def.category === 'wall') return 8;
+  return 6;
+}
+
+const SYNERGY_WEIGHT: Readonly<Record<SynergyKind, number>> = {
+  forgeLink: 4,
+  bastionRampart: 3,
+  garrisonWatch: 4,
+  heartwellAura: 3,
+};
+
+function scoreLinks(links: readonly SynergyLink[]): number {
+  let total = 0;
+  for (const link of links) total += SYNERGY_WEIGHT[link.kind];
+  return total;
+}
+
+/**
+ * Nudges synergy-relevant buildings (Bastion Towers, Forges/Spires, Quarries,
+ * Aether Wells, Vaults, Cisterns) into legal nearby tiles that activate
+ * Forge Link, Bastion Rampart, Heartwell Aura, and Garrison Watch without
+ * overlapping any structure or leaving the build area.
+ */
+export function optimizePlanSynergies(layout: Layout, data: GameData, index: DataIndex): Layout {
+  const size = data.rules.island.sizeTiles;
+  const entries: StructureSetup[] = layout.map((entry) => ({
+    ...entry,
+    tile: { ...entry.tile },
+  }));
+  const taken = new Int32Array(size * size).fill(-1);
+  const asSynergy: SynergyStructure[] = [];
+
+  const footprintOfEntry = (entry: StructureSetup): { w: number; h: number } => {
+    const def = index.structure(entry.type);
+    return def === undefined ? { w: 1, h: 1 } : footprint(def, entry.facing);
+  };
+
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i]!;
+    const { w, h } = footprintOfEntry(entry);
+    for (let y = entry.tile.ty; y < entry.tile.ty + h; y++) {
+      for (let x = entry.tile.tx; x < entry.tile.tx + w; x++) {
+        taken[y * size + x] = i;
+      }
+    }
+    asSynergy.push({
+      id: i + 1,
+      type: entry.type,
+      island: 0,
+      tile: entry.tile,
+      facing: entry.facing,
+      state: 'active',
+    });
+  }
+
+  const fitsAt = (idx: number, tx: number, ty: number, w: number, h: number): boolean => {
+    if (!insideBuildArea(data, tx, ty, w, h)) return false;
+    for (let y = ty; y < ty + h; y++) {
+      for (let x = tx; x < tx + w; x++) {
+        const holder = taken[y * size + x]!;
+        if (holder !== -1 && holder !== idx) return false;
+      }
+    }
+    return true;
+  };
+
+  const partnerIndices = (type: string): { anchors: number[]; maxGap: number } | null => {
+    const match = (predicate: (entry: StructureSetup) => boolean): number[] => {
+      const list: number[] = [];
+      for (let i = 0; i < entries.length; i++) {
+        if (predicate(entries[i]!)) list.push(i);
+      }
+      return list;
+    };
+    switch (type) {
+      case 'quarry':
+        return {
+          anchors: match((e) => e.type === 'starheart' || e.type === 'stoneVault'),
+          maxGap: 0,
+        };
+      case 'aetherWell':
+        return {
+          anchors: match((e) => e.type === 'starheart' || e.type === 'aetherCistern'),
+          maxGap: 0,
+        };
+      case 'stoneVault':
+        return { anchors: match((e) => e.type === 'quarry'), maxGap: 0 };
+      case 'aetherCistern':
+        return { anchors: match((e) => e.type === 'aetherWell'), maxGap: 0 };
+      case 'invocationForge':
+      case 'researchSpire':
+        return {
+          anchors: match((e) => index.structure(e.type)?.category === 'defense'),
+          maxGap: 1,
+        };
+      case 'bastionTower':
+        return {
+          anchors: match(
+            (e) =>
+              e.type === 'wall' ||
+              e.type === 'gate' ||
+              e.type === 'warHall' ||
+              e.type === 'garrisonHall' ||
+              e.type === 'paragonSanctum' ||
+              e.type === 'invocationForge' ||
+              e.type === 'researchSpire',
+          ),
+          maxGap: 1,
+        };
+      default:
+        return null;
+    }
+  };
+
+  const order = [
+    'bastionTower',
+    'invocationForge',
+    'researchSpire',
+    'quarry',
+    'aetherWell',
+    'stoneVault',
+    'aetherCistern',
+  ];
+
+  for (const targetType of order) {
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i]!;
+      if (entry.type !== targetType) continue;
+      const spec = partnerIndices(entry.type);
+      if (spec === null || spec.anchors.length === 0) continue;
+      const { w, h } = footprintOfEntry(entry);
+      const origX = entry.tile.tx;
+      const origY = entry.tile.ty;
+      const currentScore = scoreLinks(
+        previewPlacementSynergies(
+          asSynergy,
+          index,
+          0,
+          { type: entry.type, tile: entry.tile, facing: entry.facing },
+          i + 1,
+        ),
+      );
+
+      // Collect legal candidate tiles adjacent to (or within maxGap of) synergy partners.
+      const seen = new Set<number>();
+      let bestScore = currentScore;
+      let bestDistSq = 0;
+      let bestX = origX;
+      let bestY = origY;
+
+      for (const anchorIdx of spec.anchors) {
+        if (anchorIdx === i) continue;
+        const anchor = entries[anchorIdx]!;
+        const af = footprintOfEntry(anchor);
+        const minTx = Math.max(0, anchor.tile.tx - w - spec.maxGap);
+        const maxTx = Math.min(size - w, anchor.tile.tx + af.w + spec.maxGap);
+        const minTy = Math.max(0, anchor.tile.ty - h - spec.maxGap);
+        const maxTy = Math.min(size - h, anchor.tile.ty + af.h + spec.maxGap);
+        for (let ty = minTy; ty <= maxTy; ty++) {
+          for (let tx = minTx; tx <= maxTx; tx++) {
+            // Only test perimeter tiles around the anchor (not interiors).
+            if (tx > minTx && tx < maxTx && ty > minTy && ty < maxTy && spec.maxGap === 0) {
+              continue;
+            }
+            const key = ty * size + tx;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            if (!fitsAt(i, tx, ty, w, h)) continue;
+            const links = previewPlacementSynergies(
+              asSynergy,
+              index,
+              0,
+              { type: entry.type, tile: { tx, ty }, facing: entry.facing },
+              i + 1,
+            );
+            const score = scoreLinks(links);
+            if (score <= currentScore) continue;
+            const dx = tx - origX;
+            const dy = ty - origY;
+            const distSq = dx * dx + dy * dy;
+            if (
+              score > bestScore ||
+              (score === bestScore &&
+                (distSq < bestDistSq ||
+                  (distSq === bestDistSq && (ty < bestY || (ty === bestY && tx < bestX)))))
+            ) {
+              bestScore = score;
+              bestDistSq = distSq;
+              bestX = tx;
+              bestY = ty;
+            }
+          }
+        }
+      }
+
+      if (bestScore > currentScore && (bestX !== origX || bestY !== origY)) {
+        for (let y = origY; y < origY + h; y++) {
+          for (let x = origX; x < origX + w; x++) taken[y * size + x] = -1;
+        }
+        for (let y = bestY; y < bestY + h; y++) {
+          for (let x = bestX; x < bestX + w; x++) taken[y * size + x] = i;
+        }
+        const moved: StructureSetup = { ...entry, tile: { tx: bestX, ty: bestY } };
+        entries[i] = moved;
+        asSynergy[i] = { ...asSynergy[i]!, tile: moved.tile };
+      }
+    }
+  }
+  return entries;
 }
 
 /** True for what counts toward a tier's structure limit: everything but walls and traps. */
@@ -144,9 +370,16 @@ function spend(have: Budget, cost: ResourceAmounts): void {
 /**
  * A plan for every tier: the pattern asked for, or failing that one that
  * finds room. Null for a tier no pattern could be built at, which leaves the
- * stronghold as it stands at that tier.
+ * stronghold as it stands at that tier. Skilled bots also optimize the plan
+ * for adjacency synergies.
  */
-function plansFor(data: GameData, patterns: readonly PatternId[], seed: number): (Layout | null)[] {
+function plansFor(
+  data: GameData,
+  index: DataIndex,
+  patterns: readonly PatternId[],
+  seed: number,
+  optimize: boolean,
+): (Layout | null)[] {
   const plans: (Layout | null)[] = [];
   for (const tierDef of data.ascension) {
     let plan: Layout | null = null;
@@ -154,7 +387,8 @@ function plansFor(data: GameData, patterns: readonly PatternId[], seed: number):
     for (const pattern of [...patterns, 'outposts', 'keep'] as const) {
       for (let turn = 0; turn < 4 && plan === null; turn++) {
         try {
-          plan = buildStronghold({ pattern, tier: tierDef.tier, seed: seed + turn, data });
+          const built = buildStronghold({ pattern, tier: tierDef.tier, seed: seed + turn, data });
+          plan = optimize ? optimizePlanSynergies(built, data, index) : built;
         } catch {
           plan = null;
         }
@@ -175,7 +409,13 @@ export function createBuilderBot(options: BuilderBotOptions): BuilderBot {
   const choices = BUILDER_PATTERNS[difficulty];
   const first = options.pattern ?? choices[(options.seed >>> 0) % choices.length]!;
   // The other pattern of the level stands in when the first finds no room.
-  const plans = plansFor(data, [first, ...choices.filter((id) => id !== first)], options.seed);
+  const plans = plansFor(
+    data,
+    index,
+    [first, ...choices.filter((id) => id !== first)],
+    options.seed,
+    difficulty !== 'novice',
+  );
   const pace = PACE[difficulty];
 
   /** The tier the notes below belong to. They start afresh with every plan. */
@@ -453,6 +693,8 @@ export function createBuilderBot(options: BuilderBotOptions): BuilderBot {
       (structure) =>
         structure.state === 'upgrading' && index.structure(structure.type)?.category === 'defense',
     );
+    const synergies = computeIslandSynergies(mine, index, seat);
+    const synergyBonus = (id: number): number => synergies.byId.get(id)?.badges.length ?? 0;
     const candidates = mine
       .map((structure) => ({ structure, def: index.structure(structure.type) }))
       .filter(
@@ -470,6 +712,7 @@ export function createBuilderBot(options: BuilderBotOptions): BuilderBot {
         (a, b) =>
           rankOf(a.def) - rankOf(b.def) ||
           a.structure.level - b.structure.level ||
+          synergyBonus(b.structure.id) - synergyBonus(a.structure.id) ||
           a.structure.id - b.structure.id,
       );
     const pick = candidates[0];

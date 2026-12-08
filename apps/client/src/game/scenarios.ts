@@ -13,6 +13,7 @@
  *   everyone raids everyone.
  * - The team match: the same match two against two, with a partner.
  */
+import { createDefenseBot } from '@shattersky/balance';
 import { GAME_DATA } from '@shattersky/data';
 import {
   MS_PER_MINUTE,
@@ -175,19 +176,25 @@ export function ownRaidScenario(
   };
 }
 
-/** A Sky-Conquest campaign island assault with custom army, defender layout, and optional boss Paragon. */
+/** A Sky-Conquest campaign island assault with real mutators, distinct layout, active DefenseBot AI, and boss Paragon. */
 export function campaignScenario(
   mission: CampaignMission,
   data: DataIndex,
   paragon: ParagonId = DEFAULT_PARAGON,
 ): Scenario {
   const layout = buildCampaignLayout(mission, data);
+  const defenderAether = mission.defenderAi === null ? 0 : 300 + mission.defenderTier * 180;
+  const bots: SeatBot[] =
+    mission.defenderAi === null
+      ? []
+      : [createDefenseBot({ seat: 1, difficulty: mission.defenderAi })];
   return {
     kind: 'ownRaid',
     setup: {
       seed: 4100 + mission.index * 97,
       mode: 'provingGround',
       length: 'standard',
+      mutators: mission.mutatorIds,
       players: [
         {
           team: 0,
@@ -201,7 +208,7 @@ export function campaignScenario(
         {
           team: 1,
           tier: mission.defenderTier,
-          resources: NOTHING,
+          resources: { skystone: 0, aether: defenderAether, starshards: 0 },
           layout,
           squads: [],
           paragon: mission.defenderParagon,
@@ -213,6 +220,7 @@ export function campaignScenario(
     viewIsland: 1,
     script: [],
     rivals: [],
+    ...(bots.length > 0 ? { bots } : {}),
   };
 }
 

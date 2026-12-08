@@ -11,10 +11,11 @@
  */
 import {
   ticksFromMs,
+  type CancelInvocationCommand,
   type PrepareInvocationCommand,
   type RejectReason,
 } from '@shattersky/protocol';
-import { canPay, pay } from './checks.ts';
+import { canPay, grantClamped, isWhole, pay } from './checks.ts';
 import { hasEconomy, levelOf, works, type Ctx } from './context.ts';
 import type { SimPlayer } from './state.ts';
 
@@ -94,6 +95,34 @@ export function applyPrepare(ctx: Ctx, player: SimPlayer, command: PrepareInvoca
     invocation: def.id,
     ticksLeft: Math.max(1, ticksFromMs(def.prepareMs)),
   });
+}
+
+export function checkCancelInvocation(
+  _ctx: Ctx,
+  player: SimPlayer,
+  command: CancelInvocationCommand,
+): RejectReason | null {
+  const idx = command.index;
+  if (idx !== null && (!isWhole(idx) || idx < 0)) return 'malformed';
+  if (player.preparing.length === 0) return 'unknownTarget';
+  const target = idx ?? player.preparing.length - 1;
+  if (target < 0 || target >= player.preparing.length) return 'unknownTarget';
+  return null;
+}
+
+export function applyCancelInvocation(
+  ctx: Ctx,
+  player: SimPlayer,
+  command: CancelInvocationCommand,
+): void {
+  const target = command.index ?? player.preparing.length - 1;
+  const entry = player.preparing[target];
+  if (entry === undefined) return;
+  player.preparing.splice(target, 1);
+  if (hasEconomy(ctx.state)) {
+    const def = ctx.index.invocation(entry.invocation);
+    if (def !== undefined) grantClamped(player, def.cost, 1000);
+  }
 }
 
 /** Runs every Warden's Forge for one tick: the first Invocation in the queue comes along. */

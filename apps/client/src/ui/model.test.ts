@@ -293,14 +293,16 @@ describe('the Paragon and the powers in the raid deck', () => {
   });
 
   it('follows the Paragon down to the island and lights its powers', () => {
-    const { model, send, wait } = showcase();
+    const { session, model, send, wait } = showcase();
     send(RING);
     expect(model().paragon?.state).toBe('landing');
     wait(120);
     const paragon = model().paragon;
+    const tier = session.sim.world.players[0]?.tier ?? 1;
+    const levels = data.paragon('orrinVale')?.levels ?? [];
     expect(paragon?.state).toBe('fighting');
     expect(paragon?.hp).toBeGreaterThan(0);
-    expect(paragon?.maxHp).toBe(data.paragon('orrinVale')?.levels[0]?.hp);
+    expect(paragon?.maxHp).toBe(levels[Math.min(tier, levels.length) - 1]?.hp);
     expect(paragon?.powers.map((power) => power.ready)).toEqual([true, true, true]);
   });
 

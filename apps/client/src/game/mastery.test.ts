@@ -14,15 +14,15 @@ import {
 } from './mastery.ts';
 
 describe('Paragon mastery and 3D crest skins', () => {
-  it('defines 3 skins per Paragon with ascending rank unlocks', () => {
+  it('defines 5 skins per Paragon with ascending rank unlocks up to Rank 10', () => {
     for (const id of PARAGON_IDS) {
       const skins = PARAGON_SKINS[id];
-      expect(skins).toHaveLength(3);
-      expect(skins[0]?.unlockRank).toBe(1);
-      expect(skins[1]?.unlockRank).toBe(3);
-      expect(skins[2]?.unlockRank).toBe(6);
+      expect(skins).toHaveLength(5);
+      expect(skins.map((skin) => skin.unlockRank)).toEqual([1, 3, 6, 8, 10]);
       expect(skins[1]?.rigHex).not.toBeNull();
       expect(skins[2]?.rigHex).not.toBeNull();
+      expect(skins[3]?.rigHex).not.toBeNull();
+      expect(skins[4]?.rigHex).not.toBeNull();
     }
   });
 

@@ -9,7 +9,8 @@ describe('income and solo speed', () => {
   it('cycles local simulation speeds cleanly', () => {
     expect(nextSimSpeed(1)).toBe(1.5);
     expect(nextSimSpeed(1.5)).toBe(2);
-    expect(nextSimSpeed(2)).toBe(1);
+    expect(nextSimSpeed(2)).toBe(0.5);
+    expect(nextSimSpeed(0.5)).toBe(1);
   });
 
   it('sums active structure production per minute and ignores destroyed or building structures', () => {

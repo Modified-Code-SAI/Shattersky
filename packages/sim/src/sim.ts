@@ -42,6 +42,7 @@ import { advanceResearch } from './research.ts';
 import type { SimState, SimStructure, SimUnit } from './state.ts';
 import { advanceTraps } from './traps.ts';
 import { advanceLandings, advanceUnits } from './units.ts';
+import { advanceHighWinds } from './wind.ts';
 
 /** A full, separate copy of a piece of plain data. */
 function clone<T>(value: T): T {
@@ -236,6 +237,7 @@ class Sim implements Simulation {
       advanceProjectiles(ctx);
       advanceTopples(ctx);
       advanceZones(ctx);
+      advanceHighWinds(ctx);
       advanceTraps(ctx);
       advanceDefenses(ctx);
       advanceUnits(ctx);

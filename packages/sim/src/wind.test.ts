@@ -194,11 +194,11 @@ describe('wind bending shots', () => {
 
   it('a Gust bends every shot in it, of both sides, the way it blows, at every beat', () => {
     const sim = gusty();
-    // East through the middle of the wind, slowly, a raider's and the island's.
-    const theirs = shotThrough(sim, 100_000, false, 19_000, 15_000, [100, 0], 10, 40);
-    const ours = shotThrough(sim, 100_001, true, 20_000, 14_000, [100, 0], 10, 40);
+    // East through the south half of the wind, slowly, a raider's and the island's.
+    const theirs = shotThrough(sim, 100_000, false, 19_000, 12_500, [100, 0], 10, 40);
+    const ours = shotThrough(sim, 100_001, true, 20_000, 11_500, [100, 0], 10, 40);
     // Out of its reach.
-    const far = shotThrough(sim, 100_002, false, 25_000, 15_000, [100, 0], 10, 40);
+    const far = shotThrough(sim, 100_002, false, 26_000, 15_000, [100, 0], 10, 40);
     const before = copyOf(far);
     const was = copyOf(theirs);
     const tick = stateOf(sim).tick + 1;
@@ -228,9 +228,10 @@ describe('wind bending shots', () => {
     shotThrough(sim, 100_000, true, 20_000, 14_000, [0, 300], 10, 20, 1, raider.id);
     const events = [...sim.step([from(0, gust(20_000, 15_000, NORTH))]), ...runTicks(sim, 12)];
     expect(ofType(events, 'shotBent')).toHaveLength(1);
-    // It comes down a tile past it, and does it no harm.
+    // Half a second of flight remains, so it drifts north by half a second's wind speed.
+    const drift = Math.trunc(GUST.params.push! / SHOT_MASS);
     const [landed] = ofType(events, 'projectileLanded');
-    expect(Math.abs(landed!.at.y - m(18_000))).toBeLessThan(m(5));
+    expect(Math.abs(landed!.at.y - m(17_000 + Math.trunc(drift / 2)))).toBeLessThan(m(5));
     expect(ofType(events, 'unitDamaged').filter((event) => event.unit === raider.id)).toEqual([]);
     expect(raider.hp).toBe(raider.maxHp);
   });

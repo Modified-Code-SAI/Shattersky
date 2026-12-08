@@ -65,13 +65,24 @@ export function Forge({ forge, actions }: { forge: ForgeModel; actions: UiAction
         </p>
       )}
       {first === undefined ? null : (
-        <p class="work" data-testid="preparing">
+        <div class="work" data-testid="preparing">
           <span>
             Preparing {first.name} · {clock(first.secondsLeft)}
             {forge.queue.length > 1 ? `, and ${forge.queue.length - 1} more` : ''}
           </span>
           <Bar share={first.progress} />
-        </p>
+          {actions.cancelInvocation !== undefined ? (
+            <button
+              type="button"
+              class="quiet"
+              onClick={() => actions.cancelInvocation?.(0)}
+              data-testid="cancel-invocation"
+              title="Cancel this Invocation and recover 75% of the cost"
+            >
+              Cancel
+            </button>
+          ) : null}
+        </div>
       )}
       <p class="dim note">
         Invocations are cast on a raid. This Forge lets you carry {forge.slots}.
@@ -88,12 +99,23 @@ export function Research({ research, actions }: { research: ResearchModel; actio
     <section class="service" aria-label="Research" data-testid="research">
       <h4>Research</h4>
       {current === null ? null : (
-        <p class="work" data-testid="researching">
+        <div class="work" data-testid="researching">
           <span>
             {current.name} to level {current.level} · {clock(current.secondsLeft)}
           </span>
           <Bar share={current.progress} />
-        </p>
+          {actions.cancelResearch !== undefined ? (
+            <button
+              type="button"
+              class="quiet"
+              onClick={() => actions.cancelResearch?.()}
+              data-testid="cancel-research"
+              title="Cancel active research and recover 75% of the cost"
+            >
+              Cancel
+            </button>
+          ) : null}
+        </div>
       )}
       <div class="train wide">
         {research.cards.map((card) => {
@@ -144,6 +166,7 @@ export function Research({ research, actions }: { research: ResearchModel; actio
 /** The Garrison Hall: who is inside, and the squads that could go in. */
 export function Garrison({ garrison, actions }: { garrison: GarrisonModel; actions: UiActions }) {
   const shared = sharedReason(garrison.cards);
+  const insideCards = garrison.cards.filter((card) => card.inside > 0);
   return (
     <section class="service" aria-label="Garrison" data-testid="garrison">
       <h4>
@@ -175,6 +198,22 @@ export function Garrison({ garrison, actions }: { garrison: GarrisonModel; actio
           </TipButton>
         ))}
       </div>
+      {actions.unloadGarrison !== undefined && insideCards.length > 0 ? (
+        <div class="blueprint-slots" role="group" aria-label="Unload garrison">
+          {insideCards.map((card) => (
+            <button
+              key={card.unitType}
+              type="button"
+              class="quiet"
+              onClick={() => actions.unloadGarrison?.(card.unitType)}
+              data-testid={`unload-garrison-${card.unitType}`}
+              title={`Return one ${card.name} squad from the Garrison Hall to your ready army`}
+            >
+              Unload {card.name}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {shared === null ? null : (
         <p class="why" data-testid="garrison-why">
           {shared}

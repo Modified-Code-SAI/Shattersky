@@ -8,7 +8,7 @@
  * tightens around the spot where it will land.
  */
 import { angleToRadians, type WorldView } from '@shattersky/protocol';
-import { attribute } from 'three/tsl';
+import { attribute, clamp, dot, mix, normalWorldGeometry, normalize, vec3 } from 'three/tsl';
 import {
   BufferAttribute,
   BufferGeometry,
@@ -30,7 +30,11 @@ import { LAYER_FINE } from '../layers.ts';
 import { TEAM_COLOURS } from '../materials/surface.ts';
 import { cometFrom } from './skyship-shape.ts';
 
+/** The three procedural projectile silhouette families drawn in separate instanced batches. */
+export type ShotShape = 'boulder' | 'orb' | 'lance';
+
 interface ShotLook {
+  readonly shape?: ShotShape;
   readonly colour: number;
   /** Multiplies the colour. Above 1 it is bright enough to bloom. */
   readonly bright: number;
@@ -57,42 +61,103 @@ interface ShotLook {
 /** How each kind of shot looks, by the `visual` name in the game data. */
 export const SHOT_LOOKS: Readonly<Record<string, ShotLook>> = {
   // A Glintshot's arrow of light.
-  glintBolt: { colour: 0xa8ecff, bright: 3.2, length: 0.6, width: 0.07, halo: 0.22 },
+  glintBolt: {
+    shape: 'lance',
+    colour: 0xa8ecff,
+    bright: 3.2,
+    length: 0.68,
+    width: 0.08,
+    halo: 0.22,
+  },
   // The Bolt Turret's heavy quarrel.
-  bolt: { colour: 0xffd9a0, bright: 2.6, length: 1.0, width: 0.1, halo: 0.2 },
+  bolt: { shape: 'lance', colour: 0xffd9a0, bright: 2.6, length: 1.05, width: 0.11, halo: 0.2 },
   // The Watchspire's ball of Aether.
-  spireShot: { colour: 0xb8a6ff, bright: 4.5, length: 0.55, width: 0.2, halo: 0.6 },
+  spireShot: { shape: 'orb', colour: 0xb8a6ff, bright: 4.5, length: 0.55, width: 0.28, halo: 0.6 },
   // Orrin Vale's thrown boulder: a lump of pale rock, not a light.
-  boulderHurl: { colour: 0xa8977e, bright: 0.9, length: 0.9, width: 0.8, halo: 0 },
+  boulderHurl: {
+    shape: 'boulder',
+    colour: 0xa8977e,
+    bright: 1.05,
+    length: 0.9,
+    width: 0.82,
+    halo: 0,
+  },
   // The Cometcaster's shot: a slow boulder lobbed high, glowing like an ember.
-  cometShot: { colour: 0xffa45c, bright: 2.4, length: 1.0, width: 0.62, halo: 1.1 },
+  cometShot: {
+    shape: 'boulder',
+    colour: 0xffa45c,
+    bright: 2.3,
+    length: 0.95,
+    width: 0.72,
+    halo: 1.1,
+  },
   // The Starstrike Invocation: a falling star.
-  starstrike: { colour: 0xfff0c0, bright: 7, length: 2.2, width: 0.45, halo: 2.4 },
+  starstrike: { shape: 'lance', colour: 0xfff0c0, bright: 7, length: 2.2, width: 0.45, halo: 2.4 },
   // The Thunder Manta's blast egg, dropped straight down: a fat drop of storm light.
-  blastEgg: { colour: 0xbfd0ff, bright: 3, length: 0.55, width: 0.36, halo: 0.6, burst: 1.2 },
+  blastEgg: {
+    shape: 'orb',
+    colour: 0xbfd0ff,
+    bright: 3,
+    length: 0.58,
+    width: 0.38,
+    halo: 0.6,
+    burst: 1.2,
+  },
   // The Flarecaster's lobbed flare: a small hot ball of fire with a wide glow.
-  flareShot: { colour: 0xff8a45, bright: 4, length: 0.5, width: 0.24, halo: 0.9, burst: 1.2 },
+  flareShot: {
+    shape: 'orb',
+    colour: 0xff8a45,
+    bright: 4,
+    length: 0.52,
+    width: 0.3,
+    halo: 0.9,
+    burst: 1.2,
+  },
   // The Stormpiercer's bolt at a flyer: one long, heavy lance of storm light.
-  stormBolt: { colour: 0xd4e6ff, bright: 5.5, length: 1.7, width: 0.15, halo: 0.5 },
+  stormBolt: {
+    shape: 'lance',
+    colour: 0xd4e6ff,
+    bright: 5.5,
+    length: 1.75,
+    width: 0.16,
+    halo: 0.5,
+  },
   // The Star Orrery's shot: a small star lobbed high, bursting where it comes down.
-  starRain: { colour: 0xfff2c8, bright: 5, length: 1.2, width: 0.3, halo: 1.3, burst: 1.4 },
+  starRain: {
+    shape: 'lance',
+    colour: 0xfff2c8,
+    bright: 5,
+    length: 1.25,
+    width: 0.3,
+    halo: 1.3,
+    burst: 1.4,
+  },
   // The Aether Repeater's bolt: a slim dart of deep Aether blue, one after
   // another, each leaving its muzzle in a quick flash.
   repeaterBolt: {
+    shape: 'lance',
     colour: 0x7fd2ff,
     bright: 4,
-    length: 0.8,
-    width: 0.07,
+    length: 0.85,
+    width: 0.08,
     halo: 0.3,
     // Its barrel reaches 1.39 tiles out from the middle of its head (measured from its model).
     muzzle: { size: 0.4, ahead: 1.39 },
   },
   // Isolde Wren's mote of weight: a small violet orb in a wide soft glow.
-  gravityMote: { colour: 0xc8aaff, bright: 3.6, length: 0.32, width: 0.3, halo: 0.9 },
+  gravityMote: {
+    shape: 'orb',
+    colour: 0xc8aaff,
+    bright: 3.6,
+    length: 0.36,
+    width: 0.34,
+    halo: 0.9,
+  },
   // The wreckage she hurls: a heavy lump of broken stone, held in her violet grip.
   wreckageHurl: {
+    shape: 'boulder',
     colour: 0x9c8f80,
-    bright: 0.85,
+    bright: 1.0,
     length: 1.2,
     width: 1.1,
     halo: 1.5,
@@ -100,16 +165,29 @@ export const SHOT_LOOKS: Readonly<Record<string, ShotLook>> = {
   },
   // The boulder of her Skyfall: a great dark rock, wrapped in violet as it falls.
   skyfall: {
+    shape: 'boulder',
     colour: 0x8a7f8f,
-    bright: 0.9,
-    length: 2.6,
+    bright: 1.05,
+    length: 2.5,
     width: 2.2,
     halo: 3.4,
     haloColour: GRAVITY,
   },
 };
 /** The colour of each lasting area on the ground, by the ability that made it. */
-const DEFAULT_SHOT: ShotLook = { colour: 0xfff0c8, bright: 3, length: 0.6, width: 0.1, halo: 0.25 };
+const DEFAULT_SHOT: ShotLook = {
+  shape: 'lance',
+  colour: 0xfff0c8,
+  bright: 3,
+  length: 0.6,
+  width: 0.1,
+  halo: 0.25,
+};
+
+/** Classifies a projectile visual id into its procedural mesh family. */
+export function shotShapeOf(visual: string): ShotShape {
+  return SHOT_LOOKS[visual]?.shape ?? 'lance';
+}
 
 /** How high a comet starts, and how far to the side, in tiles. */
 const COMET_HEIGHT = 44;
@@ -122,25 +200,201 @@ const MAX_SHOTS = 256;
 /** How many simulation steps a wall of light takes to rise from the ground. */
 const WALL_RISE = 9;
 
-/** A pointed bolt one unit long along +Z and one unit thick, fattest near the front. */
-function boltGeometry(): BufferGeometry {
-  const nose = [0, 0, 0.5];
-  const tail = [0, 0, -0.5];
-  const ring = [
-    [0.5, 0, 0.22],
-    [0, 0.5, 0.22],
-    [-0.5, 0, 0.22],
-    [0, -0.5, 0.22],
-  ];
-  const points: number[] = [];
-  for (let i = 0; i < 4; i++) {
-    const a = ring[i] ?? nose;
-    const b = ring[(i + 1) % 4] ?? nose;
-    points.push(...a, ...b, ...nose, ...b, ...a, ...tail);
-  }
+type TriPoint = readonly [number, number, number];
+
+function pushTri(points: number[], a: TriPoint, b: TriPoint, c: TriPoint): void {
+  points.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+}
+
+function finalizeFaceted(points: number[]): BufferGeometry {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(points), 3));
+  geometry.computeVertexNormals();
   return geometry;
+}
+
+/** Sleek feathered arrow/lance one unit long along +Z with a spearhead, slim shaft, and fletching fins. */
+function lanceGeometry(): BufferGeometry {
+  const points: number[] = [];
+  const nose: TriPoint = [0, 0, 0.5];
+  const shoulder: readonly TriPoint[] = [
+    [0.5, 0, 0.18],
+    [0, 0.5, 0.18],
+    [-0.5, 0, 0.18],
+    [0, -0.5, 0.18],
+  ];
+  const shaftFront: readonly TriPoint[] = [
+    [0.22, 0, 0.14],
+    [0, 0.22, 0.14],
+    [-0.22, 0, 0.14],
+    [0, -0.22, 0.14],
+  ];
+  const shaftBack: readonly TriPoint[] = [
+    [0.16, 0, -0.46],
+    [0, 0.16, -0.46],
+    [-0.16, 0, -0.46],
+    [0, -0.16, -0.46],
+  ];
+  const tail: TriPoint = [0, 0, -0.5];
+
+  for (let i = 0; i < 4; i++) {
+    const next = (i + 1) % 4;
+    const sa = shoulder[i] ?? nose;
+    const sb = shoulder[next] ?? nose;
+    const fa = shaftFront[i] ?? nose;
+    const fb = shaftFront[next] ?? nose;
+    const ba = shaftBack[i] ?? tail;
+    const bb = shaftBack[next] ?? tail;
+    // Spearhead tip and rear bevel.
+    pushTri(points, sa, sb, nose);
+    pushTri(points, sb, sa, fa);
+    pushTri(points, sb, fa, fb);
+    // Slender shaft and tail cone.
+    pushTri(points, fb, fa, ba);
+    pushTri(points, fb, ba, bb);
+    pushTri(points, bb, ba, tail);
+  }
+
+  // Swept-back feathered fletching fins along X and Y planes at the rear.
+  const finPairs: readonly (readonly [TriPoint, TriPoint, TriPoint])[] = [
+    [
+      [0.14, 0, -0.14],
+      [0.64, 0, -0.46],
+      [0.12, 0, -0.48],
+    ],
+    [
+      [-0.14, 0, -0.14],
+      [-0.12, 0, -0.48],
+      [-0.64, 0, -0.46],
+    ],
+    [
+      [0, 0.14, -0.14],
+      [0, 0.12, -0.48],
+      [0, 0.64, -0.46],
+    ],
+    [
+      [0, -0.14, -0.14],
+      [0, -0.64, -0.46],
+      [0, -0.12, -0.48],
+    ],
+  ];
+  for (const [a, b, c] of finPairs) {
+    // Double-sided fin triangles so fletching reads from every angle.
+    pushTri(points, a, b, c);
+    pushTri(points, a, c, b);
+  }
+  return finalizeFaceted(points);
+}
+
+/** Faceted glowing energy orb / tapered egg one unit long along +Z. */
+function orbGeometry(): BufferGeometry {
+  const points: number[] = [];
+  const sides = 8;
+  const front: TriPoint = [0, 0, 0.5];
+  const back: TriPoint = [0, 0, -0.5];
+  const ring = (r: number, z: number, twist: number): TriPoint[] =>
+    Array.from({ length: sides }, (_, i) => {
+      const a = (i / sides) * Math.PI * 2 + twist;
+      return [Math.cos(a) * r, Math.sin(a) * r, z] as const;
+    });
+  const frontRing = ring(0.42, 0.18, 0);
+  const midRing = ring(0.5, -0.06, Math.PI / sides);
+  const backRing = ring(0.32, -0.32, 0);
+  for (let i = 0; i < sides; i++) {
+    const next = (i + 1) % sides;
+    const f0 = frontRing[i] ?? front;
+    const f1 = frontRing[next] ?? front;
+    const m0 = midRing[i] ?? front;
+    const m1 = midRing[next] ?? front;
+    const b0 = backRing[i] ?? back;
+    const b1 = backRing[next] ?? back;
+    pushTri(points, f0, f1, front);
+    pushTri(points, m0, f1, f0);
+    pushTri(points, m0, m1, f1);
+    pushTri(points, b0, m0, b1);
+    pushTri(points, m0, m1, b1);
+    pushTri(points, b1, b0, back);
+  }
+  return finalizeFaceted(points);
+}
+
+/** Faceted jagged boulder / meteor centred at the origin, roughly one unit across. */
+function boulderGeometry(): BufferGeometry {
+  const phi = (1 + Math.sqrt(5)) / 2;
+  const raw: readonly TriPoint[] = [
+    [-1, phi, 0],
+    [1, phi, 0],
+    [-1, -phi, 0],
+    [1, -phi, 0],
+    [0, -1, phi],
+    [0, 1, phi],
+    [0, -1, -phi],
+    [0, 1, -phi],
+    [phi, 0, -1],
+    [phi, 0, 1],
+    [-phi, 0, -1],
+    [-phi, 0, 1],
+  ];
+  // Deterministically roughen each vertex so the icosahedron reads as an angular rock.
+  const verts: TriPoint[] = raw.map(([x, y, z], index) => {
+    const len = Math.hypot(x, y, z) || 1;
+    const jag = 0.42 + 0.14 * Math.sin(index * 4.7 + 1.1) + 0.06 * Math.cos(index * 2.3);
+    return [(x / len) * jag, (y / len) * jag, (z / len) * jag] as const;
+  });
+  const faces: readonly (readonly [number, number, number])[] = [
+    [0, 11, 5],
+    [0, 5, 1],
+    [0, 1, 7],
+    [0, 7, 10],
+    [0, 10, 11],
+    [1, 5, 9],
+    [5, 11, 4],
+    [11, 10, 2],
+    [10, 7, 6],
+    [7, 1, 8],
+    [3, 9, 4],
+    [3, 4, 2],
+    [3, 2, 6],
+    [3, 6, 8],
+    [3, 8, 9],
+    [4, 9, 5],
+    [2, 4, 11],
+    [6, 2, 10],
+    [8, 6, 7],
+    [9, 8, 1],
+  ];
+  const points: number[] = [];
+  for (const [ia, ib, ic] of faces) {
+    const a = verts[ia] ?? [0, 0, 0];
+    const b = verts[ib] ?? [0, 0, 0];
+    const c = verts[ic] ?? [0, 0, 0];
+    pushTri(points, a, b, c);
+  }
+  return finalizeFaceted(points);
+}
+
+interface ShotBatch {
+  readonly mesh: InstancedMesh;
+  readonly tint: InstancedBufferAttribute;
+  count: number;
+}
+
+function createShotBatch(
+  geometry: BufferGeometry,
+  material: MeshBasicNodeMaterial,
+  name: string,
+): ShotBatch {
+  const tint = new InstancedBufferAttribute(new Float32Array(MAX_SHOTS * 3), 3);
+  tint.setUsage(DynamicDrawUsage);
+  geometry.setAttribute('shotTint', tint);
+  const mesh = new InstancedMesh(geometry, material, MAX_SHOTS);
+  mesh.name = name;
+  mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+  mesh.frustumCulled = false;
+  mesh.layers.set(LAYER_FINE);
+  mesh.count = 0;
+  mesh.visible = false;
+  return { mesh, tint, count: 0 };
 }
 
 const FORWARD = new Vector3(0, 0, 1);
@@ -149,6 +403,8 @@ const _at = new Vector3();
 const _way = new Vector3();
 const _size = new Vector3();
 const _turn = new Quaternion();
+const _spin = new Quaternion();
+const _axis = new Vector3();
 const _matrix = new Matrix4();
 const _comet = { x: 0, y: 0, z: 0 };
 
@@ -157,8 +413,7 @@ export class Flight {
 
   readonly #island: number;
   readonly #particles: Particles;
-  readonly #bolts: InstancedMesh;
-  readonly #tint: InstancedBufferAttribute;
+  readonly #batches: Readonly<Record<ShotShape, ShotBatch>>;
   readonly #material: MeshBasicNodeMaterial;
   /** Where each comet's head was last frame, so its trail can be laid between. */
   readonly #comets = new Map<number, { x: number; y: number; z: number; seen: number }>();
@@ -180,23 +435,29 @@ export class Flight {
     this.#particles = particles;
     this.group.name = 'flight';
 
-    const geometry = boltGeometry();
-    this.#tint = new InstancedBufferAttribute(new Float32Array(MAX_SHOTS * 3), 3);
-    this.#tint.setUsage(DynamicDrawUsage);
-    geometry.setAttribute('shotTint', this.#tint);
     this.#material = new MeshBasicNodeMaterial();
-    this.#material.colorNode = attribute('shotTint', 'vec3');
+    // Subtle directional facet shading gives boulders, crystal orbs, and lances crisp 3D volume.
+    const sunDir = normalize(vec3(0.42, 0.84, 0.34));
+    const facet = mix(
+      0.72,
+      1.16,
+      clamp(dot(normalize(normalWorldGeometry), sunDir).mul(0.5).add(0.5), 0, 1),
+    );
+    this.#material.colorNode = attribute('shotTint', 'vec3').mul(facet);
     // A shot is light, so the haze does not dim it.
     this.#material.fog = false;
-    this.#bolts = new InstancedMesh(geometry, this.#material, MAX_SHOTS);
-    this.#bolts.name = 'shots';
-    this.#bolts.instanceMatrix.setUsage(DynamicDrawUsage);
-    this.#bolts.frustumCulled = false;
-    this.#bolts.layers.set(LAYER_FINE);
-    this.#bolts.count = 0;
-    this.#bolts.visible = false;
-    this.group.add(this.#bolts);
-    this.group.add(this.#walls.mesh);
+
+    this.#batches = {
+      lance: createShotBatch(lanceGeometry(), this.#material, 'shots:lances'),
+      orb: createShotBatch(orbGeometry(), this.#material, 'shots:orbs'),
+      boulder: createShotBatch(boulderGeometry(), this.#material, 'shots:boulders'),
+    };
+    this.group.add(
+      this.#batches.lance.mesh,
+      this.#batches.orb.mesh,
+      this.#batches.boulder.mesh,
+      this.#walls.mesh,
+    );
   }
 
   /**
@@ -212,36 +473,47 @@ export class Flight {
   }
 
   /**
-   * Draws one shot too small to see in the next picture, when none is in the
-   * air, so that the graphics card has its program ready before the first
-   * real shot. The next `sync` puts it away again.
+   * Draws one shot of each family too small to see in the next picture, when none
+   * is in the air, so that the graphics card has their programs ready before the
+   * first real shot. The next `sync` puts them away again.
    */
   prime(): void {
     this.#walls.prime();
-    if (this.#bolts.count > 0) return;
     _matrix.makeScale(1e-6, 1e-6, 1e-6).setPosition(0, -1000, 0);
-    this.#bolts.setMatrixAt(0, _matrix);
-    this.#tint.setXYZ(0, 0, 0, 0);
-    this.#bolts.count = 1;
-    this.#bolts.visible = true;
-    this.#bolts.instanceMatrix.needsUpdate = true;
-    this.#tint.needsUpdate = true;
+    for (const batch of Object.values(this.#batches)) {
+      if (batch.mesh.count > 0) continue;
+      batch.mesh.setMatrixAt(0, _matrix);
+      batch.tint.setXYZ(0, 0, 0, 0);
+      batch.mesh.count = 1;
+      batch.mesh.visible = true;
+      batch.mesh.instanceMatrix.needsUpdate = true;
+      batch.tint.needsUpdate = true;
+    }
   }
 
   dispose(): void {
     this.group.removeFromParent();
-    this.#bolts.geometry.dispose();
-    this.#bolts.dispose();
+    for (const batch of Object.values(this.#batches)) {
+      batch.mesh.geometry.dispose();
+      batch.mesh.dispose();
+    }
     this.#material.dispose();
     this.#walls.dispose();
   }
 
   #shots(world: WorldView, now: number): void {
-    let count = 0;
+    const { lance, orb, boulder } = this.#batches;
+    lance.count = 0;
+    orb.count = 0;
+    boulder.count = 0;
+
     for (const shot of world.projectiles) {
       if (shot.island !== this.#island) continue;
-      if (count >= MAX_SHOTS) break;
       const look = SHOT_LOOKS[shot.visual] ?? DEFAULT_SHOT;
+      const shape: ShotShape = look.shape ?? 'lance';
+      const batch = this.#batches[shape];
+      if (batch.count >= MAX_SHOTS) continue;
+
       const span = Math.max(1, shot.landTick - shot.launchTick);
       const p = Math.min(1, Math.max(0, (now - shot.launchTick) / span));
       const fromX = toFloat(shot.from.x);
@@ -257,31 +529,53 @@ export class Flight {
       _way.set(dx, dy + apex * 4 * (1 - 2 * p), dz);
       if (_way.lengthSq() < 1e-8) _way.set(0, 0, 1);
       _way.normalize();
-      _turn.setFromUnitVectors(FORWARD, _way);
-      _size.set(look.width, look.width, look.length);
-      // Drawn so that its nose, not its middle, is where the shot is.
-      _at.addScaledVector(_way, -look.length * 0.5);
+
+      if (shape === 'boulder') {
+        // Boulders and meteors tumble naturally through the air around a seeded axis.
+        _axis
+          .set(
+            Math.sin(shot.id * 2.1) + 0.4,
+            Math.cos(shot.id * 1.3),
+            Math.sin(shot.id * 0.7) - 0.3,
+          )
+          .normalize();
+        _turn.setFromAxisAngle(_axis, now * 0.24 + shot.id * 1.7);
+        _size.set(look.width, look.width, look.length);
+      } else {
+        _turn.setFromUnitVectors(FORWARD, _way);
+        if (shape === 'orb') {
+          _spin.setFromAxisAngle(FORWARD, now * 0.35 + shot.id);
+          _turn.multiply(_spin);
+        }
+        _size.set(look.width, look.width, look.length);
+        // Drawn so that its nose, not its middle, is where the shot is.
+        _at.addScaledVector(_way, -look.length * 0.5);
+      }
+
+      const index = batch.count++;
       _matrix.compose(_at, _turn, _size);
-      this.#bolts.setMatrixAt(count, _matrix);
+      batch.mesh.setMatrixAt(index, _matrix);
       _colour.setHex(look.colour);
-      this.#tint.setXYZ(
-        count,
+      batch.tint.setXYZ(
+        index,
         _colour.r * look.bright,
         _colour.g * look.bright,
         _colour.b * look.bright,
       );
       if (look.halo > 0) {
-        _at.addScaledVector(_way, look.length * 0.35);
+        if (shape !== 'boulder') _at.addScaledVector(_way, look.length * 0.35);
         const glow = look.haloColour ?? look.colour;
         this.#particles.show(_at.x, _at.y, _at.z, look.halo, glow, 1.1, 0.6);
       }
-      count++;
     }
-    this.#bolts.count = count;
-    this.#bolts.visible = count > 0;
-    if (count > 0) {
-      this.#bolts.instanceMatrix.needsUpdate = true;
-      this.#tint.needsUpdate = true;
+
+    for (const batch of [lance, orb, boulder]) {
+      batch.mesh.count = batch.count;
+      batch.mesh.visible = batch.count > 0;
+      if (batch.count > 0) {
+        batch.mesh.instanceMatrix.needsUpdate = true;
+        batch.tint.needsUpdate = true;
+      }
     }
   }
 

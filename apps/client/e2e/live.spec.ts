@@ -38,7 +38,8 @@ test('plays on behind the menu, since the other Wardens do', async ({ page }) =>
   // A match on this machine would stand still here. This one counts on.
   await expect(clock).not.toHaveText(shown ?? '', { timeout: 15_000 });
 
-  // Leaving goes to the menu, and the next match is one of this machine's own.
+  // Leaving goes to the menu after the two-step forfeit confirmation.
+  await page.getByTestId('pause-quit').click();
   await page.getByTestId('pause-quit').click();
   await expect(page.getByTestId('menu')).toBeVisible();
 });

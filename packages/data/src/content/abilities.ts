@@ -362,7 +362,7 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     ],
   },
   {
-    // A zone that raises the damage and the speed of your troops.
+    // A zone that raises the damage, move speed, attack speed and splash resilience of your troops.
     id: 'battleHymn',
     name: 'Battle Hymn',
     unlockTier: 3,
@@ -370,28 +370,53 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     cooldownMs: 0,
     cost: { aether: 140 },
     prepareMs: 12_000,
-    radiusMilli: 3500,
-    durationMs: 8000,
+    radiusMilli: 4000,
+    durationMs: 9000,
     behaviour: 'battleHymn',
-    params: { damagePermille: 1300, speedPermille: 1300 },
+    params: {
+      damagePermille: 1450,
+      speedPermille: 1350,
+      attackSpeedPermille: 1250,
+      damageTakenPermille: 800,
+    },
     upgrades: [
       {
-        params: { damagePermille: 1350, speedPermille: 1340 },
+        params: {
+          damagePermille: 1500,
+          speedPermille: 1390,
+          attackSpeedPermille: 1300,
+          damageTakenPermille: 780,
+        },
         researchCost: { aether: 280 },
         researchMs: 30_000,
       },
       {
-        params: { damagePermille: 1400, speedPermille: 1380 },
+        params: {
+          damagePermille: 1550,
+          speedPermille: 1430,
+          attackSpeedPermille: 1350,
+          damageTakenPermille: 760,
+        },
         researchCost: { aether: 460 },
         researchMs: 45_000,
       },
       {
-        params: { damagePermille: 1450, speedPermille: 1420 },
+        params: {
+          damagePermille: 1600,
+          speedPermille: 1470,
+          attackSpeedPermille: 1400,
+          damageTakenPermille: 740,
+        },
         researchCost: { aether: 680 },
         researchMs: 60_000,
       },
       {
-        params: { damagePermille: 1500, speedPermille: 1460 },
+        params: {
+          damagePermille: 1650,
+          speedPermille: 1510,
+          attackSpeedPermille: 1450,
+          damageTakenPermille: 720,
+        },
         researchCost: { aether: 940 },
         researchMs: 75_000,
       },
@@ -462,7 +487,7 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     ],
   },
   {
-    // Low gravity: the caster's ground troops in it bound over walls in their way.
+    // Low gravity: the caster's ground troops in it bound over walls and gain movement haste.
     id: 'lightstep',
     name: 'Lightstep',
     unlockTier: 3,
@@ -470,15 +495,35 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     cooldownMs: 0,
     cost: { aether: 140 },
     prepareMs: 12_000,
-    radiusMilli: 3500,
-    durationMs: 8000,
+    radiusMilli: 4200,
+    durationMs: 10_000,
     behaviour: 'lightstep',
-    params: { leapMs: 1000 },
+    params: { leapMs: 800, speedPermille: 1250 },
     upgrades: [
-      { params: {}, durationMs: 9000, researchCost: { aether: 280 }, researchMs: 30_000 },
-      { params: {}, durationMs: 10_000, researchCost: { aether: 460 }, researchMs: 45_000 },
-      { params: {}, durationMs: 11_000, researchCost: { aether: 680 }, researchMs: 60_000 },
-      { params: {}, durationMs: 12_000, researchCost: { aether: 940 }, researchMs: 75_000 },
+      {
+        params: { speedPermille: 1280 },
+        durationMs: 11_000,
+        researchCost: { aether: 280 },
+        researchMs: 30_000,
+      },
+      {
+        params: { speedPermille: 1310 },
+        durationMs: 12_000,
+        researchCost: { aether: 460 },
+        researchMs: 45_000,
+      },
+      {
+        params: { speedPermille: 1340 },
+        durationMs: 13_000,
+        researchCost: { aether: 680 },
+        researchMs: 60_000,
+      },
+      {
+        params: { speedPermille: 1370 },
+        durationMs: 14_000,
+        researchCost: { aether: 940 },
+        researchMs: 75_000,
+      },
     ],
   },
   {
@@ -505,7 +550,8 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     ],
   },
   {
-    // A wind that is aimed: it throws every unit in it along, a beat at a time.
+    // A wide, forceful gale: throws units along, briefly disrupts enemy troops,
+    // and reliably deflects shots flying through it.
     id: 'gust',
     name: 'Gust',
     unlockTier: 5,
@@ -513,32 +559,32 @@ export const INVOCATIONS: readonly InvocationDef[] = [
     cooldownMs: 0,
     cost: { aether: 200 },
     prepareMs: 18_000,
-    radiusMilli: 3500,
-    durationMs: 4000,
+    radiusMilli: 4500,
+    durationMs: 5000,
     behaviour: 'gust',
-    params: { push: 200_000, everyMs: 500 },
+    params: { push: 360_000, everyMs: 500, stunMs: 350 },
     upgrades: [
       {
-        params: { push: 220_000 },
-        durationMs: 4500,
+        params: { push: 400_000, stunMs: 400 },
+        durationMs: 5500,
         researchCost: { aether: 400 },
         researchMs: 30_000,
       },
       {
-        params: { push: 240_000 },
-        durationMs: 5000,
+        params: { push: 440_000, stunMs: 450 },
+        durationMs: 6000,
         researchCost: { aether: 600 },
         researchMs: 45_000,
       },
       {
-        params: { push: 260_000 },
-        durationMs: 5500,
+        params: { push: 480_000, stunMs: 500 },
+        durationMs: 6500,
         researchCost: { aether: 820 },
         researchMs: 60_000,
       },
       {
-        params: { push: 280_000 },
-        durationMs: 6000,
+        params: { push: 520_000, stunMs: 550 },
+        durationMs: 7000,
         researchCost: { aether: 1060 },
         researchMs: 75_000,
       },

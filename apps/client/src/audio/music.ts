@@ -1,19 +1,22 @@
 /**
- * Plays the music in `score.ts`, live, and follows the mood of the game.
+ * Plays the music in `score.ts`, live, and follows the mood, biome, Paragon
+ * hero, and danger intensity of the game.
  *
- * The game calls `frame` once a frame. Each time, the player writes down the
- * notes of the next half second for the browser to play on time, so the
- * music keeps its beat however unevenly the frames come. When the mood
- * changes, the new mood starts from the top of the theme within half a
- * second, and the old chord fades out under it.
+ * The game calls `frame` once a frame. Each time, the player schedules the
+ * notes of the next half second for the browser to play on time, so the music
+ * keeps its beat however unevenly the frames come. When the mood changes, the
+ * transition quantizes to the next beat or half-bar with a musical drum fill
+ * or harp sweep and smooth crossfade rather than an abrupt hard cut.
  */
+import type { Biome } from './ambience.ts';
 import { BUILDS_AT_ONCE } from './builder.ts';
-import { noteHz } from './dsp.ts';
+import { dice, noteHz } from './dsp.ts';
 import type { SoundEngine } from './engine.ts';
 import { buildNote, INSTRUMENTS, nearestBase, type SampledVoice } from './instruments.ts';
 import {
   barNotes,
   BARS_PER_SECTION,
+  isDark,
   type Mood,
   type ScoreNote,
   stepSeconds,
@@ -28,25 +31,52 @@ const FLUTE_LEVEL = 0.085;
 /** How much of the music goes round the echo. */
 const MUSIC_ECHO = 0.34;
 
+/** Fixed stereo orchestral seating positions (-1 left .. +1 right). */
+const SEATING = {
+  harp: -0.38,
+  flute: -0.22,
+  cello: 0.34,
+  brass: 0.22,
+  choirLeft: -0.18,
+  choirRight: 0.18,
+  drumHighLeft: -0.42,
+  drumHighRight: 0.42,
+  tick: 0.4,
+  padLeft: -0.3,
+  padRight: 0.3,
+} as const;
+
 interface Graph {
   readonly context: AudioContext;
   readonly input: GainNode;
   readonly send: GainNode | null;
-  readonly pad: BiquadFilterNode;
+  readonly padLeft: AudioNode;
+  readonly padRight: AudioNode;
   readonly flute: BiquadFilterNode;
   readonly wobble: OscillatorNode;
   readonly vibrato: GainNode;
+  readonly seats: Readonly<Record<keyof typeof SEATING, AudioNode>>;
+  readonly extraNodes: readonly AudioNode[];
 }
 
 interface Held {
-  readonly gain: GainNode;
+  readonly gains: readonly GainNode[];
   readonly sources: readonly AudioScheduledSourceNode[];
   readonly ends: number;
+}
+
+function sameFamily(a: Mood, b: Mood): boolean {
+  const calmA = a === 'menu' || a === 'calm';
+  const calmB = b === 'menu' || b === 'calm';
+  const combatA = a === 'assault' || a === 'starfall';
+  const combatB = b === 'assault' || b === 'starfall';
+  return (calmA && calmB) || (combatA && combatB);
 }
 
 export class MusicPlayer {
   readonly #engine: SoundEngine;
   readonly #seed: number;
+  readonly #human: () => number;
   readonly #buffers = new Map<string, AudioBuffer>();
   #toBuild: [SampledVoice, number][] = [];
   /** How many notes are being built in the background. */
@@ -59,16 +89,23 @@ export class MusicPlayer {
   /** The Paragon the game says is fighting on screen, and the one whose theme is being played. */
   #heroWanted: string | null = null;
   #hero: string | null = null;
+  #biomeWanted: Biome = 'highmeadow';
+  #biome: Biome = 'highmeadow';
+  #dangerWanted = 0;
+  #danger = 0;
   #bar = 0;
   #step = 0;
   #nextTime = 0;
   #notes: ScoreNote[] | null = null;
   #held: Held[] = [];
   #count = 0;
+  #percSide = 0;
+  #choirSide = 0;
 
   constructor(engine: SoundEngine, seed = 1) {
     this.#engine = engine;
     this.#seed = seed;
+    this.#human = dice(seed + 1337);
     // Built in the order the music needs them: the harp first, the choir last.
     const order: SampledVoice[] = [
       'harp',
@@ -94,12 +131,33 @@ export class MusicPlayer {
     return this.#hero;
   }
 
+  /** Current biome coloring applied to the score. */
+  get biome(): Biome {
+    return this.#biome;
+  }
+
+  /** Current danger intensity (0..1) driving the urgency pulse layer. */
+  get danger(): number {
+    return this.#danger;
+  }
+
   /**
    * Names the Paragon fighting on the island on screen, or null. Its theme
    * comes in at the start of the next phrase, so no tune is cut in half.
    */
   setHero(hero: string | null): void {
     this.#heroWanted = hero;
+  }
+
+  /** Sets the island biome's modal harmonic coloring (takes effect cleanly on the next bar). */
+  setBiome(biome: Biome): void {
+    this.#biomeWanted = biome;
+  }
+
+  /** Sets the urgency pulse intensity (0..1) for wounded Starheart or final-15s raids. */
+  setDangerIntensity(intensity: number): void {
+    if (!Number.isFinite(intensity)) return;
+    this.#dangerWanted = Math.max(0, Math.min(1, intensity));
   }
 
   /** True while there are instruments still to build. */
@@ -134,7 +192,7 @@ export class MusicPlayer {
     const graph = this.#graph;
     this.#graph = null;
     if (graph !== null) {
-      this.#fadeHeld(graph.context.currentTime);
+      this.#fadeHeld(graph.context.currentTime, 0.12);
       try {
         graph.wobble.stop();
       } catch {
@@ -142,8 +200,8 @@ export class MusicPlayer {
       }
       graph.wobble.disconnect();
       graph.vibrato.disconnect();
-      graph.pad.disconnect();
       graph.flute.disconnect();
+      for (const node of graph.extraNodes) node.disconnect();
       graph.send?.disconnect();
       graph.input.disconnect();
     }
@@ -164,17 +222,50 @@ export class MusicPlayer {
       input.connect(send);
       send.connect(echo);
     }
-    // The held chord is bright waves with the brightness taken off: warm, like strings far away.
-    const pad = context.createBiquadFilter();
-    pad.type = 'lowpass';
-    pad.frequency.value = 1500;
-    pad.Q.value = 0.4;
-    pad.connect(input);
+    const extraNodes: AudioNode[] = [];
+    const makeSeat = (pan: number, target: AudioNode = input): AudioNode => {
+      if (pan !== 0 && typeof context.createStereoPanner === 'function') {
+        const panner = context.createStereoPanner();
+        panner.pan.value = pan;
+        panner.connect(target);
+        extraNodes.push(panner);
+        return panner;
+      }
+      return target;
+    };
+
+    // Stereo orchestral seating for each section.
+    const padFilter = context.createBiquadFilter();
+    padFilter.type = 'lowpass';
+    padFilter.frequency.value = 1500;
+    padFilter.Q.value = 0.4;
+    padFilter.connect(input);
+    extraNodes.push(padFilter);
+
+    const padLeft = makeSeat(SEATING.padLeft, padFilter);
+    const padRight = makeSeat(SEATING.padRight, padFilter);
+
+    const fluteSeat = makeSeat(SEATING.flute, input);
     const flute = context.createBiquadFilter();
     flute.type = 'lowpass';
     flute.frequency.value = 3200;
     flute.Q.value = 0.5;
-    flute.connect(input);
+    flute.connect(fluteSeat);
+
+    const seats: Record<keyof typeof SEATING, AudioNode> = {
+      harp: makeSeat(SEATING.harp, input),
+      flute: fluteSeat,
+      cello: makeSeat(SEATING.cello, input),
+      brass: makeSeat(SEATING.brass, input),
+      choirLeft: makeSeat(SEATING.choirLeft, input),
+      choirRight: makeSeat(SEATING.choirRight, input),
+      drumHighLeft: makeSeat(SEATING.drumHighLeft, input),
+      drumHighRight: makeSeat(SEATING.drumHighRight, input),
+      tick: makeSeat(SEATING.tick, input),
+      padLeft,
+      padRight,
+    };
+
     // One slow wobble, shared by every flute note.
     const wobble = context.createOscillator();
     wobble.frequency.value = 5.2;
@@ -182,7 +273,18 @@ export class MusicPlayer {
     vibrato.gain.value = 9;
     wobble.connect(vibrato);
     wobble.start();
-    this.#graph = { context, input, send, pad, flute, wobble, vibrato };
+    this.#graph = {
+      context,
+      input,
+      send,
+      padLeft,
+      padRight,
+      flute,
+      wobble,
+      vibrato,
+      seats,
+      extraNodes,
+    };
     return this.#graph;
   }
 
@@ -222,28 +324,51 @@ export class MusicPlayer {
 
   #schedule(graph: Graph): void {
     const now = graph.context.currentTime;
-    if (this.#playing !== this.#wanted) {
-      this.#fadeHeld(now);
+
+    // Starting from silence or fading completely to silence happens cleanly without waiting for a beat.
+    if (this.#playing === null && this.#wanted !== null) {
       this.#playing = this.#wanted;
+      this.#biome = this.#biomeWanted;
+      this.#danger = this.#dangerWanted;
       this.#bar = 0;
       this.#step = 0;
       this.#notes = null;
-      this.#nextTime = Math.max(this.#nextTime, now + 0.06);
+      this.#nextTime = Math.max(this.#nextTime, now + 0.05);
+    } else if (this.#playing !== null && this.#wanted === null) {
+      this.#fadeHeld(now, 0.25);
+      this.#playing = null;
+      this.#notes = null;
+      return;
     }
-    const mood = this.#playing;
-    if (mood === null) return;
+
+    if (this.#playing === null) return;
     // After a stall the music picks up from now. It does not play the missed notes in a rush.
     if (this.#nextTime < now) this.#nextTime = now + 0.05;
-    const step = stepSeconds(mood);
+
     while (this.#nextTime < now + AHEAD) {
-      if (this.#notes === null && this.#bar % (BARS_PER_SECTION / 2) === 0) {
-        this.#hero = this.#heroWanted;
+      // Quantized mood transition: wait for beat (urgent combat) or half-bar boundary.
+      if (this.#wanted !== null && this.#wanted !== this.#playing) {
+        const urgent = this.#wanted === 'assault' || this.#wanted === 'starfall';
+        const boundary = urgent ? this.#step % 4 === 0 : this.#step % 8 === 0;
+        if (boundary) {
+          this.#applyQuantizedTransition(graph, this.#playing, this.#wanted, this.#nextTime);
+        }
       }
-      this.#notes ??= barNotes(mood, this.#bar, this.#seed, this.#hero);
+
+      const mood = this.#playing;
+      const step = stepSeconds(mood);
+      if (this.#notes === null) {
+        if (this.#bar % (BARS_PER_SECTION / 2) === 0) {
+          this.#hero = this.#heroWanted;
+        }
+        this.#biome = this.#biomeWanted;
+        this.#danger = this.#dangerWanted;
+        this.#notes = barNotes(mood, this.#bar, this.#seed, this.#hero, this.#biome, this.#danger);
+      }
       for (const note of this.#notes) {
         if (note.at !== this.#step) continue;
         try {
-          this.#start(graph, note, this.#nextTime, note.steps * step);
+          this.#start(graph, note, this.#nextTime, note.steps * step, now);
         } catch {
           // One note the browser would not take is left out. The beat goes on.
         }
@@ -259,10 +384,86 @@ export class MusicPlayer {
     this.#held = this.#held.filter((held) => held.ends > now);
   }
 
-  #start(graph: Graph, note: ScoreNote, time: number, seconds: number): void {
+  /**
+   * Executes a smooth beat/half-bar quantized mood transition with a musical
+   * swell (percussive drum fill on combat entry, harp sweep on calm/tense).
+   */
+  #applyQuantizedTransition(graph: Graph, from: Mood, to: Mood, at: number): void {
+    const keepPhrase = sameFamily(from, to);
+    const step = stepSeconds(to);
+    this.#fadeHeld(at, 0.28);
+
+    // Musical transition swell right at the boundary.
+    const enteringCombat = (to === 'assault' || to === 'starfall') && !isDark(from);
+    const escalatingToCombat = (to === 'assault' || to === 'starfall') && from === 'tense';
+    if (enteringCombat || escalatingToCombat) {
+      // Punchy percussive fill into the new combat downbeat.
+      this.#playFillNote(
+        graph,
+        'drumHigh',
+        0,
+        Math.max(graph.context.currentTime, at - step * 0.5),
+        0.55,
+      );
+      this.#playFillNote(graph, 'drumLow', 0, at, 0.85);
+    } else if (!keepPhrase) {
+      // Shimmering harp sweep bridging smoothly into calm/menu/tense.
+      const sweep = isDark(to) ? [62, 65, 69] : [62, 69, 74];
+      sweep.forEach((pitch, index) => {
+        this.#playFillNote(graph, 'harp', pitch, at + index * 0.065, 0.55 - index * 0.08);
+      });
+    }
+
+    this.#playing = to;
+    this.#biome = this.#biomeWanted;
+    this.#danger = this.#dangerWanted;
+    if (keepPhrase) {
+      // Preserve bar progression seamlessly across assault<->starfall or menu<->calm.
+      if (this.#step >= STEPS_PER_BAR / 2) {
+        this.#bar += 1;
+        this.#step = 0;
+      }
+    } else {
+      this.#step = 0;
+      this.#bar = this.#bar % BARS_PER_SECTION;
+    }
+    this.#notes = null;
+  }
+
+  #playFillNote(
+    graph: Graph,
+    voice: SampledVoice,
+    pitch: number,
+    time: number,
+    gain: number,
+  ): void {
+    try {
+      this.#startSample(
+        graph,
+        voice,
+        { voice, note: pitch, at: 0, steps: 2, gain },
+        time,
+        0.35,
+        graph.context.currentTime,
+      );
+    } catch {
+      // Transition fills never interrupt playback.
+    }
+  }
+
+  #start(graph: Graph, note: ScoreNote, time: number, seconds: number, now: number): void {
     if (note.voice === 'pad') this.#startPad(graph, note, time, seconds);
-    else if (note.voice === 'flute') this.#startFlute(graph, note, time, seconds);
-    else this.#startSample(graph, note.voice, note, time, seconds);
+    else if (note.voice === 'flute') this.#startFlute(graph, note, time, seconds, now);
+    else this.#startSample(graph, note.voice, note, time, seconds, now);
+  }
+
+  #humanizeTime(time: number, now: number, spanSec: number): number {
+    const offset = (this.#human() * 2 - 1) * spanSec;
+    return Math.max(now, time + offset);
+  }
+
+  #humanizeGain(gain: number): number {
+    return gain * (0.94 + this.#human() * 0.12);
   }
 
   #startPad(graph: Graph, note: ScoreNote, time: number, seconds: number): void {
@@ -270,16 +471,21 @@ export class MusicPlayer {
     const attack = Math.min(0.7, seconds * 0.4);
     const release = 1.1;
     const end = time + seconds;
-    const gain = context.createGain();
-    // Silent until its moment: a note let go before it has begun must not sound at all.
-    gain.gain.value = 0;
-    gain.gain.setValueAtTime(0, time);
-    gain.gain.linearRampToValueAtTime(PAD_LEVEL * note.gain, time + attack);
-    gain.gain.setValueAtTime(PAD_LEVEL * note.gain, end);
-    gain.gain.linearRampToValueAtTime(0, end + release);
-    gain.connect(graph.pad);
     const sources: OscillatorNode[] = [];
-    for (const cents of [-6, 6]) {
+    const gains: GainNode[] = [];
+    const lanes: readonly [number, AudioNode][] = [
+      [-6, graph.padLeft],
+      [6, graph.padRight],
+    ];
+    for (const [cents, seat] of lanes) {
+      const gain = context.createGain();
+      // Silent until its moment: a note let go before it has begun must not sound at all.
+      gain.gain.value = 0;
+      gain.gain.setValueAtTime(0, time);
+      gain.gain.linearRampToValueAtTime(PAD_LEVEL * note.gain, time + attack);
+      gain.gain.setValueAtTime(PAD_LEVEL * note.gain, end);
+      gain.gain.linearRampToValueAtTime(0, end + release);
+      gain.connect(seat);
       const wave = context.createOscillator();
       wave.type = 'sawtooth';
       wave.frequency.value = noteHz(note.note);
@@ -288,23 +494,25 @@ export class MusicPlayer {
       wave.start(time);
       wave.stop(end + release + 0.05);
       sources.push(wave);
+      gains.push(gain);
     }
     sources[0]!.onended = () => {
       for (const wave of sources) wave.disconnect();
-      gain.disconnect();
+      for (const gain of gains) gain.disconnect();
     };
-    this.#held.push({ gain, sources, ends: end + release });
+    this.#held.push({ gains, sources, ends: end + release });
     this.#count += 1;
   }
 
-  #startFlute(graph: Graph, note: ScoreNote, time: number, seconds: number): void {
+  #startFlute(graph: Graph, note: ScoreNote, time: number, seconds: number, now: number): void {
     const { context } = graph;
-    const level = FLUTE_LEVEL * note.gain;
-    const end = time + Math.max(0.1, seconds - 0.04);
+    const start = this.#humanizeTime(time, now, 0.005);
+    const level = FLUTE_LEVEL * this.#humanizeGain(note.gain);
+    const end = start + Math.max(0.1, seconds - 0.04);
     const gain = context.createGain();
     gain.gain.value = 0;
-    gain.gain.setValueAtTime(0, time);
-    gain.gain.linearRampToValueAtTime(level, time + 0.06);
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(level, start + 0.06);
     gain.gain.linearRampToValueAtTime(level * 0.8, end);
     gain.gain.linearRampToValueAtTime(0, end + 0.14);
     gain.connect(graph.flute);
@@ -322,7 +530,7 @@ export class MusicPlayer {
     upper.connect(upperGain);
     upperGain.connect(gain);
     for (const wave of [body, upper]) {
-      wave.start(time);
+      wave.start(start);
       wave.stop(end + 0.2);
     }
     body.onended = () => {
@@ -336,8 +544,24 @@ export class MusicPlayer {
       upperGain.disconnect();
       gain.disconnect();
     };
-    this.#held.push({ gain, sources: [body, upper], ends: end + 0.2 });
+    this.#held.push({ gains: [gain], sources: [body, upper], ends: end + 0.2 });
     this.#count += 1;
+  }
+
+  #seatFor(graph: Graph, voice: SampledVoice): AudioNode {
+    if (voice === 'harp') return graph.seats.harp;
+    if (voice === 'cello') return graph.seats.cello;
+    if (voice === 'brass') return graph.seats.brass;
+    if (voice === 'tick') return graph.seats.tick;
+    if (voice === 'choir') {
+      this.#choirSide = 1 - this.#choirSide;
+      return this.#choirSide === 0 ? graph.seats.choirLeft : graph.seats.choirRight;
+    }
+    if (voice === 'drumHigh') {
+      this.#percSide = 1 - this.#percSide;
+      return this.#percSide === 0 ? graph.seats.drumHighLeft : graph.seats.drumHighRight;
+    }
+    return graph.input; // drumLow stays dead-center for punchy low end.
   }
 
   #startSample(
@@ -346,6 +570,7 @@ export class MusicPlayer {
     note: ScoreNote,
     time: number,
     seconds: number,
+    now: number,
   ): void {
     const { context } = graph;
     const instrument = INSTRUMENTS[voice];
@@ -353,38 +578,46 @@ export class MusicPlayer {
     const buffer = this.#buffers.get(`${voice}:${base}`);
     // Not built yet: the note is left out this once.
     if (buffer === undefined) return;
+    const jitter = voice === 'drumLow' || voice === 'cello' ? 0.002 : 0.005;
+    const start = this.#humanizeTime(time, now, jitter);
     const source = context.createBufferSource();
     source.buffer = buffer;
     if (instrument.bases.length > 1) source.playbackRate.value = 2 ** ((note.note - base) / 12);
     const gain = context.createGain();
-    const level = instrument.level * note.gain;
+    const level = instrument.level * this.#humanizeGain(note.gain);
     gain.gain.value = level;
     source.connect(gain);
-    gain.connect(graph.input);
+    gain.connect(this.#seatFor(graph, voice));
     source.onended = () => {
       source.disconnect();
       gain.disconnect();
     };
-    source.start(time);
+    source.start(start);
     if (instrument.held) {
-      gain.gain.setValueAtTime(level, time + seconds);
-      gain.gain.linearRampToValueAtTime(0, time + seconds + instrument.release);
-      source.stop(time + seconds + instrument.release + 0.02);
-      this.#held.push({ gain, sources: [source], ends: time + seconds + instrument.release });
+      gain.gain.setValueAtTime(level, start + seconds);
+      gain.gain.linearRampToValueAtTime(0, start + seconds + instrument.release);
+      source.stop(start + seconds + instrument.release + 0.02);
+      this.#held.push({
+        gains: [gain],
+        sources: [source],
+        ends: start + seconds + instrument.release,
+      });
     }
     this.#count += 1;
   }
 
-  /** Lets go of every held note, quickly but without a click. */
-  #fadeHeld(now: number): void {
+  /** Lets go of every held note, smoothly without a click. */
+  #fadeHeld(at: number, constant = 0.24): void {
     for (const held of this.#held) {
       try {
-        const level = held.gain.gain;
-        // Hold it where it is, where the browser can, so that the fade starts from there.
-        if (typeof level.cancelAndHoldAtTime === 'function') level.cancelAndHoldAtTime(now);
-        else level.cancelScheduledValues(now);
-        level.setTargetAtTime(0, now, 0.12);
-        for (const source of held.sources) source.stop(now + 0.8);
+        for (const gainNode of held.gains) {
+          const level = gainNode.gain;
+          // Hold it where it is, where the browser can, so that the fade starts from there.
+          if (typeof level.cancelAndHoldAtTime === 'function') level.cancelAndHoldAtTime(at);
+          else level.cancelScheduledValues(at);
+          level.setTargetAtTime(0, at, constant);
+        }
+        for (const source of held.sources) source.stop(at + constant * 4.5);
       } catch {
         // It had already stopped.
       }

@@ -49,10 +49,12 @@ import { feltFrom, Shake, type Turn } from './fx/shake.ts';
 import { Debris } from './fx/debris.ts';
 import { Marks } from './marks/marks.ts';
 import { Particles } from './fx/particles.ts';
+import { ScorchMarks } from './fx/scorch.ts';
 import { WeatherSystem } from './fx/weather.ts';
 import { createGpu, restartGpu, type BackendName } from './gpu.ts';
 import { LAYER_FINE } from './layers.ts';
 import { clothColour, SurfaceLibrary, TEAM_COLOURS } from './materials/surface.ts';
+import { CombatLights } from './light/combat-lights.ts';
 import { SunRig } from './light/sun.ts';
 import { BIOMES, biomeOf, type BiomeId } from './biomes.ts';
 import { HIGHMEADOW, LightState, sampleLight, type Look } from './look.ts';
@@ -73,7 +75,7 @@ import { FAR_DETAIL } from './sky/backdrop-shape.ts';
 import { Backdrop, createFarMaterial } from './sky/backdrop.ts';
 import { CloudSea } from './sky/cloud-sea.ts';
 import { Sky } from './sky/sky.ts';
-import { Brook, createBrookMaterial } from './terrain/brook.ts';
+import { applyBrookBiome, Brook, createBrookMaterial } from './terrain/brook.ts';
 import { NoiseField } from './terrain/cover.ts';
 import { Grass } from './terrain/grass.ts';
 import {
@@ -215,7 +217,7 @@ function disposeGround(ground: Ground): void {
 }
 
 export class Stage {
-  readonly backend: BackendName;
+  #backend: BackendName;
   /**
    * True when the picture is worked out on the processor, with no graphics
    * card. It is slow and, left to choose for itself, much plainer: a page can
@@ -257,6 +259,7 @@ export class Stage {
   readonly #cloudSea: CloudSea;
   readonly #billow = createBillowTexture();
   readonly #sun: SunRig;
+  readonly #combatLights: CombatLights;
   readonly #post: PostPipeline;
   readonly #textures: IslandTextures;
   readonly #surfaces: MaterialLayers;
@@ -313,6 +316,8 @@ export class Stage {
   readonly #particles: Particles;
   /** Lightning and beams: the strokes of light of the defenses that chain. */
   readonly #arcs = new Arcs();
+  /** Lingering ground craters and scorch marks left by heavy blasts and collapsing structures. */
+  readonly #scorch: ScorchMarks;
   readonly #debris: Debris;
   /** The dome of light over a stronghold that cannot be raided. */
   readonly #aegis: Aegis;
@@ -353,6 +358,11 @@ export class Stage {
    * so while the picture stands still, or to ask for a reload when it is `gone`.
    */
   onDevice: ((state: DeviceState) => void) | null = null;
+  /**
+   * Called on the frame a Stormpeak lightning flash lights up the sky, so
+   * audio can trigger a synced distant thunder rumble.
+   */
+  onStormFlash?: () => void;
   /** The shape of the island whose ground is built, so the same one is not built twice. */
   #shapeKey = '';
 
@@ -369,7 +379,7 @@ export class Stage {
     models: ModelLibrary,
   ) {
     this.#renderer = renderer;
-    this.backend = backend;
+    this.#backend = backend;
     this.#data = options.data;
     this.#powers = powerFacts(options.data.data);
     this.#mends = mendReaches(options.data.data);
@@ -377,6 +387,7 @@ export class Stage {
     this.#traps = trapReaches(options.data.data);
     this.#look = options.look ?? HIGHMEADOW;
     applyBiomePalette(BIOMES.highmeadow.terrain);
+    applyBrookBiome('highmeadow');
     this.#hints = hints;
     this.software = hints.software;
     this.#quality = settingsFor(quality, auto, hints);
@@ -385,7 +396,7 @@ export class Stage {
     this.#surfaces = surfaces;
     this.#models = models;
     this.#modelsFor = quality;
-    this.#library = new SurfaceLibrary(surfaces, this.#atmosphere, textures.noise);
+    this.#library = new SurfaceLibrary(surfaces, this.#atmosphere, textures.noise, hints.software);
     this.#rockMaterial = createRockMaterial(textures);
     this.#foliageMaterial = createFoliageMaterial(textures.noise, this.#billow, this.#atmosphere);
     this.#brookMaterial = createBrookMaterial(textures.noise, this.#atmosphere);
@@ -400,9 +411,12 @@ export class Stage {
     this.#cloudSea = new CloudSea(this.#atmosphere, textures.noise, this.#billow, this.#quality);
     this.scene.add(this.#cloudSea.mesh);
     this.#sun = new SunRig(this.scene, this.#quality);
-    this.#particles = new Particles(this.#atmosphere, textures.noise);
+    this.#combatLights = new CombatLights(this.scene, this.#quality.name);
+    this.#particles = new Particles(this.#atmosphere, textures.noise, this.#quality);
     this.scene.add(this.#particles.group);
     this.scene.add(this.#arcs.group);
+    this.#scorch = new ScorchMarks(textures.noise);
+    this.scene.add(this.#scorch.mesh);
     this.#debris = new Debris(this.#library, this.#quality.maxDebris);
     this.scene.add(this.#debris.group);
     this.#aegis = new Aegis(textures.noise);
@@ -442,6 +456,11 @@ export class Stage {
     this.#watchDevice(renderer);
   }
 
+  /** The graphics backend currently drawing the scene (`WebGPU` or `WebGL 2`). */
+  get backend(): BackendName {
+    return this.#backend;
+  }
+
   /** Which of the art pipeline's models are being drawn. Anything not named here is a stand-in. */
   get models(): ModelSummary {
     return this.#models.summary();
@@ -473,13 +492,15 @@ export class Stage {
     return this.#biome;
   }
 
-  /** Switches terrain, cliff, foliage, sky, lighting, and weather to `biome`. */
+  /** Switches terrain, cliff, foliage, brook, sky, lighting, and weather to `biome`. */
   setBiome(biome: BiomeId): void {
     const profile = biomeOf(biome);
     if (this.#biome === profile.id) return;
     this.#biome = profile.id;
     this.#look = profile.look;
     applyBiomePalette(profile.terrain);
+    applyBrookBiome(profile.id);
+    for (const ground of this.#grounds.values()) ground.brook.setBiome(profile.id);
     this.#post.setGrade(profile.look.grade);
     this.#weather.setBiome(profile.weather);
     // Re-photograph sky environment lighting on the next frame for the new sky palette.
@@ -508,6 +529,8 @@ export class Stage {
     // The likenesses of buildings in hand take their shapes from the new island's buildings.
     this.marks.shapes = (type) => this.#structures?.ghostShape(type) ?? null;
     this.#arcs.clear();
+    this.#scorch.clear();
+    this.#combatLights.clear();
     if (this.#nextModels !== null) this.#swapModels(this.#nextModels);
 
     const shape = shapeOf(island);
@@ -561,7 +584,7 @@ export class Stage {
     );
     this.#structures.viewer = this.#viewer;
     this.scene.add(this.#structures.group);
-    this.#crowd = new Crowd(this.#data, this.#atmosphere, this.#models, island.id);
+    this.#crowd = new Crowd(this.#data, this.#atmosphere, this.#models, island.id, this.software);
     this.#crowd.occlusion = this.#quality.name === 'ultra';
     for (const entry of this.#paragonSkinTints.values()) {
       this.#crowd.setSkinTint(entry.owner, entry.type, entry.hex);
@@ -584,6 +607,12 @@ export class Stage {
         pulseReach: (type) => this.#pulses.get(type) ?? null,
         trapReach: (type) => this.#traps.get(type) ?? null,
         structureStanding: (id) => structures.isStanding(id),
+        flashLight: (x, y, z, colour, intensity, distance, duration) => {
+          this.#combatLights.flash(x, y, z, colour, intensity, distance, duration);
+        },
+        scorch: (x, z, radius, hot) => {
+          if (!this.software) this.#scorch.add(x, z, radius, { hot: hot === true });
+        },
         focus: (id) => {
           const list = this.#latest?.structures;
           if (list === undefined) return 0;
@@ -610,7 +639,11 @@ export class Stage {
       // The nearer the camera is to it, the more it is felt.
       (x, z, amount) => {
         const eye = this.camera.position;
-        this.#shake.jolt(amount * feltFrom(Math.hypot(eye.x - x, eye.y, eye.z - z)));
+        this.#shake.jolt(
+          amount * feltFrom(Math.hypot(eye.x - x, eye.y, eye.z - z)),
+          x - eye.x,
+          z - eye.z,
+        );
       },
       this.#arcs,
     );
@@ -711,6 +744,7 @@ export class Stage {
     if (!this.#primed) {
       this.#primed = true;
       this.#arcs.prime();
+      if (!this.software) this.#scorch.prime();
       this.#flight?.prime();
       this.#aegis.prime();
       this.#crowd?.prime();
@@ -780,10 +814,18 @@ export class Stage {
     }
     this.#debris.update(seconds);
     this.#director?.update(seconds);
-    this.#weather.update(seconds, this.#particles);
+    const prevFlash = this.#weather.flashBoost;
+    const weatherDayTime =
+      world.match.phase === 'starfall' ? Math.max(this.dayTime, 0.88) : this.dayTime;
+    this.#weather.update(seconds, this.#particles, weatherDayTime);
+    if (this.#weather.flashBoost > prevFlash + 0.2) {
+      this.onStormFlash?.();
+    }
     this.#shaken = this.#shake.update(seconds, this.#turn);
     this.#particles.update(seconds, this.camera);
     this.#arcs.update(seconds);
+    this.#scorch.update(seconds);
+    this.#combatLights.update(seconds);
     if (this.#grass !== null) {
       this.#grass.update(this.camera);
     }
@@ -901,6 +943,7 @@ export class Stage {
     this.#flight?.dispose();
     this.#particles.dispose();
     this.#arcs.dispose();
+    this.#scorch.dispose();
     this.#debris.dispose();
     this.#aegis.dispose();
     this.marks.dispose();
@@ -914,6 +957,7 @@ export class Stage {
     this.#nextModels?.library.dispose();
     this.#nextModels = null;
     this.#post.dispose();
+    this.#combatLights.dispose();
     this.#sun.dispose();
     this.#sky.dispose();
     this.#cloudSea.dispose();
@@ -959,14 +1003,20 @@ export class Stage {
   }
 
   /**
-   * Starts the graphics again on the same canvas and moves the stage over to
-   * them. Everything in the scene is kept: the new renderer sends it to the
-   * card afresh as it is drawn. Only what held on to the old renderer is
-   * built again: the post-processing chain and the sky's photograph.
+   * Starts the graphics again on the same canvas (or falls back to a fresh
+   * WebGL 2 canvas if WebGPU recovery fails) and moves the stage over to them.
+   * Everything in the scene is kept: the new renderer sends it to the card
+   * afresh as it is drawn. Only what held on to the old renderer is built
+   * again: the post-processing chain and the sky's photograph.
    */
-  async #recover(old: WebGPURenderer, attempt: number): Promise<void> {
+  async #recover(
+    old: WebGPURenderer,
+    attempt: number,
+    canvas: HTMLCanvasElement = old.domElement,
+  ): Promise<void> {
     await new Promise((done) => window.setTimeout(done, RECOVERY_WAITS[attempt] ?? 0));
     if (this.#disposed) return;
+    let activeCanvas = canvas;
     try {
       if (attempt === 0) {
         // The old renderer lets go of everything first, so that nothing it
@@ -974,20 +1024,47 @@ export class Stage {
         // of it may fail: that is expected.
         await old.dispose().catch(() => undefined);
       }
-      const canvas = old.domElement;
-      if (this.backend === 'WebGL 2' && canvas.getContext('webgl2')?.isContextLost() !== false) {
+      if (
+        this.#backend === 'WebGL 2' &&
+        activeCanvas.getContext('webgl2')?.isContextLost() !== false
+      ) {
         throw new Error('The browser has not given the graphics back yet.');
       }
-      const gpu = await restartGpu(canvas, this.backend);
+      const allowFallback = this.#backend === 'WebGPU' && attempt >= 1;
+      let gpu = await restartGpu(activeCanvas, this.#backend, allowFallback);
       if (this.#disposed) {
         void gpu.renderer.dispose();
         return;
       }
-      // A card that went away again while it was starting is tried once more.
+      // A card that went away again while it was starting is tried once more;
+      // on attempt >= 1 under WebGPU, fall back cleanly to WebGL 2 on a fresh canvas.
       if ((gpu.renderer as { _isDeviceLost?: boolean })._isDeviceLost === true) {
         void gpu.renderer.dispose().catch(() => undefined);
-        throw new Error('The graphics card went away again as it started.');
+        if (allowFallback && gpu.backend === 'WebGPU') {
+          console.warn('WebGPU device lost again during recovery. Falling back to WebGL 2.');
+          const fresh = activeCanvas.cloneNode(false) as HTMLCanvasElement;
+          activeCanvas.replaceWith(fresh);
+          activeCanvas = fresh;
+          this.#backend = 'WebGL 2';
+          gpu = await restartGpu(fresh, 'WebGL 2');
+          if (this.#disposed) {
+            void gpu.renderer.dispose();
+            return;
+          }
+          if ((gpu.renderer as { _isDeviceLost?: boolean })._isDeviceLost === true) {
+            void gpu.renderer.dispose().catch(() => undefined);
+            throw new Error('The graphics card went away again as it started.');
+          }
+        } else {
+          throw new Error('The graphics card went away again as it started.');
+        }
       }
+      if (gpu.renderer.domElement !== old.domElement) {
+        this.#observer.unobserve(old.domElement);
+        this.#observer.observe(gpu.renderer.domElement);
+        this.#canvasBox = null;
+      }
+      this.#backend = gpu.backend;
       this.#renderer = gpu.renderer;
       this.#watchDevice(gpu.renderer);
       this.#sun.resetShadow();
@@ -1004,7 +1081,7 @@ export class Stage {
       this.onDevice?.('restored');
     } catch (error) {
       if (attempt + 1 < RECOVERY_WAITS.length) {
-        void this.#recover(old, attempt + 1);
+        void this.#recover(old, attempt + 1, activeCanvas);
         return;
       }
       console.error('The graphics could not be started again.', error);
@@ -1042,10 +1119,12 @@ export class Stage {
   /** Builds an island's ground. Nothing of it is in the picture until it is shown. */
   #buildGround(shape: IslandShape): Ground {
     const scatter = scatterShoulders(shape);
+    const brook = new Brook(shape, this.#textures.noise, this.#atmosphere, this.#brookMaterial);
+    brook.setBiome(this.#biome);
     return {
       shape,
       woods: this.#plantWoods(shape, scatter),
-      brook: new Brook(shape, this.#textures.noise, this.#atmosphere, this.#brookMaterial),
+      brook,
       island: new Island(
         shape,
         scatter,
@@ -1157,6 +1236,8 @@ export class Stage {
     }
     this.#followModels(name);
     this.#sun.setQuality(this.#quality);
+    this.#combatLights.setQuality(this.#quality.name);
+    this.#particles.setQuality(this.#quality);
     this.#post.setQuality(this.#quality);
     this.#grass?.setQuality(this.#textures.noiseField, this.#quality);
     if (this.#terrain !== null) this.#terrain.planted = this.#quality.name;

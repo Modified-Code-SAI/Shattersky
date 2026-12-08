@@ -361,8 +361,8 @@ describe('Lightstep', () => {
     return { sim, unit, events };
   };
 
-  it('is a zone of Ascension III that lasts eight seconds', () => {
-    expect(LIGHTSTEP).toMatchObject({ unlockTier: 3, targeting: 'point', durationMs: 8000 });
+  it('is a zone of Ascension III that lasts ten seconds', () => {
+    expect(LIGHTSTEP).toMatchObject({ unlockTier: 3, targeting: 'point', durationMs: 10_000 });
     expect(LEAP).toBeGreaterThan(1);
     const sim = createSim(setup());
     sim.step([from(0, cast('lightstep', 21_500, 17_500))]);
@@ -432,8 +432,8 @@ describe('Lightstep', () => {
 
   it('bounds only when the zone covers the spot it comes down on', () => {
     const REACH = RADIUS + KINDLING;
-    // The raider's edge just touches the circle where it would come down.
-    const near = walk('kindling', [21_500, 19_500 - REACH]);
+    // The raider's edge just touches inside the circle where it would come down.
+    const near = walk('kindling', [21_500, 19_500 - REACH + 1]);
     expect(crossingsOf(near.events, near.unit)).toHaveLength(1);
     // A twentieth of a tile short, and it stays on the ground and hacks at the wall.
     const short = walk('kindling', [21_500, 19_500 - REACH - 50]);
@@ -499,7 +499,9 @@ describe('Lightstep', () => {
 
   it('changes nothing for a Vaulter, which leaps as it always does', () => {
     // A Lightstep whose bound is short, so that the two can be told apart.
-    const data = dataWith({ invocations: { lightstep: { params: { leapMs: 600 } } } });
+    const data = dataWith({
+      invocations: { lightstep: { params: { ...LIGHTSTEP.params, leapMs: 600 } } },
+    });
     const own = unitDef('vaulter').traits.find((trait) => trait.kind === 'leapsWalls')!;
     const { unit, events } = walk('vaulter', [21_500, 17_500], data);
     const crossed = crossingsOf(events, unit)[0]!;
@@ -576,13 +578,13 @@ describe('Gust', () => {
   const throwsOf = (events: readonly SimEvent[], unit: SimUnit) =>
     ofType(events, 'unitKnockedBack').filter((event) => event.unit === unit.id);
 
-  it('is a wind of Ascension V that is aimed and blows for four seconds', () => {
-    expect(GUST).toMatchObject({ unlockTier: 5, targeting: 'direction', durationMs: 4000 });
+  it('is a wind of Ascension V that is aimed and blows for five seconds', () => {
+    expect(GUST).toMatchObject({ unlockTier: 5, targeting: 'direction', durationMs: 5000 });
     expect(EVERY).toBeGreaterThan(1);
-    // It moves a Flarecaster, and a Cragback is too heavy for it.
+    // It moves a Flarecaster, and a Colossus is too heavy for it.
     const least = GAME_DATA.rules.physics.knockbackMinMilliPerSec;
     expect(speedOf(FLARECASTER.mass)).toBeGreaterThan(least);
-    expect(speedOf(unitDef('cragback').mass)).toBeLessThan(least);
+    expect(speedOf(unitDef('colossus').mass)).toBeLessThan(least);
 
     const sim = createSim(setup());
     const events = sim.step([from(0, cast('gust', 20_000, 15_000, NORTH))]);
@@ -609,9 +611,10 @@ describe('Gust', () => {
   });
 
   it('throws a unit in it the way it blows, on the tick it is cast and every beat after', () => {
-    const sim = createSim(setup());
-    // Two tiles west of the middle, so that eight throws east do not carry it out.
-    const unit = held(sim, 'flarecaster', 18_000, 15_000);
+    const data = dataWith({ invocations: { gust: { radiusMilli: 12_000 } } });
+    const sim = createSim(setup(), data);
+    // West of the middle inside a wide wind so ten throws east keep it inside.
+    const unit = held(sim, 'flarecaster', 14_000, 15_000);
     const events = [...sim.step([from(0, cast('gust', 20_000, 15_000, 0))]), ...runTicks(sim, 120)];
     const throws = throwsOf(events, unit);
     const beats = Array.from({ length: SPAN / EVERY }, (_, beat) => 1 + beat * EVERY);

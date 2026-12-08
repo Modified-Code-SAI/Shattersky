@@ -14,7 +14,6 @@
  *   directly from the tick's events. Finishing an order auto-grants its
  *   Skystone / Aether / Starshards reward and immediately issues the next one.
  */
-import { RESOURCES } from '@shattersky/data';
 import {
   fixedFromMilli,
   ticksFromMs,
@@ -25,7 +24,7 @@ import {
   type SkyDropKind,
   type WarOrderKind,
 } from '@shattersky/protocol';
-import { isWhole } from './checks.ts';
+import { grantClamped, isWhole } from './checks.ts';
 import { findById, hasEconomy, newEntityId, type Ctx } from './context.ts';
 import { tilesFree } from './create.ts';
 import { inBuildArea } from './geometry.ts';
@@ -168,9 +167,7 @@ function nextWarOrder(state: SimState, player: SimPlayer, prev: SimWarOrder): Si
 }
 
 function grantResources(player: SimPlayer, reward: ResourcesView): void {
-  for (const resource of RESOURCES) {
-    player.resources[resource] += reward[resource];
-  }
+  grantClamped(player, reward);
 }
 
 /** Checks whether a Warden can claim a Sky-Drop relic right now. */
@@ -195,7 +192,7 @@ export function applyClaimSkyDrop(ctx: Ctx, player: SimPlayer, command: ClaimSky
   state.skyDrops.splice(idx, 1);
 
   if (drop.kind === 'skystone' || drop.kind === 'aether' || drop.kind === 'starshards') {
-    player.resources[drop.kind] += drop.amount;
+    grantClamped(player, { [drop.kind]: drop.amount });
   } else {
     // Chrono Spark: shaves 10s off Skyship recharge and 8s off active builds/upgrades/training.
     const shipShave = ticksFromMs(drop.amount * 1000);

@@ -242,7 +242,7 @@ test('sends squads into the partner’s Garrison Hall, and they come out when it
   await expect(log).toContainText("Your partner's garrison came out to fight.");
 
   // When the raid is over they go back inside, to wait for the next one.
-  await skipTicks(page, seconds(35));
+  await skipTicks(page, seconds(110));
   await expect(log).toContainText("Warden 4's raid on your partner is over");
   await expect(room).toHaveText('10 of 10');
   expect(errors).toEqual([]);

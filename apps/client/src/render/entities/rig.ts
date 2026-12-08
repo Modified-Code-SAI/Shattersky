@@ -313,6 +313,378 @@ function movements(weapon: Weapon): Record<ClipName, Movement> {
   };
 }
 
+/** Ability-cast clip names baked for heroic stand-in rigs (matching Paragon power slots 0, 1, 2). */
+export const CAST_CLIP_NAMES = ['cast0', 'cast1', 'cast2'] as const;
+export type CastClipName = (typeof CAST_CLIP_NAMES)[number];
+
+function castMovements(crest: TroopLook['crest']): Record<CastClipName, Movement> {
+  if (crest === 'storm') {
+    return {
+      // Slot 0: Lightning Dash — low aerodynamic sprinter crouch launching forward with blades swept back.
+      cast0: {
+        seconds: 0.75,
+        loop: false,
+        hitAt: 0.34,
+        pose: (t) => {
+          const coil = through(t, [
+            [0, 0],
+            [0.25, 1],
+            [0.42, -0.6],
+            [0.75, 0],
+            [1, 0],
+          ]);
+          const lean = through(t, [
+            [0, 0],
+            [0.3, 0.55],
+            [0.55, 0.35],
+            [1, 0],
+          ]);
+          return {
+            shift: [0, -0.09 * Math.max(0, coil), 0.14 * Math.max(0, lean)],
+            bones: {
+              [CHEST]: [lean, -0.35 * coil, 0],
+              [HEAD]: [-lean * 0.65, 0.25 * coil, 0],
+              [ARM_L]: [0.9 * Math.max(0, coil) - 1.3 * Math.max(0, -coil), 0, 0.45],
+              [ARM_R]: [1.05 * Math.max(0, coil) - 1.4 * Math.max(0, -coil), 0, -0.45],
+              [LEG_L]: [-0.55 * lean, 0, 0],
+              [LEG_R]: [0.65 * lean, 0, 0],
+            },
+          };
+        },
+      },
+      // Slot 1: Static Field — blades crossed overhead then flung wide in an arc-lightning burst.
+      cast1: {
+        seconds: 0.95,
+        loop: false,
+        hitAt: 0.52,
+        pose: (t) => {
+          const charge = through(t, [
+            [0, 0],
+            [0.45, 1],
+            [0.56, 0],
+            [1, 0],
+          ]);
+          const burst = through(t, [
+            [0, 0],
+            [0.48, 0],
+            [0.6, 1],
+            [0.82, 0.5],
+            [1, 0],
+          ]);
+          return {
+            shift: [0, 0.08 * charge - 0.04 * burst, 0],
+            bones: {
+              [CHEST]: [-0.18 * charge + 0.22 * burst, 0, 0],
+              [HEAD]: [-0.25 * charge + 0.1 * burst, 0, 0],
+              [ARM_L]: [-2.3 * charge - 0.35 * burst, 0.4 * charge, -0.3 * charge + 1.45 * burst],
+              [ARM_R]: [-2.3 * charge - 0.35 * burst, -0.4 * charge, 0.3 * charge - 1.45 * burst],
+              [LEG_L]: [-0.25 * burst, 0, 0.22 * burst],
+              [LEG_R]: [-0.25 * burst, 0, -0.22 * burst],
+            },
+          };
+        },
+      },
+      // Slot 2: Tempest Run — blazing storm vortex spin flourish.
+      cast2: {
+        seconds: 1.0,
+        loop: false,
+        hitAt: 0.5,
+        pose: (t) => {
+          const rise = through(t, [
+            [0, 0],
+            [0.28, 1],
+            [0.72, 1],
+            [1, 0],
+          ]);
+          const spin = through(t, [
+            [0, 0],
+            [0.2, 0.2],
+            [0.75, TAU],
+            [1, TAU],
+          ]);
+          return {
+            shift: [0, 0.11 * rise, 0],
+            turn: [0, spin, 0],
+            bones: {
+              [CHEST]: [0.22 * rise, 0, 0],
+              [ARM_L]: [-0.6 * rise, 0, 1.35 * rise],
+              [ARM_R]: [-0.6 * rise, 0, -1.35 * rise],
+              [LEG_L]: [-0.3 * rise, 0, 0.18 * rise],
+              [LEG_R]: [0.35 * rise, 0, -0.18 * rise],
+            },
+          };
+        },
+      },
+    };
+  }
+
+  if (crest === 'halo') {
+    return {
+      // Slot 0: Gravity Well — levitates slightly and compresses both hands downward to crush space.
+      cast0: {
+        seconds: 0.95,
+        loop: false,
+        hitAt: 0.52,
+        pose: (t) => {
+          const lift = through(t, [
+            [0, 0],
+            [0.42, 1],
+            [0.62, 0.35],
+            [1, 0],
+          ]);
+          const press = through(t, [
+            [0, 0],
+            [0.46, 0],
+            [0.6, 1],
+            [1, 0],
+          ]);
+          return {
+            shift: [0, 0.14 * lift, 0.05 * press],
+            bones: {
+              [CHEST]: [-0.15 * lift + 0.28 * press, 0, 0],
+              [HEAD]: [-0.12 * lift + 0.12 * press, 0, 0],
+              [ARM_L]: [-2.1 * lift - 0.85 * press, 0.35 * lift, 0.55 * lift - 0.2 * press],
+              [ARM_R]: [-2.1 * lift - 0.85 * press, -0.35 * lift, -0.55 * lift + 0.2 * press],
+              [LEG_L]: [0.2 * lift, 0, 0.08 * lift],
+              [LEG_R]: [-0.12 * lift, 0, -0.08 * lift],
+            },
+          };
+        },
+      },
+      // Slot 1: Wreckage Hurl — telekinetic pull back, then sweeping forward heave.
+      cast1: {
+        seconds: 1.25,
+        loop: false,
+        hitAt: 0.78,
+        pose: (t) => {
+          const hoist = through(t, [
+            [0, 0],
+            [0.62, 1],
+            [0.78, 0.15],
+            [1, 0],
+          ]);
+          const throwFwd = through(t, [
+            [0, 0],
+            [0.65, 0],
+            [0.82, 1],
+            [1, 0],
+          ]);
+          return {
+            shift: [0, 0.1 * hoist, 0.09 * throwFwd],
+            bones: {
+              [CHEST]: [-0.22 * hoist + 0.34 * throwFwd, -0.45 * hoist + 0.38 * throwFwd, 0],
+              [HEAD]: [0.1 * hoist, 0.35 * hoist - 0.25 * throwFwd, 0],
+              [ARM_L]: [-2.25 * hoist - 1.15 * throwFwd, 0.25 * hoist, 0.4 * hoist],
+              [ARM_R]: [-2.4 * hoist - 1.35 * throwFwd, -0.3 * hoist, -0.35 * hoist],
+            },
+          };
+        },
+      },
+      // Slot 2: Skyfall — rises off the ground with arms flung skyward summoning a falling meteor.
+      cast2: {
+        seconds: 1.4,
+        loop: false,
+        hitAt: 0.72,
+        pose: (t) => {
+          const ascend = through(t, [
+            [0, 0],
+            [0.45, 1],
+            [0.75, 1],
+            [1, 0],
+          ]);
+          const pull = through(t, [
+            [0, 0],
+            [0.64, 0],
+            [0.78, 1],
+            [1, 0],
+          ]);
+          return {
+            shift: [0, 0.22 * ascend - 0.08 * pull, 0],
+            bones: {
+              [CHEST]: [-0.24 * ascend + 0.32 * pull, 0, 0],
+              [HEAD]: [-0.32 * ascend + 0.2 * pull, 0, 0],
+              [ARM_L]: [-2.65 * ascend + 1.85 * pull, 0, 0.85 * ascend - 0.45 * pull],
+              [ARM_R]: [-2.65 * ascend + 1.85 * pull, 0, -0.85 * ascend + 0.45 * pull],
+              [LEG_L]: [0.22 * ascend, 0, 0.1 * ascend],
+              [LEG_R]: [-0.15 * ascend, 0, -0.1 * ascend],
+            },
+          };
+        },
+      },
+    };
+  }
+
+  if (crest === 'sun') {
+    return {
+      // Slot 0: Hardlight Wall — plants kite shield forward and thrusts solar lance to project barrier.
+      cast0: {
+        seconds: 0.9,
+        loop: false,
+        hitAt: 0.55,
+        pose: (t) => {
+          const brace = through(t, [
+            [0, 0],
+            [0.35, 1],
+            [0.7, 1],
+            [1, 0],
+          ]);
+          const thrust = through(t, [
+            [0, 0],
+            [0.42, 0],
+            [0.58, 1],
+            [0.82, 0.4],
+            [1, 0],
+          ]);
+          return {
+            shift: [0, -0.05 * brace, 0.1 * thrust],
+            bones: {
+              [CHEST]: [0.16 * brace, 0.32 * brace - 0.2 * thrust, 0],
+              [HEAD]: [-0.1 * brace, -0.22 * brace, 0],
+              [ARM_L]: [-1.35 * brace, 0.52 * brace, 0.2 * brace],
+              [ARM_R]: [-1.85 * brace - 0.35 * thrust, -0.25 * thrust, -0.18 * brace],
+              [LEG_L]: [-0.35 * brace, 0, 0.12 * brace],
+              [LEG_R]: [0.42 * brace, 0, -0.12 * brace],
+            },
+          };
+        },
+      },
+      // Slot 1: Radiance — raises dawn lance high overhead while opening kite shield in a golden pulse.
+      cast1: {
+        seconds: 0.95,
+        loop: false,
+        hitAt: 0.52,
+        pose: (t) => {
+          const raise = through(t, [
+            [0, 0],
+            [0.44, 1],
+            [0.72, 0.85],
+            [1, 0],
+          ]);
+          return {
+            shift: [0, 0.06 * raise, 0],
+            bones: {
+              [CHEST]: [-0.16 * raise, 0, 0],
+              [HEAD]: [-0.2 * raise, 0, 0],
+              [ARM_L]: [-0.7 * raise, 0, 1.05 * raise],
+              [ARM_R]: [-2.75 * raise, 0, -0.25 * raise],
+            },
+          };
+        },
+      },
+      // Slot 2: Dawnbreak — heroic zenith elevation, solar staff blazing vertically and shield gleaming wide.
+      cast2: {
+        seconds: 1.25,
+        loop: false,
+        hitAt: 0.6,
+        pose: (t) => {
+          const ascend = through(t, [
+            [0, 0],
+            [0.42, 1],
+            [0.75, 1],
+            [1, 0],
+          ]);
+          return {
+            shift: [0, 0.14 * ascend, 0],
+            bones: {
+              [CHEST]: [-0.24 * ascend, 0, 0],
+              [HEAD]: [-0.3 * ascend, 0, 0],
+              [ARM_L]: [-1.2 * ascend, 0.3 * ascend, 1.15 * ascend],
+              [ARM_R]: [-2.95 * ascend, 0, -0.2 * ascend],
+              [LEG_L]: [-0.18 * ascend, 0, 0.12 * ascend],
+              [LEG_R]: [0.18 * ascend, 0, -0.12 * ascend],
+            },
+          };
+        },
+      },
+    };
+  }
+
+  // Titan / generic heroic casts (also serves Orrin Vale stand-in if GLB is unavailable).
+  return {
+    cast0: {
+      seconds: 1.3,
+      loop: false,
+      hitAt: 0.72,
+      pose: (t) => {
+        const lift = through(t, [
+          [0, 0],
+          [0.58, 1],
+          [0.76, -0.2],
+          [1, 0],
+        ]);
+        const heave = through(t, [
+          [0, 0],
+          [0.62, 0],
+          [0.78, 1],
+          [1, 0],
+        ]);
+        return {
+          shift: [0, -0.06 * Math.max(0, lift), 0.12 * heave],
+          bones: {
+            [CHEST]: [-0.28 * Math.max(0, lift) + 0.42 * heave, 0, 0],
+            [ARM_L]: [-2.7 * Math.max(0, lift) - 1.1 * heave, 0, 0.25],
+            [ARM_R]: [-2.7 * Math.max(0, lift) - 1.1 * heave, 0, -0.25],
+          },
+        };
+      },
+    },
+    cast1: {
+      seconds: 1.1,
+      loop: false,
+      hitAt: 0.56,
+      pose: (t) => {
+        const leap = through(t, [
+          [0, 0],
+          [0.36, 1],
+          [0.56, 0],
+          [1, 0],
+        ]);
+        const slam = through(t, [
+          [0, 0],
+          [0.48, 0],
+          [0.58, 1],
+          [0.8, 0.7],
+          [1, 0],
+        ]);
+        return {
+          shift: [0, 0.22 * leap - 0.14 * slam, 0.08 * slam],
+          bones: {
+            [CHEST]: [-0.22 * leap + 0.58 * slam, 0, 0],
+            [ARM_L]: [-2.8 * leap - 0.9 * slam, 0, 0.2],
+            [ARM_R]: [-2.8 * leap - 0.9 * slam, 0, -0.2],
+            [LEG_L]: [-0.5 * slam, 0, 0.15 * slam],
+            [LEG_R]: [-0.5 * slam, 0, -0.15 * slam],
+          },
+        };
+      },
+    },
+    cast2: {
+      seconds: 1.35,
+      loop: false,
+      hitAt: 0.58,
+      pose: (t) => {
+        const roar = through(t, [
+          [0, 0],
+          [0.38, 1],
+          [0.74, 1],
+          [1, 0],
+        ]);
+        return {
+          shift: [0, 0.05 * roar, 0],
+          bones: {
+            [CHEST]: [-0.3 * roar, 0, 0],
+            [HEAD]: [-0.35 * roar, 0, 0],
+            [ARM_L]: [-0.85 * roar, 0, 1.35 * roar],
+            [ARM_R]: [-0.85 * roar, 0, -1.35 * roar],
+            [LEG_L]: [-0.2 * roar, 0, 0.22 * roar],
+            [LEG_R]: [-0.2 * roar, 0, -0.22 * roar],
+          },
+        };
+      },
+    },
+  };
+}
+
 export interface TroopLook {
   /** How tall it stands, in tiles. */
   readonly height: number;
@@ -362,13 +734,44 @@ function figure(look: TroopLook): BufferGeometry {
   shape.bone = LEG_L;
   shape.box([hip, 0, 0], [0.13 * b, 0.4, 0.16 * b], trim, { taper: 1.05 });
   shape.box([hip, 0, 0.03], [0.14 * b, 0.07, 0.22 * b], wood);
+  if (look.crest === 'storm' || look.crest === 'sun') {
+    const greaveStyle: Style =
+      look.crest === 'sun' ? { surface: 'metal', tint: 0xd9b366, metal: 0.85 } : iron;
+    shape.box([hip, 0.09, 0.03], [0.145 * b, 0.2, 0.14 * b], greaveStyle, { taper: 0.92 });
+  }
   shape.bone = LEG_R;
   shape.box([-hip, 0, 0], [0.13 * b, 0.4, 0.16 * b], trim, { taper: 1.05 });
   shape.box([-hip, 0, 0.03], [0.14 * b, 0.07, 0.22 * b], wood);
+  if (look.crest === 'storm' || look.crest === 'sun') {
+    const greaveStyle: Style =
+      look.crest === 'sun' ? { surface: 'metal', tint: 0xd9b366, metal: 0.85 } : iron;
+    shape.box([-hip, 0.09, 0.03], [0.145 * b, 0.2, 0.14 * b], greaveStyle, { taper: 0.92 });
+  }
+
+  const brass: Style = { surface: 'metal', tint: 0xd9b366, metal: 0.84 };
+  const stormGlow: Style = { surface: 'plaster', tint: look.stone ?? 0x74d8ff, glow: 1.65 };
+  const arcaneGlow: Style = { surface: 'plaster', tint: look.stone ?? 0xc292ff, glow: 1.75 };
+  const sunGlow: Style = { surface: 'plaster', tint: look.stone ?? 0xffd690, glow: 1.8 };
 
   shape.bone = HIPS;
   shape.box([0, 0.33, 0], [0.31 * b, 0.16, 0.21 * b], cloth);
-  shape.box([0, 0.42, 0], [0.33 * b, 0.05, 0.23 * b], wood);
+  shape.box([0, 0.42, 0], [0.33 * b, 0.05, 0.23 * b], look.crest === 'sun' ? brass : wood);
+  if (look.crest === 'halo') {
+    // Tapered mystic robe flares around Isolde's hips.
+    shape.box([0, 0.14, -0.02], [0.39 * b, 0.28, 0.27 * b], cloth, { taper: 0.72 });
+    shape.box([0, 0.17, 0.11 * b], [0.15 * b, 0.26, 0.035], team, { taper: 0.65 });
+    shape.box([0, 0.42, 0.11 * b], [0.12 * b, 0.055, 0.05], brass);
+  } else if (look.crest === 'sun') {
+    // Royal battle-tassets and golden-hemmed ivory tabard for Sol Maren.
+    shape.box([0, 0.16, 0.11 * b], [0.17 * b, 0.27, 0.035], team, { taper: 0.78 });
+    shape.box([0.15 * b, 0.24, 0.01], [0.08 * b, 0.19, 0.21 * b], brass, { taper: 0.8 });
+    shape.box([-0.15 * b, 0.24, 0.01], [0.08 * b, 0.19, 0.21 * b], brass, { taper: 0.8 });
+  } else if (look.crest === 'storm') {
+    // Sleek storm-runner hip guards and glowing belt clasp.
+    shape.box([0, 0.42, 0.12 * b], [0.09 * b, 0.05, 0.04], stormGlow);
+    shape.box([0.16 * b, 0.28, 0], [0.06 * b, 0.14, 0.18 * b], iron, { taper: 0.75 });
+    shape.box([-0.16 * b, 0.28, 0], [0.06 * b, 0.14, 0.18 * b], iron, { taper: 0.75 });
+  }
 
   shape.bone = CHEST;
   shape.box([0, 0.46, 0], [0.3 * b, 0.3, 0.2 * b], cloth, { taper: 1.2 });
@@ -386,57 +789,119 @@ function figure(look: TroopLook): BufferGeometry {
   if (look.cape === true) {
     shape.box([0, 0.2, -0.13 * b], [0.36 * b, 0.56, 0.03], team, { taper: 0.8, pitch: 0.12 });
   }
-  const brass: Style = { surface: 'metal', tint: 0xd9b366, metal: 0.82 };
   if (look.crest === 'titan') {
     // Broad gilded pauldrons for Orrin Vale.
     shape.box([0.23 * b, 0.67, 0], [0.16 * b, 0.12, 0.22 * b], brass, { taper: 0.85 });
     shape.box([-0.23 * b, 0.67, 0], [0.16 * b, 0.12, 0.22 * b], brass, { taper: 0.85 });
+  } else if (look.crest === 'storm') {
+    // Vessa Kirin: swept storm-charged pauldrons with cyan lightning ridges & flowing twin sash.
+    shape.box([0.23 * b, 0.67, -0.01], [0.18 * b, 0.11, 0.24 * b], iron, {
+      taper: 0.65,
+      pitch: -0.22,
+    });
+    shape.box([-0.23 * b, 0.67, -0.01], [0.18 * b, 0.11, 0.24 * b], iron, {
+      taper: 0.65,
+      pitch: -0.22,
+    });
+    // Swept energy fins crowning each pauldron.
+    shape.box([0.27 * b, 0.75, -0.04], [0.045, 0.13, 0.2], stormGlow, {
+      taper: 0.3,
+      pitch: -0.5,
+    });
+    shape.box([-0.27 * b, 0.75, -0.04], [0.045, 0.13, 0.2], stormGlow, {
+      taper: 0.3,
+      pitch: -0.5,
+    });
+    // Flowing forked lightning sash ribbons streaming behind her back.
+    shape.box([0.09 * b, 0.36, -0.24 * b], [0.1 * b, 0.44, 0.025], stormGlow, {
+      taper: 0.45,
+      pitch: 0.32,
+      yaw: 0.18,
+    });
+    shape.box([-0.09 * b, 0.34, -0.24 * b], [0.1 * b, 0.48, 0.025], team, {
+      taper: 0.45,
+      pitch: 0.36,
+      yaw: -0.18,
+    });
+    // Chest lightning core plate.
+    shape.crystal([0, 0.56, 0.13 * b], 0.045, 0.13, 4, stormGlow);
+  } else if (look.crest === 'halo') {
+    // Isolde Wren: tapered mystic mantle, high arcane collar, and slanted orbiting gravity rings.
+    shape.box([0, 0.63, -0.03], [0.46 * b, 0.13, 0.28 * b], trim, { taper: 0.78 });
+    shape.box([0, 0.73, -0.08], [0.34 * b, 0.12, 0.1 * b], team, { taper: 1.25, pitch: -0.28 });
+    // Orbiting slanted gravity ring framing her shoulders (built as 6-segment hexagonal halo).
+    const ringRadius = 0.36 * b;
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU;
+      const rx = Math.cos(a) * ringRadius;
+      const rz = Math.sin(a) * ringRadius - 0.04;
+      const ry = 0.72 + Math.sin(a) * 0.08;
+      shape.box([rx, ry, rz], [0.11, 0.022, 0.026], i % 2 === 0 ? arcaneGlow : brass, {
+        yaw: -a + Math.PI / 2,
+        pitch: 0.22,
+      });
+    }
+    shape.crystal([0.33 * b, 0.77, -0.06], 0.04, 0.13, 5, arcaneGlow);
+    shape.crystal([-0.33 * b, 0.67, -0.06], 0.04, 0.13, 5, arcaneGlow);
   } else if (look.crest === 'sun') {
-    // Radiant golden mantle over Sol Maren's shoulders.
-    shape.box([0, 0.71, -0.02], [0.46 * b, 0.07, 0.28 * b], brass, { taper: 1.08 });
+    // Sol Maren: gilded sunburst breastplate, layered winged solar pauldrons, and radiant chest star.
+    shape.box([0, 0.49, 0.02], [0.34 * b, 0.26, 0.22 * b], brass, { taper: 1.15 });
+    shape.crystal([0, 0.56, 0.145 * b], 0.055, 0.14, 4, sunGlow);
+    shape.box([0, 0.71, -0.02], [0.48 * b, 0.075, 0.29 * b], brass, { taper: 1.08 });
+    // Winged solar pauldrons flaring outward.
+    shape.box([0.25 * b, 0.72, -0.01], [0.18 * b, 0.12, 0.25 * b], brass, {
+      taper: 0.72,
+      pitch: -0.15,
+    });
+    shape.box([-0.25 * b, 0.72, -0.01], [0.18 * b, 0.12, 0.25 * b], brass, {
+      taper: 0.72,
+      pitch: -0.15,
+    });
+    shape.box([0.31 * b, 0.79, -0.04], [0.04, 0.12, 0.18], sunGlow, { taper: 0.3, pitch: -0.35 });
+    shape.box([-0.31 * b, 0.79, -0.04], [0.04, 0.12, 0.18], sunGlow, { taper: 0.3, pitch: -0.35 });
   }
 
   shape.bone = HEAD;
   shape.box([0, 0.75, 0], [0.24, 0.22, 0.22], skin, { taper: 0.94 });
   // A hood, helmet, or legendary Paragon crest.
   if (look.crest === 'storm') {
-    const stormGlow: Style = {
-      surface: 'plaster',
-      tint: look.stone ?? 0x74d8ff,
-      glow: 1.5,
-    };
-    shape.box([0, 0.91, -0.02], [0.23, 0.08, 0.24], iron, { taper: 0.82 });
-    shape.box([0.11, 0.96, -0.08], [0.04, 0.14, 0.18], stormGlow, { pitch: -0.45, taper: 0.4 });
-    shape.box([-0.11, 0.96, -0.08], [0.04, 0.14, 0.18], stormGlow, { pitch: -0.45, taper: 0.4 });
+    shape.box([0, 0.91, -0.02], [0.24, 0.09, 0.25], iron, { taper: 0.84 });
+    shape.box([0, 0.87, 0.11], [0.22, 0.045, 0.04], stormGlow);
+    shape.box([0.12, 0.96, -0.07], [0.038, 0.16, 0.21], stormGlow, { pitch: -0.48, taper: 0.32 });
+    shape.box([-0.12, 0.96, -0.07], [0.038, 0.16, 0.21], stormGlow, { pitch: -0.48, taper: 0.32 });
+    shape.box([0, 0.98, -0.06], [0.035, 0.13, 0.19], iron, { pitch: -0.4, taper: 0.4 });
   } else if (look.crest === 'halo') {
-    const arcaneGlow: Style = {
-      surface: 'plaster',
-      tint: look.stone ?? 0xb48cff,
-      glow: 1.7,
-    };
     shape.drum([0, 0.9, -0.01], 0.16, 0, 0.18, 5, team);
-    // Floating arcane grav-crystals framing Isolde's crown.
-    shape.crystal([0, 1.07, -0.08], 0.045, 0.12, 5, arcaneGlow);
-    shape.crystal([0.16, 0.99, -0.07], 0.032, 0.08, 5, arcaneGlow);
-    shape.crystal([-0.16, 0.99, -0.07], 0.032, 0.08, 5, arcaneGlow);
+    // Floating crystal circlet and orbiting grav-crystals framing Isolde's crown.
+    shape.box([0, 0.95, 0.06], [0.25, 0.03, 0.03], brass);
+    shape.crystal([0, 1.09, -0.07], 0.052, 0.14, 5, arcaneGlow);
+    shape.crystal([0.17, 1.0, -0.06], 0.038, 0.1, 5, arcaneGlow);
+    shape.crystal([-0.17, 1.0, -0.06], 0.038, 0.1, 5, arcaneGlow);
+    shape.crystal([0.1, 1.06, -0.11], 0.028, 0.08, 5, brass);
+    shape.crystal([-0.1, 1.06, -0.11], 0.028, 0.08, 5, brass);
   } else if (look.crest === 'sun') {
-    const sunGlow: Style = {
-      surface: 'plaster',
-      tint: look.stone ?? 0xffd690,
-      glow: 1.75,
-    };
-    shape.box([0, 0.91, 0], [0.26, 0.07, 0.24], brass, { taper: 0.9 });
-    // Radiant sunburst crown prongs behind Sol Maren's brow.
-    shape.box([0, 1.02, -0.05], [0.05, 0.15, 0.04], sunGlow, { taper: 0.35 });
-    shape.box([0.13, 0.99, -0.05], [0.04, 0.12, 0.04], sunGlow, {
+    shape.box([0, 0.91, 0], [0.26, 0.08, 0.25], brass, { taper: 0.9 });
+    // Radiant multi-prong sunburst crest halo behind Sol Maren's brow.
+    shape.box([0, 1.02, -0.05], [0.052, 0.18, 0.04], sunGlow, { taper: 0.3 });
+    shape.box([0.11, 1.0, -0.05], [0.04, 0.15, 0.038], sunGlow, {
       yaw: Math.PI / 2,
-      pitch: 0.45,
-      taper: 0.35,
+      pitch: 0.38,
+      taper: 0.3,
     });
-    shape.box([-0.13, 0.99, -0.05], [0.04, 0.12, 0.04], sunGlow, {
+    shape.box([-0.11, 1.0, -0.05], [0.04, 0.15, 0.038], sunGlow, {
       yaw: -Math.PI / 2,
-      pitch: 0.45,
-      taper: 0.35,
+      pitch: 0.38,
+      taper: 0.3,
+    });
+    shape.box([0.18, 0.96, -0.05], [0.035, 0.12, 0.035], brass, {
+      yaw: Math.PI / 2,
+      pitch: 0.72,
+      taper: 0.3,
+    });
+    shape.box([-0.18, 0.96, -0.05], [0.035, 0.12, 0.035], brass, {
+      yaw: -Math.PI / 2,
+      pitch: 0.72,
+      taper: 0.3,
     });
   } else if (look.weapon === 'fists' || look.weapon === 'hammer') {
     shape.box([0, 0.9, 0], [0.27, 0.1, 0.25], iron, { taper: 0.8 });
@@ -456,13 +921,29 @@ function figure(look: TroopLook): BufferGeometry {
       tint: 0xf2ead8,
     });
   } else if (look.weapon === 'blades') {
-    const bladeGlow: Style = {
+    // Sleek dual energy arc-blade with steel knuckle guard and twin plasma edges.
+    shape.box([shoulder, 0.38, 0.06], [0.065, 0.075, 0.06], iron);
+    shape.box([shoulder, 0.38, 0.19], [0.032, 0.055, 0.46], iron, { taper: 0.45 });
+    shape.box([shoulder + 0.016, 0.39, 0.24], [0.016, 0.036, 0.4], stormGlow, { taper: 0.25 });
+    shape.box([shoulder - 0.016, 0.39, 0.24], [0.016, 0.036, 0.4], stormGlow, { taper: 0.25 });
+  } else if (look.crest === 'sun') {
+    // Sol Maren's glowing hardlight kite shield mounted on her left forearm.
+    const sx = shoulder + 0.06;
+    shape.box([sx, 0.34, 0.11], [0.045, 0.36, 0.24], brass, { taper: 1.05 });
+    shape.box([sx, 0.18, 0.11], [0.04, 0.18, 0.22], brass, { taper: 0.28, pitch: Math.PI });
+    shape.box([sx + 0.022, 0.32, 0.11], [0.024, 0.32, 0.19], sunGlow, { taper: 0.92 });
+    shape.crystal([sx + 0.04, 0.41, 0.11], 0.045, 0.14, 4, {
       surface: 'plaster',
-      tint: look.stone ?? 0x74d8ff,
-      glow: 1.65,
-    };
-    shape.box([shoulder, 0.38, 0.14], [0.03, 0.04, 0.42], iron, { taper: 0.55 });
-    shape.box([shoulder, 0.39, 0.2], [0.018, 0.025, 0.34], bladeGlow, { taper: 0.3 });
+      tint: 0xfff6d4,
+      glow: 2.1,
+    });
+  } else if (look.crest === 'halo') {
+    // Isolde Wren's hovering miniature gravity singularity orb above her left hand.
+    shape.crystal([shoulder + 0.02, 0.42, 0.16], 0.062, 0.13, 6, arcaneGlow);
+    shape.box([shoulder + 0.02, 0.48, 0.16], [0.16, 0.016, 0.022], brass, {
+      yaw: 0.5,
+      pitch: 0.35,
+    });
   }
 
   shape.bone = ARM_R;
@@ -477,21 +958,34 @@ function figure(look: TroopLook): BufferGeometry {
       glow: 1.3,
     });
   } else if (look.weapon === 'wand') {
-    // A slim rod with a glowing stone at its tip, held pointing forward as a torch is.
-    shape.box([-shoulder, 0.39, 0.03], [0.025, 0.03, 0.42], look.crest === 'sun' ? brass : wood);
-    shape.crystal([-shoulder, 0.405, 0.31], 0.06, 0.15, 5, {
-      surface: 'plaster',
-      tint: look.stone ?? 0xb48cff,
-      glow: 1.7,
-    });
+    if (look.crest === 'sun') {
+      // Sol Maren's dawn lance: gilded shaft, winged solar crossguard, blazing crystal spearhead.
+      shape.box([-shoulder, 0.39, 0.08], [0.032, 0.036, 0.58], brass);
+      shape.box([-shoulder, 0.39, 0.34], [0.16, 0.05, 0.04], brass, { taper: 0.7 });
+      shape.crystal([-shoulder, 0.41, 0.42], 0.068, 0.22, 5, sunGlow, { pitch: Math.PI / 2 });
+    } else if (look.crest === 'halo') {
+      // Isolde Wren's gravity staff: sleek dark-gold shaft with floating crystal and orbiting ring.
+      shape.box([-shoulder, 0.39, 0.06], [0.028, 0.032, 0.5], brass);
+      shape.crystal([-shoulder, 0.405, 0.37], 0.068, 0.17, 5, arcaneGlow);
+      shape.box([-shoulder, 0.48, 0.37], [0.17, 0.02, 0.022], brass, { yaw: 0.4, pitch: 0.4 });
+      shape.box([-shoulder, 0.48, 0.37], [0.022, 0.02, 0.17], arcaneGlow, {
+        yaw: 0.4,
+        pitch: -0.3,
+      });
+    } else {
+      // A slim rod with a glowing stone at its tip, held pointing forward as a torch is.
+      shape.box([-shoulder, 0.39, 0.03], [0.025, 0.03, 0.42], wood);
+      shape.crystal([-shoulder, 0.405, 0.31], 0.06, 0.15, 5, {
+        surface: 'plaster',
+        tint: look.stone ?? 0xb48cff,
+        glow: 1.7,
+      });
+    }
   } else if (look.weapon === 'blades') {
-    const bladeGlow: Style = {
-      surface: 'plaster',
-      tint: look.stone ?? 0x74d8ff,
-      glow: 1.65,
-    };
-    shape.box([-shoulder, 0.38, 0.14], [0.03, 0.04, 0.42], iron, { taper: 0.55 });
-    shape.box([-shoulder, 0.39, 0.2], [0.018, 0.025, 0.34], bladeGlow, { taper: 0.3 });
+    shape.box([-shoulder, 0.38, 0.06], [0.065, 0.075, 0.06], iron);
+    shape.box([-shoulder, 0.38, 0.19], [0.032, 0.055, 0.46], iron, { taper: 0.45 });
+    shape.box([-shoulder + 0.016, 0.39, 0.24], [0.016, 0.036, 0.4], stormGlow, { taper: 0.25 });
+    shape.box([-shoulder - 0.016, 0.39, 0.24], [0.016, 0.036, 0.4], stormGlow, { taper: 0.25 });
   } else if (look.weapon === 'hammer') {
     shape.box([-shoulder, 0.39, 0.1], [0.04, 0.05, 0.62], wood);
     shape.box([-shoulder, 0.33, 0.5], [0.2, 0.17, 0.26], iron);
@@ -519,11 +1013,21 @@ function figure(look: TroopLook): BufferGeometry {
 /** Works out every pose of every movement and writes them into one texture. */
 function bake(look: TroopLook): { poses: DataTexture; clips: Map<string, Clip> } {
   const pivot = pivots(look.bulk).map((point) => point.multiplyScalar(look.height));
-  const set = movements(look.weapon);
+  const baseSet = movements(look.weapon);
+  const allMovements: Record<string, Movement> = { ...baseSet };
+  const names: string[] = [...CLIP_NAMES];
+  if (look.crest !== undefined) {
+    const casts = castMovements(look.crest);
+    for (const castName of CAST_CLIP_NAMES) {
+      allMovements[castName] = casts[castName];
+      names.push(castName);
+    }
+  }
   const clips = new Map<string, Clip>();
   let rows = 0;
-  for (const name of CLIP_NAMES) {
-    const movement = set[name];
+  for (const name of names) {
+    const movement = allMovements[name];
+    if (movement === undefined) continue;
     const frames = Math.max(2, Math.round(movement.seconds * POSE_RATE) + 1);
     clips.set(name, {
       name,
@@ -546,7 +1050,8 @@ function bake(look: TroopLook): { poses: DataTexture; clips: Map<string, Clip> }
   const none: Turn = [0, 0, 0];
 
   for (const clip of clips.values()) {
-    const movement = set[clip.name as ClipName];
+    const movement = allMovements[clip.name];
+    if (movement === undefined) continue;
     for (let frame = 0; frame < clip.frames; frame++) {
       // A looping clip's last pose is its first again, so it wraps without a jump.
       const t = frame / (clip.frames - 1);

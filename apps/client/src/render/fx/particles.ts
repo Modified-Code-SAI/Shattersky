@@ -327,26 +327,57 @@ class Pool {
   }
 }
 
+/** Computes light and dust pool capacities from a quality preset's `maxParticles` budget. */
+export function particleCapsFor(maxParticles: number): {
+  readonly lights: number;
+  readonly dust: number;
+} {
+  if (maxParticles >= 20_000) return { lights: 4096, dust: 1536 };
+  if (maxParticles >= 12_000) return { lights: 2048, dust: 768 };
+  return { lights: 1024, dust: 384 };
+}
+
 export class Particles {
   readonly group = new Group();
   /** Random numbers for effects. Seeded, so a replay looks the same every time. */
   readonly random = seededRandom(90210);
 
-  readonly #lights: Pool;
-  readonly #dust: Pool;
+  #lights: Pool;
+  #dust: Pool;
+  readonly #lightMaterial: MeshBasicNodeMaterial;
+  readonly #dustMaterial: MeshBasicNodeMaterial;
   readonly #right = uniform(new Vector3(1, 0, 0));
   readonly #up = uniform(new Vector3(0, 1, 0));
   readonly #materials: MeshBasicNodeMaterial[] = [];
 
-  constructor(atmosphere: Atmosphere, noise: Texture) {
-    this.#lights = new Pool(1024, this.#material(atmosphere, noise, false), 0, 'lights');
-    this.#dust = new Pool(384, this.#material(atmosphere, noise, true), 0.12, 'dust');
+  constructor(atmosphere: Atmosphere, noise: Texture, quality?: { readonly maxParticles: number }) {
+    const caps = particleCapsFor(quality?.maxParticles ?? 8_000);
+    this.#lightMaterial = this.#material(atmosphere, noise, false);
+    this.#dustMaterial = this.#material(atmosphere, noise, true);
+    this.#lights = new Pool(caps.lights, this.#lightMaterial, 0, 'lights');
+    this.#dust = new Pool(caps.dust, this.#dustMaterial, 0.12, 'dust');
     this.group.add(this.#dust.mesh, this.#lights.mesh);
   }
 
   /** How many are alive, for keeping effects within a budget. */
   get count(): number {
     return this.#lights.count + this.#dust.count;
+  }
+
+  /** Total combined capacity of the light and dust pools. */
+  get capacity(): number {
+    return this.#lights.capacity + this.#dust.capacity;
+  }
+
+  /** Resizes particle pools when switching to a quality preset with a different budget. */
+  setQuality(quality: { readonly maxParticles: number }): void {
+    const caps = particleCapsFor(quality.maxParticles);
+    if (caps.lights === this.#lights.capacity && caps.dust === this.#dust.capacity) return;
+    this.#lights.dispose();
+    this.#dust.dispose();
+    this.#lights = new Pool(caps.lights, this.#lightMaterial, 0, 'lights');
+    this.#dust = new Pool(caps.dust, this.#dustMaterial, 0.12, 'dust');
+    this.group.add(this.#dust.mesh, this.#lights.mesh);
   }
 
   /** A spark, a glow or a ring of light. */

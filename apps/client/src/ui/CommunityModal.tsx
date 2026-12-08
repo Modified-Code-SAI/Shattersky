@@ -202,6 +202,16 @@ export const CommunityModal = memo(function CommunityModal({
                       >
                         Raid Stronghold
                       </button>
+                      {fortress.own === true && actions.unpublishStronghold !== undefined ? (
+                        <button
+                          type="button"
+                          class="quiet"
+                          onClick={() => actions.unpublishStronghold?.()}
+                          data-testid="unpublish-stronghold"
+                        >
+                          Unpublish
+                        </button>
+                      ) : null}
                     </div>
                   </article>
                 );

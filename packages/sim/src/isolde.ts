@@ -25,6 +25,7 @@ import {
 } from './context.ts';
 import * as fx from './fx.ts';
 import { distanceSqToRect, rectCentre, rectOf, type Rect } from './geometry.ts';
+import { scaleParagonPower } from './paragons.ts';
 import { arcApex, flightTicksFor, launch } from './projectiles.ts';
 import type { SimStructure, SimUnit, SimZone } from './state.ts';
 import { drawIn } from './traps.ts';
@@ -174,7 +175,7 @@ export function hurlWreckage(
     flightTicks,
     apex: arcApex(ctx, flightTicks),
     target: null,
-    damage: param(power, 'damage'),
+    damage: scaleParagonPower(ctx, unit, param(power, 'damage')),
     bonus: [{ category: 'wall', permille: param(power, 'wallDamagePermille') }],
     splash: fixedFromMilli(power.radiusMilli ?? 0),
     // Rubble that bursts on the ground.
@@ -210,7 +211,7 @@ export function callSkyfall(
     flightTicks: Math.max(1, ticksFromMs(param(power, 'fallMs'))),
     apex: fx.ZERO,
     target: null,
-    damage: param(power, 'damage'),
+    damage: scaleParagonPower(ctx, unit, param(power, 'damage')),
     bonus: [{ category: 'wall', permille: param(power, 'wallDamagePermille') }],
     splash: fixedFromMilli(power.radiusMilli ?? 0),
     // It falls from the sky, through whatever flies in its way.

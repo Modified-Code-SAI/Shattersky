@@ -16,8 +16,9 @@ import {
   type Fixed,
   type GarrisonSquadCommand,
   type RejectReason,
+  type UnloadGarrisonCommand,
 } from '@shattersky/protocol';
-import { countArmy } from './army.ts';
+import { countArmy, stockOf } from './army.ts';
 import { newUnit, restHeightOf } from './bodies.ts';
 import { isWhole } from './checks.ts';
 import {
@@ -76,7 +77,7 @@ export function garrisonUsed(index: DataIndex, player: SimPlayer): number {
 }
 
 // ---------------------------------------------------------------------------
-// Sending a squad in
+// Sending a squad in / unloading back to army
 // ---------------------------------------------------------------------------
 
 export function checkGarrison(
@@ -128,6 +129,41 @@ export function applyGarrison(ctx: Ctx, player: SimPlayer, command: GarrisonSqua
     host: host.id,
     unitType: def.id,
   });
+}
+
+export function checkUnloadGarrison(
+  ctx: Ctx,
+  player: SimPlayer,
+  command: UnloadGarrisonCommand,
+): RejectReason | null {
+  if (typeof command.unitType !== 'string') return 'malformed';
+  const def = ctx.index.unit(command.unitType);
+  if (def === undefined) return 'unknownType';
+  if (player.raidedBy !== null) return 'underRaid';
+  const stock =
+    player.garrison.find(
+      (entry) => entry.owner === player.id && entry.unitType === def.id && entry.count >= 1,
+    ) ?? player.garrison.find((entry) => entry.unitType === def.id && entry.count >= 1);
+  if (stock === undefined) return 'noSquadReady';
+  if (player.armyUsed + def.capacity > player.armyCapacity) return 'armyFull';
+  return null;
+}
+
+export function applyUnloadGarrison(
+  ctx: Ctx,
+  player: SimPlayer,
+  command: UnloadGarrisonCommand,
+): void {
+  const def = ctx.index.unit(command.unitType);
+  if (def === undefined) return;
+  const stock =
+    player.garrison.find(
+      (entry) => entry.owner === player.id && entry.unitType === def.id && entry.count >= 1,
+    ) ?? player.garrison.find((entry) => entry.unitType === def.id && entry.count >= 1);
+  if (stock === undefined) return;
+  stock.count -= 1;
+  stockOf(player, def.id).count += 1;
+  countArmy(ctx.index, player);
 }
 
 // ---------------------------------------------------------------------------

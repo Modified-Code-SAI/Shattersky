@@ -15,6 +15,7 @@ import {
   ANGLE_TURN,
   COMMAND_TYPES,
   FIXED_ONE,
+  TARGET_PRIORITIES,
   type Command,
   type CommandType,
   type EntityId,
@@ -71,6 +72,15 @@ const WEIGHTS: Record<CommandType, number> = {
   useParagonPower: 12,
   useWardenPower: 12,
   claimSkyDrop: 8,
+  // Uncommon, so that builds, queues, research, garrisons and siege carriers still finish.
+  cancelWork: 3,
+  cancelTraining: 3,
+  cancelInvocation: 3,
+  cancelResearch: 2,
+  dismissSquad: 3,
+  unloadGarrison: 3,
+  unloadSiege: 3,
+  setTargetPriority: 8,
 };
 
 /** The weights of one match: the usual ones, but for the commands it leans to or from. */
@@ -353,6 +363,68 @@ function sensible(
         type,
         drop: idFrom(dice, world.skyDrops),
       };
+    case 'cancelWork': {
+      const busy = world.structures.filter(
+        (entry) =>
+          entry.owner === seat && (entry.state === 'building' || entry.state === 'upgrading'),
+      );
+      return {
+        type,
+        structure:
+          busy.length > 0 && dice.chance(600) ? dice.pick(busy).id : idFrom(dice, world.structures),
+      };
+    }
+    case 'cancelTraining': {
+      const len = player?.training.length ?? 0;
+      return {
+        type,
+        index: dice.chance(400)
+          ? null
+          : len > 0 && dice.chance(750)
+            ? dice.below(len)
+            : dice.between(0, len + 2),
+      };
+    }
+    case 'cancelInvocation': {
+      const len = player?.preparing.length ?? 0;
+      return {
+        type,
+        index: dice.chance(400)
+          ? null
+          : len > 0 && dice.chance(750)
+            ? dice.below(len)
+            : dice.between(0, len + 2),
+      };
+    }
+    case 'cancelResearch':
+      return { type };
+    case 'dismissSquad':
+      return { type, unitType: squadToSend(dice, player) };
+    case 'unloadGarrison': {
+      const stocked = (player?.garrison ?? []).filter((stock) => stock.count > 0);
+      const known = stocked.length > 0 && dice.chance(700);
+      return {
+        type,
+        unitType: nameFrom(dice, known ? stocked.map((stock) => stock.unitType) : UNIT_TYPES),
+      };
+    }
+    case 'unloadSiege': {
+      const stocked = (player?.carried ?? []).filter((stock) => stock.count > 0);
+      const known = stocked.length > 0 && dice.chance(700);
+      return {
+        type,
+        unitType: nameFrom(dice, known ? stocked.map((stock) => stock.unitType) : UNIT_TYPES),
+      };
+    }
+    case 'setTargetPriority': {
+      const own = world.structures.filter((entry) => entry.owner === seat);
+      return {
+        type,
+        structure:
+          own.length > 0 && dice.chance(600) ? dice.pick(own).id : idFrom(dice, world.structures),
+        priority: dice.pick(TARGET_PRIORITIES),
+      };
+    }
   }
 }
 

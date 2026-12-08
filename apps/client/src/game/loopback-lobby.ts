@@ -213,7 +213,7 @@ export function createLoopbackLobby(options: LoopbackLobbyOptions = {}): () => P
               seats,
             };
             say({ type: 'seated', player: 1, token: 'loopback', lobby: view });
-            later(start, wait * 2);
+            later(start, wait * 5);
             break;
           }
           case 'takeSeat': {

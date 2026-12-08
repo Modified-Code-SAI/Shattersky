@@ -377,12 +377,15 @@ describe('Tempest Run', () => {
       struck.push(target.id);
     }
     expect(new Set(struck).size).toBe(TEMPEST.params.strikes!);
+    const tempestDamage = Math.trunc(
+      (TEMPEST.params.damage! * VESSA.levels[2]!.damage) / VESSA.levels[0]!.damage,
+    );
     for (const raider of raiders) {
       // Her own blows after the run are smaller.
       const blows = blowsOn(events, raider.id, vessa.id).filter(
-        (amount) => amount === TEMPEST.params.damage,
+        (amount) => amount === tempestDamage,
       );
-      expect(blows).toEqual(struck.includes(raider.id) ? [TEMPEST.params.damage] : []);
+      expect(blows).toEqual(struck.includes(raider.id) ? [tempestDamage] : []);
     }
     // It is over, and she can do as she is told again.
     expect(stateOf(sim).units.find((unit) => unit.id === vessa.id)!.cast).toBeNull();
@@ -391,6 +394,9 @@ describe('Tempest Run', () => {
   it('keeps her busy while it lasts, and a stun ends it', () => {
     const sim = atHome([], 3);
     const vessa = vessaOf(sim, 1);
+    const tempestDamage = Math.trunc(
+      (TEMPEST.params.damage! * VESSA.levels[2]!.damage) / VESSA.levels[0]!.damage,
+    );
     for (const x of [15_000, 17_000, 19_000, 25_000, 27_000, 29_000])
       held(sim, 'cragback', x, 22_000);
     sim.step([from(1, power(2))]);
@@ -399,7 +405,7 @@ describe('Tempest Run', () => {
     // Between leaps she strikes nothing of her own accord.
     expect(vessa.state).toBe('attacking');
     const ownBlows = ofType(first, 'unitDamaged').filter(
-      (event) => event.source === vessa.id && event.amount !== TEMPEST.params.damage,
+      (event) => event.source === vessa.id && event.amount !== tempestDamage,
     );
     expect(ownBlows).toEqual([]);
     expect(sim.check(from(1, power(0, MIDDLE, 30_000)))).toBe('onCooldown');

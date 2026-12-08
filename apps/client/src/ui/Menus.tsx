@@ -470,7 +470,7 @@ export const MainMenu = memo(function MainMenu({
           >
             Sky-Conquest
             <small>
-              {campaignStars}/{MAX_CAMPAIGN_STARS} ★ · 12 islands & 4 Bosses
+              {campaignStars}/{MAX_CAMPAIGN_STARS} ★ · 20 islands & 4 Bosses
             </small>
           </button>
           <button
@@ -567,8 +567,13 @@ export const MainMenu = memo(function MainMenu({
           >
             Credits
           </button>
+          <button type="button" onClick={() => actions.openPanel('legal')} data-testid="menu-legal">
+            Privacy
+          </button>
         </div>
-        <p class="dim small menu-note">WASD / Edge Pan · Drag Turn · Scroll Zoom · Esc Pause</p>
+        <p class="dim small menu-note">
+          WASD / Edge Pan · Drag Turn · Scroll Zoom · Touch: Long-Press for Paragon · Esc Pause
+        </p>
       </div>
     </nav>
   );
@@ -924,12 +929,49 @@ export function PauseMenu({
         >
           Settings
         </button>
-        <button type="button" onClick={() => actions.toMenu()} data-testid="pause-quit">
-          {live && !replay ? 'Leave the match' : 'Main menu'}
-          {live && !replay ? <small>The match server plays your seat from there</small> : null}
-        </button>
+        <PauseQuitButton live={live && !replay} onQuit={() => actions.toMenu()} />
       </div>
     </Modal>
+  );
+}
+
+function PauseQuitButton({ live, onQuit }: { live: boolean; onQuit: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const confirmingRef = useRef(false);
+  useEffect(() => {
+    confirmingRef.current = confirming;
+    if (!confirming) return;
+    const timer = window.setTimeout(() => {
+      confirmingRef.current = false;
+      setConfirming(false);
+    }, 15_000);
+    return () => window.clearTimeout(timer);
+  }, [confirming]);
+  return (
+    <button
+      type="button"
+      class={confirming ? 'danger' : undefined}
+      onClick={() => {
+        if (!live || confirmingRef.current) {
+          confirmingRef.current = false;
+          setConfirming(false);
+          onQuit();
+        } else {
+          confirmingRef.current = true;
+          setConfirming(true);
+        }
+      }}
+      data-testid="pause-quit"
+    >
+      {live ? (confirming ? 'Confirm: Leave the match now?' : 'Leave the match') : 'Main menu'}
+      {live ? (
+        <small>
+          {confirming
+            ? 'Click again to confirm — leaving early counts as a forfeit'
+            : 'The match server plays your seat from there'}
+        </small>
+      ) : null}
+    </button>
   );
 }
 

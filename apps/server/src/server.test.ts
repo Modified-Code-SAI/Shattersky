@@ -141,4 +141,133 @@ describe('the match server on real sockets', () => {
     await until('the server hangs up', () => player.closedBecause !== null);
     expect(player.closedBecause).toBe('Text only.');
   });
+
+  it('serves /health and /metrics JSON endpoints with live room and connection counts', async () => {
+    const { port } = await start();
+
+    const health = await fetch(`http://127.0.0.1:${port}/health`);
+    expect(health.status).toBe(200);
+    expect(await health.json()).toMatchObject({
+      name: 'shattersky-match',
+      protocolVersion: PROTOCOL_VERSION,
+      contentVersion: GAME_DATA.contentVersion,
+    });
+
+    const metricsBefore = await fetch(`http://127.0.0.1:${port}/metrics`);
+    expect(metricsBefore.status).toBe(200);
+    const bodyBefore = (await metricsBefore.json()) as Record<string, unknown>;
+    expect(bodyBefore).toMatchObject({
+      ok: true,
+      draining: false,
+      activeRooms: 0,
+      connections: 0,
+      protocolVersion: PROTOCOL_VERSION,
+      contentVersion: GAME_DATA.contentVersion,
+    });
+    expect(typeof bodyBefore.uptimeMs).toBe('number');
+    expect(bodyBefore.uptimeMs as number).toBeGreaterThanOrEqual(0);
+
+    const anna = await dial(port);
+    anna.player.create('Anna', 'duel', 2);
+    await until('Anna is seated', () => anna.player.lobby !== null);
+
+    const metricsDuring = (await (
+      await fetch(`http://127.0.0.1:${port}/metrics`)
+    ).json()) as Record<string, unknown>;
+    expect(metricsDuring).toMatchObject({
+      ok: true,
+      draining: false,
+      activeRooms: 1,
+      connections: 1,
+    });
+  });
+
+  it('rejects omitted Origin and localhost in strict production mode (allowLocalOrigins: false)', async () => {
+    server = await startServer({
+      port: 0,
+      tickMs: 2,
+      allowLocalOrigins: false,
+      allowedOrigins: ['https://modified-code-sai.github.io'],
+    });
+    const { port } = server;
+
+    await expect(dial(port)).rejects.toThrow(/403/);
+    await expect(dial(port, 'http://localhost:5173')).rejects.toThrow(/403/);
+    await expect(dial(port, 'https://example.com')).rejects.toThrow(/403/);
+    await expect(dial(port, 'https://modified-code-sai.github.io')).resolves.toBeDefined();
+  });
+
+  it('drains gracefully on beginDrain: refuses new matches, waits for active room to finish, then closes', async () => {
+    const running = await start();
+    const { port } = running;
+
+    const anna = await dial(port);
+    const ben = await dial(port);
+    anna.player.create('Anna', 'duel', 2);
+    await until('Anna is seated', () => anna.player.lobby !== null);
+    ben.player.join('Ben', anna.player.lobby!.code);
+    await until('Ben joined', () => anna.player.lobby!.seats[1]!.kind === 'human');
+    anna.player.start();
+    await until('match started', () => anna.player.sim !== null && ben.player.sim !== null);
+
+    // Begin draining with a generous timeout while the active match is running.
+    let drained = false;
+    const drainPromise = running.beginDrain(5_000).then(() => {
+      drained = true;
+    });
+
+    // /health returns 503 while /metrics reports draining=true and activeRooms=1.
+    expect((await fetch(`http://127.0.0.1:${port}/health`)).status).toBe(503);
+    const metrics = (await (await fetch(`http://127.0.0.1:${port}/metrics`)).json()) as Record<
+      string,
+      unknown
+    >;
+    expect(metrics).toMatchObject({ ok: false, draining: true, activeRooms: 1 });
+
+    // New room creation and quick-match joins are refused with serverBusy.
+    const newcomer = await dial(port);
+    newcomer.player.create('Newcomer', 'duel', 2);
+    newcomer.player.say({
+      type: 'findMatch',
+      protocolVersion: PROTOCOL_VERSION,
+      contentVersion: GAME_DATA.contentVersion,
+      name: 'Newcomer',
+      mode: 'duel',
+      seats: 2,
+      length: 'quick',
+    });
+    await until('newcomer refused', () => newcomer.player.errors.length >= 2);
+    expect(newcomer.player.errors).toEqual(['serverBusy', 'serverBusy']);
+
+    // Existing match is still advancing and drain has not prematurely closed the server.
+    const tickBefore = anna.player.tick;
+    await until(
+      'existing match continues running during drain',
+      () => anna.player.tick > tickBefore + 5,
+    );
+    expect(drained).toBe(false);
+
+    // Once existing players finish/leave so activeRooms reaches 0, beginDrain completes cleanly.
+    anna.player.say({ type: 'leave' });
+    ben.player.say({ type: 'leave' });
+    await drainPromise;
+    expect(drained).toBe(true);
+    server = null;
+  });
+
+  it('closes remaining active rooms once beginDrain timeoutMs expires', async () => {
+    const running = await start();
+    const { port } = running;
+
+    const anna = await dial(port);
+    anna.player.create('Anna', 'duel', 2);
+    await until('Anna is seated', () => anna.player.lobby !== null);
+
+    const started = performance.now();
+    await running.beginDrain(80);
+    const elapsed = performance.now() - started;
+    expect(elapsed).toBeGreaterThanOrEqual(60);
+    expect(running.host.rooms).toBe(0);
+    server = null;
+  });
 });

@@ -47,9 +47,11 @@ function count(value: unknown): number {
 export function sanitiseRecord(saved: unknown): WardenRecord {
   if (typeof saved !== 'object' || saved === null) return emptyRecord();
   const from = saved as Record<string, unknown>;
+  const matches = count(from.matches);
+  const won = Math.min(matches, count(from.won));
   return {
-    matches: count(from.matches),
-    won: count(from.won),
+    matches,
+    won,
     raids: count(from.raids),
     sigils: count(from.sigils),
     destroyed: count(from.destroyed),
@@ -97,12 +99,15 @@ export function addRecords(a: WardenRecord, b: WardenRecord): WardenRecord {
  * Two copies of one Warden's record, from two machines, as one. Every number
  * only ever rises, so the higher of the two is the one that has seen more. A
  * match played on each machine while the other was out of reach is counted
- * once, never lost twice.
+ * once, never lost twice. `won` is kept within `matches` so cloud saves always
+ * satisfy the database rules.
  */
 export function mergeRecords(a: WardenRecord, b: WardenRecord): WardenRecord {
+  const matches = Math.max(a.matches, b.matches);
+  const won = Math.min(matches, Math.max(a.won, b.won));
   return {
-    matches: Math.max(a.matches, b.matches),
-    won: Math.max(a.won, b.won),
+    matches,
+    won,
     raids: Math.max(a.raids, b.raids),
     sigils: Math.max(a.sigils, b.sigils),
     destroyed: Math.max(a.destroyed, b.destroyed),

@@ -32,6 +32,10 @@ import { createOnlineSetup, teamOf } from './setup.ts';
 
 /** The room sends its checksum with every tick that divides by this: once a second. */
 export const CHECKSUM_EVERY = 20;
+/** How many ticks a connected human may go without reporting a checksum before resyncing. */
+export const CHECKSUM_TIMEOUT_TICKS = 300;
+/** Consecutive unacknowledged checksum timeout windows before disconnecting the silent client. */
+export const MAX_CHECKSUM_TIMEOUTS = 2;
 /** How many of its own checksums the room remembers, to compare late answers with. */
 const CHECKSUMS_KEPT = 60;
 /** The most commands of one seat that run in one tick. The rest wait for the next. */
@@ -47,7 +51,7 @@ export const EMPTY_ROOM_MS = 180_000;
 /** How long a room is kept after its match has ended. */
 export const OVER_ROOM_MS = 300_000;
 /** How long a quick-match lobby waits for more people before bots fill open seats. */
-export const QUICK_MATCH_WAIT_MS = 8_000;
+export const QUICK_MATCH_WAIT_MS = 15_000;
 
 function sameToken(a: string, b: string): boolean {
   const left = Buffer.from(a, 'utf8');
@@ -94,7 +98,11 @@ export interface RoomOptions {
   /** How long a quick-match lobby waits before auto-starting. */
   readonly quickStartMs?: number;
   /** Called once when the match reaches its natural end. */
-  readonly onMatchEnded?: (world: WorldView, members: readonly Member[]) => void;
+  readonly onMatchEnded?: (
+    world: WorldView,
+    members: readonly Member[],
+    abandonedUids: ReadonlySet<string>,
+  ) => void;
   /** Seeds the match. A whole number from 0 to 4294967295. */
   readonly seed: number;
   readonly data: GameData;
@@ -125,11 +133,17 @@ export interface Member {
   waiting: PlayerCommand[];
   /** Checksums up to this tick are not compared: the member got a snapshot there. */
   syncedAt: number;
+  /** Last match tick for which this member reported a checksum (or was resynced). */
+  lastChecksumTick: number;
+  /** Consecutive unacknowledged checksum timeout windows. */
+  checksumTimeouts: number;
   desyncs: number;
   /** When the connection dropped. Null while it is up. */
   droppedAt: number | null;
   /** True once they have left for good. Their token no longer works. */
   gone: boolean;
+  /** True if they explicitly left mid-match or stayed disconnected past bot takeover. */
+  abandoned: boolean;
 }
 
 interface Seat {
@@ -160,6 +174,7 @@ export class Room {
   readonly #checksums = new Map<number, number>();
   /** Since when nobody has been connected. Null while somebody is. */
   #quietSince: number | null = null;
+  #openedAt: number | null = null;
   #quickStartAt: number | null = null;
   #overAt: number | null = null;
   #closed = false;
@@ -198,6 +213,22 @@ export class Room {
 
   get durationMs(): number | undefined {
     return this.#options.durationMs;
+  }
+
+  /** Timestamp when the first Warden joined this room, or null if nobody joined yet. */
+  get openedAt(): number | null {
+    return this.#openedAt;
+  }
+
+  /** Mean Elo rating across seated human members in the lobby, or baseline if empty. */
+  averageRating(ratingOf: (uid: string | null) => number): number {
+    const members = this.#members().filter((member) => !member.gone);
+    if (members.length === 0) return ratingOf(null);
+    let total = 0;
+    for (const member of members) {
+      total += ratingOf(member.verified ? member.uid : null);
+    }
+    return total / members.length;
   }
 
   hasOpenSeat(): boolean {
@@ -281,12 +312,16 @@ export class Room {
       lastSeq: 0,
       waiting: [],
       syncedAt: 0,
+      lastChecksumTick: 0,
+      checksumTimeouts: 0,
       desyncs: 0,
       droppedAt: null,
       gone: false,
+      abandoned: false,
     };
     seat.member = member;
     this.#host ??= member;
+    this.#openedAt ??= now;
     this.#quietSince = null;
     peer.send({ type: 'seated', player: member.seat, token: member.token, lobby: this.view() });
     this.#tellLobby(member);
@@ -351,6 +386,8 @@ export class Room {
     member.droppedAt = null;
     member.lastSeq = 0;
     member.waiting = [];
+    member.desyncs = 0;
+    member.checksumTimeouts = 0;
     const seat = this.#seats[member.seat];
     if (seat?.standIn != null) {
       seat.standIn = null;
@@ -358,9 +395,11 @@ export class Room {
     }
     this.#quietSince = null;
     if (this.#sim === null || this.#setup === null) {
+      member.lastChecksumTick = 0;
       peer.send({ type: 'seated', player: member.seat, token: member.token, lobby: this.view() });
     } else {
       member.syncedAt = this.#sim.world.tick;
+      member.lastChecksumTick = this.#sim.world.tick;
       peer.send({
         type: 'welcome',
         player: member.seat,
@@ -454,7 +493,8 @@ export class Room {
         this.#host = remaining.find((each) => each.peer !== null) ?? remaining[0] ?? null;
       }
     } else if (this.#state === 'running' && seat !== undefined) {
-      // The Warden is gone for good, so a bot plays the seat from here on.
+      // The Warden left a live match for good: mark abandoned and hand the seat to a bot.
+      member.abandoned = true;
       seat.standIn = null;
       const bot = this.#makeBot(member.seat, false);
       if (bot !== null) {
@@ -518,6 +558,10 @@ export class Room {
     for (const member of this.#members()) {
       member.lastSeq = 0;
       member.syncedAt = 0;
+      member.lastChecksumTick = 0;
+      member.checksumTimeouts = 0;
+      member.desyncs = 0;
+      member.abandoned = false;
       member.peer?.send({ type: 'lobby', lobby });
       member.peer?.send({
         type: 'welcome',
@@ -558,9 +602,17 @@ export class Room {
 
   #compare(member: Member, tick: number, checksum: number, now: number): void {
     const sim = this.#sim;
-    if (sim === null || this.#state !== 'running' || tick <= member.syncedAt) return;
+    if (sim === null || this.#state !== 'running') return;
+    if (tick <= sim.world.tick && tick > member.lastChecksumTick) {
+      member.lastChecksumTick = tick;
+    }
+    if (tick <= member.syncedAt) return;
     const mine = this.#checksums.get(tick);
-    if (mine === undefined || mine === checksum) return;
+    if (mine === undefined) return;
+    if (mine === checksum) {
+      member.checksumTimeouts = 0;
+      return;
+    }
     member.desyncs += 1;
     this.#options.log('desync', { code: this.code, seat: member.seat, tick });
     if (member.desyncs > MAX_DESYNCS) {
@@ -568,6 +620,8 @@ export class Room {
       return;
     }
     member.syncedAt = sim.world.tick;
+    member.lastChecksumTick = sim.world.tick;
+    member.checksumTimeouts = 0;
     member.peer?.send({ type: 'desync', tick: sim.world.tick, snapshot: sim.snapshot() });
   }
 
@@ -617,7 +671,42 @@ export class Room {
     }
     this.#broadcast({ type: 'tick', tick, commands, checksum });
 
-    if (sim.world.match.phase === 'ended') this.#end(now);
+    if (sim.world.match.phase === 'ended') {
+      this.#end(now);
+      return;
+    }
+
+    if (tick % CHECKSUM_EVERY === 0) {
+      this.#checkChecksumHeartbeats(sim, tick, now);
+    }
+  }
+
+  /**
+   * Verifies that every connected human member continues reporting checksums.
+   * Sends a resync snapshot after a prolonged silent window and disconnects if
+   * subsequent windows also go unacknowledged.
+   */
+  #checkChecksumHeartbeats(sim: Simulation, tick: number, now: number): void {
+    for (const member of this.#members()) {
+      if (member.gone || member.peer === null) continue;
+      const silentTicks = tick - member.lastChecksumTick;
+      if (silentTicks <= CHECKSUM_TIMEOUT_TICKS) continue;
+      member.checksumTimeouts += 1;
+      this.#options.log('checksumTimeout', {
+        code: this.code,
+        seat: member.seat,
+        tick,
+        silentTicks,
+        count: member.checksumTimeouts,
+      });
+      if (member.checksumTimeouts >= MAX_CHECKSUM_TIMEOUTS) {
+        this.#cutOff(member, 'This browser stopped confirming match state.', now);
+      } else {
+        member.syncedAt = tick;
+        member.lastChecksumTick = tick;
+        member.peer.send({ type: 'desync', tick, snapshot: sim.snapshot() });
+      }
+    }
   }
 
   /**
@@ -656,8 +745,21 @@ export class Room {
     this.#options.log('matchEnded', { code: this.code, tick: this.tickNumber });
     if (this.#sim?.world.match.phase === 'ended') {
       const participants = this.#participants.length > 0 ? this.#participants : this.#members();
+      const abandonedUids = new Set<string>();
+      const takeoverMs = this.#options.data.rules.disconnect.botTakeoverMs;
+      for (const member of participants) {
+        const seat = this.#seats[member.seat];
+        const timedOutAway =
+          member.peer === null &&
+          member.droppedAt !== null &&
+          (now - member.droppedAt >= takeoverMs || seat?.standIn != null);
+        if (timedOutAway) member.abandoned = true;
+        if (member.abandoned && member.uid !== null) {
+          abandonedUids.add(member.uid);
+        }
+      }
       try {
-        this.#options.onMatchEnded?.(this.#sim.world, participants);
+        this.#options.onMatchEnded?.(this.#sim.world, participants, abandonedUids);
       } catch (error) {
         this.#options.log('standingsFailed', {
           code: this.code,

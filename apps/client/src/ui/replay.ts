@@ -55,6 +55,12 @@ export interface ReplayModel extends RaidSides {
   readonly paused: boolean;
   /** How many times faster than the match it plays. */
   readonly speed: ReplaySpeed;
+  /** Current tick for timeline scrubbing. */
+  readonly currentTick?: number;
+  /** Starting tick of the replay window. */
+  readonly startTick?: number;
+  /** Final tick of the recorded match. */
+  readonly endTick?: number;
 }
 
 /** The speeds a replay can play at, in the order its button goes through them. */
@@ -122,7 +128,12 @@ export function replayOf(
   world: WorldView,
   raidId: number,
   local: number,
-  playing: { readonly paused: boolean; readonly speed: ReplaySpeed },
+  playing: {
+    readonly paused: boolean;
+    readonly speed: ReplaySpeed;
+    readonly startTick?: number;
+    readonly endTick?: number;
+  },
 ): ReplayModel | null {
   const raid = world.raids.find((entry) => entry.id === raidId);
   if (raid === undefined) return null;
@@ -137,6 +148,9 @@ export function replayOf(
     loot: raid.loot,
     paused: playing.paused,
     speed: playing.speed,
+    currentTick: world.tick,
+    startTick: playing.startTick ?? 0,
+    endTick: playing.endTick ?? world.tick,
   };
 }
 

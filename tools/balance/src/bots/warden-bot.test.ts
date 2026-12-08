@@ -1,8 +1,9 @@
 import { GAME_DATA, indexGameData } from '@shattersky/data';
 import { TICK_RATE } from '@shattersky/protocol';
+import { createSim } from '@shattersky/sim';
 import { describe, expect, it } from 'vitest';
 import { playBotMatch, startingMatch } from './bot-match.ts';
-import { ARMY_MIX, createWardenBot } from './warden-bot.ts';
+import { ARMY_MIX, counterMix, createWardenBot } from './warden-bot.ts';
 
 const INDEX = indexGameData(GAME_DATA);
 const MINUTE = 60 * TICK_RATE;
@@ -183,5 +184,121 @@ describe('the Warden bot', () => {
     expect(p0.garrison.reduce((sum, s) => sum + s.count, 0)).toBeGreaterThan(0);
     // Trained a Siege Tortoise and loaded a squad aboard once ready.
     expect(p0.carried.reduce((sum, s) => sum + s.count, 0)).toBeGreaterThan(0);
+  });
+
+  it('covers all 13 unit types across ARMY_MIX plus Siege Tortoise, and counter-drafts against rival bases', () => {
+    const represented = new Set<string>(['siegeTortoise']);
+    for (const mix of ARMY_MIX) {
+      for (const unitType of Object.keys(mix)) represented.add(unitType);
+    }
+    expect([...represented].sort()).toEqual(GAME_DATA.units.map((u) => u.id).sort());
+
+    // Build a rival base with heavy walls, light anti-air, and exposed collectors.
+    const base = startingMatch(17, 'duel', 'standard', [0, 1]);
+    const walls = Array.from({ length: 20 }, (_, i) => ({
+      type: 'wall',
+      tile: { tx: 14 + (i % 10), ty: i < 10 ? 14 : 28 },
+      facing: 0 as const,
+      level: 1,
+    }));
+    const sim = createSim({
+      ...base,
+      players: [
+        { ...base.players[0]!, tier: 4 },
+        {
+          ...base.players[1]!,
+          tier: 4,
+          layout: [
+            { type: 'starheart', tile: { tx: 20, ty: 20 }, facing: 0 as const, level: 4 },
+            { type: 'boltTurret', tile: { tx: 18, ty: 18 }, facing: 0 as const, level: 1 },
+            { type: 'boltTurret', tile: { tx: 24, ty: 18 }, facing: 0 as const, level: 1 },
+            { type: 'bastionTower', tile: { tx: 18, ty: 24 }, facing: 0 as const, level: 1 },
+            { type: 'quarry', tile: { tx: 7, ty: 20 }, facing: 0 as const, level: 1 },
+            { type: 'aetherWell', tile: { tx: 33, ty: 20 }, facing: 0 as const, level: 1 },
+            ...walls,
+          ],
+        },
+      ],
+    });
+    const mix = counterMix(sim.world, 0, 4, INDEX);
+    expect((mix.phasewalker ?? 0) + (mix.vaulter ?? 0)).toBeGreaterThan(ARMY_MIX[3]!.phasewalker!);
+    expect((mix.skywhale ?? 0) + (mix.thunderManta ?? 0)).toBeGreaterThan(ARMY_MIX[3]!.skywhale!);
+    expect(mix.magpie ?? 0).toBeGreaterThan(0);
+    expect(mix.vaulter ?? 0).toBeGreaterThan(0);
+    expect(mix.thunderManta ?? 0).toBeGreaterThan(0);
+  });
+
+  it('switches Sunlance between split and single modes, researches Invocations, and reinforces a teammate Garrison Hall', () => {
+    const base = startingMatch(23, 'teams', 'standard', [0, 0, 1, 1]);
+    const setup = {
+      ...base,
+      players: base.players.map((player, seat) => {
+        if (seat === 0) {
+          return {
+            ...player,
+            tier: 4,
+            resources: { skystone: 8000, aether: 8000, starshards: 20 },
+            // Own Garrison Hall is already full (10/10), army is mostly full -> reinforce seat 1!
+            garrison: [{ owner: 0, unitType: 'kindling', count: 2 }],
+            squads: [
+              { unitType: 'kindling', count: 8 },
+              { unitType: 'glintshot', count: 6 },
+            ],
+            invocations: [{ invocation: 'starstrike', count: 1 }],
+            // Units already at tier 4 so Research Spire immediately picks an Invocation!
+            research: [
+              { subject: 'kindling', level: 4 },
+              { subject: 'glintshot', level: 4 },
+              { subject: 'cragback', level: 4 },
+              { subject: 'skywhale', level: 4 },
+              { subject: 'phasewalker', level: 4 },
+              { subject: 'flarecaster', level: 4 },
+              { subject: 'mendwing', level: 4 },
+            ],
+            layout: [
+              { type: 'starheart', tile: { tx: 20, ty: 20 }, facing: 0 as const, level: 4 },
+              { type: 'musterField', tile: { tx: 14, ty: 20 }, facing: 0 as const, level: 4 },
+              { type: 'warHall', tile: { tx: 26, ty: 20 }, facing: 0 as const, level: 4 },
+              { type: 'skyDock', tile: { tx: 20, ty: 14 }, facing: 0 as const, level: 1 },
+              { type: 'garrisonHall', tile: { tx: 20, ty: 26 }, facing: 0 as const, level: 1 },
+              { type: 'researchSpire', tile: { tx: 14, ty: 26 }, facing: 0 as const, level: 1 },
+              { type: 'sunlance', tile: { tx: 26, ty: 26 }, facing: 0 as const, level: 1 },
+            ],
+          };
+        }
+        if (seat === 1) {
+          // Teammate with an empty Garrison Hall!
+          return {
+            ...player,
+            tier: 3,
+            layout: [
+              { type: 'starheart', tile: { tx: 20, ty: 20 }, facing: 0 as const, level: 3 },
+              { type: 'garrisonHall', tile: { tx: 20, ty: 26 }, facing: 0 as const, level: 1 },
+            ],
+          };
+        }
+        // Rivals fielding heavy swarms (Kindling + Glintshot) -> Sunlance switches to split!
+        return {
+          ...player,
+          tier: 4,
+          paragon: null,
+          squads: [
+            { unitType: 'kindling', count: 6 },
+            { unitType: 'glintshot', count: 6 },
+          ],
+        };
+      }),
+    };
+    const bot = createWardenBot({ seat: 0, difficulty: 'veteran', seed: 25 });
+    const { sim, rejected } = playBotMatch(setup, [bot], 10 * TICK_RATE);
+    expect(rejected.filter((entry) => !HARMLESS.has(entry.reason))).toEqual([]);
+    // Sunlance switched to split mode against swarm rivals.
+    const sunlance = sim.world.structures.find((s) => s.owner === 0 && s.type === 'sunlance');
+    expect(sunlance?.mode).toBe('split');
+    // Research Spire started researching an Invocation.
+    const researching = sim.world.players[0]!.researching?.subject;
+    expect(researching !== undefined && INDEX.invocation(researching) !== undefined).toBe(true);
+    // Reinforced teammate seat 1's Garrison Hall!
+    expect(sim.world.players[1]!.garrison.some((entry) => entry.owner === 0)).toBe(true);
   });
 });

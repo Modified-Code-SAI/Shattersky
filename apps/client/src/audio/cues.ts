@@ -44,6 +44,10 @@ export interface Cue {
   readonly gain: number;
   /** Seconds to wait before it plays. */
   readonly delay: number;
+  /** Optional playback rate multiplier (e.g., damage-scaled weight or Sunlance focus ramp). */
+  readonly rate?: number;
+  /** Optional cancellation tag for delayed windups tied to a caster or structure. */
+  readonly tag?: string;
 }
 
 /** Who is listening, and to what. */
@@ -62,6 +66,9 @@ export const SHOT_SOUNDS: Readonly<Record<string, SoundName>> = {
   spireShot: 'shotSpire',
   stormBolt: 'shotStorm',
   cometShot: 'shotComet',
+  starRain: 'shotStarRain',
+  repeaterBolt: 'shotRepeater',
+  sunlanceBeam: 'shotSunlance',
   glintBolt: 'shotGlint',
   flareShot: 'shotFlare',
   blastEgg: 'shotEgg',
@@ -75,6 +82,9 @@ export const IMPACT_SOUNDS: Readonly<Record<string, SoundName>> = {
   spireShot: 'impactSpark',
   stormBolt: 'impactSpark',
   cometShot: 'explosion',
+  starRain: 'impactStarRain',
+  repeaterBolt: 'impactSpark',
+  sunlanceBeam: 'impactSpark',
   glintBolt: 'impact',
   flareShot: 'explosionFire',
   blastEgg: 'explosion',
@@ -83,7 +93,7 @@ export const IMPACT_SOUNDS: Readonly<Record<string, SoundName>> = {
   dawnRay: 'impactSpark',
   boulder: 'explosion',
   wreckage: 'explosion',
-  skyfall: 'explosion',
+  skyfall: 'impactSkyfall',
 };
 
 /** The voice of each breath or wave. */
@@ -103,16 +113,20 @@ export const PULSE_SOUNDS: Readonly<Record<string, SoundName>> = {
 export const CHAIN_SOUNDS: Readonly<Record<string, SoundName>> = {
   coilLightning: 'chainArc',
   prismBeam: 'chainBeam',
+  sunlanceSplit: 'chainSunlance',
 };
 
 /**
  * What a defense sounds like as it gets ready to strike, by the same name: a
- * Gale Horn draws breath, a Repulsor Pylon hums, a Cometcaster is drawn back.
+ * Gale Horn draws breath, a Repulsor Pylon hums, a Starheart swells harmonically,
+ * a Cometcaster is drawn back.
  */
 export const WINDUP_SOUNDS: Readonly<Record<string, SoundName>> = {
   galeWind: 'windupBreath',
   repulsorWave: 'windupCharge',
   stormBolt: 'windupCharge',
+  starheartPulse: 'windupStarheart',
+  starRain: 'windupStarRain',
   cometShot: 'windupLoad',
   shardBurst: 'windupLoad',
 };
@@ -158,6 +172,19 @@ const WARDEN_POWER_SOUNDS: Readonly<Record<string, SoundName>> = {
 /** A troop this heavy swings with weight. A Cragback is 600, a Kindling 40. */
 const HEAVY_MASS = 250;
 
+/**
+ * Scales hit gain and pitch smoothly by damage dealt: a 5-dmg Kindling poke
+ * sounds light and crisp, while a 400-dmg Colossus smash lands loud and heavy.
+ */
+function damageDynamics(amount: number): { readonly gain: number; readonly rate: number } {
+  const safe = Number.isFinite(amount) && amount > 0 ? amount : 15;
+  const norm = Math.max(0, Math.min(1, Math.log10(safe / 5 + 1) / Math.log10(400 / 5 + 1)));
+  return {
+    gain: 0.68 + norm * 0.64,
+    rate: 1.1 - norm * 0.26,
+  };
+}
+
 function ground(spot: Vec2): Place {
   return { x: fixedToFloat(spot.x), y: 0, z: fixedToFloat(spot.y) };
 }
@@ -187,8 +214,25 @@ function pick(
 export function cuesFor(event: SimEvent, hearer: Hearer): Cue[] {
   const { world, localPlayer, data } = hearer;
   const cues: Cue[] = [];
-  const play = (sound: SoundName, at: Place | null, gain = 1, delay = 0): void => {
-    cues.push({ sound, at, gain, delay });
+  const play = (
+    sound: SoundName,
+    at: Place | null,
+    gain = 1,
+    delay = 0,
+    extra?: { readonly rate?: number; readonly tag?: string },
+  ): void => {
+    const cue: Cue =
+      extra === undefined
+        ? { sound, at, gain, delay }
+        : {
+            sound,
+            at,
+            gain,
+            delay,
+            ...(extra.rate === undefined ? {} : { rate: extra.rate }),
+            ...(extra.tag === undefined ? {} : { tag: extra.tag }),
+          };
+    cues.push(cue);
   };
   /** True if it happened on the island on screen. */
   const seen = (island: number): boolean => island === hearer.island;
@@ -221,6 +265,12 @@ export function cuesFor(event: SimEvent, hearer: Hearer): Cue[] {
     case 'structureMoved':
       if (seen(event.island)) play('move', tile(event.tile));
       break;
+    case 'structureModeSet': {
+      if (!seen(event.island)) break;
+      const structure = structureOf(world, event.structure);
+      play('modeToggle', structure === undefined ? null : tile(structure.tile));
+      break;
+    }
     case 'structureRemoved':
       if (seen(event.island)) play('remove', tile(event.tile));
       break;
@@ -244,7 +294,10 @@ export function cuesFor(event: SimEvent, hearer: Hearer): Cue[] {
     case 'structureDamaged': {
       if (!seen(event.island)) break;
       const structure = structureOf(world, event.structure);
-      play('hitStone', structure === undefined ? null : tile(structure.tile));
+      const dyn = damageDynamics(event.amount);
+      play('hitStone', structure === undefined ? null : tile(structure.tile), dyn.gain, 0, {
+        rate: dyn.rate,
+      });
       break;
     }
     case 'structureDestroyed': {
@@ -270,6 +323,8 @@ export function cuesFor(event: SimEvent, hearer: Hearer): Cue[] {
       const effect = data.structure(event.structureType)?.trap?.effect.kind;
       if (effect === 'blast') play('explosion', at, 1, 0.04);
       else if (effect === 'launch') play('spring', at, 1, 0.02);
+      else if (effect === 'vortex') play('trapVortex', at, 1, 0.02);
+      else if (effect === 'phantoms') play('trapPhantoms', at, 1, 0.03);
       break;
     }
     case 'trapsRearmed':
@@ -282,6 +337,16 @@ export function cuesFor(event: SimEvent, hearer: Hearer): Cue[] {
       break;
     case 'raidAssaultStarted':
       if (seen(event.island) || mine(event.raid)) play('assault', null);
+      break;
+    case 'raidJoined':
+      if (seen(event.island) || mine(event.raid) || event.player === localPlayer) {
+        play('raidJoined', null);
+      }
+      break;
+    case 'raidLeft':
+      if (seen(event.island) || mine(event.raid) || event.player === localPlayer) {
+        play('raidLeft', null);
+      }
       break;
     case 'sigilEarned':
       if (seen(event.island) || mine(event.raid)) {
@@ -354,9 +419,12 @@ export function cuesFor(event: SimEvent, hearer: Hearer): Cue[] {
     case 'unitMended':
       if (seen(event.island)) play('mend', ground(event.at));
       break;
-    case 'unitDamaged':
-      if (seen(event.island)) play('hitUnit', ground(event.at));
+    case 'unitDamaged': {
+      if (!seen(event.island)) break;
+      const dyn = damageDynamics(event.amount);
+      play('hitUnit', ground(event.at), dyn.gain, 0, { rate: dyn.rate });
       break;
+    }
     case 'unitKnockedBack':
       if (seen(event.island)) play('knockback', ground(event.at));
       break;
@@ -372,11 +440,27 @@ export function cuesFor(event: SimEvent, hearer: Hearer): Cue[] {
       );
       break;
 
-    case 'projectileFired':
-      if (seen(event.island)) play(pick(SHOT_SOUNDS, event.visual, 'shotPlain'), air(event.from));
+    case 'projectileFired': {
+      if (!seen(event.island)) break;
+      const sound = pick(SHOT_SOUNDS, event.visual, 'shotPlain');
+      if (event.visual === 'sunlanceBeam') {
+        const focus = Math.max(0, Math.min(10, structureOf(world, event.source)?.focus ?? 0));
+        const rate = 0.94 + focus * 0.054;
+        const gain = 0.86 + focus * 0.042;
+        play(sound, air(event.from), gain, 0, { rate });
+      } else {
+        play(sound, air(event.from));
+      }
       break;
+    }
     case 'projectileLanded':
       if (seen(event.island)) play(pick(IMPACT_SOUNDS, event.visual, 'impact'), air(event.at));
+      break;
+    case 'shotBlocked':
+      if (seen(event.island)) play('shotBlocked', air(event.at));
+      break;
+    case 'shotBent':
+      if (seen(event.island)) play('shotBent', air(event.at));
       break;
     case 'coneStruck':
       if (seen(event.island)) play(pick(CONE_SOUNDS, event.visual, 'coneGale'), air(event.from));
@@ -408,6 +492,9 @@ export function cuesFor(event: SimEvent, hearer: Hearer): Cue[] {
       play(
         pick(WINDUP_SOUNDS, visual, 'windupLoad'),
         structure === undefined ? null : tile(structure.tile),
+        1,
+        0,
+        { tag: `structure:${event.structure}` },
       );
       break;
     }
@@ -419,15 +506,24 @@ export function cuesFor(event: SimEvent, hearer: Hearer): Cue[] {
     case 'paragonPowerUsed': {
       if (!seen(event.island)) break;
       const sound = pick(PARAGON_POWER_SOUNDS, event.power, 'power');
-      // The slam is heard when it lands, a wind-up after the cast begins.
+      // The slam is heard when it lands, a wind-up after the cast begins; tag by caster so it can be cancelled if interrupted.
       const windup =
         sound === 'powerSlam'
           ? (data.paragon(event.paragon)?.powers.find((power) => power.id === event.power)
               ?.windupMs ?? 0)
           : 0;
-      play(sound, ground(event.at ?? event.from), 1, windup / 1000);
+      play(
+        sound,
+        ground(event.at ?? event.from),
+        1,
+        windup / 1000,
+        windup > 0 ? { tag: `caster:${event.unit}` } : undefined,
+      );
       break;
     }
+    case 'paragonDashed':
+      if (seen(event.island)) play('dashStrike', ground(event.to));
+      break;
     case 'wardenPowerUsed': {
       if (!seen(event.island)) break;
       const structure = event.structure === null ? undefined : structureOf(world, event.structure);

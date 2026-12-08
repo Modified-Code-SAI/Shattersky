@@ -293,7 +293,8 @@ describe('the powers of the field', () => {
 
   it('brings a pair of Invocations, a strike and an aid, and every pair meets every Paragon', () => {
     const met = new Set<string>();
-    for (let seed = 1; seed <= 16; seed++) {
+    const tier4Aids = ['mendingLight', 'battleHymn', 'lightstep', 'stasis'];
+    for (let seed = 1; seed <= 32; seed++) {
       const kit = powerKitFor(GAME_DATA, 4, seed);
       // Two of each of a pair at tier IV, where the Forge holds four.
       expect(kit.invocations.map((stock) => stock.count)).toEqual([2, 2]);
@@ -302,15 +303,14 @@ describe('the powers of the field', () => {
         kit.invocations.find((stock) => ['starstrike', 'tremor'].includes(stock.invocation))
           ?.invocation,
       );
-      expect(['mendingLight', 'stasis']).toContain(
-        kit.invocations.find((stock) => ['mendingLight', 'stasis'].includes(stock.invocation))
-          ?.invocation,
+      expect(tier4Aids).toContain(
+        kit.invocations.find((stock) => tier4Aids.includes(stock.invocation))?.invocation,
       );
       met.add(`${pair} with ${kit.raider}`);
       met.add(`${pair} against ${kit.guard}`);
     }
-    // Four pairs, each with each of the four Paragons on each side.
-    expect(met.size).toBe(4 * GAME_DATA.paragons.length * 2);
+    // Eight pairs (2 strikes x 4 aids), each with each of the four Paragons on each side.
+    expect(met.size).toBe(8 * GAME_DATA.paragons.length * 2);
   });
 
   it('has nothing to give when the data holds no Paragons or Invocations', () => {

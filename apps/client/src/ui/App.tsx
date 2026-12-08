@@ -15,6 +15,7 @@ import { CommunityModal } from './CommunityModal.tsx';
 import { hex } from './format.ts';
 import { Guide, GuideUiPointer, TutorialTour } from './Guide.tsx';
 import { HomeCall } from './HomeCall.tsx';
+import { LegalModal } from './LegalModal.tsx';
 import { CreditsPanel, HelpPanel, MainMenu, MatchOver, PauseMenu } from './Menus.tsx';
 import { GRAPHICS_WORDS, type ReadoutModel, type UiModel } from './model.ts';
 import { Names } from './names.ts';
@@ -195,6 +196,7 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
             model={model.guide}
             readAloud={model.settings.values.readAloud}
             muted={model.settings.values.muted}
+            voiceVolume={model.settings.values.voiceVolume}
             celebration={model.guideCelebration}
             tourOpen={model.tourOpen}
             actions={actions}
@@ -255,6 +257,7 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
         <HelpPanel bindings={model.settings.values.bindings} actions={actions} />
       ) : null}
       {model.panel === 'credits' ? <CreditsPanel actions={actions} /> : null}
+      {model.panel === 'legal' ? <LegalModal onClose={() => actions.closePanel()} /> : null}
       {model.panel === 'account' ? <AccountPanel model={model.account} actions={actions} /> : null}
       {model.panel === 'online' ? (
         <OnlinePanel

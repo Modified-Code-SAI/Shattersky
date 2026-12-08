@@ -44,7 +44,7 @@ const viewport = { width: 1280, height: 800 };
 
 export default defineConfig({
   testDir: './e2e',
-  timeout: 90_000,
+  timeout: 150_000,
   expect: { timeout: 30_000 },
   forbidOnly: onBuildServer,
   retries: onBuildServer ? 1 : 0,

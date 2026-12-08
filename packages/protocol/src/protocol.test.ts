@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   ANGLE_TURN,
+  CAMPAIGN_MUTATORS,
   COMMAND_TYPES,
   EVENT_TYPES,
   FIXED_ONE,
+  MS_PER_MINUTE,
   REJECT_REASONS,
   SIGILS,
+  TARGET_PRIORITIES,
   TICK_MS,
   TICK_RATE,
   angleFromRadians,
@@ -15,7 +18,9 @@ import {
   fixedFromMilli,
   fixedToFloat,
   msFromTicks,
+  renownTargetFor,
   ticksFromMs,
+  validateCommand,
 } from './index.ts';
 
 describe('fixed-point conversions', () => {
@@ -63,13 +68,59 @@ describe('angles', () => {
 
 describe('the fixed lists', () => {
   it('have no repeats', () => {
-    for (const list of [COMMAND_TYPES, EVENT_TYPES, REJECT_REASONS, SIGILS]) {
+    for (const list of [
+      COMMAND_TYPES,
+      EVENT_TYPES,
+      REJECT_REASONS,
+      SIGILS,
+      TARGET_PRIORITIES,
+      CAMPAIGN_MUTATORS,
+    ]) {
       expect(new Set<string>(list).size).toBe(list.length);
     }
   });
 
   it('name every command and every event', () => {
-    expect(COMMAND_TYPES).toHaveLength(20);
+    expect(COMMAND_TYPES).toHaveLength(28);
     expect(EVENT_TYPES).toHaveLength(56);
+    expect(TARGET_PRIORITIES).toHaveLength(3);
+    expect(CAMPAIGN_MUTATORS).toHaveLength(7);
+  });
+});
+
+describe('validateCommand', () => {
+  it('accepts valid new RTS commands and rejects malformed ones', () => {
+    expect(validateCommand({ type: 'cancelWork', structure: 4 })).toBe(true);
+    expect(validateCommand({ type: 'cancelWork', structure: 4.5 })).toBe(false);
+    expect(validateCommand({ type: 'cancelTraining', index: null })).toBe(true);
+    expect(validateCommand({ type: 'cancelTraining', index: 0 })).toBe(true);
+    expect(validateCommand({ type: 'cancelTraining', index: -1 })).toBe(false);
+    expect(validateCommand({ type: 'cancelInvocation', index: null })).toBe(true);
+    expect(validateCommand({ type: 'cancelInvocation', index: 2 })).toBe(true);
+    expect(validateCommand({ type: 'cancelInvocation', index: '0' })).toBe(false);
+    expect(validateCommand({ type: 'cancelResearch' })).toBe(true);
+    expect(validateCommand({ type: 'dismissSquad', unitType: 'kindling' })).toBe(true);
+    expect(validateCommand({ type: 'dismissSquad', unitType: 123 })).toBe(false);
+    expect(validateCommand({ type: 'unloadGarrison', unitType: 'kindling' })).toBe(true);
+    expect(validateCommand({ type: 'unloadSiege', unitType: 'cragback' })).toBe(true);
+    expect(
+      validateCommand({ type: 'setTargetPriority', structure: 3, priority: 'strongest' }),
+    ).toBe(true);
+    expect(validateCommand({ type: 'setTargetPriority', structure: 3, priority: 'random' })).toBe(
+      false,
+    );
+    expect(validateCommand({ type: 'unknownCommand' })).toBe(false);
+    expect(validateCommand(null)).toBe(false);
+  });
+});
+
+describe('match pacing', () => {
+  it('scales renown targets cleanly for Standard and Quick matches', () => {
+    expect(renownTargetFor('provingGround', 14 * MS_PER_MINUTE)).toBeNull();
+    expect(renownTargetFor('campaign', 14 * MS_PER_MINUTE)).toBeNull();
+    expect(renownTargetFor('duel', 21 * MS_PER_MINUTE)).toBeGreaterThanOrEqual(22);
+    expect(renownTargetFor('teams', 21 * MS_PER_MINUTE)).toBeGreaterThan(
+      renownTargetFor('duel', 21 * MS_PER_MINUTE)!,
+    );
   });
 });

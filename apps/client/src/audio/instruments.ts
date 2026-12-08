@@ -38,7 +38,7 @@ export const INSTRUMENTS: Record<SampledVoice, Instrument> = {
   },
   /** Low strings, bowed hard and short. */
   cello: {
-    bases: [43, 48, 54],
+    bases: [41, 44, 47, 50, 53, 56, 59],
     make: (rate, note) => {
       const hz = noteHz(note);
       return wobble(rate, 1, hz, 5, 0.003, 'saw')
@@ -52,7 +52,7 @@ export const INSTRUMENTS: Record<SampledVoice, Instrument> = {
   },
   /** Horns. */
   brass: {
-    bases: [57, 62, 67],
+    bases: [55, 58, 61, 64, 67, 70, 73],
     make: (rate, note) => horn(rate, noteHz(note), 2.2, 4.5),
     level: 0.3,
     held: true,
@@ -60,7 +60,7 @@ export const INSTRUMENTS: Record<SampledVoice, Instrument> = {
   },
   /** Voices on an open "aah": bright waves through the bands of a sung vowel. */
   choir: {
-    bases: [55, 60, 65],
+    bases: [52, 55, 58, 61, 64, 67, 70],
     make: (rate, note) => choirVoice(rate, noteHz(note), 3, 0, true).swell(0.35, 0.3),
     level: 0.2,
     held: true,
