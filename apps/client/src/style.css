@@ -1225,6 +1225,7 @@ button.quiet:hover:not(:disabled) {
   left: 0;
   right: 0;
   width: fit-content;
+  max-width: min(26rem, calc(100vw - 2 * var(--gap)));
   margin-inline: auto;
   min-width: 17rem;
   padding: 0.45rem 1.1rem 0.55rem;
@@ -1730,7 +1731,7 @@ button.quiet:hover:not(:disabled) {
   overflow: hidden;
 }
 
-.card.power > :not(.cd-sweep) {
+.card.power > :not(.cd-sweep):not(.ready-gleam) {
   position: relative;
   z-index: 1;
 }
@@ -1748,6 +1749,42 @@ button.quiet:hover:not(:disabled) {
 
 .card.power.cooling {
   border-color: rgb(224 196 138 / 28%);
+}
+
+.card.power.power-ready {
+  border-color: rgb(244 205 120 / 48%);
+  box-shadow: inset 0 1px 0 rgb(255 238 192 / 24%);
+}
+
+.card.power .ready-gleam {
+  position: absolute;
+  inset: -10% -40%;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(112deg, transparent 34%, rgb(255 236 176 / 46%) 50%, transparent 66%);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card.power .ready-gleam {
+    animation: ready-gleam-sweep 720ms cubic-bezier(0.22, 0.82, 0.36, 1) forwards;
+  }
+}
+
+@keyframes ready-gleam-sweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-55%);
+  }
+
+  30% {
+    opacity: 0.95;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateX(55%);
+  }
 }
 
 /* What something costs, and the seconds it takes. A part turns red when the player cannot pay it. */
@@ -4144,6 +4181,73 @@ dl.keys dd {
   font-size: 1.18rem;
 }
 
+.combat-float {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 11;
+  pointer-events: none;
+  font-weight: 800;
+  font-size: 0.94rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  color: #f6efe0;
+  text-shadow:
+    0 2px 5px rgb(0 0 0 / 92%),
+    0 0 10px rgb(0 0 0 / 72%);
+  will-change: transform, opacity;
+}
+
+.combat-float.tone-damage {
+  color: #f8e9d2;
+}
+
+.combat-float.tone-crit {
+  color: var(--accent-bright);
+  font-size: 1.2rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+
+.combat-float.tone-heal {
+  color: var(--good);
+  font-size: 1rem;
+}
+
+.combat-float.tone-skystone {
+  color: var(--skystone);
+}
+
+.combat-float.tone-aether {
+  color: var(--aether);
+}
+
+.combat-float.tone-starshards {
+  color: var(--starshards);
+}
+
+.combat-float.tone-status {
+  color: #d7e8ff;
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.combat-float.tone-power {
+  color: var(--accent-bright);
+  font-size: 1.04rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.combat-float.tone-breach {
+  color: var(--bad);
+  font-size: 0.98rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
 .war-order {
   position: static;
   width: 100%;
@@ -5509,4 +5613,1016 @@ dl.keys dd {
   color: var(--accent-bright);
   background: color-mix(in srgb, var(--biome-accent, var(--accent)) 18%, var(--surface-sunken));
   border: 1px solid color-mix(in srgb, var(--biome-accent, var(--accent)) 45%, var(--edge));
+}
+
+/* ===========================================================================
+   Milestone M5 — AAA UI Craft, Filigree, Hero Showcase, Ceremonies,
+   Portrait Captions, Tactical Combat Feed & Sky-Conquest Constellation Map
+   (Strictly zero backdrop-filter; compositor-only animations only.)
+   ======================================================================== */
+
+/* High-contrast WCAG 2.1 AA focus-visible outline across interactive controls */
+button:focus-visible,
+.card:focus-visible,
+.paragon-btn:focus-visible,
+.campaign-node:focus-visible,
+.showcase-power-pill:focus-visible,
+.showcase-spin-btn:focus-visible {
+  outline: 3px solid var(--accent-bright);
+  outline-offset: 2px;
+}
+
+/* F21 — Ornate SVG Filigree & Engraved Brass Crests */
+.filigree-corners {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  border-radius: inherit;
+  overflow: hidden;
+}
+
+.filigree-corner {
+  position: absolute;
+  width: 1.55rem;
+  height: 1.55rem;
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.filigree-showcase .filigree-corner {
+  width: 1.1rem;
+  height: 1.1rem;
+  opacity: 0.78;
+}
+
+.filigree-ceremony .filigree-corner {
+  width: 1.7rem;
+  height: 1.7rem;
+  opacity: 0.94;
+}
+
+.filigree-tl {
+  top: 0.16rem;
+  left: 0.16rem;
+}
+
+.filigree-tr {
+  top: 0.16rem;
+  right: 0.16rem;
+  transform: scaleX(-1);
+}
+
+.filigree-bl {
+  bottom: 0.16rem;
+  left: 0.16rem;
+  transform: scaleY(-1);
+}
+
+.filigree-br {
+  bottom: 0.16rem;
+  right: 0.16rem;
+  transform: scale(-1);
+}
+
+.brass-crest {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  margin: 0.1rem 0 0.45rem;
+  pointer-events: none;
+}
+
+.brass-crest svg {
+  width: min(13.5rem, 76%);
+  height: 0.95rem;
+  display: block;
+}
+
+.menu-crest-divider {
+  margin: -0.18rem 0 0.42rem;
+}
+
+.result-crest {
+  margin: 0.15rem 0 0.4rem;
+}
+
+.match-over-crest {
+  margin: -0.3rem 0 0.55rem;
+}
+
+/* F22 — Interactive 3D Hero Showcase (clamped safely inside .menu at all scales) */
+.paragon-showcase {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0.42rem 0.5rem 0.45rem;
+  border-radius: var(--radius-small);
+  border: 1px solid color-mix(in srgb, var(--paragon-accent, var(--accent)) 44%, var(--edge));
+  background: radial-gradient(
+    ellipse at 50% 35%,
+    color-mix(in srgb, var(--paragon-accent, var(--accent)) 18%, rgb(18 24 38 / 96%)),
+    rgb(10 13 21 / 98%) 78%
+  );
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 0.34rem;
+}
+
+.paragon-showcase.power-flare {
+  border-color: var(--paragon-accent, var(--accent-bright));
+}
+
+.showcase-bar {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.showcase-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.showcase-rank-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--accent-bright);
+  background: rgb(26 30 42 / 92%);
+  border: 1px solid rgb(244 205 120 / 42%);
+}
+
+.showcase-prestige {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.showcase-prestige.tier-1 {
+  color: #ffe7a6;
+  background: rgb(88 60 16 / 72%);
+  border: 1px solid rgb(244 205 120 / 72%);
+}
+
+.showcase-prestige.tier-2 {
+  color: #ffffff;
+  background: linear-gradient(120deg, rgb(92 54 150 / 82%), rgb(186 122 36 / 82%));
+  border: 1px solid #ffe7a6;
+}
+
+.showcase-skin-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  font-size: 0.7rem;
+  color: var(--ink-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 11rem;
+}
+
+.showcase-skin-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  flex: none;
+  background: var(--skin-swatch, var(--paragon-accent, var(--accent)));
+  border: 1px solid rgb(255 255 255 / 45%);
+}
+
+.showcase-spin-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.16rem 0.5rem;
+  min-height: 1.6rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  border-radius: 999px;
+  border: 1px solid var(--edge);
+  background: rgb(14 19 30 / 88%);
+  color: var(--ink-dim);
+}
+
+.showcase-spin-btn.on {
+  border-color: var(--paragon-accent, var(--accent-bright));
+  color: var(--accent-bright);
+  background: rgb(28 34 48 / 94%);
+}
+
+.showcase-spin-dot {
+  width: 0.42rem;
+  height: 0.42rem;
+  border-radius: 50%;
+  background: rgb(160 170 190 / 45%);
+}
+
+.showcase-spin-btn.on .showcase-spin-dot {
+  background: var(--paragon-accent, var(--accent-bright));
+}
+
+.showcase-stage {
+  position: relative;
+  width: 100%;
+  height: 7.4rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 0.34rem;
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.paragon-showcase.dragging .showcase-stage {
+  cursor: grabbing;
+}
+
+.paragon-showcase[data-mode='portrait'] .showcase-stage {
+  cursor: default;
+}
+
+.showcase-canvas {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.showcase-portrait-pedestal {
+  position: relative;
+  z-index: 2;
+  width: 5.5rem;
+  height: 5.5rem;
+  border-radius: 50%;
+  padding: 0.22rem;
+  background: radial-gradient(
+    circle at 50% 30%,
+    color-mix(in srgb, var(--paragon-accent, var(--accent)) 36%, #232b3d),
+    #121722 82%
+  );
+  border: 2px solid color-mix(in srgb, var(--paragon-accent, var(--accent)) 74%, #f4cd78);
+  box-shadow:
+    0 0.45rem 1.2rem rgb(0 0 0 / 55%),
+    0 0 1rem color-mix(in srgb, var(--paragon-accent, var(--accent)) 28%, transparent);
+  overflow: hidden;
+  transition: transform 180ms ease;
+}
+
+.paragon-showcase.power-flare .showcase-portrait-pedestal {
+  transform: scale(1.045);
+}
+
+.showcase-portrait-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+
+.showcase-pedestal-ring {
+  position: absolute;
+  width: 6.7rem;
+  height: 6.7rem;
+  border-radius: 50%;
+  border: 1px dashed color-mix(in srgb, var(--paragon-accent, var(--accent)) 52%, #f4cd78);
+  opacity: 0.52;
+  pointer-events: none;
+  z-index: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .showcase-pedestal-ring.spinning {
+    animation: showcase-orbit-spin 22s linear infinite;
+  }
+}
+
+@keyframes showcase-orbit-spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.showcase-plinth-glow {
+  position: absolute;
+  bottom: 0.25rem;
+  left: 50%;
+  width: 72%;
+  height: 1.1rem;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--paragon-accent, var(--accent)) 45%, transparent),
+    transparent 74%
+  );
+  opacity: 0.72;
+  pointer-events: none;
+  z-index: 1;
+  transition: opacity 160ms ease;
+}
+
+.paragon-showcase.power-flare .showcase-plinth-glow {
+  opacity: 1;
+}
+
+.showcase-drag-hint {
+  position: absolute;
+  right: 0.42rem;
+  bottom: 0.22rem;
+  z-index: 3;
+  font-size: 0.64rem;
+  letter-spacing: 0.04em;
+  color: rgb(226 220 202 / 64%);
+  pointer-events: none;
+}
+
+.showcase-powers {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.28rem;
+}
+
+.showcase-power-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.24rem;
+  padding: 0.22rem 0.32rem;
+  min-height: 1.65rem;
+  min-width: 0;
+  border-radius: 0.34rem;
+  border: 1px solid var(--edge);
+  background: rgb(14 19 30 / 88%);
+  color: var(--ink);
+  font-size: 0.7rem;
+  font-weight: 600;
+  transition:
+    transform 140ms ease,
+    border-color 140ms ease,
+    background 140ms ease;
+}
+
+.showcase-power-pill:hover,
+.showcase-power-pill.on {
+  border-color: var(--paragon-accent, var(--accent-bright));
+  background: color-mix(in srgb, var(--paragon-accent, var(--accent)) 22%, rgb(16 21 34 / 96%));
+  transform: translateY(-1px);
+}
+
+.showcase-power-pill.ultimate {
+  border-color: rgb(244 205 120 / 48%);
+}
+
+.showcase-power-slot {
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--accent-bright);
+  flex: none;
+}
+
+.showcase-power-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (height <= 50rem) {
+  .showcase-stage {
+    height: 5.8rem;
+  }
+
+  .showcase-portrait-pedestal {
+    width: 4.5rem;
+    height: 4.5rem;
+  }
+
+  .showcase-pedestal-ring {
+    width: 5.5rem;
+    height: 5.5rem;
+  }
+}
+
+/* F23 — Dramatic Ceremonies & Paragon Ultimate Edge Aura */
+.ceremony-banner {
+  position: fixed;
+  top: var(--under-bar);
+  left: 50%;
+  z-index: var(--z-banner);
+  transform: translateX(-50%);
+  width: min(32rem, calc(100vw - 2rem));
+  padding: 0.78rem 1.25rem 0.65rem;
+  border-radius: var(--radius);
+  border: 1px solid
+    color-mix(in srgb, var(--ceremony-accent, var(--accent-bright)) 68%, var(--edge-strong));
+  border-top: 2px solid var(--ceremony-accent, var(--accent-bright));
+  background: linear-gradient(180deg, rgb(18 23 35 / 95%), rgb(10 13 21 / 96%));
+  box-shadow:
+    0 0.9rem 2.4rem rgb(0 0 0 / 62%),
+    inset 0 1px 0 rgb(255 238 190 / 24%);
+  color: var(--ink);
+  text-align: center;
+  pointer-events: none;
+}
+
+#hud[data-screen='raid'] .ceremony-banner,
+#hud[data-screen='aid'] .ceremony-banner {
+  top: 16.2rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ceremony-banner {
+    animation: ceremony-enter 320ms cubic-bezier(0.2, 0.85, 0.3, 1) both;
+  }
+}
+
+@keyframes ceremony-enter {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -0.65rem) scale(0.95);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.ceremony-inner {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.85rem;
+}
+
+.ceremony-avatar {
+  flex: none;
+  width: 3.6rem;
+  height: 3.6rem;
+  border-radius: 50%;
+  padding: 0.14rem;
+  border: 2px solid var(--ceremony-accent, var(--accent-bright));
+  background: rgb(14 19 30 / 95%);
+  overflow: hidden;
+}
+
+.ceremony-avatar-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+
+.ceremony-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.16rem;
+  min-width: 0;
+}
+
+.ceremony-kicker {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--ceremony-accent, var(--accent-bright));
+}
+
+.ceremony-title {
+  font-family: var(--font-display);
+  font-size: 1.38rem;
+  line-height: 1.15;
+  color: #fff6dc;
+}
+
+.ceremony-subtitle {
+  font-size: 0.86rem;
+  color: var(--ink-dim);
+}
+
+.ceremony-quote {
+  margin: 0.2rem 0 0;
+  font-size: 0.82rem;
+  font-style: italic;
+  color: #f4dfac;
+}
+
+.ceremony-sigils {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.18rem 0;
+}
+
+.ceremony-sigil-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.4;
+}
+
+.ceremony-sigil-slot.earned,
+.ceremony-sigil-slot.stamped {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ceremony-sigil-slot.stamped {
+    animation: sigil-stamp-in 360ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
+  }
+}
+
+@keyframes sigil-stamp-in {
+  from {
+    opacity: 0;
+    transform: scale(1.65);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.ceremony-crest {
+  margin: 0.32rem 0 0;
+}
+
+/* Paragon Ultimate Gilded Screen-Edge Aura */
+.ultimate-aura {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 56%,
+    color-mix(in srgb, var(--aura-accent, #f4cd78) 28%, transparent) 84%,
+    color-mix(in srgb, var(--aura-glow, #ffd982) 52%, transparent) 100%
+  );
+  opacity: 0.82;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ultimate-aura {
+    animation: ultimate-aura-pulse 950ms cubic-bezier(0.18, 0.84, 0.34, 1) both;
+  }
+}
+
+@keyframes ultimate-aura-pulse {
+  0% {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+
+  18% {
+    opacity: 0.94;
+    transform: scale(1);
+  }
+
+  100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+}
+
+/* F24 — Portrait-Backed Paragon Voice Captions */
+.caption.caption-portrait {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.4rem 0.95rem 0.4rem 0.46rem;
+  text-align: left;
+  border: 1px solid color-mix(in srgb, var(--paragon-accent, var(--accent)) 62%, var(--edge));
+  background: rgb(9 13 22 / 86%);
+  box-shadow: 0 0.45rem 1.4rem rgb(0 0 0 / 52%);
+}
+
+.caption-portrait-img {
+  width: 2.65rem;
+  height: 2.65rem;
+  border-radius: 0.42rem;
+  object-fit: cover;
+  flex: none;
+  border: 1px solid var(--paragon-accent, var(--accent-bright));
+}
+
+.caption-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+  min-width: 0;
+}
+
+.caption-speaker {
+  font-size: 0.72em;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--paragon-accent, var(--accent-bright));
+}
+
+.caption-body {
+  line-height: 1.28;
+}
+
+/* F25 — Compact Tactical Combat Feed (top-right, non-overlapping) */
+.combat-feed {
+  position: absolute;
+  top: var(--under-bar);
+  right: var(--gap);
+  width: min(16rem, 23vw);
+  max-width: calc(100vw - 2 * var(--gap));
+  z-index: 12;
+  pointer-events: none;
+}
+
+#hud:has(.call) .combat-feed {
+  top: calc(var(--under-bar) + 19.5rem);
+}
+
+.combat-feed-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  pointer-events: none;
+}
+
+.combat-feed-item {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.3rem 0.56rem;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--edge);
+  border-left: 3px solid var(--accent);
+  background: rgb(10 14 23 / 86%);
+  color: var(--ink);
+  font-size: 0.78rem;
+  line-height: 1.25;
+  pointer-events: none;
+  box-shadow: 0 0.25rem 0.75rem rgb(0 0 0 / 42%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .combat-feed-item {
+    animation: combat-feed-in 200ms cubic-bezier(0.2, 0.85, 0.3, 1) both;
+  }
+}
+
+@keyframes combat-feed-in {
+  from {
+    opacity: 0;
+    transform: translateX(0.65rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.combat-feed-icon {
+  flex: none;
+  font-weight: 800;
+  color: var(--accent-bright);
+}
+
+.combat-feed-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.combat-feed-item.feed-tone-kill {
+  border-left-color: var(--good);
+}
+
+.combat-feed-item.feed-tone-power {
+  border-left-color: #7ac7f0;
+}
+
+.combat-feed-item.feed-tone-sigil {
+  border-left-color: #ffe082;
+}
+
+.combat-feed-item.feed-tone-loot {
+  border-left-color: #e39d42;
+}
+
+.combat-feed-item.feed-tone-alert {
+  border-left-color: var(--bad);
+}
+
+@media (max-width: 1080px) {
+  .combat-feed {
+    top: auto;
+    bottom: 7.5rem;
+    width: min(15rem, 34vw);
+  }
+}
+
+/* F26 — Interactive Sky-Conquest Constellation Map & Commander Briefing */
+.campaign-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  min-height: 0;
+}
+
+.campaign-map {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  height: 11.4rem;
+  flex: none;
+  border-radius: var(--radius-small);
+  border: 1px solid color-mix(in srgb, var(--biome-accent, var(--accent)) 48%, var(--edge));
+  background: radial-gradient(ellipse at 50% 45%, rgb(19 27 42 / 96%), rgb(9 13 22 / 98%) 80%);
+  overflow: hidden;
+}
+
+.campaign-map-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.campaign-map-nodes {
+  position: absolute;
+  inset: 0;
+}
+
+.campaign-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.14rem;
+  min-width: 3.1rem;
+  min-height: 3.1rem;
+  padding: 0.16rem 0.25rem;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  transition: transform 150ms ease;
+}
+
+.campaign-node:hover,
+.campaign-node.selected {
+  transform: translate(-50%, -50%) scale(1.07);
+}
+
+.campaign-node-disc {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.15rem;
+  height: 2.15rem;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--biome-accent, var(--accent)) 72%, #f4cd78);
+  background: linear-gradient(180deg, rgb(28 36 52 / 96%), rgb(13 18 28 / 98%));
+  box-shadow: 0 0.25rem 0.7rem rgb(0 0 0 / 55%);
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #fff6dc;
+}
+
+.campaign-node.boss .campaign-node-disc {
+  width: 2.45rem;
+  height: 2.45rem;
+  border-color: #ffe082;
+  background: linear-gradient(180deg, rgb(74 44 24 / 96%), rgb(26 18 18 / 98%));
+}
+
+.campaign-node.selected .campaign-node-disc {
+  border-color: #fff0be;
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--biome-accent, var(--accent-bright)) 60%, transparent),
+    0 0 1rem color-mix(in srgb, var(--biome-accent, var(--accent-bright)) 48%, transparent);
+}
+
+.campaign-node.status-locked .campaign-node-disc {
+  border-color: rgb(156 170 192 / 46%);
+  background: rgb(18 22 31 / 92%);
+  color: var(--ink-dim);
+}
+
+.node-crown {
+  width: 1.25rem;
+  height: 0.95rem;
+  display: block;
+}
+
+.campaign-node-stars {
+  display: inline-flex;
+  gap: 0.08rem;
+  font-size: 0.68rem;
+  line-height: 1;
+}
+
+.campaign-node-stars .star {
+  color: rgb(255 255 255 / 22%);
+}
+
+.campaign-node-stars .star.lit {
+  color: #f4c654;
+}
+
+.campaign-node-label {
+  max-width: 6.4rem;
+  padding: 0.06rem 0.34rem;
+  border-radius: 0.24rem;
+  background: rgb(9 13 21 / 88%);
+  border: 1px solid rgb(255 255 255 / 12%);
+  font-size: 0.64rem;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.campaign-node.status-locked .campaign-node-label {
+  color: var(--ink-dim);
+}
+
+/* Commander Briefing Card */
+.campaign-briefing {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.72rem 0.88rem;
+  border-radius: var(--radius-small);
+  border: 1px solid color-mix(in srgb, var(--biome-accent, var(--accent)) 52%, var(--edge));
+  border-left: 3px solid var(--biome-accent, var(--accent-bright));
+  background: linear-gradient(180deg, rgb(22 28 42 / 94%), rgb(13 17 26 / 96%));
+}
+
+.campaign-briefing.boss {
+  border-color: rgb(244 205 120 / 62%);
+  border-left-color: #ffe082;
+  background: linear-gradient(180deg, rgb(44 30 22 / 94%), rgb(18 20 28 / 96%));
+}
+
+.campaign-briefing-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.briefing-avatar {
+  flex: none;
+  width: 3.1rem;
+  height: 3.1rem;
+  border-radius: 50%;
+  padding: 0.12rem;
+  border: 2px solid var(--briefing-paragon, var(--accent-bright));
+  background: rgb(12 16 26 / 96%);
+  overflow: hidden;
+}
+
+.briefing-avatar-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+
+.campaign-briefing-title {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.campaign-briefing-title h3 {
+  margin: 0.1rem 0 0;
+  font-size: 1.08rem;
+}
+
+.campaign-briefing-title p {
+  margin: 0.14rem 0 0;
+}
+
+.campaign-briefing-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.34rem;
+  flex: none;
+}
+
+.briefing-quote {
+  margin: 0;
+  padding: 0.36rem 0.65rem;
+  border-left: 2px solid var(--accent-bright);
+  background: rgb(0 0 0 / 24%);
+  border-radius: 0 0.28rem 0.28rem 0;
+  font-size: 0.82rem;
+  font-style: italic;
+  color: #f4dfac;
+}
+
+.briefing-mutators {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+
+.briefing-mutator-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+}
+
+.briefing-mutator {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--accent-bright);
+  background: color-mix(in srgb, var(--biome-accent, var(--accent)) 18%, var(--surface-sunken));
+  border: 1px solid color-mix(in srgb, var(--biome-accent, var(--accent)) 45%, var(--edge));
+}
+
+.campaign-card.selected {
+  border-color: var(--accent-bright);
+  box-shadow: inset 0 0 0 1px rgb(244 205 120 / 32%);
+}
+
+@media (max-width: 960px) {
+  .campaign-map {
+    height: 9.6rem;
+  }
+
+  .campaign-node-label {
+    max-width: 4.9rem;
+    font-size: 0.58rem;
+  }
+}
+
+@media (height <= 50rem) {
+  .campaign-map {
+    height: 9.2rem;
+  }
+}
+
+/* High-contrast mode reinforcement for M5 surfaces */
+:root[data-high-contrast='true'] .paragon-showcase,
+:root[data-high-contrast='true'] .campaign-map,
+:root[data-high-contrast='true'] .campaign-briefing,
+:root[data-high-contrast='true'] .ceremony-banner,
+:root[data-high-contrast='true'] .combat-feed-item,
+:root[data-high-contrast='true'] .caption.caption-portrait {
+  border-color: var(--edge-strong);
+  background: var(--surface);
 }

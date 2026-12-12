@@ -4,6 +4,7 @@
  * - `WarBanner`: dramatic top-center battle callout for big moments & streaks.
  * - `StarfallVignette`: subtle golden-crimson battle atmosphere during Starfall.
  */
+import type { UltimateAuraModel } from './model.ts';
 import type { WarBannerModel, WarOrderModel } from './war-orders.ts';
 
 export function WarOrderCard({ order }: { order: WarOrderModel }) {
@@ -56,6 +57,20 @@ export function StarfallVignette({ urgent }: { urgent: boolean }) {
       class={urgent ? 'starfall-vignette urgent' : 'starfall-vignette'}
       aria-hidden="true"
       data-testid="starfall-vignette"
+    />
+  );
+}
+
+/** Brief gilded screen-edge aura when a Paragon unleashes an Ultimate power (F23). */
+export function UltimateAura({ aura }: { aura: UltimateAuraModel }) {
+  return (
+    <div
+      key={aura.id}
+      class="ultimate-aura"
+      data-testid="ultimate-aura"
+      data-paragon={aura.paragon}
+      aria-hidden="true"
+      style={{ '--aura-accent': aura.accent, '--aura-glow': aura.glow }}
     />
   );
 }

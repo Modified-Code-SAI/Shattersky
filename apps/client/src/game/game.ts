@@ -40,16 +40,21 @@ import {
   buildBuildModel,
   buildRaidModel,
   buildTopBar,
+  type CeremonyModel,
+  type CombatFeedItem,
+  type CombatFeedTone,
   type Graphics,
   type Panel,
   type Screen,
   type UiModel,
+  type UltimateAuraModel,
 } from '../ui/model.ts';
 import { isBuildable, layoutOf, type Blueprint } from './blueprint.ts';
 import { shellStateOf, stepDayTime, targetDayTime } from './atmosphere-clock.ts';
 import { CAMPAIGN_MISSIONS, isMissionUnlocked, type CampaignMission } from './campaign.ts';
+import { CombatTextPool } from './combat-text.ts';
 import { equippedSkinFor } from './mastery.ts';
-import { PARAGON_IDS, type ParagonId } from './paragons.ts';
+import { isParagonId, PARAGON_IDS, PARAGON_THEMES, type ParagonId } from './paragons.ts';
 import { PRESETS, buildPresetLayout, type PresetId } from './presets.ts';
 import { CameraRig, overviewOf, type CameraLimits, type CameraView } from './camera-rig.ts';
 import { footprintCentre, footprintOf, shapeOf } from './ground.ts';
@@ -101,7 +106,13 @@ import {
   teamScenario,
   type Scenario,
 } from './scenarios.ts';
-import { bossCallout, type GameSounds, type Scene } from '../audio/index.ts';
+import {
+  bossCallout,
+  type CaptionSpeaker,
+  type GameSounds,
+  type Scene,
+  type StingerKind,
+} from '../audio/index.ts';
 import { BIOMES, type BiomeId } from '../render/biomes.ts';
 import { LiveSession, type LinkStatus, type MatchLink, type Welcome } from './live-session.ts';
 import type { OnlineKind } from './lobby.ts';
@@ -124,6 +135,12 @@ import { RaidTool } from './tools/raid-tool.ts';
 import { rejectionText, type PointerInfo, type Tool, type ToolHost } from './tools/tool.ts';
 import { partnersOf, raidOn } from './tools/warden.ts';
 import { WorkLabels, type WorkLabel } from './work-labels.ts';
+
+/** Paragon Ultimate power IDs (`slot === 2`) in `@shattersky/data`. */
+const ULTIMATE_POWER_IDS = new Set(['titanform', 'tempestRun', 'skyfall', 'dawnbreak']);
+const ULTIMATE_AURA_MS = 1400;
+const MAX_FEED_ITEMS = 3;
+const FEED_TTL_MS = 4000;
 
 export interface GameOptions {
   readonly stage: Stage;
@@ -307,6 +324,8 @@ export class Game implements UiActions {
   #log: string[] = [];
   /** The words of the voice line being spoken. */
   #caption: string | null = null;
+  /** The speaker of the active voice line or callout. */
+  #captionSpeaker: CaptionSpeaker | null = null;
   /** What became of the graphics card, while the picture is not there. */
   #graphics: Graphics = null;
   #alert: GroundPoint | null = null;
@@ -319,6 +338,7 @@ export class Game implements UiActions {
   readonly #worldGuide: WorldGuideArrow | null;
   readonly #skyDrops: SkyDropOverlay | null;
   readonly #popups: WorldPopups | null;
+  readonly #combatText: CombatTextPool | null;
   readonly #recap = new RaidRecapTracker();
   #tourOpen = false;
   #lastGuideDone = -1;
@@ -334,6 +354,12 @@ export class Game implements UiActions {
   #lastShellState: string | null = null;
   #warBanner: WarBannerModel | null = null;
   #warBannerUntil = 0;
+  #ultimateAura: UltimateAuraModel | null = null;
+  #ultimateAuraUntil = 0;
+  #ceremony: CeremonyModel | null = null;
+  #ceremonyUntil = 0;
+  #combatFeed: { readonly item: CombatFeedItem; readonly expiresAt: number }[] = [];
+  #lastFeedLootAt = -Infinity;
   #nextBannerId = 1;
   #raidStreak = 0;
   #lastLootPopupAt = 0;
@@ -409,6 +435,10 @@ export class Game implements UiActions {
       options.labels === undefined || options.labels === null
         ? null
         : new WorldPopups(options.labels);
+    this.#combatText =
+      options.labels === undefined || options.labels === null
+        ? null
+        : new CombatTextPool(options.labels);
 
     this.#online = new Online({
       query: options.query,
@@ -457,11 +487,13 @@ export class Game implements UiActions {
       options.query.has('seed') ||
       options.query.has('auto') ||
       options.query.get('autostart') === '1';
-    this.#scenario = provingGroundScenario(this.#seed);
-    this.#session = this.#createSession(
-      this.#scenario,
-      !direct || (options.query.get('auto') !== '0' && options.query.get('autostart') !== '1'),
+    const autoplay =
+      !direct || (options.query.get('auto') !== '0' && options.query.get('autostart') !== '1');
+    this.#scenario = provingGroundScenario(
+      this.#seed,
+      autoplay ? undefined : this.#settings.paragon,
     );
+    this.#session = this.#createSession(this.#scenario, autoplay);
     this.#island = this.#islandOf(this.#scenario);
     this.#rig = new CameraRig(this.#limitsOf(this.#island));
     // The stage draws the controls' marks in the game's own look.
@@ -579,6 +611,22 @@ export class Game implements UiActions {
       this.#refreshCanvasBox();
     };
     window.addEventListener('resize', fit, { signal });
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      const reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+      reducedQuery.addEventListener(
+        'change',
+        () => {
+          if (reducedQuery.matches) {
+            this.#ultimateAura = null;
+            this.#ultimateAuraUntil = 0;
+            this.#hitstop = 0;
+            this.#stage.clearFovPulse();
+          }
+          this.#dirty = true;
+        },
+        { signal },
+      );
+    }
     fit();
   }
 
@@ -602,6 +650,7 @@ export class Game implements UiActions {
     this.#worldGuide?.dispose();
     this.#skyDrops?.dispose();
     this.#popups?.dispose();
+    this.#combatText?.dispose();
   }
 
   /** What browser tests and scripts may ask the running game. */
@@ -673,9 +722,36 @@ export class Game implements UiActions {
       this.#guideCelebration = null;
       this.#dirty = true;
     }
-    if (this.#warBanner !== null && time >= this.#warBannerUntil) {
-      this.#warBanner = null;
-      this.#dirty = true;
+    if (this.#warBanner !== null) {
+      if (this.#warBannerUntil < 0) {
+        this.#warBannerUntil = time - this.#warBannerUntil;
+      } else if (time >= this.#warBannerUntil) {
+        this.#warBanner = null;
+        this.#dirty = true;
+      }
+    }
+    if (this.#ultimateAura !== null) {
+      if (this.#ultimateAuraUntil < 0) {
+        this.#ultimateAuraUntil = time - this.#ultimateAuraUntil;
+      } else if (time >= this.#ultimateAuraUntil) {
+        this.#ultimateAura = null;
+        this.#dirty = true;
+      }
+    }
+    if (this.#ceremony !== null) {
+      if (this.#ceremonyUntil < 0) {
+        this.#ceremonyUntil = time - this.#ceremonyUntil;
+      } else if (time >= this.#ceremonyUntil) {
+        this.#ceremony = null;
+        this.#dirty = true;
+      }
+    }
+    if (this.#combatFeed.length > 0) {
+      const kept = this.#combatFeed.filter((entry) => entry.expiresAt > time);
+      if (kept.length !== this.#combatFeed.length) {
+        this.#combatFeed = kept;
+        this.#dirty = true;
+      }
     }
     const speed = this.#watching?.speed ?? (this.#canSpeed() ? this.#simSpeed : 1);
     let advanceMs = Math.min(MAX_CATCH_UP_MS, passed) * speed;
@@ -685,6 +761,7 @@ export class Game implements UiActions {
         this.#scenario.live !== true &&
         !this.#clockHeld &&
         this.#watching === null &&
+        this.#cinematicsAllowed() &&
         passed <= 100
       ) {
         advanceMs = 0;
@@ -785,10 +862,20 @@ export class Game implements UiActions {
     );
     this.#stage.frame(world, blend, seconds);
     this.#sounds?.frame(this.#scene());
+    if (this.#dirty) {
+      this.#dirty = false;
+      this.#present(this.#model(time));
+    }
     this.#labels?.show(this.#workLabels());
     this.#worldGuide?.show(guideVisual?.pin ?? null);
     this.#skyDrops?.show(this.#skyDropPins());
     this.#popups?.update(seconds, this.#playing ? this.#island.id : null, this.#projectBound);
+    this.#combatText?.update(
+      seconds,
+      this.#playing ? this.#island.id : null,
+      this.#projectBound,
+      this.#reducedMotion(),
+    );
 
     this.#frames += 1;
     if (time - this.#framesSince >= 1000) {
@@ -981,6 +1068,7 @@ export class Game implements UiActions {
         if (this.#quiet) return;
         if (this.#watching === null) this.#recap.capture(sim.world, this.#data);
         this.#stage.capture(sim.world);
+        this.#combatText?.capture(sim.world);
       },
       onEvent: (event) => {
         if (this.#quiet) return;
@@ -1119,9 +1207,17 @@ export class Game implements UiActions {
     this.#freeSpotCache = null;
     this.#warBanner = null;
     this.#warBannerUntil = 0;
+    this.#ultimateAura = null;
+    this.#ultimateAuraUntil = 0;
+    this.#ceremony = null;
+    this.#ceremonyUntil = 0;
+    this.#combatFeed = [];
+    this.#lastFeedLootAt = -Infinity;
     this.#raidStreak = 0;
     this.#hitstop = 0;
+    this.#stage.clearFovPulse();
     this.#popups?.clear();
+    this.#combatText?.clear();
     this.#capture = null;
     this.#log = [];
     this.#alert = null;
@@ -1183,6 +1279,14 @@ export class Game implements UiActions {
     this.#island = next;
     this.#screen = screen;
     this.#alert = null;
+    this.#combatText?.clear();
+    this.#ultimateAura = null;
+    this.#ultimateAuraUntil = 0;
+    this.#stage.clearFovPulse();
+    if (screen === 'build') {
+      this.#ceremony = null;
+      this.#ceremonyUntil = 0;
+    }
     this.#rig.setLimits(this.#limitsOf(next));
     this.#stage.showIsland(next);
     this.#equip(screen);
@@ -1634,11 +1738,46 @@ export class Game implements UiActions {
     }
   }
 
-  /** Drives dramatic war banners and rising 3D combat/loot popups for big moments. */
+  #reducedMotion(): boolean {
+    return (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+  }
+
+  #cinematicsAllowed(): boolean {
+    return this.#settings.cinematicEffects && !this.#reducedMotion();
+  }
+
+  /** Schedules a solo/campaign impact hitstop beat; strictly suppressed in live multiplayer or reduced motion. */
+  #applyHitstop(seconds: number): void {
+    if (
+      this.#scenario.live === true ||
+      this.#clockHeld ||
+      this.#watching !== null ||
+      !this.#cinematicsAllowed()
+    ) {
+      return;
+    }
+    this.#hitstop = Math.max(this.#hitstop, seconds);
+  }
+
+  #pushFeed(text: string, tone: CombatFeedTone, icon: string): void {
+    const entry = {
+      item: { id: this.#nextBannerId++, text, tone, icon },
+      expiresAt: this.#clockNow + FEED_TTL_MS,
+    };
+    this.#combatFeed = [...this.#combatFeed, entry].slice(-MAX_FEED_ITEMS);
+    this.#dirty = true;
+  }
+
+  /** Drives dramatic war banners, stingers, ceremonies, ultimate punch, combat feed, and 3D telemetry. */
   #battleJuice(event: SimEvent): void {
     if (this.#screen === 'menu' || this.#watching !== null) return;
     const world = this.#session.sim.world;
     const local = this.#session.localPlayer;
+    const viewedIsland = this.#island.id;
 
     // Track per-raid destruction streaks for escalating onslaught banners.
     if (event.type === 'raidStarted' && event.attackers.includes(local)) {
@@ -1662,13 +1801,193 @@ export class Game implements UiActions {
       this.#dirty = true;
     }
 
+    // Non-DOM battle juice: M4 musical stingers, ceremonies, Paragon ultimate punch, hitstops, and combat feed.
+    switch (event.type) {
+      case 'structureDestroyed': {
+        if (event.island !== viewedIsland) break;
+        const def = this.#data.structure(event.structureType);
+        if (event.structureType === 'starheart') {
+          this.#sounds?.playStinger?.('collapseHeart');
+          this.#applyHitstop(0.055);
+          this.#pushFeed('Starheart shattered!', 'sigil', '✦');
+        } else if (def !== undefined && def.category !== 'wall') {
+          this.#pushFeed(`${def.name} razed`, 'kill', '⚔');
+        }
+        break;
+      }
+      case 'trapSprung': {
+        if (event.island !== viewedIsland) break;
+        if (event.structureType === 'greatCharge') {
+          this.#applyHitstop(0.036);
+        }
+        const def = this.#data.structure(event.structureType);
+        this.#pushFeed(`${def?.name ?? 'Trap'} sprung!`, 'alert', '!');
+        break;
+      }
+      case 'projectileLanded': {
+        if (event.island !== viewedIsland) break;
+        if (event.visual === 'skyfall' || event.visual === 'starstrike') {
+          this.#applyHitstop(0.048);
+        } else if (event.visual === 'boulderHurl' || event.visual === 'cometShot') {
+          this.#applyHitstop(0.032);
+        }
+        break;
+      }
+      case 'pulseStruck': {
+        if (event.island !== viewedIsland) break;
+        if (
+          event.visual === 'groundSlam' ||
+          event.visual === 'thunderclap' ||
+          event.visual === 'shockPulse'
+        ) {
+          this.#applyHitstop(0.038);
+        }
+        break;
+      }
+      case 'unitDied': {
+        if (event.island !== viewedIsland) break;
+        const hero = this.#data.paragon(event.unitType);
+        if (hero !== undefined) {
+          this.#pushFeed(`${hero.name} fallen`, 'kill', '☠');
+        } else if (event.cause === 'fell') {
+          this.#pushFeed('Raider blown overboard', 'alert', '!');
+        }
+        break;
+      }
+      case 'garrisonSallied': {
+        if (event.island !== viewedIsland) break;
+        this.#pushFeed('Garrison sallied!', 'alert', '!');
+        break;
+      }
+      case 'skyDropClaimed': {
+        if (event.island !== viewedIsland) break;
+        this.#pushFeed(skyDropRewardLabel(event.kind, event.amount), 'loot', '◆');
+        break;
+      }
+      case 'lootTaken': {
+        const raid = world.raids.find((r) => r.id === event.raid);
+        if (raid?.island !== viewedIsland || !raid.attackers.includes(local)) break;
+        if (event.amount > 0 && this.#clockNow - this.#lastFeedLootAt >= 1200) {
+          this.#lastFeedLootAt = this.#clockNow;
+          const resName =
+            event.resource === 'aether'
+              ? 'Aether'
+              : event.resource === 'starshards'
+                ? 'Starshards'
+                : 'Skystone';
+          this.#pushFeed(`+${Math.round(event.amount)} ${resName}`, 'loot', '◆');
+        }
+        break;
+      }
+      case 'paragonPowerUsed': {
+        if (event.island !== viewedIsland) break;
+        const hero = this.#data.paragon(event.paragon);
+        const power = hero?.powers[event.slot];
+        if (hero !== undefined && power !== undefined) {
+          this.#pushFeed(`${hero.name}: ${power.name}`, 'power', '⚡');
+        }
+        const isUltimate = event.slot === 2 || ULTIMATE_POWER_IDS.has(event.power);
+        if (isUltimate && this.#cinematicsAllowed()) {
+          // Single runtime FOV pulse authority: Stage.pulseFov applies a render-only -3.5°
+          // pulse and restores exact baseFov after render so picking never drifts and the
+          // pulse is never doubled by CameraRig.pulseFov.
+          this.#stage.pulseFov(-3.5, 0.12, 0.42);
+          if (isParagonId(event.paragon)) {
+            const theme = PARAGON_THEMES[event.paragon];
+            this.#ultimateAura = {
+              id: this.#nextBannerId++,
+              paragon: event.paragon,
+              accent: theme.accent,
+              glow: theme.accentGlow,
+            };
+            this.#ultimateAuraUntil = this.#clockNow + ULTIMATE_AURA_MS;
+            this.#dirty = true;
+          }
+          this.#applyHitstop(0.065);
+        }
+        break;
+      }
+      case 'invocationCast': {
+        if (event.island !== viewedIsland) break;
+        const inv = this.#data.invocation(event.invocation);
+        if (inv !== undefined) {
+          this.#pushFeed(`${inv.name} cast`, 'power', '✧');
+        }
+        break;
+      }
+      case 'sigilEarned': {
+        const raid = world.raids.find((r) => r.id === event.raid);
+        const attacking = raid?.attackers.includes(local) === true;
+        const defending = raid?.defender === local;
+        if (!attacking && !defending && event.island !== viewedIsland) break;
+        // Match cues.ts sigil mapping so SoundEngine def.gap prevents double SFX while MusicPlayer triggers stinger.
+        const stinger: StingerKind =
+          event.sigil === 'ruin' ? 'sigil3' : event.sigil === 'heartfall' ? 'sigil2' : 'sigil1';
+        this.#sounds?.playStinger?.(stinger);
+        const sigilCount =
+          raid?.sigils.length ?? (event.sigil === 'ruin' ? 3 : event.sigil === 'heartfall' ? 2 : 1);
+        if (attacking) {
+          this.#ceremony = {
+            id: this.#nextBannerId++,
+            kind: 'sigil',
+            title: `${SIGIL_NAMES[event.sigil].toUpperCase()} SIGIL`,
+            subtitle: `${sigilCount} of 3 Sigils Claimed`,
+            sigilCount,
+          };
+          this.#ceremonyUntil = this.#clockNow + 2800;
+          this.#dirty = true;
+        }
+        this.#pushFeed(
+          attacking
+            ? `${SIGIL_NAMES[event.sigil]} Sigil claimed`
+            : `${SIGIL_NAMES[event.sigil]} Sigil lost`,
+          attacking ? 'sigil' : 'alert',
+          attacking ? '★' : '!',
+        );
+        break;
+      }
+      case 'ascended': {
+        if (event.player !== local) break;
+        this.#sounds?.playStinger?.('ascended');
+        this.#ceremony = {
+          id: this.#nextBannerId++,
+          kind: 'ascension',
+          title: `ASCENSION TIER ${roman(event.tier)}`,
+          subtitle: 'Starheart ascended — new defenses & forces unlocked',
+        };
+        this.#ceremonyUntil = this.#clockNow + 3200;
+        this.#dirty = true;
+        this.#pushFeed(`Ascended to Tier ${roman(event.tier)}`, 'sigil', '★');
+        break;
+      }
+      case 'raidEnded': {
+        const raiding = event.attackers.includes(local);
+        if (raiding || event.defender === local) {
+          const won = raiding ? event.sigils.length > 0 : event.sigils.length === 0;
+          this.#sounds?.playStinger?.(won ? 'victory' : 'defeat');
+        }
+        break;
+      }
+      default:
+        break;
+    }
+
+    // Feed pooled 3D-projected floating combat telemetry when enabled.
+    this.#combatText?.onEvent(event, world, this.#data, {
+      viewedIsland,
+      localPlayer: local,
+      now: this.#clockNow,
+      enabled: this.#settings.combatNumbers,
+      reducedMotion: this.#reducedMotion(),
+    });
+
     const popups = this.#popups;
     if (popups === null) return;
-    const viewedIsland = this.#island.id;
+    const combatHandlesOverlap = this.#combatText !== null && this.#settings.combatNumbers;
 
     switch (event.type) {
       case 'skyDropClaimed': {
-        if (event.island !== viewedIsland) break;
+        if (event.island !== viewedIsland || combatHandlesOverlap) break;
         const tone: PopupTone =
           event.kind === 'aether'
             ? 'aether'
@@ -1689,13 +2008,12 @@ export class Game implements UiActions {
         break;
       }
       case 'structureDestroyed': {
-        if (event.island !== viewedIsland) break;
+        if (event.island !== viewedIsland || combatHandlesOverlap) break;
         const def = this.#data.structure(event.structureType);
         const x = event.tile.tx + (def?.footprint.w ?? 2) / 2;
         const z = event.tile.ty + (def?.footprint.h ?? 2) / 2;
         if (event.structureType === 'starheart') {
           popups.spawn(event.island, x, 3.2, z, 'HEARTFALL!', 'victory', 2.0);
-          this.#hitstop = Math.max(this.#hitstop, 0.055);
         } else if (event.toppleDirection !== null) {
           popups.spawn(event.island, x, 2.8, z, 'TOPPLED!', 'gold', 1.7);
         }
@@ -1703,9 +2021,6 @@ export class Game implements UiActions {
       }
       case 'trapSprung':
         if (event.island !== viewedIsland) break;
-        if (event.structureType === 'greatCharge') {
-          this.#hitstop = Math.max(this.#hitstop, 0.036);
-        }
         popups.spawn(
           event.island,
           fixedToFloat(event.at.x),
@@ -1715,24 +2030,6 @@ export class Game implements UiActions {
           'danger',
           1.5,
         );
-        break;
-      case 'projectileLanded':
-        if (event.island !== viewedIsland) break;
-        if (event.visual === 'skyfall' || event.visual === 'starstrike') {
-          this.#hitstop = Math.max(this.#hitstop, 0.048);
-        } else if (event.visual === 'boulderHurl' || event.visual === 'cometShot') {
-          this.#hitstop = Math.max(this.#hitstop, 0.032);
-        }
-        break;
-      case 'pulseStruck':
-        if (event.island !== viewedIsland) break;
-        if (
-          event.visual === 'groundSlam' ||
-          event.visual === 'thunderclap' ||
-          event.visual === 'shockPulse'
-        ) {
-          this.#hitstop = Math.max(this.#hitstop, 0.038);
-        }
         break;
       case 'unitDied':
         if (event.island === viewedIsland && event.cause === 'fell') {
@@ -1760,6 +2057,7 @@ export class Game implements UiActions {
         );
         break;
       case 'lootTaken': {
+        if (combatHandlesOverlap || !this.#settings.combatNumbers) break;
         const raid = world.raids.find((r) => r.id === event.raid);
         if (raid?.island !== viewedIsland || !raid.attackers.includes(local)) break;
         if (event.amount <= 0 || this.#clockNow - this.#lastLootPopupAt < 900) break;
@@ -1808,6 +2106,7 @@ export class Game implements UiActions {
         break;
       }
       case 'paragonPowerUsed': {
+        if (combatHandlesOverlap) break;
         const hero = this.#data.paragon(event.paragon);
         const power = hero?.powers[event.slot];
         if (power !== undefined) {
@@ -2169,6 +2468,9 @@ export class Game implements UiActions {
           : replayOf(world, watching.raid, this.#session.localPlayer, watching),
       log: this.#log,
       caption: this.#settings.subtitles ? this.#caption : null,
+      captionSpeaker:
+        this.#settings.subtitles && this.#caption !== null ? this.#captionSpeaker : null,
+      software: this.#stage.software,
       graphics: this.#graphics,
       readout: {
         visible: this.#settings.showReadout,
@@ -2215,6 +2517,10 @@ export class Game implements UiActions {
       mastery: this.#account.mastery,
       community: this.#account.communityModel(),
       activeMission: this.#activeMission,
+      ultimateAura:
+        inMatch && watching === null && this.#cinematicsAllowed() ? this.#ultimateAura : null,
+      ceremony: inMatch && watching === null ? this.#ceremony : null,
+      combatFeed: inMatch && watching === null ? this.#combatFeed.map((entry) => entry.item) : [],
     };
   }
 
@@ -3067,7 +3373,20 @@ export class Game implements UiActions {
       detail: `${mission.commander} — ${mission.mutator}`,
       tone: mission.isBoss ? 'crimson' : 'gold',
     };
-    this.#warBannerUntil = this.#clockNow + 3600;
+    this.#warBannerUntil = -3600;
+    if (mission.isBoss || mission.bossId !== undefined) {
+      this.#ceremony = {
+        id: this.#nextBannerId++,
+        kind: 'bossIntro',
+        title: mission.name,
+        subtitle: `${mission.commander} — ${mission.mutator}`,
+        bossId: mission.bossId,
+        biome: mission.biome,
+        paragon: mission.defenderParagon,
+      };
+      this.#ceremonyUntil = -4500;
+      this.#sounds?.playStinger?.('bossIntro');
+    }
     if (mission.bossId !== undefined) {
       const intro = bossCallout(mission.bossId, 'intro');
       if (intro !== null) this.#sounds?.callout?.(intro);
@@ -3283,10 +3602,17 @@ export class Game implements UiActions {
   }
 
   /** Shows the words of a voice line while it is spoken. Null takes them away. */
-  showCaption(text: string | null): void {
-    if (text === this.#caption) return;
+  showCaption(text: string | null, speaker: CaptionSpeaker | null = null): void {
+    const nextSpeaker = text === null ? null : speaker;
+    if (text === this.#caption && nextSpeaker === this.#captionSpeaker) return;
     this.#caption = text;
-    this.#dirty = true;
+    this.#captionSpeaker = nextSpeaker;
+    if (this.#clockNow > 0) {
+      this.#dirty = false;
+      this.#present(this.#model(this.#clockNow));
+    } else {
+      this.#dirty = true;
+    }
   }
 
   changeSetting<K extends keyof Settings>(key: K, value: Settings[K]): void {
@@ -3294,6 +3620,13 @@ export class Game implements UiActions {
     saveSettings(this.#store, this.#settings);
     if (key === 'quality') this.#stage.setQuality(this.#settings.quality);
     if (key === 'screenShake') this.#stage.setShake(this.#settings.screenShake ? 1 : 0);
+    if (key === 'combatNumbers' && value === false) this.#combatText?.clear();
+    if (key === 'cinematicEffects' && value === false) {
+      this.#ultimateAura = null;
+      this.#ultimateAuraUntil = 0;
+      this.#hitstop = 0;
+      this.#stage.clearFovPulse();
+    }
     if (key === 'showReadout' && value === true) this.#ensureSelfCheck();
     this.#sounds?.setLevels(this.#settings);
     if (key === 'ambienceVolume') {

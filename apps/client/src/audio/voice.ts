@@ -241,26 +241,33 @@ export class VoicePlayer {
     return out;
   }
 
-  /** Starts fetching the next line that has not been fetched: one more a frame, a few at once. */
+  /** Keeps up to `FETCHES` voice lines fetching and decoding concurrently in the background. */
   #fetchNext(context: AudioContext): void {
     if (this.#toLoad.length === 0) return;
     let fetching = 0;
     for (const state of this.#ready.values()) if (state === 'loading') fetching += 1;
-    if (fetching >= FETCHES) return;
-    const line = this.#toLoad.pop();
-    if (line === undefined) return;
-    this.#ready.set(line, 'loading');
-    this.#load(line)
-      .then(
-        (bytes) =>
-          // The older form of the call, which every browser has.
-          new Promise<AudioBuffer>((resolve, reject) => {
-            void context.decodeAudioData(bytes, resolve, reject);
-          }),
-      )
-      .then(
-        (buffer) => this.#ready.set(line, buffer),
-        () => this.#ready.set(line, 'failed'),
-      );
+    while (fetching < FETCHES && this.#toLoad.length > 0) {
+      const line = this.#toLoad.pop();
+      if (line === undefined) return;
+      this.#ready.set(line, 'loading');
+      fetching += 1;
+      this.#load(line)
+        .then(
+          (bytes) =>
+            // The older form of the call, which every browser has.
+            new Promise<AudioBuffer>((resolve, reject) => {
+              void context.decodeAudioData(bytes, resolve, reject);
+            }),
+        )
+        .then(
+          (buffer) => this.#ready.set(line, buffer),
+          () => this.#ready.set(line, 'failed'),
+        )
+        .finally(() => {
+          if (this.#engine.context === context && context.state === 'running') {
+            this.#fetchNext(context);
+          }
+        });
+    }
   }
 }

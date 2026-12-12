@@ -17,6 +17,33 @@
       "pitch": 0.9,
       "tempo": 1.05,
       "filters": "highpass=f=60,bass=g=4:f=140,acompressor=threshold=-20dB:ratio=3:attack=5:release=150,aecho=0.8:0.6:70|130:0.18|0.10"
+    },
+    "vessaKirin": {
+      "name": "Vessa Kirin",
+      "blend": { "af_sky": 0.55, "bf_alice": 0.45 },
+      "lang": "en-gb",
+      "speed": 1.08,
+      "pitch": 1.04,
+      "tempo": 1.04,
+      "filters": "highpass=f=120,treble=g=2.5:f=3600,acompressor=threshold=-20dB:ratio=3:attack=4:release=100,aecho=0.8:0.5:38|76:0.12|0.06"
+    },
+    "isoldeWren": {
+      "name": "Isolde Wren",
+      "blend": { "bf_isabella": 0.55, "af_nicole": 0.45 },
+      "lang": "en-gb",
+      "speed": 0.94,
+      "pitch": 0.97,
+      "tempo": 0.98,
+      "filters": "highpass=f=85,equalizer=f=2400:width_type=q:width=1.4:g=2,acompressor=threshold=-20dB:ratio=3:attack=6:release=140,aecho=0.8:0.65:85|170:0.20|0.12"
+    },
+    "solMaren": {
+      "name": "Sol Maren",
+      "blend": { "bm_george": 0.55, "am_adam": 0.45 },
+      "lang": "en-gb",
+      "speed": 0.93,
+      "pitch": 0.96,
+      "tempo": 1,
+      "filters": "highpass=f=75,bass=g=2.5:f=180,acompressor=threshold=-20dB:ratio=3:attack=5:release=140,aecho=0.8:0.62:75|150:0.18|0.11"
     }
   },
   "lines": {
@@ -51,6 +78,36 @@
     "orrinTitan1": { "voice": "orrinVale", "text": "Now see how tall a mountain stands." },
     "orrinTitan2": { "voice": "orrinVale", "text": "No wall will hold me." },
     "orrinFalls": { "voice": "orrinVale", "text": "Even mountains fall." },
-    "orrinRises": { "voice": "orrinVale", "text": "Stone remembers. I rise again." }
+    "orrinRises": { "voice": "orrinVale", "text": "Stone remembers. I rise again." },
+    "vessaLands1": { "voice": "vessaKirin", "text": "Blink and you miss the thunder." },
+    "vessaLands2": { "voice": "vessaKirin", "text": "The storm arrives ahead of schedule." },
+    "vessaDash1": { "voice": "vessaKirin", "text": "Flash-step! Catch me if you can." },
+    "vessaDash2": { "voice": "vessaKirin", "text": "Right through their lines!" },
+    "vessaStatic1": { "voice": "vessaKirin", "text": "Lock their gears in lightning!" },
+    "vessaStatic2": { "voice": "vessaKirin", "text": "Every turret slows to a crawl." },
+    "vessaTempest1": { "voice": "vessaKirin", "text": "Ten strikes before your next breath!" },
+    "vessaTempest2": { "voice": "vessaKirin", "text": "Ride the tempest!" },
+    "vessaFalls": { "voice": "vessaKirin", "text": "Static fading out." },
+    "vessaRises": { "voice": "vessaKirin", "text": "Lightning never stays grounded." },
+    "isoldeLands1": { "voice": "isoldeWren", "text": "Weight is merely a suggestion." },
+    "isoldeLands2": { "voice": "isoldeWren", "text": "The sky bends at my word." },
+    "isoldeWell1": { "voice": "isoldeWren", "text": "Gather close, little garrison." },
+    "isoldeWell2": { "voice": "isoldeWren", "text": "Nothing escapes the pull." },
+    "isoldeHurl1": { "voice": "isoldeWren", "text": "Your own walls return to you." },
+    "isoldeHurl2": { "voice": "isoldeWren", "text": "Rubble makes a fine spear." },
+    "isoldeSkyfall1": { "voice": "isoldeWren", "text": "Look up. The sky is falling!" },
+    "isoldeSkyfall2": { "voice": "isoldeWren", "text": "Witness the weight of heaven!" },
+    "isoldeFalls": { "voice": "isoldeWren", "text": "Gravity claims its debt." },
+    "isoldeRises": { "voice": "isoldeWren", "text": "Unbound once more." },
+    "solLands1": { "voice": "solMaren", "text": "Dawn breaks over these walls." },
+    "solLands2": { "voice": "solMaren", "text": "Stand firm beneath the light." },
+    "solWall1": { "voice": "solMaren", "text": "Hold behind the golden aegis!" },
+    "solWall2": { "voice": "solMaren", "text": "No bolt pierces the dawn!" },
+    "solRadiance1": { "voice": "solMaren", "text": "Rise renewed, vanguard!" },
+    "solRadiance2": { "voice": "solMaren", "text": "Light mend every wound!" },
+    "solDawnbreak1": { "voice": "solMaren", "text": "Behold unyielding daybreak!" },
+    "solDawnbreak2": { "voice": "solMaren", "text": "Blind their towers with the sun!" },
+    "solFalls": { "voice": "solMaren", "text": "Even the sun must set briefly." },
+    "solRises": { "voice": "solMaren", "text": "Morning returns to the archipelago." }
   }
 }

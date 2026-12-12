@@ -12,7 +12,7 @@
  */
 
 /** Who can speak. */
-export type Speaker = 'announcer' | 'orrinVale';
+export type Speaker = 'announcer' | 'orrinVale' | 'vessaKirin' | 'isoldeWren' | 'solMaren';
 
 export interface VoiceLine {
   readonly speaker: Speaker;
@@ -49,6 +49,36 @@ const LINE_LIST = {
   orrinTitan2: { speaker: 'orrinVale', text: 'No wall will hold me.' },
   orrinFalls: { speaker: 'orrinVale', text: 'Even mountains fall.' },
   orrinRises: { speaker: 'orrinVale', text: 'Stone remembers. I rise again.' },
+  vessaLands1: { speaker: 'vessaKirin', text: 'Blink and you miss the thunder.' },
+  vessaLands2: { speaker: 'vessaKirin', text: 'The storm arrives ahead of schedule.' },
+  vessaDash1: { speaker: 'vessaKirin', text: 'Flash-step! Catch me if you can.' },
+  vessaDash2: { speaker: 'vessaKirin', text: 'Right through their lines!' },
+  vessaStatic1: { speaker: 'vessaKirin', text: 'Lock their gears in lightning!' },
+  vessaStatic2: { speaker: 'vessaKirin', text: 'Every turret slows to a crawl.' },
+  vessaTempest1: { speaker: 'vessaKirin', text: 'Ten strikes before your next breath!' },
+  vessaTempest2: { speaker: 'vessaKirin', text: 'Ride the tempest!' },
+  vessaFalls: { speaker: 'vessaKirin', text: 'Static fading out.' },
+  vessaRises: { speaker: 'vessaKirin', text: 'Lightning never stays grounded.' },
+  isoldeLands1: { speaker: 'isoldeWren', text: 'Weight is merely a suggestion.' },
+  isoldeLands2: { speaker: 'isoldeWren', text: 'The sky bends at my word.' },
+  isoldeWell1: { speaker: 'isoldeWren', text: 'Gather close, little garrison.' },
+  isoldeWell2: { speaker: 'isoldeWren', text: 'Nothing escapes the pull.' },
+  isoldeHurl1: { speaker: 'isoldeWren', text: 'Your own walls return to you.' },
+  isoldeHurl2: { speaker: 'isoldeWren', text: 'Rubble makes a fine spear.' },
+  isoldeSkyfall1: { speaker: 'isoldeWren', text: 'Look up. The sky is falling!' },
+  isoldeSkyfall2: { speaker: 'isoldeWren', text: 'Witness the weight of heaven!' },
+  isoldeFalls: { speaker: 'isoldeWren', text: 'Gravity claims its debt.' },
+  isoldeRises: { speaker: 'isoldeWren', text: 'Unbound once more.' },
+  solLands1: { speaker: 'solMaren', text: 'Dawn breaks over these walls.' },
+  solLands2: { speaker: 'solMaren', text: 'Stand firm beneath the light.' },
+  solWall1: { speaker: 'solMaren', text: 'Hold behind the golden aegis!' },
+  solWall2: { speaker: 'solMaren', text: 'No bolt pierces the dawn!' },
+  solRadiance1: { speaker: 'solMaren', text: 'Rise renewed, vanguard!' },
+  solRadiance2: { speaker: 'solMaren', text: 'Light mend every wound!' },
+  solDawnbreak1: { speaker: 'solMaren', text: 'Behold unyielding daybreak!' },
+  solDawnbreak2: { speaker: 'solMaren', text: 'Blind their towers with the sun!' },
+  solFalls: { speaker: 'solMaren', text: 'Even the sun must set briefly.' },
+  solRises: { speaker: 'solMaren', text: 'Morning returns to the archipelago.' },
 } as const satisfies Record<string, VoiceLine>;
 
 export type LineId = keyof typeof LINE_LIST;

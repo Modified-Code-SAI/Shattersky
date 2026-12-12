@@ -34,6 +34,7 @@ import {
   type ShowTools,
 } from './powers.ts';
 import { closingRing, dustCrown, fan, flash, motes, puffs, ring, sparks } from './strokes.ts';
+import type { TelegraphKind } from './telegraphs.ts';
 import { DAWN, HARDLIGHT, PHANTOM, ZONE_LOOKS } from './zone-looks.ts';
 
 /** Where things are, for effects that happen on something rather than at a spot. */
@@ -78,6 +79,15 @@ export interface EffectLookup {
   ): void;
   /** Places a lingering ground scorch or crater decal at `(x, z)`. */
   scorch?(x: number, z: number, radius: number, hot?: boolean): void;
+  /** Places a colorblind-safe ground impact telegraph ring at `(x, z)` for `duration` seconds. */
+  telegraph?(
+    x: number,
+    z: number,
+    radius: number,
+    duration: number,
+    colour: number,
+    kind?: TelegraphKind,
+  ): void;
 }
 
 /** Shudders the camera for something heavy at a spot. `amount` is how heavy, from 0 to 1. */
@@ -99,6 +109,52 @@ const LOOT_COLOURS: Readonly<Record<string, number>> = {
   aether: 0x8fe2ff,
   starshards: 0xe2b0ff,
 };
+
+interface TelegraphSpec {
+  readonly radius: number;
+  readonly colour: number;
+  readonly kind: TelegraphKind;
+  readonly duration?: number;
+  readonly groundOnly?: boolean;
+  readonly atAim?: boolean;
+}
+
+const PROJECTILE_TELEGRAPHS: Readonly<Record<string, TelegraphSpec>> = {
+  cometShot: { radius: 1.5, colour: 0xff9a3c, kind: 'hazard' },
+  starRain: { radius: 2.5, colour: 0xffe69c, kind: 'hazard' },
+  boulderHurl: { radius: 1.2, colour: 0xf2c98a, kind: 'hazard' },
+  wreckageHurl: { radius: 1.5, colour: 0xc49cff, kind: 'hazard' },
+  blastEgg: { radius: 1.2, colour: 0x8ec5ff, kind: 'hazard', groundOnly: true },
+  flareShot: { radius: 1.2, colour: 0xff8a45, kind: 'hazard', groundOnly: true },
+};
+
+const PARAGON_TELEGRAPHS: Readonly<Record<string, TelegraphSpec>> = {
+  groundSlam: { radius: 3.5, duration: 0.75, colour: 0xf2c98a, kind: 'hazard', atAim: false },
+  skyfall: { radius: 3.5, duration: 2.5, colour: 0xc49cff, kind: 'invocation', atAim: true },
+  staticField: { radius: 4.0, duration: 0.5, colour: 0x7fd2ff, kind: 'pulse', atAim: false },
+  gravityWell: { radius: 3.0, duration: 0.5, colour: 0xc49cff, kind: 'pulse', atAim: true },
+  dawnbreak: { radius: 5.0, duration: 0.75, colour: 0xffdf88, kind: 'invocation', atAim: false },
+};
+
+const INVOCATION_TELEGRAPHS: Readonly<Record<string, TelegraphSpec>> = {
+  starstrike: { radius: 2.5, duration: 1.0, colour: 0xffe89e, kind: 'invocation' },
+  stasis: { radius: 4.0, duration: 0.25, colour: 0xa6e4ff, kind: 'invocation' },
+  thunderclap: { radius: 2.0, duration: 0.3, colour: 0xd8c8ff, kind: 'invocation' },
+  tremor: { radius: 3.5, duration: 0.45, colour: 0xe0b978, kind: 'hazard' },
+};
+
+const HEAVY_SPARK_SHOTS = new Set([
+  'cometShot',
+  'starRain',
+  'starstrike',
+  'skyfall',
+  'boulderHurl',
+  'wreckageHurl',
+  'blastEgg',
+  'flareShot',
+]);
+
+const MAX_TRACKED_SHOTS = 256;
 /** What each Sky-Drop relic looks like when it lands or shatters. */
 const SKY_DROP_COLOURS: Readonly<Record<string, number>> = {
   skystone: GOLD,
@@ -229,6 +285,8 @@ export class EffectDirector {
    * Hardlight Wall that stops one moves its end to the wall.
    */
   readonly #beams = new Map<number, { unit: number; from: Vec3; at: Vec3 }>();
+  /** Horizontal flight unit vectors of in-flight projectiles for directional impact spark showers. */
+  readonly #shotDirs = new Map<number, { readonly dx: number; readonly dz: number }>();
 
   /**
    * `powers` is what each power's show needs to know, from `powerFacts`.
@@ -258,6 +316,13 @@ export class EffectDirector {
       },
       jolt,
     };
+  }
+
+  /** Clears queued delayed effects and tracked projectile flight vectors. */
+  clear(): void {
+    this.#later.length = 0;
+    this.#beams.clear();
+    this.#shotDirs.clear();
   }
 
   /** Shows what was waiting for its moment. Call once a frame with the seconds since the last. */
@@ -402,6 +467,22 @@ export class EffectDirector {
           }
           this.#jolt(_at.x, _at.z, size.wall ? 0.2 : Math.min(0.85, 0.3 + bulk));
         }
+        if (!busy && !size.wall) {
+          const dirAngle =
+            event.toppleDirection === null
+              ? this.#particles.random() * Math.PI * 2
+              : angleToRadians(event.toppleDirection);
+          this.#sparkShower(
+            _at.x,
+            Math.max(0.45, Math.min(1.6, size.height * 0.4)),
+            _at.z,
+            Math.cos(dirAngle),
+            Math.sin(dirAngle),
+            isHeart ? 14 : 8,
+            isHeart ? STARHEART_GOLD : 0xffb86c,
+            isHeart ? 6.8 : 4.8,
+          );
+        }
         // Blocks and beams fly out as it comes down, where the machine can afford them.
         this.#debris.fall({
           x: _at.x,
@@ -474,6 +555,7 @@ export class EffectDirector {
         if (reach !== null) {
           const colour = windup?.colour ?? PULSE_COLOURS.repulsorWave ?? DEFAULT_PULSE;
           closingRing(this.#particles, _at.x, _at.z, reach / 0.9, colour, seconds);
+          this.#lookup.telegraph?.(_at.x, _at.z, reach, seconds, colour, 'pulse');
         }
         break;
       }
@@ -496,7 +578,11 @@ export class EffectDirector {
           Math.max(10, radius * 2.5),
           0.42,
         );
-        if (!busy) dustCrown(this.#particles, x, z, 0.8, radius * 2.2, 14, DUST);
+        if (!busy) {
+          dustCrown(this.#particles, x, z, 0.8, radius * 2.2, 14, DUST);
+          const heading = this.#particles.random() * Math.PI * 2;
+          this.#sparkShower(x, 0.55, z, Math.cos(heading), Math.sin(heading), 8, colour, 4.6);
+        }
         if (event.visual === 'starheartPulse') {
           // The heart of the stronghold answers: a second, white ring on the
           // heels of the first, and sparks of star gold rising from its crystal.
@@ -600,6 +686,7 @@ export class EffectDirector {
         const z = toFloat(event.at.y);
         const look = TRAP_LOOKS[event.structureType];
         const reach = this.#lookup.trapReach?.(event.structureType) ?? 2.5;
+        this.#lookup.telegraph?.(x, z, reach, 0.35, look?.colour ?? 0xffa45c, 'pulse');
         if (look?.kind === 'charge') {
           // A heavy blast: a hot flash, two rings racing out to its reach, a
           // spray of sparks and a crown of earth, and the ground shakes.
@@ -698,31 +785,42 @@ export class EffectDirector {
           });
           break;
         }
+        const fromX = toFloat(event.from.x);
+        const fromZ = toFloat(event.from.y);
+        const toX = toFloat(event.to.x);
+        const toZ = toFloat(event.to.y);
+        const toY = toFloat(event.to.z);
+        const moveDx = toX - fromX;
+        const moveDz = toZ - fromZ;
+        const moveLen = Math.hypot(moveDx, moveDz);
+        if (event.landTick > event.tick) {
+          this.#trackShotDirection(
+            event.projectile,
+            moveLen > 1e-4 ? moveDx / moveLen : 1,
+            moveLen > 1e-4 ? moveDz / moveLen : 0,
+          );
+          const tele = PROJECTILE_TELEGRAPHS[event.visual];
+          if (tele !== undefined && (tele.groundOnly !== true || toY <= 1)) {
+            const flightSec = Math.max(0.15, (event.landTick - event.tick) / TICKS_PER_SECOND);
+            this.#lookup.telegraph?.(toX, toZ, tele.radius, flightSec, tele.colour, tele.kind);
+          }
+        }
         // A power's shot that does not leave from its caster, such as the
         // wreckage Isolde Wren hurls, shows where it leaves.
         const power = this.#powers.get(event.visual);
         if (power !== undefined) {
           const fromY = toFloat(event.from.z);
-          showPowerFired(
-            this.#tools,
-            power,
-            toFloat(event.from.x),
-            fromY,
-            toFloat(event.from.y),
-            busy,
-          );
+          showPowerFired(this.#tools, power, fromX, fromY, fromZ, busy);
           break;
         }
         // A rapid gun shows each shot leave its muzzle in a quick flash.
         const look = SHOT_LOOKS[event.visual];
         if (look?.muzzle === undefined) break;
         // The flash is where the barrel ends, out along the shot's way.
-        const dx = toFloat(event.to.x) - toFloat(event.from.x);
-        const dz = toFloat(event.to.y) - toFloat(event.from.y);
-        const along = look.muzzle.ahead / Math.max(1e-6, Math.hypot(dx, dz));
-        const x = toFloat(event.from.x) + dx * along;
+        const along = look.muzzle.ahead / Math.max(1e-6, moveLen);
+        const x = fromX + moveDx * along;
         const y = toFloat(event.from.z);
-        const z = toFloat(event.from.y) + dz * along;
+        const z = fromZ + moveDz * along;
         const size = look.muzzle.size;
         this.#particles.light({
           x,
@@ -770,22 +868,46 @@ export class EffectDirector {
         const x = toFloat(event.at.x);
         const y = Math.max(0.05, toFloat(event.at.z));
         const z = toFloat(event.at.y);
+        const shotDir = this.#shotDirs.get(event.projectile);
+        this.#shotDirs.delete(event.projectile);
+        const sparkDx = shotDir?.dx ?? 1;
+        const sparkDz = shotDir?.dz ?? 0;
+        const look = SHOT_LOOKS[event.visual];
+        const colour = look?.haloColour ?? look?.colour ?? 0xfff0c8;
         // A power's shot, such as the thrown boulder, comes down with a show of its own.
         const power = this.#powers.get(event.visual);
         if (power !== undefined && showPowerLanding(this.#tools, power, x, z, busy)) {
+          if (!busy && HEAVY_SPARK_SHOTS.has(event.visual)) {
+            this.#sparkShower(x, Math.max(0.25, y), z, sparkDx, sparkDz, 9, colour, 5.2);
+          }
           break;
         }
         // A beam draws its own glow where it lands.
         if (ARC_LOOKS[event.visual] !== undefined) break;
-        const look = SHOT_LOOKS[event.visual];
-        const colour = look?.colour ?? 0xfff0c8;
+        const shotColour = look?.colour ?? 0xfff0c8;
         if (look?.burst !== undefined) {
-          this.#burst(x, y, z, look.burst, colour, busy);
+          this.#burst(x, y, z, look.burst, shotColour, busy);
+          if (!busy && HEAVY_SPARK_SHOTS.has(event.visual) && y <= 1) {
+            this.#sparkShower(x, Math.max(0.25, y), z, sparkDx, sparkDz, 8, shotColour, 4.8);
+          }
           break;
         }
         if (busy) break;
-        this.#sparks(x, y, z, 4, colour, 2.4, 0.1);
-        this.#particles.light({ x, y, z, size: 0.5, grow: 1.1, life: 0.16, colour, bright: 2.5 });
+        if (HEAVY_SPARK_SHOTS.has(event.visual)) {
+          this.#sparkShower(x, Math.max(0.25, y), z, sparkDx, sparkDz, 8, shotColour, 4.6);
+        } else {
+          this.#sparks(x, y, z, 4, shotColour, 2.4, 0.1);
+        }
+        this.#particles.light({
+          x,
+          y,
+          z,
+          size: 0.5,
+          grow: 1.1,
+          life: 0.16,
+          colour: shotColour,
+          bright: 2.5,
+        });
         break;
       }
       case 'shotBlocked': {
@@ -793,6 +915,7 @@ export class EffectDirector {
         // wall, not at what it was aimed at.
         const beam = this.#beams.get(event.projectile);
         if (beam !== undefined) beam.at = event.at;
+        this.#shotDirs.delete(event.projectile);
         this.#blocked(toFloat(event.at.x), toFloat(event.at.z), toFloat(event.at.y), busy);
         break;
       }
@@ -813,6 +936,18 @@ export class EffectDirector {
         const aim = event.at === null ? from : { x: toFloat(event.at.x), z: toFloat(event.at.y) };
         const middle = this.#lookup.unit(event.unit, _at);
         const caster = event.unit;
+        const pTele = PARAGON_TELEGRAPHS[event.power];
+        if (pTele !== undefined && this.#powers.get(event.power) !== undefined) {
+          const spot = pTele.atAim === true ? aim : from;
+          this.#lookup.telegraph?.(
+            spot.x,
+            spot.z,
+            pTele.radius,
+            pTele.duration ?? 0.6,
+            pTele.colour,
+            pTele.kind,
+          );
+        }
         this.#power(event.power, event.player, from, aim, {
           size: 0.6,
           height: middle === null ? 1.2 : Math.max(0.6, middle.y * 2),
@@ -849,6 +984,17 @@ export class EffectDirector {
       case 'invocationCast': {
         const at = { x: toFloat(event.at.x), z: toFloat(event.at.y) };
         const heading = event.direction === null ? null : angleToRadians(event.direction);
+        const invTele = INVOCATION_TELEGRAPHS[event.invocation];
+        if (invTele !== undefined && this.#powers.get(event.invocation) !== undefined) {
+          this.#lookup.telegraph?.(
+            at.x,
+            at.z,
+            invTele.radius,
+            invTele.duration ?? 0.6,
+            invTele.colour,
+            invTele.kind,
+          );
+        }
         this.#power(event.invocation, event.player, at, at, { ...NO_CASTER, busy, heading });
         break;
       }
@@ -968,6 +1114,49 @@ export class EffectDirector {
     this.#ring(x, z, reach / 0.9, colour, 0.35);
     if (!busy) this.#puffs(x, 0.2, z, 4, 0.6, DUST, 0.5);
     this.#jolt(x, z, 0.25);
+  }
+
+  #trackShotDirection(projectile: number, dx: number, dz: number): void {
+    if (this.#shotDirs.size >= MAX_TRACKED_SHOTS) {
+      const oldest = this.#shotDirs.keys().next().value;
+      if (oldest !== undefined) this.#shotDirs.delete(oldest);
+    }
+    this.#shotDirs.set(projectile, { dx, dz });
+  }
+
+  /** Emits a directional spray of glowing impact sparks fanned along `(dx, dz)`. */
+  #sparkShower(
+    x: number,
+    y: number,
+    z: number,
+    dx: number,
+    dz: number,
+    count: number,
+    colour: number,
+    speed: number,
+  ): void {
+    const particles = this.#particles;
+    const random = particles.random;
+    const baseAngle = Math.atan2(dz, dx);
+    for (let i = 0; i < count; i++) {
+      const angle = baseAngle + (random() - 0.5) * 1.3;
+      const spreadSpeed = speed * (0.45 + random() * 0.75);
+      particles.light({
+        x,
+        y,
+        z,
+        vx: Math.cos(angle) * spreadSpeed,
+        vy: speed * (0.45 + random() * 0.55),
+        vz: Math.sin(angle) * spreadSpeed,
+        size: 0.08 + random() * 0.05,
+        grow: -0.04,
+        life: 0.28 + random() * 0.24,
+        colour: i % 3 === 0 ? 0xfff6dc : colour,
+        bright: 3.2,
+        gravity: 14,
+        drag: 1.4,
+      });
+    }
   }
 
   /** A building coming down: dust billowing from its whole footprint, and flying chips. */

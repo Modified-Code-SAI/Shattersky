@@ -27,13 +27,16 @@ import {
   int,
   max,
   mix,
+  modelWorldMatrix,
   normalGeometry,
   normalWorldGeometry,
   normalize,
   positionGeometry,
+  positionLocal,
   positionViewDirection,
   positionWorld,
   pow,
+  sin,
   smoothstep,
   step,
   texture,
@@ -41,7 +44,9 @@ import {
   uniform,
   uniformArray,
   userData,
+  vec2,
   vec3,
+  vec4,
 } from 'three/tsl';
 import {
   Color,
@@ -165,7 +170,7 @@ export class SurfaceLibrary {
     const where: Vec3Node = place.div(pick(layers.repeats).mul(GRAIN_STRETCH));
     const facing: Vec3Node = normalize(inWorld ? normalWorldGeometry : normalGeometry);
     // How much each of the three projections counts: mostly the one the face looks along.
-    const share = pow(facing.abs(), vec3(4));
+    const share = pow(max(facing.abs(), vec3(1e-5)), vec3(4));
     const shares = share.div(share.x.add(share.y).add(share.z));
     const sample = (uv: Vec2Node): Vec4Node =>
       texture(layers.colour, uv).depth(layer).bias(float(GRAIN_BLUR));
@@ -207,6 +212,24 @@ export class SurfaceLibrary {
     // Slight fortified stonework enrichment on higher-level walls and keeps.
     colour = mix(colour, colour.mul(vec3(1.04, 1.04, 1.08)), smoothstep(0.45, 1.0, tier).mul(0.25));
 
+    // Progressive structural battle damage (0 healthy .. 1 critical).
+    // Every mesh sharing `space: 'object'` initializes `userData.damage = 0`.
+    // Guarded strictly on `!inWorld` so world-space walls never emit 3-literal `smoothstep`
+    // or waste noise texture fetches.
+    let damage: FloatNode | null = null;
+    let lowerStone: FloatNode | null = null;
+    let sootMask: FloatNode | null = null;
+    if (!inWorld) {
+      damage = clamp(userData('damage', 'float') as unknown as FloatNode, 0, 1);
+      lowerStone = smoothstep(0.2, 2.6, groundHeight).oneMinus();
+      const sootNoise = strokes.r.mul(0.65).add(strokes.g.mul(0.35));
+      sootMask = damage
+        .mul(lowerStone.mul(0.75).add(0.25))
+        .mul(smoothstep(0.2, 0.78, sootNoise.add(damage.mul(0.45))))
+        .mul(0.62);
+      colour = mix(colour, colour.mul(vec3(0.42, 0.39, 0.37)), sootMask);
+    }
+
     // A struck building flashes pale for an instant. Single buildings keep
     // the amount in their own `userData.flash`. Pieces drawn many at a time,
     // such as walls, carry one amount each in a `flash` attribute.
@@ -230,27 +253,61 @@ export class SurfaceLibrary {
     const tierMetal = bronzeAccent.mul(inWorld ? 0.28 : 0.18);
     const baseMetal = clamp(metal.add(tierMetal), 0, 1);
     const baseRoughness = mix(pick(ROUGHNESS), float(0.42), baseMetal);
+    // Subtle micro-roughness from scan luminance, brush strokes, and battle soot,
+    // clamped to [0.35, 0.96] while crystal gloss (0.14) is applied separately below.
+    let roughShift: FloatNode = grain.sub(1.0).mul(-0.18).add(strokes.b.sub(0.5).mul(0.12));
+    if (sootMask !== null) {
+      roughShift = roughShift.add(sootMask.mul(0.12));
+    }
+    const variedRoughness = clamp(baseRoughness.add(roughShift), 0.35, 0.96);
     material.colorNode = colour;
 
     let light: Vec3Node;
     if (this.#simplified) {
-      material.roughnessNode = baseRoughness;
+      material.roughnessNode = variedRoughness;
       material.metalnessNode = baseMetal;
       light = tint
         .mul(glow)
         .mul(this.#atmosphere.glow)
         .mul(1.25)
         .add(vec3(1.0, 0.8, 0.5).mul(flash.mul(0.35)));
+      if (damage !== null && lowerStone !== null) {
+        const simpleEmber: Vec3Node = vec3(0.95, 0.38, 0.08)
+          .mul(smoothstep(0.45, 0.95, damage))
+          .mul(lowerStone)
+          .mul(strokes.r)
+          .mul(0.45)
+          .mul(this.#atmosphere.glow);
+        light = light.add(simpleEmber);
+      }
     } else {
       // Faceted crystal detection (`sky_crystal` carries both glow > 0.2 and metal > 0.2).
       const crystal: FloatNode = smoothstep(0.15, 0.3, glow).mul(smoothstep(0.15, 0.3, metal));
-      // Crisp Fresnel rim for stylized silhouette separation and faceted crystal sheen.
-      const worldNormal: Vec3Node = normalize(normalWorldGeometry);
+      // Subtle procedural surface relief from triplanar scan luminance and painterly strokes,
+      // projected onto the tangent plane so stonework and timber catch sunlight softly.
+      const rawWorldNormal: Vec3Node = normalize(normalWorldGeometry);
+      const reliefStrength: FloatNode = float(0.085)
+        .mul(crystal.oneMinus())
+        .mul(team.mul(0.6).oneMinus());
+      const reliefOffset: Vec3Node = vec3(
+        strokes.r.sub(0.5).add(grain.sub(1.0).mul(0.75)),
+        grain.sub(1.0).mul(0.45),
+        strokes.g.sub(0.5).sub(grain.sub(1.0).mul(0.75)),
+      );
+      const tangentRelief: Vec3Node = reliefOffset.sub(
+        rawWorldNormal.mul(dot(reliefOffset, rawWorldNormal)),
+      );
+      const worldNormal: Vec3Node = normalize(
+        rawWorldNormal.add(tangentRelief.mul(reliefStrength)),
+      );
       const viewNormal: Vec3Node = normalize(
         transformNormalByViewMatrix(worldNormal, cameraViewMatrix),
       );
+      material.normalNode = viewNormal;
+
+      // Crisp Fresnel rim for stylized silhouette separation and faceted crystal sheen.
       const fresnel: FloatNode = pow(
-        abs(dot(viewNormal, positionViewDirection)).oneMinus(),
+        max(abs(dot(viewNormal, positionViewDirection)).oneMinus(), 1e-5),
         float(3.0),
       );
       const upBias: FloatNode = smoothstep(-0.15, 0.65, worldNormal.y).mul(0.6).add(0.4);
@@ -261,7 +318,7 @@ export class SurfaceLibrary {
       );
 
       // Crystals stay razor-crisp and glossy so facets catch bright specular glints.
-      material.roughnessNode = mix(baseRoughness, float(0.14), crystal);
+      material.roughnessNode = mix(variedRoughness, float(0.14), crystal);
       material.metalnessNode = mix(baseMetal, float(0.28), crystal);
 
       // L4-L5 arcane rune / gilded crenellation luminance along the upper crown & edges.
@@ -285,6 +342,61 @@ export class SurfaceLibrary {
         .add(rimColour.mul(fresnel).mul(upBias).mul(0.14))
         .add(runeGlow)
         .add(vec3(1.0, 0.8, 0.5).mul(flash.mul(0.35)));
+
+      if (damage !== null) {
+        // Critical (<25% HP, damage > 0.45) glowing ember fracture crevices along lower stonework.
+        const criticalDamage: FloatNode = smoothstep(0.45, 0.92, damage);
+        const crackSample: Vec4Node = texture(
+          this.#noise,
+          place.xz.mul(1.15).add(vec2(place.y.mul(0.85), place.y.mul(-0.55))),
+        );
+        const ridge: FloatNode = abs(crackSample.r.sub(0.5)).mul(2.0).oneMinus();
+        const fineRidge: FloatNode = abs(crackSample.g.sub(0.5)).mul(2.0).oneMinus();
+        const crevice: FloatNode = pow(
+          max(ridge.mul(0.65).add(fineRidge.mul(0.35)), 1e-5),
+          float(4.2),
+        );
+        const emberPulse: FloatNode = sin(this.#atmosphere.time.mul(4.5).add(place.y.mul(2.1)))
+          .mul(0.2)
+          .add(0.85);
+        const emberMask: FloatNode = criticalDamage
+          .mul(smoothstep(0.05, 2.2, groundHeight).oneMinus())
+          .mul(crevice)
+          .mul(emberPulse);
+        const emberGlow: Vec3Node = mix(vec3(0.95, 0.28, 0.05), vec3(1.0, 0.72, 0.22), crevice)
+          .mul(emberMask)
+          .mul(1.65)
+          .mul(this.#atmosphere.glow);
+        light = light.add(emberGlow);
+      }
+
+      if (!inWorld) {
+        // Wind-swaying cloth banners on elevated team-coloured faces (`paint.x > 0.5`).
+        // Uses world-space phase via `modelWorldMatrix` and applies subtle displacement in
+        // local space (`<= 0.045` tiles) so banners flutter cleanly without detaching.
+        const bannerMask: FloatNode = smoothstep(0.55, 0.85, team).mul(
+          smoothstep(0.45, 1.1, positionGeometry.y),
+        );
+        const worldVertex: Vec3Node = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz;
+        const primaryWave: FloatNode = sin(
+          this.#atmosphere.time.mul(3.4).add(worldVertex.x.mul(1.7)).add(worldVertex.z.mul(1.3)),
+        );
+        const flutterWave: FloatNode = sin(
+          this.#atmosphere.time
+            .mul(5.9)
+            .add(positionGeometry.y.mul(2.5))
+            .add(worldVertex.x.mul(0.9)),
+        );
+        const wave: FloatNode = primaryWave.mul(0.72).add(flutterWave.mul(0.28));
+        // `atmosphere.wind` is (x, z, strength).
+        const amp: FloatNode = clamp(this.#atmosphere.wind.z.mul(0.036), 0, 0.045);
+        const swayOffset: Vec3Node = vec3(
+          this.#atmosphere.wind.x.mul(wave).mul(amp),
+          wave.mul(amp).mul(0.3),
+          this.#atmosphere.wind.y.mul(wave).mul(amp),
+        ).mul(bannerMask);
+        material.positionNode = positionLocal.add(swayOffset);
+      }
     }
     if (!inWorld) {
       // A building going up is drawn only as high as it has been built so far:

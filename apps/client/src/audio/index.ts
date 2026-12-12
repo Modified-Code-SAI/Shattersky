@@ -18,7 +18,7 @@ import { calloutFor, heraldMotifFor, type BattleCallout } from './callouts.ts';
 import { cuesFor, type Place } from './cues.ts';
 import { SoundEngine, type SoundReport } from './engine.ts';
 import type { LineId } from './lines.ts';
-import { MusicPlayer } from './music.ts';
+import { MusicPlayer, type StingerKind } from './music.ts';
 import type { Mood } from './score.ts';
 import type { SoundName } from './sounds.ts';
 import { linesFor } from './speech.ts';
@@ -27,6 +27,7 @@ import { VoicePlayer, type Caption } from './voice.ts';
 export type { Air, Biome } from './ambience.ts';
 export type { SoundReport } from './engine.ts';
 export type { LineId } from './lines.ts';
+export type { StingerKind } from './music.ts';
 export type { SoundName } from './sounds.ts';
 export type { Caption, CaptionSpeaker } from './voice.ts';
 export {
@@ -69,6 +70,7 @@ export interface GameSounds {
   ui?(name: SoundName): void;
   hoverUi?(): void;
   callout?(callout: BattleCallout): void;
+  playStinger?(kind: StingerKind): void;
   setBiome?(biome: Biome): void;
   setAmbienceVolume?(level: number): void;
   triggerThunder?(intensity?: number): void;
@@ -170,6 +172,8 @@ function impactDuckFor(
   }
   if (
     sound === 'powerSlam' ||
+    sound === 'powerTitan' ||
+    sound === 'powerSkyfall' ||
     sound === 'thunderclap' ||
     sound === 'landingParagon' ||
     sound === 'powerDawnbreak' ||
@@ -177,8 +181,14 @@ function impactDuckFor(
   ) {
     return { strength: 0.24, holdMs: 170 };
   }
-  if (sound === 'sigil3' || sound === 'victory') {
-    return { strength: 0.2, holdMs: 150 };
+  if (
+    sound === 'bossIntro' ||
+    sound === 'ascended' ||
+    sound === 'sigil2' ||
+    sound === 'sigil3' ||
+    sound === 'victory'
+  ) {
+    return { strength: 0.22, holdMs: 170 };
   }
   if (
     (sound === 'collapse' || sound === 'explosion' || sound === 'impactStarRain') &&
@@ -188,6 +198,17 @@ function impactDuckFor(
   }
   return null;
 }
+
+const STINGER_SOUNDS: Readonly<Record<StingerKind, SoundName>> = {
+  bossIntro: 'bossIntro',
+  sigil1: 'sigil1',
+  sigil2: 'sigil2',
+  sigil3: 'sigil3',
+  ascended: 'ascended',
+  collapseHeart: 'collapseHeart',
+  victory: 'victory',
+  defeat: 'raidOver',
+};
 
 export class GameAudio implements GameSounds {
   readonly #engine: SoundEngine;
@@ -377,10 +398,30 @@ export class GameAudio implements GameSounds {
     this.#music.setDangerIntensity(this.#manualDanger);
   }
 
+  /**
+   * Plays a dramatic musical stinger (Boss Encounter Intro, Sigil 1-3, Ascension,
+   * Starheart Collapse, Victory, or Defeat) and coordinates a quantized orchestral
+   * response in the live score.
+   */
+  playStinger(kind: StingerKind): void {
+    if (this.#settings.muted) return;
+    const sound = STINGER_SOUNDS[kind];
+    const duck =
+      kind === 'collapseHeart' || kind === 'bossIntro'
+        ? { strength: 0.28, holdMs: 240 }
+        : { strength: 0.22, holdMs: 180 };
+    this.#engine.impactDuck(duck.strength, duck.holdMs);
+    this.#engine.play(sound, { echo: 0.24 });
+    if (this.#settings.musicVolume > 0) {
+      this.#music.triggerStinger(kind);
+    }
+  }
+
   /** Speaks one voice line, as if the game had called for it. For tests and for trying a line out. */
   say(line: LineId): void {
     this.#clearCalloutTimer();
     this.#voice.say({ lines: [line], weight: 3 });
+    this.#voice.frame();
   }
 
   #clearCalloutTimer(): void {
@@ -438,72 +479,116 @@ export class GameAudio implements GameSounds {
     const bus = this.#engine.voiceBus;
     if (context === null || bus === null || context.state !== 'running') return;
     if (this.#settings.muted || this.#settings.voiceVolume <= 0) return;
+    let filter: BiquadFilterNode | null = null;
+    const formantNodes: AudioNode[] = [];
     try {
       const motif = heraldMotifFor(callout);
+      if (motif.notes.length === 0) return;
+      const maxHz = Math.max(400, context.sampleRate * 0.45);
+      const clampHz = (hz: number, fallback: number): number => {
+        const safe = Number.isFinite(hz) ? hz : fallback;
+        return Math.max(40, Math.min(maxHz, safe));
+      };
+
       const t0 = context.currentTime;
-      const filter = context.createBiquadFilter();
+      filter = context.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.value = motif.filterHz;
+      filter.frequency.value = clampHz(motif.filterHz, 1550);
       filter.Q.value = 0.7;
       filter.connect(bus);
 
+      // Parallel vocal-formant resonance filters give Boss Commanders & fallback motifs rich choral character.
+      if (motif.formants !== undefined) {
+        const [f1, f2] = motif.formants;
+        for (const [freq, level, fallback] of [
+          [f1, 0.34, 480],
+          [f2, 0.22, 1180],
+        ] as const) {
+          const band = context.createBiquadFilter();
+          band.type = 'bandpass';
+          band.frequency.value = clampHz(freq, fallback);
+          band.Q.value = 3.2;
+          const formantGain = context.createGain();
+          formantGain.gain.value = level;
+          band.connect(formantGain);
+          formantGain.connect(bus);
+          formantNodes.push(band, formantGain);
+        }
+      }
+
+      const safeDisconnect = (node: AudioNode | null): void => {
+        if (node === null) return;
+        try {
+          node.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      };
+      const activeFilter = filter;
       let maxEnd = 0;
       let remaining = 0;
       const onVoiceDone = (): void => {
         remaining -= 1;
         if (remaining <= 0) {
-          try {
-            filter.disconnect();
-          } catch {
-            // Already disconnected.
-          }
+          safeDisconnect(activeFilter);
+          for (const node of formantNodes) safeDisconnect(node);
         }
       };
 
       for (const note of motif.notes) {
-        const start = t0 + note.delaySec;
-        const end = start + note.durationSec;
-        if (note.delaySec + note.durationSec > maxEnd) {
-          maxEnd = note.delaySec + note.durationSec;
+        const delaySec = Number.isFinite(note.delaySec) ? Math.max(0, note.delaySec) : 0;
+        const durationSec = Number.isFinite(note.durationSec)
+          ? Math.max(0.02, note.durationSec)
+          : 0.2;
+        const start = t0 + delaySec;
+        const end = start + durationSec;
+        if (delaySec + durationSec > maxEnd) {
+          maxEnd = delaySec + durationSec;
         }
         const gain = context.createGain();
+        const peakGain = Number.isFinite(note.gain)
+          ? Math.max(0.001, Math.min(1, note.gain))
+          : 0.08;
         gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.linearRampToValueAtTime(
-          note.gain,
-          start + Math.min(0.025, note.durationSec * 0.2),
-        );
+        gain.gain.linearRampToValueAtTime(peakGain, start + Math.min(0.025, durationSec * 0.2));
         gain.gain.exponentialRampToValueAtTime(0.0001, end);
-        gain.connect(filter);
+        gain.connect(activeFilter);
+        for (let i = 0; i < formantNodes.length; i += 2) {
+          gain.connect(formantNodes[i]!);
+        }
 
+        const baseHz = clampHz(note.hz, 146.83);
         const osc = context.createOscillator();
         osc.type = note.wave;
-        osc.frequency.setValueAtTime(note.hz, start);
+        osc.frequency.setValueAtTime(baseHz, start);
         osc.connect(gain);
 
-        let overtoneOsc: OscillatorNode | null = null;
-        let overtoneGain: GainNode | null = null;
+        const extraNodes: AudioNode[] = [];
+        const addHarmonic = (ratio: number, wave: OscillatorType, level: number): void => {
+          const harm = context.createOscillator();
+          harm.type = wave;
+          harm.frequency.setValueAtTime(clampHz(baseHz * ratio, baseHz), start);
+          const harmGain = context.createGain();
+          harmGain.gain.value = level;
+          harm.connect(harmGain);
+          harmGain.connect(gain);
+          harm.start(start);
+          harm.stop(end + 0.02);
+          extraNodes.push(harm, harmGain);
+        };
+
         if (note.overtone !== undefined) {
-          overtoneOsc = context.createOscillator();
-          overtoneOsc.type = 'sine';
-          overtoneOsc.frequency.setValueAtTime(note.hz * note.overtone, start);
-          overtoneGain = context.createGain();
-          overtoneGain.gain.value = 0.28;
-          overtoneOsc.connect(overtoneGain);
-          overtoneGain.connect(gain);
-          overtoneOsc.start(start);
-          overtoneOsc.stop(end + 0.02);
+          addHarmonic(note.overtone, 'sine', 0.28);
+        }
+        if (note.subOvertone !== undefined) {
+          addHarmonic(note.subOvertone, 'triangle', 0.26);
         }
 
         remaining += 1;
         osc.onended = () => {
-          try {
-            osc.disconnect();
-            overtoneOsc?.disconnect();
-            overtoneGain?.disconnect();
-            gain.disconnect();
-          } catch {
-            // Already disconnected.
-          }
+          safeDisconnect(osc);
+          for (const node of extraNodes) safeDisconnect(node);
+          safeDisconnect(gain);
           onVoiceDone();
         };
         osc.start(start);
@@ -518,6 +603,18 @@ export class GameAudio implements GameSounds {
         if (!this.#voice.speaking) this.#engine.duck(false);
       }, duckMs);
     } catch {
+      try {
+        filter?.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+      for (const node of formantNodes) {
+        try {
+          node.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      }
       // Audio chimes never interrupt play.
     }
   }

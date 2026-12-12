@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { CameraRig, angleDifference, overviewOf, type CameraLimits } from './camera-rig.ts';
+import {
+  CAMERA_FOV,
+  CameraRig,
+  angleDifference,
+  overviewOf,
+  type CameraLimits,
+} from './camera-rig.ts';
 
 const LIMITS: CameraLimits = {
   centreX: 22,
@@ -167,5 +173,58 @@ describe('the camera rig', () => {
     rig.flyTo({ focusX: 40, focusZ: 22 });
     rig.setLimits({ ...LIMITS, panRadius: 5 });
     expect(rig.goal.focusX).toBeCloseTo(27, 6);
+  });
+
+  it('pulses signed FOV smoothly and returns cleanly without disturbing view or controls', () => {
+    const rig = new CameraRig(LIMITS);
+    const beforeView = rig.view;
+    const beforePlace = rig.placement();
+
+    rig.pulseFov(-3.5, 0.12, 0.42);
+    rig.update(0.06);
+    expect(rig.placement().fov).toBeLessThan(CAMERA_FOV);
+    expect(rig.placement().fov).toBeGreaterThan(CAMERA_FOV - 3.5);
+
+    rig.update(0.06);
+    expect(rig.placement().fov).toBeCloseTo(CAMERA_FOV - 3.5, 2);
+
+    // Focus, yaw, distance, and tilt are untouched throughout the pulse.
+    expect(rig.view.focusX).toBe(beforeView.focusX);
+    expect(rig.view.focusZ).toBe(beforeView.focusZ);
+    expect(rig.view.yaw).toBe(beforeView.yaw);
+    expect(rig.view.tilt).toBe(beforeView.tilt);
+    expect(rig.view.distance).toBeCloseTo(beforeView.distance, 10);
+    expect(rig.placement().x).toBeCloseTo(beforePlace.x, 6);
+    expect(rig.placement().y).toBeCloseTo(beforePlace.y, 6);
+    expect(rig.placement().z).toBeCloseTo(beforePlace.z, 6);
+
+    // Player can still pan freely during an active FOV pulse.
+    rig.pan(1, 0, 0.1);
+    expect(rig.goal.focusX).not.toBe(beforeView.focusX);
+
+    // Smooth release returns FOV cleanly to CAMERA_FOV.
+    rig.update(0.21);
+    expect(rig.placement().fov).toBeGreaterThan(CAMERA_FOV - 3.5);
+    expect(rig.placement().fov).toBeLessThan(CAMERA_FOV);
+
+    rig.update(0.3);
+    expect(rig.placement().fov).toBe(CAMERA_FOV);
+  });
+
+  it('clamps extreme or invalid FOV pulses and supports immediate clearFovPulse', () => {
+    const rig = new CameraRig(LIMITS);
+    rig.pulseFov(Number.NaN);
+    rig.update(0.1);
+    expect(rig.placement().fov).toBe(CAMERA_FOV);
+
+    rig.pulseFov(-99, 0.1, 0.2);
+    rig.update(0.1);
+    expect(rig.placement().fov).toBeGreaterThanOrEqual(24);
+    expect(rig.placement().fov).toBeCloseTo(CAMERA_FOV - 12, 2);
+
+    rig.clearFovPulse();
+    expect(rig.placement().fov).toBe(CAMERA_FOV);
+    rig.update(0.1);
+    expect(rig.placement().fov).toBe(CAMERA_FOV);
   });
 });

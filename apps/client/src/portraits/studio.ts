@@ -14,15 +14,17 @@
  * light here is plain studio light, not the renderer's, so that a picture
  * reads clearly at the size of a button.
  */
+import { GAME_DATA } from '@shattersky/data';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { attribute, clamp, float, max, mix, vec3 } from 'three/tsl';
 import {
   AnimationMixer,
   Color,
   DirectionalLight,
   HemisphereLight,
-  type Mesh,
+  Mesh,
   MeshBasicNodeMaterial,
   MeshStandardNodeMaterial,
   OrthographicCamera,
@@ -34,6 +36,7 @@ import {
   type Material,
   type Object3D,
 } from 'three/webgpu';
+import { buildParagonRig, poseRigGeometry, type Rig } from '../render/entities/rig.ts';
 
 /** The side of a finished picture, in pixels. A card shows it far smaller. */
 export const PORTRAIT_SIZE = 192;
@@ -120,7 +123,18 @@ const POSES: Readonly<Record<string, Pose>> = {
   magpie: { clip: 'airborne', atMs: 200 },
   flarecaster: { clip: 'attack', atMs: 725 },
   thunderManta: { clip: 'attack', atMs: 607 },
+  // Procedural Paragons in heroic three-quarter showcase poses.
+  vessaKirin: { clip: 'victory', atMs: 120, turn: 10, keep: 0.72 },
+  isoldeWren: { clip: 'victory', atMs: 150, turn: 10, keep: 0.74 },
+  solMaren: { clip: 'victory', atMs: 120, turn: 20, keep: 0.74 },
 };
+
+/** Procedural Paragons sculpted in `rig.ts` rather than loaded from `.glb` files. */
+const PROCEDURAL_PARAGONS = ['vessaKirin', 'isoldeWren', 'solMaren'] as const;
+
+const PARAGON_HEIGHTS = new Map<string, number>(
+  GAME_DATA.paragons.map((entry) => [entry.id, entry.heightMilli / 1000]),
+);
 
 /** The player's own colour, as cloth is painted in it. See `clothColour` in the renderer. */
 const CLOTH = new Color()
@@ -152,6 +166,31 @@ function materialFor(name: string): Material {
   return material;
 }
 
+/**
+ * Studio TSL material for procedural rigs carrying `color` and `paint` (`team, glow, metal`)
+ * attributes. Matches the matte painterly tone and player cloth colour of the `.glb` portraits
+ * while letting metallic trim gleam and energy accents genuinely glow without blowing out facets.
+ */
+function proceduralMaterial(): MeshStandardNodeMaterial {
+  const material = new MeshStandardNodeMaterial();
+  const tint = attribute('color', 'vec3');
+  const paint = attribute('paint', 'vec3');
+  const team = paint.x;
+  const glow = paint.y;
+  const metal = paint.z;
+
+  const clothVec = vec3(CLOTH.r, CLOTH.g, CLOTH.b);
+  const shade = max(tint.r, max(tint.g, tint.b));
+  const base = mix(tint.mul(TONE), clothVec.mul(shade), team);
+  const glowMask = clamp(glow, 0, 1);
+
+  material.colorNode = mix(base, tint, glowMask);
+  material.metalnessNode = metal.mul(0.74);
+  material.roughnessNode = mix(float(0.85), float(0.3), metal);
+  material.emissiveNode = tint.mul(clamp(glow, 0, 1.5)).mul(0.42);
+  return material;
+}
+
 function isMesh(object: Object3D): object is Mesh {
   return (object as Mesh).isMesh === true;
 }
@@ -176,6 +215,8 @@ export async function createStudio(): Promise<Studio> {
   const figures: Record<string, ModelEntry> = { ...manifest.units, ...manifest.paragons };
   const buildings: Record<string, ModelEntry> = { ...manifest.structures };
   const entries: Record<string, ModelEntry> = { ...buildings, ...figures };
+  const proceduralIds = PROCEDURAL_PARAGONS.filter((id) => !(id in entries));
+  const allIds = [...Object.keys(entries), ...proceduralIds];
 
   const canvas = document.createElement('canvas');
   const side = PORTRAIT_SIZE * OVERSAMPLE;
@@ -215,6 +256,15 @@ export async function createStudio(): Promise<Studio> {
   const poseOf = (id: string): Pose => POSES[id] ?? { clip: 'idle', atMs: 0 };
 
   const candidates = (id: string): readonly Pose[] => {
+    if (proceduralIds.includes(id as (typeof PROCEDURAL_PARAGONS)[number])) {
+      return [
+        { clip: 'idle', atMs: 0 },
+        { clip: 'victory', atMs: 120 },
+        { clip: 'cast0', atMs: 320 },
+        { clip: 'cast1', atMs: 460 },
+        { clip: 'cast2', atMs: 560 },
+      ];
+    }
     const clips = entries[id]?.clips ?? {};
     const attack = clips.attack;
     const hit = attack?.hitMs ?? (attack?.durationMs ?? 800) / 2;
@@ -231,55 +281,13 @@ export async function createStudio(): Promise<Studio> {
     return found;
   };
 
-  const draw = async (id: string, pose: Pose = poseOf(id)): Promise<string> => {
-    const entry = entries[id];
-    const file = fileOf(entry);
-    if (file === undefined) throw new Error(`The model list has no ${id}.`);
-    const building = id in buildings && !(id in figures);
-    const gltf = await loader.loadAsync(`models/${file}`);
-    const figure = gltf.scene;
-    // A building is drawn as it is first built: what it gains at higher levels is left out.
-    for (const part of Object.values(entry?.parts ?? {})) {
-      if (part.motion !== 'show' || (part.fromLevel ?? 1) <= 1) continue;
-      figure.traverse((node) => {
-        if (sameName(node, part.node)) node.visible = false;
-      });
-    }
-    const made = new Map<string, Material>();
-    const originals = new Set<Material>();
-    const allMeshes: Mesh[] = [];
-    figure.traverse((object) => {
-      if (!isMesh(object)) return;
-      allMeshes.push(object);
-      if (Array.isArray(object.material)) {
-        for (const mat of object.material) originals.add(mat);
-      } else {
-        originals.add(object.material);
-      }
-    });
-    const meshes: Mesh[] = [];
-    figure.traverseVisible((object) => {
-      if (!isMesh(object)) return;
-      meshes.push(object);
-      // A figure striking a pose can reach outside the box it was given at rest.
-      object.frustumCulled = false;
-      const named = Array.isArray(object.material) ? object.material[0] : object.material;
-      const name = named?.name ?? '';
-      let material = made.get(name);
-      if (material === undefined) {
-        material = materialFor(name);
-        made.set(name, material);
-      }
-      object.material = material;
-    });
-
-    const clipName = entry?.clips?.[pose.clip]?.clip ?? pose.clip;
-    const clip = gltf.animations.find((animation) => animation.name === clipName);
-    const mixer = new AnimationMixer(figure);
-    if (clip !== undefined) {
-      mixer.clipAction(clip).play();
-      mixer.setTime(Math.min(pose.atMs / 1000, Math.max(0, clip.duration - 0.001)));
-    }
+  const renderFramed = async (
+    figure: Object3D,
+    meshes: readonly Mesh[],
+    pose: Pose,
+    building: boolean,
+    entryHeight: number,
+  ): Promise<string> => {
     // The figure's front is +Z. It is seen from a little to its left and a little above.
     figure.rotation.y = ((-28 + (pose.turn ?? 0)) * Math.PI) / 180;
     scene.add(figure);
@@ -288,7 +296,7 @@ export async function createStudio(): Promise<Studio> {
     // Where every point of the posed figure falls in the camera's view. A
     // building is seen from higher up, as the player sees it on the island,
     // and a trap that lies flat from higher still.
-    const lying = building && (entry?.height ?? 1) < FLAT;
+    const lying = building && entryHeight < FLAT;
     const rise = !building ? 0.36 : lying ? 1.4 : 0.62;
     const from = new Vector3(0, rise, 1).normalize().multiplyScalar(60);
     camera.position.copy(from);
@@ -359,15 +367,90 @@ export async function createStudio(): Promise<Studio> {
     scaled.close();
 
     scene.remove(figure);
-    mixer.stopAllAction();
-    for (const material of made.values()) material.dispose();
-    for (const material of originals) material.dispose();
-    for (const mesh of allMeshes) mesh.geometry.dispose();
     return small.toDataURL('image/webp', 0.9);
   };
 
+  const drawProcedural = async (id: string, pose: Pose): Promise<string> => {
+    const rigHeight = PARAGON_HEIGHTS.get(id) ?? 1.3;
+    const rig: Rig = buildParagonRig(id, rigHeight);
+    const geometry = poseRigGeometry(rig, pose.clip, pose.atMs);
+    const material = proceduralMaterial();
+    const mesh = new Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    try {
+      return await renderFramed(mesh, [mesh], pose, false, rigHeight);
+    } finally {
+      geometry.dispose();
+      material.dispose();
+      rig.geometry.dispose();
+      rig.poses.dispose();
+    }
+  };
+
+  const draw = async (id: string, pose: Pose = poseOf(id)): Promise<string> => {
+    if (proceduralIds.includes(id as (typeof PROCEDURAL_PARAGONS)[number])) {
+      return drawProcedural(id, pose);
+    }
+    const entry = entries[id];
+    const file = fileOf(entry);
+    if (file === undefined) throw new Error(`The model list has no ${id}.`);
+    const building = id in buildings && !(id in figures);
+    const gltf = await loader.loadAsync(`models/${file}`);
+    const figure = gltf.scene;
+    // A building is drawn as it is first built: what it gains at higher levels is left out.
+    for (const part of Object.values(entry?.parts ?? {})) {
+      if (part.motion !== 'show' || (part.fromLevel ?? 1) <= 1) continue;
+      figure.traverse((node) => {
+        if (sameName(node, part.node)) node.visible = false;
+      });
+    }
+    const made = new Map<string, Material>();
+    const originals = new Set<Material>();
+    const allMeshes: Mesh[] = [];
+    figure.traverse((object) => {
+      if (!isMesh(object)) return;
+      allMeshes.push(object);
+      if (Array.isArray(object.material)) {
+        for (const mat of object.material) originals.add(mat);
+      } else {
+        originals.add(object.material);
+      }
+    });
+    const meshes: Mesh[] = [];
+    figure.traverseVisible((object) => {
+      if (!isMesh(object)) return;
+      meshes.push(object);
+      // A figure striking a pose can reach outside the box it was given at rest.
+      object.frustumCulled = false;
+      const named = Array.isArray(object.material) ? object.material[0] : object.material;
+      const name = named?.name ?? '';
+      let material = made.get(name);
+      if (material === undefined) {
+        material = materialFor(name);
+        made.set(name, material);
+      }
+      object.material = material;
+    });
+
+    const clipName = entry?.clips?.[pose.clip]?.clip ?? pose.clip;
+    const clip = gltf.animations.find((animation) => animation.name === clipName);
+    const mixer = new AnimationMixer(figure);
+    if (clip !== undefined) {
+      mixer.clipAction(clip).play();
+      mixer.setTime(Math.min(pose.atMs / 1000, Math.max(0, clip.duration - 0.001)));
+    }
+    try {
+      return await renderFramed(figure, meshes, pose, building, entry?.height ?? 1);
+    } finally {
+      mixer.stopAllAction();
+      for (const material of made.values()) material.dispose();
+      for (const material of originals) material.dispose();
+      for (const mesh of allMeshes) mesh.geometry.dispose();
+    }
+  };
+
   return {
-    ids: Object.keys(entries),
+    ids: allIds,
     buildings: Object.keys(buildings).filter((id) => !(id in figures)),
     poseOf,
     candidates,

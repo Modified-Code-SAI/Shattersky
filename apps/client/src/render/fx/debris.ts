@@ -266,6 +266,7 @@ export class Debris {
       mesh.userData.built = WHOLE;
       mesh.userData.weave = -1;
       mesh.userData.tier = 0;
+      mesh.userData.damage = 0;
       // Small and short-lived: it stays out of the cheap first pass, and is
       // drawn into the sun's shadow by name (see layers.ts).
       mesh.layers.set(LAYER_FINE);

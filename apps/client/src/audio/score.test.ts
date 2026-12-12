@@ -126,4 +126,23 @@ describe('the score', () => {
     expect(stepSeconds('tense')).toBeGreaterThan(stepSeconds('assault'));
     expect(stepSeconds('assault')).toBeGreaterThan(stepSeconds('starfall'));
   });
+
+  it('colors all four biomes with distinct reachable chime shimmer layers', () => {
+    const biomes = ['highmeadow', 'suncrest', 'frostspire', 'stormpeak'] as const;
+    const signatures = new Set<string>();
+    for (const biome of biomes) {
+      const chimes = Array.from({ length: BARS_PER_SECTION }, (_, bar) =>
+        barNotes('calm', bar, 1, null, biome),
+      )
+        .flat()
+        .filter((note) => note.voice === 'chime');
+      expect(chimes.length, biome).toBeGreaterThan(0);
+      for (const note of chimes) {
+        const away = Math.abs(nearestBase(INSTRUMENTS.chime.bases, note.note) - note.note);
+        expect(away, `${biome} chime ${note.note}`).toBeLessThanOrEqual(6);
+      }
+      signatures.add(chimes.map((note) => `${note.at}:${note.note}`).join(','));
+    }
+    expect(signatures.size).toBe(biomes.length);
+  });
 });

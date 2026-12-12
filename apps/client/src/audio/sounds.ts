@@ -20,14 +20,18 @@ import {
   bell,
   choirVoice,
   type Clip,
+  crystalShatter,
   drum,
   horn,
+  masonryCrumble,
   mix,
   noise,
   noteHz as n,
   ping,
   pluck,
   scatter,
+  subPunch,
+  timpani,
   tone,
   wobble,
 } from './dsp.ts';
@@ -341,24 +345,28 @@ const SOUND_LIST = {
     deferred: true,
     priority: 2,
   },
-  /** The Starheart reaches a new tier. */
+  /** The Starheart reaches a new tier: majestic brass, choir bloom, timpani, and crystal bells. */
   ascended: {
     make: (r) =>
-      mix(r, 3.2, [
-        thump(r, 110, 40, 0.3).gain(0.9),
+      mix(r, 3.3, [
+        subPunch(r, 64, 42, 0.28).gain(0.75),
+        timpani(r, 58, 0.3, 18).gain(0.75),
         call(
           r,
           [
-            [50, 0, 2.1],
-            [57, 0.05, 2.05],
-            [62, 0.1, 2.0],
-            [66, 0.3, 1.8],
+            [50, 0, 2.2],
+            [57, 0.05, 2.15],
+            [62, 0.1, 2.1],
+            [66, 0.28, 1.9],
+            [74, 0.42, 1.75],
           ],
-          4,
-        ).gain(0.3),
-        [chime(r, [74, 81, 86, 90], 0.14, 0.7, bell).gain(0.5), 0.25],
+          4.8,
+        ).gain(0.38),
+        [choir(r, [62, 66, 69, 74], 2.2).normalise(0.32), 0.15],
+        [chime(r, [74, 81, 86, 90], 0.13, 0.62, bell).gain(0.55), 0.22],
+        [crystalShatter(r, 1.1, 6, 19).gain(0.22), 0.35],
       ]),
-    level: 0.6,
+    level: 0.62,
     gap: 1,
     vary: 0,
     deferred: true,
@@ -501,31 +509,70 @@ const SOUND_LIST = {
     vary: 0,
     priority: 1,
   },
-  /** The first Sigil of a raid: Breach. */
-  sigil1: {
-    make: (r) => chime(r, [81, 88], 0.11, 0.6, bell),
-    level: 0.42,
-    gap: 0.3,
+  /** Campaign Boss Encounter Intro: menacing double timpani, dark brass fanfare, choir, and bell toll. */
+  bossIntro: {
+    make: (r) =>
+      mix(r, 2.5, [
+        subPunch(r, 68, 40, 0.3).gain(0.85),
+        timpani(r, 52, 0.3, 280).gain(0.9),
+        [timpani(r, 48, 0.36, 281).gain(1.0), 0.36],
+        call(
+          r,
+          [
+            [45, 0.06, 0.42],
+            [50, 0.36, 1.5],
+            [53, 0.36, 1.5],
+            [57, 0.44, 1.42],
+          ],
+          5.2,
+        ).gain(0.52),
+        [choir(r, [50, 53, 57], 1.7).normalise(0.32), 0.32],
+        [bell(r, n(50), 0.75, 1.25).gain(0.42), 0.36],
+      ]),
+    level: 0.64,
+    gap: 1.5,
     vary: 0,
     deferred: true,
     priority: 1,
   },
-  /** The second: Heartfall. */
-  sigil2: {
-    make: (r) => chime(r, [81, 85, 88], 0.11, 0.7, bell),
+  /** The first Sigil of a raid: Breach — crisp rising two-bell lift with warm horn fifth. */
+  sigil1: {
+    make: (r) =>
+      mix(r, 1.8, [
+        subPunch(r, 66, 48, 0.16).gain(0.42),
+        chime(r, [81, 88], 0.11, 0.46, bell).gain(0.95),
+        call(
+          r,
+          [
+            [57, 0.02, 0.75],
+            [64, 0.11, 0.85],
+          ],
+          4.2,
+        ).gain(0.32),
+      ]),
     level: 0.44,
     gap: 0.3,
     vary: 0,
     deferred: true,
     priority: 1,
   },
-  /** The third: Ruin. */
-  sigil3: {
+  /** The second: Heartfall — richer three-bell harmonic lift, timpani strike, and fuller horn triad. */
+  sigil2: {
     make: (r) =>
-      mix(r, 4, [
-        chime(r, [81, 85, 88, 93], 0.11, 0.8, bell),
-        bell(r, n(45), 0.8, 1.4).gain(0.6),
-        call(r, [[57, 0.3, 1.2]], 4).gain(0.25),
+      mix(r, 2.4, [
+        subPunch(r, 64, 46, 0.22).gain(0.58),
+        timpani(r, 57, 0.24, 282).gain(0.68),
+        chime(r, [81, 85, 88], 0.11, 0.56, bell).gain(0.95),
+        call(
+          r,
+          [
+            [57, 0.02, 1.15],
+            [61, 0.12, 1.1],
+            [64, 0.22, 1.15],
+          ],
+          4.8,
+        ).gain(0.4),
+        [crystalShatter(r, 0.8, 5, 283).gain(0.2), 0.22],
       ]),
     level: 0.48,
     gap: 0.3,
@@ -533,47 +580,82 @@ const SOUND_LIST = {
     deferred: true,
     priority: 1,
   },
-  /** A raid that went your way is over. */
-  victory: {
+  /** The third: Ruin — grand four-bell triumph with deep bell, soaring brass chord, choir bloom, and timpani. */
+  sigil3: {
     make: (r) =>
-      mix(r, 2.6, [
+      mix(r, 3.6, [
+        subPunch(r, 62, 42, 0.3).gain(0.72),
+        timpani(r, 55, 0.28, 284).gain(0.75),
+        [timpani(r, 62, 0.32, 285).gain(0.85), 0.32],
+        chime(r, [81, 85, 88, 93], 0.105, 0.7, bell).gain(0.95),
+        bell(r, n(45), 0.78, 1.35).gain(0.55),
         call(
           r,
           [
-            [62, 0, 0.18],
-            [66, 0.16, 0.18],
-            [69, 0.32, 0.18],
-            [74, 0.48, 1.3],
-            [66, 0.48, 1.3],
-            [57, 0.48, 1.3],
+            [57, 0.2, 1.55],
+            [61, 0.26, 1.5],
+            [64, 0.32, 1.5],
+            [69, 0.36, 1.55],
+          ],
+          5.5,
+        ).gain(0.42),
+        [choir(r, [64, 69, 73], 1.9).normalise(0.32), 0.32],
+        [crystalShatter(r, 1.0, 6, 286).gain(0.22), 0.36],
+      ]),
+    level: 0.52,
+    gap: 0.3,
+    vary: 0,
+    deferred: true,
+    priority: 1,
+  },
+  /** A raid that went your way is over: heroic brass fanfare, timpani double-hit, choir, and bell cascade. */
+  victory: {
+    make: (r) =>
+      mix(r, 2.9, [
+        subPunch(r, 66, 46, 0.24).gain(0.65),
+        call(
+          r,
+          [
+            [62, 0, 0.2],
+            [66, 0.16, 0.2],
+            [69, 0.32, 0.2],
+            [74, 0.48, 1.55],
+            [66, 0.48, 1.55],
+            [57, 0.48, 1.55],
           ],
           6,
-        ).gain(0.5),
-        [drum(r, 60, 0.2, 23).gain(0.7), 0.48],
-        [chime(r, [74, 81, 86], 0.08, 0.55, bell).gain(0.38), 0.46],
+        ).gain(0.55),
+        timpani(r, 57, 0.18, 287).gain(0.6),
+        [timpani(r, 62, 0.28, 23).gain(0.85), 0.48],
+        [choir(r, [62, 66, 69, 74], 1.75).normalise(0.34), 0.48],
+        [chime(r, [74, 81, 86, 90], 0.08, 0.52, bell).gain(0.45), 0.46],
       ]),
-    level: 0.5,
+    level: 0.54,
     gap: 2,
     vary: 0,
     deferred: true,
     priority: 1,
   },
-  /** A raid that went against you is over. */
+  /** A raid that went against you is over: solemn timpani toll, descending horns, and dark choir sigh. */
   raidOver: {
     make: (r) =>
-      mix(r, 2.4, [
-        drum(r, 50, 0.3, 24),
+      mix(r, 2.6, [
+        subPunch(r, 58, 38, 0.32).gain(0.75),
+        timpani(r, 50, 0.34, 24).gain(0.9),
         call(
           r,
           [
-            [57, 0.05, 0.5],
-            [53, 0.5, 0.5],
-            [50, 0.95, 1.2],
+            [57, 0.05, 0.52],
+            [53, 0.5, 0.52],
+            [50, 0.95, 1.35],
+            [38, 0.95, 1.35],
           ],
-          2.5,
-        ).gain(0.5),
+          2.8,
+        ).gain(0.54),
+        [choir(r, [50, 53, 57], 1.65).normalise(0.28), 0.5],
+        [bell(r, n(50), 0.72, 0.85).gain(0.32), 0.95],
       ]),
-    level: 0.45,
+    level: 0.48,
     gap: 2,
     vary: 0,
     long: true,
@@ -631,16 +713,18 @@ const SOUND_LIST = {
     long: true,
     priority: 1,
   },
-  /** Starfall: the last minutes of the match. */
+  /** Starfall: the last minutes of the match — sweeping choir, double timpani, sub-boom, and star-bell shimmer. */
   phaseStarfall: {
     make: (r) =>
       mix(r, 3.6, [
-        choir(r, [50, 57, 62, 65], 3.4).normalise(0.5),
-        drum(r, 52, 0.3, 29),
-        [drum(r, 52, 0.3, 30), 0.6],
-        [bell(r, n(74), 1, 0.8).gain(0.4), 0.6],
+        choir(r, [50, 57, 62, 65], 3.4).normalise(0.52),
+        subPunch(r, 60, 38, 0.36).gain(0.75),
+        timpani(r, 52, 0.32, 29).gain(0.9),
+        [timpani(r, 55, 0.34, 30).gain(0.95), 0.58],
+        [chime(r, [74, 77, 81, 86], 0.11, 0.72, bell).gain(0.42), 0.58],
+        [crystalShatter(r, 1.2, 10, 288).gain(0.18), 0.62],
       ]),
-    level: 0.6,
+    level: 0.62,
     gap: 3,
     vary: 0,
     long: true,
@@ -698,13 +782,15 @@ const SOUND_LIST = {
     gap: 0.07,
     vary: 0.07,
   },
-  /** A Paragon lands: the same, and more of it. */
+  /** A Paragon lands: sub-bass shockwave, masonry crackle, and heroic bronze ring. */
   landingParagon: {
     make: (r) =>
-      mix(r, 1.8, [
+      mix(r, 1.85, [
         blast(r, 1, 43),
-        bell(r, n(50), 0.5, 1.2).gain(0.3),
-        cracks(r, 0.8, 8, 44).gain(0.3),
+        subPunch(r, 66, 44, 0.24).gain(0.82),
+        masonryCrumble(r, 1.0, 10, 44).gain(0.45),
+        bell(r, n(50), 0.5, 1.2).gain(0.32),
+        [crystalShatter(r, 0.7, 8, 289).gain(0.22), 0.03],
       ]),
     level: 0.85,
     gap: 0.2,
@@ -1097,31 +1183,29 @@ const SOUND_LIST = {
     vary: 0.08,
     priority: 2,
   },
-  /** Isolde Wren's Skyfall meteor strikes the earth: cataclysmic celestial impact. */
+  /** Isolde Wren's Skyfall meteor strikes the earth: cataclysmic sub-bass, masonry crumble, and crystal shatter. */
   impactSkyfall: {
     make: (r) =>
-      mix(r, 2.4, [
+      mix(r, 2.5, [
         blast(r, 1.15, 241),
-        thump(r, 95, 28, 0.34).gain(0.85),
-        cracks(r, 1.3, 14, 242).gain(0.55),
+        subPunch(r, 64, 42, 0.36).gain(0.95),
+        masonryCrumble(r, 1.5, 16, 242).gain(0.62),
         [bell(r, n(50), 0.7, 1.1).gain(0.42), 0.02],
-        scatter(
-          r,
-          1.1,
-          12,
-          243,
-          (roll) => bell(r, 1500 + roll() * 3200, 0.08 + roll() * 0.12, 0.8).gain(0.28),
-          0.35,
-        ),
+        [crystalShatter(r, 1.4, 18, 243).gain(0.42), 0.04],
       ]).drive(1.7),
     level: 0.96,
     gap: 0.3,
     vary: 0.02,
     priority: 1,
   },
-  /** A boulder, a mine or a blast egg goes off. */
+  /** A boulder, a mine or a blast egg goes off: layered sub-bass thump and masonry debris. */
   explosion: {
-    make: (r) => blast(r, 0.7, 82),
+    make: (r) =>
+      mix(r, 1.35, [
+        blast(r, 0.7, 82),
+        subPunch(r, 68, 46, 0.2).gain(0.72),
+        masonryCrumble(r, 0.95, 9, 290).gain(0.42),
+      ]).drive(1.6),
     level: 0.8,
     gap: 0.09,
     vary: 0.08,
@@ -1207,16 +1291,17 @@ const SOUND_LIST = {
   // Collapse
   // -------------------------------------------------------------------------
 
-  /** A building comes down. */
+  /** A building comes down: sub-bass ground hit, cascading masonry crumble, and shard debris. */
   collapse: {
     make: (r) =>
-      mix(r, 1.6, [
-        thump(r, 95, 34, 0.2).gain(0.6),
-        noise(r, 1.5, 100).lowpass(520).tremolo(7, 0.6).decay(0.03, 0.4).gain(1.2),
-        cracks(r, 1.1, 12, 101).gain(1.2),
-        noise(r, 0.8, 102).lowpass(3200, 500).decay(0.002, 0.16).gain(1.2),
-      ]).drive(1.6),
-    level: 0.75,
+      mix(r, 1.75, [
+        subPunch(r, 62, 42, 0.24).gain(0.78),
+        thump(r, 95, 34, 0.2).gain(0.52),
+        masonryCrumble(r, 1.55, 16, 101).gain(1.15),
+        noise(r, 0.8, 102).lowpass(3200, 500).decay(0.002, 0.16).gain(1.05),
+        [crystalShatter(r, 0.75, 7, 291).gain(0.18), 0.06],
+      ]).drive(1.55),
+    level: 0.76,
     gap: 0.1,
     vary: 0.1,
     priority: 2,
@@ -1224,10 +1309,11 @@ const SOUND_LIST = {
   /** A piece of wall comes down. */
   collapseWall: {
     make: (r) =>
-      mix(r, 0.6, [
-        thump(r, 145, 66, 0.06).gain(0.6),
-        cracks(r, 0.4, 5, 103).gain(1.1),
-        noise(r, 0.4, 104).lowpass(1600, 400).decay(0.002, 0.09).gain(1.1),
+      mix(r, 0.72, [
+        subPunch(r, 72, 48, 0.09).gain(0.62),
+        thump(r, 145, 66, 0.06).gain(0.5),
+        masonryCrumble(r, 0.62, 8, 103).gain(1.05),
+        noise(r, 0.4, 104).lowpass(1600, 400).decay(0.002, 0.09).gain(0.95),
       ]),
     level: 0.5,
     gap: 0.07,
@@ -1253,23 +1339,18 @@ const SOUND_LIST = {
     priority: 3,
     variants: 3,
   },
-  /** The Starheart breaks. */
+  /** The Starheart breaks: cataclysmic sub-bass collapse, masonry cascade, and soaring crystal shatter tail. */
   collapseHeart: {
     make: (r) =>
-      mix(r, 3, [
-        blast(r, 1, 105),
-        scatter(
-          r,
-          1.6,
-          22,
-          106,
-          (roll) =>
-            bell(r, 1400 + roll() * 4600, 0.12 + roll() * 0.2, 0.8).gain(0.25 + roll() * 0.4),
-          0.55,
-        ),
-        tone(r, 1.4, 620, 70).swell(0.02, 1.2).gain(0.25),
-      ]),
-    level: 0.9,
+      mix(r, 3.2, [
+        blast(r, 1.05, 105),
+        subPunch(r, 64, 40, 0.4).gain(0.95),
+        masonryCrumble(r, 1.9, 16, 292).gain(0.65),
+        crystalShatter(r, 2.2, 28, 106).gain(0.68),
+        tone(r, 1.5, 620, 68).swell(0.02, 1.3).gain(0.28),
+        [bell(r, n(50), 0.9, 1.15).gain(0.38), 0.04],
+      ]).drive(1.55),
+    level: 0.92,
     gap: 1,
     vary: 0,
     priority: 1,
@@ -1514,33 +1595,36 @@ const SOUND_LIST = {
     gap: 0.2,
     vary: 0.04,
   },
-  /** Orrin Vale slams the ground. */
+  /** Orrin Vale slams the ground: visceral sub-bass tremor and fracturing masonry rumble. */
   powerSlam: {
     make: (r) =>
-      mix(r, 2.2, [
+      mix(r, 2.25, [
         blast(r, 1, 123),
-        noise(r, 2, 124).lowpass(180).tremolo(9, 0.6).decay(0.05, 0.55).gain(0.8),
-        cracks(r, 1.2, 10, 125).gain(0.35),
-      ]),
+        subPunch(r, 60, 42, 0.34).gain(0.95),
+        noise(r, 2, 124).lowpass(180).tremolo(9, 0.6).decay(0.05, 0.55).gain(0.75),
+        masonryCrumble(r, 1.5, 14, 125).gain(0.58),
+      ]).drive(1.5),
     level: 0.95,
     gap: 0.3,
     vary: 0.03,
     priority: 1,
   },
-  /** Orrin Vale grows to Titanform. */
+  /** Orrin Vale grows to Titanform: colossal mountain sub-swell, timpani, and resonant horn bloom. */
   powerTitan: {
     make: (r) =>
-      mix(r, 1.5, [
+      mix(r, 1.8, [
+        subPunch(r, 56, 44, 0.34).gain(0.72),
         tone(r, 1.1, 82, 164, 'saw')
           .add(tone(r, 1.1, 123, 246, 'saw'), 0, 0.6)
           .lowpass(400, 3600, 2)
           .swell(0.5, 0.3)
           .gain(0.6),
-        tone(r, 1.1, 41, 82).swell(0.5, 0.3).gain(0.25),
-        [bell(r, n(50), 0.4, 1.4).gain(0.5), 0.95],
-        [drum(r, 60, 0.2, 126), 0.95],
+        call(r, [[50, 0.25, 1.2]], 4.6).gain(0.32),
+        [bell(r, n(50), 0.45, 1.4).gain(0.52), 0.9],
+        [timpani(r, 54, 0.28, 126).gain(0.95), 0.9],
+        [masonryCrumble(r, 0.8, 8, 293).gain(0.4), 0.88],
       ]),
-    level: 0.6,
+    level: 0.66,
     gap: 0.5,
     vary: 0,
     priority: 1,
@@ -1611,17 +1695,18 @@ const SOUND_LIST = {
     vary: 0.05,
     priority: 2,
   },
-  /** Vessa Kirin unleashes Tempest Run across the stronghold. */
+  /** Vessa Kirin unleashes Tempest Run across the stronghold: thunder sub-punch and crystalline arc shatter. */
   powerTempest: {
     make: (r) =>
-      mix(r, 1.35, [
-        noise(r, 0.14, 205).highpass(1400).decay(0.0005, 0.03).gain(1.3),
-        whoosh(r, 1.15, 600, 3200, 206, 1.3).swell(0.12, 0.75).gain(1.1),
+      mix(r, 1.5, [
+        subPunch(r, 68, 46, 0.24).gain(0.85),
+        noise(r, 0.14, 205).highpass(1400).decay(0.0005, 0.03).gain(1.25),
+        whoosh(r, 1.2, 600, 3400, 206, 1.3).swell(0.12, 0.78).gain(1.05),
         [noise(r, 0.12, 207).highpass(1600).decay(0.0005, 0.025).gain(1.2), 0.24],
         [noise(r, 0.12, 208).highpass(1800).decay(0.0005, 0.025).gain(1.1), 0.48],
-        thump(r, 110, 42, 0.2).gain(0.75),
-      ]).drive(1.8),
-    level: 0.76,
+        [crystalShatter(r, 0.95, 12, 294).gain(0.4), 0.06],
+      ]).drive(1.75),
+    level: 0.78,
     gap: 0.4,
     vary: 0.03,
     priority: 1,
@@ -1653,19 +1738,21 @@ const SOUND_LIST = {
     priority: 2,
   },
   /**
-   * Isolde Wren summons Skyfall: ominous gravitational cast swell ONLY.
+   * Isolde Wren summons Skyfall: ominous gravitational sub-bass pull and celestial crystal shimmer.
    * The actual meteor detonation plays via `impactSkyfall` on `projectileLanded`.
    */
   powerSkyfall: {
     make: (r) =>
-      mix(r, 1.15, [
-        whoosh(r, 1.05, 2900, 260, 212, 1.8).swell(0.48, 0.32).gain(1.05),
+      mix(r, 1.3, [
+        subPunch(r, 64, 44, 0.3).gain(0.78),
+        whoosh(r, 1.1, 2900, 260, 212, 1.8).swell(0.48, 0.35).gain(1.05),
         tone(r, 1.05, 580, 92).swell(0.45, 0.35).gain(0.65),
         tone(r, 0.95, 1165, 185, 'triangle').tremolo(22, 0.5).swell(0.35, 0.38).gain(0.35),
         [bell(r, n(62), 0.45, 0.9).gain(0.35), 0.12],
         [bell(r, n(69), 0.4, 0.8).gain(0.3), 0.28],
+        [crystalShatter(r, 0.9, 10, 295).gain(0.32), 0.16],
       ]),
-    level: 0.72,
+    level: 0.74,
     gap: 0.4,
     vary: 0.03,
     priority: 1,
@@ -1695,23 +1782,25 @@ const SOUND_LIST = {
     vary: 0.02,
     priority: 2,
   },
-  /** Sol Maren invokes Dawnbreak: radiant invulnerability and dazzling light. */
+  /** Sol Maren invokes Dawnbreak: golden brass fanfare, sub-bass radiance, and crystalline halo tail. */
   powerDawnbreak: {
     make: (r) =>
-      mix(r, 1.65, [
+      mix(r, 1.8, [
+        subPunch(r, 64, 46, 0.24).gain(0.72),
+        timpani(r, 62, 0.24, 296).gain(0.72),
         call(
           r,
           [
-            [62, 0, 0.9],
-            [69, 0.06, 0.95],
-            [74, 0.14, 1.05],
+            [62, 0, 1.0],
+            [69, 0.06, 1.05],
+            [74, 0.14, 1.15],
           ],
           6,
-        ).gain(0.45),
-        [chime(r, [81, 86, 90, 93], 0.07, 0.42, bell).gain(0.6), 0.12],
-        thump(r, 120, 48, 0.18).gain(0.55),
+        ).gain(0.48),
+        [chime(r, [81, 86, 90, 93], 0.07, 0.42, bell).gain(0.62), 0.1],
+        [crystalShatter(r, 1.1, 6, 297).gain(0.3), 0.18],
       ]),
-    level: 0.7,
+    level: 0.74,
     gap: 0.5,
     vary: 0,
     priority: 1,

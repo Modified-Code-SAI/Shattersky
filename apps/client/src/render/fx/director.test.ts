@@ -21,6 +21,7 @@ function director(
   unit: EffectLookup['unit'] = () => null,
   ship: EffectLookup['ship'] = () => null,
   focus: EffectLookup['focus'] = () => 0,
+  telegraph?: EffectLookup['telegraph'],
 ) {
   const lights: Spawn[] = [];
   const dust: Spawn[] = [];
@@ -40,6 +41,7 @@ function director(
     pulseReach: (type) => PULSES.get(type) ?? null,
     trapReach: (type) => TRAPS.get(type) ?? null,
     focus,
+    telegraph,
   };
   const jolts: { x: number; z: number; amount: number }[] = [];
   const tick = (seconds: number): void => effects.update(seconds);
@@ -1344,5 +1346,124 @@ describe('a wind bending a shot', () => {
     });
     expect(lights).toEqual([]);
     expect(dust).toEqual([]);
+  });
+});
+
+describe('ground impact telegraphs and directional impact sparks', () => {
+  it('triggers telegraphs for incoming comets, windups, invocations, paragon slams, and traps', () => {
+    const telegraphs: {
+      x: number;
+      z: number;
+      radius: number;
+      duration: number;
+      colour: number;
+      kind?: string;
+    }[] = [];
+    const { effects } = director(
+      (id, out) => {
+        if (id !== 5) return null;
+        out.set(12, 0, 14);
+        return { width: 2, depth: 2, height: 3, wall: false };
+      },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      (x, z, radius, duration, colour, kind) => {
+        telegraphs.push({ x, z, radius, duration, colour, kind });
+      },
+    );
+
+    effects.onEvent({
+      tick: 100,
+      type: 'projectileFired',
+      projectile: 401,
+      visual: 'cometShot',
+      island: 1,
+      source: 10,
+      from: { x: fixedFromFloat(4), y: fixedFromFloat(6), z: fixedFromFloat(2) },
+      to: { x: fixedFromFloat(16), y: fixedFromFloat(12), z: fixedFromFloat(0) },
+      landTick: 120,
+    });
+    expect(telegraphs).toHaveLength(1);
+    expect(telegraphs[0]).toMatchObject({ x: 16, z: 12, radius: 1.5, duration: 1, kind: 'hazard' });
+
+    effects.onEvent({
+      tick: 110,
+      type: 'structureWindup',
+      structure: 5,
+      structureType: 'repulsorPylon',
+      island: 1,
+      strikeTick: 130,
+      target: 99,
+    });
+    expect(telegraphs).toHaveLength(2);
+    expect(telegraphs[1]).toMatchObject({ radius: 3.5, duration: 1, kind: 'pulse' });
+
+    effects.onEvent({
+      tick: 120,
+      type: 'invocationCast',
+      player: 0,
+      invocation: 'starstrike',
+      island: 1,
+      at: { x: fixedFromFloat(18), y: fixedFromFloat(20) },
+      direction: null,
+    });
+    expect(telegraphs).toHaveLength(3);
+    expect(telegraphs[2]).toMatchObject({ x: 18, z: 20, radius: 2.5, kind: 'invocation' });
+
+    effects.onEvent({
+      tick: 130,
+      type: 'paragonPowerUsed',
+      player: 0,
+      paragon: 'isoldeWren',
+      unit: 12,
+      power: 'skyfall',
+      slot: 2,
+      island: 1,
+      from: { x: fixedFromFloat(8), y: fixedFromFloat(8) },
+      at: { x: fixedFromFloat(22), y: fixedFromFloat(14) },
+    });
+    expect(telegraphs).toHaveLength(4);
+    expect(telegraphs[3]).toMatchObject({ x: 22, z: 14, radius: 3.5, kind: 'invocation' });
+
+    effects.onEvent({
+      tick: 140,
+      type: 'trapSprung',
+      structure: 9,
+      structureType: 'greatCharge',
+      island: 1,
+      at: { x: fixedFromFloat(11), y: fixedFromFloat(9) },
+    });
+    expect(telegraphs).toHaveLength(5);
+    expect(telegraphs[4]).toMatchObject({ x: 11, z: 9, radius: 2.5, kind: 'pulse' });
+  });
+
+  it('emits directional impact sparks along the incoming projectile velocity vector', () => {
+    const { effects, lights } = director();
+    effects.onEvent({
+      tick: 200,
+      type: 'projectileFired',
+      projectile: 501,
+      visual: 'cometShot',
+      island: 1,
+      source: 10,
+      from: { x: fixedFromFloat(2), y: fixedFromFloat(10), z: fixedFromFloat(2) },
+      to: { x: fixedFromFloat(14), y: fixedFromFloat(10), z: fixedFromFloat(0) },
+      landTick: 220,
+    });
+    lights.length = 0;
+
+    effects.onEvent({
+      tick: 220,
+      type: 'projectileLanded',
+      projectile: 501,
+      visual: 'cometShot',
+      island: 1,
+      at: { x: fixedFromFloat(14), y: fixedFromFloat(10), z: fixedFromFloat(0) },
+    });
+    const sparks = lights.filter((l) => (l.gravity ?? 0) >= 10);
+    expect(sparks.length).toBeGreaterThanOrEqual(6);
+    expect(sparks.every((l) => (l.vx ?? 0) > 0 && (l.vy ?? 0) > 0)).toBe(true);
   });
 });

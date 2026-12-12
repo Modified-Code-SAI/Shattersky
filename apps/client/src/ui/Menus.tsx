@@ -37,12 +37,15 @@ import { keepingInShort } from './account-words.ts';
 import { PARAGON_IDS, PARAGON_THEMES, type ParagonId } from '../game/paragons.ts';
 import { RIVAL_NAMES } from '../game/rivals.ts';
 import { RIVAL_LEVELS, type RivalLevel } from '../game/settings.ts';
+import type { QualityName } from '../game/stage.ts';
 import type { UiActions } from './actions.ts';
 import { winningChoices } from './advice.ts';
+import { BrassCrest, CornerFiligree } from './Filigree.tsx';
 import { amount } from './format.ts';
 import { RoleSignIcon, SeatEmblem } from './Icons.tsx';
 import type { AwardKind, MatchOverModel } from './match-over.ts';
 import { Names, seatName, type SeatNames } from './names.ts';
+import { ParagonShowcase } from './ParagonShowcase.tsx';
 import { Portrait } from './Portrait.tsx';
 import { bestRaidInWords } from './replay.ts';
 import { ROLE_SIGNS, SIGN_MEANINGS } from './signs.ts';
@@ -129,6 +132,7 @@ export function Modal({
         aria-label={title}
         data-testid={testid}
       >
+        <CornerFiligree variant="modal" />
         {onClose === undefined ? null : (
           <button
             type="button"
@@ -153,10 +157,14 @@ export function Modal({
 function ParagonPicker({
   paragon,
   mastery,
+  software,
+  quality,
   actions,
 }: {
   paragon: ParagonId;
   mastery: MasteryProgress;
+  software: boolean;
+  quality: QualityName;
   actions: UiActions;
 }) {
   const active = GAME_DATA.paragons.find((entry) => entry.id === paragon) ?? GAME_DATA.paragons[0];
@@ -175,6 +183,7 @@ function ParagonPicker({
           </span>
         )}
       </div>
+      <ParagonShowcase paragon={paragon} mastery={mastery} software={software} quality={quality} />
       <div class="paragon-row" role="group" aria-label="Choose your Paragon hero">
         {PARAGON_IDS.map((id) => {
           const theme = PARAGON_THEMES[id];
@@ -422,6 +431,8 @@ export const MainMenu = memo(function MainMenu({
   account,
   campaign = emptyCampaignProgress(),
   mastery = emptyMasteryProgress(),
+  software = false,
+  quality = 'auto',
   actions,
 }: {
   hasBlueprint: boolean;
@@ -436,11 +447,14 @@ export const MainMenu = memo(function MainMenu({
   account: AccountModel;
   campaign?: CampaignProgress;
   mastery?: MasteryProgress;
+  software?: boolean;
+  quality?: QualityName;
   actions: UiActions;
 }) {
   const campaignStars = totalCampaignStars(campaign);
   return (
     <nav class="panel menu" aria-label="Main menu" data-testid="menu">
+      <CornerFiligree variant="panel" />
       <div class="menu-head">
         <ShatterskyCrest />
         <div class="menu-brand">
@@ -448,6 +462,7 @@ export const MainMenu = memo(function MainMenu({
           <p class="tagline">Build a stronghold in the sky. Raid your rivals.</p>
         </div>
       </div>
+      <BrassCrest className="menu-crest-divider" />
       <button
         type="button"
         class="quiet warden"
@@ -511,7 +526,13 @@ export const MainMenu = memo(function MainMenu({
           </button>
         </div>
         <div class="menu-setup">
-          <ParagonPicker paragon={paragon} mastery={mastery} actions={actions} />
+          <ParagonPicker
+            paragon={paragon}
+            mastery={mastery}
+            software={software}
+            quality={quality}
+            actions={actions}
+          />
           <RivalPicker rivals={rivals} actions={actions} />
           <TimeLimitPicker minutes={matchMinutes} actions={actions} prefix="menu" />
           <TutorialSwitch guide={guide} actions={actions} />
@@ -734,6 +755,7 @@ export function MatchOver({
         : 'Stalemate';
   return (
     <Modal title={title} testid="match-over" tone={model.outcome} kicker={kicker}>
+      <BrassCrest className="match-over-crest" />
       <p data-testid="match-outcome">{line}</p>
       {reason === null ? null : (
         <p class="dim small" data-testid="match-end-reason">

@@ -44,6 +44,7 @@ describe('the sound effects', () => {
     for (const chime of [
       'complete',
       'ascended',
+      'bossIntro',
       'sigil1',
       'sigil2',
       'sigil3',
@@ -57,6 +58,16 @@ describe('the sound effects', () => {
     const full = buildSound('hornScouted', 48000).length / 48000;
     const half = buildSound('hornScouted', 24000).length / 24000;
     expect(half).toBeCloseTo(full, 2);
+  });
+
+  it('escalates sigil stingers cleanly from 1 to 2 to 3', () => {
+    const s1 = buildSound('sigil1', 22050);
+    const s2 = buildSound('sigil2', 22050);
+    const s3 = buildSound('sigil3', 22050);
+    expect(s1.length).toBeLessThan(s2.length);
+    expect(s2.length).toBeLessThan(s3.length);
+    expect(SOUNDS.sigil1.level).toBeLessThan(SOUNDS.sigil2.level);
+    expect(SOUNDS.sigil2.level).toBeLessThan(SOUNDS.sigil3.level);
   });
 
   it('builds subtly distinct deterministic micro-variants for frequent combat hits and shots', () => {
@@ -87,13 +98,16 @@ describe('the instruments', () => {
       expect(data.every((sample) => Number.isFinite(sample))).toBe(true);
       expect(peakOf(data)).toBeLessThanOrEqual(0.91);
       expect(loudnessOf(data)).toBeGreaterThan(0.02);
+      const mean = data.reduce((sum, sample) => sum + sample, 0) / data.length;
+      expect(Math.abs(mean)).toBeLessThan(0.02);
     }
   });
 
-  it('keeps at least 6 base notes for cello, brass, and choir to avoid formant distortion', () => {
+  it('keeps at least 6 base notes for cello, brass, choir, and chime to avoid formant distortion', () => {
     expect(INSTRUMENTS.cello.bases.length).toBeGreaterThanOrEqual(6);
     expect(INSTRUMENTS.brass.bases.length).toBeGreaterThanOrEqual(6);
     expect(INSTRUMENTS.choir.bases.length).toBeGreaterThanOrEqual(6);
+    expect(INSTRUMENTS.chime.bases.length).toBeGreaterThanOrEqual(6);
   });
 
   it('plays a note from the nearest one it has', () => {

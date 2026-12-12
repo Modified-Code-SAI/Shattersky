@@ -297,4 +297,257 @@ describe('the game audio', () => {
     // The window opening, and the landing.
     expect(report.played).toBe(2);
   });
+
+  it('plays dramatic musical stingers and coordinates the live score without throwing', () => {
+    const fake = fakeContext();
+    const engine = new SoundEngine(() => fake.context);
+    const audio = new GameAudio(data, engine);
+    // Safe before unlock.
+    expect(() => audio.playStinger('bossIntro')).not.toThrow();
+    expect(audio.report().played).toBe(0);
+
+    engine.unlock();
+    audio.setLevels({
+      volume: 1,
+      musicVolume: 1,
+      effectsVolume: 1,
+      voiceVolume: 1,
+      muted: false,
+    });
+    audio.setBiome('frostspire');
+    audio.frame(scene());
+
+    const stingers = [
+      'bossIntro',
+      'sigil1',
+      'sigil2',
+      'sigil3',
+      'ascended',
+      'collapseHeart',
+      'victory',
+      'defeat',
+    ] as const;
+    stingers.forEach((kind, index) => {
+      fake.raw.currentTime = 10 + index * 5;
+      expect(() => audio.playStinger(kind)).not.toThrow();
+    });
+    expect(audio.report().played).toBe(stingers.length);
+  });
+
+  it('renders parallel formant resonance filters when playing a Boss Commander callout motif', () => {
+    const fake = fakeContext();
+    const engine = new SoundEngine(() => fake.context);
+    const audio = new GameAudio(data, engine);
+    engine.unlock();
+    audio.setLevels({
+      volume: 1,
+      musicVolume: 1,
+      effectsVolume: 1,
+      voiceVolume: 1,
+      muted: false,
+    });
+    const beforeFilters = fake.filters.length;
+    audio.callout({
+      speaker: 'bossCommander',
+      speakerName: 'Obsidian Sovereign Vorn',
+      text: 'Obsidian Sovereign Vorn: "Come—claim the sky if you can!"',
+      pitchHz: 146.83,
+      durationSec: 4.0,
+      bossId: 'stormpeakBoss',
+    });
+    const addedFilters = fake.filters.slice(beforeFilters);
+    const bandpasses = addedFilters.filter((f) => f.type === 'bandpass');
+    expect(bandpasses).toHaveLength(2);
+    audio.dispose();
+  });
+
+  it('routes Vessa, Isolde, and Sol combat events to spoken VoicePlayer without double-triggering fallback callouts', () => {
+    const fake = fakeContext();
+    const engine = new SoundEngine(() => fake.context);
+    const audio = new GameAudio(data, engine);
+    engine.unlock();
+    audio.setLevels({
+      volume: 1,
+      musicVolume: 1,
+      effectsVolume: 1,
+      voiceVolume: 1,
+      muted: false,
+    });
+    const beforeOscillators = fake.oscillators.length;
+    for (const unitType of ['vessaKirin', 'isoldeWren', 'solMaren'] as const) {
+      audio.onEvent(
+        {
+          type: 'squadLanded',
+          tick: 1,
+          squad: 1,
+          unitType,
+          owner: 0,
+          island: 0,
+          at: { x: fixedFromFloat(22), y: fixedFromFloat(22) },
+          units: [1],
+        },
+        scene({ screen: 'raid' }),
+      );
+    }
+    // Zero fallback herald motif oscillators should have been spawned because all 4 Paragons have spoken lines.
+    expect(fake.oscillators.length).toBe(beforeOscillators);
+    audio.dispose();
+  });
+
+  it('silences playStinger when muted and skips music flourishes when musicVolume is 0', () => {
+    const fake = fakeContext();
+    const engine = new SoundEngine(() => fake.context);
+    const audio = new GameAudio(data, engine);
+    engine.unlock();
+    audio.setLevels({
+      volume: 1,
+      musicVolume: 1,
+      effectsVolume: 1,
+      voiceVolume: 1,
+      muted: false,
+    });
+    // Warm instrument buffers so MusicPlayer.triggerStinger has built chime/drumLow buffers.
+    for (let i = 0; i < 45; i += 1) {
+      fake.raw.currentTime = i * 0.02;
+      audio.frame(scene());
+    }
+
+    // Muted: zero effects played and zero music notes scheduled.
+    audio.setLevels({
+      volume: 1,
+      musicVolume: 1,
+      effectsVolume: 1,
+      voiceVolume: 1,
+      muted: true,
+    });
+    const mutedPlayed = audio.report().played;
+    const mutedNotes = audio.report().notes;
+    const mutedStarted = fake.started.length;
+    fake.raw.currentTime = 20;
+    audio.playStinger('bossIntro');
+    expect(audio.report().played).toBe(mutedPlayed);
+    expect(audio.report().notes).toBe(mutedNotes);
+    expect(fake.started.length).toBe(mutedStarted);
+
+    // Unmuted with musicVolume === 0: stinger SFX plays, music flourish does not schedule notes.
+    audio.setLevels({
+      volume: 1,
+      musicVolume: 0,
+      effectsVolume: 1,
+      voiceVolume: 1,
+      muted: false,
+    });
+    const silentMusicNotes = audio.report().notes;
+    fake.raw.currentTime = 25;
+    audio.playStinger('sigil1');
+    expect(audio.report().played).toBe(mutedPlayed + 1);
+    expect(audio.report().notes).toBe(silentMusicNotes);
+    audio.dispose();
+  });
+
+  it('throttles rapid repeated playStinger flourishes within the 0.25s per-kind cooldown', () => {
+    const fake = fakeContext();
+    const engine = new SoundEngine(() => fake.context);
+    const audio = new GameAudio(data, engine);
+    engine.unlock();
+    audio.setLevels({
+      volume: 1,
+      musicVolume: 1,
+      effectsVolume: 1,
+      voiceVolume: 1,
+      muted: false,
+    });
+    // Build all instrument notes (38 notes) so triggerStinger schedules real chime fill notes.
+    for (let i = 0; i < 45; i += 1) {
+      fake.raw.currentTime = i * 0.02;
+      audio.frame(scene());
+    }
+
+    const beforeNotes = audio.report().notes;
+    fake.raw.currentTime = 10.0;
+    audio.playStinger('sigil1');
+    const afterFirst = audio.report().notes;
+    expect(afterFirst).toBeGreaterThan(beforeNotes);
+
+    // Repeated calls within 0.25s must not schedule additional fill notes.
+    fake.raw.currentTime = 10.05;
+    audio.playStinger('sigil1');
+    fake.raw.currentTime = 10.2;
+    audio.playStinger('sigil1');
+    expect(audio.report().notes).toBe(afterFirst);
+
+    // Once >= 0.25s has elapsed, the next call schedules fill notes again.
+    fake.raw.currentTime = 10.3;
+    audio.playStinger('sigil1');
+    expect(audio.report().notes).toBeGreaterThan(afterFirst);
+    audio.dispose();
+  });
+
+  it('skips empty herald motifs without leaking filter nodes and clamps non-finite/extreme motif frequencies', () => {
+    const fake = fakeContext();
+    const engine = new SoundEngine(() => fake.context);
+    const audio = new GameAudio(data, engine);
+    engine.unlock();
+    audio.setLevels({
+      volume: 1,
+      musicVolume: 1,
+      effectsVolume: 1,
+      voiceVolume: 1,
+      muted: false,
+    });
+
+    const filtersBeforeEmpty = fake.filters.length;
+    const oscsBeforeEmpty = fake.oscillators.length;
+    audio.callout({
+      speaker: 'bossCommander',
+      speakerName: 'Silent Herald',
+      text: 'Empty motif test',
+      pitchHz: 146.83,
+      durationSec: 2,
+      motif: { filterHz: 1500, formants: [480, 1180], notes: [] },
+    });
+    expect(fake.filters.length).toBe(filtersBeforeEmpty);
+    expect(fake.oscillators.length).toBe(oscsBeforeEmpty);
+
+    const maxHz = Math.max(400, fake.raw.sampleRate * 0.45);
+    const filtersBeforeClamp = fake.filters.length;
+    const oscsBeforeClamp = fake.oscillators.length;
+    audio.callout({
+      speaker: 'bossCommander',
+      speakerName: 'Extreme Herald',
+      text: 'Clamped frequencies test',
+      pitchHz: Number.NaN,
+      durationSec: 2,
+      motif: {
+        filterHz: Number.POSITIVE_INFINITY,
+        formants: [Number.NaN, 999999],
+        notes: [
+          {
+            hz: 999999,
+            delaySec: 0,
+            durationSec: 0.2,
+            wave: 'sawtooth',
+            gain: 0.1,
+            overtone: 10,
+            subOvertone: 0.001,
+          },
+        ],
+      },
+    });
+    const addedFilters = fake.filters.slice(filtersBeforeClamp);
+    const addedOscs = fake.oscillators.slice(oscsBeforeClamp);
+    expect(addedFilters.length).toBe(3);
+    expect(addedOscs.length).toBe(3);
+    for (const f of addedFilters) {
+      expect(Number.isFinite(f.frequency.value)).toBe(true);
+      expect(f.frequency.value).toBeGreaterThanOrEqual(40);
+      expect(f.frequency.value).toBeLessThanOrEqual(maxHz);
+    }
+    for (const o of addedOscs) {
+      expect(Number.isFinite(o.frequency.value)).toBe(true);
+      expect(o.frequency.value).toBeGreaterThanOrEqual(40);
+      expect(o.frequency.value).toBeLessThanOrEqual(maxHz);
+    }
+    audio.dispose();
+  });
 });

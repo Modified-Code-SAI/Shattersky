@@ -48,6 +48,16 @@ describe('the pictures on the cards', () => {
     }
   });
 
+  it('has a rendered studio portrait for every Paragon in the game', () => {
+    expect(GAME_DATA.paragons.length).toBeGreaterThanOrEqual(4);
+    for (const paragon of GAME_DATA.paragons) {
+      expect(portraitOf(paragon.id), `the picture of ${paragon.name}`).toMatch(
+        new RegExp(`${paragon.id}.*\\.webp|^data:image/webp`),
+      );
+      expect(portraitIds()).toContain(paragon.id);
+    }
+  });
+
   it('names each picture by an id, and has none for a stranger', () => {
     expect(portraitOf('kindling')).toMatch(/kindling.*\.webp|^data:image\/webp/);
     expect(portraitOf('nobody')).toBeNull();

@@ -40,6 +40,36 @@ export const PARAGON_LINES: Readonly<Record<string, ParagonLines>> = {
       titanform: ['orrinTitan1', 'orrinTitan2'],
     },
   },
+  vessaKirin: {
+    lands: ['vessaLands1', 'vessaLands2'],
+    falls: ['vessaFalls'],
+    rises: ['vessaRises'],
+    powers: {
+      lightningDash: ['vessaDash1', 'vessaDash2'],
+      staticField: ['vessaStatic1', 'vessaStatic2'],
+      tempestRun: ['vessaTempest1', 'vessaTempest2'],
+    },
+  },
+  isoldeWren: {
+    lands: ['isoldeLands1', 'isoldeLands2'],
+    falls: ['isoldeFalls'],
+    rises: ['isoldeRises'],
+    powers: {
+      gravityWell: ['isoldeWell1', 'isoldeWell2'],
+      wreckageHurl: ['isoldeHurl1', 'isoldeHurl2'],
+      skyfall: ['isoldeSkyfall1', 'isoldeSkyfall2'],
+    },
+  },
+  solMaren: {
+    lands: ['solLands1', 'solLands2'],
+    falls: ['solFalls'],
+    rises: ['solRises'],
+    powers: {
+      hardlightWall: ['solWall1', 'solWall2'],
+      radiance: ['solRadiance1', 'solRadiance2'],
+      dawnbreak: ['solDawnbreak1', 'solDawnbreak2'],
+    },
+  },
 };
 
 function linesOf(paragon: string): ParagonLines | undefined {
@@ -108,8 +138,13 @@ export function linesFor(event: SimEvent, hearer: Hearer): Spoken | null {
 
     case 'squadLanded':
       return seen(event.island) ? say(linesOf(event.unitType)?.lands, 2) : null;
-    case 'paragonPowerUsed':
-      return seen(event.island) ? say(linesOf(event.paragon)?.powers[event.power], 1) : null;
+    case 'paragonPowerUsed': {
+      if (!seen(event.island)) return null;
+      const powers = linesOf(event.paragon)?.powers;
+      return powers !== undefined && Object.hasOwn(powers, event.power)
+        ? say(powers[event.power], 1)
+        : null;
+    }
     case 'unitDied':
       // A troop that flew home, or a phantom whose time was up, did not die.
       if (!seen(event.island) || event.cause === 'retreated' || event.cause === 'faded') {

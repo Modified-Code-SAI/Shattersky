@@ -289,6 +289,8 @@ export class StructureLayer {
   #wallKey = 0;
   /** Which seat is watching. Hidden structures show only to their owner. */
   viewer = 0;
+  /** Scales ambient smoke/ember particle emission (`0` suppresses on software/reduced-motion). */
+  #ambientScale = 1;
 
   constructor(
     data: DataIndex,
@@ -316,6 +318,15 @@ export class StructureLayer {
     this.#arms = new Batch(this.group, library, this.#wallPieces.arm, 'wall spans');
     this.#gates = new Batch(this.group, library, this.#wallPieces.gate, 'gates');
     this.#wallRubble = new Batch(this.group, library, this.#wallPieces.rubble, 'wall rubble');
+  }
+
+  get ambientScale(): number {
+    return this.#ambientScale;
+  }
+
+  /** Scales ambient smoke/ember particle emission (`0` disables on software/reduced-motion). */
+  setAmbientScale(scale: number): void {
+    this.#ambientScale = Number.isFinite(scale) ? Math.min(1, Math.max(0, scale)) : 1;
   }
 
   onEvent(event: SimEvent): void {
@@ -670,6 +681,7 @@ export class StructureLayer {
       made.userData.built = WHOLE;
       made.userData.weave = -1;
       made.userData.tier = 0;
+      made.userData.damage = 0;
       return made;
     };
     const body = mesh(model.body);
@@ -744,18 +756,30 @@ export class StructureLayer {
   ): void {
     const level = Math.min(5, Math.max(1, structure.level));
     const tier = (level - 1) / 4;
+    const hpRatio =
+      structure.maxHp > 0 ? Math.min(1, Math.max(0, structure.hp / structure.maxHp)) : 1;
+    const damage =
+      structure.state === 'building'
+        ? 0
+        : building.fallen
+          ? 1
+          : Math.min(1, Math.max(0, 1 - hpRatio));
     building.flash = Math.max(0, building.flash - seconds / FLASH_SECONDS);
     building.recoil = Math.max(0, building.recoil - seconds * 5.8);
     building.body.userData.flash = building.flash;
     building.body.userData.tier = tier;
+    building.body.userData.damage = damage;
     building.rubble.userData.tier = tier;
+    building.rubble.userData.damage = building.fallen ? 0.9 : damage;
     for (const { mesh } of building.parts) {
       mesh.userData.flash = building.flash;
       mesh.userData.tier = tier;
+      mesh.userData.damage = damage;
     }
     if (building.barrel !== null) {
       building.barrel.userData.flash = building.flash;
       building.barrel.userData.tier = tier;
+      building.barrel.userData.damage = damage;
     }
 
     const body = building.body;
@@ -793,8 +817,14 @@ export class StructureLayer {
       building.rubble.scale.set(1, Math.max(0.05, settle), 1);
       building.box.max.y = 0.6;
       // Destroyed ruins smolder with rising ash and fading cinders.
-      if (t >= 0.85 && seconds > 0 && this.#particles !== null && this.#particles.count < 420) {
-        building.ambient += seconds;
+      if (
+        t >= 0.85 &&
+        seconds > 0 &&
+        this.#ambientScale > 0 &&
+        this.#particles !== null &&
+        this.#particles.count < this.#ambientBudget(this.#particles)
+      ) {
+        building.ambient += seconds * this.#ambientScale;
         if (building.ambient >= 0.85) {
           building.ambient = 0;
           const random = this.#particles.random;
@@ -846,7 +876,6 @@ export class StructureLayer {
       const yScale = 1 + (level - 1) * 0.026;
       body.scale.set(xz, yScale, xz);
     }
-    const hpRatio = structure.maxHp > 0 ? structure.hp / structure.maxHp : 1;
     if (structure.state === 'destroyed') {
       // A trap that has gone off: knocked askew by its own going off.
       body.rotation.set(
@@ -1009,22 +1038,28 @@ export class StructureLayer {
    * golden-azure crystal motes, and L4-L5 upgraded buildings radiate faint
    * arcane shard sparks.
    */
+  #ambientBudget(particles: Particles): number {
+    const cap = typeof particles.capacity === 'number' ? particles.capacity : 1408;
+    return Math.min(420, Math.floor(cap * 0.45));
+  }
+
   #ambientFx(building: Building, structure: StructureView, seconds: number, time: number): void {
     const particles = this.#particles;
-    if (particles === null || particles.count >= 420) return;
+    if (this.#ambientScale <= 0 || particles === null) return;
+    if (particles.count >= this.#ambientBudget(particles)) return;
 
     const hpRatio = structure.maxHp > 0 ? structure.hp / structure.maxHp : 1;
     const isCore = building.def.category === 'core';
     const highTier = structure.level >= 4 && building.def.category !== 'trap';
-    if (hpRatio >= 0.58 && !isCore && !highTier) return;
+    if (hpRatio >= 0.5 && !isCore && !highTier) return;
 
-    building.ambient += seconds;
+    building.ambient += seconds * this.#ambientScale;
     const random = particles.random;
 
-    // Damaged buildings smolder: gentle dark smoke below 58% HP, thicker smoke + embers below 30%.
-    if (hpRatio < 0.58) {
-      const critical = hpRatio < 0.3;
-      const interval = critical ? 0.24 : 0.42;
+    // Progressive battle-damage FX: dark rising smoke below 50% HP, dense smoke + crackling amber/gold embers below 25%.
+    if (hpRatio < 0.5) {
+      const critical = hpRatio < 0.25;
+      const interval = critical ? 0.22 : 0.4;
       if (building.ambient < interval) return;
       building.ambient = 0;
 
@@ -1038,29 +1073,29 @@ export class StructureLayer {
         y,
         z,
         vx: (random() - 0.5) * 0.35 + 0.18,
-        vy: 0.75 + random() * 0.55,
+        vy: critical ? 0.85 + random() * 0.6 : 0.72 + random() * 0.5,
         vz: (random() - 0.5) * 0.35,
-        size: critical ? 0.45 + random() * 0.22 : 0.34 + random() * 0.18,
-        grow: critical ? 1.15 : 0.85,
-        life: critical ? 1.35 + random() * 0.45 : 1.05 + random() * 0.35,
-        colour: critical ? 0x2b2928 : 0x4a4642,
-        alpha: critical ? 0.52 : 0.36,
+        size: critical ? 0.48 + random() * 0.24 : 0.34 + random() * 0.18,
+        grow: critical ? 1.2 : 0.85,
+        life: critical ? 1.4 + random() * 0.45 : 1.05 + random() * 0.35,
+        colour: critical ? 0x262423 : 0x45413d,
+        alpha: critical ? 0.56 : 0.38,
         drag: 0.45,
       });
-      if (critical && random() < 0.65) {
+      if (critical && random() < 0.72) {
         particles.light({
           x,
           y: y + 0.1,
           z,
-          vx: (random() - 0.5) * 0.7,
-          vy: 1.2 + random() * 0.9,
-          vz: (random() - 0.5) * 0.7,
-          size: 0.08 + random() * 0.04,
+          vx: (random() - 0.5) * 0.75,
+          vy: 1.25 + random() * 0.95,
+          vz: (random() - 0.5) * 0.75,
+          size: 0.085 + random() * 0.045,
           grow: 0.02,
-          life: 0.65 + random() * 0.45,
+          life: 0.68 + random() * 0.45,
           colour: random() < 0.5 ? 0xff9a44 : 0xffd166,
-          bright: 2.2,
-          drag: 0.8,
+          bright: 2.4,
+          drag: 0.78,
         });
       }
       return;

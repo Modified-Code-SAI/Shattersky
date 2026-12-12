@@ -144,4 +144,77 @@ describe('ambient structure effects', () => {
     expect(dusts.length).toBe(0);
     expect(lights.length).toBeGreaterThan(0);
   });
+
+  it('syncs progressive userData.damage across healthy, damaged, ruined, and rebuilt states', () => {
+    const layer = new StructureLayer(data, plainSurfaces(), NO_MODELS, 0);
+    const readDamage = (): { body: number; rubble: number } => {
+      const root = layer.group.children.find((child) => child.name === 'warHall');
+      if (root === undefined) throw new Error('Expected warHall group.');
+      const body = root.children[0];
+      const rubble = root.children[1];
+      return {
+        body: Number(body?.userData.damage ?? -1),
+        rubble: Number(rubble?.userData.damage ?? -1),
+      };
+    };
+
+    // Healthy building starts at damage = 0.
+    layer.sync(world([structure({ id: 20, hp: 100, maxHp: 100 })]), 0.05, 0);
+    expect(readDamage().body).toBeCloseTo(0, 6);
+
+    // 50% HP -> damage = 0.50.
+    layer.sync(world([structure({ id: 20, hp: 50, maxHp: 100 })]), 0.05, 0.1);
+    expect(readDamage().body).toBeCloseTo(0.5, 6);
+
+    // 25% HP -> damage = 0.75 (activates ember crevices in SurfaceLibrary).
+    layer.sync(world([structure({ id: 20, hp: 25, maxHp: 100 })]), 0.05, 0.2);
+    expect(readDamage().body).toBeCloseTo(0.75, 6);
+
+    // Destroyed ruin -> damage = 1 on body, 0.9 on rubble.
+    layer.sync(world([structure({ id: 20, hp: 0, maxHp: 100, state: 'destroyed' })]), 0.05, 0.3);
+    expect(readDamage().body).toBeCloseTo(1, 6);
+    expect(readDamage().rubble).toBeCloseTo(0.9, 6);
+
+    // Rebuilding resets damage cleanly to 0.
+    layer.sync(world([structure({ id: 20, hp: 30, maxHp: 100, state: 'building' })]), 0.05, 0.4);
+    expect(readDamage().body).toBe(0);
+  });
+
+  it('emits only smoke between 25% and 50% HP and suppresses all ambient particles when ambientScale is 0', () => {
+    const lights: unknown[] = [];
+    const dusts: unknown[] = [];
+    const particles = {
+      count: 0,
+      capacity: 1408,
+      random: () => 0.2,
+      light: (spawn: unknown) => lights.push(spawn),
+      dust: (spawn: unknown) => dusts.push(spawn),
+    };
+    const layer = new StructureLayer(
+      data,
+      plainSurfaces(),
+      NO_MODELS,
+      0,
+      particles as unknown as Particles,
+    );
+
+    // At 60% HP: neither smoke nor embers emit.
+    layer.sync(world([structure({ id: 30, hp: 60, maxHp: 100 })]), 0.6, 1);
+    expect(dusts).toHaveLength(0);
+    expect(lights).toHaveLength(0);
+
+    // At 40% HP (<50%, >=25%): dark smoke emits without critical fire embers.
+    layer.sync(world([structure({ id: 30, hp: 40, maxHp: 100 })]), 0.6, 2);
+    expect(dusts.length).toBeGreaterThan(0);
+    expect(lights).toHaveLength(0);
+
+    // Suppressing ambientScale silences all damage particles cleanly (software / reduced-motion).
+    dusts.length = 0;
+    lights.length = 0;
+    layer.setAmbientScale(0);
+    expect(layer.ambientScale).toBe(0);
+    layer.sync(world([structure({ id: 30, hp: 10, maxHp: 100 })]), 0.8, 3);
+    expect(dusts).toHaveLength(0);
+    expect(lights).toHaveLength(0);
+  });
 });

@@ -58,8 +58,8 @@ test('is silent until the first click, then plays the click and the music', asyn
       .toBeGreaterThan(80);
     // And the wind over the island.
     await expect.poll(async () => (await sound(page)).wind).toBe(true);
-    // The voice lines are fetched and made ready: all 29 of them.
-    await expect.poll(async () => (await sound(page)).voices, { timeout: 30_000 }).toBe(29);
+    // The voice lines are fetched and made ready: all 59 of them.
+    await expect.poll(async () => (await sound(page)).voices, { timeout: 30_000 }).toBe(59);
     // A line that is spoken has its words on screen while it lasts, and no longer.
     await page.evaluate("window.shattersky.say('assault')");
     await expect(page.getByTestId('caption')).toHaveText('The assault begins.');

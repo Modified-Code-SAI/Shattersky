@@ -100,7 +100,9 @@ function Toggle({
     | 'highContrast'
     | 'guide'
     | 'readAloud'
-    | 'screenShake';
+    | 'screenShake'
+    | 'combatNumbers'
+    | 'cinematicEffects';
   label: string;
   values: Settings;
   actions: UiActions;
@@ -333,6 +335,18 @@ export const SettingsPanel = memo(function SettingsPanel({
         <Toggle
           name="highContrast"
           label="High contrast edges and focus outlines"
+          values={values}
+          actions={actions}
+        />
+        <Toggle
+          name="combatNumbers"
+          label="Floating combat numbers, healing, and loot popups"
+          values={values}
+          actions={actions}
+        />
+        <Toggle
+          name="cinematicEffects"
+          label="Cinematic Paragon ultimate pulse, aura, and solo hitstop (auto-off with Reduced Motion)"
           values={values}
           actions={actions}
         />

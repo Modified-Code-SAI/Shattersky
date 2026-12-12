@@ -63,6 +63,7 @@ function initSurfaceMesh(mesh: Mesh): void {
   mesh.userData.built = WHOLE;
   mesh.userData.weave = -1;
   mesh.userData.tier = 0;
+  mesh.userData.damage = 0;
 }
 
 export class Skyship {

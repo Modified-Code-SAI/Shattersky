@@ -1,9 +1,9 @@
 """Makes the game's voice lines from `lines.json`, with a free voice model.
 
 The model is Kokoro-82M (Apache-2.0 weights): https://huggingface.co/hexgrad/Kokoro-82M
-It runs on an ordinary processor in a few seconds. Each of our two voices is a blend
-of two of the model's voice packs, so it is the voice of neither, and is then shaped
-with ffmpeg: Orrin Vale is slowed and lowered until he sounds like a mountain.
+It runs on an ordinary processor in a few seconds. Each voice is a blend of two of the
+model's voice packs, so it is the voice of neither, and is then shaped with ffmpeg for
+each speaker (the announcer, Orrin Vale, Vessa Kirin, Isolde Wren, and Sol Maren).
 
 What it needs:
   pip install kokoro-onnx soundfile numpy

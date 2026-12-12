@@ -63,5 +63,10 @@ describe('the voice lines', () => {
     for (const line of LINE_IDS) {
       if (VOICE_LINES[line].speaker !== 'announcer') expect(said, line).toContain(line);
     }
+    for (const paragon of ['orrinVale', 'vessaKirin', 'isoldeWren', 'solMaren'] as const) {
+      expect(Object.hasOwn(PARAGON_LINES, paragon), paragon).toBe(true);
+      const count = LINE_IDS.filter((line) => VOICE_LINES[line].speaker === paragon).length;
+      expect(count, paragon).toBe(10);
+    }
   });
 });
