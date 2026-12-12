@@ -30,6 +30,19 @@ const PAD_LEVEL = 0.034;
 const FLUTE_LEVEL = 0.085;
 /** How much of the music goes round the echo. */
 const MUSIC_ECHO = 0.34;
+/** Minimum seconds between repeated stinger flourishes of the same kind. */
+const STINGER_COOLDOWN = 0.25;
+
+/** Dramatic musical stinger moments coordinated between SFX and live score. */
+export type StingerKind =
+  | 'bossIntro'
+  | 'sigil1'
+  | 'sigil2'
+  | 'sigil3'
+  | 'ascended'
+  | 'collapseHeart'
+  | 'victory'
+  | 'defeat';
 
 /** Fixed stereo orchestral seating positions (-1 left .. +1 right). */
 const SEATING = {
@@ -37,6 +50,7 @@ const SEATING = {
   flute: -0.22,
   cello: 0.34,
   brass: 0.22,
+  chime: 0.28,
   choirLeft: -0.18,
   choirRight: 0.18,
   drumHighLeft: -0.42,
@@ -46,6 +60,13 @@ const SEATING = {
   padRight: 0.3,
 } as const;
 
+const CHIME_TONE: Readonly<Record<Biome, { readonly frequency: number; readonly q: number }>> = {
+  highmeadow: { frequency: 5200, q: 0.6 },
+  suncrest: { frequency: 2800, q: 1.1 },
+  frostspire: { frequency: 7400, q: 1.4 },
+  stormpeak: { frequency: 1450, q: 1.25 },
+};
+
 interface Graph {
   readonly context: AudioContext;
   readonly input: GainNode;
@@ -53,6 +74,7 @@ interface Graph {
   readonly padLeft: AudioNode;
   readonly padRight: AudioNode;
   readonly flute: BiquadFilterNode;
+  readonly chimeFilter: BiquadFilterNode;
   readonly wobble: OscillatorNode;
   readonly vibrato: GainNode;
   readonly seats: Readonly<Record<keyof typeof SEATING, AudioNode>>;
@@ -101,6 +123,7 @@ export class MusicPlayer {
   #count = 0;
   #percSide = 0;
   #choirSide = 0;
+  readonly #lastStinger = new Map<StingerKind, number>();
 
   constructor(engine: SoundEngine, seed = 1) {
     this.#engine = engine;
@@ -111,6 +134,7 @@ export class MusicPlayer {
       'harp',
       'drumLow',
       'cello',
+      'chime',
       'tick',
       'drumHigh',
       'brass',
@@ -174,6 +198,53 @@ export class MusicPlayer {
     this.#wanted = mood;
   }
 
+  /**
+   * Coordinates the live orchestral score with a dramatic stinger: gently
+   * clears held pads for climax moments and schedules a quantized flourish
+   * using already-built orchestral instruments.
+   */
+  triggerStinger(kind: StingerKind): void {
+    const graph = this.#graph;
+    if (graph?.context.state !== 'running') return;
+    const now = graph.context.currentTime;
+    const last = this.#lastStinger.get(kind);
+    if (last !== undefined && now >= last && now - last < STINGER_COOLDOWN) return;
+    this.#lastStinger.set(kind, now);
+    try {
+      if (
+        kind === 'bossIntro' ||
+        kind === 'collapseHeart' ||
+        kind === 'victory' ||
+        kind === 'defeat'
+      ) {
+        this.#fadeHeld(now, 0.22);
+      }
+      if (kind === 'bossIntro') {
+        this.#playFillNote(graph, 'drumLow', 0, now, 0.78);
+        this.#playFillNote(graph, 'chime', 50, now + 0.04, 0.52);
+      } else if (kind === 'sigil1' || kind === 'sigil2' || kind === 'sigil3') {
+        const notes =
+          kind === 'sigil1' ? [74, 81] : kind === 'sigil2' ? [74, 78, 81] : [74, 78, 81, 86];
+        notes.forEach((pitch, index) => {
+          this.#playFillNote(graph, 'chime', pitch, now + index * 0.075, 0.42 + index * 0.06);
+        });
+      } else if (kind === 'ascended' || kind === 'victory') {
+        const notes = kind === 'victory' ? [62, 69, 74, 81] : [62, 66, 69, 74];
+        notes.forEach((pitch, index) => {
+          this.#playFillNote(graph, 'chime', pitch, now + 0.05 + index * 0.08, 0.48);
+        });
+        this.#playFillNote(graph, 'drumLow', 0, now, 0.65);
+      } else if (kind === 'collapseHeart') {
+        this.#playFillNote(graph, 'drumLow', 0, now, 0.85);
+        this.#playFillNote(graph, 'chime', 50, now + 0.06, 0.55);
+      } else {
+        this.#playFillNote(graph, 'chime', 50, now + 0.05, 0.45);
+      }
+    } catch {
+      // Stinger flourishes never interrupt music playback.
+    }
+  }
+
   /** Hands the browser the notes of the next half second. Safe before the audio has started. */
   frame(): void {
     const context = this.#engine.context;
@@ -207,6 +278,7 @@ export class MusicPlayer {
     }
     this.#held = [];
     this.#toBuild = [];
+    this.#lastStinger.clear();
   }
 
   #build(context: AudioContext): Graph | null {
@@ -252,11 +324,21 @@ export class MusicPlayer {
     flute.Q.value = 0.5;
     flute.connect(fluteSeat);
 
+    const chimeSeat = makeSeat(SEATING.chime, input);
+    const chimeFilter = context.createBiquadFilter();
+    chimeFilter.type = 'lowpass';
+    const chimeTone = CHIME_TONE[this.#biome];
+    chimeFilter.frequency.value = chimeTone.frequency;
+    chimeFilter.Q.value = chimeTone.q;
+    chimeFilter.connect(chimeSeat);
+    extraNodes.push(chimeFilter);
+
     const seats: Record<keyof typeof SEATING, AudioNode> = {
       harp: makeSeat(SEATING.harp, input),
       flute: fluteSeat,
       cello: makeSeat(SEATING.cello, input),
       brass: makeSeat(SEATING.brass, input),
+      chime: chimeSeat,
       choirLeft: makeSeat(SEATING.choirLeft, input),
       choirRight: makeSeat(SEATING.choirRight, input),
       drumHighLeft: makeSeat(SEATING.drumHighLeft, input),
@@ -280,12 +362,20 @@ export class MusicPlayer {
       padLeft,
       padRight,
       flute,
+      chimeFilter,
       wobble,
       vibrato,
       seats,
       extraNodes,
     };
     return this.#graph;
+  }
+
+  #applyBiomeTone(graph: Graph): void {
+    const tone = CHIME_TONE[this.#biome];
+    const now = graph.context.currentTime;
+    graph.chimeFilter.frequency.setTargetAtTime(tone.frequency, now, 0.15);
+    graph.chimeFilter.Q.setTargetAtTime(tone.q, now, 0.15);
   }
 
   /**
@@ -329,6 +419,7 @@ export class MusicPlayer {
     if (this.#playing === null && this.#wanted !== null) {
       this.#playing = this.#wanted;
       this.#biome = this.#biomeWanted;
+      this.#applyBiomeTone(graph);
       this.#danger = this.#dangerWanted;
       this.#bar = 0;
       this.#step = 0;
@@ -361,7 +452,10 @@ export class MusicPlayer {
         if (this.#bar % (BARS_PER_SECTION / 2) === 0) {
           this.#hero = this.#heroWanted;
         }
-        this.#biome = this.#biomeWanted;
+        if (this.#biome !== this.#biomeWanted) {
+          this.#biome = this.#biomeWanted;
+          this.#applyBiomeTone(graph);
+        }
         this.#danger = this.#dangerWanted;
         this.#notes = barNotes(mood, this.#bar, this.#seed, this.#hero, this.#biome, this.#danger);
       }
@@ -416,6 +510,7 @@ export class MusicPlayer {
 
     this.#playing = to;
     this.#biome = this.#biomeWanted;
+    this.#applyBiomeTone(graph);
     this.#danger = this.#dangerWanted;
     if (keepPhrase) {
       // Preserve bar progression seamlessly across assault<->starfall or menu<->calm.
@@ -552,6 +647,7 @@ export class MusicPlayer {
     if (voice === 'harp') return graph.seats.harp;
     if (voice === 'cello') return graph.seats.cello;
     if (voice === 'brass') return graph.seats.brass;
+    if (voice === 'chime') return graph.chimeFilter;
     if (voice === 'tick') return graph.seats.tick;
     if (voice === 'choir') {
       this.#choirSide = 1 - this.#choirSide;

@@ -8,11 +8,27 @@
  * tightens around the spot where it will land.
  */
 import { angleToRadians, type WorldView } from '@shattersky/protocol';
-import { attribute, clamp, dot, mix, normalWorldGeometry, normalize, vec3 } from 'three/tsl';
 import {
+  abs,
+  attribute,
+  clamp,
+  dot,
+  float,
+  max,
+  mix,
+  normalWorldGeometry,
+  normalize,
+  pow,
+  smoothstep,
+  uv,
+  vec3,
+} from 'three/tsl';
+import {
+  AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
   Color,
+  DoubleSide,
   DynamicDrawUsage,
   Group,
   InstancedBufferAttribute,
@@ -56,6 +72,13 @@ interface ShotLook {
   readonly muzzle?: { readonly size: number; readonly ahead: number };
   /** The colour of its glow, where it is not the shot's own: a rock held in a violet grip. */
   readonly haloColour?: number;
+  /** Optional tapered additive wake behind luminous/high-energy projectiles. */
+  readonly trail?: {
+    readonly length: number;
+    readonly width: number;
+    readonly colour?: number;
+    readonly bright?: number;
+  };
 }
 
 /** How each kind of shot looks, by the `visual` name in the game data. */
@@ -68,11 +91,28 @@ export const SHOT_LOOKS: Readonly<Record<string, ShotLook>> = {
     length: 0.68,
     width: 0.08,
     halo: 0.22,
+    trail: { length: 1.4, width: 0.14, bright: 2.2 },
   },
   // The Bolt Turret's heavy quarrel.
-  bolt: { shape: 'lance', colour: 0xffd9a0, bright: 2.6, length: 1.05, width: 0.11, halo: 0.2 },
+  bolt: {
+    shape: 'lance',
+    colour: 0xffd9a0,
+    bright: 2.6,
+    length: 1.05,
+    width: 0.11,
+    halo: 0.2,
+    trail: { length: 0.95, width: 0.11, bright: 1.7 },
+  },
   // The Watchspire's ball of Aether.
-  spireShot: { shape: 'orb', colour: 0xb8a6ff, bright: 4.5, length: 0.55, width: 0.28, halo: 0.6 },
+  spireShot: {
+    shape: 'orb',
+    colour: 0xb8a6ff,
+    bright: 4.5,
+    length: 0.55,
+    width: 0.28,
+    halo: 0.6,
+    trail: { length: 1.8, width: 0.28, bright: 2.8 },
+  },
   // Orrin Vale's thrown boulder: a lump of pale rock, not a light.
   boulderHurl: {
     shape: 'boulder',
@@ -90,9 +130,18 @@ export const SHOT_LOOKS: Readonly<Record<string, ShotLook>> = {
     length: 0.95,
     width: 0.72,
     halo: 1.1,
+    trail: { length: 2.8, width: 0.62, colour: 0xff8c38, bright: 2.5 },
   },
   // The Starstrike Invocation: a falling star.
-  starstrike: { shape: 'lance', colour: 0xfff0c0, bright: 7, length: 2.2, width: 0.45, halo: 2.4 },
+  starstrike: {
+    shape: 'lance',
+    colour: 0xfff0c0,
+    bright: 7,
+    length: 2.2,
+    width: 0.45,
+    halo: 2.4,
+    trail: { length: 4.5, width: 0.65, bright: 4.2 },
+  },
   // The Thunder Manta's blast egg, dropped straight down: a fat drop of storm light.
   blastEgg: {
     shape: 'orb',
@@ -102,6 +151,7 @@ export const SHOT_LOOKS: Readonly<Record<string, ShotLook>> = {
     width: 0.38,
     halo: 0.6,
     burst: 1.2,
+    trail: { length: 1.25, width: 0.28, bright: 2.2 },
   },
   // The Flarecaster's lobbed flare: a small hot ball of fire with a wide glow.
   flareShot: {
@@ -112,6 +162,7 @@ export const SHOT_LOOKS: Readonly<Record<string, ShotLook>> = {
     width: 0.3,
     halo: 0.9,
     burst: 1.2,
+    trail: { length: 1.9, width: 0.3, bright: 2.8 },
   },
   // The Stormpiercer's bolt at a flyer: one long, heavy lance of storm light.
   stormBolt: {
@@ -121,6 +172,7 @@ export const SHOT_LOOKS: Readonly<Record<string, ShotLook>> = {
     length: 1.75,
     width: 0.16,
     halo: 0.5,
+    trail: { length: 2.8, width: 0.22, bright: 3.4 },
   },
   // The Star Orrery's shot: a small star lobbed high, bursting where it comes down.
   starRain: {
@@ -131,6 +183,7 @@ export const SHOT_LOOKS: Readonly<Record<string, ShotLook>> = {
     width: 0.3,
     halo: 1.3,
     burst: 1.4,
+    trail: { length: 2.8, width: 0.36, bright: 3.3 },
   },
   // The Aether Repeater's bolt: a slim dart of deep Aether blue, one after
   // another, each leaving its muzzle in a quick flash.
@@ -143,6 +196,7 @@ export const SHOT_LOOKS: Readonly<Record<string, ShotLook>> = {
     halo: 0.3,
     // Its barrel reaches 1.39 tiles out from the middle of its head (measured from its model).
     muzzle: { size: 0.4, ahead: 1.39 },
+    trail: { length: 1.5, width: 0.14, bright: 2.8 },
   },
   // Isolde Wren's mote of weight: a small violet orb in a wide soft glow.
   gravityMote: {
@@ -152,6 +206,7 @@ export const SHOT_LOOKS: Readonly<Record<string, ShotLook>> = {
     length: 0.36,
     width: 0.34,
     halo: 0.9,
+    trail: { length: 1.45, width: 0.28, bright: 2.5 },
   },
   // The wreckage she hurls: a heavy lump of broken stone, held in her violet grip.
   wreckageHurl: {
@@ -162,6 +217,7 @@ export const SHOT_LOOKS: Readonly<Record<string, ShotLook>> = {
     width: 1.1,
     halo: 1.5,
     haloColour: GRAVITY,
+    trail: { length: 2.1, width: 0.6, colour: GRAVITY, bright: 2.4 },
   },
   // The boulder of her Skyfall: a great dark rock, wrapped in violet as it falls.
   skyfall: {
@@ -172,6 +228,7 @@ export const SHOT_LOOKS: Readonly<Record<string, ShotLook>> = {
     width: 2.2,
     halo: 3.4,
     haloColour: GRAVITY,
+    trail: { length: 5.0, width: 1.45, colour: GRAVITY, bright: 3.2 },
   },
 };
 /** The colour of each lasting area on the ground, by the ability that made it. */
@@ -373,6 +430,23 @@ function boulderGeometry(): BufferGeometry {
   return finalizeFaceted(points);
 }
 
+/** Crossed dual-ribbon tapered trail spanning `z = 0` (head, `u = 1`) to `z = -1` (tail, `u = 0`). */
+function trailGeometry(): BufferGeometry {
+  const positions = new Float32Array([
+    // Horizontal ribbon (XZ plane)
+    -0.5, 0, 0, 0.5, 0, 0, 0.06, 0, -1, -0.06, 0, -1,
+    // Vertical ribbon (YZ plane)
+    0, -0.5, 0, 0, 0.5, 0, 0, 0.06, -1, 0, -0.06, -1,
+  ]);
+  const uvs = new Float32Array([1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0]);
+  const indices = new Uint16Array([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new BufferAttribute(uvs, 2));
+  geometry.setIndex(new BufferAttribute(indices, 1));
+  return geometry;
+}
+
 interface ShotBatch {
   readonly mesh: InstancedMesh;
   readonly tint: InstancedBufferAttribute;
@@ -383,10 +457,11 @@ function createShotBatch(
   geometry: BufferGeometry,
   material: MeshBasicNodeMaterial,
   name: string,
+  tintAttribute = 'shotTint',
 ): ShotBatch {
   const tint = new InstancedBufferAttribute(new Float32Array(MAX_SHOTS * 3), 3);
   tint.setUsage(DynamicDrawUsage);
-  geometry.setAttribute('shotTint', tint);
+  geometry.setAttribute(tintAttribute, tint);
   const mesh = new InstancedMesh(geometry, material, MAX_SHOTS);
   mesh.name = name;
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -406,6 +481,10 @@ const _turn = new Quaternion();
 const _spin = new Quaternion();
 const _axis = new Vector3();
 const _matrix = new Matrix4();
+const _trailAt = new Vector3();
+const _trailSize = new Vector3();
+const _trailTurn = new Quaternion();
+const _trailMatrix = new Matrix4();
 const _comet = { x: 0, y: 0, z: 0 };
 
 export class Flight {
@@ -414,7 +493,10 @@ export class Flight {
   readonly #island: number;
   readonly #particles: Particles;
   readonly #batches: Readonly<Record<ShotShape, ShotBatch>>;
+  readonly #trailBatch: ShotBatch;
   readonly #material: MeshBasicNodeMaterial;
+  readonly #trailMaterial: MeshBasicNodeMaterial;
+  #trailsEnabled = true;
   /** Where each comet's head was last frame, so its trail can be laid between. */
   readonly #comets = new Map<number, { x: number; y: number; z: number; seen: number }>();
   #frame = 0;
@@ -447,17 +529,58 @@ export class Flight {
     // A shot is light, so the haze does not dim it.
     this.#material.fog = false;
 
+    // Tapered additive trail shader — leaves positionNode untouched so InstancedMesh matrices stay intact.
+    this.#trailMaterial = new MeshBasicNodeMaterial();
+    const trailUv = uv();
+    const lengthFade = pow(max(clamp(trailUv.x, float(0.0), float(1.0)), float(1e-5)), float(1.6));
+    const widthCore = smoothstep(float(0.0), float(0.5), abs(trailUv.y.sub(float(0.5)))).oneMinus();
+    this.#trailMaterial.colorNode = attribute('trailTint', 'vec3');
+    this.#trailMaterial.opacityNode = clamp(
+      lengthFade.mul(widthCore).mul(float(0.88)),
+      float(0.0),
+      float(0.95),
+    );
+    this.#trailMaterial.transparent = true;
+    this.#trailMaterial.depthWrite = false;
+    this.#trailMaterial.blending = AdditiveBlending;
+    this.#trailMaterial.side = DoubleSide;
+    this.#trailMaterial.fog = false;
+
     this.#batches = {
       lance: createShotBatch(lanceGeometry(), this.#material, 'shots:lances'),
       orb: createShotBatch(orbGeometry(), this.#material, 'shots:orbs'),
       boulder: createShotBatch(boulderGeometry(), this.#material, 'shots:boulders'),
     };
+    this.#trailBatch = createShotBatch(
+      trailGeometry(),
+      this.#trailMaterial,
+      'shots:trails',
+      'trailTint',
+    );
+    this.#trailBatch.mesh.renderOrder = 8;
+
     this.group.add(
       this.#batches.lance.mesh,
       this.#batches.orb.mesh,
       this.#batches.boulder.mesh,
+      this.#trailBatch.mesh,
       this.#walls.mesh,
     );
+  }
+
+  /** Whether luminous projectile trails are enabled for the active quality / renderer. */
+  get trailsEnabled(): boolean {
+    return this.#trailsEnabled;
+  }
+
+  /** Enables or disables tapered additive projectile trails (disabled on `low` / software). */
+  setTrailsEnabled(enabled: boolean): void {
+    this.#trailsEnabled = enabled;
+    if (!enabled) {
+      this.#trailBatch.count = 0;
+      this.#trailBatch.mesh.count = 0;
+      this.#trailBatch.mesh.visible = false;
+    }
   }
 
   /**
@@ -480,7 +603,10 @@ export class Flight {
   prime(): void {
     this.#walls.prime();
     _matrix.makeScale(1e-6, 1e-6, 1e-6).setPosition(0, -1000, 0);
-    for (const batch of Object.values(this.#batches)) {
+    const batches = this.#trailsEnabled
+      ? [...Object.values(this.#batches), this.#trailBatch]
+      : Object.values(this.#batches);
+    for (const batch of batches) {
       if (batch.mesh.count > 0) continue;
       batch.mesh.setMatrixAt(0, _matrix);
       batch.tint.setXYZ(0, 0, 0, 0);
@@ -493,19 +619,22 @@ export class Flight {
 
   dispose(): void {
     this.group.removeFromParent();
-    for (const batch of Object.values(this.#batches)) {
+    for (const batch of [...Object.values(this.#batches), this.#trailBatch]) {
       batch.mesh.geometry.dispose();
       batch.mesh.dispose();
     }
     this.#material.dispose();
+    this.#trailMaterial.dispose();
     this.#walls.dispose();
   }
 
   #shots(world: WorldView, now: number): void {
     const { lance, orb, boulder } = this.#batches;
+    const trails = this.#trailBatch;
     lance.count = 0;
     orb.count = 0;
     boulder.count = 0;
+    trails.count = 0;
 
     for (const shot of world.projectiles) {
       if (shot.island !== this.#island) continue;
@@ -525,10 +654,30 @@ export class Flight {
       // An arc rises to `apex` above the straight line at the halfway point.
       const apex = toFloat(shot.apex);
       _at.set(fromX + dx * p, fromY + dy * p + apex * 4 * p * (1 - p), fromZ + dz * p);
+      // Save head position before `_at` is offset for lance/orb nose or halo placement.
+      _trailAt.copy(_at);
       // The way it is heading right now: the slope of that same path.
       _way.set(dx, dy + apex * 4 * (1 - 2 * p), dz);
       if (_way.lengthSq() < 1e-8) _way.set(0, 0, 1);
       _way.normalize();
+
+      if (this.#trailsEnabled && look.trail !== undefined && trails.count < MAX_SHOTS) {
+        const traveled = Math.hypot(_trailAt.x - fromX, _trailAt.y - fromY, _trailAt.z - fromZ);
+        const trailLength = Math.min(look.trail.length, traveled + 0.15);
+        _trailTurn.setFromUnitVectors(FORWARD, _way);
+        _trailSize.set(look.trail.width, look.trail.width, trailLength);
+        _trailMatrix.compose(_trailAt, _trailTurn, _trailSize);
+        const trailIndex = trails.count++;
+        trails.mesh.setMatrixAt(trailIndex, _trailMatrix);
+        _colour.setHex(look.trail.colour ?? look.haloColour ?? look.colour);
+        const trailBright = look.trail.bright ?? Math.min(4.2, look.bright * 0.9);
+        trails.tint.setXYZ(
+          trailIndex,
+          _colour.r * trailBright,
+          _colour.g * trailBright,
+          _colour.b * trailBright,
+        );
+      }
 
       if (shape === 'boulder') {
         // Boulders and meteors tumble naturally through the air around a seeded axis.
@@ -569,7 +718,7 @@ export class Flight {
       }
     }
 
-    for (const batch of [lance, orb, boulder]) {
+    for (const batch of [lance, orb, boulder, trails]) {
       batch.mesh.count = batch.count;
       batch.mesh.visible = batch.count > 0;
       if (batch.count > 0) {

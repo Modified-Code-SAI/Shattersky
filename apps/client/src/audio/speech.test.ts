@@ -126,6 +126,8 @@ describe('who says what', () => {
     expect(said(power('groundSlam'), raider)).toEqual(['orrinSlam1', 'orrinSlam2']);
     expect(said(power('titanform'), defender)).toEqual(['orrinTitan1', 'orrinTitan2']);
     expect(said(power('somethingNew'), raider)).toEqual([]);
+    expect(said(power('constructor'), raider)).toEqual([]);
+    expect(said(power('toString'), raider)).toEqual([]);
 
     const died = (cause: string): object => ({
       type: 'unitDied',
@@ -152,6 +154,99 @@ describe('who says what', () => {
     // Away from home, the announcer brings the news instead.
     expect(said(revived, raider)).toEqual(['paragonBack']);
     expect(said(revived, defender)).toEqual([]);
+  });
+
+  it('gives Vessa Kirin, Isolde Wren, and Sol Maren full spoken landing, power, fall, and rise lines', () => {
+    const cases = [
+      {
+        paragon: 'vessaKirin',
+        lands: ['vessaLands1', 'vessaLands2'],
+        powers: [
+          ['lightningDash', ['vessaDash1', 'vessaDash2']],
+          ['staticField', ['vessaStatic1', 'vessaStatic2']],
+          ['tempestRun', ['vessaTempest1', 'vessaTempest2']],
+        ],
+        falls: ['vessaFalls'],
+        rises: ['vessaRises'],
+      },
+      {
+        paragon: 'isoldeWren',
+        lands: ['isoldeLands1', 'isoldeLands2'],
+        powers: [
+          ['gravityWell', ['isoldeWell1', 'isoldeWell2']],
+          ['wreckageHurl', ['isoldeHurl1', 'isoldeHurl2']],
+          ['skyfall', ['isoldeSkyfall1', 'isoldeSkyfall2']],
+        ],
+        falls: ['isoldeFalls'],
+        rises: ['isoldeRises'],
+      },
+      {
+        paragon: 'solMaren',
+        lands: ['solLands1', 'solLands2'],
+        powers: [
+          ['hardlightWall', ['solWall1', 'solWall2']],
+          ['radiance', ['solRadiance1', 'solRadiance2']],
+          ['dawnbreak', ['solDawnbreak1', 'solDawnbreak2']],
+        ],
+        falls: ['solFalls'],
+        rises: ['solRises'],
+      },
+    ] as const;
+
+    for (const hero of cases) {
+      expect(
+        said(
+          {
+            type: 'squadLanded',
+            squad: 1,
+            unitType: hero.paragon,
+            owner: 0,
+            island: 1,
+            at,
+            units: [],
+          },
+          raider,
+        ),
+      ).toEqual(hero.lands);
+      for (const [power, expected] of hero.powers) {
+        expect(
+          said(
+            {
+              type: 'paragonPowerUsed',
+              player: 0,
+              paragon: hero.paragon,
+              unit: 9,
+              power,
+              slot: 0,
+              island: 1,
+              from: at,
+              at: null,
+            },
+            raider,
+          ),
+        ).toEqual(expected);
+      }
+      expect(
+        said(
+          {
+            type: 'unitDied',
+            unit: 9,
+            unitType: hero.paragon,
+            owner: 0,
+            island: 1,
+            at,
+            cause: 'slain',
+          },
+          raider,
+        ),
+      ).toEqual(hero.falls);
+      expect(
+        said(
+          { type: 'paragonRevived', player: 0, paragon: hero.paragon, unit: 9, island: 1, at },
+          raider,
+        ),
+      ).toEqual(hero.rises);
+    }
   });
 
   it('gives every line of the announcer an event that calls for it', () => {

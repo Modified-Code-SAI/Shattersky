@@ -19,12 +19,14 @@ import type {
   WorldView,
 } from '@shattersky/protocol';
 import { computeIslandSynergies, type SynergyBadge } from '@shattersky/sim';
+import type { CaptionSpeaker } from '../audio/index.ts';
 import type { AccountModel } from '../account/account.ts';
 import type { CommunityModel } from '../account/community.ts';
 import { nextStep, type Blueprint } from '../game/blueprint.ts';
 import type { CampaignMission, CampaignProgress } from '../game/campaign.ts';
 import type { Bindings } from '../game/input/bindings.ts';
 import type { MasteryProgress } from '../game/mastery.ts';
+import type { ParagonId } from '../game/paragons.ts';
 import type { ScenarioKind } from '../game/scenarios.ts';
 import type { RaidBreakdownModel } from '../game/raid-recap.ts';
 import type { Settings } from '../game/settings.ts';
@@ -83,7 +85,39 @@ import { holdsFireOf, modesNote, modesOf, type ModesModel } from './structure-mo
 import type { WarBannerModel, WarOrderModel } from './war-orders.ts';
 import { reachNote, strikeLine } from './weapons.ts';
 
-export { keyOf, secondsUntil, type PowerCardModel, type PriceModel };
+export { keyOf, secondsUntil, type CaptionSpeaker, type PowerCardModel, type PriceModel };
+
+/** Gilded screen-edge aura shown briefly when a Paragon unleashes an Ultimate power. */
+export interface UltimateAuraModel {
+  readonly id: number;
+  readonly paragon: ParagonId;
+  readonly accent: string;
+  readonly glow: string;
+}
+
+export type CeremonyKind = 'sigil' | 'bossIntro' | 'ascension';
+
+/** Dramatic ceremony overlay shown for Sigil captures, Boss Encounters, and Ascensions. */
+export interface CeremonyModel {
+  readonly id: number;
+  readonly kind: CeremonyKind;
+  readonly title: string;
+  readonly subtitle?: string;
+  readonly sigilCount?: number;
+  readonly bossId?: string;
+  readonly biome?: BiomeId;
+  readonly paragon?: ParagonId | null;
+}
+
+export type CombatFeedTone = 'kill' | 'power' | 'sigil' | 'loot' | 'alert';
+
+/** Compact tactical combat feed entry (max 3 live entries, 4s TTL). */
+export interface CombatFeedItem {
+  readonly id: number;
+  readonly text: string;
+  readonly tone: CombatFeedTone;
+  readonly icon: string;
+}
 
 /**
  * What the player is looking at: the main menu, a raid they fly, a stronghold
@@ -952,6 +986,10 @@ export interface UiModel {
   readonly log: readonly string[];
   /** The words of the voice line being spoken. Null when nobody speaks, or with subtitles off. */
   readonly caption: string | null;
+  /** The speaker of the active voice line or callout, or null when silent / subtitles off. */
+  readonly captionSpeaker: CaptionSpeaker | null;
+  /** True when the 3D stage is running on a software WebGL/CPU renderer fallback. */
+  readonly software: boolean;
   /** What became of the graphics card while the picture is not there. Null while all is well. */
   readonly graphics: Graphics;
   readonly readout: ReadoutModel;
@@ -1000,4 +1038,10 @@ export interface UiModel {
   readonly community: CommunityModel;
   /** Currently active Sky-Conquest campaign mission during a campaign raid, or null. */
   readonly activeMission: CampaignMission | null;
+  /** Active Paragon ultimate gilded edge aura overlay, or null. */
+  readonly ultimateAura: UltimateAuraModel | null;
+  /** Dramatic Sigil / Boss Intro / Ascension ceremony banner, or null. */
+  readonly ceremony: CeremonyModel | null;
+  /** Compact tactical combat feed items (max 3, 4s TTL). */
+  readonly combatFeed: readonly CombatFeedItem[];
 }

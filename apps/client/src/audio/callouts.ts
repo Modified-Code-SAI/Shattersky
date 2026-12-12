@@ -1,11 +1,10 @@
 /**
- * Battle callouts for all four Paragons (especially Vessa Kirin, Isolde Wren,
- * and Sol Maren) and Campaign Boss Commanders, each paired with a distinct,
- * characterful multi-note heroic herald motif.
+ * Battle callouts and characterful multi-note formant herald motifs for
+ * Campaign Boss Commanders and fallback Paragon battle callouts.
  *
- * Complements the pre-recorded announcer & Orrin Vale `.mp3` voice bank in
- * `lines.ts` so every Paragon and Campaign Boss has crisp spoken-cadence
- * callouts and live on-screen subtitles without breaking `lines.test.ts`.
+ * All four Paragons (`orrinVale`, `vessaKirin`, `isoldeWren`, `solMaren`) now
+ * carry Kokoro-82M `.mp3` spoken voice banks in `lines.ts`; this module supplies
+ * Campaign Boss Commander vocal-formant herald motifs and fallback callouts.
  */
 import type { SimEvent } from '@shattersky/protocol';
 import type { Hearer } from './cues.ts';
@@ -21,10 +20,14 @@ export interface HeraldNote {
   readonly gain: number;
   /** Optional overtone multiplier (e.g. 1.5 or 2) layered softly on top. */
   readonly overtone?: number;
+  /** Optional warm lower-octave or fifth support multiplier (e.g. 0.5). */
+  readonly subOvertone?: number;
 }
 
 export interface HeraldMotif {
   readonly filterHz: number;
+  /** Optional pair of vocal vowel-formant center frequencies (F1, F2 in Hz) layered in parallel. */
+  readonly formants?: readonly [number, number];
   readonly notes: readonly HeraldNote[];
 }
 
@@ -125,9 +128,10 @@ export const BOSS_CALLOUTS: Readonly<Record<string, BossCalloutScript>> = {
 };
 
 const PARAGON_MOTIFS: Readonly<Record<Exclude<CalloutSpeaker, 'bossCommander'>, HeraldMotif>> = {
-  // Swift crackling storm arpeggio (D5 -> F5 -> A5 -> D6).
+  // Swift crackling storm arpeggio with bright airy vocal formants (D5 -> F5 -> A5 -> D6).
   vessaKirin: {
     filterHz: 5200,
+    formants: [540, 2150],
     notes: [
       { hz: 587.33, delaySec: 0, durationSec: 0.14, wave: 'triangle', gain: 0.085, overtone: 2 },
       { hz: 698.46, delaySec: 0.055, durationSec: 0.14, wave: 'triangle', gain: 0.09, overtone: 2 },
@@ -139,14 +143,31 @@ const PARAGON_MOTIFS: Readonly<Record<Exclude<CalloutSpeaker, 'bossCommander'>, 
         gain: 0.095,
         overtone: 1.5,
       },
-      { hz: 1174.66, delaySec: 0.17, durationSec: 0.28, wave: 'sine', gain: 0.1, overtone: 2 },
+      {
+        hz: 1174.66,
+        delaySec: 0.17,
+        durationSec: 0.28,
+        wave: 'sine',
+        gain: 0.1,
+        overtone: 2,
+        subOvertone: 0.5,
+      },
     ],
   },
-  // Ethereal crystalline gravity chord (D4 -> Bb4 -> A4 -> F5).
+  // Ethereal crystalline gravity chord with poised alto formants (D4 -> Bb4 -> A4 -> F5).
   isoldeWren: {
     filterHz: 4200,
+    formants: [460, 1650],
     notes: [
-      { hz: 293.66, delaySec: 0, durationSec: 0.44, wave: 'sine', gain: 0.08, overtone: 2 },
+      {
+        hz: 293.66,
+        delaySec: 0,
+        durationSec: 0.44,
+        wave: 'sine',
+        gain: 0.08,
+        overtone: 2,
+        subOvertone: 0.5,
+      },
       { hz: 466.16, delaySec: 0.075, durationSec: 0.38, wave: 'sine', gain: 0.075, overtone: 2 },
       {
         hz: 440.0,
@@ -159,11 +180,20 @@ const PARAGON_MOTIFS: Readonly<Record<Exclude<CalloutSpeaker, 'bossCommander'>, 
       { hz: 698.46, delaySec: 0.24, durationSec: 0.42, wave: 'sine', gain: 0.085, overtone: 2 },
     ],
   },
-  // Radiant golden fifth fanfare (D4 -> A4 -> D5).
+  // Radiant golden fifth fanfare with noble baritone choir formants (D4 -> A4 -> D5).
   solMaren: {
-    filterHz: 2900,
+    filterHz: 3100,
+    formants: [620, 1280],
     notes: [
-      { hz: 293.66, delaySec: 0, durationSec: 0.2, wave: 'sawtooth', gain: 0.075, overtone: 1.5 },
+      {
+        hz: 293.66,
+        delaySec: 0,
+        durationSec: 0.2,
+        wave: 'sawtooth',
+        gain: 0.075,
+        overtone: 1.5,
+        subOvertone: 0.5,
+      },
       {
         hz: 440.0,
         delaySec: 0.12,
@@ -172,73 +202,138 @@ const PARAGON_MOTIFS: Readonly<Record<Exclude<CalloutSpeaker, 'bossCommander'>, 
         gain: 0.085,
         overtone: 1.5,
       },
-      { hz: 587.33, delaySec: 0.24, durationSec: 0.42, wave: 'triangle', gain: 0.1, overtone: 2 },
+      {
+        hz: 587.33,
+        delaySec: 0.24,
+        durationSec: 0.42,
+        wave: 'triangle',
+        gain: 0.1,
+        overtone: 2,
+        subOvertone: 0.5,
+      },
     ],
   },
-  // Grounded stone mountain fifth (D3 -> A3 -> D4).
+  // Grounded stone mountain fifth with deep resonant bass formants (D3 -> A3 -> D4).
   orrinVale: {
-    filterHz: 1500,
+    filterHz: 1550,
+    formants: [420, 960],
     notes: [
-      { hz: 146.83, delaySec: 0, durationSec: 0.24, wave: 'sawtooth', gain: 0.085 },
-      { hz: 220.0, delaySec: 0.15, durationSec: 0.26, wave: 'sawtooth', gain: 0.09 },
-      { hz: 293.66, delaySec: 0.3, durationSec: 0.38, wave: 'triangle', gain: 0.085 },
+      {
+        hz: 146.83,
+        delaySec: 0,
+        durationSec: 0.24,
+        wave: 'sawtooth',
+        gain: 0.085,
+        subOvertone: 0.5,
+      },
+      { hz: 220.0, delaySec: 0.15, durationSec: 0.26, wave: 'sawtooth', gain: 0.09, overtone: 1.5 },
+      {
+        hz: 293.66,
+        delaySec: 0.3,
+        durationSec: 0.38,
+        wave: 'triangle',
+        gain: 0.085,
+        subOvertone: 0.5,
+      },
     ],
   },
 };
 
 const BOSS_MOTIFS: Readonly<Record<string, HeraldMotif>> = {
-  // Warden Aurelia: regal minor citadel brass fanfare (D3 -> F3 -> A3 -> D3).
+  // Warden Aurelia: regal minor citadel brass & choir formant fanfare (D3 -> F3 -> A3 -> D3).
   highmeadowBoss: {
-    filterHz: 1650,
+    filterHz: 1750,
+    formants: [540, 1380],
     notes: [
-      { hz: 146.83, delaySec: 0, durationSec: 0.22, wave: 'sawtooth', gain: 0.09 },
-      { hz: 174.61, delaySec: 0.16, durationSec: 0.22, wave: 'sawtooth', gain: 0.095 },
-      { hz: 220.0, delaySec: 0.32, durationSec: 0.28, wave: 'sawtooth', gain: 0.1 },
+      {
+        hz: 146.83,
+        delaySec: 0,
+        durationSec: 0.22,
+        wave: 'sawtooth',
+        gain: 0.09,
+        subOvertone: 0.5,
+      },
+      { hz: 174.61, delaySec: 0.16, durationSec: 0.22, wave: 'sawtooth', gain: 0.095, overtone: 2 },
+      { hz: 220.0, delaySec: 0.32, durationSec: 0.28, wave: 'sawtooth', gain: 0.1, overtone: 1.5 },
       {
         hz: 146.83,
         delaySec: 0.5,
-        durationSec: 0.44,
+        durationSec: 0.48,
         wave: 'sawtooth',
         gain: 0.095,
         overtone: 1.5,
+        subOvertone: 0.5,
       },
     ],
   },
-  // Khalid Sunblade: desert Phrygian brass warning (D3 -> Eb3 -> F#3 -> D3).
+  // Khalid Sunblade: desert Phrygian brass warning with bronze vocal formants (D3 -> Eb3 -> F#3 -> D3).
   suncrestBoss: {
-    filterHz: 1850,
+    filterHz: 1950,
+    formants: [680, 1480],
     notes: [
-      { hz: 146.83, delaySec: 0, durationSec: 0.2, wave: 'sawtooth', gain: 0.09 },
-      { hz: 155.56, delaySec: 0.14, durationSec: 0.22, wave: 'sawtooth', gain: 0.095 },
-      { hz: 185.0, delaySec: 0.28, durationSec: 0.28, wave: 'sawtooth', gain: 0.1 },
+      { hz: 146.83, delaySec: 0, durationSec: 0.2, wave: 'sawtooth', gain: 0.09, subOvertone: 0.5 },
+      { hz: 155.56, delaySec: 0.14, durationSec: 0.22, wave: 'sawtooth', gain: 0.095, overtone: 2 },
+      { hz: 185.0, delaySec: 0.28, durationSec: 0.28, wave: 'sawtooth', gain: 0.1, overtone: 1.5 },
       {
         hz: 146.83,
         delaySec: 0.46,
-        durationSec: 0.44,
+        durationSec: 0.48,
         wave: 'sawtooth',
         gain: 0.095,
         overtone: 1.5,
+        subOvertone: 0.5,
       },
     ],
   },
-  // Jarl Kael: glacial horn + icy upper crystalline chime (D3 -> A2 -> F3 + D5).
+  // Jarl Kael: glacial horn + icy upper crystalline chime with cavernous formants (D3 -> A2 -> F3 + D5).
   frostspireBoss: {
-    filterHz: 2300,
+    filterHz: 2400,
+    formants: [440, 1180],
     notes: [
-      { hz: 146.83, delaySec: 0, durationSec: 0.28, wave: 'sawtooth', gain: 0.09 },
-      { hz: 110.0, delaySec: 0.2, durationSec: 0.32, wave: 'sawtooth', gain: 0.095 },
-      { hz: 174.61, delaySec: 0.4, durationSec: 0.44, wave: 'sawtooth', gain: 0.09 },
-      { hz: 587.33, delaySec: 0.42, durationSec: 0.36, wave: 'sine', gain: 0.065, overtone: 2 },
+      {
+        hz: 146.83,
+        delaySec: 0,
+        durationSec: 0.28,
+        wave: 'sawtooth',
+        gain: 0.09,
+        subOvertone: 0.5,
+      },
+      { hz: 110.0, delaySec: 0.2, durationSec: 0.32, wave: 'sawtooth', gain: 0.095, overtone: 2 },
+      {
+        hz: 174.61,
+        delaySec: 0.4,
+        durationSec: 0.46,
+        wave: 'sawtooth',
+        gain: 0.09,
+        subOvertone: 0.5,
+      },
+      { hz: 587.33, delaySec: 0.42, durationSec: 0.38, wave: 'sine', gain: 0.07, overtone: 2 },
     ],
   },
-  // Obsidian Sovereign Vorn: menacing low tritone-to-octave obsidian brass (D3 -> Ab2 -> G2 -> D2).
+  // Obsidian Sovereign Vorn: menacing low tritone-to-octave obsidian brass with dark bass formants.
   stormpeakBoss: {
-    filterHz: 1300,
+    filterHz: 1380,
+    formants: [380, 880],
     notes: [
-      { hz: 146.83, delaySec: 0, durationSec: 0.24, wave: 'sawtooth', gain: 0.1 },
-      { hz: 103.83, delaySec: 0.18, durationSec: 0.26, wave: 'sawtooth', gain: 0.1 },
-      { hz: 98.0, delaySec: 0.36, durationSec: 0.28, wave: 'sawtooth', gain: 0.1 },
-      { hz: 73.42, delaySec: 0.54, durationSec: 0.52, wave: 'sawtooth', gain: 0.11, overtone: 2 },
+      { hz: 146.83, delaySec: 0, durationSec: 0.24, wave: 'sawtooth', gain: 0.1, subOvertone: 0.5 },
+      { hz: 103.83, delaySec: 0.18, durationSec: 0.26, wave: 'sawtooth', gain: 0.1, overtone: 1.5 },
+      {
+        hz: 98.0,
+        delaySec: 0.36,
+        durationSec: 0.28,
+        wave: 'sawtooth',
+        gain: 0.1,
+        subOvertone: 0.5,
+      },
+      {
+        hz: 73.42,
+        delaySec: 0.54,
+        durationSec: 0.56,
+        wave: 'sawtooth',
+        gain: 0.11,
+        overtone: 2,
+        subOvertone: 0.5,
+      },
     ],
   },
 };
@@ -248,17 +343,24 @@ export function heraldMotifFor(
   callout: Pick<BattleCallout, 'speaker' | 'pitchHz' | 'bossId' | 'motif'>,
 ): HeraldMotif {
   if (callout.motif !== undefined) return callout.motif;
-  if (callout.speaker !== 'bossCommander') {
+  if (callout.speaker !== 'bossCommander' && Object.hasOwn(PARAGON_MOTIFS, callout.speaker)) {
     return PARAGON_MOTIFS[callout.speaker];
   }
-  if (callout.bossId !== undefined && Object.hasOwn(BOSS_MOTIFS, callout.bossId)) {
-    return BOSS_MOTIFS[callout.bossId]!;
+  if (
+    callout.speaker === 'bossCommander' &&
+    callout.bossId !== undefined &&
+    Object.hasOwn(BOSS_MOTIFS, callout.bossId)
+  ) {
+    const bossMotif = BOSS_MOTIFS[callout.bossId];
+    if (bossMotif !== undefined) return bossMotif;
   }
-  const base = Math.max(80, Math.min(440, callout.pitchHz));
+  const rawPitch = Number.isFinite(callout.pitchHz) ? callout.pitchHz : 146.83;
+  const base = Math.max(80, Math.min(440, rawPitch));
   return {
-    filterHz: 1500,
+    filterHz: 1550,
+    formants: [480, 1180],
     notes: [
-      { hz: base, delaySec: 0, durationSec: 0.22, wave: 'sawtooth', gain: 0.09 },
+      { hz: base, delaySec: 0, durationSec: 0.22, wave: 'sawtooth', gain: 0.09, subOvertone: 0.5 },
       { hz: base * 0.75, delaySec: 0.18, durationSec: 0.26, wave: 'sawtooth', gain: 0.095 },
       {
         hz: base * 0.5,
@@ -267,6 +369,7 @@ export function heraldMotifFor(
         wave: 'sawtooth',
         gain: 0.1,
         overtone: 2,
+        subOvertone: 0.5,
       },
     ],
   };
@@ -281,8 +384,8 @@ function pickLine(lines: readonly string[] | undefined, turn?: number): string |
 }
 
 /**
- * Resolves a spoken battle callout for events involving Paragons without
- * pre-recorded `.mp3` voice packs (`vessaKirin`, `isoldeWren`, `solMaren`).
+ * Resolves a fallback battle callout & herald motif for Paragon events when
+ * pre-recorded Kokoro-82M `.mp3` spoken lines are not matched.
  */
 export function calloutFor(event: SimEvent, hearer: Hearer, turn?: number): BattleCallout | null {
   if (
@@ -296,26 +399,27 @@ export function calloutFor(event: SimEvent, hearer: Hearer, turn?: number): Batt
 
   if (event.island !== hearer.island) return null;
 
-  let paragonId: string;
-  let line: string | null;
+  const paragonId =
+    event.type === 'squadLanded' || event.type === 'unitDied' ? event.unitType : event.paragon;
+  if (!Object.hasOwn(PARAGON_CALLOUTS, paragonId)) return null;
+  const bank = PARAGON_CALLOUTS[paragonId];
+  if (bank === undefined) return null;
 
+  let line: string | null;
   if (event.type === 'squadLanded') {
-    paragonId = event.unitType;
-    line = pickLine(PARAGON_CALLOUTS[paragonId]?.lands, turn);
+    line = pickLine(bank.lands, turn);
   } else if (event.type === 'paragonPowerUsed') {
-    paragonId = event.paragon;
-    line = pickLine(PARAGON_CALLOUTS[paragonId]?.powers[event.power], turn);
+    line = Object.hasOwn(bank.powers, event.power)
+      ? pickLine(bank.powers[event.power], turn)
+      : null;
   } else if (event.type === 'unitDied') {
     if (event.cause === 'retreated' || event.cause === 'faded') return null;
-    paragonId = event.unitType;
-    line = pickLine(PARAGON_CALLOUTS[paragonId]?.falls, turn);
+    line = pickLine(bank.falls, turn);
   } else {
-    paragonId = event.paragon;
-    line = pickLine(PARAGON_CALLOUTS[paragonId]?.rises, turn);
+    line = pickLine(bank.rises, turn);
   }
 
-  const bank = PARAGON_CALLOUTS[paragonId];
-  if (bank === undefined || line === null) return null;
+  if (line === null) return null;
   const speaker = paragonId as Exclude<CalloutSpeaker, 'bossCommander'>;
   return {
     speaker,
@@ -327,12 +431,16 @@ export function calloutFor(event: SimEvent, hearer: Hearer, turn?: number): Batt
   };
 }
 
+const BOSS_MOMENTS: ReadonlySet<string> = new Set(['intro', 'breach', 'defeated']);
+
 export function bossCallout(
   bossId: string,
   moment: 'intro' | 'breach' | 'defeated',
 ): BattleCallout | null {
+  if (!BOSS_MOMENTS.has(moment)) return null;
+  if (!Object.hasOwn(BOSS_CALLOUTS, bossId)) return null;
   const script = BOSS_CALLOUTS[bossId];
-  if (script === undefined) return null;
+  if (script === undefined || !Object.hasOwn(script, moment)) return null;
   return {
     speaker: 'bossCommander',
     speakerName: script.commander,
@@ -340,6 +448,6 @@ export function bossCallout(
     pitchHz: 146.83,
     durationSec: 4.0,
     bossId,
-    motif: BOSS_MOTIFS[bossId],
+    motif: Object.hasOwn(BOSS_MOTIFS, bossId) ? BOSS_MOTIFS[bossId] : undefined,
   };
 }

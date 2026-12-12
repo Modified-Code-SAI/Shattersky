@@ -11,14 +11,51 @@
  *
  * `pnpm portraits kindling tuskram` draws those alone.
  */
+import { existsSync, readdirSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from '@playwright/test';
+import { chromium, type Browser } from '@playwright/test';
 import { createServer } from 'vite';
 
 const OUT = fileURLToPath(new URL('../src/ui/portraits/', import.meta.url));
 const BUILDINGS_OUT = fileURLToPath(new URL('../src/ui/buildings/', import.meta.url));
 const WEBP = 'data:image/webp;base64,';
+
+/** Picks Playwright's bundled Chromium when present, else falls back to an installed Chromium/Chrome. */
+function findChromiumExecutable(): string | undefined {
+  if (process.env.PLAYWRIGHT_EXECUTABLE_PATH !== undefined) {
+    return process.env.PLAYWRIGHT_EXECUTABLE_PATH;
+  }
+  const bundled = chromium.executablePath();
+  if (existsSync(bundled)) return undefined;
+  const browsersDir = process.env.PLAYWRIGHT_BROWSERS_PATH;
+  if (browsersDir !== undefined && existsSync(browsersDir)) {
+    for (const entry of readdirSync(browsersDir).sort().reverse()) {
+      if (entry.startsWith('chromium_headless_shell-')) {
+        const candidate = join(
+          browsersDir,
+          entry,
+          'chrome-headless-shell-linux64',
+          'chrome-headless-shell',
+        );
+        if (existsSync(candidate)) return candidate;
+      }
+      if (entry.startsWith('chromium-')) {
+        const candidate = join(browsersDir, entry, 'chrome-linux64', 'chrome');
+        if (existsSync(candidate)) return candidate;
+      }
+    }
+  }
+  for (const systemPath of [
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+  ]) {
+    if (existsSync(systemPath)) return systemPath;
+  }
+  return undefined;
+}
 
 async function main(): Promise<void> {
   const asked = process.argv.slice(2);
@@ -29,10 +66,13 @@ async function main(): Promise<void> {
   });
   await server.listen();
   const address = server.resolvedUrls?.local[0];
-  const browser = await chromium.launch({
-    args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist'],
-  });
+  let browser: Browser | undefined;
   try {
+    const executablePath = findChromiumExecutable();
+    browser = await chromium.launch({
+      ...(executablePath === undefined ? {} : { executablePath }),
+      args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist'],
+    });
     if (address === undefined) throw new Error('The studio page could not be served.');
     const page = await browser.newPage();
     page.on('pageerror', (error) => console.error(String(error)));
@@ -55,7 +95,7 @@ async function main(): Promise<void> {
       console.log(`${id}.webp  ${(bytes.length / 1024).toFixed(1)} KB`);
     }
   } finally {
-    await browser.close();
+    await browser?.close();
     await server.close();
   }
 }

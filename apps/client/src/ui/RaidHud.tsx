@@ -3,10 +3,12 @@
  * and its powers, Invocations, the raid clock, Sigils earned and loot taken.
  */
 import { SIGILS, type RaidEndReason, type Sigil } from '@shattersky/protocol';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CampaignMission } from '../game/campaign.ts';
 import type { RaidBreakdownModel, RaidContribution } from '../game/raid-recap.ts';
 import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
+import { BrassCrest, CornerFiligree } from './Filigree.tsx';
 import { amount, clock, hpTone, roman } from './format.ts';
 import { AetherIcon, SigilIcon, SkystoneIcon, StarshardIcon } from './Icons.tsx';
 import {
@@ -84,10 +86,33 @@ export function PowerCard({
         : power.name;
   const cooling = power.cooldown > 0;
   const sweep = Math.max(0.04, Math.min(1, power.cooldownRatio ?? 1));
+  const wasCoolingRef = useRef(cooling);
+  const [gleaming, setGleaming] = useState(false);
+
+  useEffect(() => {
+    const finishedCooldown = wasCoolingRef.current && !cooling && power.ready;
+    wasCoolingRef.current = cooling;
+    if (!finishedCooldown) return;
+    setGleaming(true);
+    const timer = window.setTimeout(() => setGleaming(false), 750);
+    return () => window.clearTimeout(timer);
+  }, [cooling, power.ready]);
+
+  const cardClass = [
+    'card',
+    'power',
+    power.selected ? 'selected' : '',
+    cooling ? 'cooling' : '',
+    power.ready && !cooling ? 'power-ready' : '',
+    gleaming ? 'ready-gleam-active' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
     <button
       type="button"
-      class={`card power${power.selected ? ' selected' : ''}${cooling ? ' cooling' : ''}`}
+      class={cardClass}
       disabled={!power.ready}
       onClick={onPick}
       data-testid={testid}
@@ -96,6 +121,7 @@ export function PowerCard({
       {cooling ? (
         <span class="cd-sweep" aria-hidden="true" style={{ transform: `scaleX(${sweep})` }} />
       ) : null}
+      {gleaming ? <span class="ready-gleam" aria-hidden="true" /> : null}
       {power.key === '' ? null : <span class="key">{power.key}</span>}
       <span class="name">{power.name}</span>
       {power.lockedUntilTier !== null ? (
@@ -327,6 +353,7 @@ export function RaidHud({
           data-testid="result"
           aria-label="How the raid ended"
         >
+          <CornerFiligree variant="ceremony" />
           <span class="result-kicker">
             {mission !== null
               ? `${mission.isBoss ? 'Boss Fortress' : `Island ${mission.index}`} · ${mission.name}`
@@ -337,6 +364,7 @@ export function RaidHud({
                   : 'Raid Complete'}
           </span>
           <h2>{model.endReason === null ? 'Raid over' : END_TITLES[model.endReason]}</h2>
+          <BrassCrest className="result-crest" />
           <div class="earned">
             <Sigils earned={model.sigils} />
           </div>

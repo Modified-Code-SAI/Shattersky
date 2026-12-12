@@ -59,6 +59,10 @@ export interface Settings {
   readAloud: boolean;
   /** Subtle camera shake on heavy combat impacts, topples, and Sky-Drop landings. */
   screenShake: boolean;
+  /** Show 3D-projected floating combat damage, healing, and loot telemetry. */
+  combatNumbers: boolean;
+  /** Enable cinematic Paragon ultimate FOV pulses, gilded edge aura, and solo hitstop. */
+  cinematicEffects: boolean;
   /** Which Paragon hero leads the player's stronghold and raids. */
   paragon: ParagonId;
 }
@@ -124,6 +128,8 @@ export function defaultSettings(): Settings {
     guide: true,
     readAloud: false,
     screenShake: true,
+    combatNumbers: true,
+    cinematicEffects: true,
     paragon: DEFAULT_PARAGON,
   };
 }
@@ -171,6 +177,10 @@ export function sanitiseSettings(saved: unknown): Settings {
   if (typeof record.guide === 'boolean') settings.guide = record.guide;
   if (typeof record.readAloud === 'boolean') settings.readAloud = record.readAloud;
   if (typeof record.screenShake === 'boolean') settings.screenShake = record.screenShake;
+  if (typeof record.combatNumbers === 'boolean') settings.combatNumbers = record.combatNumbers;
+  if (typeof record.cinematicEffects === 'boolean') {
+    settings.cinematicEffects = record.cinematicEffects;
+  }
   if (isParagonId(record.paragon)) settings.paragon = record.paragon;
   return settings;
 }

@@ -10,8 +10,11 @@
  * soft, like a painting.
  */
 import {
+  abs,
   attribute,
   cameraViewMatrix,
+  clamp,
+  dot,
   float,
   fwidth,
   int,
@@ -20,6 +23,7 @@ import {
   mix,
   normalWorldGeometry,
   normalize,
+  positionViewDirection,
   positionWorld,
   pow,
   smoothstep,
@@ -40,6 +44,7 @@ import {
 } from 'three/webgpu';
 import type { MaterialLayers } from '../assets/textures.ts';
 import { GRAIN_BLUR, GRAIN_STRENGTH, GRAIN_STRETCH, grainOf, wash } from '../materials/paint.ts';
+import type { Atmosphere } from '../sky/atmosphere.ts';
 import type { NoiseField } from './cover.ts';
 import {
   ISLAND_DETAIL,
@@ -217,7 +222,17 @@ export class Island {
     colour = mix(colour, vec3(1.0, 0.97, 0.86), grid.mul(0.55));
 
     material.colorNode = colour;
-    material.roughnessNode = float(0.93);
+    // Biome micro-roughness: damp lush meadow hollows read slightly smoother (0.84)
+    // while dry sandy landing rings and bare cliff stone stay chalky matte (0.95).
+    const meadowDamp = grassy.mul(clump.r.mul(0.6).add(broad.g.mul(0.4))).mul(ring.oneMinus());
+    const dryGround = max(ring.mul(tufts.oneMinus()), coast);
+    material.roughnessNode = clamp(
+      mix(float(0.91), float(0.84), clamp(meadowDamp, 0, 1))
+        .add(dryGround.mul(0.05))
+        .add(speckle.b.sub(0.5).mul(0.03)),
+      0.84,
+      0.95,
+    );
     material.metalnessNode = float(0);
     // The ground faces the way its shape does, plus the meadow's soft lumps.
     const facing = normalize(lie.add(meadowFacing(at, grassy)).sub(vec3(0, 1, 0)));
@@ -231,7 +246,11 @@ export class Island {
   }
 }
 
-export function createRockMaterial({ layers, noise }: IslandTextures): MeshStandardNodeMaterial {
+export function createRockMaterial(
+  { layers, noise }: IslandTextures,
+  atmosphere?: Atmosphere,
+  simplified = false,
+): MeshStandardNodeMaterial {
   const material = new MeshStandardNodeMaterial();
   const world: Vec3Node = positionWorld;
   const facing: Vec3Node = normalize(normalWorldGeometry);
@@ -242,7 +261,7 @@ export function createRockMaterial({ layers, noise }: IslandTextures): MeshStand
 
   // The stone's grain is projected along each axis and the three are mixed
   // by which way the rock faces, so it never smears down a cliff.
-  const share = pow(facing.abs(), vec3(5));
+  const share = pow(max(facing.abs(), vec3(1e-5)), vec3(5));
   const shares = share.div(share.x.add(share.y).add(share.z));
   const stoneGrain = grain(layers, 'rock', world.zy)
     .mul(shares.x)
@@ -275,9 +294,31 @@ export function createRockMaterial({ layers, noise }: IslandTextures): MeshStand
   colour = mix(colour, green, mossy);
 
   material.colorNode = colour;
-  material.roughnessNode = float(0.9);
+  // Slightly smoother damp mossy crevices, matte dry cliff rock.
+  material.roughnessNode = clamp(
+    mix(float(0.93), float(0.86), max(mossy.mul(0.75), damp)),
+    0.84,
+    0.95,
+  );
   material.metalnessNode = float(0);
   material.aoNode = mix(float(1), float(0.55), crease);
-  material.normalNode = transformNormalByViewMatrix(facing, cameraViewMatrix);
+  const viewNormal: Vec3Node = normalize(transformNormalByViewMatrix(facing, cameraViewMatrix));
+  material.normalNode = viewNormal;
+  if (atmosphere !== undefined && !simplified) {
+    // Soft biome-aware Fresnel rim sheen along upward-facing cliff lips so islands pop against the cloud sea.
+    const cliffFresnel: FloatNode = pow(
+      max(abs(dot(viewNormal, positionViewDirection)).oneMinus(), 1e-5),
+      float(3.0),
+    );
+    const lipMask: FloatNode = smoothstep(0.0, 0.65, facing.y).mul(
+      smoothstep(0.05, 0.55, depth).oneMinus(),
+    );
+    const rimTint: Vec3Node = mix(atmosphere.horizon.rgb, atmosphere.sunColour.rgb, 0.35);
+    material.emissiveNode = rimTint
+      .mul(cliffFresnel)
+      .mul(lipMask)
+      .mul(atmosphere.skyLight)
+      .mul(0.22);
+  }
   return material;
 }

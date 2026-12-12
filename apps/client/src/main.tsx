@@ -165,9 +165,14 @@ async function main(): Promise<void> {
   game.attach();
   // The words of a voice line go on screen while it is spoken. A Paragon is named; the announcer is not.
   audio.onCaption = (caption) => {
-    const name = caption === null ? undefined : data.paragon(caption.speaker)?.name;
+    if (caption === null) {
+      game.showCaption(null, null);
+      return;
+    }
+    const name = data.paragon(caption.speaker)?.name;
     game.showCaption(
-      caption === null ? null : name === undefined ? caption.text : `${name}: ${caption.text}`,
+      name === undefined ? caption.text : `${name}: ${caption.text}`,
+      caption.speaker,
     );
   };
   const localHost = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);

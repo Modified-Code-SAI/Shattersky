@@ -24,7 +24,16 @@ export type Mood = 'menu' | 'calm' | 'tense' | 'assault' | 'starfall';
 export const MOODS: readonly Mood[] = ['menu', 'calm', 'tense', 'assault', 'starfall'];
 
 export type Voice =
-  'pad' | 'harp' | 'flute' | 'cello' | 'brass' | 'choir' | 'drumLow' | 'drumHigh' | 'tick';
+  | 'pad'
+  | 'harp'
+  | 'flute'
+  | 'cello'
+  | 'brass'
+  | 'choir'
+  | 'chime'
+  | 'drumLow'
+  | 'drumHigh'
+  | 'tick';
 
 export interface ScoreNote {
   readonly voice: Voice;
@@ -535,17 +544,31 @@ export function barNotes(
     }
     // The low string of the harp marks each bar.
     add('harp', chords[0]![0]! - 12, 0, 12, 0.9);
-    // Biome calm colorings: desert pulse, frosty crystalline overtones, volcanic low rumble.
+    // Biome calm colorings: bright harp overtones (Highmeadow), bronze harmonics (Suncrest),
+    // crystalline bells (Frostspire), and dark low resonance (Stormpeak).
     if (biome === 'suncrest') {
       add('tick', 0, 6, 1, 0.35);
       add('tick', 0, 14, 1, 0.3);
+      add('chime', chordAt(chords, 2)[1]! + 12, 2, 8, 0.4);
+      add('chime', chordAt(chords, 10)[2]!, 10, 6, 0.34);
     } else if (biome === 'frostspire') {
       const high = chordAt(chords, 4)[3]! + 12;
-      add('harp', Math.min(78, high), 4, 8, 0.42);
-      add('harp', Math.min(78, chordAt(chords, 12)[2]! + 12), 12, 6, 0.35);
+      add('chime', Math.min(86, high), 4, 8, 0.48);
+      add('chime', Math.min(86, chordAt(chords, 10)[2]! + 12), 10, 6, 0.42);
+      if (place % 2 === 1) {
+        add('chime', Math.min(86, chordAt(chords, 14)[3]! + 12), 14, 6, 0.35);
+      }
     } else if (biome === 'stormpeak') {
       add('drumLow', 0, 0, 1, 0.35);
       add('cello', chords[0]![0]!, 0, 8, 0.45);
+      add('chime', chords[0]![0]!, 0, 8, 0.44);
+      add('chime', chordAt(chords, 8)[0]! + 7, 8, 6, 0.36);
+    } else {
+      // Highmeadow: airy bright harp-overtone shimmer.
+      add('chime', chordAt(chords, 4)[3]! + 12, 4, 6, 0.28);
+      if (place % 2 === 1) {
+        add('chime', chordAt(chords, 12)[2]! + 12, 12, 6, 0.24);
+      }
     }
     // The flute has the theme: always at the menu, every other time round at home.
     if (mood === 'menu' || section % 2 === 1) {
@@ -571,10 +594,15 @@ export function barNotes(
       }
     }
     if (biome === 'stormpeak') {
-      // Brooding low horn pedal under Stormpeak tension.
+      // Brooding low horn pedal and dark bell toll under Stormpeak tension.
       add('brass', chords[0]![0]! + 7, 0, 8, 0.45);
+      add('chime', chords[0]![0]!, 0, 8, 0.42);
     } else if (biome === 'frostspire') {
-      add('harp', Math.min(78, chordAt(chords, 8)[3]! + 12), 8, 6, 0.38);
+      add('chime', Math.min(86, chordAt(chords, 8)[3]! + 12), 8, 6, 0.42);
+    } else if (biome === 'suncrest') {
+      add('chime', chordAt(chords, 6)[2]!, 6, 6, 0.36);
+    } else if (place % 2 === 0) {
+      add('chime', chordAt(chords, 12)[3]! + 12, 12, 6, 0.24);
     }
     if (clampedDanger > 0.25) {
       for (const step of [1, 5, 9, 13]) add('tick', 0, step, 1, 0.25 + 0.45 * clampedDanger);
@@ -622,11 +650,19 @@ export function barNotes(
 
   if (biome === 'frostspire') {
     // Icy crystalline bell harmonics glinting above combat.
-    add('harp', Math.min(78, chordAt(chords, 0)[3]! + 12), 0, 6, 0.35);
-    add('harp', Math.min(78, chordAt(chords, 8)[2]! + 12), 8, 6, 0.32);
+    add('chime', Math.min(86, chordAt(chords, 0)[3]! + 12), 0, 6, 0.44);
+    add('chime', Math.min(86, chordAt(chords, 8)[2]! + 12), 8, 6, 0.38);
+  } else if (biome === 'suncrest') {
+    // Warm bronze harmonic accents across Suncrest combat bars.
+    add('chime', chordAt(chords, 4)[2]! + 12, 4, 6, 0.36);
+    add('chime', chordAt(chords, 12)[1]! + 12, 12, 6, 0.32);
   } else if (biome === 'stormpeak') {
-    // Extra volcanic drum weight on the upbeat.
+    // Extra volcanic drum weight and ominous low bell toll.
     add('drumLow', 0, 10, 1, 0.52);
+    add('chime', chords[0]![0]!, 0, 8, 0.46);
+  } else if (place % 4 === 0) {
+    // Highmeadow: bright harp-overtone shimmer marking phrase downbeats.
+    add('chime', chordAt(chords, 0)[3]! + 12, 0, 6, 0.28);
   }
 
   if (mood === 'starfall') {

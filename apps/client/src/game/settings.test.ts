@@ -40,6 +40,8 @@ describe('settings', () => {
     expect(settings.rivals).toBe('novice');
     // And the guide of a first match.
     expect(settings.guide).toBe(true);
+    expect(settings.combatNumbers).toBe(true);
+    expect(settings.cinematicEffects).toBe(true);
   });
 
   it('keep the guide put away, and take nothing but yes or no for it', () => {
@@ -116,5 +118,35 @@ describe('settings', () => {
     expect(clean.quality).toBe('auto');
     expect(clean.edgePan).toBe(true);
     expect(clean.showReadout).toBe(true);
+  });
+
+  it('persists and sanitises combatNumbers and cinematicEffects safely', () => {
+    // Missing keys from older saves default cleanly to true.
+    const legacy = sanitiseSettings({ screenShake: false });
+    expect(legacy.combatNumbers).toBe(true);
+    expect(legacy.cinematicEffects).toBe(true);
+
+    // Valid booleans survive round-trip persistence.
+    const store = memoryStore();
+    const saved = { ...defaultSettings(), combatNumbers: false, cinematicEffects: false };
+    saveSettings(store, saved);
+    const loaded = loadSettings(store);
+    expect(loaded.combatNumbers).toBe(false);
+    expect(loaded.cinematicEffects).toBe(false);
+
+    // Corrupt values fall back safely to true.
+    const corrupt = sanitiseSettings({
+      combatNumbers: 'nope',
+      cinematicEffects: 42,
+    });
+    expect(corrupt.combatNumbers).toBe(true);
+    expect(corrupt.cinematicEffects).toBe(true);
+
+    const nulled = sanitiseSettings({
+      combatNumbers: null,
+      cinematicEffects: null,
+    });
+    expect(nulled.combatNumbers).toBe(true);
+    expect(nulled.cinematicEffects).toBe(true);
   });
 });

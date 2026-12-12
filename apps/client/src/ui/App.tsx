@@ -5,26 +5,31 @@
  * state of its own, so what is on screen is always what the game last said.
  */
 import { useRef, useState } from 'preact/hooks';
+import { PARAGON_THEMES } from '../game/paragons.ts';
 import { AccountPanel } from './Account.tsx';
 import type { UiActions } from './actions.ts';
 import { AidHud } from './AidHud.tsx';
 import { BuildHud } from './BuildHud.tsx';
 import { CampaignModal } from './CampaignModal.tsx';
+import { Ceremony } from './Ceremony.tsx';
+import { parseCaption } from './ceremony-helpers.ts';
 import { CodexPanel } from './Codex.tsx';
+import { CombatFeed } from './CombatFeed.tsx';
 import { CommunityModal } from './CommunityModal.tsx';
 import { hex } from './format.ts';
 import { Guide, GuideUiPointer, TutorialTour } from './Guide.tsx';
 import { HomeCall } from './HomeCall.tsx';
 import { LegalModal } from './LegalModal.tsx';
 import { CreditsPanel, HelpPanel, MainMenu, MatchOver, PauseMenu } from './Menus.tsx';
-import { GRAPHICS_WORDS, type ReadoutModel, type UiModel } from './model.ts';
+import { GRAPHICS_WORDS, type CaptionSpeaker, type ReadoutModel, type UiModel } from './model.ts';
 import { Names } from './names.ts';
 import { OnlinePanel } from './Online.tsx';
+import { portraitOf } from './portraits.ts';
 import { RaidHud } from './RaidHud.tsx';
 import { ReplayHud } from './ReplayHud.tsx';
 import { SettingsPanel } from './Settings.tsx';
 import { TopBar } from './TopBar.tsx';
-import { StarfallVignette, WarBanner, WarOrderCard } from './WarHud.tsx';
+import { StarfallVignette, UltimateAura, WarBanner, WarOrderCard } from './WarHud.tsx';
 
 /** The last few things that happened, newest at the bottom, with stable monotonic keys. */
 function Log({ lines }: { lines: readonly string[] }) {
@@ -68,11 +73,45 @@ function Log({ lines }: { lines: readonly string[] }) {
   );
 }
 
-/** The words of the voice line being spoken, for a player who cannot hear it or has the sound off. */
-function Caption({ text }: { text: string }) {
+/**
+ * The words of the voice line being spoken, for a player who cannot hear it or
+ * has the sound off. Paragon lines display the champion's 3D studio portrait
+ * badge, while announcer lines remain exact plain text with zero `<img>`.
+ */
+function Caption({ text, speaker }: { text: string; speaker: CaptionSpeaker | null }) {
+  const parsed = parseCaption(text, speaker);
+  const portraitUrl =
+    parsed.showPortrait && parsed.paragon !== null ? portraitOf(parsed.paragon) : null;
+  if (parsed.showPortrait && parsed.paragon !== null && portraitUrl !== null) {
+    const theme = PARAGON_THEMES[parsed.paragon];
+    return (
+      <div
+        class="caption caption-portrait"
+        role="status"
+        data-testid="caption"
+        data-speaker={parsed.paragon}
+        style={{ '--paragon-accent': theme.accent }}
+      >
+        <img
+          class="caption-portrait-img"
+          src={portraitUrl}
+          alt=""
+          width="192"
+          height="192"
+          draggable={false}
+        />
+        <span class="caption-text">
+          {parsed.speakerName !== null ? (
+            <strong class="caption-speaker">{parsed.speakerName}</strong>
+          ) : null}
+          <span class="caption-body">{parsed.body}</span>
+        </span>
+      </div>
+    );
+  }
   return (
     <p class="caption" role="status" data-testid="caption">
-      {text}
+      {parsed.body}
     </p>
   );
 }
@@ -142,8 +181,17 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
       {inMatch && model.starfall ? (
         <StarfallVignette urgent={model.topBar?.urgentClock === true} />
       ) : null}
+      {inMatch && model.ultimateAura !== null ? <UltimateAura aura={model.ultimateAura} /> : null}
       {model.topBar === null ? null : <TopBar model={model.topBar} actions={actions} />}
       {inMatch &&
+      model.ceremony !== null &&
+      model.panel === null &&
+      model.matchOver === null &&
+      model.raid?.phase !== 'ended' ? (
+        <Ceremony ceremony={model.ceremony} />
+      ) : null}
+      {inMatch &&
+      model.ceremony === null &&
       model.warBanner !== null &&
       model.panel === null &&
       model.matchOver === null &&
@@ -169,7 +217,15 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
       {model.aid === null ? null : <AidHud model={model.aid} actions={actions} />}
       {model.replay === null ? null : <ReplayHud model={model.replay} actions={actions} />}
       {model.homeCall === null ? null : <HomeCall call={model.homeCall} actions={actions} />}
-      {model.caption === null ? null : <Caption text={model.caption} />}
+      {model.combatFeed.length > 0 &&
+      (model.raid !== null || model.aid !== null) &&
+      model.panel === null &&
+      model.matchOver === null ? (
+        <CombatFeed items={model.combatFeed} />
+      ) : null}
+      {model.caption === null ? null : (
+        <Caption text={model.caption} speaker={model.captionSpeaker} />
+      )}
       {model.graphics === null ? null : <GraphicsNotice state={model.graphics} />}
       <GuideUiPointer target={uiTarget} />
       {model.tourOpen && model.panel === null && inMatch ? (
@@ -216,6 +272,8 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
           account={model.account}
           campaign={model.campaign}
           mastery={model.mastery}
+          software={model.software}
+          quality={model.settings.values.quality}
           actions={actions}
         />
       ) : null}

@@ -14,6 +14,9 @@ const DEGREES = Math.PI / 180;
 
 /** The field of view, top to bottom, in degrees. */
 export const CAMERA_FOV = 42;
+const FOV_MIN = 24;
+const FOV_MAX = 68;
+const FOV_PULSE_LIMIT = 12;
 
 /** How steeply the camera looks down when zoomed right in, and right out. */
 const PITCH_NEAR = 22 * DEGREES;
@@ -101,6 +104,15 @@ export class CameraRig {
   readonly #goal: CameraView;
   /** Radians a second of steady turning, for the title screen. Zero for none. */
   spin = 0;
+  /** Transient signed FOV offset in degrees from `pulseFov`, never touching focus/orbit/zoom. */
+  #fovOffset = 0;
+  #fovPulse: {
+    readonly startOffset: number;
+    readonly peakDelta: number;
+    readonly attack: number;
+    readonly release: number;
+    age: number;
+  } | null = null;
 
   constructor(limits: CameraLimits, start: CameraView = overviewOf(limits)) {
     this.#limits = limits;
@@ -195,10 +207,35 @@ export class CameraRig {
     Object.assign(this.#now, this.#goal);
   }
 
+  /**
+   * Triggers a smooth signed FOV pulse (e.g. `-3.5` degrees for a subtle Paragon
+   * ultimate punch) without panning, rotating, zooming, or locking input.
+   */
+  pulseFov(deltaDegrees: number, attackSec = 0.12, releaseSec = 0.42): void {
+    if (!Number.isFinite(deltaDegrees) || deltaDegrees === 0) return;
+    const peakDelta = clamp(deltaDegrees, -FOV_PULSE_LIMIT, FOV_PULSE_LIMIT);
+    const attack = Number.isFinite(attackSec) ? Math.max(0.001, attackSec) : 0.12;
+    const release = Number.isFinite(releaseSec) ? Math.max(0.001, releaseSec) : 0.42;
+    this.#fovPulse = {
+      startOffset: this.#fovOffset,
+      peakDelta,
+      attack,
+      release,
+      age: 0,
+    };
+  }
+
+  /** Immediately cancels any active FOV pulse and restores the resting field of view. */
+  clearFovPulse(): void {
+    this.#fovOffset = 0;
+    this.#fovPulse = null;
+  }
+
   /** Moves the camera toward its target. Call once a frame. */
   update(seconds: number): void {
-    if (this.spin !== 0) this.#goal.yaw += this.spin * seconds;
-    const share = 1 - Math.exp(-GLIDE_RATE * Math.max(0, seconds));
+    const dt = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+    if (this.spin !== 0) this.#goal.yaw += this.spin * dt;
+    const share = 1 - Math.exp(-GLIDE_RATE * dt);
     const now = this.#now;
     const goal = this.#goal;
     now.focusX = lerp(now.focusX, goal.focusX, share);
@@ -207,6 +244,22 @@ export class CameraRig {
     now.tilt = lerp(now.tilt, goal.tilt, share);
     // Zoom glides evenly through near and far alike when it moves by ratio.
     now.distance = Math.exp(lerp(Math.log(now.distance), Math.log(goal.distance), share));
+    if (this.#fovPulse !== null) {
+      const pulse = this.#fovPulse;
+      pulse.age += dt;
+      if (pulse.age < pulse.attack) {
+        const t = pulse.age / pulse.attack;
+        const eased = Math.sin(t * Math.PI * 0.5);
+        this.#fovOffset = lerp(pulse.startOffset, pulse.peakDelta, eased);
+      } else if (pulse.age < pulse.attack + pulse.release) {
+        const t = (pulse.age - pulse.attack) / pulse.release;
+        const remain = 1 - t;
+        this.#fovOffset = pulse.peakDelta * remain * remain;
+      } else {
+        this.#fovOffset = 0;
+        this.#fovPulse = null;
+      }
+    }
   }
 
   /** How steeply the camera looks down right now, in radians. */
@@ -228,7 +281,7 @@ export class CameraRig {
       lookX: now.focusX,
       lookY,
       lookZ: now.focusZ,
-      fov: CAMERA_FOV,
+      fov: clamp(CAMERA_FOV + this.#fovOffset, FOV_MIN, FOV_MAX),
     };
   }
 

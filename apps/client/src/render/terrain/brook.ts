@@ -13,10 +13,12 @@ import {
   cameraViewMatrix,
   clamp,
   float,
+  max,
   mix,
   normalWorldGeometry,
   normalize,
   positionWorld,
+  pow,
   smoothstep,
   texture,
   transformNormalByViewMatrix,
@@ -180,6 +182,8 @@ export class Brook {
   #biome: BiomeId = 'highmeadow';
   /** Counts up to the next puff. */
   #due = 0;
+  /** Counts up to the next rising spillover mist plume puff. */
+  #plumeDue = 0;
 
   constructor(
     shape: IslandShape,
@@ -216,6 +220,10 @@ export class Brook {
   update(seconds: number, particles: Particles): void {
     const fall = this.#fall;
     if (fall === null) return;
+    const cap = typeof particles.capacity === 'number' ? particles.capacity : 1408;
+    const hasHeadroom = particles.count < cap * 0.6;
+    if (!hasHeadroom) return;
+
     const look = BROOK_BIOMES[this.#biome];
     // Frozen Frostspire falls drift slowly; water and molten falls emit active mist/steam.
     const rate = this.#biome === 'frostspire' ? PUFFS_A_SECOND * 0.35 : PUFFS_A_SECOND;
@@ -276,6 +284,53 @@ export class Brook {
           colour: look.mist,
           alpha: look.molten ? 0.28 : 0.2,
           drag: 0.6,
+        });
+      }
+    }
+
+    // Soft rising biome-tinted mist plume right at the cliff spillover lip.
+    const plumeRate = this.#biome === 'frostspire' ? 1.1 : 3.2;
+    this.#plumeDue = Math.min(2, this.#plumeDue + seconds * plumeRate);
+    while (this.#plumeDue >= 1) {
+      this.#plumeDue -= 1;
+      const side = (random() * 2 - 1) * fall.half * 1.25;
+      const push = 0.2 + random() * 0.75;
+      const px = fall.x + fall.outX * push - fall.outZ * side;
+      const py = fall.y + 0.08 + random() * 0.35;
+      const pz = fall.z + fall.outZ * push + fall.outX * side;
+      const plumeColour =
+        this.#biome === 'suncrest' ? 0xf7e6be : this.#biome === 'stormpeak' ? 0x6b453a : look.mist;
+      particles.dust({
+        x: px,
+        y: py,
+        z: pz,
+        vx: fall.outX * (0.35 + random() * 0.45) - fall.outZ * (random() - 0.5) * 0.35,
+        vy: 0.48 + random() * 0.68,
+        vz: fall.outZ * (0.35 + random() * 0.45) + fall.outX * (random() - 0.5) * 0.35,
+        size: 0.85 + random() * 0.55,
+        grow: 2.2 + random() * 1.1,
+        life: 1.6 + random() * 0.85,
+        colour: plumeColour,
+        alpha: look.molten ? 0.26 : 0.22,
+        gravity: -0.14,
+        drag: 0.45,
+      });
+      if (look.molten && random() < 0.55) {
+        particles.light({
+          x: px,
+          y: py + 0.1,
+          z: pz,
+          vx: fall.outX * 0.4 + (random() - 0.5) * 0.5,
+          vy: 0.9 + random() * 0.9,
+          vz: fall.outZ * 0.4 + (random() - 0.5) * 0.5,
+          size: 0.22 + random() * 0.16,
+          grow: 0.06,
+          life: 0.9 + random() * 0.5,
+          colour: random() < 0.5 ? 0xff8a36 : 0xffcb57,
+          bright: 2.1,
+          alpha: 0.78,
+          gravity: -0.25,
+          drag: 0.3,
         });
       }
     }
@@ -381,7 +436,48 @@ export function createBrookMaterial(
     .mul(onBank.oneMinus())
     .mul(BROOK_UNIFORMS.surfaceGlow)
     .mul(atmosphere.glow);
-  material.emissiveNode = fallGlow.add(magmaGlow);
+  // Animated sunlight caustics shimmer masked to shallow running water.
+  // Modulated by flowSpeed so Frostspire ice shows subtle crystalline glints
+  // while Stormpeak retains its molten magma glow.
+  const causticDrift: FloatNode = atmosphere.time.mul(max(BROOK_UNIFORMS.flowSpeed, 0.12));
+  const causticA: Vec4Node = texture(
+    noise,
+    vec2(
+      across.mul(1.15).add(causticDrift.mul(0.09)),
+      flow.y.mul(0.42).sub(causticDrift.mul(0.26)),
+    ),
+  );
+  const causticB: Vec4Node = texture(
+    noise,
+    vec2(
+      across.mul(1.45).sub(causticDrift.mul(0.07)).add(0.37),
+      flow.y.mul(0.55).sub(causticDrift.mul(0.19)).add(0.61),
+    ),
+  );
+  const causticWeb: FloatNode = clamp(
+    pow(max(causticA.b.mul(causticB.a), 1e-5), float(2.6)).mul(3.8),
+    0,
+    1.6,
+  );
+  const nonMolten: FloatNode = smoothstep(0.25, 0.85, BROOK_UNIFORMS.surfaceGlow).oneMinus();
+  const shallowMask: FloatNode = onBank
+    .oneMinus()
+    .mul(falling.oneMinus())
+    .mul(shallows.mul(0.55).add(0.45));
+  const sunHeight: FloatNode = smoothstep(0.05, 0.3, atmosphere.sunDirection.y);
+  const causticStrength: FloatNode = mix(
+    float(0.18),
+    float(0.34),
+    smoothstep(0.08, 0.65, BROOK_UNIFORMS.flowSpeed),
+  );
+  const caustics: Vec3Node = mix(atmosphere.sunColour.rgb, BROOK_UNIFORMS.foam, 0.3)
+    .mul(causticWeb)
+    .mul(shallowMask)
+    .mul(nonMolten)
+    .mul(sunHeight)
+    .mul(causticStrength)
+    .mul(atmosphere.glow);
+  material.emissiveNode = fallGlow.add(magmaGlow).add(caustics);
   // Small ripples tip the surface this way and that, so the light plays on it.
   const tip = vec3(first.g.sub(0.5), 0, second.r.sub(0.5)).mul(
     onBank
