@@ -38,6 +38,23 @@ describe('the check of a live match server', () => {
     expect(server.host.players).toBe(0);
   });
 
+  it('connects cleanly when the server enforces strict production origins', async () => {
+    server = await startServer({
+      port: 0,
+      tickMs: 2,
+      allowLocalOrigins: false,
+      createBot: wardenBots(),
+    });
+    const report = await checkLiveServer({
+      address: `http://127.0.0.1:${server.port}`,
+      stepTimeoutMs: 5000,
+    });
+    expect(report.problem).toBeNull();
+    expect(report.ok).toBe(true);
+    expect(report.playedBot).toBe(true);
+    expect(server.host.players).toBe(0);
+  });
+
   it('says so when the server has no bots, and can leave that match out', async () => {
     server = await startServer({ port: 0, tickMs: 2 });
     const address = `http://127.0.0.1:${server.port}`;

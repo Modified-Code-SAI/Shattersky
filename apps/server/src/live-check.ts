@@ -17,7 +17,7 @@ import { GAME_DATA, type GameData } from '@shattersky/data';
 import { PROTOCOL_VERSION, type ServerMessage } from '@shattersky/protocol';
 import { WebSocket } from 'ws';
 import { ScriptedPlayer } from './scripted-player.ts';
-import { MATCH_PATH } from './server.ts';
+import { DEFAULT_ALLOWED_ORIGINS, MATCH_PATH } from './server.ts';
 
 /** Where the live match server is: the address Google Cloud Run gave the service. */
 export const LIVE_MATCH_SERVER = 'https://shattersky-match-1042613800890.us-east1.run.app';
@@ -40,6 +40,8 @@ export interface LiveCheckOptions {
   bots?: boolean;
   /** The game data this code plays with. The game's own when left out. */
   data?: GameData;
+  /** The `Origin` header sent on WebSocket upgrades. Defaults to the published game's origin. */
+  origin?: string;
   /** Is given a line for each thing that happens. */
   say?: (line: string) => void;
 }
@@ -145,9 +147,12 @@ async function askStatus(address: string): Promise<ServerStatus | string> {
 }
 
 /** Opens a socket and puts a scripted player on it. */
-function dial(url: string, data: GameData, timeoutMs: number): Promise<Line> {
+function dial(url: string, data: GameData, timeoutMs: number, origin?: string): Promise<Line> {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(url, { handshakeTimeout: timeoutMs });
+    const ws = new WebSocket(url, {
+      handshakeTimeout: timeoutMs,
+      ...(origin !== undefined ? { headers: { origin } } : {}),
+    });
     const player = new ScriptedPlayer(data);
     const line: Line = {
       player,
@@ -246,8 +251,10 @@ export async function checkLiveServer(options: LiveCheckOptions): Promise<LiveRe
     }
   }
 
+  const origin = options.origin ?? DEFAULT_ALLOWED_ORIGINS[0];
+
   async function open(url: string): Promise<Line> {
-    const line = await dial(url, data, stepTimeoutMs);
+    const line = await dial(url, data, stepTimeoutMs, origin);
     lines.push(line);
     return line;
   }
