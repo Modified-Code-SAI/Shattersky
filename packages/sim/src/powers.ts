@@ -53,6 +53,7 @@ import { invocationAt } from './research.ts';
 import type { SimPlayer, SimUnit, SimZone } from './state.ts';
 import { callSkyfall, gravitate, hurlWreckage, raiseGravityWell, wreckageNear } from './isolde.ts';
 import { callDawnbreak, pulseRadiance, raiseHardlightWall } from './sol.ts';
+import { recordTeamInvocation } from './team.ts';
 import { lightningDash, raiseStaticField, tempestLeap } from './vessa.ts';
 import { bendShots } from './wind.ts';
 import { zoneReaches } from './zones.ts';
@@ -441,6 +442,7 @@ export function applyInvocation(ctx: Ctx, player: SimPlayer, command: CastInvoca
       amount: param(def, 'healPerSecond'),
     });
   }
+  recordTeamInvocation(ctx, raid, player.id, at);
 }
 
 /**

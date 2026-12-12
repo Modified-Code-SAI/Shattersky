@@ -26,6 +26,9 @@ function raid(id: number, more: Partial<RaidView>): RaidView {
     destructible: 10,
     loot: { skystone: 0, aether: 0, starshards: 0 },
     endReason: 'timeUp',
+    teamBondCharge: 0,
+    teamBondActive: false,
+    teamComboCount: 0,
     ...more,
   };
 }

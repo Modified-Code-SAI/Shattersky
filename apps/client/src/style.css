@@ -6626,3 +6626,212 @@ button:focus-visible,
   border-color: var(--edge-strong);
   background: var(--surface);
 }
+
+/* Multi-Wall Selection & Bulk Upgrade */
+.wall-quick-select {
+  margin-bottom: 0.35rem;
+}
+
+.bulk-walls .upgrade {
+  margin-top: 0.45rem;
+  margin-bottom: 0.45rem;
+}
+
+/* 2v2 Partner Resource & Builder Wisp Aid */
+.partner-actions {
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+}
+
+.partner-aid-resources {
+  margin-top: 0.45rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--edge);
+}
+
+.aid-resource-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  margin-top: 0.25rem;
+}
+
+.aid-resource-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.aid-resource-row .resource {
+  width: 1.5rem;
+  display: inline-flex;
+  justify-content: center;
+}
+
+.aid-chunk-btn {
+  flex: 1 1 0;
+  padding: 0.16rem 0.25rem;
+  font-size: 0.72rem;
+}
+
+/* Joint Raid Team Bond Meter */
+.team-bond-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+
+.team-bond {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.3rem 0.5rem;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--edge);
+  background: rgb(14 22 36 / 72%);
+  font-size: 0.76rem;
+}
+
+.team-bond.active {
+  border-color: var(--accent-bright);
+  box-shadow: 0 0 0.75rem rgb(255 214 107 / 28%);
+}
+
+.team-bond .bond-label {
+  font-weight: 700;
+  color: var(--accent-bright);
+}
+
+.team-bond .bond-meter {
+  height: 0.32rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgb(255 255 255 / 12%);
+}
+
+/* Active Ally Defense Reinforcements */
+.aid-squads {
+  align-items: center;
+}
+
+.aid-cap {
+  padding: 0.2rem 0.45rem;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--edge);
+  background: rgb(12 18 30 / 75%);
+  white-space: nowrap;
+}
+
+/* Compact 2v2 Team Comms Bar & Collapsible Chat */
+.team-comms {
+  position: absolute;
+  left: var(--gap);
+  top: var(--under-bar);
+  z-index: 14;
+  max-width: min(28rem, calc(100vw - 2 * var(--gap)));
+  padding: 0.35rem 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  pointer-events: auto;
+}
+
+.team-comms-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.28rem;
+}
+
+.team-comms-bar button {
+  padding: 0.22rem 0.48rem;
+  font-size: 0.74rem;
+}
+
+.team-comms .ping-toggle.active,
+.team-comms .chat-toggle.active {
+  border-color: var(--accent-bright);
+  color: var(--accent-bright);
+}
+
+.team-ping-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.28rem;
+}
+
+.ping-kind {
+  padding: 0.16rem 0.44rem;
+  font-size: 0.72rem;
+}
+
+.ping-kind.attack.active {
+  border-color: #ff6b57;
+  color: #ff9c8e;
+}
+
+.ping-kind.defend.active {
+  border-color: #5cc8ff;
+  color: #8fdcff;
+}
+
+.ping-kind.rally.active {
+  border-color: #5ee89c;
+  color: #93f3bd;
+}
+
+.ping-kind.warning.active {
+  border-color: #ffd257;
+  color: #ffe38f;
+}
+
+.team-chat-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  border-top: 1px solid var(--edge);
+  padding-top: 0.35rem;
+}
+
+.team-chat-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 8.5rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  font-size: 0.78rem;
+  line-height: 1.3;
+}
+
+.team-chat-log li.mine strong {
+  color: var(--accent-bright);
+}
+
+.team-chat-log li.partner strong {
+  color: #7fd8ff;
+}
+
+.team-chat-form {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.team-chat-form input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.28rem 0.48rem;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--edge);
+  background: rgb(8 12 20 / 85%);
+  color: var(--ink);
+  font-size: 0.78rem;
+}
+
+.team-chat-form button {
+  padding: 0.28rem 0.65rem;
+  font-size: 0.78rem;
+}

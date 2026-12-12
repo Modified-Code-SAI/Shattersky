@@ -255,7 +255,9 @@ export function touchRoutes(island: SimIsland | undefined): void {
 
 /** True when a unit belongs to the side that defends the island it stands on. */
 export function defendsIsland(state: SimState, unit: SimUnit): boolean {
-  if (unit.kind === 'defender' || unit.kind === 'phantom') return true;
+  if (unit.kind === 'defender' || unit.kind === 'allyDefender' || unit.kind === 'phantom') {
+    return true;
+  }
   if (unit.kind === 'raider') return false;
   // A Paragon defends at home and on a partner's island, and raids elsewhere.
   const host = state.players[unit.island];

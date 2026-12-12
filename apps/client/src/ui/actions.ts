@@ -2,11 +2,13 @@
  * Everything the interface can ask the game to do. The interface calls these
  * and nothing else: it never touches the simulation or the controls directly.
  */
+import type { TeamPingKind } from '@shattersky/protocol';
 import type { SharedStronghold } from '../account/community.ts';
 import type { OnlineKind } from '../game/lobby.ts';
 import type { ParagonId } from '../game/paragons.ts';
 import type { PresetId } from '../game/presets.ts';
 import type { Settings } from '../game/settings.ts';
+import type { QuickCalloutId } from '../game/team-comms.ts';
 import type { DrawerTab } from '../game/tools/build-tool.ts';
 import type { BiomeId } from '../render/biomes.ts';
 import type { Panel } from './model.ts';
@@ -180,6 +182,31 @@ export interface UiActions {
   loadBlueprintSlot?(tier: number): void;
   exportAccountData?(): void;
   deleteAccountData?(): void;
+
+  // Multi-wall selection & bulk upgrade/remove
+  toggleWallSelectMode?(): void;
+  selectWallRow?(): void;
+  selectConnectedWalls?(): void;
+  upgradeSelectedWalls?(): void;
+  removeSelectedWalls?(): void;
+  clearWallSelection?(): void;
+
+  // Dynamic 2v2 team cooperation
+  visitPartner?(seat: number): void;
+  sendResources?(
+    recipient: number,
+    resource: 'skystone' | 'aether' | 'starshards',
+    amount: number,
+  ): void;
+  lendWisp?(recipient: number | null): void;
+  aidArmParagon?(): void;
+  aidArmSquad?(unitType: string): void;
+  aidPickPower?(slot: 0 | 1 | 2): void;
+  recallAid?(): void;
+  toggleTeamComms?(): void;
+  setTeamPingMode?(kind: TeamPingKind | null): void;
+  sendQuickCallout?(callout: QuickCalloutId): void;
+  sendTeamChat?(text: string): void;
 
   // Settings
   changeSetting<K extends keyof Settings>(key: K, value: Settings[K]): void;

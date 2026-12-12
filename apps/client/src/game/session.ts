@@ -16,6 +16,8 @@ import {
   type RejectReason,
   type SimEvent,
   type Simulation,
+  type TeamPingKind,
+  type Vec2,
   type WorldView,
 } from '@shattersky/protocol';
 import type { GameData } from '@shattersky/data';
@@ -39,6 +41,14 @@ export interface SeatBot {
    * command from this seat right now: null means yes.
    */
   act(world: WorldView, check: (command: Command) => RejectReason | null): Command[];
+  /** Optional hook so team-aware bots react to a teammate's tactical pings. */
+  onTeamPing?(ping: {
+    readonly from: PlayerId;
+    readonly kind: TeamPingKind;
+    readonly island: PlayerId;
+    readonly at: Vec2 | null;
+    readonly target: PlayerId | null;
+  }): void;
 }
 
 export interface SessionOptions {
@@ -143,6 +153,21 @@ export class Session implements MatchSession {
     this.#seq += 1;
     this.#queue.push({ player: this.localPlayer, seq: this.#seq, command });
     return this.#seq;
+  }
+
+  /** Notifies local bot teammates of a tactical ping from the local player. */
+  notifyTeamPing(
+    kind: TeamPingKind,
+    island: PlayerId,
+    at: Vec2 | null,
+    target: PlayerId | null = null,
+  ): void {
+    const localTeam = this.sim.world.players[this.localPlayer]?.team;
+    if (localTeam === undefined) return;
+    for (const bot of this.#bots) {
+      if (this.sim.world.players[bot.seat]?.team !== localTeam) continue;
+      bot.onTeamPing?.({ from: this.localPlayer, kind, island, at, target });
+    }
   }
 
   /**

@@ -799,6 +799,64 @@ export interface WarOrderCompletedEvent extends EventBase {
   readonly reward: ResourcesView;
 }
 
+/** A Warden upgraded one or more walls or gates in a single batch. */
+export interface StructuresUpgradedEvent extends EventBase {
+  readonly type: 'structuresUpgraded';
+  readonly player: PlayerId;
+  readonly island: IslandId;
+  /** The walls/gates that were upgraded, in the order they were raised. */
+  readonly structures: readonly EntityId[];
+  /** Total resources spent on the batch. */
+  readonly cost: ResourcesView;
+}
+
+/** A Warden sent resources directly to a teammate. */
+export interface ResourcesSentEvent extends EventBase {
+  readonly type: 'resourcesSent';
+  readonly from: PlayerId;
+  readonly to: PlayerId;
+  readonly resource: Resource;
+  /** Amount requested/sent by the sender. */
+  readonly amount: number;
+  /** Amount actually transferred after clamping to the recipient's storage. */
+  readonly received: number;
+}
+
+/** A Warden lent a free Wisp to a teammate (`to !== null`) or recalled it (`to === null`). */
+export interface WispLentEvent extends EventBase {
+  readonly type: 'wispLent';
+  readonly from: PlayerId;
+  readonly to: PlayerId | null;
+}
+
+/** A Warden launched emergency reinforcement squads to defend a partner's raided stronghold. */
+export interface AllyReinforcedEvent extends EventBase {
+  readonly type: 'allyReinforced';
+  readonly player: PlayerId;
+  readonly island: IslandId;
+  readonly unitType: UnitTypeId;
+  readonly squad: EntityId;
+  readonly at: Vec2;
+  readonly landTick: number;
+}
+
+/** A Warden recalled their aiding Paragon and surviving reinforcement squads home from a partner's island. */
+export interface AidRecalledEvent extends EventBase {
+  readonly type: 'aidRecalled';
+  readonly player: PlayerId;
+  readonly island: IslandId;
+}
+
+/** Coordinated teammates triggered a Team Combo Burst during a joint raid. */
+export interface TeamBondBurstEvent extends EventBase {
+  readonly type: 'teamBondBurst';
+  readonly raid: RaidId;
+  readonly island: IslandId;
+  readonly at: Vec2;
+  readonly healedUnits: readonly EntityId[];
+  readonly comboCount: number;
+}
+
 // ---------------------------------------------------------------------------
 // The full set
 // ---------------------------------------------------------------------------
@@ -814,6 +872,7 @@ export type SimEvent =
   | StructureRemovedEvent
   | StructureUpgradeStartedEvent
   | StructureCompletedEvent
+  | StructuresUpgradedEvent
   | AscendedEvent
   | StructureDamagedEvent
   | StructureDestroyedEvent
@@ -860,7 +919,12 @@ export type SimEvent =
   | ParagonRevivedEvent
   | SkyDropLandedEvent
   | SkyDropClaimedEvent
-  | WarOrderCompletedEvent;
+  | WarOrderCompletedEvent
+  | ResourcesSentEvent
+  | WispLentEvent
+  | AllyReinforcedEvent
+  | AidRecalledEvent
+  | TeamBondBurstEvent;
 
 /** The name of an event, for example `squadLanded`. */
 export type SimEventType = SimEvent['type'];
@@ -878,6 +942,7 @@ export const EVENT_TYPES = [
   'structureRemoved',
   'structureUpgradeStarted',
   'structureCompleted',
+  'structuresUpgraded',
   'ascended',
   'structureDamaged',
   'structureDestroyed',
@@ -926,6 +991,11 @@ export const EVENT_TYPES = [
   'skyDropLanded',
   'skyDropClaimed',
   'warOrderCompleted',
+  'resourcesSent',
+  'wispLent',
+  'allyReinforced',
+  'aidRecalled',
+  'teamBondBurst',
 ] as const satisfies readonly SimEventType[];
 
 // Compile-time guard: adding to SimEvent without updating EVENT_TYPES fails typecheck.

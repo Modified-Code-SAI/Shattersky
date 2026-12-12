@@ -64,6 +64,17 @@ export interface PartnerModel {
   readonly hall: PartnerHallModel | null;
   /** Its siege unit at home, and the squads the player could send aboard. Null while it has none. */
   readonly siege: SiegeModel | null;
+  /** Seconds left before the player can send another resource chunk (0 when ready). */
+  readonly resourceAidCooldown: number;
+  /** Sender's current resources for enabling/disabling 100/250/500 gift buttons. */
+  readonly senderResources: ResourcesView;
+  /** Partner's current resources & storage caps so full stores are shown clearly. */
+  readonly partnerResources: ResourcesView;
+  readonly partnerStorage: ResourcesView;
+  /** True when the player is currently lending a Builder Wisp to this partner. */
+  readonly lentWispHere: boolean;
+  /** True when the player can lend a Builder Wisp to this partner right now. */
+  readonly canLendWisp: boolean;
 }
 
 export interface SkyChartModel {
@@ -115,6 +126,7 @@ export function skyChartOf(
   const partners = world.players.filter(
     (other) => other.team === player.team && other.id !== player.id,
   );
+  const resourceAidCooldown = secondsUntil(world, player.resourceAidReadyTick);
   return {
     rivals: rivals.map((rival): RivalModel => {
       const theirs = raidOf(rival);
@@ -136,6 +148,9 @@ export function skyChartOf(
       const upon = world.raids.find(
         (raid) => raid.defender === partner.id && raid.phase !== 'ended',
       );
+      const lentWispHere = player.lentWispTo === partner.id;
+      const canLendWisp =
+        !lentWispHere && check({ type: 'lendWisp', recipient: partner.id }) === null;
       return {
         seat: partner.id,
         tier: partner.tier,
@@ -144,6 +159,12 @@ export function skyChartOf(
         raidedBy: upon?.attackers ?? [],
         hall: partnerHallOf(world, data, player, partner, check),
         siege: siegeOf(data, player, check, partner),
+        resourceAidCooldown,
+        senderResources: player.resources,
+        partnerResources: partner.resources,
+        partnerStorage: partner.storage,
+        lentWispHere,
+        canLendWisp,
       };
     }),
   };

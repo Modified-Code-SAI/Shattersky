@@ -514,7 +514,7 @@ describe('survivors', () => {
     ctx.state.units[7]!.state = 'falling';
     endRaid(ctx, ctx.state.raids[0]!, 'retreat');
     expect(ofType(ctx.events, 'squadsReturned')).toMatchObject([{ count: 1 }]);
-    expect(stock).toEqual({ unitType: 'kindling', count: 0, away: 0, spare: 2 });
+    expect(stock).toEqual({ unitType: 'kindling', count: 0, away: 0, allyAway: 0, spare: 2 });
     expect(raider.armyUsed).toBe(5);
     expect(ctx.state.units).toHaveLength(0);
 
@@ -523,7 +523,7 @@ describe('survivors', () => {
     stock.away = 1;
     for (let i = 0; i < 3; i++) raiderAt(ctx, 'kindling', 20_000 + i * 400, 40_000);
     endRaid(ctx, next, 'retreat');
-    expect(stock).toEqual({ unitType: 'kindling', count: 0, away: 0, spare: 0 });
+    expect(stock).toEqual({ unitType: 'kindling', count: 0, away: 0, allyAway: 0, spare: 0 });
     expect(raider.healing).toMatchObject([{ count: 1 }, { count: 1 }]);
     expect(raider.armyUsed).toBe(10);
   });

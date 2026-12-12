@@ -40,8 +40,10 @@ export class CombatLights {
       const light = new PointLight(0xffffff, 0, 12, 2);
       light.name = `combat light ${i}`;
       light.castShadow = false;
-      light.visible = false;
+      // Keep attached pooled lights permanently visible at intensity 0 so Three.js
+      // never recompiles light shaders or flickers when flashes start and stop.
       const attached = i < this.#limit;
+      light.visible = attached;
       if (attached) scene.add(light);
       this.#slots.push({ light, age: 0, duration: 0.3, peak: 0, active: false, attached });
     }
@@ -67,6 +69,8 @@ export class CombatLights {
       if (slot === undefined) continue;
       const shouldAttach = i < this.#limit;
       if (shouldAttach && !slot.attached) {
+        slot.light.intensity = 0;
+        slot.light.visible = true;
         this.#scene.add(slot.light);
         slot.attached = true;
       } else if (!shouldAttach && slot.attached) {
@@ -94,7 +98,7 @@ export class CombatLights {
   ): void {
     if (this.#limit <= 0 || intensity <= 0 || duration <= 0) return;
 
-    // Pick a free slot first; otherwise steal the dimmest active slot.
+    // Pick a free slot first; otherwise steal the dimmest active slot (only if brighter).
     let chosen: LightSlot | null = null;
     let dimmest = Infinity;
     for (let i = 0; i < this.#limit; i++) {
@@ -110,6 +114,7 @@ export class CombatLights {
       }
     }
     if (chosen === null) return;
+    if (chosen.active && chosen.light.intensity > intensity) return;
 
     chosen.active = true;
     chosen.age = 0;
@@ -119,10 +124,9 @@ export class CombatLights {
     chosen.light.position.set(x, Math.max(0.35, y), z);
     chosen.light.distance = Math.max(2, distance);
     chosen.light.intensity = intensity;
-    chosen.light.visible = true;
   }
 
-  /** Smoothly decays active point lights and turns off finished ones. */
+  /** Smoothly decays active point lights and zeroes finished ones without toggling visibility. */
   update(seconds: number): void {
     const dt = Math.max(0, seconds);
     for (let i = 0; i < this.#limit; i++) {
@@ -132,7 +136,6 @@ export class CombatLights {
       if (slot.age >= slot.duration) {
         slot.active = false;
         slot.light.intensity = 0;
-        slot.light.visible = false;
         continue;
       }
       const left = 1 - slot.age / slot.duration;
@@ -146,7 +149,6 @@ export class CombatLights {
     for (const slot of this.#slots) {
       slot.active = false;
       slot.light.intensity = 0;
-      slot.light.visible = false;
     }
   }
 

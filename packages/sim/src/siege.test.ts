@@ -107,7 +107,7 @@ describe('training a siege unit', () => {
     const sim = createSim(setup());
     const player = stateOf(sim).players[0]!;
     const order = from(0, train('siegeTortoise'));
-    player.squads.push({ unitType: 'siegeTortoise', count: 0, away: 1, spare: 0 });
+    player.squads.push({ unitType: 'siegeTortoise', count: 0, away: 1, allyAway: 0, spare: 0 });
     expect(sim.check(order)).toBe('siegeSlotTaken');
     player.squads.at(-1)!.away = 0;
     expect(sim.check(order)).toBeNull();
@@ -672,7 +672,13 @@ describe('when the raid is over', () => {
     expect(state.players[0]!.healing).toMatchObject([{ unitType: 'siegeTortoise', count: 1 }]);
     expect(sim.check(from(0, train('siegeTortoise')))).toBe('siegeSlotTaken');
     // Until it stands ready again, nobody else goes aboard.
-    state.players[0]!.squads.push({ unitType: 'kindling', count: 1, away: 0, spare: 0 });
+    state.players[0]!.squads.push({
+      unitType: 'kindling',
+      count: 1,
+      away: 0,
+      allyAway: 0,
+      spare: 0,
+    });
     expect(sim.check(from(0, load('kindling', 0)))).toBe('noSiegeUnit');
     runTicks(sim, ticksFromMs(GAME_DATA.rules.raid.survivorHealMs));
     expect(sim.check(from(0, load('kindling', 0)))).toBe('siegeFull');

@@ -131,6 +131,7 @@ export function createGarrisonShow(
       state: share < 1 ? 'moving' : 'idle',
       target: null,
       formEndsTick: 0,
+      bondUntilTick: 0,
     };
   };
 

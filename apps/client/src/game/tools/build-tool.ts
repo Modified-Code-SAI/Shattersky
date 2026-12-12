@@ -11,14 +11,16 @@
  * aims the Warden's powers instead: pick one, then click a building or a spot.
  */
 import type { DataIndex, StructureCategory, StructureDef, WardenPowerDef } from '@shattersky/data';
-import type {
-  Command,
-  EntityId,
-  Facing,
-  PlayerView,
-  StructureView,
-  TilePos,
-  WorldView,
+import {
+  MAX_BULK_STRUCTURES,
+  type Command,
+  type EntityId,
+  type Facing,
+  type PlayerView,
+  type ResourcesView,
+  type StructureView,
+  type TilePos,
+  type WorldView,
 } from '@shattersky/protocol';
 import { nextStep, type Blueprint } from '../blueprint.ts';
 import {
@@ -43,6 +45,7 @@ import {
   type OverlayState,
   type ReachMark,
   type RingMark,
+  type SelectionBoxMark,
   type SynergyLinkMark,
 } from '../overlay.ts';
 import type { GroundPoint } from '../stage.ts';
@@ -71,6 +74,20 @@ import {
   wardable,
   wardenCommand,
 } from './warden.ts';
+
+/** Summary of currently multi-selected walls and gates for bulk upgrading & removal. */
+export interface BulkWallSummary {
+  readonly ids: readonly EntityId[];
+  readonly total: number;
+  readonly wallCount: number;
+  readonly gateCount: number;
+  readonly minLevel: number;
+  readonly maxLevel: number;
+  readonly eligible: number;
+  readonly affordable: number;
+  readonly cost: ResourcesView;
+  readonly blocked: string | null;
+}
 
 /** One piece on offer in the build drawer. */
 export interface DrawerCard {
@@ -201,6 +218,15 @@ interface Grab {
   lifted: boolean;
 }
 
+/** Active drag-selection box in ground coordinates. */
+interface DragBox {
+  readonly startX: number;
+  readonly startZ: number;
+  endX: number;
+  endZ: number;
+  readonly additive: boolean;
+}
+
 /** The longest wall one drag may paint. */
 const MAX_PAINT = 160;
 
@@ -260,6 +286,11 @@ export class BuildTool implements Tool {
   #facing: Facing = 0;
   #paint: TilePos[] | null = null;
   #selected: EntityId | null = null;
+  /** Multiple selected walls and gates for bulk upgrade/removal. */
+  #selectedWalls = new Set<EntityId>();
+  /** When true, left-dragging on the island selects walls/gates in a box without holding Shift. */
+  #wallSelectMode = false;
+  #selectBox: DragBox | null = null;
   #grab: Grab | null = null;
   #hover: GroundPoint | null = null;
   /** The Warden power in hand, waiting to be aimed. */
@@ -313,6 +344,246 @@ export class BuildTool implements Tool {
     return found ?? null;
   }
 
+  /** True when the Walls drag-to-select toggle mode is active. */
+  get wallSelectMode(): boolean {
+    return this.#wallSelectMode && !this.defending;
+  }
+
+  /** Currently multi-selected wall and gate structures that still exist on this island. */
+  get selectedWalls(): readonly StructureView[] {
+    if (this.#selectedWalls.size === 0 || this.defending) return [];
+    const { session, island } = this.#host;
+    const local = session.localPlayer;
+    const list: StructureView[] = [];
+    for (const s of session.sim.world.structures) {
+      if (s.island !== island.id || s.owner !== local) continue;
+      if (!this.#selectedWalls.has(s.id)) continue;
+      if (this.#isWall(s)) list.push(s);
+    }
+    return list;
+  }
+
+  /**
+   * Computes lowest-level-first upgrade eligibility, exact affordable count,
+   * and total cost for the currently multi-selected walls and gates.
+   */
+  bulkWallSummary(): BulkWallSummary | null {
+    const walls = this.selectedWalls;
+    if (walls.length === 0) return null;
+    const { session, data } = this.#host;
+    const world = session.sim.world;
+    const player = localPlayerOf(this.#host);
+    if (player === undefined) return null;
+    const free = world.match.mode === 'provingGround';
+    let wallCount = 0;
+    let gateCount = 0;
+    let minLevel = Infinity;
+    let maxLevel = 0;
+    for (const s of walls) {
+      if (s.type === 'gate') gateCount += 1;
+      else wallCount += 1;
+      if (s.level < minLevel) minLevel = s.level;
+      if (s.level > maxLevel) maxLevel = s.level;
+    }
+
+    const eligibleList: { structure: StructureView; cost: ResourcesView }[] = [];
+    let anyMaxTier = false;
+    let anyMaxLevel = false;
+    for (const s of walls) {
+      if (s.state !== 'active') continue;
+      const def = data.structure(s.type);
+      if (def === undefined) continue;
+      const nextLevel = s.level + 1;
+      if (nextLevel > def.levels.length) {
+        anyMaxLevel = true;
+        continue;
+      }
+      if (nextLevel > player.tier) {
+        anyMaxTier = true;
+        continue;
+      }
+      const nextDef = def.levels[nextLevel - 1];
+      if (nextDef === undefined) continue;
+      eligibleList.push({
+        structure: s,
+        cost: free
+          ? { skystone: 0, aether: 0, starshards: 0 }
+          : {
+              skystone: nextDef.cost.skystone ?? 0,
+              aether: nextDef.cost.aether ?? 0,
+              starshards: nextDef.cost.starshards ?? 0,
+            },
+      });
+    }
+    // Lowest-level first, matching sim's applyUpgradeMany exactly.
+    eligibleList.sort(
+      (a, b) => a.structure.level - b.structure.level || a.structure.id - b.structure.id,
+    );
+
+    let availStone = player.resources.skystone;
+    let availAether = player.resources.aether;
+    let availShards = player.resources.starshards;
+    let totalStone = 0;
+    let totalAether = 0;
+    let totalShards = 0;
+    let affordable = 0;
+    for (const item of eligibleList) {
+      if (
+        availStone < item.cost.skystone ||
+        availAether < item.cost.aether ||
+        availShards < item.cost.starshards
+      ) {
+        continue;
+      }
+      availStone -= item.cost.skystone;
+      availAether -= item.cost.aether;
+      availShards -= item.cost.starshards;
+      totalStone += item.cost.skystone;
+      totalAether += item.cost.aether;
+      totalShards += item.cost.starshards;
+      affordable += 1;
+    }
+
+    let blocked: string | null = null;
+    if (this.defending) {
+      blocked = rejectionText('underRaid');
+    } else if (eligibleList.length === 0) {
+      blocked = anyMaxTier
+        ? `Ascend to tier ${player.tier + 1} to upgrade these walls further.`
+        : anyMaxLevel
+          ? 'All selected walls are at max level.'
+          : 'No selected walls are ready to upgrade.';
+    } else if (affordable === 0) {
+      blocked = rejectionText('notEnoughResources');
+    }
+
+    return {
+      ids: walls.map((s) => s.id),
+      total: walls.length,
+      wallCount,
+      gateCount,
+      minLevel: Number.isFinite(minLevel) ? minLevel : 1,
+      maxLevel,
+      eligible: eligibleList.length,
+      affordable,
+      cost: { skystone: totalStone, aether: totalAether, starshards: totalShards },
+      blocked,
+    };
+  }
+
+  /** Toggles drag-to-select Walls mode on/off (usable without holding Shift). */
+  toggleWallSelectMode(): void {
+    if (this.defending) return;
+    this.#wallSelectMode = !this.#wallSelectMode;
+    if (this.#wallSelectMode) {
+      this.#piece = null;
+      this.#paint = null;
+      this.#grab = null;
+      this.#selected = null;
+    } else {
+      this.#selectBox = null;
+    }
+    this.#host.changed();
+  }
+
+  /** Selects the contiguous horizontal or vertical wall/gate line passing through the selected wall/gate. */
+  selectWallRow(): boolean {
+    const anchor = this.selected;
+    if (anchor === null || !this.#isWall(anchor) || this.defending) return false;
+    const byTile = this.#ownWallTileMap();
+    const trace = (dx: number, dy: number): StructureView[] => {
+      const found: StructureView[] = [anchor];
+      for (const dir of [-1, 1] as const) {
+        let tx = anchor.tile.tx + dx * dir;
+        let ty = anchor.tile.ty + dy * dir;
+        while (found.length < MAX_BULK_STRUCTURES) {
+          const hit = byTile.get(`${tx},${ty}`);
+          if (hit === undefined) break;
+          found.push(hit);
+          tx += dx * dir;
+          ty += dy * dir;
+        }
+      }
+      return found;
+    };
+    const horiz = trace(1, 0);
+    const vert = trace(0, 1);
+    const picked = vert.length > horiz.length ? vert : horiz;
+    this.#selected = null;
+    this.#grab = null;
+    this.#selectedWalls = new Set(picked.map((s) => s.id));
+    this.#host.changed();
+    return true;
+  }
+
+  /** Flood-selects all orthogonally connected own walls & gates from the currently selected wall/gate. */
+  selectConnectedWalls(): boolean {
+    const anchor = this.selected;
+    if (anchor === null || !this.#isWall(anchor) || this.defending) return false;
+    const byTile = this.#ownWallTileMap();
+    const visited = new Set<EntityId>([anchor.id]);
+    const queue: StructureView[] = [anchor];
+    const dirs = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as const;
+    while (queue.length > 0 && visited.size < MAX_BULK_STRUCTURES) {
+      const cur = queue.shift()!;
+      for (const [dx, dy] of dirs) {
+        if (visited.size >= MAX_BULK_STRUCTURES) break;
+        const next = byTile.get(`${cur.tile.tx + dx},${cur.tile.ty + dy}`);
+        if (next !== undefined && !visited.has(next.id)) {
+          visited.add(next.id);
+          queue.push(next);
+        }
+      }
+    }
+    this.#selected = null;
+    this.#grab = null;
+    this.#selectedWalls = visited;
+    this.#host.changed();
+    return true;
+  }
+
+  /** Clears multi-wall selection and exits wall-select mode. */
+  clearWallSelection(): void {
+    if (this.#selectedWalls.size === 0 && !this.#wallSelectMode && this.#selectBox === null) return;
+    this.#selectedWalls.clear();
+    this.#wallSelectMode = false;
+    this.#selectBox = null;
+    this.#host.changed();
+  }
+
+  /** Upgrades as many multi-selected walls & gates as affordable (lowest-level first). */
+  upgradeSelectedWalls(): boolean {
+    const summary = this.bulkWallSummary();
+    if (summary === null) return false;
+    const sent = this.#send({
+      type: 'upgradeStructures',
+      structures: summary.ids.slice(0, MAX_BULK_STRUCTURES),
+    });
+    this.#host.changed();
+    return sent;
+  }
+
+  /** Removes all multi-selected walls & gates in one atomic command. */
+  removeSelectedWalls(): boolean {
+    const walls = this.selectedWalls;
+    if (walls.length === 0) return false;
+    const sent = this.#send({
+      type: 'removeStructures',
+      structures: walls.slice(0, MAX_BULK_STRUCTURES).map((s) => s.id),
+    });
+    if (sent) {
+      this.#selectedWalls.clear();
+      this.#selectBox = null;
+    }
+    this.#host.changed();
+    return sent;
+  }
+
   /** True while a piece is in hand or a structure is picked out at peace: the turn key then turns it. */
   get placing(): boolean {
     if (this.defending) return false;
@@ -324,6 +595,9 @@ export class BuildTool implements Tool {
     this.#paint = null;
     this.#grab = null;
     this.#selected = null;
+    this.#selectedWalls.clear();
+    this.#wallSelectMode = false;
+    this.#selectBox = null;
     this.#power = null;
     this.#heroPower = null;
     this.#piece = this.#piece === type ? null : type;
@@ -430,12 +704,18 @@ export class BuildTool implements Tool {
       this.#paint !== null ||
       this.#grab !== null ||
       this.#selected !== null ||
+      this.#selectedWalls.size > 0 ||
+      this.#wallSelectMode ||
+      this.#selectBox !== null ||
       this.#power !== null ||
       this.#heroPower !== null;
     this.#piece = null;
     this.#paint = null;
     this.#grab = null;
     this.#selected = null;
+    this.#selectedWalls.clear();
+    this.#wallSelectMode = false;
+    this.#selectBox = null;
     this.#power = null;
     this.#heroPower = null;
     if (had) this.#host.changed();
@@ -527,6 +807,7 @@ export class BuildTool implements Tool {
     // During a raid on home, buildings cannot be placed or dragged: dragging orbits the camera instead.
     if (this.defending) return false;
     if (this.#piece !== null) return true;
+    if (info.ground !== null && (this.#wallSelectMode || info.shift)) return true;
     return info.ground !== null && this.#ownStructureAt(info.ground) !== null;
   }
 
@@ -548,8 +829,20 @@ export class BuildTool implements Tool {
       if (this.#isPainted(this.#piece)) this.#paint = [tileAt(info.ground)];
       return;
     }
+    if (this.#wallSelectMode || info.shift) {
+      this.#selectBox = {
+        startX: info.ground.x,
+        startZ: info.ground.z,
+        endX: info.ground.x,
+        endZ: info.ground.z,
+        additive: info.shift,
+      };
+      this.#host.changed();
+      return;
+    }
     const structure = this.#ownStructureAt(info.ground);
     if (structure === null) return;
+    this.#selectedWalls.clear();
     this.#selected = structure.id;
     this.#grab = {
       structure: structure.id,
@@ -564,10 +857,16 @@ export class BuildTool implements Tool {
 
   drag(info: PointerInfo): void {
     this.#hover = info.ground;
-    if (info.ground !== null) this.#follow(info.ground);
+    if (info.ground === null) return;
+    if (this.#selectBox !== null) {
+      this.#selectBox.endX = info.ground.x;
+      this.#selectBox.endZ = info.ground.z;
+      return;
+    }
+    this.#follow(info.ground);
   }
 
-  release(info: PointerInfo): void {
+  release(info: PointerInfo, dragged = false): void {
     this.#hover = info.ground;
     if (this.power !== null) {
       if (info.ground !== null) this.#usePower(this.power, info.ground);
@@ -580,6 +879,16 @@ export class BuildTool implements Tool {
       const command =
         info.ground === null ? null : paragonPowerCommand(this.#host, heroPower, info.ground);
       if (command !== null && this.#send(command)) this.#heroPower = null;
+      this.#host.changed();
+      return;
+    }
+    if (this.#selectBox !== null) {
+      if (info.ground !== null) {
+        this.#selectBox.endX = info.ground.x;
+        this.#selectBox.endZ = info.ground.z;
+      }
+      this.#finishSelectBox(this.#selectBox, dragged, info.ground);
+      this.#selectBox = null;
       this.#host.changed();
       return;
     }
@@ -610,8 +919,9 @@ export class BuildTool implements Tool {
       return;
     }
     // A click on open ground lets go of the selection.
-    if (this.#selected !== null) {
+    if (this.#selected !== null || this.#selectedWalls.size > 0) {
       this.#selected = null;
+      this.#selectedWalls.clear();
       this.#host.changed();
     }
   }
@@ -628,13 +938,18 @@ export class BuildTool implements Tool {
     const had =
       this.#power !== null ||
       this.#heroPower !== null ||
+      this.#selectBox !== null ||
       this.#paint !== null ||
       this.#grab !== null ||
       this.#piece !== null ||
+      this.#selectedWalls.size > 0 ||
+      this.#wallSelectMode ||
       this.#selected !== null;
     if (this.#power !== null || this.#heroPower !== null) {
       this.#power = null;
       this.#heroPower = null;
+    } else if (this.#selectBox !== null) {
+      this.#selectBox = null;
     } else if (this.#paint !== null) {
       // Only the stroke is dropped. The piece stays in hand for another go.
       this.#paint = null;
@@ -642,6 +957,9 @@ export class BuildTool implements Tool {
       this.#grab = null;
     } else if (this.#piece !== null) {
       this.#piece = null;
+    } else if (this.#selectedWalls.size > 0 || this.#wallSelectMode) {
+      this.#selectedWalls.clear();
+      this.#wallSelectMode = false;
     } else {
       this.#selected = null;
     }
@@ -652,6 +970,7 @@ export class BuildTool implements Tool {
   abandon(): void {
     this.#paint = null;
     this.#grab = null;
+    this.#selectBox = null;
   }
 
   act(action: string): boolean {
@@ -665,8 +984,13 @@ export class BuildTool implements Tool {
       return true;
     }
     if (action === 'removePiece') {
-      // Not in the middle of a carry: the key means the piece that is standing.
-      if (this.defending || this.#grab !== null || this.#selected === null) return false;
+      // Not in the middle of a carry: the key means the piece(s) that are standing.
+      if (this.defending || this.#grab !== null) return false;
+      if (this.#selectedWalls.size > 0) {
+        this.removeSelectedWalls();
+        return true;
+      }
+      if (this.#selected === null) return false;
       this.removeSelected();
       return true;
     }
@@ -796,9 +1120,23 @@ export class BuildTool implements Tool {
       }
     }
 
-    if (this.#piece === null && grab === null && this.#hover !== null) {
+    for (const wall of this.selectedWalls) {
+      highlights.push(this.#highlight(wall, 'selected'));
+    }
+
+    let selectionBox: SelectionBoxMark | null = null;
+    if (this.#selectBox !== null) {
+      selectionBox = {
+        minX: Math.min(this.#selectBox.startX, this.#selectBox.endX),
+        maxX: Math.max(this.#selectBox.startX, this.#selectBox.endX),
+        minZ: Math.min(this.#selectBox.startZ, this.#selectBox.endZ),
+        maxZ: Math.max(this.#selectBox.startZ, this.#selectBox.endZ),
+      };
+    }
+
+    if (this.#piece === null && grab === null && this.#selectBox === null && this.#hover !== null) {
       const under = this.#ownStructureAt(this.#hover);
-      if (under !== null && under.id !== this.#selected) {
+      if (under !== null && under.id !== this.#selected && !this.#selectedWalls.has(under.id)) {
         highlights.push(this.#highlight(under, 'hover'));
         if (selected === null) {
           const islandSyn = this.#islandSynergies(worldStructures, island.id);
@@ -826,11 +1164,80 @@ export class BuildTool implements Tool {
       cones,
       reaches,
       synergyLinks,
+      selectionBox,
       showGrid: !this.defending,
     };
   }
 
   // -------------------------------------------------------------------------
+
+  #isWall(structure: StructureView): boolean {
+    return this.#host.data.structure(structure.type)?.category === 'wall';
+  }
+
+  #ownWallTileMap(): Map<string, StructureView> {
+    const { session, island } = this.#host;
+    const local = session.localPlayer;
+    const byTile = new Map<string, StructureView>();
+    for (const s of session.sim.world.structures) {
+      if (s.island !== island.id || s.owner !== local) continue;
+      if (!this.#isWall(s)) continue;
+      byTile.set(`${s.tile.tx},${s.tile.ty}`, s);
+    }
+    return byTile;
+  }
+
+  #finishSelectBox(box: DragBox, dragged: boolean, ground: GroundPoint | null): void {
+    const dx = Math.abs(box.endX - box.startX);
+    const dz = Math.abs(box.endZ - box.startZ);
+    const isDrag = dragged || dx > 0.35 || dz > 0.35;
+    if (!isDrag) {
+      if (ground === null) return;
+      const under = this.#ownStructureAt(ground);
+      if (under === null || !this.#isWall(under)) {
+        if (!box.additive) this.#selectedWalls.clear();
+        return;
+      }
+      // Promote existing single-selected wall into the multi-selection when Shift-clicking another wall.
+      const prev = this.selected;
+      if (prev !== null && this.#isWall(prev)) {
+        this.#selectedWalls.add(prev.id);
+        this.#selected = null;
+      }
+      if (this.#selectedWalls.has(under.id)) {
+        this.#selectedWalls.delete(under.id);
+      } else if (this.#selectedWalls.size < MAX_BULK_STRUCTURES) {
+        this.#selectedWalls.add(under.id);
+      }
+      return;
+    }
+
+    const minX = Math.min(box.startX, box.endX) - 0.5;
+    const maxX = Math.max(box.startX, box.endX) + 0.5;
+    const minZ = Math.min(box.startZ, box.endZ) - 0.5;
+    const maxZ = Math.max(box.startZ, box.endZ) + 0.5;
+
+    const next = box.additive ? new Set(this.#selectedWalls) : new Set<EntityId>();
+    if (box.additive) {
+      const prev = this.selected;
+      if (prev !== null && this.#isWall(prev)) next.add(prev.id);
+    }
+
+    const { session, island } = this.#host;
+    const local = session.localPlayer;
+    for (const s of session.sim.world.structures) {
+      if (next.size >= MAX_BULK_STRUCTURES) break;
+      if (s.island !== island.id || s.owner !== local) continue;
+      if (!this.#isWall(s)) continue;
+      const cx = s.tile.tx + 0.5;
+      const cz = s.tile.ty + 0.5;
+      if (cx >= minX && cx <= maxX && cz >= minZ && cz <= maxZ) {
+        next.add(s.id);
+      }
+    }
+    this.#selectedWalls = next;
+    if (next.size > 0) this.#selected = null;
+  }
 
   #islandSynergies(
     structures: WorldView['structures'],

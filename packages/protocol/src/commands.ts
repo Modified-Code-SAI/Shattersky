@@ -16,6 +16,7 @@ import type {
   EntityId,
   InvocationTypeId,
   PlayerId,
+  Resource,
   StructureTypeId,
   UnitTypeId,
   WardenPowerId,
@@ -340,6 +341,77 @@ export interface SetTargetPriorityCommand {
 }
 
 // ---------------------------------------------------------------------------
+// Bulk wall management & team cooperation
+// ---------------------------------------------------------------------------
+
+/** Maximum structures allowed in a single batch wall command. */
+export const MAX_BULK_STRUCTURES = 200;
+
+/**
+ * Raise multiple walls or gates one level each, prioritizing lowest-level
+ * first and upgrading as many as the player can afford in one atomic tick.
+ */
+export interface UpgradeStructuresCommand {
+  readonly type: 'upgradeStructures';
+  readonly structures: readonly EntityId[];
+}
+
+/** Take multiple walls or gates off your island in one atomic tick. */
+export interface RemoveStructuresCommand {
+  readonly type: 'removeStructures';
+  readonly structures: readonly EntityId[];
+}
+
+/**
+ * Send resources directly to a teammate (100% received, clamped to recipient
+ * storage, 10 s cooldown).
+ */
+export interface SendResourcesCommand {
+  readonly type: 'sendResources';
+  readonly recipient: PlayerId;
+  readonly resource: Resource;
+  readonly amount: number;
+}
+
+/**
+ * Lend one free Wisp to a teammate (`recipient !== null`) to boost their
+ * active build/upgrade speed by +50% until finished, or recall it (`null`).
+ */
+export interface LendWispCommand {
+  readonly type: 'lendWisp';
+  readonly recipient: PlayerId | null;
+}
+
+/**
+ * Launch your Paragon onto a partner's raided island to help defend it with
+ * full manual control and powers.
+ */
+export interface AidParagonCommand {
+  readonly type: 'aidParagon';
+  readonly island: PlayerId;
+  readonly at: Vec2;
+}
+
+/**
+ * Drop one ready squad onto a partner's raided island as emergency
+ * reinforcements (up to 35% of sender's tier army capacity per raid).
+ */
+export interface ReinforceAllyCommand {
+  readonly type: 'reinforceAlly';
+  readonly island: PlayerId;
+  readonly unitType: UnitTypeId;
+  readonly at: Vec2;
+}
+
+/**
+ * Recall your aiding Paragon and any surviving emergency reinforcement squads
+ * home from a partner's island.
+ */
+export interface RecallAidCommand {
+  readonly type: 'recallAid';
+}
+
+// ---------------------------------------------------------------------------
 // The full set
 // ---------------------------------------------------------------------------
 
@@ -348,7 +420,9 @@ export type Command =
   | PlaceStructureCommand
   | MoveStructureCommand
   | RemoveStructureCommand
+  | RemoveStructuresCommand
   | UpgradeStructureCommand
+  | UpgradeStructuresCommand
   | SetStructureModeCommand
   | RearmTrapsCommand
   | TrainSquadCommand
@@ -372,7 +446,12 @@ export type Command =
   | DismissSquadCommand
   | UnloadGarrisonCommand
   | UnloadSiegeCommand
-  | SetTargetPriorityCommand;
+  | SetTargetPriorityCommand
+  | SendResourcesCommand
+  | LendWispCommand
+  | AidParagonCommand
+  | ReinforceAllyCommand
+  | RecallAidCommand;
 
 /** The name of a command, for example `landSquad`. */
 export type CommandType = Command['type'];
@@ -382,7 +461,9 @@ export const COMMAND_TYPES = [
   'placeStructure',
   'moveStructure',
   'removeStructure',
+  'removeStructures',
   'upgradeStructure',
+  'upgradeStructures',
   'setStructureMode',
   'rearmTraps',
   'trainSquad',
@@ -407,7 +488,14 @@ export const COMMAND_TYPES = [
   'unloadGarrison',
   'unloadSiege',
   'setTargetPriority',
+  'sendResources',
+  'lendWisp',
+  'aidParagon',
+  'reinforceAlly',
+  'recallAid',
 ] as const satisfies readonly CommandType[];
+
+const VALID_RESOURCES = new Set<string>(['skystone', 'aether', 'starshards']);
 
 function isWholeNum(v: unknown): v is number {
   return typeof v === 'number' && Number.isSafeInteger(v);
@@ -429,6 +517,15 @@ function isFacingVal(v: unknown): boolean {
   return v === 0 || v === 1 || v === 2 || v === 3;
 }
 
+function isEntityIdList(v: unknown): boolean {
+  return (
+    Array.isArray(v) &&
+    v.length > 0 &&
+    v.length <= MAX_BULK_STRUCTURES &&
+    v.every((entry) => isWholeNum(entry))
+  );
+}
+
 /**
  * Validates that an untrusted value has the shape and whole-number field types
  * of a known `Command`. Does not check game rules (which `Simulation.check` does).
@@ -448,6 +545,9 @@ export function validateCommand(value: unknown): value is Command {
     case 'upgradeStructure':
     case 'cancelWork':
       return isWholeNum(value.structure);
+    case 'removeStructures':
+    case 'upgradeStructures':
+      return isEntityIdList(value.structures);
     case 'setStructureMode':
       return isWholeNum(value.structure) && typeof value.mode === 'string';
     case 'setTargetPriority':
@@ -459,6 +559,7 @@ export function validateCommand(value: unknown): value is Command {
     case 'rearmTraps':
     case 'retreat':
     case 'cancelResearch':
+    case 'recallAid':
       return true;
     case 'trainSquad':
     case 'dismissSquad':
@@ -515,6 +616,20 @@ export function validateCommand(value: unknown): value is Command {
     case 'cancelTraining':
     case 'cancelInvocation':
       return value.index === null || (isWholeNum(value.index) && value.index >= 0);
+    case 'sendResources':
+      return (
+        isWholeNum(value.recipient) &&
+        typeof value.resource === 'string' &&
+        VALID_RESOURCES.has(value.resource) &&
+        isWholeNum(value.amount) &&
+        value.amount > 0
+      );
+    case 'lendWisp':
+      return value.recipient === null || isWholeNum(value.recipient);
+    case 'aidParagon':
+      return isWholeNum(value.island) && isVec2Val(value.at);
+    case 'reinforceAlly':
+      return isWholeNum(value.island) && typeof value.unitType === 'string' && isVec2Val(value.at);
     default:
       return false;
   }
@@ -574,10 +689,21 @@ export type RejectReason =
   /** Your army has no room for another squad. */
   | 'armyFull'
   /**
-   * In a raid shared with a partner, each Warden may land squads worth half
-   * their army capacity, and this squad would take you past your half.
+   * In a raid shared with a partner, each Warden may land squads worth 70%
+   * of their army capacity, and this squad would take you past your share.
    */
   | 'jointRaidLimit'
+  /**
+   * Emergency reinforcements onto a partner's raided island are capped at 35%
+   * of the sender's tier army capacity.
+   */
+  | 'allyDefenseLimit'
+  /** Recipient's storage for that resource is already full. */
+  | 'storageFull'
+  /** The named seat is not your teammate. */
+  | 'notPartner'
+  /** You have no Paragon or reinforcement squads aiding a partner right now. */
+  | 'notAiding'
   /**
    * A building this needs is not standing and working: a War Hall to train a
    * squad, an Invocation Forge to prepare an Invocation, a Research Spire to
@@ -659,6 +785,10 @@ export const REJECT_REASONS = [
   'limitReached',
   'locked',
   'jointRaidLimit',
+  'allyDefenseLimit',
+  'storageFull',
+  'notPartner',
+  'notAiding',
   'noWreckage',
   'needsUpgrade',
 ] as const satisfies readonly RejectReason[];

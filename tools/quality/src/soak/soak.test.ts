@@ -442,9 +442,8 @@ describe('the determinism soak', () => {
 
       // Two partners raid together from the start, and no other match has a
       // raid shared from the start. Either may sound the retreat and leave the
-      // other to it, and each may land half their army: a squad more is
-      // refused. Measured: 13 left, and 12 squads were refused. The weakest
-      // twelve: 7 and 12.
+      // other to it, and each may land up to 70% of their army: a squad more
+      // is refused with `jointRaidLimit`.
       expect(left).toBeGreaterThan(3);
       expect(halfLanded).toBeGreaterThan(3);
 

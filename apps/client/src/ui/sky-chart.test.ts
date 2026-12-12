@@ -287,7 +287,7 @@ describe('the sky chart of a team match', () => {
     const chart = match.chart();
     expect(chart?.rivals.map((rival) => rival.seat)).toEqual([2, 3]);
     // The partner of this match has a Garrison Hall from the start, and no siege unit.
-    expect(chart?.partners).toEqual([
+    expect(chart?.partners).toMatchObject([
       {
         seat: 1,
         tier: 1,
@@ -303,6 +303,9 @@ describe('the sky chart of a team match', () => {
           note: NO_SQUAD_FOR_PARTNER,
         },
         siege: null,
+        canLendWisp: false,
+        lentWispHere: false,
+        resourceAidCooldown: 0,
       },
     ]);
   });

@@ -27,6 +27,7 @@ import type {
   HighlightTone,
   OverlayState,
   OverlayView,
+  PingMark,
   RingMark,
   SynergyLinkMark,
 } from '../../game/overlay.ts';
@@ -87,6 +88,14 @@ const SYNERGIES: Record<SynergyLinkMark['kind'], Color> = {
   bastionRampart: new Color(0x7fd8ff),
   heartwellAura: new Color(0x6ff0a8),
   garrisonWatch: new Color(0xff9f68),
+};
+const PINGS: Record<PingMark['kind'], Color> = {
+  attack: new Color(0xff6b57),
+  defend: new Color(0x5cc8ff),
+  rally: new Color(0x5ee89c),
+  warning: new Color(0xffd257),
+  needResources: new Color(0xffb84d),
+  onMyWay: new Color(0x7fe8ff),
 };
 
 /** How wide a landing ring is, in tiles from its middle. */
@@ -416,6 +425,60 @@ export class Marks implements OverlayView {
           ? 0.8 + Math.sin(this.#seconds * 6) * 0.2
           : 0.78 + Math.sin(this.#seconds * 3.5) * 0.14;
       }
+    }
+
+    if (state.pings !== undefined) {
+      for (const ping of state.pings) {
+        const fade = Math.min(1, ping.remainingMs / 1200);
+        const phase = (this.#seconds * 1.4) % 1;
+        const outerRadius = 1.2 + phase * 2.2;
+        const outer = this.#rings.next(
+          ping.x,
+          LIFT.landing,
+          ping.z,
+          outerRadius + MARGIN,
+          outerRadius + MARGIN,
+          0,
+        );
+        outer.colour.value.copy(PINGS[ping.kind]);
+        outer.shape.value.set(outerRadius, 0.16, 0, 0);
+        outer.look.value.set(0.18, 1.1, 0, 0.35);
+        outer.alpha.value = fade * (1 - phase * 0.75);
+
+        const innerRadius = 0.75 + Math.sin(this.#seconds * 6) * 0.12;
+        const inner = this.#rings.next(
+          ping.x,
+          LIFT.front,
+          ping.z,
+          innerRadius + MARGIN,
+          innerRadius + MARGIN,
+          0,
+        );
+        inner.colour.value.copy(PINGS[ping.kind]);
+        inner.shape.value.set(innerRadius, 0.14, 0, 0);
+        inner.look.value.set(0.32, 1.4, 0, 0.55);
+        inner.alpha.value = fade;
+      }
+    }
+
+    if (state.selectionBox !== undefined && state.selectionBox !== null) {
+      const box = state.selectionBox;
+      const halfX = Math.max(0.5, (box.maxX - box.minX) / 2);
+      const halfZ = Math.max(0.5, (box.maxZ - box.minZ) / 2);
+      const cx = (box.minX + box.maxX) / 2;
+      const cz = (box.minZ + box.maxZ) / 2;
+      const frame = this.#frames.next(
+        cx,
+        LIFT.frame,
+        cz,
+        halfX + MARGIN + 0.15,
+        halfZ + MARGIN + 0.15,
+        0,
+      );
+      frame.colour.value.copy(HIGHLIGHTS.selected);
+      frame.shape.value.set(halfX, halfZ, 0.08, 0.1);
+      frame.look.value.set(0.12, 1.2, 0, 0.5);
+      frame.alpha.value = 0.9;
     }
 
     this.#rings.end();

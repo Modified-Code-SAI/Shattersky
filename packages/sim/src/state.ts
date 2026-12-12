@@ -56,6 +56,8 @@ export type SimWarOrder = Mutable<WarOrderView>;
 export interface SimSquadStock extends Mutable<SquadStockView> {
   /** Squads of this type that left on the raid the player is in. */
   away: number;
+  /** Squads of this type deployed as emergency reinforcements on a partner's raided island. */
+  allyAway: number;
   /**
    * Survivors of earlier raids that did not make up a whole squad. They wait
    * at home, take no army capacity, and join the survivors of the next raid.
@@ -201,6 +203,8 @@ export interface SimLanding extends Mutable<LandingView> {
    * that left home. Null for a squad.
    */
   passenger: SimUnit | null;
+  /** True when this squad is an emergency reinforcement defending a partner's island. */
+  allyDefense?: boolean;
 }
 
 export interface SimZone extends Mutable<ZoneView> {
@@ -283,6 +287,10 @@ export interface SimRaid extends Mutable<RaidView> {
   againstLeader: boolean;
   /** The squads that siege units brought along, in the order the siege units landed. */
   holds: SimHold[];
+  /** Seat that last cast an Invocation on this raid (for cross-teammate Invocation combos). */
+  lastInvocationBy: PlayerId | null;
+  /** Tick of the last Invocation cast on this raid. */
+  lastInvocationTick: number;
 }
 
 export interface SimState {

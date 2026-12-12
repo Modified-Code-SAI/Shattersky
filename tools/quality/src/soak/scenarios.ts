@@ -1142,11 +1142,27 @@ export const SCENARIOS: readonly Scenario[] = [
         const room = i === RAIDED ? HALL_ROOM : Math.trunc(HALL_ROOM / 2);
         const started = withHallAtTier(withMatchStart(withHallAndSpire(seat, dice, room)));
         // The raided team's two strongholds have an Aether Repeater and a
-        // Sunlance. The raiders stay at the tier below them, where half an
-        // army is small enough for a partner to go past it.
+        // Sunlance. The raiders stay at the tier below them, topped up to full
+        // capacity so a partner can still reach the 70% joint-raid cap.
         const stronghold = i < RAIDED ? started : withModes(started, dice);
+        const tierCap =
+          GAME_DATA.ascension.find((entry) => entry.tier === stronghold.tier)?.armyCapacity ?? 0;
+        const kindling = GAME_DATA.units.find((unit) => unit.id === 'kindling');
+        let squads = stronghold.squads;
+        if (i < RAIDED && kindling !== undefined) {
+          const extra = Math.floor((tierCap - armyCapacityOf(squads)) / kindling.capacity);
+          if (extra > 0) {
+            const hasKindling = squads.some((s) => s.unitType === kindling.id);
+            squads = hasKindling
+              ? squads.map((s) =>
+                  s.unitType === kindling.id ? { ...s, count: s.count + extra } : s,
+                )
+              : [...squads, { unitType: kindling.id, count: extra }];
+          }
+        }
         return {
           ...stronghold,
+          squads,
           team: i < 2 ? 0 : 1,
           // The raider's Paragon and the raided Warden's: both can fall in
           // the opening raid, early enough to come back at their Sanctums.

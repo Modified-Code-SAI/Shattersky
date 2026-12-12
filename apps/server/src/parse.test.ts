@@ -108,6 +108,33 @@ describe('reading a message', () => {
       ),
     ).toBeNull();
     expect(parse({ type: 'command', seq: 0, command: { type: 'retreat' } })).toBeNull();
+    // Bulk wall upgrades allow up to MAX_BULK_STRUCTURES entries on `structures`, while unknown arrays stay capped.
+    expect(
+      command({
+        type: 'upgradeStructures',
+        structures: Array.from({ length: 60 }, (_, i) => i + 1),
+      }),
+    ).not.toBeNull();
+    expect(
+      parse({
+        type: 'teamPing',
+        kind: 'attack',
+        island: 2,
+        at: { x: 65536, y: 131072 },
+        target: null,
+      }),
+    ).toEqual({
+      type: 'teamPing',
+      kind: 'attack',
+      island: 2,
+      at: { x: 65536, y: 131072 },
+      target: null,
+    });
+    expect(parse({ type: 'teamChat', text: '  Push   east!  ' })).toEqual({
+      type: 'teamChat',
+      text: 'Push east!',
+    });
+    expect(parse({ type: 'teamChat', text: '   ' })).toBeNull();
   });
 });
 

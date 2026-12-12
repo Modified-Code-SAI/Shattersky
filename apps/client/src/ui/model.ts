@@ -16,6 +16,7 @@ import type {
   RejectReason,
   Sigil,
   StructureState,
+  TeamPingKind,
   WorldView,
 } from '@shattersky/protocol';
 import { computeIslandSynergies, type SynergyBadge } from '@shattersky/sim';
@@ -30,6 +31,7 @@ import type { ParagonId } from '../game/paragons.ts';
 import type { ScenarioKind } from '../game/scenarios.ts';
 import type { RaidBreakdownModel } from '../game/raid-recap.ts';
 import type { Settings } from '../game/settings.ts';
+import type { TeamChatEntry } from '../game/team-comms.ts';
 import type { BiomeId } from '../render/biomes.ts';
 import {
   buildDrawer,
@@ -38,6 +40,7 @@ import {
   facingMatters,
   frontMeaningOf,
   tabOf,
+  type BulkWallSummary,
   type DrawerCard,
   type DrawerTab,
   type FrontMeaning,
@@ -353,6 +356,14 @@ export interface ParagonCardModel {
   readonly powers: readonly PowerCardModel[];
 }
 
+/** Live Team Bond synergy status during a joint 2v2 raid. */
+export interface TeamBondModel {
+  readonly active: boolean;
+  /** Progress toward the next Team Bond Surge (0..1000). */
+  readonly charge: number;
+  readonly comboCount: number;
+}
+
 export interface RaidModel {
   readonly kind: ScenarioKind;
   readonly phase: 'scout' | 'assault' | 'ended';
@@ -371,9 +382,11 @@ export interface RaidModel {
   /**
    * The partners who fly this raid with the player, by seat. Empty for a raid
    * flown alone. A shared raid splits its loot, each of them may land up to
-   * half their army, and a retreat takes home only the Warden who calls it.
+   * 70% of their army, and a retreat takes home only the Warden who calls it.
    */
   readonly partners: readonly number[];
+  /** Live Team Bond aura & combo surge meter during joint 2v2 raids. */
+  readonly teamBond?: TeamBondModel | null;
   readonly squads: readonly SquadCardModel[];
   readonly paragon: ParagonCardModel | null;
   readonly invocations: readonly PowerCardModel[];
@@ -428,9 +441,9 @@ function raidHint(
   if (armed?.kind === 'paragon') return 'Click the sandy ring to land your Paragon.';
   if (armed !== null) return 'Click where the power should strike. Right click puts it away.';
   if (squadsLeft) {
-    // A raid shared with a partner holds each of them to half their army.
+    // A raid shared with a partner holds each of them to 70% of their army.
     return raid.attackers.length > 1
-      ? 'Pick a squad, then click the sandy ring to land it. With your partner here, each of you can land up to half your army.'
+      ? 'Pick a squad, then click the sandy ring to land it. With your partner here, each of you can land up to 70% of your army — fight near each other to charge Team Bond!'
       : 'Pick a squad, then click the sandy ring to land it.';
   }
   // With no squad left to land, the Paragon is what there is to do.
@@ -527,6 +540,16 @@ export function buildRaidModel(
     };
   });
 
+  const partners = raid.attackers.filter((seat) => seat !== player.id);
+  const teamBond: TeamBondModel | null =
+    partners.length > 0
+      ? {
+          active: raid.teamBondActive,
+          charge: raid.teamBondCharge,
+          comboCount: raid.teamComboCount,
+        }
+      : null;
+
   return {
     kind: extras.kind,
     phase: raid.phase,
@@ -537,7 +560,8 @@ export function buildRaidModel(
     renownSigils: raid.renownSigils,
     endReason: raid.endReason,
     loot: raid.loot,
-    partners: raid.attackers.filter((seat) => seat !== player.id),
+    partners,
+    teamBond,
     squads,
     paragon,
     invocations,
@@ -643,6 +667,11 @@ export interface BuildNextModel {
   readonly key: string;
 }
 
+/** UI summary of multiple selected walls & gates for bulk upgrade and removal. */
+export interface BulkWallSelectionModel extends BulkWallSummary {
+  readonly price: readonly PriceModel[];
+}
+
 export interface BuildModel {
   readonly tier: number;
   /** The drawer's tabs, in order. One is open. */
@@ -653,6 +682,10 @@ export interface BuildModel {
   /** Buildings that count toward the tier's structure limit. */
   readonly structures: { readonly count: number; readonly limit: number };
   readonly selection: SelectionModel | null;
+  /** Multi-wall selection summary when walls/gates are bulk-selected, or null. */
+  readonly bulkWalls?: BulkWallSelectionModel | null;
+  /** True while drag-to-select Walls mode is toggled on. */
+  readonly wallSelectMode?: boolean;
   /** True when a blueprint is saved. */
   readonly hasBlueprint: boolean;
   /**
@@ -701,6 +734,10 @@ export interface BuildExtras {
   readonly selected: number | null;
   /** True when the selected structure may be taken off the island. */
   readonly canRemove: boolean;
+  /** Current multi-wall selection summary, or null/undefined. */
+  readonly bulkWalls?: BulkWallSummary | null;
+  /** True while drag-to-select Walls mode is toggled on. */
+  readonly wallSelectMode?: boolean;
   readonly blueprint: Blueprint | null;
   readonly bindings: Bindings;
   /** True in the builder. See `BuildModel.sandbox`. */
@@ -740,6 +777,12 @@ function buildHint(
       `${reach === null ? '' : `${reach} `}Right click puts it away.`
     );
   }
+  if (extras.wallSelectMode) {
+    return 'Drag a box over your walls and gates to select them for bulk upgrade. Right click exits.';
+  }
+  if (extras.bulkWalls !== undefined && extras.bulkWalls !== null) {
+    return `${extras.bulkWalls.total} walls selected. Upgrade as many as you can afford in one click, or hold Shift to add more.`;
+  }
   if (extras.selected !== null) {
     const remove = extras.canRemove ? keyOf(extras.bindings, 'removePiece') : '';
     // The turn key is only worth a mention for a piece that turning changes.
@@ -752,7 +795,7 @@ function buildHint(
       `${remove === '' ? '' : `, ${remove} to remove it`}. Click open ground to let go.`
     );
   }
-  return 'Pick a piece from the drawer, or click a structure to move it.';
+  return 'Pick a piece from the drawer, click a structure to move it, or Shift + drag to select walls.';
 }
 
 /**
@@ -906,6 +949,14 @@ export function buildBuildModel(
     };
   }
 
+  const bulkWalls: BulkWallSelectionModel | null =
+    extras.bulkWalls !== undefined && extras.bulkWalls !== null
+      ? {
+          ...extras.bulkWalls,
+          price: hasEconomy(world) ? priceOf(extras.bulkWalls.cost, player.resources) : [],
+        }
+      : null;
+
   return {
     tier: player.tier,
     tabs,
@@ -919,6 +970,8 @@ export function buildBuildModel(
       limit: data.tier(player.tier)?.structureLimit ?? 0,
     },
     selection,
+    bulkWalls,
+    wallSelectMode: extras.wallSelectMode === true,
     hasBlueprint: extras.blueprint !== null,
     buildNext: buildNextOf(world, data, player, extras),
     // While the stronghold is raided the line under the island is about defending it.
@@ -940,6 +993,16 @@ export function buildBuildModel(
 // ---------------------------------------------------------------------------
 // Everything
 // ---------------------------------------------------------------------------
+
+/** 2v2 team communications bar & collapsible team chat state. */
+export interface TeamCommsModel {
+  readonly hasPartner: boolean;
+  readonly open: boolean;
+  readonly unread: number;
+  readonly pingMode: TeamPingKind | null;
+  readonly messages: readonly TeamChatEntry[];
+  readonly localPlayer: number;
+}
 
 export interface ReadoutModel {
   readonly visible: boolean;
@@ -979,7 +1042,7 @@ export interface UiModel {
   readonly topBar: TopBarModel | null;
   readonly raid: RaidModel | null;
   readonly build: BuildModel | null;
-  /** A partner's stronghold under raid, while the player looks at it to help. */
+  /** A partner's stronghold (visiting at peace or helping defend during a raid). */
   readonly aid: AidModel | null;
   /** The replay of a raid, while one plays. */
   readonly replay: ReplayModel | null;
@@ -1044,4 +1107,6 @@ export interface UiModel {
   readonly ceremony: CeremonyModel | null;
   /** Compact tactical combat feed items (max 3, 4s TTL). */
   readonly combatFeed: readonly CombatFeedItem[];
+  /** 2v2 team comms bar & chat state, or null when playing solo. */
+  readonly teamComms?: TeamCommsModel | null;
 }

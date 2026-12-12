@@ -292,6 +292,9 @@ export class Stage {
   readonly #farMaterial: MeshStandardNodeMaterial;
 
   #quality: QualitySettings;
+  #pendingQuality: QualityName | null = null;
+  #fxLoad = 1;
+  #viewedIsland: number | null = null;
   readonly #hints: MachineHints;
   /**
    * The ground of every island shown lately, by its shape. A player turns
@@ -560,6 +563,12 @@ export class Stage {
    * drawn so far is dropped, so it is safe to call again for a new match.
    */
   showIsland(island: IslandView): void {
+    this.#viewedIsland = island.id;
+    if (this.#pendingQuality !== null) {
+      const pending = this.#pendingQuality;
+      this.#pendingQuality = null;
+      if (this.stats.auto && pending !== this.#quality.name) this.#applyQuality(pending);
+    }
     // The shots of this island are drawn with a new layer: it is readied unseen too.
     this.#primed = false;
     this.#structures?.dispose();
@@ -784,14 +793,33 @@ export class Stage {
   frame(world: WorldView, blend: number, seconds: number): void {
     if (this.#disposed || this.#lost) return;
     const startedAt = performance.now();
+    const raidActive =
+      this.#viewedIsland !== null &&
+      world.raids.some((raid) => raid.island === this.#viewedIsland && raid.phase !== 'ended');
     if (this.#lastFrameAt !== null) {
       const between = startedAt - this.#lastFrameAt;
       this.stats.frameMs += (between - this.stats.frameMs) * 0.08;
       if (this.stats.auto) {
         const next = this.#governor.update(between, this.#quality.name, this.stats.workMs);
-        if (next !== null) this.#applyQuality(next);
+        if (next !== null) {
+          if (raidActive) this.#pendingQuality = next;
+          else this.#applyQuality(next);
+        }
       }
     }
+    if (!raidActive && this.#pendingQuality !== null) {
+      const pending = this.#pendingQuality;
+      this.#pendingQuality = null;
+      if (this.stats.auto && pending !== this.#quality.name) this.#applyQuality(pending);
+    }
+    // Smooth adaptive FX load factor (0.25..1.0): keeps 60 fps steady during dense combat
+    // without tearing down post-processing, shadows, or terrain mid-fight.
+    const denseUnits = world.units.length > 40 ? Math.min(1, (world.units.length - 40) / 80) : 0;
+    const framePressure = this.stats.frameMs > 19 ? Math.min(1, (this.stats.frameMs - 19) / 14) : 0;
+    const targetLoad = Math.max(0.25, 1 - Math.max(denseUnits * 0.55, framePressure * 0.75));
+    this.#fxLoad += (targetLoad - this.#fxLoad) * Math.min(1, Math.max(0.02, seconds * 3));
+    this.#director?.setLoadFactor(this.#fxLoad);
+
     this.#lastFrameAt = startedAt;
     this.#time += seconds;
 

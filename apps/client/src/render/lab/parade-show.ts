@@ -325,6 +325,7 @@ export function createParadeShow(
       state,
       target: null,
       formEndsTick: 0,
+      bondUntilTick: 0,
     };
   };
 

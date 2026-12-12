@@ -43,7 +43,7 @@ import {
   rectCentre,
   rectOf,
 } from './geometry.ts';
-import { MAX_BODY } from './nav.ts';
+import { MAX_BODY, gridOf, isReachableFromRim, pushOut, tileAt } from './nav.ts';
 import type { SimLanding, SimPlayer, SimState, SimUnit } from './state.ts';
 
 // ---------------------------------------------------------------------------
@@ -117,12 +117,14 @@ function homePost(
 
 /**
  * Where a Paragon stands at home and comes back to life, and the way it
- * faces: its post, or the nearest free ground when something is built there.
+ * faces: its post, or the nearest free ground (preferring ground reachable
+ * from the outer rim so it never spawns inside a sealed pocket).
  */
 export function homeSpot(
   state: SimState,
   index: DataIndex,
   seat: number,
+  ctx?: Ctx,
 ): { x: Fixed; y: Fixed; facing: Angle } {
   const island = state.islands[seat];
   const paragon = state.players[seat]?.paragon;
@@ -132,16 +134,22 @@ export function homeSpot(
 
   // The same body the physics gives it against structures.
   const body = fx.min(fixedFromMilli(radius), MAX_BODY);
-  if (roomAt(state, index, seat, post, body)) return post;
+  const grid = ctx === undefined ? undefined : gridOf(ctx, seat);
+  const reachable = (spot: { x: Fixed; y: Fixed }): boolean =>
+    grid === undefined || isReachableFromRim(grid, 'defender', tileAt(grid, spot.x, spot.y));
+
+  if (roomAt(state, index, seat, post, body) && reachable(post)) return post;
   // Look further and further out, a ring of spots at a time, and take the
-  // nearest spot with room. A ring further out can still hold a nearer spot
-  // than the corner of this one, so the search goes on until none can.
-  let best: { x: Fixed; y: Fixed; facing: Angle } | null = null;
-  let bestSq = 0;
+  // nearest spot with room (preferring spots reachable from the rim).
+  let bestReachable: { x: Fixed; y: Fixed; facing: Angle } | null = null;
+  let bestReachableSq = 0;
+  let bestAny: { x: Fixed; y: Fixed; facing: Angle } | null = null;
+  let bestAnySq = 0;
   const rings = Math.ceil((island.sizeTiles * fixedFromMilli(1000)) / HOME_STEP);
   for (let ring = 1; ring <= rings; ring++) {
     const reach = ring * HOME_STEP;
-    if (best !== null && reach * reach > bestSq) break;
+    if (bestReachable !== null && reach * reach > bestReachableSq) break;
+    if (grid === undefined && bestAny !== null && reach * reach > bestAnySq) break;
     for (let j = -ring; j <= ring; j++) {
       for (let i = -ring; i <= ring; i++) {
         if (Math.max(Math.abs(i), Math.abs(j)) !== ring) continue;
@@ -151,14 +159,52 @@ export function homeSpot(
           facing: post.facing,
         };
         const distanceSq = fx.lengthSq(fx.sub(spot.x, post.x), fx.sub(spot.y, post.y));
-        if (best !== null && distanceSq >= bestSq) continue;
         if (!roomAt(state, index, seat, spot, body)) continue;
-        best = spot;
-        bestSq = distanceSq;
+        if (bestAny === null || distanceSq < bestAnySq) {
+          bestAny = spot;
+          bestAnySq = distanceSq;
+        }
+        if (reachable(spot) && (bestReachable === null || distanceSq < bestReachableSq)) {
+          bestReachable = spot;
+          bestReachableSq = distanceSq;
+        }
       }
     }
   }
-  return best ?? post;
+  return bestReachable ?? bestAny ?? post;
+}
+
+/**
+ * Ensures no ground defending unit (Champion or defender) on `islandId` is
+ * left overlapping or trapped inside a newly placed or moved structure.
+ */
+export function evictOverlappedDefenders(ctx: Ctx, islandId: number): void {
+  const { state, index } = ctx;
+  const island = state.islands[islandId];
+  const grid = gridOf(ctx, islandId);
+  if (island === undefined || grid === undefined) return;
+  for (const unit of state.units) {
+    if (unit.island !== islandId || !inTheFight(unit) || !defendsIsland(state, unit)) continue;
+    const body = bodyOf(ctx, unit);
+    if (body?.layer !== 'ground') continue;
+    const radius = fx.min(fixedFromMilli(body.radiusMilli), MAX_BODY);
+    const tile = tileAt(grid, unit.pos.x, unit.pos.y);
+    const blocked =
+      !roomAt(state, index, islandId, unit.pos, radius) ||
+      (grid.blocker[tile] !== 0 && grid.gate[tile] !== 1);
+    if (!blocked) continue;
+    // First push cleanly out of structures; if still sealed/blocked, step to a reachable open spot.
+    pushOut(grid, 'defender', unit.pos, radius);
+    const afterTile = tileAt(grid, unit.pos.x, unit.pos.y);
+    if (
+      !roomAt(state, index, islandId, unit.pos, radius) ||
+      !isReachableFromRim(grid, 'defender', afterTile)
+    ) {
+      const spot = homeSpot(state, index, islandId, ctx);
+      unit.pos.x = spot.x;
+      unit.pos.y = spot.y;
+    }
+  }
 }
 
 /** A Warden's Paragon as a unit, alive and on an island. Undefined when it is neither. */

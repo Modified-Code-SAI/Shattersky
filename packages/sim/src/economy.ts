@@ -9,11 +9,13 @@
  */
 import { RESOURCES, type ResourceAmounts, type StructureDef } from '@shattersky/data';
 import {
+  MAX_BULK_STRUCTURES,
   ticksFromMs,
   type CancelWorkCommand,
   type PlayerId,
   type RejectReason,
   type UpgradeStructureCommand,
+  type UpgradeStructuresCommand,
 } from '@shattersky/protocol';
 import { canPay, grantClamped, isWhole, pay } from './checks.ts';
 import {
@@ -32,6 +34,7 @@ import {
 import { countHoldings } from './create.ts';
 import { upgradeParagon } from './paragons.ts';
 import type { SimPlayer, SimState, SimStructure } from './state.ts';
+import { LENT_WISP_SPEED_PERMILLE } from './team.ts';
 
 /** A collector's rate is per minute, so its output is counted in this many parts of a unit. */
 const TICKS_PER_MINUTE = ticksFromMs(60_000);
@@ -43,16 +46,23 @@ const WISP_LODGE_SPEED_CAP = 750;
 const CANCEL_WORK_REFUND_PERMILLE = 750;
 
 /**
- * Total build/upgrade speed bonus (in permille, capped at 750 = +75%) granted
- * by a Warden's standing, operational Wisp Lodges.
+ * Total build/upgrade speed bonus (in permille) granted by a Warden's
+ * standing, operational Wisp Lodges (capped at +75%) plus any teammate's
+ * lent Wisp (+50% per lent Wisp).
  */
 export function wispSpeedBonusPermille(state: SimState, owner: PlayerId): number {
-  let bonus = 0;
+  let lodgeBonus = 0;
   for (const structure of state.structures) {
     if (structure.owner !== owner || !works(structure)) continue;
-    if (structure.type === 'wispLodge') bonus += WISP_LODGE_SPEED_PER_LEVEL * structure.level;
+    if (structure.type === 'wispLodge') lodgeBonus += WISP_LODGE_SPEED_PER_LEVEL * structure.level;
   }
-  return Math.min(WISP_LODGE_SPEED_CAP, bonus);
+  let allyBonus = 0;
+  for (const other of state.players) {
+    if (other.id !== owner && other.lentWispTo === owner) {
+      allyBonus += LENT_WISP_SPEED_PERMILLE;
+    }
+  }
+  return Math.min(WISP_LODGE_SPEED_CAP, lodgeBonus) + allyBonus;
 }
 
 /**
@@ -65,9 +75,9 @@ export function starfallTicks(ctx: Ctx, ticks: number): number {
   return Math.max(1, Math.floor((ticks * permille) / 1000));
 }
 
-/** Counts a Warden's busy Wisps again: one for every structure being built or upgraded. */
+/** Counts a Warden's busy Wisps again: one per active build/upgrade plus one if lent to a partner. */
 export function countWisps(state: SimState, player: SimPlayer): void {
-  let busy = 0;
+  let busy = player.lentWispTo !== null ? 1 : 0;
   for (const structure of state.structures) {
     if (structure.owner === player.id && structure.work !== null) busy += 1;
   }
@@ -204,6 +214,121 @@ export function applyUpgrade(ctx: Ctx, player: SimPlayer, command: UpgradeStruct
     island: structure.island,
     level: structure.level + 1,
     endsTick: state.tick + step.ticks,
+  });
+}
+
+/** Resolves unique owned wall/gate candidates sorted lowest-level first, then by ascending id. */
+function sortedWallCandidates(
+  ctx: Ctx,
+  player: SimPlayer,
+  ids: readonly number[],
+): {
+  readonly walls: { structure: SimStructure; def: StructureDef }[];
+  readonly firstError: RejectReason | null;
+} {
+  const { state, index } = ctx;
+  const seen = new Set<number>();
+  const walls: { structure: SimStructure; def: StructureDef }[] = [];
+  let firstError: RejectReason | null = null;
+  for (const id of ids) {
+    if (!isWhole(id)) return { walls: [], firstError: 'malformed' };
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const structure = findById(state.structures, id);
+    if (structure === undefined) {
+      firstError ??= 'unknownTarget';
+      continue;
+    }
+    if (structure.owner !== player.id) {
+      firstError ??= 'notYours';
+      continue;
+    }
+    const def = index.structure(structure.type);
+    if (def?.category !== 'wall') {
+      firstError ??= 'unknownType';
+      continue;
+    }
+    if (structure.state !== 'active') {
+      firstError ??= 'structureBusy';
+      continue;
+    }
+    walls.push({ structure, def });
+  }
+  walls.sort((a, b) => a.structure.level - b.structure.level || a.structure.id - b.structure.id);
+  return { walls, firstError };
+}
+
+export function checkUpgradeMany(
+  ctx: Ctx,
+  player: SimPlayer,
+  command: UpgradeStructuresCommand,
+): RejectReason | null {
+  const { state } = ctx;
+  if (!Array.isArray(command.structures) || command.structures.length === 0) return 'malformed';
+  if (command.structures.length > MAX_BULK_STRUCTURES) return 'malformed';
+  if (player.raidedBy !== null) return 'underRaid';
+  const { walls, firstError } = sortedWallCandidates(ctx, player, command.structures);
+  if (walls.length === 0) return firstError ?? 'unknownTarget';
+  let reason: RejectReason | null = null;
+  const economy = hasEconomy(state);
+  for (const { structure, def } of walls) {
+    const step = upgradeStep(ctx, player, structure, def);
+    if (typeof step === 'string') {
+      reason ??= step;
+      continue;
+    }
+    if (!economy || canPay(player, step.cost)) return null;
+    reason ??= 'notEnoughResources';
+  }
+  return reason ?? 'unknownTarget';
+}
+
+export function applyUpgradeMany(
+  ctx: Ctx,
+  player: SimPlayer,
+  command: UpgradeStructuresCommand,
+): void {
+  const { state, index, events } = ctx;
+  const { walls } = sortedWallCandidates(ctx, player, command.structures);
+  const economy = hasEconomy(state);
+  const upgradedIds: number[] = [];
+  const totalCost = { skystone: 0, aether: 0, starshards: 0 };
+
+  for (const { structure, def } of walls) {
+    const step = upgradeStep(ctx, player, structure, def);
+    if (typeof step === 'string') continue;
+    if (economy && !canPay(player, step.cost)) continue;
+    if (economy) {
+      pay(player, step.cost);
+      totalCost.skystone += step.cost.skystone ?? 0;
+      totalCost.aether += step.cost.aether ?? 0;
+      totalCost.starshards += step.cost.starshards ?? 0;
+    }
+    structure.level += 1;
+    const hp = structureMaxHp(state, def, structure.level);
+    structure.hp = Math.max(1, structure.hp + hp - structure.maxHp);
+    structure.maxHp = hp;
+    upgradedIds.push(structure.id);
+    events.push({
+      tick: state.tick,
+      type: 'structureCompleted',
+      structure: structure.id,
+      structureType: structure.type,
+      island: structure.island,
+      level: structure.level,
+    });
+  }
+
+  if (upgradedIds.length === 0) return;
+  invalidateSynergies(ctx, player.id);
+  countHoldings(state, index, player);
+  events.push({
+    tick: state.tick,
+    type: 'structuresUpgraded',
+    player: player.id,
+    island: player.id,
+    structures: upgradedIds,
+    cost: totalCost,
   });
 }
 
@@ -409,13 +534,28 @@ function rebuild(ctx: Ctx, structure: SimStructure): void {
  * rebuilds what is due, and collectors add to the stores.
  */
 export function advanceEconomy(ctx: Ctx): void {
-  const { state, index } = ctx;
+  const { state, index, events } = ctx;
   const produces = hasEconomy(state);
   const rapidAether = hasMutator(state, 'rapidAether');
 
-  // Operational Wisp Lodges accelerate all active construction/upgrades on the island.
+  // Auto-release any lent Wisp whose recipient has finished all active builds/upgrades.
+  for (const lender of state.players) {
+    if (lender.lentWispTo === null) continue;
+    const recipientId = lender.lentWispTo;
+    const recipientHasWork = state.structures.some(
+      (s) => s.owner === recipientId && s.work !== null,
+    );
+    if (!recipientHasWork) {
+      lender.lentWispTo = null;
+      countWisps(state, lender);
+      events.push({ tick: state.tick, type: 'wispLent', from: lender.id, to: null });
+    }
+  }
+
+  // Operational Wisp Lodges + lent teammate Wisps accelerate active construction/upgrades.
   for (const player of state.players) {
-    if (player.wispsBusy === 0) {
+    const hasActiveWork = state.structures.some((s) => s.owner === player.id && s.work !== null);
+    if (!hasActiveWork) {
       player.wispBonus = 0;
       continue;
     }

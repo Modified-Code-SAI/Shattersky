@@ -18,6 +18,7 @@ import {
   type RaidView,
   type ServerMessage,
   type SimEvent,
+  type TeamPingKind,
 } from '@shattersky/protocol';
 import { DEMO_REFERENCE, runDemoReference } from '@shattersky/sim';
 import { Vector3 } from 'three/webgpu';
@@ -57,7 +58,7 @@ import { equippedSkinFor } from './mastery.ts';
 import { isParagonId, PARAGON_IDS, PARAGON_THEMES, type ParagonId } from './paragons.ts';
 import { PRESETS, buildPresetLayout, type PresetId } from './presets.ts';
 import { CameraRig, overviewOf, type CameraLimits, type CameraView } from './camera-rig.ts';
-import { footprintCentre, footprintOf, shapeOf } from './ground.ts';
+import { footprintCentre, footprintOf, shapeOf, toVec2 } from './ground.ts';
 import { actionDef, isBindable, keyLabel, rebind, unbind } from './input/bindings.ts';
 import { edgePan } from './input/edge-pan.ts';
 import { Keyboard } from './input/keyboard.ts';
@@ -65,6 +66,7 @@ import { Pointer, type PointerSpot } from './input/pointer.ts';
 import { NO_OVERLAY, type HighlightMark, type OverlayView, type RingMark } from './overlay.ts';
 import { saveReplay } from './replay-store.ts';
 import { SkyDropOverlay, skyDropRewardLabel, type SkyDropPin } from './sky-drops.ts';
+import { QUICK_CALLOUTS, TeamComms, type QuickCalloutId } from './team-comms.ts';
 import { WorldGuideArrow, clampGuidePin, type WorldGuidePin } from './world-guide.ts';
 import { WorldPopups, type PopupTone } from './world-popups.ts';
 import {
@@ -76,6 +78,8 @@ import {
 import {
   AID_FROM_CHART,
   JOIN_FROM_CHART,
+  aidRecalledLine,
+  allyReinforcedLine,
   castOf,
   garrisonSalliedLine,
   homeRaidEndedLine,
@@ -85,14 +89,18 @@ import {
   raidJoinedLine,
   raidLeftLine,
   raidStartedLine,
+  resourcesSentLine,
   sigilLostLine,
   squadGarrisonedLine,
   squadLoadedLine,
   squadName,
   squadReleasedLine,
+  structuresUpgradedLine,
+  teamBondBurstLine,
   trapSprungLine,
   wardenName,
   wardenUsedLine,
+  wispLentLine,
 } from './news.ts';
 import {
   EMPTY_LAYOUT,
@@ -340,6 +348,9 @@ export class Game implements UiActions {
   readonly #popups: WorldPopups | null;
   readonly #combatText: CombatTextPool | null;
   readonly #recap = new RaidRecapTracker();
+  readonly #teamComms = new TeamComms();
+  #tickDirty = false;
+  #lastPresentAt = -Infinity;
   #tourOpen = false;
   #lastGuideDone = -1;
   #guideCelebration: string | null = null;
@@ -516,17 +527,40 @@ export class Game implements UiActions {
       onAction: (action, at) => this.#act(action, at),
     });
     this.#pointer = new Pointer({
-      wantsPress: (spot) => this.#playing && this.#tool?.wantsPress(this.#info(spot)) === true,
-      press: (spot) => this.#tool?.press(this.#info(spot)),
-      drag: (spot) => {
-        if (this.#playing) this.#tool?.drag(this.#info(spot));
+      wantsPress: (spot) => {
+        if (!this.#playing) return false;
+        if (this.#teamComms.pingMode !== null) return true;
+        return this.#tool?.wantsPress(this.#info(spot)) === true;
       },
-      release: (spot, dragged) => this.#tool?.release(this.#info(spot), dragged),
+      press: (spot) => {
+        if (this.#teamComms.pingMode !== null) return;
+        this.#tool?.press(this.#info(spot));
+      },
+      drag: (spot) => {
+        if (this.#playing && this.#teamComms.pingMode === null) this.#tool?.drag(this.#info(spot));
+      },
+      release: (spot, dragged) => {
+        if (this.#teamComms.pingMode !== null) {
+          this.#dropPingAt(spot, this.#teamComms.pingMode);
+          this.#teamComms.clearPingMode();
+          this.#dirty = true;
+          return;
+        }
+        this.#tool?.release(this.#info(spot), dragged);
+      },
       click: (spot) => {
         if (this.#playing) this.#tool?.click(this.#info(spot));
       },
       secondary: (spot) => {
+        if (this.#teamComms.pingMode !== null) {
+          this.#teamComms.clearPingMode();
+          this.#dirty = true;
+          return;
+        }
         if (this.#playing) this.#tool?.secondary(this.#info(spot));
+      },
+      pingClick: (spot) => {
+        if (this.#playing) this.#dropPingAt(spot, 'attack');
       },
       abandon: () => this.#tool?.abandon(),
       orbit: (dx, dy) => {
@@ -777,8 +811,10 @@ export class Game implements UiActions {
     const world = this.#session.sim.world;
     if (world.tick !== this.#lastTick) {
       this.#lastTick = world.tick;
-      if (this.#screen !== 'menu' || this.#settings.showReadout || this.#clockHeld) {
+      if (this.#clockHeld || this.#settings.showReadout) {
         this.#dirty = true;
+      } else if (this.#screen !== 'menu') {
+        this.#tickDirty = true;
       }
     }
     const watching = this.#watching;
@@ -795,8 +831,6 @@ export class Game implements UiActions {
       this.#turnTo = null;
       this.#goTo(island, screen);
     }
-    // There is nothing to do on a partner's stronghold once it is at peace again.
-    if (this.#screen === 'aid' && raidOn(world, this.#island.id) === undefined) this.goHome();
 
     const raid = this.#raid();
     if (raid?.phase === 'ended') {
@@ -805,19 +839,6 @@ export class Game implements UiActions {
         this.#dirty = true;
       }
       if (this.#session.autoplay && time - this.#endedAt > REPLAY_DELAY_MS) this.#replay();
-    }
-
-    if (this.#dirty) {
-      this.#dirty = false;
-      const model = this.#model(time);
-      if (typeof document !== 'undefined' && document.body !== null) {
-        const nextState = shellStateOf(this.#screen, this.#panel, world, raid?.phase === 'ended');
-        if (nextState !== this.#lastShellState) {
-          this.#lastShellState = nextState;
-          document.body.dataset.state = nextState;
-        }
-      }
-      this.#present(model);
     }
 
     // Drive Highmeadow's morning -> golden afternoon -> Starfall dusk atmosphere.
@@ -847,8 +868,9 @@ export class Game implements UiActions {
       extraRings.push(guideVisual.ring);
     }
     const guideHighlight = guideVisual?.highlight ?? null;
+    const activePings = this.#playing ? this.#teamComms.overlayPings(this.#island.id) : [];
     this.#overlay.show(
-      guideHighlight === null && extraRings === null
+      guideHighlight === null && extraRings === null && activePings.length === 0
         ? baseOverlay
         : {
             ...baseOverlay,
@@ -857,14 +879,28 @@ export class Game implements UiActions {
                 ? baseOverlay.highlights
                 : [...baseOverlay.highlights, guideHighlight],
             rings: extraRings === null ? baseOverlay.rings : [...baseOverlay.rings, ...extraRings],
+            pings: activePings,
           },
       seconds,
     );
     this.#stage.frame(world, blend, seconds);
     this.#sounds?.frame(this.#scene());
-    if (this.#dirty) {
+    // Coalesce HUD presentation to at most once per animation frame: immediate on user actions
+    // or events (#dirty), and throttled to ~5 Hz (200 ms) for passive tick-only refreshes.
+    const shouldPresent = this.#dirty || (this.#tickDirty && time - this.#lastPresentAt >= 200);
+    if (shouldPresent) {
       this.#dirty = false;
-      this.#present(this.#model(time));
+      this.#tickDirty = false;
+      this.#lastPresentAt = time;
+      const model = this.#model(time);
+      if (typeof document !== 'undefined' && document.body !== null) {
+        const nextState = shellStateOf(this.#screen, this.#panel, world, raid?.phase === 'ended');
+        if (nextState !== this.#lastShellState) {
+          this.#lastShellState = nextState;
+          document.body.dataset.state = nextState;
+        }
+      }
+      this.#present(model);
     }
     this.#labels?.show(this.#workLabels());
     this.#worldGuide?.show(guideVisual?.pin ?? null);
@@ -1215,6 +1251,9 @@ export class Game implements UiActions {
     this.#lastFeedLootAt = -Infinity;
     this.#raidStreak = 0;
     this.#hitstop = 0;
+    this.#teamComms.reset();
+    this.#tickDirty = false;
+    this.#lastPresentAt = -Infinity;
     this.#stage.clearFovPulse();
     this.#popups?.clear();
     this.#combatText?.clear();
@@ -1730,6 +1769,51 @@ export class Game implements UiActions {
           this.#say(`War Order #${event.serial} complete: ${formatReward(event.reward)}.`);
         }
         break;
+      case 'structuresUpgraded':
+        if (event.player === local) {
+          this.#say(structuresUpgradedLine(event.structures.length, event.structures.length));
+        }
+        break;
+      case 'resourcesSent': {
+        const line = resourcesSentLine(
+          event.from,
+          event.to,
+          event.resource,
+          event.received,
+          local,
+          cast,
+        );
+        if (line !== null) this.#say(line);
+        break;
+      }
+      case 'wispLent': {
+        const line = wispLentLine(event.from, event.to, local, cast);
+        if (line !== null) this.#say(line);
+        break;
+      }
+      case 'allyReinforced': {
+        const line = allyReinforcedLine(
+          event.player,
+          event.island,
+          data.unit(event.unitType)?.name ?? event.unitType,
+          local,
+          cast,
+        );
+        if (line !== null) this.#say(line);
+        break;
+      }
+      case 'aidRecalled': {
+        const line = aidRecalledLine(event.player, local, cast);
+        if (line !== null) this.#say(line);
+        break;
+      }
+      case 'teamBondBurst': {
+        const raid = world.raids.find((r) => r.id === event.raid);
+        if (raid?.attackers.includes(local) || event.island === this.#island.id) {
+          this.#say(teamBondBurstLine(event.comboCount));
+        }
+        break;
+      }
       case 'commandRejected':
         if (event.player === this.#session.localPlayer) this.#say(rejectionText(event.reason));
         break;
@@ -1801,14 +1885,15 @@ export class Game implements UiActions {
       this.#dirty = true;
     }
 
-    // Non-DOM battle juice: M4 musical stingers, ceremonies, Paragon ultimate punch, hitstops, and combat feed.
+    // Non-DOM battle juice: M4 musical stingers, ceremonies, Paragon ultimate punch, and combat feed.
+    // Routine multi-unit combat hitstops are intentionally omitted to keep heavy battles stutter-free.
     switch (event.type) {
       case 'structureDestroyed': {
         if (event.island !== viewedIsland) break;
         const def = this.#data.structure(event.structureType);
         if (event.structureType === 'starheart') {
           this.#sounds?.playStinger?.('collapseHeart');
-          this.#applyHitstop(0.055);
+          this.#applyHitstop(0.045);
           this.#pushFeed('Starheart shattered!', 'sigil', '✦');
         } else if (def !== undefined && def.category !== 'wall') {
           this.#pushFeed(`${def.name} razed`, 'kill', '⚔');
@@ -1817,33 +1902,18 @@ export class Game implements UiActions {
       }
       case 'trapSprung': {
         if (event.island !== viewedIsland) break;
-        if (event.structureType === 'greatCharge') {
-          this.#applyHitstop(0.036);
-        }
         const def = this.#data.structure(event.structureType);
         this.#pushFeed(`${def?.name ?? 'Trap'} sprung!`, 'alert', '!');
         break;
       }
-      case 'projectileLanded': {
+      case 'teamBondBurst': {
         if (event.island !== viewedIsland) break;
-        if (event.visual === 'skyfall' || event.visual === 'starstrike') {
-          this.#applyHitstop(0.048);
-        } else if (event.visual === 'boulderHurl' || event.visual === 'cometShot') {
-          this.#applyHitstop(0.032);
-        }
+        this.#pushFeed(`Team Bond Surge #${event.comboCount}!`, 'power', '✦');
         break;
       }
-      case 'pulseStruck': {
-        if (event.island !== viewedIsland) break;
-        if (
-          event.visual === 'groundSlam' ||
-          event.visual === 'thunderclap' ||
-          event.visual === 'shockPulse'
-        ) {
-          this.#applyHitstop(0.038);
-        }
+      case 'projectileLanded':
+      case 'pulseStruck':
         break;
-      }
       case 'unitDied': {
         if (event.island !== viewedIsland) break;
         const hero = this.#data.paragon(event.unitType);
@@ -2331,6 +2401,32 @@ export class Game implements UiActions {
       this.closePanel();
       return;
     }
+    if (this.#teamComms.pingMode !== null && event.code === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.#teamComms.clearPingMode();
+      this.#dirty = true;
+      return;
+    }
+    if (
+      this.#playing &&
+      this.#panel === null &&
+      !event.repeat &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      event.code === 'KeyG'
+    ) {
+      const target = event.target;
+      const typing =
+        target instanceof HTMLElement &&
+        target.closest('input, textarea, select, [contenteditable="true"]') !== null;
+      if (!typing && partnersOf(this.#session.sim.world, this.#session.localPlayer).length > 0) {
+        event.preventDefault();
+        this.setTeamPingMode(this.#teamComms.pingMode === null ? 'attack' : null);
+        return;
+      }
+    }
     if (
       this.#screen === 'menu' &&
       this.#panel === null &&
@@ -2447,6 +2543,8 @@ export class Game implements UiActions {
               tab: buildTool.tab,
               selected: buildTool.selected?.id ?? null,
               canRemove: buildTool.canRemoveSelected,
+              bulkWalls: buildTool.bulkWallSummary(),
+              wallSelectMode: buildTool.wallSelectMode,
               blueprint: this.#blueprint,
               bindings,
               sandbox: this.#scenario.kind === 'builder',
@@ -2458,6 +2556,10 @@ export class Game implements UiActions {
         this.#screen === 'aid' && player !== undefined && this.#aidTool !== null
           ? aidOf(world, this.#data, player, this.#island.id, {
               power: this.#aidTool.power,
+              paragonArmed: this.#aidTool.paragonArmed,
+              squadArmed: this.#aidTool.squadArmed,
+              heroPower: this.#aidTool.heroPower,
+              allowPeace: true,
               bindings,
               check: (command) => this.#session.check(command),
             })
@@ -2521,6 +2623,17 @@ export class Game implements UiActions {
         inMatch && watching === null && this.#cinematicsAllowed() ? this.#ultimateAura : null,
       ceremony: inMatch && watching === null ? this.#ceremony : null,
       combatFeed: inMatch && watching === null ? this.#combatFeed.map((entry) => entry.item) : [],
+      teamComms:
+        inMatch && watching === null
+          ? {
+              hasPartner: partnersOf(world, this.#session.localPlayer).length > 0,
+              open: this.#teamComms.open,
+              unread: this.#teamComms.unread,
+              pingMode: this.#teamComms.pingMode,
+              messages: this.#teamComms.messages,
+              localPlayer: this.#session.localPlayer,
+            }
+          : null,
     };
   }
 
@@ -2855,6 +2968,22 @@ export class Game implements UiActions {
         ...this.#listener(),
         onLink: (status) => this.#onLink(status),
         onLobby: (wardens) => this.#onWardens(wardens),
+        onTeamPing: (sender, kind, island, at) => {
+          const spot = at ?? this.#session.sim.world.islands[island]?.centre ?? null;
+          if (spot !== null) this.#teamComms.addPing(sender, kind, island, spot);
+          if (sender !== this.#session.localPlayer) {
+            const who = wardenName(
+              sender,
+              castOf(this.#session.sim.world.players, this.#session.localPlayer, this.#names()),
+            );
+            this.#say(`${who[0]!.toUpperCase() + who.slice(1)} pinged (${kind}).`);
+          }
+          this.#dirty = true;
+        },
+        onTeamChat: (sender, text) => {
+          this.#teamComms.addChat(sender, text, this.#session.localPlayer);
+          this.#dirty = true;
+        },
       },
     );
     const scenario = liveScenario(welcome.setup, welcome.player);
@@ -3044,11 +3173,128 @@ export class Game implements UiActions {
     if (this.#scenario.kind !== 'skirmish' || this.#watching !== null) return;
     const world = this.#session.sim.world;
     if (!partnersOf(world, this.#session.localPlayer).includes(seat)) return;
-    if (raidOn(world, seat) === undefined) {
-      this.#say("Your partner's stronghold is at peace.");
-      return;
-    }
     this.#goTo(seat, 'aid');
+  }
+
+  visitPartner(seat: number): void {
+    this.aidPartner(seat);
+  }
+
+  // Multi-wall selection & bulk upgrade/remove
+  toggleWallSelectMode(): void {
+    this.#buildTool?.toggleWallSelectMode();
+  }
+
+  selectWallRow(): void {
+    this.#buildTool?.selectWallRow();
+  }
+
+  selectConnectedWalls(): void {
+    this.#buildTool?.selectConnectedWalls();
+  }
+
+  upgradeSelectedWalls(): void {
+    this.#buildTool?.upgradeSelectedWalls();
+  }
+
+  removeSelectedWalls(): void {
+    this.#buildTool?.removeSelectedWalls();
+  }
+
+  clearWallSelection(): void {
+    this.#buildTool?.clearWallSelection();
+  }
+
+  // Dynamic 2v2 team cooperation
+  sendResources(
+    recipient: number,
+    resource: 'skystone' | 'aether' | 'starshards',
+    amount: number,
+  ): void {
+    this.#send({ type: 'sendResources', recipient, resource, amount });
+  }
+
+  lendWisp(recipient: number | null): void {
+    this.#send({ type: 'lendWisp', recipient });
+  }
+
+  aidArmParagon(): void {
+    this.#aidTool?.armParagon();
+  }
+
+  aidArmSquad(unitType: string): void {
+    this.#aidTool?.armSquad(unitType);
+  }
+
+  aidPickPower(slot: 0 | 1 | 2): void {
+    this.#aidTool?.pickHeroPower(slot);
+  }
+
+  recallAid(): void {
+    this.#aidTool?.recallAid();
+  }
+
+  toggleTeamComms(): void {
+    this.#teamComms.toggleOpen();
+    this.#dirty = true;
+  }
+
+  setTeamPingMode(kind: TeamPingKind | null): void {
+    this.#teamComms.setPingMode(kind);
+    this.#dirty = true;
+  }
+
+  sendQuickCallout(calloutId: QuickCalloutId): void {
+    const def = QUICK_CALLOUTS.find((entry) => entry.id === calloutId);
+    if (def === undefined) return;
+    const world = this.#session.sim.world;
+    const local = this.#session.localPlayer;
+    if (partnersOf(world, local).length === 0) return;
+    const center = this.#island.centre;
+    const pingKind = def.pingKind;
+
+    // Emit both a chat line and a 3D map ping at the current island focus
+    this.sendTeamChat(def.text);
+    if (this.#session instanceof LiveSession) {
+      this.#session.sendTeamPing(pingKind, this.#island.id, center);
+    } else {
+      this.#teamComms.addPing(local, pingKind, this.#island.id, center);
+      if (this.#session instanceof Session) {
+        const botKind = calloutId === 'needResources' ? 'needResources' : pingKind;
+        this.#session.notifyTeamPing(botKind, this.#island.id, center);
+      }
+    }
+    this.#dirty = true;
+  }
+
+  sendTeamChat(text: string): void {
+    const world = this.#session.sim.world;
+    const local = this.#session.localPlayer;
+    if (partnersOf(world, local).length === 0) return;
+    if (this.#session instanceof LiveSession) {
+      this.#session.sendTeamChat(text);
+    } else {
+      this.#teamComms.addChat(local, text, local);
+    }
+    this.#dirty = true;
+  }
+
+  #dropPingAt(spot: PointerSpot, kind: TeamPingKind): void {
+    const world = this.#session.sim.world;
+    const local = this.#session.localPlayer;
+    if (partnersOf(world, local).length === 0) return;
+    const ground = this.#stage.groundPoint(spot.clientX, spot.clientY);
+    if (ground === null) return;
+    const at = toVec2(ground);
+    if (this.#session instanceof LiveSession) {
+      this.#session.sendTeamPing(kind, this.#island.id, at);
+    } else {
+      this.#teamComms.addPing(local, kind, this.#island.id, at);
+      if (this.#session instanceof Session) {
+        this.#session.notifyTeamPing(kind, this.#island.id, at);
+      }
+    }
+    this.#dirty = true;
   }
 
   // -------------------------------------------------------------------------

@@ -44,3 +44,12 @@ export {
   type SynergyLink,
   type SynergyStructure,
 } from './synergies.ts';
+export {
+  ALLY_DEFENSE_CAP_PERMILLE,
+  JOINT_RAID_CAP_PERMILLE,
+  LENT_WISP_SPEED_PERMILLE,
+  MAX_RESOURCE_AID_AMOUNT,
+  RESOURCE_AID_COOLDOWN_TICKS,
+  TEAM_BOND_BURST_THRESHOLD,
+  TEAM_BOND_HASTE_PERMILLE,
+} from './team.ts';

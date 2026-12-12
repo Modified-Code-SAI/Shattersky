@@ -321,13 +321,29 @@ export function RaidHud({
           </p>
         ) : null}
         {shared ? (
-          <p
-            class="together"
-            title="Both skyships land on the same stronghold. What the raid takes is split evenly, and each Sigil counts for both of you."
-            data-testid="raid-together"
-          >
-            A raid with your partner
-          </p>
+          <div class="team-bond-wrap" data-testid="raid-together">
+            <p
+              class="together"
+              title="Both skyships land on the same stronghold (up to 70% army each). Fight near each other or chain Invocations to charge Team Bond!"
+            >
+              A raid with your partner
+            </p>
+            {model.teamBond !== undefined && model.teamBond !== null ? (
+              <div
+                class={model.teamBond.active ? 'team-bond active' : 'team-bond'}
+                data-testid="team-bond"
+                title="When your units fight within 6 tiles of your partner's troops or chain Invocations, both teams gain +15% Attack & Move Speed and charge a Team Bond Surge!"
+              >
+                <span class="bond-label">
+                  {model.teamBond.active ? 'Team Bond +15% Active!' : 'Team Bond'}
+                  {model.teamBond.comboCount > 0 ? ` · ${model.teamBond.comboCount}× Surge` : ''}
+                </span>
+                <div class="bond-meter" aria-hidden="true">
+                  <Bar share={Math.min(1, model.teamBond.charge / 1000)} />
+                </div>
+              </div>
+            ) : null}
+          </div>
         ) : null}
         {/* Up here, away from the deck, where a hurried click cannot end the raid by mistake. */}
         {ended ? null : (

@@ -22,6 +22,8 @@ import {
   type RejectReason,
   type ServerMessage,
   type Simulation,
+  type TeamPingKind,
+  type Vec2,
 } from '@shattersky/protocol';
 import { createSim, restoreSim, type TimedCommand } from '@shattersky/sim';
 import { reasonInWords } from './reasons.ts';
@@ -61,6 +63,10 @@ export interface LiveListener extends SessionListener {
   onLink(status: LinkStatus): void;
   /** Called when the server says who is in the match now, and whose line is down. */
   onLobby?(lobby: LobbyView): void;
+  /** Called when a teammate (or self) drops a 3D tactical ping. */
+  onTeamPing?(sender: PlayerId, kind: TeamPingKind, island: PlayerId, at: Vec2 | null): void;
+  /** Called when a teammate (or self) sends a team chat message. */
+  onTeamChat?(sender: PlayerId, text: string): void;
 }
 
 export interface LiveSessionOptions {
@@ -164,6 +170,23 @@ export class LiveSession implements MatchSession {
     if (this.#closed) return;
     this.#pendingPingAt = now;
     this.#link.send({ type: 'ping', sentAt: now });
+  }
+
+  /** Sends an ephemeral 3D tactical map ping to teammates. */
+  sendTeamPing(
+    kind: TeamPingKind,
+    island: PlayerId,
+    at: Vec2 | null,
+    target: PlayerId | null = null,
+  ): void {
+    if (this.#closed) return;
+    this.#link.send({ type: 'teamPing', kind, island, at, target });
+  }
+
+  /** Sends an ephemeral team-only chat message to teammates. */
+  sendTeamChat(text: string): void {
+    if (this.#closed) return;
+    this.#link.send({ type: 'teamChat', text });
   }
 
   /**
@@ -307,6 +330,12 @@ export class LiveSession implements MatchSession {
         this.#pendingPingAt = null;
         break;
       }
+      case 'teamPing':
+        this.#listener.onTeamPing?.(message.from, message.kind, message.island, message.at);
+        break;
+      case 'teamChat':
+        this.#listener.onTeamChat?.(message.from, message.text);
+        break;
     }
   }
 

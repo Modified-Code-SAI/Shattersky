@@ -15,6 +15,7 @@
  */
 import type { DataIndex, StructureDef, UnitDef } from '@shattersky/data';
 import {
+  MAX_BULK_STRUCTURES,
   ticksFromMs,
   type Command,
   type Facing,
@@ -24,6 +25,7 @@ import {
   type PlayerCommand,
   type RejectReason,
   type RemoveStructureCommand,
+  type RemoveStructuresCommand,
   type StartRaidCommand,
   type TilePos,
 } from '@shattersky/protocol';
@@ -41,6 +43,7 @@ import {
   findById,
   hasEconomy,
   hasWorking,
+  invalidateSynergies,
   isTrap,
   newEntityId,
   raidOf,
@@ -53,9 +56,11 @@ import { applyClaimSkyDrop, checkClaimSkyDrop } from './engagement.ts';
 import {
   applyCancelWork,
   applyUpgrade,
+  applyUpgradeMany,
   checkBuildCost,
   checkCancelWork,
   checkUpgrade,
+  checkUpgradeMany,
   countWisps,
   startBuilding,
 } from './economy.ts';
@@ -78,6 +83,7 @@ import {
   applyOrderParagon,
   checkLandParagon,
   checkOrderParagon,
+  evictOverlappedDefenders,
 } from './paragons.ts';
 import {
   applyInvocation,
@@ -96,6 +102,19 @@ import {
 } from './research.ts';
 import { applyLoad, applyUnloadSiege, checkLoad, checkUnloadSiege, takeAlong } from './siege.ts';
 import type { SimIsland, SimPlayer } from './state.ts';
+import {
+  JOINT_RAID_CAP_PERMILLE,
+  applyAidParagon,
+  applyLendWisp,
+  applyRecallAid,
+  applyReinforceAlly,
+  applySendResources,
+  checkAidParagon,
+  checkLendWisp,
+  checkRecallAid,
+  checkReinforceAlly,
+  checkSendResources,
+} from './team.ts';
 import { applyRearm, checkRearm } from './traps.ts';
 
 // ---------------------------------------------------------------------------
@@ -154,6 +173,7 @@ function applyPlace(ctx: Ctx, player: SimPlayer, command: PlaceStructureCommand)
   state.structures.push(structure);
   // It is in the way from the moment it is placed, built or not.
   touchRoutes(state.islands[player.id]);
+  evictOverlappedDefenders(ctx, player.id);
   // In a match it is paid for here, and a Wisp starts on it.
   startBuilding(ctx, player, structure, def);
   countHoldings(state, index, player);
@@ -191,6 +211,7 @@ function applyMove(ctx: Ctx, command: MoveStructureCommand): void {
   structure.tile = { tx: command.tile.tx, ty: command.tile.ty };
   structure.facing = command.facing;
   touchRoutes(state.islands[structure.island]);
+  evictOverlappedDefenders(ctx, structure.island);
   events.push({
     tick: state.tick,
     type: 'structureMoved',
@@ -234,6 +255,70 @@ function applyRemove(ctx: Ctx, player: SimPlayer, command: RemoveStructureComman
     island: structure.island,
     tile: { tx: structure.tile.tx, ty: structure.tile.ty },
   });
+}
+
+function checkRemoveMany(
+  ctx: Ctx,
+  player: SimPlayer,
+  command: RemoveStructuresCommand,
+): RejectReason | null {
+  const { state, index } = ctx;
+  if (!Array.isArray(command.structures) || command.structures.length === 0) return 'malformed';
+  if (command.structures.length > MAX_BULK_STRUCTURES) return 'malformed';
+  if (player.raidedBy !== null) return 'underRaid';
+  let found = false;
+  let firstError: RejectReason | null = null;
+  for (const id of command.structures) {
+    if (!isWhole(id)) return 'malformed';
+    const structure = findById(state.structures, id);
+    if (structure === undefined) {
+      firstError ??= 'unknownTarget';
+      continue;
+    }
+    if (structure.owner !== player.id) {
+      firstError ??= 'notYours';
+      continue;
+    }
+    if (index.structure(structure.type)?.category !== 'wall') {
+      firstError ??= 'unknownType';
+      continue;
+    }
+    found = true;
+  }
+  return found ? null : (firstError ?? 'unknownTarget');
+}
+
+function applyRemoveMany(ctx: Ctx, player: SimPlayer, command: RemoveStructuresCommand): void {
+  const { state, index, events } = ctx;
+  const toRemove = new Set<number>();
+  for (const id of command.structures) {
+    const structure = findById(state.structures, id);
+    if (structure?.owner !== player.id) continue;
+    if (index.structure(structure.type)?.category !== 'wall') continue;
+    toRemove.add(structure.id);
+  }
+  if (toRemove.size === 0) return;
+
+  const removed = state.structures.filter((s) => toRemove.has(s.id));
+  state.structures = state.structures.filter((s) => !toRemove.has(s.id));
+  state.zones = state.zones.filter(
+    (zone) => zone.structure === null || !toRemove.has(zone.structure),
+  );
+  touchRoutes(state.islands[player.id]);
+  invalidateSynergies(ctx, player.id);
+  countHoldings(state, index, player);
+  countWisps(state, player);
+  for (const structure of removed) {
+    events.push({
+      tick: state.tick,
+      type: 'structureRemoved',
+      structure: structure.id,
+      structureType: structure.type,
+      owner: structure.owner,
+      island: structure.island,
+      tile: { tx: structure.tile.tx, ty: structure.tile.ty },
+    });
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -299,23 +384,19 @@ function applyStartRaid(ctx: Ctx, player: SimPlayer, command: StartRaidCommand):
 }
 
 /**
- * True when a squad of this unit would take a Warden past half their army
- * capacity in what they have landed on this raid. A Warden is on one raid at
- * a time, so their squads away are the squads they have landed on it. A siege
- * unit takes none of the army's capacity, and is never over.
- *
- * The capacity is their Ascension tier's, not `armyCapacity`, which is nothing
- * while their Muster Field is in ruins: a rival raid on their own island must
- * not keep them from landing the squads they already have.
+ * True when a squad of this unit would take a Warden past 70% of their army
+ * capacity in what they have landed on a shared raid. A siege unit takes none
+ * of the army's capacity, and is never over.
  */
-function overHalf(index: DataIndex, player: SimPlayer, def: UnitDef): boolean {
+function overJointCap(index: DataIndex, player: SimPlayer, def: UnitDef): boolean {
   if (def.slot !== 'army') return false;
   let landed = 0;
   for (const stock of player.squads) {
     const unit = index.unit(stock.unitType);
     if (unit?.slot === 'army') landed += stock.away * unit.capacity;
   }
-  return 2 * (landed + def.capacity) > (index.tier(player.tier)?.armyCapacity ?? 0);
+  const tierCap = index.tier(player.tier)?.armyCapacity ?? 0;
+  return (landed + def.capacity) * 1000 > tierCap * JOINT_RAID_CAP_PERMILLE;
 }
 
 function checkLandSquad(ctx: Ctx, player: SimPlayer, command: LandSquadCommand) {
@@ -328,7 +409,7 @@ function checkLandSquad(ctx: Ctx, player: SimPlayer, command: LandSquadCommand) 
   if (raid?.phase !== 'assault') return 'notRaiding';
   const stock = player.squads.find((entry) => entry.unitType === def.id);
   if ((stock?.count ?? 0) < 1) return 'noSquadReady';
-  if (raid.attackers.length > 1 && overHalf(index, player, def)) return 'jointRaidLimit';
+  if (raid.attackers.length > 1 && overJointCap(index, player, def)) return 'jointRaidLimit';
   const island = state.islands[raid.island];
   if (island === undefined) return 'notRaiding';
   if (!inLandingRing(island, command.at)) return 'outsideLandingRing';
@@ -414,8 +495,12 @@ export function checkCommand(ctx: Ctx, playerCommand: PlayerCommand): RejectReas
       return checkMove(ctx, player, command);
     case 'removeStructure':
       return checkRemove(ctx, player, command);
+    case 'removeStructures':
+      return checkRemoveMany(ctx, player, command);
     case 'upgradeStructure':
       return checkUpgrade(ctx, player, command);
+    case 'upgradeStructures':
+      return checkUpgradeMany(ctx, player, command);
     case 'rearmTraps':
       return checkRearm(ctx, player);
     case 'trainSquad':
@@ -464,6 +549,16 @@ export function checkCommand(ctx: Ctx, playerCommand: PlayerCommand): RejectReas
       return checkUnloadGarrison(ctx, player, command);
     case 'unloadSiege':
       return checkUnloadSiege(ctx, player, command);
+    case 'sendResources':
+      return checkSendResources(ctx, player, command);
+    case 'lendWisp':
+      return checkLendWisp(ctx, player, command);
+    case 'aidParagon':
+      return checkAidParagon(ctx, player, command);
+    case 'reinforceAlly':
+      return checkReinforceAlly(ctx, player, command);
+    case 'recallAid':
+      return checkRecallAid(ctx, player);
     default:
       return 'notImplemented';
   }
@@ -484,8 +579,14 @@ export function applyCommand(ctx: Ctx, playerCommand: PlayerCommand): void {
     case 'removeStructure':
       applyRemove(ctx, player, command);
       break;
+    case 'removeStructures':
+      applyRemoveMany(ctx, player, command);
+      break;
     case 'upgradeStructure':
       applyUpgrade(ctx, player, command);
+      break;
+    case 'upgradeStructures':
+      applyUpgradeMany(ctx, player, command);
       break;
     case 'rearmTraps':
       applyRearm(ctx, player);
@@ -555,6 +656,21 @@ export function applyCommand(ctx: Ctx, playerCommand: PlayerCommand): void {
       break;
     case 'unloadSiege':
       applyUnloadSiege(ctx, player, command);
+      break;
+    case 'sendResources':
+      applySendResources(ctx, player, command);
+      break;
+    case 'lendWisp':
+      applyLendWisp(ctx, player, command);
+      break;
+    case 'aidParagon':
+      applyAidParagon(ctx, player, command);
+      break;
+    case 'reinforceAlly':
+      applyReinforceAlly(ctx, player, command);
+      break;
+    case 'recallAid':
+      applyRecallAid(ctx, player);
       break;
     case 'retreat': {
       // From a raid shared with a partner, a Warden leaves it alone.

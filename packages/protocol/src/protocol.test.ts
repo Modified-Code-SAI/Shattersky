@@ -81,8 +81,8 @@ describe('the fixed lists', () => {
   });
 
   it('name every command and every event', () => {
-    expect(COMMAND_TYPES).toHaveLength(28);
-    expect(EVENT_TYPES).toHaveLength(56);
+    expect(COMMAND_TYPES).toHaveLength(35);
+    expect(EVENT_TYPES).toHaveLength(62);
     expect(TARGET_PRIORITIES).toHaveLength(3);
     expect(CAMPAIGN_MUTATORS).toHaveLength(7);
   });
@@ -109,6 +109,29 @@ describe('validateCommand', () => {
     expect(validateCommand({ type: 'setTargetPriority', structure: 3, priority: 'random' })).toBe(
       false,
     );
+    expect(validateCommand({ type: 'upgradeStructures', structures: [1, 2, 3] })).toBe(true);
+    expect(validateCommand({ type: 'upgradeStructures', structures: [] })).toBe(false);
+    expect(validateCommand({ type: 'removeStructures', structures: [4, 5] })).toBe(true);
+    expect(
+      validateCommand({ type: 'sendResources', recipient: 1, resource: 'skystone', amount: 250 }),
+    ).toBe(true);
+    expect(
+      validateCommand({ type: 'sendResources', recipient: 1, resource: 'gold', amount: 250 }),
+    ).toBe(false);
+    expect(validateCommand({ type: 'lendWisp', recipient: 1 })).toBe(true);
+    expect(validateCommand({ type: 'lendWisp', recipient: null })).toBe(true);
+    expect(validateCommand({ type: 'aidParagon', island: 1, at: { x: 65536, y: 65536 } })).toBe(
+      true,
+    );
+    expect(
+      validateCommand({
+        type: 'reinforceAlly',
+        island: 1,
+        unitType: 'kindling',
+        at: { x: 65536, y: 65536 },
+      }),
+    ).toBe(true);
+    expect(validateCommand({ type: 'recallAid' })).toBe(true);
     expect(validateCommand({ type: 'unknownCommand' })).toBe(false);
     expect(validateCommand(null)).toBe(false);
   });

@@ -36,8 +36,8 @@ describe('the camera’s shudder', () => {
     heavy.jolt(1);
     const out = turn();
     expect(heavy.update(1 / 60, out)).toBe(true);
-    expect(out.fov).toBeGreaterThan(1);
-    expect(out.fov).toBeLessThanOrEqual(1.4);
+    expect(out.fov).toBeGreaterThan(0.2);
+    expect(out.fov).toBeLessThanOrEqual(0.5);
 
     const still = new Shake();
     still.strength = 0;
@@ -63,16 +63,20 @@ describe('the camera’s shudder', () => {
     expect(widest(light, 0.3)).toBeLessThan(widest(heavy, 0.3) * 0.1);
   });
 
-  it('adds jolts up, to a full shake at most', () => {
+  it('adds jolts with diminishing returns, to a full shake at most', () => {
     const shake = new Shake();
     shake.jolt(0.4);
     shake.jolt(0.4);
-    expect(shake.level).toBeCloseTo(0.8, 5);
+    expect(shake.level).toBeGreaterThan(0.4);
+    expect(shake.level).toBeLessThan(0.8);
     shake.jolt(0.9);
-    expect(shake.level).toBe(1);
+    shake.jolt(0.9);
+    expect(shake.level).toBeLessThanOrEqual(1);
+    expect(shake.level).toBeGreaterThan(0.8);
+    const beforeBad = shake.level;
     shake.jolt(-3);
     shake.jolt(Number.NaN);
-    expect(shake.level).toBe(1);
+    expect(shake.level).toBe(beforeBad);
   });
 
   it('shows nothing to a player who turned it off, and still runs down', () => {

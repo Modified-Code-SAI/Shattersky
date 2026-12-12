@@ -320,58 +320,218 @@ export function homeCallOf(
 // A partner's stronghold
 // ---------------------------------------------------------------------------
 
+/** One squad card available to drop on a partner's raided island (35% cap). */
+export interface AidSquadCardModel {
+  readonly unitType: string;
+  readonly name: string;
+  readonly count: number;
+  readonly capacity: number;
+  readonly selected: boolean;
+  readonly ready: boolean;
+  readonly blocked: string | null;
+}
+
+/** Champion aid status on a partner's raided island. */
+export interface AidParagonModel {
+  readonly type: string;
+  readonly name: string;
+  readonly state: 'ready' | 'aiding' | 'away' | 'fallen';
+  readonly selected: boolean;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly revivesIn: number;
+  readonly powers: readonly PowerCardModel[];
+}
+
 /**
- * What the interface shows while the player looks at a partner's stronghold
- * that is raided: how the raid is going there, and the player's own Warden
- * powers to help with.
+ * What the interface shows while the player looks at a partner's stronghold:
+ * visiting at peace, or helping defend during a raid with Warden powers,
+ * Champion deployment & powers, reinforcement squads (35% cap), and recall.
  */
 export interface AidModel {
   /** The partner whose stronghold is on screen. */
   readonly seat: number;
-  readonly phase: 'scout' | 'assault';
-  /** Seconds left in that phase. */
+  readonly phase: 'peace' | 'scout' | 'assault';
+  /** Seconds left in that phase (0 at peace). */
   readonly secondsLeft: number;
   readonly destroyed: number;
   readonly destructible: number;
   /** The seats that raid it. */
   readonly raiders: readonly number[];
   readonly powers: readonly WardenCardModel[];
+  /** Player's Champion status for aiding this partner, or null if none. */
+  readonly paragon?: AidParagonModel | null;
+  /** Ready squads that can reinforce this partner (up to 35% of sender's army cap). */
+  readonly squads?: readonly AidSquadCardModel[];
+  /** Ally reinforcement capacity used & cap (35% of sender's army capacity). */
+  readonly reinforceCap?: { readonly used: number; readonly max: number };
+  /** True when the player has a Champion or ally squads on the partner's island to recall. */
+  readonly canRecall?: boolean;
   /** One line telling the Warden what to do next. */
   readonly hint: string;
   /** The key that takes the player back to their own stronghold. Empty when it has none. */
   readonly homeKey: string;
 }
 
-function aidHint(phase: AidModel['phase'], armed: WardenPowerDef | undefined): string {
+export interface AidExtras extends Pick<DefenseExtras, 'power' | 'bindings' | 'check'> {
+  readonly paragonArmed?: boolean;
+  readonly squadArmed?: string | null;
+  readonly heroPower?: number | null;
+  readonly allowPeace?: boolean;
+}
+
+function aidHint(
+  phase: AidModel['phase'],
+  armed: WardenPowerDef | undefined,
+  paragonArmed: boolean,
+  squadArmed: string | null,
+  heroPowerName: string | null,
+  paragonAiding: boolean,
+): string {
+  if (phase === 'peace') {
+    return "Visiting your partner's stronghold. Alt + click to drop a tactical ping, or return home anytime.";
+  }
   if (armed !== undefined) {
     return armed.targeting === 'structure'
       ? `Click one of your partner's buildings to use ${armed.name} on it. Right click puts it away.`
       : `Click where ${armed.name} should strike. Right click puts it away.`;
   }
-  return phase === 'scout'
-    ? "A rival is scouting your partner's stronghold. Your Warden powers are for the assault that follows."
-    : "Your partner's stronghold is under raid. Pick one of your Warden powers, then click where to use it.";
+  if (heroPowerName !== null) {
+    return `Click where ${heroPowerName} should strike. Right click puts it away.`;
+  }
+  if (paragonArmed) {
+    return "Click on your partner's island to drop your Champion into the defense. Right click cancels.";
+  }
+  if (squadArmed !== null) {
+    return "Click on your partner's island to drop reinforcement troops (up to 35% army cap). Right click cancels.";
+  }
+  if (phase === 'scout') {
+    return "A rival is scouting your partner's stronghold. Prepare Warden powers, your Champion, or reinforcements for the assault.";
+  }
+  return paragonAiding
+    ? 'Your Champion is defending! Right click to steer them, cast powers, or drop more reinforcements.'
+    : "Your partner's stronghold is under raid! Cast Warden powers, deploy your Champion, or drop reinforcement squads.";
 }
 
 /**
- * The raid on a partner's stronghold as the seat that helps sees it. Null
- * when that stronghold is at peace, or is not a partner's at all.
+ * The partner's stronghold as the seat that visits or helps sees it.
+ * Returns null if `seat` is not a partner, or at peace when `allowPeace` is false.
  */
 export function aidOf(
   world: WorldView,
   data: DataIndex,
   player: PlayerView,
   seat: number,
-  extras: Pick<DefenseExtras, 'power' | 'bindings' | 'check'>,
+  extras: AidExtras,
 ): AidModel | null {
   const partner = world.players[seat];
   if (partner === undefined || partner.id === player.id || partner.team !== player.team) {
     return null;
   }
   const raid = raidOn(world, seat);
-  if (raid === undefined || raid.phase === 'ended') return null;
-  const armed = data.data.wardenPowers.find((def) => def.id === extras.power);
   const homeKey = keysOf(extras.bindings, 'swapView')[0];
+  if (raid === undefined || raid.phase === 'ended') {
+    if (!extras.allowPeace) return null;
+    return {
+      seat,
+      phase: 'peace',
+      secondsLeft: 0,
+      destroyed: 0,
+      destructible: 0,
+      raiders: [],
+      powers: [],
+      paragon: null,
+      squads: [],
+      canRecall: false,
+      hint: aidHint('peace', undefined, false, null, null, false),
+      homeKey: homeKey === undefined ? '' : keyLabel(homeKey),
+    };
+  }
+
+  const armed = data.data.wardenPowers.find((def) => def.id === extras.power);
+  const powers = wardenCards(world, data, player, seat, extras);
+
+  // Champion aid status
+  let paragon: AidParagonModel | null = null;
+  let heroPowerName: string | null = null;
+  let paragonAiding = false;
+  if (player.paragon !== null) {
+    const def = data.paragon(player.paragon.type);
+    if (def !== undefined) {
+      const unit =
+        player.paragon.unit === null
+          ? undefined
+          : world.units.find((u) => u.id === player.paragon?.unit);
+      const isAiding = unit?.island === seat;
+      const isHome = unit?.island === player.id;
+      const state: AidParagonModel['state'] =
+        player.paragon.revivesTick !== null
+          ? 'fallen'
+          : isAiding
+            ? 'aiding'
+            : isHome
+              ? 'ready'
+              : 'away';
+      paragonAiding = isAiding;
+      const powerCards = paragonPowerCards(world, def, player, isAiding ? unit : undefined, {
+        inHand: extras.heroPower ?? null,
+        bindings: extras.bindings,
+        check: extras.check,
+      });
+      const selectedHero = powerCards.find((p) => p.selected);
+      if (selectedHero !== undefined) heroPowerName = selectedHero.name;
+      paragon = {
+        type: def.id,
+        name: def.name,
+        state,
+        selected: extras.paragonArmed === true,
+        hp: isAiding && unit !== undefined ? unit.hp : 0,
+        maxHp: isAiding && unit !== undefined ? unit.maxHp : 0,
+        revivesIn: secondsUntil(world, player.paragon.revivesTick),
+        powers: powerCards,
+      };
+    }
+  }
+
+  // Ally defense reinforcement squads & 35% capacity tracking
+  const maxCap = Math.max(1, Math.floor((player.armyCapacity * 350) / 1000));
+  let usedCap = 0;
+  for (const unit of world.units) {
+    if (unit.island === seat && unit.owner === player.id && unit.kind === 'allyDefender') {
+      const uDef = data.unit(unit.type);
+      if (uDef !== undefined && uDef.squadSize > 0) {
+        usedCap += Math.ceil(uDef.capacity / uDef.squadSize);
+      }
+    }
+  }
+  const island = world.islands[seat];
+  const squads: AidSquadCardModel[] = [];
+  if (island !== undefined) {
+    for (const stock of player.squads) {
+      const uDef = data.unit(stock.unitType);
+      if (uDef === undefined || uDef.slot === 'siege') continue;
+      if (stock.count <= 0) continue;
+      const reason = extras.check({
+        type: 'reinforceAlly',
+        island: seat,
+        unitType: stock.unitType,
+        at: island.centre,
+      });
+      const ready = reason === null || reason === 'tileOccupied';
+      squads.push({
+        unitType: stock.unitType,
+        name: uDef.name,
+        count: stock.count,
+        capacity: uDef.capacity,
+        selected: extras.squadArmed === stock.unitType,
+        ready,
+        blocked: ready ? null : reason,
+      });
+    }
+  }
+
+  const canRecall = extras.check({ type: 'recallAid' }) === null;
+
   return {
     seat,
     phase: raid.phase,
@@ -379,8 +539,19 @@ export function aidOf(
     destroyed: raid.destroyed,
     destructible: raid.destructible,
     raiders: raid.attackers,
-    powers: wardenCards(world, data, player, seat, extras),
-    hint: aidHint(raid.phase, armed),
+    powers,
+    paragon,
+    squads,
+    reinforceCap: { used: Math.min(maxCap, usedCap), max: maxCap },
+    canRecall,
+    hint: aidHint(
+      raid.phase,
+      armed,
+      extras.paragonArmed === true,
+      extras.squadArmed ?? null,
+      heroPowerName,
+      paragonAiding,
+    ),
     homeKey: homeKey === undefined ? '' : keyLabel(homeKey),
   };
 }

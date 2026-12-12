@@ -325,6 +325,10 @@ export interface PlayerView {
   readonly raidedBy: RaidId | null;
   /** The Warden's current live tactical War Order, or null in modes without economy. */
   readonly warOrder: WarOrderView | null;
+  /** Next tick on which this Warden may send resources to a partner. */
+  readonly resourceAidReadyTick: number;
+  /** The partner seat currently receiving one of this Warden's lent Wisps, or null. */
+  readonly lentWispTo: PlayerId | null;
 }
 
 /** A live tactical War Order issued during a match to reward active play. */
@@ -453,10 +457,12 @@ export interface StructureView {
 
 /**
  * A raider attacks the island it stands on. A defender protects it: a squad
- * that came out of the Garrison Hall. A phantom protects it too: a spectral
+ * that came out of the Garrison Hall. An `allyDefender` is an emergency
+ * reinforcement squad sent by a teammate during a raid (survivors return to
+ * the sender's army healing queue). A phantom protects it too: a spectral
  * copy of a unit, which a Phantom Cage released and which fades in a while.
  */
-export type UnitKind = 'raider' | 'defender' | 'paragon' | 'phantom';
+export type UnitKind = 'raider' | 'defender' | 'allyDefender' | 'paragon' | 'phantom';
 
 /**
  * `airborne` is a unit thrown or leaping through the air. `falling` is a unit
@@ -502,6 +508,8 @@ export interface UnitView {
    * Zero for a unit in its usual form.
    */
   readonly formEndsTick: number;
+  /** Tick until which Team Bond (+15% move and attack speed) applies. Zero when inactive. */
+  readonly bondUntilTick: number;
 }
 
 /**
@@ -614,6 +622,12 @@ export interface RaidView {
   readonly loot: ResourcesView;
   /** Null until the raid ends. */
   readonly endReason: RaidEndReason | null;
+  /** 0..1000 progress toward the next Team Combo Burst during a joint raid. */
+  readonly teamBondCharge: number;
+  /** True when both teammates' units are actively bonded on this raid. */
+  readonly teamBondActive: boolean;
+  /** Number of Team Combo Bursts triggered during this raid. */
+  readonly teamComboCount: number;
 }
 
 // ---------------------------------------------------------------------------

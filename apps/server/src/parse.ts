@@ -9,30 +9,34 @@
  */
 import {
   COMMAND_TYPES,
+  MAX_BULK_STRUCTURES,
+  MAX_CHAT_LENGTH,
   MAX_MATCH_MINUTES,
   MAX_NAME_LENGTH,
   MAX_PLAYERS,
   MIN_MATCH_MINUTES,
   MS_PER_MINUTE,
   ONLINE_MODES,
+  TEAM_PING_KINDS,
   TICK_MS,
   type ClientMessage,
   type Command,
   type CommandType,
   type OnlineMode,
+  type TeamPingKind,
 } from '@shattersky/protocol';
 
 /** The longest text frame the server reads, in characters. */
 export const MAX_MESSAGE_LENGTH = 16_384;
 /** The longest command frame accepted, preventing broadcast amplification. */
-const MAX_COMMAND_LENGTH = 1024;
+const MAX_COMMAND_LENGTH = 4096;
 /** Maximum uint32 checksum value. */
 const MAX_UINT32 = 0xffff_ffff;
 
 /** How deep a command's data may nest. */
 const MAX_DEPTH = 6;
 /** The most entries a list or an object inside a command may have. */
-const MAX_ENTRIES = 64;
+const MAX_ENTRIES = 32;
 /** The longest piece of text inside a command, a match code or a token. */
 const MAX_TEXT = 128;
 /** The longest Firebase ID token accepted on a lobby message. */
@@ -47,7 +51,9 @@ const COMMAND_KEYS: Readonly<Record<CommandType, readonly string[]>> = {
   placeStructure: ['type', 'structureType', 'tile', 'facing'],
   moveStructure: ['type', 'structure', 'tile', 'facing'],
   removeStructure: ['type', 'structure'],
+  removeStructures: ['type', 'structures'],
   upgradeStructure: ['type', 'structure'],
+  upgradeStructures: ['type', 'structures'],
   setStructureMode: ['type', 'structure', 'mode'],
   rearmTraps: ['type'],
   trainSquad: ['type', 'unitType'],
@@ -72,6 +78,11 @@ const COMMAND_KEYS: Readonly<Record<CommandType, readonly string[]>> = {
   unloadGarrison: ['type', 'unitType'],
   unloadSiege: ['type', 'unitType'],
   setTargetPriority: ['type', 'structure', 'priority'],
+  sendResources: ['type', 'recipient', 'resource', 'amount'],
+  lendWisp: ['type', 'recipient'],
+  aidParagon: ['type', 'island', 'at'],
+  reinforceAlly: ['type', 'island', 'unitType', 'at'],
+  recallAid: ['type'],
 };
 
 function isFields(value: unknown): value is Fields {
@@ -90,13 +101,13 @@ function isText(value: unknown): value is string {
 const FORBIDDEN_KEYS: readonly string[] = ['__proto__', 'constructor', 'prototype'];
 
 /** True for small plain data: whole numbers, short text, booleans, null, lists and objects. */
-function isPlain(value: unknown, depth: number): boolean {
+function isPlain(value: unknown, depth: number, maxArrayEntries = MAX_ENTRIES): boolean {
   if (value === null || typeof value === 'boolean') return true;
   if (typeof value === 'number') return Number.isSafeInteger(value);
   if (typeof value === 'string') return value.length <= MAX_TEXT;
   if (depth >= MAX_DEPTH) return false;
   if (Array.isArray(value)) {
-    return value.length <= MAX_ENTRIES && value.every((entry) => isPlain(entry, depth + 1));
+    return value.length <= maxArrayEntries && value.every((entry) => isPlain(entry, depth + 1));
   }
   if (!isFields(value)) return false;
   const keys = Object.keys(value);
@@ -111,7 +122,14 @@ function isPlain(value: unknown, depth: number): boolean {
 function sanitizeCommand(value: unknown): Command | null {
   if (!isFields(value)) return null;
   if (!(COMMAND_TYPES as readonly unknown[]).includes(value.type)) return null;
-  if (!isPlain(value, 0)) return null;
+  const keys = Object.keys(value);
+  if (keys.length > MAX_ENTRIES) return null;
+  const isBulk = value.type === 'upgradeStructures' || value.type === 'removeStructures';
+  for (const key of keys) {
+    if (FORBIDDEN_KEYS.includes(key)) return null;
+    const maxEntries = isBulk && key === 'structures' ? MAX_BULK_STRUCTURES : MAX_ENTRIES;
+    if (!isPlain(value[key], 1, maxEntries)) return null;
+  }
   const allowed = COMMAND_KEYS[value.type as CommandType];
   const clean: Record<string, unknown> = {};
   for (const key of allowed) {
@@ -204,6 +222,22 @@ export function cleanName(name: string): string {
     .trim();
   const cut = Array.from(cleaned).slice(0, MAX_NAME_LENGTH).join('').trim();
   if (cut === '' || hasBlockedLanguage(cut)) return DEFAULT_NAME;
+  return cut;
+}
+
+/**
+ * Sanitizes one team chat line: strips invisible/control characters, collapses
+ * whitespace, caps at `MAX_CHAT_LENGTH`, and drops empty or hateful lines.
+ */
+export function cleanChat(text: string): string | null {
+  const cleaned = text
+    .replace(/\s+/gu, ' ')
+    .replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Cn}]/gu, '')
+    .replace(/([\p{Mn}\p{Me}]{2})[\p{Mn}\p{Me}]+/gu, '$1')
+    .replace(/\s+/gu, ' ')
+    .trim();
+  const cut = Array.from(cleaned).slice(0, MAX_CHAT_LENGTH).join('').trim();
+  if (cut === '' || hasBlockedLanguage(cut)) return null;
   return cut;
 }
 
@@ -310,6 +344,33 @@ export function parseClientMessage(text: string): ClientMessage | null {
     case 'ping':
       if (typeof value.sentAt !== 'number' || !Number.isFinite(value.sentAt)) return null;
       return { type: 'ping', sentAt: value.sentAt };
+    case 'teamPing': {
+      const { kind, island, at, target } = value;
+      if (typeof kind !== 'string' || !(TEAM_PING_KINDS as readonly string[]).includes(kind)) {
+        return null;
+      }
+      if (!isCount(island) || island >= MAX_PLAYERS) return null;
+      let cleanAt: { x: number; y: number } | null = null;
+      if (at !== null) {
+        if (!isFields(at) || typeof at.x !== 'number' || typeof at.y !== 'number') return null;
+        if (!Number.isSafeInteger(at.x) || !Number.isSafeInteger(at.y)) return null;
+        cleanAt = { x: at.x, y: at.y };
+      }
+      if (target !== null && (!isCount(target) || target >= MAX_PLAYERS)) return null;
+      return {
+        type: 'teamPing',
+        kind: kind as TeamPingKind,
+        island,
+        at: cleanAt as unknown as Extract<ClientMessage, { type: 'teamPing' }>['at'],
+        target: target ?? null,
+      };
+    }
+    case 'teamChat': {
+      if (typeof value.text !== 'string' || value.text.length > MAX_CHAT_LENGTH * 2) return null;
+      const text = cleanChat(value.text);
+      if (text === null) return null;
+      return { type: 'teamChat', text };
+    }
     default:
       return null;
   }
