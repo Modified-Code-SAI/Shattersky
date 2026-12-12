@@ -24,6 +24,8 @@ import {
   canFight,
   chargeOf,
   crushesWalls,
+  defenderWallCrossingOf,
+  DEFENDER_WALL_LEAP_MS,
   healOf,
   mendingOf,
   moverOf,
@@ -32,7 +34,6 @@ import {
   restHeightOf,
   squadSpot,
   stepOf,
-  wallCrossingOf,
   type Body,
   type Mending,
   type WallCrossing,
@@ -53,6 +54,7 @@ import { closestPointOnRect, distanceSqToRect, rectCentre, rectOf, type Rect } f
 import {
   clearLeap,
   findCrossing,
+  findPocketEscape,
   findRoute,
   gridOf,
   tileAt,
@@ -66,6 +68,7 @@ import { leap } from './physics.ts';
 import { finishCast, hymnOf } from './powers.ts';
 import { fire } from './projectiles.ts';
 import type { SimLanding, SimStructure, SimUnit } from './state.ts';
+import { TEAM_BOND_HASTE_PERMILLE } from './team.ts';
 import { staticUnitSlowOf } from './vessa.ts';
 import { lightstepOver, lightstepSpeedOf } from './zones.ts';
 
@@ -129,10 +132,11 @@ function landSquad(ctx: Ctx, landing: SimLanding): void {
     if (pointedAt !== undefined) first = { kind: 'structure', structure: pointedAt.id };
   }
 
+  const unitKind = landing.allyDefense === true ? 'allyDefender' : 'raider';
   for (let i = 0; i < def.squadSize; i++) {
     const { x, y } = squadSpot(state, island, def, landing.at, i);
     const unit = newUnit(state, {
-      kind: 'raider',
+      kind: unitKind,
       type: def.id,
       level: rank,
       owner: landing.owner,
@@ -242,13 +246,18 @@ function hymn(
   return ctx.state.zones.length === 0 ? 1000 : hymnOf(ctx, unit, body, what);
 }
 
-/** How far a unit walks this tick: its own step, boosted by Battle Hymn and Lightstep. */
+/** How far a unit walks this tick: its own step, boosted by Battle Hymn, Lightstep, and Team Bond. */
 function stepFor(ctx: Ctx, unit: SimUnit, body: Body): Fixed {
   const base = stepOf(body);
-  if (ctx.state.zones.length === 0) return base;
-  const speed = Math.trunc(
-    (hymnOf(ctx, unit, body, 'speedPermille') * lightstepSpeedOf(ctx, unit, body)) / 1000,
-  );
+  let speed = 1000;
+  if (ctx.state.zones.length > 0) {
+    speed = Math.trunc(
+      (hymnOf(ctx, unit, body, 'speedPermille') * lightstepSpeedOf(ctx, unit, body)) / 1000,
+    );
+  }
+  if (ctx.state.tick < unit.bondUntilTick) {
+    speed = Math.trunc((speed * TEAM_BOND_HASTE_PERMILLE) / 1000);
+  }
   return speed === 1000 ? base : fx.scale(base, speed, 1000);
 }
 
@@ -301,6 +310,9 @@ function attack(
     if (haste > 1000) cooldown = Math.max(1, Math.trunc((cooldown * 1000) / haste));
     const slow = staticUnitSlowOf(ctx, unit, body);
     if (slow > 1000) cooldown = Math.trunc((cooldown * slow) / 1000);
+  }
+  if (state.tick < unit.bondUntilTick) {
+    cooldown = Math.max(1, Math.trunc((cooldown * 1000) / TEAM_BOND_HASTE_PERMILLE));
   }
   unit.attackReadyTick = state.tick + cooldown;
   unit.strikeTarget = target;
@@ -443,10 +455,10 @@ function strikeFoe(ctx: Ctx, unit: SimUnit, body: Body, weapon: AttackDef, foe: 
 }
 
 /**
- * Takes a unit past the walls in its way without breaking them. It walks to
- * the middle of the last open tile first, so that it goes straight across.
- * From there a leap carries it over in an arc, and a blink has it on the far
- * side at once, where it cannot attack for a moment.
+ * Takes a unit past the walls (or an enclosing friendly building pocket) in
+ * its way without breaking them. It walks to the middle of the last open tile
+ * first, so that it goes straight across. From there a leap carries it over in
+ * an arc, and a blink has it on the far side at once.
  */
 function crossWalls(
   ctx: Ctx,
@@ -456,6 +468,7 @@ function crossWalls(
   side: Mover['side'],
   how: WallCrossing,
   crossing: Readonly<Crossing>,
+  ignoreObstacles = false,
 ): void {
   const { state, events } = ctx;
   const from = { x: crossing.fromX, y: crossing.fromY };
@@ -463,10 +476,11 @@ function crossWalls(
   const start = { x: unit.pos.x, y: unit.pos.y };
   const dx = fx.sub(from.x, start.x);
   const dy = fx.sub(from.y, start.y);
-  // A leap from a little off the middle must not clip the corner of a building.
+  // A leap from a little off the middle must not clip the corner of a building,
+  // except during a defender pocket escape over friendly buildings.
   const ready =
     fx.lengthSq(dx, dy) <= TAKE_OFF * TAKE_OFF &&
-    (how.way === 'blink' || clearLeap(grid, side, start.x, start.y, to.x, to.y));
+    (how.way === 'blink' || ignoreObstacles || clearLeap(grid, side, start.x, start.y, to.x, to.y));
   if (!ready) {
     walkToward(unit, from.x, from.y, stepFor(ctx, unit, body));
     return;
@@ -530,10 +544,10 @@ function advance(
     const obstacle = findById(state.structures, route.obstacle);
     const def = obstacle === undefined ? undefined : index.structure(obstacle.type);
     if (standing(obstacle) && def !== undefined) {
-      // A unit that leaps or blinks leaves the wall standing and goes past it.
-      // There is no crossing when it is a building that stands in the way.
+      // A unit that leaps or blinks (including any ground defender vaulting a
+      // friendly wall) leaves the wall standing and goes past it.
       // In a Lightstep any unit bounds over, but for one that walls fall before.
-      const own = wallCrossingOf(body);
+      const own = defenderWallCrossingOf(ctx, unit, body);
       const light = own === undefined && state.zones.length > 0 && !mover.crushesWalls;
       const crossing =
         own !== undefined || light
@@ -551,6 +565,24 @@ function advance(
       }
       // The island's own side never turns on its own walls.
       if (mover.side === 'defender') {
+        if (wayX !== unit.pos.x || wayY !== unit.pos.y) {
+          walkToward(unit, wayX, wayY, step);
+          return;
+        }
+        const escape = findPocketEscape(grid, goal, unit.pos);
+        if (escape !== undefined) {
+          crossWalls(
+            ctx,
+            unit,
+            body,
+            grid,
+            mover.side,
+            { way: 'leap', ms: DEFENDER_WALL_LEAP_MS },
+            escape,
+            true,
+          );
+          return;
+        }
         walkToward(unit, fallback.x, fallback.y, step);
         return;
       }
@@ -569,6 +601,23 @@ function advance(
         const near = closestPointOnRect(rect, unit.pos);
         walkToward(unit, near.x, near.y, step);
       }
+      return;
+    }
+  }
+  // If a defender is completely sealed inside a non-wall building courtyard, leap cleanly out!
+  if (route.kind === 'lost' && mover.side === 'defender') {
+    const escape = findPocketEscape(grid, goal, unit.pos);
+    if (escape !== undefined) {
+      crossWalls(
+        ctx,
+        unit,
+        body,
+        grid,
+        mover.side,
+        { way: 'leap', ms: DEFENDER_WALL_LEAP_MS },
+        escape,
+        true,
+      );
       return;
     }
   }

@@ -341,7 +341,9 @@ describe('the defense of the stronghold', () => {
         sandbox: false,
       });
     expect(build().defense).toBeNull();
-    expect(build().hint).toBe('Pick a piece from the drawer, or click a structure to move it.');
+    expect(build().hint).toBe(
+      'Pick a piece from the drawer, click a structure to move it, or Shift + drag to select walls.',
+    );
     session.skip(SCOUTED);
     expect(build().defense?.phase).toBe('scout');
     expect(build().hint).toBe(build().defense?.hint);
@@ -466,13 +468,13 @@ describe('a partner’s stronghold under raid', () => {
       raiders: [3],
       destroyed: 0,
       homeKey: 'Tab',
-      hint: "A rival is scouting your partner's stronghold. Your Warden powers are for the assault that follows.",
+      hint: "A rival is scouting your partner's stronghold. Prepare Warden powers, your Champion, or reinforcements for the assault.",
     });
     expect(scouted?.secondsLeft).toBeGreaterThan(0);
     const assaulted = team(PARTNER_ASSAULTED).aid();
     expect(assaulted).toMatchObject({
       phase: 'assault',
-      hint: "Your partner's stronghold is under raid. Pick one of your Warden powers, then click where to use it.",
+      hint: "Your partner's stronghold is under raid! Cast Warden powers, deploy your Champion, or drop reinforcement squads.",
     });
     expect(assaulted?.destructible).toBeGreaterThan(0);
   });

@@ -28,7 +28,16 @@ import {
   type ResourceAmounts,
   type UnitDef,
 } from '@shattersky/data';
-import { TICK_RATE, type Command, type PlayerView, type WorldView } from '@shattersky/protocol';
+import {
+  TICK_RATE,
+  type Command,
+  type IslandId,
+  type PlayerId,
+  type PlayerView,
+  type TeamPingKind,
+  type Vec2,
+  type WorldView,
+} from '@shattersky/protocol';
 import { carryRoomOf, nextInt, seedRng, weaponOf } from '@shattersky/sim';
 import type { PatternId } from '../layouts/patterns.ts';
 import { createBuilderBot } from './builder-bot.ts';
@@ -36,6 +45,20 @@ import { createDefenseBot } from './defense-bot.ts';
 import { partOf } from './plan.ts';
 import { createRaidBot, type Bot, type Difficulty } from './raid-bot.ts';
 import { invocationsToBring } from './tactics.ts';
+
+/** Tactical ping delivered from a human teammate to a bot partner. */
+export interface BotTeamPing {
+  readonly from: PlayerId;
+  readonly kind: TeamPingKind;
+  readonly island: IslandId;
+  readonly at: Vec2 | null;
+  readonly target: PlayerId | null;
+}
+
+/** A Warden bot with optional team-ping awareness. */
+export interface TeamAwareBot extends Bot {
+  onTeamPing?(ping: BotTeamPing): void;
+}
 
 export interface WardenBotOptions {
   readonly seat: number;
@@ -275,7 +298,7 @@ interface GeneralOptions {
 }
 
 /** The part of a Warden bot that raises the army and sends it out. */
-function createGeneral(options: GeneralOptions): Bot {
+function createGeneral(options: GeneralOptions): TeamAwareBot {
   const { seat, difficulty, index } = options;
   const rng = seedRng((options.seed ^ 0x9e3779b9) >>> 0);
   const pace = PACE[difficulty];
@@ -451,7 +474,15 @@ function createGeneral(options: GeneralOptions): Bot {
     return leaders[nextInt(rng, leaders.length)];
   };
 
+  let lastTickSeen = 0;
+  let attackPingTarget: PlayerId | null = null;
+  let attackPingUntilTick = -1;
+  let defendPingUntilTick = -1;
+  let needResourcesUntilTick = -1;
+  let lastAllyReinforceTick = -1000;
+
   const act = (world: WorldView): Command[] => {
+    lastTickSeen = world.tick;
     const player = world.players[seat];
     if (player === undefined || world.match.phase === 'ended') return [];
     // One tick after the builder's look, so that it sees what the builder spent.
@@ -772,6 +803,107 @@ function createGeneral(options: GeneralOptions): Bot {
       }
     }
 
+    // 9. Team cooperation: aid partner when raided, share surplus on ping, and lend idle Wisps.
+    const partners = world.players.filter(
+      (other) => other.id !== seat && other.team === player.team,
+    );
+    for (const partner of partners) {
+      // Lend a free Wisp if partner is actively upgrading/building and we have 2+ free Wisps.
+      const partnerWorking = world.structures.some(
+        (s) =>
+          s.owner === partner.id &&
+          s.state !== 'destroyed' &&
+          (s.state === 'building' || s.state === 'upgrading'),
+      );
+      if (
+        partnerWorking &&
+        player.lentWispTo === null &&
+        player.wisps - player.wispsBusy >= 2 &&
+        world.match.mode !== 'provingGround' &&
+        world.match.mode !== 'campaign'
+      ) {
+        commands.push({ type: 'lendWisp', recipient: partner.id });
+      }
+
+      // Respond to a teammate's "Need resources" ping if we hold comfortable surplus.
+      if (
+        needResourcesUntilTick >= world.tick &&
+        world.tick >= player.resourceAidReadyTick &&
+        world.match.mode !== 'provingGround' &&
+        world.match.mode !== 'campaign'
+      ) {
+        const res =
+          player.resources.skystone >= Math.max(300, Math.floor(player.storage.skystone * 0.5)) &&
+          partner.storage.skystone - partner.resources.skystone >= 100
+            ? 'skystone'
+            : player.resources.aether >= Math.max(250, Math.floor(player.storage.aether * 0.5)) &&
+                partner.storage.aether - partner.resources.aether >= 100
+              ? 'aether'
+              : null;
+        if (res !== null) {
+          commands.push({
+            type: 'sendResources',
+            recipient: partner.id,
+            resource: res,
+            amount: 250,
+          });
+          needResourcesUntilTick = -1;
+        }
+      }
+
+      // Active ally defense when partner is under active assault!
+      const partnerRaid = world.raids.find((r) => r.island === partner.id && r.phase === 'assault');
+      if (partnerRaid !== undefined) {
+        const partnerIsland = world.islands[partner.id];
+        if (partnerIsland !== undefined) {
+          // Send our Champion if it is standing idle at home.
+          const hero =
+            player.paragon?.unit == null
+              ? undefined
+              : world.units.find((u) => u.id === player.paragon?.unit);
+          if (
+            hero?.island === seat &&
+            player.raid === null &&
+            (defendPingUntilTick >= world.tick || partnerRaid.destroyed > 0)
+          ) {
+            commands.push({
+              type: 'aidParagon',
+              island: partner.id,
+              at: { x: partnerIsland.centre.x, y: partnerIsland.centre.y },
+            });
+          }
+          // Drop one emergency reinforcement squad if partner is taking heavy hits or pinged defend.
+          if (
+            defendPingUntilTick >= world.tick &&
+            world.tick >= lastAllyReinforceTick + 5 * TICK_RATE
+          ) {
+            const capLimit = Math.floor(
+              ((index.tier(player.tier)?.armyCapacity ?? 0) * 350) / 1000,
+            );
+            const squadPick = index.data.units
+              .filter(
+                (unit) =>
+                  unit.slot === 'army' &&
+                  unit.capacity <= capLimit &&
+                  partOf(unit) !== 'healer' &&
+                  (readyCounts.get(unit.id) ?? 0) >= 1,
+              )
+              .sort((a, b) => b.capacity - a.capacity)[0];
+            if (squadPick !== undefined) {
+              lastAllyReinforceTick = world.tick;
+              readyCounts.set(squadPick.id, (readyCounts.get(squadPick.id) ?? 1) - 1);
+              commands.push({
+                type: 'reinforceAlly',
+                island: partner.id,
+                unitType: squadPick.id,
+                at: { x: partnerIsland.centre.x, y: partnerIsland.centre.y },
+              });
+            }
+          }
+        }
+      }
+    }
+
     // Launch when the army stands ready, the truce is well over and the skyship is home.
     const atWar = world.match.phase === 'openWar' || world.match.phase === 'starfall';
     if (atWar && warSince < 0) warSince = world.tick;
@@ -786,27 +918,54 @@ function createGeneral(options: GeneralOptions): Bot {
         ready += unit.capacity * count;
         if (partOf(unit) !== 'healer') fighters += count;
       }
-      const enough = ready >= READY_SHARE[difficulty] * player.armyCapacity;
+      const pingedTarget =
+        attackPingUntilTick >= world.tick && attackPingTarget !== null
+          ? world.players[attackPingTarget]
+          : undefined;
+      const enough =
+        ready >= READY_SHARE[difficulty] * player.armyCapacity ||
+        (pingedTarget !== undefined && ready >= 0.45 * player.armyCapacity);
       // Nothing more is coming: the queue is empty and nobody is healing.
       const all =
         ready > 0 && player.training.length + queuedNow === 0 && player.healing.length === 0;
       const full = all && player.armyCapacity - (player.armyUsed - assignedCapacity) < 4;
       if (fighters > 0 && (enough || full) && works(world, 'launchesRaids')) {
-        const rival = pickRival(world, player);
-        if (rival !== undefined) {
+        const chosen =
+          pingedTarget !== undefined &&
+          pingedTarget.id !== seat &&
+          pingedTarget.team !== player.team &&
+          pingedTarget.shieldEndsTick === null
+            ? pingedTarget
+            : pickRival(world, player);
+        if (chosen !== undefined) {
           askedTick = world.tick;
-          commands.push({ type: 'startRaid', target: rival.id });
+          if (chosen.id === attackPingTarget) attackPingUntilTick = -1;
+          commands.push({ type: 'startRaid', target: chosen.id });
         }
       }
     }
     return commands;
   };
 
-  return { seat, act };
+  return {
+    seat,
+    act,
+    onTeamPing(ping: BotTeamPing) {
+      const expire = lastTickSeen + 20 * TICK_RATE;
+      if (ping.kind === 'attack') {
+        attackPingTarget = ping.target ?? ping.island;
+        attackPingUntilTick = expire;
+      } else if (ping.kind === 'defend' || ping.kind === 'warning') {
+        defendPingUntilTick = expire;
+      } else if (ping.kind === 'needResources') {
+        needResourcesUntilTick = expire;
+      }
+    },
+  };
 }
 
 /** Creates a bot that plays one seat's whole match. */
-export function createWardenBot(options: WardenBotOptions): Bot {
+export function createWardenBot(options: WardenBotOptions): TeamAwareBot {
   const data = options.data ?? GAME_DATA;
   const { seat, difficulty, seed } = options;
   const trials = options.trials ?? LIVE_TRIALS[difficulty];
@@ -821,16 +980,17 @@ export function createWardenBot(options: WardenBotOptions): Bot {
           data,
           ...(options.pattern === undefined ? {} : { pattern: options.pattern }),
         });
+  const general = createGeneral({
+    seat,
+    difficulty,
+    seed,
+    index: indexGameData(data),
+    managesStronghold: options.builds !== false,
+    saving: () => builder?.saving() ?? {},
+  });
   const parts: Bot[] = [
     ...(builder === null ? [] : [builder]),
-    createGeneral({
-      seat,
-      difficulty,
-      seed,
-      index: indexGameData(data),
-      managesStronghold: options.builds !== false,
-      saving: () => builder?.saving() ?? {},
-    }),
+    general,
     createRaidBot({
       seat,
       difficulty,
@@ -846,5 +1006,6 @@ export function createWardenBot(options: WardenBotOptions): Bot {
   return {
     seat,
     act: (world) => parts.flatMap((part) => part.act(world)),
+    onTeamPing: (ping) => general.onTeamPing?.(ping),
   };
 }

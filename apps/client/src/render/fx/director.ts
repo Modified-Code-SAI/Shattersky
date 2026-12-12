@@ -318,11 +318,25 @@ export class EffectDirector {
     };
   }
 
+  #load = 1;
+  #burstTick = -1;
+  #damageBursts = 0;
+
+  /**
+   * Sets the adaptive combat FX budget scalar (`0.25..1.0`) driven by frame
+   * time and active unit density so dense battles stay smooth at 60 fps.
+   */
+  setLoadFactor(load: number): void {
+    this.#load = Number.isFinite(load) ? Math.min(1, Math.max(0.25, load)) : 1;
+  }
+
   /** Clears queued delayed effects and tracked projectile flight vectors. */
   clear(): void {
     this.#later.length = 0;
     this.#beams.clear();
     this.#shotDirs.clear();
+    this.#burstTick = -1;
+    this.#damageBursts = 0;
   }
 
   /** Shows what was waiting for its moment. Call once a frame with the seconds since the last. */
@@ -339,21 +353,54 @@ export class EffectDirector {
 
   onEvent(event: SimEvent): void {
     if (!('island' in event) || event.island !== this.#island) return;
+    if (event.tick !== this.#burstTick) {
+      this.#burstTick = event.tick;
+      this.#damageBursts = 0;
+    }
     const cap = typeof this.#particles.capacity === 'number' ? this.#particles.capacity : 1408;
-    const busy = this.#particles.count > Math.max(BUSY, Math.floor(cap * 0.55));
+    const busyThreshold = Math.max(
+      Math.floor(BUSY * this.#load),
+      Math.floor(cap * (0.3 + 0.25 * this.#load)),
+    );
+    const busy = this.#particles.count > busyThreshold;
+    const maxDamageBursts = Math.max(3, Math.round(14 * this.#load));
     switch (event.type) {
-      case 'squadLanded': {
+      case 'squadLanded':
+      case 'allyReinforced': {
         const lx = toFloat(event.at.x);
         const lz = toFloat(event.at.y);
-        const colour = team(event.owner);
+        const colour = event.type === 'allyReinforced' ? 0x6ce5ff : team(event.owner);
         this.#impact(lx, lz, 2.4, colour);
-        this.#lookup.flashLight?.(lx, 1.4, lz, colour, 16, 13, 0.36);
+        this.#lookup.flashLight?.(lx, 1.4, lz, colour, 15, 13, 0.34);
+        break;
+      }
+      case 'teamBondBurst': {
+        const bx = toFloat(event.at.x);
+        const bz = toFloat(event.at.y);
+        this.#ring(bx, bz, 5.5, 0xffe27a, 0.7);
+        this.#ring(bx, bz, 3.6, 0x6ce5ff, 0.55);
+        this.#lookup.flashLight?.(bx, 1.8, bz, 0xffe27a, 22, 16, 0.45);
+        for (const id of event.healedUnits) {
+          const at = this.#lookup.unit(id, _at);
+          if (at !== null) motes(this.#particles, at.x, at.z, 0.35, 3, MENDING, 0.8);
+        }
         break;
       }
       case 'unitDamaged': {
-        if (busy) break;
+        if (busy || this.#damageBursts >= maxDamageBursts) break;
+        this.#damageBursts += 1;
         const at = this.#lookup.unit(event.unit, _at);
-        if (at !== null) this.#sparks(at.x, at.y, at.z, 3, 0xffe2b0, 2.2, 0.1);
+        if (at !== null) {
+          this.#sparks(
+            at.x,
+            at.y,
+            at.z,
+            Math.max(1, Math.round(3 * this.#load)),
+            0xffe2b0,
+            2.2,
+            0.1,
+          );
+        }
         break;
       }
       case 'unitMended': {
@@ -406,13 +453,15 @@ export class EffectDirector {
           // A raider is plucked into the sky. A garrison troop walks back into its hall.
           if (this.#lookup.walksHome(event.unit)) break;
           this.#streak(toFloat(event.at.x), toFloat(event.at.y), team(event.owner));
-        } else if (event.cause !== 'fell' && !busy) {
+        } else if (event.cause !== 'fell' && !busy && this.#damageBursts < maxDamageBursts) {
+          this.#damageBursts += 1;
           this.#puffs(toFloat(event.at.x), 0.15, toFloat(event.at.y), 3, 0.5, DUST, 0.5);
         }
         break;
       }
       case 'structureDamaged': {
-        if (busy) break;
+        if (busy || this.#damageBursts >= maxDamageBursts) break;
+        this.#damageBursts += 1;
         const size = this.#lookup.structure(event.structure, _at);
         if (size === null) break;
         // Chips fly from somewhere on its face, about as high as a soldier strikes.

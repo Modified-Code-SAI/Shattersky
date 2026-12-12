@@ -7,7 +7,12 @@
  * `opacity`, and inactive slots stay `hidden = true` (`display: none`).
  */
 import type { DataIndex } from '@shattersky/data';
-import { fixedToFloat, type SimEvent, type WorldView } from '@shattersky/protocol';
+import {
+  fixedToFloat,
+  type SimEvent,
+  type StructureView,
+  type WorldView,
+} from '@shattersky/protocol';
 import { footprintOf } from './ground.ts';
 import { skyDropRewardLabel } from './sky-drops.ts';
 
@@ -105,6 +110,7 @@ export class CombatTextPool {
   readonly #createNode: FloatingNodeFactory;
   readonly #slots: FloatSlot[] = [];
   readonly #unitHpBefore = new Map<number, number>();
+  readonly #structuresById = new Map<number, StructureView>();
   readonly #unitHitAt = new Map<number, number>();
   readonly #structureHitAt = new Map<number, number>();
   readonly #mendAt = new Map<number, number>();
@@ -130,17 +136,22 @@ export class CombatTextPool {
     return count;
   }
 
-  /** Snapshots unit HP before each simulation tick so `unitMended` can compute real HP delta. */
+  /** Snapshots unit HP and indexes structures before each tick for O(1) event lookup. */
   capture(world: WorldView): void {
     this.#unitHpBefore.clear();
     for (const unit of world.units) {
       this.#unitHpBefore.set(unit.id, unit.hp);
+    }
+    this.#structuresById.clear();
+    for (const structure of world.structures) {
+      this.#structuresById.set(structure.id, structure);
     }
   }
 
   /** Maps supported combat and reward `SimEvent`s onto pooled floating telemetry slots. */
   onEvent(event: SimEvent, world: WorldView, data: DataIndex, ctx: CombatTextContext): boolean {
     if (!ctx.enabled) return false;
+    const crowded = this.activeCount >= Math.floor(MAX_FLOATING * 0.7);
     switch (event.type) {
       case 'unitDamaged': {
         if (
@@ -152,7 +163,8 @@ export class CombatTextPool {
         }
         const crit = event.amount >= CRIT_DAMAGE_THRESHOLD;
         const last = this.#unitHitAt.get(event.unit) ?? -Infinity;
-        if (!crit && ctx.now - last < UNIT_DAMAGE_THROTTLE_MS) return false;
+        const throttle = crowded ? UNIT_DAMAGE_THROTTLE_MS * 2 : UNIT_DAMAGE_THROTTLE_MS;
+        if (!crit && ctx.now - last < throttle) return false;
         recordThrottle(this.#unitHitAt, event.unit, ctx.now);
         const amount = Math.max(1, Math.round(event.amount));
         return this.#spawn(
@@ -177,8 +189,11 @@ export class CombatTextPool {
         }
         const crit = event.amount >= CRIT_DAMAGE_THRESHOLD;
         const last = this.#structureHitAt.get(event.structure) ?? -Infinity;
-        if (!crit && ctx.now - last < STRUCTURE_DAMAGE_THROTTLE_MS) return false;
-        const structure = world.structures.find((s) => s.id === event.structure);
+        const throttle = crowded ? STRUCTURE_DAMAGE_THROTTLE_MS * 2 : STRUCTURE_DAMAGE_THROTTLE_MS;
+        if (!crit && ctx.now - last < throttle) return false;
+        const structure =
+          this.#structuresById.get(event.structure) ??
+          world.structures.find((s) => s.id === event.structure);
         if (structure === undefined) return false;
         recordThrottle(this.#structureHitAt, event.structure, ctx.now);
         const def = data.structure(structure.type);

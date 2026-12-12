@@ -22,8 +22,9 @@
  * The multiplayer thread owns this file.
  */
 import type { Command, PlayerCommand } from './commands.ts';
-import type { PlayerId, TeamId } from './ids.ts';
+import type { IslandId, PlayerId, TeamId } from './ids.ts';
 import type { MatchSetup, Snapshot } from './simulation.ts';
+import type { Vec2 } from './space.ts';
 import type { MatchLength } from './state.ts';
 
 // ---------------------------------------------------------------------------
@@ -41,6 +42,22 @@ export const MATCH_CODE_LENGTH = 5;
 
 /** The longest name a player can show. A longer one is cut to this. */
 export const MAX_NAME_LENGTH = 16;
+
+/** Maximum length of one team chat line, in characters. */
+export const MAX_CHAT_LENGTH = 160;
+
+/** Tactical ping kinds teammates can send on the 3D map or via quick callouts. */
+export type TeamPingKind = 'attack' | 'defend' | 'rally' | 'warning' | 'needResources' | 'onMyWay';
+
+/** Every tactical ping kind, in a fixed order. */
+export const TEAM_PING_KINDS = [
+  'attack',
+  'defend',
+  'rally',
+  'warning',
+  'needResources',
+  'onMyWay',
+] as const satisfies readonly TeamPingKind[];
 
 /**
  * Who sits in a seat. A person, a Warden the server plays, or nobody yet. A
@@ -172,7 +189,17 @@ export type ClientMessage =
   /** The client's checksum after running `tick`. */
   | { readonly type: 'checksum'; readonly tick: number; readonly checksum: number }
   /** Measures the delay to the server. `sentAt` is the client's own clock. */
-  | { readonly type: 'ping'; readonly sentAt: number };
+  | { readonly type: 'ping'; readonly sentAt: number }
+  /** Ephemeral team-only tactical ping (not recorded in deterministic sim state). */
+  | {
+      readonly type: 'teamPing';
+      readonly kind: TeamPingKind;
+      readonly island: IslandId;
+      readonly at: Vec2 | null;
+      readonly target: PlayerId | null;
+    }
+  /** Ephemeral team-only chat message. */
+  | { readonly type: 'teamChat'; readonly text: string };
 
 /** What the match server sends to a client. */
 export type ServerMessage =
@@ -210,4 +237,15 @@ export type ServerMessage =
    */
   | { readonly type: 'desync'; readonly tick: number; readonly snapshot: Snapshot }
   | { readonly type: 'pong'; readonly sentAt: number }
+  /** Relayed team-only tactical ping from a teammate (or self echo). */
+  | {
+      readonly type: 'teamPing';
+      readonly from: PlayerId;
+      readonly kind: TeamPingKind;
+      readonly island: IslandId;
+      readonly at: Vec2 | null;
+      readonly target: PlayerId | null;
+    }
+  /** Relayed team-only chat line from a teammate (or self echo). */
+  | { readonly type: 'teamChat'; readonly from: PlayerId; readonly text: string }
   | { readonly type: 'error'; readonly reason: NetErrorReason };

@@ -81,6 +81,13 @@ const WEIGHTS: Record<CommandType, number> = {
   unloadGarrison: 3,
   unloadSiege: 3,
   setTargetPriority: 8,
+  removeStructures: 2,
+  upgradeStructures: 6,
+  sendResources: 4,
+  lendWisp: 3,
+  aidParagon: 4,
+  reinforceAlly: 4,
+  recallAid: 2,
 };
 
 /** The weights of one match: the usual ones, but for the commands it leans to or from. */
@@ -425,6 +432,50 @@ function sensible(
         priority: dice.pick(TARGET_PRIORITIES),
       };
     }
+    case 'upgradeStructures':
+    case 'removeStructures': {
+      const walls = world.structures.filter(
+        (entry) => entry.owner === seat && (entry.type === 'wall' || entry.type === 'gate'),
+      );
+      const ids: EntityId[] = [];
+      const count = dice.between(1, Math.min(4, Math.max(1, walls.length)));
+      for (let i = 0; i < count; i++) {
+        ids.push(walls.length > 0 ? dice.pick(walls).id : idFrom(dice, world.structures));
+      }
+      return { type, structures: ids };
+    }
+    case 'sendResources': {
+      const resources = ['skystone', 'aether', 'starshards'] as const;
+      const chunks = [100, 250, 500] as const;
+      return {
+        type,
+        recipient: dice.between(0, Math.max(0, world.players.length - 1)),
+        resource: dice.pick(resources),
+        amount: dice.pick(chunks),
+      };
+    }
+    case 'lendWisp':
+      return {
+        type,
+        recipient: dice.chance(300) ? null : dice.between(0, Math.max(0, world.players.length - 1)),
+      };
+    case 'aidParagon': {
+      const islandId = dice.between(0, Math.max(0, world.players.length - 1));
+      const targetIsland = world.islands[islandId] ?? home;
+      return { type, island: islandId, at: pointOn(dice, targetIsland, 'any') };
+    }
+    case 'reinforceAlly': {
+      const islandId = dice.between(0, Math.max(0, world.players.length - 1));
+      const targetIsland = world.islands[islandId] ?? home;
+      return {
+        type,
+        island: islandId,
+        unitType: squadToSend(dice, player),
+        at: pointOn(dice, targetIsland, 'any'),
+      };
+    }
+    case 'recallAid':
+      return { type };
   }
 }
 

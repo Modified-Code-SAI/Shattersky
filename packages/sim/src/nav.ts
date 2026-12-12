@@ -64,6 +64,8 @@ export interface NavGrid {
   /** For each blocked tile, where its structure's category is in `STRUCTURE_CATEGORIES`. */
   readonly category: Uint8Array;
   readonly fields: Map<string, Field>;
+  /** Recycled field buffers to avoid per-rebuild Int32Array allocations during heavy combat. */
+  readonly fieldPool: Field[];
   /** Working space for building a field. */
   readonly heapCost: Int32Array;
   readonly heapTile: Int32Array;
@@ -179,6 +181,7 @@ function newGrid(ctx: Ctx, islandId: number): NavGrid | undefined {
     toughness: new Int32Array(size * size),
     category: new Uint8Array(size * size),
     fields: new Map(),
+    fieldPool: [],
     heapCost: new Int32Array(size * size * 8 + 8),
     heapTile: new Int32Array(size * size * 8 + 8),
   };
@@ -197,6 +200,9 @@ export function gridOf(ctx: Ctx, islandId: number): NavGrid | undefined {
   if (grid.revision === island.navRevision && ctx.cache.keepRoutes) return grid;
 
   grid.revision = island.navRevision;
+  for (const field of grid.fields.values()) {
+    if (grid.fieldPool.length < MAX_FIELDS) grid.fieldPool.push(field);
+  }
   grid.fields.clear();
   grid.blocker.fill(0);
   grid.gate.fill(0);
@@ -347,8 +353,11 @@ function tileToRectSq(tx: number, ty: number, rect: Rect): number {
 
 function buildField(grid: NavGrid, mover: Mover, goal: Goal): Field {
   const size = grid.size;
-  const cost = new Int32Array(size * size).fill(NO_WAY);
-  const next = new Int32Array(size * size).fill(-1);
+  const pooled = grid.fieldPool.pop();
+  const cost = pooled !== undefined ? pooled.cost : new Int32Array(size * size);
+  const next = pooled !== undefined ? pooled.next : new Int32Array(size * size);
+  cost.fill(NO_WAY);
+  next.fill(-1);
   let count = 0;
 
   // Where the route ends: every tile from which the goal is within reach.
@@ -416,7 +425,7 @@ function buildField(grid: NavGrid, mover: Mover, goal: Goal): Field {
       count = heapPush(grid, count, total, from);
     }
   }
-  return { cost, next };
+  return pooled ?? { cost, next };
 }
 
 function fieldFor(ctx: Ctx, grid: NavGrid, mover: Mover, goal: Goal): Field {
@@ -430,7 +439,13 @@ function fieldFor(ctx: Ctx, grid: NavGrid, mover: Mover, goal: Goal): Field {
   }
   if (grid.fields.size >= MAX_FIELDS) {
     const oldest = grid.fields.keys().next().value;
-    if (oldest !== undefined) grid.fields.delete(oldest);
+    if (oldest !== undefined) {
+      const evicted = grid.fields.get(oldest);
+      grid.fields.delete(oldest);
+      if (evicted !== undefined && grid.fieldPool.length < MAX_FIELDS) {
+        grid.fieldPool.push(evicted);
+      }
+    }
   }
   field = buildField(grid, mover, goal);
   if (ctx.cache.keepRoutes) grid.fields.set(key, field);
@@ -695,13 +710,191 @@ export function travelMs(
   return cost === NO_WAY ? null : cost;
 }
 
+/**
+ * True when `tile` can reach an open tile on the outer rim of the island
+ * without being permanently sealed inside non-wall buildings. Walls are
+ * treated as crossable for defenders since defenders vault friendly walls.
+ */
+export function isReachableFromRim(grid: NavGrid, side: Side, startTile: number): boolean {
+  const size = grid.size;
+  if (startTile < 0 || startTile >= size * size || !open(grid, side, startTile)) return false;
+  const wallCat = STRUCTURE_CATEGORIES.indexOf('wall');
+  const visited = new Uint8Array(size * size);
+  const queue = new Int32Array(size * size);
+  let head = 0;
+  let tail = 0;
+  visited[startTile] = 1;
+  queue[tail++] = startTile;
+
+  while (head < tail) {
+    const cur = queue[head++]!;
+    const cx = cur % size;
+    const cy = (cur - cx) / size;
+    // A tile adjacent to the outside of the island rim is on the outer ring.
+    if (
+      cx === 0 ||
+      cy === 0 ||
+      cx === size - 1 ||
+      cy === size - 1 ||
+      grid.inside[cur - 1] !== 1 ||
+      grid.inside[cur + 1] !== 1 ||
+      grid.inside[cur - size] !== 1 ||
+      grid.inside[cur + size] !== 1
+    ) {
+      return true;
+    }
+    for (let d = 0; d < 4; d++) {
+      const step = STEPS[d]!;
+      const nx = cx + step[0];
+      const ny = cy + step[1];
+      if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+      const next = ny * size + nx;
+      if (visited[next] === 1 || grid.inside[next] !== 1) continue;
+      const canPass =
+        open(grid, side, next) || (side === 'defender' && grid.category[next] === wallCat);
+      if (!canPass) continue;
+      visited[next] = 1;
+      queue[tail++] = next;
+    }
+  }
+  return false;
+}
+
+const pocketCrossing: Crossing = { fromX: fx.ZERO, fromY: fx.ZERO, toX: fx.ZERO, toY: fx.ZERO };
+
+/**
+ * Emergency escape for a defender completely boxed inside non-wall buildings
+ * (where `findRoute` returned `'lost'`). Flood-fills the defender's current
+ * open pocket and picks a short vault over the enclosing barrier onto an open
+ * tile outside the pocket that moves closest to `goal`.
+ */
+export function findPocketEscape(
+  grid: NavGrid,
+  goal: Goal,
+  pos: { readonly x: Fixed; readonly y: Fixed },
+): Readonly<Crossing> | undefined {
+  const size = grid.size;
+  const start = tileAt(grid, pos.x, pos.y);
+  if (grid.inside[start] !== 1) return undefined;
+
+  const targetX = goal.kind === 'spot' ? goal.x : Math.trunc((goal.rect.x0 + goal.rect.x1) / 2);
+  const targetY = goal.kind === 'spot' ? goal.y : Math.trunc((goal.rect.y0 + goal.rect.y1) / 2);
+
+  // Flood-fill the defender's current open pocket (4-connected open tiles).
+  const inPocket = new Uint8Array(size * size);
+  const queue = new Int32Array(size * size);
+  let head = 0;
+  let tail = 0;
+  inPocket[start] = 1;
+  queue[tail++] = start;
+  while (head < tail) {
+    const cur = queue[head++]!;
+    const cx = cur % size;
+    const cy = (cur - cx) / size;
+    for (let d = 0; d < 4; d++) {
+      const step = STEPS[d]!;
+      const nx = cx + step[0];
+      const ny = cy + step[1];
+      if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+      const next = ny * size + nx;
+      if (inPocket[next] === 1 || !open(grid, 'defender', next)) continue;
+      inPocket[next] = 1;
+      queue[tail++] = next;
+    }
+  }
+
+  let bestFrom = -1;
+  let bestTo = -1;
+  let bestScore = Infinity;
+
+  // Scan straight rays out from every pocket tile across blocking structures to find the best landing tile outside.
+  for (let i = 0; i < tail; i++) {
+    const from = queue[i]!;
+    if (!open(grid, 'defender', from) && from !== start) continue;
+    const fx0 = from % size;
+    const fy0 = (from - fx0) / size;
+    for (let d = 0; d < 4; d++) {
+      const step = STEPS[d]!;
+      const nx = fx0 + step[0];
+      const ny = fy0 + step[1];
+      if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+      const first = ny * size + nx;
+      if (inPocket[first] === 1 || grid.inside[first] !== 1) continue;
+      // Walk across up to 6 tiles of blocking buildings to find the first open tile beyond.
+      for (let dist = 1; dist <= 6; dist++) {
+        const tx = fx0 + step[0] * dist;
+        const ty = fy0 + step[1] * dist;
+        if (tx < 0 || ty < 0 || tx >= size || ty >= size) break;
+        const candidate = ty * size + tx;
+        if (grid.inside[candidate] !== 1) break;
+        if (!open(grid, 'defender', candidate)) continue;
+        if (inPocket[candidate] === 1) break;
+        const cx = tx * ONE + HALF;
+        const cy = ty * ONE + HALF;
+        const dx = (cx - targetX) / ONE;
+        const dy = (cy - targetY) / ONE;
+        const score = dx * dx + dy * dy + dist * 2;
+        if (score < bestScore) {
+          bestScore = score;
+          bestFrom = from;
+          bestTo = candidate;
+        }
+        break;
+      }
+    }
+  }
+
+  if (bestFrom < 0 || bestTo < 0) return undefined;
+  const fromX = bestFrom % size;
+  const toX = bestTo % size;
+  pocketCrossing.fromX = (fromX * ONE + HALF) as Fixed;
+  pocketCrossing.fromY = (((bestFrom - fromX) / size) * ONE + HALF) as Fixed;
+  pocketCrossing.toX = (toX * ONE + HALF) as Fixed;
+  pocketCrossing.toY = (((bestTo - toX) / size) * ONE + HALF) as Fixed;
+  return pocketCrossing;
+}
+
 // ---------------------------------------------------------------------------
 // Bumping into structures
 // ---------------------------------------------------------------------------
 
+/** Finds the nearest open tile to `(startTx, startTy)` using bounded BFS. */
+function nearestOpenTile(grid: NavGrid, side: Side, startTx: number, startTy: number): number {
+  const size = grid.size;
+  const sx = Math.max(0, Math.min(size - 1, startTx));
+  const sy = Math.max(0, Math.min(size - 1, startTy));
+  const start = sy * size + sx;
+  if (open(grid, side, start)) return start;
+
+  const visited = new Uint8Array(size * size);
+  const queue = new Int32Array(size * size);
+  let head = 0;
+  let tail = 0;
+  visited[start] = 1;
+  queue[tail++] = start;
+  while (head < tail) {
+    const cur = queue[head++]!;
+    const cx = cur % size;
+    const cy = (cur - cx) / size;
+    for (let d = 0; d < 4; d++) {
+      const step = STEPS[d]!;
+      const nx = cx + step[0];
+      const ny = cy + step[1];
+      if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+      const next = ny * size + nx;
+      if (visited[next] === 1) continue;
+      if (open(grid, side, next)) return next;
+      visited[next] = 1;
+      queue[tail++] = next;
+    }
+  }
+  return -1;
+}
+
 /**
  * Moves a point so that a disc of `radius` around it overlaps no blocking
- * tile. Units slide along walls and around corners this way.
+ * tile. Units slide along walls and around corners this way, and can never
+ * remain trapped inside a multi-tile footprint.
  */
 export function pushOut(
   grid: NavGrid,
@@ -710,7 +903,7 @@ export function pushOut(
   radius: Fixed,
 ): void {
   const r = Math.min(radius, MAX_BODY);
-  for (let pass = 0; pass < 2; pass++) {
+  for (let pass = 0; pass < 4; pass++) {
     const x0 = Math.floor((pos.x - r) / ONE);
     const x1 = Math.floor((pos.x + r) / ONE);
     const y0 = Math.floor((pos.y - r) / ONE);
@@ -765,5 +958,20 @@ export function pushOut(
       }
     }
     if (!moved) break;
+  }
+
+  // Final safety net: if still inside a blocked tile (e.g., center of a 3x3 building),
+  // move cleanly to the centre of the nearest open tile.
+  const finalTile = tileAt(grid, pos.x, pos.y);
+  if (!open(grid, side, finalTile) && grid.blocker[finalTile] !== 0) {
+    const tx = finalTile % grid.size;
+    const ty = (finalTile - tx) / grid.size;
+    const openTile = nearestOpenTile(grid, side, tx, ty);
+    if (openTile >= 0) {
+      const ox = openTile % grid.size;
+      const oy = (openTile - ox) / grid.size;
+      pos.x = (ox * ONE + HALF) as Fixed;
+      pos.y = (oy * ONE + HALF) as Fixed;
+    }
   }
 }

@@ -327,6 +327,7 @@ export function createDefenseShow(
         state: 'idle',
         target: null,
         formEndsTick: 0,
+        bondUntilTick: 0,
       };
       const to: Vec3 = {
         x: raider.pos.x,
@@ -368,6 +369,7 @@ export function createDefenseShow(
       state: 'idle',
       target: null,
       formEndsTick: 0,
+      bondUntilTick: 0,
     };
     const fires = (spell: { from: number; to: number; every: number }): number[] => {
       const at: number[] = [];

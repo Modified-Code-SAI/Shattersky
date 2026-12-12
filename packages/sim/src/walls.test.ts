@@ -669,3 +669,98 @@ describe('a unit with no way over walls', () => {
     expect(ofType(events, 'structureDestroyed')[0]).toMatchObject({ structureType: 'wall' });
   });
 });
+
+describe('bulk wall and gate upgrades and removal', () => {
+  it('upgrades walls and gates lowest-level first up to available resources', () => {
+    const sim = createSim({
+      seed: 42,
+      mode: 'duel',
+      length: 'standard',
+      players: [
+        {
+          team: 0,
+          tier: 3,
+          resources: { skystone: 45, aether: 0, starshards: 0 },
+          layout: [
+            at('starheart', 20, 20),
+            { type: 'wall', tile: { tx: 16, ty: 20 }, facing: 0, level: 2 },
+            { type: 'wall', tile: { tx: 17, ty: 20 }, facing: 0, level: 1 },
+            { type: 'gate', tile: { tx: 18, ty: 20 }, facing: 0, level: 1 },
+            { type: 'wall', tile: { tx: 19, ty: 20 }, facing: 0, level: 1 },
+          ],
+          squads: [],
+          paragon: null,
+        },
+        {
+          team: 1,
+          tier: 1,
+          resources: { skystone: 0, aether: 0, starshards: 0 },
+          layout: [at('starheart', 20, 20)],
+          squads: [],
+          paragon: null,
+        },
+      ],
+      openingRaids: [],
+    });
+    const walls = sim.world.structures.filter(
+      (s) => s.owner === 0 && (s.type === 'wall' || s.type === 'gate'),
+    );
+    const ids = walls.map((w) => w.id);
+    const cmd = from(0, { type: 'upgradeStructures', structures: ids });
+    expect(sim.check(cmd)).toBeNull();
+    const events = sim.step([cmd]);
+    const bulk = ofType(events, 'structuresUpgraded');
+    expect(bulk).toHaveLength(1);
+    expect(bulk[0]!.structures.length).toBeGreaterThanOrEqual(2);
+    expect(bulk[0]!.structures.length).toBeLessThanOrEqual(4);
+    // All level-1 walls/gates should be prioritized ahead of the level-2 wall.
+    const after = sim.world.structures.filter((s) => ids.includes(s.id));
+    const lv2Wall = after.find((s) => s.tile.tx === 16)!;
+    const lv1Walls = after.filter((s) => s.tile.tx >= 17);
+    expect(lv1Walls.some((s) => s.level === 2)).toBe(true);
+    expect(lv2Wall.level).toBe(2);
+  });
+
+  it('removes multiple walls and gates in one command', () => {
+    const sim = createSim({
+      seed: 43,
+      mode: 'duel',
+      length: 'standard',
+      players: [
+        {
+          team: 0,
+          tier: 2,
+          resources: { skystone: 500, aether: 0, starshards: 0 },
+          layout: [
+            at('starheart', 20, 20),
+            at('wall', 16, 20),
+            at('gate', 17, 20),
+            at('wall', 18, 20),
+          ],
+          squads: [],
+          paragon: null,
+        },
+        {
+          team: 1,
+          tier: 1,
+          resources: { skystone: 0, aether: 0, starshards: 0 },
+          layout: [at('starheart', 20, 20)],
+          squads: [],
+          paragon: null,
+        },
+      ],
+      openingRaids: [],
+    });
+    const ids = sim.world.structures
+      .filter((s) => s.owner === 0 && (s.type === 'wall' || s.type === 'gate'))
+      .map((s) => s.id);
+    expect(ids).toHaveLength(3);
+    const cmd = from(0, { type: 'removeStructures', structures: ids });
+    expect(sim.check(cmd)).toBeNull();
+    sim.step([cmd]);
+    const remaining = sim.world.structures.filter(
+      (s) => s.owner === 0 && (s.type === 'wall' || s.type === 'gate'),
+    );
+    expect(remaining).toHaveLength(0);
+  });
+});

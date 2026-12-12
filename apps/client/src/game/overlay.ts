@@ -6,7 +6,13 @@
  * something else draws that object: the stage, in the game's own look (see
  * render/marks/marks.ts).
  */
-import type { EntityId, Facing, StructureTypeId, TilePos } from '@shattersky/protocol';
+import type {
+  EntityId,
+  Facing,
+  StructureTypeId,
+  TeamPingKind,
+  TilePos,
+} from '@shattersky/protocol';
 
 /** A ring on the ground where a squad or a Paragon will come down. */
 export interface LandingMark {
@@ -117,6 +123,23 @@ export interface SynergyLinkMark {
   readonly preview?: boolean;
 }
 
+/** A pulsing 3D tactical ping beacon dropped by a teammate on the island. */
+export interface PingMark {
+  readonly x: number;
+  readonly z: number;
+  readonly kind: TeamPingKind;
+  /** Milliseconds remaining before fade-out (0..6000). */
+  readonly remainingMs: number;
+}
+
+/** A drag-to-select wall rectangle on the tile grid. */
+export interface SelectionBoxMark {
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+}
+
 export interface OverlayState {
   readonly landings: readonly LandingMark[];
   readonly arrow: ArrowMark | null;
@@ -128,6 +151,10 @@ export interface OverlayState {
   readonly rings: readonly RingMark[];
   /** Active or previewed stronghold adjacency synergy beams on the ground. */
   readonly synergyLinks?: readonly SynergyLinkMark[];
+  /** Live 3D tactical team pings on the viewed island. */
+  readonly pings?: readonly PingMark[];
+  /** Active drag-selection rectangle for multi-wall selection. */
+  readonly selectionBox?: SelectionBoxMark | null;
   /** True while building, when the tile grid should stand out. */
   readonly showGrid: boolean;
 }
@@ -142,6 +169,8 @@ export const NO_OVERLAY: OverlayState = {
   reaches: [],
   rings: [],
   synergyLinks: [],
+  pings: [],
+  selectionBox: null,
   showGrid: false,
 };
 

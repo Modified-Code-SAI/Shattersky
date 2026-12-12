@@ -29,6 +29,8 @@ export {
   ARMY_MIX,
   LIVE_TRIALS,
   createWardenBot,
+  type BotTeamPing,
+  type TeamAwareBot,
   type WardenBotOptions,
 } from './bots/warden-bot.ts';
 export { driveBots } from './bots/drive.ts';

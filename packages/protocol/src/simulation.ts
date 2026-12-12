@@ -26,7 +26,7 @@ import type {
  * Bumped whenever commands, state, events or network messages change in a way
  * that two different builds could not play together.
  */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 // ---------------------------------------------------------------------------
 // Starting a match

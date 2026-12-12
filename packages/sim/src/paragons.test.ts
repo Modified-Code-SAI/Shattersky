@@ -403,3 +403,86 @@ describe('a fallen Paragon', () => {
     expect(sim.world.players[1]!.paragon!.revivesTick).not.toBeNull();
   });
 });
+
+describe('Champion never stuck in own base', () => {
+  it('vaults over a closed ring of friendly walls to intercept raiders outside', () => {
+    const ringWalls = [];
+    for (let x = 18; x <= 25; x++) {
+      ringWalls.push(at('wall', x, 18), at('wall', x, 25));
+    }
+    for (let y = 19; y <= 24; y++) {
+      ringWalls.push(at('wall', 18, y), at('wall', 25, y));
+    }
+    const sim = createSim(
+      duel(
+        { squads: [{ unitType: 'kindling', count: 1 }], paragon: null },
+        { paragon: 'orrinVale', layout: [...HEART, ...ringWalls] },
+      ),
+    );
+    // Place defender Orrin on open ground inside the closed wall ring (north of the 4x4 Starheart).
+    const orrin = stateOf(sim).units.find((u) => u.owner === 1)!;
+    orrin.pos.x = fixedFromMilli(21_500);
+    orrin.pos.y = fixedFromMilli(19_500);
+
+    // Land an attacker outside the wall ring to the north.
+    sim.step([
+      from(0, {
+        type: 'landSquad',
+        unitType: 'kindling',
+        at: spot(21_500, 3_000),
+        firstTarget: null,
+      }),
+    ]);
+    const events = runTicks(sim, 220);
+    expect(ofType(events, 'unitCrossedWall').some((e) => e.unit === orrin.id)).toBe(true);
+    const after = paragonOf(sim, 1);
+    // Orrin escaped north past y=18.
+    expect(after === undefined || after.pos.y < fixedFromMilli(18_000)).toBe(true);
+  });
+
+  it('evicts the defending Champion cleanly when a structure is placed directly on top of them', () => {
+    const sim = createSim({
+      seed: 99,
+      mode: 'provingGround',
+      length: 'standard',
+      players: [
+        {
+          team: 0,
+          tier: 2,
+          resources: { skystone: 1000, aether: 1000, starshards: 100 },
+          layout: [at('starheart', 20, 20)],
+          squads: [],
+          paragon: 'orrinVale',
+        },
+        {
+          team: 1,
+          tier: 1,
+          resources: { skystone: 0, aether: 0, starshards: 0 },
+          layout: [at('starheart', 20, 20)],
+          squads: [],
+          paragon: null,
+        },
+      ],
+      openingRaids: [],
+    });
+    const orrin = stateOf(sim).units.find((u) => u.owner === 0)!;
+    orrin.pos.x = fixedFromMilli(14_500);
+    orrin.pos.y = fixedFromMilli(14_500);
+    const place = from(0, {
+      type: 'placeStructure',
+      structureType: 'quarry',
+      tile: { tx: 14, ty: 14 },
+      facing: 0,
+    });
+    expect(sim.check(place)).toBeNull();
+    sim.step([place]);
+    const moved = paragonOf(sim, 0)!;
+    // Quarry occupies [14..16) x [14..16); Orrin must be evicted outside that footprint.
+    const inside =
+      moved.pos.x >= fixedFromMilli(14_000) &&
+      moved.pos.x <= fixedFromMilli(16_000) &&
+      moved.pos.y >= fixedFromMilli(14_000) &&
+      moved.pos.y <= fixedFromMilli(16_000);
+    expect(inside).toBe(false);
+  });
+});

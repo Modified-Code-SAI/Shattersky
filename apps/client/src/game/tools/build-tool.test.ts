@@ -1056,3 +1056,60 @@ describe('building from a blueprint in a match', () => {
     expect(own('musterField')).toMatchObject({ id: field, tile: { tx: 20, ty: 27 } });
   });
 });
+
+describe('multi-wall selection and bulk upgrades', () => {
+  it('selects a wall row, connected walls, or Shift-drag box and bulk upgrades walls & gates', () => {
+    const { tool, session } = stronghold();
+    // Place an L-shaped wall + gate run: (15,28)-(16,28)-(17,28 gate)-(18,28) and branch (18,29)-(18,30)
+    const tiles: { type: string; tx: number; ty: number }[] = [
+      { type: 'wall', tx: 15, ty: 28 },
+      { type: 'wall', tx: 16, ty: 28 },
+      { type: 'gate', tx: 17, ty: 28 },
+      { type: 'wall', tx: 18, ty: 28 },
+      { type: 'wall', tx: 18, ty: 29 },
+      { type: 'wall', tx: 18, ty: 30 },
+    ];
+    for (const piece of tiles) {
+      session.send({
+        type: 'placeStructure',
+        structureType: piece.type,
+        tile: { tx: piece.tx, ty: piece.ty },
+        facing: 0,
+      });
+    }
+    session.skip(2);
+
+    // Click wall at (16, 28) -> Select Row gets the 4 horizontal tiles including the gate.
+    const info16 = { ground: { x: 16.5, z: 28.5 }, shift: false };
+    tool.press(info16);
+    tool.release(info16, false);
+    expect(tool.selected?.tile).toEqual({ tx: 16, ty: 28 });
+    expect(tool.selectWallRow()).toBe(true);
+    expect(tool.selectedWalls).toHaveLength(4);
+    expect(tool.bulkWallSummary()).toMatchObject({ total: 4, wallCount: 3, gateCount: 1 });
+
+    // Select Connected from (16, 28) grabs all 6 connected wall & gate tiles.
+    tool.clearWallSelection();
+    tool.press(info16);
+    tool.release(info16, false);
+    expect(tool.selectConnectedWalls()).toBe(true);
+    expect(tool.selectedWalls).toHaveLength(6);
+
+    // Drag-to-select with toggleWallSelectMode selects a sub-box without Shift.
+    tool.clearWallSelection();
+    tool.toggleWallSelectMode();
+    expect(tool.wallSelectMode).toBe(true);
+    tool.press({ ground: { x: 15.1, z: 28.1 }, shift: false });
+    tool.drag({ ground: { x: 17.9, z: 28.9 }, shift: false });
+    tool.release({ ground: { x: 17.9, z: 28.9 }, shift: false }, true);
+    expect(tool.selectedWalls).toHaveLength(3);
+
+    // Bulk remove deletes all 3 selected walls/gates in one command.
+    expect(tool.removeSelectedWalls()).toBe(true);
+    session.skip(1);
+    const left = session.sim.world.structures.filter(
+      (s) => s.owner === session.localPlayer && (s.type === 'wall' || s.type === 'gate'),
+    );
+    expect(left).toHaveLength(3);
+  });
+});

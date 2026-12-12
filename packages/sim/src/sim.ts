@@ -40,6 +40,7 @@ import { advanceProjectiles, aimProjectiles } from './projectiles.ts';
 import { endRaid, settleRaids } from './raids.ts';
 import { advanceResearch } from './research.ts';
 import type { SimState, SimStructure, SimUnit } from './state.ts';
+import { advanceTeamBond } from './team.ts';
 import { advanceTraps } from './traps.ts';
 import { advanceLandings, advanceUnits } from './units.ts';
 import { advanceHighWinds } from './wind.ts';
@@ -233,6 +234,7 @@ class Sim implements Simulation {
       // Before the units are sorted, so that squads that come out fight this tick.
       advanceGarrisons(ctx);
       gatherUnits(ctx);
+      advanceTeamBond(ctx);
       // Harm first, so that what happens next sees who is still standing.
       advanceProjectiles(ctx);
       advanceTopples(ctx);

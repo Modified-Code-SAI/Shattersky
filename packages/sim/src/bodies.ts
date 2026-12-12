@@ -194,6 +194,27 @@ export function blowDamage(unit: SimUnit, body: Body): number {
   return damage + Math.trunc((damage * bonus) / 1000);
 }
 
+/** Milliseconds for a defending Champion or garrison/reinforcement unit to vault a friendly wall. */
+export const DEFENDER_WALL_LEAP_MS = 650;
+
+/**
+ * How a unit crosses walls without breaking them: its native trait if it has
+ * one, or friendly wall-vaulting when defending an island on foot so no
+ * Champion or defender can ever be trapped behind friendly walls.
+ */
+export function defenderWallCrossingOf(
+  ctx: Ctx,
+  unit: SimUnit,
+  body: Body,
+): WallCrossing | undefined {
+  const own = wallCrossingOf(body);
+  if (own !== undefined) return own;
+  if (body.layer === 'ground' && defendsIsland(ctx.state, unit)) {
+    return { way: 'leap', ms: DEFENDER_WALL_LEAP_MS };
+  }
+  return undefined;
+}
+
 /** The way a unit finds routes. Units of one type and level on one side share it. */
 export function moverOf(ctx: Ctx, unit: SimUnit, body: Body): Mover {
   const side = defendsIsland(ctx.state, unit) ? 'defender' : 'raider';
@@ -202,6 +223,15 @@ export function moverOf(ctx: Ctx, unit: SimUnit, body: Body): Mover {
   let mover = ctx.cache.movers.get(key);
   if (mover === undefined) {
     const attack = body.attack;
+    const ownCross = wallCrossingOf(body)?.ms ?? 0;
+    // Ground defenders (Champions & garrison/ally troops) can vault friendly walls,
+    // while Gates remain instant (0 ms) walk-through paths.
+    const crossWallMs =
+      side === 'defender' && body.layer === 'ground'
+        ? ownCross > 0
+          ? Math.min(ownCross, DEFENDER_WALL_LEAP_MS)
+          : DEFENDER_WALL_LEAP_MS
+        : ownCross;
     mover = {
       key,
       side,
@@ -212,7 +242,7 @@ export function moverOf(ctx: Ctx, unit: SimUnit, body: Body): Mover {
       reach: fixedFromMilli(body.radiusMilli + (attack?.rangeMilli ?? 0)),
       width: fx.min(radiusOf(body), MAX_BODY),
       crushesWalls: crushesWalls(body),
-      crossWallMs: wallCrossingOf(body)?.ms ?? 0,
+      crossWallMs,
     };
     ctx.cache.movers.set(key, mover);
   }
@@ -301,5 +331,6 @@ export function newUnit(state: SimState, spec: UnitSpec): SimUnit {
     goneTick: null,
     cast: null,
     formEndsTick: 0,
+    bondUntilTick: 0,
   };
 }

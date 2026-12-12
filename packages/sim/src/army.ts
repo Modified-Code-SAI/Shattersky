@@ -33,7 +33,7 @@ export function countArmy(index: DataIndex, player: SimPlayer): void {
   const capacity = (unitType: string): number => index.unit(unitType)?.capacity ?? 0;
   let used = 0;
   for (const stock of player.squads) {
-    used += (stock.count + stock.away) * capacity(stock.unitType);
+    used += (stock.count + stock.away + (stock.allyAway ?? 0)) * capacity(stock.unitType);
   }
   for (const squad of player.training) used += capacity(squad.unitType);
   for (const squads of player.healing) used += squads.count * capacity(squads.unitType);
@@ -48,7 +48,7 @@ export function siegeUnitsOf(index: DataIndex, player: SimPlayer): number {
   const isSiege = (unitType: string): boolean => index.unit(unitType)?.slot === 'siege';
   let units = 0;
   for (const stock of player.squads) {
-    if (isSiege(stock.unitType)) units += stock.count + stock.away;
+    if (isSiege(stock.unitType)) units += stock.count + stock.away + (stock.allyAway ?? 0);
   }
   for (const squad of player.training) {
     if (isSiege(squad.unitType)) units += 1;
@@ -63,7 +63,7 @@ export function siegeUnitsOf(index: DataIndex, player: SimPlayer): number {
 export function stockOf(player: SimPlayer, unitType: string): SimSquadStock {
   let stock = player.squads.find((entry) => entry.unitType === unitType);
   if (stock === undefined) {
-    stock = { unitType, count: 0, away: 0, spare: 0 };
+    stock = { unitType, count: 0, away: 0, allyAway: 0, spare: 0 };
     player.squads.push(stock);
   }
   return stock;
@@ -251,6 +251,7 @@ export function squadsComeHome(
   }
   for (const landing of state.landings) {
     if (landing.island !== raid.island || landing.passenger !== null) continue;
+    if (landing.allyDefense === true) continue;
     if (!seats.includes(landing.owner)) continue;
     const owner = state.players[landing.owner];
     if (owner === undefined) continue;
@@ -278,6 +279,81 @@ export function squadsComeHome(
         type: 'squadsReturned',
         player: seat,
         raid: raid.id,
+        unitType: stock.unitType,
+        count,
+        readyTick,
+      });
+    }
+    countArmy(index, player);
+  }
+}
+
+/**
+ * Returns surviving emergency ally-reinforcement squads (and any still-falling
+ * ally-defense comets) on `islandId` back to their senders' armies.
+ */
+export function allyReinforcementsComeHome(
+  ctx: Ctx,
+  islandId: number,
+  raidId: number,
+  onlyOwner?: PlayerId,
+): void {
+  const { state, index, events } = ctx;
+  const alive = new Map<string, number>();
+  const owners = new Set<PlayerId>();
+
+  for (const unit of state.units) {
+    if (unit.island !== islandId || unit.kind !== 'allyDefender' || !inTheFight(unit)) continue;
+    if (onlyOwner !== undefined && unit.owner !== onlyOwner) continue;
+    owners.add(unit.owner);
+    const key = `${unit.owner}:${unit.type}`;
+    alive.set(key, (alive.get(key) ?? 0) + 1);
+  }
+
+  for (const landing of state.landings) {
+    if (landing.island !== islandId || landing.passenger !== null || landing.allyDefense !== true) {
+      continue;
+    }
+    if (onlyOwner !== undefined && landing.owner !== onlyOwner) continue;
+    const owner = state.players[landing.owner];
+    if (owner === undefined) continue;
+    owners.add(landing.owner);
+    const stock = stockOf(owner, landing.unitType);
+    stock.count += 1;
+    stock.allyAway = Math.max(0, stock.allyAway - 1);
+  }
+
+  for (const player of state.players) {
+    if (onlyOwner !== undefined && player.id !== onlyOwner) continue;
+    if (player.squads.some((s) => s.allyAway > 0)) {
+      if (player.id !== islandId && state.players[islandId]?.team === player.team) {
+        owners.add(player.id);
+      }
+    }
+  }
+
+  const readyTick = state.tick + ticksFromMs(index.data.rules.raid.survivorHealMs);
+  for (const seat of [...owners].sort((a, b) => a - b)) {
+    const player = state.players[seat];
+    if (player === undefined) continue;
+    for (const stock of player.squads) {
+      if (stock.allyAway <= 0) continue;
+      const def = index.unit(stock.unitType);
+      if (def === undefined) {
+        stock.allyAway = 0;
+        continue;
+      }
+      const pool = stock.spare + (alive.get(`${seat}:${stock.unitType}`) ?? 0);
+      const count = Math.min(stock.allyAway, Math.floor(pool / def.squadSize));
+      stock.allyAway = 0;
+      stock.spare = pool % def.squadSize;
+      if (count === 0) continue;
+      player.healing.push({ unitType: stock.unitType, count, readyTick });
+      events.push({
+        tick: state.tick,
+        type: 'squadsReturned',
+        player: seat,
+        raid: raidId,
         unitType: stock.unitType,
         count,
         readyTick,

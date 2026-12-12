@@ -286,17 +286,17 @@ function PartnerSiege({
   );
 }
 
+const AID_CHUNKS = [100, 250, 500] as const;
+
 /**
- * A partner's card: who they are and what they are doing. There is nothing to
- * raid here. While they are raided there is a way to go and help, and the
- * player's ready squads can be sent to their Garrison Hall and their siege
- * unit.
+ * A partner's card: who they are, what they are doing, Visit / Help Defend,
+ * quick resource aid chunks, Builder Wisp lending, and Garrison/Siege lending.
  */
 function Partner({ partner, actions }: { partner: PartnerModel; actions: UiActions }) {
   const raided = partner.raidedBy.length > 0;
   const names = useContext(Names);
-  // In a match with other people the partner is a person with a name.
   const who = names === null ? 'Your partner' : `Your partner, ${seatName(partner.seat, names)}`;
+  const cooling = partner.resourceAidCooldown > 0;
   return (
     <article class="rival partner" aria-label={who} data-testid={`partner-${partner.seat}`}>
       <header>
@@ -311,15 +311,97 @@ function Partner({ partner, actions }: { partner: PartnerModel; actions: UiActio
       <p class={raided ? 'alarm' : 'dim'} data-testid={`partner-doing-${partner.seat}`}>
         {partnerLine(partner, names)}
       </p>
-      {raided ? (
-        <button
-          type="button"
-          onClick={() => actions.aidPartner(partner.seat)}
-          data-testid={`aid-${partner.seat}`}
-          title="Look at your partner's stronghold and use your own Warden powers there: Mend, Ward and Thunderclap."
-        >
-          Help defend it
-        </button>
+      <div class="row partner-actions">
+        {raided ? (
+          <button
+            type="button"
+            class="primary"
+            onClick={() => actions.aidPartner(partner.seat)}
+            data-testid={`aid-${partner.seat}`}
+            title="Defend your partner's stronghold with Warden powers, your Champion, and up to 35% of your army."
+          >
+            Help defend it
+          </button>
+        ) : (
+          <button
+            type="button"
+            class="quiet"
+            onClick={() => (actions.visitPartner ?? actions.aidPartner)(partner.seat)}
+            data-testid={`visit-${partner.seat}`}
+            title="Visit your partner's island to inspect their layout or drop tactical pings."
+          >
+            Visit island
+          </button>
+        )}
+        {actions.lendWisp !== undefined ? (
+          partner.lentWispHere ? (
+            <button
+              type="button"
+              class="quiet"
+              onClick={() => actions.lendWisp?.(null)}
+              data-testid={`recall-wisp-${partner.seat}`}
+              title="Recall your Builder Wisp back to your own stronghold."
+            >
+              Recall Wisp
+            </button>
+          ) : (
+            <button
+              type="button"
+              class="quiet"
+              disabled={!partner.canLendWisp}
+              onClick={() => actions.lendWisp?.(partner.seat)}
+              data-testid={`lend-wisp-${partner.seat}`}
+              title="Lend an idle Builder Wisp to boost your partner's active builds and upgrades by +50%."
+            >
+              Lend Wisp (+50%)
+            </button>
+          )
+        ) : null}
+      </div>
+      {actions.sendResources !== undefined ? (
+        <div class="partner-aid-resources" data-testid={`partner-resources-${partner.seat}`}>
+          <p class="where">
+            Send resources
+            {cooling ? (
+              <span class="dim" data-testid={`aid-cd-${partner.seat}`}>
+                Ready in {partner.resourceAidCooldown}s
+              </span>
+            ) : null}
+          </p>
+          <div class="aid-resource-grid">
+            {RESOURCES.map((res) => {
+              const room = Math.max(0, partner.partnerStorage[res] - partner.partnerResources[res]);
+              const have = partner.senderResources[res];
+              return (
+                <div key={res} class="aid-resource-row">
+                  <span
+                    class={`resource ${res}`}
+                    title={`Partner has ${partner.partnerResources[res]}/${partner.partnerStorage[res]}`}
+                  >
+                    <ResourceIcon resource={res} />
+                  </span>
+                  {AID_CHUNKS.map((chunk) => (
+                    <button
+                      key={chunk}
+                      type="button"
+                      class="quiet aid-chunk-btn"
+                      disabled={cooling || have < chunk || room <= 0}
+                      onClick={() => actions.sendResources?.(partner.seat, res, chunk)}
+                      data-testid={`send-res-${partner.seat}-${res}-${chunk}`}
+                      title={
+                        room <= 0
+                          ? "Partner's storage is full."
+                          : `Send ${chunk} ${res} to your partner (100% received, clamped to storage).`
+                      }
+                    >
+                      {chunk}
+                    </button>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        </div>
       ) : null}
       {partner.hall === null ? null : (
         <PartnerHall seat={partner.seat} hall={partner.hall} actions={actions} />

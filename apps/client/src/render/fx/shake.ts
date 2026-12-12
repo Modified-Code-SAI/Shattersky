@@ -25,9 +25,9 @@ const MOST_TURN = 0.01;
 /** And the most it is ever tipped. */
 const MOST_ROLL = 0.006;
 /** The most a massive shock (Heartfall, Starstrike, Ground Slam) kicks the field of view, in degrees. */
-const MOST_FOV = 1.35;
+const MOST_FOV = 0.45;
 /** How much of the level drains away each second. A full jolt lasts 0.6 seconds. */
-const DRAIN = 1.7;
+const DRAIN = 1.9;
 /** Below this the camera is left alone. */
 const STILL = 0.02;
 
@@ -48,14 +48,18 @@ export class Shake {
   }
 
   /**
-   * Something heavy happened. `amount` is how heavy, from 0 to 1: a piece of
-   * wall falling is 0.2, which is barely felt, and a star landing 0.9, which moves
-   * the picture by about a hundredth of its height. Jolts add up, to 1 at most.
-   * Optional `dirX` and `dirZ` add a crisp directional impulse toward/away from impact.
+   * Something heavy happened. `amount` is how heavy, from 0 to 1. Simultaneous
+   * hits blend smoothly with diminishing returns so heavy multi-unit combat
+   * feels crisp without violent camera jitter.
    */
   jolt(amount: number, dirX?: number, dirZ?: number): void {
     if (!(amount > 0)) return;
-    this.#level = Math.min(1, this.#level + amount);
+    const clamped = Math.min(1, amount);
+    // Diminishing returns when already shaken: keeps heavy hits strong while
+    // preventing dozens of simultaneous small impacts from saturating to 1.0.
+    const next = Math.max(this.#level, clamped);
+    const added = clamped * (1 - this.#level) * 0.45;
+    this.#level = Math.min(1, Math.max(next, this.#level + added));
     if (
       dirX !== undefined &&
       dirZ !== undefined &&
@@ -64,7 +68,7 @@ export class Shake {
     ) {
       const len = Math.hypot(dirX, dirZ);
       if (len > 1e-4) {
-        const kick = Math.min(1, amount);
+        const kick = Math.min(0.6, clamped * (1 - this.#level * 0.5));
         this.#kickYaw = Math.max(-1, Math.min(1, this.#kickYaw + (dirX / len) * kick));
         this.#kickPitch = Math.max(-1, Math.min(1, this.#kickPitch + (dirZ / len) * kick));
       }

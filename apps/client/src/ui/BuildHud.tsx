@@ -26,6 +26,7 @@ import type { HomeParagonModel } from './home-paragon.ts';
 import type {
   BuildModel,
   BuildNextModel,
+  BulkWallSelectionModel,
   DrawerCardModel,
   DrawerTabKeys,
   DrawerTabModel,
@@ -227,6 +228,30 @@ function Selection({ selection, actions }: { selection: SelectionModel; actions:
           It has gone off. Re-arm it to set it again.
         </p>
       ) : null}
+      {selection.category === 'wall' &&
+      actions.selectWallRow !== undefined &&
+      actions.selectConnectedWalls !== undefined ? (
+        <div class="row wall-quick-select" role="group" aria-label="Select multiple walls">
+          <button
+            type="button"
+            class="quiet"
+            onClick={() => actions.selectWallRow?.()}
+            data-testid="select-wall-row"
+            title="Select the straight line of walls and gates running through this tile"
+          >
+            Select Row
+          </button>
+          <button
+            type="button"
+            class="quiet"
+            onClick={() => actions.selectConnectedWalls?.()}
+            data-testid="select-wall-connected"
+            title="Select all connected walls and gates attached to this tile"
+          >
+            Select Connected
+          </button>
+        </div>
+      ) : null}
       <div class="row">
         <button
           type="button"
@@ -288,6 +313,68 @@ function Selection({ selection, actions }: { selection: SelectionModel; actions:
       {selection.garrison === null ? null : (
         <Garrison garrison={selection.garrison} actions={actions} />
       )}
+    </div>
+  );
+}
+
+/** Multi-wall selection summary panel: bulk lowest-level-first upgrade and bulk remove. */
+function BulkWalls({ bulk, actions }: { bulk: BulkWallSelectionModel; actions: UiActions }) {
+  const parts: string[] = [];
+  if (bulk.wallCount > 0)
+    parts.push(`${bulk.wallCount} ${bulk.wallCount === 1 ? 'wall' : 'walls'}`);
+  if (bulk.gateCount > 0)
+    parts.push(`${bulk.gateCount} ${bulk.gateCount === 1 ? 'gate' : 'gates'}`);
+  const levelSpan =
+    bulk.minLevel === bulk.maxLevel
+      ? `Level ${bulk.minLevel}`
+      : `Levels ${bulk.minLevel}–${bulk.maxLevel}`;
+  const upgradeLabel =
+    bulk.affordable > 0
+      ? bulk.affordable === bulk.total
+        ? `Upgrade ${bulk.affordable} ${bulk.affordable === 1 ? 'wall' : 'walls'}`
+        : `Upgrade ${bulk.affordable}/${bulk.total} walls`
+      : `Upgrade 0/${bulk.total} walls`;
+
+  return (
+    <div class="selection bulk-walls" data-testid="bulk-walls">
+      <h3>{parts.join(' & ')} selected</h3>
+      <p class="dim">{levelSpan} · Lowest level upgraded first</p>
+      <button
+        type="button"
+        class="upgrade"
+        disabled={bulk.affordable === 0 || bulk.blocked !== null}
+        onClick={() => actions.upgradeSelectedWalls?.()}
+        data-testid="bulk-wall-upgrade"
+        title={bulk.blocked ?? upgradeLabel}
+      >
+        {upgradeLabel}
+        {bulk.price.length > 0 ? <Price price={bulk.price} seconds={0} /> : null}
+      </button>
+      {bulk.blocked === null ? null : (
+        <p class="why" data-testid="bulk-wall-why">
+          {bulk.blocked}
+        </p>
+      )}
+      <div class="row">
+        <button
+          type="button"
+          class="quiet"
+          onClick={() => actions.removeSelectedWalls?.()}
+          data-testid="bulk-wall-remove"
+          title="Remove all selected walls and gates from the island"
+        >
+          Remove all ({bulk.total})
+        </button>
+        <button
+          type="button"
+          class="quiet"
+          onClick={() => actions.clearWallSelection?.()}
+          data-testid="bulk-wall-clear"
+          title="Clear wall selection"
+        >
+          Clear
+        </button>
+      </div>
     </div>
   );
 }
@@ -772,6 +859,23 @@ export function BuildHud({
                   ))}
                 </div>
               ))}
+              {openTab?.id === 'walls' && actions.toggleWallSelectMode !== undefined ? (
+                <div class="group squads" role="group" aria-label="Wall tools">
+                  <button
+                    type="button"
+                    class={model.wallSelectMode ? 'card piece selected' : 'card piece'}
+                    aria-pressed={model.wallSelectMode === true}
+                    onClick={() => actions.toggleWallSelectMode?.()}
+                    data-testid="toggle-wall-select"
+                    title="Drag a box over your walls and gates to bulk-upgrade or remove them (or hold Shift + drag anytime)"
+                  >
+                    <span class="name">
+                      {model.wallSelectMode ? 'Selecting Walls' : 'Select Walls'}
+                    </span>
+                    <span class="role">Drag box to bulk upgrade</span>
+                  </button>
+                </div>
+              ) : null}
             </div>
             <DrawerTabs
               tabs={model.tabs}
@@ -845,7 +949,11 @@ export function BuildHud({
         <div class="plan-body">
           {model.sandbox ? null : <Works works={model.works} making={model.making} />}
           {model.rearm === null ? null : <Rearm rearm={model.rearm} actions={actions} />}
-          {selection === null ? null : <Selection selection={selection} actions={actions} />}
+          {model.bulkWalls !== undefined && model.bulkWalls !== null ? (
+            <BulkWalls bulk={model.bulkWalls} actions={actions} />
+          ) : selection === null ? null : (
+            <Selection selection={selection} actions={actions} />
+          )}
           {model.army === null ? null : (
             <Army army={model.army} paragon={model.paragon} guided={guidedUnit} actions={actions} />
           )}

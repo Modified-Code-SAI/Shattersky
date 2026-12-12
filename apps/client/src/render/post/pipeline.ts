@@ -218,7 +218,7 @@ export class PostPipeline {
       occlusion.resolutionScale = quality.ambientOcclusionScale;
       occlusion.radius.value = 0.9;
       occlusion.thickness.value = 1.2;
-      occlusion.useTemporalFiltering = temporal;
+      occlusion.useTemporalFiltering = false;
       const amount = mix(float(1), occlusion.getTextureNode().sample(screenUV).r, this.#occlusion);
       scenePass.contextNode = builtinAOContext(amount);
     }

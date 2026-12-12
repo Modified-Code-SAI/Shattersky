@@ -17,17 +17,22 @@ import type { GameData } from '@shattersky/data';
 import type {
   ClientMessage,
   Command,
+  IslandId,
   LobbyView,
   MatchLength,
   MatchSetup,
   NetErrorReason,
   OnlineMode,
   PlayerCommand,
+  PlayerId,
   ServerMessage,
   Simulation,
+  TeamPingKind,
+  Vec2,
   WorldView,
 } from '@shattersky/protocol';
 import { createSim } from '@shattersky/sim';
+import { cleanChat } from './parse.ts';
 import { createOnlineSetup, teamOf } from './setup.ts';
 
 /** The room sends its checksum with every tick that divides by this: once a second. */
@@ -44,6 +49,9 @@ const MAX_COMMANDS_PER_TICK = 32;
 const MAX_WAITING = 512;
 /** A seat that falls out of step more often than this is cut off. */
 const MAX_DESYNCS = 5;
+/** Max team pings/chat lines one player may send within COMMS_WINDOW_MS. */
+const MAX_COMMS_PER_WINDOW = 6;
+const COMMS_WINDOW_MS = 10_000;
 /** How long a seat in the lobby is kept for a player whose connection dropped. */
 export const LOBBY_SEAT_GRACE_MS = 60_000;
 /** How long a room is kept while nobody is connected to it. */
@@ -68,9 +76,19 @@ export interface Peer {
   close(reason: string): void;
 }
 
+/** A team ping forwarded to a bot teammate so AI partners react to player calls. */
+export interface TeamPingSignal {
+  readonly from: PlayerId;
+  readonly kind: TeamPingKind;
+  readonly island: IslandId;
+  readonly at: Vec2 | null;
+  readonly target: PlayerId | null;
+}
+
 /** A Warden the server plays. It is asked once every tick what it does next. */
 export interface SeatBot {
   act(world: WorldView): Command[];
+  onTeamPing?(ping: TeamPingSignal): void;
 }
 
 /**
@@ -144,6 +162,8 @@ export interface Member {
   gone: boolean;
   /** True if they explicitly left mid-match or stayed disconnected past bot takeover. */
   abandoned: boolean;
+  /** Timestamps of recent team pings/chat lines for per-seat rate limiting. */
+  commsTimes: number[];
 }
 
 interface Seat {
@@ -318,6 +338,7 @@ export class Room {
       droppedAt: null,
       gone: false,
       abandoned: false,
+      commsTimes: [],
     };
     seat.member = member;
     this.#host ??= member;
@@ -455,7 +476,68 @@ export class Room {
       case 'ping':
         member.peer?.send({ type: 'pong', sentAt: message.sentAt });
         return;
+      case 'teamPing':
+        this.#relayTeamPing(member, message, now);
+        return;
+      case 'teamChat':
+        this.#relayTeamChat(member, message.text, now);
+        return;
     }
+  }
+
+  #allowComms(member: Member, now: number): boolean {
+    const cutoff = now - COMMS_WINDOW_MS;
+    member.commsTimes = member.commsTimes.filter((t) => t > cutoff);
+    if (member.commsTimes.length >= MAX_COMMS_PER_WINDOW) return false;
+    member.commsTimes.push(now);
+    return true;
+  }
+
+  #teamOfSeat(seat: number): number {
+    return this.#sim?.world.players[seat]?.team ?? teamOf(this.#options.mode, seat);
+  }
+
+  #relayTeamPing(
+    member: Member,
+    message: Extract<ClientMessage, { type: 'teamPing' }>,
+    now: number,
+  ): void {
+    if (this.#state !== 'running') return;
+    if (!this.#allowComms(member, now)) return;
+    const senderTeam = this.#teamOfSeat(member.seat);
+    const out: Extract<ServerMessage, { type: 'teamPing' }> = {
+      type: 'teamPing',
+      from: member.seat,
+      kind: message.kind,
+      island: message.island,
+      at: message.at,
+      target: message.target,
+    };
+    this.#seats.forEach((seat, idx) => {
+      if (this.#teamOfSeat(idx) !== senderTeam) return;
+      if (seat.member !== null && !seat.member.gone) seat.member.peer?.send(out);
+      if (idx !== member.seat) {
+        seat.bot?.onTeamPing?.(out);
+        seat.standIn?.onTeamPing?.(out);
+      }
+    });
+  }
+
+  #relayTeamChat(member: Member, raw: string, now: number): void {
+    if (this.#state === 'over') return;
+    const text = cleanChat(raw);
+    if (text === null) return;
+    if (!this.#allowComms(member, now)) return;
+    const senderTeam = this.#teamOfSeat(member.seat);
+    const out: Extract<ServerMessage, { type: 'teamChat' }> = {
+      type: 'teamChat',
+      from: member.seat,
+      text,
+    };
+    this.#seats.forEach((seat, idx) => {
+      if (this.#teamOfSeat(idx) !== senderTeam) return;
+      if (seat.member !== null && !seat.member.gone) seat.member.peer?.send(out);
+    });
   }
 
   #takeSeat(member: Member, wanted: number): void {

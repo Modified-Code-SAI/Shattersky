@@ -256,6 +256,7 @@ export function createPowerShow(world: WorldView, islandId: number, data: DataIn
       state: busy ? 'attacking' : 'idle',
       target: null,
       formEndsTick: 0,
+      bondUntilTick: 0,
     };
   };
 
@@ -325,6 +326,7 @@ export function createPowerShow(world: WorldView, islandId: number, data: DataIn
       state: busy ? 'attacking' : 'idle',
       target: null,
       formEndsTick: 0,
+      bondUntilTick: 0,
     };
   };
 
@@ -387,6 +389,7 @@ export function createPowerShow(world: WorldView, islandId: number, data: DataIn
       state: busy ? 'attacking' : 'idle',
       target: null,
       formEndsTick: 0,
+      bondUntilTick: 0,
     };
   };
 
@@ -451,6 +454,7 @@ export function createPowerShow(world: WorldView, islandId: number, data: DataIn
       target: null,
       // Titanform holds from the end of its wind-up to the end of the round.
       formEndsTick: titan !== undefined && moment >= titanFrom ? began + POWER_ROUND : 0,
+      bondUntilTick: 0,
     };
   };
 

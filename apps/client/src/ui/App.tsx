@@ -28,6 +28,7 @@ import { portraitOf } from './portraits.ts';
 import { RaidHud } from './RaidHud.tsx';
 import { ReplayHud } from './ReplayHud.tsx';
 import { SettingsPanel } from './Settings.tsx';
+import { TeamComms } from './TeamComms.tsx';
 import { TopBar } from './TopBar.tsx';
 import { StarfallVignette, UltimateAura, WarBanner, WarOrderCard } from './WarHud.tsx';
 
@@ -217,6 +218,14 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
       {model.aid === null ? null : <AidHud model={model.aid} actions={actions} />}
       {model.replay === null ? null : <ReplayHud model={model.replay} actions={actions} />}
       {model.homeCall === null ? null : <HomeCall call={model.homeCall} actions={actions} />}
+      {inMatch &&
+      model.teamComms !== undefined &&
+      model.teamComms !== null &&
+      model.teamComms.hasPartner &&
+      model.panel === null &&
+      model.matchOver === null ? (
+        <TeamComms model={model.teamComms} actions={actions} />
+      ) : null}
       {model.combatFeed.length > 0 &&
       (model.raid !== null || model.aid !== null) &&
       model.panel === null &&

@@ -28,6 +28,8 @@ export interface PointerHandlers {
   orbit(dx: number, dy: number): void;
   /** The wheel turned. `amount` is in pixels of scroll; `pinch` marks a trackpad pinch. */
   wheel(amount: number, spot: PointerSpot, pinch: boolean): void;
+  /** An Alt + left-click released without dragging: places a 3D tactical map ping. */
+  pingClick?(spot: PointerSpot): void;
 }
 
 /** A press that moves less than this many pixels is a click. */
@@ -38,7 +40,13 @@ const PAGE_HEIGHT = 400;
 
 type Press =
   | { readonly kind: 'controls'; readonly id: number; readonly x: number; readonly y: number }
-  | { readonly kind: 'camera'; readonly id: number; readonly x: number; readonly y: number }
+  | {
+      readonly kind: 'camera';
+      readonly id: number;
+      readonly x: number;
+      readonly y: number;
+      readonly altClick: boolean;
+    }
   | { readonly kind: 'maybeClick'; readonly id: number; readonly x: number; readonly y: number }
   | { readonly kind: 'secondary'; readonly id: number; readonly x: number; readonly y: number };
 
@@ -208,7 +216,7 @@ export class Pointer {
     this.#lastY = event.clientY;
 
     if (event.button === 1 || (event.button === 0 && event.altKey)) {
-      this.#press = { kind: 'camera', ...at };
+      this.#press = { kind: 'camera', ...at, altClick: event.button === 0 && event.altKey };
       // The middle button would otherwise start the browser's own scrolling.
       event.preventDefault();
     } else if (event.button === 0) {
@@ -318,6 +326,7 @@ export class Pointer {
         if (!moved) this.#handlers.secondary(this.spot);
         break;
       case 'camera':
+        if (!moved && press.altClick) this.#handlers.pingClick?.(this.spot);
         break;
     }
   }

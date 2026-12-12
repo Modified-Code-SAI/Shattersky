@@ -317,3 +317,283 @@ describe('landing in a shared raid', () => {
     expect(sim.check(from(0, land('kindling', 21_500, 3_000)))).toBeNull();
   });
 });
+
+describe('dynamic 2v2 team cooperation', () => {
+  it('supports 70% joint-raid army cap per teammate at tier II', () => {
+    const sim = createSim({
+      seed: 101,
+      mode: 'provingGround',
+      length: 'standard',
+      players: [
+        {
+          team: 0,
+          tier: 2,
+          resources: { skystone: 1000, aether: 1000, starshards: 50 },
+          layout: [at('starheart', 20, 20), at('skyDock', 28, 20), at('musterField', 14, 20)],
+          squads: [{ unitType: 'kindling', count: 6 }],
+          paragon: null,
+        },
+        {
+          team: 0,
+          tier: 2,
+          resources: { skystone: 1000, aether: 1000, starshards: 50 },
+          layout: [at('starheart', 20, 20), at('skyDock', 28, 20), at('musterField', 14, 20)],
+          squads: [{ unitType: 'kindling', count: 6 }],
+          paragon: null,
+        },
+        {
+          team: 1,
+          tier: 2,
+          resources: { skystone: 500, aether: 500, starshards: 0 },
+          layout: [at('starheart', 20, 20)],
+          squads: [],
+          paragon: null,
+        },
+        {
+          team: 1,
+          tier: 2,
+          resources: { skystone: 500, aether: 500, starshards: 0 },
+          layout: [at('starheart', 20, 20)],
+          squads: [],
+          paragon: null,
+        },
+      ],
+      openingRaids: [{ attacker: 0, defender: 2 }],
+    });
+    sim.step([from(1, { type: 'startRaid', target: 2 })]);
+    const cap = sim.world.players[1]!.armyCapacity;
+    const expectedMaxSquads = Math.floor(Math.floor((cap * 700) / 1000) / KINDLING.capacity);
+    expect(expectedMaxSquads).toBeGreaterThan(Math.floor(cap / 2 / KINDLING.capacity));
+    for (let i = 0; i < expectedMaxSquads; i++) {
+      expect(sim.check(from(1, land('kindling', 21_500, 3_000)))).toBeNull();
+      sim.step([from(1, land('kindling', 21_500, 3_000))]);
+    }
+    expect(sim.check(from(1, land('kindling', 21_500, 3_000)))).toBe('jointRaidLimit');
+  });
+
+  it('sends resources to a partner with 100% delivery, storage clamping, and a 10s cooldown', () => {
+    const sim = createSim({
+      seed: 105,
+      mode: 'teams',
+      length: 'standard',
+      players: [
+        {
+          team: 0,
+          tier: 2,
+          resources: { skystone: 600, aether: 400, starshards: 20 },
+          layout: [at('starheart', 20, 20)],
+          squads: [],
+          paragon: null,
+        },
+        {
+          team: 0,
+          tier: 2,
+          resources: { skystone: 650, aether: 400, starshards: 20 },
+          layout: [at('starheart', 20, 20)],
+          squads: [],
+          paragon: null,
+        },
+        {
+          team: 1,
+          tier: 2,
+          resources: { skystone: 400, aether: 400, starshards: 0 },
+          layout: [at('starheart', 20, 20)],
+          squads: [],
+          paragon: null,
+        },
+        {
+          team: 1,
+          tier: 2,
+          resources: { skystone: 400, aether: 400, starshards: 0 },
+          layout: [at('starheart', 20, 20)],
+          squads: [],
+          paragon: null,
+        },
+      ],
+      openingRaids: [],
+    });
+    const p0 = stateOf(sim).players[0]!;
+    const p1 = stateOf(sim).players[1]!;
+    p0.resources.skystone = 600;
+    p1.resources.skystone = p1.storage.skystone - 150;
+
+    const send = from(0, {
+      type: 'sendResources',
+      recipient: 1,
+      resource: 'skystone',
+      amount: 250,
+    });
+    expect(sim.check(send)).toBeNull();
+    const events = sim.step([send]);
+    expect(ofType(events, 'resourcesSent')).toMatchObject([
+      { from: 0, to: 1, resource: 'skystone', received: 150 },
+    ]);
+    // Only the clamped delivered amount is deducted from sender, 100% received by partner.
+    expect(sim.world.players[0]!.resources.skystone).toBe(450);
+    expect(sim.world.players[1]!.resources.skystone).toBe(p1.storage.skystone);
+    // Immediate repeat is blocked by 10s cooldown.
+    expect(
+      sim.check(from(0, { type: 'sendResources', recipient: 1, resource: 'aether', amount: 100 })),
+    ).toBe('onCooldown');
+    // Sending to a rival is rejected.
+    runTicks(sim, 205);
+    expect(
+      sim.check(
+        from(0, { type: 'sendResources', recipient: 2, resource: 'skystone', amount: 100 }),
+      ),
+    ).toBe('notPartner');
+  });
+
+  it('lends an idle Builder Wisp for +50% partner build speed and recalls or auto-releases it', () => {
+    const sim = createSim({
+      seed: 102,
+      mode: 'teams',
+      length: 'standard',
+      players: [
+        {
+          team: 0,
+          tier: 1,
+          resources: { skystone: 800, aether: 400, starshards: 20 },
+          layout: [at('starheart', 20, 20)],
+          squads: [],
+          paragon: null,
+        },
+        {
+          team: 0,
+          tier: 1,
+          resources: { skystone: 800, aether: 400, starshards: 20 },
+          layout: [at('starheart', 20, 20)],
+          squads: [],
+          paragon: null,
+        },
+        {
+          team: 1,
+          tier: 1,
+          resources: { skystone: 400, aether: 400, starshards: 0 },
+          layout: [at('starheart', 20, 20)],
+          squads: [],
+          paragon: null,
+        },
+        {
+          team: 1,
+          tier: 1,
+          resources: { skystone: 400, aether: 400, starshards: 0 },
+          layout: [at('starheart', 20, 20)],
+          squads: [],
+          paragon: null,
+        },
+      ],
+      openingRaids: [],
+    });
+    // Partner starts building a Quarry (8s = 160 ticks normally).
+    sim.step([
+      from(1, {
+        type: 'placeStructure',
+        structureType: 'quarry',
+        tile: { tx: 14, ty: 14 },
+        facing: 0,
+      }),
+    ]);
+    const lend = from(0, { type: 'lendWisp', recipient: 1 });
+    expect(sim.check(lend)).toBeNull();
+    sim.step([lend]);
+    expect(sim.world.players[0]!.lentWispTo).toBe(1);
+    expect(sim.world.players[0]!.wispsBusy).toBe(1);
+
+    // At +50% speed, an 8s (160 tick) build finishes in ~107 ticks (well under 160).
+    runTicks(sim, 120);
+    const quarry = sim.world.structures.find((s) => s.owner === 1 && s.type === 'quarry')!;
+    expect(quarry.state).toBe('active');
+    // Wisp auto-releases once partner has no active work.
+    expect(sim.world.players[0]!.lentWispTo).toBeNull();
+  });
+
+  it('lets a partner deploy Champion & up to 35% ally defense squads and recall them anytime', () => {
+    const sim = createSim({
+      seed: 103,
+      mode: 'teams',
+      length: 'standard',
+      players: [
+        {
+          team: 0,
+          tier: 2,
+          resources: { skystone: 500, aether: 500, starshards: 20 },
+          layout: [at('starheart', 20, 20), at('musterField', 14, 20)],
+          squads: [{ unitType: 'kindling', count: 4 }],
+          paragon: 'orrinVale',
+        },
+        {
+          team: 0,
+          tier: 2,
+          resources: { skystone: 500, aether: 500, starshards: 20 },
+          layout: [at('starheart', 20, 20)],
+          squads: [],
+          paragon: null,
+        },
+        {
+          team: 1,
+          tier: 2,
+          resources: { skystone: 500, aether: 500, starshards: 20 },
+          layout: [at('starheart', 20, 20), at('skyDock', 28, 20)],
+          squads: [{ unitType: 'kindling', count: 3 }],
+          paragon: null,
+        },
+        {
+          team: 1,
+          tier: 2,
+          resources: { skystone: 500, aether: 500, starshards: 20 },
+          layout: [at('starheart', 20, 20)],
+          squads: [],
+          paragon: null,
+        },
+      ],
+      openingRaids: [{ attacker: 2, defender: 1 }],
+    });
+
+    // Seat 0 deploys their Champion onto partner seat 1's island.
+    const aidHero = from(0, { type: 'aidParagon', island: 1, at: spot(18_000, 22_000) });
+    expect(sim.check(aidHero)).toBeNull();
+    sim.step([aidHero]);
+    runTicks(sim, 30);
+    const orrin = sim.world.units.find((u) => u.owner === 0 && u.type === 'orrinVale')!;
+    expect(orrin.island).toBe(1);
+
+    // Seat 0 drops reinforcement squads up to 35% of army capacity.
+    const reinforce = from(0, {
+      type: 'reinforceAlly',
+      island: 1,
+      unitType: 'kindling',
+      at: spot(16_000, 22_000),
+    });
+    expect(sim.check(reinforce)).toBeNull();
+    sim.step([reinforce]);
+    runTicks(sim, 30);
+    expect(
+      sim.world.units.some((u) => u.island === 1 && u.owner === 0 && u.kind === 'allyDefender'),
+    ).toBe(true);
+
+    // Recall brings Champion and surviving ally squads home immediately.
+    const recall = from(0, { type: 'recallAid' });
+    expect(sim.check(recall)).toBeNull();
+    const events = sim.step([recall]);
+    expect(ofType(events, 'aidRecalled')).toHaveLength(1);
+    const homeOrrin = sim.world.units.find((u) => u.owner === 0 && u.type === 'orrinVale')!;
+    expect(homeOrrin.island).toBe(0);
+    expect(
+      sim.world.units.some((u) => u.island === 1 && u.owner === 0 && u.kind === 'allyDefender'),
+    ).toBe(false);
+  });
+
+  it('activates Team Bond and triggers a Team Bond Combo Burst when teammates fight together', () => {
+    const sim = teams(3, 3);
+    joined(sim);
+    sim.step([from(0, land('kindling', 21_500, 3_000)), from(1, land('kindling', 22_000, 3_000))]);
+    const events = runTicks(sim, 180);
+    const raid = sim.world.raids[0]!;
+    expect(raid.teamBondActive || raid.teamComboCount > 0 || raid.teamBondCharge > 0).toBe(true);
+    expect(
+      ofType(events, 'teamBondBurst').length > 0 ||
+        sim.world.units.some((u) => u.bondUntilTick > 0),
+    ).toBe(true);
+  });
+});

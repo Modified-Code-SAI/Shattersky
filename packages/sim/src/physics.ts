@@ -56,10 +56,12 @@ function fly(ctx: Ctx, unit: SimUnit, island: SimIsland): void {
     const structure = blocker === 0 ? undefined : findById(state.structures, blocker);
     const def = structure === undefined ? undefined : index.structure(structure.type);
     const body = def?.category === 'wall' ? bodyOf(ctx, unit) : undefined;
-    // Its own gate is open to it, and no wall stops a unit that leaps walls,
-    // or one in a Lightstep.
+    // Its own gate is open to it, friendly walls/buildings do not clip a
+    // leaping defender, and no wall stops a unit that leaps walls or is in Lightstep.
+    const defender = defendsIsland(state, unit);
     const open =
-      (def?.passableByOwner === true && defendsIsland(state, unit)) ||
+      defender ||
+      (def?.passableByOwner === true && defender) ||
       (body !== undefined &&
         (leapsWalls(body) || (state.zones.length > 0 && lightstepped(ctx, unit, body))));
     if (def !== undefined && !open && unit.height < fixedFromMilli(def.heightMilli)) {

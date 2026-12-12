@@ -297,3 +297,86 @@ export function trapSprungLine(def: StructureDef | undefined, type: string, home
     ? `${said}: ${who} to guard your stronghold for ${time}.`
     : `${said}: ${who} to fight the raiders for ${time}.`;
 }
+
+const RESOURCE_LABEL: Record<'skystone' | 'aether' | 'starshards', string> = {
+  skystone: 'Skystone',
+  aether: 'Aether',
+  starshards: 'Starshards',
+};
+
+/** Bulk wall/gate upgrade summary line. */
+export function structuresUpgradedLine(upgraded: number, requested: number): string {
+  if (upgraded === requested) {
+    return `Upgraded ${upgraded} ${upgraded === 1 ? 'wall' : 'walls'}.`;
+  }
+  return `Upgraded ${upgraded} of ${requested} selected walls.`;
+}
+
+/** Resource aid sent between partners. */
+export function resourcesSentLine(
+  sender: number,
+  recipient: number,
+  resource: 'skystone' | 'aether' | 'starshards',
+  delivered: number,
+  local: number,
+  cast: Cast,
+): string | null {
+  const label = RESOURCE_LABEL[resource];
+  if (sender === local) {
+    return `You sent ${delivered} ${label} to ${wardenName(recipient, cast)}.`;
+  }
+  if (recipient === local) {
+    return `${capital(wardenName(sender, cast))} sent you ${delivered} ${label}.`;
+  }
+  return null;
+}
+
+/** Builder Wisp lent or recalled between partners. */
+export function wispLentLine(
+  sender: number,
+  recipient: number | null,
+  local: number,
+  cast: Cast,
+): string | null {
+  if (recipient === null) {
+    return sender === local ? 'Your Builder Wisp returned home.' : null;
+  }
+  if (sender === local) {
+    return `You lent a Builder Wisp to ${wardenName(recipient, cast)} (+50% build speed).`;
+  }
+  if (recipient === local) {
+    return `${capital(wardenName(sender, cast))} lent you a Builder Wisp (+50% build speed).`;
+  }
+  return null;
+}
+
+/** Active ally reinforcement squad dropped on a partner's raided island. */
+export function allyReinforcedLine(
+  sender: number,
+  island: number,
+  unitName: string,
+  local: number,
+  cast: Cast,
+): string | null {
+  if (sender === local) {
+    return `Your ${unitName} squad dropped in to defend ${wardenName(island, cast)}.`;
+  }
+  if (island === local) {
+    return `${capital(wardenName(sender, cast))} reinforced your island with a ${unitName} squad!`;
+  }
+  return null;
+}
+
+/** Partner recalled aiding Champion and squads. */
+export function aidRecalledLine(sender: number, local: number, cast: Cast): string | null {
+  if (sender === local) return 'You recalled your defending forces home.';
+  if (cast.partners.includes(sender)) {
+    return `${capital(wardenName(sender, cast))} recalled their defending forces.`;
+  }
+  return null;
+}
+
+/** Team Bond Combo Burst triggered during a joint raid. */
+export function teamBondBurstLine(comboCount: number): string {
+  return `Team Bond Surge #${comboCount}! Allied troops healed and hasted!`;
+}

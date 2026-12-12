@@ -184,6 +184,11 @@ export function openRaid(
     destructible,
     loot: { skystone: 0, aether: 0, starshards: 0 },
     endReason: null,
+    teamBondCharge: 0,
+    teamBondActive: false,
+    teamComboCount: 0,
+    lastInvocationBy: null,
+    lastInvocationTick: -1000,
     lootOnOffer: {
       skystone: Math.trunc((held.skystone * loot.skystonePermille) / 1000),
       aether: Math.trunc((held.aether * loot.aetherPermille) / 1000),
@@ -419,7 +424,7 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
         carriers += stock.count;
         largest = Math.max(largest, carryRoomOf(def));
       }
-      return { unitType: def.id, count: stock.count, away: 0, spare: 0 };
+      return { unitType: def.id, count: stock.count, away: 0, allyAway: 0, spare: 0 };
     });
     if (armyUsed > tier.armyCapacity) {
       fail(`seat ${seat} has an army of ${armyUsed}, over its capacity of ${tier.armyCapacity}`);
@@ -553,6 +558,8 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       raid: null,
       raidedBy: null,
       warOrder: initialWarOrder(state),
+      resourceAidReadyTick: 0,
+      lentWispTo: null,
       produced: { skystone: 0, aether: 0, starshards: 0 },
       wispBonus: 0,
     };

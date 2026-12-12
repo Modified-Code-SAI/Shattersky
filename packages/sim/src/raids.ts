@@ -8,7 +8,7 @@ import {
   type RenownReason,
   type Sigil,
 } from '@shattersky/protocol';
-import { squadsComeHome } from './army.ts';
+import { allyReinforcementsComeHome, squadsComeHome } from './army.ts';
 import { bodyOf, canFight } from './bodies.ts';
 import {
   activeRaidOn,
@@ -179,6 +179,7 @@ export function endRaid(ctx: Ctx, raid: SimRaid, reason: RaidEndReason): void {
   // of the ones that landed, whoever is still alive. A Paragon still falling
   // goes home too. The squads that siege units brought along go back aboard.
   squadsComeHome(ctx, raid, carriedComeHome(ctx, raid));
+  allyReinforcementsComeHome(ctx, raid.island, raid.id);
   for (const landing of state.landings) {
     if (landing.island !== raid.island || landing.passenger === null) continue;
     bringParagonHome(state, index, landing.passenger);
@@ -206,6 +207,22 @@ export function endRaid(ctx: Ctx, raid: SimRaid, reason: RaidEndReason): void {
       if (unit.hp > 0) goingIn.push(unit);
       continue;
     }
+    // Emergency reinforcements from a partner return to their owner's army.
+    if (unit.kind === 'allyDefender') {
+      if (unit.hp > 0) {
+        events.push({
+          tick: state.tick,
+          type: 'unitDied',
+          unit: unit.id,
+          unitType: unit.type,
+          owner: unit.owner,
+          island: unit.island,
+          at: { x: unit.pos.x, y: unit.pos.y },
+          cause: unit.state === 'falling' ? 'fell' : 'retreated',
+        });
+      }
+      continue;
+    }
     if (unit.kind === 'phantom') {
       if (unit.hp > 0) {
         events.push({
@@ -218,6 +235,16 @@ export function endRaid(ctx: Ctx, raid: SimRaid, reason: RaidEndReason): void {
           at: { x: unit.pos.x, y: unit.pos.y },
           cause: unit.state === 'falling' ? 'fell' : 'faded',
         });
+      }
+      continue;
+    }
+    // A partner's Paragon that came to defend this island returns home when the raid ends.
+    if (unit.kind === 'paragon' && unit.owner !== raid.defender && defendsIsland(state, unit)) {
+      if (unit.hp > 0 && unit.state !== 'falling') {
+        goingHome.push(unit);
+        staying.push(unit);
+      } else if (unit.hp > 0) {
+        paragonLost(state, index, unit);
       }
       continue;
     }
