@@ -935,6 +935,9 @@ export class Game implements UiActions {
         }
       }
       this.#present(model);
+    } else if (this.#tickDirty && typeof document !== 'undefined') {
+      const tickNode = document.querySelector('[data-testid="tick"]')?.firstChild;
+      if (tickNode?.nodeType === 3) tickNode.nodeValue = String(world.tick);
     }
     this.#labels?.show(this.#workLabels());
     this.#worldGuide?.show(guideVisual?.pin ?? null);
@@ -1940,9 +1943,11 @@ export class Game implements UiActions {
     return this.#settings.cinematicEffects && !this.#reducedMotion();
   }
 
-  /** Schedules a solo/campaign impact hitstop beat; strictly suppressed in live multiplayer or reduced motion. */
+  /** Schedules a solo/campaign impact hitstop beat; strictly suppressed in menu, autoplay, live multiplayer, or reduced motion. */
   #applyHitstop(seconds: number): void {
     if (
+      this.#screen === 'menu' ||
+      this.#session.autoplay ||
       this.#scenario.live === true ||
       this.#clockHeld ||
       this.#watching !== null ||

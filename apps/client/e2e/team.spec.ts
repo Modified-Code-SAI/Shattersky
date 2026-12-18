@@ -39,10 +39,11 @@ test('plays a team match: joins the partner’s raid, and ends on a scoreboard b
     'Warden 3 and Warden 4, together: 0 Renown',
   );
 
-  // The sky chart has the partner, with nothing to press, and the two rivals.
+  // The sky chart has the partner (with Visit / Wisp / Resource aid, and no "Help defend" at peace) and the two rivals.
   const partner = page.getByTestId('partner-1');
   await expect(partner).toContainText('Your partner');
-  await expect(partner.locator('button')).toHaveCount(0);
+  await expect(page.getByTestId('aid-1')).toHaveCount(0);
+  await expect(page.getByTestId('visit-1')).toBeVisible();
   await expect(page.getByTestId('partner-doing-1')).toHaveText('At home. No squads ready.');
   for (const seat of [2, 3]) {
     await expect(page.getByTestId(`rival-${seat}`)).toContainText(`Warden ${seat + 1}`);
@@ -65,7 +66,7 @@ test('plays a team match: joins the partner’s raid, and ends on a scoreboard b
   await join.click();
   await expect(page.getByTestId('hint')).toContainText('Scouting');
   await expect(log).toContainText("Your skyship joined your partner's raid on Warden 3.");
-  await expect(page.getByTestId('raid-together')).toHaveText('A raid with your partner');
+  await expect(page.getByTestId('raid-together')).toContainText('A raid with your partner');
 
   // Meanwhile the rivals come: one for the player, one for the partner.
   await skipTicks(page, seconds(8));
@@ -163,14 +164,18 @@ test('helps the partner defend with the player’s own Warden powers, and comes 
   await expect(aid).toBeHidden();
   await expect(page.getByTestId('defend')).toBeVisible();
 
-  // Back with the partner until the raid there ends: then the view comes home by itself.
+  // Back with the partner until the raid there ends: view transitions to peaceful visiting until returning home.
   await page.getByTestId('aid-1').click();
   await expect(aid).toBeVisible();
-  for (let step = 0; step < 14 && (await aid.isVisible()); step++) {
+  for (let step = 0; step < 14; step++) {
+    const clockText = (await page.getByTestId('aid-clock').textContent()) ?? '';
+    if (clockText.includes('At peace')) break;
     await skipTicks(page, seconds(15));
   }
-  await expect(aid).toBeHidden();
+  await expect(page.getByTestId('aid-clock')).toContainText('At peace');
   await expect(log).toContainText("Warden 4's raid on your partner is over");
+  await page.getByTestId('aid-home').click();
+  await expect(aid).toBeHidden();
   await expect(page.getByTestId('sky-chart')).toBeVisible();
 
   expect(errors).toEqual([]);

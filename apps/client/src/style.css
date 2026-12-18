@@ -60,7 +60,7 @@
   --radius-small: 0.38rem;
   --gap: 0.55rem;
   /* Where the panels under the compact top bar begin. */
-  --under-bar: 3.45rem;
+  --under-bar: 4.05rem;
   /* How wide the stronghold panel beside the build drawer is. */
   --plan-width: 15.2rem;
   --shadow: 0 0.6rem 1.75rem rgb(0 0 0 / 52%), 0 0.12rem 0.32rem rgb(0 0 0 / 36%);
