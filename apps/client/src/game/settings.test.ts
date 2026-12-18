@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { defaultBindings } from './input/bindings.ts';
 import {
+  FOG_RELIEF_RANGE,
+  FOV_RANGE,
+  RIVAL_PERSONALITY_CHOICES,
   SPEED_RANGE,
   UI_SCALE_RANGE,
   defaultSettings,
@@ -42,6 +45,10 @@ describe('settings', () => {
     expect(settings.guide).toBe(true);
     expect(settings.combatNumbers).toBe(true);
     expect(settings.cinematicEffects).toBe(true);
+    expect(settings.fovDeg).toBe(42);
+    expect(settings.fogRelief).toBe(0);
+    expect(settings.reducedMotion).toBe(false);
+    expect(settings.rivalPersonality).toBe('auto');
   });
 
   it('keep the guide put away, and take nothing but yes or no for it', () => {
@@ -148,5 +155,77 @@ describe('settings', () => {
     });
     expect(nulled.combatNumbers).toBe(true);
     expect(nulled.cinematicEffects).toBe(true);
+  });
+
+  it('clamps, validates, and persists fovDeg, fogRelief, reducedMotion, and rivalPersonality', () => {
+    // Clamping & rounding for fovDeg (32..62, default 42).
+    expect(sanitiseSettings({ fovDeg: 10 }).fovDeg).toBe(FOV_RANGE.min);
+    expect(sanitiseSettings({ fovDeg: 95 }).fovDeg).toBe(FOV_RANGE.max);
+    expect(sanitiseSettings({ fovDeg: 51.6 }).fovDeg).toBe(52);
+    expect(sanitiseSettings({ fovDeg: Number.NaN }).fovDeg).toBe(42);
+    expect(sanitiseSettings({ fovDeg: 'wide' }).fovDeg).toBe(42);
+
+    // Clamping & fallback for fogRelief (0..1, default 0).
+    expect(sanitiseSettings({ fogRelief: -0.4 }).fogRelief).toBe(FOG_RELIEF_RANGE.min);
+    expect(sanitiseSettings({ fogRelief: 2.5 }).fogRelief).toBe(FOG_RELIEF_RANGE.max);
+    expect(sanitiseSettings({ fogRelief: 0.65 }).fogRelief).toBe(0.65);
+    expect(sanitiseSettings({ fogRelief: Number.POSITIVE_INFINITY }).fogRelief).toBe(0);
+    expect(sanitiseSettings({ fogRelief: null }).fogRelief).toBe(0);
+
+    // Boolean validation for reducedMotion (default false).
+    expect(sanitiseSettings({ reducedMotion: true }).reducedMotion).toBe(true);
+    expect(sanitiseSettings({ reducedMotion: false }).reducedMotion).toBe(false);
+    expect(sanitiseSettings({ reducedMotion: 'yes' }).reducedMotion).toBe(false);
+    expect(sanitiseSettings({ reducedMotion: 1 }).reducedMotion).toBe(false);
+
+    // Enum validation for rivalPersonality.
+    for (const choice of RIVAL_PERSONALITY_CHOICES) {
+      expect(sanitiseSettings({ rivalPersonality: choice }).rivalPersonality).toBe(choice);
+    }
+    expect(sanitiseSettings({ rivalPersonality: 'berserker' }).rivalPersonality).toBe('auto');
+    expect(sanitiseSettings({ rivalPersonality: 99 }).rivalPersonality).toBe('auto');
+    expect(sanitiseSettings({ rivalPersonality: null }).rivalPersonality).toBe('auto');
+
+    // Full storage round-trip.
+    const store = memoryStore();
+    const custom = {
+      ...defaultSettings(),
+      fovDeg: 58,
+      fogRelief: 0.75,
+      reducedMotion: true,
+      rivalPersonality: 'architect' as const,
+    };
+    saveSettings(store, custom);
+    const loaded = loadSettings(store);
+    expect(loaded.fovDeg).toBe(58);
+    expect(loaded.fogRelief).toBe(0.75);
+    expect(loaded.reducedMotion).toBe(true);
+    expect(loaded.rivalPersonality).toBe('architect');
+  });
+
+  it('upgrades legacy v1 saves missing comfort fields and new keybindings cleanly', () => {
+    const legacyPayload = JSON.stringify({
+      panSpeed: 1.4,
+      quality: 'high',
+      rivals: 'veteran',
+      bindings: { panForward: ['KeyI'] },
+    });
+    const store = memoryStore({ 'shattersky.settings.v1': legacyPayload });
+    const loaded = loadSettings(store);
+
+    // Legacy preferences are preserved.
+    expect(loaded.panSpeed).toBe(1.4);
+    expect(loaded.quality).toBe('high');
+    expect(loaded.rivals).toBe('veteran');
+    expect(loaded.bindings.panForward).toEqual(['KeyI']);
+
+    // New comfort defaults & new key bindings are hydrated safely.
+    expect(loaded.fovDeg).toBe(42);
+    expect(loaded.fogRelief).toBe(0);
+    expect(loaded.reducedMotion).toBe(false);
+    expect(loaded.rivalPersonality).toBe('auto');
+    expect(loaded.bindings.toggleFollowCam).toEqual(['KeyL']);
+    expect(loaded.bindings.rallyFlare).toEqual(['KeyH']);
+    expect(loaded.bindings.quickBlueprint).toEqual(['KeyP']);
   });
 });

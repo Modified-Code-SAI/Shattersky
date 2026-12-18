@@ -38,6 +38,7 @@ import {
 } from '@shattersky/sim';
 import type { DataIndex } from '@shattersky/data';
 import { buildCampaignLayout, type CampaignMission } from './campaign.ts';
+import { buildStageSetup, type ExpeditionRun } from './expedition-run.ts';
 import { DEFAULT_PARAGON, paragonsForMatch, type ParagonId } from './paragons.ts';
 import type { SeatBot } from './session.ts';
 
@@ -72,14 +73,38 @@ export interface Scenario {
  * and allows goes for it too. Nothing in it is played by this machine.
  */
 export function liveScenario(setup: MatchSetup, seat: number): Scenario {
+  const isExpedition = setup.mode === 'expedition';
+  const viewIsland = isExpedition
+    ? Math.max(0, setup.players.length - 1)
+    : seat >= 0 && seat < setup.players.length
+      ? seat
+      : 0;
   return {
-    kind: 'skirmish',
+    kind: isExpedition ? 'ownRaid' : 'skirmish',
     setup,
     localPlayer: seat,
-    viewIsland: seat,
+    viewIsland,
     script: [],
     rivals: [],
     live: true,
+  };
+}
+
+/** A Roguelite Sky-Expedition stage assault with Boss Titan, tactical topology, and active defender AI. */
+export function expeditionScenario(
+  run: ExpeditionRun,
+  difficulty: 'novice' | 'veteran' | 'master' = 'veteran',
+): Scenario {
+  const setup = buildStageSetup(run);
+  const defenderSeat = Math.max(1, setup.players.length - 1);
+  return {
+    kind: 'ownRaid',
+    setup,
+    localPlayer: 0,
+    viewIsland: defenderSeat,
+    script: [],
+    rivals: [],
+    bots: [createDefenseBot({ seat: defenderSeat, difficulty })],
   };
 }
 
@@ -280,7 +305,11 @@ function withParagons(setup: MatchSetup, paragon?: ParagonId): MatchSetup {
  * added, trains one squad and raids once, soon after the truce ends.
  */
 export function skirmishScenario(seed: number, durationMs?: number, paragon?: ParagonId): Scenario {
-  const setup = withParagons(withDuration(createSkirmishSetup(seed), durationMs), paragon);
+  const setup = {
+    ...withParagons(withDuration(createSkirmishSetup(seed), durationMs), paragon),
+    enableWorldEvents: true,
+    enableBiomeHazards: true,
+  };
   const timings =
     durationMs === undefined
       ? GAME_DATA.rules.match[setup.length]
@@ -483,6 +512,8 @@ export function freeForAllScenario(
         ...duel,
         mode: 'freeForAll',
         players: [{ ...player, team: 0 }, ...rivals.slice(0, seats - 1)],
+        enableWorldEvents: true,
+        enableBiomeHazards: true,
       },
       durationMs,
     ),
@@ -572,6 +603,8 @@ export function teamScenario(seed: number, durationMs?: number, paragon?: Parago
           { ...rival, team: 1 },
           { ...rival, team: 1, layout: mirrored(rival.layout, 'eastWest') },
         ],
+        enableWorldEvents: true,
+        enableBiomeHazards: true,
       },
       durationMs,
     ),

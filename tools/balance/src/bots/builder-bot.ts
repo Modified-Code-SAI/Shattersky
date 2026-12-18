@@ -50,6 +50,7 @@ import {
 } from '@shattersky/sim';
 import { footprint, insideBuildArea, type Layout } from '../layouts/layout.ts';
 import { buildStronghold, type PatternId } from '../layouts/patterns.ts';
+import { personalityProfile, type BotPersonalityId } from './personalities.ts';
 import type { Bot, Difficulty } from './raid-bot.ts';
 
 export interface BuilderBotOptions {
@@ -60,6 +61,8 @@ export interface BuilderBotOptions {
   readonly data?: GameData;
   /** The pattern to build. Left out, the level and the seed choose one. */
   readonly pattern?: PatternId;
+  /** Optional rival personality tuning wall/defense spending bias and pattern preference. */
+  readonly personality?: BotPersonalityId;
 }
 
 /** A builder bot, which also tells the rest of its seat what it is saving for. */
@@ -123,9 +126,43 @@ const SYNERGY_ANCHORS = new Set([
 ]);
 
 /** What is bought first: 0 before 1, and so on. */
-function rankOf(def: StructureDef): number {
+function rankOf(def: StructureDef, personality?: BotPersonalityId): number {
   if (def.produces !== undefined && def.category !== 'core') return 0;
   if (def.role === 'trainsSquads') return 1;
+  if (personality !== undefined) {
+    const profile = personalityProfile(personality);
+    if (profile.wallDefenseBias > 1.2) {
+      // Turtle Architect: prioritize Bastion Towers, defenses, and walls earlier.
+      if (def.id === 'bastionTower') return 2;
+      if (def.category === 'defense') return 3;
+      if (def.id === 'wispLodge') return 4;
+      if (SYNERGY_ANCHORS.has(def.id)) return 5;
+      if (def.category === 'wall') return 6;
+      if (def.category === 'trap') return 7;
+      return 8;
+    }
+    if (profile.comboFocus) {
+      // Combo Tactician: get Invocation Forge and Research Spire online early.
+      if (def.id === 'wispLodge') return 2;
+      if (def.id === 'invocationForge' || def.id === 'researchSpire') return 3;
+      if (def.id === 'bastionTower') return 4;
+      if (def.category === 'defense') return 5;
+      if (SYNERGY_ANCHORS.has(def.id)) return 6;
+      if (def.category === 'trap') return 8;
+      if (def.category === 'wall') return 9;
+      return 7;
+    }
+    if (profile.wallDefenseBias < 0.9) {
+      // Aggro Rusher: favor economy/tech anchors over heavy walls.
+      if (def.id === 'wispLodge') return 2;
+      if (SYNERGY_ANCHORS.has(def.id)) return 3;
+      if (def.id === 'bastionTower') return 4;
+      if (def.category === 'defense') return 5;
+      if (def.category === 'trap') return 7;
+      if (def.category === 'wall') return 8;
+      return 6;
+    }
+  }
   if (def.id === 'wispLodge') return 2;
   if (def.id === 'bastionTower') return 3;
   if (def.category === 'defense') return 4;
@@ -133,6 +170,18 @@ function rankOf(def: StructureDef): number {
   if (def.category === 'trap') return 7;
   if (def.category === 'wall') return 8;
   return 6;
+}
+
+/** Upgrade priority order: Architects upgrade defenses first once economy stands. */
+function upgradeRankOf(def: StructureDef, personality?: BotPersonalityId): number {
+  if (personality !== undefined && personalityProfile(personality).wallDefenseBias > 1.2) {
+    if (def.id === 'bastionTower') return 0;
+    if (def.category === 'defense') return 1;
+    if (def.produces !== undefined && def.category !== 'core') return 2;
+    if (def.role === 'trainsSquads') return 3;
+    return 4 + rankOf(def, personality);
+  }
+  return rankOf(def, personality);
 }
 
 const SYNERGY_WEIGHT: Readonly<Record<SynergyKind, number>> = {
@@ -404,18 +453,21 @@ function plansFor(
 export function createBuilderBot(options: BuilderBotOptions): BuilderBot {
   const data = options.data ?? GAME_DATA;
   const index: DataIndex = indexGameData(data);
-  const { seat, difficulty } = options;
+  const { seat, difficulty, personality } = options;
   const size = data.rules.island.sizeTiles;
   const choices = BUILDER_PATTERNS[difficulty];
-  const first = options.pattern ?? choices[(options.seed >>> 0) % choices.length]!;
-  // The other pattern of the level stands in when the first finds no room.
-  const plans = plansFor(
-    data,
-    index,
-    [first, ...choices.filter((id) => id !== first)],
-    options.seed,
-    difficulty !== 'novice',
-  );
+  const preferred =
+    personality !== undefined && difficulty !== 'novice'
+      ? personalityProfile(personality).preferredPatterns
+      : choices;
+  const first = options.pattern ?? preferred[(options.seed >>> 0) % preferred.length]!;
+  // The other patterns stand in when the first finds no room.
+  const orderedPatterns = [
+    first,
+    ...preferred.filter((id) => id !== first),
+    ...choices.filter((id) => id !== first && !preferred.includes(id)),
+  ];
+  const plans = plansFor(data, index, orderedPatterns, options.seed, difficulty !== 'novice');
   const pace = PACE[difficulty];
 
   /** The tier the notes below belong to. They start afresh with every plan. */
@@ -624,7 +676,7 @@ export function createBuilderBot(options: BuilderBotOptions): BuilderBot {
       .filter((item): item is { at: number; entry: StructureSetup; def: StructureDef } => {
         return item.def !== undefined;
       })
-      .sort((a, b) => rankOf(a.def) - rankOf(b.def) || a.at - b.at);
+      .sort((a, b) => rankOf(a.def, personality) - rankOf(b.def, personality) || a.at - b.at);
     let bought = 0;
     let buildingsLeft = 0;
     for (const { at, entry, def } of missing) {
@@ -710,7 +762,7 @@ export function createBuilderBot(options: BuilderBotOptions): BuilderBot {
       )
       .sort(
         (a, b) =>
-          rankOf(a.def) - rankOf(b.def) ||
+          upgradeRankOf(a.def, personality) - upgradeRankOf(b.def, personality) ||
           a.structure.level - b.structure.level ||
           synergyBonus(b.structure.id) - synergyBonus(a.structure.id) ||
           a.structure.id - b.structure.id,

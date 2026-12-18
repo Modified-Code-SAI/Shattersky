@@ -31,6 +31,8 @@ const SERVER_TYPES: readonly string[] = [
   'error',
   'seated',
   'lobby',
+  'teamPing',
+  'teamChat',
 ];
 
 /** Reads one frame from the server. Null for anything that is not one of its messages. */

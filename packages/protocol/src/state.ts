@@ -43,7 +43,8 @@ import type { Angle, Facing, TilePos, Vec2, Vec3 } from './space.ts';
  * The rules a match is played under. Skirmish is not a mode of its own: it is
  * any of these with bots in some seats.
  */
-export type MatchMode = 'freeForAll' | 'duel' | 'teams' | 'campaign' | 'provingGround';
+export type MatchMode =
+  'freeForAll' | 'duel' | 'teams' | 'campaign' | 'provingGround' | 'expedition';
 
 /** A standard match lasts 21 minutes, a quick one 14. Custom limits run from 3 to 60 minutes. */
 export type MatchLength = 'standard' | 'quick';
@@ -117,7 +118,7 @@ export function matchTimingsFor(length: MatchLength, durationMs?: number | null)
  * Returns null for untimed modes.
  */
 export function renownTargetFor(mode: MatchMode, durationMs: number): number | null {
-  if (mode === 'provingGround' || mode === 'campaign') return null;
+  if (mode === 'provingGround' || mode === 'campaign' || mode === 'expedition') return null;
   const safeMs = Number.isFinite(durationMs) ? durationMs : DEFAULT_MATCH_MINUTES * MS_PER_MINUTE;
   const minutes = Math.max(MIN_MATCH_MINUTES, Math.round(safeMs / MS_PER_MINUTE));
   const solo = Math.max(8, Math.round(minutes * 1.15));
@@ -329,6 +330,10 @@ export interface PlayerView {
   readonly resourceAidReadyTick: number;
   /** The partner seat currently receiving one of this Warden's lent Wisps, or null. */
   readonly lentWispTo: PlayerId | null;
+  /** Consecutive multi-sigil raids without conceding a Sigil (drives Bounty Streak Renown). */
+  readonly bountyStreak?: number;
+  /** True once the player used instant Founding quick-blueprint deploy. */
+  readonly blueprintQuickDeployed?: boolean;
 }
 
 /** A live tactical War Order issued during a match to reward active play. */
@@ -372,6 +377,25 @@ export interface WarOrderView {
 // Islands and structures
 // ---------------------------------------------------------------------------
 
+/** Tactical island silhouette archetype. PvP matches use standardized `'plateau'`. */
+export type IslandTopologyId = 'plateau' | 'twinBridge' | 'craterRim' | 'terracedOverlook';
+
+export const ISLAND_TOPOLOGIES = [
+  'plateau',
+  'twinBridge',
+  'craterRim',
+  'terracedOverlook',
+] as const satisfies readonly IslandTopologyId[];
+
+/** A sheared section of island rim destroyed by heavy explosions or chain-topples. */
+export interface RimCrumbleView {
+  readonly id: EntityId;
+  readonly island: IslandId;
+  readonly at: Vec2;
+  readonly radius: Fixed;
+  readonly createdTick: number;
+}
+
 export interface IslandView {
   /** Equal to the owner's seat. */
   readonly id: IslandId;
@@ -383,6 +407,10 @@ export interface IslandView {
   readonly buildRadius: Fixed;
   /** The rim. Between the build radius and the rim lies the landing ring. */
   readonly rimRadius: Fixed;
+  /** Island topology (defaults to `'plateau'`). */
+  readonly topology?: IslandTopologyId;
+  /** Sheared cliff rim hazard gaps on this island. */
+  readonly rimCrumbles?: readonly RimCrumbleView[];
 }
 
 /**
@@ -628,6 +656,12 @@ export interface RaidView {
   readonly teamBondActive: boolean;
   /** Number of Team Combo Bursts triggered during this raid. */
   readonly teamComboCount: number;
+  /** True once the attacker has spent their 1-charge mid-raid Rally Flare. */
+  readonly rallyFlareUsed?: boolean;
+  /** Active Rally Flare target coordinates, if active. */
+  readonly rallyTarget?: Vec2 | null;
+  /** Tick when the active Rally Flare override expires. */
+  readonly rallyExpiresTick?: number | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -658,6 +692,110 @@ export interface SkyDropView {
   readonly spawnedTick: number;
   /** Tick on which the relic fades away if unclaimed. */
   readonly expiresTick: number;
+}
+
+// ---------------------------------------------------------------------------
+// Shattersky 2.0: Combos, Boss Titans, Biome Hazards, World Events & Expedition
+// ---------------------------------------------------------------------------
+
+/** Deterministic elemental cross-ability combo identifiers. */
+export type ComboKind = 'singularity' | 'arcOverload' | 'firestormSweep';
+
+export const COMBO_KINDS = [
+  'singularity',
+  'arcOverload',
+  'firestormSweep',
+] as const satisfies readonly ComboKind[];
+
+/** The four multi-phase Biome Boss Titans. */
+export type BossTitanId = 'verdantWarden' | 'solarWyrm' | 'glacialSovereign' | 'tempestLeviathan';
+
+export const BOSS_TITAN_IDS = [
+  'verdantWarden',
+  'solarWyrm',
+  'glacialSovereign',
+  'tempestLeviathan',
+] as const satisfies readonly BossTitanId[];
+
+/** Active telegraphed boss strike on the ground (colorblind-safe geometric shape). */
+export interface BossTelegraphView {
+  readonly kind: 'hexSlam' | 'lineSweep' | 'ringNova' | 'meteorSalvo';
+  readonly at: Vec2;
+  readonly radius: Fixed;
+  readonly direction: Angle | null;
+  readonly startTick: number;
+  readonly impactTick: number;
+}
+
+/** Live state of a multi-phase Biome Boss Titan defending an island. */
+export interface BossTitanView {
+  readonly id: EntityId;
+  readonly bossId: BossTitanId;
+  readonly island: IslandId;
+  readonly pos: Vec2;
+  readonly facing: Angle;
+  readonly hp: number;
+  readonly maxHp: number;
+  /** 1 = 100-70% HP, 2 = 70-35% HP, 3 = <35% HP enraged climax. */
+  readonly phase: 1 | 2 | 3;
+  /** True during post-telegraph punish windows where attacks deal bonus weak-point damage. */
+  readonly weakPointExposed: boolean;
+  readonly weakPointEndsTick: number;
+  readonly telegraph: BossTelegraphView | null;
+  readonly defeated: boolean;
+}
+
+/** Deterministic interactive biome environmental hazards. */
+export type BiomeHazardKind = 'tailwindGust' | 'magmaFissure' | 'frostSquall' | 'lightningConduit';
+
+export const BIOME_HAZARD_KINDS = [
+  'tailwindGust',
+  'magmaFissure',
+  'frostSquall',
+  'lightningConduit',
+] as const satisfies readonly BiomeHazardKind[];
+
+export interface BiomeHazardView {
+  readonly id: EntityId;
+  readonly island: IslandId;
+  readonly kind: BiomeHazardKind;
+  readonly at: Vec2;
+  readonly radius: Fixed;
+  readonly direction: Angle | null;
+  readonly activeUntilTick: number;
+}
+
+/** Mid-match escalating live-match World Events. */
+export type WorldEventKind = 'starheartMeteor' | 'bountySurge';
+
+export const WORLD_EVENT_KINDS = [
+  'starheartMeteor',
+  'bountySurge',
+] as const satisfies readonly WorldEventKind[];
+
+export interface WorldEventView {
+  readonly id: EntityId;
+  readonly kind: WorldEventKind;
+  readonly island: IslandId;
+  readonly at: Vec2;
+  readonly renownReward: number;
+  readonly starshardsReward: number;
+  readonly spawnedTick: number;
+  readonly expiresTick: number;
+  readonly claimedBy: PlayerId | null;
+}
+
+export type RelicRarity = 'common' | 'rare' | 'legendary';
+
+/** Live Roguelite Sky-Expedition run state across Solo or 2-Player Co-op. */
+export interface ExpeditionStateView {
+  /** Current stage (1..5). Stage 5 is the Apex Biome Boss Fortress. */
+  readonly stage: number;
+  readonly maxStages: number;
+  readonly activeRelics: readonly string[];
+  /** Pending 3-card Relic draft choices offered after a stage clear (empty while raiding). */
+  readonly pendingChoices: readonly string[];
+  readonly stageCleared: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -714,4 +852,12 @@ export interface WorldView {
   readonly skyDrops: readonly SkyDropView[];
   /** Every raid of the match in the order they started, finished ones included. */
   readonly raids: readonly RaidView[];
+  /** Multi-phase Biome Boss Titans active on Campaign/Expedition islands. */
+  readonly bosses?: readonly BossTitanView[];
+  /** Active interactive biome hazards currently pulsing on islands. */
+  readonly hazards?: readonly BiomeHazardView[];
+  /** Active mid-match contested World Events (Starheart Meteors / Bounty Surges). */
+  readonly worldEvents?: readonly WorldEventView[];
+  /** Active Roguelite Sky-Expedition run state, or null outside Expedition mode. */
+  readonly expedition?: ExpeditionStateView | null;
 }

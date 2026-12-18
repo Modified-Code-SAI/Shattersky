@@ -319,4 +319,74 @@ describe('the lobby of a live match', () => {
     expect(late.end.closed()).toBe(true);
     expect(late.end.sent).toEqual([]);
   });
+
+  it('creates and quick-matches 2P Co-op Sky-Expedition rooms with optional stage', async () => {
+    const created = lobbyWith();
+    created.lobby.create('Ash', 'expedition', undefined, undefined, 3);
+    await created.open();
+    expect(created.end.sent[0]).toEqual({
+      type: 'createMatch',
+      protocolVersion: PROTOCOL_VERSION,
+      contentVersion: GAME_DATA.contentVersion,
+      name: 'Ash',
+      mode: 'expedition',
+      seats: 2,
+      length: 'quick',
+      expeditionStage: 3,
+    });
+
+    const quick = lobbyWith();
+    quick.lobby.quickMatch('Ash', 'expedition', undefined, 'tok', 4);
+    await quick.open();
+    expect(quick.end.sent[0]).toEqual({
+      type: 'findMatch',
+      protocolVersion: PROTOCOL_VERSION,
+      contentVersion: GAME_DATA.contentVersion,
+      name: 'Ash',
+      mode: 'expedition',
+      seats: 2,
+      length: 'quick',
+      expeditionStage: 4,
+      idToken: 'tok',
+    });
+  });
+
+  it('connects as a read-only spectator without saving a player seat or sending lobby mutations', async () => {
+    const watching = lobbyWith();
+    watching.lobby.spectate('Observer', 'sky-ab');
+    await watching.open();
+    expect(watching.end.sent).toEqual([
+      {
+        type: 'spectateMatch',
+        protocolVersion: PROTOCOL_VERSION,
+        contentVersion: GAME_DATA.contentVersion,
+        name: 'Observer',
+        code: 'SKYAB',
+      },
+    ]);
+
+    watching.end.link.onMessage({
+      type: 'seated',
+      player: 0,
+      token: 'spec-tok',
+      lobby: { ...view(['Ash', 'Brindle']), spectators: 1 },
+      spectating: true,
+    });
+    // Spectators never overwrite a player's rejoin seat token.
+    expect(watching.seats).toEqual([]);
+    expect(watching.lobby.state).toMatchObject({ stage: 'lobby', spectating: true });
+
+    // Host/seat mutations are ignored while spectating.
+    watching.lobby.start();
+    watching.lobby.takeSeat(1);
+    expect(watching.end.sent).toHaveLength(1);
+
+    // Mid-match spectate receives welcome directly.
+    const liveWatch = lobbyWith();
+    liveWatch.lobby.spectate('LateObserver', 'SKYAB');
+    await liveWatch.open();
+    liveWatch.end.link.onMessage({ ...WELCOME, spectating: true, adaptiveLeadTicks: 3 });
+    expect(liveWatch.lobby.state).toEqual({ stage: 'playing' });
+    expect(liveWatch.welcomes[0]?.[1]).toMatchObject({ spectating: true, adaptiveLeadTicks: 3 });
+  });
 });

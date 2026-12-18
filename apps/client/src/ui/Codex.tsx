@@ -6,9 +6,14 @@
 import { memo } from 'preact/compat';
 import { useState } from 'preact/hooks';
 import {
+  BOSS_TITANS,
   GAME_DATA,
+  SKY_FACTIONS,
+  bossTitanById,
   type AscensionTier,
+  type BossTitanDef,
   type ParagonDef,
+  type SkyFactionDef,
   type StructureCategory,
   type StructureDef,
   type UnitDef,
@@ -17,6 +22,7 @@ import { emptyMasteryProgress, masterySummaryFor, type MasteryProgress } from '.
 import { PARAGON_THEMES, isParagonId, type ParagonId } from '../game/paragons.ts';
 import type { UiActions } from './actions.ts';
 import { aboutParagon, aboutStructure, aboutUnit } from './about.ts';
+import { telegraphBadgeInfo } from './BossBar.tsx';
 import {
   INVOCATION_NOTES,
   WARDEN_NOTES,
@@ -28,13 +34,15 @@ import { Modal } from './Menus.tsx';
 import { Portrait } from './Portrait.tsx';
 import { signOf } from './signs.ts';
 
-type CodexTab = 'paragons' | 'troops' | 'structures' | 'invocations';
+type CodexTab = 'paragons' | 'troops' | 'structures' | 'invocations' | 'factions' | 'bosses';
 
 const TABS: readonly { readonly id: CodexTab; readonly label: string }[] = [
   { id: 'paragons', label: 'Paragons' },
   { id: 'troops', label: 'Troops' },
   { id: 'structures', label: 'Structures' },
   { id: 'invocations', label: 'Invocations' },
+  { id: 'factions', label: 'Sky-Factions' },
+  { id: 'bosses', label: 'Boss Titans' },
 ];
 
 const TIER_CHOICES: readonly AscensionTier[] = [1, 2, 3, 4, 5];
@@ -447,6 +455,149 @@ function InvocationsTab({
   );
 }
 
+const BIOME_NAMES: Readonly<Record<string, string>> = {
+  highmeadow: 'Highmeadow',
+  suncrest: 'Suncrest',
+  frostspire: 'Frostspire',
+  stormpeak: 'Stormpeak',
+};
+
+const TOPOLOGY_NAMES: Readonly<Record<string, string>> = {
+  plateau: 'Plateau',
+  twinBridge: 'Twin-Bridge',
+  craterRim: 'Crater Rim',
+  terracedOverlook: 'Terraced Overlook',
+};
+
+function FactionsTab({ query, onReset }: { query: string; onReset: () => void }) {
+  const items = SKY_FACTIONS.filter((faction: SkyFactionDef) =>
+    matchesCodexQuery(
+      [
+        faction.name,
+        faction.biome,
+        faction.motto,
+        faction.hazardName,
+        faction.hazardSummary,
+        faction.landmarkNote,
+        faction.codexLore,
+      ],
+      query,
+    ),
+  );
+  if (items.length === 0) return <EmptyCodex onReset={onReset} />;
+  return (
+    <div class="codex-grid codex-factions" data-testid="codex-factions">
+      {items.map((faction: SkyFactionDef) => {
+        const patron = GAME_DATA.paragons.find((p) => p.id === faction.patronParagon);
+        const guardian = bossTitanById(faction.bossTitanId);
+        return (
+          <article
+            key={faction.id}
+            class="codex-card faction-entry"
+            style={{ '--faction-accent': faction.heraldryHex }}
+            data-testid={`codex-faction-${faction.id}`}
+          >
+            <div class="codex-head">
+              <span class="faction-crest-swatch" aria-hidden="true" />
+              <div class="codex-title">
+                <h3>
+                  {faction.name}{' '}
+                  <span class="codex-tier">{BIOME_NAMES[faction.biome] ?? faction.biome}</span>
+                </h3>
+                <p class="codex-meta faction-motto">“{faction.motto}”</p>
+                <p class="codex-stats">
+                  Patron: {patron?.name ?? faction.patronParagon} · Titan: {guardian.name}
+                </p>
+              </div>
+            </div>
+            <div class="codex-copy">
+              <p>{faction.codexLore}</p>
+              <p class="small faction-hazard">
+                <strong>Biome Hazard — {faction.hazardName}:</strong> {faction.hazardSummary}
+              </p>
+              <p class="dim small">
+                <strong>Landmarks:</strong> {faction.landmarkNote}
+              </p>
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+function BossesTab({ query, onReset }: { query: string; onReset: () => void }) {
+  const items = BOSS_TITANS.filter((boss: BossTitanDef) =>
+    matchesCodexQuery(
+      [
+        boss.name,
+        boss.title,
+        boss.biome,
+        boss.recommendedTopology,
+        boss.lore,
+        ...boss.phaseAttacks.map((attack) => attack.name),
+      ],
+      query,
+    ),
+  );
+  if (items.length === 0) return <EmptyCodex onReset={onReset} />;
+  return (
+    <div class="codex-grid codex-bosses" data-testid="codex-bosses">
+      {items.map((boss: BossTitanDef) => {
+        const weakPct = Math.round((boss.weakPointBonusPermille - 1000) / 10);
+        const p2 = Math.round(boss.phase2ThresholdPermille / 10);
+        const p3 = Math.round(boss.phase3ThresholdPermille / 10);
+        return (
+          <article
+            key={boss.id}
+            class="codex-card boss-entry"
+            style={{ '--boss-accent': boss.accentHex }}
+            data-testid={`codex-boss-${boss.id}`}
+          >
+            <div class="codex-head">
+              <span class="boss-codex-emblem" aria-hidden="true">
+                ◈
+              </span>
+              <div class="codex-title">
+                <h3>
+                  {boss.name}{' '}
+                  <span class="codex-tier">{BIOME_NAMES[boss.biome] ?? boss.biome}</span>
+                </h3>
+                <p class="codex-meta">
+                  {boss.title} ·{' '}
+                  {TOPOLOGY_NAMES[boss.recommendedTopology] ?? boss.recommendedTopology}
+                </p>
+                <p class="codex-stats">
+                  {boss.baseHp} Base HP · Phases at {p2}% / {p3}% · +{weakPct}% Weak-Point Bonus
+                </p>
+              </div>
+            </div>
+            <div class="codex-copy">
+              <p>{boss.lore}</p>
+            </div>
+            <ul class="codex-powers">
+              {boss.phaseAttacks.map((attack, idx) => {
+                const info = telegraphBadgeInfo(attack.kind);
+                return (
+                  <li key={`${boss.id}-${idx}`}>
+                    <strong>
+                      Phase {roman(idx + 1)} · {info.shape} {attack.name}
+                    </strong>
+                    <span class="dim small">
+                      {attack.damage} dmg · {(attack.windupMs / 1000).toFixed(1)}s telegraph ·{' '}
+                      {(attack.weakPointMs / 1000).toFixed(1)}s punish
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
 export const CodexPanel = memo(function CodexPanel({
   selectedParagon,
   mastery = emptyMasteryProgress(),
@@ -464,6 +615,8 @@ export const CodexPanel = memo(function CodexPanel({
     setQuery('');
     setTier(null);
   };
+
+  const showTierFilter = tab === 'troops' || tab === 'structures' || tab === 'invocations';
 
   return (
     <Modal
@@ -494,11 +647,11 @@ export const CodexPanel = memo(function CodexPanel({
           class="codex-search"
           value={query}
           onInput={(event) => setQuery(event.currentTarget.value)}
-          placeholder="Search name, role, or ability…"
+          placeholder="Search name, faction, boss, or ability…"
           aria-label="Search Field Codex"
           data-testid="codex-search"
         />
-        {tab === 'paragons' ? null : (
+        {!showTierFilter ? null : (
           <div class="codex-tiers" role="group" aria-label="Filter by Ascension tier">
             <button
               type="button"
@@ -537,8 +690,12 @@ export const CodexPanel = memo(function CodexPanel({
           <TroopsTab query={query} tier={tier} onReset={resetFilters} />
         ) : tab === 'structures' ? (
           <StructuresTab query={query} tier={tier} onReset={resetFilters} />
-        ) : (
+        ) : tab === 'invocations' ? (
           <InvocationsTab query={query} tier={tier} onReset={resetFilters} />
+        ) : tab === 'factions' ? (
+          <FactionsTab query={query} onReset={resetFilters} />
+        ) : (
+          <BossesTab query={query} onReset={resetFilters} />
         )}
       </div>
       <div class="row">

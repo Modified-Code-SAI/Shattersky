@@ -33,13 +33,16 @@ import {
   ANGLE_TURN,
   TICK_RATE,
   type Command,
+  type Fixed,
   type PlayerView,
   type RaidView,
+  type RallyFlareCommand,
   type SquadStockView,
   type WorldView,
 } from '@shattersky/protocol';
-import { nextInt, nextU32, seedRng, weaponOf, type RngState } from '@shattersky/sim';
+import { createSim, nextInt, nextU32, seedRng, weaponOf, type RngState } from '@shattersky/sim';
 import { imagineInSteps, worthOf, type RaidKit } from './imagine.ts';
+import { personalityProfile, type BotPersonalityId } from './personalities.ts';
 import {
   approachCost,
   compass,
@@ -52,8 +55,8 @@ import {
   type PlannedParagon,
   type RaidPlan,
 } from './plan.ts';
-import { distanceTo, landingRadius, onRing, scout, toVec, type Scouted } from './scout.ts';
-import { createRaidTactics, type RaidTactics } from './tactics.ts';
+import { distanceTo, landingRadius, onRing, scout, toTiles, toVec, type Scouted } from './scout.ts';
+import { createRaidTactics, onTheIsland, type RaidTactics } from './tactics.ts';
 
 export const DIFFICULTIES = ['novice', 'veteran', 'master'] as const;
 
@@ -79,6 +82,13 @@ export interface RaidBotOptions {
   /** Seeds the bot's own choices. Has nothing to do with the match's seed. */
   readonly seed: number;
   readonly data?: GameData;
+  /** Optional rival personality modifying drop cadence, combo focus, and Rally Flare aggression. */
+  readonly personality?: BotPersonalityId;
+  /**
+   * Explicit toggle for emitting 1-charge `rallyFlare` commands. Defaults to
+   * auto-detecting whether the active `@shattersky/sim` implements `rallyFlare`.
+   */
+  readonly enableRallyFlare?: boolean;
   /**
    * How many plans a veteran or a master plays out in its head. Defaults to
    * the level's own number in `TRIALS`. A novice never thinks ahead.
@@ -201,14 +211,19 @@ function veteranChoices(
   army: readonly SquadStockView[],
   index: DataIndex,
   paragon: ParagonDef | undefined,
+  personality?: BotPersonalityId,
 ): PlanChoices {
   const unit = mainUnit(army, index);
   const mainAngle = unit === undefined ? 0 : (rankedApproaches(scouted, unit)[0] ?? 0);
   const squads = musterOrder(army, index).length;
+  const cadenceTicks =
+    personality === undefined
+      ? 8
+      : Math.max(4, Math.round(8 * personalityProfile(personality).raidCadenceScale));
   return {
     mainAngle,
     tankLeadTicks: tankLead(scouted, army, index, mainAngle, paragon),
-    cadenceTicks: 8,
+    cadenceTicks,
     focus: 'defenses',
     raiders: squads >= 4 ? 1 : 0,
     inOrder: true,
@@ -539,11 +554,148 @@ export function shouldRetreat(
   return maxDamagePotential < minHpNeeded * threshold;
 }
 
+const rallyFlareSupportCache = new WeakMap<GameData, boolean>();
+
+/**
+ * Checks once per `GameData` whether the loaded `@shattersky/sim` wires the
+ * `rallyFlare` command, preventing pre-integration `notImplemented` rejections
+ * while activating automatically once the simulation supports `rallyFlare`.
+ */
+function isRallyFlareSupportedBySim(data: GameData): boolean {
+  const cached = rallyFlareSupportCache.get(data);
+  if (cached !== undefined) return cached;
+  let supported: boolean;
+  try {
+    const probe = createSim(
+      {
+        seed: 1,
+        mode: 'provingGround',
+        length: 'quick',
+        players: [
+          {
+            team: 0,
+            tier: 1,
+            resources: { skystone: 0, aether: 0, starshards: 0 },
+            layout: [],
+            squads: [],
+            paragon: null,
+          },
+          {
+            team: 1,
+            tier: 1,
+            resources: { skystone: 0, aether: 0, starshards: 0 },
+            layout: [{ type: 'starheart', tile: { tx: 20, ty: 20 }, facing: 0, level: 1 }],
+            squads: [],
+            paragon: null,
+          },
+        ],
+        openingRaids: [],
+      },
+      data,
+    );
+    const reason = probe.check({
+      player: 0,
+      seq: 1,
+      command: { type: 'rallyFlare', at: { x: 0 as Fixed, y: 0 as Fixed }, target: null },
+    });
+    supported = reason !== 'notImplemented';
+  } catch {
+    supported = false;
+  }
+  rallyFlareSupportCache.set(data, supported);
+  return supported;
+}
+
+/**
+ * Fires the 1-charge mid-raid `rallyFlare` onto a damaged Starheart when
+ * surviving raiders have split away toward secondary targets.
+ */
+export function chooseRallyFlareCommand(
+  world: WorldView,
+  raid: RaidView,
+  player: PlayerView,
+  index: DataIndex,
+  personality?: BotPersonalityId,
+): RallyFlareCommand | undefined {
+  if (raid.phase !== 'assault') return undefined;
+  if (raid.rallyFlareUsed === true) return undefined;
+  if (raid.sigils.includes('heartfall')) return undefined;
+  if (
+    raid.rallyTarget !== undefined &&
+    raid.rallyTarget !== null &&
+    (raid.rallyExpiresTick === undefined ||
+      raid.rallyExpiresTick === null ||
+      world.tick < raid.rallyExpiresTick)
+  ) {
+    return undefined;
+  }
+
+  // Fast precondition check before allocating a full `scout()` pass.
+  const rawCore = world.structures.find(
+    (structure) =>
+      structure.island === raid.island &&
+      structure.state !== 'destroyed' &&
+      !structure.hidden &&
+      index.structure(structure.type)?.category === 'core',
+  );
+  if (rawCore === undefined) return undefined;
+  const coreMaxHp = Math.max(1, rawCore.maxHp);
+  if (rawCore.hp >= coreMaxHp) return undefined;
+
+  const aggression =
+    personality === undefined ? 0.7 : personalityProfile(personality).rallyFlareAggression;
+  const coreHpThreshold = 0.65 + aggression * 0.3;
+  if (rawCore.hp / coreMaxHp > coreHpThreshold) return undefined;
+
+  const raiders = world.units.filter(
+    (unit) =>
+      unit.island === raid.island &&
+      unit.owner === player.id &&
+      unit.kind === 'raider' &&
+      unit.hp > 0 &&
+      unit.state !== 'falling',
+  );
+  const minRaiders = aggression >= 0.75 ? 2 : 3;
+  if (raiders.length < minRaiders) return undefined;
+
+  const scouted = scout(world, raid.island, index);
+  const core = scouted.core;
+  if (core === undefined) return undefined;
+
+  const splitDistance = aggression >= 0.8 ? 4.5 : aggression >= 0.65 ? 5.5 : 6.5;
+  let onCore = 0;
+  let splitAway = 0;
+  for (const unit of raiders) {
+    if (unit.target === core.id) {
+      onCore += 1;
+      continue;
+    }
+    const pos = { x: toTiles(unit.pos.x), y: toTiles(unit.pos.y) };
+    if (distanceTo(core, pos) >= splitDistance) {
+      splitAway += 1;
+    }
+  }
+  const minSplit = aggression >= 0.8 ? 2 : Math.max(2, Math.ceil(raiders.length * 0.5));
+  if (splitAway < minSplit || onCore >= Math.ceil(raiders.length / 2)) return undefined;
+
+  return {
+    type: 'rallyFlare',
+    at: toVec(onTheIsland(scouted, { x: core.cx, y: core.cy })),
+    target: core.id,
+  };
+}
+
 /** Creates a bot that plays one seat's raids. */
 export function createRaidBot(options: RaidBotOptions): Bot {
   const data = options.data ?? GAME_DATA;
   const index = indexGameData(data);
   const rng = seedRng(options.seed >>> 0);
+  const profile =
+    options.personality === undefined ? undefined : personalityProfile(options.personality);
+  const comboFocus = options.difficulty !== 'novice' || (profile?.comboFocus ?? false);
+  const rallyFlareEligible =
+    options.difficulty !== 'novice' || (profile?.rallyFlareAggression ?? 0) >= 0.7;
+  const rallyFlareEnabled = options.enableRallyFlare ?? isRallyFlareSupportedBySim(data);
   const trials =
     options.difficulty === 'novice' ? 0 : Math.max(0, options.trials ?? TRIALS[options.difficulty]);
   const ticksPerAct =
@@ -560,6 +712,7 @@ export function createRaidBot(options: RaidBotOptions): Bot {
   /** The army capacity of the squads it has sent down on this raid. */
   let sent = 0;
   let retreated = false;
+  let rallyFlareSent = false;
   let tactics: RaidTactics | null = null;
 
   const startPlanning = (world: WorldView, island: number, player: PlayerView): void => {
@@ -578,7 +731,7 @@ export function createRaidBot(options: RaidBotOptions): Bot {
     const choices =
       options.difficulty === 'novice'
         ? noviceChoices(rng)
-        : veteranChoices(scouted, army, index, paragon);
+        : veteranChoices(scouted, army, index, paragon, options.personality);
     best = { ...draft(brief, choices, rng), worth: -Infinity };
     thinking = trials > 0 ? thinkAhead(brief, rng, trials, best, ticksPerAct) : null;
     tactics = createRaidTactics({
@@ -586,6 +739,7 @@ export function createRaidBot(options: RaidBotOptions): Bot {
       index,
       skilled: options.difficulty !== 'novice',
       rng,
+      comboFocus,
     });
   };
 
@@ -613,6 +767,7 @@ export function createRaidBot(options: RaidBotOptions): Bot {
         landed = 0;
         sent = 0;
         retreated = false;
+        rallyFlareSent = false;
         startPlanning(world, raid.island, player);
       }
       if (raid.phase === 'scout') {
@@ -664,6 +819,20 @@ export function createRaidBot(options: RaidBotOptions): Bot {
       }
       if (tactics !== null) {
         commands.push(...tactics.act(world, raid.island, sinceOpen, best.paragon));
+      }
+
+      // 1-charge Rally Flare: converge surviving raiders that split away from a damaged Starheart.
+      if (
+        rallyFlareEnabled &&
+        rallyFlareEligible &&
+        !rallyFlareSent &&
+        raid.rallyFlareUsed !== true
+      ) {
+        const flare = chooseRallyFlareCommand(world, raid, player, index, options.personality);
+        if (flare !== undefined) {
+          rallyFlareSent = true;
+          commands.push(flare);
+        }
       }
 
       // Smart retreat: once all squads/Paragon have landed and Invocations are spent,

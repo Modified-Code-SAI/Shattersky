@@ -47,6 +47,9 @@ export interface ScoreNote {
   readonly gain: number;
 }
 
+/** Active Boss Titan phase driving musical escalation (0 = no boss, 1..3 = phase). */
+export type BossPhase = 0 | 1 | 2 | 3;
+
 export const STEPS_PER_BAR = 16;
 export const BARS_PER_SECTION = 8;
 
@@ -59,9 +62,18 @@ const TEMPO: Record<Mood, number> = {
   starfall: 116,
 };
 
-/** How long one step lasts in a mood, in seconds. */
-export function stepSeconds(mood: Mood): number {
-  return 60 / TEMPO[mood] / 4;
+/** Tempo escalation (BPM) layered on top of tense/combat moods across Boss Titan phases 1 -> 2 -> 3. */
+const BOSS_TEMPO_LIFT: Readonly<Record<BossPhase, number>> = {
+  0: 0,
+  1: 4,
+  2: 10,
+  3: 18,
+};
+
+/** How long one step lasts in a mood (and optional active Boss Titan phase), in seconds. */
+export function stepSeconds(mood: Mood, bossPhase: BossPhase = 0): number {
+  const lift = isDark(mood) ? BOSS_TEMPO_LIFT[bossPhase] : 0;
+  return 60 / (TEMPO[mood] + lift) / 4;
 }
 
 /** True for the moods that play in the dark key. */
@@ -500,11 +512,13 @@ const DRUM_HIGH = [0, 0, 0, 0, 0.7, 0, 0, 0, 0, 0, 0, 0, 0.8, 0.4, 0, 0];
 /**
  * Every note of one bar. `bar` counts from the moment the mood began, so a
  * mood always opens on the first bar of the theme. The same mood, bar, seed,
- * hero, biome and danger give the same notes. `hero` is the Paragon fighting
- * on the island on screen, or null: under an assault and in Starfall its theme
- * takes the place of the main one. `biome` colors the harmonic mode, and
+ * hero, biome, danger, and bossPhase give the same notes. `hero` is the Paragon
+ * fighting on the island on screen, or null: under an assault and in Starfall
+ * its theme takes the place of the main one. `biome` colors the harmonic mode,
  * `danger` (0..1) adds a taut urgency pulse layer when the Starheart is
- * critically wounded or the raid timer is running out.
+ * critically wounded or the raid timer is running out, and `bossPhase` (`0..3`)
+ * escalates rhythm, brass register, and harmonic tension across Boss Titan
+ * Phases 1 -> 2 -> 3.
  */
 export function barNotes(
   mood: Mood,
@@ -513,6 +527,7 @@ export function barNotes(
   hero: string | null = null,
   biome: Biome = 'highmeadow',
   danger = 0,
+  bossPhase: BossPhase = 0,
 ): ScoreNote[] {
   const dark = isDark(mood);
   const section = Math.floor(bar / BARS_PER_SECTION);
@@ -570,6 +585,11 @@ export function barNotes(
         add('chime', chordAt(chords, 12)[2]! + 12, 12, 6, 0.24);
       }
     }
+    // Brooding Titan pulse if an active Boss Titan stands on the calm island before assault.
+    if (mood === 'calm' && bossPhase >= 1) {
+      add('drumLow', 0, 0, 1, 0.38 + bossPhase * 0.08);
+      add('cello', chords[0]![0]!, 0, 8, 0.44 + bossPhase * 0.08);
+    }
     // The flute has the theme: always at the menu, every other time round at home.
     if (mood === 'menu' || section % 2 === 1) {
       for (const [at, note, steps] of theme) {
@@ -603,6 +623,21 @@ export function barNotes(
       add('chime', chordAt(chords, 6)[2]!, 6, 6, 0.36);
     } else if (place % 2 === 0) {
       add('chime', chordAt(chords, 12)[3]! + 12, 12, 6, 0.24);
+    }
+    if (bossPhase >= 1) {
+      add('brass', chords[0]![0]! + 12, 0, 6, 0.52);
+      add('drumLow', 0, 8, 1, 0.52);
+    }
+    if (bossPhase >= 2) {
+      add('drumHigh', 0, 4, 1, 0.46);
+      add('drumHigh', 0, 12, 1, 0.52);
+      add('brass', chordAt(chords, 8)[1]! + 12, 8, 4, 0.58);
+    }
+    if (bossPhase >= 3) {
+      chords.forEach((chord, index) => {
+        for (const note of chord.slice(1)) add('choir', note, index * span, span, 0.56);
+      });
+      for (const step of [1, 5, 9, 13]) add('tick', 0, step, 1, 0.52);
     }
     if (clampedDanger > 0.25) {
       for (const step of [1, 5, 9, 13]) add('tick', 0, step, 1, 0.25 + 0.45 * clampedDanger);
@@ -673,6 +708,48 @@ export function barNotes(
     if (heroTheme === null) {
       add('drumLow', 0, 4, 1, 0.5);
       add('drumLow', 0, 12, 1, 0.6);
+    }
+  }
+
+  // 3-Phase Boss Titan escalation:
+  // Phase 1: Heavy march percussion & low brass authority.
+  if (bossPhase >= 1) {
+    add('drumLow', 0, 4, 1, 0.78);
+    add('drumLow', 0, 12, 1, 0.82);
+    add('cello', chordAt(chords, 0)[0]! + 7, 0, 2, 0.76);
+    add('cello', chordAt(chords, 8)[0]! + 7, 8, 2, 0.76);
+    add('brass', chordAt(chords, 0)[0]! + 12, 0, 4, 0.76);
+    add('brass', chordAt(chords, 8)[0]! + 12, 8, 4, 0.78);
+  }
+  // Phase 2: Syncopated war drums, climbing mid-high brass counter-fanfare & harmonic tension.
+  if (bossPhase >= 2) {
+    for (const step of [2, 6, 10, 14]) add('drumHigh', 0, step, 1, 0.58);
+    for (const step of [1, 5, 9, 13]) add('tick', 0, step, 1, 0.54);
+    add('drumLow', 0, 14, 1, 0.74);
+    add('brass', chordAt(chords, 4)[1]! + 12, 4, 4, 0.84);
+    add('brass', chordAt(chords, 12)[3]!, 12, 4, 0.86);
+    add('pad', chordAt(chords, 8)[3]! + 12, 8, 8, 0.62);
+    add('chime', chords[0]![0]!, 0, 8, 0.48);
+  }
+  // Phase 3: Enraged climax — double-time drum barrage, soaring high brass octave & full choir.
+  if (bossPhase >= 3) {
+    for (const step of [3, 6, 11, 14]) add('drumLow', 0, step, 1, 0.8);
+    for (const step of [7, 13, 15]) add('drumHigh', 0, step, 1, 0.74);
+    for (const step of [3, 7, 11, 15]) add('tick', 0, step, 1, 0.62);
+    add('brass', Math.min(77, chordAt(chords, 0)[2]! + 12), 0, 4, 0.94);
+    add('brass', Math.min(77, chordAt(chords, 6)[1]! + 12), 6, 2, 0.88);
+    add('brass', Math.min(77, chordAt(chords, 8)[2]! + 12), 8, 4, 0.96);
+    add('brass', Math.min(77, chordAt(chords, 12)[2]! + 12), 12, 4, 0.96);
+    add('chime', chordAt(chords, 0)[2]! + 12, 0, 6, 0.46);
+    add('chime', chordAt(chords, 8)[2]! + 12, 8, 6, 0.46);
+    if (mood !== 'starfall') {
+      chords.forEach((chord, index) => {
+        for (const note of chord.slice(1)) add('choir', note, index * span, span, 0.92);
+      });
+    } else {
+      chords.forEach((chord, index) => {
+        add('choir', Math.min(74, chord[2]!), index * span, span, 0.95);
+      });
     }
   }
 

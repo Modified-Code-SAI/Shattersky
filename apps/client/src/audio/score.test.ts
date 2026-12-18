@@ -145,4 +145,57 @@ describe('the score', () => {
     }
     expect(signatures.size).toBe(biomes.length);
   });
+
+  it('escalates tempo, percussion density, brass register, and choir across Boss Titan phases 1 -> 2 -> 3', () => {
+    expect(stepSeconds('assault', 0)).toBeGreaterThan(stepSeconds('assault', 1));
+    expect(stepSeconds('assault', 1)).toBeGreaterThan(stepSeconds('assault', 2));
+    expect(stepSeconds('assault', 2)).toBeGreaterThan(stepSeconds('assault', 3));
+
+    const phases = [0, 1, 2, 3] as const;
+    const barsByPhase = phases.map((phase) =>
+      Array.from({ length: BARS_PER_SECTION }, (_, bar) =>
+        barNotes('assault', bar, 1, null, 'highmeadow', 0, phase),
+      ).flat(),
+    );
+
+    // Every note across all 3 boss phases stays strictly inside DARK_KEY and reachable instrument ranges.
+    for (const [phase, notes] of barsByPhase.entries()) {
+      for (const note of notes) {
+        expect(Number.isInteger(note.at)).toBe(true);
+        expect(note.at).toBeGreaterThanOrEqual(0);
+        expect(note.at).toBeLessThan(STEPS_PER_BAR);
+        if (note.voice === 'drumLow' || note.voice === 'drumHigh' || note.voice === 'tick') {
+          continue;
+        }
+        expect(DARK_KEY, `phase ${phase} ${note.voice} ${note.note}`).toContain(
+          (((note.note - 62) % 12) + 12) % 12,
+        );
+        if (note.voice !== 'pad' && note.voice !== 'flute') {
+          const bases = INSTRUMENTS[note.voice satisfies SampledVoice].bases;
+          if (bases.length > 1) {
+            expect(
+              Math.abs(nearestBase(bases, note.note) - note.note),
+              `phase ${phase} ${note.voice} ${note.note}`,
+            ).toBeLessThanOrEqual(6);
+          }
+        }
+      }
+    }
+
+    const percCount = (notes: ScoreNote[]) =>
+      notes.filter((n) => n.voice === 'drumLow' || n.voice === 'drumHigh' || n.voice === 'tick')
+        .length;
+    const maxBrass = (notes: ScoreNote[]) =>
+      Math.max(...notes.filter((n) => n.voice === 'brass').map((n) => n.note));
+
+    expect(percCount(barsByPhase[1]!)).toBeGreaterThan(percCount(barsByPhase[0]!));
+    expect(percCount(barsByPhase[2]!)).toBeGreaterThan(percCount(barsByPhase[1]!));
+    expect(percCount(barsByPhase[3]!)).toBeGreaterThan(percCount(barsByPhase[2]!));
+
+    // Phase 3 brass climbs into the high octave climax register (>= 74) and brings choir into assault.
+    expect(maxBrass(barsByPhase[3]!)).toBeGreaterThan(maxBrass(barsByPhase[1]!));
+    expect(maxBrass(barsByPhase[3]!)).toBeGreaterThanOrEqual(74);
+    expect(barsByPhase[2]!.some((n) => n.voice === 'choir')).toBe(false);
+    expect(barsByPhase[3]!.some((n) => n.voice === 'choir')).toBe(true);
+  });
 });

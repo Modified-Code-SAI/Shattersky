@@ -235,4 +235,16 @@ describe('buildBiomeLandmarkGeometries and BiomeLandmarks', () => {
 
     landmarks.dispose();
   });
+
+  it('embeds Sky-Faction ruins and heraldic banners matching SKY_FACTIONS for all 4 biomes', async () => {
+    const { SKY_FACTIONS } = await import('@shattersky/data');
+    const { factionHeraldryForBiome } = await import('./landmarks.ts');
+    for (const biome of BIOME_IDS) {
+      const expected = SKY_FACTIONS.find((f) => f.biome === biome);
+      expect(expected).toBeDefined();
+      const resolved = factionHeraldryForBiome(biome);
+      expect(resolved.faction.id).toBe(expected?.id);
+      expect(resolved.hex).toBe(Number.parseInt((expected?.heraldryHex ?? '#000000').slice(1), 16));
+    }
+  });
 });

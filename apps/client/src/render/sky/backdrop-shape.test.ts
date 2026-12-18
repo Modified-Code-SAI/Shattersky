@@ -122,4 +122,35 @@ describe('the shapes of the far view', () => {
     }
     expect(green).toBe(true);
   });
+
+  it('plans deterministic ambient sailing skyships clear of the home island with lightweight low-poly geometry', async () => {
+    const { DataTexture } = await import('three/webgpu');
+    const { Atmosphere } = await import('./atmosphere.ts');
+    const { Backdrop, buildAmbientSkyshipGeometry, planAmbientSkyshipRoutes } =
+      await import('./backdrop.ts');
+
+    const routes = planAmbientSkyshipRoutes(HOME, PLACED);
+    expect(routes.length).toBeGreaterThanOrEqual(2);
+    expect(planAmbientSkyshipRoutes(HOME, PLACED)).toEqual(routes);
+
+    const shipGeo = buildAmbientSkyshipGeometry();
+    const pos = shipGeo.getAttribute('position');
+    const sail = shipGeo.getAttribute('sailWeight');
+    expect(pos.count).toBeGreaterThan(60);
+    // Low-poly budget: under 350 triangles per ambient horizon ship.
+    expect(pos.count / 3).toBeLessThan(350);
+    expect(sail.count).toBe(pos.count);
+    expect((sail.array as Float32Array).some((w) => w > 0.5)).toBe(true);
+    expect((sail.array as Float32Array).some((w) => w < 0.5)).toBe(true);
+    shipGeo.dispose();
+
+    const noise = new DataTexture(new Uint8Array(4), 1, 1);
+    const atmosphere = new Atmosphere();
+    const backdrop = new Backdrop(HOME, FAR_DETAIL.reduced, noise, atmosphere);
+    expect(backdrop.skyshipCount).toBe(routes.length);
+    backdrop.update(12.5, false);
+    backdrop.update(15.0, true);
+    backdrop.dispose();
+    noise.dispose();
+  });
 });

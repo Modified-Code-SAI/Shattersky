@@ -113,6 +113,8 @@ export interface SurfaceMaterialOptions {
 export class SurfaceLibrary {
   /** The colour of the player who owns what is being drawn. */
   readonly teamColour = uniform(clothColour(TEAM_COLOURS[0]));
+  /** Warm gilded Fresnel silhouette rim scalar for object-space dynamic entities (`0..1`). */
+  readonly gildedRim = uniform(1);
 
   readonly #layers: MaterialLayers;
   readonly #atmosphere: Atmosphere;
@@ -342,6 +344,35 @@ export class SurfaceLibrary {
         .add(rimColour.mul(fresnel).mul(upBias).mul(0.14))
         .add(runeGlow)
         .add(vec3(1.0, 0.8, 0.5).mul(flash.mul(0.35)));
+
+      if (!inWorld) {
+        // Subtle warm gilded Fresnel silhouette rim (#F4CD78 linear brass-gold) for dynamic
+        // object-space entities, heroes, and Boss Titans so silhouettes pop cleanly against
+        // sunlit terrain while leaving interior matte stone and plaster surfaces crisp.
+        const grazing: FloatNode = pow(
+          max(abs(dot(viewNormal, positionViewDirection)).oneMinus(), 1e-5),
+          float(3.6),
+        );
+        const silhouetteEdge: FloatNode = smoothstep(0.18, 0.92, grazing);
+        const gildedTint: Vec3Node = mix(
+          vec3(0.905, 0.612, 0.188),
+          this.#atmosphere.sunColour.rgb,
+          0.25,
+        );
+        const matteGuard: FloatNode = mix(
+          float(0.55),
+          float(1.0),
+          clamp(baseMetal.add(team.mul(0.65)), 0, 1),
+        );
+        const gildedRimGlow: Vec3Node = gildedTint
+          .mul(silhouetteEdge)
+          .mul(upBias)
+          .mul(crystal.oneMinus())
+          .mul(matteGuard)
+          .mul(clamp(this.gildedRim, 0, 1))
+          .mul(0.2);
+        light = light.add(gildedRimGlow);
+      }
 
       if (damage !== null) {
         // Critical (<25% HP, damage > 0.45) glowing ember fracture crevices along lower stonework.

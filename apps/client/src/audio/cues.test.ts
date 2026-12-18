@@ -2,7 +2,9 @@ import { GAME_DATA, indexGameData } from '@shattersky/data';
 import { EVENT_TYPES, fixedFromFloat, type SimEvent, type WorldView } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
 import {
+  BIOME_HAZARD_SOUNDS,
   CHAIN_SOUNDS,
+  COMBO_ACCENT_SOUNDS,
   CONE_SOUNDS,
   cuesFor,
   IMPACT_SOUNDS,
@@ -45,6 +47,8 @@ describe('which sound goes with which event', () => {
       CHAIN_SOUNDS,
       INVOCATION_SOUNDS,
       PARAGON_POWER_SOUNDS,
+      COMBO_ACCENT_SOUNDS,
+      BIOME_HAZARD_SOUNDS,
     ]) {
       for (const sound of Object.values(table)) expect(SOUND_NAMES).toContain(sound);
     }
@@ -282,5 +286,230 @@ describe('which sound goes with which event', () => {
     const refused = { type: 'commandRejected', player: 0, seq: 1, command: 'place', reason: 'x' };
     expect(sounds(refused)).toEqual(['uiDenied']);
     expect(sounds(refused, hearer({ localPlayer: 1 }))).toEqual([]);
+  });
+
+  it('maps all 9 Shattersky 2.0 events to bespoke procedural cues', () => {
+    expect(
+      sounds({
+        type: 'comboTriggered',
+        kind: 'singularity',
+        owner: 0,
+        island: 1,
+        at,
+        radius: fixedFromFloat(5),
+        affected: [1, 2],
+      }),
+    ).toEqual(['comboBlast', 'impactGravity']);
+    expect(
+      sounds({
+        type: 'comboTriggered',
+        kind: 'arcOverload',
+        owner: 0,
+        island: 1,
+        at,
+        radius: fixedFromFloat(5),
+        affected: [1],
+      }),
+    ).toEqual(['comboBlast', 'chainArc']);
+    expect(
+      sounds({
+        type: 'comboTriggered',
+        kind: 'firestormSweep',
+        owner: 0,
+        island: 1,
+        at,
+        radius: fixedFromFloat(5),
+        affected: [1],
+      }),
+    ).toEqual(['comboBlast', 'explosionFire']);
+
+    expect(
+      sounds({
+        type: 'perfectWard',
+        defender: 1,
+        island: 1,
+        structure: 40,
+        at,
+        refundedAether: 50,
+        knockedBack: [3],
+      }),
+    ).toEqual(['perfectWard', 'knockback']);
+
+    expect(
+      sounds({
+        type: 'rallyFlareUsed',
+        player: 0,
+        raid: 5,
+        island: 1,
+        at,
+        target: 40,
+      }),
+    ).toEqual(['rallyHorn']);
+    expect(
+      sounds(
+        { type: 'rallyFlareUsed', player: 0, raid: 5, island: 1, at, target: null },
+        hearer({ island: 0 }),
+      ),
+    ).toEqual(['rallyHorn']);
+
+    expect(
+      sounds({
+        type: 'bossPhaseShift',
+        boss: 99,
+        bossId: 'verdantWarden',
+        island: 1,
+        phase: 2,
+        weakPointExposed: false,
+        at,
+      }),
+    ).toEqual(['bossShift']);
+
+    expect(
+      sounds({
+        type: 'rimCrumble',
+        crumble: 50,
+        island: 1,
+        at,
+        radius: fixedFromFloat(2),
+      }),
+    ).toEqual(['rimCrumble']);
+
+    expect(
+      sounds({
+        type: 'chainTopple',
+        fromStructure: 40,
+        toStructure: 41,
+        island: 1,
+        at,
+        direction: 0,
+      }),
+    ).toEqual(['collapse', 'rimCrumble']);
+
+    expect(
+      sounds({
+        type: 'biomeHazardPulse',
+        hazard: 60,
+        kind: 'tailwindGust',
+        island: 1,
+        at,
+        radius: fixedFromFloat(4),
+        direction: 0,
+      }),
+    ).toEqual(['coneGale']);
+    expect(
+      sounds({
+        type: 'biomeHazardPulse',
+        hazard: 61,
+        kind: 'magmaFissure',
+        island: 1,
+        at,
+        radius: fixedFromFloat(4),
+        direction: null,
+      }),
+    ).toEqual(['explosionFire']);
+    expect(
+      sounds({
+        type: 'biomeHazardPulse',
+        hazard: 62,
+        kind: 'frostSquall',
+        island: 1,
+        at,
+        radius: fixedFromFloat(4),
+        direction: null,
+      }),
+    ).toEqual(['castStasis']);
+    expect(
+      sounds({
+        type: 'biomeHazardPulse',
+        hazard: 63,
+        kind: 'lightningConduit',
+        island: 1,
+        at,
+        radius: fixedFromFloat(4),
+        direction: null,
+      }),
+    ).toEqual(['chainArc']);
+
+    const [worldSpawn] = cuesFor(
+      {
+        type: 'worldEventTriggered',
+        tick: 10,
+        eventId: 70,
+        kind: 'starheartMeteor',
+        island: 1,
+        at,
+        claimedBy: null,
+        renownReward: 2,
+      },
+      hearer(),
+    );
+    expect(worldSpawn?.sound).toBe('worldEvent');
+    expect(worldSpawn?.urgent).toBe(true);
+    expect(
+      sounds(
+        {
+          type: 'worldEventTriggered',
+          eventId: 70,
+          kind: 'bountySurge',
+          island: 2,
+          at,
+          claimedBy: null,
+          renownReward: 2,
+        },
+        hearer({ island: 1 }),
+      ),
+    ).toEqual(['worldEvent']);
+
+    const [relicCue] = cuesFor(
+      { type: 'relicDrafted', tick: 12, player: 0, relicId: 'aetherLens', stage: 2 },
+      hearer({ localPlayer: 0 }),
+    );
+    expect(relicCue?.sound).toBe('relicDraft');
+    expect(relicCue?.bus).toBe('ui');
+    expect(
+      sounds(
+        { type: 'relicDrafted', player: 0, relicId: 'aetherLens', stage: 2 },
+        hearer({ localPlayer: 1 }),
+      ),
+    ).toEqual([]);
+  });
+
+  it('attaches 3D flight velocity vectors for Doppler shifting on fast projectiles and squad launches', () => {
+    const dest = { x: fixedFromFloat(32), y: fixedFromFloat(30), z: fixedFromFloat(0) };
+    for (const visual of ['cometShot', 'boulder', 'wreckage', 'skyfall'] as const) {
+      const [cue] = cuesFor(
+        {
+          type: 'projectileFired',
+          tick: 10,
+          projectile: 80,
+          visual,
+          island: 1,
+          source: 40,
+          from: up,
+          to: dest,
+          landTick: 30,
+        },
+        hearer(),
+      );
+      expect(cue?.velocity, visual).toBeDefined();
+      expect(cue?.velocity?.x, visual).toBeCloseTo(20, 4);
+    }
+
+    const [launchCue] = cuesFor(
+      {
+        type: 'squadLaunched',
+        tick: 10,
+        squad: 5,
+        unitType: 'kindling',
+        owner: 0,
+        island: 1,
+        at,
+        landTick: 30,
+      },
+      hearer(),
+    );
+    expect(launchCue?.sound).toBe('launch');
+    expect(launchCue?.velocity).toBeDefined();
+    expect(launchCue?.velocity?.y).toBeLessThan(-10);
   });
 });

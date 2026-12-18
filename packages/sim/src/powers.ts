@@ -7,7 +7,7 @@
  * here. A power whose rule has not been built yet is refused with
  * `notImplemented`, so new data can be added before its rule.
  */
-import type { AbilityDef, ParagonPowerDef } from '@shattersky/data';
+import { sumRelicModifiers, type AbilityDef, type ParagonPowerDef } from '@shattersky/data';
 import {
   ANGLE_TURN,
   TICK_RATE,
@@ -54,6 +54,7 @@ import type { SimPlayer, SimUnit, SimZone } from './state.ts';
 import { callSkyfall, gravitate, hurlWreckage, raiseGravityWell, wreckageNear } from './isolde.ts';
 import { callDawnbreak, pulseRadiance, raiseHardlightWall } from './sol.ts';
 import { recordTeamInvocation } from './team.ts';
+import { checkAndTriggerCombo } from './combos.ts';
 import { lightningDash, raiseStaticField, tempestLeap } from './vessa.ts';
 import { bendShots } from './wind.ts';
 import { zoneReaches } from './zones.ts';
@@ -185,6 +186,17 @@ export function applyParagonPower(
   ) {
     cooldownTicks = Math.max(1, Math.trunc((cooldownTicks * 700) / 1000));
   }
+  if (
+    state.expedition !== null &&
+    state.expedition.activeRelics.length > 0 &&
+    !defendsIsland(state, unit)
+  ) {
+    const cdDelta = sumRelicModifiers(state.expedition.activeRelics).paragonCooldownPermille;
+    if (cdDelta !== 0) {
+      const factor = Math.max(250, 1000 + cdDelta);
+      cooldownTicks = Math.max(1, Math.trunc((cooldownTicks * factor) / 1000));
+    }
+  }
   paragon.powerReadyTicks[command.slot] = state.tick + cooldownTicks;
 
   let at: { x: Fixed; y: Fixed } | null = null;
@@ -243,10 +255,28 @@ export function finishCast(ctx: Ctx, unit: SimUnit): void {
       unit.formEndsTick = ctx.state.tick + ticksFromMs(power.durationMs ?? 0);
       break;
     case 'lightningDash':
-      if (cast.at !== null) lightningDash(ctx, unit, power, cast.at);
+      if (cast.at !== null) {
+        lightningDash(ctx, unit, power, cast.at);
+        checkAndTriggerCombo(
+          ctx,
+          'lightningDash',
+          unit.owner,
+          unit.island,
+          cast.at,
+          fixedFromMilli(power.radiusMilli ?? 3000),
+        );
+      }
       break;
     case 'staticField':
       raiseStaticField(ctx, unit, power);
+      checkAndTriggerCombo(
+        ctx,
+        'staticField',
+        unit.owner,
+        unit.island,
+        unit.pos,
+        fixedFromMilli(power.radiusMilli ?? 4000),
+      );
       break;
     case 'tempestRun': {
       // One leap now, and the next a moment later, until the run is over.
@@ -262,7 +292,17 @@ export function finishCast(ctx: Ctx, unit: SimUnit): void {
       break;
     }
     case 'gravityWell':
-      if (cast.at !== null) raiseGravityWell(ctx, unit, power, cast.at);
+      if (cast.at !== null) {
+        raiseGravityWell(ctx, unit, power, cast.at);
+        checkAndTriggerCombo(
+          ctx,
+          'gravityWell',
+          unit.owner,
+          unit.island,
+          cast.at,
+          fixedFromMilli(power.radiusMilli ?? 4000),
+        );
+      }
       break;
     case 'wreckageHurl':
       if (cast.at !== null) hurlWreckage(ctx, unit, power, cast.at);
@@ -421,6 +461,7 @@ export function applyInvocation(ctx: Ctx, player: SimPlayer, command: CastInvoca
       hits: 'both',
       knockback: param(def, 'knockback'),
     });
+    checkAndTriggerCombo(ctx, 'starstrike', player.id, raid.island, at, radius);
   } else if (def.behaviour === 'tremor') {
     quake(ctx, raid.island, at, radius, def);
   } else if (ZONE_RULES.includes(def.behaviour)) {
@@ -441,6 +482,17 @@ export function applyInvocation(ctx: Ctx, player: SimPlayer, command: CastInvoca
       // others read their numbers from the game data while they last.
       amount: param(def, 'healPerSecond'),
     });
+    if (def.behaviour === 'gust') {
+      checkAndTriggerCombo(
+        ctx,
+        'gust',
+        player.id,
+        raid.island,
+        at,
+        radius,
+        command.direction ?? null,
+      );
+    }
   }
   recordTeamInvocation(ctx, raid, player.id, at);
 }
@@ -553,6 +605,8 @@ export function applyWardenPower(
   if (structure === undefined || structureDef === undefined) return;
   if (def.behaviour === 'ward') {
     structure.wardedUntilTick = Math.max(structure.wardedUntilTick, endTick);
+    structure.wardStartTick = state.tick;
+    structure.wardParried = false;
   }
 
   // Mend and Ward both show as a zone that covers the structure while they last.

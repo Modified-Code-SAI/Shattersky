@@ -88,6 +88,10 @@ const WEIGHTS: Record<CommandType, number> = {
   aidParagon: 4,
   reinforceAlly: 4,
   recallAid: 2,
+  rallyFlare: 4,
+  draftRelic: 2,
+  quickBlueprint: 2,
+  claimWorldEvent: 4,
 };
 
 /** The weights of one match: the usual ones, but for the commands it leans to or from. */
@@ -476,6 +480,29 @@ function sensible(
     }
     case 'recallAid':
       return { type };
+    case 'rallyFlare': {
+      const targetIsland = world.islands[dice.below(world.islands.length)] ?? home;
+      return {
+        type,
+        at: pointOn(dice, targetIsland, 'any'),
+        target: dice.chance(400) ? idFrom(dice, world.structures) : null,
+      };
+    }
+    case 'draftRelic':
+      return { type, relicId: dice.pick(['meadowSigil', 'foundryRivets', 'singularityCore']) };
+    case 'quickBlueprint':
+      return {
+        type,
+        structures: [{ structureType: 'wall', tile: { tx: 14, ty: 14 }, facing: 0 }],
+      };
+    case 'claimWorldEvent':
+      return {
+        type,
+        eventId:
+          (world.worldEvents?.length ?? 0) > 0
+            ? dice.pick(world.worldEvents!).id
+            : dice.between(1, 50),
+      };
   }
 }
 

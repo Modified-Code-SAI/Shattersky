@@ -701,3 +701,73 @@ describe('keyOf', () => {
     expect(keyOf({ ...bindings, panForward: [] }, 'panForward')).toBe('');
   });
 });
+
+describe('Shattersky 2.0 optional HUD model fields', () => {
+  it('exposes optional followCam and bountyStreak on TopBarModel when active', () => {
+    const { world, player } = demo();
+    const withStreak: PlayerView = { ...player, bountyStreak: 3 };
+    const bar = buildTopBar(world, withStreak, 'skirmish', false, { followCam: true });
+    expect(bar.followCam).toBe(true);
+    expect(bar.bountyStreak).toBe(3);
+  });
+
+  it('tracks Rally Flare usage and active beacon window on RaidModel', () => {
+    const { world, player, raid } = demo();
+    const fresh = buildRaidModel(world, data, player, raid, {
+      ...WATCHING,
+      rallyFlareArmed: true,
+    });
+    expect(fresh.rallyFlareUsed).toBeUndefined();
+    expect(fresh.rallyFlareArmed).toBe(true);
+
+    const spent: RaidView = {
+      ...raid,
+      rallyFlareUsed: true,
+      rallyExpiresTick: world.tick + 120,
+    };
+    const active = buildRaidModel(world, data, player, spent, WATCHING);
+    expect(active.rallyFlareUsed).toBe(true);
+    expect(active.rallyFlareActive).toBe(true);
+  });
+
+  it('enables 1-click Quick-Blueprint Deploy only during Founding when undeployed with a blueprint', () => {
+    const { world, player } = demo();
+    const foundingWorld: WorldView = {
+      ...world,
+      match: { ...world.match, phase: 'founding' },
+    };
+    const blueprint = { tier: 1, layout: EMPTY_LAYOUT };
+    const ready = buildBuildModel(foundingWorld, data, player, {
+      piece: null,
+      power: null,
+      heroPower: null,
+      tab: 'defense',
+      selected: null,
+      canRemove: false,
+      blueprint,
+      bindings,
+      sandbox: false,
+      check: () => null,
+    });
+    expect(ready.canQuickBlueprint).toBe(true);
+
+    const alreadyUsed = buildBuildModel(
+      foundingWorld,
+      data,
+      { ...player, blueprintQuickDeployed: true },
+      {
+        piece: null,
+        power: null,
+        heroPower: null,
+        tab: 'defense',
+        selected: null,
+        canRemove: false,
+        blueprint,
+        bindings,
+        sandbox: false,
+        check: () => null,
+      },
+    );
+    expect(alreadyUsed.canQuickBlueprint).toBeUndefined();
+  });
+});

@@ -48,6 +48,14 @@ export interface OnlineLobbyModel {
   readonly waiting: string;
   /** An address that brings a friend straight to this match. Null where the page has none. */
   readonly link: string | null;
+  /** Shareable `?spectate=CODE` address for live read-only spectators. */
+  readonly spectateLink?: string | null;
+  /** Live count of connected spectators in this lobby. Omitted when 0. */
+  readonly spectators?: number;
+  /** True when the local client is connected to this lobby as a read-only spectator. */
+  readonly spectating?: boolean;
+  /** Starting stage (1..5) for 2P Co-op Sky-Expedition lobbies. */
+  readonly expeditionStage?: number;
 }
 
 export interface OnlineModel {
@@ -107,6 +115,11 @@ export function serverLine(status: ServerStatus): OnlineModel['server'] {
 export function lobbyTitle(lobby: LobbyView): string {
   if (lobby.mode === 'teams') return 'Team match, two against two';
   if (lobby.mode === 'freeForAll') return `Free-for-all, ${lobby.seats.length} Wardens`;
+  if (lobby.mode === 'expedition') {
+    return lobby.expeditionStage !== undefined
+      ? `2P Co-op Sky-Expedition · Stage ${lobby.expeditionStage}/5`
+      : '2P Co-op Sky-Expedition';
+  }
   return 'Duel';
 }
 
@@ -116,8 +129,29 @@ function seatName(kind: SeatKind, name: string | null): string {
   return kind === 'bot' ? 'A Warden of the server' : 'Warden';
 }
 
+/** Derives a `?spectate=CODE` share URL from a `?join=CODE` invite URL when no explicit builder is provided. */
+export function deriveSpectateLink(inviteLink: string | null): string | null {
+  if (inviteLink === null || inviteLink === '') return null;
+  try {
+    const url = new URL(inviteLink);
+    const code =
+      url.searchParams.get('join') ?? url.searchParams.get('match') ?? url.searchParams.get('code');
+    if (code === null || code === '') return null;
+    url.searchParams.delete('join');
+    url.searchParams.delete('match');
+    url.searchParams.delete('code');
+    url.searchParams.set('spectate', code);
+    return url.toString();
+  } catch {
+    return inviteLink.replace(/([?&])(join|match|code)=/, '$1spectate=');
+  }
+}
+
 /** What the lobby is waiting for, as the player in `seat` is told. */
-export function waitingLine(lobby: LobbyView, seat: number): string {
+export function waitingLine(lobby: LobbyView, seat: number, spectating = false): string {
+  if (spectating) {
+    return 'Spectating this lobby. The match view opens automatically once the host begins.';
+  }
   const open = lobby.seats.filter((entry) => entry.kind === 'open').length;
   if (lobby.quickMatch === true) {
     if (open === 0) return 'Match found. Starting now.';
@@ -144,6 +178,8 @@ export interface OnlineExtras {
   readonly code: string;
   /** What a friend opens to join, given the code. Null where the page has no address to give. */
   readonly linkFor: ((code: string) => string) | null;
+  /** Optional custom builder for `?spectate=CODE` share URLs. Falls back to deriving from `linkFor`. */
+  readonly spectateLinkFor?: ((code: string) => string) | null;
   /** The code of a match the player holds a seat in. */
   readonly saved: string | null;
   /** True when the Warden has a saved stronghold blueprint. */
@@ -158,31 +194,49 @@ export function onlineOf(state: LobbyState, extras: OnlineExtras): OnlineModel {
   if (state.stage === 'lobby') {
     const view = state.lobby;
     const teams = view.mode === 'teams';
+    const spectating = state.spectating === true;
     const timings = matchTimingsFor(view.length, view.durationMs);
     const totalMs = timings.foundingMs + timings.openWarMs + timings.starfallMs;
     const minutes = Math.round(totalMs / MS_PER_MINUTE);
     const goal = renownTargetFor(view.mode, totalMs);
     const rulesSummary =
-      goal === null
-        ? `${minutes} min time limit`
-        : `${minutes} min time limit · First to ${goal} Renown wins early`;
+      view.mode === 'expedition'
+        ? '2-Player Co-op · 5 escalating Boss Titan stages & Relic drafts'
+        : goal === null
+          ? `${minutes} min time limit`
+          : `${minutes} min time limit · First to ${goal} Renown wins early`;
+    const inviteLink = extras.linkFor === null ? null : extras.linkFor(view.code);
+    const spectateLink =
+      extras.spectateLinkFor !== undefined
+        ? extras.spectateLinkFor === null
+          ? null
+          : extras.spectateLinkFor(view.code)
+        : deriveSpectateLink(inviteLink);
     lobby = {
       code: view.code,
       title: lobbyTitle(view),
       rulesSummary,
-      host: view.host === state.seat,
+      host: !spectating && view.host === state.seat,
       ...(view.quickMatch === true ? { quickMatch: true } : {}),
-      waiting: waitingLine(view, state.seat),
-      link: extras.linkFor === null ? null : extras.linkFor(view.code),
+      waiting: waitingLine(view, state.seat, spectating),
+      link: inviteLink,
+      ...(spectateLink !== null && spectateLink !== '' ? { spectateLink } : {}),
+      ...(view.spectators !== undefined && view.spectators > 0
+        ? { spectators: view.spectators }
+        : {}),
+      ...(spectating ? { spectating: true } : {}),
+      ...(view.mode === 'expedition' && view.expeditionStage !== undefined
+        ? { expeditionStage: view.expeditionStage }
+        : {}),
       seats: view.seats.map((entry) => ({
         seat: entry.seat,
         side: teams ? entry.team + 1 : null,
         kind: entry.kind,
         name: seatName(entry.kind, entry.name),
-        you: entry.seat === state.seat,
+        you: !spectating && entry.seat === state.seat,
         host: entry.seat === view.host,
         away: entry.kind === 'human' && !entry.connected,
-        canTake: entry.kind === 'open',
+        canTake: !spectating && entry.kind === 'open',
         ...(entry.verified === true ? { verified: true } : {}),
       })),
     };

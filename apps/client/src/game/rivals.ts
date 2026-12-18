@@ -8,9 +8,9 @@
  * chooses and defends. It starts as the player starts, with the same four
  * buildings and the same stores, so the match is an even one.
  */
-import { createWardenBot } from '@shattersky/balance';
+import { createWardenBot, type BotPersonalityId } from '@shattersky/balance';
 import type { Scenario } from './scenarios.ts';
-import type { RivalLevel } from './settings.ts';
+import type { RivalLevel, RivalPersonalityChoice } from './settings.ts';
 
 /** The levels as the menu names them, with a line on what each does. */
 export const RIVAL_NAMES: Readonly<Record<RivalLevel, { name: string; note: string }>> = {
@@ -33,7 +33,11 @@ function botSeed(seed: number, seat: number): number {
  * scenario is as it was. At the others every seat but the player's starts as
  * the player does and has a Warden bot, and the script is dropped.
  */
-export function withRivals(scenario: Scenario, level: RivalLevel): Scenario {
+export function withRivals(
+  scenario: Scenario,
+  level: RivalLevel,
+  personality: RivalPersonalityChoice = 'auto',
+): Scenario {
   if (level === 'practice' || scenario.kind !== 'skirmish' || scenario.live === true) {
     return scenario;
   }
@@ -44,10 +48,19 @@ export function withRivals(scenario: Scenario, level: RivalLevel): Scenario {
       ? player
       : { ...local, team: player.team, paragon: player.paragon },
   );
+  const explicitPersonality: BotPersonalityId | undefined =
+    personality === 'auto' ? undefined : personality;
   const bots = players.flatMap((_, seat) =>
     seat === scenario.localPlayer
       ? []
-      : [createWardenBot({ seat, difficulty: level, seed: botSeed(scenario.setup.seed, seat) })],
+      : [
+          createWardenBot({
+            seat,
+            difficulty: level,
+            seed: botSeed(scenario.setup.seed, seat),
+            ...(explicitPersonality !== undefined ? { personality: explicitPersonality } : {}),
+          }),
+        ],
   );
   return {
     ...scenario,

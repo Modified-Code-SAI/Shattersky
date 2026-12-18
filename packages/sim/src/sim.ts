@@ -23,6 +23,7 @@ import {
   type WorldView,
 } from '@shattersky/protocol';
 import { advanceArmy } from './army.ts';
+import { advanceBossTitans } from './bosses.ts';
 import { advanceTopples } from './combat.ts';
 import { applyCommand, checkCommand } from './commands.ts';
 import { defendsIsland, newCache, type Ctx } from './context.ts';
@@ -33,6 +34,7 @@ import { advanceEngagement } from './engagement.ts';
 import { advanceForges } from './forge.ts';
 import { advanceGarrisons } from './garrison.ts';
 import { hashState } from './hash.ts';
+import { advanceBiomeHazards } from './hazards.ts';
 import { advanceParagons } from './paragons.ts';
 import { advancePhysics } from './physics.ts';
 import { advanceZones } from './powers.ts';
@@ -44,6 +46,7 @@ import { advanceTeamBond } from './team.ts';
 import { advanceTraps } from './traps.ts';
 import { advanceLandings, advanceUnits } from './units.ts';
 import { advanceHighWinds } from './wind.ts';
+import { advanceWorldEvents } from './world-events.ts';
 
 /** A full, separate copy of a piece of plain data. */
 function clone<T>(value: T): T {
@@ -239,15 +242,18 @@ class Sim implements Simulation {
       advanceProjectiles(ctx);
       advanceTopples(ctx);
       advanceZones(ctx);
+      advanceBiomeHazards(ctx);
       advanceHighWinds(ctx);
       advanceTraps(ctx);
       advanceDefenses(ctx);
+      advanceBossTitans(ctx);
       advanceUnits(ctx);
       advancePhysics(ctx);
       aimProjectiles(ctx);
       sweepUnits(ctx);
       settleRaids(ctx);
       advanceEngagement(ctx);
+      advanceWorldEvents(ctx);
       checkRenownVictory(ctx);
     }
     return events;

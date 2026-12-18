@@ -347,19 +347,43 @@ export function RaidHud({
         ) : null}
         {/* Up here, away from the deck, where a hurried click cannot end the raid by mistake. */}
         {ended ? null : (
-          <button
-            type="button"
-            class="retreat"
-            onClick={() => actions.retreat()}
-            data-testid="retreat"
-            title={
-              shared
-                ? 'Leave the raid: your troops and your Paragon fly home, and the raid goes on for your partner.'
-                : 'End the raid now and bring the survivors home'
-            }
-          >
-            Retreat
-          </button>
+          <div class="raid-actions">
+            <button
+              type="button"
+              class={`rally-flare-btn${model.rallyFlareArmed === true ? ' selected' : ''}${model.rallyFlareActive === true ? ' active' : ''}`}
+              disabled={model.rallyFlareUsed === true || model.phase !== 'assault'}
+              aria-pressed={model.rallyFlareArmed === true}
+              onClick={() => actions.armRallyFlare?.()}
+              data-testid="raid-rally-flare"
+              title={
+                model.rallyFlareUsed === true
+                  ? 'Rally Flare already spent on this raid'
+                  : 'Fire your 1-charge Rally Flare to redirect all living raiders toward a chosen target or spot'
+              }
+            >
+              {model.rallyFlareKey !== undefined && model.rallyFlareKey !== '' ? (
+                <span class="key">{model.rallyFlareKey}</span>
+              ) : null}
+              {model.rallyFlareUsed === true
+                ? model.rallyFlareActive === true
+                  ? 'Rally Active'
+                  : 'Used'
+                : 'Rally Flare (1)'}
+            </button>
+            <button
+              type="button"
+              class="retreat"
+              onClick={() => actions.retreat()}
+              data-testid="retreat"
+              title={
+                shared
+                  ? 'Leave the raid: your troops and your Paragon fly home, and the raid goes on for your partner.'
+                  : 'End the raid now and bring the survivors home'
+              }
+            >
+              Retreat
+            </button>
+          </div>
         )}
       </section>
 

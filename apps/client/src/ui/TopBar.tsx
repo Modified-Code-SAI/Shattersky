@@ -121,12 +121,18 @@ function sideName(side: RenownModel, names: SeatNames): string {
 
 export const TopBar = memo(function TopBar({
   model,
+  followCam,
+  followCamKey,
   actions,
 }: {
   model: TopBarModel;
+  followCam?: boolean;
+  followCamKey?: string;
   actions: UiActions;
 }) {
   const names = useContext(Names);
+  const following = followCam ?? model.followCam === true;
+  const followKey = followCamKey !== undefined && followCamKey !== '' ? followCamKey : 'L';
   return (
     <header class="panel topbar" data-testid="topbar">
       <div class="resources" aria-label="Your resources">
@@ -232,6 +238,21 @@ export const TopBar = memo(function TopBar({
             / {model.renownTarget}
           </span>
         )}
+        <button
+          type="button"
+          class={following ? 'quiet follow-cam-toggle on' : 'quiet follow-cam-toggle'}
+          aria-pressed={following}
+          aria-label={
+            following
+              ? `Disable Paragon Follow-Cam (${followKey})`
+              : `Enable Paragon Follow-Cam (${followKey})`
+          }
+          onClick={() => actions.toggleFollowCam?.()}
+          title={`Toggle Paragon Follow-Cam (${followKey})`}
+          data-testid="hud-follow-cam"
+        >
+          Follow ({followKey})
+        </button>
         <button
           type="button"
           class={model.guideOn ? 'quiet guide-toggle on' : 'quiet guide-toggle'}

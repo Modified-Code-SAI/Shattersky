@@ -43,6 +43,16 @@ export class Atmosphere {
   readonly time = uniform(0);
   /** The way the wind blows over the ground, as (x, z), and its strength. */
   readonly wind = uniform(new Vector3(0.8, 0.6, 1));
+  /**
+   * Comfort fog/darkness relief (`0..1`, default `0`). Higher values thin distant
+   * atmospheric haze and gently lift dusk/storm sky darkness for readability.
+   */
+  readonly fogRelief = uniform(0);
+
+  /** Clamps and applies the comfort fog/darkness relief level (`0..1`). */
+  setFogRelief(level: number): void {
+    this.fogRelief.value = Number.isFinite(level) ? Math.min(1, Math.max(0, level)) : 0;
+  }
 
   /** Copies one moment's light onto the graphics card. */
   apply(light: LightState): void {
@@ -75,11 +85,13 @@ export class Atmosphere {
   sky(direction: Vec3Node, options: { sunDisc: boolean }): Vec3Node {
     const d = normalize(direction);
     const height = d.y;
+    const relief = clamp(this.fogRelief, 0, 1);
+    const effectiveSkyLight = mix(this.skyLight, max(this.skyLight, float(0.96)), relief.mul(0.6));
     // 1 at eye level, falling quickly to 0 overhead.
     const towardHorizon = pow(clamp(height, 0, 1).oneMinus(), 3.2);
     const upper = mix(this.zenith.rgb, this.horizon.rgb, towardHorizon);
     const lower = mix(this.horizon.rgb, this.abyss.rgb, smoothstep(0, 0.5, height.negate()));
-    const base = mix(lower, upper, smoothstep(-0.02, 0.02, height)).mul(this.skyLight);
+    const base = mix(lower, upper, smoothstep(-0.02, 0.02, height)).mul(effectiveSkyLight);
 
     const facingSun = max(dot(d, this.sunDirection), 0);
     // A wide soft glow and a tighter bright one around the sun.
@@ -107,11 +119,30 @@ export class Atmosphere {
         ? float(smoothStep(THIN_AIR_ABOVE, THICK_AIR_BELOW, worldHeight))
         : smoothstep(THIN_AIR_ABOVE, THICK_AIR_BELOW, worldHeight);
     const thickness = float(1).add(lowAir.mul(1.6));
-    return distance.mul(this.hazeDensity).mul(thickness).negate().exp().oneMinus();
+    const relief = clamp(this.fogRelief, 0, 1);
+    const density = this.hazeDensity.mul(float(1).sub(relief.mul(0.78)));
+    return distance.mul(density).mul(thickness).negate().exp().oneMinus();
   }
 
   /** The colour haze takes in one direction: the sky behind it, a little whitened. */
   hazeColour(direction: Vec3Node): Vec3Node {
-    return mix(this.sky(direction, { sunDisc: false }), this.haze.rgb.mul(this.skyLight), 0.55);
+    const relief = clamp(this.fogRelief, 0, 1);
+    const effectiveSkyLight = mix(this.skyLight, max(this.skyLight, float(0.96)), relief.mul(0.6));
+    return mix(this.sky(direction, { sunDisc: false }), this.haze.rgb.mul(effectiveSkyLight), 0.55);
   }
+}
+
+/**
+ * Eases dim sun/sky lighting in-place for comfort Fog/Darkness Relief (`0..1`),
+ * lifting low dusk or Stormpeak lighting without blowing out sunlit daytime scenes.
+ */
+export function relieveLight(light: LightState, fogRelief: number): void {
+  const relief = Number.isFinite(fogRelief) ? Math.min(1, Math.max(0, fogRelief)) : 0;
+  if (relief <= 0) return;
+  const skyTarget = Math.max(light.skyLight, 0.96);
+  const sunTarget = Math.max(light.sunIntensity, 3.4);
+  const darkness = Math.max(0, 1 - light.skyLight);
+  light.skyLight += (skyTarget - light.skyLight) * relief * 0.6;
+  light.sunIntensity += (sunTarget - light.sunIntensity) * relief * 0.45;
+  light.exposure += darkness * relief * 0.1;
 }

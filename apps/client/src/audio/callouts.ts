@@ -6,11 +6,12 @@
  * carry Kokoro-82M `.mp3` spoken voice banks in `lines.ts`; this module supplies
  * Campaign Boss Commander vocal-formant herald motifs and fallback callouts.
  */
+import { BOSS_TITANS, relicById, type BossTitanDef } from '@shattersky/data';
 import type { SimEvent } from '@shattersky/protocol';
 import type { Hearer } from './cues.ts';
 
 export type CalloutSpeaker =
-  'vessaKirin' | 'isoldeWren' | 'solMaren' | 'orrinVale' | 'bossCommander';
+  'vessaKirin' | 'isoldeWren' | 'solMaren' | 'orrinVale' | 'bossCommander' | 'announcer';
 
 export interface HeraldNote {
   readonly hz: number;
@@ -127,7 +128,9 @@ export const BOSS_CALLOUTS: Readonly<Record<string, BossCalloutScript>> = {
   },
 };
 
-const PARAGON_MOTIFS: Readonly<Record<Exclude<CalloutSpeaker, 'bossCommander'>, HeraldMotif>> = {
+type ParagonCalloutSpeaker = Exclude<CalloutSpeaker, 'bossCommander' | 'announcer'>;
+
+const PARAGON_MOTIFS: Readonly<Record<ParagonCalloutSpeaker, HeraldMotif>> = {
   // Swift crackling storm arpeggio with bright airy vocal formants (D5 -> F5 -> A5 -> D6).
   vessaKirin: {
     filterHz: 5200,
@@ -338,21 +341,215 @@ const BOSS_MOTIFS: Readonly<Record<string, HeraldMotif>> = {
   },
 };
 
-/** Resolves the characterful multi-note herald motif for a Paragon or Campaign Boss callout. */
+/** Biome Boss Titan herald motifs keyed by BossTitanId. */
+const BOSS_TITAN_MOTIFS: Readonly<Record<string, HeraldMotif>> = {
+  verdantWarden: BOSS_MOTIFS.highmeadowBoss!,
+  solarWyrm: BOSS_MOTIFS.suncrestBoss!,
+  glacialSovereign: BOSS_MOTIFS.frostspireBoss!,
+  tempestLeviathan: BOSS_MOTIFS.stormpeakBoss!,
+};
+
+const BOSS_TITAN_BY_ID: Readonly<Record<string, BossTitanDef>> = Object.fromEntries(
+  BOSS_TITANS.map((titan) => [titan.id, titan]),
+);
+
+/** Crisp tactical herald motifs for Shattersky 2.0 event callouts. */
+const TACTICAL_MOTIFS = {
+  combo: {
+    filterHz: 3400,
+    formants: [540, 1650] as readonly [number, number],
+    notes: [
+      {
+        hz: 293.66,
+        delaySec: 0,
+        durationSec: 0.16,
+        wave: 'sawtooth' as const,
+        gain: 0.085,
+        subOvertone: 0.5,
+      },
+      {
+        hz: 440.0,
+        delaySec: 0.08,
+        durationSec: 0.2,
+        wave: 'triangle' as const,
+        gain: 0.09,
+        overtone: 1.5,
+      },
+      {
+        hz: 587.33,
+        delaySec: 0.17,
+        durationSec: 0.34,
+        wave: 'sine' as const,
+        gain: 0.095,
+        overtone: 2,
+      },
+    ],
+  },
+  perfectWard: {
+    filterHz: 4600,
+    formants: [620, 1980] as readonly [number, number],
+    notes: [
+      {
+        hz: 587.33,
+        delaySec: 0,
+        durationSec: 0.16,
+        wave: 'triangle' as const,
+        gain: 0.08,
+        overtone: 2,
+      },
+      {
+        hz: 880.0,
+        delaySec: 0.07,
+        durationSec: 0.28,
+        wave: 'sine' as const,
+        gain: 0.09,
+        overtone: 1.5,
+      },
+    ],
+  },
+  rallyFlare: {
+    filterHz: 2800,
+    formants: [560, 1420] as readonly [number, number],
+    notes: [
+      { hz: 293.66, delaySec: 0, durationSec: 0.18, wave: 'sawtooth' as const, gain: 0.08 },
+      {
+        hz: 440.0,
+        delaySec: 0.12,
+        durationSec: 0.2,
+        wave: 'sawtooth' as const,
+        gain: 0.085,
+        overtone: 1.5,
+      },
+      {
+        hz: 587.33,
+        delaySec: 0.24,
+        durationSec: 0.36,
+        wave: 'triangle' as const,
+        gain: 0.095,
+        overtone: 2,
+      },
+    ],
+  },
+  hazard: {
+    filterHz: 2100,
+    formants: [460, 1220] as readonly [number, number],
+    notes: [
+      {
+        hz: 220.0,
+        delaySec: 0,
+        durationSec: 0.2,
+        wave: 'sawtooth' as const,
+        gain: 0.08,
+        subOvertone: 0.5,
+      },
+      { hz: 233.08, delaySec: 0.12, durationSec: 0.24, wave: 'triangle' as const, gain: 0.085 },
+      { hz: 196.0, delaySec: 0.26, durationSec: 0.3, wave: 'sawtooth' as const, gain: 0.08 },
+    ],
+  },
+  worldEvent: {
+    filterHz: 4200,
+    formants: [580, 1780] as readonly [number, number],
+    notes: [
+      {
+        hz: 293.66,
+        delaySec: 0,
+        durationSec: 0.22,
+        wave: 'triangle' as const,
+        gain: 0.08,
+        subOvertone: 0.5,
+      },
+      {
+        hz: 440.0,
+        delaySec: 0.1,
+        durationSec: 0.24,
+        wave: 'sine' as const,
+        gain: 0.085,
+        overtone: 2,
+      },
+      {
+        hz: 554.37,
+        delaySec: 0.2,
+        durationSec: 0.26,
+        wave: 'sine' as const,
+        gain: 0.09,
+        overtone: 1.5,
+      },
+      {
+        hz: 587.33,
+        delaySec: 0.3,
+        durationSec: 0.42,
+        wave: 'sine' as const,
+        gain: 0.095,
+        overtone: 2,
+      },
+    ],
+  },
+  relicDraft: {
+    filterHz: 4800,
+    formants: [600, 1920] as readonly [number, number],
+    notes: [
+      {
+        hz: 440.0,
+        delaySec: 0,
+        durationSec: 0.16,
+        wave: 'sine' as const,
+        gain: 0.075,
+        overtone: 2,
+      },
+      {
+        hz: 587.33,
+        delaySec: 0.08,
+        durationSec: 0.2,
+        wave: 'sine' as const,
+        gain: 0.085,
+        overtone: 1.5,
+      },
+      {
+        hz: 739.99,
+        delaySec: 0.16,
+        durationSec: 0.32,
+        wave: 'triangle' as const,
+        gain: 0.09,
+        overtone: 2,
+      },
+    ],
+  },
+} as const satisfies Record<string, HeraldMotif>;
+
+const COMBO_CALLOUT_TEXT: Readonly<Record<string, string>> = {
+  singularity: 'Singularity Combo! Gravity and starfire collapse the front!',
+  arcOverload: 'Arc Overload! Chain lightning surges through enemy ranks!',
+  firestormSweep: 'Firestorm Sweep! Blazing gale strips every ward!',
+};
+
+const HAZARD_CALLOUT_TEXT: Readonly<Record<string, string>> = {
+  tailwindGust: 'Highmeadow Tailwind! Gale gusts surge across the island!',
+  magmaFissure: 'Suncrest Magma Fissure! Molten vents erupt underfoot!',
+  frostSquall: 'Frostspire Squall! Glacial chill locks the approach!',
+  lightningConduit: 'Stormpeak Conduit! Arc lightning sweeps the rim!',
+};
+
+/** Resolves the characterful multi-note herald motif for a Paragon, Boss Titan, or Campaign Boss callout. */
 export function heraldMotifFor(
   callout: Pick<BattleCallout, 'speaker' | 'pitchHz' | 'bossId' | 'motif'>,
 ): HeraldMotif {
   if (callout.motif !== undefined) return callout.motif;
-  if (callout.speaker !== 'bossCommander' && Object.hasOwn(PARAGON_MOTIFS, callout.speaker)) {
+  if (
+    callout.speaker !== 'bossCommander' &&
+    callout.speaker !== 'announcer' &&
+    Object.hasOwn(PARAGON_MOTIFS, callout.speaker)
+  ) {
     return PARAGON_MOTIFS[callout.speaker];
   }
-  if (
-    callout.speaker === 'bossCommander' &&
-    callout.bossId !== undefined &&
-    Object.hasOwn(BOSS_MOTIFS, callout.bossId)
-  ) {
-    const bossMotif = BOSS_MOTIFS[callout.bossId];
-    if (bossMotif !== undefined) return bossMotif;
+  if (callout.speaker === 'bossCommander' && callout.bossId !== undefined) {
+    if (Object.hasOwn(BOSS_MOTIFS, callout.bossId)) {
+      const bossMotif = BOSS_MOTIFS[callout.bossId];
+      if (bossMotif !== undefined) return bossMotif;
+    }
+    if (Object.hasOwn(BOSS_TITAN_MOTIFS, callout.bossId)) {
+      const titanMotif = BOSS_TITAN_MOTIFS[callout.bossId];
+      if (titanMotif !== undefined) return titanMotif;
+    }
   }
   const rawPitch = Number.isFinite(callout.pitchHz) ? callout.pitchHz : 146.83;
   const base = Math.max(80, Math.min(440, rawPitch));
@@ -384,17 +581,171 @@ function pickLine(lines: readonly string[] | undefined, turn?: number): string |
 }
 
 /**
- * Resolves a fallback battle callout & herald motif for Paragon events when
- * pre-recorded Kokoro-82M `.mp3` spoken lines are not matched.
+ * Resolves a battle callout & herald motif for Shattersky 2.0 events (Boss Titans,
+ * Combos, Perfect Ward, Rally Flare, World Events, Relics, Hazards, Rim Crumbles,
+ * Chain Topples) and fallback Paragon callouts when pre-recorded lines are not matched.
  */
 export function calloutFor(event: SimEvent, hearer: Hearer, turn?: number): BattleCallout | null {
-  if (
-    event.type !== 'squadLanded' &&
-    event.type !== 'paragonPowerUsed' &&
-    event.type !== 'unitDied' &&
-    event.type !== 'paragonRevived'
-  ) {
-    return null;
+  switch (event.type) {
+    case 'comboTriggered': {
+      if (event.island !== hearer.island) return null;
+      const text = Object.hasOwn(COMBO_CALLOUT_TEXT, event.kind)
+        ? COMBO_CALLOUT_TEXT[event.kind]!
+        : 'Elemental Combo triggered!';
+      return {
+        speaker: 'announcer',
+        speakerName: 'Elemental Combo',
+        text,
+        pitchHz: 440,
+        durationSec: 2.8,
+        motif: TACTICAL_MOTIFS.combo,
+      };
+    }
+    case 'perfectWard': {
+      if (event.island !== hearer.island && event.defender !== hearer.localPlayer) return null;
+      return {
+        speaker: 'announcer',
+        speakerName: 'Perfect Ward',
+        text: 'Perfect Ward! Strike deflected and Aether refunded!',
+        pitchHz: 587.33,
+        durationSec: 2.6,
+        motif: TACTICAL_MOTIFS.perfectWard,
+      };
+    }
+    case 'rallyFlareUsed': {
+      if (event.island !== hearer.island && event.player !== hearer.localPlayer) return null;
+      return {
+        speaker: 'announcer',
+        speakerName: 'Rally Flare',
+        text: 'Rally Flare! Squads converging on the signal!',
+        pitchHz: 440,
+        durationSec: 2.6,
+        motif: TACTICAL_MOTIFS.rallyFlare,
+      };
+    }
+    case 'bossPhaseShift': {
+      if (event.island !== hearer.island) return null;
+      const titan = Object.hasOwn(BOSS_TITAN_BY_ID, event.bossId)
+        ? BOSS_TITAN_BY_ID[event.bossId]
+        : undefined;
+      if (titan === undefined) return null;
+      const bosses = hearer.world.bosses;
+      const liveBoss =
+        bosses !== undefined && typeof bosses.find === 'function'
+          ? bosses.find((entry) => entry.id === event.boss)
+          : undefined;
+      const motif = BOSS_TITAN_MOTIFS[titan.id];
+      if (liveBoss?.defeated) {
+        return {
+          speaker: 'bossCommander',
+          speakerName: titan.name,
+          text: `${titan.name} falls! The Titan's grip on the archipelago breaks!`,
+          pitchHz: 146.83,
+          durationSec: 3.8,
+          bossId: titan.id,
+          motif,
+        };
+      }
+      if (event.weakPointExposed) {
+        return {
+          speaker: 'bossCommander',
+          speakerName: titan.name,
+          text: `${titan.name}: Weak point exposed — strike now!`,
+          pitchHz: 220,
+          durationSec: 2.8,
+          bossId: titan.id,
+          motif,
+        };
+      }
+      const phaseIndex = Math.max(0, Math.min(2, (event.phase ?? 1) - 1));
+      const line = titan.phaseLines[phaseIndex] ?? titan.phaseLines[0];
+      return {
+        speaker: 'bossCommander',
+        speakerName: titan.name,
+        text: `${titan.name}: "${line}"`,
+        pitchHz: 146.83,
+        durationSec: 3.6,
+        bossId: titan.id,
+        motif,
+      };
+    }
+    case 'rimCrumble': {
+      if (event.island !== hearer.island) return null;
+      return {
+        speaker: 'announcer',
+        speakerName: 'Island Rim',
+        text: 'Cliff rim sheared away — new drop hazard opened!',
+        pitchHz: 220,
+        durationSec: 2.5,
+        motif: TACTICAL_MOTIFS.hazard,
+      };
+    }
+    case 'chainTopple': {
+      if (event.island !== hearer.island) return null;
+      return {
+        speaker: 'announcer',
+        speakerName: 'Chain Topple',
+        text: 'Domino collapse! Falling spire crushes the next!',
+        pitchHz: 246.94,
+        durationSec: 2.5,
+        motif: TACTICAL_MOTIFS.hazard,
+      };
+    }
+    case 'biomeHazardPulse': {
+      if (event.island !== hearer.island) return null;
+      const text = Object.hasOwn(HAZARD_CALLOUT_TEXT, event.kind)
+        ? HAZARD_CALLOUT_TEXT[event.kind]!
+        : 'Biome hazard surging across the island!';
+      return {
+        speaker: 'announcer',
+        speakerName: 'Biome Hazard',
+        text,
+        pitchHz: 220,
+        durationSec: 2.4,
+        motif: TACTICAL_MOTIFS.hazard,
+      };
+    }
+    case 'worldEventTriggered': {
+      const claimed = event.claimedBy !== null && event.claimedBy !== undefined;
+      const text = claimed
+        ? event.claimedBy === hearer.localPlayer
+          ? 'World Event claimed! Bonus Renown and Starshards secured!'
+          : 'A rival Warden claimed the contested World Event!'
+        : event.kind === 'bountySurge'
+          ? 'Bounty Surge! Bold raids earn extra Renown!'
+          : 'Starheart Meteor falling — claim the celestial shard!';
+      return {
+        speaker: 'announcer',
+        speakerName: 'Sky Herald',
+        text,
+        pitchHz: 392,
+        durationSec: 3.2,
+        motif: TACTICAL_MOTIFS.worldEvent,
+      };
+    }
+    case 'relicDrafted': {
+      if (event.player !== hearer.localPlayer) return null;
+      const relic = relicById(event.relicId);
+      const text =
+        relic !== undefined
+          ? `Relic Bound: ${relic.name} — ${relic.tagline}`
+          : 'Expedition Relic bound to your sky-fleet!';
+      return {
+        speaker: 'announcer',
+        speakerName: 'Sky Astrolabe',
+        text,
+        pitchHz: 440,
+        durationSec: 3.0,
+        motif: TACTICAL_MOTIFS.relicDraft,
+      };
+    }
+    case 'squadLanded':
+    case 'paragonPowerUsed':
+    case 'unitDied':
+    case 'paragonRevived':
+      break;
+    default:
+      return null;
   }
 
   if (event.island !== hearer.island) return null;
@@ -420,7 +771,7 @@ export function calloutFor(event: SimEvent, hearer: Hearer, turn?: number): Batt
   }
 
   if (line === null) return null;
-  const speaker = paragonId as Exclude<CalloutSpeaker, 'bossCommander'>;
+  const speaker = paragonId as ParagonCalloutSpeaker;
   return {
     speaker,
     speakerName: bank.name,

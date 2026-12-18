@@ -33,6 +33,7 @@ import {
   type PowerFacts,
   type ShowTools,
 } from './powers.ts';
+import { BOSS_REFRACTION_PALETTE, REFRACTION_COLOURS, type RefractionWaves } from './refraction.ts';
 import { closingRing, dustCrown, fan, flash, motes, puffs, ring, sparks } from './strokes.ts';
 import type { TelegraphKind } from './telegraphs.ts';
 import { DAWN, HARDLIGHT, PHANTOM, ZONE_LOOKS } from './zone-looks.ts';
@@ -54,6 +55,8 @@ export interface EffectLookup {
   mendReach(unitType: string): number | null;
   /** The middle of the raider's skyship, when one waits over the island. Null when none does. */
   ship?(out: Vector3): Vector3 | null;
+  /** The middle of the viewed island, for island-agnostic celebratory bursts such as Relic drafts. */
+  islandCentre?(out: Vector3): Vector3 | null;
   /**
    * How far a structure's beam that grows on one raider has grown with the
    * strike it just made, from 0 (its first) to 1 (its strongest). 0 for one
@@ -280,6 +283,8 @@ export class EffectDirector {
   readonly #tools: ShowTools;
   /** What lightning and beams are drawn with. Without it they are only the glow where they land. */
   readonly #arcs: Arcs | null;
+  /** Refractive shockwave rings, energy domes, and beacons for Shattersky 2.0 events. */
+  readonly #refraction: RefractionWaves | null;
   /**
    * The beams fired on this step and not drawn yet, by their shot's id. A
    * Hardlight Wall that stops one moves its end to the wall.
@@ -291,7 +296,8 @@ export class EffectDirector {
   /**
    * `powers` is what each power's show needs to know, from `powerFacts`.
    * `jolt` shudders the camera. Without it nothing shakes. `arcs` draws the
-   * strokes of lightning and of beams.
+   * strokes of lightning and of beams. `refraction` draws crystalline impact
+   * waves, domes, and beacons.
    */
   constructor(
     particles: Particles,
@@ -301,8 +307,10 @@ export class EffectDirector {
     powers: ReadonlyMap<string, PowerFacts> = new Map(),
     jolt: Jolt = () => undefined,
     arcs: Arcs | null = null,
+    refraction: RefractionWaves | null = null,
   ) {
     this.#arcs = arcs;
+    this.#refraction = refraction;
     this.#particles = particles;
     this.#debris = debris;
     this.#lookup = lookup;
@@ -314,11 +322,14 @@ export class EffectDirector {
       later: (wait, show) => {
         this.#later.push({ wait, show });
       },
-      jolt,
+      jolt: (x, z, amount) => {
+        if (!this.#reducedMotion) jolt(x, z, amount);
+      },
     };
   }
 
   #load = 1;
+  #reducedMotion = false;
   #burstTick = -1;
   #damageBursts = 0;
 
@@ -328,6 +339,16 @@ export class EffectDirector {
    */
   setLoadFactor(load: number): void {
     this.#load = Number.isFinite(load) ? Math.min(1, Math.max(0.25, load)) : 1;
+  }
+
+  /** Whether Reduced Motion & Flash Relief mode is active on the director. */
+  get reducedMotion(): boolean {
+    return this.#reducedMotion;
+  }
+
+  /** Tones down camera jolts and bright combat flashes when Reduced Motion is active. */
+  setReducedMotion(reduced: boolean): void {
+    this.#reducedMotion = reduced;
   }
 
   /** Clears queued delayed effects and tracked projectile flight vectors. */
@@ -352,6 +373,16 @@ export class EffectDirector {
   }
 
   onEvent(event: SimEvent): void {
+    // Relic drafts happen between expedition stages without an island field.
+    if (event.type === 'relicDrafted') {
+      const spot = this.#lookup.islandCentre?.(_at) ?? this.#lookup.ship?.(_at) ?? null;
+      const x = spot?.x ?? 22;
+      const z = spot?.z ?? 22;
+      this.#refraction?.triggerRelicDraft(x, z);
+      this.#shimmer(x, z, 2.8, REFRACTION_COLOURS.brassGold);
+      this.#emitFlashLight(x, 2.2, z, REFRACTION_COLOURS.brassGold, 22, 18, 0.55);
+      return;
+    }
     if (!('island' in event) || event.island !== this.#island) return;
     if (event.tick !== this.#burstTick) {
       this.#burstTick = event.tick;
@@ -1082,7 +1113,231 @@ export class EffectDirector {
         this.#ring(x, z, 2.6, colour, 0.5);
         this.#shimmer(x, z, 1.8, colour);
         this.#sparks(x, 0.5, z, 14, colour, 5.5, 0.16);
-        this.#jolt(x, z, 0.28);
+        this.#emitJolt(x, z, 0.28);
+        break;
+      }
+      case 'comboTriggered': {
+        const x = toFloat(event.at.x);
+        const z = toFloat(event.at.y);
+        const radius = Math.max(2.5, toFloat(event.radius));
+        this.#refraction?.triggerCombo(event.kind, x, z, radius);
+        if (event.kind === 'singularity') {
+          closingRing(this.#particles, x, z, radius * 1.15, REFRACTION_COLOURS.aetherCyan, 0.35);
+          this.#emitFlash(x, 1.1, z, radius * 0.9, REFRACTION_COLOURS.voidIndigo, 4.4, 0.3);
+          this.#later.push({
+            wait: 0.24,
+            show: () => {
+              this.#ring(x, z, radius * 1.25, REFRACTION_COLOURS.aetherCyan, 0.55);
+              if (!busy)
+                motes(this.#particles, x, z, radius * 0.65, 14, REFRACTION_COLOURS.aetherCyan, 1.8);
+            },
+          });
+          this.#emitFlashLight(x, 1.6, z, REFRACTION_COLOURS.aetherCyan, 34, radius * 3.2, 0.65);
+          this.#emitJolt(x, z, 0.72);
+        } else if (event.kind === 'arcOverload') {
+          this.#ring(x, z, radius * 1.1, REFRACTION_COLOURS.stormBlue, 0.45);
+          this.#emitFlash(x, 1.2, z, radius * 0.85, REFRACTION_COLOURS.stormWhite, 4.8, 0.24);
+          let prevX = x;
+          let prevY = 1.1;
+          let prevZ = z;
+          for (const id of event.affected) {
+            const unitPos = this.#lookup.unit(id, _struck);
+            const structSize = unitPos === null ? this.#lookup.structure(id, _struck) : null;
+            if (unitPos === null && structSize === null) continue;
+            const targetY =
+              structSize === null ? Math.max(0.5, _struck.y) : structSize.height * 0.6;
+            this.#arcs?.strike(
+              prevX,
+              prevY,
+              prevZ,
+              _struck.x,
+              targetY,
+              _struck.z,
+              ARC_STRUCK,
+              REFRACTION_COLOURS.stormBlue,
+            );
+            crackle(this.#particles, _struck.x, targetY, _struck.z, busy ? 2 : 5);
+            prevX = _struck.x;
+            prevY = targetY;
+            prevZ = _struck.z;
+          }
+          this.#emitFlashLight(x, 1.8, z, REFRACTION_COLOURS.stormBlue, 30, radius * 3.0, 0.55);
+          this.#emitJolt(x, z, 0.62);
+        } else {
+          // firestormSweep
+          this.#ring(x, z, radius * 1.15, REFRACTION_COLOURS.emberOrange, 0.58);
+          this.#emitFlash(x, 0.9, z, radius * 0.95, REFRACTION_COLOURS.emberGold, 4.5, 0.32);
+          if (!busy) {
+            this.#sparks(x, 0.5, z, 18, REFRACTION_COLOURS.emberOrange, 6.2, 0.16);
+            motes(this.#particles, x, z, radius * 0.75, 14, REFRACTION_COLOURS.emberGold, 2.0);
+          }
+          this.#lookup.scorch?.(x, z, Math.min(4.2, radius * 0.65), true);
+          this.#emitFlashLight(x, 1.5, z, REFRACTION_COLOURS.emberOrange, 32, radius * 3.0, 0.62);
+          this.#emitJolt(x, z, 0.65);
+        }
+        break;
+      }
+      case 'perfectWard': {
+        const x = toFloat(event.at.x);
+        const z = toFloat(event.at.y);
+        const radius = 3.8;
+        this.#refraction?.triggerPerfectWard(x, z, radius);
+        this.#ring(x, z, radius * 1.2, REFRACTION_COLOURS.brassGold, 0.5);
+        this.#emitFlash(x, 1.2, z, 2.8, REFRACTION_COLOURS.brassHighlight, 5.0, 0.28);
+        this.#sparks(x, 0.8, z, busy ? 8 : 16, REFRACTION_COLOURS.brassGold, 5.4, 0.14);
+        this.#emitFlashLight(x, 1.8, z, REFRACTION_COLOURS.brassGold, 28, 16, 0.48);
+        this.#emitJolt(x, z, 0.44);
+        break;
+      }
+      case 'bossPhaseShift': {
+        const x = toFloat(event.at.x);
+        const z = toFloat(event.at.y);
+        const palette =
+          BOSS_REFRACTION_PALETTE[event.bossId] ?? BOSS_REFRACTION_PALETTE.verdantWarden;
+        this.#refraction?.triggerBossPhaseShift(
+          event.bossId,
+          x,
+          z,
+          event.phase,
+          event.weakPointExposed,
+        );
+        if (event.weakPointExposed) {
+          this.#ring(x, z, 4.8, REFRACTION_COLOURS.brassGold, 0.55);
+          if (!busy) motes(this.#particles, x, z, 1.6, 12, REFRACTION_COLOURS.brassHighlight, 2.2);
+          this.#emitFlashLight(x, 2.4, z, REFRACTION_COLOURS.brassGold, 22, 16, 0.42);
+        } else {
+          const reach = event.phase === 3 ? 8.5 : 6.4;
+          this.#ring(x, z, reach, palette.primary, 0.68);
+          this.#emitFlash(x, 2.2, z, reach * 0.72, palette.primary, 5.5, 0.36);
+          this.#later.push({
+            wait: 0.12,
+            show: () => this.#ring(x, z, reach * 0.82, palette.accent, 0.52),
+          });
+          if (!busy) {
+            dustCrown(this.#particles, x, z, 1.4, reach * 1.5, 16, DUST);
+            this.#sparks(x, 1.8, z, 22, palette.accent, 7.0, 0.18);
+          }
+          this.#emitFlashLight(x, 2.8, z, palette.primary, 38, 26, 0.78);
+          this.#emitJolt(x, z, event.phase === 3 ? 0.88 : 0.58);
+        }
+        break;
+      }
+      case 'chainTopple': {
+        const x = toFloat(event.at.x);
+        const z = toFloat(event.at.y);
+        const heading = angleToRadians(event.direction);
+        this.#refraction?.triggerChainTopple(x, z, 3.6);
+        this.#ring(x, z, 3.4, REFRACTION_COLOURS.stoneRim, 0.46);
+        if (!busy) {
+          dustCrown(this.#particles, x, z, 0.6, 4.4, 12, STONE_DUST);
+          this.#sparkShower(
+            x,
+            0.7,
+            z,
+            Math.cos(heading),
+            Math.sin(heading),
+            10,
+            REFRACTION_COLOURS.brassGold,
+            5.2,
+          );
+        }
+        this.#lookup.scorch?.(x, z, 1.8, false);
+        this.#emitJolt(x, z, 0.58);
+        break;
+      }
+      case 'rimCrumble': {
+        const x = toFloat(event.at.x);
+        const z = toFloat(event.at.y);
+        const radius = Math.max(1.5, toFloat(event.radius));
+        this.#refraction?.triggerRimCrumble(x, z, radius);
+        this.#ring(x, z, radius * 1.4, REFRACTION_COLOURS.stoneDust, 0.52);
+        dustCrown(this.#particles, x, z, radius * 0.45, radius * 2.2, busy ? 8 : 16, STONE_DUST);
+        this.#puffs(x, 0.25, z, busy ? 4 : 8, 0.9, STONE_DUST, 0.68);
+        this.#sparks(x, 0.35, z, busy ? 5 : 10, REFRACTION_COLOURS.stoneRim, 4.5, 0.13);
+        if (typeof this.#debris.fall === 'function') {
+          this.#debris.fall({
+            x,
+            z,
+            width: radius * 1.3,
+            depth: radius * 1.3,
+            height: 1.4,
+            topple: null,
+            wall: false,
+            structureType: 'rimCrumble',
+          });
+        }
+        this.#lookup.scorch?.(x, z, radius * 0.9, false);
+        this.#emitJolt(x, z, 0.68);
+        break;
+      }
+      case 'rallyFlareUsed': {
+        const x = toFloat(event.at.x);
+        const z = toFloat(event.at.y);
+        this.#refraction?.triggerRallyFlare(x, z);
+        this.#ring(x, z, 4.0, REFRACTION_COLOURS.brassGold, 0.62);
+        this.#streak(x, z, REFRACTION_COLOURS.brassGold);
+        this.#later.push({
+          wait: 0.22,
+          show: () => {
+            this.#emitFlash(x, 6.2, z, 3.4, REFRACTION_COLOURS.brassHighlight, 4.8, 0.34);
+            this.#sparks(x, 6.2, z, busy ? 8 : 18, REFRACTION_COLOURS.brassGold, 5.8, 0.14);
+          },
+        });
+        this.#emitFlashLight(x, 3.0, z, REFRACTION_COLOURS.brassGold, 24, 18, 0.65);
+        this.#emitJolt(x, z, 0.24);
+        break;
+      }
+      case 'biomeHazardPulse': {
+        const x = toFloat(event.at.x);
+        const z = toFloat(event.at.y);
+        const radius = Math.max(2.0, toFloat(event.radius));
+        this.#refraction?.triggerBiomeHazard(event.kind, x, z, radius);
+        if (event.kind === 'tailwindGust') {
+          const heading = event.direction === null ? 0 : angleToRadians(event.direction);
+          this.#ring(x, z, radius, REFRACTION_COLOURS.windEmerald, 0.55);
+          if (!busy) this.#bent(x, 0.8, z, heading);
+        } else if (event.kind === 'magmaFissure') {
+          this.#ring(x, z, radius, REFRACTION_COLOURS.emberOrange, 0.52);
+          this.#sparks(x, 0.35, z, busy ? 5 : 12, REFRACTION_COLOURS.emberOrange, 5.2, 0.14);
+          this.#lookup.scorch?.(x, z, Math.min(3.0, radius * 0.55), true);
+          this.#emitFlashLight(x, 1.0, z, REFRACTION_COLOURS.emberOrange, 20, radius * 2.5, 0.45);
+        } else if (event.kind === 'frostSquall') {
+          this.#ring(x, z, radius, REFRACTION_COLOURS.frostIce, 0.58);
+          if (!busy)
+            motes(this.#particles, x, z, radius * 0.7, 10, REFRACTION_COLOURS.frostPrism, 1.6);
+          this.#emitFlashLight(x, 1.2, z, REFRACTION_COLOURS.frostIce, 16, radius * 2.4, 0.45);
+        } else {
+          // lightningConduit
+          this.#arcs?.strike(x, 12, z, x, 0.2, z, ARC_STRUCK, REFRACTION_COLOURS.tempestViolet);
+          this.#emitFlash(x, 0.9, z, radius * 0.75, REFRACTION_COLOURS.stormWhite, 4.6, 0.22);
+          crackle(this.#particles, x, 1.4, z, busy ? 3 : 8);
+          this.#emitFlashLight(x, 2.0, z, REFRACTION_COLOURS.tempestViolet, 26, radius * 2.8, 0.36);
+          this.#emitJolt(x, z, 0.32);
+        }
+        break;
+      }
+      case 'worldEventTriggered': {
+        const x = toFloat(event.at.x);
+        const z = toFloat(event.at.y);
+        const claimed = event.claimedBy !== null;
+        const colour =
+          event.kind === 'starheartMeteor'
+            ? REFRACTION_COLOURS.aetherCyan
+            : REFRACTION_COLOURS.brassGold;
+        this.#refraction?.triggerWorldEvent(event.kind, x, z, claimed);
+        if (!claimed) {
+          closingRing(this.#particles, x, z, 4.6, colour, 0.5);
+          this.#emitFlash(x, 1.6, z, 3.8, colour, 5.0, 0.35);
+          this.#streak(x, z, colour);
+          if (!busy) motes(this.#particles, x, z, 2.0, 14, REFRACTION_COLOURS.brassGold, 2.4);
+          this.#emitFlashLight(x, 2.4, z, colour, 32, 22, 0.72);
+          this.#emitJolt(x, z, 0.46);
+        } else {
+          this.#shimmer(x, z, 2.6, REFRACTION_COLOURS.brassGold);
+          this.#sparks(x, 0.8, z, busy ? 8 : 16, colour, 5.8, 0.16);
+          this.#emitFlashLight(x, 2.0, z, REFRACTION_COLOURS.brassGold, 26, 18, 0.52);
+          this.#emitJolt(x, z, 0.28);
+        }
         break;
       }
       default:
@@ -1600,6 +1855,39 @@ export class EffectDirector {
         bright: 3,
       });
     }
+  }
+
+  /** Emits a camera jolt unless Reduced Motion is active. */
+  #emitJolt(x: number, z: number, amount: number): void {
+    if (!this.#reducedMotion) this.#jolt(x, z, amount);
+  }
+
+  /** Emits a combat flash burst, softening peak brightness when Reduced Motion is active. */
+  #emitFlash(
+    x: number,
+    y: number,
+    z: number,
+    radius: number,
+    colour: number,
+    bright: number,
+    life: number,
+  ): void {
+    const scale = this.#reducedMotion ? 0.45 : 1;
+    flash(this.#particles, x, y, z, radius, colour, bright * scale, life);
+  }
+
+  /** Emits a combat point light flash, softening intensity when Reduced Motion is active. */
+  #emitFlashLight(
+    x: number,
+    y: number,
+    z: number,
+    colour: number,
+    intensity: number,
+    distance: number,
+    duration: number,
+  ): void {
+    const scale = this.#reducedMotion ? 0.35 : 1;
+    this.#lookup.flashLight?.(x, y, z, colour, intensity * scale, distance, duration);
   }
 }
 

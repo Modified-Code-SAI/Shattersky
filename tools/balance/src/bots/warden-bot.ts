@@ -42,9 +42,14 @@ import { carryRoomOf, nextInt, seedRng, weaponOf } from '@shattersky/sim';
 import type { PatternId } from '../layouts/patterns.ts';
 import { createBuilderBot } from './builder-bot.ts';
 import { createDefenseBot } from './defense-bot.ts';
+import {
+  invocationsForPersonality,
+  personalityForSeat,
+  personalityProfile,
+  type BotPersonalityId,
+} from './personalities.ts';
 import { partOf } from './plan.ts';
 import { createRaidBot, type Bot, type Difficulty } from './raid-bot.ts';
-import { invocationsToBring } from './tactics.ts';
 
 /** Tactical ping delivered from a human teammate to a bot partner. */
 export interface BotTeamPing {
@@ -68,6 +73,11 @@ export interface WardenBotOptions {
   readonly data?: GameData;
   /** The stronghold pattern to build. Left out, the level and the seed choose one. */
   readonly pattern?: PatternId;
+  /**
+   * Rival AI personality archetype (`'rusher' | 'architect' | 'combo'`).
+   * Left out, `personalityForSeat(seat, seed)` chooses one deterministically.
+   */
+  readonly personality?: BotPersonalityId;
   /**
    * False leaves the stronghold as it stands: the bot trains, raids and
    * defends, and builds, moves and upgrades nothing. For a seat whose player
@@ -280,17 +290,12 @@ const RESEARCH_RESERVE = 300;
 /** Aether it keeps back from an Invocation, so that training never waits for one. */
 const INVOCATION_RESERVE = 100;
 
-/**
- * The share of its army room it fills before it starts to save for the next
- * tier. Half an army keeps it in the fight while the Aether collects.
- */
-const ARMY_BEFORE_SAVING = 0.5;
-
 interface GeneralOptions {
   readonly seat: number;
   readonly difficulty: Difficulty;
   readonly seed: number;
   readonly index: DataIndex;
+  readonly personality: BotPersonalityId;
   /** False for a stand-in bot, so a returning player finds their stronghold untouched. */
   readonly managesStronghold: boolean;
   /** The resources the builder at the same seat is saving for the next tier. */
@@ -299,7 +304,9 @@ interface GeneralOptions {
 
 /** The part of a Warden bot that raises the army and sends it out. */
 function createGeneral(options: GeneralOptions): TeamAwareBot {
-  const { seat, difficulty, index } = options;
+  const { seat, difficulty, index, personality } = options;
+  const profile = personalityProfile(personality);
+  const armyBeforeSaving = profile.armyBeforeSaving;
   const rng = seedRng((options.seed ^ 0x9e3779b9) >>> 0);
   const pace = PACE[difficulty];
   /** The tick it last asked for a raid, so that it can tell when the ask came to nothing. */
@@ -379,9 +386,8 @@ function createGeneral(options: GeneralOptions): TeamAwareBot {
     budget: { skystone: number; aether: number; starshards: number },
   ): UnitDef | undefined => {
     const room = player.armyCapacity - player.armyUsed;
-    // Past half an army, a squad must leave the next tier's saved resources alone.
-    const saved =
-      player.armyUsed < ARMY_BEFORE_SAVING * player.armyCapacity ? {} : options.saving();
+    // Past its saving share of the army, a squad leaves the next tier's saved resources alone.
+    const saved = player.armyUsed < armyBeforeSaving * player.armyCapacity ? {} : options.saving();
     const fits = (unit: UnitDef): boolean => {
       const cost = unitCostOf(player, unit);
       return (
@@ -670,7 +676,7 @@ function createGeneral(options: GeneralOptions): TeamAwareBot {
       // 6. Garrison a defensive squad in our Garrison Hall, or reinforce a teammate's when ours is full.
       if (
         player.raid === null &&
-        player.armyUsed - assignedCapacity >= ARMY_BEFORE_SAVING * player.armyCapacity
+        player.armyUsed - assignedCapacity >= Math.min(0.5, armyBeforeSaving) * player.armyCapacity
       ) {
         const guardRank = (unit: UnitDef): number => {
           const part = partOf(unit);
@@ -738,9 +744,14 @@ function createGeneral(options: GeneralOptions): TeamAwareBot {
           candidates.push({ id: unit.id, level, priority: room, cost: next.researchCost });
         }
 
-        // Also research Invocations we carry or bring at this tier.
+        // Also research Invocations we carry or bring for our personality at this tier.
         const invIds = new Set<string>(
-          invocationsToBring(index.data.invocations, player.tier, options.seed).map((d) => d.id),
+          invocationsForPersonality(
+            index.data.invocations,
+            player.tier,
+            personality,
+            options.seed,
+          ).map((d) => d.id),
         );
         for (const stock of player.invocations) {
           if (stock.count > 0) invIds.add(stock.invocation);
@@ -772,7 +783,7 @@ function createGeneral(options: GeneralOptions): TeamAwareBot {
           budget.starshards -= pick.cost.starshards ?? 0;
         }
       }
-      // 8. Carry one of each of the pair of Invocations its seed picked, up to Forge capacity.
+      // 8. Carry one of each of the pair of Invocations its personality picked, up to Forge capacity.
       if (works(world, 'preparesInvocations') && player.preparing.length === 0) {
         let forgeSlots = 0;
         for (const structure of world.structures) {
@@ -787,7 +798,12 @@ function createGeneral(options: GeneralOptions): TeamAwareBot {
           player.preparing.length,
         );
         if (carriedInvocations < forgeSlots) {
-          const wanted = invocationsToBring(index.data.invocations, player.tier, options.seed).find(
+          const wanted = invocationsForPersonality(
+            index.data.invocations,
+            player.tier,
+            personality,
+            options.seed,
+          ).find(
             (def) =>
               !player.invocations.some((stock) => stock.invocation === def.id && stock.count > 0),
           );
@@ -907,7 +923,8 @@ function createGeneral(options: GeneralOptions): TeamAwareBot {
     // Launch when the army stands ready, the truce is well over and the skyship is home.
     const atWar = world.match.phase === 'openWar' || world.match.phase === 'starfall';
     if (atWar && warSince < 0) warSince = world.tick;
-    const peace = warSince < 0 || world.tick < warSince + GRACE_S[difficulty] * TICK_RATE;
+    const graceSec = GRACE_S[difficulty] + (difficulty === 'novice' ? 0 : profile.extraGraceSec);
+    const peace = warSince < 0 || world.tick < warSince + graceSec * TICK_RATE;
     if (!peace && player.raid === null && world.tick >= player.skyshipReadyTick) {
       let ready = 0;
       let fighters = 0;
@@ -922,8 +939,12 @@ function createGeneral(options: GeneralOptions): TeamAwareBot {
         attackPingUntilTick >= world.tick && attackPingTarget !== null
           ? world.players[attackPingTarget]
           : undefined;
+      const readyShare = Math.max(
+        0.45,
+        Math.min(0.98, READY_SHARE[difficulty] * profile.armyThresholdScale),
+      );
       const enough =
-        ready >= READY_SHARE[difficulty] * player.armyCapacity ||
+        ready >= readyShare * player.armyCapacity ||
         (pingedTarget !== undefined && ready >= 0.45 * player.armyCapacity);
       // Nothing more is coming: the queue is empty and nobody is healing.
       const all =
@@ -968,6 +989,7 @@ function createGeneral(options: GeneralOptions): TeamAwareBot {
 export function createWardenBot(options: WardenBotOptions): TeamAwareBot {
   const data = options.data ?? GAME_DATA;
   const { seat, difficulty, seed } = options;
+  const personality = options.personality ?? personalityForSeat(seat, seed);
   const trials = options.trials ?? LIVE_TRIALS[difficulty];
   const { scoutMs, assaultMs } = data.rules.raid;
   const builder =
@@ -978,6 +1000,7 @@ export function createWardenBot(options: WardenBotOptions): TeamAwareBot {
           difficulty,
           seed,
           data,
+          personality,
           ...(options.pattern === undefined ? {} : { pattern: options.pattern }),
         });
   const general = createGeneral({
@@ -985,6 +1008,7 @@ export function createWardenBot(options: WardenBotOptions): TeamAwareBot {
     difficulty,
     seed,
     index: indexGameData(data),
+    personality,
     managesStronghold: options.builds !== false,
     saving: () => builder?.saving() ?? {},
   });
@@ -997,11 +1021,12 @@ export function createWardenBot(options: WardenBotOptions): TeamAwareBot {
       seed,
       data,
       trials,
+      personality,
       // Enough of an imagined raid on every tick of the scout to play every
       // plan to its end, and a tenth more for the ticks that planning takes.
       ticksPerAct: Math.max(1, Math.ceil((trials * (scoutMs + assaultMs) * 1.1) / scoutMs)),
     }),
-    createDefenseBot({ seat, difficulty, data }),
+    createDefenseBot({ seat, difficulty, data, personality }),
   ];
   return {
     seat,

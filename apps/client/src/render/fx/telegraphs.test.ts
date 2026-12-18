@@ -209,4 +209,53 @@ describe('GroundTelegraphs', () => {
 
     telegraphs.dispose();
   });
+
+  it('syncs all 4 Boss Titan colorblind-safe geometric telegraph shapes cleanly', () => {
+    const telegraphs = new GroundTelegraphs();
+    telegraphs.setBossTelegraphs([
+      { x: 10, z: 10, radius: 4.2, progress: 0.3, colour: 0x38bdf8, kind: 'hexSlam', direction: 0 },
+      {
+        x: 14,
+        z: 12,
+        radius: 4.8,
+        progress: 0.5,
+        colour: 0xf59e0b,
+        kind: 'lineSweep',
+        direction: 1.1,
+      },
+      {
+        x: 18,
+        z: 14,
+        radius: 5.4,
+        progress: 0.7,
+        colour: 0x7dd3fc,
+        kind: 'ringNova',
+        direction: 0,
+      },
+      {
+        x: 22,
+        z: 16,
+        radius: 5.0,
+        progress: 0.9,
+        colour: 0xa78bfa,
+        kind: 'meteorSalvo',
+        direction: 0,
+      },
+    ]);
+    expect(telegraphs.count).toBe(4);
+    telegraphs.update(0.05);
+    expect(telegraphs.mesh.visible).toBe(true);
+
+    const styleAttr = telegraphs.mesh.geometry.getAttribute('teleStyle');
+    expect(styleAttr.getX(0)).toBe(3);
+    expect(styleAttr.getX(1)).toBe(4);
+    expect(styleAttr.getX(2)).toBe(5);
+    expect(styleAttr.getX(3)).toBe(6);
+
+    telegraphs.setBossTelegraphs([]);
+    telegraphs.update(0.05);
+    expect(telegraphs.count).toBe(0);
+    expect(telegraphs.mesh.visible).toBe(false);
+    telegraphs.dispose();
+  });
 });

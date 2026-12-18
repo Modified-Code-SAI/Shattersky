@@ -225,12 +225,26 @@ export function settingsFor(
   return auto && hints.software && name === 'low' ? SOFTWARE_QUALITY : QUALITY[name];
 }
 
+/** Adaptive 3D render-scale bounds (`0.65..1.0`); HTML UI always stays at native DPI. */
+export const ADAPTIVE_RENDER_SCALE_MIN = 0.65;
+export const ADAPTIVE_RENDER_SCALE_MAX = 1.0;
+
+/** Clamps a 3D render scale into the adaptive `[0.65, 1.0]` band. */
+export function clampAdaptiveRenderScale(scale: number): number {
+  if (!Number.isFinite(scale)) return ADAPTIVE_RENDER_SCALE_MAX;
+  return Math.min(ADAPTIVE_RENDER_SCALE_MAX, Math.max(ADAPTIVE_RENDER_SCALE_MIN, scale));
+}
+
 /**
  * Watches frame times and says when the preset should move down or up.
  *
  * It is refresh-rate-aware: a 60 Hz display hitting steady 16.7 ms frames with
  * low CPU work time can step up, and a 30 Hz battery-capped display running
  * smoothly at ~33.3 ms with low CPU work time is not falsely downgraded.
+ *
+ * Alongside discrete quality preset switches, it smoothly modulates an
+ * adaptive 3D render scale (`0.65..1.0`) so heavy combat bursts cushion frame
+ * times immediately while HTML UI stays sharp at native DPI.
  *
  * It only acts on steady evidence: about three seconds of slow frames to step
  * down, and a long run of fast ones to step back up. After stepping down it
@@ -239,16 +253,31 @@ export function settingsFor(
 export class QualityGovernor {
   /** Frames slower than this many milliseconds on average (at 60 Hz+) ask for less. */
   static readonly SLOW_MS = 22;
+  /** Frames slower than this begin trimming adaptive 3D render scale before dropping presets. */
+  static readonly SCALE_TRIM_MS = 18.8;
   /** Frames at or below this on average (with headroom in workMs) leave room for more. */
   static readonly FAST_MS = 17.5;
   /** CPU work per frame below this shows real headroom when vsync-capped at 60 Hz. */
   static readonly HEADROOM_WORK_MS = 8;
+  static readonly MIN_RENDER_SCALE = ADAPTIVE_RENDER_SCALE_MIN;
+  static readonly MAX_RENDER_SCALE = ADAPTIVE_RENDER_SCALE_MAX;
 
   #average = 16.67;
   #workAverage = 4;
   #slowFor = 0;
   #fastFor = 0;
   #ceiling = 0;
+  #renderScale = ADAPTIVE_RENDER_SCALE_MAX;
+
+  /** Current smoothed adaptive 3D render-scale factor in `[0.65, 1.0]`. */
+  get renderScale(): number {
+    return this.#renderScale;
+  }
+
+  /** Resets the adaptive 3D render-scale factor (clamped to `[0.65, 1.0]`). */
+  resetRenderScale(scale = ADAPTIVE_RENDER_SCALE_MAX): void {
+    this.#renderScale = clampAdaptiveRenderScale(scale);
+  }
 
   /**
    * Call once per frame with the time since the last frame, the preset in use,
@@ -257,25 +286,34 @@ export class QualityGovernor {
    */
   update(frameMs: number, current: QualityName, workMs?: number): QualityName | null {
     // A stall such as a hidden tab says nothing about the machine.
-    if (frameMs > 250) return null;
+    if (!Number.isFinite(frameMs) || frameMs <= 0 || frameMs > 250) return null;
     this.#average += (frameMs - this.#average) * 0.05;
     if (workMs !== undefined && Number.isFinite(workMs)) {
       this.#workAverage += (workMs - this.#workAverage) * 0.08;
     }
     const seconds = frameMs / 1000;
     // Detect a smooth 30 Hz vsync cap (~33.3 ms intervals with low CPU work) so battery mode
-    // is not mistakenly treated as GPU overload.
+    // is not mistakenly treated as GPU overload — including while #average ramps from 16.67 ms.
     const cappedAt30Hz =
       workMs !== undefined &&
-      this.#average >= 30 &&
-      this.#average <= 36 &&
-      this.#workAverage < QualityGovernor.HEADROOM_WORK_MS;
+      this.#workAverage < QualityGovernor.HEADROOM_WORK_MS &&
+      ((this.#average >= 30 && this.#average <= 36) || (frameMs >= 30 && frameMs <= 36));
     const isSlow = !cappedAt30Hz && this.#average > QualityGovernor.SLOW_MS;
     const hasHeadroom =
       workMs === undefined
         ? this.#average < 9
         : this.#workAverage < QualityGovernor.HEADROOM_WORK_MS;
     const isFast = this.#average <= QualityGovernor.FAST_MS && hasHeadroom;
+
+    // Smoothly adjust 3D render scale within [0.65, 1.0] to absorb combat spikes cleanly.
+    if (!cappedAt30Hz && this.#average > QualityGovernor.SCALE_TRIM_MS) {
+      const pressure = Math.min(1, (this.#average - QualityGovernor.SCALE_TRIM_MS) / 10);
+      const drop = seconds * (0.055 + pressure * 0.145);
+      this.#renderScale = Math.max(ADAPTIVE_RENDER_SCALE_MIN, this.#renderScale - drop);
+    } else if (isFast || cappedAt30Hz || (this.#average <= 16.0 && workMs === undefined)) {
+      const recover = seconds * 0.05;
+      this.#renderScale = Math.min(ADAPTIVE_RENDER_SCALE_MAX, this.#renderScale + recover);
+    }
 
     this.#slowFor = isSlow ? this.#slowFor + seconds : 0;
     this.#fastFor = isFast ? this.#fastFor + seconds : 0;
@@ -286,6 +324,7 @@ export class QualityGovernor {
       this.#fastFor = 0;
       this.#ceiling = index + 1;
       this.#average = 16.67;
+      this.#renderScale = clampAdaptiveRenderScale(Math.max(0.85, this.#renderScale + 0.15));
       return QUALITY_NAMES[index + 1] ?? null;
     }
     if (this.#fastFor > 20 && index > this.#ceiling) {

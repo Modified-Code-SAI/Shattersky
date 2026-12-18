@@ -27,6 +27,7 @@ import {
   type Vec3,
   type WorldView,
 } from '@shattersky/protocol';
+import type { SoundBus } from './engine.ts';
 import type { SoundName } from './sounds.ts';
 
 /** A place on the island, in tiles: `x` east, `z` south, `y` up. */
@@ -48,6 +49,12 @@ export interface Cue {
   readonly rate?: number;
   /** Optional cancellation tag for delayed windups tied to a caster or structure. */
   readonly tag?: string;
+  /** Optional 3D velocity vector (tiles/sec) for radial velocity Doppler pitch shift. */
+  readonly velocity?: Place;
+  /** Optional explicit mix bus override (e.g., `'ui'` for dry interface foley). */
+  readonly bus?: SoundBus;
+  /** True for urgent combat/world events eligible for directional off-screen stereo alerts. */
+  readonly urgent?: boolean;
 }
 
 /** Who is listening, and to what. */
@@ -59,6 +66,29 @@ export interface Hearer {
   readonly island: number;
   readonly data: DataIndex;
 }
+
+/** Fast projectile visuals that carry velocity-driven Doppler pitch shifts. */
+export const DOPPLER_PROJECTILES: ReadonlySet<string> = new Set([
+  'cometShot',
+  'boulder',
+  'wreckage',
+  'skyfall',
+]);
+
+/** Elemental accent voices paired with `comboBlast` for each deterministic combo kind. */
+export const COMBO_ACCENT_SOUNDS: Readonly<Record<string, SoundName>> = {
+  singularity: 'impactGravity',
+  arcOverload: 'chainArc',
+  firestormSweep: 'explosionFire',
+};
+
+/** Procedural voices for each interactive biome environmental hazard pulse. */
+export const BIOME_HAZARD_SOUNDS: Readonly<Record<string, SoundName>> = {
+  tailwindGust: 'coneGale',
+  magmaFissure: 'explosionFire',
+  frostSquall: 'castStasis',
+  lightningConduit: 'chainArc',
+};
 
 /** The voice of each kind of shot, by the name in the game data's `visual`. */
 export const SHOT_SOUNDS: Readonly<Record<string, SoundName>> = {
@@ -201,6 +231,27 @@ function structureOf(world: WorldView, id: number): StructureView | undefined {
   return world.structures.find((structure) => structure.id === id);
 }
 
+const TICKS_PER_SECOND = 20;
+
+function flightVelocity(from: Place, to: Place, ticks: number): Place {
+  const safeTicks = Number.isFinite(ticks) && ticks > 0 ? ticks : 10;
+  const seconds = Math.max(0.1, safeTicks / TICKS_PER_SECOND);
+  return {
+    x: (to.x - from.x) / seconds,
+    y: (to.y - from.y) / seconds,
+    z: (to.z - from.z) / seconds,
+  };
+}
+
+function cometLaunchVelocity(target: Place, ticks: number): Place {
+  const start: Place = {
+    x: target.x + (target.x >= 22 ? 6 : -6),
+    y: 28,
+    z: target.z + (target.z >= 22 ? 6 : -6),
+  };
+  return flightVelocity(start, target, Number.isFinite(ticks) && ticks > 0 ? ticks : 16);
+}
+
 /** Looks a name up in a table. A name the table lacks, or one like `constructor`, gets the plain sound. */
 function pick(
   table: Readonly<Record<string, SoundName>>,
@@ -219,7 +270,13 @@ export function cuesFor(event: SimEvent, hearer: Hearer): Cue[] {
     at: Place | null,
     gain = 1,
     delay = 0,
-    extra?: { readonly rate?: number; readonly tag?: string },
+    extra?: {
+      readonly rate?: number;
+      readonly tag?: string;
+      readonly velocity?: Place;
+      readonly bus?: SoundBus;
+      readonly urgent?: boolean;
+    },
   ): void => {
     const cue: Cue =
       extra === undefined
@@ -231,6 +288,9 @@ export function cuesFor(event: SimEvent, hearer: Hearer): Cue[] {
             delay,
             ...(extra.rate === undefined ? {} : { rate: extra.rate }),
             ...(extra.tag === undefined ? {} : { tag: extra.tag }),
+            ...(extra.velocity === undefined ? {} : { velocity: extra.velocity }),
+            ...(extra.bus === undefined ? {} : { bus: extra.bus }),
+            ...(extra.urgent === undefined ? {} : { urgent: extra.urgent }),
           };
     cues.push(cue);
   };
@@ -307,7 +367,7 @@ export function cuesFor(event: SimEvent, hearer: Hearer): Cue[] {
       if (category === 'trap') break;
       const sound: SoundName =
         category === 'core' ? 'collapseHeart' : category === 'wall' ? 'collapseWall' : 'collapse';
-      play(sound, tile(event.tile));
+      play(sound, tile(event.tile), 1, 0, category === 'core' ? { urgent: true } : undefined);
       break;
     }
     case 'structureRebuilt': {
@@ -384,13 +444,17 @@ export function cuesFor(event: SimEvent, hearer: Hearer): Cue[] {
       if (event.player === localPlayer) play('research', null);
       break;
 
-    case 'squadLaunched':
-      if (seen(event.island)) play('launch', ground(event.at));
+    case 'squadLaunched': {
+      if (!seen(event.island)) break;
+      const target = ground(event.at);
+      const velocity = cometLaunchVelocity(target, event.landTick - event.tick);
+      play('launch', target, 1, 0, { velocity });
       break;
+    }
     case 'squadLanded': {
       if (!seen(event.island)) break;
       const paragon = data.paragon(event.unitType) !== undefined;
-      play(paragon ? 'landingParagon' : 'landing', ground(event.at));
+      play(paragon ? 'landingParagon' : 'landing', ground(event.at), 1, 0, { urgent: true });
       break;
     }
     case 'squadGarrisoned':
@@ -443,19 +507,43 @@ export function cuesFor(event: SimEvent, hearer: Hearer): Cue[] {
     case 'projectileFired': {
       if (!seen(event.island)) break;
       const sound = pick(SHOT_SOUNDS, event.visual, 'shotPlain');
+      const from = air(event.from);
+      const velocity =
+        DOPPLER_PROJECTILES.has(event.visual) && event.to !== undefined
+          ? flightVelocity(from, air(event.to), event.landTick - event.tick)
+          : undefined;
       if (event.visual === 'sunlanceBeam') {
         const focus = Math.max(0, Math.min(10, structureOf(world, event.source)?.focus ?? 0));
         const rate = 0.94 + focus * 0.054;
         const gain = 0.86 + focus * 0.042;
-        play(sound, air(event.from), gain, 0, { rate });
+        play(sound, from, gain, 0, { rate, velocity });
       } else {
-        play(sound, air(event.from));
+        play(sound, from, 1, 0, velocity === undefined ? undefined : { velocity });
       }
       break;
     }
-    case 'projectileLanded':
-      if (seen(event.island)) play(pick(IMPACT_SOUNDS, event.visual, 'impact'), air(event.at));
+    case 'projectileLanded': {
+      if (!seen(event.island)) break;
+      const projectiles = world.projectiles;
+      const proj =
+        DOPPLER_PROJECTILES.has(event.visual) &&
+        projectiles !== undefined &&
+        typeof projectiles.find === 'function'
+          ? projectiles.find((entry) => entry.id === event.projectile)
+          : undefined;
+      const velocity =
+        proj !== undefined
+          ? flightVelocity(air(proj.from), air(proj.to), proj.landTick - proj.launchTick)
+          : undefined;
+      play(
+        pick(IMPACT_SOUNDS, event.visual, 'impact'),
+        air(event.at),
+        1,
+        0,
+        velocity === undefined ? undefined : { velocity },
+      );
       break;
+    }
     case 'shotBlocked':
       if (seen(event.island)) play('shotBlocked', air(event.at));
       break;
@@ -549,6 +637,81 @@ export function cuesFor(event: SimEvent, hearer: Hearer): Cue[] {
       break;
     case 'warOrderCompleted':
       if (event.player === localPlayer) play('warOrderDone', null, 1);
+      break;
+
+    case 'comboTriggered': {
+      if (!seen(event.island)) break;
+      const at = ground(event.at);
+      const rate = event.kind === 'singularity' ? 0.9 : event.kind === 'arcOverload' ? 1.1 : 1;
+      play('comboBlast', at, 1.05, 0, { rate, urgent: true });
+      play(pick(COMBO_ACCENT_SOUNDS, event.kind, 'explosion'), at, 0.62, 0.035, { rate });
+      break;
+    }
+    case 'perfectWard': {
+      if (!seen(event.island)) break;
+      const at = ground(event.at);
+      play('perfectWard', at, 1.05, 0, { urgent: true });
+      if (Array.isArray(event.knockedBack) && event.knockedBack.length > 0) {
+        play('knockback', at, 0.65, 0.03);
+      }
+      break;
+    }
+    case 'rallyFlareUsed': {
+      if (seen(event.island)) {
+        play('rallyHorn', ground(event.at), 1, 0, { urgent: true });
+      } else if (mine(event.raid) || event.player === localPlayer) {
+        play('rallyHorn', null, 0.85);
+      }
+      break;
+    }
+    case 'bossPhaseShift': {
+      if (!seen(event.island)) break;
+      const at = ground(event.at);
+      const gain = event.weakPointExposed ? 0.88 : event.phase >= 2 ? 1.06 : 0.72;
+      const rate = event.weakPointExposed ? 1.08 : 1 - (event.phase - 1) * 0.05;
+      play('bossShift', at, gain, 0, { rate, urgent: true });
+      break;
+    }
+    case 'rimCrumble': {
+      if (!seen(event.island)) break;
+      play('rimCrumble', ground(event.at), 1, 0, { urgent: true });
+      break;
+    }
+    case 'chainTopple': {
+      if (!seen(event.island)) break;
+      const at = ground(event.at);
+      play('collapse', at, 1.05, 0, { rate: 0.92 });
+      play('rimCrumble', at, 0.72, 0.06, { rate: 1.08 });
+      break;
+    }
+    case 'biomeHazardPulse': {
+      if (!seen(event.island)) break;
+      const at = ground(event.at);
+      const rate =
+        event.kind === 'magmaFissure'
+          ? 0.88
+          : event.kind === 'tailwindGust'
+            ? 1.08
+            : event.kind === 'frostSquall'
+              ? 1.06
+              : 0.96;
+      play(pick(BIOME_HAZARD_SOUNDS, event.kind, 'pulseWave'), at, 0.84, 0, { rate });
+      break;
+    }
+    case 'worldEventTriggered': {
+      const claimed = event.claimedBy !== null && event.claimedBy !== undefined;
+      if (seen(event.island)) {
+        play('worldEvent', ground(event.at), claimed ? 0.95 : 1.05, 0, {
+          rate: claimed ? 1.12 : 1,
+          urgent: !claimed,
+        });
+      } else {
+        play('worldEvent', null, claimed ? 0.68 : 0.82, 0, { rate: claimed ? 1.1 : 1 });
+      }
+      break;
+    }
+    case 'relicDrafted':
+      if (event.player === localPlayer) play('relicDraft', null, 1, 0, { bus: 'ui' });
       break;
 
     default:

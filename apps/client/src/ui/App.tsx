@@ -9,6 +9,7 @@ import { PARAGON_THEMES } from '../game/paragons.ts';
 import { AccountPanel } from './Account.tsx';
 import type { UiActions } from './actions.ts';
 import { AidHud } from './AidHud.tsx';
+import { BossBar } from './BossBar.tsx';
 import { BuildHud } from './BuildHud.tsx';
 import { CampaignModal } from './CampaignModal.tsx';
 import { Ceremony } from './Ceremony.tsx';
@@ -16,12 +17,19 @@ import { parseCaption } from './ceremony-helpers.ts';
 import { CodexPanel } from './Codex.tsx';
 import { CombatFeed } from './CombatFeed.tsx';
 import { CommunityModal } from './CommunityModal.tsx';
+import { ExpeditionHud } from './ExpeditionHud.tsx';
 import { hex } from './format.ts';
 import { Guide, GuideUiPointer, TutorialTour } from './Guide.tsx';
 import { HomeCall } from './HomeCall.tsx';
 import { LegalModal } from './LegalModal.tsx';
 import { CreditsPanel, HelpPanel, MainMenu, MatchOver, PauseMenu } from './Menus.tsx';
-import { GRAPHICS_WORDS, type CaptionSpeaker, type ReadoutModel, type UiModel } from './model.ts';
+import {
+  GRAPHICS_WORDS,
+  keyOf,
+  type CaptionSpeaker,
+  type ReadoutModel,
+  type UiModel,
+} from './model.ts';
 import { Names } from './names.ts';
 import { OnlinePanel } from './Online.tsx';
 import { portraitOf } from './portraits.ts';
@@ -30,7 +38,15 @@ import { ReplayHud } from './ReplayHud.tsx';
 import { SettingsPanel } from './Settings.tsx';
 import { TeamComms } from './TeamComms.tsx';
 import { TopBar } from './TopBar.tsx';
-import { StarfallVignette, UltimateAura, WarBanner, WarOrderCard } from './WarHud.tsx';
+import {
+  BountyStreakPill,
+  SpectatorBanner,
+  StarfallVignette,
+  UltimateAura,
+  WarBanner,
+  WarOrderCard,
+  WorldEventPill,
+} from './WarHud.tsx';
 
 /** The last few things that happened, newest at the bottom, with stable monotonic keys. */
 function Log({ lines }: { lines: readonly string[] }) {
@@ -172,6 +188,12 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
   const inMatch = model.screen !== 'menu';
   const showGuide = model.guide !== null && model.panel === null && model.matchOver === null;
   const uiTarget = showGuide && !model.tourOpen ? (model.guide?.next?.uiTarget ?? null) : null;
+  const bountyStreak = model.bountyStreak ?? model.topBar?.bountyStreak ?? 0;
+  const showStatusPills =
+    inMatch &&
+    model.panel === null &&
+    model.matchOver === null &&
+    ((model.worldEvent !== undefined && model.worldEvent !== null) || bountyStreak > 0);
   const hasCornerContent =
     inMatch &&
     ((model.warOrder !== null && model.panel === null && model.matchOver === null) ||
@@ -183,7 +205,28 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
         <StarfallVignette urgent={model.topBar?.urgentClock === true} />
       ) : null}
       {inMatch && model.ultimateAura !== null ? <UltimateAura aura={model.ultimateAura} /> : null}
-      {model.topBar === null ? null : <TopBar model={model.topBar} actions={actions} />}
+      {model.topBar === null ? null : (
+        <TopBar
+          model={model.topBar}
+          followCam={model.topBar.followCam ?? model.followCam}
+          followCamKey={keyOf(model.settings.values.bindings, 'toggleFollowCam')}
+          actions={actions}
+        />
+      )}
+      {inMatch && model.spectator?.active === true ? (
+        <SpectatorBanner spectator={model.spectator} actions={actions} />
+      ) : null}
+      {inMatch && model.panel === null && model.matchOver === null ? (
+        <BossBar boss={model.boss} tick={model.readout.tick} />
+      ) : null}
+      {showStatusPills ? (
+        <div class="hud-status-pills" aria-label="Live match events">
+          {model.worldEvent !== undefined && model.worldEvent !== null ? (
+            <WorldEventPill event={model.worldEvent} actions={actions} />
+          ) : null}
+          {bountyStreak > 0 ? <BountyStreakPill streak={bountyStreak} /> : null}
+        </div>
+      ) : null}
       {inMatch &&
       model.ceremony !== null &&
       model.panel === null &&
@@ -252,23 +295,31 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
           {cornerOpen ? 'Hide Guide' : 'Guide & Log'}
         </button>
       ) : null}
-      <div class={cornerOpen ? 'corner expanded' : 'corner'}>
-        {inMatch && model.warOrder !== null && model.panel === null && model.matchOver === null ? (
-          <WarOrderCard order={model.warOrder} />
+      <div class="top-left-hud">
+        {inMatch && model.panel === null && model.matchOver === null ? (
+          <ExpeditionHud expedition={model.expedition} actions={actions} />
         ) : null}
-        {showGuide && model.guide !== null ? (
-          <Guide
-            model={model.guide}
-            readAloud={model.settings.values.readAloud}
-            muted={model.settings.values.muted}
-            voiceVolume={model.settings.values.voiceVolume}
-            celebration={model.guideCelebration}
-            tourOpen={model.tourOpen}
-            actions={actions}
-          />
-        ) : null}
-        {inMatch ? <Log lines={model.log} /> : null}
-        <Readout model={model.readout} />
+        <div class={cornerOpen ? 'corner expanded' : 'corner'}>
+          {inMatch &&
+          model.warOrder !== null &&
+          model.panel === null &&
+          model.matchOver === null ? (
+            <WarOrderCard order={model.warOrder} />
+          ) : null}
+          {showGuide && model.guide !== null ? (
+            <Guide
+              model={model.guide}
+              readAloud={model.settings.values.readAloud}
+              muted={model.settings.values.muted}
+              voiceVolume={model.settings.values.voiceVolume}
+              celebration={model.guideCelebration}
+              tourOpen={model.tourOpen}
+              actions={actions}
+            />
+          ) : null}
+          {inMatch ? <Log lines={model.log} /> : null}
+          <Readout model={model.readout} />
+        </div>
       </div>
 
       {model.screen === 'menu' && model.panel === null ? (
@@ -276,11 +327,13 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
           hasBlueprint={model.hasBlueprint}
           paragon={model.settings.values.paragon}
           rivals={model.settings.values.rivals}
+          rivalPersonality={model.settings.values.rivalPersonality}
           matchMinutes={model.settings.values.matchMinutes}
           guide={model.settings.values.guide}
           account={model.account}
           campaign={model.campaign}
           mastery={model.mastery}
+          expeditionBestStage={model.expeditionBestStage}
           software={model.software}
           quality={model.settings.values.quality}
           actions={actions}

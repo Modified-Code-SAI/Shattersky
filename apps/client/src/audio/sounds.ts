@@ -231,16 +231,31 @@ const SOUND_LIST = {
     vary: 0,
     priority: 2,
   },
-  /** Ultra-soft subtle tick when hovering an interactive control. */
+  /** Ultra-soft brushed-brass tick when hovering an interactive control. */
   uiHover: {
     make: (r) =>
-      mix(r, 0.032, [
-        tone(r, 0.025, 1680, 1420).decay(0.001, 0.006).gain(0.7),
-        click(r, 4200, 230).gain(0.45),
+      mix(r, 0.036, [
+        ping(r, 1760, 0.009).gain(0.75),
+        tone(r, 0.028, 1320, 1180, 'triangle').decay(0.001, 0.008).gain(0.55),
+        click(r, 4200, 230).gain(0.35),
       ]),
     level: 0.08,
     gap: 0.055,
     vary: 0.04,
+    priority: 3,
+  },
+  /** Crisp slate-brass slide foley for staging drawers and tactical trays. */
+  uiDrawer: {
+    make: (r) =>
+      mix(r, 0.16, [
+        whoosh(r, 0.145, 520, 2100, 322, 1.7).swell(0.03, 0.085).gain(0.9),
+        click(r, 3400, 323).gain(0.45),
+        [ping(r, 1560, 0.028).gain(0.5), 0.085],
+        [tone(r, 0.05, 780, 920, 'triangle').decay(0.002, 0.016).gain(0.35), 0.085],
+      ]),
+    level: 0.15,
+    gap: 0.08,
+    vary: 0.03,
     priority: 3,
   },
   /** A defense switches firing mode: mechanical detent plus arcane resonance. */
@@ -2228,6 +2243,147 @@ const SOUND_LIST = {
       ]),
     level: 0.38,
     gap: 0.4,
+    vary: 0.02,
+    priority: 2,
+  },
+
+  // -------------------------------------------------------------------------
+  // Shattersky 2.0: Combos, Parries, Rally, Boss Titans, Rim Crumbles & Relics
+  // -------------------------------------------------------------------------
+
+  /** Elemental combo detonation: visceral sub-bass punch + harmonic fifth burst & crystal bloom. */
+  comboBlast: {
+    make: (r, v = 0) =>
+      mix(r, 1.35, [
+        subPunch(r, 66 - v * 3, 34, 0.32).gain(1.0),
+        blast(r, 0.78, 310 + v * 17).gain(0.82),
+        [bell(r, n(62), 0.28, 1.15).gain(0.55), 0.02],
+        [bell(r, n(69), 0.32, 1.25).gain(0.5), 0.055],
+        [crystalShatter(r, 0.58, 9, 311 + v * 19).gain(0.46), 0.03],
+      ]).drive(1.55),
+    level: 0.9,
+    gap: 0.2,
+    vary: 0.04,
+    priority: 1,
+    variants: 2,
+  },
+  /** Timed Perfect-Ward parry: crystalline brass deflect ring + triumphant harmonic rebound. */
+  perfectWard: {
+    make: (r) =>
+      mix(r, 1.05, [
+        subPunch(r, 94, 48, 0.15).gain(0.72),
+        horn(r, n(62), 0.34, 6.0).gain(0.46),
+        bell(r, n(74), 0.24, 1.6).gain(0.85),
+        [bell(r, n(81), 0.28, 1.7).gain(0.78), 0.045],
+        [bell(r, n(86), 0.38, 1.5).gain(0.72), 0.1],
+        [crystalShatter(r, 0.34, 7, 312).gain(0.52), 0.015],
+      ]).drive(1.25),
+    level: 0.78,
+    gap: 0.18,
+    vary: 0.03,
+    priority: 1,
+  },
+  /** Ascending sky-flare brass horn summoning raiders to a mid-raid Rally point. */
+  rallyHorn: {
+    make: (r) =>
+      mix(r, 1.25, [
+        whoosh(r, 0.44, 460, 2700, 313, 2.0).swell(0.06, 0.28).gain(0.82),
+        call(
+          r,
+          [
+            [62, 0.06, 0.22],
+            [69, 0.22, 0.26],
+            [74, 0.42, 0.58],
+          ],
+          5.8,
+        ).gain(0.68),
+        [timpani(r, 62, 0.18, 314).gain(0.58), 0.06],
+        [ping(r, n(86), 0.24).gain(0.48), 0.42],
+      ]),
+    level: 0.64,
+    gap: 0.4,
+    vary: 0.02,
+    priority: 2,
+  },
+  /** Deep Boss Titan phase-shift roar layered over ominous low brass & bedrock timpani. */
+  bossShift: {
+    make: (r) =>
+      mix(r, 1.95, [
+        subPunch(r, 56, 28, 0.46).gain(0.95),
+        timpani(r, 48, 0.34, 315).gain(0.85),
+        noise(r, 1.6, 316).bandpass(260, 88, 1.2).tremolo(13, 0.55).swell(0.08, 1.05).gain(1.05),
+        call(
+          r,
+          [
+            [38, 0.04, 1.15],
+            [45, 0.12, 1.1],
+            [50, 0.22, 1.05],
+          ],
+          4.4,
+        ).gain(0.56),
+        [masonryCrumble(r, 0.95, 10, 317).gain(0.48), 0.16],
+      ]).drive(1.45),
+    level: 0.92,
+    gap: 0.45,
+    vary: 0.02,
+    priority: 1,
+  },
+  /** Destructible island cliff rim fracture: bedrock snap + cascading rockfall crumble. */
+  rimCrumble: {
+    make: (r, v = 0) =>
+      mix(r, 1.55, [
+        subPunch(r, 64 - v * 4, 32, 0.26).gain(0.88),
+        thump(r, 118, 38, 0.2).gain(0.75),
+        noise(r, 0.12, 318 + v * 7)
+          .highpass(1050)
+          .decay(0.001, 0.024)
+          .gain(0.85),
+        [masonryCrumble(r, 1.35, 16, 319 + v * 13).gain(0.92), 0.04],
+        [cracks(r, 1.15, 12, 320 + v * 17).gain(0.78), 0.08],
+      ]).drive(1.35),
+    level: 0.74,
+    gap: 0.22,
+    vary: 0.06,
+    priority: 2,
+    variants: 2,
+  },
+  /** Celestial Starheart World Event arrival chime: luminous sky sweep + harmonic chord bells. */
+  worldEvent: {
+    make: (r) =>
+      mix(r, 1.65, [
+        whoosh(r, 0.46, 3200, 620, 321, 1.8).swell(0.05, 0.3).gain(0.72),
+        [subPunch(r, 76, 46, 0.24).gain(0.65), 0.12],
+        [chime(r, [62, 69, 74, 78, 86], 0.075, 0.42, bell).gain(0.78), 0.12],
+        [choir(r, [62, 69, 74], 1.1).gain(0.38), 0.18],
+      ]),
+    level: 0.66,
+    gap: 0.45,
+    vary: 0.02,
+    priority: 1,
+  },
+  /** Gilded astrolabe relic draft chime: brass gear click + luminous harmonic flourish. */
+  relicDraft: {
+    make: (r) =>
+      mix(r, 0.92, [
+        click(r, 3200, 324).gain(0.55),
+        [chime(r, [69, 74, 78, 81, 86], 0.055, 0.3, bell).gain(0.85), 0.02],
+        [ping(r, n(93), 0.22).gain(0.45), 0.26],
+      ]),
+    level: 0.34,
+    gap: 0.2,
+    vary: 0.02,
+    priority: 2,
+  },
+  /** Directional stereo off-screen raid/world-event alert ping: crisp two-note brass-bell pulse. */
+  offscreenAlert: {
+    make: (r) =>
+      mix(r, 0.46, [
+        bell(r, n(76), 0.13, 1.45).gain(0.8),
+        horn(r, n(64), 0.24, 4.6).gain(0.34),
+        [bell(r, n(81), 0.18, 1.55).gain(0.9), 0.11],
+      ]),
+    level: 0.44,
+    gap: 0.45,
     vary: 0.02,
     priority: 2,
   },

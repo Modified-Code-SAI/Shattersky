@@ -48,6 +48,23 @@ describe('the default keys', () => {
     expect(actionDef('cancel')?.label).toBe('Put down, or open the menu');
     expect(actionDef('nothing')).toBeUndefined();
   });
+
+  it('provides zero-collision defaults for Follow-Cam, Rally Flare, and Quick Blueprint', () => {
+    const bindings = defaultBindings();
+    expect(keysOf(bindings, 'toggleFollowCam')).toEqual(['KeyL']);
+    expect(keysOf(bindings, 'rallyFlare')).toEqual(['KeyH']);
+    expect(keysOf(bindings, 'quickBlueprint')).toEqual(['KeyP']);
+    expect(actionDef('toggleFollowCam')?.group).toBe('Camera');
+    expect(actionDef('rallyFlare')?.group).toBe('Paragon');
+    expect(actionDef('quickBlueprint')?.group).toBe('Building');
+    expect(actionForKey(bindings, 'KeyL', false)).toBe('toggleFollowCam');
+    expect(actionForKey(bindings, 'KeyH', false)).toBe('rallyFlare');
+    expect(actionForKey(bindings, 'KeyP', false)).toBe('quickBlueprint');
+    // Existing C/F/B bindings remain intact without collision.
+    expect(actionForKey(bindings, 'KeyC', false)).toBe('invocation3');
+    expect(actionForKey(bindings, 'KeyF', false)).toBe('paragonPower1');
+    expect(actionForKey(bindings, 'KeyB', false)).toBe('invocation5');
+  });
 });
 
 describe('actionForKey', () => {

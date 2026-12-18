@@ -6,9 +6,18 @@
  * to Preact. Everything in this file is plain data and arithmetic, so it is
  * tested without a browser.
  */
-import type { DataIndex, StructureCategory, StructureDef } from '@shattersky/data';
 import type {
+  BossTelegraphKind,
+  DataIndex,
+  StructureCategory,
+  StructureDef,
+} from '@shattersky/data';
+import type {
+  BossTitanId,
+  BossTitanView,
   Command,
+  ExpeditionStateView,
+  IslandTopologyId,
   MatchPhase,
   PlayerView,
   RaidEndReason,
@@ -17,6 +26,7 @@ import type {
   Sigil,
   StructureState,
   TeamPingKind,
+  WorldEventKind,
   WorldView,
 } from '@shattersky/protocol';
 import { computeIslandSynergies, type SynergyBadge } from '@shattersky/sim';
@@ -199,6 +209,10 @@ export interface TopBarModel {
   readonly simSpeed: SimSpeed | null;
   /** Measured round-trip network latency in milliseconds during live matches, or null/undefined. */
   readonly pingMs?: number | null;
+  /** True while Paragon Follow-Cam (C) is engaged. */
+  readonly followCam?: boolean;
+  /** Active consecutive multi-Sigil Bounty Streak count when > 0. */
+  readonly bountyStreak?: number;
   /** True while all game audio is muted. */
   readonly muted: boolean;
   readonly players: readonly RenownModel[];
@@ -234,6 +248,8 @@ export interface TopBarOptions {
   readonly muted?: boolean;
   readonly phaseLabel?: string | null;
   readonly pingMs?: number | null;
+  readonly followCam?: boolean;
+  readonly bountyStreak?: number;
 }
 
 export function buildTopBar(
@@ -251,6 +267,7 @@ export function buildTopBar(
     economy && options.data !== undefined
       ? cachedIncomePerMinute(world, player.id, options.data)
       : null;
+  const streak = options.bountyStreak ?? player.bountyStreak ?? 0;
   return {
     skystone: {
       amount: player.resources.skystone,
@@ -281,6 +298,8 @@ export function buildTopBar(
     guideOn,
     simSpeed: options.simSpeed ?? null,
     ...(options.pingMs === undefined ? {} : { pingMs: options.pingMs }),
+    ...(options.followCam === undefined ? {} : { followCam: options.followCam }),
+    ...(streak > 0 ? { bountyStreak: streak } : {}),
     muted: options.muted ?? false,
     players: renownRow(world, player),
   };
@@ -396,6 +415,16 @@ export interface RaidModel {
   readonly hint: string;
   /** Top combat standouts on both sides once the raid ends. */
   readonly breakdown?: RaidBreakdownModel | null;
+  /** True once the 1-charge mid-raid Rally Flare has been spent. */
+  readonly rallyFlareUsed?: boolean;
+  /** True while the Rally Flare targeting cursor is armed. */
+  readonly rallyFlareArmed?: boolean;
+  /** True while a Rally Flare beacon is actively redirecting squads. */
+  readonly rallyFlareActive?: boolean;
+  /** Shortcut key label for Rally Flare, if bound. */
+  readonly rallyFlareKey?: string;
+  /** True while Paragon Follow-Cam (C) is engaged. */
+  readonly followCam?: boolean;
 }
 
 export interface RaidExtras {
@@ -404,6 +433,8 @@ export interface RaidExtras {
   readonly autoplay: boolean;
   readonly bindings: Bindings;
   readonly breakdown?: RaidBreakdownModel | null;
+  readonly rallyFlareArmed?: boolean;
+  readonly followCam?: boolean;
   /**
    * Asks the simulation whether it would take a command from the player right
    * now. Null means yes. A card is lit exactly when the game would act on it.
@@ -439,6 +470,9 @@ function raidHint(
     return card?.fights === false ? LAND_A_MENDER : LAND_A_SQUAD;
   }
   if (armed?.kind === 'paragon') return 'Click the sandy ring to land your Paragon.';
+  if (armed?.kind === 'rallyFlare') {
+    return 'Click a building or spot on the island to rally all raiding squads there.';
+  }
   if (armed !== null) return 'Click where the power should strike. Right click puts it away.';
   if (squadsLeft) {
     // A raid shared with a partner holds each of them to 70% of their army.
@@ -550,6 +584,13 @@ export function buildRaidModel(
         }
       : null;
 
+  const rallyFlareKey = keyOf(bindings, 'rallyFlare');
+  const rallyFlareUsed = raid.rallyFlareUsed === true;
+  const rallyFlareActive =
+    raid.rallyExpiresTick !== undefined &&
+    raid.rallyExpiresTick !== null &&
+    raid.rallyExpiresTick > world.tick;
+
   return {
     kind: extras.kind,
     phase: raid.phase,
@@ -570,6 +611,11 @@ export function buildRaidModel(
     ...(extras.breakdown !== undefined && extras.breakdown !== null
       ? { breakdown: extras.breakdown }
       : {}),
+    ...(rallyFlareUsed ? { rallyFlareUsed: true } : {}),
+    ...(extras.rallyFlareArmed === true ? { rallyFlareArmed: true } : {}),
+    ...(rallyFlareActive ? { rallyFlareActive: true } : {}),
+    ...(rallyFlareKey === '' ? {} : { rallyFlareKey }),
+    ...(extras.followCam === undefined ? {} : { followCam: extras.followCam }),
   };
 }
 
@@ -721,6 +767,10 @@ export interface BuildModel {
   readonly synergyCount?: number;
   /** Active sky biome of the Home Citadel when in sandbox builder mode. */
   readonly biome?: BiomeId;
+  /** True during Founding when a saved blueprint exists and has not been quick-deployed yet. */
+  readonly canQuickBlueprint?: boolean;
+  /** Shortcut key label for 1-Click Quick-Blueprint Deploy, if bound. */
+  readonly quickBlueprintKey?: string;
 }
 
 export interface BuildExtras {
@@ -957,6 +1007,13 @@ export function buildBuildModel(
         }
       : null;
 
+  const canQuickBlueprint =
+    !extras.sandbox &&
+    extras.blueprint !== null &&
+    world.match.phase === 'founding' &&
+    player.blueprintQuickDeployed !== true;
+  const quickBlueprintKey = keyOf(extras.bindings, 'quickBlueprint');
+
   return {
     tier: player.tier,
     tabs,
@@ -987,6 +1044,8 @@ export function buildBuildModel(
     defense,
     synergyCount: islandSynergies.links.length,
     ...(extras.biome === undefined ? {} : { biome: extras.biome }),
+    ...(canQuickBlueprint ? { canQuickBlueprint: true } : {}),
+    ...(canQuickBlueprint && quickBlueprintKey !== '' ? { quickBlueprintKey } : {}),
   };
 }
 
@@ -1035,6 +1094,57 @@ export const GRAPHICS_WORDS = {
   lost: 'The picture stopped for a moment. It comes back by itself in a few seconds.',
   gone: 'The picture could not come back. Reload the page to go on.',
 } as const;
+
+/** Top-center Boss Titan health bar model (also accepts raw `BossTitanView`). */
+export interface BossHudModel {
+  readonly id?: number;
+  readonly bossId: BossTitanId;
+  readonly name: string;
+  readonly title: string;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly phase: 1 | 2 | 3;
+  readonly phase2ThresholdPct?: number;
+  readonly phase3ThresholdPct?: number;
+  readonly weakPointOpen: boolean;
+  readonly weakPointSecondsLeft?: number;
+  readonly telegraphKind: BossTelegraphKind | null;
+  readonly telegraphName?: string | null;
+  readonly telegraphProgress?: number;
+  readonly accentHex?: string;
+  readonly defeated?: boolean;
+}
+
+/** Top-left Sky-Expedition Stage strip and 3-Card Relic Draft overlay model. */
+export interface ExpeditionHudModel {
+  readonly stage: number;
+  readonly maxStages: number;
+  readonly biome?: BiomeId;
+  readonly topology?: IslandTopologyId;
+  readonly coop?: boolean;
+  readonly activeRelics: readonly string[];
+  readonly pendingChoices: readonly string[];
+  readonly stageCleared?: boolean;
+}
+
+/** Read-only live match spectator banner model. */
+export interface SpectatorBannerModel {
+  readonly active: boolean;
+  readonly count: number;
+  readonly matchCode?: string | null;
+}
+
+/** Mid-match World Event alert pill model (Starheart Meteor / Bounty Surge). */
+export interface WorldEventHudModel {
+  readonly id: number;
+  readonly kind: WorldEventKind;
+  readonly label?: string;
+  readonly renownReward: number;
+  readonly starshardsReward: number;
+  readonly secondsLeft: number;
+  readonly claimed: boolean;
+  readonly island?: number;
+}
 
 export interface UiModel {
   readonly screen: Screen;
@@ -1109,4 +1219,18 @@ export interface UiModel {
   readonly combatFeed: readonly CombatFeedItem[];
   /** 2v2 team comms bar & chat state, or null when playing solo. */
   readonly teamComms?: TeamCommsModel | null;
+  /** Active Biome Boss Titan health bar state (raw `BossTitanView` or `BossHudModel`). */
+  readonly boss?: BossHudModel | BossTitanView | null;
+  /** Active 5-stage Sky-Expedition run HUD & 3-card Relic Draft state. */
+  readonly expedition?: ExpeditionHudModel | ExpeditionStateView | null;
+  /** Highest Sky-Expedition stage cleared locally, shown on the main menu badge. */
+  readonly expeditionBestStage?: number;
+  /** Live read-only spectator banner state when watching an online match. */
+  readonly spectator?: SpectatorBannerModel | null;
+  /** Active mid-match World Event alert pill (Starheart Meteor / Bounty Surge). */
+  readonly worldEvent?: WorldEventHudModel | null;
+  /** Active consecutive multi-Sigil Bounty Streak count. */
+  readonly bountyStreak?: number;
+  /** True while Paragon Follow-Cam (C) is engaged. */
+  readonly followCam?: boolean;
 }

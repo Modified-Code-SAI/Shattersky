@@ -27,10 +27,14 @@ export {
   CHECKSUM_TIMEOUT_TICKS,
   EMPTY_ROOM_MS,
   LOBBY_SEAT_GRACE_MS,
+  MAX_ADAPTIVE_LEAD_TICKS,
   MAX_CHECKSUM_TIMEOUTS,
+  MAX_SPECTATORS_PER_ROOM,
+  MIN_ADAPTIVE_LEAD_TICKS,
   OVER_ROOM_MS,
   QUICK_MATCH_WAIT_MS,
   Room,
+  adaptiveLeadTicksForRtt,
   type BotMaker,
   type Log,
   type Member,
@@ -38,6 +42,7 @@ export {
   type RoomOptions,
   type RoomState,
   type SeatBot,
+  type Spectator,
 } from './room.ts';
 export { cleanCode, cleanName, parseClientMessage } from './parse.ts';
 export { ScriptedPlayer } from './scripted-player.ts';
@@ -49,7 +54,18 @@ export {
   type RunningServer,
   type ServerOptions,
 } from './server.ts';
-export { createOnlineSetup, seatsAllowed, teamOf, type OnlineSetupOptions } from './setup.ts';
+export {
+  MAX_EXPEDITION_STAGE,
+  MIN_EXPEDITION_STAGE,
+  clampExpeditionStage,
+  createOnlineSetup,
+  expeditionStageInfo,
+  seatsAllowed,
+  teamOf,
+  type ExpeditionBiomeId,
+  type ExpeditionStageInfo,
+  type OnlineSetupOptions,
+} from './setup.ts';
 export {
   ABANDON_RATING_PENALTY,
   DEFAULT_SERVER_RATING,

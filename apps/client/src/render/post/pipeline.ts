@@ -82,6 +82,9 @@ export class PostPipeline {
   #gradeBrush = 0.85;
   #quality: QualitySettings;
   #sharpness: Sharpness;
+  #renderScale: number;
+  #scenePass: ReturnType<typeof pass> | null = null;
+  #prePass: ReturnType<typeof pass> | null = null;
   #disposables: { dispose(): void }[] = [];
   #pipeline: RenderPipeline;
 
@@ -99,8 +102,23 @@ export class PostPipeline {
     this.#twin = camera.clone();
     this.#quality = quality;
     this.#sharpness = sharpness;
+    this.#renderScale = quality.renderScale;
     this.setGrade(grade);
     this.#pipeline = this.#build(quality);
+  }
+
+  /** Effective 3D pass resolution scale (HTML UI remains at native DPI). */
+  get renderScale(): number {
+    return this.#renderScale;
+  }
+
+  /** Smoothly adjusts the 3D scene pass scale without tearing down post-processing. */
+  setRenderScale(scale: number): void {
+    const next = Number.isFinite(scale) ? Math.min(1, Math.max(0.5, scale)) : 1;
+    if (Math.abs(next - this.#renderScale) < 0.005) return;
+    this.#renderScale = next;
+    this.#scenePass?.setResolutionScale(next);
+    this.#prePass?.setResolutionScale(next);
   }
 
   setGrade(grade: Grade): void {
@@ -133,6 +151,7 @@ export class PostPipeline {
   /** Rebuilds the chain for a different preset. */
   setQuality(quality: QualitySettings): void {
     this.#quality = quality;
+    this.#renderScale = quality.renderScale;
     this.#holdBrush();
     this.#rebuild();
   }
@@ -155,6 +174,8 @@ export class PostPipeline {
   }
 
   #disposeNodes(): void {
+    this.#scenePass = null;
+    this.#prePass = null;
     for (const resource of this.#disposables) resource.dispose();
     this.#disposables = [];
   }
@@ -188,13 +209,15 @@ export class PostPipeline {
     const scene = this.#scene;
     const camera = this.#camera;
     const temporal = quality.antiAliasing === 'temporal';
+    const scale = this.#renderScale;
     const track = (resource: { dispose(): void }): void => {
       this.#disposables.push(resource);
     };
 
     const scenePass = pass(scene, camera);
     track(scenePass);
-    scenePass.setResolutionScale(quality.renderScale);
+    scenePass.setResolutionScale(scale);
+    this.#scenePass = scenePass;
     if (temporal) scenePass.setMRT(mrt({ output, velocity }));
 
     if (quality.ambientOcclusion) {
@@ -206,7 +229,8 @@ export class PostPipeline {
       // the main one, so sharing the camera would scramble that list.
       const prePass = pass(scene, this.#twin);
       track(prePass);
-      prePass.setResolutionScale(quality.renderScale);
+      prePass.setResolutionScale(scale);
+      this.#prePass = prePass;
       prePass.transparent = false;
       // Solid things only. Grass and effects are skipped: see layers.ts.
       const solid = new Layers();

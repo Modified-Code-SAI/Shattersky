@@ -3,7 +3,15 @@ import { createSkirmishSetup } from '@shattersky/sim';
 import { describe, expect, it } from 'vitest';
 import type { MatchLink, Welcome } from './live-session.ts';
 import { UNREACHABLE } from './lobby.ts';
-import { OPEN_TIMEOUT_MS, Online, serverAddress, type OnlineOptions } from './online.ts';
+import {
+  OPEN_TIMEOUT_MS,
+  Online,
+  inviteUrl,
+  parseDeepLink,
+  serverAddress,
+  spectateUrl,
+  type OnlineOptions,
+} from './online.ts';
 import type { KeyValueStore } from './settings.ts';
 
 function memory(first: Record<string, string> = {}): KeyValueStore & { all: Map<string, string> } {
@@ -338,5 +346,101 @@ describe('playing online', () => {
     expect(game.made.hasSeat).toBe(true);
     game.made.forget();
     expect(game.made.hasSeat).toBe(false);
+  });
+
+  it('parses ?join=, ?spectate=, ?match=, and ?code= deep links and builds invite & spectate URLs', () => {
+    expect(parseDeepLink(new URLSearchParams('join=sky-ab'))).toEqual({
+      kind: 'join',
+      code: 'SKYAB',
+    });
+    expect(parseDeepLink(new URLSearchParams('spectate=sky-ab'))).toEqual({
+      kind: 'spectate',
+      code: 'SKYAB',
+    });
+    expect(parseDeepLink(new URLSearchParams('match=bcdfg'))).toEqual({
+      kind: 'join',
+      code: 'BCDFG',
+    });
+    expect(parseDeepLink(new URLSearchParams('code=hjkm-n'))).toEqual({
+      kind: 'join',
+      code: 'HJKMN',
+    });
+    expect(parseDeepLink(new URLSearchParams(''))).toBeNull();
+
+    const specGame = online('server=ws://localhost:8080/match&spectate=sky-ab');
+    expect(specGame.made.asked).toBe(true);
+    expect(specGame.made.askedSpectate).toBe(true);
+    expect(specGame.made.spectateCode).toBe('SKYAB');
+    expect(specGame.made.model()).toMatchObject({ code: 'SKYAB', canJoin: true });
+
+    const matchLegacy = online('server=ws://localhost:8080/match&match=bcdfg');
+    expect(matchLegacy.made.asked).toBe(true);
+    expect(matchLegacy.made.askedSpectate).toBe(false);
+    expect(matchLegacy.made.model().code).toBe('BCDFG');
+
+    const codeLegacy = online('server=ws://localhost:8080/match&code=hjkm-n');
+    expect(codeLegacy.made.asked).toBe(true);
+    expect(codeLegacy.made.model().code).toBe('HJKMN');
+
+    // Invite & spectate URL helpers (both instance methods and standalone functions).
+    expect(specGame.made.inviteUrl('sky-ab')).toBe(
+      'https://example.test/game/?join=SKYAB&server=ws%3A%2F%2Flocalhost%3A8080%2Fmatch',
+    );
+    expect(specGame.made.spectateUrl('sky-ab')).toBe(
+      'https://example.test/game/?spectate=SKYAB&server=ws%3A%2F%2Flocalhost%3A8080%2Fmatch',
+    );
+    expect(inviteUrl('SKYAB', 'https://play.example.test/')).toBe(
+      'https://play.example.test/?join=SKYAB',
+    );
+    expect(spectateUrl('SKYAB', 'https://play.example.test/')).toBe(
+      'https://play.example.test/?spectate=SKYAB',
+    );
+    expect(inviteUrl('', 'https://play.example.test/')).toBeNull();
+    expect(spectateUrl('SKYAB', null)).toBeNull();
+  });
+
+  it('supports spectate(code) and expedition mode creation & quick-match on Online controller', async () => {
+    const tabStore = memory({ 'shattersky.seat.v1': '{"code":"OLDCD","token":"keep-me"}' });
+    const game = online('server=ws://localhost:8080/match', { tabStore });
+    game.made.setName('Watcher');
+    game.made.spectate('sky-ab');
+    await game.settle();
+    expect(game.lines[0]?.sent[0]).toMatchObject({
+      type: 'spectateMatch',
+      name: 'Watcher',
+      code: 'SKYAB',
+    });
+    game.say({
+      type: 'seated',
+      player: 0,
+      token: 'spec-tok',
+      lobby: { ...LOBBY, spectators: 1 },
+      spectating: true,
+    });
+    // Leaving a spectated lobby does not clobber a previously kept player seat.
+    game.made.leave();
+    expect(game.made.hasSeat).toBe(true);
+
+    const coop = online('server=ws://localhost:8080/match');
+    coop.made.setName('Vessa');
+    coop.made.create('expedition', undefined, 3);
+    await coop.settle();
+    expect(coop.lines[0]?.sent[0]).toMatchObject({
+      type: 'createMatch',
+      name: 'Vessa',
+      mode: 'expedition',
+      seats: 2,
+      expeditionStage: 3,
+    });
+
+    coop.made.quickMatch('expedition', undefined, 5);
+    await coop.settle();
+    expect(coop.lines[1]?.sent[0]).toMatchObject({
+      type: 'findMatch',
+      name: 'Vessa',
+      mode: 'expedition',
+      seats: 2,
+      expeditionStage: 5,
+    });
   });
 });

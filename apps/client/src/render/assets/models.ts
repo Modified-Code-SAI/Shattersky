@@ -9,8 +9,9 @@
  * that will not load is reported in the console and left out. Wherever the
  * library has no model, the renderer draws its stand-in.
  */
-import type { BufferGeometry } from 'three/webgpu';
+import type { AnimationClip, BufferGeometry } from 'three/webgpu';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { Rig } from '../entities/rig.ts';
 import type { ModelPart } from '../entities/stand-ins.ts';
@@ -32,14 +33,16 @@ interface WallEntry {
 }
 
 interface UnitEntry extends Lods {
-  readonly clips: Readonly<Record<string, ClipEntry>>;
+  readonly clips?: Readonly<Record<string, ClipEntry>>;
 }
 
 /** The model list, as the art pipeline writes it. Every part of it is optional here. */
-interface Manifest {
+export interface Manifest {
   readonly structures?: Readonly<Record<string, StructureEntry | WallEntry | undefined>>;
   readonly units?: Readonly<Record<string, UnitEntry | undefined>>;
   readonly paragons?: Readonly<Record<string, UnitEntry | undefined>>;
+  readonly lazyParagons?: Readonly<Record<string, UnitEntry | undefined>>;
+  readonly bosses?: Readonly<Record<string, UnitEntry | undefined>>;
   readonly terrain?: Readonly<Record<string, Lods | undefined>>;
 }
 
@@ -62,6 +65,7 @@ export interface ModelSummary {
   readonly wall: boolean;
   readonly troops: readonly string[];
   readonly scenery: readonly string[];
+  readonly bosses?: readonly string[];
 }
 
 /**
@@ -74,6 +78,20 @@ export interface ModelLibrary {
   readonly wall: LoadedWall | null;
   /** A kind of troop or Paragon, by its id in the game data. */
   rig(id: string): Rig | null;
+  /** A Boss Titan rig, once streamed on demand. Null means: draw the stand-in. */
+  boss?(id: string): Rig | null;
+  /**
+   * Streams a rig listed in `lazyParagons` (or returns an already-loaded rig) on demand.
+   * Concurrent calls for the same id share one in-flight request; missing or invalid
+   * files resolve safely to `null` so stand-ins remain intact.
+   */
+  loadRigOnDemand?(id: string): Promise<Rig | null>;
+  /**
+   * Streams a Boss Titan rig listed in `bosses` on demand. Concurrent calls for the
+   * same id share one in-flight request; missing or invalid files resolve safely to
+   * `null` so sculpted boss stand-ins remain intact.
+   */
+  loadBossOnDemand?(id: string): Promise<Rig | null>;
   /** Scenery by its name in the list: `tree_0`, `bush_1`, `rock_2`. */
   terrain(name: string): BufferGeometry | null;
   /** The scenery names that start with a word, in order: `terrainNames('tree')`. */
@@ -82,11 +100,76 @@ export interface ModelLibrary {
   dispose(): void;
 }
 
-class Library implements ModelLibrary {
+/** Concrete library returned by `loadModels` and `emptyModelLibrary`, with on-demand streaming. */
+export interface StreamingModelLibrary extends ModelLibrary {
+  boss(id: string): Rig | null;
+  loadRigOnDemand(id: string): Promise<Rig | null>;
+  loadBossOnDemand(id: string): Promise<Rig | null>;
+}
+
+const LOOPING_CLIPS: ReadonlySet<string> = new Set([
+  'idle',
+  'walk',
+  'run',
+  'charge',
+  'stunned',
+  'airborne',
+  'falling',
+]);
+
+/** Uses explicit manifest clips when present, or infers them from embedded glTF NLA tracks. */
+function clipsFor(
+  entry: UnitEntry,
+  animations: readonly AnimationClip[],
+): Readonly<Record<string, ClipEntry>> {
+  if (entry.clips !== undefined && Object.keys(entry.clips).length > 0) return entry.clips;
+  const inferred: Record<string, ClipEntry> = {};
+  for (const animation of animations) {
+    const key = animation.name.trim().toLowerCase().replace(/\s+/g, '_');
+    if (key.length === 0 || inferred[key] !== undefined) continue;
+    inferred[key] = {
+      clip: animation.name,
+      loop: LOOPING_CLIPS.has(key),
+      durationMs: Math.max(50, Math.round(animation.duration * 1000)),
+    };
+  }
+  return inferred;
+}
+
+class Library implements StreamingModelLibrary {
   readonly structures = new Map<string, LoadedStructure>();
   readonly rigs = new Map<string, Rig>();
+  readonly bosses = new Map<string, Rig>();
   readonly scenery = new Map<string, BufferGeometry>();
   wall: LoadedWall | null = null;
+
+  #base = './models/';
+  #detail: Detail = DETAIL.high;
+  #loader: GLTFLoader | null = null;
+  #dracoLoader: DRACOLoader | null = null;
+  #lazyParagons: Readonly<Record<string, UnitEntry | undefined>> = {};
+  #bossEntries: Readonly<Record<string, UnitEntry | undefined>> = {};
+  readonly #pendingRigs = new Map<string, Promise<Rig | null>>();
+  readonly #pendingBosses = new Map<string, Promise<Rig | null>>();
+  readonly #failedRigs = new Set<string>();
+  readonly #failedBosses = new Set<string>();
+  #disposed = false;
+
+  configureStreaming(
+    base: string,
+    detail: Detail,
+    loader: GLTFLoader,
+    dracoLoader: DRACOLoader,
+    lazyParagons: Readonly<Record<string, UnitEntry | undefined>> | undefined,
+    bosses: Readonly<Record<string, UnitEntry | undefined>> | undefined,
+  ): void {
+    this.#base = base;
+    this.#detail = detail;
+    this.#loader = loader;
+    this.#dracoLoader = dracoLoader;
+    this.#lazyParagons = lazyParagons ?? {};
+    this.#bossEntries = bosses ?? {};
+  }
 
   structure(id: string): LoadedStructure | null {
     return this.structures.get(id) ?? null;
@@ -94,6 +177,89 @@ class Library implements ModelLibrary {
 
   rig(id: string): Rig | null {
     return this.rigs.get(id) ?? null;
+  }
+
+  boss(id: string): Rig | null {
+    return this.bosses.get(id) ?? null;
+  }
+
+  loadRigOnDemand(id: string): Promise<Rig | null> {
+    if (this.#disposed) return Promise.resolve(null);
+    const existing = this.rigs.get(id);
+    if (existing !== undefined) return Promise.resolve(existing);
+    if (this.#failedRigs.has(id)) return Promise.resolve(null);
+    const pending = this.#pendingRigs.get(id);
+    if (pending !== undefined) return pending;
+
+    const entry = this.#lazyParagons[id];
+    if (entry === undefined) {
+      if (this.#bossEntries[id] !== undefined) return this.loadBossOnDemand(id);
+      return Promise.resolve(null);
+    }
+    const loader = this.#loader;
+    const file = fileOf(entry, this.#detail.paragons);
+    if (loader === null || file === null) return Promise.resolve(null);
+
+    const job = (async (): Promise<Rig | null> => {
+      try {
+        const model = await loader.loadAsync(assetUrl(this.#base + file));
+        const rig = convertRig(model.scene, model.animations, clipsFor(entry, model.animations));
+        if (rig === null) throw new Error('It has no skeleton.');
+        if (this.#disposed) {
+          rig.geometry.dispose();
+          rig.poses.dispose();
+          return null;
+        }
+        this.rigs.set(id, rig);
+        return rig;
+      } catch (reason) {
+        this.#failedRigs.add(id);
+        console.warn(`The lazy model ${file} could not be used, so its stand-in is drawn.`, reason);
+        return null;
+      } finally {
+        this.#pendingRigs.delete(id);
+      }
+    })();
+    this.#pendingRigs.set(id, job);
+    return job;
+  }
+
+  loadBossOnDemand(id: string): Promise<Rig | null> {
+    if (this.#disposed) return Promise.resolve(null);
+    const existing = this.bosses.get(id);
+    if (existing !== undefined) return Promise.resolve(existing);
+    if (this.#failedBosses.has(id)) return Promise.resolve(null);
+    const pending = this.#pendingBosses.get(id);
+    if (pending !== undefined) return pending;
+
+    const entry = this.#bossEntries[id];
+    const loader = this.#loader;
+    const file = fileOf(entry, this.#detail.paragons);
+    if (entry === undefined || loader === null || file === null) return Promise.resolve(null);
+
+    const job = (async (): Promise<Rig | null> => {
+      try {
+        const model = await loader.loadAsync(assetUrl(this.#base + file));
+        const rig = convertRig(model.scene, model.animations, clipsFor(entry, model.animations));
+        if (rig === null) throw new Error('It has no skeleton.');
+        if (this.#disposed) {
+          rig.geometry.dispose();
+          rig.poses.dispose();
+          return null;
+        }
+        this.bosses.set(id, rig);
+        this.rigs.set(id, rig);
+        return rig;
+      } catch (reason) {
+        this.#failedBosses.add(id);
+        console.warn(`The boss model ${file} could not be used, so its stand-in is drawn.`, reason);
+        return null;
+      } finally {
+        this.#pendingBosses.delete(id);
+      }
+    })();
+    this.#pendingBosses.set(id, job);
+    return job;
   }
 
   terrain(name: string): BufferGeometry | null {
@@ -110,15 +276,20 @@ class Library implements ModelLibrary {
       wall: this.wall !== null,
       troops: [...this.rigs.keys()].sort(),
       scenery: [...this.scenery.keys()].sort(),
+      bosses: [...this.bosses.keys()].sort(),
     };
   }
 
   dispose(): void {
+    this.#disposed = true;
     for (const model of this.structures.values()) {
       model.body.dispose();
       for (const part of model.parts) part.geometry.dispose();
     }
-    for (const rig of this.rigs.values()) {
+    const disposedRigs = new Set<Rig>();
+    for (const rig of [...this.rigs.values(), ...this.bosses.values()]) {
+      if (disposedRigs.has(rig)) continue;
+      disposedRigs.add(rig);
       rig.geometry.dispose();
       rig.poses.dispose();
     }
@@ -128,15 +299,23 @@ class Library implements ModelLibrary {
       this.wall.arm.dispose();
       this.wall.gate.dispose();
     }
+    this.#dracoLoader?.dispose();
+    this.#dracoLoader = null;
+    this.#loader = null;
     this.structures.clear();
     this.rigs.clear();
+    this.bosses.clear();
     this.scenery.clear();
+    this.#pendingRigs.clear();
+    this.#pendingBosses.clear();
+    this.#failedRigs.clear();
+    this.#failedBosses.clear();
     this.wall = null;
   }
 }
 
 /** A library with nothing in it: everything is drawn as its stand-in. */
-export function emptyModelLibrary(): ModelLibrary {
+export function emptyModelLibrary(): StreamingModelLibrary {
   return new Library();
 }
 
@@ -212,7 +391,7 @@ export interface LoadModelsOptions {
 }
 
 /** Loads the models the list names, at the detail the quality calls for. Never throws. */
-export async function loadModels(options: LoadModelsOptions): Promise<ModelLibrary> {
+export async function loadModels(options: LoadModelsOptions): Promise<StreamingModelLibrary> {
   const base = options.base ?? './models/';
   const detail = DETAIL[options.quality];
   const library = new Library();
@@ -230,8 +409,20 @@ export async function loadModels(options: LoadModelsOptions): Promise<ModelLibra
     return library;
   }
 
+  const dracoLoader = new DRACOLoader();
+  dracoLoader.setDecoderPath(assetUrl('draco/'));
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
+  loader.setDRACOLoader(dracoLoader);
+  library.configureStreaming(
+    base,
+    detail,
+    loader,
+    dracoLoader,
+    manifest.lazyParagons,
+    manifest.bosses,
+  );
+
   /** Loads one file and hands it to `use`. A failure leaves that model as its stand-in. */
   const load = async (file: string | null, use: (model: GLTF) => void): Promise<void> => {
     if (file === null) return;
@@ -270,7 +461,7 @@ export async function loadModels(options: LoadModelsOptions): Promise<ModelLibra
       if (entry === undefined) continue;
       jobs.push(
         load(fileOf(entry, level), (model) => {
-          const rig = convertRig(model.scene, model.animations, entry.clips);
+          const rig = convertRig(model.scene, model.animations, clipsFor(entry, model.animations));
           if (rig === null) throw new Error('It has no skeleton.');
           library.rigs.set(id, rig);
         }),

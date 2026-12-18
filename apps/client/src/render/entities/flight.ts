@@ -850,3 +850,122 @@ export class Flight {
     for (const [id, comet] of this.#comets) if (comet.seen !== frame) this.#comets.delete(id);
   }
 }
+
+/** Maximum wing roll banking angle for flying units, in radians (~24 degrees). */
+export const MAX_FLYER_BANK_RAD = 0.42;
+/** Maximum forward thrust pitch lean for flying units, in radians (~10 degrees). */
+export const MAX_FLYER_PITCH_RAD = 0.18;
+
+/** Persistent per-unit smoothed banking and buoyant wind drift state for air units. */
+export interface FlyerBankState {
+  roll: number;
+  pitch: number;
+  bobY: number;
+  swayX: number;
+  swayZ: number;
+  lastYaw: number;
+  initialized: boolean;
+}
+
+export interface FlyerBankInput {
+  /** Current rendered yaw heading in radians (0 = +Z north, PI/2 = +X east). */
+  readonly yaw: number;
+  /** Horizontal velocity in tiles per second. */
+  readonly vx: number;
+  readonly vz: number;
+  /** Atmospheric wind vector `(windX, windZ)` and strength scalar. */
+  readonly windX: number;
+  readonly windZ: number;
+  readonly windStrength: number;
+  /** Elapsed stage time in seconds. */
+  readonly time: number;
+  /** Frame delta time in seconds. */
+  readonly dt: number;
+  /** Stable per-unit seed (such as entity id) so squadrons undulate organically. */
+  readonly seed: number;
+  /** Comfort flag dampening buoyant motion & banking. */
+  readonly reducedMotion?: boolean;
+}
+
+/** Creates an initialized neutral banking state for a newly spawned flyer. */
+export function createFlyerBankState(yaw = 0): FlyerBankState {
+  const safeYaw = Number.isFinite(yaw) ? yaw : 0;
+  return {
+    roll: 0,
+    pitch: 0,
+    bobY: 0,
+    swayX: 0,
+    swayZ: 0,
+    lastYaw: safeYaw,
+    initialized: false,
+  };
+}
+
+function wrapDeltaAngle(delta: number): number {
+  let d = delta % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+/**
+ * Advances smooth velocity/turn roll banking, forward pitch, and buoyant wind
+ * bobbing for a flying unit in-place (zero per-frame allocations).
+ */
+export function stepFlyerBanking(state: FlyerBankState, input: FlyerBankInput): FlyerBankState {
+  const yaw = Number.isFinite(input.yaw) ? input.yaw : state.lastYaw;
+  const vx = Number.isFinite(input.vx) ? input.vx : 0;
+  const vz = Number.isFinite(input.vz) ? input.vz : 0;
+  const windX = Number.isFinite(input.windX) ? input.windX : 0;
+  const windZ = Number.isFinite(input.windZ) ? input.windZ : 0;
+  const windStrength = Number.isFinite(input.windStrength)
+    ? Math.min(2, Math.max(0, input.windStrength))
+    : 1;
+  const time = Number.isFinite(input.time) ? input.time : 0;
+  const dt = Number.isFinite(input.dt) ? Math.min(0.1, Math.max(0, input.dt)) : 0;
+  const motionScale = input.reducedMotion === true ? 0.25 : 1;
+
+  const yawDelta = state.initialized ? wrapDeltaAngle(yaw - state.lastYaw) : 0;
+  state.lastYaw = yaw;
+  state.initialized = true;
+
+  const yawRate = dt > 1e-4 ? Math.max(-8, Math.min(8, yawDelta / dt)) : 0;
+  const fwdX = Math.sin(yaw);
+  const fwdZ = Math.cos(yaw);
+  const rightX = Math.cos(yaw);
+  const rightZ = -Math.sin(yaw);
+
+  const fwdSpeed = vx * fwdX + vz * fwdZ;
+  const latSpeed = vx * rightX + vz * rightZ;
+  const crossWind = (windX * rightX + windZ * rightZ) * windStrength;
+  const phase = input.seed * 1.6180339887 * Math.PI * 2;
+  const windScale = Math.min(1.5, Math.max(0.45, windStrength));
+
+  // Bank smoothly into turns, with gentle crosswind feathering and lateral drift lean.
+  const turnBank = yawRate * 0.14 * (0.45 + Math.min(1.25, Math.abs(fwdSpeed) * 0.22));
+  const gustRoll = (Math.sin(time * 1.45 + phase) * 0.045 * windScale + crossWind * 0.05) * 0.85;
+  const rawRoll = (turnBank - latSpeed * 0.032 + gustRoll) * motionScale;
+  const targetRoll = Math.max(-MAX_FLYER_BANK_RAD, Math.min(MAX_FLYER_BANK_RAD, rawRoll));
+
+  // Pitch gently nose-down while accelerating forward and level out on hover.
+  const rawPitch =
+    (Math.max(-0.06, Math.min(MAX_FLYER_PITCH_RAD, fwdSpeed * 0.032)) +
+      Math.cos(time * 1.9 + phase * 1.3) * 0.028 * windScale) *
+    motionScale;
+  const targetPitch = Math.max(-MAX_FLYER_PITCH_RAD, Math.min(MAX_FLYER_PITCH_RAD, rawPitch));
+
+  const smooth = dt > 0 ? 1 - Math.exp(-dt * 8) : 1;
+  state.roll += (targetRoll - state.roll) * smooth;
+  state.pitch += (targetPitch - state.pitch) * smooth;
+
+  // Multi-harmonic buoyant wind bobbing & subtle breeze sway.
+  state.bobY =
+    (Math.sin(time * 2.35 + phase) * 0.13 + Math.sin(time * 4.2 + phase * 1.7) * 0.042) *
+    windScale *
+    motionScale;
+  const sway = Math.sin(time * 1.6 + phase * 0.85) * 0.06 * windScale * motionScale;
+  state.swayX = windX * sway;
+  state.swayZ = windZ * sway;
+
+  return state;
+}

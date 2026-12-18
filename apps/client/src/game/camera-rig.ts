@@ -12,11 +12,19 @@
 
 const DEGREES = Math.PI / 180;
 
-/** The field of view, top to bottom, in degrees. */
+/** The default field of view, top to bottom, in degrees. */
 export const CAMERA_FOV = 42;
+/** Minimum and maximum player-configurable resting field of view, in degrees. */
+export const BASE_FOV_MIN = 32;
+export const BASE_FOV_MAX = 62;
 const FOV_MIN = 24;
 const FOV_MAX = 68;
 const FOV_PULSE_LIMIT = 12;
+
+/** Comfortable tactical zoom distance used when Paragon Follow-Cam engages from afar. */
+export const FOLLOW_CAM_DISTANCE = 26;
+/** Exponential tracking rate for Paragon Follow-Cam focus gliding. */
+const FOLLOW_TRACK_RATE = 8.5;
 
 /** How steeply the camera looks down when zoomed right in, and right out. */
 const PITCH_NEAR = 22 * DEGREES;
@@ -104,6 +112,12 @@ export class CameraRig {
   readonly #goal: CameraView;
   /** Radians a second of steady turning, for the title screen. Zero for none. */
   spin = 0;
+  /** Player-configured resting vertical field of view in degrees (32..62). */
+  #baseFov = CAMERA_FOV;
+  /** True while Paragon Follow-Cam smoothly tracks the hero's world coordinates. */
+  #followMode = false;
+  /** True when Reduced Motion is enabled, suppressing transient FOV pulses. */
+  #reducedMotion = false;
   /** Transient signed FOV offset in degrees from `pulseFov`, never touching focus/orbit/zoom. */
   #fovOffset = 0;
   #fovPulse: {
@@ -141,6 +155,75 @@ export class CameraRig {
     return this.#zoomLevelOf(this.#now.distance);
   }
 
+  /** Resting vertical field of view in degrees (32..62, default 42). */
+  get baseFov(): number {
+    return this.#baseFov;
+  }
+
+  /** Sets the player's resting vertical field of view, clamped to `32..62` degrees. */
+  setBaseFov(degrees: number): void {
+    if (!Number.isFinite(degrees)) return;
+    this.#baseFov = clamp(degrees, BASE_FOV_MIN, BASE_FOV_MAX);
+  }
+
+  /** True when Paragon Follow-Cam is actively tracking the hero. */
+  get followMode(): boolean {
+    return this.#followMode;
+  }
+
+  /**
+   * Enables or disables Paragon Follow-Cam. Enabling pulls the goal zoom into a
+   * comfortable tactical distance if the camera is currently zoomed farther out.
+   */
+  setFollowMode(enabled: boolean): void {
+    const next = Boolean(enabled);
+    this.#followMode = next;
+    if (next) {
+      const tactical = clamp(
+        FOLLOW_CAM_DISTANCE,
+        this.#limits.minDistance,
+        this.#limits.maxDistance,
+      );
+      if (this.#goal.distance > tactical) {
+        this.#goal.distance = tactical;
+      }
+      this.#keepInBounds();
+    }
+  }
+
+  /** Toggles Paragon Follow-Cam and returns the new active state. */
+  toggleFollowMode(): boolean {
+    this.setFollowMode(!this.#followMode);
+    return this.#followMode;
+  }
+
+  /**
+   * Smoothly steers the camera focus toward a moving Paragon at `(x, z)` when
+   * Follow-Cam is enabled, keeping the focus inside the island's pan bounds.
+   */
+  trackFollowTarget(x: number, z: number, dt: number): void {
+    if (!this.#followMode || !Number.isFinite(x) || !Number.isFinite(z)) return;
+    const safeDt = Number.isFinite(dt) ? Math.max(0, dt) : 0;
+    if (safeDt <= 0) return;
+    const share = 1 - Math.exp(-FOLLOW_TRACK_RATE * safeDt);
+    this.#goal.focusX = lerp(this.#goal.focusX, x, share);
+    this.#goal.focusZ = lerp(this.#goal.focusZ, z, share);
+    this.#keepInBounds();
+  }
+
+  /** True when Reduced Motion suppresses FOV pulses. */
+  get reducedMotion(): boolean {
+    return this.#reducedMotion;
+  }
+
+  /** Enables or disables Reduced Motion, clearing any active FOV pulse when turned on. */
+  setReducedMotion(enabled: boolean): void {
+    this.#reducedMotion = Boolean(enabled);
+    if (this.#reducedMotion) {
+      this.clearFovPulse();
+    }
+  }
+
   setLimits(limits: CameraLimits): void {
     this.#limits = limits;
     this.#keepInBounds();
@@ -150,9 +233,13 @@ export class CameraRig {
    * Slides the view across the ground. `right` and `forward` run from -1 to 1
    * and are relative to the screen, so "forward" is always up the screen.
    * `amount` is how far to go, as a share of the distance to the ground, so
-   * panning feels the same at every zoom.
+   * panning feels the same at every zoom. Manual panning cleanly disengages
+   * Paragon Follow-Cam so the player always stays in control.
    */
   pan(right: number, forward: number, amount: number): void {
+    if (this.#followMode && (right !== 0 || forward !== 0) && amount !== 0) {
+      this.#followMode = false;
+    }
     const step = this.#goal.distance * amount;
     const sin = Math.sin(this.#goal.yaw);
     const cos = Math.cos(this.#goal.yaw);
@@ -210,8 +297,10 @@ export class CameraRig {
   /**
    * Triggers a smooth signed FOV pulse (e.g. `-3.5` degrees for a subtle Paragon
    * ultimate punch) without panning, rotating, zooming, or locking input.
+   * Suppressed when Reduced Motion is active.
    */
   pulseFov(deltaDegrees: number, attackSec = 0.12, releaseSec = 0.42): void {
+    if (this.#reducedMotion) return;
     if (!Number.isFinite(deltaDegrees) || deltaDegrees === 0) return;
     const peakDelta = clamp(deltaDegrees, -FOV_PULSE_LIMIT, FOV_PULSE_LIMIT);
     const attack = Number.isFinite(attackSec) ? Math.max(0.001, attackSec) : 0.12;
@@ -281,7 +370,7 @@ export class CameraRig {
       lookX: now.focusX,
       lookY,
       lookZ: now.focusZ,
-      fov: clamp(CAMERA_FOV + this.#fovOffset, FOV_MIN, FOV_MAX),
+      fov: clamp(this.#baseFov + this.#fovOffset, FOV_MIN, FOV_MAX),
     };
   }
 

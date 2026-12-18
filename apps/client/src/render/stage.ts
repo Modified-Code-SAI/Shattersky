@@ -30,6 +30,7 @@ import {
 } from './assets/textures.ts';
 import { loadModels, sameDetail, type ModelLibrary, type ModelSummary } from './assets/models.ts';
 import { toFloat } from './coords.ts';
+import { BossTitanLayer } from './entities/boss-rig.ts';
 import { Crowd } from './entities/crowd.ts';
 import { Flight } from './entities/flight.ts';
 import { Skyship } from './entities/skyship.ts';
@@ -45,6 +46,7 @@ import {
   trapReaches,
   type PowerFacts,
 } from './fx/powers.ts';
+import { RefractionWaves } from './fx/refraction.ts';
 import { feltFrom, Shake, type Turn } from './fx/shake.ts';
 import { Debris } from './fx/debris.ts';
 import { Marks } from './marks/marks.ts';
@@ -65,13 +67,14 @@ import { SHARPNESS, STANDARD_SHARPNESS, type SharpnessName } from './post/sharpn
 import {
   QUALITY,
   QualityGovernor,
+  clampAdaptiveRenderScale,
   settingsFor,
   startingQuality,
   type MachineHints,
   type QualityName,
   type QualitySettings,
 } from './quality.ts';
-import { Atmosphere } from './sky/atmosphere.ts';
+import { Atmosphere, relieveLight } from './sky/atmosphere.ts';
 import { planBackdrop } from './sky/backdrop-plan.ts';
 import { FAR_DETAIL } from './sky/backdrop-shape.ts';
 import { Backdrop, createFarMaterial } from './sky/backdrop.ts';
@@ -90,6 +93,7 @@ import {
 import { createRockMaterial, Island, type IslandTextures } from './terrain/island.ts';
 import { BiomeLandmarks } from './terrain/landmarks.ts';
 import { applyBiomePalette } from './terrain/palette.ts';
+import { IslandTopologyLayer } from './terrain/topologies.ts';
 import { scatterShoulders } from './terrain/woods-shape.ts';
 import { createFoliageMaterial, Woods } from './terrain/woods.ts';
 
@@ -116,6 +120,10 @@ export interface StageOptions {
    * the game's standard. See post/sharpness.ts.
    */
   readonly sharpness?: SharpnessName;
+  /** Comfort fog/darkness relief in `[0, 1]` (default `0`). */
+  readonly fogRelief?: number;
+  /** Comfort Reduced Motion & Flash Relief flag (defaults to OS preference). */
+  readonly reducedMotion?: boolean;
 }
 
 /** What the last frame cost. For the settings menu and the debug panel. */
@@ -131,6 +139,8 @@ export interface StageStats {
   quality: QualityName;
   /** True when the stage is choosing the preset itself. */
   auto: boolean;
+  /** Effective adaptive 3D render scale (`0.65..1.0` on GPU; HTML UI stays native DPI). */
+  renderScale?: number;
 }
 
 /** Something under the pointer that a player can choose. */
@@ -318,6 +328,8 @@ export class Stage {
   #farView: QualitySettings['farView'] = 'none';
   #structures: StructureLayer | null = null;
   #crowd: Crowd | null = null;
+  #bosses: BossTitanLayer | null = null;
+  #topology: IslandTopologyLayer | null = null;
   readonly #paragonSkinTints = new Map<
     string,
     { readonly owner: number; readonly type: string; readonly hex: number }
@@ -328,6 +340,9 @@ export class Stage {
   readonly #shake = new Shake();
   readonly #turn: Turn = { pitch: 0, yaw: 0, roll: 0, fov: 0 };
   #shaken = false;
+  #requestedShake = 1;
+  #fogRelief = 0;
+  #reducedMotion = false;
   /** Render-only signed FOV pulse offset (degrees), restored immediately after each render. */
   #fovOffset = 0;
   #fovPulse: {
@@ -343,6 +358,8 @@ export class Stage {
   readonly #particles: Particles;
   /** Lightning and beams: the strokes of light of the defenses that chain. */
   readonly #arcs = new Arcs();
+  /** Refractive shockwave rings, energy domes, and beacons for Shattersky 2.0 events. */
+  readonly #refraction = new RefractionWaves();
   /** Lingering ground craters and scorch marks left by heavy blasts and collapsing structures. */
   readonly #scorch: ScorchMarks;
   /** Colorblind-safe instanced ground warning telegraphs for incoming heavy impacts. */
@@ -369,6 +386,7 @@ export class Stage {
   #viewer = 0;
   #sharpness: SharpnessName;
   #time = 0;
+  #lastScaleAppliedAt = -1;
   #lastFrameAt: number | null = null;
   #bakedAt = -1;
   #bakedDayTime = -1;
@@ -430,8 +448,23 @@ export class Stage {
     this.#foliageMaterial = createFoliageMaterial(textures.noise, this.#billow, this.#atmosphere);
     this.#brookMaterial = createBrookMaterial(textures.noise, this.#atmosphere);
     this.#farMaterial = createFarMaterial(textures.noise, this.#atmosphere);
-    this.stats = { frameMs: 16.7, workMs: 0, drawCalls: 0, triangles: 0, quality, auto };
-    this.#shake.strength = options.shake ?? (asksForLessMotion() ? 0 : 1);
+    this.stats = {
+      frameMs: 16.7,
+      workMs: 0,
+      drawCalls: 0,
+      triangles: 0,
+      quality,
+      auto,
+      renderScale: this.#quality.renderScale,
+    };
+    this.#reducedMotion = options.reducedMotion ?? asksForLessMotion();
+    this.#requestedShake = options.shake ?? (this.#reducedMotion ? 0 : 1);
+    this.#shake.strength = this.#reducedMotion ? 0 : this.#requestedShake;
+    this.#fogRelief =
+      options.fogRelief !== undefined && Number.isFinite(options.fogRelief)
+        ? Math.min(1, Math.max(0, options.fogRelief))
+        : 0;
+    this.#atmosphere.setFogRelief(this.#fogRelief);
     this.#sharpness = options.sharpness ?? STANDARD_SHARPNESS;
     this.card = card;
 
@@ -444,17 +477,20 @@ export class Stage {
     this.#sunbeams.setEnabled(allowAtmosphereFx);
     this.scene.add(this.#sunbeams.mesh);
     this.#wildlife = new SkyWildlife(this.#atmosphere);
-    this.#wildlife.setEnabled(allowAtmosphereFx && !asksForLessMotion());
+    this.#wildlife.setEnabled(allowAtmosphereFx && !this.#reducedMotion);
     this.scene.add(this.#wildlife.group);
     this.#sun = new SunRig(this.scene, this.#quality);
     this.#combatLights = new CombatLights(this.scene, this.#quality.name);
     this.#particles = new Particles(this.#atmosphere, textures.noise, this.#quality);
     this.scene.add(this.#particles.group);
     this.scene.add(this.#arcs.group);
+    this.#refraction.setEnabled(!this.software);
+    this.#refraction.setReducedMotion(this.#reducedMotion);
+    this.scene.add(this.#refraction.group);
     this.#scorch = new ScorchMarks(textures.noise);
     this.scene.add(this.#scorch.mesh);
     this.#telegraphs = new GroundTelegraphs();
-    this.#telegraphs.setEnabled(allowAtmosphereFx);
+    this.#telegraphs.setEnabled(!this.software);
     this.scene.add(this.#telegraphs.mesh);
     this.#debris = new Debris(this.#library, this.#quality.maxDebris);
     this.scene.add(this.#debris.group);
@@ -573,11 +609,14 @@ export class Stage {
     this.#primed = false;
     this.#structures?.dispose();
     this.#crowd?.dispose();
+    this.#bosses?.dispose();
+    this.#topology?.dispose();
     this.#flight?.dispose();
     this.#particles.clear();
     // The likenesses of buildings in hand take their shapes from the new island's buildings.
     this.marks.shapes = (type) => this.#structures?.ghostShape(type) ?? null;
     this.#arcs.clear();
+    this.#refraction.clear();
     this.#scorch.clear();
     this.#telegraphs.clear();
     this.#director?.clear();
@@ -634,6 +673,14 @@ export class Stage {
       this.#library.teamColour.value,
     );
     const allowAtmosphereFx = this.#quality.name !== 'low' && !this.software;
+    this.#topology = new IslandTopologyLayer(
+      island.topology ?? 'plateau',
+      shape,
+      island.sizeTiles,
+      this.#library,
+    );
+    this.#topology.syncCrumbles(island.rimCrumbles);
+    this.scene.add(this.#topology.group);
     this.#structures = new StructureLayer(
       this.#data,
       this.#library,
@@ -643,15 +690,19 @@ export class Stage {
     );
     this.#structures.viewer = this.#viewer;
     this.#structures.setAmbientScale(
-      this.software || asksForLessMotion() ? 0 : this.#quality.name === 'low' ? 0.4 : 1,
+      this.software || this.#reducedMotion ? 0 : this.#quality.name === 'low' ? 0.4 : 1,
     );
     this.scene.add(this.#structures.group);
     this.#crowd = new Crowd(this.#data, this.#atmosphere, this.#models, island.id, this.software);
     this.#crowd.occlusion = this.#quality.name === 'ultra';
+    this.#crowd.setReducedMotion(this.#reducedMotion);
     for (const entry of this.#paragonSkinTints.values()) {
       this.#crowd.setSkinTint(entry.owner, entry.type, entry.hex);
     }
     this.scene.add(this.#crowd.group);
+    this.#bosses = new BossTitanLayer(island.id, this.#library, this.#models);
+    this.#bosses.setReducedMotion(this.#reducedMotion);
+    this.scene.add(this.#bosses.group);
     this.#flight = new Flight(island.id, this.#particles);
     this.#flight.setTrailsEnabled(allowAtmosphereFx);
     this.scene.add(this.#flight.group);
@@ -667,6 +718,7 @@ export class Stage {
         steady: (id) => crowd.steady(id),
         mendReach: (type) => this.#mends.get(type) ?? null,
         ship: (out) => this.#skyship.centre(out),
+        islandCentre: (out) => out.set(centreX, 0, centreZ),
         pulseReach: (type) => this.#pulses.get(type) ?? null,
         trapReach: (type) => this.#traps.get(type) ?? null,
         structureStanding: (id) => structures.isStanding(id),
@@ -712,7 +764,9 @@ export class Stage {
         );
       },
       this.#arcs,
+      this.#refraction,
     );
+    this.#director.setReducedMotion(this.#reducedMotion);
 
     // The shadow must hold the whole island and its tallest building.
     const reach = Math.hypot(rimRadius + SHOULDER_REACH + 1, ISLAND_DEPTH * 0.5 + 6);
@@ -763,6 +817,7 @@ export class Stage {
   /** Remembers where everything stands. Call just before each simulation step. */
   capture(world: WorldView): void {
     this.#crowd?.capture(world);
+    this.#bosses?.capture(world);
   }
 
   /** Reacts to something that happened in the simulation. */
@@ -774,6 +829,7 @@ export class Stage {
     this.#director?.onEvent(event);
     this.#structures?.onEvent(event);
     this.#crowd?.onEvent(event);
+    this.#bosses?.onEvent(event);
   }
 
   /**
@@ -805,8 +861,21 @@ export class Stage {
           if (raidActive) this.#pendingQuality = next;
           else this.#applyQuality(next);
         }
+        if (!this.software) {
+          const targetScale = clampAdaptiveRenderScale(
+            this.#quality.renderScale * this.#governor.renderScale,
+          );
+          if (
+            Math.abs(targetScale - this.#post.renderScale) >= 0.025 &&
+            this.#time - this.#lastScaleAppliedAt >= 0.35
+          ) {
+            this.#post.setRenderScale(targetScale);
+            this.#lastScaleAppliedAt = this.#time;
+          }
+        }
       }
     }
+    this.stats.renderScale = this.#post.renderScale;
     if (!raidActive && this.#pendingQuality !== null) {
       const pending = this.#pendingQuality;
       this.#pendingQuality = null;
@@ -837,6 +906,7 @@ export class Stage {
     if (!this.#primed) {
       this.#primed = true;
       this.#arcs.prime();
+      if (this.#refraction.enabled) this.#refraction.prime();
       if (!this.software) this.#scorch.prime();
       if (this.#telegraphs.enabled) this.#telegraphs.prime();
       this.#flight?.prime();
@@ -885,7 +955,7 @@ export class Stage {
    * Ultimate) without altering camera position, rotation, picking, or player controls.
    */
   pulseFov(deltaDegrees: number, attackSec = 0.12, releaseSec = 0.42): void {
-    if (!Number.isFinite(deltaDegrees) || deltaDegrees === 0) return;
+    if (this.#reducedMotion || !Number.isFinite(deltaDegrees) || deltaDegrees === 0) return;
     const peakDelta = Math.min(12, Math.max(-12, deltaDegrees));
     const attack = Number.isFinite(attackSec) ? Math.max(0.001, attackSec) : 0.12;
     const release = Number.isFinite(releaseSec) ? Math.max(0.001, releaseSec) : 0.42;
@@ -911,8 +981,13 @@ export class Stage {
   prepare(world: WorldView, seconds: number, blend = 1): void {
     this.#latest = world;
     this.#updateLight();
+    if (this.#topology !== null && this.#viewedIsland !== null) {
+      const viewed = world.islands.find((entry) => entry.id === this.#viewedIsland);
+      this.#topology.syncCrumbles(viewed?.rimCrumbles);
+    }
     this.#structures?.sync(world, seconds, this.#time);
     this.#crowd?.sync(world, blend, seconds);
+    this.#bosses?.sync(world, blend, seconds, this.#time, this.#telegraphs);
     this.#skyship.sync(world, seconds, this.#time);
     if (this.#flight !== null) this.#flight.hatch = this.#skyship.hatch;
     this.#flight?.sync(world, blend, this.#time);
@@ -939,7 +1014,12 @@ export class Stage {
     if (this.#weather.flashBoost > prevFlash + 0.2) {
       this.onStormFlash?.();
     }
-    this.#landmarks?.update(seconds, this.#time, this.#weather.flashBoost);
+    this.#landmarks?.update(
+      seconds,
+      this.#time,
+      this.#reducedMotion ? this.#weather.flashBoost * 0.25 : this.#weather.flashBoost,
+    );
+    this.#terrain?.backdrop?.update(this.#time, this.#reducedMotion);
     const area = this.#islandArea;
     if (area !== null) {
       this.#sunbeams.update(
@@ -970,6 +1050,7 @@ export class Stage {
     }
     this.#particles.update(seconds, this.camera);
     this.#arcs.update(seconds);
+    this.#refraction.update(seconds);
     this.#scorch.update(seconds);
     this.#telegraphs.update(seconds);
     this.#combatLights.update(seconds);
@@ -1028,6 +1109,7 @@ export class Stage {
   /** Sets a preset, or `auto` to let the stage follow the machine's speed. */
   setQuality(quality: QualityName | 'auto'): void {
     this.stats.auto = quality === 'auto';
+    if (!this.stats.auto) this.#governor.resetRenderScale(1);
     // Going over to `auto` keeps the preset in use, as this machine draws it.
     this.#applyQuality(quality === 'auto' ? this.#quality.name : quality);
   }
@@ -1037,7 +1119,45 @@ export class Stage {
    * a setting that lets a player keep the picture still.
    */
   setShake(strength: number): void {
-    this.#shake.strength = strength;
+    this.#requestedShake = Number.isFinite(strength) ? Math.min(1, Math.max(0, strength)) : 1;
+    this.#shake.strength = this.#reducedMotion ? 0 : this.#requestedShake;
+  }
+
+  /** Current comfort Fog/Darkness Relief level (`0..1`). */
+  get fogRelief(): number {
+    return this.#fogRelief;
+  }
+
+  /** Eases atmospheric haze and dusk/storm darkness for comfort readability (`0..1`). */
+  setFogRelief(level: number): void {
+    const next = Number.isFinite(level) ? Math.min(1, Math.max(0, level)) : 0;
+    if (Math.abs(next - this.#fogRelief) < 1e-4) return;
+    this.#fogRelief = next;
+    this.#atmosphere.setFogRelief(next);
+    this.#bakedAt = -1;
+  }
+
+  /** Whether Reduced Motion & Flash Relief mode is active on the stage. */
+  get reducedMotion(): boolean {
+    return this.#reducedMotion;
+  }
+
+  /** Tones down bright combat flashes, shake, FOV kicks, and ambient sway when enabled. */
+  setReducedMotion(reduced: boolean): void {
+    const next = Boolean(reduced);
+    if (next === this.#reducedMotion) return;
+    this.#reducedMotion = next;
+    this.#shake.strength = next ? 0 : this.#requestedShake;
+    if (next) this.clearFovPulse();
+    const allowAtmosphereFx = this.#quality.name !== 'low' && !this.software;
+    this.#wildlife.setEnabled(allowAtmosphereFx && !next);
+    this.#structures?.setAmbientScale(
+      this.software || next ? 0 : this.#quality.name === 'low' ? 0.4 : 1,
+    );
+    this.#crowd?.setReducedMotion(next);
+    this.#bosses?.setReducedMotion(next);
+    this.#director?.setReducedMotion(next);
+    this.#refraction.setReducedMotion(next);
   }
 
   /** How clearly small things read in the picture. See post/sharpness.ts. */
@@ -1087,9 +1207,12 @@ export class Stage {
     this.#grounds.clear();
     this.#structures?.dispose();
     this.#crowd?.dispose();
+    this.#bosses?.dispose();
+    this.#topology?.dispose();
     this.#flight?.dispose();
     this.#particles.dispose();
     this.#arcs.dispose();
+    this.#refraction.dispose();
     this.#scorch.dispose();
     this.#telegraphs.dispose();
     this.clearFovPulse();
@@ -1395,16 +1518,18 @@ export class Stage {
     this.#combatLights.setQuality(this.#quality.name);
     this.#particles.setQuality(this.#quality);
     this.#post.setQuality(this.#quality);
+    this.stats.renderScale = this.#post.renderScale;
     this.#grass?.setQuality(this.#textures.noiseField, this.#quality);
     if (this.#terrain !== null) this.#terrain.planted = this.#quality.name;
     this.#cloudSea.setQuality(this.#quality);
     const allowAtmosphereFx = name !== 'low' && !this.software;
     this.#sunbeams.setEnabled(allowAtmosphereFx);
-    this.#wildlife.setEnabled(allowAtmosphereFx && !asksForLessMotion());
-    this.#telegraphs.setEnabled(allowAtmosphereFx);
+    this.#wildlife.setEnabled(allowAtmosphereFx && !this.#reducedMotion);
+    this.#telegraphs.setEnabled(!this.software);
+    this.#refraction.setEnabled(!this.software);
     this.#flight?.setTrailsEnabled(allowAtmosphereFx);
     this.#structures?.setAmbientScale(
-      this.software || asksForLessMotion() ? 0 : name === 'low' ? 0.4 : 1,
+      this.software || this.#reducedMotion ? 0 : name === 'low' ? 0.4 : 1,
     );
     if (this.#quality.farView !== this.#farView) this.#showFarView();
     if (this.#crowd !== null) this.#crowd.occlusion = name === 'ultra';
@@ -1416,7 +1541,8 @@ export class Stage {
 
   #updateLight(): void {
     sampleLight(this.#look, this.dayTime, this.#light);
-    const flash = this.#weather.flashBoost;
+    relieveLight(this.#light, this.#fogRelief);
+    const flash = this.#reducedMotion ? this.#weather.flashBoost * 0.2 : this.#weather.flashBoost;
     if (flash > 0.005) {
       this.#light.sunIntensity += flash * 2.2;
       this.#light.skyLight += flash * 0.45;

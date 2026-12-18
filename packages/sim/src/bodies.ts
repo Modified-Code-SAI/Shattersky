@@ -2,7 +2,7 @@
  * What a unit is made of: the part of the game data that its movement and its
  * fighting read. Units and Paragons share it.
  */
-import type { ParagonDef, UnitDef } from '@shattersky/data';
+import { sumRelicModifiers, type ParagonDef, type UnitDef } from '@shattersky/data';
 import {
   ANGLE_TURN,
   TICK_RATE,
@@ -303,6 +303,15 @@ export interface UnitSpec {
 
 /** A new unit, at rest and at full strength. The caller adds it to the list. */
 export function newUnit(state: SimState, spec: UnitSpec): SimUnit {
+  let hp = spec.hp;
+  if (
+    state.expedition !== null &&
+    state.expedition.activeRelics.length > 0 &&
+    state.players[spec.owner]?.team === 0
+  ) {
+    const bonus = sumRelicModifiers(state.expedition.activeRelics).raiderHpPermille;
+    if (bonus > 0) hp = Math.max(1, Math.trunc((hp * (1000 + bonus)) / 1000));
+  }
   return {
     id: newEntityId(state),
     kind: spec.kind,
@@ -314,8 +323,8 @@ export function newUnit(state: SimState, spec: UnitSpec): SimUnit {
     pos: { x: spec.x, y: spec.y },
     height: spec.height,
     facing: spec.facing,
-    hp: spec.hp,
-    maxHp: spec.hp,
+    hp,
+    maxHp: hp,
     state: 'idle',
     target: null,
     order: null,

@@ -42,6 +42,7 @@ export default tseslint.config(
       '**/playwright-report/**',
       '**/test-results/**',
       'docs/design/**',
+      'apps/client/public/draco/**',
     ],
   },
   js.configs.recommended,

@@ -28,7 +28,7 @@ import type { MatchLink, Welcome } from './live-session.ts';
 import { reasonInWords } from './reasons.ts';
 
 /** The kinds of match a lobby can make, as the menu offers them. */
-export const ONLINE_KINDS = ['duel', 'freeForAll3', 'freeForAll4', 'teams'] as const;
+export const ONLINE_KINDS = ['duel', 'freeForAll3', 'freeForAll4', 'teams', 'expedition'] as const;
 export type OnlineKind = (typeof ONLINE_KINDS)[number];
 
 const KINDS: Record<OnlineKind, { mode: OnlineMode; seats: number }> = {
@@ -36,7 +36,13 @@ const KINDS: Record<OnlineKind, { mode: OnlineMode; seats: number }> = {
   freeForAll3: { mode: 'freeForAll', seats: 3 },
   freeForAll4: { mode: 'freeForAll', seats: 4 },
   teams: { mode: 'teams', seats: 4 },
+  expedition: { mode: 'expedition', seats: 2 },
 };
+
+function clampExpeditionStage(stage?: number): number | undefined {
+  if (stage === undefined || !Number.isFinite(stage)) return undefined;
+  return Math.min(5, Math.max(1, Math.trunc(stage)));
+}
 
 /** A name as the server will keep it. An empty one becomes "Warden". */
 export function tidyName(name: string): string {
@@ -72,6 +78,8 @@ export type LobbyState =
       readonly seat: number;
       readonly token: string;
       readonly error: string | null;
+      /** True when connected to this lobby as a read-only spectator. */
+      readonly spectating?: boolean;
     }
   /** The match has started and the game has the line. */
   | { readonly stage: 'playing' };
@@ -128,10 +136,17 @@ export class Lobby {
   }
 
   /** Makes a match and takes its first seat. */
-  create(name: string, kind: OnlineKind, durationMs?: number, idToken?: string): void {
+  create(
+    name: string,
+    kind: OnlineKind,
+    durationMs?: number,
+    idToken?: string,
+    expeditionStage?: number,
+  ): void {
     const { mode, seats } = KINDS[kind];
     const length =
       durationMs === undefined ? 'quick' : matchLengthForMinutes(durationMs / MS_PER_MINUTE);
+    const stage = mode === 'expedition' ? clampExpeditionStage(expeditionStage) : undefined;
     this.#begin({
       type: 'createMatch',
       ...VERSIONS,
@@ -140,15 +155,23 @@ export class Lobby {
       seats,
       length,
       ...(durationMs === undefined ? {} : { durationMs }),
+      ...(stage === undefined ? {} : { expeditionStage: stage }),
       ...(idToken === undefined ? {} : { idToken }),
     });
   }
 
   /** Enters the quick-match queue for `kind`, pairing with waiting Wardens or starting shortly. */
-  quickMatch(name: string, kind: OnlineKind, durationMs?: number, idToken?: string): void {
+  quickMatch(
+    name: string,
+    kind: OnlineKind,
+    durationMs?: number,
+    idToken?: string,
+    expeditionStage?: number,
+  ): void {
     const { mode, seats } = KINDS[kind];
     const length =
       durationMs === undefined ? 'quick' : matchLengthForMinutes(durationMs / MS_PER_MINUTE);
+    const stage = mode === 'expedition' ? clampExpeditionStage(expeditionStage) : undefined;
     this.#begin({
       type: 'findMatch',
       ...VERSIONS,
@@ -157,6 +180,7 @@ export class Lobby {
       seats,
       length,
       ...(durationMs === undefined ? {} : { durationMs }),
+      ...(stage === undefined ? {} : { expeditionStage: stage }),
       ...(idToken === undefined ? {} : { idToken }),
     });
   }
@@ -172,6 +196,16 @@ export class Lobby {
     });
   }
 
+  /** Connects to the lobby or live match with this code as a read-only spectator. */
+  spectate(name: string, code: string): void {
+    this.#begin({
+      type: 'spectateMatch',
+      ...VERSIONS,
+      name: tidyName(name),
+      code: tidyCode(code),
+    });
+  }
+
   /** Comes back to a seat after the line dropped, in the lobby or in the match. */
   rejoin(saved: SavedSeat): void {
     this.#begin({ type: 'hello', ...VERSIONS, matchId: saved.code, token: saved.token });
@@ -179,12 +213,16 @@ export class Lobby {
 
   /** Starts the match. Only the Warden who made it may. */
   start(): void {
-    if (this.#state.stage === 'lobby') this.#link?.send({ type: 'startMatch' });
+    if (this.#state.stage === 'lobby' && this.#state.spectating !== true) {
+      this.#link?.send({ type: 'startMatch' });
+    }
   }
 
   /** Moves to another seat that is open, which in a team match changes sides. */
   takeSeat(seat: number): void {
-    if (this.#state.stage === 'lobby') this.#link?.send({ type: 'takeSeat', seat });
+    if (this.#state.stage === 'lobby' && this.#state.spectating !== true) {
+      this.#link?.send({ type: 'takeSeat', seat });
+    }
   }
 
   /** Leaves the lobby, or gives up a try that has not been answered. */
@@ -249,13 +287,16 @@ export class Lobby {
     if (this.#link !== link) return;
     switch (message.type) {
       case 'seated':
-        this.#listener.onSeat({ code: message.lobby.code, token: message.token });
+        if (message.spectating !== true) {
+          this.#listener.onSeat({ code: message.lobby.code, token: message.token });
+        }
         this.#set({
           stage: 'lobby',
           lobby: message.lobby,
           seat: message.player,
           token: message.token,
           error: null,
+          ...(message.spectating === true ? { spectating: true } : {}),
         });
         break;
       case 'lobby':

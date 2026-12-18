@@ -64,6 +64,9 @@ export default defineConfig({
             ...devices['Desktop Chrome'],
             viewport,
             launchOptions: {
+              ...(process.env.E2E_CHROMIUM_EXECUTABLE !== undefined
+                ? { executablePath: process.env.E2E_CHROMIUM_EXECUTABLE }
+                : {}),
               // Machines without a graphics card draw in software, so the 3D
               // view still starts on the build server.
               args: [

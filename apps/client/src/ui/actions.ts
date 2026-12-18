@@ -208,6 +208,22 @@ export interface UiActions {
   sendQuickCallout?(callout: QuickCalloutId): void;
   sendTeamChat?(text: string): void;
 
+  // Shattersky 2.0: Sky-Expedition, Tactical Controls, Follow-Cam & Spectate
+  /** Launches a 5-stage Roguelite Sky-Expedition (Solo when false/omitted, 2P Co-op when true). */
+  playExpedition?(coop?: boolean): void;
+  /** Arms or cancels the 1-charge mid-raid Rally Flare targeting cursor. */
+  armRallyFlare?(): void;
+  /** Toggles smooth Paragon Follow-Cam tracking (default shortcut: C). */
+  toggleFollowCam?(): void;
+  /** Instantly deploys affordable pieces of the saved blueprint during the Founding truce. */
+  quickDeployBlueprint?(): void;
+  /** Drafts a Sky-Expedition Relic by ID from the 3-card post-stage vault. */
+  draftRelic?(relicId: string): void;
+  /** Connects to an online match lobby or live match as a read-only spectator. */
+  spectateOnline?(code?: string): void;
+  /** Focuses or claims an active mid-match World Event beacon. */
+  claimWorldEvent?(eventId: number): void;
+
   // Settings
   changeSetting<K extends keyof Settings>(key: K, value: Settings[K]): void;
   beginRebind(action: string, place: number): void;

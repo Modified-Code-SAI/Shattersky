@@ -1,0 +1,147 @@
+{
+  "game_title": "Shattersky 2.0",
+  "genre_and_subgenre": "Live 3D Floating-Island Base-Building, Tactical Raiding & Roguelite Sky-Expedition Strategy (1-4 Players)",
+  "palette_hex": ["#717A29", "#C86950", "#B9A083", "#38BDF8", "#F4CD78", "#18202B"],
+  "benchmark_games": [
+    {
+      "title": "Clash of Clans + StarCraft II (Tactical Lockstep Base-Raiding)",
+      "why_it_sells_and_hooks": "Instant readable base-as-puzzle craftsmanship paired with short decisive 2-minute raids, low-bandwidth deterministic lockstep multiplayer, and zero-elimination comeback drama.",
+      "visual_and_shader_style": "Clean painterly figure-ground separation (soft olive/warm-stone islands against crisp team colors, high-contrast teal Aether & gold telegraph rings).",
+      "core_mechanics": "Autonomous squads with first-target drag, directly steered Paragon champion, elemental Invocations, live defender Warden powers, and stronghold layout synergies.",
+      "physics_and_feel_particulars": "Deterministic 20 Hz fixed-point knockback arcs, island rim knockoffs, ballistic boulders, domino tower topples, and local Rapier3D shatter rubble.",
+      "source_urls": [
+        "https://mas-bandwidth.com/choosing-the-right-network-model-for-your-multiplayer-game/",
+        "https://www.snapnet.dev/blog/netcode-architectures-part-1-lockstep/"
+      ]
+    },
+    {
+      "title": "Hades II & Clair Obscur: Expedition 33 (Roguelite Escalation & Multi-Phase Boss Clarity)",
+      "why_it_sells_and_hooks": "Addictive solo/co-op roguelite expedition runs combining creative relic synergies, readable 3-phase Boss Titan weak-point windows, and timed parry/counter rewards.",
+      "visual_and_shader_style": "Warm painterly-PBR environments with sculpted heroic silhouettes, unmistakable phase-shift color scripting, and crisp readable danger telegraphs.",
+      "core_mechanics": "Draftable run relics, 70%/35% Boss Titan phase shifts, exposed weak-point punish windows, and timed defender Perfect-Ward parry reflection.",
+      "physics_and_feel_particulars": "Clear telegraph startup separation (350-750ms windup), generous 220-260ms active parry/ward window, and 45-85ms impact hit-stop punches.",
+      "source_urls": [
+        "https://entaltostudios.com/the-5-most-innovative-roguelites-of-2026/",
+        "https://www.gamedeveloper.com/game-platforms/designing-for-difficulty-readability-in-arpgs"
+      ]
+    }
+  ],
+  "ui_ux_research": {
+    "latest_ui_techniques": "Live-3D asymmetric left-blade Title Screen over unobstructed rotating floating island & Paragon pose, world-projected diegetic combo arcs, segmented Boss Titan phase bars, and zero-modal 60-second in-world onboarding.",
+    "styling_and_aesthetics": "Gilded Sky-Astrolabe art style: dark slate obsidian glass (#141b24/88%), brushed brass chamfers (#d8a245), Cinzel display headers + crisp geometric sans tabular numerals, zero center-screen SaaS forms.",
+    "utility_and_glanceability": "Sub-150ms peripheral read: >=85% open gameplay viewport, edge-anchored chamfered gauges, colorblind-safe shape+color telegraphs, auto-collapsing combat feed, and FOV/Fog-Relief/Motion comfort toggles.",
+    "intuitive_flow_and_onboarding": "1-click Quick Raid or 2-step slide-in Match Staging Drawer (Paragon 3D turntable, Rivals, Time, 1-click ?join=CODE online invite), full KB/M + Gamepad + Touch focus navigation, zero vertical scroll at 1080p.",
+    "ui_reference_urls": [
+      "https://unity.com/blog/games/how-to-immerse-your-players-through-effective-ui-and-game-design",
+      "https://www.uichallenges.design/guides/game-ui-design"
+    ]
+  },
+  "replication_blueprint": {
+    "camera_rig_and_fov": "Free-orbit tactical 3D camera (default FOV 42 deg, user comfort range 32-62 deg, near pitch 22 deg -> overview pitch 42 deg) + toggleable smooth Paragon Follow-Cam (C key), zero Pointer Lock.",
+    "artistic_styling_and_palette": "Elevated Style B Painterly Realism hybrid: 60% soft warm-olive/terracotta/beige island terrain, 30% volumetric cloud sea & split warm-sun/cool-zenith sky, 10% vivid Fresnel-rimmed Paragons, team banners, and refractive elemental VFX.",
+    "core_mechanics_and_frame_rules": "20 Hz deterministic tick (50ms step): Elemental Ability Combos (Gravity+Starstrike Singularity, Static+Lightning Overload, Gust+Fire Sweep), Perfect-Ward Aegis Parry (250ms active reflect window), 1-charge mid-raid Rally Flare, and 3-phase Boss Titans (70%/35% thresholds).",
+    "physics_parameters": {
+      "sim_tick_hz": 20,
+      "perfect_ward_window_ms": 250,
+      "hitstop_ms_range": [45, 85],
+      "chain_topple_impulse_scale": 1.15,
+      "flyer_wind_bank_deg_max": 24
+    },
+    "ui_ux_and_hud_architecture": "Left-Blade Gilded Sky-Astrolabe Title Screen (30% left rail, 70% live 3D diorama) -> Slide-in Match Staging Drawer -> >=85% unobstructed gameplay HUD with chamfered corner docks, segmented Boss phase bar, and full KB/M + Gamepad + Touch controls.",
+    "engine_replication_strategy": "Three.js r187 WebGPU + TSL (automatic WebGL2 fallback) + Preact UI + deterministic TS @shattersky/sim + Cloud Run authoritative WebSocket rooms + Colab 3D Hunyuan3D 2.1/MIA/UniRig/Blender 5.2 Draco GLBs (<=25 MB initial, <=100 MB lazy-streamed)."
+  },
+  "full_spectrum_discipline_research": {
+    "artistic_style_visuals_and_mood": {
+      "latest_methods_and_data": "60-30-10 figure-ground luminance separation combining soft painterly surfaces with subtle PBR micro-relief, warm-sun/cool-zenith color scripting, and crisp Fresnel rim light so heroes read instantly from tactical altitude.",
+      "successful_genre_examples_and_why": "Nintendo's stylized adventure worlds and Arcane-inspired painterly hybrids stay timeless and readable at any zoom level because material value stays controlled while silhouettes and VFX carry high chroma.",
+      "concrete_implementation_plan": "Preserve Shattersky Style B reference tones (#717a29 meadow, #c86950 keel roofs, #b9a083 stone), add baked PBR normal/AO detail and warm Fresnel rim shaders on Paragons/Bosses, plus faction heraldry across all 4 biomes.",
+      "verified_source_urls": [
+        "https://www.oflight.co.jp/en/columns/threejs-webgpu-tsl-r3f-2026"
+      ]
+    },
+    "graphics_and_rendering_engineering": {
+      "latest_methods_and_data": "Three.js WebGPU Renderer with TSL compiles one node shader graph to both WGSL and GLSL (WebGL2 fallback), enabling bounded volumetric clouds, screen-space refraction shockwaves, and adaptive render-scale governors.",
+      "successful_genre_examples_and_why": "Modern WebGPU browser showcases hit 60+ FPS on High presets by keeping HTML UI at native resolution while scaling 3D viewport resolution dynamically and batching crowds/terrain into minimal draw calls.",
+      "concrete_implementation_plan": "Upgrade apps/client/src/render TSL pipeline with Fresnel hero rims, screen-space refractive shockwaves, enhanced cloud-sea depth, destructible rim crumble meshes, and AdaptiveRenderScaleGovernor preserving crisp Preact UI.",
+      "verified_source_urls": [
+        "https://threejsroadmap.com/blog/the-complete-guide-to-threejs-post-processing-in-2026",
+        "https://blog.maximeheckel.com/posts/field-guide-to-tsl-and-webgpu/",
+        "https://threejs-skills.com/skills/threejs-volumetric-clouds.html"
+      ]
+    },
+    "modeling_3d_topology_and_asset_craft": {
+      "latest_methods_and_data": "Hunyuan3D 2.1 DiT + ShapeVAE conditioned on clean A-pose reference sheets paired with automated Blender cleanup, retopology, MIA/UniRig skinning, baked PBR maps, and Draco level-6 glTF export produces production-grade web assets.",
+      "successful_genre_examples_and_why": "Hybrid AI-base + scripted Blender cleanup & LOD chains allow lean teams to ship distinct rigged hero meshes and multi-LOD creatures under strict web download budgets without procedural primitive mannequins.",
+      "concrete_implementation_plan": "Queue targeted Hero Pass through /colab-3d-asset-pipeline (Google Drive 3D_Asset_Pipeline/inbox): Vessa Kirin, Isolde Wren, Sol Maren (MIA rigged), 4 Biome Boss Titans + reworked Siege Tortoise/Thunder Manta/Skywhale (UniRig), and Hero Skyship (static vehicle), all Draco GLB + manifest validated.",
+      "verified_source_urls": [
+        "https://arxiv.org/html/2509.12815v1",
+        "https://www.strayspark.studio/blog/blender-to-game-engine-pipeline-2026"
+      ]
+    },
+    "motions_animations_and_combat_feel": {
+      "latest_methods_and_data": "High combat depth comes from crystal-clear attack startup readability (350-750ms telegraphs) paired with nuanced timing responses (200-260ms active parry windows, 45-85ms hit-stop freezes, and chained elemental reactions).",
+      "successful_genre_examples_and_why": "Clair Obscur: Expedition 33, Elden Ring, and Sekiro make difficult boss fights exhilarating because players always see threats coming and earn massive kinetic rewards for timed parries and weak-point punishes.",
+      "concrete_implementation_plan": "Add deterministic Elemental Ability Combos (Singularity, Arc Overload, Firestorm Sweep), Timed Perfect-Ward Aegis reflection (250ms window refunding Aether + reflecting shockwave), 1-charge mid-raid Rally Flare, and 45-85ms hit-stop/camera trauma scaling.",
+      "verified_source_urls": [
+        "https://www.gamedeveloper.com/game-platforms/designing-for-difficulty-readability-in-arpgs",
+        "https://www.gamedeveloper.com/audio/improving-the-combat-impact-of-action-games"
+      ]
+    },
+    "ingame_physics_and_movement_dynamics": {
+      "latest_methods_and_data": "Two-layer RTS physics keeps 20 Hz fixed-point integer gameplay physics 100% deterministic across browsers and servers while offloading rich shatter debris, rim crumbles, and buoyant wind banking to local Rapier3D.",
+      "successful_genre_examples_and_why": "Classic StarCraft II and modern lockstep strategy games keep hundreds of units jitter-free over modest connections by isolating deterministic rules from client-side cosmetic physics.",
+      "concrete_implementation_plan": "Extend packages/sim physics with domino chain-topples, destructible rim crumble segments, and interactive biome hazard forces (frost slow gusts, storm lightning conduits, solar thermal fissures, highmeadow tailwinds) plus buoyant flyer banking in client render.",
+      "verified_source_urls": [
+        "https://www.snapnet.dev/blog/netcode-architectures-part-1-lockstep/",
+        "https://mas-bandwidth.com/choosing-the-right-network-model-for-your-multiplayer-game/"
+      ]
+    },
+    "systems_and_software_engineering": {
+      "latest_methods_and_data": "Authoritative relay lockstep with server-stamped ticks, adaptive RTT tick-lead buffering (2-4 ticks), local optimistic command ghosts, and 1-second state checksum heartbeats delivers cheat-resistant, host-drop-proof browser multiplayer.",
+      "successful_genre_examples_and_why": "Authoritative match servers prevent lag-switching and P2P NAT/TURN failures while keeping bandwidth to a few hundred bytes per second for 1-4 players and full replay/spectator fidelity.",
+      "concrete_implementation_plan": "Extend apps/server Cloud Run WebSocket rooms with 2-player Co-op Sky-Expedition mode, 1-click ?join=CODE invite links, live Spectator mode, adaptive RTT tick-lead calculation, and zero-regression protocol versioning.",
+      "verified_source_urls": [
+        "https://mas-bandwidth.com/choosing-the-right-network-model-for-your-multiplayer-game/",
+        "https://www.snapnet.dev/blog/netcode-architectures-part-1-lockstep/"
+      ]
+    },
+    "sound_effects_music_impact_and_mood": {
+      "latest_methods_and_data": "Web Audio API 3D PannerNode with panningModel='HRTF', per-frame source/listener velocity Doppler pitch shifts, priority combat ducking, and tempo-locked vertical layering + bar-quantized boss stingers deliver console-grade spatial audio in browsers.",
+      "successful_genre_examples_and_why": "Interactive scores that pair vertical intensity stems with horizontal boss-phase transitions and dry isolated UI buses keep chaotic battles legible without ear fatigue.",
+      "concrete_implementation_plan": "Upgrade apps/client/src/audio with pooled 3D HRTF PannerNodes, Doppler whizby for comets/boulders/flyers, sub-bass hit-stop thumps with anti-fatigue EQ jitter, directional off-screen alert pings, and 3-phase Boss Titan musical motifs.",
+      "verified_source_urls": [
+        "https://developer.mozilla.org/en-US/docs/Web/API/PannerNode",
+        "https://web.dev/articles/webaudio-positional-audio",
+        "https://starchild.music/blog/how-video-game-music-adapts",
+        "https://joellof.com/blog/web-audio-api-real-time-dsp/"
+      ]
+    },
+    "ui_ux_styling_utility_and_intuitive_flow": {
+      "latest_methods_and_data": "Asymmetric live-3D left-blade title screens, chamfered edge-anchored HUD docks (<=15% screen area), iconic vector iconography, and 2-step match staging maximize visual allure and minimize click friction.",
+      "successful_genre_examples_and_why": "Top modern strategy and hero-action games showcase their 3D world immediately at launch and keep gameplay viewports unobstructed so players read the battlefield in under 150ms.",
+      "concrete_implementation_plan": "Redesign Menus.tsx into the Gilded Sky-Astrolabe Left-Blade Title Screen + slide-in Staging Drawer (zero vertical scroll at 1080p) and streamline in-game HUD to >=85% open viewport with segmented Boss phase bars and auto-collapsing feeds.",
+      "verified_source_urls": [
+        "https://unity.com/blog/games/how-to-immerse-your-players-through-effective-ui-and-game-design",
+        "https://www.uichallenges.design/guides/game-ui-design"
+      ]
+    },
+    "playability_accessibility_and_usability": {
+      "latest_methods_and_data": "Universal playability combines full KB/M + Gamepad + Touch ergonomics, colorblind-safe shape+color markers, zero-modal in-world 60-second onboarding, and visual comfort controls (FOV, Fog/Darkness relief, motion/flash reduction).",
+      "successful_genre_examples_and_why": "Accessible strategy interfaces earn higher first-session retention because new players succeed in their first 60 seconds without reading modal manuals and comfortable settings keep extended sessions fatigue-free.",
+      "concrete_implementation_plan": "Add first-class Gamepad API controller mapping (stick pan, trigger drop, bumper cycle, menu focus), replace TutorialTour modals with in-world 60s guided visual prompts, and add FOV (32-62 deg), Fog/Darkness Relief, and Reduced Motion/Flash sliders.",
+      "verified_source_urls": [
+        "https://unity.com/blog/games/how-to-immerse-your-players-through-effective-ui-and-game-design",
+        "https://www.uichallenges.design/guides/game-ui-design"
+      ]
+    },
+    "fun_engagement_loops_and_retention_tactics": {
+      "latest_methods_and_data": "Pairing crisp 12-18 minute fair-start competitive matches (with escalating mid-match world events and comeback multipliers) alongside a solo/co-op roguelite expedition ladder with relic buildcraft sustains both competitive and PvE replayability.",
+      "successful_genre_examples_and_why": "The strongest 2025-2026 strategy roguelites reward creative relic-to-ability synergies, escalating risk-reward choices, and bite-sized runs that feed mastery cosmetics without unbalancing PvP.",
+      "concrete_implementation_plan": "Tighten Founding with 1-click blueprint deploy, add Mid-Match Falling Starheart World Events & Renown Bounty Streaks, and build the Solo/Co-op Roguelite Sky-Expedition ladder (multi-silhouette islands, 18+ draftable relics, 4 Biome Boss Titans).",
+      "verified_source_urls": [
+        "https://entaltostudios.com/the-5-most-innovative-roguelites-of-2026/",
+        "https://gdcvault.com/free/gdc-26/"
+      ]
+    }
+  }
+}

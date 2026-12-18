@@ -17,6 +17,7 @@ import {
   barNotes,
   BARS_PER_SECTION,
   isDark,
+  type BossPhase,
   type Mood,
   type ScoreNote,
   stepSeconds,
@@ -36,6 +37,7 @@ const STINGER_COOLDOWN = 0.25;
 /** Dramatic musical stinger moments coordinated between SFX and live score. */
 export type StingerKind =
   | 'bossIntro'
+  | 'bossPhaseShift'
   | 'sigil1'
   | 'sigil2'
   | 'sigil3'
@@ -115,6 +117,8 @@ export class MusicPlayer {
   #biome: Biome = 'highmeadow';
   #dangerWanted = 0;
   #danger = 0;
+  #bossPhaseWanted: BossPhase = 0;
+  #bossPhase: BossPhase = 0;
   #bar = 0;
   #step = 0;
   #nextTime = 0;
@@ -165,6 +169,11 @@ export class MusicPlayer {
     return this.#danger;
   }
 
+  /** Active Boss Titan phase (0 = no boss, 1..3 = phase escalation) currently driving the score. */
+  get bossPhase(): BossPhase {
+    return this.#bossPhase;
+  }
+
   /**
    * Names the Paragon fighting on the island on screen, or null. Its theme
    * comes in at the start of the next phrase, so no tune is cut in half.
@@ -182,6 +191,12 @@ export class MusicPlayer {
   setDangerIntensity(intensity: number): void {
     if (!Number.isFinite(intensity)) return;
     this.#dangerWanted = Math.max(0, Math.min(1, intensity));
+  }
+
+  /** Sets the active Boss Titan phase (`0 | 1 | 2 | 3`); takes effect on the next beat boundary. */
+  setBossPhase(phase: BossPhase): void {
+    const safe = phase === 3 ? 3 : phase === 2 ? 2 : phase === 1 ? 1 : 0;
+    this.#bossPhaseWanted = safe;
   }
 
   /** True while there are instruments still to build. */
@@ -213,6 +228,7 @@ export class MusicPlayer {
     try {
       if (
         kind === 'bossIntro' ||
+        kind === 'bossPhaseShift' ||
         kind === 'collapseHeart' ||
         kind === 'victory' ||
         kind === 'defeat'
@@ -222,6 +238,14 @@ export class MusicPlayer {
       if (kind === 'bossIntro') {
         this.#playFillNote(graph, 'drumLow', 0, now, 0.78);
         this.#playFillNote(graph, 'chime', 50, now + 0.04, 0.52);
+      } else if (kind === 'bossPhaseShift') {
+        this.#playFillNote(graph, 'drumLow', 0, now, 0.88);
+        this.#playFillNote(graph, 'chime', 50, now + 0.05, 0.56);
+        const phase = Math.max(this.#bossPhase, this.#bossPhaseWanted);
+        const brassChord = phase >= 3 ? [50, 57, 62, 74] : phase >= 2 ? [50, 57, 65] : [50, 57, 62];
+        brassChord.forEach((pitch, index) => {
+          this.#playFillNote(graph, 'brass', pitch, now + 0.02 + index * 0.06, 0.62 + index * 0.08);
+        });
       } else if (kind === 'sigil1' || kind === 'sigil2' || kind === 'sigil3') {
         const notes =
           kind === 'sigil1' ? [74, 81] : kind === 'sigil2' ? [74, 78, 81] : [74, 78, 81, 86];
@@ -421,6 +445,7 @@ export class MusicPlayer {
       this.#biome = this.#biomeWanted;
       this.#applyBiomeTone(graph);
       this.#danger = this.#dangerWanted;
+      this.#bossPhase = this.#bossPhaseWanted;
       this.#bar = 0;
       this.#step = 0;
       this.#notes = null;
@@ -446,8 +471,14 @@ export class MusicPlayer {
         }
       }
 
+      // Boss Titan phase shifts apply cleanly on the next beat boundary so escalation feels immediate.
+      if (this.#bossPhase !== this.#bossPhaseWanted && this.#step % 4 === 0) {
+        this.#bossPhase = this.#bossPhaseWanted;
+        this.#notes = null;
+      }
+
       const mood = this.#playing;
-      const step = stepSeconds(mood);
+      const step = stepSeconds(mood, this.#bossPhase);
       if (this.#notes === null) {
         if (this.#bar % (BARS_PER_SECTION / 2) === 0) {
           this.#hero = this.#heroWanted;
@@ -457,7 +488,16 @@ export class MusicPlayer {
           this.#applyBiomeTone(graph);
         }
         this.#danger = this.#dangerWanted;
-        this.#notes = barNotes(mood, this.#bar, this.#seed, this.#hero, this.#biome, this.#danger);
+        this.#bossPhase = this.#bossPhaseWanted;
+        this.#notes = barNotes(
+          mood,
+          this.#bar,
+          this.#seed,
+          this.#hero,
+          this.#biome,
+          this.#danger,
+          this.#bossPhase,
+        );
       }
       for (const note of this.#notes) {
         if (note.at !== this.#step) continue;
@@ -484,7 +524,7 @@ export class MusicPlayer {
    */
   #applyQuantizedTransition(graph: Graph, from: Mood, to: Mood, at: number): void {
     const keepPhrase = sameFamily(from, to);
-    const step = stepSeconds(to);
+    const step = stepSeconds(to, this.#bossPhaseWanted);
     this.#fadeHeld(at, 0.28);
 
     // Musical transition swell right at the boundary.
@@ -512,6 +552,7 @@ export class MusicPlayer {
     this.#biome = this.#biomeWanted;
     this.#applyBiomeTone(graph);
     this.#danger = this.#dangerWanted;
+    this.#bossPhase = this.#bossPhaseWanted;
     if (keepPhrase) {
       // Preserve bar progression seamlessly across assault<->starfall or menu<->calm.
       if (this.#step >= STEPS_PER_BAR / 2) {

@@ -55,7 +55,8 @@ export type Armed =
   | { readonly kind: 'squad'; readonly unitType: string }
   | { readonly kind: 'paragon' }
   | { readonly kind: 'invocation'; readonly invocation: string }
-  | { readonly kind: 'power'; readonly slot: 0 | 1 | 2 };
+  | { readonly kind: 'power'; readonly slot: 0 | 1 | 2 }
+  | { readonly kind: 'rallyFlare' };
 
 /** Where a raider's Paragon is: still to be sent down, on its way, in the fight, or fallen. */
 export type ParagonStatus = 'ready' | 'landing' | 'fighting' | 'fallen';
@@ -111,6 +112,8 @@ export function sameArmed(a: Armed | null, b: Armed | null): boolean {
       return b.kind === 'power' && a.slot === b.slot;
     case 'paragon':
       return b.kind === 'paragon';
+    case 'rallyFlare':
+      return b.kind === 'rallyFlare';
   }
 }
 
@@ -203,6 +206,29 @@ export class RaidTool implements Tool {
       case 'power':
         this.#usePower(armed.slot, aim);
         break;
+      case 'rallyFlare': {
+        const hit = structureAt(
+          this.#host.session.sim.world,
+          this.#host.data,
+          this.#host.island.id,
+          aim.start,
+          {
+            viewer: this.#host.session.localPlayer,
+            standingOnly: true,
+            reach: TARGET_REACH,
+          },
+        );
+        if (
+          this.#send({
+            type: 'rallyFlare',
+            at: toVec2(aim.start),
+            target: hit?.id ?? null,
+          })
+        ) {
+          this.#armed = null;
+        }
+        break;
+      }
     }
     this.#host.changed();
   }
@@ -330,6 +356,34 @@ export class RaidTool implements Tool {
     if (armed.kind === 'paragon') {
       const valid = this.#host.session.check({ type: 'landParagon', at: toVec2(spot) }) === null;
       return { ...NO_OVERLAY, landings: [{ x: spot.x, z: spot.z, valid }] };
+    }
+    if (armed.kind === 'rallyFlare') {
+      const hit = structureAt(
+        this.#host.session.sim.world,
+        this.#host.data,
+        this.#host.island.id,
+        spot,
+        {
+          viewer: this.#host.session.localPlayer,
+          standingOnly: true,
+          reach: TARGET_REACH,
+        },
+      );
+      const def = hit === null ? undefined : this.#host.data.structure(hit.type);
+      const highlight =
+        hit !== null && def !== undefined
+          ? {
+              structure: hit.id,
+              tile: hit.tile,
+              size: footprintOf(def, hit.facing),
+              tone: 'target' as const,
+            }
+          : null;
+      return {
+        ...NO_OVERLAY,
+        rings: [{ x: spot.x, z: spot.z, radius: 2.2, tone: 'guide' }],
+        highlights: highlight === null ? [] : [highlight],
+      };
     }
     const def =
       armed.kind === 'invocation'

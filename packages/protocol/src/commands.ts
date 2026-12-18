@@ -416,6 +416,44 @@ export interface RecallAidCommand {
 // ---------------------------------------------------------------------------
 
 /** Everything a player can ask the simulation to do. */
+/**
+ * 1-charge mid-raid Rally Flare: redirects all living raiding squads on the
+ * current raided island toward a chosen ground spot or structure for 8 seconds.
+ */
+export interface RallyFlareCommand {
+  readonly type: 'rallyFlare';
+  readonly at: Vec2;
+  readonly target: EntityId | null;
+}
+
+/** Pick 1 of the 3 offered Roguelite Sky-Expedition relics between stages. */
+export interface DraftRelicCommand {
+  readonly type: 'draftRelic';
+  readonly relicId: string;
+}
+
+/** One entry of an instant Founding blueprint quick-deploy command. */
+export interface QuickBlueprintEntry {
+  readonly structureType: StructureTypeId;
+  readonly tile: TilePos;
+  readonly facing: Facing;
+}
+
+/**
+ * 1-click Founding quick-blueprint deploy: places up to 32 affordable blueprint
+ * pieces in a single deterministic tick during the Founding phase.
+ */
+export interface QuickBlueprintCommand {
+  readonly type: 'quickBlueprint';
+  readonly structures: readonly QuickBlueprintEntry[];
+}
+
+/** Claim a contested mid-match World Event (e.g. Falling Starheart Meteor). */
+export interface ClaimWorldEventCommand {
+  readonly type: 'claimWorldEvent';
+  readonly eventId: EntityId;
+}
+
 export type Command =
   | PlaceStructureCommand
   | MoveStructureCommand
@@ -451,7 +489,11 @@ export type Command =
   | LendWispCommand
   | AidParagonCommand
   | ReinforceAllyCommand
-  | RecallAidCommand;
+  | RecallAidCommand
+  | RallyFlareCommand
+  | DraftRelicCommand
+  | QuickBlueprintCommand
+  | ClaimWorldEventCommand;
 
 /** The name of a command, for example `landSquad`. */
 export type CommandType = Command['type'];
@@ -493,6 +535,10 @@ export const COMMAND_TYPES = [
   'aidParagon',
   'reinforceAlly',
   'recallAid',
+  'rallyFlare',
+  'draftRelic',
+  'quickBlueprint',
+  'claimWorldEvent',
 ] as const satisfies readonly CommandType[];
 
 const VALID_RESOURCES = new Set<string>(['skystone', 'aether', 'starshards']);
@@ -523,6 +569,21 @@ function isEntityIdList(v: unknown): boolean {
     v.length > 0 &&
     v.length <= MAX_BULK_STRUCTURES &&
     v.every((entry) => isWholeNum(entry))
+  );
+}
+
+function isQuickBlueprintList(v: unknown): boolean {
+  return (
+    Array.isArray(v) &&
+    v.length > 0 &&
+    v.length <= MAX_BULK_STRUCTURES &&
+    v.every(
+      (entry) =>
+        isObj(entry) &&
+        typeof entry.structureType === 'string' &&
+        isTileVal(entry.tile) &&
+        isFacingVal(entry.facing),
+    )
   );
 }
 
@@ -630,6 +691,14 @@ export function validateCommand(value: unknown): value is Command {
       return isWholeNum(value.island) && isVec2Val(value.at);
     case 'reinforceAlly':
       return isWholeNum(value.island) && typeof value.unitType === 'string' && isVec2Val(value.at);
+    case 'rallyFlare':
+      return isVec2Val(value.at) && (value.target === null || isWholeNum(value.target));
+    case 'draftRelic':
+      return typeof value.relicId === 'string' && value.relicId.length > 0;
+    case 'quickBlueprint':
+      return isQuickBlueprintList(value.structures);
+    case 'claimWorldEvent':
+      return isWholeNum(value.eventId);
     default:
       return false;
   }
@@ -746,7 +815,13 @@ export type RejectReason =
    * Your Ascension tier does not unlock it yet, or it is the Starheart, which
    * stays. `limitReached` is for a count or a level that can go no higher.
    */
-  | 'locked';
+  | 'locked'
+  /** Your single Rally Flare charge for this raid has already been spent. */
+  | 'rallyUsed'
+  /** No Relic draft choice is currently open, or that relic is not among the 3 choices. */
+  | 'noRelicChoice'
+  /** Instant quick-blueprint deploy is available only during the Founding phase. */
+  | 'notFounding';
 
 /** Every reason, in a fixed order. */
 export const REJECT_REASONS = [
@@ -791,6 +866,9 @@ export const REJECT_REASONS = [
   'notAiding',
   'noWreckage',
   'needsUpgrade',
+  'rallyUsed',
+  'noRelicChoice',
+  'notFounding',
 ] as const satisfies readonly RejectReason[];
 
 // Compile-time guard: adding to Command or RejectReason without updating the fixed lists fails typecheck.

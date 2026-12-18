@@ -34,12 +34,16 @@ import type {
 } from './ids.ts';
 import type { Angle, Facing, TilePos, Vec2, Vec3 } from './space.ts';
 import type {
+  BiomeHazardKind,
+  BossTitanId,
+  ComboKind,
   MatchPhase,
   RaidEndReason,
   ResourcesView,
   Sigil,
   SkyDropKind,
   WarOrderKind,
+  WorldEventKind,
 } from './state.ts';
 
 interface EventBase {
@@ -72,7 +76,7 @@ export interface MatchPhaseChangedEvent extends EventBase {
 }
 
 /** Why a seat's Renown changed. */
-export type RenownReason = 'sigil' | 'cleanDefense' | 'leaderBonus';
+export type RenownReason = 'sigil' | 'cleanDefense' | 'leaderBonus' | 'bountyStreak' | 'worldEvent';
 
 export interface RenownChangedEvent extends EventBase {
   readonly type: 'renownChanged';
@@ -858,6 +862,102 @@ export interface TeamBondBurstEvent extends EventBase {
 }
 
 // ---------------------------------------------------------------------------
+// Shattersky 2.0: Combos, Parries, Bosses, Hazards, Rim Crumbles & Expedition
+// ---------------------------------------------------------------------------
+
+/** Two synergistic abilities reacted into an elemental combo explosion. */
+export interface ComboTriggeredEvent extends EventBase {
+  readonly type: 'comboTriggered';
+  readonly kind: ComboKind;
+  readonly owner: PlayerId;
+  readonly island: IslandId;
+  readonly at: Vec2;
+  readonly radius: Fixed;
+  readonly affected: readonly EntityId[];
+}
+
+/** A defender timed Ward within the 250ms Perfect-Ward parry window. */
+export interface PerfectWardEvent extends EventBase {
+  readonly type: 'perfectWard';
+  readonly defender: PlayerId;
+  readonly island: IslandId;
+  readonly structure: EntityId;
+  readonly at: Vec2;
+  readonly refundedAether: number;
+  readonly knockedBack: readonly EntityId[];
+}
+
+/** An attacker fired their 1-charge mid-raid Rally Flare to redirect squads. */
+export interface RallyFlareUsedEvent extends EventBase {
+  readonly type: 'rallyFlareUsed';
+  readonly player: PlayerId;
+  readonly raid: RaidId;
+  readonly island: IslandId;
+  readonly at: Vec2;
+  readonly target: EntityId | null;
+}
+
+/** A Biome Boss Titan shifted phases (70%/35% HP) or exposed its weak point. */
+export interface BossPhaseShiftEvent extends EventBase {
+  readonly type: 'bossPhaseShift';
+  readonly boss: EntityId;
+  readonly bossId: BossTitanId;
+  readonly island: IslandId;
+  readonly phase: 1 | 2 | 3;
+  readonly weakPointExposed: boolean;
+  readonly at: Vec2;
+}
+
+/** A heavy blast or topple sheared a chunk off the island's outer cliff rim. */
+export interface RimCrumbleEvent extends EventBase {
+  readonly type: 'rimCrumble';
+  readonly crumble: EntityId;
+  readonly island: IslandId;
+  readonly at: Vec2;
+  readonly radius: Fixed;
+}
+
+/** A toppling tall structure knocked down an adjacent tall structure in a domino chain. */
+export interface ChainToppleEvent extends EventBase {
+  readonly type: 'chainTopple';
+  readonly fromStructure: EntityId;
+  readonly toStructure: EntityId;
+  readonly island: IslandId;
+  readonly at: Vec2;
+  readonly direction: Angle;
+}
+
+/** An interactive biome environmental hazard pulsed across an island zone. */
+export interface BiomeHazardPulseEvent extends EventBase {
+  readonly type: 'biomeHazardPulse';
+  readonly hazard: EntityId;
+  readonly kind: BiomeHazardKind;
+  readonly island: IslandId;
+  readonly at: Vec2;
+  readonly radius: Fixed;
+  readonly direction: Angle | null;
+}
+
+/** A mid-match contested World Event spawned or was claimed by a Warden. */
+export interface WorldEventTriggeredEvent extends EventBase {
+  readonly type: 'worldEventTriggered';
+  readonly eventId: EntityId;
+  readonly kind: WorldEventKind;
+  readonly island: IslandId;
+  readonly at: Vec2;
+  readonly claimedBy: PlayerId | null;
+  readonly renownReward: number;
+}
+
+/** A Warden drafted a Roguelite Sky-Expedition relic between stages. */
+export interface RelicDraftedEvent extends EventBase {
+  readonly type: 'relicDrafted';
+  readonly player: PlayerId;
+  readonly relicId: string;
+  readonly stage: number;
+}
+
+// ---------------------------------------------------------------------------
 // The full set
 // ---------------------------------------------------------------------------
 
@@ -924,7 +1024,16 @@ export type SimEvent =
   | WispLentEvent
   | AllyReinforcedEvent
   | AidRecalledEvent
-  | TeamBondBurstEvent;
+  | TeamBondBurstEvent
+  | ComboTriggeredEvent
+  | PerfectWardEvent
+  | RallyFlareUsedEvent
+  | BossPhaseShiftEvent
+  | RimCrumbleEvent
+  | ChainToppleEvent
+  | BiomeHazardPulseEvent
+  | WorldEventTriggeredEvent
+  | RelicDraftedEvent;
 
 /** The name of an event, for example `squadLanded`. */
 export type SimEventType = SimEvent['type'];
@@ -996,6 +1105,15 @@ export const EVENT_TYPES = [
   'allyReinforced',
   'aidRecalled',
   'teamBondBurst',
+  'comboTriggered',
+  'perfectWard',
+  'rallyFlareUsed',
+  'bossPhaseShift',
+  'rimCrumble',
+  'chainTopple',
+  'biomeHazardPulse',
+  'worldEventTriggered',
+  'relicDrafted',
 ] as const satisfies readonly SimEventType[];
 
 // Compile-time guard: adding to SimEvent without updating EVENT_TYPES fails typecheck.

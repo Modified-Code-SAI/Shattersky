@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GAME_DATA, indexGameData } from '@shattersky/data';
+import { EXPEDITION_RELICS, GAME_DATA, indexGameData } from '@shattersky/data';
 import { fixedFromInt } from '@shattersky/protocol';
 import { createDemoSetup, createSim } from '@shattersky/sim';
 import {
@@ -175,5 +175,147 @@ describe('battle callouts', () => {
     for (const badMoment of [...badKeys, 'commander']) {
       expect(bossCallout('highmeadowBoss', badMoment as 'intro'), `moment:${badMoment}`).toBeNull();
     }
+  });
+
+  it('provides formant herald motifs for all 4 Biome Boss Titans and callouts for all 9 Shattersky 2.0 events', () => {
+    const hearer = hearerFor(1);
+    const at = { x: fixedFromInt(20), y: fixedFromInt(20) };
+
+    for (const bossId of [
+      'verdantWarden',
+      'solarWyrm',
+      'glacialSovereign',
+      'tempestLeviathan',
+    ] as const) {
+      const motif = heraldMotifFor({ speaker: 'bossCommander', pitchHz: 146.83, bossId });
+      expect(motif.notes.length, bossId).toBeGreaterThanOrEqual(4);
+      expect(motif.formants, bossId).toBeDefined();
+
+      const shift = calloutFor(
+        {
+          type: 'bossPhaseShift',
+          tick: 10,
+          boss: 77,
+          bossId,
+          island: 1,
+          phase: 2,
+          weakPointExposed: false,
+          at,
+        },
+        hearer,
+      );
+      expect(shift?.speaker, bossId).toBe('bossCommander');
+      expect(shift?.bossId, bossId).toBe(bossId);
+      expect(shift?.text.length, bossId).toBeGreaterThan(10);
+
+      const weak = calloutFor(
+        {
+          type: 'bossPhaseShift',
+          tick: 12,
+          boss: 77,
+          bossId,
+          island: 1,
+          phase: 2,
+          weakPointExposed: true,
+          at,
+        },
+        hearer,
+      );
+      expect(weak?.text).toContain('Weak point exposed');
+    }
+
+    expect(
+      calloutFor(
+        {
+          type: 'comboTriggered',
+          tick: 1,
+          kind: 'singularity',
+          owner: 0,
+          island: 1,
+          at,
+          radius: fixedFromInt(4),
+          affected: [1],
+        },
+        hearer,
+      )?.text,
+    ).toContain('Singularity');
+    expect(
+      calloutFor(
+        {
+          type: 'perfectWard',
+          tick: 2,
+          defender: 1,
+          island: 1,
+          structure: 40,
+          at,
+          refundedAether: 40,
+          knockedBack: [2],
+        },
+        hearer,
+      )?.text,
+    ).toContain('Perfect Ward');
+    expect(
+      calloutFor(
+        { type: 'rallyFlareUsed', tick: 3, player: 0, raid: 1, island: 1, at, target: null },
+        hearer,
+      )?.text,
+    ).toContain('Rally Flare');
+    expect(
+      calloutFor(
+        { type: 'rimCrumble', tick: 4, crumble: 10, island: 1, at, radius: fixedFromInt(2) },
+        hearer,
+      )?.text,
+    ).toContain('Cliff rim');
+    expect(
+      calloutFor(
+        {
+          type: 'chainTopple',
+          tick: 5,
+          fromStructure: 1,
+          toStructure: 2,
+          island: 1,
+          at,
+          direction: 0,
+        },
+        hearer,
+      )?.text,
+    ).toContain('Domino');
+    expect(
+      calloutFor(
+        {
+          type: 'biomeHazardPulse',
+          tick: 6,
+          hazard: 9,
+          kind: 'magmaFissure',
+          island: 1,
+          at,
+          radius: fixedFromInt(3),
+          direction: null,
+        },
+        hearer,
+      )?.text,
+    ).toContain('Magma');
+    expect(
+      calloutFor(
+        {
+          type: 'worldEventTriggered',
+          tick: 7,
+          eventId: 12,
+          kind: 'starheartMeteor',
+          island: 2,
+          at,
+          claimedBy: null,
+          renownReward: 2,
+        },
+        hearer,
+      )?.text,
+    ).toContain('Starheart Meteor');
+    const firstRelic = EXPEDITION_RELICS[0]!;
+    expect(
+      calloutFor(
+        { type: 'relicDrafted', tick: 8, player: 0, relicId: firstRelic.id, stage: 2 },
+        hearer,
+      )?.text,
+    ).toContain(`Relic Bound: ${firstRelic.name}`);
   });
 });

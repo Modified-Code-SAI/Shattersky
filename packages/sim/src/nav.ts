@@ -24,6 +24,7 @@ import type { Ctx } from './context.ts';
 import * as fx from './fx.ts';
 import { footprintOf, type Rect } from './geometry.ts';
 import type { SimStructure } from './state.ts';
+import { isTileWalkableInTopology } from './topologies.ts';
 
 const ONE: number = FIXED_ONE;
 const HALF = ONE / 2;
@@ -169,7 +170,9 @@ function newGrid(ctx: Ctx, islandId: number): NavGrid | undefined {
       const nearY = fx.clamp(island.centre.y, (ty * ONE) as Fixed, ((ty + 1) * ONE) as Fixed);
       const dx = nearX - island.centre.x;
       const dy = nearY - island.centre.y;
-      if (dx * dx + dy * dy <= rimSq) inside[ty * size + tx] = 1;
+      if (dx * dx + dy * dy <= rimSq && isTileWalkableInTopology(island.topology, size, tx, ty)) {
+        inside[ty * size + tx] = 1;
+      }
     }
   }
   return {
