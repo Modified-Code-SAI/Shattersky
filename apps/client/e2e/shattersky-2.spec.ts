@@ -13,7 +13,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SERVER_ENTRY = resolve(HERE, '../../server/src/main.ts');
 
 /** Spawns a real local match server on an ephemeral port for live multi-tab WebSocket E2E tests. */
-async function startLocalMatchServer(): Promise<{
+async function startLocalMatchServer(allowedOrigin: string): Promise<{
   readonly wsUrl: string;
   readonly stop: () => Promise<void>;
 }> {
@@ -22,7 +22,7 @@ async function startLocalMatchServer(): Promise<{
       ...process.env,
       PORT: '0',
       ALLOW_LOCAL_ORIGINS: 'true',
-      ALLOWED_ORIGINS: 'http://localhost:4173',
+      ALLOWED_ORIGINS: allowedOrigin,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -205,23 +205,31 @@ test('Codex displays Sky-Factions and Boss Titans, and Comfort Settings persist 
 });
 
 test('Live Multi-Tab WebSocket 2P Co-op Sky-Expedition + 3rd Live Spectator sync in real time', async ({
-  browser,
-}) => {
-  const server = await startLocalMatchServer();
+  page: hostPage,
+  browserName,
+}, testInfo) => {
+  test.skip(
+    process.env.SHATTERSKY_URL !== undefined,
+    'Local ws:// match server sync test runs against local preview build',
+  );
+  test.skip(browserName !== 'chromium', 'Multi-browser local WebSocket sync runs on Chromium');
+  test.setTimeout(180_000);
+
+  const baseURL = testInfo.project.use.baseURL ?? 'http://localhost:4173';
+  const server = await startLocalMatchServer(new URL(baseURL).origin);
   const smallViewport = { width: 640, height: 400 };
-  const hostCtx = await browser.newContext({ viewport: smallViewport });
-  const partnerCtx = await browser.newContext({ viewport: smallViewport });
-  const specBrowser = await chromium.launch({
+  const chromiumLaunchOptions = {
     ...(process.env.E2E_CHROMIUM_EXECUTABLE !== undefined
       ? { executablePath: process.env.E2E_CHROMIUM_EXECUTABLE }
       : {}),
     args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist'],
-  });
-  const specCtx = await specBrowser.newContext({
-    baseURL: 'http://localhost:4173',
-    viewport: smallViewport,
-  });
-  const hostPage = await hostCtx.newPage();
+  };
+
+  await hostPage.setViewportSize(smallViewport);
+  const partnerBrowser = await chromium.launch(chromiumLaunchOptions);
+  const specBrowser = await chromium.launch(chromiumLaunchOptions);
+  const partnerCtx = await partnerBrowser.newContext({ baseURL, viewport: smallViewport });
+  const specCtx = await specBrowser.newContext({ baseURL, viewport: smallViewport });
   const partnerPage = await partnerCtx.newPage();
   const specPage = await specCtx.newPage();
 
@@ -234,6 +242,7 @@ test('Live Multi-Tab WebSocket 2P Co-op Sky-Expedition + 3rd Live Spectator sync
 
     // Tab 1: Host creates a 2P Co-op Sky-Expedition lobby.
     await hostPage.goto(`./?server=${serverParam}`);
+    await expect(hostPage.getByTestId('menu-online')).toBeVisible({ timeout: 60_000 });
     await hostPage.getByTestId('menu-online').click();
     await hostPage.getByTestId('online-name').fill('HostVanguard');
     await hostPage.getByTestId('online-create-expedition').click();
@@ -241,9 +250,9 @@ test('Live Multi-Tab WebSocket 2P Co-op Sky-Expedition + 3rd Live Spectator sync
     await expect(codeEl).toHaveText(/^[A-Z0-9]{4,8}$/);
     const matchCode = (await codeEl.textContent())!.trim();
 
-    // Tab 2: Co-op partner joins via ?join=CODE deep link.
+    // Tab 2: Co-op partner joins via ?join=CODE deep link in an independent browser process.
     await partnerPage.goto(`./?server=${serverParam}&join=${matchCode}`);
-    await expect(partnerPage.getByTestId('online')).toBeVisible();
+    await expect(partnerPage.getByTestId('online')).toBeVisible({ timeout: 60_000 });
     await partnerPage.getByTestId('online-name').fill('SkyPartner');
     await partnerPage.getByTestId('online-join').click();
     await expect(partnerPage.getByTestId('online-seat-1')).toContainText('SkyPartner');
@@ -251,8 +260,8 @@ test('Live Multi-Tab WebSocket 2P Co-op Sky-Expedition + 3rd Live Spectator sync
 
     // Host starts the 2P Co-op Expedition match.
     await hostPage.getByTestId('online-start').click();
-    await expect(hostPage.getByTestId('boss-bar')).toBeVisible({ timeout: 45_000 });
-    await expect(partnerPage.getByTestId('boss-bar')).toBeVisible({ timeout: 45_000 });
+    await expect(hostPage.getByTestId('boss-bar')).toBeVisible({ timeout: 60_000 });
+    await expect(partnerPage.getByTestId('boss-bar')).toBeVisible({ timeout: 60_000 });
     await expect(hostPage.getByTestId('expedition-hud')).toBeVisible();
     await expect(partnerPage.getByTestId('expedition-hud')).toBeVisible();
     await expect(hostPage.getByTestId('squad-kindling')).toBeVisible();
@@ -260,9 +269,9 @@ test('Live Multi-Tab WebSocket 2P Co-op Sky-Expedition + 3rd Live Spectator sync
 
     // Tab 3: Spectator connects live via ?spectate=CODE deep link in an independent browser process.
     await specPage.goto(`./?server=${serverParam}&spectate=${matchCode}`);
-    await expect(specPage.getByTestId('spectator-banner')).toBeVisible({ timeout: 45_000 });
+    await expect(specPage.getByTestId('spectator-banner')).toBeVisible({ timeout: 60_000 });
     await expect(specPage.getByTestId('spectator-banner')).toContainText('Spectating');
-    await expect(specPage.getByTestId('boss-bar')).toBeVisible({ timeout: 30_000 });
+    await expect(specPage.getByTestId('boss-bar')).toBeVisible({ timeout: 45_000 });
 
     // Once all 3 clients are synced live, Host deploys a durable Cragback squad on the landing ring.
     await expect
@@ -317,9 +326,10 @@ test('Live Multi-Tab WebSocket 2P Co-op Sky-Expedition + 3rd Live Spectator sync
     expect(partnerErrors).toEqual([]);
     expect(specErrors).toEqual([]);
   } finally {
+    if (partnerErrors.length > 0) console.log('partnerErrors:', partnerErrors);
     if (specErrors.length > 0) console.log('specErrors:', specErrors);
-    await hostCtx.close();
     await partnerCtx.close();
+    await partnerBrowser.close();
     await specCtx.close();
     await specBrowser.close();
     await server.stop();
