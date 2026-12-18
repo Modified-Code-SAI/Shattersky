@@ -942,6 +942,20 @@ export function BuildHud({
             </span>
           ) : null}
         </p>
+        {!model.sandbox && model.canQuickBlueprint === true ? (
+          <button
+            type="button"
+            class="primary quick-blueprint-btn"
+            onClick={() => actions.quickDeployBlueprint?.()}
+            data-testid="build-quick-blueprint"
+            title="Instantly deploy affordable pieces of your saved blueprint during the Founding truce"
+          >
+            {model.quickBlueprintKey !== undefined && model.quickBlueprintKey !== '' ? (
+              <span class="key">{model.quickBlueprintKey}</span>
+            ) : null}
+            Quick-Deploy Blueprint
+          </button>
+        ) : null}
         {!model.sandbox && model.buildNext !== null ? (
           <BuildNext next={model.buildNext} actions={actions} />
         ) : null}

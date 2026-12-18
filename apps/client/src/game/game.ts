@@ -6,7 +6,7 @@
  * moves the camera, draws the controls' marks, and, when something the
  * interface shows has changed, hands Preact a fresh `UiModel`.
  */
-import type { DataIndex, StructureDef } from '@shattersky/data';
+import { bossTitanById, relicById, type DataIndex, type StructureDef } from '@shattersky/data';
 import {
   MS_PER_MINUTE,
   TICK_RATE,
@@ -41,19 +41,35 @@ import {
   buildBuildModel,
   buildRaidModel,
   buildTopBar,
+  type BossHudModel,
   type CeremonyModel,
   type CombatFeedItem,
   type CombatFeedTone,
+  type ExpeditionHudModel,
   type Graphics,
   type Panel,
   type Screen,
+  type SpectatorBannerModel,
   type UiModel,
   type UltimateAuraModel,
+  type WorldEventHudModel,
 } from '../ui/model.ts';
 import { isBuildable, layoutOf, type Blueprint } from './blueprint.ts';
 import { shellStateOf, stepDayTime, targetDayTime } from './atmosphere-clock.ts';
 import { CAMPAIGN_MISSIONS, isMissionUnlocked, type CampaignMission } from './campaign.ts';
 import { CombatTextPool } from './combat-text.ts';
+import {
+  createExpeditionRun,
+  currentStageSpec,
+  loadExpeditionBest,
+  onRelicDrafted,
+  onStageLost,
+  onStageWon,
+  saveExpeditionBest,
+  toExpeditionView,
+  type ExpeditionBest,
+  type ExpeditionRun,
+} from './expedition-run.ts';
 import { equippedSkinFor } from './mastery.ts';
 import { isParagonId, PARAGON_IDS, PARAGON_THEMES, type ParagonId } from './paragons.ts';
 import { PRESETS, buildPresetLayout, type PresetId } from './presets.ts';
@@ -61,6 +77,7 @@ import { CameraRig, overviewOf, type CameraLimits, type CameraView } from './cam
 import { footprintCentre, footprintOf, shapeOf, toVec2 } from './ground.ts';
 import { actionDef, isBindable, keyLabel, rebind, unbind } from './input/bindings.ts';
 import { edgePan } from './input/edge-pan.ts';
+import { GamepadController, moveGamepadFocus } from './input/gamepad.ts';
 import { Keyboard } from './input/keyboard.ts';
 import { Pointer, type PointerSpot } from './input/pointer.ts';
 import { NO_OVERLAY, type HighlightMark, type OverlayView, type RingMark } from './overlay.ts';
@@ -106,6 +123,7 @@ import {
   EMPTY_LAYOUT,
   builderScenario,
   campaignScenario,
+  expeditionScenario,
   freeForAllScenario,
   ownRaidScenario,
   liveScenario,
@@ -384,6 +402,14 @@ export class Game implements UiActions {
   #bossBreached = false;
   /** Currently active Community Stronghold being raided, or null. */
   #activeStronghold: SharedStronghold | null = null;
+  /** Active Solo Roguelite Sky-Expedition run state, or null outside Expedition. */
+  #expedition: ExpeditionRun | null = null;
+  /** Persisted best Sky-Expedition stage record on this machine. */
+  #expeditionBest: ExpeditionBest;
+  /** True while watching a live match as a read-only spectator. */
+  #spectating = false;
+  /** Web Gamepad API controller (strictly zero Pointer Lock). */
+  readonly #gamepad = new GamepadController();
 
   #dirty = true;
   #lastTime: number | null = null;
@@ -413,6 +439,7 @@ export class Game implements UiActions {
     this.#store = options.store;
     this.#present = options.present;
     this.#settings = loadSettings(options.store);
+    this.#expeditionBest = loadExpeditionBest(options.store);
     this.#account = options.account;
     this.#blueprint = options.account.blueprint;
     this.#unlistenAccount = options.account.listen({
@@ -426,7 +453,9 @@ export class Game implements UiActions {
       },
     });
     this.#stage.setQuality(qualityFromQuery(options.query, this.#settings.quality));
-    this.#stage.setShake(this.#settings.screenShake ? 1 : 0);
+    this.#stage.setShake(this.#settings.screenShake && !this.#reducedMotion() ? 1 : 0);
+    this.#stage.setFogRelief?.(this.#settings.fogRelief);
+    this.#stage.setReducedMotion?.(this.#reducedMotion());
     this.#sounds = options.sounds ?? null;
     this.#sounds?.setLevels(this.#settings);
     this.#sounds?.setAmbienceVolume?.(this.#settings.ambienceVolume);
@@ -507,6 +536,8 @@ export class Game implements UiActions {
     this.#session = this.#createSession(this.#scenario, autoplay);
     this.#island = this.#islandOf(this.#scenario);
     this.#rig = new CameraRig(this.#limitsOf(this.#island));
+    this.#rig.setBaseFov(this.#settings.fovDeg);
+    this.#rig.setReducedMotion(this.#reducedMotion());
     // The stage draws the controls' marks in the game's own look.
     this.#overlay = this.#stage.marks;
     if (!direct) {
@@ -514,10 +545,13 @@ export class Game implements UiActions {
       this.#sounds?.setBiome?.(this.#account.citadelBiome);
     }
     this.#enter(direct ? 'raid' : 'menu');
-    // An address that asks to join a match, or a seat still held in one, opens the window for it.
+    // An address that asks to join or spectate a match, or a seat still held in one, opens the window for it.
     if (!direct && (this.#online.asked || this.#online.hasSeat)) {
       this.#panel = 'online';
       this.#online.wake();
+      if (this.#online.askedSpectate && this.#online.spectateCode !== null) {
+        this.#online.spectate(this.#online.spectateCode);
+      }
     }
 
     this.#keyboard = new Keyboard({
@@ -901,6 +935,9 @@ export class Game implements UiActions {
         }
       }
       this.#present(model);
+    } else if (this.#tickDirty && typeof document !== 'undefined') {
+      const tickNode = document.querySelector('[data-testid="tick"]')?.firstChild;
+      if (tickNode?.nodeType === 3) tickNode.nodeValue = String(world.tick);
     }
     this.#labels?.show(this.#workLabels());
     this.#worldGuide?.show(guideVisual?.pin ?? null);
@@ -1001,6 +1038,75 @@ export class Game implements UiActions {
       edgeForward = edge.forward * seconds;
     }
     this.#steer(time, seconds, edgeRight, edgeForward);
+
+    // Poll Web Gamepad API cleanly without Pointer Lock.
+    const pad = this.#gamepad.poll(seconds);
+    if (pad.connected && pad.anyInput) {
+      if (this.#screen === 'menu' || this.#panel !== null) {
+        if (pad.menuDirection !== null) moveGamepadFocus(pad.menuDirection);
+        if (pad.confirm && typeof document !== 'undefined') {
+          const active = document.activeElement;
+          if (active instanceof HTMLElement && typeof active.click === 'function') {
+            active.click();
+          }
+        }
+        if (pad.cancel && this.#panel !== null) this.closePanel();
+        if (pad.togglePause && this.#panel === 'pause') this.closePanel();
+      } else if (this.#playing) {
+        if (pad.panX !== 0 || pad.panY !== 0) {
+          rig.pan(pad.panX * seconds, pad.panY * seconds, PAN_PER_SECOND * this.#settings.panSpeed);
+        }
+        if (pad.orbitDelta !== 0) {
+          rig.rotate(pad.orbitDelta * seconds * TURN_PER_SECOND * this.#settings.rotateSpeed);
+        }
+        if (pad.zoomDelta !== 0) {
+          rig.zoom(Math.exp(pad.zoomDelta * seconds * ZOOM_PER_SECOND * this.#settings.zoomSpeed));
+        }
+        if (pad.toggleFollowCam) this.toggleFollowCam();
+        if (pad.togglePause) this.openPanel('pause');
+        if (pad.cancel) this.#tool?.cancel();
+        if (pad.rallyFlare) this.armRallyFlare();
+        if (pad.power1) this.pickPower(0);
+        if (pad.power2) this.pickPower(1);
+        if (pad.cycleDelta !== 0 && this.#raidTool !== null) {
+          const deck = this.#raidTool.deck();
+          if (deck.length > 0) {
+            const currentIdx = deck.findIndex(
+              (entry) =>
+                this.#raidTool?.armed !== null &&
+                this.#raidTool?.armed.kind === entry.kind &&
+                (entry.kind !== 'squad' ||
+                  (this.#raidTool?.armed.kind === 'squad' &&
+                    this.#raidTool.armed.unitType === entry.unitType)),
+            );
+            const nextIdx =
+              currentIdx < 0 ? 0 : (currentIdx + pad.cycleDelta + deck.length) % deck.length;
+            const nextCard = deck[nextIdx];
+            if (nextCard !== undefined) this.#raidTool.arm(nextCard);
+          }
+        }
+      }
+    }
+
+    // Track the player's living Paragon when Follow-Cam mode is enabled.
+    if (this.#playing && rig.followMode) {
+      const player = this.#player();
+      const paragonId = player?.paragon?.unit ?? null;
+      const paragonUnit =
+        paragonId === null
+          ? undefined
+          : this.#session.sim.world.units.find(
+              (entry) => entry.id === paragonId && entry.island === this.#island.id,
+            );
+      if (paragonUnit !== undefined) {
+        rig.trackFollowTarget(
+          fixedToFloat(paragonUnit.pos.x),
+          fixedToFloat(paragonUnit.pos.y),
+          seconds,
+        );
+      }
+    }
+
     rig.update(seconds);
 
     const place = rig.placement();
@@ -1350,7 +1456,9 @@ export class Game implements UiActions {
   #replay(): void {
     this.#seed = (this.#seed + 1) % MAX_SEED;
     const yaw = this.#rig.view.yaw;
+    const openPanel = this.#screen === 'menu' ? this.#panel : null;
     this.#start(provingGroundScenario(this.#seed), this.#screen, true);
+    if (openPanel !== null) this.#panel = openPanel;
     // The view carries on turning from where it was.
     this.#rig.flyTo({ yaw });
     this.#rig.snap();
@@ -1823,6 +1931,7 @@ export class Game implements UiActions {
   }
 
   #reducedMotion(): boolean {
+    if (this.#settings.reducedMotion) return true;
     return (
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
@@ -1834,9 +1943,11 @@ export class Game implements UiActions {
     return this.#settings.cinematicEffects && !this.#reducedMotion();
   }
 
-  /** Schedules a solo/campaign impact hitstop beat; strictly suppressed in live multiplayer or reduced motion. */
+  /** Schedules a solo/campaign impact hitstop beat; strictly suppressed in menu, autoplay, live multiplayer, or reduced motion. */
   #applyHitstop(seconds: number): void {
     if (
+      this.#screen === 'menu' ||
+      this.#session.autoplay ||
       this.#scenario.live === true ||
       this.#clockHeld ||
       this.#watching !== null ||
@@ -2036,6 +2147,146 @@ export class Game implements UiActions {
           const won = raiding ? event.sigils.length > 0 : event.sigils.length === 0;
           this.#sounds?.playStinger?.(won ? 'victory' : 'defeat');
         }
+        if (this.#expedition !== null && this.#expedition.status === 'active') {
+          const bossAlive = (world.bosses ?? []).some(
+            (boss) => boss.island === event.island && !boss.defeated,
+          );
+          const stageCleared = event.sigils.length > 0 || !bossAlive;
+          if (stageCleared) {
+            const choices = world.expedition?.pendingChoices;
+            this.#expedition = onStageWon(
+              this.#expedition,
+              choices !== undefined && choices.length > 0 ? choices : undefined,
+            );
+            this.#expeditionBest = saveExpeditionBest(this.#store, this.#expedition);
+            if (this.#expedition.status === 'victory') {
+              this.#ceremony = {
+                id: this.#nextBannerId++,
+                kind: 'ascension',
+                title: 'SKY-EXPEDITION CONQUERED',
+                subtitle: 'All 5 Sky-Titan fortresses vanquished!',
+              };
+              this.#ceremonyUntil = this.#clockNow + 3600;
+              this.#pushFeed('Sky-Expedition Victory — All 5 Stages Cleared!', 'sigil', '★');
+            } else {
+              this.#pushFeed(
+                `Stage ${this.#expedition.stage} Cleared — Draft a Relic!`,
+                'loot',
+                '✦',
+              );
+            }
+          } else {
+            this.#expedition = onStageLost(this.#expedition);
+            this.#expeditionBest = saveExpeditionBest(this.#store, this.#expedition);
+            this.#pushFeed(`Expedition halted on Stage ${this.#expedition.stage}`, 'alert', '!');
+          }
+          this.#dirty = true;
+        }
+        break;
+      }
+      case 'comboTriggered': {
+        if (event.island !== viewedIsland) break;
+        const label =
+          event.kind === 'singularity'
+            ? 'SINGULARITY COMBO!'
+            : event.kind === 'arcOverload'
+              ? 'ARC OVERLOAD!'
+              : 'FIRESTORM SWEEP!';
+        this.#applyHitstop(0.06);
+        this.#pushFeed(label, 'power', '✦');
+        this.#popups?.spawn(
+          event.island,
+          fixedToFloat(event.at.x),
+          2.6,
+          fixedToFloat(event.at.y),
+          label,
+          'gold',
+          1.9,
+        );
+        break;
+      }
+      case 'perfectWard': {
+        if (event.island !== viewedIsland) break;
+        this.#applyHitstop(0.055);
+        this.#pushFeed(`Perfect Ward! +${event.refundedAether} Aether`, 'power', '◆');
+        this.#popups?.spawn(
+          event.island,
+          fixedToFloat(event.at.x),
+          2.4,
+          fixedToFloat(event.at.y),
+          'PERFECT WARD!',
+          'aether',
+          1.8,
+        );
+        break;
+      }
+      case 'rallyFlareUsed': {
+        if (event.island !== viewedIsland) break;
+        this.#pushFeed('Rally Flare — All squads converging!', 'power', '▲');
+        this.#popups?.spawn(
+          event.island,
+          fixedToFloat(event.at.x),
+          2.2,
+          fixedToFloat(event.at.y),
+          'RALLY FLARE!',
+          'gold',
+          1.7,
+        );
+        break;
+      }
+      case 'bossPhaseShift': {
+        if (event.island !== viewedIsland) break;
+        const def = bossTitanById(event.bossId);
+        const bossName = def.name;
+        this.#applyHitstop(0.08);
+        this.#sounds?.playStinger?.('bossPhaseShift');
+        this.#warBanner = {
+          id: this.#nextBannerId++,
+          kicker: 'BOSS TITAN',
+          title: `${bossName.toUpperCase()} — PHASE ${roman(event.phase)}`,
+          detail:
+            event.phase === 3
+              ? 'Final Enrage — Expose the Weak Point!'
+              : 'Titan power surging — Watch ground telegraphs!',
+          tone: 'crimson',
+        };
+        this.#warBannerUntil = this.#clockNow + 3200;
+        this.#pushFeed(`${bossName} entered Phase ${roman(event.phase)}`, 'alert', '☠');
+        this.#dirty = true;
+        break;
+      }
+      case 'chainTopple': {
+        if (event.island !== viewedIsland) break;
+        this.#applyHitstop(0.05);
+        this.#popups?.spawn(
+          event.island,
+          fixedToFloat(event.at.x),
+          2.5,
+          fixedToFloat(event.at.y),
+          'DOMINO TOPPLE!',
+          'gold',
+          1.7,
+        );
+        break;
+      }
+      case 'rimCrumble': {
+        if (event.island !== viewedIsland) break;
+        this.#pushFeed('Island cliff rim shattered!', 'alert', '▼');
+        break;
+      }
+      case 'worldEventTriggered': {
+        const label =
+          event.kind === 'starheartMeteor'
+            ? `Starheart Meteor landed (+${event.renownReward} Renown)`
+            : `Bounty Surge active (+${event.renownReward} Renown)`;
+        this.#pushFeed(label, 'loot', '★');
+        this.#dirty = true;
+        break;
+      }
+      case 'relicDrafted': {
+        const def = relicById(event.relicId);
+        this.#pushFeed(`Relic forged: ${def?.name ?? event.relicId}`, 'loot', '✦');
+        this.#dirty = true;
         break;
       }
       default:
@@ -2313,8 +2564,8 @@ export class Game implements UiActions {
 
   /** Sends a command if the simulation would take it. Says why when it would not. */
   #send(command: Command): boolean {
-    // A replay takes no new command: it would no longer be the match that was played.
-    if (this.#watching !== null) return false;
+    // Replays and read-only spectators cannot issue commands.
+    if (this.#watching !== null || this.#spectating) return false;
     const reason = this.#session.check(command);
     if (reason !== null) {
       this.#say(rejectionText(reason));
@@ -2345,7 +2596,18 @@ export class Game implements UiActions {
         this.#say(this.#settings.muted ? 'Sound off.' : 'Sound on.');
         break;
       case 'resetCamera':
+        this.#rig.setFollowMode(false);
         this.#rig.flyTo({ ...overviewOf(this.#rig.limits), yaw: this.#rig.goal.yaw });
+        this.#dirty = true;
+        break;
+      case 'toggleFollowCam':
+        this.toggleFollowCam();
+        break;
+      case 'rallyFlare':
+        this.armRallyFlare();
+        break;
+      case 'quickBlueprint':
+        this.quickDeployBlueprint();
         break;
       case 'swapView':
         this.#swapView();
@@ -2502,6 +2764,93 @@ export class Game implements UiActions {
     }
     this.#cachedGuide = guide;
 
+    const bosses = world.bosses ?? [];
+    const bossView =
+      this.#screen !== 'menu' && watching === null
+        ? (bosses.find((entry) => entry.island === this.#island.id && !entry.defeated) ??
+          bosses.find((entry) => entry.island === this.#island.id) ??
+          null)
+        : null;
+    const bossDef = bossView === null ? undefined : bossTitanById(bossView.bossId);
+    const bossModel: BossHudModel | null =
+      bossView === null
+        ? null
+        : {
+            id: bossView.id,
+            bossId: bossView.bossId,
+            name: bossDef?.name ?? bossView.bossId,
+            title: bossDef?.title ?? 'Sky-Titan',
+            hp: bossView.hp,
+            maxHp: bossView.maxHp,
+            phase: bossView.phase,
+            weakPointOpen: bossView.weakPointExposed && bossView.weakPointEndsTick > world.tick,
+            weakPointSecondsLeft: Math.max(
+              0,
+              Math.ceil((bossView.weakPointEndsTick - world.tick) / TICK_RATE),
+            ),
+            telegraphKind: bossView.telegraph?.kind ?? null,
+            ...(bossDef?.accentHex !== undefined ? { accentHex: bossDef.accentHex } : {}),
+            defeated: bossView.defeated,
+          };
+
+    const simExp = world.expedition ?? null;
+    const runExp = this.#expedition;
+    const expView = runExp !== null ? toExpeditionView(runExp) : simExp;
+    const expBiome = this.#scenario.setup.biomeId;
+    const expeditionModel: ExpeditionHudModel | null =
+      this.#screen !== 'menu' && watching === null && expView !== null
+        ? {
+            stage: expView.stage,
+            maxStages: expView.maxStages,
+            ...(expBiome !== undefined ? { biome: expBiome } : {}),
+            ...(this.#island.topology !== undefined ? { topology: this.#island.topology } : {}),
+            ...(runExp !== null ? { coop: runExp.coop } : { coop: world.players.length >= 3 }),
+            activeRelics: expView.activeRelics,
+            pendingChoices:
+              runExp !== null && runExp.pendingChoices.length > 0
+                ? runExp.pendingChoices
+                : expView.pendingChoices,
+            stageCleared: runExp?.status === 'drafting' || runExp?.status === 'victory',
+          }
+        : null;
+
+    const worldEvents = world.worldEvents ?? [];
+    const activeWorldEvent =
+      this.#screen !== 'menu' && watching === null
+        ? (worldEvents.find(
+            (ev) =>
+              ev.claimedBy === null && ev.expiresTick > world.tick && ev.island === this.#island.id,
+          ) ??
+          worldEvents.find((ev) => ev.claimedBy === null && ev.expiresTick > world.tick) ??
+          null)
+        : null;
+    const worldEventModel: WorldEventHudModel | null =
+      activeWorldEvent === null
+        ? null
+        : {
+            id: activeWorldEvent.id,
+            kind: activeWorldEvent.kind,
+            renownReward: activeWorldEvent.renownReward,
+            starshardsReward: activeWorldEvent.starshardsReward,
+            secondsLeft: Math.max(
+              0,
+              Math.ceil((activeWorldEvent.expiresTick - world.tick) / TICK_RATE),
+            ),
+            claimed: activeWorldEvent.claimedBy !== null,
+            island: activeWorldEvent.island,
+          };
+
+    const spectatorModel: SpectatorBannerModel | null = this.#spectating
+      ? {
+          active: true,
+          count: Math.max(1, this.#wardens?.spectators ?? 1),
+          matchCode: this.#wardens?.code ?? null,
+        }
+      : null;
+
+    const bountyStreak = player?.bountyStreak ?? 0;
+    const followCam = this.#rig.followMode;
+
     return {
       screen: this.#screen,
       panel: this.#panel,
@@ -2513,29 +2862,35 @@ export class Game implements UiActions {
               simSpeed: this.#canSpeed() ? this.#simSpeed : null,
               muted: this.#settings.muted,
               pingMs: this.#session instanceof LiveSession ? this.#session.pingMs : null,
+              followCam,
+              bountyStreak,
               phaseLabel:
-                this.#activeMission !== null
-                  ? `Sky-Conquest · Island ${this.#activeMission.index}`
-                  : this.#activeStronghold !== null
-                    ? `Community Raid · ${this.#activeStronghold.title}`
-                    : this.#scenario.kind === 'builder'
-                      ? 'Home Citadel'
-                      : null,
+                expeditionModel !== null
+                  ? `Sky-Expedition · Stage ${expeditionModel.stage}/${expeditionModel.maxStages}`
+                  : this.#activeMission !== null
+                    ? `Sky-Conquest · Island ${this.#activeMission.index}`
+                    : this.#activeStronghold !== null
+                      ? `Community Raid · ${this.#activeStronghold.title}`
+                      : this.#scenario.kind === 'builder'
+                        ? 'Home Citadel'
+                        : null,
             })
           : null,
       raid:
-        this.#screen === 'raid' && player !== undefined && raid !== null
+        this.#screen === 'raid' && player !== undefined && raid !== null && !this.#spectating
           ? buildRaidModel(world, this.#data, player, raid, {
               kind: this.#scenario.kind,
               armed,
               autoplay: this.#session.autoplay,
               bindings,
               breakdown: raid.phase === 'ended' ? this.#recap.breakdownFor(raid.id) : null,
+              rallyFlareArmed: armed?.kind === 'rallyFlare',
+              followCam,
               check: (command) => this.#session.check(command),
             })
           : null,
       build:
-        this.#screen === 'build' && player !== undefined && buildTool !== null
+        this.#screen === 'build' && player !== undefined && buildTool !== null && !this.#spectating
           ? buildBuildModel(world, this.#data, player, {
               piece: buildTool.piece,
               power: buildTool.power,
@@ -2553,7 +2908,10 @@ export class Game implements UiActions {
             })
           : null,
       aid:
-        this.#screen === 'aid' && player !== undefined && this.#aidTool !== null
+        this.#screen === 'aid' &&
+        player !== undefined &&
+        this.#aidTool !== null &&
+        !this.#spectating
           ? aidOf(world, this.#data, player, this.#island.id, {
               power: this.#aidTool.power,
               paragonArmed: this.#aidTool.paragonArmed,
@@ -2587,7 +2945,7 @@ export class Game implements UiActions {
       hasBlueprint: this.#blueprint !== null,
       account: this.#account.model(),
       match: this.#scenario.kind === 'skirmish' && inMatch,
-      live: this.#scenario.live === true && inMatch,
+      live: this.#scenario.live === true && (inMatch || this.#spectating),
       matchOver:
         this.#scenario.kind === 'skirmish' && inMatch && watching === null
           ? matchOverOf(world, player)
@@ -2634,6 +2992,13 @@ export class Game implements UiActions {
               localPlayer: this.#session.localPlayer,
             }
           : null,
+      boss: bossModel,
+      expedition: expeditionModel,
+      expeditionBestStage: this.#expeditionBest.bestStage,
+      spectator: spectatorModel,
+      worldEvent: worldEventModel,
+      bountyStreak,
+      followCam,
     };
   }
 
@@ -2853,6 +3218,8 @@ export class Game implements UiActions {
   playProvingGround(): void {
     this.#activeMission = null;
     this.#activeStronghold = null;
+    this.#expedition = null;
+    this.#spectating = false;
     this.#stage.setBiome?.('highmeadow');
     this.#sounds?.setBiome?.('highmeadow');
     this.#seed = (this.#seed + 1) % MAX_SEED;
@@ -2862,6 +3229,8 @@ export class Game implements UiActions {
   playSkirmish(): void {
     this.#activeMission = null;
     this.#activeStronghold = null;
+    this.#expedition = null;
+    this.#spectating = false;
     this.#stage.setBiome?.(this.#account.citadelBiome);
     this.#sounds?.setBiome?.(this.#account.citadelBiome);
     this.#seed = (this.#seed + 1) % MAX_SEED;
@@ -2872,6 +3241,7 @@ export class Game implements UiActions {
       withRivals(
         skirmishScenario(this.#seed, durationMs, this.#settings.paragon),
         this.#settings.rivals,
+        this.#settings.rivalPersonality,
       ),
       'build',
       false,
@@ -2881,6 +3251,8 @@ export class Game implements UiActions {
   playFreeForAll(): void {
     this.#activeMission = null;
     this.#activeStronghold = null;
+    this.#expedition = null;
+    this.#spectating = false;
     this.#stage.setBiome?.(this.#account.citadelBiome);
     this.#sounds?.setBiome?.(this.#account.citadelBiome);
     this.#seed = (this.#seed + 1) % MAX_SEED;
@@ -2890,6 +3262,7 @@ export class Game implements UiActions {
       withRivals(
         freeForAllScenario(this.#seed, 4, durationMs, this.#settings.paragon),
         this.#settings.rivals,
+        this.#settings.rivalPersonality,
       ),
       'build',
       false,
@@ -2899,6 +3272,8 @@ export class Game implements UiActions {
   playTeamMatch(): void {
     this.#activeMission = null;
     this.#activeStronghold = null;
+    this.#expedition = null;
+    this.#spectating = false;
     this.#stage.setBiome?.(this.#account.citadelBiome);
     this.#sounds?.setBiome?.(this.#account.citadelBiome);
     this.#seed = (this.#seed + 1) % MAX_SEED;
@@ -2908,15 +3283,46 @@ export class Game implements UiActions {
       withRivals(
         teamScenario(this.#seed, durationMs, this.#settings.paragon),
         this.#settings.rivals,
+        this.#settings.rivalPersonality,
       ),
       'build',
       false,
     );
   }
 
+  playExpedition(coop = false): void {
+    if (coop) {
+      this.openPanel('online');
+      this.createOnline('expedition');
+      return;
+    }
+    this.#activeMission = null;
+    this.#activeStronghold = null;
+    this.#spectating = false;
+    this.#seed = (this.#seed + 1) % MAX_SEED;
+    const run = createExpeditionRun({
+      seed: this.#seed,
+      coop: false,
+      paragon: this.#settings.paragon,
+    });
+    this.#expedition = run;
+    const spec = currentStageSpec(run);
+    this.#stage.setBiome?.(spec.biomeId);
+    this.#sounds?.setBiome?.(spec.biomeId);
+    const botDiff =
+      this.#settings.rivals === 'master'
+        ? 'master'
+        : this.#settings.rivals === 'novice'
+          ? 'novice'
+          : 'veteran';
+    this.#start(expeditionScenario(run, botDiff), 'raid', false);
+  }
+
   openBuilder(): void {
     this.#activeMission = null;
     this.#activeStronghold = null;
+    this.#expedition = null;
+    this.#spectating = false;
     this.#stage.setBiome?.(this.#account.citadelBiome);
     this.#sounds?.setBiome?.(this.#account.citadelBiome);
     const blueprint = this.#blueprint;
@@ -2932,6 +3338,8 @@ export class Game implements UiActions {
     if (blueprint === null) return;
     this.#activeMission = null;
     this.#activeStronghold = null;
+    this.#expedition = null;
+    this.#spectating = false;
     this.#stage.setBiome?.(this.#account.citadelBiome);
     this.#sounds?.setBiome?.(this.#account.citadelBiome);
     this.#seed = (this.#seed + 1) % MAX_SEED;
@@ -2957,7 +3365,9 @@ export class Game implements UiActions {
   ): void {
     this.#activeMission = null;
     this.#activeStronghold = null;
+    this.#expedition = null;
     this.#bossBreached = false;
+    this.#spectating = welcome.spectating === true || welcome.player < 0;
     // Coming back to the match in hand, the Wardens are who they were.
     const same = this.#scenario.live === true && welcome.snapshot !== null;
     this.#wardens = lobby ?? (same ? this.#wardens : null);
@@ -2987,6 +3397,12 @@ export class Game implements UiActions {
       },
     );
     const scenario = liveScenario(welcome.setup, welcome.player);
+    if (welcome.setup.biomeId !== undefined) {
+      this.#stage.setBiome?.(welcome.setup.biomeId);
+      this.#sounds?.setBiome?.(welcome.setup.biomeId);
+    }
+    const startScreen: Screen =
+      welcome.setup.mode === 'expedition' || this.#spectating ? 'raid' : 'build';
     if (same && this.#watching === null && this.#screen !== 'menu') {
       // Back in the match in hand, whose line had dropped: it goes on from the
       // server's snapshot, and the screen, the camera and the log stay as they were.
@@ -2999,9 +3415,10 @@ export class Game implements UiActions {
       this.#lastTick = -1;
       this.#dirty = true;
     } else {
-      this.#start(scenario, 'build', false, session);
+      this.#start(scenario, startScreen, false, session);
     }
-    if (welcome.snapshot !== null) this.#say('You are back in the match.');
+    if (this.#spectating) this.#say('Spectating live match (read-only camera).');
+    else if (welcome.snapshot !== null) this.#say('You are back in the match.');
   }
 
   setOnlineName(name: string): void {
@@ -3024,6 +3441,10 @@ export class Game implements UiActions {
     this.#online.join();
   }
 
+  spectateOnline(code?: string): void {
+    this.#online.spectate(code);
+  }
+
   startOnline(): void {
     this.#online.start();
   }
@@ -3043,6 +3464,9 @@ export class Game implements UiActions {
   toMenu(): void {
     this.#activeMission = null;
     this.#activeStronghold = null;
+    this.#expedition = null;
+    this.#spectating = false;
+    this.#rig.setFollowMode(false);
     this.#stage.setBiome?.(this.#account.citadelBiome);
     this.#sounds?.setBiome?.(this.#account.citadelBiome);
     // Whatever is played next finds the drawer at its first tab.
@@ -3094,6 +3518,65 @@ export class Game implements UiActions {
     this.#raidTool?.arm({ kind: 'invocation', invocation });
   }
 
+  armRallyFlare(): void {
+    if (this.#screen !== 'raid' || this.#raidTool === null) return;
+    this.#session.autoplay = false;
+    this.#raidTool.arm({ kind: 'rallyFlare' });
+  }
+
+  toggleFollowCam(): void {
+    if (this.#screen === 'menu') return;
+    const on = this.#rig.toggleFollowMode();
+    this.#say(on ? 'Paragon Follow-Cam enabled.' : 'Free tactical camera.');
+    this.#dirty = true;
+  }
+
+  quickDeployBlueprint(): void {
+    const blueprint = this.#blueprint;
+    if (blueprint === null) return;
+    const structures = blueprint.layout
+      .filter((entry) => entry.type !== 'starheart')
+      .map((entry) => ({
+        structureType: entry.type,
+        tile: { tx: entry.tile.tx, ty: entry.tile.ty },
+        facing: entry.facing,
+      }));
+    if (structures.length === 0) return;
+    if (this.#send({ type: 'quickBlueprint', structures })) {
+      this.#say('Blueprint quick-deployed for Founding!');
+      this.#dirty = true;
+    }
+  }
+
+  draftRelic(relicId: string): void {
+    const world = this.#session.sim.world;
+    if (world.expedition?.pendingChoices.includes(relicId)) {
+      this.#send({ type: 'draftRelic', relicId });
+    }
+    if (this.#expedition !== null && this.#expedition.status === 'drafting') {
+      const nextRun = onRelicDrafted(this.#expedition, relicId);
+      this.#expedition = nextRun;
+      this.#expeditionBest = saveExpeditionBest(this.#store, nextRun);
+      if (nextRun.status === 'active') {
+        const spec = currentStageSpec(nextRun);
+        this.#stage.setBiome?.(spec.biomeId);
+        this.#sounds?.setBiome?.(spec.biomeId);
+        const botDiff =
+          this.#settings.rivals === 'master'
+            ? 'master'
+            : this.#settings.rivals === 'novice'
+              ? 'novice'
+              : 'veteran';
+        this.#start(expeditionScenario(nextRun, botDiff), 'raid', false);
+      }
+      this.#dirty = true;
+    }
+  }
+
+  claimWorldEvent(eventId: number): void {
+    this.#send({ type: 'claimWorldEvent', eventId });
+  }
+
   pickPower(slot: 0 | 1 | 2): void {
     // On a raid the raid deck's card, at home the defense drawer's.
     if (this.#screen === 'build') this.#buildTool?.pickHeroPower(slot);
@@ -3121,6 +3604,10 @@ export class Game implements UiActions {
       if (mode === 'teams') this.playTeamMatch();
       else if (mode === 'freeForAll') this.playFreeForAll();
       else this.playSkirmish();
+      return;
+    }
+    if (this.#expedition !== null) {
+      this.playExpedition(this.#expedition.coop);
       return;
     }
     if (this.#activeMission !== null) {
@@ -3865,7 +4352,18 @@ export class Game implements UiActions {
     this.#settings = { ...this.#settings, [key]: value };
     saveSettings(this.#store, this.#settings);
     if (key === 'quality') this.#stage.setQuality(this.#settings.quality);
-    if (key === 'screenShake') this.#stage.setShake(this.#settings.screenShake ? 1 : 0);
+    if (key === 'screenShake' || key === 'reducedMotion') {
+      const reduced = this.#reducedMotion();
+      this.#stage.setShake(this.#settings.screenShake && !reduced ? 1 : 0);
+      this.#stage.setReducedMotion?.(reduced);
+      this.#rig.setReducedMotion(reduced);
+      if (reduced) {
+        this.#hitstop = 0;
+        this.#stage.clearFovPulse();
+      }
+    }
+    if (key === 'fovDeg') this.#rig.setBaseFov(this.#settings.fovDeg);
+    if (key === 'fogRelief') this.#stage.setFogRelief?.(this.#settings.fogRelief);
     if (key === 'combatNumbers' && value === false) this.#combatText?.clear();
     if (key === 'cinematicEffects' && value === false) {
       this.#ultimateAura = null;

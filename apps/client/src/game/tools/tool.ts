@@ -106,6 +106,9 @@ const REJECTIONS: Record<RejectReason, string> = {
   storageFull: "Your partner's storage for that resource is already full.",
   notPartner: 'That can only be used with a teammate.',
   notAiding: 'You have no Paragon or squads aiding your partner right now.',
+  rallyUsed: 'You already fired your Rally Flare on this raid.',
+  noRelicChoice: 'No Expedition Relic draft is available right now.',
+  notFounding: 'Quick blueprint deploy is available only during Founding.',
 };
 
 export function rejectionText(reason: RejectReason): string {

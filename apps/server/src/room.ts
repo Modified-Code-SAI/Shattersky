@@ -25,6 +25,7 @@ import type {
   OnlineMode,
   PlayerCommand,
   PlayerId,
+  SeatView,
   ServerMessage,
   Simulation,
   TeamPingKind,
@@ -33,7 +34,7 @@ import type {
 } from '@shattersky/protocol';
 import { createSim } from '@shattersky/sim';
 import { cleanChat } from './parse.ts';
-import { createOnlineSetup, teamOf } from './setup.ts';
+import { clampExpeditionStage, createOnlineSetup, expeditionStageInfo, teamOf } from './setup.ts';
 
 /** The room sends its checksum with every tick that divides by this: once a second. */
 export const CHECKSUM_EVERY = 20;
@@ -60,6 +61,22 @@ export const EMPTY_ROOM_MS = 180_000;
 export const OVER_ROOM_MS = 300_000;
 /** How long a quick-match lobby waits for more people before bots fill open seats. */
 export const QUICK_MATCH_WAIT_MS = 15_000;
+/** Bounds of server-recommended adaptive command lead ticks. */
+export const MIN_ADAPTIVE_LEAD_TICKS = 2;
+export const MAX_ADAPTIVE_LEAD_TICKS = 4;
+/** Maximum read-only spectators allowed in one room at the same time. */
+export const MAX_SPECTATORS_PER_ROOM = 32;
+/** Number of recent RTT samples averaged per peer. */
+const RTT_SAMPLE_WINDOW = 5;
+/** Ignore checksum RTT outliers above this threshold (e.g. backgrounded browser tabs). */
+const MAX_MEASURED_RTT_MS = 2000;
+
+/** Maps measured round-trip latency in ms to adaptive command lead ticks clamped to 2..4. */
+export function adaptiveLeadTicksForRtt(rttMs: number | null): number {
+  if (rttMs === null || !Number.isFinite(rttMs) || rttMs <= 90) return MIN_ADAPTIVE_LEAD_TICKS;
+  if (rttMs <= 180) return 3;
+  return MAX_ADAPTIVE_LEAD_TICKS;
+}
 
 function sameToken(a: string, b: string): boolean {
   const left = Buffer.from(a, 'utf8');
@@ -74,6 +91,8 @@ export interface Peer {
   sendRaw?(text: string): void;
   /** Ends the connection. `reason` is a short sentence for the other end. */
   close(reason: string): void;
+  /** Optional latest measured transport RTT in milliseconds (e.g. WebSocket ping/pong). */
+  readonly rttMs?: number;
 }
 
 /** A team ping forwarded to a bot teammate so AI partners react to player calls. */
@@ -111,6 +130,8 @@ export interface RoomOptions {
   readonly length: MatchLength;
   /** Optional custom match time limit in milliseconds (3–60 min). */
   readonly durationMs?: number;
+  /** Optional starting Expedition stage (1..5) when mode is `'expedition'`. */
+  readonly expeditionStage?: number;
   /** True when opened by quick-match matchmaking. */
   readonly quickMatch?: boolean;
   /** How long a quick-match lobby waits before auto-starting. */
@@ -164,6 +185,19 @@ export interface Member {
   abandoned: boolean;
   /** Timestamps of recent team pings/chat lines for per-seat rate limiting. */
   commsTimes: number[];
+  /** Rolling window of recent measured RTT samples in milliseconds. */
+  rttSamples: number[];
+  /** Smoothed recent RTT in milliseconds, or null before any sample arrives. */
+  rttMs: number | null;
+}
+
+/** A read-only spectator watching a lobby or live match. */
+export interface Spectator {
+  readonly name: string;
+  readonly token: string;
+  peer: Peer | null;
+  gone: boolean;
+  desyncs: number;
 }
 
 interface Seat {
@@ -176,6 +210,13 @@ interface Seat {
   botSeq: number;
 }
 
+interface BossSeat {
+  readonly seat: number;
+  readonly name: string;
+  bot: SeatBot | null;
+  botSeq: number;
+}
+
 export type RoomState = 'lobby' | 'running' | 'over';
 
 export class Room {
@@ -185,13 +226,18 @@ export class Room {
   nextTickAt = 0;
 
   readonly #options: RoomOptions;
+  readonly #expeditionStage: number | undefined;
   #state: RoomState = 'lobby';
   #seats: Seat[];
+  #bossSeat: BossSeat | null = null;
   #participants: readonly Member[] = [];
   #host: Member | null = null;
   #setup: MatchSetup | null = null;
   #sim: Simulation | null = null;
+  readonly #spectators = new Set<Spectator>();
   readonly #checksums = new Map<number, number>();
+  readonly #checksumSentAt = new Map<number, number>();
+  #lastBroadcastLeadTicks = MIN_ADAPTIVE_LEAD_TICKS;
   /** Since when nobody has been connected. Null while somebody is. */
   #quietSince: number | null = null;
   #openedAt: number | null = null;
@@ -203,6 +249,8 @@ export class Room {
     this.code = options.code;
     this.quickMatch = options.quickMatch === true;
     this.#options = options;
+    this.#expeditionStage =
+      options.mode === 'expedition' ? clampExpeditionStage(options.expeditionStage) : undefined;
     this.#seats = Array.from({ length: options.seats }, () => ({
       member: null,
       bot: null,
@@ -233,6 +281,45 @@ export class Room {
 
   get durationMs(): number | undefined {
     return this.#options.durationMs;
+  }
+
+  get expeditionStage(): number | undefined {
+    return this.#expeditionStage;
+  }
+
+  /** Number of live read-only spectators watching this room. */
+  get spectators(): number {
+    return this.#spectators.size;
+  }
+
+  /** Recommended adaptive command lead ticks (2..4) derived from connected peers' RTT. */
+  get adaptiveLeadTicks(): number {
+    let worstRtt: number | null = null;
+    for (const member of this.#members()) {
+      if (member.gone || member.peer === null) continue;
+      const sample =
+        member.rttMs ??
+        (typeof member.peer.rttMs === 'number' &&
+        Number.isFinite(member.peer.rttMs) &&
+        member.peer.rttMs >= 0
+          ? member.peer.rttMs
+          : null);
+      if (sample !== null && (worstRtt === null || sample > worstRtt)) {
+        worstRtt = sample;
+      }
+    }
+    return adaptiveLeadTicksForRtt(worstRtt);
+  }
+
+  /** Records a measured round-trip latency sample (in ms) for a seated member. */
+  recordRtt(member: Member, rttMs: number): void {
+    if (member.gone || this.#closed || !Number.isFinite(rttMs) || rttMs < 0) return;
+    const clamped = Math.min(5000, Math.round(rttMs));
+    member.rttSamples.push(clamped);
+    if (member.rttSamples.length > RTT_SAMPLE_WINDOW) member.rttSamples.shift();
+    let total = 0;
+    for (const sample of member.rttSamples) total += sample;
+    member.rttMs = Math.round(total / member.rttSamples.length);
   }
 
   /** Timestamp when the first Warden joined this room, or null if nobody joined yet. */
@@ -281,33 +368,45 @@ export class Room {
 
   /** The lobby as every player sees it. */
   view(): LobbyView {
+    const seats: SeatView[] = this.#seats.map((seat, index) => {
+      const team = teamOf(this.#options.mode, index);
+      if (seat.bot !== null) {
+        // A bot that took the seat of a Warden who left keeps their name.
+        const name = seat.member?.name ?? `Rival ${index + 1}`;
+        return { seat: index, team, kind: 'bot', name, connected: true };
+      }
+      if (seat.member === null) {
+        return { seat: index, team, kind: 'open', name: null, connected: false };
+      }
+      return {
+        seat: index,
+        team,
+        kind: 'human',
+        name: seat.member.name,
+        connected: seat.member.peer !== null,
+        ...(seat.member.verified ? { verified: true } : {}),
+      };
+    });
+    if (this.#bossSeat !== null) {
+      seats.push({
+        seat: this.#bossSeat.seat,
+        team: teamOf(this.#options.mode, this.#bossSeat.seat),
+        kind: 'bot',
+        name: this.#bossSeat.name,
+        connected: true,
+      });
+    }
     return {
       code: this.code,
       mode: this.#options.mode,
       length: this.#options.length,
       ...(this.#options.durationMs === undefined ? {} : { durationMs: this.#options.durationMs }),
       ...(this.quickMatch ? { quickMatch: true } : {}),
-      seats: this.#seats.map((seat, index) => {
-        const team = teamOf(this.#options.mode, index);
-        if (seat.bot !== null) {
-          // A bot that took the seat of a Warden who left keeps their name.
-          const name = seat.member?.name ?? `Rival ${index + 1}`;
-          return { seat: index, team, kind: 'bot', name, connected: true };
-        }
-        if (seat.member === null) {
-          return { seat: index, team, kind: 'open', name: null, connected: false };
-        }
-        return {
-          seat: index,
-          team,
-          kind: 'human',
-          name: seat.member.name,
-          connected: seat.member.peer !== null,
-          ...(seat.member.verified ? { verified: true } : {}),
-        };
-      }),
+      seats,
       host: this.#host?.seat ?? 0,
       started: this.#state !== 'lobby',
+      ...(this.#spectators.size > 0 ? { spectators: this.#spectators.size } : {}),
+      ...(this.#expeditionStage === undefined ? {} : { expeditionStage: this.#expeditionStage }),
     };
   }
 
@@ -322,6 +421,10 @@ export class Room {
     const index = this.#seats.findIndex((seat) => seat.member === null && seat.bot === null);
     const seat = this.#seats[index];
     if (seat === undefined) return 'matchFull';
+    const initialRtt =
+      typeof peer.rttMs === 'number' && Number.isFinite(peer.rttMs) && peer.rttMs >= 0
+        ? Math.min(5000, Math.round(peer.rttMs))
+        : null;
     const member: Member = {
       seat: index,
       name,
@@ -339,6 +442,8 @@ export class Room {
       gone: false,
       abandoned: false,
       commsTimes: [],
+      rttSamples: initialRtt === null ? [] : [initialRtt],
+      rttMs: initialRtt,
     };
     seat.member = member;
     this.#host ??= member;
@@ -355,6 +460,42 @@ export class Room {
       }
     }
     return member;
+  }
+
+  /** Connects a read-only spectator to either a lobby or an in-progress match. */
+  spectate(name: string, peer: Peer): Spectator | NetErrorReason {
+    if (this.#closed || this.#state === 'over') return 'matchOver';
+    if (this.#spectators.size >= MAX_SPECTATORS_PER_ROOM) return 'matchFull';
+    const spectator: Spectator = {
+      name,
+      token: this.#options.newToken(),
+      peer,
+      gone: false,
+      desyncs: 0,
+    };
+    this.#spectators.add(spectator);
+    const lobby = this.view();
+    if (this.#sim === null || this.#setup === null) {
+      peer.send({
+        type: 'seated',
+        player: 0,
+        token: spectator.token,
+        lobby,
+        spectating: true,
+      });
+    } else {
+      peer.send({
+        type: 'welcome',
+        player: 0,
+        setup: this.#setup,
+        snapshot: this.#sim.snapshot(),
+        spectating: true,
+        adaptiveLeadTicks: this.adaptiveLeadTicks,
+      });
+      peer.send({ type: 'lobby', lobby });
+    }
+    this.#tellLobby(null, spectator);
+    return spectator;
   }
 
   /** Marks a member's verified account identity once their token has been checked. */
@@ -409,6 +550,12 @@ export class Room {
     member.waiting = [];
     member.desyncs = 0;
     member.checksumTimeouts = 0;
+    const initialRtt =
+      typeof peer.rttMs === 'number' && Number.isFinite(peer.rttMs) && peer.rttMs >= 0
+        ? Math.min(5000, Math.round(peer.rttMs))
+        : null;
+    member.rttSamples = initialRtt === null ? [] : [initialRtt];
+    member.rttMs = initialRtt;
     const seat = this.#seats[member.seat];
     if (seat?.standIn != null) {
       seat.standIn = null;
@@ -426,6 +573,7 @@ export class Room {
         player: member.seat,
         setup: this.#setup,
         snapshot: this.#sim.snapshot(),
+        adaptiveLeadTicks: this.adaptiveLeadTicks,
       });
       peer.send({ type: 'lobby', lobby: this.view() });
     }
@@ -442,6 +590,65 @@ export class Room {
     this.#tellLobby(null);
   }
 
+  /** A spectator disconnected. Removes them and broadcasts the updated spectator count. */
+  dropSpectator(spectator: Spectator, peer: Peer): void {
+    if (spectator.peer !== peer) return;
+    spectator.peer = null;
+    spectator.gone = true;
+    if (this.#spectators.delete(spectator) && !this.#closed) {
+      this.#tellLobby(null);
+    }
+  }
+
+  /** Takes one message from a read-only spectator. Mutating actions are strictly rejected. */
+  handleSpectator(spectator: Spectator, message: ClientMessage): void {
+    if (spectator.gone || this.#closed) return;
+    switch (message.type) {
+      case 'ping':
+        spectator.peer?.send({ type: 'pong', sentAt: message.sentAt });
+        return;
+      case 'leave': {
+        const peer = spectator.peer;
+        spectator.gone = true;
+        spectator.peer = null;
+        if (this.#spectators.delete(spectator)) {
+          this.#tellLobby(null);
+        }
+        peer?.close('You stopped watching the match.');
+        return;
+      }
+      case 'checksum': {
+        const sim = this.#sim;
+        if (sim === null || this.#state !== 'running') return;
+        const mine = this.#checksums.get(message.tick);
+        if (mine === undefined || mine === message.checksum) return;
+        spectator.desyncs += 1;
+        if (spectator.desyncs > MAX_DESYNCS) {
+          const peer = spectator.peer;
+          spectator.gone = true;
+          spectator.peer = null;
+          if (this.#spectators.delete(spectator)) this.#tellLobby(null);
+          peer?.close('This browser keeps falling out of step with the match.');
+          return;
+        }
+        spectator.peer?.send({ type: 'desync', tick: sim.world.tick, snapshot: sim.snapshot() });
+        return;
+      }
+      case 'command':
+      case 'teamPing':
+      case 'teamChat':
+      case 'takeSeat':
+      case 'startMatch':
+      case 'createMatch':
+      case 'findMatch':
+      case 'joinMatch':
+      case 'spectateMatch':
+      case 'hello':
+        spectator.peer?.send({ type: 'error', reason: 'badMessage' });
+        return;
+    }
+  }
+
   /** Takes one message from a member who is seated here. */
   handle(member: Member, message: ClientMessage, now: number): void {
     if (member.gone || this.#closed) return;
@@ -449,6 +656,7 @@ export class Room {
       case 'createMatch':
       case 'findMatch':
       case 'joinMatch':
+      case 'spectateMatch':
       case 'hello':
         // A connection has one seat. To take another, open another connection.
         this.#refuse(member, 'badMessage');
@@ -610,6 +818,7 @@ export class Room {
       seats: this.#seats.length,
       length,
       ...(durationMs === undefined ? {} : { durationMs }),
+      ...(this.#expeditionStage === undefined ? {} : { expeditionStage: this.#expeditionStage }),
       seed,
     });
     let sim: Simulation;
@@ -628,6 +837,17 @@ export class Room {
       if (seat.member !== null) seat.member.seat = index;
       else if (createBot !== null) seat.bot = this.#makeBot(index, false);
     });
+    if (mode === 'expedition') {
+      const stageInfo = expeditionStageInfo(this.#expeditionStage);
+      this.#bossSeat = {
+        seat: 2,
+        name: stageInfo.boss.name,
+        bot: createBot !== null ? this.#makeBot(2, false) : null,
+        botSeq: 0,
+      };
+    } else {
+      this.#bossSeat = null;
+    }
 
     this.#participants = this.#members();
     this.#setup = setup;
@@ -636,6 +856,8 @@ export class Room {
     this.nextTickAt = now + this.#options.tickMs;
     this.#options.log('matchStarted', { code: this.code, mode, seats: this.#seats.length });
 
+    const lead = this.adaptiveLeadTicks;
+    this.#lastBroadcastLeadTicks = lead;
     const lobby = this.view();
     for (const member of this.#members()) {
       member.lastSeq = 0;
@@ -650,6 +872,19 @@ export class Room {
         player: member.seat,
         setup: this.#setup,
         snapshot: null,
+        adaptiveLeadTicks: lead,
+      });
+    }
+    for (const spectator of this.#spectators) {
+      if (spectator.gone || spectator.peer === null) continue;
+      spectator.peer.send({ type: 'lobby', lobby });
+      spectator.peer.send({
+        type: 'welcome',
+        player: 0,
+        setup: this.#setup,
+        snapshot: null,
+        spectating: true,
+        adaptiveLeadTicks: lead,
       });
     }
     return null;
@@ -685,6 +920,11 @@ export class Room {
   #compare(member: Member, tick: number, checksum: number, now: number): void {
     const sim = this.#sim;
     if (sim === null || this.#state !== 'running') return;
+    const sentAt = this.#checksumSentAt.get(tick);
+    if (sentAt !== undefined && now >= sentAt) {
+      const measured = now - sentAt;
+      if (measured <= MAX_MEASURED_RTT_MS) this.recordRtt(member, measured);
+    }
     if (tick <= sim.world.tick && tick > member.lastChecksumTick) {
       member.lastChecksumTick = tick;
     }
@@ -728,6 +968,12 @@ export class Room {
         if (waiting.length > 0) commands.push(...waiting.splice(0, MAX_COMMANDS_PER_TICK));
       }
     });
+    if (this.#bossSeat !== null && this.#bossSeat.bot !== null) {
+      for (const command of this.#askBossBot(this.#bossSeat, sim.world)) {
+        this.#bossSeat.botSeq += 1;
+        commands.push({ player: this.#bossSeat.seat, seq: this.#bossSeat.botSeq, command });
+      }
+    }
 
     try {
       sim.step(commands);
@@ -749,9 +995,21 @@ export class Room {
     if (tick % CHECKSUM_EVERY === 0) {
       checksum = sim.checksum();
       this.#checksums.set(tick, checksum);
-      this.#checksums.delete(tick - CHECKSUM_EVERY * CHECKSUMS_KEPT);
+      this.#checksumSentAt.set(tick, now);
+      const expired = tick - CHECKSUM_EVERY * CHECKSUMS_KEPT;
+      this.#checksums.delete(expired);
+      this.#checksumSentAt.delete(expired);
     }
-    this.#broadcast({ type: 'tick', tick, commands, checksum });
+    const lead = this.adaptiveLeadTicks;
+    const leadChanged = lead !== this.#lastBroadcastLeadTicks;
+    if (leadChanged) this.#lastBroadcastLeadTicks = lead;
+    this.#broadcast({
+      type: 'tick',
+      tick,
+      commands,
+      checksum,
+      ...(leadChanged ? { adaptiveLeadTicks: lead } : {}),
+    });
 
     if (sim.world.match.phase === 'ended') {
       this.#end(now);
@@ -815,6 +1073,20 @@ export class Room {
       this.#options.log('botFailed', {
         code: this.code,
         seat: index,
+        error: error instanceof Error ? error.message : 'unknown',
+      });
+      return [];
+    }
+  }
+
+  #askBossBot(bossSeat: BossSeat, world: WorldView): Command[] {
+    try {
+      return bossSeat.bot?.act(world) ?? [];
+    } catch (error) {
+      bossSeat.bot = { act: () => [] };
+      this.#options.log('botFailed', {
+        code: this.code,
+        seat: bossSeat.seat,
         error: error instanceof Error ? error.message : 'unknown',
       });
       return [];
@@ -897,9 +1169,19 @@ export class Room {
         peer?.close(reason);
       }
     }
+    this.#bossSeat = null;
+    const spectators = [...this.#spectators];
+    this.#spectators.clear();
+    for (const spectator of spectators) {
+      const peer = spectator.peer;
+      spectator.peer = null;
+      spectator.gone = true;
+      peer?.close(reason);
+    }
     this.#sim = null;
     this.#setup = null;
     this.#checksums.clear();
+    this.#checksumSentAt.clear();
   }
 
   #members(): Member[] {
@@ -920,15 +1202,37 @@ export class Room {
         peer.send(message);
       }
     }
+    for (const spectator of this.#spectators) {
+      if (spectator.gone) continue;
+      const peer = spectator.peer;
+      if (peer === null) continue;
+      if (peer.sendRaw !== undefined) {
+        raw ??= JSON.stringify(message);
+        peer.sendRaw(raw);
+      } else {
+        peer.send(message);
+      }
+    }
   }
 
   /** Sends the lobby to everyone but `except`, who has just been sent it. */
-  #tellLobby(except: Member | null): void {
+  #tellLobby(except: Member | null, exceptSpectator: Spectator | null = null): void {
     const message: ServerMessage = { type: 'lobby', lobby: this.view() };
     let raw: string | null = null;
     for (const member of this.#members()) {
       if (member === except) continue;
       const peer = member.peer;
+      if (peer === null) continue;
+      if (peer.sendRaw !== undefined) {
+        raw ??= JSON.stringify(message);
+        peer.sendRaw(raw);
+      } else {
+        peer.send(message);
+      }
+    }
+    for (const spectator of this.#spectators) {
+      if (spectator === exceptSpectator || spectator.gone) continue;
+      const peer = spectator.peer;
       if (peer === null) continue;
       if (peer.sendRaw !== undefined) {
         raw ??= JSON.stringify(message);

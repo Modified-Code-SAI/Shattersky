@@ -238,4 +238,35 @@ describe('SurfaceLibrary', () => {
     layers.colour.dispose();
     noise.dispose();
   });
+
+  it('adds warm gilded Fresnel silhouette rim for object space only and exposes gildedRim uniform', () => {
+    const layers = mockLayers();
+    const noise = new DataTexture(new Uint8Array(4), 1, 1);
+    const atmosphere = new Atmosphere();
+    const library = new SurfaceLibrary(layers, atmosphere, noise, false);
+
+    expect(library.gildedRim.value).toBe(1);
+
+    const objGeo = mockSurfaceGeometry(false);
+    const objMesh = new Mesh(objGeo, library.material({ space: 'object' }));
+    objMesh.userData = { damage: 0, flash: 0, built: 1_000_000, weave: -1, tier: 0 };
+
+    const worldGeo = mockSurfaceGeometry(true);
+    const worldMesh = new Mesh(worldGeo, library.material({ space: 'world' }));
+
+    for (const backend of ['glsl', 'wgsl'] as const) {
+      const objShaders = compileShaders(objMesh, backend);
+      const worldShaders = compileShaders(worldMesh, backend);
+      expect(objShaders.fragmentShader).toContain('0.905');
+      expect(worldShaders.fragmentShader).not.toContain('0.905');
+      expect(findInvalidSmoothsteps(objShaders.fragmentShader)).toEqual([]);
+      expect(findInvalidSmoothsteps(worldShaders.fragmentShader)).toEqual([]);
+    }
+
+    objGeo.dispose();
+    worldGeo.dispose();
+    library.dispose();
+    layers.colour.dispose();
+    noise.dispose();
+  });
 });

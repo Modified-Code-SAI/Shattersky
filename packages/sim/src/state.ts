@@ -15,12 +15,16 @@
 import type { TargetLayers } from '@shattersky/data';
 import type {
   Angle,
+  BiomeHazardView,
+  BossTitanView,
   CampaignMutatorId,
   CarriedStockView,
   EntityId,
+  ExpeditionStateView,
   Fixed,
   GarrisonStockView,
   IslandId,
+  IslandTopologyId,
   IslandView,
   LandingView,
   MatchView,
@@ -29,6 +33,7 @@ import type {
   ProjectileView,
   RaidView,
   ResourcesView,
+  RimCrumbleView,
   SkyDropView,
   SquadStockView,
   SquadTarget,
@@ -36,6 +41,7 @@ import type {
   TargetPriority,
   UnitView,
   WarOrderView,
+  WorldEventView,
   ZoneView,
 } from '@shattersky/protocol';
 import type { RngState } from './rng.ts';
@@ -102,9 +108,21 @@ export interface SimPlayer extends Omit<Mutable<PlayerView>, 'squads' | 'garriso
    * Every 1000 accumulated shaves 1 extra tick off active work on this island.
    */
   wispBonus: number;
+  bountyStreak: number;
+  blueprintQuickDeployed: boolean;
 }
 
-export interface SimIsland extends Mutable<IslandView> {
+export type SimRimCrumble = Mutable<RimCrumbleView>;
+export type SimBossTitan = Mutable<BossTitanView> & {
+  nextAttackTick: number;
+};
+export type SimBiomeHazard = Mutable<BiomeHazardView>;
+export type SimWorldEvent = Mutable<WorldEventView>;
+export type SimExpeditionState = Mutable<ExpeditionStateView>;
+
+export interface SimIsland extends Omit<Mutable<IslandView>, 'topology' | 'rimCrumbles'> {
+  topology: IslandTopologyId;
+  rimCrumbles: SimRimCrumble[];
   /**
    * Goes up by one whenever something that routes depend on changes on this
    * island: a structure placed, moved, destroyed or rebuilt, or one that has
@@ -123,6 +141,10 @@ export interface SimStructure extends Omit<Mutable<StructureView>, 'targetPriori
   strikeTick: number | null;
   /** Nothing harms it before this tick: a Ward is on it. Zero when there is none. */
   wardedUntilTick: number;
+  /** Tick when the current Ward was applied (drives 250ms = 5-tick Perfect-Ward parry). */
+  wardStartTick: number;
+  /** True once the current Ward triggered its Perfect-Ward reflect. */
+  wardParried: boolean;
   /**
    * What a Wisp is doing to it, and the tick on which that is done. The work
    * goes on while the structure lies in ruins, so these say what `state` and
@@ -274,7 +296,10 @@ export interface SimHold {
   units: EntityId[] | null;
 }
 
-export interface SimRaid extends Mutable<RaidView> {
+export interface SimRaid extends Omit<
+  Mutable<RaidView>,
+  'rallyFlareUsed' | 'rallyTarget' | 'rallyExpiresTick'
+> {
   /** What the raid takes if every store falls. Fixed when the raid begins. */
   lootOnOffer: SimResources;
   /** Storage that stood when the raid began, by resource, and how much of it has fallen. */
@@ -291,6 +316,10 @@ export interface SimRaid extends Mutable<RaidView> {
   lastInvocationBy: PlayerId | null;
   /** Tick of the last Invocation cast on this raid. */
   lastInvocationTick: number;
+  /** True once the 1-charge mid-raid Rally Flare has been used. */
+  rallyFlareUsed: boolean;
+  rallyTarget: { x: Fixed; y: Fixed } | null;
+  rallyExpiresTick: number | null;
 }
 
 export interface SimState {
@@ -307,6 +336,21 @@ export interface SimState {
   zones: SimZone[];
   skyDrops: SimSkyDrop[];
   raids: SimRaid[];
+  /** Shattersky 2.0: active multi-phase Biome Boss Titans. */
+  bosses: SimBossTitan[];
+  /** Shattersky 2.0: active interactive biome hazard zones. */
+  hazards: SimBiomeHazard[];
+  /** Shattersky 2.0: active mid-match contested World Events. */
+  worldEvents: SimWorldEvent[];
+  /** Shattersky 2.0: Roguelite Sky-Expedition run state, or null. */
+  expedition: SimExpeditionState | null;
+  /** Private: biome id governing active biome hazards. */
+  biomeId: 'highmeadow' | 'suncrest' | 'frostspire' | 'stormpeak';
+  /** Private: feature flags enabled from MatchSetup. */
+  enableWorldEvents: boolean;
+  enableBiomeHazards: boolean;
+  nextHazardTick: number;
+  nextWorldEventTick: number;
   /** Private: structures on their way down, by rising id. */
   topples: SimTopple[];
   /** Private: the next tick on which Sky-Drops spawn on each island. */

@@ -17,17 +17,32 @@ import { Ambience, type Air, type Biome } from './ambience.ts';
 import { calloutFor, heraldMotifFor, type BattleCallout } from './callouts.ts';
 import { cuesFor, type Place } from './cues.ts';
 import { SoundEngine, type SoundReport } from './engine.ts';
+import { dopplerRate, listenerPoseFromCamera, offscreenDirection } from './hrtf.ts';
 import type { LineId } from './lines.ts';
 import { MusicPlayer, type StingerKind } from './music.ts';
-import type { Mood } from './score.ts';
+import type { BossPhase, Mood } from './score.ts';
 import type { SoundName } from './sounds.ts';
 import { linesFor } from './speech.ts';
 import { VoicePlayer, type Caption } from './voice.ts';
 
 export type { Air, Biome } from './ambience.ts';
 export type { SoundReport } from './engine.ts';
+export {
+  antiFatigueJitter,
+  dopplerRate,
+  HrtfPannerPool,
+  listenerPoseFromCamera,
+  offscreenDirection,
+  syncAudioListener,
+  type AntiFatigueProfile,
+  type HrtfPoolConfig,
+  type ListenerPose,
+  type OffscreenDirection,
+  type Vec3Like,
+} from './hrtf.ts';
 export type { LineId } from './lines.ts';
 export type { StingerKind } from './music.ts';
+export type { BossPhase } from './score.ts';
 export type { SoundName } from './sounds.ts';
 export type { Caption, CaptionSpeaker } from './voice.ts';
 export {
@@ -69,6 +84,8 @@ export interface GameSounds {
   frame(scene: Scene): void;
   ui?(name: SoundName): void;
   hoverUi?(): void;
+  playHoverUi?(): void;
+  playDrawerUi?(open?: boolean): void;
   callout?(callout: BattleCallout): void;
   playStinger?(kind: StingerKind): void;
   setBiome?(biome: Biome): void;
@@ -127,6 +144,24 @@ export function heroOf(scene: Pick<Scene, 'world' | 'island'>): string | null {
   return null;
 }
 
+/**
+ * Highest active Boss Titan phase (`1 | 2 | 3`, or `0` when no living boss is
+ * on the viewed island or while on the title screen). Drives 3-phase musical
+ * escalation in `MusicPlayer` / `score.ts`.
+ */
+export function bossPhaseOf(scene: Pick<Scene, 'world' | 'island' | 'screen'>): BossPhase {
+  if (scene.screen === 'menu') return 0;
+  const bosses = scene.world.bosses;
+  if (bosses === undefined || bosses.length === 0) return 0;
+  let highest: BossPhase = 0;
+  for (const boss of bosses) {
+    if (boss.defeated || boss.hp <= 0) continue;
+    if (boss.island !== scene.island) continue;
+    if (boss.phase > highest) highest = boss.phase;
+  }
+  return highest;
+}
+
 /** How much wind each kind of moment has. A battle is loud enough without it. */
 const WIND: Readonly<Record<Mood, number>> = {
   menu: 0.55,
@@ -170,6 +205,9 @@ function impactDuckFor(
   if (sound === 'collapseHeart' || sound === 'impactSkyfall') {
     return { strength: 0.3, holdMs: 220 };
   }
+  if (sound === 'bossShift' || sound === 'comboBlast') {
+    return { strength: 0.28, holdMs: 210 };
+  }
   if (
     sound === 'powerSlam' ||
     sound === 'powerTitan' ||
@@ -183,6 +221,8 @@ function impactDuckFor(
   }
   if (
     sound === 'bossIntro' ||
+    sound === 'perfectWard' ||
+    sound === 'worldEvent' ||
     sound === 'ascended' ||
     sound === 'sigil2' ||
     sound === 'sigil3' ||
@@ -191,7 +231,10 @@ function impactDuckFor(
     return { strength: 0.22, holdMs: 170 };
   }
   if (
-    (sound === 'collapse' || sound === 'explosion' || sound === 'impactStarRain') &&
+    (sound === 'collapse' ||
+      sound === 'explosion' ||
+      sound === 'impactStarRain' ||
+      sound === 'rimCrumble') &&
     (distance ?? 0) < 0.45
   ) {
     return { strength: 0.16, holdMs: 120 };
@@ -201,6 +244,7 @@ function impactDuckFor(
 
 const STINGER_SOUNDS: Readonly<Record<StingerKind, SoundName>> = {
   bossIntro: 'bossIntro',
+  bossPhaseShift: 'bossShift',
   sigil1: 'sigil1',
   sigil2: 'sigil2',
   sigil3: 'sigil3',
@@ -371,12 +415,17 @@ export class GameAudio implements GameSounds {
     this.#ambience.triggerThunder(intensity);
   }
 
-  /** Plays a soft stone rubble bounce/settle foley cue, optionally spatialized. */
+  /** Plays a soft stone rubble bounce/settle foley cue, optionally 3D HRTF spatialized. */
   playRubbleSettle(place: Place | null = null, intensity = 1, camera?: Camera): void {
     const safeIntensity = Number.isFinite(intensity) ? Math.max(0.15, Math.min(1.2, intensity)) : 1;
     const heard = place !== null && camera !== undefined ? this.#hear(place, camera) : null;
+    if (camera !== undefined) {
+      this.#engine.syncListener(listenerPoseFromCamera(camera));
+    }
     this.#engine.play('rubbleBounce', {
-      gain: safeIntensity * (heard?.gain ?? 1),
+      gain: safeIntensity,
+      spatialGain: heard?.gain,
+      position: place ?? undefined,
       pan: heard?.pan ?? 0,
       distance: heard?.distance,
     });
@@ -399,15 +448,15 @@ export class GameAudio implements GameSounds {
   }
 
   /**
-   * Plays a dramatic musical stinger (Boss Encounter Intro, Sigil 1-3, Ascension,
-   * Starheart Collapse, Victory, or Defeat) and coordinates a quantized orchestral
-   * response in the live score.
+   * Plays a dramatic musical stinger (Boss Encounter Intro, Boss Phase Shift,
+   * Sigil 1-3, Ascension, Starheart Collapse, Victory, or Defeat) and
+   * coordinates a quantized orchestral response in the live score.
    */
   playStinger(kind: StingerKind): void {
     if (this.#settings.muted) return;
     const sound = STINGER_SOUNDS[kind];
     const duck =
-      kind === 'collapseHeart' || kind === 'bossIntro'
+      kind === 'collapseHeart' || kind === 'bossIntro' || kind === 'bossPhaseShift'
         ? { strength: 0.28, holdMs: 240 }
         : { strength: 0.22, holdMs: 180 };
     this.#engine.impactDuck(duck.strength, duck.holdMs);
@@ -441,9 +490,22 @@ export class GameAudio implements GameSounds {
     this.#engine.play(sound, { bus: 'ui' });
   }
 
-  /** Plays an ultra-soft subtle hover tick on the dry UI bus. */
+  /** Plays an ultra-soft brushed-brass hover tick on the completely dry UI bus. */
   hoverUi(): void {
     this.#engine.play('uiHover', { bus: 'ui' });
+  }
+
+  /** Optional alias for `hoverUi()` matching `playDrawerUi()` on `GameSounds`. */
+  playHoverUi(): void {
+    this.hoverUi();
+  }
+
+  /** Plays a crisp slate-brass slide foley cue on the completely dry UI bus (zero echo/ducking). */
+  playDrawerUi(open = true): void {
+    this.#engine.play('uiDrawer', {
+      bus: 'ui',
+      rate: open ? 1.04 : 0.92,
+    });
   }
 
   /**
@@ -628,6 +690,18 @@ export class GameAudio implements GameSounds {
         this.#engine.cancelTag(`structure:${event.structure}`);
       }
 
+      // Coordinate live musical phase-shift stinger & Boss phase update on Boss Titan shifts.
+      if (
+        event.type === 'bossPhaseShift' &&
+        event.island === scene.island &&
+        scene.screen !== 'menu'
+      ) {
+        this.#music.setBossPhase(bossPhaseOf(scene));
+        if (!this.#settings.muted && this.#settings.musicVolume > 0) {
+          this.#music.triggerStinger('bossPhaseShift');
+        }
+      }
+
       const hearer = {
         world: scene.world,
         localPlayer: scene.localPlayer,
@@ -651,6 +725,8 @@ export class GameAudio implements GameSounds {
       const cues = cuesFor(event, hearer);
       if (cues.length === 0) return;
 
+      this.#engine.syncListener(listenerPoseFromCamera(scene.camera));
+
       // Track consecutive Sunlance focus beam ticks per structure so pitch & intensity ramp smoothly.
       let sunlanceRamp: { readonly rate: number; readonly gain: number } | null = null;
       if (event.type === 'projectileFired' && event.visual === 'sunlanceBeam') {
@@ -668,11 +744,27 @@ export class GameAudio implements GameSounds {
 
       const duck = scene.screen === 'menu' ? MENU_DUCK : 1;
       for (const cue of cues) {
+        if (cue.bus === 'ui') {
+          this.#engine.play(cue.sound, {
+            bus: 'ui',
+            gain: cue.gain,
+            delay: cue.delay,
+            rate: cue.rate,
+            tag: cue.tag,
+          });
+          continue;
+        }
+
         const heard = cue.at === null ? null : this.#hear(cue.at, scene.camera);
-        const rate =
+        const baseRate =
           sunlanceRamp !== null && cue.sound === 'shotSunlance'
             ? Math.max(cue.rate ?? 0.94, sunlanceRamp.rate)
             : cue.rate;
+        const doppler =
+          cue.at !== null && cue.velocity !== undefined
+            ? dopplerRate(cue.at, cue.velocity, scene.camera.position)
+            : 1;
+        const rate = doppler === 1 ? baseRate : (baseRate ?? 1) * doppler;
         const cueGain =
           sunlanceRamp !== null && cue.sound === 'shotSunlance'
             ? Math.max(cue.gain, sunlanceRamp.gain)
@@ -686,13 +778,27 @@ export class GameAudio implements GameSounds {
         }
 
         this.#engine.play(cue.sound, {
-          gain: cueGain * duck * (heard?.gain ?? 1),
+          gain: cueGain * duck,
+          spatialGain: heard?.gain,
+          position: cue.at ?? undefined,
           pan: heard?.pan ?? 0,
           delay: cue.delay,
           rate,
           distance: heard?.distance,
           tag: cue.tag,
         });
+
+        // Directional stereo off-screen raid/world-event alert when an urgent event fires outside view.
+        if (scene.screen !== 'menu' && cue.urgent === true && cue.at !== null) {
+          const dir = offscreenDirection(cue.at, scene.camera);
+          if (dir.offscreen) {
+            this.#engine.play('offscreenAlert', {
+              pan: dir.pan,
+              gain: 0.9,
+              echo: 0.14,
+            });
+          }
+        }
       }
     } catch {
       // A sound that cannot be worked out is left out. The game plays on.
@@ -701,6 +807,7 @@ export class GameAudio implements GameSounds {
 
   frame(scene: Scene): void {
     try {
+      this.#engine.syncListener(listenerPoseFromCamera(scene.camera));
       if (this.#seenPanel && scene.panel !== this.#panel) {
         this.ui(scene.panel === null ? 'uiClose' : 'uiOpen');
       }
@@ -710,6 +817,7 @@ export class GameAudio implements GameSounds {
       const silent = this.#settings.muted || this.#settings.musicVolume <= 0;
       this.#music.setMood(silent ? null : mood);
       this.#music.setHero(heroOf(scene));
+      this.#music.setBossPhase(bossPhaseOf(scene));
       this.#music.setDangerIntensity(Math.max(this.#manualDanger, this.#dangerOf(scene, mood)));
       this.#music.frame();
 
@@ -737,6 +845,7 @@ export class GameAudio implements GameSounds {
       notes: this.#music.notes,
       mood: this.#music.mood,
       hero: this.#music.hero,
+      bossPhase: this.#music.bossPhase,
       wind: this.#ambience.running,
       voices: this.#voice.ready,
       spoken: this.#voice.said,

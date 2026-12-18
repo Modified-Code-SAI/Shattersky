@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BASE_FOV_MAX,
+  BASE_FOV_MIN,
   CAMERA_FOV,
   CameraRig,
+  FOLLOW_CAM_DISTANCE,
   angleDifference,
   overviewOf,
   type CameraLimits,
@@ -226,5 +229,113 @@ describe('the camera rig', () => {
     expect(rig.placement().fov).toBe(CAMERA_FOV);
     rig.update(0.1);
     expect(rig.placement().fov).toBe(CAMERA_FOV);
+  });
+
+  it('supports configurable baseFov clamped to 32..62 and combines cleanly with pulseFov', () => {
+    const rig = new CameraRig(LIMITS);
+    expect(rig.baseFov).toBe(CAMERA_FOV);
+    expect(rig.placement().fov).toBe(42);
+
+    rig.setBaseFov(56);
+    expect(rig.baseFov).toBe(56);
+    expect(rig.placement().fov).toBe(56);
+
+    rig.setBaseFov(12);
+    expect(rig.baseFov).toBe(BASE_FOV_MIN);
+    expect(rig.placement().fov).toBe(32);
+
+    rig.setBaseFov(95);
+    expect(rig.baseFov).toBe(BASE_FOV_MAX);
+    expect(rig.placement().fov).toBe(62);
+
+    // Non-finite input is ignored without disturbing the configured FOV.
+    rig.setBaseFov(Number.NaN);
+    rig.setBaseFov(Number.POSITIVE_INFINITY);
+    expect(rig.baseFov).toBe(62);
+
+    // FOV pulse adds on top of baseFov and clamps within [24, 68].
+    rig.setBaseFov(50);
+    rig.pulseFov(-4, 0.1, 0.2);
+    rig.update(0.1);
+    expect(rig.placement().fov).toBeCloseTo(46, 2);
+
+    rig.setBaseFov(62);
+    rig.pulseFov(12, 0.1, 0.2);
+    rig.update(0.1);
+    expect(rig.placement().fov).toBe(68);
+  });
+
+  it('tracks Paragon smoothly in Follow-Cam, pulls into tactical zoom, and disengages on manual pan', () => {
+    const rig = new CameraRig(LIMITS);
+    expect(rig.followMode).toBe(false);
+
+    // Tracking is a no-op while Follow-Cam is off.
+    rig.trackFollowTarget(34, 14, 0.5);
+    expect(rig.goal.focusX).toBe(22);
+    expect(rig.goal.focusZ).toBe(22);
+
+    // Toggling Follow-Cam on pulls wide overview zoom in to comfortable tactical distance.
+    expect(rig.toggleFollowMode()).toBe(true);
+    expect(rig.followMode).toBe(true);
+    expect(rig.goal.distance).toBe(FOLLOW_CAM_DISTANCE);
+
+    // Smooth tracking converges toward the Paragon's moving world position.
+    for (let i = 0; i < 60; i++) {
+      rig.trackFollowTarget(34, 14, 1 / 60);
+      rig.update(1 / 60);
+    }
+    expect(rig.view.focusX).toBeCloseTo(34, 1);
+    expect(rig.view.focusZ).toBeCloseTo(14, 1);
+
+    // Orbiting and zooming still work while Follow-Cam stays engaged.
+    rig.rotate(0.4);
+    rig.zoom(0.8);
+    expect(rig.followMode).toBe(true);
+    const closerDistance = rig.goal.distance;
+    // Re-affirming followMode preserves already-closer zoom rather than pushing back out.
+    rig.setFollowMode(true);
+    expect(rig.goal.distance).toBe(closerDistance);
+
+    // Zero-delta pan does not disengage Follow-Cam.
+    rig.pan(0, 0, 0);
+    expect(rig.followMode).toBe(true);
+
+    // Tracking respects panRadius bounds and ignores non-finite coordinates.
+    rig.trackFollowTarget(Number.NaN, 14, 0.1);
+    rig.trackFollowTarget(500, 22, 2);
+    expect(Math.hypot(rig.goal.focusX - 22, rig.goal.focusZ - 22)).toBeLessThanOrEqual(22 + 1e-6);
+
+    // Manual pan cleanly auto-disengages Follow-Cam.
+    rig.pan(1, 0, 0.1);
+    expect(rig.followMode).toBe(false);
+
+    // Toggling returns true then false predictably.
+    expect(rig.toggleFollowMode()).toBe(true);
+    expect(rig.toggleFollowMode()).toBe(false);
+  });
+
+  it('suppresses FOV pulses and clears active pulses when reducedMotion is enabled', () => {
+    const rig = new CameraRig(LIMITS);
+    expect(rig.reducedMotion).toBe(false);
+
+    // Start a pulse, then enable reducedMotion mid-pulse -> cleared immediately.
+    rig.pulseFov(-5, 0.1, 0.4);
+    rig.update(0.1);
+    expect(rig.placement().fov).toBeCloseTo(CAMERA_FOV - 5, 2);
+
+    rig.setReducedMotion(true);
+    expect(rig.reducedMotion).toBe(true);
+    expect(rig.placement().fov).toBe(CAMERA_FOV);
+
+    // New pulses are suppressed while reducedMotion is true.
+    rig.pulseFov(-6, 0.1, 0.4);
+    rig.update(0.1);
+    expect(rig.placement().fov).toBe(CAMERA_FOV);
+
+    // Disabling reducedMotion restores normal FOV pulse responsiveness.
+    rig.setReducedMotion(false);
+    rig.pulseFov(-4, 0.1, 0.4);
+    rig.update(0.1);
+    expect(rig.placement().fov).toBeCloseTo(CAMERA_FOV - 4, 2);
   });
 });

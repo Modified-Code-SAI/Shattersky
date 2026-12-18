@@ -58,6 +58,7 @@ import { staticSlowOf } from './vessa.ts';
 import { veiled } from './zones.ts';
 import { breathe, coneLength, fire } from './projectiles.ts';
 import type { SimPlayer, SimStructure, SimUnit } from './state.ts';
+import { rangeBonusPermilleAt } from './topologies.ts';
 
 /** The ground a weapon that does not aim strikes: always the same, wherever the raiders are. */
 type Sweep =
@@ -106,6 +107,7 @@ function sweepOf(structure: SimStructure, weapon: AttackDef, rect: Rect): Sweep 
  */
 function inRange(
   ctx: Ctx,
+  structure: SimStructure,
   weapon: AttackDef,
   rect: Rect,
   unit: SimUnit,
@@ -124,9 +126,23 @@ function inRange(
     const dy = fx.sub(unit.pos.y, sweep.centre.y);
     return fx.lengthSq(dx, dy) <= reach * reach;
   }
-  // Range runs from the structure's edge to the unit's edge.
+  // Range runs from the structure's edge to the unit's edge, boosted on elevated terraces.
+  const island = ctx.state.islands[structure.island];
+  const bonusPermille =
+    island?.topology === 'terracedOverlook'
+      ? rangeBonusPermilleAt(
+          island.topology,
+          island.sizeTiles,
+          structure.tile.tx,
+          structure.tile.ty,
+        )
+      : 1000;
+  const effectiveRangeMilli =
+    bonusPermille === 1000
+      ? weapon.rangeMilli
+      : Math.trunc((weapon.rangeMilli * bonusPermille) / 1000);
   const distanceSq = distanceSqToRect(rect, unit.pos);
-  const far = fixedFromMilli(weapon.rangeMilli) + radiusOf(body);
+  const far = fixedFromMilli(effectiveRangeMilli) + radiusOf(body);
   if (distanceSq > far * far) return false;
   if (weapon.minRangeMilli === undefined) return true;
   const near = fixedFromMilli(weapon.minRangeMilli) + radiusOf(body);
@@ -182,7 +198,7 @@ function acquire(
   let bestHp = 0;
   for (const unit of ctx.unitsOn[structure.island] ?? []) {
     if (!inTheFight(unit) || defendsIsland(ctx.state, unit)) continue;
-    if (!inRange(ctx, weapon, rect, unit, sweep)) continue;
+    if (!inRange(ctx, structure, weapon, rect, unit, sweep)) continue;
     const distance = distanceSqToRect(rect, unit.pos);
     const better =
       best === undefined
@@ -231,7 +247,7 @@ function densest(
   const reach: number[] = [];
   for (const unit of ctx.raidersOn[structure.island] ?? []) {
     if (!inTheFight(unit)) continue;
-    if (!inRange(ctx, weapon, rect, unit, undefined)) continue;
+    if (!inRange(ctx, structure, weapon, rect, unit, undefined)) continue;
     const body = bodyOf(ctx, unit);
     if (body === undefined) continue;
     seen.push(unit);
@@ -336,7 +352,7 @@ function shoot(
   const body = target === undefined ? undefined : bodyOf(ctx, target);
   // The raider fell or got away during the wind-up.
   if (target === undefined || body === undefined || !inTheFight(target)) return;
-  if (!inRange(ctx, weapon, rect, target, undefined)) return;
+  if (!inRange(ctx, structure, weapon, rect, target, undefined)) return;
   const strength = focused(structure, weapon, damage);
 
   if (weapon.delivery.kind === 'melee') {
@@ -474,7 +490,7 @@ export function advanceDefenses(ctx: Ctx): void {
       anew ||
       target === undefined ||
       !inTheFight(target) ||
-      !inRange(ctx, weapon, rect, target, sweep)
+      !inRange(ctx, structure, weapon, rect, target, sweep)
     ) {
       target =
         watch === undefined

@@ -81,8 +81,8 @@ describe('the fixed lists', () => {
   });
 
   it('name every command and every event', () => {
-    expect(COMMAND_TYPES).toHaveLength(35);
-    expect(EVENT_TYPES).toHaveLength(62);
+    expect(COMMAND_TYPES).toHaveLength(39);
+    expect(EVENT_TYPES).toHaveLength(71);
     expect(TARGET_PRIORITIES).toHaveLength(3);
     expect(CAMPAIGN_MUTATORS).toHaveLength(7);
   });
@@ -132,6 +132,23 @@ describe('validateCommand', () => {
       }),
     ).toBe(true);
     expect(validateCommand({ type: 'recallAid' })).toBe(true);
+    expect(validateCommand({ type: 'rallyFlare', at: { x: 65536, y: 65536 }, target: null })).toBe(
+      true,
+    );
+    expect(validateCommand({ type: 'rallyFlare', at: { x: 65536, y: 65536 }, target: 9 })).toBe(
+      true,
+    );
+    expect(validateCommand({ type: 'draftRelic', relicId: 'aetherPrism' })).toBe(true);
+    expect(validateCommand({ type: 'draftRelic', relicId: '' })).toBe(false);
+    expect(
+      validateCommand({
+        type: 'quickBlueprint',
+        structures: [{ structureType: 'wall', tile: { tx: 10, ty: 10 }, facing: 0 }],
+      }),
+    ).toBe(true);
+    expect(validateCommand({ type: 'quickBlueprint', structures: [] })).toBe(false);
+    expect(validateCommand({ type: 'claimWorldEvent', eventId: 42 })).toBe(true);
+    expect(validateCommand({ type: 'claimWorldEvent', eventId: 4.2 })).toBe(false);
     expect(validateCommand({ type: 'unknownCommand' })).toBe(false);
     expect(validateCommand(null)).toBe(false);
   });
@@ -141,6 +158,7 @@ describe('match pacing', () => {
   it('scales renown targets cleanly for Standard and Quick matches', () => {
     expect(renownTargetFor('provingGround', 14 * MS_PER_MINUTE)).toBeNull();
     expect(renownTargetFor('campaign', 14 * MS_PER_MINUTE)).toBeNull();
+    expect(renownTargetFor('expedition', 14 * MS_PER_MINUTE)).toBeNull();
     expect(renownTargetFor('duel', 21 * MS_PER_MINUTE)).toBeGreaterThanOrEqual(22);
     expect(renownTargetFor('teams', 21 * MS_PER_MINUTE)).toBeGreaterThan(
       renownTargetFor('duel', 21 * MS_PER_MINUTE)!,

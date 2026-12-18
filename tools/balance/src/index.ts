@@ -13,12 +13,19 @@ export { MAP_KEY, drawIsland } from './map.ts';
 export {
   DIFFICULTIES,
   TRIALS,
+  chooseRallyFlareCommand,
   createRaidBot,
   type Bot,
   type Difficulty,
   type RaidBotOptions,
 } from './bots/raid-bot.ts';
-export { createDefenseBot, type DefenseBotOptions } from './bots/defense-bot.ts';
+export {
+  createDefenseBot,
+  findPerfectWardTarget,
+  findSafeWorldEvent,
+  type DefenseBotOptions,
+  type PerfectWardThreat,
+} from './bots/defense-bot.ts';
 export {
   BUILDER_PATTERNS,
   createBuilderBot,
@@ -33,6 +40,24 @@ export {
   type TeamAwareBot,
   type WardenBotOptions,
 } from './bots/warden-bot.ts';
+export {
+  BOT_PERSONALITIES,
+  BOT_PERSONALITY_IDS,
+  invocationsForPersonality,
+  personalityForSeat,
+  personalityProfile,
+  type BotPersonalityId,
+  type BotPersonalityProfile,
+} from './bots/personalities.ts';
+export {
+  bossPhasePressure,
+  chooseBossTelegraphForWorld,
+  chooseBossTelegraphTarget,
+  scoreBossTelegraphSpot,
+  type BossPhasePressure,
+  type BossTelegraphDecision,
+  type BossTelegraphInput,
+} from './bots/boss-ai.ts';
 export { driveBots } from './bots/drive.ts';
 export {
   playBotMatch,

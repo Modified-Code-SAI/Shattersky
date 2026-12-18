@@ -21,11 +21,13 @@ import {
 } from './context.ts';
 import { countHoldings } from './create.ts';
 import { rebuildSoon, restoreAfterRaid, starfallTicks } from './economy.ts';
+import { offerExpeditionRelics } from './expedition.ts';
 import { garrisonGoesIn } from './garrison.ts';
 import { bringParagonHome, paragonLost, paragonUnit } from './paragons.ts';
 import { carriedComeHome } from './siege.ts';
 import { PHANTOMS } from './traps.ts';
 import type { SimPlayer, SimRaid, SimStructure, SimUnit } from './state.ts';
+import { updateBountyStreak } from './world-events.ts';
 
 /** Gives a Warden Renown. It counts for more during Starfall. */
 function giveRenown(ctx: Ctx, player: SimPlayer, amount: number, reason: RenownReason): void {
@@ -312,6 +314,15 @@ export function endRaid(ctx: Ctx, raid: SimRaid, reason: RaidEndReason): void {
     defender.raidedBy = null;
     if (raid.sigils.length === 0) {
       giveRenown(ctx, defender, rules.renown.cleanDefense, 'cleanDefense');
+    }
+    if (state.enableWorldEvents) {
+      for (const seat of raid.attackers) {
+        updateBountyStreak(ctx, seat, defender.id, raid.sigils.length);
+      }
+    }
+    if (state.expedition !== null && raid.sigils.length > 0 && !state.expedition.stageCleared) {
+      state.expedition.stageCleared = true;
+      offerExpeditionRelics(state);
     }
     // There are no shields during Starfall.
     if (state.match.phase === 'founding' || state.match.phase === 'openWar') {

@@ -1,12 +1,19 @@
 import {
   TICK_MS,
+  fixedFromMilli,
   type ClientMessage,
   type LobbyView,
   type ServerMessage,
 } from '@shattersky/protocol';
 import { createSim, createSkirmishSetup } from '@shattersky/sim';
 import { describe, expect, it } from 'vitest';
-import { LiveSession, type LinkStatus, type MatchLink, type Welcome } from './live-session.ts';
+import {
+  LiveSession,
+  type LinkStatus,
+  type MatchLink,
+  type OptimisticGhost,
+  type Welcome,
+} from './live-session.ts';
 import { createLoopback } from './loopback.ts';
 
 const SETUP = createSkirmishSetup(7);
@@ -316,5 +323,132 @@ describe('LiveSession', () => {
     );
     expect(a.session.record).toEqual(b.session.record);
     expect(a.session.record).toHaveLength(3);
+  });
+
+  it('tracks adaptiveLeadTicks from welcome and tick updates and adjusts jitter buffer depth', () => {
+    const { link } = deadLink();
+    const leadChanges: number[] = [];
+    const session = new LiveSession(
+      {
+        link,
+        welcome: { ...welcomeFor(0), adaptiveLeadTicks: 3 },
+      },
+      {
+        beforeStep: () => undefined,
+        onEvent: () => undefined,
+        onLink: () => undefined,
+        onAdaptiveLeadChange: (lead) => leadChanges.push(lead),
+      },
+    );
+    expect(session.adaptiveLeadTicks).toBe(3);
+
+    // Server elevates adaptiveLeadTicks to 4 on tick 1.
+    link.onMessage({ type: 'tick', tick: 1, commands: [], checksum: null, adaptiveLeadTicks: 4 });
+    expect(session.adaptiveLeadTicks).toBe(4);
+    expect(leadChanges).toEqual([4]);
+
+    // With adaptiveLeadTicks=4, up to 4 buffered ticks stay smooth without hurrying.
+    link.onMessage(emptyTick(2));
+    link.onMessage(emptyTick(3));
+    link.onMessage(emptyTick(4));
+    expect(session.advance(0)).toBe(0);
+    expect(session.sim.world.tick).toBe(0);
+    // A 5th tick exceeds adaptiveLeadTicks=4 so it steps once immediately.
+    link.onMessage(emptyTick(5));
+    session.advance(0);
+    expect(session.sim.world.tick).toBe(1);
+
+    // Out-of-bounds server values are clamped safely to 2..4.
+    link.onMessage({ type: 'tick', tick: 6, commands: [], checksum: null, adaptiveLeadTicks: 99 });
+    expect(session.adaptiveLeadTicks).toBe(4);
+    link.onMessage({ type: 'tick', tick: 7, commands: [], checksum: null, adaptiveLeadTicks: 1 });
+    expect(session.adaptiveLeadTicks).toBe(2);
+    expect(leadChanges).toEqual([4, 2]);
+  });
+
+  it('emits optimistic local ghost hooks for instant landing/ward feedback and confirms or clears them', () => {
+    const { link } = deadLink();
+    const listenerGhosts: OptimisticGhost[] = [];
+    const confirmed: { seq: number; tick: number }[] = [];
+    const expired: number[] = [];
+    const hookGhosts: OptimisticGhost[] = [];
+
+    const session = new LiveSession(
+      {
+        link,
+        welcome: { ...welcomeFor(0), adaptiveLeadTicks: 3 },
+      },
+      {
+        beforeStep: () => undefined,
+        onEvent: () => undefined,
+        onLink: () => undefined,
+        onOptimisticGhost: (ghost) => listenerGhosts.push(ghost),
+        onGhostConfirmed: (seq, tick) => confirmed.push({ seq, tick }),
+        onGhostExpired: (seq) => expired.push(seq),
+      },
+    );
+    session.setGhostHooks({ onGhost: (ghost) => hookGhosts.push(ghost) });
+
+    const landCmd = {
+      type: 'landSquad',
+      unitType: 'kindling',
+      at: { x: fixedFromMilli(22_000), y: fixedFromMilli(41_000) },
+      firstTarget: null,
+    } as const;
+    const wardCmd = {
+      type: 'useWardenPower',
+      power: 'ward',
+      island: 0,
+      at: null,
+      structure: 1,
+    } as const;
+
+    const seq1 = session.send(landCmd);
+    const seq2 = session.send(wardCmd);
+    expect(listenerGhosts).toEqual([
+      { seq: seq1, player: 0, kind: 'landSquad', command: landCmd, leadTicks: 3 },
+      { seq: seq2, player: 0, kind: 'ward', command: wardCmd, leadTicks: 3 },
+    ]);
+    expect(hookGhosts).toEqual(listenerGhosts);
+    expect(session.pendingGhosts).toHaveLength(2);
+
+    // Server confirms seq1 on tick 1.
+    link.onMessage({
+      type: 'tick',
+      tick: 1,
+      commands: [{ player: 0, seq: seq1, command: landCmd }],
+      checksum: null,
+    });
+    session.settle();
+    expect(confirmed).toEqual([{ seq: seq1, tick: 1 }]);
+    expect(session.pendingGhosts.map((g) => g.seq)).toEqual([seq2]);
+
+    // Closing the session clears remaining pending ghosts cleanly.
+    session.leave();
+    expect(session.pendingGhosts).toEqual([]);
+    expect(expired).toEqual([seq2]);
+  });
+
+  it('blocks outgoing commands and team comms when connected as a spectator', () => {
+    const { link, sent } = deadLink();
+    const ghosts: OptimisticGhost[] = [];
+    const session = new LiveSession(
+      {
+        link,
+        welcome: { ...welcomeFor(0), spectating: true },
+      },
+      {
+        beforeStep: () => undefined,
+        onEvent: () => undefined,
+        onLink: () => undefined,
+        onOptimisticGhost: (ghost) => ghosts.push(ghost),
+      },
+    );
+    expect(session.spectating).toBe(true);
+    session.send({ type: 'retreat' });
+    session.sendTeamPing('attack', 0, null);
+    session.sendTeamChat('Hello');
+    expect(sent).toEqual([]);
+    expect(ghosts).toEqual([]);
   });
 });

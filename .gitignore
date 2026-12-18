@@ -25,3 +25,6 @@ firebase_applet_config.xml
 # Reports and reference pictures from the quality checks (tools/quality)
 tools/quality/reports/
 tools/quality/visual-reference/
+
+# Raw Colab 3D pipeline intermediates (reference PNGs & staging stay out of Git)
+tools/assets/colab_queue/tmp/

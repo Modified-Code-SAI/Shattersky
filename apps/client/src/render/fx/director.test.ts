@@ -1466,4 +1466,184 @@ describe('ground impact telegraphs and directional impact sparks', () => {
     expect(sparks.length).toBeGreaterThanOrEqual(6);
     expect(sparks.every((l) => (l.vx ?? 0) > 0 && (l.vy ?? 0) > 0)).toBe(true);
   });
+
+  it('triggers refractive waves and particles for all 9 Shattersky 2.0 SimEvent types and respects reducedMotion', async () => {
+    const { RefractionWaves } = await import('./refraction.ts');
+    const refraction = new RefractionWaves();
+    const lights: Spawn[] = [];
+    const dust: Spawn[] = [];
+    const jolts: { x: number; z: number; amount: number }[] = [];
+    const flashLights: { intensity: number }[] = [];
+    const debrisFalls: { structureType?: string }[] = [];
+    const particles = {
+      count: 0,
+      capacity: 1408,
+      random: () => 0.5,
+      light: (spawn: Spawn) => lights.push(spawn),
+      dust: (spawn: Spawn) => dust.push(spawn),
+    } as unknown as Particles;
+    const debris = {
+      fall: (entry: { structureType?: string }) => debrisFalls.push(entry),
+    } as unknown as Debris;
+    const strokes: number[] = [];
+    const arcs = {
+      strike: () => strokes.push(1),
+    } as unknown as Arcs;
+    const lookup: EffectLookup = {
+      structure: () => null,
+      unit: (id, out) => out.set(10 + id, 0.8, 12),
+      walksHome: () => false,
+      steady: () => true,
+      mendReach: () => null,
+      islandCentre: (out) => out.set(22, 0, 22),
+      flashLight: (_x, _y, _z, _c, intensity) => flashLights.push({ intensity }),
+    };
+
+    const fx = new EffectDirector(
+      particles,
+      debris,
+      lookup,
+      1,
+      powerFacts(GAME_DATA),
+      (x, z, amount) => jolts.push({ x, z, amount }),
+      arcs,
+      refraction,
+    );
+
+    const events: SimEvent[] = [
+      {
+        tick: 10,
+        type: 'comboTriggered',
+        kind: 'singularity',
+        owner: 0,
+        island: 1,
+        at: { x: fixedFromFloat(10), y: fixedFromFloat(12) },
+        radius: fixedFromFloat(4),
+        affected: [1, 2],
+      },
+      {
+        tick: 11,
+        type: 'comboTriggered',
+        kind: 'arcOverload',
+        owner: 0,
+        island: 1,
+        at: { x: fixedFromFloat(14), y: fixedFromFloat(12) },
+        radius: fixedFromFloat(4),
+        affected: [1, 2],
+      },
+      {
+        tick: 12,
+        type: 'comboTriggered',
+        kind: 'firestormSweep',
+        owner: 0,
+        island: 1,
+        at: { x: fixedFromFloat(18), y: fixedFromFloat(12) },
+        radius: fixedFromFloat(4),
+        affected: [3],
+      },
+      {
+        tick: 13,
+        type: 'perfectWard',
+        defender: 1,
+        island: 1,
+        structure: 5,
+        at: { x: fixedFromFloat(20), y: fixedFromFloat(20) },
+        refundedAether: 35,
+        knockedBack: [1],
+      },
+      {
+        tick: 14,
+        type: 'bossPhaseShift',
+        boss: 99,
+        bossId: 'solarWyrm',
+        island: 1,
+        phase: 2,
+        weakPointExposed: false,
+        at: { x: fixedFromFloat(22), y: fixedFromFloat(22) },
+      },
+      {
+        tick: 15,
+        type: 'chainTopple',
+        fromStructure: 7,
+        toStructure: 8,
+        island: 1,
+        at: { x: fixedFromFloat(16), y: fixedFromFloat(16) },
+        direction: angleFromRadians(0.5),
+      },
+      {
+        tick: 16,
+        type: 'rimCrumble',
+        crumble: 201,
+        island: 1,
+        at: { x: fixedFromFloat(4), y: fixedFromFloat(22) },
+        radius: fixedFromFloat(2.5),
+      },
+      {
+        tick: 17,
+        type: 'rallyFlareUsed',
+        player: 0,
+        raid: 1,
+        island: 1,
+        at: { x: fixedFromFloat(22), y: fixedFromFloat(25) },
+        target: null,
+      },
+      {
+        tick: 18,
+        type: 'biomeHazardPulse',
+        hazard: 301,
+        kind: 'lightningConduit',
+        island: 1,
+        at: { x: fixedFromFloat(18), y: fixedFromFloat(18) },
+        radius: fixedFromFloat(3.5),
+        direction: null,
+      },
+      {
+        tick: 19,
+        type: 'worldEventTriggered',
+        eventId: 401,
+        kind: 'starheartMeteor',
+        island: 1,
+        at: { x: fixedFromFloat(22), y: fixedFromFloat(18) },
+        claimedBy: null,
+        renownReward: 2,
+      },
+      {
+        tick: 20,
+        type: 'relicDrafted',
+        player: 0,
+        relicId: 'skywindSails',
+        stage: 2,
+      },
+    ];
+
+    for (const ev of events) fx.onEvent(ev);
+    fx.update(0.3);
+
+    expect(refraction.ringCount).toBeGreaterThanOrEqual(10);
+    expect(refraction.domeCount).toBeGreaterThanOrEqual(7);
+    expect(strokes.length).toBeGreaterThanOrEqual(3);
+    expect(debrisFalls.some((d) => d.structureType === 'rimCrumble')).toBe(true);
+    expect(jolts.length).toBeGreaterThan(0);
+
+    // Reduced Motion suppresses camera jolts and softens flashLight intensity.
+    jolts.length = 0;
+    flashLights.length = 0;
+    fx.setReducedMotion(true);
+    expect(fx.reducedMotion).toBe(true);
+    fx.onEvent({
+      tick: 25,
+      type: 'perfectWard',
+      defender: 1,
+      island: 1,
+      structure: 5,
+      at: { x: fixedFromFloat(20), y: fixedFromFloat(20) },
+      refundedAether: 35,
+      knockedBack: [1],
+    });
+    expect(jolts).toHaveLength(0);
+    expect(flashLights).toHaveLength(1);
+    expect(flashLights[0]?.intensity ?? 99).toBeLessThan(15);
+
+    refraction.dispose();
+  });
 });

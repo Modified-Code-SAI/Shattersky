@@ -344,7 +344,7 @@ export function commandsForTick(script: readonly TimedCommand[], tick: number): 
 export const DEMO_REFERENCE = {
   seed: 20261128,
   ticks: 1000,
-  checksum: 2413670257,
+  checksum: 2904111825,
 } as const;
 
 /** Runs the reference raid and returns its final checksum. */

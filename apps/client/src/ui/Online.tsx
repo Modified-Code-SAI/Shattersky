@@ -16,6 +16,11 @@ const KINDS: readonly { kind: OnlineKind; name: string; note: string }[] = [
   { kind: 'freeForAll3', name: 'A free-for-all of three', note: 'Everyone raids everyone' },
   { kind: 'freeForAll4', name: 'A free-for-all of four', note: 'Everyone raids everyone' },
   { kind: 'teams', name: 'A team match', note: 'Two against two' },
+  {
+    kind: 'expedition',
+    name: '2P Co-op Sky-Expedition',
+    note: 'Two Wardens vs 5-Stage Boss Titans & Relics',
+  },
 ];
 
 /** Modes offered in the one-click Quick match queue. */
@@ -23,6 +28,11 @@ const QUICK_KINDS: readonly { kind: OnlineKind; name: string; note: string }[] =
   { kind: 'duel', name: 'Quick duel', note: '1v1 · auto-pairs or starts shortly' },
   { kind: 'freeForAll4', name: 'Quick free-for-all', note: '4 Wardens · open seats filled' },
   { kind: 'teams', name: 'Quick 2v2 teams', note: 'Two against two' },
+  {
+    kind: 'expedition',
+    name: 'Quick 2P Co-op Expedition',
+    note: 'Pair up for a 5-stage Boss run',
+  },
 ];
 
 function valueOf(event: Event): string {
@@ -99,15 +109,25 @@ function CopyButton({ text, label, testid }: { text: string; label: string; test
 }
 
 function Lobby({ lobby, actions }: { lobby: OnlineLobbyModel; actions: UiActions }) {
+  const spectatorCount = lobby.spectators ?? 0;
   return (
     <>
       <p class="code">
         Match code <strong data-testid="online-code">{lobby.code}</strong>{' '}
         <CopyButton text={lobby.code} label="Copy code" testid="online-copy-code" />
       </p>
-      <p class="dim" data-testid="online-kind">
-        {lobby.title}
-      </p>
+      <div class="online-lobby-meta">
+        <p class="dim" data-testid="online-kind">
+          {lobby.title}
+        </p>
+        {spectatorCount > 0 || lobby.spectating === true ? (
+          <span class="online-spectator-pill" data-testid="online-spectators">
+            {lobby.spectating === true ? 'Spectating · ' : ''}
+            {Math.max(1, spectatorCount)}{' '}
+            {Math.max(1, spectatorCount) === 1 ? 'Spectator' : 'Spectators'}
+          </span>
+        ) : null}
+      </div>
       <p class="dim small" data-testid="online-rules">
         {lobby.rulesSummary}
       </p>
@@ -115,7 +135,7 @@ function Lobby({ lobby, actions }: { lobby: OnlineLobbyModel; actions: UiActions
       <p data-testid="online-waiting">{lobby.waiting}</p>
       {lobby.link === null ? null : (
         <label class="link dim small">
-          Or send this link
+          Invite link (?join={lobby.code})
           <span class="link-row">
             <input
               type="text"
@@ -126,10 +146,31 @@ function Lobby({ lobby, actions }: { lobby: OnlineLobbyModel; actions: UiActions
               }}
               data-testid="online-link"
             />
-            <CopyButton text={lobby.link} label="Copy link" testid="online-copy-link" />
+            <CopyButton text={lobby.link} label="Copy Invite Link" testid="online-copy-link" />
           </span>
         </label>
       )}
+      {lobby.spectateLink !== undefined && lobby.spectateLink !== null ? (
+        <label class="link dim small">
+          Spectate link (?spectate={lobby.code})
+          <span class="link-row">
+            <input
+              type="text"
+              readOnly
+              value={lobby.spectateLink}
+              onFocus={(event) => {
+                if (event.target instanceof HTMLInputElement) event.target.select();
+              }}
+              data-testid="online-spectate-link"
+            />
+            <CopyButton
+              text={lobby.spectateLink}
+              label="Copy Spectate Link"
+              testid="online-copy-spectate-link"
+            />
+          </span>
+        </label>
+      ) : null}
       <div class="row">
         <button type="button" onClick={() => actions.closePanel()} data-testid="online-leave">
           Leave
@@ -214,7 +255,7 @@ function Door({
           </button>
         ))}
       </div>
-      <h3>Join a match</h3>
+      <h3>Join or spectate a match</h3>
       {/* No length is set on the code: a code pasted with a dash or a space is tidied, not cut. */}
       <form
         class="join"
@@ -236,6 +277,16 @@ function Door({
         />
         <button type="submit" disabled={!model.canJoin || model.busy} data-testid="online-join">
           Join
+        </button>
+        <button
+          type="button"
+          class="quiet"
+          disabled={!model.canJoin || model.busy}
+          onClick={() => actions.spectateOnline?.(model.code)}
+          data-testid="online-spectate"
+          title="Watch this lobby or live match as a read-only spectator"
+        >
+          Spectate
         </button>
       </form>
       <h3>Make a match</h3>

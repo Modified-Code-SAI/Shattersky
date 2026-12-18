@@ -16,7 +16,13 @@ import {
 import { describe, expect, it } from 'vitest';
 import type { Particles } from '../fx/particles.ts';
 import { LAYER_FINE } from '../layers.ts';
-import { Flight } from './flight.ts';
+import {
+  Flight,
+  MAX_FLYER_BANK_RAD,
+  MAX_FLYER_PITCH_RAD,
+  createFlyerBankState,
+  stepFlyerBanking,
+} from './flight.ts';
 
 interface CompiledShaders {
   readonly vertexShader: string;
@@ -192,5 +198,96 @@ describe('Flight projectile trails', () => {
     assertSafeSmoothsteps(wgsl.fragmentShader);
 
     flight.dispose();
+  });
+});
+
+describe('Buoyant flyer wind banking', () => {
+  it('banks smoothly into turns, pitches forward with speed, and clamps safely', () => {
+    const state = createFlyerBankState(0);
+    // Prime heading at 0, then turn positively while flying forward along +Z.
+    stepFlyerBanking(state, {
+      yaw: 0,
+      vx: 0,
+      vz: 4,
+      windX: 0,
+      windZ: 0,
+      windStrength: 1,
+      time: 0,
+      dt: 0.05,
+      seed: 1,
+    });
+    for (let i = 1; i <= 12; i++) {
+      stepFlyerBanking(state, {
+        yaw: i * 0.14,
+        vx: Math.sin(i * 0.14) * 4.5,
+        vz: Math.cos(i * 0.14) * 4.5,
+        windX: 0.6,
+        windZ: 0.2,
+        windStrength: 1,
+        time: i * 0.05,
+        dt: 0.05,
+        seed: 1,
+      });
+      expect(Math.abs(state.roll)).toBeLessThanOrEqual(MAX_FLYER_BANK_RAD + 1e-6);
+      expect(Math.abs(state.pitch)).toBeLessThanOrEqual(MAX_FLYER_PITCH_RAD + 1e-6);
+    }
+    expect(state.roll).toBeGreaterThan(0.08);
+    expect(state.pitch).toBeGreaterThan(0.04);
+  });
+
+  it('produces organic buoyant wind bobbing and dampens cleanly under reducedMotion', () => {
+    const full = createFlyerBankState(0);
+    const reduced = createFlyerBankState(0);
+    let maxFullBob = 0;
+    let maxReducedBob = 0;
+
+    for (let i = 0; i < 40; i++) {
+      const time = i * 0.08;
+      stepFlyerBanking(full, {
+        yaw: 0.4,
+        vx: 1,
+        vz: 2,
+        windX: 0.8,
+        windZ: 0.6,
+        windStrength: 1.2,
+        time,
+        dt: 0.08,
+        seed: 7,
+        reducedMotion: false,
+      });
+      stepFlyerBanking(reduced, {
+        yaw: 0.4,
+        vx: 1,
+        vz: 2,
+        windX: 0.8,
+        windZ: 0.6,
+        windStrength: 1.2,
+        time,
+        dt: 0.08,
+        seed: 7,
+        reducedMotion: true,
+      });
+      maxFullBob = Math.max(maxFullBob, Math.abs(full.bobY));
+      maxReducedBob = Math.max(maxReducedBob, Math.abs(reduced.bobY));
+    }
+
+    expect(maxFullBob).toBeGreaterThan(0.1);
+    expect(maxReducedBob).toBeLessThan(maxFullBob * 0.35);
+
+    // Non-finite inputs never corrupt banking state with NaN.
+    stepFlyerBanking(full, {
+      yaw: Number.NaN,
+      vx: Number.POSITIVE_INFINITY,
+      vz: Number.NaN,
+      windX: Number.NaN,
+      windZ: Number.NaN,
+      windStrength: Number.NaN,
+      time: Number.NaN,
+      dt: Number.NaN,
+      seed: 7,
+    });
+    expect(Number.isFinite(full.roll)).toBe(true);
+    expect(Number.isFinite(full.pitch)).toBe(true);
+    expect(Number.isFinite(full.bobY)).toBe(true);
   });
 });

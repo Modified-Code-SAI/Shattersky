@@ -2,7 +2,7 @@
  * Harm: what happens when a blow, a blast or a falling tower reaches a unit
  * or a structure.
  */
-import type { StructureDef, TargetLayers } from '@shattersky/data';
+import { sumRelicModifiers, type StructureDef, type TargetLayers } from '@shattersky/data';
 import {
   TICK_RATE,
   fixedFromInt,
@@ -10,7 +10,9 @@ import {
   ticksFromMs,
   type Angle,
   type Fixed,
+  type IslandId,
   type UnitDeathCause,
+  type Vec2,
 } from '@shattersky/protocol';
 import { bodyOf, knockbackResistOf, radiusOf, type Body } from './bodies.ts';
 import {
@@ -26,6 +28,7 @@ import {
 } from './context.ts';
 import * as fx from './fx.ts';
 import {
+  clampInsideRim,
   coneReachesPoint,
   coneReachesRect,
   distanceSqToRect,
@@ -36,11 +39,23 @@ import {
 } from './geometry.ts';
 import { quarterOf } from './nav.ts';
 import { paragonLost } from './paragons.ts';
+import { tryPerfectWardParry } from './parry-rally.ts';
 import { hymnOf } from './powers.ts';
 import { structureFell } from './raids.ts';
 import { releaseSquad } from './siege.ts';
 import { dawnlit } from './sol.ts';
-import type { SimBonus, SimStructure, SimUnit } from './state.ts';
+import type { SimBonus, SimRimCrumble, SimStructure, SimUnit } from './state.ts';
+
+/** Topple reach multiplier in permille when a falling tower triggers a Domino Chain-Topple (1.15x). */
+export const CHAIN_TOPPLE_REACH_PERMILLE = 1150;
+/** Maximum sheared rim crumble hazard notches allowed per island. */
+export const MAX_RIM_CRUMBLES_PER_ISLAND = 4;
+/** Distance within `island.rimRadius` where heavy blasts or topples shear the cliff rim (3 tiles). */
+export const RIM_CRUMBLE_PROXIMITY = fixedFromInt(3);
+/** Default radius of a destructible rim crumble gap circle (2 tiles). */
+export const RIM_CRUMBLE_RADIUS = fixedFromMilli(2000);
+/** Minimum area blast damage required to trigger a destructible rim crumble. */
+export const RIM_CRUMBLE_HEAVY_BLAST_DAMAGE = 120;
 
 /** What a blow carries with it. */
 export interface Blow {
@@ -161,9 +176,15 @@ export function knockBack(
   if (!inTheFight(unit) || push <= 0) return;
   const physics = ctx.index.data.rules.physics;
   const kept = 1000 - knockbackResistOf(body);
-  const effectivePush = hasMutator(ctx.state, 'lowGravity')
-    ? Math.trunc((push * 1300) / 1000)
-    : push;
+  let effectivePush = hasMutator(ctx.state, 'lowGravity') ? Math.trunc((push * 1300) / 1000) : push;
+  if (
+    ctx.state.expedition !== null &&
+    ctx.state.expedition.activeRelics.length > 0 &&
+    defendsIsland(ctx.state, unit)
+  ) {
+    const kbBonus = sumRelicModifiers(ctx.state.expedition.activeRelics).knockbackPermille;
+    if (kbBonus > 0) effectivePush = Math.trunc((effectivePush * (1000 + kbBonus)) / 1000);
+  }
   const speedMilli = Math.trunc((effectivePush * kept) / (body.mass * 1000));
   if (speedMilli <= 0 || speedMilli < physics.knockbackMinMilliPerSec) return;
 
@@ -217,8 +238,13 @@ export function damageStructure(
   // A trap is never harmed: it goes off, or it waits.
   if (def.category === 'trap') return;
   const { state, events } = ctx;
-  // A Ward lets nothing through.
-  if (state.tick < structure.wardedUntilTick) return;
+  // A Ward lets nothing through, and a heavy hit inside the 5-tick window triggers a Perfect-Ward Parry.
+  if (state.tick < structure.wardedUntilTick) {
+    const attacker = source === null ? undefined : findById(state.units, source);
+    const attackerPos = attacker === undefined ? null : { x: attacker.pos.x, y: attacker.pos.y };
+    tryPerfectWardParry(ctx, structure, amount, attackerPos);
+    return;
+  }
   const quarter = quarterOf(structure);
   structure.hp = Math.max(0, structure.hp - amount);
   events.push({
@@ -312,6 +338,9 @@ export function strikeArea(
     // A unit standing right on the spot is pushed the way the blow was going.
     strikeUnit(ctx, unit, blow, dx === 0 && dy === 0 ? facing : fx.atan2(dy, dx));
   }
+  if (reaches !== 'air' && radius > 0 && blow.damage >= RIM_CRUMBLE_HEAVY_BLAST_DAMAGE) {
+    trySpawnRimCrumble(ctx, islandId, at);
+  }
   if (fromDefender || reaches === 'air') return;
   for (const structure of structuresOnIsland(ctx, islandId)) {
     if (structure.state === 'destroyed' || structure.hidden) continue;
@@ -365,6 +394,50 @@ export function strikeCone(
     const dy = fx.sub(centre.y, cone.y);
     strikeStructure(ctx, structure, def, blow, dx === 0 && dy === 0 ? facing : fx.atan2(dy, dx));
   }
+}
+
+// ---------------------------------------------------------------------------
+// Destructible Rim Crumbles
+// ---------------------------------------------------------------------------
+
+/**
+ * Shears a notch off the outer cliff rim when a heavy blast or toppling tower
+ * lands within 3 tiles of `island.rimRadius`. Capped at 4 crumbles per island.
+ */
+export function trySpawnRimCrumble(
+  ctx: Ctx,
+  islandId: IslandId,
+  at: Vec2,
+  radius: Fixed = RIM_CRUMBLE_RADIUS,
+): SimRimCrumble | null {
+  const { state, events } = ctx;
+  const island = state.islands[islandId];
+  if (island === undefined) return null;
+  if (island.rimCrumbles.length >= MAX_RIM_CRUMBLES_PER_ISLAND) return null;
+
+  const dist = fx.length(fx.sub(at.x, island.centre.x), fx.sub(at.y, island.centre.y));
+  const inner = fx.sub(island.rimRadius, RIM_CRUMBLE_PROXIMITY);
+  const outer = fx.add(island.rimRadius, RIM_CRUMBLE_PROXIMITY);
+  if (dist < inner || dist > outer) return null;
+
+  const spot = clampInsideRim(island, at, island.rimRadius);
+  const crumble: SimRimCrumble = {
+    id: newEntityId(state),
+    island: island.id,
+    at: { x: spot.x, y: spot.y },
+    radius,
+    createdTick: state.tick,
+  };
+  island.rimCrumbles.push(crumble);
+  events.push({
+    tick: state.tick,
+    type: 'rimCrumble',
+    crumble: crumble.id,
+    island: island.id,
+    at: { x: crumble.at.x, y: crumble.at.y },
+    radius: crumble.radius,
+  });
+  return crumble;
 }
 
 // ---------------------------------------------------------------------------
@@ -425,14 +498,50 @@ export function advanceTopples(ctx: Ctx): void {
       if (!under(unit.pos.x, unit.pos.y, radiusOf(body))) continue;
       damageUnit(ctx, unit, topple.damage, topple.structure, 'crushed');
     }
-    // And walls.
+    // Walls and tall structures (Domino Chain-Topples).
     for (const structure of state.structures) {
       if (structure.island !== topple.island || structure.state === 'destroyed') continue;
       const def = index.structure(structure.type);
-      if (def?.category !== 'wall') continue;
+      if (def === undefined || (def.category !== 'wall' && !def.topples)) continue;
+      const { w, h } = footprintOf(def, structure.facing);
       const centre = rectCentre(rectOf(def, structure.tile, structure.facing));
-      if (!under(centre.x, centre.y, fx.ZERO)) continue;
+      const bodyRadius =
+        def.category === 'wall' ? fx.ZERO : fx.scale(fixedFromInt(Math.min(w, h)), 1, 2);
+      if (!under(centre.x, centre.y, bodyRadius)) continue;
+      const topplesBefore = state.topples.length;
       damageStructure(ctx, structure, def, topple.damage, topple.structure, topple.direction);
+      if (def.topples && state.topples.length > topplesBefore) {
+        for (let i = state.topples.length - 1; i >= topplesBefore; i--) {
+          const chained = state.topples[i];
+          if (chained?.structure === structure.id) {
+            chained.reach = fx.scale(chained.reach, CHAIN_TOPPLE_REACH_PERMILLE, 1000);
+            break;
+          }
+        }
+        ctx.events.push({
+          tick: state.tick,
+          type: 'chainTopple',
+          fromStructure: topple.structure,
+          toStructure: structure.id,
+          island: topple.island,
+          at: { x: centre.x, y: centre.y },
+          direction: topple.direction,
+        });
+      }
+    }
+
+    // Falling towers impacting within 3 tiles of the outer cliff rim shear a Rim Crumble notch.
+    const tip: Vec2 = {
+      x: fx.add(topple.from.x, fx.mul(along.x, topple.reach)),
+      y: fx.add(topple.from.y, fx.mul(along.y, topple.reach)),
+    };
+    if (trySpawnRimCrumble(ctx, topple.island, tip) === null) {
+      const midReach = fx.scale(fx.add(topple.clear, topple.reach), 1, 2);
+      const mid: Vec2 = {
+        x: fx.add(topple.from.x, fx.mul(along.x, midReach)),
+        y: fx.add(topple.from.y, fx.mul(along.y, midReach)),
+      };
+      trySpawnRimCrumble(ctx, topple.island, mid);
     }
   }
 }

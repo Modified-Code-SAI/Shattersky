@@ -27,8 +27,9 @@ import {
   type Log,
   type Member,
   type Peer,
+  type Spectator,
 } from './room.ts';
-import { seatsAllowed } from './setup.ts';
+import { clampExpeditionStage, seatsAllowed } from './setup.ts';
 import { DEFAULT_SERVER_RATING, StandingsBook } from './standings.ts';
 
 /**
@@ -82,6 +83,8 @@ export interface Line {
   receive(text: string, now: number): void;
   /** The connection is gone. */
   closed(now: number): void;
+  /** Optional transport RTT sample in milliseconds (e.g. WebSocket ping/pong). */
+  recordRtt?(rttMs: number): void;
 }
 
 function randomCode(): string {
@@ -159,6 +162,13 @@ export class MatchHost {
     return players;
   }
 
+  /** How many live read-only spectators are watching rooms on this host. */
+  get spectators(): number {
+    let spectators = 0;
+    for (const room of this.#rooms.values()) spectators += room.spectators;
+    return spectators;
+  }
+
   /** The room with this code, for tests and tools. */
   room(code: string): Room | undefined {
     return this.#rooms.get(cleanCode(code));
@@ -168,6 +178,8 @@ export class MatchHost {
   connect(peer: Peer): Line {
     let room: Room | null = null;
     let member: Member | null = null;
+    let spectator: Spectator | null = null;
+    let latestRttMs: number | null = null;
     let badMessages = 0;
     let disconnected = false;
     let pendingMatch = false;
@@ -199,6 +211,8 @@ export class MatchHost {
       }
       room = found;
       member = result;
+      spectator = null;
+      if (latestRttMs !== null) found.recordRtt(result, latestRttMs);
       if (verifiedUser !== undefined) {
         if (verifiedUser !== null) {
           found.markVerified(result, verifiedUser.uid, !verifiedUser.guest);
@@ -228,6 +242,7 @@ export class MatchHost {
         message.seats,
         message.length,
         message.durationMs,
+        message.expeditionStage,
         playerRating,
         now,
       );
@@ -335,6 +350,20 @@ export class MatchHost {
           seat(found, found.join(cleanName(message.name), peer, now), message.idToken);
           return;
         }
+        case 'spectateMatch': {
+          if (!versionsMatch(message)) return refuse('wrongVersion');
+          const found = this.#rooms.get(cleanCode(message.code));
+          if (found === undefined || found.closed) return countBad('noSuchMatch');
+          const result = found.spectate(cleanName(message.name), peer);
+          if (typeof result === 'string') {
+            refuse(result);
+            return;
+          }
+          room = found;
+          member = null;
+          spectator = result;
+          return;
+        }
         case 'hello': {
           if (!versionsMatch(message)) return refuse('wrongVersion');
           const found = this.#rooms.get(cleanCode(message.matchId));
@@ -360,6 +389,20 @@ export class MatchHost {
           room = null;
           member = null;
         }
+        if (spectator !== null && (spectator.gone || spectator.peer !== peer)) {
+          room = null;
+          spectator = null;
+        }
+        if (room !== null && spectator !== null) {
+          const current = room;
+          current.handleSpectator(spectator, message);
+          if (current.closed) {
+            this.#evictClosed(current);
+            room = null;
+            spectator = null;
+          }
+          return;
+        }
         if (room === null || member === null) {
           first(message, now);
           return;
@@ -375,12 +418,23 @@ export class MatchHost {
       closed: (now) => {
         disconnected = true;
         pendingMatch = false;
-        if (room !== null && member !== null) {
+        if (room !== null && spectator !== null) {
+          room.dropSpectator(spectator, peer);
+          if (room.closed) this.#evictClosed(room);
+        } else if (room !== null && member !== null) {
           room.drop(member, peer, now);
           if (room.closed) this.#evictClosed(room);
         }
         room = null;
         member = null;
+        spectator = null;
+      },
+      recordRtt: (rttMs) => {
+        if (!Number.isFinite(rttMs) || rttMs < 0) return;
+        latestRttMs = rttMs;
+        if (room !== null && member !== null && !member.gone) {
+          room.recordRtt(member, rttMs);
+        }
       },
     };
   }
@@ -451,6 +505,7 @@ export class MatchHost {
       readonly seats: number;
       readonly length: MatchLength;
       readonly durationMs?: number;
+      readonly expeditionStage?: number;
     },
     quickMatch: boolean,
   ): Room | null {
@@ -462,6 +517,7 @@ export class MatchHost {
       seats: spec.seats,
       length: spec.length,
       ...(spec.durationMs === undefined ? {} : { durationMs: spec.durationMs }),
+      ...(spec.expeditionStage === undefined ? {} : { expeditionStage: spec.expeditionStage }),
       ...(quickMatch ? { quickMatch: true } : {}),
       quickStartMs: this.#quickMatchWaitMs,
       onMatchEnded: (world, members, abandonedUids) =>
@@ -487,10 +543,12 @@ export class MatchHost {
     seats: number,
     length: MatchLength,
     durationMs: number | undefined,
+    expeditionStage: number | undefined,
     playerRating: number,
     now: number,
   ): Room | undefined {
     const widenWindow = Math.max(1, this.#quickMatchWaitMs * 0.8);
+    const wantedStage = mode === 'expedition' ? clampExpeditionStage(expeditionStage) : undefined;
     const ratingOf = (uid: string | null): number =>
       uid === null
         ? DEFAULT_SERVER_RATING
@@ -504,6 +562,7 @@ export class MatchHost {
       if (!room.quickMatch || !room.hasOpenSeat()) continue;
       if (room.mode !== mode || room.seatCount !== seats || room.length !== length) continue;
       if (room.durationMs !== durationMs) continue;
+      if (wantedStage !== undefined && room.expeditionStage !== wantedStage) continue;
 
       const roomRating = room.averageRating(ratingOf);
       const eloGap = Math.abs(roomRating - playerRating);
@@ -567,8 +626,8 @@ export class MatchHost {
     members: readonly Member[],
     abandonedUids: ReadonlySet<string>,
   ): void {
-    // Only ranked quick-match games with verified opponents on opposing teams update Elo.
-    if (!room.quickMatch) return;
+    // Only ranked quick-match PvP games with verified opponents on opposing teams update Elo.
+    if (!room.quickMatch || room.mode === 'expedition') return;
     const uidBySeat = new Map<number, string>();
     const nameByUid = new Map<string, string>();
     const verifiedTeams = new Set<number>();

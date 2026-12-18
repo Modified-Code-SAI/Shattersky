@@ -65,6 +65,14 @@ export interface Settings {
   cinematicEffects: boolean;
   /** Which Paragon hero leads the player's stronghold and raids. */
   paragon: ParagonId;
+  /** Camera vertical field of view in degrees (32..62, default 42). */
+  fovDeg: number;
+  /** Atmospheric fog & darkness relief (0 = standard painterly depth, 1 = maximum clarity). */
+  fogRelief: number;
+  /** Reduces bright combat flashes, FOV pulses, and camera shake for visual comfort. */
+  reducedMotion: boolean;
+  /** Preferred AI Rival personality in local matches ('auto' assigns distinct traits per seat). */
+  rivalPersonality: RivalPersonalityChoice;
 }
 
 export const COLORBLIND_MODES = ['none', 'deuteranopia', 'protanopia', 'tritanopia'] as const;
@@ -77,10 +85,15 @@ export type ColorblindMode = (typeof COLORBLIND_MODES)[number];
 export const RIVAL_LEVELS = ['practice', 'novice', 'veteran', 'master'] as const;
 export type RivalLevel = (typeof RIVAL_LEVELS)[number];
 
+export const RIVAL_PERSONALITY_CHOICES = ['auto', 'rusher', 'architect', 'combo'] as const;
+export type RivalPersonalityChoice = (typeof RIVAL_PERSONALITY_CHOICES)[number];
+
 export const SPEED_RANGE = { min: 0.4, max: 2.5, step: 0.1 } as const;
 export const UI_SCALE_RANGE = { min: 0.8, max: 1.6, step: 0.05 } as const;
 export const SUBTITLE_SCALE_RANGE = { min: 0.8, max: 1.6, step: 0.1 } as const;
 export const VOLUME_RANGE = { min: 0, max: 1, step: 0.05 } as const;
+export const FOV_RANGE = { min: 32, max: 62, step: 1 } as const;
+export const FOG_RELIEF_RANGE = { min: 0, max: 1, step: 0.05 } as const;
 export const MATCH_MINUTES_RANGE = {
   min: MIN_MATCH_MINUTES,
   max: MAX_MATCH_MINUTES,
@@ -131,6 +144,10 @@ export function defaultSettings(): Settings {
     combatNumbers: true,
     cinematicEffects: true,
     paragon: DEFAULT_PARAGON,
+    fovDeg: 42,
+    fogRelief: 0,
+    reducedMotion: false,
+    rivalPersonality: 'auto',
   };
 }
 
@@ -182,6 +199,13 @@ export function sanitiseSettings(saved: unknown): Settings {
     settings.cinematicEffects = record.cinematicEffects;
   }
   if (isParagonId(record.paragon)) settings.paragon = record.paragon;
+  settings.fovDeg = Math.round(numberIn(record.fovDeg, FOV_RANGE, settings.fovDeg));
+  settings.fogRelief = numberIn(record.fogRelief, FOG_RELIEF_RANGE, settings.fogRelief);
+  if (typeof record.reducedMotion === 'boolean') settings.reducedMotion = record.reducedMotion;
+  const personality = RIVAL_PERSONALITY_CHOICES.find(
+    (choice) => choice === record.rivalPersonality,
+  );
+  if (personality !== undefined) settings.rivalPersonality = personality;
   return settings;
 }
 

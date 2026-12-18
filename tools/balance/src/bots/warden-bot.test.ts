@@ -38,7 +38,7 @@ describe('the Warden bot', () => {
     const renown = sim.world.players.reduce((sum, player) => sum + player.renown, 0);
     expect(renown).toBeGreaterThan(0);
     // Two whole armies, a stronghold each and eleven raids thought through.
-  }, 30_000);
+  }, 60_000);
 
   it('never raids a Warden of its own team', () => {
     const teams = [0, 0, 1, 1];

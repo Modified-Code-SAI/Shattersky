@@ -11,8 +11,10 @@ import type { SimEvent } from './events.ts';
 import type { ParagonTypeId, PlayerId, StructureTypeId, TeamId } from './ids.ts';
 import type { Facing, TilePos } from './space.ts';
 import type {
+  BossTitanId,
   CampaignMutatorId,
   InvocationStockView,
+  IslandTopologyId,
   MatchLength,
   MatchMode,
   ResearchLevelView,
@@ -26,7 +28,7 @@ import type {
  * Bumped whenever commands, state, events or network messages change in a way
  * that two different builds could not play together.
  */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 // ---------------------------------------------------------------------------
 // Starting a match
@@ -121,6 +123,20 @@ export interface MatchSetup {
    * name the same stronghold are on one raid together.
    */
   readonly openingRaids: readonly OpeningRaidSetup[];
+  /** Optional island topology for Expedition/Campaign islands (defaults to `'plateau'`). */
+  readonly islandTopology?: IslandTopologyId;
+  /** Optional biome identifier governing active biome hazards. */
+  readonly biomeId?: 'highmeadow' | 'suncrest' | 'frostspire' | 'stormpeak';
+  /** Optional multi-phase Biome Boss Titan defending the target island. */
+  readonly bossId?: BossTitanId | null;
+  /** Stage index (1..5) for Roguelite Sky-Expedition runs. */
+  readonly expeditionStage?: number;
+  /** Deterministic Sky-Expedition relics already active for this run. */
+  readonly relicIds?: readonly string[];
+  /** Enable Mid-Match Falling Starheart World Events & Bounty Streaks (defaults true in live PvP). */
+  readonly enableWorldEvents?: boolean;
+  /** Enable interactive biome environmental hazards. */
+  readonly enableBiomeHazards?: boolean;
 }
 
 // ---------------------------------------------------------------------------

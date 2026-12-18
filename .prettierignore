@@ -16,3 +16,6 @@ apps/client/public/models
 
 # Textures and their lists, written by tools/assets/surface_textures.py.
 apps/client/public/textures
+
+# Vendored Three.js Draco decoder binaries and JS wrappers.
+apps/client/public/draco

@@ -78,6 +78,7 @@ import { PHANTOM } from '../fx/zone-looks.ts';
 import { LAYER_FINE, LAYER_SHADOW, LAYER_SOLID } from '../layers.ts';
 import { clothColour, TEAM_COLOURS } from '../materials/surface.ts';
 import type { Atmosphere } from '../sky/atmosphere.ts';
+import { createFlyerBankState, stepFlyerBanking, type FlyerBankState } from './flight.ts';
 import { gaitFor, leapRate, type GaitChoice } from './gait.ts';
 import {
   groundOf,
@@ -104,6 +105,7 @@ import {
 import { shadowBoxes } from './shadow-shape.ts';
 
 type FloatNode = Node<'float'>;
+type Vec2Node = Node<'vec2'>;
 type Vec3Node = Node<'vec3'>;
 type Vec4Node = Node<'vec4'>;
 
@@ -186,6 +188,10 @@ interface Actor {
   y: number;
   z: number;
   yaw: number;
+  /** Roll and pitch lean in radians (non-zero for banking flying units). */
+  roll: number;
+  pitch: number;
+  readonly bank: FlyerBankState;
   state: UnitState;
   clip: Clip;
   /** Seconds into the clip. */
@@ -241,6 +247,8 @@ class Kind {
   readonly speed: number;
   /** How many times larger a Paragon of this kind is in its giant form. */
   readonly formScale: number;
+  /** True for flying units (`layer === 'air'`) that bank smoothly into turns and wind. */
+  readonly flyer: boolean;
   /** Whether these are phantoms: see-through spectral copies of the troop, with no shadow. */
   readonly spectral: boolean;
   readonly mesh: Mesh;
@@ -274,6 +282,7 @@ class Kind {
   #place!: InstancedBufferAttribute;
   #anim!: InstancedBufferAttribute;
   #look!: InstancedBufferAttribute;
+  #tilt!: InstancedBufferAttribute;
 
   /** Whether the skeleton was made here, or belongs to the model library. */
   readonly #ownsRig: boolean;
@@ -288,6 +297,7 @@ class Kind {
       cooldown: number;
       speed: number;
       formScale: number;
+      flyer: boolean;
       spectral: boolean;
     },
     atmosphere: Atmosphere,
@@ -300,6 +310,7 @@ class Kind {
     this.cooldown = stats.cooldown;
     this.speed = stats.speed;
     this.formScale = stats.formScale;
+    this.flyer = stats.flyer;
     this.spectral = stats.spectral;
     const clip = (wanted: string): Clip => {
       const found = rig.clips.get(wanted) ?? rig.clips.get('idle');
@@ -381,6 +392,7 @@ class Kind {
       across,
     );
     this.#look.setXYZW(i, colour.r, colour.g, colour.b, upward);
+    this.#tilt.setXY(i, actor.roll, actor.pitch);
   }
 
   end(): void {
@@ -394,6 +406,7 @@ class Kind {
     this.#place.needsUpdate = true;
     this.#anim.needsUpdate = true;
     this.#look.needsUpdate = true;
+    this.#tilt.needsUpdate = true;
   }
 
   /**
@@ -406,6 +419,7 @@ class Kind {
     this.#place.setXYZW(0, 0, -1000, 0, 0);
     this.#anim.setXYZW(0, 0, 0, 0, 1e-6);
     this.#look.setXYZW(0, 0, 0, 0, 1e-6);
+    this.#tilt.setXY(0, 0, 0);
     (this.mesh.geometry as InstancedBufferGeometry).instanceCount = 1;
     (this.shadow.geometry as InstancedBufferGeometry).instanceCount = 1;
     this.mesh.visible = true;
@@ -413,6 +427,7 @@ class Kind {
     this.#place.needsUpdate = true;
     this.#anim.needsUpdate = true;
     this.#look.needsUpdate = true;
+    this.#tilt.needsUpdate = true;
   }
 
   dispose(): void {
@@ -453,6 +468,7 @@ class Kind {
     this.#place = make(grown ? this.#place : undefined, 4);
     this.#anim = make(grown ? this.#anim : undefined, 4);
     this.#look = make(grown ? this.#look : undefined, 4);
+    this.#tilt = make(grown ? this.#tilt : undefined, 2);
     // The boxes that cast the shadows read the very same numbers for each soldier.
     const boxes = new InstancedBufferGeometry();
     boxes.setAttribute('position', this.#shadowShape.getAttribute('position'));
@@ -462,6 +478,7 @@ class Kind {
       each.setAttribute('troopPlace', this.#place);
       each.setAttribute('troopAnim', this.#anim);
       each.setAttribute('troopLook', this.#look);
+      each.setAttribute('troopTilt', this.#tilt);
       each.instanceCount = this.count;
     }
     const old = this.mesh.geometry;
@@ -507,6 +524,7 @@ function troopPose(rig: Rig): TroopPose {
   const place: Vec4Node = attribute('troopPlace', 'vec4');
   const anim: Vec4Node = attribute('troopAnim', 'vec4');
   const look: Vec4Node = attribute('troopLook', 'vec4');
+  const tilt: Vec2Node = attribute('troopTilt', 'vec2');
   const skin: Vec4Node = attribute('skin', 'vec4');
 
   // The two poses the soldier stands between. The second row's number carries
@@ -540,6 +558,21 @@ function troopPose(rig: Rig): TroopPose {
     dot(m2.xyz, rest).add(m2.w).mul(across),
   );
 
+  // Subtle roll (Z) & forward pitch (X) banking for air units (exact identity at 0,0 for ground).
+  const cr = cos(tilt.x);
+  const sr = sin(tilt.x);
+  const cp = cos(tilt.y);
+  const sp = sin(tilt.y);
+  const pivotY = uniform(rig.height * 0.45).mul(upward);
+  const bankDir = (v: Vec3Node): Vec3Node => {
+    const rx = v.x.mul(cr).sub(v.y.mul(sr));
+    const ry = v.x.mul(sr).add(v.y.mul(cr));
+    const py = ry.mul(cp).sub(v.z.mul(sp));
+    const pz = ry.mul(sp).add(v.z.mul(cp));
+    return vec3(rx, py, pz);
+  };
+  const banked = bankDir(vec3(posed.x, posed.y.sub(pivotY), posed.z)).add(vec3(0, pivotY, 0));
+
   // Then the whole soldier is turned to face its way and put in its place.
   const c = cos(place.w);
   const s = sin(place.w);
@@ -548,9 +581,9 @@ function troopPose(rig: Rig): TroopPose {
   return {
     anim,
     look,
-    position: spin(posed).add(place.xyz),
+    position: spin(banked).add(place.xyz),
     turn: (direction) =>
-      spin(vec3(dot(m0.xyz, direction), dot(m1.xyz, direction), dot(m2.xyz, direction))),
+      spin(bankDir(vec3(dot(m0.xyz, direction), dot(m1.xyz, direction), dot(m2.xyz, direction)))),
   };
 }
 
@@ -800,6 +833,8 @@ export class Crowd {
   readonly #software: boolean;
   #gaitOut: GaitChoice | null = null;
   #frame = 0;
+  #time = 0;
+  #reducedMotion = false;
   #occlusion = false;
 
   constructor(
@@ -817,6 +852,11 @@ export class Crowd {
     this.#contactShadows = software ? null : new ContactShadows();
     this.group.name = 'troops';
     if (this.#contactShadows !== null) this.group.add(this.#contactShadows.mesh);
+  }
+
+  /** Dampens buoyant flyer bobbing and banking when Reduced Motion is active. */
+  setReducedMotion(reduced: boolean): void {
+    this.#reducedMotion = reduced;
   }
 
   /** Overrides a Paragon's 3D crest/cloth tint for an equipped Mastery skin (null clears). */
@@ -1010,7 +1050,9 @@ export class Crowd {
    */
   sync(world: WorldView, blend: number, seconds: number): void {
     const frame = ++this.#frame;
+    this.#time += Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
     this.#world = world;
+    const wind = this.#atmosphere.wind.value;
     for (const unit of world.units) {
       if (unit.island !== this.#island) continue;
       let actor = this.#actors.get(unit.id);
@@ -1026,6 +1068,8 @@ export class Crowd {
         actor.squash = 1;
         actor.scale = 1;
         actor.flinch = 0;
+        actor.roll = 0;
+        actor.pitch = 0;
         actor.casting = false;
         this.#play(actor, actor.kind.clips.idle, 1);
       }
@@ -1043,6 +1087,29 @@ export class Crowd {
 
       // Models face north. A simulation angle of zero is east and turns toward north.
       turnToward(actor, Math.PI / 2 - angleToRadians(unit.facing), seconds * 14);
+
+      if (actor.kind.flyer) {
+        const bank = stepFlyerBanking(actor.bank, {
+          yaw: actor.yaw,
+          vx: (actor.toX - actor.fromX) * TICKS_PER_SECOND,
+          vz: (actor.toZ - actor.fromZ) * TICKS_PER_SECOND,
+          windX: wind.x,
+          windZ: wind.y,
+          windStrength: wind.z,
+          time: this.#time,
+          dt: seconds,
+          seed: actor.id,
+          reducedMotion: this.#reducedMotion,
+        });
+        actor.roll = bank.roll;
+        actor.pitch = bank.pitch;
+        actor.x += bank.swayX;
+        actor.z += bank.swayZ;
+        actor.y = Math.max(0.35, actor.y + bank.bobY);
+      } else {
+        actor.roll = 0;
+        actor.pitch = 0;
+      }
 
       this.#follow(actor, unit.state);
     }
@@ -1175,6 +1242,7 @@ export class Crowd {
     const x = toFloat(unit.pos.x);
     const z = toFloat(unit.pos.y);
     const h = toFloat(unit.height);
+    const yaw = Math.PI / 2 - angleToRadians(unit.facing);
     const clip = this.#landed.has(unit.id) ? kind.clips.land : kind.clips.idle;
     return {
       id: unit.id,
@@ -1190,7 +1258,10 @@ export class Crowd {
       x,
       y: h,
       z,
-      yaw: Math.PI / 2 - angleToRadians(unit.facing),
+      yaw,
+      roll: 0,
+      pitch: 0,
+      bank: createFlyerBankState(yaw),
       state: unit.state,
       clip,
       at: 0,
@@ -1244,6 +1315,7 @@ export class Crowd {
       }
       rig = cached;
     }
+    const flyer = 'layer' in def && def.layer === 'air';
     kind = new Kind(
       key,
       rig,
@@ -1255,6 +1327,7 @@ export class Crowd {
         cooldown: (def.attack?.cooldownMs ?? 1000) / 1000,
         speed: def.speedMilliPerSec / 1000,
         formScale: this.#formScale(type),
+        flyer,
         spectral,
       },
       this.#atmosphere,

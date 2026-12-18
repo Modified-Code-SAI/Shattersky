@@ -1,12 +1,17 @@
 import { GAME_DATA, indexGameData } from '@shattersky/data';
-import type {
-  Command,
-  MatchSetup,
-  ResourcesView,
-  SimEvent,
-  SquadStockView,
-  Vec2,
-  WorldView,
+import {
+  fixedFromInt,
+  type Command,
+  type Fixed,
+  type MatchSetup,
+  type ProjectileView,
+  type ResourcesView,
+  type SimEvent,
+  type SquadStockView,
+  type UnitView,
+  type Vec2,
+  type WorldEventView,
+  type WorldView,
 } from '@shattersky/protocol';
 import { createSim, seedRng } from '@shattersky/sim';
 import { describe, expect, it, vi } from 'vitest';
@@ -18,7 +23,7 @@ import { imagine, type RaidKit } from './imagine.ts';
 import { draftParagon, draftPlan, type PlanChoices } from './plan.ts';
 import { createRaidBot, type Bot, type Difficulty } from './raid-bot.ts';
 import { distance, distanceTo, scout, toTiles, type Point, type Scouted } from './scout.ts';
-import { invocationsToBring, onTheIsland } from './tactics.ts';
+import { findPerfectWardTarget, invocationsToBring, onTheIsland } from './tactics.ts';
 
 const INDEX = indexGameData(GAME_DATA);
 const ORRIN = INDEX.paragon('orrinVale')!;
@@ -169,10 +174,15 @@ function play(scene: Scene, raider: Difficulty | null, defender: Difficulty | nu
     onTick: (sim, events) => {
       const wanted = events.filter((event) => kept.has(event.type));
       if (wanted.length === 0) return;
-      // The world is changed in place from tick to tick, so the units are copied.
+      // The world is changed in place from tick to tick, so the units and shots are copied.
       const world = {
         ...sim.world,
         units: sim.world.units.map((unit) => ({ ...unit, pos: { ...unit.pos } })),
+        projectiles: sim.world.projectiles.map((shot) => ({
+          ...shot,
+          from: { ...shot.from },
+          to: { ...shot.to },
+        })),
       };
       const scouted = scout(world, 1, INDEX);
       for (const event of wanted) seen.push({ event, scouted, world });
@@ -471,13 +481,20 @@ describe('a defender who is watching', () => {
             `seed ${seed}`,
           ).toBe(true);
         } else {
-          // On a defense or the Starheart, and one that is hurt.
+          // On a defense or the Starheart, and one that is hurt (or parrying an imminent heavy hit).
           const target = scouted.structures.find((structure) => structure.id === event.structure);
           expect(target, `seed ${seed}`).toBeDefined();
           expect(target!.dps > 0 || target!.def.category === 'core', `seed ${seed}`).toBe(true);
-          expect(target!.hp, `seed ${seed}`).toBeLessThan(
-            target!.def.levels[target!.level - 1]!.hp,
-          );
+          const maxHp = target!.def.levels[target!.level - 1]!.hp;
+          if (event.power === 'mend') {
+            expect(target!.hp, `seed ${seed}`).toBeLessThan(maxHp);
+          } else {
+            const parrying =
+              findPerfectWardTarget({ ...world, zones: [] }, world.players[1]!, 1, scouted, INDEX, {
+                allowFreshParagonSwing: true,
+              }) !== undefined;
+            expect(target!.hp < maxHp || parrying, `seed ${seed}`).toBe(true);
+          }
         }
       }
     }
@@ -828,5 +845,174 @@ describe('upgraded defensive tactics', () => {
     });
     expect(report.rejected).toEqual([]);
     expect(allyCasts.length).toBeGreaterThan(0);
+  });
+
+  it('times ward for Perfect-Ward parry within 4-5 ticks of heavy projectiles and Paragon attacks', () => {
+    const sim = createSim(setupOf({ seed: 1, tier: 3, aether: 300, guard: false }), GAME_DATA);
+    const core = sim.world.structures.find((s) => s.island === 1 && s.type === 'starheart')!;
+    const coreX = fixedFromInt(core.tile.tx + 2);
+    const coreY = fixedFromInt(core.tile.ty + 2);
+
+    const starstrikeShot = (landTick: number): ProjectileView => ({
+      id: 700,
+      visual: 'starstrike',
+      owner: 0,
+      island: 1,
+      from: { x: coreX, y: coreY, z: fixedFromInt(20) },
+      to: { x: coreX, y: coreY, z: 0 as Fixed },
+      launchTick: 0,
+      landTick,
+      apex: 0 as Fixed,
+      target: null,
+    });
+
+    // Too early (8 ticks before impact) -> holds Ward.
+    const earlyWorld: WorldView = {
+      ...sim.world,
+      tick: 12,
+      projectiles: [starstrikeShot(20)],
+    };
+    const veteranBot = createDefenseBot({ seat: 1, difficulty: 'veteran' });
+    expect(
+      veteranBot.act(earlyWorld).some((c) => c.type === 'useWardenPower' && c.power === 'ward'),
+    ).toBe(false);
+
+    // Inside the 4-5 tick Perfect-Ward window (4 ticks before impact) -> parries Starheart!
+    const parryWorld: WorldView = {
+      ...sim.world,
+      tick: 16,
+      projectiles: [starstrikeShot(20)],
+    };
+    const parryCmds = veteranBot.act(parryWorld);
+    expect(parryCmds).toContainEqual({
+      type: 'useWardenPower',
+      power: 'ward',
+      island: 1,
+      at: null,
+      structure: core.id,
+    });
+
+    // Low-damage glintBolt does NOT waste Ward.
+    const glintWorld: WorldView = {
+      ...sim.world,
+      tick: 16,
+      projectiles: [
+        {
+          ...starstrikeShot(20),
+          visual: 'glintBolt',
+          target: core.id,
+        },
+      ],
+    };
+    const freshVet = createDefenseBot({ seat: 1, difficulty: 'veteran' });
+    expect(
+      freshVet.act(glintWorld).some((c) => c.type === 'useWardenPower' && c.power === 'ward'),
+    ).toBe(false);
+
+    // Novice never attempts Perfect-Ward parries.
+    const noviceBot = createDefenseBot({ seat: 1, difficulty: 'novice' });
+    expect(
+      noviceBot.act(parryWorld).some((c) => c.type === 'useWardenPower' && c.power === 'ward'),
+    ).toBe(false);
+
+    // Heavy Paragon attack (Orrin Vale in Titanform striking Starheart) triggers Perfect-Ward on master.
+    const orrinAttacking: UnitView = {
+      id: 710,
+      kind: 'paragon',
+      type: 'orrinVale',
+      level: 3,
+      owner: 0,
+      island: 1,
+      squad: null,
+      pos: { x: fixedFromInt(core.tile.tx), y: fixedFromInt(core.tile.ty) },
+      height: 0 as Fixed,
+      facing: 0,
+      hp: 900,
+      maxHp: 960,
+      state: 'attacking',
+      target: core.id,
+      formEndsTick: 200,
+      bondUntilTick: 0,
+    };
+    const paragonWorld: WorldView = {
+      ...sim.world,
+      tick: 24,
+      units: [orrinAttacking],
+    };
+    const masterBot = createDefenseBot({
+      seat: 1,
+      difficulty: 'master',
+      personality: 'architect',
+    });
+    expect(masterBot.act(paragonWorld)).toContainEqual({
+      type: 'useWardenPower',
+      power: 'ward',
+      island: 1,
+      at: null,
+      structure: core.id,
+    });
+  });
+
+  it('claims nearby worldEvents when safe on veteran/master and skips unsafe or novice claims', () => {
+    const peaceSim = createSim({ ...setupOf({ seed: 1 }), openingRaids: [] }, GAME_DATA);
+    const safeEvent: WorldEventView = {
+      id: 950,
+      kind: 'starheartMeteor',
+      island: 1,
+      at: { x: fixedFromInt(28), y: fixedFromInt(28) },
+      renownReward: 2,
+      starshardsReward: 8,
+      spawnedTick: 10,
+      expiresTick: 710,
+      claimedBy: null,
+    };
+
+    const peaceWithEvent: WorldView = {
+      ...peaceSim.world,
+      tick: 25,
+      worldEvents: [safeEvent],
+    };
+    const vetBot = createDefenseBot({ seat: 1, difficulty: 'veteran' });
+    expect(vetBot.act(peaceWithEvent)).toEqual([{ type: 'claimWorldEvent', eventId: 950 }]);
+
+    // Novice does not claim worldEvents.
+    const noviceBot = createDefenseBot({ seat: 1, difficulty: 'novice' });
+    expect(noviceBot.act(peaceWithEvent)).toEqual([]);
+
+    // Unsafe during raid when hostile raiders stand right beside the event -> waits!
+    const raidSim = createSim(setupOf({ seed: 1, guard: false }), GAME_DATA);
+    const nearbyRaider: UnitView = {
+      id: 960,
+      kind: 'raider',
+      type: 'kindling',
+      level: 1,
+      owner: 0,
+      island: 1,
+      squad: 1,
+      pos: { x: fixedFromInt(28), y: fixedFromInt(27) },
+      height: 0 as Fixed,
+      facing: 0,
+      hp: 80,
+      maxHp: 80,
+      state: 'moving',
+      target: null,
+      formEndsTick: 0,
+      bondUntilTick: 0,
+    };
+    const unsafeWorld: WorldView = {
+      ...raidSim.world,
+      tick: 30,
+      units: [nearbyRaider],
+      worldEvents: [safeEvent],
+    };
+    const cautiousMaster = createDefenseBot({ seat: 1, difficulty: 'master' });
+    expect(cautiousMaster.act(unsafeWorld).some((c) => c.type === 'claimWorldEvent')).toBe(false);
+
+    // Already claimed or about-to-expire events are ignored.
+    const claimedWorld: WorldView = {
+      ...peaceWithEvent,
+      worldEvents: [{ ...safeEvent, claimedBy: 1 }],
+    };
+    expect(createDefenseBot({ seat: 1, difficulty: 'master' }).act(claimedWorld)).toEqual([]);
   });
 });

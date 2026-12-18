@@ -32,10 +32,10 @@ import type { MatchLength } from './state.ts';
 // ---------------------------------------------------------------------------
 
 /** The kinds of match that can be played live. */
-export type OnlineMode = 'duel' | 'freeForAll' | 'teams';
+export type OnlineMode = 'duel' | 'freeForAll' | 'teams' | 'expedition';
 
 /** The modes a live match can have, as a list. */
-export const ONLINE_MODES: readonly OnlineMode[] = ['duel', 'freeForAll', 'teams'];
+export const ONLINE_MODES: readonly OnlineMode[] = ['duel', 'freeForAll', 'teams', 'expedition'];
 
 /** How many letters a match code has. */
 export const MATCH_CODE_LENGTH = 5;
@@ -98,6 +98,10 @@ export interface LobbyView {
   readonly host: PlayerId;
   /** True once the match is under way. */
   readonly started: boolean;
+  /** Count of live spectators currently watching this match. Omitted when 0. */
+  readonly spectators?: number;
+  /** Starting stage (1..5) for 2-player Co-op Sky-Expedition lobbies. */
+  readonly expeditionStage?: number;
 }
 
 /** Why the server refused something. A word the client can explain. */
@@ -142,13 +146,15 @@ export type ClientMessage =
       /** The name to show the other players. */
       readonly name: string;
       readonly mode: OnlineMode;
-      /** 2 for a duel, 2 to 4 for a free-for-all, 4 for teams. */
+      /** 2 for a duel or expedition, 2 to 4 for a free-for-all, 4 for teams. */
       readonly seats: number;
       readonly length: MatchLength;
       /** Optional custom match time limit in milliseconds (3–60 min). */
       readonly durationMs?: number;
       /** Optional Firebase ID token proving a signed-in Warden account. */
       readonly idToken?: string;
+      /** Optional starting Expedition stage (1..5) when mode is `'expedition'`. */
+      readonly expeditionStage?: number;
     } & Versions)
   /** First message: join an open quick-match queue or open one for others to join. */
   | ({
@@ -159,6 +165,7 @@ export type ClientMessage =
       readonly length: MatchLength;
       readonly durationMs?: number;
       readonly idToken?: string;
+      readonly expeditionStage?: number;
     } & Versions)
   /** First message: take a seat in a match somebody else opened. */
   | ({
@@ -168,6 +175,12 @@ export type ClientMessage =
       readonly code: string;
       /** Optional Firebase ID token proving a signed-in Warden account. */
       readonly idToken?: string;
+    } & Versions)
+  /** First message: join a live or lobby match as a read-only spectator. */
+  | ({
+      readonly type: 'spectateMatch';
+      readonly name: string;
+      readonly code: string;
     } & Versions)
   /**
    * First message: take back a seat after the connection dropped. `matchId`
@@ -204,7 +217,7 @@ export type ClientMessage =
 /** What the match server sends to a client. */
 export type ServerMessage =
   /**
-   * Answer to `createMatch` and `joinMatch`, and to `hello` while the match
+   * Answer to `createMatch`, `joinMatch`, `spectateMatch`, and `hello` while the match
    * has not started: the seat, and the token that takes it back later.
    */
   | {
@@ -212,6 +225,8 @@ export type ServerMessage =
       readonly player: PlayerId;
       readonly token: string;
       readonly lobby: LobbyView;
+      /** True when connected as a read-only spectator. */
+      readonly spectating?: boolean;
     }
   /** The lobby changed: somebody came, went, moved, or lost their connection. */
   | { readonly type: 'lobby'; readonly lobby: LobbyView }
@@ -222,6 +237,10 @@ export type ServerMessage =
       readonly setup: MatchSetup;
       /** Null at the start of a match. Set when joining one that is under way. */
       readonly snapshot: Snapshot | null;
+      /** True when connected as a read-only spectator. */
+      readonly spectating?: boolean;
+      /** Server-recommended adaptive command lead ticks (2..4) derived from RTT. */
+      readonly adaptiveLeadTicks?: number;
     }
   /** The confirmed commands of one tick. Sent for every tick, in order. */
   | {
@@ -230,6 +249,8 @@ export type ServerMessage =
       readonly commands: readonly PlayerCommand[];
       /** The server's checksum after this tick. Null on ticks it does not send one. */
       readonly checksum: number | null;
+      /** Optional updated adaptive command lead ticks when RTT shifts. */
+      readonly adaptiveLeadTicks?: number;
     }
   /**
    * The client's state no longer matches the server's. The snapshot is the

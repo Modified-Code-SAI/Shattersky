@@ -36,10 +36,16 @@ function gravityPerTick(ctx: Ctx): Fixed {
   return hasMutator(ctx.state, 'lowGravity') ? fx.scale(perTick, 650, 1000) : perTick;
 }
 
-function pastRim(island: SimIsland, unit: SimUnit): boolean {
+export function pastRim(island: SimIsland, unit: SimUnit): boolean {
   const dx = unit.pos.x - island.centre.x;
   const dy = unit.pos.y - island.centre.y;
-  return dx * dx + dy * dy > island.rimRadius * island.rimRadius;
+  if (dx * dx + dy * dy > island.rimRadius * island.rimRadius) return true;
+  for (const crumble of island.rimCrumbles) {
+    const cx = fx.sub(unit.pos.x, crumble.at.x);
+    const cy = fx.sub(unit.pos.y, crumble.at.y);
+    if (fx.lengthSq(cx, cy) <= crumble.radius * crumble.radius) return true;
+  }
+  return false;
 }
 
 /** One tick in the air for a thrown unit. */

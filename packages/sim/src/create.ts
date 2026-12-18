@@ -15,11 +15,13 @@ import {
   ticksFromMs,
   type CampaignMutatorId,
   type Facing,
+  type IslandTopologyId,
   type MatchSetup,
   type PlayerId,
   type RaidPhase,
   type TilePos,
 } from '@shattersky/protocol';
+import { spawnBossTitan } from './bosses.ts';
 import {
   carryRoomOf,
   findById,
@@ -189,6 +191,9 @@ export function openRaid(
     teamComboCount: 0,
     lastInvocationBy: null,
     lastInvocationTick: -1000,
+    rallyFlareUsed: false,
+    rallyTarget: null,
+    rallyExpiresTick: null,
     lootOnOffer: {
       skystone: Math.trunc((held.skystone * loot.skystonePermille) / 1000),
       aether: Math.trunc((held.aether * loot.aetherPermille) / 1000),
@@ -238,6 +243,8 @@ export function newStructure(
     attackReadyTick: 0,
     strikeTick: null,
     wardedUntilTick: 0,
+    wardStartTick: 0,
+    wardParried: false,
     work: null,
     workEndsTick: null,
     fuseTick: null,
@@ -246,7 +253,11 @@ export function newStructure(
 
 /** Builds the state of a match at tick 0. Throws when the setup makes no sense. */
 /** A Warden's island, as every match starts it: the same size and shape for every seat. */
-export function islandOf(rules: MatchRules, seat: PlayerId): SimIsland {
+export function islandOf(
+  rules: MatchRules,
+  seat: PlayerId,
+  topology: IslandTopologyId = 'plateau',
+): SimIsland {
   return {
     id: seat,
     owner: seat,
@@ -257,6 +268,8 @@ export function islandOf(rules: MatchRules, seat: PlayerId): SimIsland {
     },
     buildRadius: fixedFromMilli(rules.island.buildRadiusMilli),
     rimRadius: fixedFromMilli(rules.island.rimRadiusMilli),
+    topology,
+    rimCrumbles: [],
     navRevision: 0,
   };
 }
@@ -305,7 +318,8 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
     }
   }
 
-  const timed = setup.mode !== 'provingGround' && setup.mode !== 'campaign';
+  const timed =
+    setup.mode !== 'provingGround' && setup.mode !== 'campaign' && setup.mode !== 'expedition';
   const timings = timed
     ? setup.durationMs !== undefined
       ? matchTimingsFor(setup.length, setup.durationMs)
@@ -324,12 +338,14 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       ? setup.renownTarget
       : renownTargetFor(setup.mode, totalMs)
     : null;
+  const biomeId = setup.biomeId ?? 'highmeadow';
+  const topology: IslandTopologyId = setup.islandTopology ?? 'plateau';
   const state: SimState = {
     tick: 0,
     match: {
       mode: setup.mode,
       length: setup.length,
-      // The Proving ground and the campaign have no match clock: raids are always open.
+      // The Proving ground, campaign, and expedition have no match clock: raids are always open.
       phase: timed ? 'founding' : 'openWar',
       phaseEndsTick: timings === null ? null : ticksFromMs(timings.foundingMs),
       durationMs: timed ? (setup.durationMs ?? null) : null,
@@ -347,6 +363,24 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
     zones: [],
     skyDrops: [],
     raids: [],
+    bosses: [],
+    hazards: [],
+    worldEvents: [],
+    expedition:
+      setup.mode === 'expedition'
+        ? {
+            stage: setup.expeditionStage ?? 1,
+            maxStages: 5,
+            activeRelics: [...(setup.relicIds ?? [])],
+            pendingChoices: [],
+            stageCleared: false,
+          }
+        : null,
+    biomeId,
+    enableWorldEvents: setup.enableWorldEvents ?? false,
+    enableBiomeHazards: setup.enableBiomeHazards ?? false,
+    nextHazardTick: 400,
+    nextWorldEventTick: 1600,
     topples: [],
     nextSkyDropTick: FIRST_SKY_DROP_TICK,
     rng: seedRng(setup.seed),
@@ -363,7 +397,7 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       fail(`seat ${seat} has resources that are not whole numbers`);
     }
 
-    const island = islandOf(rules, seat);
+    const island = islandOf(rules, seat, topology);
     state.islands.push(island);
 
     for (const entry of player.layout) {
@@ -562,12 +596,19 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
       lentWispTo: null,
       produced: { skystone: 0, aether: 0, starshards: 0 },
       wispBonus: 0,
+      bountyStreak: 0,
+      blueprintQuickDeployed: false,
     };
     state.players.push(simPlayer);
   });
 
   // Every Paragon starts at home, beside its Starheart.
   placeParagons(state, index);
+
+  if (setup.bossId !== undefined && setup.bossId !== null && state.islands.length > 0) {
+    const bossIsland = state.islands.length - 1;
+    spawnBossTitan(state, setup.bossId, bossIsland);
+  }
 
   for (const opening of setup.openingRaids) {
     const attacker = state.players[opening.attacker];

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ADAPTIVE_RENDER_SCALE_MAX,
+  ADAPTIVE_RENDER_SCALE_MIN,
   QUALITY,
+  QualityGovernor,
   SOFTWARE_QUALITY,
+  clampAdaptiveRenderScale,
   isStrongCard,
   settingsFor,
   startingQuality,
@@ -87,5 +91,38 @@ describe('what a preset stands for on a machine', () => {
     for (const name of ['ultra', 'high', 'medium', 'low'] as const) {
       expect(settingsFor(name, false, NO_CARD)).toBe(QUALITY[name]);
     }
+  });
+});
+
+describe('QualityGovernor adaptive 3D render-scale', () => {
+  it('smoothly trims render scale under slow frames, clamps strictly to [0.65, 1.0], and recovers cleanly', () => {
+    expect(clampAdaptiveRenderScale(0.2)).toBe(ADAPTIVE_RENDER_SCALE_MIN);
+    expect(clampAdaptiveRenderScale(1.4)).toBe(ADAPTIVE_RENDER_SCALE_MAX);
+    expect(clampAdaptiveRenderScale(Number.NaN)).toBe(ADAPTIVE_RENDER_SCALE_MAX);
+
+    const governor = new QualityGovernor();
+    expect(governor.renderScale).toBe(1);
+
+    // Sustained slow frames on low preset trim render scale smoothly down to the 0.65 floor.
+    for (let i = 0; i < 240; i++) {
+      governor.update(28, 'low', 14);
+      expect(governor.renderScale).toBeGreaterThanOrEqual(ADAPTIVE_RENDER_SCALE_MIN);
+      expect(governor.renderScale).toBeLessThanOrEqual(ADAPTIVE_RENDER_SCALE_MAX);
+    }
+    expect(governor.renderScale).toBeCloseTo(ADAPTIVE_RENDER_SCALE_MIN, 2);
+
+    // Fast frames with CPU headroom smoothly recover render scale back to 1.0.
+    for (let i = 0; i < 700; i++) {
+      governor.update(16, 'low', 3);
+    }
+    expect(governor.renderScale).toBeCloseTo(ADAPTIVE_RENDER_SCALE_MAX, 2);
+  });
+
+  it('does not falsely trim render scale on a smooth 30 Hz battery-capped display', () => {
+    const governor = new QualityGovernor();
+    for (let i = 0; i < 180; i++) {
+      governor.update(33.3, 'high', 3.5);
+    }
+    expect(governor.renderScale).toBeGreaterThan(0.95);
   });
 });

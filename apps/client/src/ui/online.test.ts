@@ -1,7 +1,14 @@
 import type { LobbyView, SeatView } from '@shattersky/protocol';
 import { describe, expect, it } from 'vitest';
 import type { LobbyState } from '../game/lobby.ts';
-import { lobbyTitle, onlineOf, serverLine, waitingLine, type OnlineExtras } from './online.ts';
+import {
+  deriveSpectateLink,
+  lobbyTitle,
+  onlineOf,
+  serverLine,
+  waitingLine,
+  type OnlineExtras,
+} from './online.ts';
 
 function seat(at: number, name: string | null, more: Partial<SeatView> = {}): SeatView {
   return {
@@ -173,5 +180,53 @@ describe('how the match server is, in a sentence', () => {
     const view = lobby([seat(0, 'Ash'), seat(1, null)]);
     expect(onlineOf(seated(view, 0), extras).server).toBeNull();
     expect(onlineOf({ stage: 'connecting' }, extras).server).toBeNull();
+  });
+});
+
+describe('2P Co-op Sky-Expedition lobbies and live spectator links', () => {
+  it('formats 2P Co-op Sky-Expedition titles, rules, spectator counts, and spectate links', () => {
+    const view = lobby([seat(0, 'Ash', { team: 0 }), seat(1, null, { team: 0 })], {
+      mode: 'expedition',
+      expeditionStage: 3,
+      spectators: 4,
+    });
+    expect(lobbyTitle(view)).toBe('2P Co-op Sky-Expedition · Stage 3/5');
+    expect(lobbyTitle({ ...view, expeditionStage: undefined })).toBe('2P Co-op Sky-Expedition');
+
+    const model = onlineOf(seated(view, 0), {
+      ...EXTRAS,
+      linkFor: (code) => `https://example.test/?join=${code}&server=wss%3A%2F%2Fmatch.test`,
+    });
+    expect(model.lobby).toMatchObject({
+      title: '2P Co-op Sky-Expedition · Stage 3/5',
+      spectators: 4,
+      expeditionStage: 3,
+      link: 'https://example.test/?join=SKYAB&server=wss%3A%2F%2Fmatch.test',
+      spectateLink: 'https://example.test/?server=wss%3A%2F%2Fmatch.test&spectate=SKYAB',
+    });
+  });
+
+  it('derives ?spectate=CODE links cleanly from invite URLs', () => {
+    expect(deriveSpectateLink('https://example.test/?join=ABCDX')).toBe(
+      'https://example.test/?spectate=ABCDX',
+    );
+    expect(deriveSpectateLink(null)).toBeNull();
+  });
+
+  it('presents a read-only lobby when connected as a spectator', () => {
+    const view = lobby([seat(0, 'Ash'), seat(1, null)], { spectators: 2 });
+    const specState: LobbyState = {
+      stage: 'lobby',
+      lobby: view,
+      seat: 0,
+      token: 'spec',
+      error: null,
+      spectating: true,
+    };
+    const model = onlineOf(specState, EXTRAS);
+    expect(model.lobby?.spectating).toBe(true);
+    expect(model.lobby?.host).toBe(false);
+    expect(model.lobby?.seats.every((entry) => !entry.canTake && !entry.you)).toBe(true);
+    expect(model.lobby?.waiting).toContain('Spectating');
   });
 });

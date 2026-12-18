@@ -3,8 +3,8 @@
  */
 import { Fragment, type ComponentChildren } from 'preact';
 import { memo } from 'preact/compat';
-import { useContext, useEffect, useRef, useState } from 'preact/hooks';
-import { GAME_DATA } from '@shattersky/data';
+import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks';
+import { BOSS_TITANS, GAME_DATA } from '@shattersky/data';
 import {
   MATCH_TIME_PRESETS,
   MAX_MATCH_MINUTES,
@@ -36,12 +36,17 @@ import {
 import { keepingInShort } from './account-words.ts';
 import { PARAGON_IDS, PARAGON_THEMES, type ParagonId } from '../game/paragons.ts';
 import { RIVAL_NAMES } from '../game/rivals.ts';
-import { RIVAL_LEVELS, type RivalLevel } from '../game/settings.ts';
+import {
+  RIVAL_LEVELS,
+  RIVAL_PERSONALITY_CHOICES,
+  type RivalLevel,
+  type RivalPersonalityChoice,
+} from '../game/settings.ts';
 import type { QualityName } from '../game/stage.ts';
 import type { UiActions } from './actions.ts';
 import { winningChoices } from './advice.ts';
 import { BrassCrest, CornerFiligree } from './Filigree.tsx';
-import { amount } from './format.ts';
+import { amount, roman } from './format.ts';
 import { RoleSignIcon, SeatEmblem } from './Icons.tsx';
 import type { AwardKind, MatchOverModel } from './match-over.ts';
 import { Names, seatName, type SeatNames } from './names.ts';
@@ -380,45 +385,207 @@ function TutorialSwitch({ guide, actions }: { guide: boolean; actions: UiActions
   );
 }
 
-/** Inline gilded Starheart & floating-isle crest for the title screen lockup. */
-function ShatterskyCrest() {
+const RIVAL_PERSONALITY_LABELS: Record<RivalPersonalityChoice, string> = {
+  auto: 'Auto',
+  rusher: 'Rusher',
+  architect: 'Architect',
+  combo: 'Combo',
+};
+
+/** Selects preferred AI rival personality for local matches on the staging drawer. */
+function RivalPersonalityPicker({
+  personality,
+  actions,
+}: {
+  personality: RivalPersonalityChoice;
+  actions: UiActions;
+}) {
   return (
-    <svg class="menu-crest" viewBox="0 0 48 48" aria-hidden="true">
+    <div class="rivals" data-testid="menu-personality-picker">
+      <div role="group" aria-label="Rival AI personality">
+        <span class="dim">AI Style</span>
+        {RIVAL_PERSONALITY_CHOICES.map((choice) => (
+          <button
+            key={choice}
+            type="button"
+            class={choice === personality ? 'on' : undefined}
+            aria-pressed={choice === personality}
+            onClick={() => actions.changeSetting('rivalPersonality', choice)}
+            data-testid={`menu-personality-${choice}`}
+          >
+            {RIVAL_PERSONALITY_LABELS[choice]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Inline gilded Brass Astrolabe & Starheart crest for the title screen lockup. */
+function ShatterskyCrest() {
+  const uid = useId();
+  const goldId = `crest-gold-${uid}`;
+  const coreId = `crest-core-${uid}`;
+  return (
+    <svg class="menu-crest" viewBox="0 0 56 56" aria-hidden="true" focusable="false">
       <defs>
-        <linearGradient id="crest-gold" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#ffe7a6" />
-          <stop offset="55%" stop-color="#d8a245" />
-          <stop offset="100%" stop-color="#8b6220" />
+        <linearGradient id={goldId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#fff0be" />
+          <stop offset="52%" stop-color="#e8c070" />
+          <stop offset="100%" stop-color="#8f6621" />
         </linearGradient>
-        <linearGradient id="crest-core" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#b8f4ff" />
-          <stop offset="100%" stop-color="#4ba9c8" />
+        <linearGradient id={coreId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#ccf6ff" />
+          <stop offset="100%" stop-color="#38bdf8" />
         </linearGradient>
       </defs>
+      {/* Outer graduated astrolabe ring */}
       <circle
-        cx="24"
-        cy="24"
-        r="21"
+        cx="28"
+        cy="28"
+        r="25"
         fill="none"
-        stroke="url(#crest-gold)"
-        stroke-width="1.4"
-        stroke-opacity="0.7"
+        stroke={`url(#${goldId})`}
+        stroke-width="1.35"
+        stroke-opacity="0.82"
+      />
+      <circle
+        cx="28"
+        cy="28"
+        r="20.5"
+        fill="none"
+        stroke={`url(#${goldId})`}
+        stroke-width="0.9"
+        stroke-dasharray="3.2 2.6"
+        stroke-opacity="0.65"
+      />
+      {/* Astrolabe ecliptic arc & cardinal compass ticks */}
+      <ellipse
+        cx="28"
+        cy="28"
+        rx="22"
+        ry="9.5"
+        transform="rotate(-24 28 28)"
+        fill="none"
+        stroke={`url(#${goldId})`}
+        stroke-width="0.95"
+        stroke-opacity="0.72"
       />
       <path
-        d="M24 5L30.5 19.5L24 31L17.5 19.5Z"
-        fill="url(#crest-core)"
+        d="M28 1.5V6 M28 50V54.5 M1.5 28H6 M50 28H54.5"
+        stroke={`url(#${goldId})`}
+        stroke-width="1.35"
+        stroke-linecap="round"
+      />
+      {/* Starheart diamond core */}
+      <path
+        d="M28 9L35 23.5L28 36L21 23.5Z"
+        fill={`url(#${coreId})`}
         stroke="#fff3d2"
-        stroke-width="1.2"
+        stroke-width="1.15"
       />
-      <path d="M24 5L27 19.5L24 31L21 19.5Z" fill="#ffffff" fill-opacity="0.32" />
+      <path d="M28 9L31.5 23.5L28 36L24.5 23.5Z" fill="#ffffff" fill-opacity="0.34" />
+      {/* Gilded floating sky-island pedestal */}
       <path
-        d="M8 29L18 25L24 34L30 25L40 29L32 35L24 43L16 35Z"
-        fill="url(#crest-gold)"
-        stroke="#1e1a12"
+        d="M11 34L21 29.5L28 39L35 29.5L45 34L36.5 40.5L28 48.5L19.5 40.5Z"
+        fill={`url(#${goldId})`}
+        stroke="#151b24"
         stroke-width="0.9"
       />
-      <path d="M12 20L16 18L14 23Z M36 20L32 18L34 23Z" fill="url(#crest-gold)" opacity="0.9" />
     </svg>
+  );
+}
+
+type StagingTab = 'play' | 'expedition';
+
+const EXPEDITION_STAGES = [
+  { stage: 1, biome: 'Highmeadow', topology: 'Twin-Bridge', bossId: 'verdantWarden' as const },
+  { stage: 2, biome: 'Suncrest', topology: 'Crater Rim', bossId: 'solarWyrm' as const },
+  {
+    stage: 3,
+    biome: 'Frostspire',
+    topology: 'Terraced Overlook',
+    bossId: 'glacialSovereign' as const,
+  },
+  { stage: 4, biome: 'Stormpeak', topology: 'Twin-Bridge', bossId: 'tempestLeviathan' as const },
+  {
+    stage: 5,
+    biome: 'Apex Fortress',
+    topology: 'Tier V Climax',
+    bossId: 'tempestLeviathan' as const,
+  },
+];
+
+function ExpeditionStagingPanel({
+  paragon,
+  bestStage,
+  actions,
+}: {
+  paragon: ParagonId;
+  bestStage: number;
+  actions: UiActions;
+}) {
+  const hero = GAME_DATA.paragons.find((entry) => entry.id === paragon) ?? GAME_DATA.paragons[0];
+  const launchSolo = (): void => {
+    if (actions.playExpedition !== undefined) actions.playExpedition(false);
+    else actions.playSkirmish();
+  };
+  const launchCoop = (): void => {
+    if (actions.playExpedition !== undefined) actions.playExpedition(true);
+    else actions.openPanel('online');
+  };
+  return (
+    <div class="expedition-staging" data-testid="menu-expedition-panel">
+      <div class="expedition-staging-head">
+        <span class="modal-kicker">5-Stage Roguelite Ascent</span>
+        <h3>Sky-Expedition</h3>
+        <p class="dim small">
+          Conquer five escalating Biome Boss Titans across tactical islands. Draft a gilded Relic
+          after every clear to supercharge your sky-fleet.
+        </p>
+        {bestStage > 0 ? (
+          <p class="expedition-best-pill" data-testid="menu-expedition-best">
+            Personal Best: Stage {bestStage} / 5
+          </p>
+        ) : null}
+      </div>
+      <div class="stack expedition-ctas">
+        <button
+          type="button"
+          class="primary menu-hero-cta"
+          onClick={launchSolo}
+          data-testid="menu-expedition-solo"
+        >
+          Launch Solo Expedition
+          <small>Lead {hero?.name ?? 'your Paragon'} through all 5 stages &amp; Relic vaults</small>
+        </button>
+        <button
+          type="button"
+          class="menu-hero-cta"
+          onClick={launchCoop}
+          data-testid="menu-expedition-coop"
+        >
+          2P Co-op Expedition
+          <small>Share the assault with an allied Warden &amp; Boss Titans</small>
+        </button>
+      </div>
+      <ol class="expedition-roadmap" aria-label="Five Expedition stages">
+        {EXPEDITION_STAGES.map((entry) => {
+          const boss = BOSS_TITANS.find((b) => b.id === entry.bossId);
+          return (
+            <li key={entry.stage} class="expedition-roadmap-item">
+              <span class="roadmap-num">{roman(entry.stage)}</span>
+              <span class="roadmap-body">
+                <strong>{entry.biome}</strong>
+                <small>
+                  {entry.topology} · {boss?.name ?? 'Boss Titan'}
+                </small>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }
 
@@ -426,11 +593,13 @@ export const MainMenu = memo(function MainMenu({
   hasBlueprint,
   paragon,
   rivals,
+  rivalPersonality = 'auto',
   matchMinutes,
   guide,
   account,
   campaign = emptyCampaignProgress(),
   mastery = emptyMasteryProgress(),
+  expeditionBestStage = 0,
   software = false,
   quality = 'auto',
   actions,
@@ -440,6 +609,8 @@ export const MainMenu = memo(function MainMenu({
   paragon: ParagonId;
   /** How well the computer's Wardens play in the matches of this machine. */
   rivals: RivalLevel;
+  /** Preferred AI Rival personality for local matches. */
+  rivalPersonality?: RivalPersonalityChoice;
   /** Selected match time limit in whole minutes. */
   matchMinutes: number;
   /** True while the live tutorial is switched on for all game modes. */
@@ -447,156 +618,321 @@ export const MainMenu = memo(function MainMenu({
   account: AccountModel;
   campaign?: CampaignProgress;
   mastery?: MasteryProgress;
+  /** Highest Sky-Expedition stage cleared locally (0..5). */
+  expeditionBestStage?: number;
   software?: boolean;
   quality?: QualityName;
   actions: UiActions;
 }) {
+  // Default open on 'play' so Quick Launch & Paragon Showcase stay 1-click accessible
+  // while leaving >=68% of the right 3D sky-island canvas completely unobstructed.
+  const [drawerTab, setDrawerTab] = useState<StagingTab | null>('play');
   const campaignStars = totalCampaignStars(campaign);
+  const paragonTheme = PARAGON_THEMES[paragon];
+  const paragonRank = masterySummaryFor(mastery, paragon).rank;
+
+  const toggleTab = (tab: StagingTab): void => {
+    setDrawerTab((current) => (current === tab ? null : tab));
+  };
+
   return (
-    <nav class="panel menu" aria-label="Main menu" data-testid="menu">
-      <CornerFiligree variant="panel" />
-      <div class="menu-head">
-        <ShatterskyCrest />
-        <div class="menu-brand">
-          <h1>Shattersky</h1>
-          <p class="tagline">Build a stronghold in the sky. Raid your rivals.</p>
+    <div class="menu-shell" data-drawer={drawerTab ?? 'closed'}>
+      {/* Region A: Asymmetric Left-Blade Rail (~28% max width, 100dvh, zero vertical scroll) */}
+      <nav class="panel menu menu-blade" aria-label="Main menu" data-testid="menu">
+        <CornerFiligree variant="panel" />
+        <div class="blade-top">
+          <div class="menu-head">
+            <ShatterskyCrest />
+            <div class="menu-brand">
+              <h1>Shattersky</h1>
+              <p class="tagline">Gilded Sky-Stronghold Tactics</p>
+            </div>
+          </div>
+          <BrassCrest className="menu-crest-divider" />
         </div>
-      </div>
-      <BrassCrest className="menu-crest-divider" />
-      <button
-        type="button"
-        class="quiet warden"
-        onClick={() => actions.openPanel('account')}
-        title="Your name, your account and your record"
-        data-testid="menu-account"
-      >
-        <span>
-          Playing as <strong data-testid="menu-warden">{account.name}</strong>
-        </span>
-        <small>{keepingInShort(account)}</small>
-      </button>
-      <div class="stack menu-modes">
-        <div class="menu-grid menu-hero-pair">
+
+        <div class="blade-nav" role="group" aria-label="Primary modes">
           <button
             type="button"
-            class="primary menu-hero-cta"
+            class={`blade-item blade-primary${drawerTab === 'play' ? ' active' : ''}`}
+            aria-expanded={drawerTab === 'play'}
+            onClick={() => toggleTab('play')}
+            data-testid="menu-nav-play"
+          >
+            <span class="blade-title">Play</span>
+            <small>Quick Raid, Skirmish, FFA &amp; 2v2</small>
+          </button>
+          <button
+            type="button"
+            class={`blade-item${drawerTab === 'expedition' ? ' active' : ''}`}
+            aria-expanded={drawerTab === 'expedition'}
+            onClick={() => toggleTab('expedition')}
+            data-testid="menu-expedition"
+          >
+            <span class="blade-title">
+              Sky-Expedition
+              {expeditionBestStage > 0 ? (
+                <span class="blade-badge">Stage {expeditionBestStage}/5</span>
+              ) : null}
+            </span>
+            <small>5-Stage Solo &amp; 2P Co-op Roguelite</small>
+          </button>
+          <button
+            type="button"
+            class="blade-item"
             onClick={() => actions.openPanel('campaign')}
             data-testid="menu-campaign"
           >
-            Sky-Conquest
-            <small>
-              {campaignStars}/{MAX_CAMPAIGN_STARS} ★ · 20 islands & 4 Bosses
-            </small>
+            <span class="blade-title">
+              Sky-Conquest
+              <span class="blade-badge">
+                {campaignStars}/{MAX_CAMPAIGN_STARS} ★
+              </span>
+            </span>
+            <small>20 islands &amp; 4 Boss Fortresses</small>
           </button>
           <button
             type="button"
-            class="primary menu-hero-cta"
-            onClick={() => actions.playProvingGround()}
-            data-testid="menu-play"
-            data-start="true"
+            class="blade-item"
+            onClick={() => actions.openBuilder()}
+            data-testid="menu-build"
           >
-            Quick Raid
-            <small>Assault the Proving ground</small>
+            <span class="blade-title">Home Citadel</span>
+            <small>4 biomes, synergies &amp; blueprint</small>
           </button>
-        </div>
-        <div class="menu-grid">
           <button
             type="button"
+            class="blade-item"
             onClick={() => actions.openPanel('online')}
             data-testid="menu-online"
           >
-            Play online
-            <small>Create or join with a code</small>
-          </button>
-          <button type="button" onClick={() => actions.playSkirmish()} data-testid="menu-skirmish">
-            Play a skirmish
-            <small>Build, train & raid a rival</small>
+            <span class="blade-title">Multiplayer</span>
+            <small>Live matches, Co-op &amp; Spectate</small>
           </button>
           <button
             type="button"
-            onClick={() => actions.playFreeForAll()}
-            data-testid="menu-free-for-all"
+            class="blade-item"
+            onClick={() => actions.openPanel('codex')}
+            data-testid="menu-codex"
           >
-            Play a free-for-all
-            <small>Four Wardens, every skyship</small>
-          </button>
-          <button type="button" onClick={() => actions.playTeamMatch()} data-testid="menu-team">
-            Play a team match
-            <small>Two against two with a partner</small>
-          </button>
-        </div>
-        <div class="menu-setup">
-          <ParagonPicker
-            paragon={paragon}
-            mastery={mastery}
-            software={software}
-            quality={quality}
-            actions={actions}
-          />
-          <RivalPicker rivals={rivals} actions={actions} />
-          <TimeLimitPicker minutes={matchMinutes} actions={actions} prefix="menu" />
-          <TutorialSwitch guide={guide} actions={actions} />
-        </div>
-        <div class="menu-grid">
-          <button type="button" onClick={() => actions.openBuilder()} data-testid="menu-build">
-            Home Citadel
-            <small>4 biomes, synergies & blueprint</small>
+            <span class="blade-title">Codex</span>
+            <small>Paragons, Factions &amp; Boss Titans</small>
           </button>
           <button
             type="button"
-            onClick={() => actions.openPanel('community')}
-            data-testid="menu-community"
-          >
-            Community & Ranks
-            <small>Global leaderboard & strongholds</small>
-          </button>
-        </div>
-        {hasBlueprint ? (
-          <button
-            type="button"
-            class="quiet"
-            onClick={() => actions.raidBlueprint()}
-            data-testid="menu-raid-own"
-          >
-            Raid your own Home Citadel
-          </button>
-        ) : (
-          <button type="button" class="quiet" disabled data-testid="menu-raid-own">
-            Raid your own Home Citadel (save a blueprint first)
-          </button>
-        )}
-      </div>
-      <div class="menu-foot">
-        <div class="row">
-          <button type="button" onClick={() => actions.openPanel('codex')} data-testid="menu-codex">
-            Field Codex
-          </button>
-          <button type="button" onClick={() => actions.openPanel('help')} data-testid="menu-help">
-            How to play
-          </button>
-          <button
-            type="button"
+            class="blade-item"
             onClick={() => actions.openPanel('settings')}
             data-testid="menu-settings"
           >
-            Settings
-          </button>
-          <button
-            type="button"
-            onClick={() => actions.openPanel('credits')}
-            data-testid="menu-credits"
-          >
-            Credits
-          </button>
-          <button type="button" onClick={() => actions.openPanel('legal')} data-testid="menu-legal">
-            Privacy
+            <span class="blade-title">Settings</span>
+            <small>FOV, comfort, audio &amp; keys</small>
           </button>
         </div>
-        <p class="dim small menu-note">
-          WASD / Edge Pan · Drag Turn · Scroll Zoom · Touch: Long-Press for Paragon · Esc Pause
-        </p>
+
+        <div class="blade-foot">
+          <div class="blade-util-row">
+            <button
+              type="button"
+              class="quiet"
+              onClick={() => actions.openPanel('community')}
+              data-testid="menu-community"
+            >
+              Community
+            </button>
+            <button
+              type="button"
+              class="quiet"
+              onClick={() => actions.openPanel('help')}
+              data-testid="menu-help"
+            >
+              How to play
+            </button>
+            <button
+              type="button"
+              class="quiet"
+              onClick={() => actions.openPanel('credits')}
+              data-testid="menu-credits"
+            >
+              Credits
+            </button>
+            <button
+              type="button"
+              class="quiet"
+              onClick={() => actions.openPanel('legal')}
+              data-testid="menu-legal"
+            >
+              Privacy
+            </button>
+          </div>
+          <p class="dim small menu-note">
+            WASD / Edge Pan · Drag Turn · Scroll Zoom · Gamepad · Esc Pause
+          </p>
+        </div>
+      </nav>
+
+      {/* Region B: Slide-In Match Staging Drawer beside the Left Blade */}
+      {drawerTab === null ? null : (
+        <aside
+          class="panel staging-drawer"
+          aria-label={
+            drawerTab === 'expedition' ? 'Sky-Expedition staging' : 'Match staging and loadout'
+          }
+          data-testid="menu-staging-drawer"
+          data-tab={drawerTab}
+        >
+          <CornerFiligree variant="panel" />
+          <div class="staging-head">
+            <div class="staging-tabs" role="tablist" aria-label="Staging view">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={drawerTab === 'play'}
+                class={drawerTab === 'play' ? 'staging-tab on' : 'staging-tab'}
+                onClick={() => setDrawerTab('play')}
+                data-testid="staging-tab-play"
+              >
+                Modes &amp; Loadout
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={drawerTab === 'expedition'}
+                class={drawerTab === 'expedition' ? 'staging-tab on' : 'staging-tab'}
+                onClick={() => setDrawerTab('expedition')}
+                data-testid="staging-tab-expedition"
+              >
+                Sky-Expedition
+              </button>
+            </div>
+            <button
+              type="button"
+              class="quiet staging-close"
+              onClick={() => setDrawerTab(null)}
+              aria-label="Hide staging drawer"
+              title="Hide staging drawer to view the 3D stronghold"
+              data-testid="menu-staging-close"
+            >
+              ×
+            </button>
+          </div>
+
+          <div class="staging-body">
+            {drawerTab === 'expedition' ? (
+              <ExpeditionStagingPanel
+                paragon={paragon}
+                bestStage={expeditionBestStage}
+                actions={actions}
+              />
+            ) : (
+              <>
+                <div class="menu-grid staging-modes">
+                  <button
+                    type="button"
+                    class="primary menu-hero-cta"
+                    onClick={() => actions.playProvingGround()}
+                    data-testid="menu-play"
+                    data-start="true"
+                  >
+                    Quick Raid
+                    <small>Assault Proving ground</small>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => actions.playSkirmish()}
+                    data-testid="menu-skirmish"
+                  >
+                    Skirmish
+                    <small>1v1 build &amp; raid</small>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => actions.playFreeForAll()}
+                    data-testid="menu-free-for-all"
+                  >
+                    Free-for-All
+                    <small>4 Wardens · every ship</small>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => actions.playTeamMatch()}
+                    data-testid="menu-team"
+                  >
+                    2v2 Team Match
+                    <small>Two against two</small>
+                  </button>
+                </div>
+
+                {hasBlueprint ? (
+                  <button
+                    type="button"
+                    class="quiet staging-raid-own"
+                    onClick={() => actions.raidBlueprint()}
+                    data-testid="menu-raid-own"
+                  >
+                    Raid your own Home Citadel
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    class="quiet staging-raid-own"
+                    disabled
+                    data-testid="menu-raid-own"
+                  >
+                    Raid your own Home Citadel (save a blueprint first)
+                  </button>
+                )}
+
+                <div class="menu-setup">
+                  <ParagonPicker
+                    paragon={paragon}
+                    mastery={mastery}
+                    software={software}
+                    quality={quality}
+                    actions={actions}
+                  />
+                  <RivalPicker rivals={rivals} actions={actions} />
+                  <RivalPersonalityPicker personality={rivalPersonality} actions={actions} />
+                  <TimeLimitPicker minutes={matchMinutes} actions={actions} prefix="menu" />
+                  <TutorialSwitch guide={guide} actions={actions} />
+                </div>
+              </>
+            )}
+          </div>
+        </aside>
+      )}
+
+      {/* Region C: Top-Right Compact Warden Crest Pill over open 3D canvas */}
+      <div class="panel warden-crest-pill" data-testid="menu-warden-pill">
+        <button
+          type="button"
+          class="quiet warden-pill-account"
+          onClick={() => actions.openPanel('account')}
+          title="Your Warden profile, account and match record"
+          data-testid="menu-account"
+          style={{ '--paragon-accent': paragonTheme.accent }}
+        >
+          <Portrait id={paragon} />
+          <span class="warden-pill-info">
+            <span class="warden-pill-row">
+              <strong data-testid="menu-warden">{account.name}</strong>
+              <span class="warden-paragon-chip">
+                {paragonTheme.shortName} · R{paragonRank}
+              </span>
+            </span>
+            <small>{keepingInShort(account)}</small>
+          </span>
+        </button>
+        <button
+          type="button"
+          class={drawerTab !== null ? 'quiet warden-pill-toggle on' : 'quiet warden-pill-toggle'}
+          aria-expanded={drawerTab !== null}
+          onClick={() => setDrawerTab((current) => (current === null ? 'play' : null))}
+          data-testid="menu-staging-toggle"
+        >
+          {drawerTab === null ? 'Loadout & Modes' : 'Hide Staging'}
+        </button>
       </div>
-    </nav>
+    </div>
   );
 });
 

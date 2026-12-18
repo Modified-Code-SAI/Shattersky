@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { Ambience } from './ambience.ts';
 import { SoundEngine } from './engine.ts';
 import { fakeContext } from './fake-context.ts';
-import { airOf, clickSound, GameAudio, heroOf, moodOf, type Scene } from './index.ts';
+import { airOf, bossPhaseOf, clickSound, GameAudio, heroOf, moodOf, type Scene } from './index.ts';
 
 describe('the sound engine', () => {
   it('is silent and harmless before the first click', () => {
@@ -548,6 +548,167 @@ describe('the game audio', () => {
       expect(o.frequency.value).toBeGreaterThanOrEqual(40);
       expect(o.frequency.value).toBeLessThanOrEqual(maxHz);
     }
+    audio.dispose();
+  });
+
+  it('detects highest active Boss Titan phase and fires phase-shift musical stinger on bossPhaseShift', () => {
+    const boss = (id: number, island: number, phase: 1 | 2 | 3, defeated = false) => ({
+      id,
+      bossId: 'verdantWarden',
+      island,
+      phase,
+      hp: defeated ? 0 : 1200,
+      maxHp: 4200,
+      defeated,
+    });
+    expect(bossPhaseOf(scene())).toBe(0);
+    expect(
+      bossPhaseOf(
+        scene({
+          screen: 'menu',
+          world: {
+            ...worldWith([]),
+            bosses: [boss(1, 0, 3)],
+          } as unknown as WorldView,
+        }),
+      ),
+    ).toBe(0);
+    expect(
+      bossPhaseOf(
+        scene({
+          screen: 'raid',
+          island: 1,
+          world: {
+            ...worldWith([]),
+            bosses: [boss(1, 0, 3), boss(2, 1, 1), boss(3, 1, 2), boss(4, 1, 3, true)],
+          } as unknown as WorldView,
+        }),
+      ),
+    ).toBe(2);
+
+    const fake = fakeContext();
+    const engine = new SoundEngine(() => fake.context);
+    const audio = new GameAudio(data, engine);
+    engine.unlock();
+    audio.setLevels({
+      volume: 1,
+      musicVolume: 1,
+      effectsVolume: 1,
+      voiceVolume: 1,
+      muted: false,
+    });
+    const bossWorld = {
+      ...worldWith([{ id: 1, attackers: [0], defender: 1, island: 0, phase: 'assault' }]),
+      bosses: [boss(99, 0, 3)],
+    } as unknown as WorldView;
+    const bossScene = scene({ screen: 'raid', world: bossWorld, island: 0 });
+    for (let i = 0; i < 65; i += 1) {
+      fake.raw.currentTime = i * 0.05;
+      audio.frame(bossScene);
+    }
+    expect(audio.report().bossPhase).toBe(3);
+
+    const notesBeforeShift = audio.report().notes;
+    fake.raw.currentTime = 12;
+    audio.onEvent(
+      {
+        type: 'bossPhaseShift',
+        tick: 100,
+        boss: 99,
+        bossId: 'verdantWarden',
+        island: 0,
+        phase: 3,
+        weakPointExposed: false,
+        at: { x: fixedFromFloat(22), y: fixedFromFloat(22) },
+      },
+      bossScene,
+    );
+    expect(audio.report().notes).toBeGreaterThan(notesBeforeShift);
+    // Also supports explicit playStinger('bossPhaseShift').
+    fake.raw.currentTime = 15;
+    expect(() => audio.playStinger('bossPhaseShift')).not.toThrow();
+    audio.dispose();
+  });
+
+  it('applies radial Doppler shifts on fast projectiles and plays directional stereo offscreen alerts', () => {
+    const fake = fakeContext();
+    const engine = new SoundEngine(() => fake.context);
+    const audio = new GameAudio(data, engine);
+    engine.unlock();
+    audio.setLevels({
+      volume: 1,
+      musicVolume: 0,
+      effectsVolume: 1,
+      voiceVolume: 0,
+      muted: false,
+    });
+    const raidScene = scene({ screen: 'raid', island: 0 });
+
+    // Comet approaching camera (22, 30, 60) vs comet receding away from camera.
+    fake.raw.currentTime = 1;
+    audio.onEvent(
+      {
+        type: 'projectileFired',
+        tick: 10,
+        projectile: 1,
+        visual: 'cometShot',
+        island: 0,
+        source: 1,
+        from: { x: fixedFromFloat(22), y: fixedFromFloat(10), z: fixedFromFloat(2) },
+        to: { x: fixedFromFloat(22), y: fixedFromFloat(50), z: fixedFromFloat(12) },
+        landTick: 30,
+      },
+      raidScene,
+    );
+    const approachingRate = fake.started.at(-1)!.rate;
+
+    fake.raw.currentTime = 3;
+    audio.onEvent(
+      {
+        type: 'projectileFired',
+        tick: 10,
+        projectile: 2,
+        visual: 'cometShot',
+        island: 0,
+        source: 1,
+        from: { x: fixedFromFloat(22), y: fixedFromFloat(40), z: fixedFromFloat(12) },
+        to: { x: fixedFromFloat(22), y: fixedFromFloat(0), z: fixedFromFloat(2) },
+        landTick: 30,
+      },
+      raidScene,
+    );
+    const recedingRate = fake.started.at(-1)!.rate;
+    expect(approachingRate).toBeGreaterThan(recedingRate);
+
+    // Urgent World Event far off-screen to the right triggers a right-panned stereo offscreenAlert.
+    const pannersBefore = fake.panners.length;
+    fake.raw.currentTime = 6;
+    audio.onEvent(
+      {
+        type: 'worldEventTriggered',
+        tick: 120,
+        eventId: 50,
+        kind: 'starheartMeteor',
+        island: 0,
+        at: { x: fixedFromFloat(80), y: fixedFromFloat(22) },
+        claimedBy: null,
+        renownReward: 2,
+      },
+      raidScene,
+    );
+    const addedStereo = fake.panners.slice(pannersBefore);
+    expect(addedStereo.length).toBeGreaterThanOrEqual(1);
+    expect(addedStereo.at(-1)!.pan.value).toBeGreaterThan(0.5);
+
+    // Dry UI hover and drawer foley methods never route to echo or ducking.
+    const echoBefore = fake.connections.filter((c) => c.to === engine.echo).length;
+    fake.raw.currentTime = 8;
+    audio.playHoverUi();
+    fake.raw.currentTime = 8.2;
+    audio.playDrawerUi(true);
+    fake.raw.currentTime = 8.4;
+    audio.playDrawerUi(false);
+    expect(fake.connections.filter((c) => c.to === engine.echo).length).toBe(echoBefore);
     audio.dispose();
   });
 });

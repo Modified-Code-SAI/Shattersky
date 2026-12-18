@@ -22,8 +22,11 @@ import {
   type Command,
   type Fixed,
   type PlayerView,
+  type ProjectileView,
   type UnitView,
+  type WorldEventView,
   type WorldView,
+  type ZoneView,
 } from '@shattersky/protocol';
 import { fx, nextInt, type RngState } from '@shattersky/sim';
 import type { PlannedParagon } from './plan.ts';
@@ -351,6 +354,178 @@ export function invocationsToBring(
   );
 }
 
+/**
+ * Active friendly zones on `island` matching a combo setup ability
+ * (`'gravityWell'` for Singularity, `'staticField'` for Arc Overload).
+ */
+export function findActiveComboZones(
+  world: WorldView,
+  island: number,
+  team: number,
+  ability: 'gravityWell' | 'staticField',
+): ZoneView[] {
+  return world.zones.filter(
+    (zone) =>
+      zone.island === island &&
+      zone.ability === ability &&
+      world.tick < zone.endTick &&
+      world.players[zone.owner]?.team === team,
+  );
+}
+
+/**
+ * Picks an optimal Starstrike aim point overlapping an active friendly
+ * `Gravity Well` zone to detonate the Singularity combo, preferring spots that
+ * also catch enemy defenses, structures, or guards.
+ */
+export function findGravityWellStarstrikeSpot(
+  world: WorldView,
+  island: number,
+  player: PlayerView,
+  scouted: Scouted,
+  guards: readonly UnitView[],
+  def: InvocationDef,
+): Point | null {
+  const wells = findActiveComboZones(world, island, player.team, 'gravityWell');
+  if (wells.length === 0) return null;
+
+  const strikeRadius = tilesOf(def.radiusMilli);
+  const fallTicks = Math.max(1, ticksFromMs(param(def, 'fallMs')));
+  const blast: Blast = {
+    radius: strikeRadius,
+    damage: param(def, 'damage'),
+    wallPermille: 1000,
+    way: null,
+  };
+
+  let best: { spot: Point; score: number } | undefined;
+  for (const well of wells) {
+    if (world.tick - well.startTick > 50) continue;
+    const centre: Point = { x: toTiles(well.at.x), y: toTiles(well.at.y) };
+    const wellRadius = toTiles(well.radius);
+    const maxOverlap = Math.max(0.5, wellRadius + strikeRadius - 0.25);
+
+    const candidates: Point[] = [centre];
+    for (const structure of scouted.structures) {
+      if (structure.def.category === 'wall') continue;
+      const pos: Point = { x: structure.cx, y: structure.cy };
+      if (distance(centre, pos) <= maxOverlap) {
+        candidates.push(pos);
+        candidates.push({ x: (centre.x + pos.x) / 2, y: (centre.y + pos.y) / 2 });
+      }
+    }
+    for (const guard of guards) {
+      const pos = at(guard);
+      if (distance(centre, pos) <= maxOverlap) candidates.push(pos);
+    }
+
+    const timingBonus = world.tick + fallTicks - well.startTick <= 50 ? 120 : 0;
+    for (const rawSpot of candidates) {
+      const spot = onTheIsland(scouted, rawSpot);
+      if (distance(spot, centre) > maxOverlap + 0.05) continue;
+      const coreOverlapBonus = distance(spot, centre) <= wellRadius ? 250 : 120;
+      const score = harmAt(scouted, guards, spot, blast) + coreOverlapBonus + timingBonus;
+      if (score > (best?.score ?? -Infinity)) {
+        best = { spot, score };
+      }
+    }
+  }
+  return best?.spot ?? null;
+}
+
+/**
+ * Picks a `Lightning Dash` target that streaks into or across an active
+ * friendly `Static Field` zone to trigger the Arc Overload chain-stun combo.
+ */
+export function findStaticFieldDashTarget(
+  world: WorldView,
+  island: number,
+  player: PlayerView,
+  unit: UnitView,
+  scouted: Scouted,
+  guards: readonly UnitView[],
+  power: AbilityDef,
+): Point | null {
+  const fields = findActiveComboZones(world, island, player.team, 'staticField');
+  if (fields.length === 0) return null;
+
+  const here = at(unit);
+  const range = tilesOf(power.rangeMilli);
+  const dashWidth = Math.max(0.8, tilesOf(power.radiusMilli));
+
+  let best: { spot: Point; score: number } | undefined;
+  for (const field of fields) {
+    const centre: Point = { x: toTiles(field.at.x), y: toTiles(field.at.y) };
+    const fieldRadius = toTiles(field.radius);
+    if (distance(here, centre) > range + fieldRadius) continue;
+
+    const candidates: Point[] = [];
+    if (distance(here, centre) >= 1.0 && distance(here, centre) <= range) {
+      candidates.push(centre);
+    }
+    for (const guard of guards) {
+      const pos = at(guard);
+      if (distance(pos, centre) <= fieldRadius + 1.5 && distance(here, pos) <= range) {
+        if (distance(here, pos) >= 0.75) candidates.push(pos);
+      }
+    }
+    for (const structure of scouted.structures) {
+      if (structure.def.category === 'wall') continue;
+      const pos: Point = { x: structure.cx, y: structure.cy };
+      if (distance(pos, centre) <= fieldRadius + 1.5 && distance(here, pos) <= range) {
+        if (distance(here, pos) >= 0.75) candidates.push(pos);
+      }
+    }
+    // When Vessa is standing right on her own Static Field, dash across the zone
+    // toward the nearest defense or enemy guard so the line triggers Arc Overload.
+    if (candidates.length === 0) {
+      const anchor =
+        guards[0] !== undefined
+          ? at(guards[0])
+          : scouted.defenses[0] !== undefined
+            ? { x: scouted.defenses[0].cx, y: scouted.defenses[0].cy }
+            : scouted.core !== undefined
+              ? { x: scouted.core.cx, y: scouted.core.cy }
+              : { x: centre.x + 2.5, y: centre.y };
+      const dx = anchor.x - here.x;
+      const dy = anchor.y - here.y;
+      const len = Math.sqrt(dx * dx + dy * dy);
+      const step = Math.min(range, Math.max(2.0, fieldRadius));
+      const target =
+        len > 0.1
+          ? { x: here.x + (dx * step) / len, y: here.y + (dy * step) / len }
+          : { x: here.x + step, y: here.y };
+      candidates.push(target);
+    }
+
+    for (const rawSpot of candidates) {
+      const spot = onTheIsland(scouted, rawSpot);
+      const dashDist = distance(here, spot);
+      if (dashDist < 0.75 || dashDist > range + 0.05) continue;
+      // Verify the dash path passes through or lands inside the Static Field.
+      if (distanceToLine(centre, here, spot) > fieldRadius + 0.25) continue;
+
+      let score = 200;
+      if (distance(spot, centre) <= fieldRadius) score += 100;
+      for (const guard of guards) {
+        if (distanceToLine(at(guard), here, spot) <= dashWidth + 0.5) {
+          score += 180;
+        }
+      }
+      for (const structure of scouted.structures) {
+        if (structure.def.category === 'wall') continue;
+        if (distanceToLine({ x: structure.cx, y: structure.cy }, here, spot) <= dashWidth + 1.2) {
+          score += structure.dps > 0 ? 140 : 60;
+        }
+      }
+      if (score > (best?.score ?? -Infinity)) {
+        best = { spot, score };
+      }
+    }
+  }
+  return best?.spot ?? null;
+}
+
 export interface RaidTacticsOptions {
   readonly seat: number;
   readonly index: DataIndex;
@@ -362,6 +537,11 @@ export interface RaidTacticsOptions {
   readonly skilled: boolean;
   /** Only an unskilled bot rolls dice. */
   readonly rng: RngState;
+  /**
+   * Enables Elemental Ability Combo follow-ups (`Gravity Well` + `Starstrike`,
+   * `Static Field` + `Lightning Dash`). Defaults to `skilled`.
+   */
+  readonly comboFocus?: boolean;
 }
 
 export interface RaidTactics {
@@ -381,6 +561,7 @@ export interface RaidTactics {
 /** The tactics of one seat's raid. Make a new one for each raid. */
 export function createRaidTactics(options: RaidTacticsOptions): RaidTactics {
   const { seat, index, skilled, rng } = options;
+  const comboAware = options.comboFocus ?? skilled;
   const every = skilled ? SKILLED_EVERY : UNSKILLED_EVERY;
   let landingSent = false;
   /** The defense the Paragon was last pointed at. */
@@ -488,6 +669,19 @@ export function createRaidTactics(options: RaidTacticsOptions): RaidTactics {
           break;
         }
         case 'lightningDash': {
+          // Combo follow-up: streak through an active friendly Static Field to trigger Arc Overload.
+          if (comboAware) {
+            const comboSpot = findStaticFieldDashTarget(
+              world,
+              unit.island,
+              player,
+              unit,
+              scouted,
+              guards,
+              power,
+            );
+            if (comboSpot !== null) return use(comboSpot);
+          }
           // Across the open ground to whatever it is walking to, when that is
           // a good way off and still in range.
           if (goal === undefined) break;
@@ -589,6 +783,40 @@ export function createRaidTactics(options: RaidTacticsOptions): RaidTactics {
     return undefined;
   };
 
+  const tryComboInvocation = (
+    world: WorldView,
+    player: PlayerView,
+    scouted: Scouted,
+    guards: readonly UnitView[],
+  ): Command | undefined => {
+    if (!comboAware) return undefined;
+    for (const stock of player.invocations) {
+      if (stock.count < 1) continue;
+      const def = index.invocation(stock.invocation);
+      if (def === undefined || def.unlockTier > player.tier || def.behaviour !== 'starstrike') {
+        continue;
+      }
+      const comboSpot = findGravityWellStarstrikeSpot(
+        world,
+        scouted.island,
+        player,
+        scouted,
+        guards,
+        def,
+      );
+      if (comboSpot === null) continue;
+      const wait = ticksFromMs(param(def, 'fallMs')) + 2 * SKILLED_EVERY;
+      nextCast = world.tick + wait;
+      return {
+        type: 'castInvocation',
+        invocation: def.id,
+        at: toVec(onTheIsland(scouted, comboSpot)),
+        direction: null,
+      };
+    }
+    return undefined;
+  };
+
   const castInvocation = (
     world: WorldView,
     player: PlayerView,
@@ -596,6 +824,8 @@ export function createRaidTactics(options: RaidTacticsOptions): RaidTactics {
     troops: readonly UnitView[],
     guards: readonly UnitView[],
   ): Command | undefined => {
+    const comboCast = tryComboInvocation(world, player, scouted, guards);
+    if (comboCast !== undefined) return comboCast;
     for (const stock of player.invocations) {
       if (stock.count < 1) continue;
       const def = index.invocation(stock.invocation);
@@ -915,7 +1145,59 @@ export function createRaidTactics(options: RaidTacticsOptions): RaidTactics {
           return commands;
         }
       }
-      if (world.tick % every !== 0) return commands;
+      if (world.tick % every !== 0) {
+        if (!comboAware) return commands;
+        const hasGravityWell =
+          world.tick >= nextCast &&
+          findActiveComboZones(world, island, player.team, 'gravityWell').length > 0;
+        const hasStaticField =
+          unit?.island === island &&
+          upright(unit) &&
+          world.tick >= busyUntil &&
+          findActiveComboZones(world, island, player.team, 'staticField').length > 0;
+        if (!hasGravityWell && !hasStaticField) return commands;
+        const scouted = scout(world, island, index);
+        const guards = guardsOn(world, island, player.team);
+        if (hasStaticField && unit !== undefined && player.paragon !== null) {
+          const def = index.paragon(unit.type);
+          if (def !== undefined) {
+            for (const slot of [0, 1, 2] as const) {
+              const power = def.powers[slot];
+              if (power?.behaviour !== 'lightningDash' || power.unlockTier > player.tier) continue;
+              if (
+                world.tick < (player.paragon.powerReadyTicks[slot] ?? 0) ||
+                !canPay(player, power.cost)
+              ) {
+                continue;
+              }
+              const comboSpot = findStaticFieldDashTarget(
+                world,
+                island,
+                player,
+                unit,
+                scouted,
+                guards,
+                power,
+              );
+              if (comboSpot !== null) {
+                busyUntil = world.tick + 2 + ticksFromMs(power.windupMs ?? 0);
+                commands.push({
+                  type: 'useParagonPower',
+                  slot,
+                  at: toVec(comboSpot),
+                  target: null,
+                });
+                break;
+              }
+            }
+          }
+        }
+        if (hasGravityWell) {
+          const comboCast = tryComboInvocation(world, player, scouted, guards);
+          if (comboCast !== undefined) commands.push(comboCast);
+        }
+        return commands;
+      }
 
       const scouted = scout(world, island, index);
       const guards = guardsOn(world, island, player.team);
@@ -958,6 +1240,351 @@ export function createRaidTactics(options: RaidTacticsOptions): RaidTactics {
 // The defender
 // ---------------------------------------------------------------------------
 
+/** An imminent heavy strike on a priority defense or Starheart within the Perfect-Ward window. */
+export interface PerfectWardThreat {
+  readonly structure: SeenStructure;
+  readonly damage: number;
+  readonly ticksLeft: number;
+  readonly reason: 'projectile' | 'paragon';
+}
+
+/**
+ * Estimates damage, splash radius (in tiles), and Paragon origin of an in-flight
+ * projectile purely from `WorldView` and `DataIndex`.
+ */
+export function estimateProjectileThreat(
+  world: WorldView,
+  projectile: ProjectileView,
+  index: DataIndex,
+): { readonly damage: number; readonly splash: number; readonly fromParagon: boolean } {
+  const caster = world.players[projectile.owner];
+  const visual = projectile.visual;
+
+  const inv = index.invocation(visual);
+  if (inv !== undefined) {
+    const level = caster?.research.find((entry) => entry.subject === inv.id)?.level ?? 1;
+    const upgraded = level > 1 ? inv.upgrades?.[level - 2] : undefined;
+    const damage = upgraded?.params?.damage ?? param(inv, 'damage');
+    return { damage, splash: tilesOf(inv.radiusMilli), fromParagon: false };
+  }
+
+  for (const paragon of index.data.paragons) {
+    for (const power of paragon.powers) {
+      if (power.id !== visual) continue;
+      const unit = world.units.find(
+        (entry) => entry.owner === projectile.owner && entry.kind === 'paragon',
+      );
+      const level = unit?.level ?? caster?.tier ?? 1;
+      const baseDamage = param(power, 'damage');
+      // Paragon powers scale ~10% per level above 1 in sim (`scaleParagonPower`).
+      const scaled = Math.round(baseDamage * (1 + Math.max(0, level - 1) * 0.1));
+      return { damage: scaled, splash: tilesOf(power.radiusMilli), fromParagon: true };
+    }
+    if (
+      paragon.attack?.delivery.kind === 'projectile' &&
+      paragon.attack.delivery.visual === visual
+    ) {
+      const unit = world.units.find(
+        (entry) => entry.owner === projectile.owner && entry.kind === 'paragon',
+      );
+      const level = unit?.level ?? caster?.tier ?? 1;
+      const lvl = paragon.levels[Math.min(level, paragon.levels.length) - 1] ?? paragon.levels[0];
+      const boost = unit !== undefined && unit.formEndsTick > world.tick ? 2 : 1;
+      return {
+        damage: (lvl?.damage ?? 0) * boost,
+        splash: tilesOf(paragon.attack.splashRadiusMilli),
+        fromParagon: true,
+      };
+    }
+  }
+
+  for (const unitDef of index.data.units) {
+    if (
+      unitDef.attack?.delivery.kind !== 'projectile' ||
+      unitDef.attack.delivery.visual !== visual
+    ) {
+      continue;
+    }
+    const level = caster?.research.find((entry) => entry.subject === unitDef.id)?.level ?? 1;
+    const lvl = unitDef.levels[Math.min(level, unitDef.levels.length) - 1] ?? unitDef.levels[0];
+    return {
+      damage: lvl?.damage ?? 0,
+      splash: tilesOf(unitDef.attack.splashRadiusMilli),
+      fromParagon: false,
+    };
+  }
+
+  return { damage: 0, splash: 0, fromParagon: false };
+}
+
+/**
+ * Finds the highest-priority defense or Starheart about to take a heavy
+ * projectile or Paragon hit within `windowTicks` (4-5 ticks), suitable for a
+ * timed 250ms Perfect-Ward parry.
+ */
+export function findPerfectWardTarget(
+  world: WorldView,
+  player: PlayerView,
+  targetIsland: number,
+  scouted: Scouted,
+  index: DataIndex,
+  options: {
+    readonly windowTicks?: number;
+    readonly minDamage?: number;
+    readonly paragonAttackStart?: ReadonlyMap<number, number>;
+    readonly allowFreshParagonSwing?: boolean;
+  } = {},
+): PerfectWardThreat | undefined {
+  const windowTicks = Math.max(1, Math.min(5, options.windowTicks ?? 5));
+  const minDamage = Math.max(1, options.minDamage ?? 60);
+
+  let hasCandidateShot = false;
+  for (const projectile of world.projectiles) {
+    if (projectile.island !== targetIsland) continue;
+    if (world.players[projectile.owner]?.team === player.team) continue;
+    const ticksLeft = projectile.landTick - world.tick;
+    if (ticksLeft >= 1 && ticksLeft <= windowTicks) {
+      hasCandidateShot = true;
+      break;
+    }
+  }
+  let hasAttackingParagon = false;
+  if (!hasCandidateShot) {
+    for (const unit of world.units) {
+      if (
+        unit.island === targetIsland &&
+        unit.kind === 'paragon' &&
+        unit.state === 'attacking' &&
+        inTheFight(unit) &&
+        world.players[unit.owner]?.team !== player.team
+      ) {
+        hasAttackingParagon = true;
+        break;
+      }
+    }
+  }
+  if (!hasCandidateShot && !hasAttackingParagon) return undefined;
+
+  // Skip structures already covered by an active Ward zone on this island.
+  const wardZones = world.zones.filter(
+    (zone) => zone.island === targetIsland && zone.ability === 'ward' && world.tick < zone.endTick,
+  );
+  const alreadyWarded = (structure: SeenStructure): boolean =>
+    wardZones.some(
+      (zone) =>
+        distance(
+          { x: structure.cx, y: structure.cy },
+          { x: toTiles(zone.at.x), y: toTiles(zone.at.y) },
+        ) <= Math.max(0.5, toTiles(zone.radius)),
+    );
+
+  const guarded = scouted.structures.filter(
+    (structure) =>
+      (structure.dps > 0 || structure.def.category === 'core') && !alreadyWarded(structure),
+  );
+  if (guarded.length === 0) return undefined;
+
+  let best: { threat: PerfectWardThreat; priority: number } | undefined;
+  const consider = (
+    structure: SeenStructure,
+    damage: number,
+    ticksLeft: number,
+    reason: 'projectile' | 'paragon',
+  ): void => {
+    if (damage < minDamage || ticksLeft < 1 || ticksLeft > windowTicks) return;
+    const coreWeight = structure.def.category === 'core' ? 1.4 : 1.0;
+    const priority = damage * coreWeight + structure.dps * 2 + (windowTicks - ticksLeft) * 5;
+    const better =
+      best === undefined ||
+      priority > best.priority ||
+      (priority === best.priority && structure.id < best.threat.structure.id);
+    if (better) {
+      best = { threat: { structure, damage, ticksLeft, reason }, priority };
+    }
+  };
+
+  // 1. Incoming high-damage hostile projectiles landing within 1..windowTicks ticks.
+  for (const projectile of world.projectiles) {
+    if (projectile.island !== targetIsland) continue;
+    if (world.players[projectile.owner]?.team === player.team) continue;
+    const ticksLeft = projectile.landTick - world.tick;
+    if (ticksLeft < 1 || ticksLeft > windowTicks) continue;
+    const threat = estimateProjectileThreat(world, projectile, index);
+    if (threat.damage < minDamage) continue;
+    const impact: Point = { x: toTiles(projectile.to.x), y: toTiles(projectile.to.y) };
+    for (const structure of guarded) {
+      const directHit = projectile.target === structure.id;
+      const splashHit = threat.splash > 0 && distanceTo(structure, impact) <= threat.splash + 0.15;
+      if (!directHit && !splashHit) continue;
+      consider(structure, threat.damage, ticksLeft, threat.fromParagon ? 'paragon' : 'projectile');
+    }
+  }
+
+  // 2. Hostile Paragon winding up a heavy melee/instant attack or burst power on a priority structure.
+  for (const unit of world.units) {
+    if (unit.island !== targetIsland || unit.kind !== 'paragon' || !inTheFight(unit)) continue;
+    if (world.players[unit.owner]?.team === player.team) continue;
+    if (unit.state !== 'attacking') continue;
+    const def = index.paragon(unit.type);
+    if (def === undefined) continue;
+    const pos = at(unit);
+    const ownerTier = world.players[unit.owner]?.tier ?? unit.level;
+    const lvl = def.levels[Math.min(unit.level, def.levels.length) - 1] ?? def.levels[0];
+    const titanBoost = unit.formEndsTick > world.tick ? 2 : 1;
+    const attackDamage = (lvl?.damage ?? 0) * titanBoost;
+
+    if (unit.target !== null && def.attack !== undefined) {
+      const target = guarded.find((structure) => structure.id === unit.target);
+      if (target !== undefined && attackDamage >= minDamage) {
+        const reach = tilesOf(def.attack.rangeMilli) + 1.0;
+        if (distanceTo(target, pos) <= reach) {
+          const windupTicks = Math.max(1, ticksFromMs(def.attack.windupMs));
+          const cooldownTicks = Math.max(1, ticksFromMs(def.attack.cooldownMs));
+          const startedAt = options.paragonAttackStart?.get(unit.id);
+          let ticksLeft: number;
+          if (startedAt !== undefined) {
+            const elapsed = Math.max(0, world.tick - startedAt);
+            const cyclePos = elapsed % cooldownTicks;
+            ticksLeft = windupTicks - cyclePos;
+          } else if (options.allowFreshParagonSwing === true) {
+            ticksLeft = Math.min(windowTicks, windupTicks);
+          } else {
+            ticksLeft = windupTicks;
+          }
+          consider(target, attackDamage, ticksLeft, 'paragon');
+        }
+      }
+    } else if (unit.target === null) {
+      // A Paragon with `state === 'attacking'` and `target === null` is winding up a Paragon power.
+      for (const power of def.powers) {
+        if (power.unlockTier > ownerTier) continue;
+        if (
+          power.behaviour !== 'groundSlam' &&
+          power.behaviour !== 'lightningDash' &&
+          power.behaviour !== 'tempestRun'
+        ) {
+          continue;
+        }
+        const powerDamage = Math.round(
+          param(power, 'damage') * (1 + Math.max(0, unit.level - 1) * 0.1),
+        );
+        if (powerDamage < minDamage) continue;
+        const reach =
+          power.behaviour === 'tempestRun'
+            ? tilesOf(param(power, 'reachMilli'))
+            : power.behaviour === 'lightningDash'
+              ? tilesOf(power.rangeMilli)
+              : tilesOf(power.radiusMilli);
+        const windupTicks = Math.max(1, ticksFromMs(power.windupMs ?? 500));
+        const startedAt = options.paragonAttackStart?.get(unit.id);
+        const ticksLeft =
+          startedAt !== undefined
+            ? windupTicks - Math.max(0, world.tick - startedAt)
+            : options.allowFreshParagonSwing === true
+              ? Math.min(windowTicks, windupTicks)
+              : windupTicks;
+        for (const structure of guarded) {
+          if (distanceTo(structure, pos) <= reach + 0.5) {
+            consider(structure, powerDamage, ticksLeft, 'paragon');
+          }
+        }
+      }
+    }
+  }
+
+  return best?.threat;
+}
+
+/**
+ * Picks a nearby unclaimed `worldEvent` that is safe to claim (either on our
+ * own island without immediate raider/projectile danger around it, or right
+ * beside our living forces on an active contested island).
+ */
+export function findSafeWorldEvent(
+  world: WorldView,
+  player: PlayerView,
+  seat: number,
+): WorldEventView | undefined {
+  const events = world.worldEvents;
+  if (events === undefined || events.length === 0) return undefined;
+  const activeRaid =
+    player.raid === null ? undefined : world.raids.find((entry) => entry.id === player.raid);
+
+  let best: { event: WorldEventView; value: number } | undefined;
+  for (const event of events) {
+    // Commands execute on the next tick, so require at least 1 tick left before expiry.
+    if (event.claimedBy !== null || world.tick + 1 >= event.expiresTick) continue;
+    const spot: Point = { x: toTiles(event.at.x), y: toTiles(event.at.y) };
+
+    let safeAndNearby = false;
+    if (event.island === seat) {
+      const hostiles = world.units.filter(
+        (unit) =>
+          unit.island === seat &&
+          world.players[unit.owner]?.team !== player.team &&
+          inTheFight(unit),
+      );
+      if (hostiles.length === 0) {
+        safeAndNearby = true;
+      } else {
+        const starheart = world.structures.find(
+          (structure) =>
+            structure.island === seat &&
+            structure.type === 'starheart' &&
+            structure.state !== 'destroyed',
+        );
+        const coreHealthy =
+          starheart === undefined || starheart.hp > Math.max(1, starheart.maxHp) * 0.4;
+        const clearOfHostiles = hostiles.every((unit) => distance(at(unit), spot) > 5.5);
+        const clearOfShots = world.projectiles.every(
+          (shot) =>
+            shot.island !== seat ||
+            world.players[shot.owner]?.team === player.team ||
+            distance({ x: toTiles(shot.to.x), y: toTiles(shot.to.y) }, spot) > 4.0,
+        );
+        safeAndNearby = coreHealthy && clearOfHostiles && clearOfShots;
+      }
+    } else {
+      // Allied island (defending team) or island we are actively raiding:
+      // only claim if eligible per sim rules and our forces are right beside it safely.
+      const eligible =
+        world.players[event.island]?.team === player.team ||
+        (activeRaid?.phase !== 'ended' && activeRaid?.island === event.island);
+      if (eligible) {
+        const ownNear = world.units.some(
+          (unit) =>
+            unit.island === event.island &&
+            unit.owner === seat &&
+            inTheFight(unit) &&
+            distance(at(unit), spot) <= 6.0,
+        );
+        if (ownNear) {
+          const hostileNear = world.units.some(
+            (unit) =>
+              unit.island === event.island &&
+              world.players[unit.owner]?.team !== player.team &&
+              inTheFight(unit) &&
+              distance(at(unit), spot) <= 4.5,
+          );
+          safeAndNearby = !hostileNear;
+        }
+      }
+    }
+
+    if (!safeAndNearby) continue;
+    const value = event.renownReward * 100 + event.starshardsReward;
+    const better =
+      best === undefined ||
+      value > best.value ||
+      (value === best.value &&
+        (event.expiresTick < best.event.expiresTick ||
+          (event.expiresTick === best.event.expiresTick && event.id < best.event.id)));
+    if (better) best = { event, value };
+  }
+
+  return best?.event;
+}
+
 export interface DefenseTacticsOptions {
   readonly seat: number;
   readonly index: DataIndex;
@@ -966,10 +1593,14 @@ export interface DefenseTacticsOptions {
    * at the right moment. An unskilled one only mends, and late.
    */
   readonly skilled: boolean;
+  /** Lead window in ticks (4-5) when timing Perfect-Ward parries. Defaults to 5. */
+  readonly perfectWardWindowTicks?: number;
+  /** Minimum estimated incoming hit damage to trigger Perfect-Ward. Defaults to 60. */
+  readonly perfectWardMinDamage?: number;
 }
 
 export interface DefenseTactics {
-  /** Call once on every tick. It does nothing unless the seat is under assault. */
+  /** Call once on every tick. Defends under assault and claims safe nearby World Events. */
   act(world: WorldView): Command[];
 }
 
@@ -983,11 +1614,19 @@ function weightOf(unit: UnitView, index: DataIndex): number {
 /** The tactics of one seat's defense: its own island, and Warden power aid for a partner's. */
 export function createDefenseTactics(options: DefenseTacticsOptions): DefenseTactics {
   const { seat, index, skilled } = options;
+  const perfectWardWindowTicks = Math.max(1, Math.min(5, options.perfectWardWindowTicks ?? 5));
+  const perfectWardMinDamage = Math.max(1, options.perfectWardMinDamage ?? 60);
   const every = skilled ? SKILLED_EVERY : UNSKILLED_EVERY;
   /** Per-island structure hit points at the last look, to tell what is under attack. */
   const beforeByIsland = new Map<number, Map<number, number>>();
   /** Per-island tick each structure was last seen to have lost hit points. */
   const lastHurtByIsland = new Map<number, Map<number, number>>();
+  /** Tick each hostile Paragon entered its current attacking cycle. */
+  const paragonAttackStart = new Map<number, number>();
+  /** Recent tick each world event claim was emitted, avoiding redundant same-window claims. */
+  const claimedEventTicks = new Map<number, number>();
+  let hasObservedTicks = false;
+  let lastWardSentTick = -Infinity;
   let busyUntil = 0;
   let defendTarget: number | null = null;
   let lastOrderTick = -Infinity;
@@ -1023,6 +1662,7 @@ export function createDefenseTactics(options: DefenseTacticsOptions): DefenseTac
     scouted: Scouted,
     raiders: readonly UnitView[],
     lastHurt: Map<number, number>,
+    allowFreshParagonSwing: boolean,
   ): Command[] => {
     const commands: Command[] = [];
     const spent = { aether: 0, skystone: 0, starshards: 0 };
@@ -1058,13 +1698,23 @@ export function createDefenseTactics(options: DefenseTacticsOptions): DefenseTac
       world.tick - (lastHurt.get(structure.id) ?? -Infinity) <= 2 * TICK_RATE;
     let warded: number | null = null;
 
-    // A ward first: whatever is under attack and half gone cannot be harmed
-    // for a few seconds.
-    const ward = skilled ? ready('ward') : undefined;
+    // A ward first: time a 250ms Perfect-Ward parry on an imminent heavy
+    // projectile or Paragon attack within 4-5 ticks, or ward a priority
+    // structure under fire at half health.
+    const ward = skilled && world.tick > lastWardSentTick ? ready('ward') : undefined;
     if (ward !== undefined) {
-      const target = guarded.find((structure) => pressed(structure) && share(structure) <= 0.5);
+      const parry = findPerfectWardTarget(world, player, targetIsland, scouted, index, {
+        windowTicks: perfectWardWindowTicks,
+        minDamage: perfectWardMinDamage,
+        paragonAttackStart,
+        allowFreshParagonSwing,
+      });
+      const target =
+        parry?.structure ??
+        guarded.find((structure) => pressed(structure) && share(structure) <= 0.5);
       if (target !== undefined) {
         warded = target.id;
+        lastWardSentTick = world.tick;
         use(ward, null, target.id);
       }
     }
@@ -1337,16 +1987,29 @@ export function createDefenseTactics(options: DefenseTacticsOptions): DefenseTac
     return { type: 'orderParagon', order: { kind: 'move', to: toVec(onTheIsland(scouted, dest)) } };
   };
 
+  const claimWorldEventIfSafe = (world: WorldView, player: PlayerView): Command | undefined => {
+    if (!skilled || world.match.phase === 'ended') return undefined;
+    const event = findSafeWorldEvent(world, player, seat);
+    if (event === undefined) return undefined;
+    const prevTick = claimedEventTicks.get(event.id);
+    if (prevTick !== undefined && world.tick - prevTick < 5) return undefined;
+    claimedEventTicks.set(event.id, world.tick);
+    return { type: 'claimWorldEvent', eventId: event.id };
+  };
+
   return {
     act(world) {
       const player = world.players[seat];
       if (player === undefined) {
         beforeByIsland.clear();
         lastHurtByIsland.clear();
+        paragonAttackStart.clear();
+        claimedEventTicks.clear();
         defendTarget = null;
         return [];
       }
 
+      const allowFreshParagonSwing = !hasObservedTicks;
       const assaultIslands: number[] = [];
       const underAssault = (owner: PlayerView): boolean => {
         if (owner.raidedBy === null) return false;
@@ -1370,8 +2033,104 @@ export function createDefenseTactics(options: DefenseTacticsOptions): DefenseTac
         }
       }
       if (!activeSet.has(seat)) defendTarget = null;
-      if (assaultIslands.length === 0) return [];
-      if (world.tick % every !== 0) return [];
+
+      const eventCmd = claimWorldEventIfSafe(world, player);
+      if (assaultIslands.length === 0) {
+        if (paragonAttackStart.size > 0) paragonAttackStart.clear();
+        hasObservedTicks = true;
+        return eventCmd === undefined ? [] : [eventCmd];
+      }
+
+      // Track hostile Paragon attack windup starts across ticks for precise 4-5 tick parries.
+      if (skilled) {
+        let attackingParagons: Set<number> | null = null;
+        for (const unit of world.units) {
+          if (
+            !activeSet.has(unit.island) ||
+            unit.kind !== 'paragon' ||
+            !inTheFight(unit) ||
+            world.players[unit.owner]?.team === player.team
+          ) {
+            continue;
+          }
+          if (unit.state === 'attacking') {
+            attackingParagons ??= new Set<number>();
+            attackingParagons.add(unit.id);
+            if (!allowFreshParagonSwing && !paragonAttackStart.has(unit.id)) {
+              paragonAttackStart.set(unit.id, world.tick);
+            }
+          }
+        }
+        if (paragonAttackStart.size > 0) {
+          for (const id of paragonAttackStart.keys()) {
+            if (!attackingParagons?.has(id)) {
+              paragonAttackStart.delete(id);
+            }
+          }
+        }
+      }
+
+      // Off-beat tick: still fire an urgent Perfect-Ward parry within the 4-5 tick window
+      // (and claim any safe World Event) without disturbing the regular 5-tick cadence.
+      if (world.tick % every !== 0) {
+        const commands: Command[] = [];
+        if (skilled && world.tick > lastWardSentTick) {
+          const wardSlot = index.data.wardenPowers.findIndex((def) => def.behaviour === 'ward');
+          const wardDef = index.data.wardenPowers[wardSlot];
+          const primaryIsland = assaultIslands[0]!;
+          if (
+            wardDef !== undefined &&
+            world.tick >= (player.wardenPowerReadyTicks[wardSlot] ?? 0) &&
+            canPay(player, wardDef.cost)
+          ) {
+            const hasImminentThreat =
+              world.projectiles.some(
+                (shot) =>
+                  shot.island === primaryIsland &&
+                  shot.landTick - world.tick >= 1 &&
+                  shot.landTick - world.tick <= perfectWardWindowTicks &&
+                  world.players[shot.owner]?.team !== player.team,
+              ) ||
+              world.units.some(
+                (unit) =>
+                  unit.island === primaryIsland &&
+                  unit.kind === 'paragon' &&
+                  unit.state === 'attacking' &&
+                  inTheFight(unit) &&
+                  world.players[unit.owner]?.team !== player.team,
+              );
+            if (hasImminentThreat) {
+              const primaryScouted = scout(world, primaryIsland, index);
+              const parry = findPerfectWardTarget(
+                world,
+                player,
+                primaryIsland,
+                primaryScouted,
+                index,
+                {
+                  windowTicks: perfectWardWindowTicks,
+                  minDamage: perfectWardMinDamage,
+                  paragonAttackStart,
+                  allowFreshParagonSwing,
+                },
+              );
+              if (parry !== undefined) {
+                lastWardSentTick = world.tick;
+                commands.push({
+                  type: 'useWardenPower',
+                  power: wardDef.id,
+                  island: primaryIsland,
+                  at: null,
+                  structure: parry.structure.id,
+                });
+              }
+            }
+          }
+        }
+        if (eventCmd !== undefined) commands.push(eventCmd);
+        hasObservedTicks = true;
+        return commands;
+      }
 
       // Update HP tracking across all active friendly islands under assault.
       const scoutedByIsland = new Map<number, Scouted>();
@@ -1414,6 +2173,7 @@ export function createDefenseTactics(options: DefenseTacticsOptions): DefenseTac
         scoutedByIsland.get(primaryIsland)!,
         raidersByIsland.get(primaryIsland)!,
         lastHurtByIsland.get(primaryIsland)!,
+        allowFreshParagonSwing,
       );
 
       // Paragon powers and micro apply strictly on our own island when our Paragon is home.
@@ -1432,6 +2192,8 @@ export function createDefenseTactics(options: DefenseTacticsOptions): DefenseTac
           }
         }
       }
+      if (eventCmd !== undefined) commands.push(eventCmd);
+      hasObservedTicks = true;
       return commands;
     },
   };

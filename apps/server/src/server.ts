@@ -57,6 +57,7 @@ export interface Engine {
   readonly rooms: number;
   readonly activeRooms?: number;
   readonly players: number;
+  readonly spectators?: number;
   setDraining?(draining: boolean): void;
   closeAll(reason: string): void;
 }
@@ -176,6 +177,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
   const tickMs = options.tickMs ?? TICK_MS;
   const log = options.log ?? (() => undefined);
   const alive = new WeakSet<WebSocket>();
+  const pingSentAt = new WeakMap<WebSocket, number>();
   const perIp = new Map<string, number>();
 
   // Older builds, each loaded when its first player connects.
@@ -263,6 +265,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
             ok: !draining,
             draining,
             activeRooms: totalActiveRooms(),
+            spectators: everyEngine().reduce((sum, engine) => sum + (engine.spectators ?? 0), 0),
             connections: sockets.clients.size,
             protocolVersion: PROTOCOL_VERSION,
             contentVersion: data.contentVersion,
@@ -344,6 +347,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     let line: Line | null = null;
     let boundVersion: number | null = null;
     let boundEngine: Engine | null = null;
+    let peerRttMs: number | undefined;
     let early: string[] = [];
     let gone = false;
     let closedByServer = false;
@@ -392,6 +396,9 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
         clearHandshakeTimer();
         if (ws.readyState === ws.OPEN) ws.close(1000, reason.slice(0, 120));
       },
+      get rttMs() {
+        return peerRttMs;
+      },
     };
 
     const handTo = (engine: Engine, version: number | null): void => {
@@ -402,6 +409,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
         line = mine;
         boundEngine = engine;
         boundVersion = engine === host ? null : version;
+        if (peerRttMs !== undefined) mine.recordRtt?.(peerRttMs);
         const now = performance.now();
         const queued = early;
         early = [];
@@ -495,10 +503,24 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
       }
     });
 
-    ws.on('pong', () => alive.add(ws));
+    ws.on('pong', () => {
+      alive.add(ws);
+      const sent = pingSentAt.get(ws);
+      if (sent !== undefined) {
+        pingSentAt.delete(ws);
+        const rttMs = Math.max(0, Math.round(performance.now() - sent));
+        peerRttMs = rttMs;
+        line?.recordRtt?.(rttMs);
+      }
+    });
+    if (ws.readyState === ws.OPEN) {
+      pingSentAt.set(ws, performance.now());
+      ws.ping();
+    }
     ws.on('close', () => {
       gone = true;
       early = [];
+      pingSentAt.delete(ws);
       clearHandshakeTimer();
       const left = (perIp.get(ip) ?? 1) - 1;
       if (left <= 0) perIp.delete(ip);
@@ -553,6 +575,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
             continue;
           }
           alive.delete(ws);
+          pingSentAt.set(ws, performance.now());
           ws.ping();
         }
       }, HEARTBEAT_MS);

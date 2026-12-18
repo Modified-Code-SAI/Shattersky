@@ -20,6 +20,13 @@
 import { BUILDS_AT_ONCE, SampleBuilder } from './builder.ts';
 import { dice } from './dsp.ts';
 import {
+  antiFatigueJitter,
+  HrtfPannerPool,
+  syncAudioListener,
+  type ListenerPose,
+  type Vec3Like,
+} from './hrtf.ts';
+import {
   buildSound,
   priorityOf,
   rateFor,
@@ -46,8 +53,15 @@ export type SoundBus = 'effects' | 'ui' | 'ambience';
 export interface PlayOptions {
   /** Louder or softer than the sound's own level. 1 leaves it alone. */
   readonly gain?: number;
-  /** Where it is between the speakers: -1 is left, 1 is right. */
+  /** Where it is between the speakers: -1 is left, 1 is right. Used on stereo fallback & 2D pings. */
   readonly pan?: number;
+  /** Optional 3D world position for pooled WebAudio HRTF spatialization (effects bus). */
+  readonly position?: Vec3Like;
+  /**
+   * Optional 2D distance/rear attenuation multiplier applied only when falling back to
+   * stereo panning (skipped when a 3D HRTF `PannerNode` handles inverse rolloff natively).
+   */
+  readonly spatialGain?: number;
   /** Higher or lower. 1 leaves it alone. */
   readonly rate?: number;
   /** Seconds from now. */
@@ -88,6 +102,10 @@ export interface SoundReport {
   readonly voices: number;
   /** Voice lines spoken since the page opened. */
   readonly spoken: number;
+  /** True when pooled 3D HRTF spatialization is active on the current AudioContext. */
+  readonly hrtf?: boolean;
+  /** Highest active Boss Titan phase driving musical escalation (0 = no boss, 1..3 = phase). */
+  readonly bossPhase?: number;
 }
 
 /** The most sounds at once. Past this, quiet low-priority ones drop; past HARD_MAX_VOICES, lower priorities are stolen. */
@@ -102,6 +120,9 @@ const AMBIENCE_UNDER_VOICE = 0.65;
 /** Air absorption rolloff bounds: crisp 18 kHz up close, warm 2.5 kHz at max distance. */
 const AIR_NEAR_HZ = 18000;
 const AIR_FAR_HZ = 2500;
+/** Rolling window (seconds) for detecting rapid repeated combat impacts for anti-fatigue EQ/pitch jitter. */
+const ANTI_FATIGUE_WINDOW_SEC = 0.45;
+const ANTI_FATIGUE_MAX_HISTORY = 10;
 
 interface ActiveVoice {
   readonly id: number;
@@ -110,6 +131,7 @@ interface ActiveVoice {
   readonly endsAt: number;
   readonly tag: string | undefined;
   readonly stop: (now: number) => void;
+  readonly cleanup: () => void;
 }
 
 type ContextMaker = () => AudioContext | null;
@@ -163,6 +185,7 @@ export class SoundEngine {
   readonly #buffers = new Map<string, AudioBuffer>();
   readonly #last = new Map<SoundName, number>();
   readonly #variantTurn = new Map<SoundName, number>();
+  readonly #recentImpactTimes = new Map<SoundName, number[]>();
   #context: AudioContext | null = null;
   #master: GainNode | null = null;
   #effects: GainNode | null = null;
@@ -172,6 +195,7 @@ export class SoundEngine {
   #ambience: GainNode | null = null;
   #climax: GainNode | null = null;
   #echo: AudioNode | null = null;
+  #hrtf: HrtfPannerPool | null = null;
   #levels: Levels = { master: 0.8, music: 0.6, effects: 0.8, voice: 0.9, muted: false };
   #ambienceGain = 1;
   #ducked = false;
@@ -238,6 +262,28 @@ export class SoundEngine {
 
   get running(): boolean {
     return this.#context?.state === 'running';
+  }
+
+  /** True when the active AudioContext supports pooled 3D HRTF `PannerNode` positioning. */
+  get hrtfSupported(): boolean {
+    return this.#hrtf?.supported === true;
+  }
+
+  /** Number of pooled 3D HRTF `PannerNode` instances currently in use by active voices. */
+  get hrtfPoolInUse(): number {
+    return this.#hrtf?.inUse ?? 0;
+  }
+
+  /** Number of idle 3D HRTF `PannerNode` instances ready in the pool for zero-alloc reuse. */
+  get hrtfPoolAvailable(): number {
+    return this.#hrtf?.available ?? 0;
+  }
+
+  /** Syncs WebAudio's `AudioListener` to the current 3D camera position and orientation. */
+  syncListener(pose: ListenerPose): void {
+    const context = this.#context;
+    if (context === null) return;
+    syncAudioListener(context, pose);
   }
 
   /** Number of currently active voices tracked by the mixer. */
@@ -366,8 +412,8 @@ export class SoundEngine {
       this.#dropped += 1;
       return;
     }
-    const gain = def.level * (options.gain ?? 1);
-    if (gain <= 0.001) {
+    const baseGain = def.level * (options.gain ?? 1);
+    if (baseGain <= 0.001) {
       this.#dropped += 1;
       return;
     }
@@ -387,18 +433,55 @@ export class SoundEngine {
         return;
       }
     }
+    let panner3d: PannerNode | null = null;
     try {
+      if (busKind === 'effects' && options.position !== undefined && this.#hrtf !== null) {
+        panner3d = this.#hrtf.acquire(options.position, start);
+      }
+      const gain = baseGain * (panner3d === null ? (options.spatialGain ?? 1) : 1);
+      if (gain <= 0.001) {
+        if (panner3d !== null) this.#hrtf?.release(panner3d);
+        this.#dropped += 1;
+        return;
+      }
+
       const source = context.createBufferSource();
       const buffer = this.#bufferOf(name, context);
       source.buffer = buffer;
+
+      const recentHits = busKind === 'effects' ? this.#countRecentHits(name, start) : 0;
+      const fatigue =
+        recentHits > 0 ? antiFatigueJitter(recentHits, this.#roll(), this.#roll()) : null;
       const wander = def.vary === 0 ? 1 : 1 + (this.#roll() * 2 - 1) * def.vary;
-      const playbackRate = Math.max(0.25, Math.min(4, (options.rate ?? 1) * wander));
+      const playbackRate = Math.max(
+        0.25,
+        Math.min(4, (options.rate ?? 1) * wander * (fatigue?.pitchScale ?? 1)),
+      );
       source.playbackRate.value = playbackRate;
 
       const volume = context.createGain();
       volume.gain.value = gain;
       const nodes: AudioNode[] = [volume];
       let head: AudioNode = source;
+
+      // Subtle anti-fatigue presence-band EQ softening on rapid repeated combat impacts (never on UI).
+      if (
+        fatigue !== null &&
+        Math.abs(fatigue.eqGainDb) >= 0.25 &&
+        typeof context.createBiquadFilter === 'function'
+      ) {
+        const eq = context.createBiquadFilter();
+        eq.type = 'peaking';
+        eq.Q.value = 1.1;
+        eq.frequency.value = Math.min(
+          Math.max(400, context.sampleRate * 0.45),
+          fatigue.eqFrequencyHz,
+        );
+        if (eq.gain !== undefined) eq.gain.value = fatigue.eqGainDb;
+        head.connect(eq);
+        head = eq;
+        nodes.push(eq);
+      }
 
       // Distance-based low-pass air absorption on spatialized effects (never on dry UI).
       const dist = options.distance === undefined ? undefined : clamp01(options.distance);
@@ -419,13 +502,18 @@ export class SoundEngine {
 
       head.connect(volume);
       let out: AudioNode = volume;
-      const pan = options.pan ?? 0;
-      if (pan !== 0 && typeof context.createStereoPanner === 'function') {
-        const panner = context.createStereoPanner();
-        panner.pan.value = Math.max(-1, Math.min(1, pan));
-        volume.connect(panner);
-        out = panner;
-        nodes.push(panner);
+      if (panner3d !== null) {
+        volume.connect(panner3d);
+        out = panner3d;
+      } else {
+        const pan = options.pan ?? 0;
+        if (pan !== 0 && typeof context.createStereoPanner === 'function') {
+          const panner = context.createStereoPanner();
+          panner.pan.value = Math.max(-1, Math.min(1, pan));
+          volume.connect(panner);
+          out = panner;
+          nodes.push(panner);
+        }
       }
       out.connect(targetBus);
 
@@ -461,6 +549,7 @@ export class SoundEngine {
           ? buffer.duration / playbackRate
           : 0.4;
       const endsAt = start + duration + 0.05;
+      const acquiredPanner = panner3d;
       let cleaned = false;
       const cleanup = (): void => {
         if (cleaned) return;
@@ -477,6 +566,9 @@ export class SoundEngine {
           } catch {
             // Already disconnected.
           }
+        }
+        if (acquiredPanner !== null) {
+          this.#hrtf?.release(acquiredPanner);
         }
       };
 
@@ -507,10 +599,13 @@ export class SoundEngine {
         endsAt,
         tag: options.tag,
         stop: stopVoice,
+        cleanup,
       });
       if (last === undefined || start > last) this.#last.set(name, start);
+      if (busKind === 'effects') this.#recordRecentHit(name, start);
       this.#played += 1;
     } catch {
+      if (panner3d !== null) this.#hrtf?.release(panner3d);
       this.#dropped += 1;
     }
   }
@@ -570,7 +665,7 @@ export class SoundEngine {
     return this.#toWarm.length === 0 && this.#warming === 0;
   }
 
-  report(): Pick<SoundReport, 'state' | 'played' | 'dropped' | 'built' | 'background'> {
+  report(): Pick<SoundReport, 'state' | 'played' | 'dropped' | 'built' | 'background' | 'hrtf'> {
     const state = this.#context?.state;
     return {
       state: state === 'running' ? 'running' : state === 'suspended' ? 'suspended' : 'off',
@@ -578,6 +673,7 @@ export class SoundEngine {
       dropped: this.#dropped,
       built: this.#buffers.size,
       background: this.#builder.background,
+      hrtf: this.hrtfSupported,
     };
   }
 
@@ -588,7 +684,12 @@ export class SoundEngine {
       this.#impactDuckTimer = null;
     }
     this.#impactDuckStrength = 0;
+    const voices = this.#activeVoices;
     this.#activeVoices = [];
+    for (const voice of voices) voice.cleanup();
+    this.#recentImpactTimes.clear();
+    this.#hrtf?.dispose();
+    this.#hrtf = null;
     this.#builder.dispose();
     const context = this.#context;
     this.#context = null;
@@ -619,17 +720,40 @@ export class SoundEngine {
     return priority === 1 ? (this.#climax ?? this.#effects) : this.#effects;
   }
 
+  #countRecentHits(name: SoundName, now: number): number {
+    const history = this.#recentImpactTimes.get(name);
+    if (history === undefined || history.length === 0) return 0;
+    const cutoff = now - ANTI_FATIGUE_WINDOW_SEC;
+    let count = 0;
+    for (const t of history) {
+      if (t >= cutoff && t <= now + 0.05) count += 1;
+    }
+    return count;
+  }
+
+  #recordRecentHit(name: SoundName, now: number): void {
+    const cutoff = now - ANTI_FATIGUE_WINDOW_SEC;
+    const existing = this.#recentImpactTimes.get(name);
+    if (existing === undefined) {
+      this.#recentImpactTimes.set(name, [now]);
+      return;
+    }
+    const kept = existing.filter((t) => t >= cutoff && t <= now + 0.05);
+    kept.push(now);
+    if (kept.length > ANTI_FATIGUE_MAX_HISTORY) {
+      kept.splice(0, kept.length - ANTI_FATIGUE_MAX_HISTORY);
+    }
+    this.#recentImpactTimes.set(name, kept);
+  }
+
   #pruneFinished(now: number): void {
     if (this.#activeVoices.length === 0) return;
-    let anyExpired = false;
+    const expired: ActiveVoice[] = [];
     for (const voice of this.#activeVoices) {
-      if (voice.endsAt <= now) {
-        anyExpired = true;
-        break;
-      }
+      if (voice.endsAt <= now) expired.push(voice);
     }
-    if (!anyExpired) return;
-    this.#activeVoices = this.#activeVoices.filter((voice) => voice.endsAt > now);
+    if (expired.length === 0) return;
+    for (const voice of expired) voice.cleanup();
   }
 
   #removeVoice(id: number): void {
@@ -760,6 +884,7 @@ export class SoundEngine {
     this.#ambience = ambience;
     this.#climax = climax;
     this.#echo = echoIn;
+    this.#hrtf = new HrtfPannerPool(context);
     // Set initial gain instantaneously so starting muted never bleeds a transient.
     this.#applyLevels(0);
   }

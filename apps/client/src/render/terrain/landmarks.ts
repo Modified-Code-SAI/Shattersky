@@ -11,6 +11,7 @@
  * floating golden crystals, Frostspire's levitating rune shards, or Stormpeak's
  * lightning-synced storm-conductor pylons).
  */
+import { factionForBiome, type SkyFactionDef } from '@shattersky/data';
 import { type BufferGeometry, Group, Mesh } from 'three/webgpu';
 import type { BiomeId } from '../biomes.ts';
 import { ShapeBuilder, type Style } from '../entities/shapes.ts';
@@ -673,6 +674,168 @@ function buildStormpeakOutcrop(
   });
 }
 
+// --- Sky-Faction Ruins & Heraldic Banners ---
+
+const FACTION_BRASS: Style = { surface: 'metal', tint: 0xf4cd78, metal: 0.84 };
+
+/** Resolves the Sky-Faction definition and parsed hex heraldry colour for `biome`. */
+export function factionHeraldryForBiome(biome: BiomeId): {
+  readonly faction: SkyFactionDef;
+  readonly hex: number;
+} {
+  const faction = factionForBiome(biome);
+  const parsed = Number.parseInt(faction.heraldryHex.replace(/^#/, ''), 16);
+  const hex = Number.isFinite(parsed) ? parsed : 0x717a29;
+  return { faction, hex };
+}
+
+/**
+ * Adds a biome-matched Sky-Faction heraldic banner standard and weathered faction
+ * ruin directly onto the existing static landmark batch (zero extra draw calls).
+ */
+function buildFactionBannerAndRuins(
+  builder: ShapeBuilder,
+  biome: BiomeId,
+  anchor: LandmarkAnchor,
+): void {
+  const s = anchor.scale;
+  const yaw = anchor.yaw;
+  const { hex } = factionHeraldryForBiome(biome);
+  const bannerCloth: Style = { surface: 'plaster', tint: hex };
+  const bannerGlow: Style = { surface: 'plaster', tint: hex, glow: 0.42 };
+
+  // Place heraldic banner standard snugly beside the landmark on the safe outer shoulder.
+  const bx = anchor.role === 0 ? -1.05 : 0.92;
+  const bz = anchor.role === 0 ? 0.35 : -0.32;
+  const poleStyle =
+    biome === 'stormpeak'
+      ? STORM_IRON
+      : biome === 'frostspire'
+        ? FROST_DARK
+        : biome === 'suncrest'
+          ? SANDSTONE_DEEP
+          : TIMBER_DARK;
+  const ruinStyle =
+    biome === 'stormpeak'
+      ? BASALT_EDGE
+      : biome === 'frostspire'
+        ? FROST_STONE
+        : biome === 'suncrest'
+          ? SANDSTONE_LIGHT
+          : STONE_MOSS;
+
+  // Stone banner plinth, mast pole, brass crossbar, and swallowtail faction pennant.
+  builder.drum(localToWorld(anchor, bx, 0, bz), 0.32 * s, 0.24 * s, 0.24 * s, 6, ruinStyle, {
+    yaw,
+  });
+  builder.box(localToWorld(anchor, bx, 0.22, bz), [0.09 * s, 2.25 * s, 0.09 * s], poleStyle, {
+    yaw,
+  });
+  builder.box(localToWorld(anchor, bx, 2.45, bz), [0.16 * s, 0.2 * s, 0.16 * s], FACTION_BRASS, {
+    yaw,
+    taper: 0.4,
+  });
+  builder.box(
+    localToWorld(anchor, bx + 0.36, 2.24, bz),
+    [0.76 * s, 0.07 * s, 0.07 * s],
+    FACTION_BRASS,
+    {
+      yaw,
+    },
+  );
+  // Twin-tail faction banner hanging cleanly from the crossbar in true faction heraldryHex.
+  builder.box(
+    localToWorld(anchor, bx + 0.38, 1.32, bz),
+    [0.62 * s, 0.92 * s, 0.05 * s],
+    bannerCloth,
+    {
+      yaw,
+    },
+  );
+  builder.box(
+    localToWorld(anchor, bx + 0.38, 1.66, bz),
+    [0.22 * s, 0.26 * s, 0.07 * s],
+    bannerGlow,
+    {
+      yaw,
+    },
+  );
+  builder.box(
+    localToWorld(anchor, bx + 0.22, 1.02, bz),
+    [0.22 * s, 0.32 * s, 0.05 * s],
+    bannerCloth,
+    {
+      yaw,
+      taper: 0.45,
+    },
+  );
+  builder.box(
+    localToWorld(anchor, bx + 0.54, 1.02, bz),
+    [0.22 * s, 0.32 * s, 0.05 * s],
+    bannerCloth,
+    {
+      yaw,
+      taper: 0.45,
+    },
+  );
+
+  // Faction-specific weathered architectural ruin accent beside the banner plinth.
+  const rx = bx + (anchor.role === 0 ? -0.42 : 0.44);
+  const rz = bz - 0.34;
+  if (biome === 'highmeadow') {
+    // Broken Hearthguard mossy hearth-arch & fallen keystone.
+    builder.box(localToWorld(anchor, rx, 0, rz), [0.34 * s, 1.05 * s, 0.32 * s], STONE_MOSS, {
+      yaw: yaw + 0.2,
+      taper: 0.82,
+    });
+    builder.box(
+      localToWorld(anchor, rx + 0.22, 0.96, rz),
+      [0.58 * s, 0.24 * s, 0.3 * s],
+      STONE_DARK,
+      {
+        yaw: yaw + 0.2,
+        pitch: 0.14,
+      },
+    );
+  } else if (biome === 'suncrest') {
+    // Cracked Suncrest Foundry bronze anvil pedestal & kiln arch fragment.
+    builder.box(localToWorld(anchor, rx, 0, rz), [0.56 * s, 0.62 * s, 0.42 * s], SANDSTONE_DEEP, {
+      yaw: yaw - 0.25,
+      taper: 0.85,
+    });
+    builder.box(localToWorld(anchor, rx, 0.62, rz), [0.68 * s, 0.16 * s, 0.32 * s], FACTION_BRASS, {
+      yaw: yaw - 0.25,
+    });
+  } else if (biome === 'frostspire') {
+    // Shattered Observatory armillary stone pedestal & frost prism shard.
+    builder.drum(localToWorld(anchor, rx, 0, rz), 0.38 * s, 0.3 * s, 0.72 * s, 6, FROST_DARK, {
+      yaw,
+    });
+    builder.crystal(localToWorld(anchor, rx, 0.72, rz), 0.14 * s, 0.44 * s, 5, GLACIER_CRYSTAL, {
+      yaw: yaw + 0.5,
+      pitch: 0.22,
+    });
+  } else {
+    // Weathered Stormpeak Corsair timber skiff rib ruin & copper mooring cleat.
+    builder.box(localToWorld(anchor, rx, 0, rz), [0.22 * s, 1.15 * s, 0.18 * s], TIMBER_DARK, {
+      yaw: yaw + 0.3,
+      pitch: 0.32,
+      taper: 0.7,
+    });
+    builder.drum(
+      localToWorld(anchor, rx + 0.28, 0, rz + 0.16),
+      0.24 * s,
+      0.18 * s,
+      0.46 * s,
+      6,
+      STORM_COPPER,
+      {
+        yaw,
+      },
+    );
+  }
+}
+
 /**
  * Pure geometry builder for any biome's scenic landmarks, producing at most 2
  * `BufferGeometry` meshes (1 static batch + 1 animated accent batch) carrying
@@ -695,8 +858,10 @@ export function buildBiomeLandmarkGeometries(
         animatedPivot = mill.pivot;
         animatedYaw = mill.yaw;
         animatedMode = 'windmill';
+        buildFactionBannerAndRuins(staticBuilder, biome, anchor);
       } else if (anchor.role === 1) {
         buildHighmeadowWaystone(staticBuilder, anchor);
+        buildFactionBannerAndRuins(staticBuilder, biome, anchor);
       } else {
         buildHighmeadowCairn(staticBuilder, anchor);
       }
@@ -704,8 +869,10 @@ export function buildBiomeLandmarkGeometries(
       animatedMode = 'bob';
       if (anchor.role === 0) {
         buildSuncrestArch(staticBuilder, animBuilder, anchor);
+        buildFactionBannerAndRuins(staticBuilder, biome, anchor);
       } else if (anchor.role === 1) {
         buildSuncrestObelisk(staticBuilder, animBuilder, anchor);
+        buildFactionBannerAndRuins(staticBuilder, biome, anchor);
       } else {
         buildSuncrestPillars(staticBuilder, anchor);
       }
@@ -713,8 +880,10 @@ export function buildBiomeLandmarkGeometries(
       animatedMode = 'bob';
       if (anchor.role === 0) {
         buildFrostspireGlacierCluster(staticBuilder, animBuilder, anchor);
+        buildFactionBannerAndRuins(staticBuilder, biome, anchor);
       } else if (anchor.role === 1) {
         buildFrostspireRuneMonolith(staticBuilder, animBuilder, anchor);
+        buildFactionBannerAndRuins(staticBuilder, biome, anchor);
       } else {
         buildFrostspireIceSpires(staticBuilder, anchor);
       }
@@ -722,8 +891,10 @@ export function buildBiomeLandmarkGeometries(
       animatedMode = 'stormPulse';
       if (anchor.role === 0) {
         buildStormpeakPylon(staticBuilder, animBuilder, anchor);
+        buildFactionBannerAndRuins(staticBuilder, biome, anchor);
       } else if (anchor.role === 1) {
         buildStormpeakBasaltColumns(staticBuilder, anchor);
+        buildFactionBannerAndRuins(staticBuilder, biome, anchor);
       } else {
         buildStormpeakOutcrop(staticBuilder, animBuilder, anchor);
       }

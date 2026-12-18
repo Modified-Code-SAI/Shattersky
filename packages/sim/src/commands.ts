@@ -115,7 +115,15 @@ import {
   checkReinforceAlly,
   checkSendResources,
 } from './team.ts';
+import { applyDraftRelic, checkDraftRelic } from './expedition.ts';
+import {
+  applyQuickBlueprint,
+  applyRallyFlare,
+  checkQuickBlueprint,
+  checkRallyFlare,
+} from './parry-rally.ts';
 import { applyRearm, checkRearm } from './traps.ts';
+import { applyClaimWorldEvent, checkClaimWorldEvent } from './world-events.ts';
 
 // ---------------------------------------------------------------------------
 // Building
@@ -559,6 +567,14 @@ export function checkCommand(ctx: Ctx, playerCommand: PlayerCommand): RejectReas
       return checkReinforceAlly(ctx, player, command);
     case 'recallAid':
       return checkRecallAid(ctx, player);
+    case 'rallyFlare':
+      return checkRallyFlare(ctx, player, command);
+    case 'draftRelic':
+      return checkDraftRelic(ctx, player, command);
+    case 'quickBlueprint':
+      return checkQuickBlueprint(ctx, player, command);
+    case 'claimWorldEvent':
+      return checkClaimWorldEvent(ctx, player, command);
     default:
       return 'notImplemented';
   }
@@ -671,6 +687,18 @@ export function applyCommand(ctx: Ctx, playerCommand: PlayerCommand): void {
       break;
     case 'recallAid':
       applyRecallAid(ctx, player);
+      break;
+    case 'rallyFlare':
+      applyRallyFlare(ctx, player, command);
+      break;
+    case 'draftRelic':
+      applyDraftRelic(ctx, player, command);
+      break;
+    case 'quickBlueprint':
+      applyQuickBlueprint(ctx, player, command);
+      break;
+    case 'claimWorldEvent':
+      applyClaimWorldEvent(ctx, player, command);
       break;
     case 'retreat': {
       // From a raid shared with a partner, a Warden leaves it alone.

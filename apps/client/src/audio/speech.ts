@@ -156,6 +156,19 @@ export function linesFor(event: SimEvent, hearer: Hearer): Spoken | null {
       if (seen(event.island)) return say(linesOf(event.paragon)?.rises, 2);
       return event.player === localPlayer ? say(['paragonBack'], 1) : null;
 
+    // Shattersky 2.0 tactical & Boss Titan events delegate to bespoke formant herald
+    // callouts in `callouts.ts` (using authentic Titan `phaseLines` & Relic names).
+    case 'comboTriggered':
+    case 'perfectWard':
+    case 'rallyFlareUsed':
+    case 'bossPhaseShift':
+    case 'rimCrumble':
+    case 'chainTopple':
+    case 'biomeHazardPulse':
+    case 'worldEventTriggered':
+    case 'relicDrafted':
+      return null;
+
     default:
       return null;
   }

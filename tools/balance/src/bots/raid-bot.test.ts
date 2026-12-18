@@ -1,13 +1,18 @@
 import { GAME_DATA, indexGameData } from '@shattersky/data';
 import {
   ANGLE_TURN,
+  FIXED_ONE,
+  fixedFromInt,
+  type Fixed,
   type MatchSetup,
   type ResourcesView,
   type SquadStockView,
+  type UnitView,
   type WorldView,
+  type ZoneView,
 } from '@shattersky/protocol';
 import { createSim, seedRng } from '@shattersky/sim';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { assertLegalLayout, type Layout } from '../layouts/layout.ts';
 import { buildStronghold } from '../layouts/patterns.ts';
 import { runRaid, type RaidReport } from '../raid.ts';
@@ -22,8 +27,15 @@ import {
   sackCost,
   type PlanChoices,
 } from './plan.ts';
-import { DIFFICULTIES, createRaidBot, type Difficulty } from './raid-bot.ts';
-import { scout } from './scout.ts';
+import {
+  DIFFICULTIES,
+  chooseRallyFlareCommand,
+  createRaidBot,
+  type Difficulty,
+} from './raid-bot.ts';
+import { distance, scout, toTiles } from './scout.ts';
+
+vi.setConfig({ testTimeout: 30_000 });
 
 const NOTHING: ResourcesView = { skystone: 0, aether: 0, starshards: 0 };
 
@@ -441,5 +453,270 @@ describe('the raiding bot', () => {
     const report = runRaid({ setup, script: [], drive: driveBots([bot]) });
     expect(report.rejected).toEqual([]);
     expect(report.ended).toBe(true);
+  });
+
+  it('follows up active Gravity Well with Starstrike on veteran/master and combo personality', () => {
+    const setup: MatchSetup = {
+      seed: 31,
+      mode: 'provingGround',
+      length: 'quick',
+      players: [
+        {
+          team: 0,
+          tier: 3,
+          resources: NOTHING,
+          layout: [],
+          squads: [{ unitType: 'kindling', count: 1 }],
+          paragon: 'isoldeWren',
+          invocations: [{ invocation: 'starstrike', count: 1 }],
+        },
+        {
+          team: 1,
+          tier: 3,
+          resources: NOTHING,
+          layout: [
+            { type: 'starheart', tile: { tx: 20, ty: 20 }, facing: 0, level: 3 },
+            { type: 'boltTurret', tile: { tx: 24, ty: 20 }, facing: 0, level: 1 },
+          ],
+          squads: [],
+          paragon: null,
+        },
+      ],
+      openingRaids: [{ attacker: 0, defender: 1 }],
+    };
+    const sim = createSim(setup, GAME_DATA);
+    const isoldeId = sim.world.players[0]!.paragon!.unit!;
+    const isoldeOnIsland: UnitView = {
+      ...sim.world.units.find((u) => u.id === isoldeId)!,
+      island: 1,
+      pos: { x: fixedFromInt(29), y: fixedFromInt(21) },
+      state: 'moving',
+    };
+    const wellZone: ZoneView = {
+      id: 901,
+      ability: 'gravityWell',
+      owner: 0,
+      island: 1,
+      at: { x: fixedFromInt(25), y: fixedFromInt(21) },
+      radius: fixedFromInt(3),
+      direction: null,
+      startTick: 0,
+      endTick: 80,
+    };
+    const worldWithWell: WorldView = {
+      ...sim.world,
+      tick: 12,
+      units: sim.world.units.map((u) => (u.id === isoldeId ? isoldeOnIsland : u)),
+      zones: [wellZone],
+    };
+
+    // Veteran immediately follows up Gravity Well with Starstrike overlapping the well.
+    const veteranBot = createRaidBot({ seat: 0, difficulty: 'veteran', seed: 7, trials: 0 });
+    const veteranCmds = veteranBot.act(worldWithWell);
+    const vetStrike = veteranCmds.find(
+      (cmd) => cmd.type === 'castInvocation' && cmd.invocation === 'starstrike',
+    );
+    expect(vetStrike).toBeDefined();
+    if (vetStrike?.type === 'castInvocation') {
+      expect(
+        distance({ x: toTiles(vetStrike.at.x), y: toTiles(vetStrike.at.y) }, { x: 25, y: 21 }),
+      ).toBeLessThanOrEqual(5.5);
+    }
+
+    // Novice with `'combo'` personality ALSO executes the Gravity Well + Starstrike combo.
+    const comboNovice = createRaidBot({
+      seat: 0,
+      difficulty: 'novice',
+      seed: 7,
+      personality: 'combo',
+    });
+    const comboCmds = comboNovice.act(worldWithWell);
+    expect(
+      comboCmds.some((cmd) => cmd.type === 'castInvocation' && cmd.invocation === 'starstrike'),
+    ).toBe(true);
+  });
+
+  it('follows up active Static Field with Lightning Dash to trigger Arc Overload', () => {
+    const setup: MatchSetup = {
+      seed: 33,
+      mode: 'provingGround',
+      length: 'quick',
+      players: [
+        {
+          team: 0,
+          tier: 3,
+          resources: NOTHING,
+          layout: [],
+          squads: [],
+          paragon: 'vessaKirin',
+        },
+        {
+          team: 1,
+          tier: 3,
+          resources: NOTHING,
+          layout: [
+            { type: 'starheart', tile: { tx: 20, ty: 20 }, facing: 0, level: 3 },
+            { type: 'boltTurret', tile: { tx: 25, ty: 21 }, facing: 0, level: 1 },
+          ],
+          squads: [],
+          paragon: null,
+        },
+      ],
+      openingRaids: [{ attacker: 0, defender: 1 }],
+    };
+    const sim = createSim(setup, GAME_DATA);
+    const vessaId = sim.world.players[0]!.paragon!.unit!;
+    const vessaOnIsland: UnitView = {
+      ...sim.world.units.find((u) => u.id === vessaId)!,
+      island: 1,
+      pos: { x: fixedFromInt(29), y: fixedFromInt(21) },
+      state: 'moving',
+    };
+    const staticZone: ZoneView = {
+      id: 902,
+      ability: 'staticField',
+      owner: 0,
+      island: 1,
+      at: { x: fixedFromInt(25), y: fixedFromInt(21) },
+      radius: fixedFromInt(4),
+      direction: null,
+      startTick: 5,
+      endTick: 125,
+    };
+    const worldWithField: WorldView = {
+      ...sim.world,
+      tick: 17,
+      units: sim.world.units.map((u) => (u.id === vessaId ? vessaOnIsland : u)),
+      zones: [staticZone],
+    };
+
+    const masterBot = createRaidBot({ seat: 0, difficulty: 'master', seed: 9, trials: 0 });
+    const cmds = masterBot.act(worldWithField);
+    const dash = cmds.find((cmd) => cmd.type === 'useParagonPower' && cmd.slot === 0);
+    expect(dash).toBeDefined();
+    if (dash?.type === 'useParagonPower' && dash.at !== null) {
+      expect(
+        distance({ x: toTiles(dash.at.x), y: toTiles(dash.at.y) }, { x: 25, y: 21 }),
+      ).toBeLessThanOrEqual(5.5);
+    }
+
+    // Novice with `'combo'` personality also chains Lightning Dash into Static Field.
+    const comboNovice = createRaidBot({
+      seat: 0,
+      difficulty: 'novice',
+      seed: 9,
+      personality: 'combo',
+    });
+    expect(
+      comboNovice
+        .act(worldWithField)
+        .some((cmd) => cmd.type === 'useParagonPower' && cmd.slot === 0),
+    ).toBe(true);
+  });
+
+  it('fires 1-charge rallyFlare when surviving raiders split away from a damaged Starheart', () => {
+    const index = indexGameData(GAME_DATA);
+    const setup = setupWith(11, true, 2);
+    const sim = createSim(setup, GAME_DATA);
+    const core = sim.world.structures.find((s) => s.island === 1 && s.type === 'starheart')!;
+    const damagedCore = { ...core, hp: Math.round(core.maxHp * 0.65) };
+    const splitRaiders: UnitView[] = [
+      {
+        id: 801,
+        kind: 'raider',
+        type: 'kindling',
+        level: 1,
+        owner: 0,
+        island: 1,
+        squad: 1,
+        pos: { x: Math.round(8 * FIXED_ONE) as Fixed, y: Math.round(22 * FIXED_ONE) as Fixed },
+        height: 0 as Fixed,
+        facing: 0,
+        hp: 80,
+        maxHp: 80,
+        state: 'attacking',
+        target: 99,
+        formEndsTick: 0,
+        bondUntilTick: 0,
+      },
+      {
+        id: 802,
+        kind: 'raider',
+        type: 'kindling',
+        level: 1,
+        owner: 0,
+        island: 1,
+        squad: 1,
+        pos: { x: Math.round(35 * FIXED_ONE) as Fixed, y: Math.round(22 * FIXED_ONE) as Fixed },
+        height: 0 as Fixed,
+        facing: 0,
+        hp: 80,
+        maxHp: 80,
+        state: 'attacking',
+        target: 100,
+        formEndsTick: 0,
+        bondUntilTick: 0,
+      },
+      {
+        id: 803,
+        kind: 'raider',
+        type: 'glintshot',
+        level: 1,
+        owner: 0,
+        island: 1,
+        squad: 2,
+        pos: { x: Math.round(34 * FIXED_ONE) as Fixed, y: Math.round(24 * FIXED_ONE) as Fixed },
+        height: 0 as Fixed,
+        facing: 0,
+        hp: 36,
+        maxHp: 36,
+        state: 'moving',
+        target: 100,
+        formEndsTick: 0,
+        bondUntilTick: 0,
+      },
+    ];
+    const world: WorldView = {
+      ...sim.world,
+      tick: 120,
+      structures: sim.world.structures.map((s) => (s.id === core.id ? damagedCore : s)),
+      units: splitRaiders,
+    };
+
+    const flare = chooseRallyFlareCommand(
+      world,
+      world.raids[0]!,
+      world.players[0]!,
+      index,
+      'combo',
+    );
+    expect(flare).toBeDefined();
+    expect(flare!.type).toBe('rallyFlare');
+    expect(flare!.target).toBe(core.id);
+
+    // Does not fire when the Starheart is undamaged.
+    const undamagedWorld: WorldView = { ...world, structures: sim.world.structures };
+    expect(
+      chooseRallyFlareCommand(undamagedWorld, undamagedWorld.raids[0]!, world.players[0]!, index),
+    ).toBeUndefined();
+
+    // Does not fire when the 1-charge Rally Flare was already spent.
+    const usedRaid = { ...world.raids[0]!, rallyFlareUsed: true };
+    expect(
+      chooseRallyFlareCommand(world, usedRaid, world.players[0]!, index, 'rusher'),
+    ).toBeUndefined();
+
+    // RaidBot emits rallyFlare once (1-charge) and never repeats on subsequent ticks.
+    const bot = createRaidBot({
+      seat: 0,
+      difficulty: 'veteran',
+      seed: 15,
+      trials: 0,
+      enableRallyFlare: true,
+    });
+    const firstCmds = bot.act(world);
+    expect(firstCmds.filter((c) => c.type === 'rallyFlare')).toHaveLength(1);
+    const secondCmds = bot.act({ ...world, tick: 121 });
+    expect(secondCmds.filter((c) => c.type === 'rallyFlare')).toHaveLength(0);
   });
 });

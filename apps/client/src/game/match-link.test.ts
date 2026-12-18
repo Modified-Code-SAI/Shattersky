@@ -92,11 +92,33 @@ describe('the WebSocket line to the match server', () => {
     // A tick is run as it stands, so one without its parts never gets that far.
     expect(readServerMessage('{"type":"tick","tick":"3","commands":[]}')).toBeNull();
     expect(readServerMessage('{"type":"tick","tick":3}')).toBeNull();
-    expect(readServerMessage('{"type":"tick","tick":3,"commands":[],"checksum":null}')).toEqual({
+    expect(
+      readServerMessage(
+        '{"type":"tick","tick":3,"commands":[],"checksum":null,"adaptiveLeadTicks":3}',
+      ),
+    ).toEqual({
       type: 'tick',
       tick: 3,
       commands: [],
       checksum: null,
+      adaptiveLeadTicks: 3,
+    });
+    expect(
+      readServerMessage(
+        '{"type":"teamPing","from":0,"kind":"attack","island":2,"at":null,"target":2}',
+      ),
+    ).toEqual({
+      type: 'teamPing',
+      from: 0,
+      kind: 'attack',
+      island: 2,
+      at: null,
+      target: 2,
+    });
+    expect(readServerMessage('{"type":"teamChat","from":1,"text":"Push now!"}')).toEqual({
+      type: 'teamChat',
+      from: 1,
+      text: 'Push now!',
     });
   });
 });

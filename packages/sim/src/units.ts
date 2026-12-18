@@ -16,7 +16,12 @@
  * A Paragon does all of this on its own, on whichever side it is, until its
  * Warden gives it an order. An order comes first.
  */
-import type { AttackDef, StructureDef, TargetPreference } from '@shattersky/data';
+import {
+  sumRelicModifiers,
+  type AttackDef,
+  type StructureDef,
+  type TargetPreference,
+} from '@shattersky/data';
 import { fixedFromMilli, ticksFromMs, type Fixed } from '@shattersky/protocol';
 import {
   blowDamage,
@@ -246,7 +251,15 @@ function hymn(
   return ctx.state.zones.length === 0 ? 1000 : hymnOf(ctx, unit, body, what);
 }
 
-/** How far a unit walks this tick: its own step, boosted by Battle Hymn, Lightstep, and Team Bond. */
+/** Expedition Relic damage multiplier in permille for non-defending raiders. */
+function relicDamagePermille(ctx: Ctx, unit: SimUnit): number {
+  const expedition = ctx.state.expedition;
+  if (expedition === null || expedition.activeRelics.length === 0) return 1000;
+  if (defendsIsland(ctx.state, unit)) return 1000;
+  return 1000 + sumRelicModifiers(expedition.activeRelics).raiderDamagePermille;
+}
+
+/** How far a unit walks this tick: its own step, boosted by Battle Hymn, Lightstep, Team Bond, and Relics. */
 function stepFor(ctx: Ctx, unit: SimUnit, body: Body): Fixed {
   const base = stepOf(body);
   let speed = 1000;
@@ -257,6 +270,14 @@ function stepFor(ctx: Ctx, unit: SimUnit, body: Body): Fixed {
   }
   if (ctx.state.tick < unit.bondUntilTick) {
     speed = Math.trunc((speed * TEAM_BOND_HASTE_PERMILLE) / 1000);
+  }
+  if (
+    ctx.state.expedition !== null &&
+    ctx.state.expedition.activeRelics.length > 0 &&
+    !defendsIsland(ctx.state, unit)
+  ) {
+    const relicSpeed = sumRelicModifiers(ctx.state.expedition.activeRelics).raiderSpeedPermille;
+    if (relicSpeed > 0) speed = Math.trunc((speed * (1000 + relicSpeed)) / 1000);
   }
   return speed === 1000 ? base : fx.scale(base, speed, 1000);
 }
@@ -352,9 +373,11 @@ function strike(ctx: Ctx, unit: SimUnit, body: Body): void {
   if (!standing(target)) return;
   const def = index.structure(target.type);
   if (def === undefined) return;
-  const damage = Math.trunc(
+  let damage = Math.trunc(
     (blowDamage(unit, body) * hymn(ctx, unit, body, 'damagePermille')) / 1000,
   );
+  const relicDmg = relicDamagePermille(ctx, unit);
+  if (relicDmg !== 1000) damage = Math.max(1, Math.trunc((damage * relicDmg) / 1000));
   const fromDefender = defendsIsland(state, unit);
 
   if (weapon.delivery.kind !== 'melee') {
@@ -407,11 +430,13 @@ function strikeFoe(ctx: Ctx, unit: SimUnit, body: Body, weapon: AttackDef, foe: 
   const foeBody = bodyOf(ctx, foe);
   if (foeBody === undefined || !inTheFight(foe) || foe.island !== unit.island) return;
   const fromDefender = defendsIsland(state, unit);
+  const relicDmg = relicDamagePermille(ctx, unit);
 
   if (weapon.delivery.kind !== 'melee') {
-    const damage = Math.trunc(
+    let damage = Math.trunc(
       (blowDamage(unit, body) * hymn(ctx, unit, body, 'damagePermille')) / 1000,
     );
+    if (relicDmg !== 1000) damage = Math.max(1, Math.trunc((damage * relicDmg) / 1000));
     fire(ctx, {
       attack: weapon,
       damage,
@@ -430,9 +455,10 @@ function strikeFoe(ctx: Ctx, unit: SimUnit, body: Body, weapon: AttackDef, foe: 
   // A blow misses a unit that got clear of it during the wind-up (keep any charge).
   const reach = radiusOf(body) + fixedFromMilli(weapon.rangeMilli) + radiusOf(foeBody) + BLOW_SLACK;
   if (distanceSq(unit, foe) > reach * reach) return;
-  const damage = Math.trunc(
+  let damage = Math.trunc(
     (blowDamage(unit, body) * hymn(ctx, unit, body, 'damagePermille')) / 1000,
   );
+  if (relicDmg !== 1000) damage = Math.max(1, Math.trunc((damage * relicDmg) / 1000));
   const dx = fx.sub(foe.pos.x, unit.pos.x);
   const dy = fx.sub(foe.pos.y, unit.pos.y);
   const heading = dx === 0 && dy === 0 ? unit.facing : fx.atan2(dy, dx);

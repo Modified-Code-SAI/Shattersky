@@ -53,3 +53,27 @@ export {
   TEAM_BOND_BURST_THRESHOLD,
   TEAM_BOND_HASTE_PERMILLE,
 } from './team.ts';
+export {
+  EXPEDITION_STAGE_SPECS,
+  createExpeditionStageSetup,
+  offerExpeditionRelics,
+  type ExpeditionBiomeId,
+  type ExpeditionStageSetupOptions,
+  type ExpeditionStageSpec,
+} from './expedition.ts';
+export { spawnBossTitan, damageBossTitan, advanceBossTitans } from './bosses.ts';
+export { checkAndTriggerCombo } from './combos.ts';
+export { advanceBiomeHazards, hazardKindForBiome } from './hazards.ts';
+export {
+  PERFECT_WARD_WINDOW_TICKS,
+  PERFECT_WARD_MIN_DAMAGE,
+  RALLY_FLARE_DURATION_TICKS,
+  MAX_QUICK_BLUEPRINT_PIECES,
+} from './parry-rally.ts';
+export {
+  elevationAtTile,
+  isFootprintWalkableInTopology,
+  isTileWalkableInTopology,
+  rangeBonusPermilleAt,
+} from './topologies.ts';
+export { advanceWorldEvents, updateBountyStreak } from './world-events.ts';

@@ -25,6 +25,7 @@ import {
   type OnlineMode,
   type TeamPingKind,
 } from '@shattersky/protocol';
+import { MAX_EXPEDITION_STAGE, MIN_EXPEDITION_STAGE } from './setup.ts';
 
 /** The longest text frame the server reads, in characters. */
 export const MAX_MESSAGE_LENGTH = 16_384;
@@ -83,6 +84,10 @@ const COMMAND_KEYS: Readonly<Record<CommandType, readonly string[]>> = {
   aidParagon: ['type', 'island', 'at'],
   reinforceAlly: ['type', 'island', 'unitType', 'at'],
   recallAid: ['type'],
+  rallyFlare: ['type', 'at', 'target'],
+  draftRelic: ['type', 'relicId'],
+  quickBlueprint: ['type', 'structures'],
+  claimWorldEvent: ['type', 'eventId'],
 };
 
 function isFields(value: unknown): value is Fields {
@@ -124,7 +129,10 @@ function sanitizeCommand(value: unknown): Command | null {
   if (!(COMMAND_TYPES as readonly unknown[]).includes(value.type)) return null;
   const keys = Object.keys(value);
   if (keys.length > MAX_ENTRIES) return null;
-  const isBulk = value.type === 'upgradeStructures' || value.type === 'removeStructures';
+  const isBulk =
+    value.type === 'upgradeStructures' ||
+    value.type === 'removeStructures' ||
+    value.type === 'quickBlueprint';
   for (const key of keys) {
     if (FORBIDDEN_KEYS.includes(key)) return null;
     const maxEntries = isBulk && key === 'structures' ? MAX_BULK_STRUCTURES : MAX_ENTRIES;
@@ -281,7 +289,7 @@ export function parseClientMessage(text: string): ClientMessage | null {
     case 'findMatch': {
       const versions = versionsOf(value);
       const token = optionalIdToken(value.idToken);
-      const { name, mode, seats, length, durationMs } = value;
+      const { name, mode, seats, length, durationMs, expeditionStage } = value;
       if (versions === null || token === null || !isText(name)) return null;
       if (!(ONLINE_MODES as readonly unknown[]).includes(mode)) return null;
       if (!isCount(seats) || seats < 2 || seats > MAX_PLAYERS) return null;
@@ -298,6 +306,15 @@ export function parseClientMessage(text: string): ClientMessage | null {
           return null;
         }
       }
+      if (expeditionStage !== undefined) {
+        if (
+          !isCount(expeditionStage) ||
+          expeditionStage < MIN_EXPEDITION_STAGE ||
+          expeditionStage > MAX_EXPEDITION_STAGE
+        ) {
+          return null;
+        }
+      }
       return {
         type: value.type,
         ...versions,
@@ -306,6 +323,7 @@ export function parseClientMessage(text: string): ClientMessage | null {
         seats,
         length,
         ...(durationMs === undefined ? {} : { durationMs }),
+        ...(expeditionStage === undefined ? {} : { expeditionStage }),
         ...token,
       };
     }
@@ -315,6 +333,12 @@ export function parseClientMessage(text: string): ClientMessage | null {
       const { name, code } = value;
       if (versions === null || token === null || !isText(name) || !isText(code)) return null;
       return { type: 'joinMatch', ...versions, name, code, ...token };
+    }
+    case 'spectateMatch': {
+      const versions = versionsOf(value);
+      const { name, code } = value;
+      if (versions === null || !isText(name) || !isText(code)) return null;
+      return { type: 'spectateMatch', ...versions, name, code };
     }
     case 'hello': {
       const versions = versionsOf(value);

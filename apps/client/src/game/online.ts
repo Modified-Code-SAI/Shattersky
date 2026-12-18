@@ -56,6 +56,69 @@ export function serverAddress(query: URLSearchParams, built: string | undefined)
   return /^wss?:\/\/[^\s]+$/.test(address) ? address : null;
 }
 
+export interface DeepLink {
+  readonly kind: 'join' | 'spectate';
+  readonly code: string;
+}
+
+/**
+ * Parses `?join=CODE`, `?spectate=CODE`, and legacy `?match=CODE` / `?code=CODE`
+ * query parameters from the page URL.
+ */
+export function parseDeepLink(query: URLSearchParams): DeepLink | null {
+  const spectate = query.get('spectate');
+  if (spectate !== null && tidyCode(spectate) !== '') {
+    return { kind: 'spectate', code: tidyCode(spectate) };
+  }
+  for (const key of ['join', 'match', 'code'] as const) {
+    const raw = query.get(key);
+    if (raw !== null && tidyCode(raw) !== '') {
+      return { kind: 'join', code: tidyCode(raw) };
+    }
+  }
+  if (query.has('spectate')) return { kind: 'spectate', code: '' };
+  if (query.has('join') || query.has('match') || query.has('code')) {
+    return { kind: 'join', code: '' };
+  }
+  return null;
+}
+
+function defaultPageUrl(): string | null {
+  return typeof window !== 'undefined'
+    ? `${window.location.origin}${window.location.pathname}`
+    : null;
+}
+
+/** Builds a shareable `?join=CODE` invite URL, or null when no page address or code is available. */
+export function inviteUrl(
+  code: string,
+  page: string | null = defaultPageUrl(),
+  server?: string | null,
+): string | null {
+  const tidy = tidyCode(code);
+  if (page === null || page === '' || tidy === '') return null;
+  const query = new URLSearchParams({ join: tidy });
+  if (server !== undefined && server !== null && server !== '' && server !== LOOPBACK_SERVER) {
+    query.set('server', server);
+  }
+  return `${page}?${query.toString()}`;
+}
+
+/** Builds a shareable `?spectate=CODE` spectator URL, or null when no page address or code is available. */
+export function spectateUrl(
+  code: string,
+  page: string | null = defaultPageUrl(),
+  server?: string | null,
+): string | null {
+  const tidy = tidyCode(code);
+  if (page === null || page === '' || tidy === '') return null;
+  const query = new URLSearchParams({ spectate: tidy });
+  if (server !== undefined && server !== null && server !== '' && server !== LOOPBACK_SERVER) {
+    query.set('server', server);
+  }
+  return `${page}?${query.toString()}`;
+}
+
 function read(store: KeyValueStore | null, key: string): string | null {
   try {
     return store?.getItem(key) ?? null;
@@ -87,7 +150,7 @@ function readSeat(store: KeyValueStore | null): SavedSeat | null {
 }
 
 export interface OnlineOptions {
-  /** The page's address parameters: `server` and `join`. */
+  /** The page's address parameters: `server`, `join`, `spectate`, `match`, or `code`. */
   readonly query: URLSearchParams;
   /** The match server's address the game was built with, if it was built with one. */
   readonly built: string | undefined;
@@ -130,6 +193,7 @@ export interface OnlineOptions {
 export class Online {
   readonly #options: OnlineOptions;
   readonly #later: (callback: () => void, milliseconds: number) => void;
+  readonly #deepLink: DeepLink | null;
   #server: string | null;
   /** What is known of the match server: whether it answers, and with the same game. */
   #watch: ServerWatch;
@@ -152,19 +216,51 @@ export class Online {
     this.#server = serverAddress(options.query, options.built);
     this.#watch = this.#createWatch();
     this.#kept = (read(options.store, NAME_KEY) ?? '').slice(0, MAX_TYPED_NAME);
-    this.#code = tidyCode(options.query.get('join') ?? '');
+    this.#deepLink = parseDeepLink(options.query);
+    this.#code = this.#deepLink?.code ?? '';
     this.#saved = readSeat(options.tabStore);
     this.#lobby = this.#createLobby();
   }
 
-  /** True when the address asked to join a match, so the window opens by itself. */
+  /** True when the address asked to join or spectate a match, so the window opens by itself. */
   get asked(): boolean {
-    return this.#options.query.has('join');
+    return this.#deepLink !== null;
+  }
+
+  /** True when the address asked specifically to spectate a match (`?spectate=CODE`). */
+  get askedSpectate(): boolean {
+    return this.#deepLink?.kind === 'spectate';
+  }
+
+  /** Parsed deep-link target from the page URL (`?join=`, `?spectate=`, `?match=`, or `?code=`). */
+  get deepLink(): DeepLink | null {
+    return this.#deepLink;
+  }
+
+  /** The tidied match code from `?spectate=CODE`, or null when not spectating via URL. */
+  get spectateCode(): string | null {
+    return this.#deepLink?.kind === 'spectate' && this.#deepLink.code !== ''
+      ? this.#deepLink.code
+      : null;
   }
 
   /** True while a seat is kept that a dropped line can come back to. */
   get hasSeat(): boolean {
     return this.#saved !== null;
+  }
+
+  /** Builds a shareable `?join=CODE` link for this page and active match server. */
+  inviteUrl(code: string): string | null {
+    const server = this.#server;
+    if (server === null || server === LOOPBACK_SERVER) return null;
+    return inviteUrl(code, this.#options.page, this.#options.query.has('server') ? server : null);
+  }
+
+  /** Builds a shareable `?spectate=CODE` link for this page and active match server. */
+  spectateUrl(code: string): string | null {
+    const server = this.#server;
+    if (server === null || server === LOOPBACK_SERVER) return null;
+    return spectateUrl(code, this.#options.page, this.#options.query.has('server') ? server : null);
   }
 
   /**
@@ -208,12 +304,11 @@ export class Online {
       linkFor:
         page === null || server === null || server === LOOPBACK_SERVER
           ? null
-          : (code) => {
-              const query = new URLSearchParams({ join: code });
-              // A friend needs the same server, when it is not the one the game was built with.
-              if (this.#options.query.has('server')) query.set('server', server);
-              return `${page}?${query.toString()}`;
-            },
+          : (code) => this.inviteUrl(code) ?? '',
+      spectateLinkFor:
+        page === null || server === null || server === LOOPBACK_SERVER
+          ? null
+          : (code) => this.spectateUrl(code) ?? '',
     });
   }
 
@@ -241,18 +336,20 @@ export class Online {
     this.#options.changed();
   }
 
-  create(kind: OnlineKind, durationMs?: number): void {
+  create(kind: OnlineKind, durationMs?: number, expeditionStage?: number): void {
     if (this.#server === null) return;
     this.#retries = null;
     const name = this.#name;
-    this.#withToken((token) => this.#lobby.create(name, kind, durationMs, token));
+    this.#withToken((token) => this.#lobby.create(name, kind, durationMs, token, expeditionStage));
   }
 
-  quickMatch(kind: OnlineKind, durationMs?: number): void {
+  quickMatch(kind: OnlineKind, durationMs?: number, expeditionStage?: number): void {
     if (this.#server === null) return;
     this.#retries = null;
     const name = this.#name;
-    this.#withToken((token) => this.#lobby.quickMatch(name, kind, durationMs, token));
+    this.#withToken((token) =>
+      this.#lobby.quickMatch(name, kind, durationMs, token, expeditionStage),
+    );
   }
 
   join(): void {
@@ -261,6 +358,17 @@ export class Online {
     const name = this.#name;
     const code = this.#code;
     this.#withToken((token) => this.#lobby.join(name, code, token));
+  }
+
+  /** Connects to a lobby or running match as a read-only spectator. */
+  spectate(code?: string): void {
+    if (this.#server === null) return;
+    this.#retries = null;
+    this.#tokenAttempt += 1;
+    const target = code !== undefined ? tidyCode(code) : this.#code;
+    if (target === '') return;
+    this.#code = target;
+    this.#lobby.spectate(this.#name, target);
   }
 
   #withToken(run: (idToken?: string) => void): void {
@@ -318,8 +426,10 @@ export class Online {
   leave(): void {
     this.#tokenAttempt += 1;
     this.#retries = null;
-    // Leaving a lobby gives the seat up for good. A try given up leaves a kept seat alone.
-    if (this.#lobby.state.stage === 'lobby') this.#keep(null);
+    // Leaving a lobby gives the seat up for good. A try given up or leaving spectate leaves a kept seat alone.
+    if (this.#lobby.state.stage === 'lobby' && this.#lobby.state.spectating !== true) {
+      this.#keep(null);
+    }
     this.#lobby.leave();
   }
 

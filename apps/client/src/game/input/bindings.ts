@@ -66,6 +66,8 @@ export const ACTIONS = [
   action('zoomIn', 'Zoom in', 'Camera', ['Equal', 'NumpadAdd'], { held: true }),
   action('zoomOut', 'Zoom out', 'Camera', ['Minus', 'NumpadSubtract'], { held: true }),
   action('resetCamera', 'See the whole island', 'Camera', ['Home']),
+  // KeyC is bound to invocation3, so Follow-Cam defaults to free KeyL ("Lock").
+  action('toggleFollowCam', 'Follow Paragon camera', 'Camera', ['KeyL']),
   ...Array.from({ length: SLOT_COUNT }, (_, i) =>
     action(`slot${i + 1}`, `Pick card ${i + 1}`, 'Picking', [`Digit${i + 1}`]),
   ),
@@ -77,9 +79,13 @@ export const ACTIONS = [
   action('prevDrawerTab', 'Open the drawer tab to the left', 'Building', ['BracketLeft']),
   action('nextDrawerTab', 'Open the drawer tab to the right', 'Building', ['BracketRight']),
   action('buildNext', 'Build the next piece of your blueprint', 'Building', ['KeyN']),
+  // KeyB is bound to invocation5, so Quick Blueprint defaults to free KeyP ("bluePrint").
+  action('quickBlueprint', 'Deploy saved blueprint', 'Building', ['KeyP']),
   action('paragonPower1', 'First power', 'Paragon', ['KeyF']),
   action('paragonPower2', 'Second power', 'Paragon', ['KeyG']),
   action('paragonPower3', 'Ultimate', 'Paragon', ['KeyR']),
+  // KeyF is bound to paragonPower1, so Rally Flare defaults to free KeyH ("Horn").
+  action('rallyFlare', 'Fire Rally Flare', 'Paragon', ['KeyH']),
   action('invocation1', 'Invocation 1', 'Invocations', ['KeyZ']),
   action('invocation2', 'Invocation 2', 'Invocations', ['KeyX']),
   action('invocation3', 'Invocation 3', 'Invocations', ['KeyC']),

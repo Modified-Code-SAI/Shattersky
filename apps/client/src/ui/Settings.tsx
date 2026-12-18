@@ -14,11 +14,15 @@ import {
 } from '../game/input/bindings.ts';
 import {
   COLORBLIND_MODES,
+  FOG_RELIEF_RANGE,
+  FOV_RANGE,
+  RIVAL_PERSONALITY_CHOICES,
   SPEED_RANGE,
   SUBTITLE_SCALE_RANGE,
   UI_SCALE_RANGE,
   VOLUME_RANGE,
   type ColorblindMode,
+  type RivalPersonalityChoice,
   type Settings,
 } from '../game/settings.ts';
 import { QUALITY_NAMES, type QualityName } from '../game/stage.ts';
@@ -41,6 +45,28 @@ const COLORBLIND_LABELS: Record<ColorblindMode, string> = {
   tritanopia: 'Tritanopia (Blue-Yellow)',
 };
 
+const PERSONALITY_INFO: Record<
+  RivalPersonalityChoice,
+  { readonly label: string; readonly note: string }
+> = {
+  auto: {
+    label: 'Auto',
+    note: 'Assigns distinct Rusher, Architect, and Combo rival personalities per seat.',
+  },
+  rusher: {
+    label: 'Rusher',
+    note: 'Early aggressive skyship raids and rapid Rally Flare pressure.',
+  },
+  architect: {
+    label: 'Architect',
+    note: 'Fortifies walls, layered defenses, and timed Perfect-Ward parries.',
+  },
+  combo: {
+    label: 'Combo',
+    note: 'Chains elemental Invocations like Singularity and Arc Overload.',
+  },
+};
+
 const PLACES = Array.from({ length: KEYS_PER_ACTION }, (_, place) => place);
 
 type SliderKey =
@@ -53,7 +79,9 @@ type SliderKey =
   | 'musicVolume'
   | 'effectsVolume'
   | 'ambienceVolume'
-  | 'voiceVolume';
+  | 'voiceVolume'
+  | 'fovDeg'
+  | 'fogRelief';
 
 function Slider({
   name,
@@ -61,12 +89,16 @@ function Slider({
   range,
   values,
   actions,
+  testid,
+  formatOutput,
 }: {
   name: SliderKey;
   label: string;
   range: { readonly min: number; readonly max: number; readonly step: number };
   values: Settings;
   actions: UiActions;
+  testid?: string;
+  formatOutput?: (value: number) => string;
 }) {
   const value = values[name];
   return (
@@ -79,9 +111,9 @@ function Slider({
         step={range.step}
         value={value}
         onInput={(event) => actions.changeSetting(name, Number(event.currentTarget.value))}
-        data-testid={`setting-${name}`}
+        data-testid={testid ?? `setting-${name}`}
       />
-      <output>{Math.round(value * 100)}%</output>
+      <output>{formatOutput ? formatOutput(value) : `${Math.round(value * 100)}%`}</output>
     </label>
   );
 }
@@ -91,6 +123,7 @@ function Toggle({
   label,
   values,
   actions,
+  testid,
 }: {
   name:
     | 'edgePan'
@@ -102,10 +135,12 @@ function Toggle({
     | 'readAloud'
     | 'screenShake'
     | 'combatNumbers'
-    | 'cinematicEffects';
+    | 'cinematicEffects'
+    | 'reducedMotion';
   label: string;
   values: Settings;
   actions: UiActions;
+  testid?: string;
 }) {
   return (
     <label class="field check">
@@ -113,7 +148,7 @@ function Toggle({
         type="checkbox"
         checked={values[name]}
         onChange={(event) => actions.changeSetting(name, event.currentTarget.checked)}
-        data-testid={`setting-${name}`}
+        data-testid={testid ?? `setting-${name}`}
       />
       <span>{label}</span>
     </label>
@@ -255,6 +290,15 @@ export const SettingsPanel = memo(function SettingsPanel({
 
         <h3>Camera</h3>
         <Slider
+          name="fovDeg"
+          label="Camera FOV (32°–62°)"
+          range={FOV_RANGE}
+          values={values}
+          actions={actions}
+          testid="setting-fov"
+          formatOutput={(deg) => `${Math.round(deg)}°`}
+        />
+        <Slider
           name="panSpeed"
           label="Pan speed"
           range={SPEED_RANGE}
@@ -288,13 +332,21 @@ export const SettingsPanel = memo(function SettingsPanel({
           actions={actions}
         />
 
-        <h3>Display &amp; Accessibility</h3>
+        <h3>Display, Comfort &amp; Accessibility</h3>
         <Slider
           name="uiScale"
           label="Interface size"
           range={UI_SCALE_RANGE}
           values={values}
           actions={actions}
+        />
+        <Slider
+          name="fogRelief"
+          label="Fog / Darkness relief"
+          range={FOG_RELIEF_RANGE}
+          values={values}
+          actions={actions}
+          testid="setting-fog-relief"
         />
         <label class="field">
           <span>Graphics</span>
@@ -333,6 +385,13 @@ export const SettingsPanel = memo(function SettingsPanel({
           <output />
         </label>
         <Toggle
+          name="reducedMotion"
+          label="Reduced motion & bright flash relief"
+          values={values}
+          actions={actions}
+          testid="setting-reduced-motion"
+        />
+        <Toggle
           name="highContrast"
           label="High contrast edges and focus outlines"
           values={values}
@@ -368,6 +427,30 @@ export const SettingsPanel = memo(function SettingsPanel({
           values={values}
           actions={actions}
         />
+
+        <h3>Rival AI Personality</h3>
+        <div class="settings-personality" data-testid="setting-personality-group">
+          <div class="personality-row" role="group" aria-label="Rival AI personality">
+            {RIVAL_PERSONALITY_CHOICES.map((choice) => {
+              const selected = values.rivalPersonality === choice;
+              return (
+                <button
+                  key={choice}
+                  type="button"
+                  class={selected ? 'on' : undefined}
+                  aria-pressed={selected}
+                  onClick={() => actions.changeSetting('rivalPersonality', choice)}
+                  data-testid={`setting-personality-${choice}`}
+                >
+                  {PERSONALITY_INFO[choice].label}
+                </button>
+              );
+            })}
+          </div>
+          <p class="dim small" data-testid="setting-personality-note">
+            {PERSONALITY_INFO[values.rivalPersonality].note}
+          </p>
+        </div>
 
         <h3>Keys</h3>
         <p class="dim">
