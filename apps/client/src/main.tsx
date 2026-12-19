@@ -176,7 +176,7 @@ async function main(): Promise<void> {
     );
   };
   const localHost = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
-  if (import.meta.env.DEV || localHost || query.has('test')) {
+  if (import.meta.env.DEV || localHost || query.has('test') || navigator.webdriver) {
     window.shattersky = {
       ...game.hooks(),
       sound: () => audio.report(),
