@@ -3,9 +3,11 @@ import {
   Bone,
   BufferAttribute,
   BufferGeometry,
+  DataTexture,
   Group,
   Mesh,
   MeshBasicMaterial,
+  MeshStandardMaterial,
   Skeleton,
   SkinnedMesh,
   VectorKeyframeTrack,
@@ -13,7 +15,14 @@ import {
 import { describe, expect, it } from 'vitest';
 import { POSE_RATE } from '../entities/rig.ts';
 import { SURFACE_NAMES } from '../materials/surface.ts';
-import { MODEL_TONE, convertRig, convertStructure, roleOf } from './model-convert.ts';
+import {
+  MODEL_TONE,
+  convertRig,
+  convertSkyship,
+  convertStructure,
+  filterSpikeTriangles,
+  roleOf,
+} from './model-convert.ts';
 
 /** A flat triangle with one colour, wearing a material of the given name. */
 function triangle(material: string, colour: readonly [number, number, number]): Mesh {
@@ -381,5 +390,132 @@ describe('a troop from a model', () => {
     const scene = new Group();
     scene.add(triangle('sky_unit', [1, 1, 1]));
     expect(convertRig(scene, [], {})).toBeNull();
+  });
+
+  it('preserves PBR map/UVs, drops MIA spike triangles, applies scale/yaw, and synthesizes clips', () => {
+    const geometry = new BufferGeometry();
+    // 2 valid small triangles plus 1 stretched 0.9m spike triangle (MIA hand-to-hip artifact).
+    geometry.setAttribute(
+      'position',
+      new BufferAttribute(
+        new Float32Array([
+          0,
+          0,
+          0,
+          0.08,
+          0,
+          0,
+          0,
+          0.08,
+          0,
+          0,
+          1.8,
+          0,
+          0.08,
+          1.8,
+          0,
+          0,
+          1.72,
+          0,
+          0.95,
+          1.0,
+          0, // spike vertex
+        ]),
+        3,
+      ),
+    );
+    geometry.setAttribute(
+      'normal',
+      new BufferAttribute(
+        new Float32Array(7 * 3).fill(0).map((_, i) => (i % 3 === 2 ? 1 : 0)),
+        3,
+      ),
+    );
+    geometry.setAttribute(
+      'uv',
+      new BufferAttribute(
+        new Float32Array([0, 0, 1, 0, 0, 1, 0.2, 0.8, 0.4, 0.8, 0.2, 0.6, 0.5, 0.5]),
+        2,
+      ),
+    );
+    geometry.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(7 * 4), 4));
+    geometry.setAttribute(
+      'skinWeight',
+      new BufferAttribute(
+        new Float32Array(Array.from({ length: 7 }, () => [1, 0, 0, 0]).flat()),
+        4,
+      ),
+    );
+    geometry.setIndex([0, 1, 2, 3, 4, 5, 0, 6, 3]);
+
+    const map = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    const mat = new MeshStandardMaterial({ map });
+    const root = new Bone();
+    root.name = 'mixamorig:Hips';
+    const lArm = new Bone();
+    lArm.name = 'mixamorig:LeftArm';
+    lArm.position.set(0.2, 1.4, 0);
+    const rArm = new Bone();
+    rArm.name = 'mixamorig:RightArm';
+    rArm.position.set(-0.2, 1.4, 0);
+    root.add(lArm, rArm);
+    const mesh = new SkinnedMesh(geometry, mat);
+    const scene = new Group();
+    scene.add(mesh, root);
+    scene.updateMatrixWorld(true);
+    mesh.bind(new Skeleton([root, lArm, rArm]));
+
+    // Standalone spike filter catches the 1 stretched triangle without losing valid geometry.
+    const cloneGeo = geometry.clone();
+    expect(filterSpikeTriangles(cloneGeo)).toBe(1);
+    expect(cloneGeo.getIndex()?.count).toBe(6);
+    cloneGeo.dispose();
+
+    const rig = convertRig(scene, [], {}, { targetHeight: 1.26, dropSpikes: true });
+    expect(rig).not.toBeNull();
+    if (rig === null) return;
+    expect(rig.map).toBe(map);
+    expect(rig.geometry.getAttribute('uv')).toBeDefined();
+    expect(rig.geometry.getIndex()?.count).toBe(6);
+    // Textured meshes without COLOR_0 stay white (1,1,1) instead of dark grey MODEL_TONE.
+    expect(numbers(rig.geometry, 'color').slice(0, 3)).toEqual([1, 1, 1]);
+    expect(rig.height).toBeCloseTo(1.26, 2);
+    // Synthesizes full humanoid clips when embedded glTF clips are empty.
+    for (const clipName of ['idle', 'walk', 'run', 'attack', 'cast0', 'cast1', 'cast2', 'die']) {
+      expect(rig.clips.has(clipName), `expected synthesized clip ${clipName}`).toBe(true);
+    }
+    rig.geometry.dispose();
+    rig.poses.dispose();
+    map.dispose();
+  });
+
+  it('converts a static hero skyship, rotating -X bow to +Z and scaling to targetLength', () => {
+    const geometry = new BufferGeometry();
+    // Hull 4m long along X (-2..+2), 1m tall (0..1), 2m wide along Z (-1..+1).
+    geometry.setAttribute(
+      'position',
+      new BufferAttribute(new Float32Array([-2, 0, -1, 2, 0, 1, 0, 1, 0]), 3),
+    );
+    geometry.setAttribute(
+      'normal',
+      new BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), 3),
+    );
+    geometry.setAttribute('uv', new BufferAttribute(new Float32Array([0, 0, 1, 0, 0.5, 1]), 2));
+    const map = new DataTexture(new Uint8Array([200, 160, 100, 255]), 1, 1);
+    const mesh = new Mesh(geometry, new MeshStandardMaterial({ map }));
+    const scene = new Group();
+    scene.add(mesh);
+
+    const converted = convertSkyship(scene, { yawOffset: Math.PI / 2, targetLength: 9 });
+    expect(converted).not.toBeNull();
+    if (converted === null) return;
+    expect(converted.map).toBe(map);
+    expect(converted.geometry.getAttribute('uv')).toBeDefined();
+    const box = converted.geometry.boundingBox!;
+    expect(box.max.z - box.min.z).toBeCloseTo(9, 4);
+    expect((box.max.z + box.min.z) / 2).toBeCloseTo(0, 4);
+    expect((box.max.x + box.min.x) / 2).toBeCloseTo(0, 4);
+    converted.geometry.dispose();
+    map.dispose();
   });
 });

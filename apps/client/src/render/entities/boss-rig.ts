@@ -21,16 +21,23 @@ import {
 import {
   abs,
   attribute,
-  cameraViewMatrix,
   dot,
   float,
+  int,
+  ivec2,
   max,
   mix,
   normalGeometry,
   normalize,
+  positionGeometry,
   positionViewDirection,
   pow,
-  transformNormalByViewMatrix,
+  texture,
+  textureLoad,
+  transformNormalToView,
+  uniform,
+  uv,
+  varying,
   vec3,
 } from 'three/tsl';
 import {
@@ -48,7 +55,9 @@ import type { Rig } from './rig.ts';
 import { ShapeBuilder, type Style } from './shapes.ts';
 import { WHOLE } from './work.ts';
 
+type FloatNode = Node<'float'>;
 type Vec3Node = Node<'vec3'>;
+type Vec4Node = Node<'vec4'>;
 
 export interface BossVisualMeta {
   readonly id: BossTitanId;
@@ -444,26 +453,75 @@ function initBossMesh(mesh: Mesh): void {
   mesh.userData.damage = 0;
 }
 
-/** Lightweight material for lazy-streamed Colab `.glb` boss rigs (rest pose + gilded Fresnel rim). */
-function createHotSwapBossMaterial(): MeshStandardNodeMaterial {
+interface HotSwapBossShader {
+  readonly material: MeshStandardNodeMaterial;
+  readonly rowAUniform: { value: number };
+  readonly rowBUniform: { value: number };
+  readonly blendUniform: { value: number };
+  readonly flashUniform: { value: number };
+}
+
+/**
+ * Material for lazy-streamed Colab `.glb` boss rigs: samples 1024x1024 PBR
+ * `rig.map` when present, drives live GPU skeletal poses from `rig.poses`,
+ * and layers gilded Phase Fresnel rim + hit-flash reactivity.
+ */
+function createHotSwapBossMaterial(rig: Rig): HotSwapBossShader {
   const material = new MeshStandardNodeMaterial();
-  const tint: Vec3Node = attribute('color', 'vec3');
+  const rowAUniform = uniform(0);
+  const rowBUniform = uniform(0);
+  const blendUniform = uniform(0);
+  const flashUniform = uniform(0);
+
+  const hasSkin = rig.geometry.getAttribute('skin') !== undefined;
+  let viewNormal: Vec3Node;
+  if (hasSkin) {
+    const skin: Vec4Node = attribute('skin', 'vec4');
+    const read = (bone: FloatNode, row: FloatNode, line: number): Vec4Node =>
+      textureLoad(rig.poses, ivec2(int(bone.add(0.5)).mul(3).add(line), int(row.add(0.5))));
+    const between = (bone: FloatNode, line: number): Vec4Node =>
+      mix(read(bone, rowAUniform, line), read(bone, rowBUniform, line), blendUniform);
+    const line = (index: number): Vec4Node => {
+      const first = between(skin.x, index);
+      if (rig.influences === 1) return first;
+      return first.mul(skin.z).add(between(skin.y, index).mul(skin.w));
+    };
+    const m0 = line(0);
+    const m1 = line(1);
+    const m2 = line(2);
+    const rest: Vec3Node = positionGeometry;
+    material.positionNode = vec3(
+      dot(m0.xyz, rest).add(m0.w),
+      dot(m1.xyz, rest).add(m1.w),
+      dot(m2.xyz, rest).add(m2.w),
+    );
+    const posedNormal = vec3(
+      dot(m0.xyz, normalGeometry),
+      dot(m1.xyz, normalGeometry),
+      dot(m2.xyz, normalGeometry),
+    );
+    viewNormal = normalize(varying(transformNormalToView(posedNormal)));
+    material.normalNode = viewNormal;
+  } else {
+    viewNormal = normalize(varying(transformNormalToView(normalGeometry)));
+  }
+
+  const baseTint: Vec3Node =
+    rig.map !== undefined ? texture(rig.map, uv()).rgb.mul(0.95) : attribute('color', 'vec3');
   const paint: Vec3Node = attribute('paint', 'vec3');
-  const viewNormal: Vec3Node = normalize(
-    transformNormalByViewMatrix(normalize(normalGeometry), cameraViewMatrix),
-  );
   const fresnel = pow(
     max(abs(dot(viewNormal, positionViewDirection)).oneMinus(), float(1e-5)),
     float(3.0),
   );
-  material.colorNode = tint;
-  material.roughnessNode = mix(float(0.8), float(0.42), paint.z);
+  material.colorNode = mix(baseTint, vec3(1.0, 0.94, 0.82), flashUniform.mul(0.55));
+  material.roughnessNode = mix(float(rig.map !== undefined ? 0.74 : 0.8), float(0.42), paint.z);
   material.metalnessNode = paint.z;
-  material.emissiveNode = tint
+  material.emissiveNode = baseTint
     .mul(paint.y)
     .mul(float(1.4))
-    .add(vec3(0.905, 0.612, 0.188).mul(fresnel).mul(float(0.24)));
-  return material;
+    .add(vec3(0.905, 0.612, 0.188).mul(fresnel).mul(float(0.26)))
+    .add(vec3(1.0, 0.82, 0.52).mul(flashUniform.mul(0.35)));
+  return { material, rowAUniform, rowBUniform, blendUniform, flashUniform };
 }
 
 interface BossActor {
@@ -487,6 +545,10 @@ interface BossActor {
   };
   hotSwapMesh: Mesh | null;
   hotSwapMaterial: MeshStandardNodeMaterial | null;
+  hotSwapRig: Rig | null;
+  hotSwapShader: HotSwapBossShader | null;
+  hotSwapAt: number;
+  hotSwapTelegraphActive: boolean;
   fromX: number;
   fromZ: number;
   toX: number;
@@ -668,6 +730,7 @@ export class BossTitanLayer {
       }
 
       // Exposed weak-point crystal animation: flares & spins rapidly during punish windows.
+      actor.weakPointMesh.visible = actor.hotSwapMesh === null || boss.weakPointExposed;
       if (boss.weakPointExposed) {
         const pulse = 1.32 + Math.sin(t * (this.#reducedMotion ? 3.5 : 10.5)) * 0.18 * motion;
         actor.weakPointMesh.scale.setScalar(pulse);
@@ -707,6 +770,32 @@ export class BossTitanLayer {
         part.userData.damage = damage;
         part.userData.tier = tier;
         part.userData.flash = actor.flash;
+      }
+
+      // Advance live GPU skeletal animation & hit-flash on hot-swapped Colab boss GLBs.
+      if (actor.hotSwapRig !== null && actor.hotSwapShader !== null) {
+        const telegraphActive = boss.telegraph !== null;
+        if (telegraphActive !== actor.hotSwapTelegraphActive) {
+          actor.hotSwapTelegraphActive = telegraphActive;
+          actor.hotSwapAt = 0;
+        }
+        const clip = telegraphActive
+          ? (actor.hotSwapRig.clips.get('attack') ?? actor.hotSwapRig.clips.get('idle'))
+          : actor.hotSwapRig.clips.get('idle');
+        actor.hotSwapAt += dt * phaseRate * (this.#reducedMotion ? 0.4 : 1);
+        if (clip !== undefined && clip.frames > 1) {
+          const span = Math.max(0.05, clip.seconds);
+          const progress = clip.loop
+            ? (actor.hotSwapAt % span) / span
+            : Math.min(1, actor.hotSwapAt / span);
+          const pose = progress * (clip.frames - 1);
+          const low = Math.floor(pose);
+          const high = Math.min(clip.frames - 1, low + 1);
+          actor.hotSwapShader.rowAUniform.value = clip.start + low;
+          actor.hotSwapShader.rowBUniform.value = clip.start + high;
+          actor.hotSwapShader.blendUniform.value = pose - low;
+        }
+        actor.hotSwapShader.flashUniform.value = actor.flash;
       }
     }
 
@@ -816,6 +905,10 @@ export class BossTitanLayer {
       },
       hotSwapMesh: null,
       hotSwapMaterial: null,
+      hotSwapRig: null,
+      hotSwapShader: null,
+      hotSwapAt: 0,
+      hotSwapTelegraphActive: false,
       fromX: x,
       fromZ: z,
       toX: x,
@@ -850,18 +943,21 @@ export class BossTitanLayer {
   }
 
   #attachHotSwapRig(actor: BossActor, rig: Rig): void {
-    const material = createHotSwapBossMaterial();
-    const mesh = new Mesh(rig.geometry, material);
+    const shader = createHotSwapBossMaterial(rig);
+    const mesh = new Mesh(rig.geometry, shader.material);
     mesh.name = `boss:${actor.bossId}:hotswap`;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     const targetH = BOSS_VISUAL_META[actor.bossId].targetHeight;
-    const scale = rig.height > 0.1 ? targetH / rig.height : 1;
+    const scale = rig.map !== undefined ? 1 : rig.height > 0.1 ? targetH / rig.height : 1;
     mesh.scale.setScalar(scale);
     actor.root.add(mesh);
     actor.sculptedGroup.visible = false;
     actor.hotSwapMesh = mesh;
-    actor.hotSwapMaterial = material;
+    actor.hotSwapMaterial = shader.material;
+    actor.hotSwapRig = rig;
+    actor.hotSwapShader = shader;
+    actor.hotSwapAt = 0;
   }
 
   #disposeActor(actor: BossActor): void {
@@ -875,5 +971,7 @@ export class BossTitanLayer {
       actor.hotSwapMaterial.dispose();
       actor.hotSwapMaterial = null;
     }
+    actor.hotSwapRig = null;
+    actor.hotSwapShader = null;
   }
 }

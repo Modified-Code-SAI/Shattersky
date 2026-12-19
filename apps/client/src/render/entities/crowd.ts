@@ -49,9 +49,11 @@ import {
   pow,
   sin,
   smoothstep,
+  texture,
   textureLoad,
   transformNormalByViewMatrix,
   uniform,
+  uv,
   varying,
   vec3,
 } from 'three/tsl';
@@ -72,7 +74,7 @@ import {
   type Ray,
   type Vector3,
 } from 'three/webgpu';
-import type { ModelLibrary } from '../assets/models.ts';
+import type { ModelLibrary, StreamingModelLibrary } from '../assets/models.ts';
 import { toFloat } from '../coords.ts';
 import { PHANTOM } from '../fx/zone-looks.ts';
 import { LAYER_FINE, LAYER_SHADOW, LAYER_SOLID } from '../layers.ts';
@@ -174,7 +176,7 @@ function turnToward(actor: Actor, wanted: number, share: number): void {
 interface Actor {
   readonly id: number;
   readonly type: string;
-  readonly kind: Kind;
+  kind: Kind;
   owner: number;
   /** Where it stood at the previous step, and at the latest. */
   fromX: number;
@@ -443,6 +445,7 @@ class Kind {
     if (!this.#ownsRig) return;
     this.rig.geometry.dispose();
     this.rig.poses.dispose();
+    this.rig.map?.dispose();
   }
 
   /** Makes room for more troops of this kind. */
@@ -609,7 +612,8 @@ function troopMaterial(
   const pose = troopPose(rig);
   const anim = pose.anim;
   const look = pose.look;
-  const tint: Vec3Node = attribute('color', 'vec3');
+  const tint: Vec3Node =
+    rig.map !== undefined ? texture(rig.map, uv()).rgb.mul(0.92) : attribute('color', 'vec3');
   const paint: Vec3Node = attribute('paint', 'vec3');
 
   material.positionNode = pose.position;
@@ -639,7 +643,7 @@ function troopMaterial(
   // Under a veil a troop is shrouded in its pale lilac mist, so its owner sees it is hidden.
   colour = mix(colour, vec3(0.74, 0.72, 0.84), veil.mul(0.55));
   material.colorNode = colour;
-  material.roughnessNode = mix(float(0.82), float(0.45), paint.z);
+  material.roughnessNode = mix(float(rig.map !== undefined ? 0.76 : 0.82), float(0.45), paint.z);
   material.metalnessNode = paint.z;
 
   let emissive = tint.mul(paint.y).mul(atmosphere.glow).mul(1.6);
@@ -836,6 +840,9 @@ export class Crowd {
   #time = 0;
   #reducedMotion = false;
   #occlusion = false;
+  readonly #requestedLazyRigs = new Set<string>();
+  readonly #pendingHotSwapTypes = new Set<string>();
+  #disposed = false;
 
   constructor(
     data: DataIndex,
@@ -945,7 +952,7 @@ export class Crowd {
         const key = spectral ? `${make}${PHANTOM_KEY}` : make;
         if (makes.has(key)) continue;
         makes.add(key);
-        this.#kind(def.id, spectral)?.prime();
+        this.#kind(def.id, spectral, false)?.prime();
       }
     }
   }
@@ -1052,6 +1059,7 @@ export class Crowd {
     const frame = ++this.#frame;
     this.#time += Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
     this.#world = world;
+    if (this.#pendingHotSwapTypes.size > 0) this.#applyHotSwaps();
     const wind = this.#atmosphere.wind.value;
     for (const unit of world.units) {
       if (unit.island !== this.#island) continue;
@@ -1218,6 +1226,7 @@ export class Crowd {
   }
 
   dispose(): void {
+    this.#disposed = true;
     this.group.removeFromParent();
     this.#contactShadows?.dispose();
     for (const kind of this.#kinds.values()) kind.dispose();
@@ -1227,6 +1236,8 @@ export class Crowd {
       rig.poses.dispose();
     }
     this.#standInRigs.clear();
+    this.#requestedLazyRigs.clear();
+    this.#pendingHotSwapTypes.clear();
     this.#actors.clear();
     this.#cameFrom.clear();
     this.#veils.length = 0;
@@ -1294,10 +1305,13 @@ export class Crowd {
   }
 
   /** The kind a unit is drawn as: its troop's own, or the phantoms' copy of it. */
-  #kind(type: string, spectral: boolean): Kind | null {
+  #kind(type: string, spectral: boolean, requestLazy = true): Kind | null {
     const key = spectral ? `${type}${PHANTOM_KEY}` : type;
     let kind = this.#kinds.get(key);
-    if (kind !== undefined) return kind;
+    if (kind !== undefined) {
+      if (requestLazy && this.#models.rig(type) === null) this.#tryLazyRig(type);
+      return kind;
+    }
     const def = this.#data.unit(type) ?? this.#data.paragon(type);
     if (def === undefined) return null;
     const loaded = this.#models.rig(type);
@@ -1305,6 +1319,7 @@ export class Crowd {
     if (loaded !== null) {
       rig = loaded;
     } else {
+      if (requestLazy) this.#tryLazyRig(type);
       let cached = this.#standInRigs.get(type);
       if (cached === undefined) {
         cached = buildStandInRig({
@@ -1337,6 +1352,49 @@ export class Crowd {
     kind.mesh.layers.set(this.#layerOf(kind));
     this.group.add(kind.mesh, kind.shadow);
     return kind;
+  }
+
+  /** Requests an on-demand lazy Paragon GLB rig once and queues a live hot-swap when loaded. */
+  #tryLazyRig(type: string): void {
+    if (this.#requestedLazyRigs.has(type)) return;
+    this.#requestedLazyRigs.add(type);
+    const loader = (this.#models as Partial<StreamingModelLibrary>).loadRigOnDemand;
+    if (typeof loader !== 'function') return;
+    void loader.call(this.#models, type).then(
+      (rig) => {
+        if (this.#disposed || rig === null) return;
+        this.#pendingHotSwapTypes.add(type);
+      },
+      () => undefined,
+    );
+  }
+
+  /** Replaces stand-in Kinds with freshly streamed GLB rigs and re-binds live actors cleanly. */
+  #applyHotSwaps(): void {
+    const ready = [...this.#pendingHotSwapTypes];
+    this.#pendingHotSwapTypes.clear();
+    for (const type of ready) {
+      if (this.#models.rig(type) === null) continue;
+      for (const spectral of [false, true]) {
+        const key = spectral ? `${type}${PHANTOM_KEY}` : type;
+        const oldKind = this.#kinds.get(key);
+        if (oldKind === undefined) continue;
+        this.#kinds.delete(key);
+        oldKind.dispose();
+        const nextKind = this.#kind(type, spectral, false);
+        if (nextKind === null) continue;
+        for (const actor of this.#actors.values()) {
+          if (actor.kind !== oldKind) continue;
+          actor.kind = nextKind;
+          const clip = nextKind.clips.idle;
+          actor.clip = clip;
+          actor.at = 0;
+          actor.fadeRow = clip.start;
+          actor.fade = 1;
+          actor.casting = false;
+        }
+      }
+    }
   }
 
   /**

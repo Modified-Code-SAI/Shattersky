@@ -16,7 +16,15 @@ import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { Rig } from '../entities/rig.ts';
 import type { ModelPart } from '../entities/stand-ins.ts';
 import type { QualityName } from '../quality.ts';
-import { convertRig, convertStructure, type ClipEntry, type PartEntry } from './model-convert.ts';
+import {
+  convertRig,
+  convertSkyship,
+  convertStructure,
+  type ClipEntry,
+  type ConvertedSkyship,
+  type PartEntry,
+  type RigConvertOptions,
+} from './model-convert.ts';
 import { assetUrl } from './textures.ts';
 
 /** A model's files, most detailed first. */
@@ -32,8 +40,15 @@ interface WallEntry {
   readonly pieces: Readonly<Record<string, Lods | undefined>>;
 }
 
-interface UnitEntry extends Lods {
+interface UnitEntry extends Lods, RigConvertOptions {
   readonly clips?: Readonly<Record<string, ClipEntry>>;
+  /** Optional LOD index at which legacy pre-oriented low-poly fallbacks begin. */
+  readonly legacyLodFrom?: number;
+}
+
+interface SkyshipEntry extends Lods {
+  readonly yawOffset?: number;
+  readonly targetLength?: number;
 }
 
 /** The model list, as the art pipeline writes it. Every part of it is optional here. */
@@ -43,6 +58,7 @@ export interface Manifest {
   readonly paragons?: Readonly<Record<string, UnitEntry | undefined>>;
   readonly lazyParagons?: Readonly<Record<string, UnitEntry | undefined>>;
   readonly bosses?: Readonly<Record<string, UnitEntry | undefined>>;
+  readonly skyship?: SkyshipEntry;
   readonly terrain?: Readonly<Record<string, Lods | undefined>>;
 }
 
@@ -80,6 +96,8 @@ export interface ModelLibrary {
   rig(id: string): Rig | null;
   /** A Boss Titan rig, once streamed on demand. Null means: draw the stand-in. */
   boss?(id: string): Rig | null;
+  /** The hero raider skyship mesh, once streamed on demand. */
+  skyship?(): ConvertedSkyship | null;
   /**
    * Streams a rig listed in `lazyParagons` (or returns an already-loaded rig) on demand.
    * Concurrent calls for the same id share one in-flight request; missing or invalid
@@ -92,6 +110,8 @@ export interface ModelLibrary {
    * `null` so sculpted boss stand-ins remain intact.
    */
   loadBossOnDemand?(id: string): Promise<Rig | null>;
+  /** Streams the hero Raider Skyship `.glb` on demand. */
+  loadSkyshipOnDemand?(): Promise<ConvertedSkyship | null>;
   /** Scenery by its name in the list: `tree_0`, `bush_1`, `rock_2`. */
   terrain(name: string): BufferGeometry | null;
   /** The scenery names that start with a word, in order: `terrainNames('tree')`. */
@@ -136,12 +156,31 @@ function clipsFor(
   return inferred;
 }
 
+function rigOptionsFor(entry: UnitEntry, lodLevel: number): RigConvertOptions | undefined {
+  if (entry.legacyLodFrom !== undefined && lodLevel >= entry.legacyLodFrom) return undefined;
+  if (
+    entry.yawOffset === undefined &&
+    entry.targetHeight === undefined &&
+    entry.maxSpan === undefined &&
+    entry.dropSpikes !== true
+  ) {
+    return undefined;
+  }
+  return {
+    ...(entry.yawOffset === undefined ? {} : { yawOffset: entry.yawOffset }),
+    ...(entry.targetHeight === undefined ? {} : { targetHeight: entry.targetHeight }),
+    ...(entry.maxSpan === undefined ? {} : { maxSpan: entry.maxSpan }),
+    ...(entry.dropSpikes === true ? { dropSpikes: true } : {}),
+  };
+}
+
 class Library implements StreamingModelLibrary {
   readonly structures = new Map<string, LoadedStructure>();
   readonly rigs = new Map<string, Rig>();
   readonly bosses = new Map<string, Rig>();
   readonly scenery = new Map<string, BufferGeometry>();
   wall: LoadedWall | null = null;
+  skyshipModel: ConvertedSkyship | null = null;
 
   #base = './models/';
   #detail: Detail = DETAIL.high;
@@ -149,10 +188,13 @@ class Library implements StreamingModelLibrary {
   #dracoLoader: DRACOLoader | null = null;
   #lazyParagons: Readonly<Record<string, UnitEntry | undefined>> = {};
   #bossEntries: Readonly<Record<string, UnitEntry | undefined>> = {};
+  #skyshipEntry: SkyshipEntry | undefined;
   readonly #pendingRigs = new Map<string, Promise<Rig | null>>();
   readonly #pendingBosses = new Map<string, Promise<Rig | null>>();
+  #pendingSkyship: Promise<ConvertedSkyship | null> | null = null;
   readonly #failedRigs = new Set<string>();
   readonly #failedBosses = new Set<string>();
+  #failedSkyship = false;
   #disposed = false;
 
   configureStreaming(
@@ -162,6 +204,7 @@ class Library implements StreamingModelLibrary {
     dracoLoader: DRACOLoader,
     lazyParagons: Readonly<Record<string, UnitEntry | undefined>> | undefined,
     bosses: Readonly<Record<string, UnitEntry | undefined>> | undefined,
+    skyship?: SkyshipEntry,
   ): void {
     this.#base = base;
     this.#detail = detail;
@@ -169,6 +212,7 @@ class Library implements StreamingModelLibrary {
     this.#dracoLoader = dracoLoader;
     this.#lazyParagons = lazyParagons ?? {};
     this.#bossEntries = bosses ?? {};
+    this.#skyshipEntry = skyship;
   }
 
   structure(id: string): LoadedStructure | null {
@@ -181,6 +225,10 @@ class Library implements StreamingModelLibrary {
 
   boss(id: string): Rig | null {
     return this.bosses.get(id) ?? null;
+  }
+
+  skyship(): ConvertedSkyship | null {
+    return this.skyshipModel;
   }
 
   loadRigOnDemand(id: string): Promise<Rig | null> {
@@ -197,17 +245,24 @@ class Library implements StreamingModelLibrary {
       return Promise.resolve(null);
     }
     const loader = this.#loader;
-    const file = fileOf(entry, this.#detail.paragons);
+    const lodLevel = this.#detail.paragons;
+    const file = fileOf(entry, lodLevel);
     if (loader === null || file === null) return Promise.resolve(null);
 
     const job = (async (): Promise<Rig | null> => {
       try {
         const model = await loader.loadAsync(assetUrl(this.#base + file));
-        const rig = convertRig(model.scene, model.animations, clipsFor(entry, model.animations));
+        const rig = convertRig(
+          model.scene,
+          model.animations,
+          clipsFor(entry, model.animations),
+          rigOptionsFor(entry, lodLevel),
+        );
         if (rig === null) throw new Error('It has no skeleton.');
         if (this.#disposed) {
           rig.geometry.dispose();
           rig.poses.dispose();
+          rig.map?.dispose();
           return null;
         }
         this.rigs.set(id, rig);
@@ -234,17 +289,24 @@ class Library implements StreamingModelLibrary {
 
     const entry = this.#bossEntries[id];
     const loader = this.#loader;
-    const file = fileOf(entry, this.#detail.paragons);
+    const lodLevel = this.#detail.paragons;
+    const file = fileOf(entry, lodLevel);
     if (entry === undefined || loader === null || file === null) return Promise.resolve(null);
 
     const job = (async (): Promise<Rig | null> => {
       try {
         const model = await loader.loadAsync(assetUrl(this.#base + file));
-        const rig = convertRig(model.scene, model.animations, clipsFor(entry, model.animations));
+        const rig = convertRig(
+          model.scene,
+          model.animations,
+          clipsFor(entry, model.animations),
+          rigOptionsFor(entry, lodLevel),
+        );
         if (rig === null) throw new Error('It has no skeleton.');
         if (this.#disposed) {
           rig.geometry.dispose();
           rig.poses.dispose();
+          rig.map?.dispose();
           return null;
         }
         this.bosses.set(id, rig);
@@ -259,6 +321,47 @@ class Library implements StreamingModelLibrary {
       }
     })();
     this.#pendingBosses.set(id, job);
+    return job;
+  }
+
+  loadSkyshipOnDemand(): Promise<ConvertedSkyship | null> {
+    if (this.#disposed) return Promise.resolve(null);
+    if (this.skyshipModel !== null) return Promise.resolve(this.skyshipModel);
+    if (this.#failedSkyship) return Promise.resolve(null);
+    if (this.#pendingSkyship !== null) return this.#pendingSkyship;
+
+    const entry = this.#skyshipEntry;
+    const loader = this.#loader;
+    const file = fileOf(entry, this.#detail.paragons);
+    if (entry === undefined || loader === null || file === null) return Promise.resolve(null);
+
+    const job = (async (): Promise<ConvertedSkyship | null> => {
+      try {
+        const model = await loader.loadAsync(assetUrl(this.#base + file));
+        const converted = convertSkyship(model.scene, {
+          ...(entry.yawOffset === undefined ? {} : { yawOffset: entry.yawOffset }),
+          ...(entry.targetLength === undefined ? {} : { targetLength: entry.targetLength }),
+        });
+        if (converted === null) throw new Error('The skyship model has no geometry.');
+        if (this.#disposed) {
+          converted.geometry.dispose();
+          converted.map?.dispose();
+          return null;
+        }
+        this.skyshipModel = converted;
+        return converted;
+      } catch (reason) {
+        this.#failedSkyship = true;
+        console.warn(
+          `The skyship model ${file} could not be used, so its stand-in is drawn.`,
+          reason,
+        );
+        return null;
+      } finally {
+        this.#pendingSkyship = null;
+      }
+    })();
+    this.#pendingSkyship = job;
     return job;
   }
 
@@ -292,6 +395,12 @@ class Library implements StreamingModelLibrary {
       disposedRigs.add(rig);
       rig.geometry.dispose();
       rig.poses.dispose();
+      rig.map?.dispose();
+    }
+    if (this.skyshipModel !== null) {
+      this.skyshipModel.geometry.dispose();
+      this.skyshipModel.map?.dispose();
+      this.skyshipModel = null;
     }
     for (const shape of this.scenery.values()) shape.dispose();
     if (this.wall !== null) {
@@ -308,8 +417,10 @@ class Library implements StreamingModelLibrary {
     this.scenery.clear();
     this.#pendingRigs.clear();
     this.#pendingBosses.clear();
+    this.#pendingSkyship = null;
     this.#failedRigs.clear();
     this.#failedBosses.clear();
+    this.#failedSkyship = false;
     this.wall = null;
   }
 }
@@ -421,6 +532,7 @@ export async function loadModels(options: LoadModelsOptions): Promise<StreamingM
     dracoLoader,
     manifest.lazyParagons,
     manifest.bosses,
+    manifest.skyship,
   );
 
   /** Loads one file and hands it to `use`. A failure leaves that model as its stand-in. */
@@ -461,7 +573,12 @@ export async function loadModels(options: LoadModelsOptions): Promise<StreamingM
       if (entry === undefined) continue;
       jobs.push(
         load(fileOf(entry, level), (model) => {
-          const rig = convertRig(model.scene, model.animations, clipsFor(entry, model.animations));
+          const rig = convertRig(
+            model.scene,
+            model.animations,
+            clipsFor(entry, model.animations),
+            rigOptionsFor(entry, level),
+          );
           if (rig === null) throw new Error('It has no skeleton.');
           library.rigs.set(id, rig);
         }),

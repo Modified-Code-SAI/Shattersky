@@ -274,4 +274,38 @@ describe('Draco loader wiring and lazy-streaming ModelLibrary', () => {
     expect(await pending).toBeNull();
     expect(library.boss('glacialSovereign')).toBeNull();
   });
+
+  it('deduplicates loadSkyshipOnDemand calls and caches the converted hero skyship', async () => {
+    mockManifestFetch({
+      skyship: {
+        lods: ['units/veh_skyship_hero.glb'],
+        yawOffset: Math.PI / 2,
+        targetLength: 9,
+      },
+    });
+    vi.spyOn(DRACOLoader.prototype, 'dispose').mockImplementation(function (this: DRACOLoader) {
+      return this;
+    });
+
+    const loadAsync = vi
+      .spyOn(GLTFLoader.prototype, 'loadAsync')
+      .mockResolvedValue(fakeSkinnedGltf([]));
+    const library = await loadModels({ quality: 'high' });
+    expect(library.skyship?.()).toBeNull();
+
+    const p1 = library.loadSkyshipOnDemand?.();
+    const p2 = library.loadSkyshipOnDemand?.();
+    expect(p1).toBe(p2);
+    expect(loadAsync).toHaveBeenCalledTimes(1);
+    expect(loadAsync).toHaveBeenCalledWith(
+      'https://shattersky.test/game/models/units/veh_skyship_hero.glb',
+    );
+
+    const ship = await p1;
+    expect(ship).not.toBeNull();
+    expect(library.skyship?.()).toBe(ship);
+
+    library.dispose();
+    expect(library.skyship?.()).toBeNull();
+  });
 });

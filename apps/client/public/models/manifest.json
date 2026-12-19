@@ -1731,10 +1731,12 @@
     },
     "siegeTortoise": {
       "lods": [
-        "units/siegetortoise.glb",
-        "units/siegetortoise_lod1.glb",
+        "units/creature_siegetortoise_v2.glb",
+        "units/creature_siegetortoise_v2.glb",
         "units/siegetortoise_lod2.glb"
       ],
+      "legacyLodFrom": 2,
+      "targetHeight": 1.72,
       "clips": {
         "idle": {
           "clip": "idle",
@@ -1788,10 +1790,12 @@
     },
     "thunderManta": {
       "lods": [
-        "units/thundermanta.glb",
-        "units/thundermanta_lod1.glb",
+        "units/creature_thundermanta_v2.glb",
+        "units/creature_thundermanta_v2.glb",
         "units/thundermanta_lod2.glb"
       ],
+      "legacyLodFrom": 2,
+      "targetHeight": 1.15,
       "clips": {
         "idle": {
           "clip": "idle",
@@ -1888,10 +1892,13 @@
     },
     "skywhale": {
       "lods": [
-        "units/skywhale.glb",
-        "units/skywhale_lod1.glb",
+        "units/creature_skywhale_v2.glb",
+        "units/creature_skywhale_v2.glb",
         "units/skywhale_lod2.glb"
       ],
+      "legacyLodFrom": 2,
+      "yawOffset": 1.5707963,
+      "targetHeight": 2.06,
       "clips": {
         "idle": {
           "clip": "idle",
@@ -2013,6 +2020,65 @@
         }
       }
     }
+  },
+  "lazyParagons": {
+    "vessaKirin": {
+      "lods": [
+        "units/char_vessa_kirin.glb"
+      ],
+      "targetHeight": 1.25,
+      "dropSpikes": true
+    },
+    "isoldeWren": {
+      "lods": [
+        "units/char_isolde_wren.glb"
+      ],
+      "targetHeight": 1.3,
+      "dropSpikes": true
+    },
+    "solMaren": {
+      "lods": [
+        "units/char_sol_maren.glb"
+      ],
+      "targetHeight": 1.4,
+      "dropSpikes": true
+    }
+  },
+  "bosses": {
+    "verdantWarden": {
+      "lods": [
+        "bosses/creature_boss_verdant_warden.glb"
+      ],
+      "targetHeight": 4.8
+    },
+    "solarWyrm": {
+      "lods": [
+        "bosses/creature_boss_solar_wyrm.glb"
+      ],
+      "targetHeight": 4.5,
+      "maxSpan": 8.4
+    },
+    "glacialSovereign": {
+      "lods": [
+        "bosses/creature_boss_glacial_sovereign.glb"
+      ],
+      "targetHeight": 4.8
+    },
+    "tempestLeviathan": {
+      "lods": [
+        "bosses/creature_boss_tempest_leviathan.glb"
+      ],
+      "yawOffset": 1.5707963,
+      "targetHeight": 4.2,
+      "maxSpan": 8.6
+    }
+  },
+  "skyship": {
+    "lods": [
+      "units/veh_skyship_hero.glb"
+    ],
+    "yawOffset": 1.5707963,
+    "targetLength": 9
   },
   "terrain": {
     "bush_0": {
@@ -2150,6 +2216,6 @@
       ]
     }
   },
-  "files": 196,
-  "bytes": 15693132
+  "files": 207,
+  "bytes": 36012588
 }

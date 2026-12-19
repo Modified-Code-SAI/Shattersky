@@ -8,8 +8,19 @@
  *
  * The ship is for the eye only. Nothing in the game depends on it.
  */
-import { BufferAttribute, BufferGeometry, Color, Group, Mesh, Vector3 } from 'three/webgpu';
+import { attribute, texture, uv } from 'three/tsl';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  Group,
+  Mesh,
+  MeshStandardNodeMaterial,
+  Vector3,
+} from 'three/webgpu';
 import type { WorldView } from '@shattersky/protocol';
+import type { ConvertedSkyship } from '../assets/model-convert.ts';
+import type { ModelLibrary } from '../assets/models.ts';
 import type { Particles } from '../fx/particles.ts';
 import { clothColour, TEAM_COLOURS, type SurfaceLibrary } from '../materials/surface.ts';
 import { SHOULDER_REACH } from '../terrain/island-shape.ts';
@@ -81,6 +92,11 @@ export class Skyship {
   readonly #colours: BufferAttribute;
   readonly #pose: ShipPose = { x: 0, y: 0, z: 0, yaw: 0, roll: 0 };
   readonly #hatch = new Vector3();
+  #models: ModelLibrary | undefined;
+  #heroMesh: Mesh | null = null;
+  #heroMaterial: MeshStandardNodeMaterial | null = null;
+  #requestedHero = false;
+  #disposed = false;
   #island = -1;
   #owner = 0;
   /** Where the other Wardens' islands float, as the far view draws them. */
@@ -98,8 +114,9 @@ export class Skyship {
   #first = true;
   #rotorAngle = 0;
 
-  constructor(library: SurfaceLibrary, particles: Particles) {
+  constructor(library: SurfaceLibrary, particles: Particles, models?: ModelLibrary) {
     this.#particles = particles;
+    this.#models = models;
     this.#shape = buildSkyship();
     const material = library.material({ space: 'object' });
     const hull = shapeGeometry(this.#shape);
@@ -151,6 +168,13 @@ export class Skyship {
     this.group.visible = false;
   }
 
+  /** Replaces the backing ModelLibrary when quality presets switch, detaching old hero buffers first. */
+  setModels(models: ModelLibrary): void {
+    this.#detachHero();
+    this.#models = models;
+    this.#requestedHero = false;
+  }
+
   /**
    * Where squads leave the ship, or null when no ship waits over the island.
    * The vector is the ship's own: read it, do not keep it.
@@ -196,6 +220,9 @@ export class Skyship {
     const raid = world.raids.find((r) => r.island === this.#island && r.phase !== 'ended');
     const raider = raid?.attackers[0];
     if (raid !== undefined && raider !== undefined) {
+      if (this.#heroMesh === null && !this.#requestedHero) {
+        this.#tryLoadHero();
+      }
       if (this.#station === null || raider !== this.#raider) {
         // Every island has its own ground, so the simulation does not say where
         // one lies from another. The far view does: each other seat has a neighbour.
@@ -270,8 +297,68 @@ export class Skyship {
   }
 
   dispose(): void {
+    this.#disposed = true;
+    this.#detachHero();
     this.group.removeFromParent();
     for (const geometry of this.#geometries) geometry.dispose();
     this.#geometries.length = 0;
+  }
+
+  #tryLoadHero(): void {
+    const models = this.#models;
+    if (models === undefined) return;
+    this.#requestedHero = true;
+    const existing = models.skyship?.() ?? null;
+    if (existing !== null) {
+      this.#attachHero(existing);
+      return;
+    }
+    const pending = models.loadSkyshipOnDemand?.();
+    if (pending === undefined) return;
+    void pending.then(
+      (hero) => {
+        if (this.#disposed || hero === null || this.#models !== models) return;
+        this.#attachHero(hero);
+      },
+      () => undefined,
+    );
+  }
+
+  #attachHero(hero: ConvertedSkyship): void {
+    this.#detachHero();
+    const material = new MeshStandardNodeMaterial();
+    material.colorNode =
+      hero.map !== undefined ? texture(hero.map, uv()).rgb.mul(0.95) : attribute('color', 'vec3');
+    material.roughness = 0.72;
+    material.metalness = 0.22;
+    const mesh = new Mesh(hero.geometry, material);
+    mesh.name = 'skyship:hero';
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    this.group.add(mesh);
+    this.#heroMesh = mesh;
+    this.#heroMaterial = material;
+    this.#setStandInVisible(false);
+  }
+
+  #detachHero(): void {
+    if (this.#heroMesh !== null) {
+      this.#heroMesh.removeFromParent();
+      this.#heroMesh = null;
+    }
+    if (this.#heroMaterial !== null) {
+      this.#heroMaterial.dispose();
+      this.#heroMaterial = null;
+    }
+    this.#setStandInVisible(true);
+  }
+
+  #setStandInVisible(visible: boolean): void {
+    this.#mesh.visible = visible;
+    this.#portRotor.visible = visible;
+    this.#starboardRotor.visible = visible;
+    this.#thrusterRing.visible = visible;
+    this.#bowLantern.visible = visible;
+    this.#sternLantern.visible = visible;
   }
 }

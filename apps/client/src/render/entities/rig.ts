@@ -22,6 +22,7 @@ import {
   NearestFilter,
   RGBAFormat,
   Vector3,
+  type Texture,
 } from 'three/webgpu';
 import { ShapeBuilder, type Style } from './shapes.ts';
 
@@ -53,6 +54,8 @@ export interface Rig {
   readonly influences: 1 | 2;
   readonly clips: ReadonlyMap<string, Clip>;
   readonly height: number;
+  /** Optional PBR albedo texture preserved from textured glTF/GLB assets (Hunyuan3D 2.1). */
+  readonly map?: Texture;
 }
 
 /**
@@ -68,7 +71,7 @@ export function rigMake(rig: Rig): string {
     })
     .sort()
     .join(',');
-  return `${parts}|${rig.influences}|${rig.poses.type}:${rig.poses.format}`;
+  return `${parts}|${rig.influences}|${rig.poses.type}:${rig.poses.format}|${rig.map === undefined ? 'vc' : 'tex'}`;
 }
 
 /** The movements every troop has. */

@@ -17,6 +17,7 @@ import { GAME_DATA } from '@shattersky/data';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { attribute, clamp, float, max, mix, vec3 } from 'three/tsl';
 import {
@@ -34,6 +35,7 @@ import {
   MeshStandardNodeMaterial,
   PerspectiveCamera,
   PMREMGenerator,
+  Quaternion,
   Scene,
   SRGBColorSpace,
   TorusGeometry,
@@ -41,14 +43,19 @@ import {
   WebGPURenderer,
   type AnimationAction,
   type AnimationClip,
+  type Bone,
   type BufferGeometry,
   type Material,
+  type MeshStandardMaterial,
   type Object3D,
   type RenderTarget,
+  type SkinnedMesh,
+  type Texture,
 } from 'three/webgpu';
 import { equippedSkinFor, masterySummaryFor, type MasteryProgress } from '../game/mastery.ts';
 import { PARAGON_THEMES, type ParagonId } from '../game/paragons.ts';
 import type { QualityName } from '../game/stage.ts';
+import { filterSpikeTriangles, poseHumanoidHeroStance } from '../render/assets/model-convert.ts';
 import { assetUrl } from '../render/assets/textures.ts';
 import {
   buildParagonRig,
@@ -178,6 +185,21 @@ function buildPedestal(accentHex: string): PedestalParts {
   return { group, geometries, materials, inlayMaterial: inlayMat };
 }
 
+const PARAGON_GLBS: Readonly<Record<ParagonId, { readonly path: string; readonly pbr: boolean }>> =
+  {
+    orrinVale: { path: 'models/units/orrin.glb', pbr: false },
+    vessaKirin: { path: 'models/units/char_vessa_kirin.glb', pbr: true },
+    isoldeWren: { path: 'models/units/char_isolde_wren.glb', pbr: true },
+    solMaren: { path: 'models/units/char_sol_maren.glb', pbr: true },
+  };
+
+const _breathAxis = new Vector3(1, 0, 0);
+const _breathQuat = new Quaternion();
+
+function isSkinnedMesh(object: Object3D): object is SkinnedMesh {
+  return (object as SkinnedMesh).isSkinnedMesh === true;
+}
+
 interface ShowcaseRuntime {
   readonly renderer: WebGPURenderer;
   readonly scene: Scene;
@@ -188,8 +210,11 @@ interface ShowcaseRuntime {
   readonly pedestal: PedestalParts;
   readonly rimLight: DirectionalLight;
   readonly loader: GLTFLoader;
+  readonly dracoLoader: DRACOLoader;
   heroGeometries: BufferGeometry[];
   heroMaterials: Material[];
+  heroTextures: Texture[];
+  breathBone: { readonly bone: Bone; readonly baseQuat: Quaternion } | null;
   rig: Rig | null;
   rigMesh: Mesh | null;
   posedGeometry: BufferGeometry | null;
@@ -217,6 +242,7 @@ function disposeHero(rt: ShowcaseRuntime): void {
   }
   rt.activeAction = null;
   rt.glbClips = [];
+  rt.breathBone = null;
   rt.isGlb = false;
 
   while (rt.heroGroup.children.length > 0) {
@@ -231,12 +257,15 @@ function disposeHero(rt: ShowcaseRuntime): void {
   if (rt.rig !== null) {
     rt.rig.geometry.dispose();
     rt.rig.poses.dispose();
+    rt.rig.map?.dispose();
     rt.rig = null;
   }
   for (const geom of rt.heroGeometries) geom.dispose();
   rt.heroGeometries = [];
   for (const mat of rt.heroMaterials) mat.dispose();
   rt.heroMaterials = [];
+  for (const tex of rt.heroTextures) tex.dispose();
+  rt.heroTextures = [];
 }
 
 function fitHeroToPedestal(root: Object3D): void {
@@ -331,22 +360,21 @@ async function loadHeroIntoStage(
   rt.rimLight.color.set(theme.accent);
   rt.pedestal.inlayMaterial.color.set(theme.accent);
 
-  if (paragon !== 'orrinVale') {
-    mountProceduralHero(rt, paragon, height, rank, rigHex);
-    return;
-  }
-
-  // Show procedural Orrin immediately while GLB loads so the pedestal is never empty.
+  // Show procedural stand-in immediately while GLB streams so the pedestal is never empty.
   mountProceduralHero(rt, paragon, height, rank, rigHex);
 
+  const glbSpec = PARAGON_GLBS[paragon];
   try {
-    const gltf = await rt.loader.loadAsync(assetUrl('models/units/orrin.glb'));
+    const gltf = await rt.loader.loadAsync(assetUrl(glbSpec.path));
     if (rt.disposed || rt.loadToken !== token) {
       gltf.scene.traverse((obj) => {
         if (isMesh(obj)) {
           obj.geometry.dispose();
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-          for (const m of mats) m.dispose();
+          for (const m of mats) {
+            (m as MeshStandardMaterial).map?.dispose();
+            m.dispose();
+          }
         }
       });
       return;
@@ -356,12 +384,34 @@ async function loadHeroIntoStage(
     const cloth = clothColorFor(rigHex);
     const geometries: BufferGeometry[] = [];
     const materials: Material[] = [];
+    const textures: Texture[] = [];
+    let skeletonBones: readonly Bone[] = [];
+
     gltf.scene.traverse((obj) => {
       if (!isMesh(obj)) return;
+      if (glbSpec.pbr) {
+        filterSpikeTriangles(obj.geometry);
+        if (isSkinnedMesh(obj) && skeletonBones.length === 0) {
+          skeletonBones = obj.skeleton.bones;
+        }
+      }
       geometries.push(obj.geometry);
       const original = Array.isArray(obj.material) ? obj.material : [obj.material];
       const replaced = original.map((m) => {
-        const next = glbMaterialFor(m.name, cloth);
+        const baseMap = glbSpec.pbr ? (m as MeshStandardMaterial).map : null;
+        let next: Material;
+        if (baseMap !== null && baseMap !== undefined) {
+          textures.push(baseMap);
+          const pbrMat = new MeshStandardNodeMaterial({
+            map: baseMap,
+            color: new Color(0.95, 0.95, 0.95),
+            roughness: 0.76,
+            metalness: 0.16,
+          });
+          next = pbrMat;
+        } else {
+          next = glbMaterialFor(m.name, cloth);
+        }
         m.dispose();
         materials.push(next);
         return next;
@@ -370,6 +420,17 @@ async function loadHeroIntoStage(
       obj.frustumCulled = false;
     });
 
+    let breathBone: { readonly bone: Bone; readonly baseQuat: Quaternion } | null = null;
+    if (glbSpec.pbr && gltf.animations.length === 0 && skeletonBones.length > 0) {
+      poseHumanoidHeroStance(gltf.scene, skeletonBones, 0);
+      const chest = skeletonBones.find((b) =>
+        /spine2|spine1/i.test(b.name.replace(/^mixamorig\d*[:_.-]?/i, '')),
+      );
+      if (chest !== undefined) {
+        breathBone = { bone: chest, baseQuat: chest.quaternion.clone() };
+      }
+    }
+
     const wrapper = new Group();
     wrapper.add(gltf.scene);
     fitHeroToPedestal(wrapper);
@@ -377,12 +438,14 @@ async function loadHeroIntoStage(
 
     rt.heroGeometries = geometries;
     rt.heroMaterials = materials;
-    rt.mixer = new AnimationMixer(gltf.scene);
+    rt.heroTextures = textures;
+    rt.breathBone = breathBone;
+    rt.mixer = gltf.animations.length > 0 ? new AnimationMixer(gltf.scene) : null;
     rt.glbClips = gltf.animations;
     rt.isGlb = true;
     applyClipSelection(rt);
   } catch {
-    // Keep procedural Orrin rig active if GLB fetch/decode fails offline or in restricted envs.
+    // Keep procedural rig active if GLB fetch/decode fails offline or in restricted envs.
   }
 }
 
@@ -490,7 +553,11 @@ export function ParagonShowcase({
         turntable.add(heroGroup);
         scene.add(turntable);
 
-        const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+        const dracoLoader = new DRACOLoader();
+        dracoLoader.setDecoderPath(assetUrl('draco/'));
+        const loader = new GLTFLoader()
+          .setMeshoptDecoder(MeshoptDecoder)
+          .setDRACOLoader(dracoLoader);
 
         runtime = {
           renderer,
@@ -502,8 +569,11 @@ export function ParagonShowcase({
           pedestal,
           rimLight,
           loader,
+          dracoLoader,
           heroGeometries: [],
           heroMaterials: [],
+          heroTextures: [],
+          breathBone: null,
           rig: null,
           rigMesh: null,
           posedGeometry: null,
@@ -551,6 +621,12 @@ export function ParagonShowcase({
 
           if (runtime.isGlb && runtime.mixer !== null) {
             runtime.mixer.update(dt);
+          } else if (runtime.isGlb && runtime.breathBone !== null) {
+            const angle = Math.sin(now * 0.0022) * (runtime.hoveredSlot !== null ? 0.075 : 0.035);
+            _breathQuat.setFromAxisAngle(_breathAxis, angle);
+            runtime.breathBone.bone.quaternion
+              .copy(runtime.breathBone.baseQuat)
+              .multiply(_breathQuat);
           } else if (
             runtime.rig !== null &&
             runtime.rigMesh !== null &&
@@ -589,6 +665,7 @@ export function ParagonShowcase({
         runtime.disposed = true;
         if (runtime.rafId !== 0) window.cancelAnimationFrame(runtime.rafId);
         disposeHero(runtime);
+        runtime.dracoLoader.dispose();
         for (const g of runtime.pedestal.geometries) g.dispose();
         for (const m of runtime.pedestal.materials) m.dispose();
         runtime.room.dispose();

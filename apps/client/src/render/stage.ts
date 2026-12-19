@@ -497,7 +497,7 @@ export class Stage {
     this.#aegis = new Aegis(textures.noise);
     this.scene.add(this.#aegis.mesh);
     this.scene.add(this.marks.group);
-    this.#skyship = new Skyship(this.#library, this.#particles);
+    this.#skyship = new Skyship(this.#library, this.#particles, this.#models);
     this.scene.add(this.#skyship.group);
 
     // Distance fades everything toward the colour of the sky behind it.
@@ -1477,6 +1477,7 @@ export class Stage {
     this.#models = next.library;
     this.#modelsFor = next.quality;
     this.#nextModels = null;
+    this.#skyship.setModels(this.#models);
     // The woods are drawn from the models too, so each kept ground plants its trees again.
     for (const ground of this.#grounds.values()) {
       const shown = ground.woods.group.parent;
