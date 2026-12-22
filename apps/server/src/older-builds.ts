@@ -100,7 +100,8 @@ export function engineFile(version: number): string {
  * bots if that build had them.
  */
 export function engineEntry(serverSource: string, hasBots: boolean): string {
-  const from = (file: string): string => JSON.stringify(join(serverSource, file));
+  const from = (file: string): string =>
+    JSON.stringify(join(serverSource, file).replaceAll('\\', '/'));
   return [
     `import { GAME_DATA } from '@shattersky/data';`,
     `import { MatchHost } from ${from('host.ts')};`,

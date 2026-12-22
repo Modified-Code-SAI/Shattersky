@@ -8,5 +8,8 @@
     "jsx": "react-jsx",
     "jsxImportSource": "preact"
   },
+  // Explicit entries prevent case-insensitive filesystems (Windows/macOS) from
+  // shadowing these .tsx files behind sibling guide.ts / online.ts / services.ts.
+  "files": ["src/ui/Guide.tsx", "src/ui/Online.tsx", "src/ui/Services.tsx"],
   "include": ["src"]
 }

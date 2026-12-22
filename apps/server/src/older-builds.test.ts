@@ -107,8 +107,8 @@ describe('choosing the older builds to keep', () => {
 
   it("finds where this repository's own packages start", () => {
     const entries = workspaceEntries(join(import.meta.dirname, '../../..'));
-    expect(entries['@shattersky/sim']).toMatch(/packages\/sim\/src\/index\.ts$/);
-    expect(entries['@shattersky/balance']).toMatch(/tools\/balance\/src\/index\.ts$/);
+    expect(entries['@shattersky/sim']).toMatch(/packages[/\\]sim[/\\]src[/\\]index\.ts$/);
+    expect(entries['@shattersky/balance']).toMatch(/tools[/\\]balance[/\\]src[/\\]index\.ts$/);
   });
 });
 
