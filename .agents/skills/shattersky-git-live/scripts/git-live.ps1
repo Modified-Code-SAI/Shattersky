@@ -48,14 +48,25 @@ function Invoke-NativeCapture {
   $prevPref = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
   try {
-    $output = & $Command @Arguments 2>&1
+    $raw = & $Command @Arguments 2>&1
     $exitCode = $LASTEXITCODE
   } finally {
     $ErrorActionPreference = $prevPref
   }
+  $stdout = @()
+  $stderr = @()
+  foreach ($item in @($raw)) {
+    if ($item -is [System.Management.Automation.ErrorRecord]) {
+      $stderr += $item.ToString()
+    } elseif ($null -ne $item) {
+      $stdout += [string]$item
+    }
+  }
   return [pscustomobject]@{
     ExitCode = $exitCode
-    Output   = @($output | ForEach-Object { [string]$_ })
+    Output   = @($stdout + $stderr)
+    Stdout   = $stdout
+    Stderr   = $stderr
   }
 }
 
@@ -108,7 +119,7 @@ function Test-IsLinkedWorktree {
 
 function Ensure-GhAccount {
   $res = Invoke-NativeCapture -Command 'gh' -Arguments @('api', 'user', '--jq', '.login')
-  if ($res.ExitCode -eq 0 -and $res.Output.Count -gt 0 -and ($res.Output[0]).Trim() -eq $script:ExpectedGhUser) {
+  if ($res.ExitCode -eq 0 -and $res.Stdout.Count -gt 0 -and ($res.Stdout[0]).Trim() -eq $script:ExpectedGhUser) {
     return
   }
   Write-Output "Active gh account is not $($script:ExpectedGhUser). Attempting switch..."
@@ -117,7 +128,7 @@ function Ensure-GhAccount {
     throw "Unable to switch gh to $($script:ExpectedGhUser). Run 'gh auth login' for $($script:ExpectedGhUser) and retry."
   }
   $check = Invoke-NativeCapture -Command 'gh' -Arguments @('api', 'user', '--jq', '.login')
-  if ($check.ExitCode -ne 0 -or $check.Output.Count -eq 0 -or ($check.Output[0]).Trim() -ne $script:ExpectedGhUser) {
+  if ($check.ExitCode -ne 0 -or $check.Stdout.Count -eq 0 -or ($check.Stdout[0]).Trim() -ne $script:ExpectedGhUser) {
     throw "gh account verification failed after switching. Expected $($script:ExpectedGhUser)."
   }
 }
@@ -311,8 +322,8 @@ function Invoke-Ship {
     $prUrl = ''
     $prNum = ''
     $prView = Invoke-NativeCapture -Command 'gh' -Arguments @('pr', 'view', '--json', 'number,url,state')
-    if ($prView.ExitCode -eq 0 -and $prView.Output.Count -gt 0) {
-      $existingPr = ($prView.Output -join "`n") | ConvertFrom-Json
+    if ($prView.ExitCode -eq 0 -and $prView.Stdout.Count -gt 0) {
+      $existingPr = ($prView.Stdout -join "`n") | ConvertFrom-Json
       if ($existingPr.state -eq 'OPEN') {
         $prNum = [string]$existingPr.number
         $prUrl = [string]$existingPr.url
@@ -334,7 +345,7 @@ function Invoke-Ship {
       if ($prViewAfter.ExitCode -ne 0) {
         throw "Unable to read created PR details: $($prViewAfter.Output -join "`n")"
       }
-      $newPr = ($prViewAfter.Output -join "`n") | ConvertFrom-Json
+      $newPr = ($prViewAfter.Stdout -join "`n") | ConvertFrom-Json
       $prNum = [string]$newPr.number
       $prUrl = [string]$newPr.url
       Write-Output "Created PR #$prNum ($prUrl)."
@@ -346,9 +357,9 @@ function Invoke-Ship {
       $deadline = (Get-Date).AddSeconds(90)
       while ((Get-Date) -lt $deadline) {
         $checksRes = Invoke-NativeCapture -Command 'gh' -Arguments @('pr', 'checks', $prNum, '--json', 'name,state')
-        if ($checksRes.Output.Count -gt 0) {
+        if ($checksRes.Stdout.Count -gt 0) {
           try {
-            $rawJson = ($checksRes.Output -join "`n").Trim()
+            $rawJson = ($checksRes.Stdout -join "`n").Trim()
             if ($rawJson.StartsWith('[')) {
               $parsedChecks = $rawJson | ConvertFrom-Json
               $checks = @($parsedChecks)
@@ -419,10 +430,10 @@ function Find-WorkflowRunForCommit {
     '--limit', '15',
     '--json', 'databaseId,headSha,status,conclusion,url,name'
   )
-  if ($res.ExitCode -ne 0 -or $res.Output.Count -eq 0) {
+  if ($res.ExitCode -ne 0 -or $res.Stdout.Count -eq 0) {
     return $null
   }
-  $raw = ($res.Output -join "`n").Trim()
+  $raw = ($res.Stdout -join "`n").Trim()
   if ($raw -eq '' -or -not $raw.StartsWith('[')) {
     return $null
   }
@@ -483,7 +494,7 @@ function Invoke-VerifyLive {
       if ($viewRes.ExitCode -ne 0) {
         throw "Unable to query $($wf.Label) run $($run.databaseId)."
       }
-      $final = ($viewRes.Output -join "`n") | ConvertFrom-Json
+      $final = ($viewRes.Stdout -join "`n") | ConvertFrom-Json
       if ($final.status -ne 'completed' -or $final.conclusion -ne 'success') {
         throw "$($wf.Label) run $($run.databaseId) is $($final.status)/$($final.conclusion) ($($final.url))."
       }
