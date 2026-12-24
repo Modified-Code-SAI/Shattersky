@@ -18,6 +18,7 @@ test('4-Act Story Campaign displays Acts, Milestones, Objectives & playable Stor
   const errors = watchForErrors(page);
   await page.goto('./');
   await expect(page.getByTestId('first-win-badge')).toBeVisible();
+  await expect(page.getByTestId('menu-warden-pill')).toContainText('⚡');
 
   await page.getByTestId('menu-campaign').click();
   await expect(page.getByTestId('campaign')).toBeVisible();

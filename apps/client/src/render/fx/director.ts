@@ -1223,8 +1223,15 @@ export class EffectDirector {
         const radius = 3.8;
         this.#refraction?.triggerPerfectWard(x, z, radius);
         this.#ring(x, z, radius * 1.2, REFRACTION_COLOURS.brassGold, 0.5);
+        this.#later.push({
+          wait: 0.09,
+          show: () => this.#ring(x, z, radius * 0.72, 0xffffff, 0.34),
+        });
         this.#emitFlash(x, 1.2, z, 2.8, REFRACTION_COLOURS.brassHighlight, 5.0, 0.28);
         this.#sparks(x, 0.8, z, busy ? 8 : 16, REFRACTION_COLOURS.brassGold, 5.4, 0.14);
+        if (!busy) {
+          motes(this.#particles, x, z, 1.35, 10, REFRACTION_COLOURS.brassHighlight, 1.8);
+        }
         this.#emitFlashLight(x, 1.8, z, REFRACTION_COLOURS.brassGold, 28, 16, 0.48);
         this.#emitJolt(x, z, 0.44);
         break;
@@ -1253,9 +1260,19 @@ export class EffectDirector {
             wait: 0.12,
             show: () => this.#ring(x, z, reach * 0.82, palette.accent, 0.52),
           });
+          if (event.phase === 3) {
+            this.#later.push({
+              wait: 0.24,
+              show: () => {
+                this.#ring(x, z, reach * 1.12, 0xffffff, 0.58);
+                this.#emitFlash(x, 2.6, z, reach * 0.55, GOLD, 6.2, 0.3);
+              },
+            });
+          }
           if (!busy) {
             dustCrown(this.#particles, x, z, 1.4, reach * 1.5, 16, DUST);
             this.#sparks(x, 1.8, z, 22, palette.accent, 7.0, 0.18);
+            motes(this.#particles, x, z, 2.2, event.phase === 3 ? 18 : 12, palette.primary, 2.6);
           }
           this.#emitFlashLight(x, 2.8, z, palette.primary, 38, 26, 0.78);
           this.#emitJolt(x, z, event.phase === 3 ? 0.88 : 0.58);

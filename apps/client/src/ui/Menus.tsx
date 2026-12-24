@@ -25,6 +25,7 @@ import {
   MAX_CAMPAIGN_STARS,
   bossesDefeated,
   emptyCampaignProgress,
+  missionsInBiome,
   totalCampaignStars,
   type CampaignProgress,
 } from '../game/campaign.ts';
@@ -36,8 +37,10 @@ import {
   todayKey,
   unclaimedRewardCount,
   wardenLevelSummary,
+  wardenPowerScore,
   type WardenChronicle,
 } from '../game/chronicle.ts';
+import { CAMPAIGN_ACTS } from '../game/story.ts';
 import { dailySkyTrialForDay } from '../game/sky-trials.ts';
 import { BIOMES } from '../render/biomes.ts';
 import {
@@ -694,9 +697,22 @@ export const MainMenu = memo(function MainMenu({
   const campaignIslands = Object.values(campaign.stars).filter((s) => s > 0).length;
   const paragonTheme = PARAGON_THEMES[paragon];
   const paragonRank = masterySummaryFor(mastery, paragon).rank;
+  const fleetPower = wardenPowerScore(chronicle, paragonRank);
   const wardenLevel = wardenLevelSummary(chronicle.xp);
   const talentPts = availableTalentPoints(chronicle);
   const firstWinReady = hasDailyFirstWin(chronicle, todayKey());
+  const readyMilestones = CAMPAIGN_ACTS.reduce((count, act) => {
+    const rStars = missionsInBiome(act.biome).reduce(
+      (sum, m) => sum + (campaign.stars[m.id] ?? 0),
+      0,
+    );
+    return (
+      count +
+      act.milestoneChests.filter(
+        (chest) => rStars >= chest.starsRequired && !chronicle.claimedMilestones.includes(chest.id),
+      ).length
+    );
+  }, 0);
   const vaultBadges = Math.max(
     0,
     unclaimedRewardCount(chronicle, todayKey(), campaignStars, campaignBosses, campaignIslands) -
@@ -771,6 +787,15 @@ export const MainMenu = memo(function MainMenu({
               <span class="blade-badge">
                 {campaignStars}/{MAX_CAMPAIGN_STARS} ★
               </span>
+              {readyMilestones > 0 ? (
+                <span
+                  class="blade-badge reward-ping"
+                  title={`${readyMilestones} Biome Star Milestone Chest${readyMilestones > 1 ? 's' : ''} ready to claim`}
+                  data-testid="menu-campaign-chests"
+                >
+                  ✦ {readyMilestones}
+                </span>
+              ) : null}
             </span>
             <small>4-Act Saga · 20 islands &amp; Boss Titans</small>
           </button>
@@ -1032,7 +1057,8 @@ export const MainMenu = memo(function MainMenu({
               </span>
             </span>
             <small>
-              {amount(chronicle.crowns)} ☀ · {amount(chronicle.dust)} ✧ · {keepingInShort(account)}
+              ⚡ {amount(fleetPower)} · {amount(chronicle.crowns)} ☀ · {amount(chronicle.dust)} ✧ ·{' '}
+              {keepingInShort(account)}
             </small>
           </span>
         </button>

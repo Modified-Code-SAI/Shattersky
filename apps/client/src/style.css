@@ -7589,7 +7589,7 @@ button:focus-visible,
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 12rem;
+  max-width: 17.5rem;
 }
 
 .warden-pill-toggle {
