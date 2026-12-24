@@ -195,9 +195,10 @@ test('Live Campaign raid displays Bonus Objectives tracker and Warden Account di
   await expect(page.getByTestId('result-warden-progress')).toBeVisible();
   await page.getByTestId('to-menu').click();
 
-  // Open Home Citadel and verify live Citadel Defense Rating badge renders cleanly.
+  // Open Home Citadel and verify live Citadel Defense Rating & Boss Monument counter render cleanly.
   await page.getByTestId('menu-build').click();
   await expect(page.getByTestId('citadel-defense-rating')).toBeVisible();
+  await expect(page.getByTestId('citadel-monument-count')).toContainText('0 / 4');
 
   expect(errors).toEqual([]);
 });

@@ -427,6 +427,8 @@ export const WarForgeModal = memo(function WarForgeModal({
               {BRANCHES.map((branch) => {
                 const meta = BRANCH_META[branch];
                 const nodes = WARDEN_TALENTS.filter((t) => t.branch === branch);
+                const branchSpent = nodes.reduce((sum, n) => sum + talentRank(chronicle, n.id), 0);
+                const branchMax = nodes.reduce((sum, n) => sum + n.maxRank, 0);
                 return (
                   <section
                     key={branch}
@@ -435,7 +437,15 @@ export const WarForgeModal = memo(function WarForgeModal({
                     aria-label={`${meta.title} talent branch`}
                   >
                     <header class="talent-col-head">
-                      <h4>{meta.title}</h4>
+                      <div class="talent-col-head-row">
+                        <h4>{meta.title}</h4>
+                        <span
+                          class={`talent-branch-pts tabular${branchSpent > 0 ? ' active' : ''}`}
+                          data-testid={`talent-branch-pts-${branch}`}
+                        >
+                          {branchSpent}/{branchMax}
+                        </span>
+                      </div>
                       <small class="dim">{meta.subtitle}</small>
                     </header>
                     <div class="talent-nodes">
@@ -443,6 +453,10 @@ export const WarForgeModal = memo(function WarForgeModal({
                         const rank = talentRank(chronicle, node.id);
                         const maxed = rank >= node.maxRank;
                         const eligible = canInvestTalent(chronicle, node.id);
+                        const prereqNode =
+                          node.requires !== undefined
+                            ? WARDEN_TALENTS.find((t) => t.id === node.requires)
+                            : undefined;
                         const prereqMet =
                           node.requires === undefined || talentRank(chronicle, node.requires) >= 1;
                         return (
@@ -465,6 +479,9 @@ export const WarForgeModal = memo(function WarForgeModal({
                             </div>
                             <strong class="talent-node-name">{node.name}</strong>
                             <span class="talent-node-effect small">{node.perRankLabel}</span>
+                            {!prereqMet && prereqNode !== undefined ? (
+                              <span class="talent-prereq-hint">🔒 Requires {prereqNode.name}</span>
+                            ) : null}
                           </button>
                         );
                       })}

@@ -815,6 +815,7 @@ export function BuildHud({
   model,
   guided,
   guidedUnit,
+  bossMonumentsCount = 0,
   actions,
 }: {
   model: BuildModel;
@@ -822,6 +823,8 @@ export function BuildHud({
   guided: string | null;
   /** The troop the guide's hint names, by its id. Null when it names none. */
   guidedUnit: string | null;
+  /** Count of conquered Act Boss 3D Trophy Monuments standing on the Home Citadel (0..4). */
+  bossMonumentsCount?: number;
   actions: UiActions;
 }) {
   const selection = model.selection;
@@ -956,6 +959,10 @@ export function BuildHud({
                   </div>
                   <span class="dim small">
                     {def.defenses} Defenses · {def.traps} Traps · {def.walls} Walls
+                  </span>
+                  <span class="citadel-monument-row small" data-testid="citadel-monument-count">
+                    <span>Boss Trophy Monuments</span>
+                    <strong class="tabular">{bossMonumentsCount} / 4</strong>
                   </span>
                 </div>
               );

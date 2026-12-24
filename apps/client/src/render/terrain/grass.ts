@@ -61,7 +61,7 @@ import type { QualitySettings } from '../quality.ts';
 import type { Atmosphere } from '../sky/atmosphere.ts';
 import { groundCoverAt, type NoiseField } from './cover.ts';
 import type { IslandShape } from './island-shape.ts';
-import { groundNoise, meadowAt, meadowFacing } from './palette.ts';
+import { PALETTE_UNIFORMS, groundNoise, meadowAt, meadowFacing } from './palette.ts';
 
 type Vec3Node = Node<'vec3'>;
 type Vec4Node = Node<'vec4'>;
@@ -364,16 +364,59 @@ export class Grass {
     const up = varying(positionGeometry.y);
     // The very green of the ground under the tuft, worked out the same way,
     // so a tuft grows out of the meadow without an edge. It is a little
-    // sunnier toward the tip.
+    // sunnier toward the tip, and gusts ripple a bright wave across the grass.
     const ground = groundNoise(noiseTexture, root);
     const tinted = varying(meadowAt(ground, trait.z).mul(mix(float(0.95), float(1.06), trait.x)));
-    const tip = tinted.mul(vec3(1.24, 1.22, 0.96));
+    const gustWave = varying(smoothstep(0.05, 0.95, gust));
+    const tipBoost = mix(float(1.0), float(1.12), gustWave);
+    let tip: Vec3Node = tinted.mul(vec3(1.24, 1.22, 0.96)).mul(tipBoost);
+
+    // Biome-signature grass tip flora & weathering (0 extra draw calls):
+    // 1. Highmeadow: ~9% of lush tufts bloom with painterly golden buttercup / cream clover tips.
+    const meadowMask = PALETTE_UNIFORMS.snowCap
+      .add(PALETTE_UNIFORMS.calderaGlow)
+      .add(PALETTE_UNIFORMS.desertSheen)
+      .clamp(0, 1)
+      .oneMinus();
+    const bloomMask = varying(
+      smoothstep(0.9, 0.985, trait.x).mul(smoothstep(0.45, 0.85, trait.y)),
+    ).mul(meadowMask);
+    const bloomCol = mix(
+      vec3(0.98, 0.86, 0.42),
+      vec3(0.96, 0.94, 0.84),
+      varying(smoothstep(0.94, 0.99, trait.x)),
+    );
+    tip = mix(tip, bloomCol, bloomMask.mul(0.85));
+    // 2. Frostspire: crystalline hoarfrost snow-tips.
+    tip = mix(tip, vec3(0.88, 0.95, 1.0), PALETTE_UNIFORMS.snowCap.mul(0.68));
+    // 3. Suncrest: warm sun-bleached savannah golden plumes.
+    tip = mix(tip, vec3(1.02, 0.86, 0.52), PALETTE_UNIFORMS.desertSheen.mul(0.44));
+    // 4. Stormpeak: dark charred volcanic scrub with rare smoldering ember tips.
+    const emberBlade = varying(smoothstep(0.88, 0.99, trait.x)).mul(PALETTE_UNIFORMS.calderaGlow);
+    tip = mix(tip, vec3(0.28, 0.21, 0.19), PALETTE_UNIFORMS.calderaGlow.mul(0.42));
+
     const shaded: Vec3Node = mix(tinted, tip, smoothstep(0.15, 1, up));
     material.colorNode = shaded;
-    // Sunlight coming through the blades toward the camera makes them glow.
+    // Sunlight coming through the blades toward the camera makes them glow,
+    // plus subtle Stormpeak ember sparks and Frostspire frost glints at the very tips.
     const toCamera = normalize(cameraPosition.sub(positionWorld));
     const through = pow(max(dot(toCamera, atmosphere.sunDirection.negate()), 0), 3);
-    material.emissiveNode = tinted.mul(atmosphere.sunLight).mul(through.mul(up).mul(0.035));
+    const tipBand = smoothstep(0.55, 0.98, up);
+    const emberTipGlow = vec3(1.2, 0.36, 0.08)
+      .mul(emberBlade)
+      .mul(tipBand)
+      .mul(gustWave.mul(0.45).add(0.55))
+      .mul(0.65);
+    const frostGlint = vec3(0.82, 0.94, 1.0)
+      .mul(PALETTE_UNIFORMS.snowCap)
+      .mul(tipBand)
+      .mul(through.mul(0.55).add(0.06))
+      .mul(0.24);
+    material.emissiveNode = tinted
+      .mul(atmosphere.sunLight)
+      .mul(through.mul(up).mul(0.04))
+      .add(emberTipGlow)
+      .add(frostGlint);
     material.roughnessNode = float(0.93);
     material.metalnessNode = float(0);
     material.aoNode = mix(float(0.88), float(1), up);

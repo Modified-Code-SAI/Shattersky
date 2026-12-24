@@ -271,6 +271,10 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
           model={model.build}
           guided={model.guide?.next?.piece ?? null}
           guidedUnit={model.guide?.next?.unit ?? null}
+          bossMonumentsCount={
+            ['hm-3', 'sc-3', 'fs-3', 'sp-3'].filter((id) => (model.campaign.stars[id] ?? 0) > 0)
+              .length
+          }
           actions={actions}
         />
       )}

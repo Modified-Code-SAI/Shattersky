@@ -9193,10 +9193,33 @@ button:focus-visible,
   border-top: 3px solid var(--branch-accent, var(--accent));
 }
 
+.talent-col-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
 .talent-col-head h4 {
   margin: 0;
   font-size: 0.96rem;
   color: var(--branch-accent, var(--accent-bright));
+}
+
+.talent-branch-pts {
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-dim);
+  background: rgb(255 255 255 / 6%);
+  border: 1px solid rgb(255 255 255 / 12%);
+}
+
+.talent-branch-pts.active {
+  color: var(--branch-accent, var(--accent-bright));
+  background: color-mix(in srgb, var(--branch-accent, #e8b44c) 16%, rgb(16 20 30 / 85%));
+  border-color: color-mix(in srgb, var(--branch-accent, #e8b44c) 45%, transparent);
 }
 
 .talent-nodes {
@@ -9262,6 +9285,24 @@ button:focus-visible,
 .talent-node-effect {
   color: #bfd0e6;
   line-height: 1.32;
+}
+
+.talent-prereq-hint {
+  margin-top: 0.14rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: rgb(228 190 128 / 78%);
+}
+
+.citadel-monument-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-top: 0.16rem;
+  padding-top: 0.24rem;
+  border-top: 1px solid rgb(244 205 120 / 16%);
+  color: #e9d29a;
 }
 
 .relic-loadout-bar {
