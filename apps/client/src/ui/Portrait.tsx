@@ -851,6 +851,120 @@ function HeroCrest({ id }: { id: string }) {
       </svg>
     );
   }
+  if (id === 'chestIronwood') {
+    return (
+      <svg class="hero-crest" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <radialGradient id={bgId} cx="50%" cy="46%" r="60%">
+            <stop offset="0%" stop-color="#3c342b" />
+            <stop offset="100%" stop-color="#141210" />
+          </radialGradient>
+          <linearGradient id={fgId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#a87b4f" />
+            <stop offset="55%" stop-color="#754f2f" />
+            <stop offset="100%" stop-color="#4d321c" />
+          </linearGradient>
+        </defs>
+        <rect width="64" height="64" rx="10" fill={`url(#${bgId})`} />
+        <rect
+          x="12"
+          y="22"
+          width="40"
+          height="28"
+          rx="4"
+          fill={`url(#${fgId})`}
+          stroke="#b8c2cc"
+          stroke-width="2"
+        />
+        <path d="M12 31H52" stroke="#f0c874" stroke-width="2" />
+        <rect x="16" y="22" width="4" height="28" fill="#8b95a3" />
+        <rect x="44" y="22" width="4" height="28" fill="#8b95a3" />
+        <rect
+          x="27"
+          y="27"
+          width="10"
+          height="11"
+          rx="2"
+          fill="#e6b655"
+          stroke="#fff2c9"
+          stroke-width="1.2"
+        />
+        <circle cx="32" cy="32.5" r="2" fill="#2b2014" />
+      </svg>
+    );
+  }
+  if (id === 'chestGilded') {
+    return (
+      <svg class="hero-crest" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <radialGradient id={bgId} cx="50%" cy="44%" r="60%">
+            <stop offset="0%" stop-color="#1d4c6e" />
+            <stop offset="100%" stop-color="#0b1524" />
+          </radialGradient>
+          <linearGradient id={fgId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#fff0b8" />
+            <stop offset="52%" stop-color="#e8b248" />
+            <stop offset="100%" stop-color="#966418" />
+          </linearGradient>
+        </defs>
+        <rect width="64" height="64" rx="10" fill={`url(#${bgId})`} />
+        <path
+          d="M11 26C11 19 20 15 32 15C44 15 53 19 53 26V48C53 50 51 52 49 52H15C13 52 11 50 11 48Z"
+          fill="#22456e"
+          stroke={`url(#${fgId})`}
+          stroke-width="2.4"
+        />
+        <path d="M11 30H53" stroke={`url(#${fgId})`} stroke-width="2.4" />
+        <rect x="17" y="18" width="4.5" height="33" fill={`url(#${fgId})`} />
+        <rect x="42.5" y="18" width="4.5" height="33" fill={`url(#${fgId})`} />
+        <polygon
+          points="32,21 38,30 32,39 26,30"
+          fill="#7ee6ff"
+          stroke="#ffffff"
+          stroke-width="1.3"
+        />
+      </svg>
+    );
+  }
+  if (id === 'chestMythic') {
+    return (
+      <svg class="hero-crest" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <radialGradient id={bgId} cx="50%" cy="42%" r="62%">
+            <stop offset="0%" stop-color="#5d2b8a" />
+            <stop offset="100%" stop-color="#140921" />
+          </radialGradient>
+          <linearGradient id={fgId} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fff8cc" />
+            <stop offset="50%" stop-color="#f5c654" />
+            <stop offset="100%" stop-color="#c97d22" />
+          </linearGradient>
+        </defs>
+        <rect width="64" height="64" rx="10" fill={`url(#${bgId})`} />
+        <path
+          d="M20 17L24 9L29 14L32 7L35 14L40 9L44 17Z"
+          fill={`url(#${fgId})`}
+          stroke="#fff9de"
+          stroke-width="1.1"
+          stroke-linejoin="round"
+        />
+        <path
+          d="M11 28C11 22 20 19 32 19C44 19 53 22 53 28V49C53 51 51 53 49 53H15C13 53 11 51 11 49Z"
+          fill="#2d174a"
+          stroke={`url(#${fgId})`}
+          stroke-width="2.4"
+        />
+        <path d="M11 33H53" stroke={`url(#${fgId})`} stroke-width="2.4" />
+        <polygon
+          points="32,23 39,33 32,43 25,33"
+          fill="#df9cff"
+          stroke="#fff6d6"
+          stroke-width="1.35"
+        />
+        <circle cx="32" cy="33" r="3" fill="#ffffff" />
+      </svg>
+    );
+  }
   return null;
 }
 
@@ -879,6 +993,9 @@ const HERO_CREST_IDS: ReadonlySet<string> = new Set([
   'observatory',
   'corsairs',
   'chronicle',
+  'chestIronwood',
+  'chestGilded',
+  'chestMythic',
 ]);
 
 function hasHeroCrest(id: string): boolean {

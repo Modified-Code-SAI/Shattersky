@@ -150,15 +150,41 @@ export class Sky {
       .mul(solarShimmer)
       .mul(this.#solarStrength);
 
+    // Painterly sunlit silver-gold cirrus cloud rim forward-scattering across all biomes.
+    const cirrusEdge = smoothstep(0.44, 0.68, wisp).mul(smoothstep(0.68, 0.92, wisp).oneMinus());
+    const cirrusForward = pow(max(sunAlign, 1e-5), float(4.0));
+    const cirrusRim = mix(atmosphere.sunColour.rgb, vec3(1.0, 0.97, 0.9), 0.35)
+      .mul(cirrusEdge)
+      .mul(cirrusForward.mul(0.55).add(0.09))
+      .mul(atmosphere.skyLight);
+
+    // Cosmic twilight / Starfall nebula ribbon arching gently overhead when skyLight dims.
+    const twilightFactor = smoothstep(0.54, 0.86, atmosphere.skyLight).oneMinus();
+    const nebulaArc = smoothstep(0.0, 0.42, abs(direction.x.mul(0.75).sub(direction.z.mul(0.65))))
+      .oneMinus()
+      .mul(smoothstep(0.12, 0.46, direction.y));
+    const nebulaDetail = smoothstep(0.32, 0.78, broad.b.mul(0.6).add(fine.r.mul(0.4)));
+    const nebulaCol = mix(
+      vec3(0.24, 0.42, 0.88),
+      vec3(0.62, 0.38, 0.92),
+      clamp(direction.y.mul(1.4), 0, 1),
+    )
+      .mul(nebulaArc)
+      .mul(nebulaDetail)
+      .mul(twilightFactor)
+      .mul(cover.mul(0.7).oneMinus())
+      .mul(0.36);
+
     const skyBase = atmosphere
       .sky(direction, { sunDisc: true })
+      .add(nebulaCol)
       .add(atmosphere.cloudLight.rgb.mul(starMask).mul(1.8))
       .add(auroraCol.mul(auroraIntensity).mul(0.62))
       .add(emberCol.mul(emberBand).mul(0.42))
       .add(solarCol);
     visible.colorNode = mix(
       skyBase,
-      cloud.add(emberCol.mul(emberBand).mul(0.18)).add(solarCol.mul(0.28)),
+      cloud.add(cirrusRim).add(emberCol.mul(emberBand).mul(0.18)).add(solarCol.mul(0.28)),
       cover,
     );
     this.dome = new Mesh(new IcosahedronGeometry(DOME_RADIUS, 5), visible);

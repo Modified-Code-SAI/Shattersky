@@ -42,10 +42,10 @@ const CHEST_BADGES: Readonly<Record<ChestTier, string>> = {
   mythic: 'HIGH LEGENDARY',
 };
 
-const CHEST_EMBLEMS: Readonly<Record<ChestTier, string>> = {
-  ironwood: '❖',
-  gilded: '✦',
-  mythic: '👑',
+const CHEST_PORTRAITS: Readonly<Record<ChestTier, string>> = {
+  ironwood: 'chestIronwood',
+  gilded: 'chestGilded',
+  mythic: 'chestMythic',
 };
 
 const RARITY_LABELS: Readonly<Record<string, string>> = {
@@ -362,7 +362,7 @@ export const VaultModal = memo(function VaultModal({
                   >
                     <span class="chest-tier-badge">{CHEST_BADGES[tier]}</span>
                     <div class="chest-emblem" aria-hidden="true">
-                      {CHEST_EMBLEMS[tier]}
+                      <Portrait id={CHEST_PORTRAITS[tier]} />
                     </div>
                     <h3>{spec.name}</h3>
                     <p class="dim small">{spec.subtitle}</p>
