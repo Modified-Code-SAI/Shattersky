@@ -1425,7 +1425,7 @@ export class EffectDirector {
     if (!shown) this.#ring(aim.x, aim.z, 3.2, colour, 0.6);
   }
 
-  /** A comet striking the ground: a flash, a ring racing outward, and a crown of dust. */
+  /** A comet striking the ground: a flash, concentric rings racing outward, motes, and a crown of dust. */
   #impact(x: number, z: number, radius: number, colour: number): void {
     const particles = this.#particles;
     particles.light({
@@ -1439,8 +1439,13 @@ export class EffectDirector {
       bright: 5,
     });
     this.#ring(x, z, radius * 1.9, colour, 0.5);
+    this.#later.push({
+      wait: 0.08,
+      show: () => this.#ring(x, z, radius * 1.18, GOLD, 0.36),
+    });
     dustCrown(particles, x, z, 0.4, 3.6, 12, DUST);
     this.#sparks(x, 0.3, z, 14, 0xffc890, 5.5, 0.14);
+    motes(particles, x, z, radius * 0.5, 6, colour, 0.95);
     this.#jolt(x, z, 0.45);
   }
 

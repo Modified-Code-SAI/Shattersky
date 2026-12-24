@@ -1511,8 +1511,40 @@ button.quiet:hover:not(:disabled) {
 }
 
 .raid-breakdown .entry-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   font-weight: 600;
   color: var(--ink);
+}
+
+.breakdown-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.06rem 0.38rem;
+  border-radius: 999px;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.3;
+}
+
+.breakdown-badge.mvp {
+  color: #161108;
+  background: linear-gradient(135deg, #f9dc84, #d99f3c);
+  box-shadow: 0 0 10px rgb(244 205 120 / 35%);
+}
+
+.breakdown-badge.anchor {
+  color: #e9f6ff;
+  background: rgb(62 126 184 / 42%);
+  border: 1px solid rgb(132 208 255 / 55%);
+}
+
+.raid-breakdown li.standout-mvp .entry-bar.attacker > span {
+  background: linear-gradient(90deg, #d79c3a, #ffea9e);
+  box-shadow: 0 0 8px rgb(249 220 132 / 42%);
 }
 
 .raid-breakdown .entry-stat {
@@ -8944,6 +8976,36 @@ button:focus-visible,
 }
 
 /* --- War-Forge Arsenal, Talent Tree & Relic Loadout --- */
+.trophy-progress-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.36rem;
+  padding: 0.6rem 0.78rem;
+  border-radius: var(--radius-small);
+  background: linear-gradient(180deg, rgb(28 32 46 / 84%), rgb(15 19 29 / 90%));
+  border: 1px solid rgb(244 205 120 / 34%);
+}
+
+.trophy-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.trophy-pct-pill {
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-weight: 700;
+  color: #f8e2a6;
+  background: rgb(244 205 120 / 16%);
+  border: 1px solid rgb(244 205 120 / 38%);
+}
+
+.trophy-mastery-bar {
+  height: 0.34rem;
+}
+
 .arsenal-filter-row,
 .trophy-filters {
   display: flex;
@@ -9609,6 +9671,11 @@ button:focus-visible,
   justify-content: space-between;
   align-items: flex-start;
   gap: 0.5rem;
+}
+
+.trophy-head > .tabular {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .trophy-cat {

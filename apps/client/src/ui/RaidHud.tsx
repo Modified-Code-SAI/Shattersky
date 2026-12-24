@@ -215,21 +215,31 @@ function RaidBreakdown({ breakdown }: { breakdown: RaidBreakdownModel }) {
         <div class="breakdown-col">
           <h3>Raid vanguard</h3>
           <ul>
-            {breakdown.attackers.map((item) => (
-              <li key={item.id}>
-                <div class="entry-head">
-                  <span class="entry-name">{item.name}</span>
-                  <span class="entry-stat">{contributionDetail(item, 'attacker')}</span>
-                </div>
-                <span class="entry-bar attacker" aria-hidden="true">
-                  <span
-                    style={{
-                      width: `${Math.max(4, Math.round((item.damage / maxAttacker) * 100))}%`,
-                    }}
-                  />
-                </span>
-              </li>
-            ))}
+            {breakdown.attackers.map((item, idx) => {
+              const isMvp = idx === 0 && item.damage > 0;
+              return (
+                <li key={item.id} class={isMvp ? 'standout-mvp' : undefined}>
+                  <div class="entry-head">
+                    <span class="entry-name">
+                      {item.name}
+                      {isMvp ? (
+                        <span class="breakdown-badge mvp" data-testid="breakdown-mvp">
+                          ★ MVP
+                        </span>
+                      ) : null}
+                    </span>
+                    <span class="entry-stat">{contributionDetail(item, 'attacker')}</span>
+                  </div>
+                  <span class="entry-bar attacker" aria-hidden="true">
+                    <span
+                      style={{
+                        width: `${Math.max(4, Math.round((item.damage / maxAttacker) * 100))}%`,
+                      }}
+                    />
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : null}
@@ -237,21 +247,31 @@ function RaidBreakdown({ breakdown }: { breakdown: RaidBreakdownModel }) {
         <div class="breakdown-col">
           <h3>Stronghold standouts</h3>
           <ul>
-            {breakdown.defenders.map((item) => (
-              <li key={item.id}>
-                <div class="entry-head">
-                  <span class="entry-name">{item.name}</span>
-                  <span class="entry-stat">{contributionDetail(item, 'defender')}</span>
-                </div>
-                <span class="entry-bar defender" aria-hidden="true">
-                  <span
-                    style={{
-                      width: `${Math.max(4, Math.round((item.damage / maxDefender) * 100))}%`,
-                    }}
-                  />
-                </span>
-              </li>
-            ))}
+            {breakdown.defenders.map((item, idx) => {
+              const isAnchor = idx === 0 && item.damage > 0;
+              return (
+                <li key={item.id} class={isAnchor ? 'standout-anchor' : undefined}>
+                  <div class="entry-head">
+                    <span class="entry-name">
+                      {item.name}
+                      {isAnchor ? (
+                        <span class="breakdown-badge anchor" data-testid="breakdown-anchor">
+                          🛡 Anchor
+                        </span>
+                      ) : null}
+                    </span>
+                    <span class="entry-stat">{contributionDetail(item, 'defender')}</span>
+                  </div>
+                  <span class="entry-bar defender" aria-hidden="true">
+                    <span
+                      style={{
+                        width: `${Math.max(4, Math.round((item.damage / maxDefender) * 100))}%`,
+                      }}
+                    />
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : null}

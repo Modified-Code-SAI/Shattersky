@@ -85,8 +85,20 @@ export const VaultModal = memo(function VaultModal({
   const claimableTrophies = achievements.filter((a) => a.completed && !a.claimed).length;
   const totalClaimable = (tributeReady ? 1 : 0) + claimableContracts + claimableTrophies;
 
-  const filteredAchievements =
-    trophyFilter === 'all' ? achievements : achievements.filter((a) => a.category === trophyFilter);
+  const unlockedTrophies = achievements.filter((a) => a.completed).length;
+  const claimedTrophies = achievements.filter((a) => a.claimed).length;
+  const trophyCompletionPct = Math.round(
+    (unlockedTrophies / Math.max(1, achievements.length)) * 100,
+  );
+  const filteredAchievements = (
+    trophyFilter === 'all' ? achievements : achievements.filter((a) => a.category === trophyFilter)
+  )
+    .slice()
+    .sort((a, b) => {
+      const rank = (x: (typeof achievements)[number]) =>
+        x.completed && !x.claimed ? 0 : x.claimed ? 2 : 1;
+      return rank(a) - rank(b);
+    });
 
   const pityPct = Math.min(1, synced.vaultPity / VAULT_HARD_PITY_CAP);
   const nextTributeDay = (synced.tributeStreak % 7) + 1;
@@ -453,18 +465,38 @@ export const VaultModal = memo(function VaultModal({
 
         {tab === 'trophies' ? (
           <div class="trophies-pane">
+            <div class="trophy-progress-strip" data-testid="trophy-progress-bar">
+              <div class="trophy-progress-head">
+                <span class="small">
+                  <strong>Trophy Hall Mastery</strong> · {unlockedTrophies} / {achievements.length}{' '}
+                  Unlocked · {claimedTrophies} Claimed
+                </span>
+                <span class="small tabular trophy-pct-pill">{trophyCompletionPct}%</span>
+              </div>
+              <div class="contract-bar trophy-mastery-bar">
+                <Bar share={unlockedTrophies / Math.max(1, achievements.length)} />
+              </div>
+            </div>
             <div class="trophy-filters" role="group" aria-label="Filter trophies">
-              {(['all', 'campaign', 'combat', 'forge', 'collection'] as const).map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  class={trophyFilter === cat ? 'on' : 'quiet'}
-                  onClick={() => setTrophyFilter(cat)}
-                  data-testid={`trophy-filter-${cat}`}
-                >
-                  {cat === 'all' ? 'All Trophies' : cat[0]!.toUpperCase() + cat.slice(1)}
-                </button>
-              ))}
+              {(['all', 'campaign', 'combat', 'forge', 'collection'] as const).map((cat) => {
+                const subset =
+                  cat === 'all' ? achievements : achievements.filter((a) => a.category === cat);
+                const doneCount = subset.filter((a) => a.completed).length;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    class={trophyFilter === cat ? 'on' : 'quiet'}
+                    onClick={() => setTrophyFilter(cat)}
+                    data-testid={`trophy-filter-${cat}`}
+                  >
+                    {cat === 'all' ? 'All Trophies' : cat[0]!.toUpperCase() + cat.slice(1)}{' '}
+                    <span class="dim tabular">
+                      ({doneCount}/{subset.length})
+                    </span>
+                  </button>
+                );
+              })}
             </div>
             <div class="trophy-grid" data-testid="trophy-list">
               {filteredAchievements.map((ach) => (

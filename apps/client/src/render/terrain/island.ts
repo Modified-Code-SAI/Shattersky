@@ -417,6 +417,25 @@ export function createRockMaterial(
     .mul(veinPulse)
     .mul(veinStrength);
 
+  // Sub-Island Starheart Gravity-Core Underglow: soft biome-tinted aether/caldera radiance
+  // pulsing through the tapering subterranean underside spires holding each island aloft (0 extra draw calls).
+  const coreDepth: FloatNode = smoothstep(0.42, 0.92, depth);
+  const coreRibs: FloatNode = smoothstep(0.28, 0.78, drift.b.mul(0.6).add(dab.a.mul(0.4)));
+  const corePulse: FloatNode =
+    atmosphere !== undefined
+      ? sin(atmosphere.time.mul(1.35).add(depth.mul(5.2)))
+          .mul(0.22)
+          .add(0.88)
+      : float(0.9);
+  const coreStrength: FloatNode = mix(float(0.58), float(1.25), PALETTE_UNIFORMS.calderaGlow);
+  rockGlow = rockGlow.add(
+    PALETTE_UNIFORMS.veinColour
+      .mul(coreDepth)
+      .mul(coreRibs.mul(0.65).add(0.35))
+      .mul(corePulse)
+      .mul(coreStrength),
+  );
+
   if (atmosphere !== undefined && !simplified) {
     // Soft biome-aware Fresnel rim sheen along upward-facing cliff lips so islands pop against the cloud sea.
     const cliffFresnel: FloatNode = pow(
