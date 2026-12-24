@@ -14,6 +14,7 @@ import {
   dot,
   float,
   fract,
+  max,
   mix,
   normalView,
   positionViewDirection,
@@ -121,7 +122,7 @@ export class Aegis {
     const round: FloatNode = uv().x;
     // Brightest where the dome turns away from the eye: its outline against the sky.
     const facing = abs(dot(normalView, positionViewDirection));
-    const edge = pow(facing.oneMinus(), float(3.2));
+    const edge = pow(max(facing.oneMinus(), 1e-5), float(3.2));
     // Two soft noises drifting round and upward: the slow shimmer of the film.
     const drift: Vec4Node = texture(
       noise,

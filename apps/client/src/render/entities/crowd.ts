@@ -660,7 +660,10 @@ function troopMaterial(
   emissive = emissive.add(biomeBounce);
   if (!simplified) {
     // Crisp Fresnel rim light separates troop silhouettes cleanly against grass and stone.
-    const fresnel = pow(abs(dot(viewNormal, positionViewDirection)).oneMinus(), float(2.8));
+    const fresnel = pow(
+      max(abs(dot(viewNormal, positionViewDirection)).oneMinus(), 1e-5),
+      float(2.8),
+    );
     const upBias = smoothstep(-0.2, 0.7, worldNormal.y).mul(0.65).add(0.35);
     const rim = mix(atmosphere.horizon.rgb, atmosphere.sunColour.rgb, 0.35)
       .mul(fresnel)
@@ -699,7 +702,10 @@ function phantomMaterial(rig: Rig, atmosphere: Atmosphere): MeshStandardNodeMate
   // How far up the soldier a point is, from its rest shape: 0 at the feet, 1 at the head.
   const up = varying(positionGeometry.y.div(uniform(rig.height)));
   // Brightest where it turns away from the eye: its outline.
-  const rim = pow(abs(dot(normalize(facing), positionViewDirection)).oneMinus(), float(2.2));
+  const rim = pow(
+    max(abs(dot(normalize(facing), positionViewDirection)).oneMinus(), 1e-5),
+    float(2.2),
+  );
   const shimmer = sin(up.mul(11).sub(atmosphere.time.mul(2.6)))
     .mul(0.5)
     .add(0.5);
@@ -746,7 +752,7 @@ class ContactShadows {
       float(CONTACT_SHADOW_Y),
       place.y.add(corner.y.mul(place.z)),
     );
-    const falloff = pow(smoothstep(0.08, 1, length(corner)).oneMinus(), float(1.7));
+    const falloff = pow(max(smoothstep(0.08, 1, length(corner)).oneMinus(), 1e-5), float(1.7));
     material.colorNode = vec3(0.05, 0.06, 0.09);
     material.opacityNode = falloff.mul(place.w);
     material.transparent = true;

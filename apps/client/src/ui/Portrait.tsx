@@ -816,6 +816,41 @@ function HeroCrest({ id }: { id: string }) {
       </svg>
     );
   }
+  if (id === 'chronicle') {
+    return (
+      <svg class="hero-crest" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <radialGradient id={bgId} cx="50%" cy="44%" r="60%">
+            <stop offset="0%" stop-color="#3c2f1b" />
+            <stop offset="100%" stop-color="#110e0a" />
+          </radialGradient>
+          <linearGradient id={fgId} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fff8d6" />
+            <stop offset="52%" stop-color="#f2c45a" />
+            <stop offset="100%" stop-color="#a67222" />
+          </linearGradient>
+        </defs>
+        <rect width="64" height="64" rx="10" fill={`url(#${bgId})`} />
+        <circle cx="32" cy="32" r="22" fill="none" stroke="#f0c975" stroke-width="1.5" />
+        <circle
+          cx="32"
+          cy="32"
+          r="15"
+          fill="none"
+          stroke="#d4a44a"
+          stroke-width="1.2"
+          stroke-dasharray="4 3"
+        />
+        <polygon
+          points="32,8 36,26 54,32 36,38 32,56 28,38 10,32 28,26"
+          fill={`url(#${fgId})`}
+          stroke="#fff8e0"
+          stroke-width="1.15"
+        />
+        <circle cx="32" cy="32" r="4.5" fill="#fffbe6" />
+      </svg>
+    );
+  }
   return null;
 }
 
@@ -843,6 +878,7 @@ const HERO_CREST_IDS: ReadonlySet<string> = new Set([
   'foundry',
   'observatory',
   'corsairs',
+  'chronicle',
 ]);
 
 function hasHeroCrest(id: string): boolean {

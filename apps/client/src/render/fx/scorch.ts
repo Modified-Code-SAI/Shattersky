@@ -11,6 +11,7 @@ import {
   clamp,
   float,
   length,
+  max,
   mix,
   positionGeometry,
   pow,
@@ -122,7 +123,7 @@ export class ScorchMarks {
     );
 
     material.colorNode = soot.add(ember);
-    material.opacityNode = clamp(pow(mask, float(1.35)).mul(state.x), 0, 0.88);
+    material.opacityNode = clamp(pow(max(mask, 1e-5), float(1.35)).mul(state.x), 0, 0.88);
     material.transparent = true;
     material.depthWrite = false;
     material.blending = NormalBlending;

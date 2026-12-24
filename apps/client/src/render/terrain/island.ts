@@ -302,7 +302,7 @@ export class Island {
     const glintTime = atmosphere !== undefined ? atmosphere.time.mul(0.55) : float(0);
     const glintSample = texture(noise, xz.mul(0.83).add(vec2(glintTime.mul(0.02), 0)));
     const snowSparkle = pow(
-      smoothstep(0.72, 0.98, glintSample.r.mul(glintSample.g).mul(1.38)),
+      max(smoothstep(0.72, 0.98, glintSample.r.mul(glintSample.g).mul(1.38)), 1e-5),
       float(3.0),
     )
       .mul(grassy)
@@ -327,7 +327,7 @@ export class Island {
 
     // 3. Suncrest: warm gilded quartz/mica desert glints catching afternoon sunlight across sand & mesa stone.
     const suncrestMica = pow(
-      smoothstep(0.74, 0.99, glintSample.b.mul(glintSample.a).mul(1.36)),
+      max(smoothstep(0.74, 0.99, glintSample.b.mul(glintSample.a).mul(1.36)), 1e-5),
       float(3.2),
     )
       .mul(coast.oneMinus())

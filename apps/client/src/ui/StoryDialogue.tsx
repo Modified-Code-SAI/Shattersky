@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { STORY_SPEAKERS, type StoryScene } from '../game/story.ts';
 import { BIOMES } from '../render/biomes.ts';
 import { CornerFiligree } from './Filigree.tsx';
-import { portraitOf } from './portraits.ts';
+import { Portrait } from './Portrait.tsx';
 
 const MOOD_LABELS: Readonly<Record<string, string>> = {
   calm: 'Council',
@@ -125,7 +125,6 @@ export function StoryDialogue({
 
   if (line === undefined) return null;
   const speaker = STORY_SPEAKERS[line.speaker];
-  const portraitUrl = speaker.portraitId !== null ? portraitOf(speaker.portraitId) : null;
   const biome = BIOMES[scene.biome];
   const shownText = reduced ? fullText : fullText.slice(0, revealedChars);
 
@@ -150,15 +149,8 @@ export function StoryDialogue({
 
         <div class="story-portrait-col" aria-hidden="true">
           <div class="story-portrait-ring">
-            {portraitUrl !== null ? (
-              <img
-                src={portraitUrl}
-                alt=""
-                width="192"
-                height="192"
-                draggable={false}
-                class="story-portrait-img"
-              />
+            {speaker.portraitId !== null ? (
+              <Portrait id={speaker.portraitId} />
             ) : (
               <span class="story-narrator-glyph">✦</span>
             )}

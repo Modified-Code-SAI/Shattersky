@@ -272,10 +272,34 @@ export function AccountPanel({
               const totalHeroic = Object.values(chronicle.heroicStars).reduce((s, n) => s + n, 0);
               const totalMythic = Object.values(chronicle.mythicStars).reduce((s, n) => s + n, 0);
               const bossSeals = [
-                { id: 'hm-3', name: 'Sylvaron', act: 'Act I', accent: '#6ec47c' },
-                { id: 'sc-3', name: 'Ignis-Vael', act: 'Act II', accent: '#f59e0b' },
-                { id: 'fs-3', name: 'Borealis Rex', act: 'Act III', accent: '#7dd3fc' },
-                { id: 'sp-3', name: 'Valkyra-Thane', act: 'Act IV', accent: '#c084fc' },
+                {
+                  id: 'hm-3',
+                  bossId: 'verdantWarden',
+                  name: 'Sylvaron',
+                  act: 'Act I',
+                  accent: '#6ec47c',
+                },
+                {
+                  id: 'sc-3',
+                  bossId: 'solarWyrm',
+                  name: 'Ignis-Vael',
+                  act: 'Act II',
+                  accent: '#f59e0b',
+                },
+                {
+                  id: 'fs-3',
+                  bossId: 'glacialSovereign',
+                  name: 'Borealis Rex',
+                  act: 'Act III',
+                  accent: '#7dd3fc',
+                },
+                {
+                  id: 'sp-3',
+                  bossId: 'tempestLeviathan',
+                  name: 'Valkyra-Thane',
+                  act: 'Act IV',
+                  accent: '#c084fc',
+                },
               ] as const;
               return (
                 <>
@@ -297,8 +321,8 @@ export function AccountPanel({
                           class={`boss-seal-chip${slain ? ' vanquished' : ''}`}
                           style={{ '--seal-accent': seal.accent }}
                         >
-                          <span class="boss-seal-icon" aria-hidden="true">
-                            {slain ? '◈' : '◇'}
+                          <span class="boss-seal-crest" aria-hidden="true">
+                            <Portrait id={seal.bossId} />
                           </span>
                           <span class="boss-seal-meta">
                             <strong>{seal.name}</strong>

@@ -15,7 +15,7 @@ export interface StorySpeakerMeta {
   readonly name: string;
   readonly title: string;
   readonly accentHex: string;
-  readonly portraitId: ParagonId | null;
+  readonly portraitId: string | null;
 }
 
 export const STORY_SPEAKERS: Readonly<Record<StorySpeakerId, StorySpeakerMeta>> = {
@@ -52,35 +52,35 @@ export const STORY_SPEAKERS: Readonly<Record<StorySpeakerId, StorySpeakerMeta>> 
     name: 'Astrolabe Chronicle',
     title: 'Archipelago Log',
     accentHex: '#e8c070',
-    portraitId: null,
+    portraitId: 'chronicle',
   },
   aurelia: {
     id: 'aurelia',
     name: 'Warden Aurelia',
     title: 'Matriarch of Highmeadow',
     accentHex: '#7fb84e',
-    portraitId: 'orrinVale',
+    portraitId: 'hearthguard',
   },
   khalid: {
     id: 'khalid',
     name: 'Khalid Sunblade',
     title: 'Grand Artificer of Suncrest',
     accentHex: '#e39d42',
-    portraitId: 'vessaKirin',
+    portraitId: 'foundry',
   },
   kael: {
     id: 'kael',
     name: 'Jarl Kael',
     title: 'Keeper of the Frostspire Lenses',
     accentHex: '#7ac7f0',
-    portraitId: 'isoldeWren',
+    portraitId: 'observatory',
   },
   vorn: {
     id: 'vorn',
     name: 'Obsidian Sovereign Vorn',
     title: 'Usurper of the Shattered Crown',
     accentHex: '#e86842',
-    portraitId: 'solMaren',
+    portraitId: 'corsairs',
   },
 };
 

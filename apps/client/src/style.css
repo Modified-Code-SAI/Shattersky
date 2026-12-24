@@ -8858,6 +8858,22 @@ button:focus-visible,
   overflow: hidden;
 }
 
+.story-portrait-ring .portrait {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  display: block;
+}
+
+.story-portrait-ring .portrait img,
+.story-portrait-ring .portrait .hero-crest {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
 .story-portrait-img {
   width: 100%;
   height: 100%;
@@ -11459,13 +11475,57 @@ button.quiet.vault-equip-cta:hover {
   );
 }
 
+.boss-seal-crest {
+  flex: none;
+  display: inline-flex;
+}
+
+.boss-seal-crest .portrait {
+  width: 1.95rem;
+  height: 1.95rem;
+  border-radius: 0.34rem;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 16%);
+  opacity: 0.52;
+  filter: grayscale(0.75);
+}
+
+.boss-seal-chip.vanquished .boss-seal-crest .portrait {
+  opacity: 1;
+  filter: none;
+  border-color: color-mix(in srgb, var(--seal-accent, #f4cd78) 72%, #fff3d1);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--seal-accent, #f4cd78) 42%, transparent);
+}
+
 .boss-seal-icon {
   font-size: 0.96rem;
   color: var(--seal-accent, #f4cd78);
   opacity: 0.48;
 }
 
-.boss-seal-chip.vanquished .boss-seal-icon {
+.boss-seal-chip.vanquished .boss-seal-crest {
+  flex: none;
+  display: inline-flex;
+}
+
+.boss-seal-crest .portrait {
+  width: 1.95rem;
+  height: 1.95rem;
+  border-radius: 0.34rem;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 16%);
+  opacity: 0.52;
+  filter: grayscale(0.75);
+}
+
+.boss-seal-chip.vanquished .boss-seal-crest .portrait {
+  opacity: 1;
+  filter: none;
+  border-color: color-mix(in srgb, var(--seal-accent, #f4cd78) 72%, #fff3d1);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--seal-accent, #f4cd78) 42%, transparent);
+}
+
+.boss-seal-icon {
   opacity: 1;
 }
 

@@ -111,7 +111,7 @@ export class HardlightWalls {
       .mul(0.35);
     // Brightest where the wall turns away from the eye: its outline.
     const facing = abs(dot(normalView, positionViewDirection));
-    const outline = pow(facing.oneMinus(), float(2.4)).mul(0.5);
+    const outline = pow(max(facing.oneMinus(), 1e-5), float(2.4)).mul(0.5);
     // A hard bright line where it meets the ground, and open to the sky above.
     const foot = smoothstep(0.0, 0.07, height).oneMinus().mul(1.6);
     const thins = smoothstep(0.15, 1, height).oneMinus();

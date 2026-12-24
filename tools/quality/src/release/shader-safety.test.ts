@@ -33,4 +33,23 @@ describe('WebGL2 / ANGLE shader portability invariants', () => {
     }
     expect(violations).toEqual([]);
   });
+
+  it('guards every TSL pow(x, y) base against non-positive x via max(..., 1e-5)', () => {
+    const violations: string[] = [];
+    const stripComments = (src: string): string =>
+      src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    const regex = /(?<![.\w])pow\(/g;
+    for (const file of listTsFiles(renderRoot)) {
+      const content = stripComments(fs.readFileSync(file, 'utf8'));
+      for (const match of content.matchAll(regex)) {
+        const idx = (match.index ?? 0) + match[0].length;
+        const tail = content.slice(idx, idx + 80).trimStart();
+        if (!tail.startsWith('max(')) {
+          const rel = path.relative(renderRoot, file);
+          violations.push(`${rel}: pow(${tail.replace(/\s+/g, ' ')})`);
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
 });
