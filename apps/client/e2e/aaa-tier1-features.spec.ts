@@ -10,6 +10,8 @@ import {
   cameraView,
   clickOnGround,
   dragOnGround,
+  openArmoryTab,
+  openSettingsTab,
   remSize,
   skipTicks,
   test,
@@ -166,11 +168,12 @@ function countVisibleLabelTelemetry(page: Page, numericDamageOnly: boolean): Pro
   })()`);
 }
 
-test('all 4 Paragons select cleanly with 192x192 studio portraits and carry into Proving Ground', async ({
+test('all 4 Paragons select cleanly with 192x192 studio portraits and carry into raid', async ({
   page,
 }) => {
   const errors = watchForErrors(page);
   await page.goto('./');
+  await openArmoryTab(page, 'paragons');
   await expect(page.getByTestId('menu-paragon-picker')).toBeVisible();
 
   for (const paragon of PARAGONS) {
@@ -196,15 +199,16 @@ test('all 4 Paragons select cleanly with 192x192 studio portraits and carry into
     await expect.poll(async () => (await readStoredSettings(page)).paragon).toBe(paragon.id);
   }
 
-  // Carry Vessa Kirin into Proving Ground and confirm active card & portrait.
+  // Carry Vessa Kirin into raid and confirm active card & portrait.
   await page.getByTestId('menu-paragon-vessaKirin').click();
   await expect(page.getByTestId('menu-paragon-vessaKirin')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('close-panel').click();
   await page.getByTestId('menu-play').click();
 
   const paragonCard = page.getByTestId('paragon');
   await expect(paragonCard).toBeVisible();
   await expect(paragonCard).toContainText('Vessa Kirin');
-  await expect(paragonCard).toContainText('Ready to land');
+  await expect(paragonCard).toContainText('Ready');
   const raidPortrait = paragonCard.getByTestId('portrait-vessaKirin').locator('img');
   await expect(raidPortrait).toBeVisible();
   await expect(raidPortrait).toHaveJSProperty('complete', true);
@@ -219,6 +223,7 @@ test('Hero Showcase pedestal renders visibly, updates on Paragon switch, and tog
 }) => {
   const errors = watchForErrors(page);
   await page.goto('./');
+  await openArmoryTab(page, 'paragons');
 
   const showcase = page.getByTestId('paragon-showcase');
   await expect(showcase).toBeVisible();
@@ -353,7 +358,7 @@ test('AAA craft visual and accessibility invariants hold across filigree, panels
   expect(panelsWithBackdrop).toEqual([]);
 
   // rem scaling via setting-uiScale updates root font size smoothly.
-  await page.getByTestId('menu-settings').click();
+  await openSettingsTab(page, 'interface');
   await expect(page.getByTestId('settings')).toBeVisible();
   const baseRem = await remSize(page);
   await page.getByTestId('setting-uiScale').fill('1.4');
@@ -481,7 +486,7 @@ test('Non-intrusive Paragon Ultimate displays edge aura with pointer-events none
   const errors = watchForErrors(page);
   await page.goto('./?auto=0');
   await expect(page.getByTestId('backend')).toBeAttached();
-  await expect(page.getByTestId('paragon')).toContainText('Ready to land');
+  await expect(page.getByTestId('paragon')).toContainText('Ready');
 
   await page.keyboard.press('Digit4');
   await clickOnGround(page, MIDDLE, MIDDLE + 19.5);

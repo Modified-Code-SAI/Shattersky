@@ -42,6 +42,14 @@ import { telegraphBadgeInfo } from './BossBar.tsx';
 import { briefingCommanderQuote, defaultSelectedMissionId } from './campaign-map.ts';
 import { CampaignMap } from './CampaignMap.tsx';
 import { amount, roman } from './format.ts';
+import {
+  CheckIcon,
+  CrownSunIcon,
+  DustSparkIcon,
+  PlayIcon,
+  PowerBoltIcon,
+  StarBadgeIcon,
+} from './Icons.tsx';
 import { Modal } from './Menus.tsx';
 import { Portrait } from './Portrait.tsx';
 import { portraitOf } from './portraits.ts';
@@ -51,7 +59,7 @@ function Stars({ earned }: { earned: number }) {
     <span class="campaign-stars" aria-label={`${earned} of 3 Sigils earned`}>
       {[1, 2, 3].map((slot) => (
         <span key={slot} class={slot <= earned ? 'star lit' : 'star'} aria-hidden="true">
-          ★
+          <StarBadgeIcon filled={slot <= earned} />
         </span>
       ))}
     </span>
@@ -66,18 +74,18 @@ const DIFFICULTY_META: Readonly<
 > = {
   standard: {
     label: 'Standard',
-    mult: '1× Loot',
-    note: 'Canonical story difficulty with balanced defenses.',
+    mult: '1×',
+    note: 'Balanced campaign defenses.',
   },
   heroic: {
-    label: 'Heroic ★',
-    mult: '1.4× Loot + Gilded Key',
-    note: 'Veteran AI, Overcharged Spires & +40% XP/Crowns/Dust.',
+    label: 'Heroic',
+    mult: '1.4× + Gilded Key',
+    note: 'Veteran AI, Overcharged Spires & +40% rewards.',
   },
   mythic: {
-    label: 'Mythic ★★',
-    mult: '1.85× Loot + Mythic Key',
-    note: 'Master AI, Boss Enrage, Biome Boss Titan & +85% rewards.',
+    label: 'Mythic',
+    mult: '1.85× + Mythic Key',
+    note: 'Master AI, Boss Titan & +85% rewards.',
   },
 };
 
@@ -285,8 +293,7 @@ export const CampaignModal = memo(function CampaignModal({
               Sigils ★
             </strong>
             <span class="dim small">
-              All 4 Act Boss Fortresses felled · Fleet Power ⚡ {amount(fleetPower)} · Heroic &amp;
-              Mythic Trials unlocked across every island
+              4 Bosses cleared · <PowerBoltIcon /> {amount(fleetPower)}
             </span>
           </div>
           {actions.replayStoryScene !== undefined ? (
@@ -296,7 +303,7 @@ export const CampaignModal = memo(function CampaignModal({
               onClick={() => actions.replayStoryScene?.('act4-boss-win')}
               data-testid="campaign-replay-finale"
             >
-              ▶ Replay Grand Finale
+              <PlayIcon /> Replay Finale
             </button>
           ) : null}
         </section>
@@ -422,16 +429,21 @@ export const CampaignModal = memo(function CampaignModal({
                   <span class="milestone-stars">{chest.starsRequired} ★</span>
                   <span class="milestone-label">
                     <strong>{chest.label}</strong>
-                    <small>
-                      +{amount(chest.crowns)} ☀ · +{chest.dust} ✧ · +1 {chest.chestTier} key
+                    <small class="tnum">
+                      +{amount(chest.crowns)} <CrownSunIcon /> +{chest.dust} <DustSparkIcon /> +1{' '}
+                      {chest.chestTier}
                     </small>
                   </span>
                   <span class="milestone-state">
-                    {claimed
-                      ? 'Claimed ✓'
-                      : ready
-                        ? 'Claim!'
-                        : `${regionStars}/${chest.starsRequired}★`}
+                    {claimed ? (
+                      <>
+                        <CheckIcon /> Claimed
+                      </>
+                    ) : ready ? (
+                      'Claim'
+                    ) : (
+                      `${regionStars}/${chest.starsRequired}`
+                    )}
                   </span>
                 </button>
               );
@@ -604,15 +616,15 @@ export const CampaignModal = memo(function CampaignModal({
                     <strong>Bonus Objectives</strong> (Earn extra Starfire Crowns &amp; Astral Dust)
                   </span>
                   {!firstCleared ? (
-                    <span class="first-clear-pill">
-                      First Clear: +{selectedMeta.firstClearCrowns} ☀ · +
-                      {selectedMeta.firstClearDust} ✧
+                    <span class="first-clear-pill tnum">
+                      First Clear: +{selectedMeta.firstClearCrowns} <CrownSunIcon /> +
+                      {selectedMeta.firstClearDust} <DustSparkIcon />
                       {selectedMeta.firstClearChest !== null
-                        ? ` · +1 ${selectedMeta.firstClearChest} key`
+                        ? ` · +1 ${selectedMeta.firstClearChest}`
                         : ''}
                     </span>
                   ) : (
-                    <span class="dim small">First-Clear Bonus Claimed ✓</span>
+                    <span class="dim small">First Clear Claimed</span>
                   )}
                 </div>
                 <ul class="objectives-list">
@@ -621,11 +633,11 @@ export const CampaignModal = memo(function CampaignModal({
                     return (
                       <li key={obj.id} class={done ? 'obj-item done' : 'obj-item'}>
                         <span class="obj-check" aria-hidden="true">
-                          {done ? '✓' : '○'}
+                          {done ? <CheckIcon /> : '○'}
                         </span>
                         <span class="obj-label">{obj.label}</span>
-                        <span class="obj-reward small">
-                          +{obj.crownReward} ☀ · +{obj.dustReward} ✧
+                        <span class="obj-reward small tnum">
+                          +{obj.crownReward} <CrownSunIcon /> +{obj.dustReward} <DustSparkIcon />
                         </span>
                       </li>
                     );

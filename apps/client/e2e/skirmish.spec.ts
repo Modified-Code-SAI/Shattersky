@@ -16,16 +16,14 @@ import {
   holdClock,
   openTab,
   skipTicks,
+  startPracticeMode,
   test,
   watchForErrors,
 } from './helpers.ts';
 
 /** How many Wisps are free to build, of how many there are. */
 async function expectWisps(page: Page, free: number, total: number): Promise<void> {
-  await expect(page.getByTestId('wisps')).toHaveAttribute(
-    'title',
-    `Wisps: ${free} of ${total} free to build`,
-  );
+  await expect(page.getByTestId('wisps')).toHaveAttribute('title', `Wisps: ${free}/${total} free`);
 }
 
 /** Seconds of the match, in ticks. */
@@ -35,7 +33,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('./');
   // Time is counted in ticks here, so the wall clock is kept out of the match.
   await holdClock(page);
-  await page.getByTestId('menu-skirmish').click();
+  await startPracticeMode(page, 'menu-skirmish');
   // A match opens its drawer at the economy: a Quarry is the first thing to build.
   await expect(page.getByTestId('tab-economy')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('piece-quarry')).toBeVisible();
@@ -275,7 +273,7 @@ test('raids with the Paragon alone, and tells the two Paragons apart', async ({ 
   await clickOnGround(page, MIDDLE, MIDDLE + 19.5);
   await skipTicks(page, seconds(2));
   await expect(log).toContainText('Orrin Vale landed.');
-  await expect(paragon).toContainText(/\d+ of \d+/);
+  await expect(paragon).toContainText(/\d+\/\d+/);
   await expect(hint).toContainText('Right click sends Orrin Vale');
 
   // Meanwhile the rival comes with their own hero, and the log says whose is whose.
@@ -304,7 +302,7 @@ test('tells the player when the rival raids, and ends the match with the standin
   // The scoreboard tells what each Warden did, and who did the most of it.
   await expect(page.getByTestId('standing-1')).toContainText('Warden 2');
   await expect(page.getByTestId('standing-0')).toContainText('You');
-  await expect(page.getByTestId('award-sigils')).toContainText('Warden 2, with 3');
+  await expect(page.getByTestId('award-sigils')).toContainText('Warden 2 · 3');
   await expect(page.getByTestId('match-chronicle')).toBeVisible();
   await page.getByTestId('match-again').click();
   await expect(over).toBeHidden();

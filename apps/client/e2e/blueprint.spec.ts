@@ -6,7 +6,7 @@
  * it. Saving one in the builder is covered by `build.spec.ts`.
  */
 import { expect } from '@playwright/test';
-import { holdClock, skipTicks, test, watchForErrors } from './helpers.ts';
+import { holdClock, skipTicks, startPracticeMode, test, watchForErrors } from './helpers.ts';
 
 /** What the skirmish starts with, where it stands, and three pieces more. */
 const BLUEPRINT = {
@@ -37,7 +37,7 @@ test('follows the saved blueprint in a match, one piece at a time', async ({ pag
   );
   await page.goto('./');
   await holdClock(page);
-  await page.getByTestId('menu-skirmish').click();
+  await startPracticeMode(page, 'menu-skirmish');
   await expect(page.getByTestId('phase')).toHaveText('Founding');
 
   // The Quarry comes first, with its price.

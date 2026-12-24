@@ -30,6 +30,7 @@ import { PARAGON_IDS } from '../game/paragons.ts';
 import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
 import { amount } from './format.ts';
+import { CrownSunIcon, DustSparkIcon, KeyIcon, PowerBoltIcon } from './Icons.tsx';
 import { Modal } from './Menus.tsx';
 import { Portrait } from './Portrait.tsx';
 
@@ -42,19 +43,13 @@ const RECORD_LABELS: Record<keyof WardenRecord, string> = {
   cleanDefenses: 'Raids turned away',
 };
 
-/** Where the save is kept, as a sentence. */
+/** Concise save-location status badge. */
 function keepingInWords(model: AccountModel): string {
-  if (!model.online) {
-    return 'Your name, your stronghold and your record are saved in this browser. Signing in, to have them on every computer you play on, arrives with online play.';
-  }
-  if (model.keeping === 'account') {
-    return 'Your name, your stronghold and your record are saved to your account. Sign in on any computer and they are there.';
-  }
-  if (model.keeping === 'saving') return 'Saving to your account.';
-  if (model.keeping === 'waiting') {
-    return 'Saved in this browser. Your account could not be reached, so it does not have your latest changes yet.';
-  }
-  return 'Your name, your stronghold and your record are saved in this browser only. Sign in to have them on every computer you play on.';
+  if (!model.online) return 'Saved locally in this browser.';
+  if (model.keeping === 'account') return 'Synced to your cloud account.';
+  if (model.keeping === 'saving') return 'Syncing to account…';
+  if (model.keeping === 'waiting') return 'Saved locally — cloud sync paused.';
+  return 'Saved in this browser. Sign in to sync across devices.';
 }
 
 /**
@@ -193,10 +188,11 @@ export function AccountPanel({
               <h3>
                 Warden Chronicle · Lv. {levelInfo.level} ({levelInfo.title})
               </h3>
-              <p class="dim small">
-                Fleet Power <strong>{amount(fleetPower)}</strong> · {amount(chronicle.crowns)} ☀
-                Starfire · {amount(chronicle.dust)} ✧ Dust ·{' '}
-                {chronicle.keys.ironwood + chronicle.keys.gilded + chronicle.keys.mythic} Vault Keys
+              <p class="dim small tnum">
+                <PowerBoltIcon /> <strong>{amount(fleetPower)}</strong> · <CrownSunIcon />{' '}
+                {amount(chronicle.crowns)} · <DustSparkIcon /> {amount(chronicle.dust)} ·{' '}
+                <KeyIcon />{' '}
+                {chronicle.keys.ironwood + chronicle.keys.gilded + chronicle.keys.mythic}
               </p>
             </div>
             <div class="ledger-links">

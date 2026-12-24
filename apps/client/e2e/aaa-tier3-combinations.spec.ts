@@ -7,7 +7,15 @@
  * precedence, and keyboard-only modal focus traps.
  */
 import { expect, type Page } from '@playwright/test';
-import { MIDDLE, clickOnGround, remSize, test, watchForErrors } from './helpers.ts';
+import {
+  MIDDLE,
+  clickOnGround,
+  openArmoryTab,
+  openSettingsTab,
+  remSize,
+  test,
+  watchForErrors,
+} from './helpers.ts';
 
 const PORTRAIT_SIDE = 192;
 
@@ -95,12 +103,13 @@ test('High Contrast + Deuteranopia colorblind mode + 1.4 UI scale combine cleanl
 }) => {
   const errors = watchForErrors(page);
   await page.goto('./');
-  await page.getByTestId('menu-settings').click();
+  await openSettingsTab(page, 'accessibility');
   await expect(page.getByTestId('settings')).toBeVisible();
 
   const beforeRem = await remSize(page);
   await page.getByTestId('setting-highContrast').check();
   await page.getByTestId('setting-colorblindMode').selectOption('deuteranopia');
+  await openSettingsTab(page, 'interface');
   await page.getByTestId('setting-uiScale').fill('1.4');
   await expect.poll(() => remSize(page)).toBeGreaterThan(beforeRem);
 
@@ -114,8 +123,10 @@ test('High Contrast + Deuteranopia colorblind mode + 1.4 UI scale combine cleanl
   expect(rootAttrs).toEqual({ highContrast: 'true', colorblind: 'deuteranopia' });
 
   await page.getByTestId('close-panel').click();
+  await openArmoryTab(page, 'paragons');
   await expect(page.getByTestId('paragon-showcase')).toBeVisible();
   await expect.poll(() => showcaseHasMedia(page)).toBe(true);
+  await page.getByTestId('close-panel').click();
 
   await page.getByTestId('menu-campaign').click();
   await expect(page.getByTestId('campaign-map')).toBeVisible();
@@ -129,7 +140,7 @@ test('High Contrast + Deuteranopia colorblind mode + 1.4 UI scale combine cleanl
   await page.keyboard.press('Digit1');
   await clickOnGround(page, MIDDLE + 10, MIDDLE + 16);
   await page.keyboard.press('Digit4');
-  await clickOnGround(page, MIDDLE, MIDDLE + 19.5);
+  await clickOnGround(page, MIDDLE + 10, MIDDLE + 16);
   await expect(page.getByTestId('power-3')).toBeEnabled();
   await page.keyboard.press('KeyR');
   await expect(page.getByTestId('log')).toContainText('Orrin Vale used Titanform.');
@@ -188,6 +199,7 @@ test('Prestige Rank 8 and Rank 10 mastery skins equip in Codex, update menu and 
 
   await page.getByTestId('close-panel').click();
 
+  await openArmoryTab(page, 'paragons');
   await page.getByTestId('menu-paragon-vessaKirin').click();
   await expect(page.getByTestId('menu-paragon-note')).toContainText('Solar Arc');
   await expect(page.getByTestId('paragon-showcase')).toBeVisible();
@@ -197,6 +209,7 @@ test('Prestige Rank 8 and Rank 10 mastery skins equip in Codex, update menu and 
   await expect(page.getByTestId('menu-paragon-note')).toContainText('Mythic Sovereign');
   await expect(page.getByTestId('paragon-showcase')).toBeVisible();
   await expect.poll(() => showcaseHasMedia(page)).toBe(true);
+  await page.getByTestId('close-panel').click();
 
   await page.getByTestId('menu-play').click();
   const paragonCard = page.getByTestId('paragon');
@@ -239,11 +252,13 @@ test('All 4 biomes, 4 Boss Fortresses, and 4 Paragons pair cleanly with briefing
   await expect(page.getByTestId('menu')).toBeVisible();
 
   for (const pairing of BOSS_PAIRINGS) {
+    await openArmoryTab(page, 'paragons');
     await page.getByTestId(`menu-paragon-${pairing.paragon}`).click();
     await expect(page.getByTestId(`menu-paragon-${pairing.paragon}`)).toHaveAttribute(
       'aria-pressed',
       'true',
     );
+    await page.getByTestId('close-panel').click();
 
     await page.getByTestId('menu-campaign').click();
     await page.getByTestId(`campaign-biome-${pairing.biome}`).click();

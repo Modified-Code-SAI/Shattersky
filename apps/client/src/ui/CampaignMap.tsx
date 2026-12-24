@@ -10,6 +10,7 @@ import { useId } from 'preact/hooks';
 import type { CampaignMission, CampaignProgress } from '../game/campaign.ts';
 import type { BiomeProfile } from '../render/biomes.ts';
 import { MAP_VIEWBOX_HEIGHT, MAP_VIEWBOX_WIDTH, buildConstellationLayout } from './campaign-map.ts';
+import { LockIcon } from './Icons.tsx';
 
 const STAR_SLOTS = [1, 2, 3] as const;
 
@@ -194,7 +195,7 @@ export function CampaignMap({
                 ))}
               </span>
               <span class="campaign-node-label">
-                {node.status === 'locked' ? '🔒 ' : ''}
+                {node.status === 'locked' ? <LockIcon /> : null}
                 {node.mission.name}
               </span>
             </button>

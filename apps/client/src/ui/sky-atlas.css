@@ -1,0 +1,1207 @@
+/* ==========================================================================
+   Shattersky — Direction A: Sunlit Sky-Atlas & Carved Brass
+   Built on `/design-game` v2.0 Volume 05 recipes & Style B painted reference.
+   - Zero pure #000000 / #FFFFFF (tinted obsidian-umber + sunlit ivory/vellum)
+   - 8-point spatial grid (4px sub-grid) & mandatory tabular-nums
+   - 6-stop feathered directional left scrim (zero Mach banding, zero SaaS box)
+   - 9-slice brass framing, terracotta roof CTA seals, subtle stone/vellum grain
+   - Compositor-only interruptible motion (`--ui-anim-scale`, <= 3 Hz FPA safe)
+   - 4-layer notched/ghost HP bars & linear conic-gradient cooldown sweeps
+   - 32:9 centered 16:9 HUD clamp & floating 3D proximity action ring
+   ========================================================================== */
+
+:root {
+  /* 8-point spatial grid */
+  --sp-0-5: 4px;
+  --sp-1: 8px;
+  --sp-2: 16px;
+  --sp-3: 24px;
+  --sp-4: 32px;
+  --sp-6: 48px;
+  --sp-8: 64px;
+
+  /* Direction A: Sunlit Sky-Atlas & Carved Brass palette (matched to Style B) */
+  --ui-bg: #13100c;
+  --ui-scrim-rgb: 17, 13, 9;
+  --surface: rgb(22 18 14 / 90%);
+  --surface-top: rgb(33 27 21 / 94%);
+  --surface-raised: rgb(44 36 27 / 90%);
+  --surface-hover: rgb(58 47 35 / 95%);
+  --surface-sunken: rgb(14 11 8 / 86%);
+  --vellum: #efe3ca;
+  --vellum-ink: #2a1f16;
+
+  --edge: rgb(217 164 65 / 34%);
+  --edge-strong: rgb(240 201 115 / 66%);
+  --edge-subtle: rgb(243 236 224 / 18%);
+  --veil: rgb(15 11 8 / 74%);
+
+  /* High-contrast sunlit ivory inks (XAG 102 >= 4.5:1 guaranteed) */
+  --ink: #f3ece0;
+  --ink-dim: #c6b8a2;
+  --ink-on-accent: #18120a;
+
+  /* Hammered brass + terracotta keel-roof CTA accents */
+  --accent: #d9a441;
+  --accent-bright: #f0c973;
+  --accent-glow: rgb(217 164 65 / 44%);
+  --terracotta: #c86950;
+  --terracotta-bright: #de7e64;
+
+  --good: #7cc97e;
+  --bad: #e87268;
+  --warn: #ebb049;
+
+  /* Crisp carved geometry (replaces soft SaaS rounded boxes) */
+  --radius: 4px;
+  --radius-small: 3px;
+  --shadow: 0 14px 36px rgb(12 9 6 / 58%), 0 2px 6px rgb(12 9 6 / 40%);
+
+  /* Responsive HUD fit & ultrawide clamp */
+  --hud-fit: 1;
+  --hud-max-aspect: 1.7778;
+
+  /* Compositor motion grammar (open 200ms, close ~30% faster 140ms, press <140ms) */
+  --ui-anim-scale: 1;
+  --dur-hover: 130ms;
+  --dur-press: 70ms;
+  --dur-open: 200ms;
+  --dur-close: 140ms;
+  --dur-ghost-hold: 150ms;
+  --dur-ghost-drain: 250ms;
+  --ease-hover: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-open: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-close: cubic-bezier(0.4, 0, 1, 1);
+  --ease-linear: cubic-bezier(0, 0, 1, 1);
+}
+
+[data-reduce-motion='true'] {
+  --ui-anim-scale: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ui-anim-scale: 0;
+  }
+}
+
+[data-high-contrast='true'] {
+  --surface: rgb(15 12 9 / 96%);
+  --surface-top: rgb(22 18 14 / 98%);
+  --edge: #f3ece0;
+  --edge-strong: #f0c973;
+  --ink-dim: #e5dccd;
+}
+
+[data-nohud='true'] #hud > :not(.veil):not(.menu-shell):not(.fatal):not(.graphics-notice) {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* Mandatory tabular figures on all counters, timers, prices & stats */
+.tnum,
+.value,
+.capacity,
+.income,
+.time,
+.count,
+.renown,
+.boss-hp-readout,
+.setting-readout,
+output,
+.atlas-stat-val {
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings:
+    'tnum' 1,
+    'lnum' 1;
+}
+
+.ui-svg {
+  flex: none;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+/* ==========================================================================
+   1. Live-Canvas Borderless Title Screen (Zero Open Drawer, 6-Stop Scrim)
+   ========================================================================== */
+
+.menu-shell {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: block;
+}
+
+/* 6-stop eased feathered directional left scrim — zero Mach-band seam, zero boxed card */
+.title-scrim-left {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(var(--ui-scrim-rgb), 0.86) 0%,
+      rgba(var(--ui-scrim-rgb), 0.72) 17%,
+      rgba(var(--ui-scrim-rgb), 0.44) 31%,
+      rgba(var(--ui-scrim-rgb), 0.17) 44%,
+      rgba(var(--ui-scrim-rgb), 0.04) 54%,
+      rgba(var(--ui-scrim-rgb), 0) 64%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(var(--ui-scrim-rgb), 0.34) 0%,
+      rgba(var(--ui-scrim-rgb), 0) 20%,
+      rgba(var(--ui-scrim-rgb), 0) 78%,
+      rgba(var(--ui-scrim-rgb), 0.56) 100%
+    );
+}
+
+/* Centered 16:9 safe zone on 21:9 / 32:9 monitors while scrim runs edge-to-edge */
+.title-safe-clamp {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(100vw, calc(100vh * var(--hud-max-aspect)));
+  height: 100%;
+  z-index: 2;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  padding: clamp(16px, 2.8vh, 36px) clamp(20px, 3.6vw, 56px);
+  pointer-events: none;
+}
+
+.title-top-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  pointer-events: none;
+}
+
+/* Borderless floating left command rail (overrides legacy .panel.menu.menu-blade box) */
+.panel.menu.menu-blade.atlas-rail {
+  position: static;
+  width: min(336px, 86vw);
+  max-width: 336px;
+  height: auto;
+  max-height: none;
+  padding: 0;
+  margin: 0;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--sp-2);
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.panel.menu.menu-blade.atlas-rail::before,
+.panel.menu.menu-blade.atlas-rail::after {
+  display: none;
+}
+
+.atlas-lockup {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) 0;
+  pointer-events: none;
+}
+
+.atlas-lockup-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.atlas-lockup .menu-crest {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  filter: drop-shadow(0 4px 12px rgb(12 9 6 / 75%));
+}
+
+.atlas-wordmark {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2.1rem, 3.6vw, 3.15rem);
+  font-weight: 700;
+  line-height: 0.96;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink);
+  text-shadow:
+    0 2px 0 rgb(15 11 8 / 86%),
+    0 10px 28px rgb(15 11 8 / 88%);
+}
+
+.atlas-rule {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(296px, 100%);
+  margin-top: 2px;
+}
+
+.atlas-rule span:first-child {
+  width: 28px;
+  height: 1.5px;
+  background: var(--accent);
+}
+
+.atlas-rule span:last-child {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, rgb(217 164 65 / 72%), transparent);
+}
+
+.atlas-rule i {
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  background: var(--accent-bright);
+  box-shadow: 0 0 10px var(--accent-glow);
+}
+
+/* Primary 4-item vertical command list — zero card chrome, Gestalt spacing */
+.atlas-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(312px, 100%);
+  pointer-events: auto;
+}
+
+.atlas-play-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: stretch;
+  margin-bottom: 4px;
+}
+
+.atlas-cmd {
+  position: relative;
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px 10px 16px;
+  border: none;
+  border-inline-start: 2px solid transparent;
+  border-radius: 3px;
+  background: linear-gradient(
+    90deg,
+    rgb(19 15 11 / 52%) 0%,
+    rgb(19 15 11 / 12%) 78%,
+    transparent 100%
+  );
+  box-shadow: none;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 1.04rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  text-align: start;
+  cursor: pointer;
+  overflow: hidden;
+  transition:
+    transform calc(var(--dur-hover) * var(--ui-anim-scale)) var(--ease-hover),
+    background calc(var(--dur-hover) * var(--ui-anim-scale)) var(--ease-hover),
+    border-color calc(var(--dur-hover) * var(--ui-anim-scale)) var(--ease-hover),
+    color calc(var(--dur-hover) * var(--ui-anim-scale)) var(--ease-hover);
+}
+
+.atlas-cmd::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(112deg, transparent 22%, rgb(243 236 224 / 16%) 48%, transparent 72%);
+  transform: translateX(-125%);
+  transition: transform calc(340ms * var(--ui-anim-scale)) var(--ease-open);
+}
+
+.atlas-cmd:hover,
+.atlas-cmd:focus-visible {
+  transform: translateX(6px);
+  border-inline-start-color: var(--accent-bright);
+  background: linear-gradient(
+    90deg,
+    rgb(217 164 65 / 26%) 0%,
+    rgb(22 18 14 / 48%) 74%,
+    transparent 100%
+  );
+  color: #f8f2e7;
+  box-shadow: none;
+}
+
+.atlas-cmd:hover::after,
+.atlas-cmd:focus-visible::after {
+  transform: translateX(125%);
+}
+
+.atlas-cmd:active {
+  transform: translateX(4px) scale(0.97);
+  transition-duration: calc(var(--dur-press) * var(--ui-anim-scale));
+}
+
+/* Primary Terracotta & Gilded Brass Hero CTA (1.3x taller) */
+.atlas-cmd--hero {
+  min-height: 60px;
+  padding: 12px 16px;
+  font-size: 1.2rem;
+  border: 1px solid rgb(240 201 115 / 62%);
+  border-inline-start: 4px solid var(--accent-bright);
+  background: linear-gradient(135deg, #c86950 0%, #9b4832 62%, #723121 100%);
+  box-shadow:
+    0 10px 24px rgb(15 10 6 / 52%),
+    inset 0 1px 0 rgb(255 234 190 / 28%);
+  color: #faf4ea;
+}
+
+.atlas-cmd--hero:hover,
+.atlas-cmd--hero:focus-visible {
+  background: linear-gradient(135deg, #d9785d 0%, #ae543b 62%, #803825 100%);
+  border-color: #f7da95;
+  box-shadow:
+    0 12px 28px rgb(15 10 6 / 62%),
+    0 0 18px rgb(217 164 65 / 28%),
+    inset 0 1px 0 rgb(255 240 205 / 38%);
+}
+
+.atlas-cmd-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.atlas-cmd-meta {
+  font-family: var(--font-body, var(--font));
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: rgb(250 244 234 / 86%);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.atlas-cmd-chevron {
+  margin-inline-start: auto;
+  opacity: 0;
+  transform: translateX(-4px);
+  transition:
+    opacity calc(var(--dur-hover) * var(--ui-anim-scale)) var(--ease-hover),
+    transform calc(var(--dur-hover) * var(--ui-anim-scale)) var(--ease-hover);
+}
+
+.atlas-cmd:hover .atlas-cmd-chevron,
+.atlas-cmd:focus-visible .atlas-cmd-chevron {
+  opacity: 0.92;
+  transform: translateX(0);
+}
+
+.atlas-map-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 60px;
+  padding: 6px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background: rgb(22 18 14 / 84%);
+  color: var(--accent-bright);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.atlas-map-btn:hover,
+.atlas-map-btn:focus-visible {
+  background: rgb(44 36 27 / 94%);
+  border-color: var(--edge-strong);
+  transform: translateY(-1px);
+}
+
+.atlas-badge-pip {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgb(217 164 65 / 22%);
+  border: 1px solid rgb(240 201 115 / 55%);
+  color: var(--accent-bright);
+  font-family: var(--font);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: none;
+}
+
+.atlas-badge-pip.hot {
+  background: rgb(200 105 80 / 28%);
+  border-color: #f0a489;
+  color: #ffe3d8;
+}
+
+/* Gestalt whitespace break before compact utility links (0.85x) */
+.atlas-util-bar {
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-2);
+  border-top: 1px solid rgb(243 236 224 / 16%);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: min(312px, 100%);
+  pointer-events: auto;
+}
+
+.atlas-util-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 11px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: rgb(19 15 11 / 46%);
+  color: var(--ink-dim);
+  font-size: 0.84rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  box-shadow: none;
+}
+
+.atlas-util-btn:hover,
+.atlas-util-btn:focus-visible {
+  color: var(--ink);
+  background: rgb(44 36 27 / 86%);
+  border-color: var(--edge);
+}
+
+/* Top-Right Compact Warden Crest Chip */
+.panel.warden-crest-pill.atlas-profile-chip {
+  position: static;
+  pointer-events: auto;
+  padding: 6px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: rgb(22 18 14 / 84%);
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  box-shadow: var(--shadow);
+}
+
+.atlas-profile-chip .warden-pill-account {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 4px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.atlas-profile-chip .warden-pill-account:hover {
+  background: rgb(243 236 224 / 6%);
+}
+
+.atlas-profile-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.78rem;
+  color: var(--ink-dim);
+}
+
+.atlas-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.atlas-stat-chip.gold {
+  color: var(--accent-bright);
+}
+
+.atlas-stat-chip.aether {
+  color: var(--aether);
+}
+
+.atlas-stat-chip .ui-svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Bottom Live Input Glyph Bar (Zero prose control wall) */
+.atlas-glyph-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+  pointer-events: none;
+}
+
+.atlas-glyph-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.atlas-keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 3px;
+  border: 1px solid rgb(240 201 115 / 44%);
+  background: rgb(19 15 11 / 82%);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   2. Carved Brass Modals, 9-Slice Framing & Tactile Vellum/Stone Grain
+   ========================================================================== */
+
+.veil {
+  background: var(--veil);
+  animation: none;
+  opacity: 1;
+}
+
+.panel.modal {
+  background:
+    linear-gradient(180deg, rgb(34 27 20 / 97%), rgb(20 16 12 / 98%)),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+  border: 1px solid var(--edge-strong);
+  border-radius: 4px;
+  box-shadow:
+    0 24px 64px rgb(10 7 4 / 76%),
+    inset 0 1px 0 rgb(245 218 158 / 22%);
+  animation: atlasPanelOpen calc(140ms * var(--ui-anim-scale)) var(--ease-open) both;
+}
+
+@keyframes atlasPanelOpen {
+  from {
+    opacity: 0.86;
+    transform: translateY(8px) scale(0.986);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+button.primary {
+  background: linear-gradient(180deg, #cf7056 0%, #a54e36 100%);
+  border: 1px solid rgb(245 206 128 / 65%);
+  color: #faf4ea;
+  font-weight: 700;
+  box-shadow:
+    0 4px 12px rgb(15 10 6 / 40%),
+    inset 0 1px 0 rgb(255 236 196 / 26%);
+}
+
+button.primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #de7e64 0%, #b75a40 100%);
+  border-color: #f7da95;
+  color: #fdf8ee;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: calc(var(--dur-press) * var(--ui-anim-scale));
+}
+
+/* Crisp Modal Tab Strip (Settings 6-Tab, Armory 3-Tab, Multiplayer 4-Tab, Help 3-Tab) */
+.atlas-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--edge-subtle);
+}
+
+.atlas-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: rgb(14 11 8 / 45%);
+  color: var(--ink-dim);
+  font-size: 0.86rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  box-shadow: none;
+}
+
+.atlas-tab:hover {
+  color: var(--ink);
+  border-color: var(--edge);
+}
+
+.atlas-tab.on,
+.atlas-tab[aria-selected='true'] {
+  background: linear-gradient(180deg, rgb(217 164 65 / 26%), rgb(217 164 65 / 12%));
+  border-color: var(--edge-strong);
+  color: var(--accent-bright);
+}
+
+.atlas-tab .ui-svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Compact Settings rows */
+.settings-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-grid .field {
+  padding: 8px 10px;
+  border-radius: 3px;
+  background: rgb(14 11 8 / 42%);
+  border: 1px solid rgb(243 236 224 / 8%);
+}
+
+/* Compact Help Visual Cards */
+.help-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.help-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 4px;
+  background: rgb(14 11 8 / 56%);
+  border: 1px solid var(--edge);
+}
+
+.help-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent-bright);
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.help-card p {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--ink-dim);
+}
+
+.help-phase-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.help-phase-chip {
+  padding: 10px;
+  border-radius: 3px;
+  background: rgb(14 11 8 / 52%);
+  border-inline-start: 3px solid var(--accent);
+}
+
+.help-phase-chip strong {
+  display: block;
+  font-size: 0.86rem;
+  color: var(--ink);
+}
+
+.help-phase-chip span {
+  font-size: 0.78rem;
+  color: var(--ink-dim);
+}
+
+/* Unified Armory Modal Header Strip */
+.armory-currency-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border-radius: 3px;
+  background: rgb(14 11 8 / 60%);
+  border: 1px solid var(--edge);
+}
+
+.armory-currency-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.armory-currency-pill.gold {
+  color: var(--accent-bright);
+}
+
+.armory-currency-pill.aether {
+  color: var(--aether);
+}
+
+.armory-currency-pill .ui-svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* ==========================================================================
+   3. In-Game HUD Ergonomics, 4-Layer Combat Bars, Objective Pill & 32:9 Clamp
+   ========================================================================== */
+
+.hud-center-top {
+  position: fixed;
+  top: calc(var(--under-bar) + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: min(620px, 68vw);
+  pointer-events: none;
+  z-index: 22;
+}
+
+.hud-center-top > * {
+  position: static !important;
+  transform: none !important;
+  left: auto !important;
+  top: auto !important;
+}
+
+/* Crisp Single-Line Objective Pill (top-left under topbar) */
+.objective-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, rgb(22 18 14 / 92%), rgb(22 18 14 / 76%));
+  border: 1px solid var(--edge);
+  border-inline-start: 3px solid var(--accent-bright);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  pointer-events: auto;
+  max-width: min(320px, 62vw);
+}
+
+.objective-pill .ui-svg {
+  width: 16px;
+  height: 16px;
+  color: var(--accent-bright);
+}
+
+.objective-pill-sub {
+  margin-inline-start: auto;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--edge-subtle);
+  color: var(--accent-bright);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* TopBar Responsive Collapse Ladder (`planFit`) & Ultrawide Safe Clamp */
+.panel.topbar {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: min(calc(100vw - 1.2rem), calc(100vh * var(--hud-max-aspect) - 1.2rem));
+  background: linear-gradient(180deg, rgb(28 22 17 / 94%), rgb(18 14 11 / 92%));
+  border-color: var(--edge);
+}
+
+.topbar-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 34px;
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 0.78rem;
+}
+
+.topbar-icon-btn .ui-svg {
+  width: 15px;
+  height: 15px;
+}
+
+.topbar-hotkey {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  opacity: 0.78;
+}
+
+[data-top-compact='2'] .topbar .income,
+[data-top-compact='3'] .topbar .income,
+[data-top-compact='4'] .topbar .income,
+[data-top-compact='5'] .topbar .income {
+  display: none;
+}
+
+[data-top-compact='3'] .topbar .capacity,
+[data-top-compact='4'] .topbar .capacity,
+[data-top-compact='5'] .topbar .capacity {
+  display: none;
+}
+
+[data-top-compact='4'] .topbar .topbar-btn-label,
+[data-top-compact='5'] .topbar .topbar-btn-label {
+  display: none;
+}
+
+/* 4-Layer Combat Health Bar (Track + Ghost 150ms/250ms + Fill + Notches + Shield Hatch) */
+.bar {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: rgb(14 11 8 / 86%);
+  border: 1px solid rgb(243 236 224 / 20%);
+}
+
+.bar-trail {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: #f5e6c8;
+  transition: width calc(var(--dur-ghost-drain) * var(--ui-anim-scale)) var(--ease-open)
+    calc(var(--dur-ghost-hold) * var(--ui-anim-scale));
+}
+
+.bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(180deg, var(--accent-bright), var(--accent));
+}
+
+.hp-meter.high .bar-fill {
+  background: linear-gradient(180deg, #98d88f, #5ea55a);
+}
+
+.hp-meter.mid .bar-fill {
+  background: linear-gradient(180deg, #f2c36b, #c98f32);
+}
+
+.hp-meter.low .bar-fill {
+  background: linear-gradient(180deg, #ee7569, #b93c33);
+}
+
+.bar-notches {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 calc(25% - 1px),
+    rgb(14 11 8 / 65%) calc(25% - 1px) 25%
+  );
+}
+
+.bar-shield {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: repeating-linear-gradient(
+    -45deg,
+    rgb(127 215 235 / 90%) 0 4px,
+    rgb(47 132 184 / 90%) 4px 8px
+  );
+}
+
+/* Linear Conic-Gradient Cooldown Sweep + 1f Ready Flash */
+.card.power.cooling .cd-conic {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: conic-gradient(
+    rgb(14 11 8 / 76%) calc(var(--cd-progress, 0) * 360deg),
+    transparent 0deg
+  );
+  transition: background calc(60ms * var(--ui-anim-scale)) var(--ease-linear);
+}
+
+.card.power.ready-gleam-active::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: #f5eedb;
+  animation: atlasOneFrameFlash calc(16.7ms * var(--ui-anim-scale)) steps(1, end) 1 forwards;
+}
+
+@keyframes atlasOneFrameFlash {
+  from {
+    opacity: 0.72;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* ==========================================================================
+   4. Floating 3D-Anchored Building Proximity Action Ring (Thronefall-Style)
+   ========================================================================== */
+
+.proximity-ring {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 26;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  animation: atlasRingPop calc(170ms * var(--ui-anim-scale)) var(--ease-open) both;
+}
+
+@keyframes atlasRingPop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -44%) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+.proximity-ring-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgb(19 15 11 / 92%);
+  border: 1px solid var(--edge-strong);
+  box-shadow: 0 6px 18px rgb(10 7 4 / 64%);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.proximity-ring-badge .lvl {
+  color: var(--accent-bright);
+}
+
+.proximity-ring-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 999px;
+  background: rgb(22 18 14 / 92%);
+  border: 1px solid var(--edge-strong);
+  box-shadow:
+    0 12px 28px rgb(10 7 4 / 72%),
+    inset 0 1px 0 rgb(245 218 158 / 22%);
+  pointer-events: auto;
+}
+
+.prox-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--edge);
+  background: linear-gradient(180deg, rgb(48 39 30 / 95%), rgb(32 25 19 / 95%));
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.prox-btn .ui-svg {
+  width: 15px;
+  height: 15px;
+}
+
+.prox-btn.upgrade-pill {
+  background: linear-gradient(180deg, #cf7056, #a34b34);
+  border-color: rgb(245 206 128 / 72%);
+  color: #faf4ea;
+}
+
+.prox-btn.upgrade-pill:disabled {
+  background: rgb(32 26 21 / 85%);
+  border-color: rgb(243 236 224 / 15%);
+  color: var(--ink-dim);
+}
+
+.prox-btn.danger-pill:hover:not(:disabled) {
+  border-color: var(--bad);
+  color: #ffd3cf;
+}
+
+/* Law 1: Non-Jumping Live Selection Card (stable top -> actions -> volatile bottom) */
+.selection-stable-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.selection-hp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 6px;
+}
+
+.selection-hp-row .hp-meter {
+  flex: 1;
+}
+
+.selection-hp-nums {
+  font-size: 0.78rem;
+  color: var(--ink-dim);
+  white-space: nowrap;
+}
+
+.selection-volatile-zone {
+  min-height: 1.35em;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+/* Compact Guide Card */
+.panel.guide.atlas-guide {
+  padding: 10px 12px;
+  gap: 6px;
+  background: linear-gradient(180deg, rgb(28 22 17 / 94%), rgb(19 15 11 / 92%));
+  border-inline-start: 3px solid var(--accent-bright);
+}
+
+.panel.guide.atlas-guide h3 {
+  font-size: 0.96rem;
+  margin: 0;
+}
+
+.guide-details-box {
+  padding-top: 6px;
+  border-top: 1px solid var(--edge-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* 3-channel stat delta badges */
+.stat-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.stat-delta.gain {
+  color: var(--good);
+}
+.stat-delta.loss {
+  color: var(--bad);
+}
+
+/* Mobile 390x844 & Steam Deck 1280x800 ergonomics */
+@media (max-width: 720px) {
+  .title-scrim-left {
+    width: 100%;
+    background: linear-gradient(
+      180deg,
+      rgb(var(--ui-scrim-rgb), 0.72) 0%,
+      rgb(var(--ui-scrim-rgb), 0.36) 24%,
+      rgb(var(--ui-scrim-rgb), 0.78) 54%,
+      rgb(var(--ui-scrim-rgb), 0.88) 78%,
+      rgb(var(--ui-scrim-rgb), 0.42) 100%
+    );
+  }
+  .title-safe-clamp {
+    padding: 14px 16px;
+  }
+  .panel.menu.menu-blade.atlas-rail {
+    width: 100%;
+    max-width: 100%;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+  }
+  .atlas-nav,
+  .atlas-util-bar {
+    width: 100%;
+  }
+  .atlas-glyph-bar {
+    display: none;
+  }
+  .help-phase-row {
+    grid-template-columns: 1fr;
+  }
+  .proximity-ring-actions {
+    flex-wrap: wrap;
+    border-radius: 14px;
+    justify-content: center;
+    max-width: 92vw;
+  }
+}

@@ -19,7 +19,9 @@ import {
 } from './game/settings.ts';
 import { createStage } from './game/stage.ts';
 import './style.css';
+import './ui/sky-atlas.css';
 import { App } from './ui/App.tsx';
+import { getSharedInputTracker, planFit } from './ui/ui-kit.ts';
 
 declare global {
   interface Window {
@@ -122,7 +124,28 @@ async function main(): Promise<void> {
   let lastSubtitleScale: number | null = null;
   let lastColorblind: string | null = null;
   let lastHighContrast: boolean | null = null;
+  let lastReducedMotion: boolean | null = null;
   let lastScreen: string | null = null;
+  let activeUiScale = 1;
+
+  if (query.get('nohud') === '1') {
+    document.documentElement.dataset.nohud = 'true';
+  }
+  getSharedInputTracker();
+
+  const applyResponsiveFit = (): void => {
+    const plan = planFit({
+      viewportW: window.innerWidth,
+      viewportH: window.innerHeight,
+      uiScale: activeUiScale,
+    });
+    document.documentElement.style.setProperty('--hud-fit', String(plan.fit));
+    document.documentElement.dataset.topCompact = String(plan.topCompact);
+    document.documentElement.dataset.bottomTight = String(plan.bottomTight);
+  };
+  applyResponsiveFit();
+  window.addEventListener('resize', applyResponsiveFit);
+
   const game = new Game({
     stage,
     data,
@@ -137,7 +160,9 @@ async function main(): Promise<void> {
       const vals = model.settings.values;
       if (vals.uiScale !== lastUiScale) {
         lastUiScale = vals.uiScale;
+        activeUiScale = vals.uiScale;
         document.documentElement.style.setProperty('--ui-scale', String(vals.uiScale));
+        applyResponsiveFit();
       }
       if (vals.subtitleScale !== lastSubtitleScale) {
         lastSubtitleScale = vals.subtitleScale;
@@ -152,6 +177,11 @@ async function main(): Promise<void> {
         lastHighContrast = vals.highContrast;
         if (vals.highContrast) document.documentElement.dataset.highContrast = 'true';
         else delete document.documentElement.dataset.highContrast;
+      }
+      if (vals.reducedMotion !== lastReducedMotion) {
+        lastReducedMotion = vals.reducedMotion;
+        if (vals.reducedMotion) document.documentElement.dataset.reduceMotion = 'true';
+        else delete document.documentElement.dataset.reduceMotion;
       }
       if (model.screen !== lastScreen) {
         lastScreen = model.screen;
@@ -196,11 +226,24 @@ async function main(): Promise<void> {
     if (active instanceof HTMLButtonElement && hudRoot.contains(active)) active.blur();
   });
 
+  let rafId = 0;
   const loop = (time: number): void => {
+    rafId = 0;
+    if (document.hidden) return;
     game.frame(time);
-    window.requestAnimationFrame(loop);
+    rafId = window.requestAnimationFrame(loop);
   };
-  window.requestAnimationFrame(loop);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    } else if (rafId === 0) {
+      rafId = window.requestAnimationFrame(loop);
+    }
+  });
+  rafId = window.requestAnimationFrame(loop);
 }
 
 main().catch((error: unknown) => {

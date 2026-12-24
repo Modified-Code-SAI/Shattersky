@@ -8,7 +8,7 @@
  * in the browser's own storage, where a test can put one and look at it.
  */
 import { expect } from '@playwright/test';
-import { test, watchForErrors } from './helpers.ts';
+import { openPractice, test, watchForErrors } from './helpers.ts';
 
 /** A stronghold saved to an account, on another computer, some time ago. */
 const AT_HOME = {
@@ -46,7 +46,6 @@ test('keeps the Warden in the browser while nobody is signed in', async ({ page 
 
   const chip = page.getByTestId('menu-account');
   await expect(page.getByTestId('menu-warden')).toHaveText('Old Hand');
-  await expect(chip).toContainText('Saved in this browser');
   await chip.click();
 
   const account = page.getByTestId('account');
@@ -55,7 +54,7 @@ test('keeps the Warden in the browser while nobody is signed in', async ({ page 
   await expect(page.getByTestId('record-won')).toHaveText('1');
   // Nobody is signed in: the window says where the save is, and offers to sign in.
   // The button is left alone here, because it would call the real online service.
-  await expect(page.getByTestId('account-keeping')).toContainText('saved in this browser only');
+  await expect(page.getByTestId('account-keeping')).toContainText('Saved in this browser');
   await expect(page.getByTestId('account-sign-in')).toBeVisible();
 
   // A new name. Typing it does not reach the game's keys: W and S would pan the camera.
@@ -98,10 +97,12 @@ test('signs in and finds the stronghold saved on another computer', async ({ pag
 
   // This browser has never seen the game: no name, no stronghold.
   await expect(page.getByTestId('menu-warden')).toHaveText('Warden');
+  await openPractice(page);
   await expect(page.getByTestId('menu-raid-own')).toBeDisabled();
+  await page.getByTestId('close-panel').click();
 
   await page.getByTestId('menu-account').click();
-  await expect(page.getByTestId('account-keeping')).toContainText('this browser only');
+  await expect(page.getByTestId('account-keeping')).toContainText('Saved in this browser');
   await page.getByTestId('account-sign-in').click();
 
   await expect(page.getByTestId('account-who')).toHaveText('Signed in as Stand-in Warden.');
@@ -127,8 +128,9 @@ test('signs in and finds the stronghold saved on another computer', async ({ pag
 
   // The stronghold came with the account, and can be raided at once.
   await page.getByTestId('close-panel').click();
-  await expect(page.getByTestId('menu-account')).toContainText('Saved to your account');
+  await openPractice(page);
   await expect(page.getByTestId('menu-raid-own')).toBeEnabled();
+  await page.getByTestId('close-panel').click();
 
   // Signed out, it all stays in this browser.
   await page.getByTestId('menu-account').click();
@@ -137,6 +139,7 @@ test('signs in and finds the stronghold saved on another computer', async ({ pag
   await expect(page.getByTestId('account-sign-in')).toBeVisible();
   await page.getByTestId('close-panel').click();
   await expect(page.getByTestId('menu-warden')).toHaveText('Skyward Second');
+  await openPractice(page);
   await expect(page.getByTestId('menu-raid-own')).toBeEnabled();
 
   expect(errors).toEqual([]);

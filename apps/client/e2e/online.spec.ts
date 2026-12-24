@@ -1,14 +1,14 @@
 import { expect } from '@playwright/test';
-import { test, watchForErrors } from './helpers.ts';
+import { openOnlineTab, test, watchForErrors } from './helpers.ts';
 
-// The "Play online" window, with a stand-in for the match server inside the
+// The "Multiplayer" window, with a stand-in for the match server inside the
 // page (`?server=loopback`): a Warden called Brindle takes a seat, and the
 // stand-in plays the seats still open once the match starts, as the server does.
 
 test('makes a match, shows its lobby and starts it', async ({ page }) => {
   const errors = watchForErrors(page);
   await page.goto('./?server=loopback');
-  await page.getByTestId('menu-online').click();
+  await openOnlineTab(page, 'lobby');
   const online = page.getByTestId('online');
   await expect(online).toBeVisible();
 
@@ -21,7 +21,7 @@ test('makes a match, shows its lobby and starts it', async ({ page }) => {
   await expect(page.getByTestId('online-code')).toHaveText('SKYAB');
   await expect(page.getByTestId('online-kind')).toHaveText('Duel');
   await expect(page.getByTestId('online-seat-0')).toContainText('Ash of the Vale');
-  await expect(page.getByTestId('online-seat-0')).toContainText('you');
+  await expect(page.getByTestId('online-seat-0')).toContainText('You');
   // The other Warden sits down a moment later, and then the match can start.
   await expect(page.getByTestId('online-seat-1')).toContainText('Brindle');
   await expect(page.getByTestId('online-waiting')).toHaveText(
@@ -46,9 +46,9 @@ test('makes a match, shows its lobby and starts it', async ({ page }) => {
   // Nobody can hold a match with other people in it, or start it again.
   await expect(page.getByTestId('pause-live')).toBeVisible();
   await expect(page.getByTestId('pause-restart')).toHaveCount(0);
-  await expect(page.getByTestId('pause-quit')).toContainText('Leave the match');
+  await expect(page.getByTestId('pause-quit')).toContainText('Leave Match');
   await page.getByTestId('pause-quit').click();
-  await expect(page.getByTestId('pause-quit')).toContainText('Confirm: Leave the match now?');
+  await expect(page.getByTestId('pause-quit')).toContainText('Confirm Forfeit');
   await page.getByTestId('pause-quit').click();
   await page.getByTestId('menu-online').click();
   await expect(page.getByTestId('online-name')).toHaveValue('Ash of the Vale');
@@ -58,15 +58,15 @@ test('makes a match, shows its lobby and starts it', async ({ page }) => {
 
 test('joins a match from a link with its code, in the seat the server gives', async ({ page }) => {
   await page.goto('./?server=loopback&join=qwert');
-  // The link opens the window with the code filled in.
+  // The link opens the window on the Custom Lobby tab with the code filled in.
   await expect(page.getByTestId('online')).toBeVisible();
   await expect(page.getByTestId('online-code-input')).toHaveValue('QWERT');
   await page.getByTestId('online-join').click();
 
   await expect(page.getByTestId('online-code')).toHaveText('QWERT');
   await expect(page.getByTestId('online-seat-0')).toContainText('Brindle');
-  await expect(page.getByTestId('online-seat-0')).toContainText('starts the match');
-  await expect(page.getByTestId('online-seat-1')).toContainText('you');
+  await expect(page.getByTestId('online-seat-0')).toContainText('Host');
+  await expect(page.getByTestId('online-seat-1')).toContainText('You');
   // Only the Warden who made the match starts it.
   await expect(page.getByTestId('online-start')).toHaveCount(0);
   await expect(page.getByTestId('online-waiting')).toHaveText(
@@ -81,7 +81,7 @@ test('joins a match from a link with its code, in the seat the server gives', as
 
 test('says why a code led nowhere, changes sides in a team match, and leaves', async ({ page }) => {
   await page.goto('./?server=loopback');
-  await page.getByTestId('menu-online').click();
+  await openOnlineTab(page, 'lobby');
   // Small letters and other signs are tidied as they are typed.
   const code = page.getByTestId('online-code-input');
   await code.fill('no-one');
@@ -100,8 +100,8 @@ test('says why a code led nowhere, changes sides in a team match, and leaves', a
     'Give the code to the Wardens you want to play. 2 seats are open: start now and the match server plays them.',
   );
   await page.getByTestId('online-take-3').click();
-  await expect(page.getByTestId('online-seat-3')).toContainText('you');
-  await expect(page.getByTestId('online-seat-0')).not.toContainText('you');
+  await expect(page.getByTestId('online-seat-3')).toContainText('You');
+  await expect(page.getByTestId('online-seat-0')).not.toContainText('You');
 
   // Escape leaves the lobby and the window, back to the menu.
   await page.keyboard.press('Escape');
@@ -119,6 +119,7 @@ test('says so when it has no match server to call, and can show the lobby all th
   await expect(page.getByTestId('online-name')).toHaveCount(0);
   await page.getByTestId('online-try').click();
   await expect(page.getByTestId('online-stand-in')).toBeVisible();
+  await page.getByTestId('online-tab-lobby').click();
   await page.getByTestId('online-create-freeForAll3').click();
   await expect(page.getByTestId('online-kind')).toHaveText('Free-for-all, 3 Wardens');
   await expect(page.getByTestId('online-seat-1')).toContainText('Brindle');

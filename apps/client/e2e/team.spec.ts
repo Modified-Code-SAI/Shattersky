@@ -10,6 +10,7 @@ import {
   holdClock,
   openTab,
   skipTicks,
+  startPracticeMode,
   test,
   watchForErrors,
 } from './helpers.ts';
@@ -23,20 +24,17 @@ test('plays a team match: joins the partner’s raid, and ends on a scoreboard b
   const errors = watchForErrors(page);
   await page.goto('./');
   await holdClock(page);
-  await page.getByTestId('menu-team').click();
+  await startPracticeMode(page, 'menu-team');
   await expect(page.getByTestId('phase')).toHaveText('Founding');
 
   // One Renown for each team in the top bar, with both partners' emblems beside it.
   const sides = page.getByTestId('topbar').locator('.renown .seat');
   await expect(sides).toHaveCount(2);
   await expect(page.getByTestId('renown-0').locator('.emblem')).toHaveCount(2);
-  await expect(page.getByTestId('renown-0')).toHaveAttribute(
-    'title',
-    'You and your partner, together: 0 Renown',
-  );
+  await expect(page.getByTestId('renown-0')).toHaveAttribute('title', 'Your Team: 0 Renown');
   await expect(page.getByTestId('renown-2')).toHaveAttribute(
     'title',
-    'Warden 3 and Warden 4, together: 0 Renown',
+    'Warden 3 & Warden 4: 0 Renown',
   );
 
   // The sky chart has the partner (with Visit / Wisp / Resource aid, and no "Help defend" at peace) and the two rivals.
@@ -87,10 +85,10 @@ test('plays a team match: joins the partner’s raid, and ends on a scoreboard b
   const over = page.getByTestId('match-over');
   await expect(over).toBeVisible();
   await expect(page.getByTestId('match-outcome')).toHaveText(
-    /^(Your team holds the most Renown\. The sky is yours\.|Warden 3 and Warden 4 hold the most Renown between them\.|Neither team pulled ahead\.)$/,
+    /^(Your team led in Renown|Warden 3 & Warden 4 won|Rival team led in Renown|Tied Renown)$/,
   );
   await expect(page.getByTestId('standing-0')).toContainText('You');
-  await expect(page.getByTestId('standing-1')).toContainText('Your partner');
+  await expect(page.getByTestId('standing-1')).toContainText('Partner');
   for (const seat of [2, 3]) {
     await expect(page.getByTestId(`standing-${seat}`)).toContainText(`Warden ${seat + 1}`);
   }
@@ -115,7 +113,7 @@ test('helps the partner defend with the player’s own Warden powers, and comes 
   const errors = watchForErrors(page);
   await page.goto('./');
   await holdClock(page);
-  await page.getByTestId('menu-team').click();
+  await startPracticeMode(page, 'menu-team');
   await expect(page.getByTestId('phase')).toHaveText('Founding');
   const log = page.getByTestId('log');
   const help = page.getByTestId('aid-1');
@@ -187,7 +185,7 @@ test('sends squads into the partner’s Garrison Hall, and they come out when it
   const errors = watchForErrors(page);
   await page.goto('./');
   await holdClock(page);
-  await page.getByTestId('menu-team').click();
+  await startPracticeMode(page, 'menu-team');
   await expect(page.getByTestId('phase')).toHaveText('Founding');
   const log = page.getByTestId('log');
 

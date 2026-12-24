@@ -209,7 +209,10 @@ import { BuildTool, type DrawerTab } from './tools/build-tool.ts';
 import { RaidTool } from './tools/raid-tool.ts';
 import { rejectionText, type PointerInfo, type Tool, type ToolHost } from './tools/tool.ts';
 import { partnersOf, raidOn } from './tools/warden.ts';
+import { applyHudExclusion, type HudRect } from '../ui/ui-kit.ts';
 import { WorkLabels, type WorkLabel } from './work-labels.ts';
+
+const OPAQUE_MENU_PANELS: ReadonlySet<Panel> = new Set(['credits', 'legal']);
 
 /** Paragon Ultimate power IDs (`slot === 2`) in `@shattersky/data`. */
 const ULTIMATE_POWER_IDS = new Set(['titanform', 'tempestRun', 'skyfall', 'dawnbreak']);
@@ -1007,7 +1010,11 @@ export class Game implements UiActions {
           },
       seconds,
     );
-    this.#stage.frame(world, blend, seconds);
+    const opaquePaused =
+      this.#screen === 'menu' && this.#panel !== null && OPAQUE_MENU_PANELS.has(this.#panel);
+    if (!opaquePaused) {
+      this.#stage.frame(world, blend, seconds);
+    }
     this.#sounds?.frame(this.#scene());
     // Coalesce HUD presentation to at most once per animation frame: immediate on user actions
     // or events (#dirty), and throttled to ~5 Hz (200 ms) for passive tick-only refreshes.
@@ -1030,6 +1037,7 @@ export class Game implements UiActions {
       if (tickNode?.nodeType === 3) tickNode.nodeValue = String(world.tick);
     }
     this.#labels?.show(this.#workLabels());
+    this.#syncProximityRingPosition();
     this.#worldGuide?.show(guideVisual?.pin ?? null);
     this.#skyDrops?.show(this.#skyDropPins());
     this.#popups?.update(seconds, this.#playing ? this.#island.id : null, this.#projectBound);
@@ -1239,6 +1247,52 @@ export class Game implements UiActions {
    * view, each with its place in the window. Only a match with an economy has
    * any.
    */
+  /** Projects the currently selected structure into viewport coordinates for the 3D proximity action ring. */
+  #selectedAnchor(): { readonly x: number; readonly y: number } | null {
+    if (this.#screen !== 'build' || this.#panel !== null || this.#buildTool === null) return null;
+    const selected = this.#buildTool.selected;
+    if (selected === null) return null;
+    const def = this.#data.structure(selected.type);
+    if (def === undefined) return null;
+    const centre = footprintCentre(selected.tile, footprintOf(def, selected.facing));
+    const spot = this.#project(centre.x, def.heightMilli / 1000 + 1.05, centre.z);
+    if (spot === null) return null;
+    if (typeof window === 'undefined' || typeof document === 'undefined') return spot;
+    const rects: HudRect[] = [];
+    for (const sel of ['[data-testid="topbar"]', '.drawer', '.stronghold']) {
+      const el = document.querySelector<HTMLElement>(sel);
+      if (el !== null && el.offsetParent !== null) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) rects.push(r);
+      }
+    }
+    return applyHudExclusion(
+      spot.x,
+      spot.y - 36,
+      240,
+      92,
+      rects,
+      window.innerWidth,
+      window.innerHeight,
+      14,
+    );
+  }
+
+  /** Keeps the floating 3D proximity action ring smoothly locked onto the selected building each frame. */
+  #syncProximityRingPosition(): void {
+    if (typeof document === 'undefined') return;
+    const ring = document.querySelector<HTMLElement>('[data-testid="proximity-ring"]');
+    if (ring === null) return;
+    const spot = this.#selectedAnchor();
+    if (spot === null) {
+      ring.style.visibility = 'hidden';
+      return;
+    }
+    ring.style.visibility = 'visible';
+    ring.style.left = `${spot.x}px`;
+    ring.style.top = `${spot.y}px`;
+  }
+
   #workLabels(): WorkLabel[] {
     const world = this.#session.sim.world;
     if (this.#screen === 'menu' || !hasEconomy(world)) return [];
@@ -3064,22 +3118,25 @@ export class Game implements UiActions {
           : null,
       build:
         this.#screen === 'build' && player !== undefined && buildTool !== null && !this.#spectating
-          ? buildBuildModel(world, this.#data, player, {
-              piece: buildTool.piece,
-              power: buildTool.power,
-              heroPower: buildTool.heroPower,
-              tab: buildTool.tab,
-              selected: buildTool.selected?.id ?? null,
-              canRemove: buildTool.canRemoveSelected,
-              bulkWalls: buildTool.bulkWallSummary(),
-              wallSelectMode: buildTool.wallSelectMode,
-              blueprint: this.#blueprint,
-              bindings,
-              sandbox: this.#scenario.kind === 'builder',
-              biome: this.#account.citadelBiome,
-              mood: this.#citadelMood,
-              check: (command) => this.#session.check(command),
-            })
+          ? {
+              ...buildBuildModel(world, this.#data, player, {
+                piece: buildTool.piece,
+                power: buildTool.power,
+                heroPower: buildTool.heroPower,
+                tab: buildTool.tab,
+                selected: buildTool.selected?.id ?? null,
+                canRemove: buildTool.canRemoveSelected,
+                bulkWalls: buildTool.bulkWallSummary(),
+                wallSelectMode: buildTool.wallSelectMode,
+                blueprint: this.#blueprint,
+                bindings,
+                sandbox: this.#scenario.kind === 'builder',
+                biome: this.#account.citadelBiome,
+                mood: this.#citadelMood,
+                check: (command) => this.#session.check(command),
+              }),
+              selectionAnchor: this.#selectedAnchor(),
+            }
           : null,
       aid:
         this.#screen === 'aid' &&

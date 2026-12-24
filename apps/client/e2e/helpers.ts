@@ -218,6 +218,94 @@ export async function openTab(page: Page, tab: DrawerTab): Promise<void> {
   await expect(button).toHaveAttribute('aria-selected', 'true');
 }
 
+export type SettingsTabId =
+  'gameplay' | 'controls' | 'graphics' | 'audio' | 'accessibility' | 'interface';
+
+/** Opens Settings (from Main Menu if closed) and switches to the requested tab. */
+export async function openSettingsTab(page: Page, tab: SettingsTabId): Promise<void> {
+  const settings = page.getByTestId('settings');
+  const menuBtn = page.getByTestId('menu-settings');
+  await expect(settings.or(menuBtn)).toBeVisible();
+  if (!(await settings.isVisible())) {
+    await menuBtn.click();
+    await expect(settings).toBeVisible();
+  }
+  const btn = page.getByTestId(`settings-tab-${tab}`);
+  await btn.click();
+  await expect(btn).toHaveAttribute('aria-selected', 'true');
+}
+
+export type ArmoryTabId = 'paragons' | 'forge' | 'vault';
+
+/** Opens the unified Armory modal (if closed) and switches to the requested tab. */
+export async function openArmoryTab(page: Page, tab: ArmoryTabId): Promise<void> {
+  const tabBtn = page.getByTestId(`armory-tab-${tab}`);
+  const menuBtn = page.getByTestId('menu-armory');
+  await expect(tabBtn.or(menuBtn)).toBeVisible({ timeout: 60_000 });
+  if (!(await tabBtn.isVisible())) {
+    await menuBtn.click();
+    await expect(tabBtn).toBeVisible({ timeout: 60_000 });
+  }
+  await tabBtn.click();
+  await expect(tabBtn).toHaveAttribute('aria-selected', 'true');
+}
+
+export type OnlineTabId = 'quick' | 'lobby' | 'practice' | 'community';
+
+/** Opens Multiplayer (if closed) and switches to the requested tab. */
+export async function openOnlineTab(page: Page, tab: OnlineTabId): Promise<void> {
+  const online = page.getByTestId('online');
+  const menuBtn = page.getByTestId('menu-online');
+  await expect(online.or(menuBtn)).toBeVisible();
+  if (!(await online.isVisible())) {
+    await menuBtn.click();
+    await expect(online).toBeVisible();
+  }
+  const btn =
+    tab === 'community'
+      ? page.getByTestId('menu-community')
+      : page.getByTestId(`online-tab-${tab}`);
+  await btn.click();
+  if (tab !== 'community') {
+    await expect(btn).toHaveAttribute('aria-selected', 'true');
+  }
+}
+
+/** Opens Multiplayer -> Practice (vs AI) pane from the Main Menu. */
+export async function openPractice(page: Page): Promise<void> {
+  await openOnlineTab(page, 'practice');
+  await expect(page.getByTestId('online-practice-pane')).toBeVisible();
+}
+
+export type PracticeModeTestId =
+  | 'menu-skirmish'
+  | 'menu-free-for-all'
+  | 'menu-team'
+  | 'menu-quick-raid'
+  | 'menu-expedition-solo'
+  | 'menu-daily-trial'
+  | 'menu-raid-own';
+
+/** Launches a bot/solo Practice mode cleanly from the Main Menu. */
+export async function startPracticeMode(page: Page, modeTestId: PracticeModeTestId): Promise<void> {
+  await openPractice(page);
+  await page.getByTestId(modeTestId).click();
+}
+
+/** Opens Quick Guide (if closed) and switches to the requested tab. */
+export async function openHelpTab(page: Page, tab: 'basics' | 'icons' | 'controls'): Promise<void> {
+  const help = page.getByTestId('help');
+  const menuBtn = page.getByTestId('menu-help');
+  await expect(help.or(menuBtn)).toBeVisible();
+  if (!(await help.isVisible())) {
+    await menuBtn.click();
+    await expect(help).toBeVisible();
+  }
+  const btn = page.getByTestId(`help-tab-${tab}`);
+  await btn.click();
+  await expect(btn).toHaveAttribute('aria-selected', 'true');
+}
+
 /** Presses the mouse at one spot on the ground, moves through the others, and lets go. */
 export async function dragOnGround(
   page: Page,
