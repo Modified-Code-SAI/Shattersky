@@ -375,6 +375,8 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
         <CodexPanel
           selectedParagon={model.settings.values.paragon}
           mastery={model.mastery}
+          campaign={model.campaign}
+          chronicle={model.chronicle ?? emptyChronicle()}
           actions={actions}
         />
       ) : null}

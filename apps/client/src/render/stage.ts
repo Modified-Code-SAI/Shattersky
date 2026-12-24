@@ -597,6 +597,7 @@ export class Stage {
     this.#wildlife.setBiome(profile.id);
     this.#sky.setBiomePhenomena(profile.id);
     this.#cloudSea.setBiomePhenomena(profile.id);
+    this.#sunbeams.setBiome(profile.id);
     this.#post.setGrade(profile.look.grade);
     this.#weather.setBiome(profile.weather);
     // Re-photograph sky environment lighting on the next frame for the new sky palette.

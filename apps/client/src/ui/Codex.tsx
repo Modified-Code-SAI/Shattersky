@@ -18,8 +18,18 @@ import {
   type StructureDef,
   type UnitDef,
 } from '@shattersky/data';
+import { emptyCampaignProgress, type CampaignProgress } from '../game/campaign.ts';
+import { emptyChronicle, type WardenChronicle } from '../game/chronicle.ts';
 import { emptyMasteryProgress, masterySummaryFor, type MasteryProgress } from '../game/mastery.ts';
 import { PARAGON_THEMES, isParagonId, type ParagonId } from '../game/paragons.ts';
+import {
+  CAMPAIGN_ACTS,
+  LORE_CODICES,
+  STORY_SCENES,
+  STORY_SPEAKERS,
+  isLoreUnlocked,
+} from '../game/story.ts';
+import { BIOMES } from '../render/biomes.ts';
 import type { UiActions } from './actions.ts';
 import { aboutParagon, aboutStructure, aboutUnit } from './about.ts';
 import { telegraphBadgeInfo } from './BossBar.tsx';
@@ -34,7 +44,8 @@ import { Modal } from './Menus.tsx';
 import { Portrait } from './Portrait.tsx';
 import { signOf } from './signs.ts';
 
-type CodexTab = 'paragons' | 'troops' | 'structures' | 'invocations' | 'factions' | 'bosses';
+type CodexTab =
+  'paragons' | 'troops' | 'structures' | 'invocations' | 'factions' | 'bosses' | 'saga';
 
 const TABS: readonly { readonly id: CodexTab; readonly label: string }[] = [
   { id: 'paragons', label: 'Paragons' },
@@ -43,6 +54,7 @@ const TABS: readonly { readonly id: CodexTab; readonly label: string }[] = [
   { id: 'invocations', label: 'Invocations' },
   { id: 'factions', label: 'Sky-Factions' },
   { id: 'bosses', label: 'Boss Titans' },
+  { id: 'saga', label: 'Saga & Lore' },
 ];
 
 const TIER_CHOICES: readonly AscensionTier[] = [1, 2, 3, 4, 5];
@@ -598,13 +610,155 @@ function BossesTab({ query, onReset }: { query: string; onReset: () => void }) {
   );
 }
 
+function SagaLoreTab({
+  campaign,
+  chronicle,
+  query,
+  onReset,
+  actions,
+}: {
+  campaign: CampaignProgress;
+  chronicle: WardenChronicle;
+  query: string;
+  onReset: () => void;
+  actions: UiActions;
+}) {
+  const loreItems = LORE_CODICES.filter((entry) =>
+    matchesCodexQuery([entry.title, entry.subtitle, entry.body, entry.unlockHint], query),
+  );
+  const scenes = STORY_SCENES.filter((scene) =>
+    matchesCodexQuery(
+      [
+        scene.title,
+        scene.kicker,
+        ...scene.lines.map((l) => `${STORY_SPEAKERS[l.speaker].name} ${l.text}`),
+      ],
+      query,
+    ),
+  );
+  if (loreItems.length === 0 && scenes.length === 0) return <EmptyCodex onReset={onReset} />;
+
+  const unlockedLoreCount = LORE_CODICES.filter((e) => isLoreUnlocked(e, campaign.stars)).length;
+  const trophyMonuments = [
+    { id: 'hm-3', title: 'Act I · Emerald Spire of Highmeadow' },
+    { id: 'sc-3', title: 'Act II · Solar Armillary of Suncrest' },
+    { id: 'fs-3', title: 'Act III · Glacial Prism of Frostspire' },
+    { id: 'sp-3', title: 'Act IV · Shattered Crown Reliquary' },
+  ] as const;
+
+  return (
+    <div class="codex-sections codex-saga" data-testid="codex-saga">
+      <section class="codex-group">
+        <h3>
+          Sky-Archipelago Lore Archive ({unlockedLoreCount} / {LORE_CODICES.length} Unlocked)
+        </h3>
+        <div class="codex-grid codex-lore-grid">
+          {loreItems.map((entry) => {
+            const unlocked = isLoreUnlocked(entry, campaign.stars);
+            const biome = BIOMES[entry.biome];
+            return (
+              <article
+                key={entry.id}
+                class={`codex-card lore-card${unlocked ? ' unlocked' : ' locked'}`}
+                style={{ '--biome-accent': biome.accentHex }}
+                data-testid={`codex-lore-${entry.id}`}
+              >
+                <div class="lore-card-head">
+                  <span class="lore-biome-pill">
+                    Act {roman(entry.act)} · {biome.shortName}
+                  </span>
+                  <span class="dim small">{entry.subtitle}</span>
+                </div>
+                <h4>{unlocked ? entry.title : 'Sealed Astrolabe Scroll'}</h4>
+                {unlocked ? (
+                  <p class="small lore-body">{entry.body}</p>
+                ) : (
+                  <p class="dim small lore-locked-hint">🔒 {entry.unlockHint}</p>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      <section class="codex-group">
+        <h3>Story Cutscene Theater ({scenes.length} Scenes)</h3>
+        <div class="saga-theater-grid" data-testid="codex-theater">
+          {scenes.map((scene) => {
+            const act = CAMPAIGN_ACTS.find((a) => a.act === scene.act);
+            const seen = chronicle.seenScenes.includes(scene.id);
+            const leadSpeaker = STORY_SPEAKERS[scene.lines[0]?.speaker ?? 'narrator'];
+            return (
+              <div key={scene.id} class="theater-card" data-testid={`theater-scene-${scene.id}`}>
+                <div class="theater-copy">
+                  <span class="dim small">
+                    {act?.roman ?? `Act ${roman(scene.act)}`} · {scene.kicker}
+                    {seen ? ' · Viewed ✓' : ''}
+                  </span>
+                  <strong>{scene.title}</strong>
+                  <small class="dim">
+                    {leadSpeaker.name} · {scene.lines.length} dialogue beats
+                  </small>
+                </div>
+                <button
+                  type="button"
+                  class="quiet theater-watch-btn"
+                  onClick={() => {
+                    actions.closePanel();
+                    actions.replayStoryScene?.(scene.id);
+                  }}
+                  data-testid={`codex-watch-${scene.id}`}
+                >
+                  Watch Scene ▶
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section class="codex-group">
+        <h3>Home Citadel 3D Boss Trophy Monuments</h3>
+        <div class="trophy-monument-grid">
+          {trophyMonuments.map((spec) => {
+            const erected = (campaign.stars[spec.id] ?? 0) > 0;
+            return (
+              <div
+                key={spec.id}
+                class={`monument-status-card${erected ? ' erected' : ''}`}
+                data-testid={`codex-monument-${spec.id}`}
+              >
+                <span class="monument-status-icon" aria-hidden="true">
+                  {erected ? '🏆' : '◇'}
+                </span>
+                <div>
+                  <strong>{spec.title}</strong>
+                  <p class="dim small">
+                    {erected
+                      ? 'Erected on your 3D Home Citadel terrace!'
+                      : 'Conquer this Act Boss Fortress to raise this monument.'}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export const CodexPanel = memo(function CodexPanel({
   selectedParagon,
   mastery = emptyMasteryProgress(),
+  campaign = emptyCampaignProgress(),
+  chronicle = emptyChronicle(),
   actions,
 }: {
   selectedParagon: ParagonId;
   mastery?: MasteryProgress;
+  campaign?: CampaignProgress;
+  chronicle?: WardenChronicle;
   actions: UiActions;
 }) {
   const [tab, setTab] = useState<CodexTab>('paragons');
@@ -694,8 +848,16 @@ export const CodexPanel = memo(function CodexPanel({
           <InvocationsTab query={query} tier={tier} onReset={resetFilters} />
         ) : tab === 'factions' ? (
           <FactionsTab query={query} onReset={resetFilters} />
-        ) : (
+        ) : tab === 'bosses' ? (
           <BossesTab query={query} onReset={resetFilters} />
+        ) : (
+          <SagaLoreTab
+            campaign={campaign}
+            chronicle={chronicle}
+            query={query}
+            onReset={resetFilters}
+            actions={actions}
+          />
         )}
       </div>
       <div class="row">

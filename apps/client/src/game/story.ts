@@ -915,3 +915,108 @@ export function storySceneFor(missionId: string, trigger: 'intro' | 'victory'): 
 export function allMilestoneChests(): readonly BiomeMilestoneChest[] {
   return CAMPAIGN_ACTS.flatMap((act) => act.milestoneChests);
 }
+
+export interface LoreCodexEntry {
+  readonly id: string;
+  readonly act: 1 | 2 | 3 | 4;
+  readonly biome: BiomeId;
+  readonly title: string;
+  readonly subtitle: string;
+  readonly unlockHint: string;
+  /** Mission ID required to unlock, or null for Day-1 Starter Archive entries. */
+  readonly requiresMissionId: string | null;
+  readonly body: string;
+}
+
+/** 8 collectible Sky-Archipelago Lore Codices unlocked progressively across all 4 Acts. */
+export const LORE_CODICES: readonly LoreCodexEntry[] = [
+  {
+    id: 'lore_starhearts',
+    act: 1,
+    biome: 'highmeadow',
+    title: 'The Singing Starhearts',
+    subtitle: 'Founding Charter · Archive I',
+    unlockHint: 'Unlocked by default',
+    requiresMissionId: null,
+    body: 'Before the archipelago rose above the clouds, four primeval Starhearts anchored the mountain peaks of an older world. When the Sky-Shattering tore the lowlands apart, the Starhearts lifted whole valleys into the upper air—each pulsing with Aether currents that bind stone, brook, and meadow against the abyss.',
+  },
+  {
+    id: 'lore_conclave',
+    act: 1,
+    biome: 'highmeadow',
+    title: 'Oath of the Four Wardens',
+    subtitle: 'Conclave Accord · Archive II',
+    unlockHint: 'Unlocked by default',
+    requiresMissionId: null,
+    body: 'Hearthguard mason-knights, Suncrest furnace smiths, Frostspire star-geometers, and Stormpeak sky-corsairs swore a single treaty beneath the Great Astrolabe: no Warden would harvest another island’s Starheart to extinction. Raids were meant to test courage—not sever the sky.',
+  },
+  {
+    id: 'lore_sylvaron',
+    act: 1,
+    biome: 'highmeadow',
+    title: 'Sylvaron, the Verdant Colossus',
+    subtitle: 'Act I Boss Dossier · Highmeadow',
+    unlockHint: 'Defeat Crown of Highmeadow (Act I Finale)',
+    requiresMissionId: 'hm-3',
+    body: 'Carved from heartwood and enchanted meadow-granite by Warden Aurelia’s ancestors, Sylvaron sleeps beneath the oldest oak grove until an island’s Starheart cries out. Only Sovereign Vorn’s corrupted Dominion Beacon could twist so gentle a guardian into an engine of isolation.',
+  },
+  {
+    id: 'lore_foundry_kilns',
+    act: 2,
+    biome: 'suncrest',
+    title: 'Kilns of the Suncrest Mesa',
+    subtitle: 'Foundry Ledger · Act II',
+    unlockHint: 'Clear Suncrest Gate (Act II Chapter 1)',
+    requiresMissionId: 'sc-1',
+    body: 'Suncrest’s terracotta spires trap high-altitude solar glare inside nested brass mirrors, superheating skystone into indestructible amber-bronze. When Grand Artificer Khalid locked the Foundry gates, half the archipelago’s skyship hulls went dark within a week.',
+  },
+  {
+    id: 'lore_pyrothrax',
+    act: 2,
+    biome: 'suncrest',
+    title: 'Pyrothrax, the Solar Wyrm',
+    subtitle: 'Act II Boss Dossier · Suncrest',
+    unlockHint: 'Defeat Sunblade Sanctum (Act II Finale)',
+    requiresMissionId: 'sc-3',
+    body: 'Born inside the deepest Sunblade crucible, Pyrothrax drank molten starshards until its scales shone brighter than midday. Freed from Khalid’s Dominion chains, the Wyrm’s radiant heart now powers the War-Forge’s highest Tier V armaments.',
+  },
+  {
+    id: 'lore_astrolabe_vault',
+    act: 3,
+    biome: 'frostspire',
+    title: 'The Great Astrolabe Lenses',
+    subtitle: 'Observatory Treatise · Act III',
+    unlockHint: 'Clear Frostspire Relay (Act III Chapter 1)',
+    requiresMissionId: 'fs-1',
+    body: 'Frostspire’s glacial prisms do more than bend northern aurorae—they record every heroic deed across the floating reaches. The Astrolabe Vault condenses that starlight memory into Sky-Relics, returning lost weapons of ancient Wardens to worthy hands.',
+  },
+  {
+    id: 'lore_glacivex',
+    act: 3,
+    biome: 'frostspire',
+    title: 'Glacivex, the Glacial Sovereign',
+    subtitle: 'Act III Boss Dossier · Frostspire',
+    unlockHint: 'Defeat Glacier Throne (Act III Finale)',
+    requiresMissionId: 'fs-3',
+    body: 'A crystalline sentinel forged when the first blizzard froze the Observatory spires solid. Its resonant ice core fractures incoming sky-flares into prismatic shards—yet shatters cleanly when struck during its crystalline focus phase.',
+  },
+  {
+    id: 'lore_shattered_crown',
+    act: 4,
+    biome: 'stormpeak',
+    title: 'Crown of the Obsidian Caldera',
+    subtitle: 'Act IV Epilogue · The Shattered Crown',
+    unlockHint: 'Defeat Citadel of the Sovereign (Act IV Finale)',
+    requiresMissionId: 'sp-3',
+    body: 'Obsidian Sovereign Vorn believed a single tyrant holding all four Starheart ley-lines could halt the slow drift of the clouds forever. With Vorn’s Dominion Core shattered and Sol Maren’s dawn-light restored, the Conclave stands united—and Endless Sky-Ascension awaits Wardens daring the outer storm.',
+  },
+];
+
+/** Returns true when `entry` is unlocked based on cleared Campaign stars. */
+export function isLoreUnlocked(
+  entry: LoreCodexEntry,
+  campaignStars: Readonly<Record<string, number>>,
+): boolean {
+  if (entry.requiresMissionId === null) return true;
+  return (campaignStars[entry.requiresMissionId] ?? 0) > 0;
+}

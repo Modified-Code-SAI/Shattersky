@@ -167,3 +167,28 @@ test('Live Campaign raid displays Bonus Objectives tracker and Warden Account di
 
   expect(errors).toEqual([]);
 });
+
+test('Field Codex Saga & Lore Archive unlocks starter scrolls and plays Cutscene Theater live', async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  await page.goto('./');
+
+  await page.getByTestId('menu-codex').click();
+  await expect(page.getByTestId('codex')).toBeVisible();
+  await page.getByTestId('codex-tab-saga').click();
+  await expect(page.getByTestId('codex-saga')).toBeVisible();
+  await expect(page.getByTestId('codex-lore-lore_starhearts')).toContainText(
+    'The Singing Starhearts',
+  );
+  await expect(page.getByTestId('codex-theater')).toBeVisible();
+
+  // Launching a scene from the Codex Theater closes Codex and plays the cutscene live.
+  await page.getByTestId('codex-watch-act1-open').click();
+  await expect(page.getByTestId('codex')).toBeHidden();
+  await expect(page.getByTestId('story-dialogue')).toBeVisible();
+  await page.getByTestId('story-skip').click();
+  await expect(page.getByTestId('story-dialogue')).toBeHidden();
+
+  expect(errors).toEqual([]);
+});

@@ -4624,16 +4624,17 @@ dl.keys dd {
 .codex-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  gap: 0.34rem;
   margin-bottom: 0.75rem;
   padding-bottom: 0.65rem;
   border-bottom: 1px solid var(--edge);
 }
 
 .codex-tabs button {
-  padding: 0.38rem 0.85rem;
-  font-size: 0.86rem;
+  padding: 0.34rem 0.64rem;
+  font-size: 0.82rem;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .codex-tabs button.on,
@@ -10088,5 +10089,130 @@ button:focus-visible,
   .raid-coach {
     flex-direction: column;
     align-items: stretch;
+  }
+}
+
+/* --- Cycle 5: Field Codex Saga & Lore Archive + Cutscene Theater --- */
+.codex-lore-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.lore-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+  border-left: 3px solid var(--biome-accent, var(--accent));
+}
+
+.lore-card.locked {
+  opacity: 0.72;
+}
+
+.lore-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.lore-biome-pill {
+  padding: 0.08rem 0.44rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #fff;
+  background: color-mix(in srgb, var(--biome-accent, var(--accent)) 32%, rgb(12 18 28 / 90%));
+  border: 1px solid color-mix(in srgb, var(--biome-accent, var(--accent)) 65%, transparent);
+}
+
+.lore-card h4 {
+  margin: 0.08rem 0 0;
+  font-size: 0.94rem;
+  color: var(--accent-bright);
+}
+
+.lore-body {
+  margin: 0;
+  line-height: 1.48;
+  color: #dbe5f2;
+}
+
+.lore-locked-hint {
+  margin: 0;
+  font-style: italic;
+}
+
+.saga-theater-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.theater-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.56rem 0.72rem;
+  border-radius: var(--radius-small);
+  background: var(--surface-sunken);
+  border: 1px solid var(--edge);
+}
+
+.theater-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+.theater-copy strong {
+  font-size: 0.88rem;
+  color: #f4f7fc;
+}
+
+.theater-watch-btn {
+  flex: none;
+  white-space: nowrap;
+  border-color: rgb(244 205 120 / 48%);
+  color: #ffe7a3;
+}
+
+.trophy-monument-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.monument-status-card {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.72rem;
+  border-radius: var(--radius-small);
+  background: var(--surface-sunken);
+  border: 1px solid var(--edge);
+}
+
+.monument-status-card.erected {
+  border-color: rgb(244 205 120 / 58%);
+  background: linear-gradient(135deg, rgb(42 34 18 / 86%), rgb(14 19 30 / 95%));
+}
+
+.monument-status-icon {
+  font-size: 1.35rem;
+  flex: none;
+}
+
+.monument-status-card p {
+  margin: 0.12rem 0 0;
+}
+
+@media (max-width: 820px) {
+  .codex-lore-grid,
+  .saga-theater-grid,
+  .trophy-monument-grid {
+    grid-template-columns: 1fr;
   }
 }

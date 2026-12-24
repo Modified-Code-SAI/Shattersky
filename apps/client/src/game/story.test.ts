@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { CAMPAIGN_MISSIONS } from './campaign.ts';
 import {
   CAMPAIGN_ACTS,
+  LORE_CODICES,
   STORY_SCENES,
   STORY_SPEAKERS,
   actForBiome,
   allMilestoneChests,
+  isLoreUnlocked,
   storyMetaForMission,
   storySceneFor,
 } from './story.ts';
@@ -52,5 +54,15 @@ describe('The Shattered Crown Saga story data', () => {
     expect(storySceneFor('hm-3', 'intro')).not.toBeNull();
     expect(storySceneFor('hm-3', 'victory')).not.toBeNull();
     expect(storySceneFor('sp-3', 'victory')?.title).toContain('Dawn');
+  });
+
+  it('ships 8 Lore Codices with 2 starter archive entries unlocked on Day 1 and Boss unlocks thereafter', () => {
+    expect(LORE_CODICES).toHaveLength(8);
+    const starter = LORE_CODICES.filter((e) => isLoreUnlocked(e, {}));
+    expect(starter).toHaveLength(2);
+    const afterAllBosses = LORE_CODICES.filter((e) =>
+      isLoreUnlocked(e, { 'hm-3': 1, 'sc-1': 1, 'sc-3': 1, 'fs-1': 1, 'fs-3': 1, 'sp-3': 1 }),
+    );
+    expect(afterAllBosses).toHaveLength(8);
   });
 });
