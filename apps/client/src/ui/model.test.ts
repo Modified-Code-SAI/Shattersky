@@ -60,9 +60,19 @@ describe('writing numbers', () => {
     expect(hex(0xdeadbeef)).toBe('DEADBEEF');
   });
 
-  it('writes tiers in Roman numerals', () => {
-    expect([1, 2, 3, 4, 5].map(roman)).toEqual(['I', 'II', 'III', 'IV', 'V']);
-    expect(roman(9)).toBe('9');
+  it('writes tiers and endless stages in Roman numerals', () => {
+    expect([1, 2, 3, 4, 5, 6, 9, 14].map(roman)).toEqual([
+      'I',
+      'II',
+      'III',
+      'IV',
+      'V',
+      'VI',
+      'IX',
+      'XIV',
+    ]);
+    expect(roman(0)).toBe('0');
+    expect(roman(400)).toBe('400');
   });
 
   it('shortens large amounts', () => {
@@ -145,6 +155,20 @@ describe('the top bar', () => {
       phase: 'Founding',
       secondsLeft: 60,
     });
+  });
+
+  it('hides economy wisps and resolves army capacity fallback in Sky-Expedition', () => {
+    const { world, player } = demo();
+    const expeditionWorld: WorldView = {
+      ...world,
+      match: { ...world.match, mode: 'expedition' },
+    };
+    const noMusterPlayer: PlayerView = { ...player, tier: 2, armyUsed: 23, armyCapacity: 0 };
+    const bar = buildTopBar(expeditionWorld, noMusterPlayer, 'provingGround', false, { data });
+    expect(bar.wisps).toBeNull();
+    expect(bar.army.used).toBe(23);
+    expect(bar.army.capacity).toBe(Math.max(23, data.tier(2)?.armyCapacity ?? 0));
+    expect(bar.army.capacity).toBeGreaterThanOrEqual(23);
   });
 });
 

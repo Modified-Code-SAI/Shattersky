@@ -273,12 +273,22 @@ export function buildTopBar(
   const clocked = world.match.phaseEndsTick !== null;
   const totalSecondsLeft =
     world.match.matchEndsTick === null ? null : secondsUntil(world, world.match.matchEndsTick);
-  const economy = hasEconomy(world);
+  const isExpedition = world.match.mode === 'expedition';
+  const economy = hasEconomy(world) && !isExpedition;
   const rates =
     economy && options.data !== undefined
       ? cachedIncomePerMinute(world, player.id, options.data)
       : null;
   const streak = options.bountyStreak ?? player.bountyStreak ?? 0;
+  // Pure raid/expedition attackers have no muster buildings on their island,
+  // so fall back to the active tier's army cap (or current fielded supply)
+  // rather than showing a broken "23 / 0" supply badge.
+  const armyCapacity =
+    player.armyCapacity > 0
+      ? player.armyCapacity
+      : isExpedition
+        ? Math.max(player.armyUsed, options.data?.tier(player.tier)?.armyCapacity ?? 0)
+        : player.armyCapacity;
   return {
     skystone: {
       amount: player.resources.skystone,
@@ -296,7 +306,7 @@ export function buildTopBar(
       ...(rates !== null && rates.starshards > 0 ? { income: rates.starshards } : {}),
     },
     tier: player.tier,
-    army: { used: player.armyUsed, capacity: player.armyCapacity },
+    army: { used: player.armyUsed, capacity: armyCapacity },
     wisps: economy
       ? { free: Math.max(0, player.wisps - player.wispsBusy), total: player.wisps }
       : null,

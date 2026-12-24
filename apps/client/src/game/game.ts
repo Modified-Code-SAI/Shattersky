@@ -3034,7 +3034,9 @@ export class Game implements UiActions {
               bountyStreak,
               phaseLabel:
                 expeditionModel !== null
-                  ? `Sky-Expedition · Stage ${expeditionModel.stage}/${expeditionModel.maxStages}`
+                  ? expeditionModel.stage > expeditionModel.maxStages
+                    ? `Sky-Expedition · Endless ${roman(expeditionModel.stage)}`
+                    : `Sky-Expedition · Stage ${expeditionModel.stage}/${expeditionModel.maxStages}`
                   : this.#activeDailyTrial !== null
                     ? `Daily Sky-Trial · ${BIOMES[this.#activeDailyTrial.biome].shortName}`
                     : this.#activeMission !== null
@@ -3138,7 +3140,11 @@ export class Game implements UiActions {
       tourOpen: this.#tourOpen,
       guideCelebration: this.#guideCelebration,
       warOrder:
-        inMatch && watching === null && player !== undefined
+        inMatch &&
+        watching === null &&
+        player !== undefined &&
+        this.#scenario.kind === 'skirmish' &&
+        this.#expedition === null
           ? warOrderModelOf(player.warOrder)
           : null,
       warBanner: inMatch && watching === null ? this.#warBanner : null,

@@ -25,6 +25,7 @@ const STONE_PAVING: Style = { surface: 'masonry', tint: 0xc9b59a };
 const STONE_MASONRY: Style = { surface: 'masonry', tint: 0x9b866e };
 const STONE_DARK: Style = { surface: 'stone', tint: 0x6c6258 };
 const CHASM_ABYSS: Style = { surface: 'stone', tint: 0x222933 };
+const CHASM_CORE: Style = { surface: 'stone', tint: 0x151a22 };
 const CALDERA_BASALT: Style = { surface: 'stone', tint: 0x2e2a30 };
 const TIMBER_DECK: Style = { surface: 'timber', tint: 0x825d3b };
 const TIMBER_RAIL: Style = { surface: 'timber', tint: 0x5d4129 };
@@ -98,24 +99,97 @@ function buildChasmSegment(
   const xMid = (xMin + xMax) * 0.5;
   const chasmDepth = 4.0;
 
-  // Deep abyssal rift floor plate clearly marking the unwalkable void cut.
-  builder.box([xMid, 0.012, zMid], [width, 0.025, chasmDepth - 0.15], CHASM_ABYSS);
-  // Subtle recessed Aether-cyan rift seam glinting along the chasm floor.
-  builder.box([xMid, 0.028, zMid], [Math.max(0.4, width - 0.6), 0.02, 0.24], AETHER_VEIN);
+  // Deep abyssal rift floor plate + recessed inner obsidian canyon trough for layered depth.
+  builder.box([xMid, 0.01, zMid], [width, 0.022, chasmDepth - 0.14], CHASM_ABYSS);
+  builder.box(
+    [xMid, 0.022, zMid],
+    [Math.max(0.4, width - 0.3), 0.014, chasmDepth - 1.15],
+    CHASM_CORE,
+  );
 
-  // North & south fractured stone lip curbs framing the chasm cut.
+  // North & south fractured basalt shelves + stepped stone lip curbs framing the chasm cut,
+  // paired with jagged meandering Aether fissure seams and canted crystalline clusters.
   const steps = Math.max(2, Math.round(width / 1.4));
   const stepW = width / steps;
   for (let i = 0; i < steps; i++) {
     const sx = xMin + (i + 0.5) * stepW;
-    const jitter = Math.sin((i + seedOffset) * 2.3) * 0.08;
-    const h = 0.22 + Math.abs(Math.cos((i + seedOffset) * 1.7)) * 0.14;
-    builder.box([sx, 0, zMid - 2.04 + jitter], [stepW * 1.02, h, 0.42], STONE_DARK, {
-      taper: 0.78,
+    const wave = Math.sin((i + seedOffset) * 2.3);
+    const wave2 = Math.cos((i + seedOffset) * 1.7);
+    const jitter = wave * 0.09;
+    const h = 0.22 + Math.abs(wave2) * 0.16;
+
+    // Outer fractured stone rim curbs.
+    builder.box([sx, 0, zMid - 2.04 + jitter], [stepW * 1.03, h, 0.44], STONE_DARK, {
+      taper: 0.76,
     });
-    builder.box([sx, 0, zMid + 2.04 - jitter], [stepW * 1.02, h, 0.42], STONE_DARK, {
-      taper: 0.78,
+    builder.box([sx, 0, zMid + 2.04 - jitter], [stepW * 1.03, h, 0.44], STONE_DARK, {
+      taper: 0.76,
     });
+
+    // Inner stepped abyssal basalt cliff ledges dropping into the void.
+    const ledgeH = 0.09 + Math.abs(wave) * 0.07;
+    builder.box(
+      [sx, 0.015, zMid - 1.56 + jitter * 0.7],
+      [stepW * 0.92, ledgeH, 0.46],
+      CALDERA_BASALT,
+      {
+        taper: 0.72,
+      },
+    );
+    builder.box(
+      [sx, 0.015, zMid + 1.56 - jitter * 0.7],
+      [stepW * 0.92, ledgeH, 0.46],
+      CALDERA_BASALT,
+      {
+        taper: 0.72,
+      },
+    );
+
+    // Broken, meandering luminescent Aether fissure vein segments instead of a flat ruler strip.
+    const veinZ = zMid + wave * 0.34;
+    const veinYaw = wave2 * 0.18;
+    builder.box(
+      [sx, 0.036, veinZ],
+      [stepW * 0.88, 0.022, 0.16 + Math.abs(wave) * 0.1],
+      AETHER_VEIN,
+      {
+        yaw: veinYaw,
+      },
+    );
+
+    // Clustered canted Aether crystal spires emerging from the chasm walls every ~2 segments.
+    if ((i + seedOffset) % 2 === 0 && width >= 2.0) {
+      const side = (i + seedOffset) % 4 === 0 ? -1 : 1;
+      const cz = zMid + side * (1.28 + Math.abs(wave2) * 0.22);
+      const crystalH = 0.42 + Math.abs(wave) * 0.24;
+      builder.crystal([sx, 0.03, cz], 0.14 + Math.abs(wave2) * 0.06, crystalH, 5, AETHER_VEIN, {
+        yaw: wave2 * 1.4,
+        pitch: -side * 0.34,
+      });
+      // Companion smaller secondary shard angled beside the main crystal.
+      builder.crystal(
+        [sx + stepW * 0.18, 0.03, cz - side * 0.12],
+        0.09,
+        crystalH * 0.62,
+        5,
+        AETHER_VEIN,
+        {
+          yaw: wave * 2.1,
+          pitch: -side * 0.48,
+        },
+      );
+    }
+
+    // Occasional weathered masonry ruin blocks along the chasm edge for architectural history.
+    if ((i + seedOffset) % 3 === 1) {
+      const ruinSide = i % 2 === 0 ? -1 : 1;
+      builder.box(
+        [sx, h * 0.7, zMid + ruinSide * 2.12],
+        [0.42, 0.18 + Math.abs(wave) * 0.1, 0.32],
+        STONE_MASONRY,
+        { yaw: wave2 * 0.25, taper: 0.86 },
+      );
+    }
   }
 }
 
@@ -136,6 +210,18 @@ function buildArchedBridge(builder: ShapeBuilder, cx: number, zMid: number): voi
     builder.box([cx, deckH + 0.005, z], [bridgeWidth - 0.44, 0.025, 0.16], TIMBER_RAIL);
   }
 
+  // Mid-span gilded brass keystone arch crests & external basalt corbel piers flanking the bridge.
+  for (const edge of [-1, 1]) {
+    const ex = cx + edge * (bridgeWidth * 0.5 - 0.16);
+    const outerX = cx + edge * (bridgeWidth * 0.5 + 0.06);
+    // External corbel buttress pier anchoring the mid-span over the chasm.
+    builder.box([outerX, 0.01, zMid], [0.24, 0.34, 0.92], STONE_DARK, { taper: 0.8 });
+    // Raised center keystone block & gilded brass arch crest medallion.
+    builder.box([ex, 0.36, zMid], [0.34, 0.18, 0.62], STONE_PAVING, { taper: 0.9 });
+    builder.box([ex, 0.54, zMid], [0.28, 0.06, 0.46], BRASS_TRIM);
+    builder.box([outerX + edge * 0.04, 0.22, zMid], [0.06, 0.22, 0.32], BRASS_TRIM);
+  }
+
   // Sturdy dressed-masonry north & south bridge abutments.
   for (const side of [-1, 1]) {
     const az = zMid + side * 2.18;
@@ -145,11 +231,12 @@ function buildArchedBridge(builder: ShapeBuilder, cx: number, zMid: number): voi
       const ex = cx + edge * (bridgeWidth * 0.5 - 0.16);
       builder.box([ex, 0.08, zMid], [0.24, 0.32, span - 0.3], STONE_WARM, { taper: 0.88 });
       builder.box([ex, 0.4, zMid], [0.28, 0.06, span - 0.25], TIMBER_RAIL);
-      // Corner lantern posts at bridge entries.
+      // Corner lantern posts at bridge entries crowned with salmon pagoda eaves & brass finials.
       builder.box([ex, 0, az], [0.38, 0.62, 0.38], STONE_MASONRY, { taper: 0.86 });
       builder.box([ex, 0.62, az], [0.3, 0.1, 0.3], BRASS_TRIM);
       builder.box([ex, 0.72, az], [0.2, 0.2, 0.2], LANTERN_GLOW);
       builder.box([ex, 0.92, az], [0.28, 0.08, 0.28], SALMON_TRIM, { taper: 0.6 });
+      builder.drum([ex, 1.0, az], 0.06, 0.01, 0.14, 6, BRASS_TRIM);
     }
   }
 }
