@@ -11490,3 +11490,44 @@ button.quiet.vault-equip-cta:hover {
   justify-content: center;
   flex-wrap: wrap;
 }
+
+/* --- Cycle 33: Online Lobby Bounty Banner & Replay Theater Progress --- */
+.online-bounty-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.5rem 0.7rem;
+  margin-bottom: 0.55rem;
+  border-radius: 0.42rem;
+  border: 1px solid rgb(244 205 120 / 42%);
+  background: linear-gradient(95deg, rgb(244 205 120 / 14%), rgb(12 18 30 / 88%));
+}
+
+.online-bounty-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.online-bounty-meta strong {
+  font-size: 0.82rem;
+  color: #f6e7c4;
+}
+
+.online-first-win-pill {
+  flex: none;
+  white-space: nowrap;
+  padding: 0.16rem 0.52rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #0b2218;
+  background: linear-gradient(135deg, #6ef0b4, #2ec282);
+}
+
+.replay-pct {
+  color: var(--accent-bright);
+  font-weight: 700;
+}

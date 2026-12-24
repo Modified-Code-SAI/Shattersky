@@ -487,7 +487,21 @@ export function createBrookMaterial(
     .mul(sunHeight)
     .mul(causticStrength)
     .mul(atmosphere.glow);
-  material.emissiveNode = fallGlow.add(lipCrest).add(magmaGlow).add(caustics);
+  // Crisp sunlit diamond glints sparkling across stream ripples & Frostspire glacier ice.
+  const sunGlint: FloatNode = clamp(
+    pow(max(causticA.r.mul(causticB.g), float(1e-5)), float(4.0)).mul(float(4.8)),
+    float(0.0),
+    float(1.35),
+  );
+  const glintColour: Vec3Node = mix(atmosphere.sunColour.rgb, vec3(1.0, 0.99, 0.96), float(0.45))
+    .mul(sunGlint)
+    .mul(onBank.oneMinus())
+    .mul(falling.oneMinus())
+    .mul(nonMolten)
+    .mul(sunHeight)
+    .mul(float(0.42))
+    .mul(atmosphere.glow);
+  material.emissiveNode = fallGlow.add(lipCrest).add(magmaGlow).add(caustics).add(glintColour);
   // Small ripples tip the surface this way and that, so the light plays on it.
   const tip = vec3(first.g.sub(0.5), 0, second.r.sub(0.5)).mul(
     onBank

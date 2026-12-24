@@ -460,6 +460,8 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
         <OnlinePanel
           model={model.online}
           matchMinutes={model.settings.values.matchMinutes}
+          chronicle={model.chronicle ?? emptyChronicle()}
+          mastery={model.mastery}
           actions={actions}
         />
       ) : null}

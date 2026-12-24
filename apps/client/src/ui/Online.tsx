@@ -4,8 +4,19 @@
  */
 import { useEffect, useState } from 'preact/hooks';
 import { MAX_NAME_LENGTH } from '@shattersky/protocol';
+import {
+  emptyChronicle,
+  hasDailyFirstWin,
+  todayKey,
+  wardenLevelSummary,
+  wardenPowerScore,
+  type WardenChronicle,
+} from '../game/chronicle.ts';
 import type { OnlineKind } from '../game/lobby.ts';
+import { emptyMasteryProgress, masterySummaryFor, type MasteryProgress } from '../game/mastery.ts';
+import { PARAGON_IDS } from '../game/paragons.ts';
 import type { UiActions } from './actions.ts';
+import { amount } from './format.ts';
 import { SeatEmblem } from './Icons.tsx';
 import { Modal, TimeLimitPicker } from './Menus.tsx';
 import type { OnlineLobbyModel, OnlineModel, OnlineSeatModel } from './online.ts';
@@ -317,15 +328,41 @@ function Door({
 export function OnlinePanel({
   model,
   matchMinutes,
+  chronicle = emptyChronicle(),
+  mastery = emptyMasteryProgress(),
   actions,
 }: {
   model: OnlineModel;
   matchMinutes: number;
+  chronicle?: WardenChronicle;
+  mastery?: MasteryProgress;
   actions: UiActions;
 }) {
+  const lv = wardenLevelSummary(chronicle.xp);
+  const topRank = Math.max(1, ...PARAGON_IDS.map((id) => masterySummaryFor(mastery, id).rank));
+  const fleetPower = wardenPowerScore(chronicle, topRank);
+  const firstWinReady = hasDailyFirstWin(chronicle, todayKey());
   return (
-    <Modal title="Play online" testid="online" onClose={() => actions.closePanel()}>
+    <Modal
+      title="Play online"
+      kicker="Live Matchmaking & Co-op"
+      testid="online"
+      onClose={() => actions.closePanel()}
+    >
       <div class="online">
+        <div class="online-bounty-banner" data-testid="online-bounty-banner">
+          <div class="online-bounty-meta">
+            <strong>
+              Warden Lv. {lv.level} · ⚡ {amount(fleetPower)} Fleet Power
+            </strong>
+            <span class="dim small">+20% Online Match Bounty · +1 Gilded Vault Key on Victory</span>
+          </div>
+          {firstWinReady ? (
+            <span class="online-first-win-pill" data-testid="online-first-win">
+              2× First Win Ready
+            </span>
+          ) : null}
+        </div>
         {model.standIn ? (
           <p class="dim small" data-testid="online-stand-in">
             This is a stand-in inside the page, with no other people. A Warden called Brindle fills
