@@ -139,6 +139,28 @@ describe('picking a squad', () => {
     expect(tool.armed).toBeNull();
     expect(tool.cancel()).toBe(false);
   });
+
+  it('draws enemy defense threat range and highlight when hovering a standing defense, scaled on elevated terraces', () => {
+    const { tool, session, island } = raid();
+    const turret = session.sim.world.structures.find(
+      (entry) => entry.island === island.id && entry.type === 'boltTurret',
+    );
+    expect(turret).toBeDefined();
+    if (turret === undefined) return;
+    tool.hover(at({ x: turret.tile.tx + 1, z: turret.tile.ty + 1 }));
+    expect(tool.hoveredStructureId).toBe(turret.id);
+    const over = tool.overlay();
+    expect(over.highlights).toHaveLength(1);
+    expect(over.highlights[0]?.structure).toBe(turret.id);
+    expect(over.reaches).toHaveLength(1);
+    expect(over.reaches[0]?.tone).toBe('bad');
+    expect(over.reaches[0]?.range).toBeCloseTo(6, 3);
+
+    // Leaving the canvas clears the hover highlight & threat ring cleanly.
+    tool.leave();
+    expect(tool.hoveredStructureId).toBeNull();
+    expect(tool.overlay().reaches).toHaveLength(0);
+  });
 });
 
 describe('landing a squad', () => {

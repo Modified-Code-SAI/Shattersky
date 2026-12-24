@@ -776,6 +776,9 @@ export function RaidHud({
                 {model.hoverTarget.category === 'core' ? (
                   <span class="raid-hover-badge core">★ Heartfall Target</span>
                 ) : null}
+                {model.hoverTarget.engaged ? (
+                  <span class="raid-hover-badge engaged">🎯 Firing</span>
+                ) : null}
                 {model.hoverTarget.focus > 0 ? (
                   <span class="raid-hover-badge focused">⚡ Focus ×{model.hoverTarget.focus}</span>
                 ) : null}

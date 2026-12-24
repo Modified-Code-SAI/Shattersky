@@ -1057,6 +1057,10 @@ export class Stage {
       ((bossAtmo.vulnerable ? 1 : 0) - this.#bossVulnerable) * Math.min(1, seconds * 4.5);
     this.#bossTintTarget.setHex(bossAtmo.tintHex);
     this.#bossTint.lerp(this.#bossTintTarget, rate);
+    this.#cloudSea.setBossDrama(
+      this.#reducedMotion ? this.#bossDrama * 0.45 : this.#bossDrama,
+      this.#bossTint,
+    );
     this.#updateLight();
     if (this.#topology !== null && this.#viewedIsland !== null) {
       const viewed = world.islands.find((entry) => entry.id === this.#viewedIsland);

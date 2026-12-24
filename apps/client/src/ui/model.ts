@@ -461,6 +461,7 @@ export interface RaidHoverInspectModel {
   readonly weapon: string | null;
   readonly elevated: boolean;
   readonly focus: number;
+  readonly engaged: boolean;
 }
 
 export interface RaidExtras {
@@ -653,6 +654,7 @@ export function buildRaidModel(
             hovered.tile.tx,
             hovered.tile.ty,
           ) === 1;
+        const rawWeapon = weaponLine(def, hovered.level, hovered.mode);
         hoverTarget = {
           id: hovered.id,
           name: def.name,
@@ -660,9 +662,10 @@ export function buildRaidModel(
           category: def.category,
           hp: hovered.hp,
           maxHp: hovered.maxHp,
-          weapon: weaponLine(def, hovered.level, hovered.mode),
+          weapon: rawWeapon !== null && elevated ? `${rawWeapon} (+15% high ground)` : rawWeapon,
           elevated,
           focus: hovered.focus,
+          engaged: hovered.target !== null,
         };
       }
     }

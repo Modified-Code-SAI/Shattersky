@@ -1660,7 +1660,8 @@ button.quiet:hover:not(:disabled) {
   border: 1px solid rgb(110 226 255 / 68%);
 }
 
-.raid-hover-badge.focused {
+.raid-hover-badge.focused,
+.raid-hover-badge.engaged {
   color: #ffd3b0;
   background: rgb(88 34 14 / 82%);
   border: 1px solid rgb(255 152 78 / 72%);

@@ -27,6 +27,7 @@ import {
 } from 'three/tsl';
 import {
   CircleGeometry,
+  Color,
   Mesh,
   MeshBasicNodeMaterial,
   Vector3,
@@ -62,6 +63,9 @@ export class CloudSea {
   readonly #auroraStrength = uniform(0);
   readonly #emberStrength = uniform(0);
   readonly #sunbeamStrength = uniform(0);
+  /** Boss Titan Phase II/III storm-cloud undertow swirling beneath the arena. */
+  readonly #bossDrama = uniform(0);
+  readonly #bossTint = uniform(new Color(0x3b1f5c));
 
   constructor(atmosphere: Atmosphere, noise: Texture, billow: Texture, quality: QualitySettings) {
     this.#atmosphere = atmosphere;
@@ -94,6 +98,12 @@ export class CloudSea {
     this.#auroraStrength.value = biomeId === 'frostspire' ? 1 : 0;
     this.#emberStrength.value = biomeId === 'stormpeak' ? 1 : 0;
     this.#sunbeamStrength.value = biomeId === 'suncrest' ? 1 : 0;
+  }
+
+  /** Drives concentric storm-cloud undertow glow beneath the island during Boss Phase II/III. */
+  setBossDrama(drama: number, tint: Color): void {
+    this.#bossDrama.value = Number.isFinite(drama) ? Math.min(1, Math.max(0, drama)) : 0;
+    this.#bossTint.value.copy(tint);
   }
 
   /** Keeps the sheet under the camera, so its edge is always beyond the haze. */
@@ -162,11 +172,16 @@ export class CloudSea {
       .mul(0.86)
       .add(atmosphere.sunLight.mul(0.06));
     let colour: Vec3Node = mix(shade, bright, lit.clamp(0, 1));
-    // Looking toward the sun, the thin edges of the cloud shine.
+    // Looking toward the sun, the thin edges of the cloud shine with silver-gold rim scatter.
     const towardSunView = max(dot(view, atmosphere.sunDirection), 0);
-    colour = colour.add(
-      atmosphere.sunLight.mul(pow(towardSunView, 5).mul(0.06).mul(raised.oneMinus())),
+    const silverEdge = smoothstep(0.46, 0.62, thickness).mul(
+      smoothstep(0.62, 0.86, thickness).oneMinus(),
     );
+    colour = colour
+      .add(
+        atmosphere.sunLight.mul(pow(max(towardSunView, 1e-5), 5).mul(0.07).mul(raised.oneMinus())),
+      )
+      .add(atmosphere.sunLight.mul(silverEdge).mul(facing).mul(sunHeight).mul(0.085));
 
     // The island's shadow, cast down along the sun's rays.
     const rise = this.#shadowCentre.y
@@ -256,6 +271,20 @@ export class CloudSea {
     colour = colour
       .add(vec3(0.98, 0.96, 0.88).mul(crestGleam).mul(0.14).mul(meadowStrength))
       .add(vec3(0.12, 0.42, 0.56).mul(seaGlint).mul(0.18).mul(meadowStrength));
+
+    // 5. Boss Titan Phase II/III storm-cloud undertow: concentric atmospheric pulse
+    //    radiating softly outward from under the arena through cloud gaps.
+    const bossRingDist = length(
+      positionWorld.xz.sub(vec2(this.#shadowCentre.x, this.#shadowCentre.z)),
+    );
+    const bossBand = smoothstep(18, 42, bossRingDist).mul(
+      smoothstep(68, 175, bossRingDist).oneMinus(),
+    );
+    const bossRipple = sin(bossRingDist.mul(0.11).sub(atmosphere.time.mul(2.1)))
+      .mul(0.5)
+      .add(0.5);
+    const bossPulse = bossBand.mul(bossRipple).mul(gapDepth.mul(0.7).add(0.3)).mul(this.#bossDrama);
+    colour = colour.add(this.#bossTint.rgb.mul(2.1).mul(bossPulse).mul(0.45));
 
     // Far away the cloud melts into the sky, so the sheet has no visible edge.
     // The sheet lies at height 0, a plain number, which the haze needs to be
