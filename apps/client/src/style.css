@@ -9943,6 +9943,53 @@ button:focus-visible,
   box-shadow: 0 0 20px rgb(244 205 120 / 38%);
 }
 
+.vault-card-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.vault-card-crest {
+  flex: none;
+  display: inline-flex;
+}
+
+.vault-card-crest .portrait {
+  width: 2.05rem;
+  height: 2.05rem;
+  border-radius: 0.36rem;
+  overflow: hidden;
+  border: 1px solid rgb(255 244 214 / 38%);
+}
+
+.vault-card-medallion {
+  width: 2.05rem;
+  height: 2.05rem;
+  border-radius: 0.36rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05rem;
+  flex: none;
+  background: rgb(255 216 117 / 14%);
+  border: 1px solid rgb(255 216 117 / 42%);
+  color: #ffe394;
+}
+
+.vault-card-medallion.kind-dust,
+.vault-card-medallion.kind-duplicateDust {
+  background: rgb(89 199 255 / 14%);
+  border-color: rgb(89 199 255 / 45%);
+  color: #8ee6ff;
+}
+
+.vault-card-medallion.kind-bonusKey {
+  background: rgb(192 132 252 / 16%);
+  border-color: rgb(192 132 252 / 48%);
+  color: #e4c2ff;
+}
+
 .vault-card-title {
   font-size: 0.95rem;
   color: #fff;

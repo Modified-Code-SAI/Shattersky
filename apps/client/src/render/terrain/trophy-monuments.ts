@@ -10,6 +10,7 @@
 import { type BufferGeometry, Group, Mesh } from 'three/webgpu';
 import { ShapeBuilder, type Style } from '../entities/shapes.ts';
 import { WHOLE } from '../entities/work.ts';
+import type { Particles } from '../fx/particles.ts';
 import type { SurfaceLibrary } from '../materials/surface.ts';
 import { edgeRadius, landHeight, type IslandShape } from './island-shape.ts';
 
@@ -167,7 +168,13 @@ export class TrophyMonuments {
   #signature = '';
   #placements: TrophyPlacement[] = [];
   #staticMesh: Mesh | null = null;
-  #finialMeshes: { readonly mesh: Mesh; readonly baseY: number; readonly phase: number }[] = [];
+  #finialMeshes: {
+    readonly mesh: Mesh;
+    readonly baseY: number;
+    readonly phase: number;
+    readonly glowHex: number;
+  }[] = [];
+  #moteDue = 0;
 
   constructor(shape: IslandShape, surfaces: SurfaceLibrary) {
     this.#shape = shape;
@@ -194,16 +201,23 @@ export class TrophyMonuments {
       this.group.add(mesh);
       this.#staticMesh = mesh;
     }
-    for (const entry of built.finials) {
+    for (let i = 0; i < built.finials.length; i++) {
+      const entry = built.finials[i]!;
+      const placement = this.#placements[i];
       const mesh = new Mesh(entry.geo, this.#material);
       mesh.position.set(entry.pivot[0], entry.pivot[1], entry.pivot[2]);
       initTrophyMesh(mesh);
       this.group.add(mesh);
-      this.#finialMeshes.push({ mesh, baseY: entry.pivot[1], phase: entry.phase });
+      this.#finialMeshes.push({
+        mesh,
+        baseY: entry.pivot[1],
+        phase: entry.phase,
+        glowHex: placement?.glowHex ?? 0xffd27a,
+      });
     }
   }
 
-  update(timeSec: number, reducedMotion = false): void {
+  update(timeSec: number, reducedMotion = false, seconds = 0, particles?: Particles): void {
     if (this.#finialMeshes.length === 0) return;
     for (const item of this.#finialMeshes) {
       if (reducedMotion) {
@@ -212,6 +226,33 @@ export class TrophyMonuments {
         item.mesh.rotation.y = timeSec * 0.72 + item.phase;
         item.mesh.position.y = item.baseY + Math.sin(timeSec * 1.9 + item.phase) * 0.14;
       }
+    }
+    if (reducedMotion || particles === undefined || seconds <= 0) return;
+    const cap = typeof particles.capacity === 'number' ? particles.capacity : 1408;
+    if (particles.count >= cap * 0.55) return;
+    this.#moteDue = Math.min(2, this.#moteDue + seconds * (1.8 * this.#finialMeshes.length));
+    const random = particles.random;
+    while (this.#moteDue >= 1) {
+      this.#moteDue -= 1;
+      const pick = this.#finialMeshes[Math.floor(random() * this.#finialMeshes.length)];
+      if (pick === undefined) break;
+      const angle = random() * Math.PI * 2;
+      const r = 0.25 + random() * 0.42;
+      particles.light({
+        x: pick.mesh.position.x + Math.cos(angle) * r,
+        y: pick.mesh.position.y - 0.1 + random() * 0.5,
+        z: pick.mesh.position.z + Math.sin(angle) * r,
+        vx: (random() - 0.5) * 0.18,
+        vy: 0.45 + random() * 0.45,
+        vz: (random() - 0.5) * 0.18,
+        size: 0.11 + random() * 0.08,
+        grow: -0.05,
+        life: 1.1 + random() * 0.6,
+        colour: pick.glowHex,
+        bright: 1.75,
+        alpha: 0.85,
+        drag: 0.4,
+      });
     }
   }
 

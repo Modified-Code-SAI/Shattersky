@@ -5,7 +5,7 @@
  * Guaranteed Legendary at 7) with flip-reveal Vault Reward Cards, 7-Day
  * login tribute track, rotating daily objectives, and lifetime trophies.
  */
-import { EXPEDITION_RELICS } from '@shattersky/data';
+import { EXPEDITION_RELICS, relicById } from '@shattersky/data';
 import { memo } from 'preact/compat';
 import { useState } from 'preact/hooks';
 import { bossesDefeated, totalCampaignStars, type CampaignProgress } from '../game/campaign.ts';
@@ -29,6 +29,7 @@ import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
 import { amount } from './format.ts';
 import { Modal } from './Menus.tsx';
+import { Portrait } from './Portrait.tsx';
 
 type VaultTab = 'chests' | 'contracts' | 'trophies';
 type TrophyFilter = 'all' | AchievementDef['category'];
@@ -310,20 +311,40 @@ export const VaultModal = memo(function VaultModal({
                   </div>
                 </div>
                 <div class="vault-card-grid">
-                  {reveal.cards.map((card, idx) => (
-                    <article
-                      key={`${card.kind}-${idx}`}
-                      class={`vault-reward-card rarity-${card.rarity}`}
-                      style={{ '--reveal-delay': `${idx * 75}ms` }}
-                      data-testid={`vault-card-${idx}`}
-                    >
-                      <span class={`rarity-tag rarity-${card.rarity}`}>
-                        {RARITY_LABELS[card.rarity] ?? card.rarity}
-                      </span>
-                      <strong class="vault-card-title">{card.title}</strong>
-                      <p class="dim small">{card.subtitle}</p>
-                    </article>
-                  ))}
+                  {reveal.cards.map((card, idx) => {
+                    const relicDef =
+                      card.relicId !== undefined ? relicById(card.relicId) : undefined;
+                    const glyph =
+                      card.kind === 'crowns' ? '☀' : card.kind === 'bonusKey' ? '🗝' : '✧';
+                    return (
+                      <article
+                        key={`${card.kind}-${idx}`}
+                        class={`vault-reward-card rarity-${card.rarity}`}
+                        style={{ '--reveal-delay': `${idx * 75}ms` }}
+                        data-testid={`vault-card-${idx}`}
+                      >
+                        <div class="vault-card-head-row">
+                          <span class={`rarity-tag rarity-${card.rarity}`}>
+                            {RARITY_LABELS[card.rarity] ?? card.rarity}
+                          </span>
+                          {relicDef !== undefined ? (
+                            <span class="vault-card-crest" aria-hidden="true">
+                              <Portrait id={relicDef.faction} />
+                            </span>
+                          ) : (
+                            <span
+                              class={`vault-card-medallion kind-${card.kind}`}
+                              aria-hidden="true"
+                            >
+                              {glyph}
+                            </span>
+                          )}
+                        </div>
+                        <strong class="vault-card-title">{card.title}</strong>
+                        <p class="dim small">{card.subtitle}</p>
+                      </article>
+                    );
+                  })}
                 </div>
               </section>
             ) : null}

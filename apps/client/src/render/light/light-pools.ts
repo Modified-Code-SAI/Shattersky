@@ -17,6 +17,7 @@ import {
   length,
   max,
   positionGeometry,
+  sin,
   smoothstep,
   vec3,
 } from 'three/tsl';
@@ -69,7 +70,7 @@ const STRUCTURE_POOLS: Readonly<Record<string, PoolSpec>> = {
 };
 
 const BOSS_POOL_COLOURS: Readonly<Record<string, number>> = {
-  verdantWarden: 0x56d8ff,
+  verdantWarden: 0x5ef09b,
   solarWyrm: 0xff9438,
   glacialSovereign: 0x8be2ff,
   tempestLeviathan: 0xb68cff,
@@ -146,8 +147,12 @@ export class LightPools {
     // Strictly ascending smoothstep(0.5, 1.0, r) inverted so slope is exactly 0 at r = 1.
     const taper = smoothstep(0.5, 1.0, r).oneMinus();
     const falloff = gauss.mul(taper).mul(smoothstep(0.99, 1.0, r).oneMinus());
-    // Scales warmly as dusk/Starfall or darker biomes raise `atmosphere.glow`.
-    const glowBoost = clamp(atmosphere.glow.mul(0.85), 0.72, 1.9);
+    // Scales warmly as dusk/Starfall or darker biomes raise `atmosphere.glow`,
+    // with a gentle hearth-candle breathing shimmer unique to each light anchor.
+    const breath = sin(atmosphere.time.mul(2.1).add(place.x.mul(0.83)).add(place.y.mul(1.17)))
+      .mul(0.08)
+      .add(0.96);
+    const glowBoost = clamp(atmosphere.glow.mul(0.85), 0.72, 1.9).mul(breath);
     const boost: Vec3Node = tint.rgb.mul(tint.a).mul(falloff).mul(glowBoost);
     material.colorNode = max(boost, vec3(0));
     material.opacityNode = float(1);

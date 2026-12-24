@@ -714,7 +714,7 @@ export function WardenCard({ power, actions }: { power: WardenCardModel; actions
       {cooling ? (
         <span class="cd-sweep" aria-hidden="true" style={{ transform: `scaleX(${sweep})` }} />
       ) : null}
-      {power.key === '' ? null : <span class="key">{power.key}</span>}
+      <Portrait id={power.id} keyLabel={power.key} />
       <span class="name">{power.name}</span>
       <span class="role">{power.does}</span>
       <span class="count">{cooling ? `${power.cooldown}s` : <Price price={power.price} />}</span>

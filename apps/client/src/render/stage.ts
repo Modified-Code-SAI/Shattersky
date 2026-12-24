@@ -1141,7 +1141,7 @@ export class Stage {
       this.#time,
       this.#reducedMotion ? this.#weather.flashBoost * 0.25 : this.#weather.flashBoost,
     );
-    this.#trophies?.update(this.#time, this.#reducedMotion);
+    this.#trophies?.update(this.#time, this.#reducedMotion, seconds, this.#particles);
     this.#terrain?.backdrop?.update(this.#time, this.#reducedMotion);
     const area = this.#islandArea;
     if (area !== null) {
