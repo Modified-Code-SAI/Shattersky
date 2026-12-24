@@ -80,6 +80,7 @@ import { PHANTOM } from '../fx/zone-looks.ts';
 import { LAYER_FINE, LAYER_SHADOW, LAYER_SOLID } from '../layers.ts';
 import { clothColour, TEAM_COLOURS } from '../materials/surface.ts';
 import type { Atmosphere } from '../sky/atmosphere.ts';
+import { PALETTE_UNIFORMS } from '../terrain/palette.ts';
 import { createFlyerBankState, stepFlyerBanking, type FlyerBankState } from './flight.ts';
 import { gaitFor, leapRate, type GaitChoice } from './gait.ts';
 import {
@@ -647,6 +648,16 @@ function troopMaterial(
   material.metalnessNode = paint.z;
 
   let emissive = tint.mul(paint.y).mul(atmosphere.glow).mul(1.6);
+  // Biome-adaptive ground-bounce light (0 extra draw calls): integrates troops, flyers, and
+  // Paragons physically with volcanic magma, glacial snowfields, and sun-baked desert sand.
+  const underBias = smoothstep(-0.35, 0.35, worldNormal.y).oneMinus();
+  const biomeBounce = vec3(1.05, 0.34, 0.08)
+    .mul(PALETTE_UNIFORMS.calderaGlow)
+    .mul(0.24)
+    .add(vec3(0.68, 0.86, 1.0).mul(PALETTE_UNIFORMS.snowCap).mul(0.16))
+    .add(vec3(0.96, 0.76, 0.44).mul(PALETTE_UNIFORMS.desertSheen).mul(0.15))
+    .mul(underBias);
+  emissive = emissive.add(biomeBounce);
   if (!simplified) {
     // Crisp Fresnel rim light separates troop silhouettes cleanly against grass and stone.
     const fresnel = pow(abs(dot(viewNormal, positionViewDirection)).oneMinus(), float(2.8));

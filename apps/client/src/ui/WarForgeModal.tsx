@@ -121,6 +121,7 @@ export const WarForgeModal = memo(function WarForgeModal({
 }) {
   const [tab, setTab] = useState<ForgeTab>('arsenal');
   const [arsenalFilter, setArsenalFilter] = useState<ArsenalFilter>('troops');
+  const [relicFilter, setRelicFilter] = useState<'all' | 'owned' | RelicFactionId>('all');
 
   const levelInfo = wardenLevelSummary(chronicle.xp);
   const availPoints = availableTalentPoints(chronicle);
@@ -589,8 +590,40 @@ export const WarForgeModal = memo(function WarForgeModal({
               </div>
             </section>
 
+            <div
+              class="arsenal-filter-row relic-filter-row"
+              role="group"
+              aria-label="Filter Sky-Relics"
+              data-testid="relic-filter-row"
+            >
+              {(
+                [
+                  { id: 'all', label: `All (${EXPEDITION_RELICS.length})` },
+                  {
+                    id: 'owned',
+                    label: `Owned (${Object.values(chronicle.ownedRelics).filter((v) => v > 0).length})`,
+                  },
+                  ...FACTION_PRESETS.map((p) => ({ id: p.id, label: p.label })),
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  class={relicFilter === opt.id ? 'on' : 'quiet'}
+                  onClick={() => setRelicFilter(opt.id)}
+                  data-testid={`relic-filter-${opt.id}`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
             <div class="relic-catalog-grid" data-testid="relic-catalog">
-              {EXPEDITION_RELICS.map((relic) => {
+              {EXPEDITION_RELICS.filter((relic) => {
+                if (relicFilter === 'all') return true;
+                if (relicFilter === 'owned') return (chronicle.ownedRelics[relic.id] ?? 0) > 0;
+                return relic.faction === relicFilter;
+              }).map((relic) => {
                 const ownedStars = chronicle.ownedRelics[relic.id] ?? 0;
                 const owned = ownedStars > 0;
                 const equipped = chronicle.equippedRelics.includes(relic.id);
@@ -599,13 +632,15 @@ export const WarForgeModal = memo(function WarForgeModal({
                 return (
                   <article
                     key={relic.id}
-                    class={`relic-card rarity-${relic.rarity}${owned ? ' owned' : ' unowned'}${equipped ? ' equipped' : ''}`}
+                    class={`relic-card rarity-${relic.rarity}${owned ? ' owned' : ' unowned'}${equipped ? ' equipped' : ''}${canCraft ? ' craftable' : ''}`}
                     data-testid={`relic-card-${relic.id}`}
                   >
                     <div class="relic-card-head">
                       <span class={`rarity-tag rarity-${relic.rarity}`}>{relic.rarity}</span>
                       {owned ? (
                         <span class="relic-star-pill">★{ownedStars}</span>
+                      ) : canCraft ? (
+                        <span class="relic-craft-ready-pill">Craft Ready</span>
                       ) : (
                         <span class="dim small">Unowned</span>
                       )}

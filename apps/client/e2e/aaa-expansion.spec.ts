@@ -86,10 +86,13 @@ test('War-Forge upgrades troops, Warden Talents invest & respec, and Sky-Relics 
   await page.getByTestId('talent-respec').click();
   await expect(page.getByTestId('forge-talent-points')).toContainText('1 Available');
 
-  // Switch to Sky-Relics tab and verify starter relic socket, equip toggle & Faction Presets.
+  // Switch to Sky-Relics tab and verify starter relic socket, equip toggle, faction filter & Faction Presets.
   await page.getByTestId('forge-tab-relics').click();
   await expect(page.getByTestId('relic-faction-presets')).toBeVisible();
+  await expect(page.getByTestId('relic-filter-row')).toBeVisible();
   await expect(page.getByTestId('relic-slot-0')).toContainText('Hearthguard Banner');
+  await page.getByTestId('relic-filter-hearthguard').click();
+  await expect(page.getByTestId('relic-equip-meadowSigil')).toBeVisible();
   await page.getByTestId('relic-equip-meadowSigil').click();
   await expect(page.getByTestId('relic-slot-0')).toContainText('Empty Relic Socket 1');
   await page.getByTestId('preset-hearthguard').click();
