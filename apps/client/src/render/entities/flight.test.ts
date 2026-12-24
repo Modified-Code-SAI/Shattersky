@@ -176,26 +176,34 @@ describe('Flight projectile trails', () => {
     flight.dispose();
   });
 
-  it('compiles valid GLSL and WGSL trail shaders preserving InstancedMesh transforms and safe smoothsteps', () => {
+  it('compiles valid GLSL and WGSL projectile and trail shaders preserving InstancedMesh transforms and safe smoothsteps', () => {
     const flight = new Flight(0, stubParticles());
+    const lances = flight.group.children.find((c) => c.name === 'shots:lances') as
+      InstancedMesh | undefined;
     const trails = flight.group.children.find((c) => c.name === 'shots:trails') as
       InstancedMesh | undefined;
+    expect(lances).toBeDefined();
     expect(trails).toBeDefined();
-    if (trails === undefined) return;
+    if (lances === undefined || trails === undefined) return;
 
-    const glsl = compileMeshShaders(trails, 'glsl');
-    expect(glsl.vertexShader).toMatch(/gl_InstanceID/);
-    expect(glsl.vertexShader).toContain('trailTint');
-    expect(glsl.fragmentShader).toContain('pow(');
-    assertSafeSmoothsteps(glsl.vertexShader);
-    assertSafeSmoothsteps(glsl.fragmentShader);
+    for (const backend of ['glsl', 'wgsl'] as const) {
+      const lanceShaders = compileMeshShaders(lances, backend);
+      expect(lanceShaders.vertexShader).toMatch(
+        backend === 'glsl' ? /gl_InstanceID/ : /instanceIndex/,
+      );
+      expect(lanceShaders.vertexShader).toContain('shotTint');
+      assertSafeSmoothsteps(lanceShaders.vertexShader);
+      assertSafeSmoothsteps(lanceShaders.fragmentShader);
 
-    const wgsl = compileMeshShaders(trails, 'wgsl');
-    expect(wgsl.vertexShader).toMatch(/instanceIndex/);
-    expect(wgsl.vertexShader).toContain('trailTint');
-    expect(wgsl.fragmentShader).toContain('pow(');
-    assertSafeSmoothsteps(wgsl.vertexShader);
-    assertSafeSmoothsteps(wgsl.fragmentShader);
+      const trailShaders = compileMeshShaders(trails, backend);
+      expect(trailShaders.vertexShader).toMatch(
+        backend === 'glsl' ? /gl_InstanceID/ : /instanceIndex/,
+      );
+      expect(trailShaders.vertexShader).toContain('trailTint');
+      expect(trailShaders.fragmentShader).toContain('pow(');
+      assertSafeSmoothsteps(trailShaders.vertexShader);
+      assertSafeSmoothsteps(trailShaders.fragmentShader);
+    }
 
     flight.dispose();
   });

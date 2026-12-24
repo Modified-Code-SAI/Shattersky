@@ -518,27 +518,39 @@ export class Flight {
     this.group.name = 'flight';
 
     this.#material = new MeshBasicNodeMaterial();
-    // Subtle directional facet shading gives boulders, crystal orbs, and lances crisp 3D volume.
+    // Subtle directional facet shading + crisp ridge sheen gives boulders, crystal orbs, and lances sculptural 3D volume.
     const sunDir = normalize(vec3(0.42, 0.84, 0.34));
-    const facet = mix(
-      0.72,
-      1.16,
-      clamp(dot(normalize(normalWorldGeometry), sunDir).mul(0.5).add(0.5), 0, 1),
-    );
-    this.#material.colorNode = attribute('shotTint', 'vec3').mul(facet);
+    const nWorld = normalize(normalWorldGeometry);
+    const ndl = clamp(dot(nWorld, sunDir), float(0.0), float(1.0));
+    const facet = mix(float(0.72), float(1.16), ndl.mul(float(0.5)).add(float(0.5)));
+    const ridge = pow(max(ndl, float(1e-5)), float(4.0)).mul(float(0.24));
+    this.#material.colorNode = attribute('shotTint', 'vec3').mul(facet.add(ridge));
     // A shot is light, so the haze does not dim it.
     this.#material.fog = false;
 
-    // Tapered additive trail shader — leaves positionNode untouched so InstancedMesh matrices stay intact.
+    // Tapered dual-core incandescent additive trail shader — leaves positionNode untouched so InstancedMesh matrices stay intact.
     this.#trailMaterial = new MeshBasicNodeMaterial();
     const trailUv = uv();
-    const lengthFade = pow(max(clamp(trailUv.x, float(0.0), float(1.0)), float(1e-5)), float(1.6));
-    const widthCore = smoothstep(float(0.0), float(0.5), abs(trailUv.y.sub(float(0.5)))).oneMinus();
-    this.#trailMaterial.colorNode = attribute('trailTint', 'vec3');
-    this.#trailMaterial.opacityNode = clamp(
-      lengthFade.mul(widthCore).mul(float(0.88)),
+    const u = clamp(trailUv.x, float(0.0), float(1.0));
+    const centerDist = abs(trailUv.y.sub(float(0.5)));
+    const lengthFade = pow(max(u, float(1e-5)), float(1.55));
+    const widthCore = smoothstep(float(0.0), float(0.5), centerDist).oneMinus();
+    // White-hot inner plasma spine brightening toward the bolt head while keeping a saturated outer sheath.
+    const innerSpine = smoothstep(float(0.0), float(0.2), centerDist).oneMinus();
+    const headFlare = smoothstep(float(0.52), float(1.0), u);
+    const coreHeat = clamp(
+      innerSpine.mul(float(0.32)).add(innerSpine.mul(headFlare).mul(float(0.58))),
       float(0.0),
-      float(0.95),
+      float(0.9),
+    );
+    const trailTint = attribute('trailTint', 'vec3');
+    this.#trailMaterial.colorNode = trailTint
+      .add(vec3(0.95, 0.9, 0.82).mul(coreHeat).mul(float(1.35)))
+      .mul(float(1.0).add(headFlare.mul(float(0.32))));
+    this.#trailMaterial.opacityNode = clamp(
+      lengthFade.mul(widthCore.mul(float(0.84)).add(innerSpine.mul(float(0.2)))),
+      float(0.0),
+      float(0.96),
     );
     this.#trailMaterial.transparent = true;
     this.#trailMaterial.depthWrite = false;

@@ -42,10 +42,11 @@ test('4-Act Story Campaign displays Acts, Milestones, Objectives & playable Stor
   await expect(dialogue).toBeVisible();
   await expect(page.getByTestId('story-speaker')).toBeVisible();
   const nextBtn = page.getByTestId('story-next');
-  if ((await nextBtn.textContent())?.trim() === 'Reveal') {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    if (await page.getByTestId('story-back').isVisible()) break;
     await nextBtn.click();
+    await page.waitForTimeout(40);
   }
-  await nextBtn.click();
   await expect(page.getByTestId('story-back')).toBeVisible();
   await page.getByTestId('story-back').click();
   await expect(page.getByTestId('story-back')).toBeHidden();

@@ -14,6 +14,7 @@ import {
   recordMissionStars,
   totalCampaignStars,
 } from './campaign.ts';
+import { emptyChronicle } from './chronicle.ts';
 import { campaignScenario } from './scenarios.ts';
 
 const DATA = indexGameData(GAME_DATA);
@@ -80,6 +81,24 @@ describe('Sky-Conquest campaign', () => {
         expect(scenario.bots?.length).toBe(1);
       }
     }
+  });
+
+  it('grants bonus heavy/siege reinforcements on Boss Fortresses with Heart of the Citadel (art_bastion)', () => {
+    const boss = CAMPAIGN_MISSIONS.find((m) => m.id === 'hm-3');
+    expect(boss).toBeDefined();
+    if (boss === undefined) return;
+    const chronicle = {
+      ...emptyChronicle(),
+      talents: { art_bastion: 2 },
+    };
+    const scenario = campaignScenario(boss, DATA, 'orrinVale', { chronicle });
+    const sim = createSim(scenario.setup, GAME_DATA);
+    expect(sim.world.raids).toHaveLength(1);
+    const squads = scenario.setup.players[0]?.squads ?? [];
+    const baseTotal = boss.squads.reduce((sum, s) => sum + s.count, 0);
+    const boostedTotal = squads.reduce((sum, s) => sum + s.count, 0);
+    expect(squads.some((s) => s.unitType === 'colossus')).toBe(true);
+    expect(boostedTotal).toBe(baseTotal + 2);
   });
 
   it('sanitizes untrusted campaign save blobs cleanly', () => {

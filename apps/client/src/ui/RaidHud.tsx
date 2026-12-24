@@ -38,6 +38,15 @@ const SIGIL_MEANINGS: Record<Sigil, string> = {
   ruin: 'Ruin: everything destroyed',
 };
 
+const BOSS_MONUMENT_META: Readonly<
+  Record<string, { readonly monument: string; readonly titan: string; readonly accent: string }>
+> = {
+  'hm-3': { monument: 'Emerald Verdant Spire', titan: 'Sylvaron', accent: '#6ce89c' },
+  'sc-3': { monument: 'Solar Armillary Spire', titan: 'Ignis-Vael', accent: '#ffc65c' },
+  'fs-3': { monument: 'Glacial Prism Obelisk', titan: 'Borealis Rex', accent: '#7ee4ff' },
+  'sp-3': { monument: 'Shattered Crown Reliquary', titan: 'Valkyra-Thane', accent: '#d18aff' },
+};
+
 /** How a raid ended, as the title of its result. */
 export const END_TITLES: Record<RaidEndReason, string> = {
   ruin: 'Ruin!',
@@ -537,6 +546,37 @@ export function RaidHud({
                 : `Attempt complete · +${missionXp} Paragon Mastery XP`}
             </p>
           )}
+          {mission !== null && mission.isBoss && model.sigils.length > 0
+            ? (() => {
+                const monument = BOSS_MONUMENT_META[mission.id];
+                if (monument === undefined) return null;
+                return (
+                  <div
+                    class="result-boss-monument"
+                    data-testid="result-boss-monument"
+                    style={{ '--monument-accent': monument.accent }}
+                  >
+                    <div class="result-boss-monument-copy">
+                      <span class="result-boss-monument-kicker">
+                        {receipt?.firstClearBonus === true
+                          ? `✦ Boss Seal Claimed · ${monument.titan} Vanquished`
+                          : `✦ Citadel Trophy Active · ${monument.titan}`}
+                      </span>
+                      <strong>3D Monument Erected: {monument.monument}</strong>
+                      <p class="dim small">Standing in 3D on your Home Citadel outer terrace.</p>
+                    </div>
+                    <button
+                      type="button"
+                      class="quiet result-visit-citadel"
+                      onClick={() => actions.openBuilder()}
+                      data-testid="result-visit-citadel"
+                    >
+                      Visit Citadel →
+                    </button>
+                  </div>
+                );
+              })()
+            : null}
           {receipt !== null ? (
             <div class="result-chronicle" data-testid="result-chronicle">
               {receipt.leveledUp ? (

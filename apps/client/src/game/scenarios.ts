@@ -269,7 +269,12 @@ export function campaignScenario(
   const bonuses = chronicle !== undefined ? campaignProgressionBonuses(chronicle) : null;
   const masteryBonuses = paragonMasteryBonuses(options.paragonMasteryRank ?? 1);
   const bastionTierBonus = chronicle !== undefined ? talentRank(chronicle, 'art_bastion') : 0;
-  const attackerTier = Math.min(5, Math.max(3, defenderTier) + (bastionTierBonus > 0 ? 1 : 0));
+  // Ensure Act II–IV missions always grant enough attacker tier capacity for their full mission squad rosters.
+  const minActTier = mission.index >= 11 ? 5 : mission.index >= 6 ? 4 : 3;
+  const attackerTier = Math.min(
+    5,
+    Math.max(minActTier, defenderTier) + (bastionTierBonus > 0 ? 1 : 0),
+  );
   const attackerTierCap = data.tier(attackerTier)?.armyCapacity ?? 120;
 
   const squads: { unitType: string; count: number }[] = mission.squads.map((s) => ({ ...s }));
@@ -289,6 +294,27 @@ export function campaignScenario(
           armyUsed += cap;
         }
       }
+    }
+  }
+  // Heart of the Citadel (art_bastion): +1 bonus Siege/Heavy reinforcement per rank on Boss Fortresses.
+  if (mission.isBoss && bastionTierBonus > 0) {
+    const colossusCap = data.unit('colossus')?.capacity ?? 999;
+    const cragbackCap = data.unit('cragback')?.capacity ?? 999;
+    for (let i = 0; i < bastionTierBonus; i += 1) {
+      const canColossus =
+        data.unit('colossus') !== undefined &&
+        attackerTier >= 4 &&
+        armyUsed + colossusCap <= attackerTierCap;
+      const heavyId = canColossus ? 'colossus' : 'cragback';
+      const heavyCap = canColossus ? colossusCap : cragbackCap;
+      if (armyUsed + heavyCap > attackerTierCap) break;
+      const existing = squads.find((s) => s.unitType === heavyId);
+      if (existing !== undefined) {
+        existing.count += 1;
+      } else {
+        squads.unshift({ unitType: heavyId, count: 1 });
+      }
+      armyUsed += heavyCap;
     }
   }
 
