@@ -13,6 +13,7 @@ import {
   abs,
   dot,
   float,
+  fract,
   mix,
   normalView,
   positionViewDirection,
@@ -131,18 +132,35 @@ export class Aegis {
       vec2(round.mul(9).sub(this.#time.mul(0.017)), height.mul(3.1).add(this.#time.mul(0.009))),
     );
     const veil = smoothstep(0.3, 0.7, drift.r.mul(0.6).add(weave.g.mul(0.4)));
-    // A band of light where it meets the air beyond the rim.
-    const foot = smoothstep(0.1, 0, height);
+    // Delicate gilded diamond-astrolabe lattice catching light strictly along the dome's rim.
+    const latticeU = abs(
+      fract(round.mul(36).add(height.mul(9)).add(this.#time.mul(0.04))).sub(0.5),
+    );
+    const latticeV = abs(
+      fract(round.mul(36).sub(height.mul(9)).sub(this.#time.mul(0.03))).sub(0.5),
+    );
+    const latticeLine = smoothstep(0.03, 0.09, latticeU.min(latticeV)).oneMinus();
+    // A band of light where it meets the air beyond the rim (ascending smoothstep for ANGLE/WebGL2 safety).
+    const foot = smoothstep(0, 0.1, height).oneMinus();
     // While it rises, only what lies below the rising edge shows, and the edge itself is bright.
     const below = step(height, this.#raised);
     const rising = smoothstep(this.#raised.sub(0.07), this.#raised, height)
       .mul(below)
-      .mul(smoothstep(1, 0.92, this.#raised));
+      .mul(smoothstep(0.92, 1, this.#raised).oneMinus());
     // Seen straight through, as from above, the dome is clear: it must never
     // lay a haze over the stronghold it guards.
-    const amount = edge.mul(veil.mul(0.3).add(0.3)).add(foot.mul(0.2)).add(rising.mul(0.6));
+    const rimLattice = edge.mul(latticeLine).mul(0.24);
+    const amount = edge
+      .mul(veil.mul(0.3).add(0.26))
+      .add(rimLattice)
+      .add(foot.mul(0.18))
+      .add(rising.mul(0.6));
 
-    material.colorNode = mix(this.#colour, vec3(1), rising.mul(0.5).add(edge.mul(0.15)));
+    material.colorNode = mix(
+      this.#colour,
+      vec3(1, 0.96, 0.84),
+      rising.mul(0.5).add(edge.mul(0.18)).add(rimLattice.mul(0.85)),
+    );
     material.opacityNode = amount.mul(below).mul(this.#shown).clamp(0, 1);
     this.#material = material;
 

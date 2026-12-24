@@ -97,7 +97,7 @@ export class HardlightWalls {
     const inV = fract(height.mul(ROWS));
     // How near the edge of its panel a point is: 0 on the seam, 0.5 in the middle.
     const fromSeam = min(min(inU, inU.oneMinus()), min(inV, inV.oneMinus()));
-    const seam = smoothstep(0.045, 0.005, fromSeam);
+    const seam = smoothstep(0.005, 0.045, fromSeam).oneMinus();
     // Each panel glows a little brighter and dimmer than its neighbours, slowly.
     const cell = floor(across).add(row.mul(131)).add(seed);
     const flicker = sin(this.#time.mul(1.6).add(hash(cell).mul(6.283)))
@@ -106,13 +106,15 @@ export class HardlightWalls {
     const fill = flicker.mul(0.08).add(0.08);
     // Now and then a band of light climbs the wall.
     const climb = fract(this.#time.mul(0.33).add(seed.mul(0.17)));
-    const band = smoothstep(0.1, 0, abs(height.sub(climb))).mul(0.35);
+    const band = smoothstep(0, 0.1, abs(height.sub(climb)))
+      .oneMinus()
+      .mul(0.35);
     // Brightest where the wall turns away from the eye: its outline.
     const facing = abs(dot(normalView, positionViewDirection));
     const outline = pow(facing.oneMinus(), float(2.4)).mul(0.5);
     // A hard bright line where it meets the ground, and open to the sky above.
-    const foot = smoothstep(0.07, 0.0, height).mul(1.6);
-    const thins = smoothstep(1, 0.15, height);
+    const foot = smoothstep(0.0, 0.07, height).oneMinus().mul(1.6);
+    const thins = smoothstep(0.15, 1, height).oneMinus();
     // While it rises, only what is below its rising edge shows, and the edge is bright.
     const below = step(height, raised);
     const edge = smoothstep(raised.sub(0.08), raised, height).mul(step(raised, 0.999)).mul(1.6);

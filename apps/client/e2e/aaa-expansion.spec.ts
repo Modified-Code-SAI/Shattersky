@@ -58,12 +58,15 @@ test('War-Forge upgrades troops, Warden Talents invest & respec, and Sky-Relics 
 
   await page.getByTestId('menu-warforge').click();
   await expect(page.getByTestId('warforge')).toBeVisible();
+  await expect(page.getByTestId('forge-build-summary')).toBeVisible();
+  await expect(page.getByTestId('forge-build-summary')).toContainText('0/21');
 
   // Starter Crowns (240) can immediately forge Kindling Rank II (120 Crowns).
   const upgradeKindling = page.getByTestId('forge-upgrade-kindling');
   await expect(upgradeKindling).toBeEnabled();
   await upgradeKindling.click();
   await expect(page.getByTestId('forge-crowns')).toHaveText('120');
+  await expect(page.getByTestId('forge-build-summary')).toContainText('1/21');
 
   // Switch to Warden Talents tab: invest starter Talent Point then Free Respec.
   await page.getByTestId('forge-tab-talents').click();

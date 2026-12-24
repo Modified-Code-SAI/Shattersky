@@ -10681,3 +10681,41 @@ button.quiet.frontier-jump-btn.active {
     margin-left: 0;
   }
 }
+
+/* --- Cycle 15: War-Forge Live RPG Build Synergy Summary Strip --- */
+.forge-build-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.34rem;
+  margin-bottom: 0.55rem;
+}
+
+.build-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  padding: 0.22rem 0.54rem;
+  border-radius: 0.34rem;
+  background: rgb(11 16 26 / 82%);
+  border: 1px solid rgb(255 255 255 / 10%);
+  font-size: 0.72rem;
+}
+
+.build-stat-chip small {
+  color: var(--ink-dim);
+  font-size: 0.66rem;
+}
+
+.build-stat-chip strong {
+  color: #ffe8a3;
+  font-variant-numeric: tabular-nums;
+}
+
+.build-stat-chip.resonance {
+  border-color: rgb(110 227 166 / 48%);
+  background: rgb(110 227 166 / 10%);
+}
+
+.build-stat-chip.resonance strong {
+  color: #93f3bd;
+}

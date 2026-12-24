@@ -735,7 +735,7 @@ class ContactShadows {
       float(CONTACT_SHADOW_Y),
       place.y.add(corner.y.mul(place.z)),
     );
-    const falloff = pow(smoothstep(1, 0.08, length(corner)), float(1.7));
+    const falloff = pow(smoothstep(0.08, 1, length(corner)).oneMinus(), float(1.7));
     material.colorNode = vec3(0.05, 0.06, 0.09);
     material.opacityNode = falloff.mul(place.w);
     material.transparent = true;

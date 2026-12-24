@@ -13,6 +13,7 @@ import {
   MAX_FORGE_RANK,
   WARDEN_TALENTS,
   availableTalentPoints,
+  campaignProgressionBonuses,
   canInvestTalent,
   factionResonances,
   forgeRankOf,
@@ -130,6 +131,24 @@ export const WarForgeModal = memo(function WarForgeModal({
   const heroPerks = paragonMasteryBonuses(heroSummary.rank);
   const heroDef = GAME_DATA.paragons.find((p) => p.id === selectedParagon);
   const fleetPower = wardenPowerScore(chronicle, heroSummary.rank);
+  const bonuses = campaignProgressionBonuses(chronicle);
+  const totalStarshards = 10 + bonuses.bonusStarshards + heroPerks.bonusStarshards;
+  const totalBonusSquads = bonuses.bonusSquads + heroPerks.bonusSquads;
+  const totalExtraInv =
+    bonuses.extraStarstrike +
+    bonuses.extraMending +
+    heroPerks.extraStarstrike +
+    heroPerks.extraMending;
+  const resonanceLoot = activeResonances.reduce((s, r) => s + r.lootMultiplierDelta, 0);
+  const resonanceXp = activeResonances.reduce((s, r) => s + r.xpMultiplierDelta, 0);
+  const crownBonusPct = Math.round(
+    (talentRank(chronicle, 'nav_bounty') * 0.1 + resonanceLoot + heroPerks.lootMultiplierDelta) *
+      100,
+  );
+  const xpBonusPct = Math.round(
+    (talentRank(chronicle, 'nav_bounty') * 0.1 + resonanceXp + heroPerks.xpMultiplierDelta) * 100,
+  );
+  const forgedCount = Object.values(chronicle.forgeRanks).filter((r) => r >= 2).length;
 
   return (
     <Modal
@@ -177,6 +196,39 @@ export const WarForgeModal = memo(function WarForgeModal({
             </div>
           </span>
         </div>
+      </div>
+
+      <div class="forge-build-summary" data-testid="forge-build-summary">
+        <span class="build-stat-chip">
+          <small>Start Starshards</small>
+          <strong>{totalStarshards}</strong>
+        </span>
+        <span class="build-stat-chip">
+          <small>Forged Arsenal</small>
+          <strong>
+            {forgedCount}/{GAME_DATA.units.length + GAME_DATA.invocations.length}
+          </strong>
+        </span>
+        <span class="build-stat-chip">
+          <small>Bonus Squads</small>
+          <strong>+{totalBonusSquads}</strong>
+        </span>
+        <span class="build-stat-chip">
+          <small>Extra Invocations</small>
+          <strong>+{totalExtraInv}</strong>
+        </span>
+        <span class="build-stat-chip">
+          <small>Crowns / XP Bonus</small>
+          <strong>
+            +{crownBonusPct}% / +{xpBonusPct}%
+          </strong>
+        </span>
+        {activeResonances.length > 0 ? (
+          <span class="build-stat-chip resonance">
+            <small>Active Resonance</small>
+            <strong>✦ {activeResonances.map((r) => r.name).join(', ')}</strong>
+          </span>
+        ) : null}
       </div>
 
       <div class="codex-tabs forge-tabs" role="tablist" aria-label="War-Forge sections">
