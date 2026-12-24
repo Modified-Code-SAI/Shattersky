@@ -159,4 +159,24 @@ describe('the voices', () => {
     engine.play('uiClick');
     expect(engine.report().played).toBe(1);
   });
+
+  it('do not cascade into further fetches when requests fail or after dispose', async () => {
+    const fake = fakeContext();
+    const engine = new SoundEngine(() => fake.context);
+    engine.unlock();
+    let calls = 0;
+    const voice = new VoicePlayer(engine, () => {
+      calls += 1;
+      return Promise.reject(new Error('aborted during reload'));
+    });
+    // A single frame starts only the initial concurrent batch and never cascades on rejection.
+    voice.frame();
+    await tick();
+    await tick();
+    expect(calls).toBe(4);
+    voice.dispose();
+    voice.frame();
+    await tick();
+    expect(calls).toBe(4);
+  });
 });

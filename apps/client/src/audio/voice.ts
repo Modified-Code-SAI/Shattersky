@@ -46,8 +46,11 @@ const FETCHES = 4;
 /** Small talk, the least of the news, comes from one speaker no more often than this, in seconds. */
 const SMALL_TALK_REST = 8;
 
-async function fetchLine(line: LineId): Promise<ArrayBuffer> {
-  const answer = await fetch(`./audio/voice/${line}.mp3`);
+async function fetchLine(line: LineId, signal?: AbortSignal): Promise<ArrayBuffer> {
+  const answer = await fetch(
+    `./audio/voice/${line}.mp3`,
+    signal === undefined ? undefined : { signal },
+  );
   if (!answer.ok) throw new Error('No such line.');
   return answer.arrayBuffer();
 }
@@ -67,6 +70,8 @@ export class VoicePlayer {
   readonly #ready = new Map<LineId, AudioBuffer | 'loading' | 'failed'>();
   readonly #lastSaid = new Map<LineId, number>();
   readonly #lastSpoke = new Map<Speaker, number>();
+  readonly #abort = new AbortController();
+  readonly #onUnload: (() => void) | null;
   #toLoad: LineId[] = [...LINE_IDS].reverse();
   #queue: Waiting[] = [];
   #turn = 0;
@@ -74,10 +79,24 @@ export class VoicePlayer {
   #until = 0;
   #speaking = false;
   #said = 0;
+  #disposed = false;
+  #unloading = false;
 
-  constructor(engine: SoundEngine, load: LineLoader = fetchLine) {
+  constructor(engine: SoundEngine, load?: LineLoader) {
     this.#engine = engine;
-    this.#load = load;
+    this.#load = load ?? ((line) => fetchLine(line, this.#abort.signal));
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      const halt = (): void => {
+        this.#unloading = true;
+        this.#toLoad = [];
+        this.#abort.abort();
+      };
+      this.#onUnload = halt;
+      window.addEventListener('pagehide', halt);
+      window.addEventListener('beforeunload', halt);
+    } else {
+      this.#onUnload = null;
+    }
   }
 
   /** True while a pre-recorded voice line is actively playing. */
@@ -165,6 +184,17 @@ export class VoicePlayer {
   }
 
   dispose(): void {
+    this.#disposed = true;
+    this.#unloading = true;
+    this.#abort.abort();
+    if (
+      this.#onUnload !== null &&
+      typeof window !== 'undefined' &&
+      typeof window.removeEventListener === 'function'
+    ) {
+      window.removeEventListener('pagehide', this.#onUnload);
+      window.removeEventListener('beforeunload', this.#onUnload);
+    }
     if (this.#speaking) {
       this.#speaking = false;
       this.#engine.duck(false);
@@ -243,7 +273,7 @@ export class VoicePlayer {
 
   /** Keeps up to `FETCHES` voice lines fetching and decoding concurrently in the background. */
   #fetchNext(context: AudioContext): void {
-    if (this.#toLoad.length === 0) return;
+    if (this.#disposed || this.#unloading || this.#toLoad.length === 0) return;
     let fetching = 0;
     for (const state of this.#ready.values()) if (state === 'loading') fetching += 1;
     while (fetching < FETCHES && this.#toLoad.length > 0) {
@@ -251,6 +281,7 @@ export class VoicePlayer {
       if (line === undefined) return;
       this.#ready.set(line, 'loading');
       fetching += 1;
+      let ok = false;
       this.#load(line)
         .then(
           (bytes) =>
@@ -260,11 +291,22 @@ export class VoicePlayer {
             }),
         )
         .then(
-          (buffer) => this.#ready.set(line, buffer),
+          (buffer) => {
+            ok = true;
+            this.#ready.set(line, buffer);
+          },
           () => this.#ready.set(line, 'failed'),
         )
         .finally(() => {
-          if (this.#engine.context === context && context.state === 'running') {
+          // Only chain immediately on success; failed fetches (such as page unload
+          // aborts in WebKit) must not synchronously cascade into more network calls.
+          if (
+            ok &&
+            !this.#disposed &&
+            !this.#unloading &&
+            this.#engine.context === context &&
+            context.state === 'running'
+          ) {
             this.#fetchNext(context);
           }
         });

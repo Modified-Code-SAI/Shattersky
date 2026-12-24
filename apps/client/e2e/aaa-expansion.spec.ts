@@ -173,6 +173,11 @@ test('Main menu & expansion overlays respect 1920x1080, 1280x800 Deck, and 390x8
       );
       expect(verticalOverflow).toBeLessThanOrEqual(2);
     }
+
+    // Let background GLB model fetches settle before navigating to the next
+    // viewport so Firefox does not log ReadableStream abort errors on unload.
+    await expect(page.getByTestId('backend')).toBeAttached();
+    await page.waitForLoadState('networkidle');
   }
 
   expect(errors).toEqual([]);

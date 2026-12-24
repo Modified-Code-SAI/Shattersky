@@ -25,6 +25,8 @@ test('picks how well the rivals play, keeps the choice, and is raided by one tha
   await expect(note).toContainText('build, train and raid');
 
   // The choice is a setting: it is there on the next visit.
+  await expect(page.getByTestId('backend')).toBeAttached();
+  await page.waitForLoadState('networkidle');
   await page.reload();
   await expect(page.getByTestId('menu-rivals-novice')).toHaveAttribute('aria-pressed', 'true');
 

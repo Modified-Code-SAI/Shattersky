@@ -83,6 +83,7 @@ test('Corrupted shattersky.settings.v1 JSON and out-of-type fields sanitize clea
   await page.goto('./');
   await expect(page.getByTestId('backend')).toBeAttached();
   await page.waitForLoadState('networkidle');
+  await page.waitForTimeout(300);
   await page.evaluate("window.localStorage.setItem('shattersky.settings.v1', '{not-valid-json')");
   await page.reload();
 
@@ -94,6 +95,7 @@ test('Corrupted shattersky.settings.v1 JSON and out-of-type fields sanitize clea
   await page.getByTestId('close-panel').click();
   await expect(page.getByTestId('backend')).toBeAttached();
   await page.waitForLoadState('networkidle');
+  await page.waitForTimeout(300);
 
   // Wrong-type and out-of-range fields must sanitize to safe defaults & clamped bounds.
   const corrupted = JSON.stringify({

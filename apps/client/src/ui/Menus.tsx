@@ -106,8 +106,10 @@ export function Modal({
     }
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Tab' || panel === null) return;
+      const modals = document.querySelectorAll('.panel.modal');
+      if (modals.length > 0 && modals[modals.length - 1] !== panel) return;
       const items = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-        (el) => el.offsetParent !== null,
+        (el) => el.getClientRects().length > 0,
       );
       if (items.length === 0) {
         event.preventDefault();
@@ -117,15 +119,17 @@ export function Modal({
       const first = items[0];
       const last = items[items.length - 1];
       if (first === undefined || last === undefined) return;
-      if (event.shiftKey) {
-        if (document.activeElement === first || !panel.contains(document.activeElement)) {
-          event.preventDefault();
-          last.focus();
-        }
-      } else if (document.activeElement === last || !panel.contains(document.activeElement)) {
-        event.preventDefault();
-        first.focus();
+      // Explicitly cycle modal controls so macOS Safari/WebKit (which skips
+      // <button> elements on plain Tab by default) keeps focus trapped inside.
+      event.preventDefault();
+      const active = document.activeElement;
+      const index = active instanceof HTMLElement ? items.indexOf(active) : -1;
+      if (index === -1) {
+        (event.shiftKey ? last : first).focus();
+        return;
       }
+      const next = (index + (event.shiftKey ? -1 : 1) + items.length) % items.length;
+      items[next]?.focus();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
