@@ -276,6 +276,32 @@ export const CampaignModal = memo(function CampaignModal({
         </div>
       </div>
 
+      {bosses >= 4 ? (
+        <section class="campaign-grand-saga" data-testid="campaign-grand-saga">
+          <div class="grand-saga-copy">
+            <span class="modal-kicker">Sovereign of the Four Starhearts · Saga Conquered</span>
+            <strong>
+              {stars + totalHeroicStars + totalMythicStars} / {MAX_CAMPAIGN_STARS * 3} Total Mastery
+              Sigils ★
+            </strong>
+            <span class="dim small">
+              All 4 Act Boss Fortresses felled · Fleet Power ⚡ {amount(fleetPower)} · Heroic &amp;
+              Mythic Trials unlocked across every island
+            </span>
+          </div>
+          {actions.replayStoryScene !== undefined ? (
+            <button
+              type="button"
+              class="primary grand-saga-btn"
+              onClick={() => actions.replayStoryScene?.('act4-boss-win')}
+              data-testid="campaign-replay-finale"
+            >
+              ▶ Replay Grand Finale
+            </button>
+          ) : null}
+        </section>
+      ) : null}
+
       <div class="codex-tabs campaign-biomes" role="tablist" aria-label="Archipelago biomes">
         {BIOME_LIST.map((entry) => {
           const regionMissions = missionsInBiome(entry.id);

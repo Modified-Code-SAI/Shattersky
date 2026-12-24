@@ -270,22 +270,28 @@ function buildCraterRim(builder: ShapeBuilder, shape: IslandShape, metrics: Topo
   const trenchMid = (trenchIn + trenchOut) * 0.5;
   const trenchWidth = trenchOut - trenchIn;
 
-  // Sunken central glowing caldera basin.
-  builder.drum([cx, 0.01, cz], pitR - 0.1, pitR - 0.15, 0.03, 16, CALDERA_BASALT);
-  builder.drum([cx, 0.035, cz], pitR * 0.56, pitR * 0.42, 0.03, 12, CALDERA_CORE);
-  // Radiating crystalline caldera fracture veins across the pit floor.
+  // Sunken multi-tiered obsidian caldera basin + incandescent molten magma core.
+  builder.drum([cx, 0.01, cz], pitR - 0.08, pitR - 0.14, 0.025, 16, CALDERA_BASALT);
+  builder.drum([cx, 0.024, cz], pitR * 0.82, pitR * 0.74, 0.02, 16, CHASM_CORE);
+  builder.drum([cx, 0.04, cz], pitR * 0.56, pitR * 0.42, 0.032, 12, CALDERA_CORE);
+  // Radiating crystalline caldera fracture veins + canted molten crystal spires bursting inside the pit.
   for (let i = 0; i < 6; i++) {
     const yaw = (i / 6) * Math.PI;
     builder.box(
-      [cx, 0.042, cz],
-      [pitR * 1.48, 0.025, 0.22],
+      [cx, 0.048, cz],
+      [pitR * 1.54, 0.026, 0.24],
       i % 2 === 0 ? CALDERA_CORE : AETHER_VEIN,
-      {
-        yaw,
-      },
+      { yaw },
     );
+    const spireA = (i / 6) * Math.PI * 2 + 0.26;
+    const sx = cx + Math.cos(spireA) * (pitR * 0.64);
+    const sz = cz + Math.sin(spireA) * (pitR * 0.64);
+    builder.crystal([sx, 0.03, sz], 0.16, 0.48 + (i % 2) * 0.18, 5, CALDERA_CORE, {
+      yaw: -spireA,
+      pitch: 0.34,
+    });
   }
-  // Stepped jagged caldera rim stone ring around `pitR`.
+  // Stepped jagged caldera rim stone ring around `pitR`, accented with brass cardinal anchors & crystals.
   const rimSegs = 16;
   for (let i = 0; i < rimSegs; i++) {
     const a = (i / rimSegs) * Math.PI * 2;
@@ -298,11 +304,21 @@ function buildCraterRim(builder: ShapeBuilder, shape: IslandShape, metrics: Topo
       taper: 0.72,
     });
     if (i % 4 === 0) {
-      builder.crystal([rx, h * 0.7, rz], 0.2, 0.52, 5, AETHER_VEIN, { yaw: a });
+      // Cardinal gilded brass caldera rune anchor facing each stone choke causeway.
+      builder.box([rx, h * 0.85, rz], [0.56, 0.12, 0.44], BRASS_TRIM, {
+        yaw: -a + Math.PI * 0.5,
+      });
+      builder.crystal([rx, h * 0.92, rz], 0.2, 0.58, 5, AETHER_VEIN, { yaw: a });
+    } else if (i % 4 === 2) {
+      // Diagonal magma basalt shard tooth jutting inward over the caldera.
+      builder.crystal([rx, h * 0.62, rz], 0.14, 0.42, 5, CALDERA_CORE, {
+        yaw: -a,
+        pitch: 0.28,
+      });
     }
   }
 
-  // Outer fissure arcs in the 4 diagonal quadrants (leaving 4 cardinal choke spans open).
+  // Outer fissure arcs in the 4 diagonal quadrants (layered obsidian canyon + stepped basalt ledges + crystals).
   const chokeAngle = Math.asin(Math.min(0.45, (metrics.chokeHalfWidth + 0.15) / trenchMid));
   const arcSamples = 5;
   for (let quad = 0; quad < 4; quad++) {
@@ -310,29 +326,76 @@ function buildCraterRim(builder: ShapeBuilder, shape: IslandShape, metrics: Topo
     const endA = (quad + 1) * (Math.PI * 0.5) - chokeAngle;
     const spanA = endA - startA;
     if (spanA <= 0.05) continue;
-    const segLen = (spanA * trenchMid) / arcSamples + 0.25;
+    const segLen = (spanA * trenchMid) / arcSamples + 0.26;
     for (let s = 0; s < arcSamples; s++) {
       const a = startA + ((s + 0.5) / arcSamples) * spanA;
-      const fx = cx + Math.cos(a) * trenchMid;
-      const fz = cz + Math.sin(a) * trenchMid;
+      const cos = Math.cos(a);
+      const sin = Math.sin(a);
+      const fx = cx + cos * trenchMid;
+      const fz = cz + sin * trenchMid;
       const tangentYaw = -a + Math.PI * 0.5;
-      builder.box([fx, 0.012, fz], [segLen, 0.025, trenchWidth - 0.15], CHASM_ABYSS, {
+      const wave = Math.sin((quad * 7 + s) * 2.1);
+
+      // Deep chasm floor + recessed obsidian core trench.
+      builder.box([fx, 0.01, fz], [segLen, 0.022, trenchWidth - 0.14], CHASM_ABYSS, {
         yaw: tangentYaw,
       });
-      builder.box([fx, 0.03, fz], [segLen * 0.85, 0.02, 0.22], AETHER_VEIN, {
+      builder.box([fx, 0.022, fz], [segLen * 0.94, 0.014, trenchWidth - 1.05], CHASM_CORE, {
         yaw: tangentYaw,
       });
-      // Inner and outer fissure rim stone lips.
-      const ix = cx + Math.cos(a) * (trenchIn - 0.12);
-      const iz = cz + Math.sin(a) * (trenchIn - 0.12);
-      const ox = cx + Math.cos(a) * (trenchOut + 0.12);
-      const oz = cz + Math.sin(a) * (trenchOut + 0.12);
-      builder.box([ix, 0, iz], [segLen, 0.24, 0.34], STONE_DARK, { yaw: tangentYaw, taper: 0.78 });
-      builder.box([ox, 0, oz], [segLen, 0.24, 0.34], STONE_DARK, { yaw: tangentYaw, taper: 0.78 });
+      // Meandering luminescent Aether rift seam.
+      const veinR = trenchMid + wave * 0.26;
+      builder.box(
+        [cx + cos * veinR, 0.036, cz + sin * veinR],
+        [segLen * 0.86, 0.022, 0.2],
+        AETHER_VEIN,
+        { yaw: tangentYaw + wave * 0.16 },
+      );
+
+      // Inner and outer stepped basalt shelves + fractured rim stone lips.
+      const shelfInR = trenchIn + 0.34;
+      const shelfOutR = trenchOut - 0.34;
+      builder.box(
+        [cx + cos * shelfInR, 0.015, cz + sin * shelfInR],
+        [segLen * 0.9, 0.1, 0.42],
+        CALDERA_BASALT,
+        {
+          yaw: tangentYaw,
+          taper: 0.72,
+        },
+      );
+      builder.box(
+        [cx + cos * shelfOutR, 0.015, cz + sin * shelfOutR],
+        [segLen * 0.9, 0.1, 0.42],
+        CALDERA_BASALT,
+        {
+          yaw: tangentYaw,
+          taper: 0.72,
+        },
+      );
+      const ix = cx + cos * (trenchIn - 0.12);
+      const iz = cz + sin * (trenchIn - 0.12);
+      const ox = cx + cos * (trenchOut + 0.12);
+      const oz = cz + sin * (trenchOut + 0.12);
+      builder.box([ix, 0, iz], [segLen, 0.26, 0.38], STONE_DARK, { yaw: tangentYaw, taper: 0.76 });
+      builder.box([ox, 0, oz], [segLen, 0.26, 0.38], STONE_DARK, { yaw: tangentYaw, taper: 0.76 });
+
+      // Canted crystalline Aether spires emerging from alternating diagonal trench ledges.
+      if (s % 2 === 1) {
+        const edgeR = s === 1 ? trenchIn + 0.48 : trenchOut - 0.48;
+        builder.crystal(
+          [cx + cos * edgeR, 0.03, cz + sin * edgeR],
+          0.14,
+          0.46 + Math.abs(wave) * 0.16,
+          5,
+          AETHER_VEIN,
+          { yaw: tangentYaw + wave * 0.8, pitch: s === 1 ? 0.36 : -0.36 },
+        );
+      }
     }
   }
 
-  // 4 Cardinal stone choke spans (East, North, West, South).
+  // 4 Cardinal stone choke spans (East, North, West, South) with brass arch keystones & glowing gate lanterns.
   const spanLength = trenchWidth + 0.8;
   const spanWidth = metrics.chokeHalfWidth * 2;
   for (let dir = 0; dir < 4; dir++) {
@@ -347,7 +410,7 @@ function buildCraterRim(builder: ShapeBuilder, shape: IslandShape, metrics: Topo
     builder.box([bx, 0.01, bz], [spanWidth - 0.2, 0.14, spanLength], STONE_PAVING, { yaw });
     builder.box([bx, 0.14, bz], [spanWidth - 0.8, 0.03, spanLength - 0.4], STONE_WARM, { yaw });
 
-    // Flanking stone curb rails & brass gate bollards at each choke span.
+    // Flanking stone curb rails, mid-span brass keystones & warm bastion lantern gate bollards.
     const perpX = -sin;
     const perpZ = cos;
     for (const side of [-1, 1]) {
@@ -357,11 +420,17 @@ function buildCraterRim(builder: ShapeBuilder, shape: IslandShape, metrics: Topo
         yaw,
         taper: 0.88,
       });
+      // Mid-span raised keystone & brass crest plate on each choke parapet.
+      builder.box([sx, 0.36, sz], [0.34, 0.14, 0.58], STONE_PAVING, { yaw, taper: 0.9 });
+      builder.box([sx, 0.5, sz], [0.28, 0.05, 0.42], BRASS_TRIM, { yaw });
       for (const end of [-1, 1]) {
         const px = sx + cos * end * (spanLength * 0.45);
         const pz = sz + sin * end * (spanLength * 0.45);
         builder.box([px, 0, pz], [0.42, 0.58, 0.42], STONE_MASONRY, { yaw, taper: 0.85 });
         builder.box([px, 0.58, pz], [0.32, 0.1, 0.32], BRASS_TRIM, { yaw });
+        builder.box([px, 0.68, pz], [0.2, 0.18, 0.2], LANTERN_GLOW, { yaw });
+        builder.box([px, 0.86, pz], [0.28, 0.08, 0.28], SALMON_TRIM, { yaw, taper: 0.6 });
+        builder.drum([px, 0.94, pz], 0.055, 0.01, 0.13, 6, BRASS_TRIM);
       }
     }
   }
@@ -409,6 +478,12 @@ function buildTerracedOverlook(
     builder.box([xm, 0, cliffZ + 0.5], [w, 0.52, 0.92], STONE_MASONRY, { taper: 0.9 });
     builder.box([xm, 0.52, cliffZ + 0.5], [w + 0.06, 0.09, 0.96], STONE_WARM);
     builder.box([xm, 0.61, cliffZ + 0.5], [w, 0.05, 0.24], BRASS_TRIM);
+    // Inlaid gilded brass promenade crest strip along the northern terrace verge.
+    builder.box(
+      [xm, terraceHeight + 0.01, cliffZ + 1.16],
+      [Math.max(0.4, w - 0.2), 0.025, 0.16],
+      BRASS_TRIM,
+    );
     // Buttress piers & crenellation merlons along the citadel scarp.
     const piers = Math.max(1, Math.floor(w / 2.6));
     for (let i = 0; i <= piers; i++) {
@@ -418,7 +493,22 @@ function buildTerracedOverlook(
     }
   }
 
-  // Two wide 4-tile stepped masonry-and-timber citadel ramps.
+  // Twin monumental gilded brass royal braziers flanking the central citadel overlook bastion.
+  const centralMidX = (westRampX + eastRampX) * 0.5;
+  const brazierOffset = Math.max(1.2, (eastRampX - westRampX - 4.0) * 0.34);
+  for (const side of [-1, 1]) {
+    const bx = centralMidX + side * brazierOffset;
+    const bz = cliffZ + 0.5;
+    builder.box([bx, 0.62, bz], [0.64, 0.26, 0.64], STONE_MASONRY, { taper: 0.84 });
+    builder.drum([bx, 0.88, bz], 0.22, 0.34, 0.18, 8, BRASS_TRIM);
+    builder.crystal([bx, 0.98, bz], 0.18, 0.44, 5, CALDERA_CORE, { yaw: side * 0.6 });
+    builder.crystal([bx + side * 0.08, 0.96, bz], 0.1, 0.28, 5, LANTERN_GLOW, {
+      yaw: -side * 1.1,
+      pitch: 0.22,
+    });
+  }
+
+  // Two wide 4-tile stepped masonry-and-timber citadel ramps with pagoda-capped entry lanterns.
   const rampWidth = 4.0;
   for (const rx of [westRampX, eastRampX]) {
     const treads = 4;
@@ -431,13 +521,18 @@ function buildTerracedOverlook(
       builder.box([rx, 0.01, tz], [rampWidth - 0.34, h, treadDepth + 0.05], STONE_WARM);
       builder.box([rx, h + 0.01, tz], [rampWidth - 0.5, 0.025, 0.14], TIMBER_DECK);
     }
-    // Flanking ramp cheek walls & gilded entry lanterns.
+    // Flanking ramp cheek walls, stepped masonry buttresses & gilded pagoda entry lanterns.
     for (const side of [-1, 1]) {
       const ex = rx + side * (rampWidth * 0.5 - 0.15);
       builder.box([ex, 0, cliffZ + 0.15], [0.3, 0.44, 2.1], STONE_MASONRY, { taper: 0.88 });
+      builder.box([ex + side * 0.14, 0, cliffZ + 0.15], [0.22, 0.3, 0.68], STONE_DARK, {
+        taper: 0.82,
+      });
       builder.box([ex, 0, rampStartZ - 0.1], [0.42, 0.64, 0.42], STONE_MASONRY, { taper: 0.85 });
       builder.box([ex, 0.64, rampStartZ - 0.1], [0.32, 0.1, 0.32], BRASS_TRIM);
       builder.box([ex, 0.74, rampStartZ - 0.1], [0.2, 0.2, 0.2], LANTERN_GLOW);
+      builder.box([ex, 0.94, rampStartZ - 0.1], [0.3, 0.09, 0.3], SALMON_TRIM, { taper: 0.6 });
+      builder.drum([ex, 1.03, rampStartZ - 0.1], 0.055, 0.01, 0.14, 6, BRASS_TRIM);
     }
   }
 }

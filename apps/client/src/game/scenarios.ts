@@ -50,7 +50,7 @@ import { buildStageSetup, type ExpeditionRun } from './expedition-run.ts';
 import { paragonMasteryBonuses } from './mastery.ts';
 import { DEFAULT_PARAGON, paragonsForMatch, type ParagonId } from './paragons.ts';
 import type { SeatBot } from './session.ts';
-import { actForBiome } from './story.ts';
+import { actForBiome, storyMetaForMission } from './story.ts';
 
 export type ScenarioKind = 'provingGround' | 'ownRaid' | 'builder' | 'skirmish';
 
@@ -235,7 +235,8 @@ export function campaignScenario(
         : mission.defenderTier;
   const scaledMission: CampaignMission =
     defenderTier === mission.defenderTier ? mission : { ...mission, defenderTier };
-  const layout = buildCampaignLayout(scaledMission, data);
+  const topology = storyMetaForMission(mission.id).topology;
+  const layout = buildCampaignLayout(scaledMission, data, topology);
 
   const aiDifficulty =
     difficulty === 'mythic'
@@ -353,7 +354,7 @@ export function campaignScenario(
       mode: 'campaign',
       length: 'standard',
       biomeId: mission.biome,
-      islandTopology: 'plateau',
+      islandTopology: topology,
       enableBiomeHazards: mission.index >= 6 || difficulty !== 'standard',
       ...(bossTitanId !== undefined ? { bossId: bossTitanId } : {}),
       ...(bonuses !== null && bonuses.relicIds.length > 0 ? { relicIds: bonuses.relicIds } : {}),

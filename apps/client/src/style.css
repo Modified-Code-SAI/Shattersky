@@ -5111,7 +5111,7 @@ dl.keys dd {
 
 .campaign-summary {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-columns: auto auto auto minmax(0, 1fr);
   gap: 0.8rem 1.2rem;
   align-items: center;
   padding: 0.6rem 0.85rem;
@@ -5119,6 +5119,53 @@ dl.keys dd {
   border: 1px solid var(--edge);
   border-radius: var(--radius-small);
   background: var(--surface-sunken);
+}
+
+.campaign-grand-saga {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  flex-wrap: nowrap;
+  padding: 0.55rem 0.85rem;
+  margin-bottom: 0.6rem;
+  border-radius: var(--radius-small);
+  border: 1px solid rgb(244 205 120 / 62%);
+  background: linear-gradient(
+    115deg,
+    rgb(72 52 20 / 56%),
+    rgb(44 30 72 / 48%) 55%,
+    rgb(22 28 42 / 86%)
+  );
+  box-shadow:
+    inset 0 1px 0 rgb(255 240 198 / 22%),
+    0 4px 18px rgb(0 0 0 / 32%);
+}
+
+.grand-saga-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.grand-saga-copy strong {
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  color: #ffe8ad;
+  letter-spacing: 0.02em;
+}
+
+.grand-saga-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+  .campaign-grand-saga {
+    flex-wrap: wrap;
+  }
 }
 
 .campaign-stat {
@@ -5891,6 +5938,40 @@ button:focus-visible,
 
 .paragon-showcase.power-flare {
   border-color: var(--paragon-accent, var(--accent-bright));
+}
+
+.paragon-showcase.prestige-aura-1 {
+  border-color: rgb(125 211 252 / 58%);
+  box-shadow: inset 0 0 16px rgb(125 211 252 / 14%);
+}
+
+.paragon-showcase.prestige-aura-2 {
+  border-color: rgb(244 205 120 / 74%);
+  box-shadow:
+    inset 0 0 22px rgb(244 205 120 / 18%),
+    0 0 12px rgb(244 205 120 / 16%);
+}
+
+.paragon-showcase.prestige-aura-3 {
+  border-color: #ffe8ad;
+  box-shadow:
+    inset 0 0 26px rgb(232 180 255 / 24%),
+    0 0 16px rgb(244 205 120 / 26%);
+}
+
+.paragon-showcase.prestige-aura-2 .showcase-pedestal-ring {
+  border-style: solid;
+  border-color: rgb(244 205 120 / 78%);
+  box-shadow: 0 0 14px rgb(244 205 120 / 34%);
+}
+
+.paragon-showcase.prestige-aura-3 .showcase-pedestal-ring {
+  border-style: solid;
+  border-width: 2px;
+  border-color: #e8b4ff;
+  box-shadow:
+    0 0 18px rgb(232 180 255 / 52%),
+    inset 0 0 12px rgb(244 205 120 / 36%);
 }
 
 .showcase-bar {
