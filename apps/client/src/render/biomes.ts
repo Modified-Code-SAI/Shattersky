@@ -38,6 +38,8 @@ export interface BiomeTerrainPalette {
   readonly snowCap?: number;
   /** Optional molten caldera under-lighting on overhanging volcanic foliage (0..1). */
   readonly calderaGlow?: number;
+  /** Optional Suncrest sandstone wind-ripple & golden mica glint intensity (0..1). */
+  readonly desertSheen?: number;
   /** Optional glowing cliff ley-line crystal/magma vein hex colour. */
   readonly veinColour?: number;
 }
@@ -308,6 +310,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeProfile>> = {
       stoneCool: 0xa46949,
       crease: 0x5c3726,
       leafTint: [1.32, 0.94, 0.56],
+      desertSheen: 1.0,
       veinColour: 0xffb946,
     },
     look: SUNCREST_LOOK,

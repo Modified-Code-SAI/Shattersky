@@ -240,6 +240,15 @@ export class Island {
     // The faintest tooth of real grass, so the paint is not perfectly smooth up close.
     colour = colour.mul(grain(layers, 'grass', xz, 0.14));
 
+    // Suncrest Mesa: wind-carved oblique sandstone dune ripples across open canyon ground.
+    const duneCoord = xz.x.mul(1.15).add(xz.y.mul(0.55)).add(patch.b.mul(3.4));
+    const duneWave = sin(duneCoord).mul(0.5).add(0.5);
+    const duneBand = smoothstep(0.28, 0.86, duneWave)
+      .mul(plazaRing.oneMinus())
+      .mul(coast.oneMinus())
+      .mul(PALETTE_UNIFORMS.desertSheen);
+    colour = colour.mul(mix(float(1.0), float(1.13), duneBand.mul(0.65)));
+
     // Gentle drifting cloud-shadow dapples sweeping across the sky-island meadow so
     // sunlight shifts organically over time without interfering with combat silhouettes.
     if (atmosphere !== undefined) {
@@ -315,6 +324,15 @@ export class Island {
     groundEmissive = groundEmissive.add(
       vec3(1.15, 0.32, 0.06).mul(groundFissure).mul(emberBeat).mul(0.58),
     );
+
+    // 3. Suncrest: warm gilded quartz/mica desert glints catching afternoon sunlight across sand & mesa stone.
+    const suncrestMica = pow(
+      smoothstep(0.74, 0.99, glintSample.b.mul(glintSample.a).mul(1.36)),
+      float(3.2),
+    )
+      .mul(coast.oneMinus())
+      .mul(PALETTE_UNIFORMS.desertSheen);
+    groundEmissive = groundEmissive.add(vec3(1.0, 0.84, 0.48).mul(suncrestMica).mul(0.46));
 
     material.emissiveNode = groundEmissive;
     return material;

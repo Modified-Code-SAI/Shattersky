@@ -110,21 +110,41 @@ export class WeatherSystem {
           drag: 0.18,
         });
       } else if (this.#weather.kind === 'dust') {
-        particles.dust({
-          x,
-          y: 0.4 + particles.random() * 4.5,
-          z,
-          vx: 1.8 + particles.random() * 1.4,
-          vy: (particles.random() - 0.45) * 0.35,
-          vz: 0.6 + particles.random() * 0.8,
-          size: 0.32 + particles.random() * 0.45,
-          grow: 0.75 + particles.random() * 0.5,
-          life: 2.4 + particles.random() * 1.8,
-          colour: 0xe6bf84,
-          alpha: 0.24,
-          gravity: -0.02,
-          drag: 0.15,
-        });
+        if (particles.random() < 0.28) {
+          // Sun-baked gilded desert motes & foundry sparks drifting across Suncrest Mesa.
+          particles.light({
+            x,
+            y: 0.7 + particles.random() * 5.2,
+            z,
+            vx: 1.5 + particles.random() * 1.1,
+            vy: 0.18 + (particles.random() - 0.35) * 0.35,
+            vz: 0.5 + particles.random() * 0.7,
+            size: 0.1 + particles.random() * 0.09,
+            grow: 0.02,
+            life: 2.8 + particles.random() * 2.0,
+            colour: particles.random() < 0.55 ? 0xffe096 : 0xffb652,
+            bright: 1.45,
+            alpha: 0.62,
+            gravity: -0.03,
+            drag: 0.14,
+          });
+        } else {
+          particles.dust({
+            x,
+            y: 0.4 + particles.random() * 4.5,
+            z,
+            vx: 1.8 + particles.random() * 1.4,
+            vy: (particles.random() - 0.45) * 0.35,
+            vz: 0.6 + particles.random() * 0.8,
+            size: 0.32 + particles.random() * 0.45,
+            grow: 0.75 + particles.random() * 0.5,
+            life: 2.4 + particles.random() * 1.8,
+            colour: 0xe6bf84,
+            alpha: 0.24,
+            gravity: -0.02,
+            drag: 0.15,
+          });
+        }
       } else if (this.#weather.kind === 'snow') {
         particles.light({
           x,

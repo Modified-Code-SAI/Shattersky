@@ -10511,3 +10511,32 @@ button.quiet.frontier-jump-btn.active {
   color: #8bf0be;
   opacity: 0.94;
 }
+
+/* --- Cycle 12: Boss Titan Tactical Counter Cue --- */
+.telegraph-counter {
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: rgb(255 243 214 / 86%);
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .telegraph-counter {
+    display: none;
+  }
+
+  .campaign-biomes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .campaign-biomes .biome-tab {
+    font-size: 0.72rem;
+    padding: 0.32rem 0.36rem;
+    gap: 0.28rem;
+    min-width: 0;
+  }
+
+  .campaign-grid {
+    grid-template-columns: 1fr;
+  }
+}

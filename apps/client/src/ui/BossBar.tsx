@@ -14,13 +14,14 @@ import type { BossHudModel } from './model.ts';
 export interface TelegraphBadgeInfo {
   readonly shape: string;
   readonly label: string;
+  readonly counter: string;
 }
 
 const TELEGRAPH_INFO: Record<BossTelegraphKind, TelegraphBadgeInfo> = {
-  hexSlam: { shape: '⬡', label: 'Hex Slam' },
-  lineSweep: { shape: '▸▸', label: 'Line Sweep' },
-  ringNova: { shape: '◎', label: 'Ring Nova' },
-  meteorSalvo: { shape: '✦', label: 'Meteor Salvo' },
+  hexSlam: { shape: '⬡', label: 'Hex Slam', counter: 'Move clear of impact hex' },
+  lineSweep: { shape: '▸▸', label: 'Line Sweep', counter: 'Flank outside beam lane' },
+  ringNova: { shape: '◎', label: 'Ring Nova', counter: 'Heal or disperse squads' },
+  meteorSalvo: { shape: '✦', label: 'Meteor Salvo', counter: 'Spread out from drop zones' },
 };
 
 /** Returns a colorblind-safe geometric shape emblem and concise label for a boss telegraph. */
@@ -182,7 +183,7 @@ export const BossBar = memo(function BossBar({
         <div class="boss-alerts">
           {resolved.weakPointOpen ? (
             <span class="boss-weak-badge" role="status" data-testid="boss-weak-point">
-              <span aria-hidden="true">◆</span> WEAK POINT EXPOSED
+              <span aria-hidden="true">◆</span> WEAK POINT EXPOSED · 1.5× DMG
               {resolved.weakPointSecondsLeft !== undefined && resolved.weakPointSecondsLeft > 0
                 ? ` · ${resolved.weakPointSecondsLeft}s`
                 : ''}
@@ -194,11 +195,13 @@ export const BossBar = memo(function BossBar({
               role="status"
               data-testid="boss-telegraph"
               data-kind={resolved.telegraphKind}
+              title={telegraphInfo.counter}
             >
               <span class="telegraph-shape" aria-hidden="true">
                 {telegraphInfo.shape}
               </span>
               <span class="telegraph-label">{resolved.telegraphName ?? telegraphInfo.label}</span>
+              <span class="telegraph-counter">· {telegraphInfo.counter}</span>
               {resolved.telegraphProgress !== undefined ? (
                 <span class="telegraph-meter" aria-hidden="true">
                   <span style={{ width: `${telegraphFill}%` }} />

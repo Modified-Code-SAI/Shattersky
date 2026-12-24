@@ -64,6 +64,7 @@ export const PALETTE_UNIFORMS = {
   leafTint: uniform(new Vector3(1, 1, 1)),
   snowCap: uniform(0),
   calderaGlow: uniform(0),
+  desertSheen: uniform(0),
   veinColour: colourUniform(0x4de6ff),
 } as const;
 
@@ -85,6 +86,7 @@ export function applyBiomePalette(terrain: BiomeTerrainPalette): void {
   );
   PALETTE_UNIFORMS.snowCap.value = terrain.snowCap ?? 0;
   PALETTE_UNIFORMS.calderaGlow.value = terrain.calderaGlow ?? 0;
+  PALETTE_UNIFORMS.desertSheen.value = terrain.desertSheen ?? 0;
   setHexLinear(PALETTE_UNIFORMS.veinColour.value, terrain.veinColour ?? 0x4de6ff);
 }
 
