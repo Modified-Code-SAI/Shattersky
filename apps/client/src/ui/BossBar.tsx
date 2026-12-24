@@ -10,6 +10,7 @@ import { TICK_MS, type BossTitanView } from '@shattersky/protocol';
 import { memo } from 'preact/compat';
 import { amount, roman } from './format.ts';
 import type { BossHudModel } from './model.ts';
+import { Portrait } from './Portrait.tsx';
 
 export interface TelegraphBadgeInfo {
   readonly shape: string;
@@ -134,6 +135,9 @@ export const BossBar = memo(function BossBar({
       style={{ '--boss-accent': resolved.accentHex ?? '#e8c070' }}
     >
       <div class="boss-bar-head">
+        <span class="boss-bar-crest" aria-hidden="true">
+          <Portrait id={resolved.bossId} />
+        </span>
         <span class="boss-phase-badge" data-testid="boss-phase" title={`Phase ${resolved.phase}`}>
           Phase {roman(resolved.phase)}
         </span>

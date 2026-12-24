@@ -587,7 +587,7 @@ function FactionsTab({ query, onReset }: { query: string; onReset: () => void })
             data-testid={`codex-faction-${faction.id}`}
           >
             <div class="codex-head">
-              <span class="faction-crest-swatch" aria-hidden="true" />
+              <Portrait id={faction.id} />
               <div class="codex-title">
                 <h3>
                   {faction.name}{' '}
@@ -666,9 +666,7 @@ function BossesTab({
             data-testid={`codex-boss-${boss.id}`}
           >
             <div class="codex-head">
-              <span class="boss-codex-emblem" aria-hidden="true">
-                ◈
-              </span>
+              <Portrait id={boss.id} />
               <div class="codex-title">
                 <h3>
                   {boss.name}{' '}

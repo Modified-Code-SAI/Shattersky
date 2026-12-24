@@ -8199,10 +8199,24 @@ button:focus-visible,
 
 .boss-bar-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 0.55rem;
   margin-bottom: 0.3rem;
+}
+
+.boss-bar-crest {
+  flex: none;
+  display: inline-flex;
+}
+
+.boss-bar-crest .portrait {
+  width: 1.95rem;
+  height: 1.95rem;
+  border-radius: 0.34rem;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--boss-accent, var(--accent)) 72%, #fff3d1);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--boss-accent, var(--accent)) 45%, transparent);
 }
 
 .boss-phase-badge {
@@ -11162,6 +11176,19 @@ button.quiet.frontier-jump-btn.active {
   flex-wrap: wrap;
   gap: 0.42rem;
   font-size: 0.78rem;
+}
+
+.boss-dossier-crest {
+  flex: none;
+  display: inline-flex;
+}
+
+.boss-dossier-crest .portrait {
+  width: 2.05rem;
+  height: 2.05rem;
+  border-radius: 0.35rem;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--boss-accent, var(--accent)) 68%, #fff3d1);
 }
 
 .boss-dossier-tag {

@@ -19,6 +19,7 @@ import {
   normalGeometry,
   normalize,
   positionGeometry,
+  pow,
   sin,
   smoothstep,
   texture,
@@ -500,11 +501,28 @@ export function createFarMaterial(
   // And drifts as wide as a meadow, which the few points of a far island cannot carry.
   const broad: Vec4Node = texture(noise, at.xz.mul(0.013));
   material.colorNode = wash(biometint, dab.r, fleck.g).mul(mix(float(0.86), float(1.1), broad.b));
-  // Subtle molten caldera underside bounce on distant Stormpeak floating crags.
-  const calderaUnder = smoothstep(-0.25, 0.3, facing.y)
-    .oneMinus()
-    .mul(PALETTE_UNIFORMS.calderaGlow);
-  material.emissiveNode = vec3(1.1, 0.3, 0.06).mul(calderaUnder).mul(0.32);
+  // 0-draw-call Aether levitation underside core veins & sunlit horizon cliff catchlights.
+  const underside = smoothstep(-0.22, 0.28, facing.y).oneMinus();
+  const calderaUnder = underside.mul(PALETTE_UNIFORMS.calderaGlow);
+  const liftPulse = sin(atmosphere.time.mul(1.15).add(afloat.x)).mul(0.18).add(0.82);
+  const liftVein = smoothstep(0.46, 0.84, fleck.r.mul(0.65).add(dab.g.mul(0.35)))
+    .mul(underside)
+    .mul(greenery.oneMinus())
+    .mul(liftPulse);
+  const sunCatch = pow(max(dot(facing, atmosphere.sunDirection), 1e-5), float(2.6))
+    .mul(smoothstep(0.12, 0.72, facing.y))
+    .mul(
+      mix(
+        float(0.09),
+        float(0.16),
+        PALETTE_UNIFORMS.snowCap.add(PALETTE_UNIFORMS.desertSheen).clamp(0, 1),
+      ),
+    );
+  material.emissiveNode = vec3(1.1, 0.3, 0.06)
+    .mul(calderaUnder)
+    .mul(0.32)
+    .add(PALETTE_UNIFORMS.veinColour.mul(liftVein).mul(0.42).mul(atmosphere.glow))
+    .add(atmosphere.sunColour.rgb.mul(sunCatch).mul(atmosphere.glow));
   material.roughnessNode = float(0.94);
   material.metalnessNode = float(0);
   return material;

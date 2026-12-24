@@ -534,6 +534,288 @@ function HeroCrest({ id }: { id: string }) {
       </svg>
     );
   }
+  if (id === 'verdantWarden') {
+    return (
+      <svg class="hero-crest" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <radialGradient id={bgId} cx="50%" cy="44%" r="60%">
+            <stop offset="0%" stop-color="#215c36" />
+            <stop offset="100%" stop-color="#0b1a11" />
+          </radialGradient>
+          <linearGradient id={fgId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#d8ffbf" />
+            <stop offset="52%" stop-color="#68d97b" />
+            <stop offset="100%" stop-color="#2a7d43" />
+          </linearGradient>
+        </defs>
+        <rect width="64" height="64" rx="10" fill={`url(#${bgId})`} />
+        <path
+          d="M14 14L23 26L20 32L11 22M50 14L41 26L44 32L53 22M21 11L27 23M43 11L37 23"
+          fill="none"
+          stroke="#e8c874"
+          stroke-width="2.4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+        <path
+          d="M32 19L45 30L39 51L32 55L25 51L19 30Z"
+          fill={`url(#${fgId})`}
+          stroke="#f0ffe6"
+          stroke-width="1.3"
+          stroke-linejoin="round"
+        />
+        <polygon points="32,27 37,35 32,44 27,35" fill="#fff4bd" />
+        <circle cx="26" cy="33" r="1.9" fill="#0d2114" />
+        <circle cx="38" cy="33" r="1.9" fill="#0d2114" />
+      </svg>
+    );
+  }
+  if (id === 'solarWyrm') {
+    return (
+      <svg class="hero-crest" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <radialGradient id={bgId} cx="50%" cy="44%" r="60%">
+            <stop offset="0%" stop-color="#782c14" />
+            <stop offset="100%" stop-color="#1c0b07" />
+          </radialGradient>
+          <linearGradient id={fgId} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fff4bf" />
+            <stop offset="50%" stop-color="#ff9933" />
+            <stop offset="100%" stop-color="#c93818" />
+          </linearGradient>
+        </defs>
+        <rect width="64" height="64" rx="10" fill={`url(#${bgId})`} />
+        <circle
+          cx="32"
+          cy="32"
+          r="22"
+          fill="none"
+          stroke="#ffbe4f"
+          stroke-width="1.6"
+          stroke-dasharray="6 3"
+          stroke-opacity="0.72"
+        />
+        <path
+          d="M17 44C14 31 20 18 32 15C44 12 52 21 49 32C46 41 37 42 33 36L41 32L32 23L21 29L27 36C25 43 32 49 46 48C37 54 22 53 17 44Z"
+          fill={`url(#${fgId})`}
+          stroke="#fff2c9"
+          stroke-width="1.2"
+          stroke-linejoin="round"
+        />
+        <circle cx="33" cy="28" r="2.2" fill="#fffbe6" />
+      </svg>
+    );
+  }
+  if (id === 'glacialSovereign') {
+    return (
+      <svg class="hero-crest" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <radialGradient id={bgId} cx="50%" cy="44%" r="60%">
+            <stop offset="0%" stop-color="#1b4d78" />
+            <stop offset="100%" stop-color="#091321" />
+          </radialGradient>
+          <linearGradient id={fgId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#ffffff" />
+            <stop offset="52%" stop-color="#7ce0ff" />
+            <stop offset="100%" stop-color="#2a7ec9" />
+          </linearGradient>
+        </defs>
+        <rect width="64" height="64" rx="10" fill={`url(#${bgId})`} />
+        <path
+          d="M13 38L18 19L26 29L32 10L38 29L46 19L51 38Z"
+          fill={`url(#${fgId})`}
+          stroke="#f0fbff"
+          stroke-width="1.25"
+          stroke-linejoin="round"
+        />
+        <polygon
+          points="32,35 47,42 32,54 17,42"
+          fill="#4cb8f0"
+          fill-opacity="0.58"
+          stroke="#c9f3ff"
+          stroke-width="1.3"
+        />
+        <circle cx="32" cy="43" r="3" fill="#ffffff" />
+      </svg>
+    );
+  }
+  if (id === 'tempestLeviathan') {
+    return (
+      <svg class="hero-crest" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <radialGradient id={bgId} cx="50%" cy="44%" r="60%">
+            <stop offset="0%" stop-color="#4e2378" />
+            <stop offset="100%" stop-color="#11091f" />
+          </radialGradient>
+          <linearGradient id={fgId} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fff4bf" />
+            <stop offset="50%" stop-color="#c985ff" />
+            <stop offset="100%" stop-color="#6030b8" />
+          </linearGradient>
+        </defs>
+        <rect width="64" height="64" rx="10" fill={`url(#${bgId})`} />
+        <path
+          d="M9 28L24 22L28 32L14 40Z M55 28L40 22L36 32L50 40Z"
+          fill="#9d63eb"
+          fill-opacity="0.65"
+          stroke="#e7cfff"
+          stroke-width="1.15"
+          stroke-linejoin="round"
+        />
+        <path
+          d="M32 11L40 28L35 53L32 46L29 53L24 28Z"
+          fill={`url(#${fgId})`}
+          stroke="#fff5d6"
+          stroke-width="1.25"
+          stroke-linejoin="round"
+        />
+        <path d="M26 16L32 24L38 16" fill="none" stroke="#ffdf78" stroke-width="1.8" />
+      </svg>
+    );
+  }
+  if (id === 'hearthguard') {
+    return (
+      <svg class="hero-crest" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <radialGradient id={bgId} cx="50%" cy="42%" r="60%">
+            <stop offset="0%" stop-color="#3b5920" />
+            <stop offset="100%" stop-color="#121a0c" />
+          </radialGradient>
+          <linearGradient id={fgId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#f2e6a7" />
+            <stop offset="55%" stop-color="#98b848" />
+            <stop offset="100%" stop-color="#4e6b21" />
+          </linearGradient>
+        </defs>
+        <rect width="64" height="64" rx="10" fill={`url(#${bgId})`} />
+        <path
+          d="M32 10L48 16V32C48 43 40 50 32 54C24 50 16 43 16 32V16Z"
+          fill={`url(#${fgId})`}
+          fill-opacity="0.34"
+          stroke="#e8c874"
+          stroke-width="2"
+        />
+        <path
+          d="M32 18C38 24 40 31 36 39L32 45L28 39C24 31 26 24 32 18Z"
+          fill={`url(#${fgId})`}
+          stroke="#fff7d6"
+          stroke-width="1.2"
+        />
+        <path d="M32 22V46" stroke="#fff7d6" stroke-width="1.4" />
+      </svg>
+    );
+  }
+  if (id === 'foundry') {
+    return (
+      <svg class="hero-crest" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <radialGradient id={bgId} cx="50%" cy="42%" r="60%">
+            <stop offset="0%" stop-color="#6e361c" />
+            <stop offset="100%" stop-color="#1c0f0a" />
+          </radialGradient>
+          <linearGradient id={fgId} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fff0b8" />
+            <stop offset="55%" stop-color="#e89448" />
+            <stop offset="100%" stop-color="#a84922" />
+          </linearGradient>
+        </defs>
+        <rect width="64" height="64" rx="10" fill={`url(#${bgId})`} />
+        <circle
+          cx="32"
+          cy="28"
+          r="15"
+          fill="none"
+          stroke="#f0b65b"
+          stroke-width="2.2"
+          stroke-dasharray="5 3"
+        />
+        <path
+          d="M15 36H49L44 43H38L41 50H23L26 43H20Z"
+          fill={`url(#${fgId})`}
+          stroke="#fff3cc"
+          stroke-width="1.2"
+          stroke-linejoin="round"
+        />
+        <circle cx="32" cy="24" r="5" fill="#ffe49e" />
+      </svg>
+    );
+  }
+  if (id === 'observatory') {
+    return (
+      <svg class="hero-crest" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <radialGradient id={bgId} cx="50%" cy="42%" r="60%">
+            <stop offset="0%" stop-color="#1a4e75" />
+            <stop offset="100%" stop-color="#091524" />
+          </radialGradient>
+          <linearGradient id={fgId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#ffffff" />
+            <stop offset="55%" stop-color="#76d8ff" />
+            <stop offset="100%" stop-color="#2c7ec4" />
+          </linearGradient>
+        </defs>
+        <rect width="64" height="64" rx="10" fill={`url(#${bgId})`} />
+        <circle cx="32" cy="32" r="20" fill="none" stroke="#f0c975" stroke-width="1.6" />
+        <ellipse
+          cx="32"
+          cy="32"
+          rx="20"
+          ry="8"
+          transform="rotate(-32 32 32)"
+          fill="none"
+          stroke="#8ce0ff"
+          stroke-width="1.5"
+        />
+        <ellipse
+          cx="32"
+          cy="32"
+          rx="20"
+          ry="8"
+          transform="rotate(32 32 32)"
+          fill="none"
+          stroke="#8ce0ff"
+          stroke-width="1.5"
+        />
+        <polygon points="32,19 36,28 45,32 36,36 32,45 28,36 19,32 28,28" fill={`url(#${fgId})`} />
+      </svg>
+    );
+  }
+  if (id === 'corsairs') {
+    return (
+      <svg class="hero-crest" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <radialGradient id={bgId} cx="50%" cy="42%" r="60%">
+            <stop offset="0%" stop-color="#4e2678" />
+            <stop offset="100%" stop-color="#140b21" />
+          </radialGradient>
+          <linearGradient id={fgId} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fff4c4" />
+            <stop offset="55%" stop-color="#c98aff" />
+            <stop offset="100%" stop-color="#6b32b8" />
+          </linearGradient>
+        </defs>
+        <rect width="64" height="64" rx="10" fill={`url(#${bgId})`} />
+        <path
+          d="M15 47L46 16M49 47L18 16"
+          stroke="#f0c975"
+          stroke-width="2.6"
+          stroke-linecap="round"
+        />
+        <path
+          d="M14 41L23 50M50 41L41 50"
+          stroke="#e5d0ff"
+          stroke-width="2"
+          stroke-linecap="round"
+        />
+        <polygon
+          points="32,12 36,27 51,32 36,37 32,52 28,37 13,32 28,27"
+          fill={`url(#${fgId})`}
+          stroke="#fff6dc"
+          stroke-width="1.15"
+        />
+      </svg>
+    );
+  }
   return null;
 }
 
@@ -553,6 +835,14 @@ const HERO_CREST_IDS: ReadonlySet<string> = new Set([
   'mend',
   'ward',
   'thunderclap',
+  'verdantWarden',
+  'solarWyrm',
+  'glacialSovereign',
+  'tempestLeviathan',
+  'hearthguard',
+  'foundry',
+  'observatory',
+  'corsairs',
 ]);
 
 function hasHeroCrest(id: string): boolean {

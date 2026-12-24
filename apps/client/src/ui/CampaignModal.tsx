@@ -645,6 +645,9 @@ export const CampaignModal = memo(function CampaignModal({
                       data-testid="briefing-boss-dossier"
                     >
                       <div class="boss-dossier-head">
+                        <span class="boss-dossier-crest" aria-hidden="true">
+                          <Portrait id={bossDef.id} />
+                        </span>
                         <span class="boss-dossier-tag">Boss Titan Encounter</span>
                         <strong>
                           {bossDef.name} · <span class="dim">{bossDef.title}</span>
