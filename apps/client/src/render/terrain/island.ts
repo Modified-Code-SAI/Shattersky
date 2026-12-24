@@ -109,10 +109,14 @@ export class Island {
     textures: IslandTextures,
     detail: IslandDetail = ISLAND_DETAIL.full,
     sharedRockMaterial?: MeshStandardNodeMaterial,
+    atmosphere?: Atmosphere,
   ) {
     this.group.name = 'island';
     this.#ownsRockMaterial = sharedRockMaterial === undefined;
-    this.#ground = new Mesh(buildTopGeometry(shape, detail), this.#groundMaterial(shape, textures));
+    this.#ground = new Mesh(
+      buildTopGeometry(shape, detail),
+      this.#groundMaterial(shape, textures, atmosphere),
+    );
     this.#ground.name = 'island ground';
     this.#ground.receiveShadow = true;
     // The play ground throws its shadow onto the shoulders below it.
@@ -138,7 +142,11 @@ export class Island {
     if (this.#ownsRockMaterial) (this.#rock.material as MeshStandardNodeMaterial).dispose();
   }
 
-  #groundMaterial(shape: IslandShape, { layers, noise }: IslandTextures): MeshStandardNodeMaterial {
+  #groundMaterial(
+    shape: IslandShape,
+    { layers, noise }: IslandTextures,
+    atmosphere?: Atmosphere,
+  ): MeshStandardNodeMaterial {
     const material = new MeshStandardNodeMaterial();
     const xz: Vec2Node = positionWorld.xz;
     const centre = uniform(new Vector2(shape.centreX, shape.centreZ));
@@ -170,12 +178,40 @@ export class Island {
     const sand = wash(PALETTE_UNIFORMS.sand, patch.b, clump.g);
     const stone = wash(PALETTE_UNIFORMS.stone, patch.g, clump.b);
 
+    // Subtle sunlit cobblestone Sanctuary plaza beneath the Starheart + worn radial stone tracks
+    // break up meadow flatness and ground the central fortress organically into the island.
+    const plazaDist = fromCentre.add(patch.b.sub(0.5).mul(0.85));
+    const plazaRing = smoothstep(3.4, 5.4, plazaDist).oneMinus().mul(meadow);
+    const cobbleCell = xz.mul(1.65).fract().sub(0.5).abs();
+    const cobbleMortar = smoothstep(0.36, 0.48, max(cobbleCell.x, cobbleCell.y));
+    const cobbleHeight = cobbleMortar.oneMinus().mul(0.75).add(speckle.r.mul(0.25));
+    const mossInCracks = smoothstep(
+      0.18,
+      0.62,
+      plazaDist.div(5.6).add(cobbleHeight.oneMinus().mul(0.55)),
+    );
+    const plazaStone = mix(stone.mul(0.96), stone.mul(0.74), cobbleMortar);
+    const plazaColour = mix(plazaStone, green.mul(0.92), mossInCracks.mul(0.42));
+
+    // Four cardinal cobblestone pilgrimage paths radiating subtly toward the landing ring.
+    const rel = xz.sub(centre);
+    const axisBand = smoothstep(0.45, 1.55, abs(rel.x).min(abs(rel.y))).oneMinus();
+    const pathSpan = smoothstep(3.8, 5.2, fromCentre).mul(
+      smoothstep(13.5, 17.2, fromCentre).oneMinus(),
+    );
+    const pathMask = axisBand
+      .mul(pathSpan)
+      .mul(smoothstep(0.34, 0.72, patch.g.add(speckle.r.mul(0.35))))
+      .mul(0.36);
+
     // The landing ring: drier grass, with sandy earth showing through in
     // places and a few flat pale stones. It is still a meadow, as green to
     // the rim as the painting is.
     let ringColour: Vec3Node = mix(sand, green, tufts.mul(0.94));
     ringColour = mix(ringColour, stone, stony.mul(0.3));
     let colour: Vec3Node = mix(green, earth, bareSoil.mul(0.7));
+    colour = mix(colour, plazaColour, plazaRing.mul(0.72));
+    colour = mix(colour, mix(stone, earth, 0.45), pathMask);
     colour = mix(colour, ringColour, ring);
     colour = mix(colour, stone, coast.mul(0.85));
 
@@ -203,23 +239,31 @@ export class Island {
     // The faintest tooth of real grass, so the paint is not perfectly smooth up close.
     colour = colour.mul(grain(layers, 'grass', xz, 0.14));
 
-    // The build grid: thin pale lines on tile edges, inside the build area
-    // only. A line is kept about a pixel wide however far off it is, and the
-    // grid fades away where the tiles grow too small to tell apart. It is
-    // brightest round the building in hand, and faint further off.
+    // Gentle drifting cloud-shadow dapples sweeping across the sky-island meadow so
+    // sunlight shifts organically over time without interfering with combat silhouettes.
+    if (atmosphere !== undefined) {
+      const cloudDrift = vec2(atmosphere.wind.x, atmosphere.wind.y).mul(atmosphere.time).mul(0.018);
+      const dapple = texture(noise, xz.mul(0.016).sub(cloudDrift));
+      const cloudShadow = smoothstep(0.46, 0.78, dapple.r.mul(0.65).add(dapple.g.mul(0.35)));
+      const sunUp = smoothstep(0.06, 0.28, atmosphere.sunDirection.y);
+      colour = colour.mul(mix(float(1.02), float(0.86), cloudShadow.mul(sunUp)));
+    }
+
+    // The build grid: refined gilded architectural guidelines, whisper-soft across
+    // the meadow so painterly grass breathes, and focused crisply around the active piece.
     const toEdge = xz.fract().sub(0.5).abs().oneMinus().sub(0.5);
     const pixel = max(fwidth(xz), vec2(0.0005, 0.0005));
-    const width = max(pixel.mul(1.1), vec2(0.022, 0.022));
+    const width = max(pixel.mul(0.95), vec2(0.016, 0.016));
     const lines = vec2(1, 1).sub(smoothstep(width.sub(pixel), width.add(pixel), toEdge));
-    const tooSmall = smoothstep(0.2, 0.45, max(pixel.x, pixel.y)).oneMinus();
+    const tooSmall = smoothstep(0.22, 0.48, max(pixel.x, pixel.y)).oneMinus();
     const focus = this.gridFocus;
-    const near = smoothstep(1.5, 7.5, length(xz.sub(focus.xy))).oneMinus();
-    // Close up a faint line is enough; further off it needs more weight to be seen.
-    const far = smoothstep(0.03, 0.15, max(pixel.x, pixel.y));
-    const strength = mix(mix(float(0.28), float(0.5), far), float(0.9), near.mul(focus.z));
+    const near = smoothstep(1.2, 6.8, length(xz.sub(focus.xy))).oneMinus();
+    const far = smoothstep(0.03, 0.16, max(pixel.x, pixel.y));
+    const baseStrength = mix(float(0.11), float(0.19), far);
+    const strength = mix(baseStrength, float(0.72), near.mul(focus.z));
     const line = max(lines.x, lines.y).mul(tooSmall).mul(strength);
     const grid = line.mul(this.gridOpacity).mul(meadow);
-    colour = mix(colour, vec3(1.0, 0.97, 0.86), grid.mul(0.55));
+    colour = mix(colour, vec3(0.98, 0.86, 0.56), grid.mul(0.46));
 
     material.colorNode = colour;
     // Biome micro-roughness: damp lush meadow hollows read slightly smoother (0.84)

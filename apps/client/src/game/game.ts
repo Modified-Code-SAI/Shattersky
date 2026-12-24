@@ -56,7 +56,40 @@ import {
 } from '../ui/model.ts';
 import { isBuildable, layoutOf, type Blueprint } from './blueprint.ts';
 import { shellStateOf, stepDayTime, targetDayTime } from './atmosphere-clock.ts';
-import { CAMPAIGN_MISSIONS, isMissionUnlocked, type CampaignMission } from './campaign.ts';
+import {
+  CAMPAIGN_MISSIONS,
+  bossesDefeated,
+  isMissionUnlocked,
+  missionsInBiome,
+  totalCampaignStars,
+  type CampaignMission,
+} from './campaign.ts';
+import {
+  CHRONICLE_STORAGE_KEY,
+  CHEST_CATALOG,
+  claimAchievement,
+  claimBiomeMilestone,
+  claimDailyContract,
+  claimDailyTribute,
+  craftRelic,
+  emptyChronicle,
+  investTalent,
+  loadChronicle,
+  markSceneSeen,
+  openVaultChest,
+  recordRaidOutcome,
+  resetTalents,
+  saveChronicle,
+  todayKey,
+  toggleEquipRelic,
+  upgradeForgeSubject,
+  type CampaignDifficulty,
+  type ChestTier,
+  type RaidRewardReceipt,
+  type VaultOpenResult,
+  type WardenChronicle,
+} from './chronicle.ts';
+import { STORY_SCENES, storySceneFor, type StoryScene } from './story.ts';
 import { CombatTextPool } from './combat-text.ts';
 import {
   createExpeditionRun,
@@ -398,6 +431,22 @@ export class Game implements UiActions {
   #hitstop = 0;
   /** Currently active Sky-Conquest campaign mission during a campaign raid, or null. */
   #activeMission: CampaignMission | null = null;
+  /** Selected difficulty of the active Campaign mission. */
+  #activeCampaignDifficulty: CampaignDifficulty = 'standard';
+  /** Persistent Warden RPG Chronicle (XP, currencies, talents, War-Forge, relics, vault, contracts). */
+  #chronicle: WardenChronicle;
+  /** Active theatrical portrait-backed Story Dialogue scene, or null. */
+  #activeStoryScene: StoryScene | null = null;
+  /** Latest opened Astrolabe Vault chest reveal cards, or null. */
+  #vaultReveal: VaultOpenResult | null = null;
+  /** Post-raid Chronicle XP/Crown/Dust/Key/Objective breakdown for the latest finished raid. */
+  #lastRaidReceipt: RaidRewardReceipt | null = null;
+  /** Per-raid tracking for bonus objectives and rapid destruction combo chains. */
+  #raidUsedParagon = false;
+  #raidStartedTick = 0;
+  #comboCount = 0;
+  #comboBest = 0;
+  #comboUntil = 0;
   /** True once a boss fortress has triggered its mid-battle breach callout. */
   #bossBreached = false;
   /** Currently active Community Stronghold being raided, or null. */
@@ -440,6 +489,7 @@ export class Game implements UiActions {
     this.#present = options.present;
     this.#settings = loadSettings(options.store);
     this.#expeditionBest = loadExpeditionBest(options.store);
+    this.#chronicle = loadChronicle(options.store);
     this.#account = options.account;
     this.#blueprint = options.account.blueprint;
     this.#unlistenAccount = options.account.listen({
@@ -783,9 +833,15 @@ export class Game implements UiActions {
     this.#lastTime = time;
     const seconds = Math.min(MAX_FRAME_MS, passed) / 1000;
 
-    // A solo match waits while a panel or the screen tour is open. The raid behind the menu plays on.
+    // A solo match waits while a panel, story scene, or the screen tour is open. The raid behind the menu plays on.
     this.#session.paused =
-      ((this.#panel !== null || this.#tourOpen) && this.#screen !== 'menu') || this.#watchStopped();
+      ((this.#panel !== null || this.#tourOpen || this.#activeStoryScene !== null) &&
+        this.#screen !== 'menu') ||
+      this.#watchStopped();
+    if (this.#comboCount > 0 && time >= this.#comboUntil) {
+      this.#comboCount = 0;
+      this.#dirty = true;
+    }
     if (this.#guideCelebration !== null && time >= this.#celebrationUntil) {
       this.#guideCelebration = null;
       this.#dirty = true;
@@ -971,9 +1027,9 @@ export class Game implements UiActions {
     };
   }
 
-  /** True while the player is in a match with no panel in the way. */
+  /** True while the player is in a match with no panel or story cutscene in the way. */
   get #playing(): boolean {
-    return this.#screen !== 'menu' && this.#panel === null;
+    return this.#screen !== 'menu' && this.#panel === null && this.#activeStoryScene === null;
   }
 
   get #tool(): Tool | null {
@@ -1356,6 +1412,12 @@ export class Game implements UiActions {
     this.#combatFeed = [];
     this.#lastFeedLootAt = -Infinity;
     this.#raidStreak = 0;
+    this.#comboCount = 0;
+    this.#comboBest = 0;
+    this.#comboUntil = 0;
+    this.#raidUsedParagon = false;
+    this.#raidStartedTick = this.#session.sim.world.tick;
+    this.#lastRaidReceipt = null;
     this.#hitstop = 0;
     this.#teamComms.reset();
     this.#tickDirty = false;
@@ -1974,11 +2036,22 @@ export class Game implements UiActions {
     const local = this.#session.localPlayer;
     const viewedIsland = this.#island.id;
 
-    // Track per-raid destruction streaks for escalating onslaught banners.
+    // Track per-raid destruction streaks & timed Combo Chains for dopamine rewards.
     if (event.type === 'raidStarted' && event.attackers.includes(local)) {
       this.#raidStreak = 0;
+      this.#comboCount = 0;
+      this.#comboBest = 0;
+      this.#comboUntil = 0;
+      this.#raidUsedParagon = false;
+      this.#raidStartedTick = world.tick;
+      this.#lastRaidReceipt = null;
+    } else if (event.type === 'squadLanded' && event.owner === local) {
+      if (this.#data.paragon(event.unitType) !== undefined) {
+        this.#raidUsedParagon = true;
+      }
     } else if (event.type === 'raidEnded' && event.attackers.includes(local)) {
       this.#raidStreak = 0;
+      this.#comboCount = 0;
     } else if (event.type === 'structureDestroyed') {
       const raid = world.raids.find((r) => r.island === event.island && r.phase !== 'ended');
       if (
@@ -1986,6 +2059,13 @@ export class Game implements UiActions {
         this.#data.structure(event.structureType)?.countsForDestruction === true
       ) {
         this.#raidStreak += 1;
+        this.#comboCount = (this.#clockNow <= this.#comboUntil ? this.#comboCount : 0) + 1;
+        this.#comboBest = Math.max(this.#comboBest, this.#comboCount);
+        this.#comboUntil = this.#clockNow + 6500;
+        if (this.#comboCount >= 2) {
+          this.#sounds?.playStreakTick?.(this.#comboCount);
+          this.#dirty = true;
+        }
       }
     }
 
@@ -2004,6 +2084,7 @@ export class Game implements UiActions {
         const def = this.#data.structure(event.structureType);
         if (event.structureType === 'starheart') {
           this.#sounds?.playStinger?.('collapseHeart');
+          if (this.#cinematicsAllowed()) this.#stage.pulseFov(-2.6, 0.08, 0.34);
           this.#applyHitstop(0.045);
           this.#pushFeed('Starheart shattered!', 'sigil', '✦');
         } else if (def !== undefined && def.category !== 'wall') {
@@ -2793,7 +2874,7 @@ export class Game implements UiActions {
             defeated: bossView.defeated,
           };
 
-    const simExp = world.expedition ?? null;
+    const simExp = this.#scenario.setup.mode === 'expedition' ? (world.expedition ?? null) : null;
     const runExp = this.#expedition;
     const expView = runExp !== null ? toExpeditionView(runExp) : simExp;
     const expBiome = this.#scenario.setup.biomeId;
@@ -2999,6 +3080,27 @@ export class Game implements UiActions {
       worldEvent: worldEventModel,
       bountyStreak,
       followCam,
+      chronicle: this.#chronicle,
+      activeStoryScene: this.#activeStoryScene,
+      vaultReveal: this.#vaultReveal,
+      activeCampaignDifficulty: this.#activeCampaignDifficulty,
+      lastRaidReceipt: this.#lastRaidReceipt,
+      comboChain:
+        inMatch && watching === null && this.#comboCount >= 2
+          ? {
+              count: this.#comboCount,
+              label:
+                this.#comboCount >= 6
+                  ? 'SKY-SHATTERING!'
+                  : this.#comboCount >= 5
+                    ? 'UNSTOPPABLE!'
+                    : this.#comboCount >= 4
+                      ? 'DOMINATING!'
+                      : this.#comboCount >= 3
+                        ? 'RAMPAGE!'
+                        : 'DOUBLE BREACH!',
+            }
+          : null,
     };
   }
 
@@ -3611,7 +3713,7 @@ export class Game implements UiActions {
       return;
     }
     if (this.#activeMission !== null) {
-      this.launchCampaignMission(this.#activeMission.id);
+      this.launchCampaignMission(this.#activeMission.id, this.#activeCampaignDifficulty);
       return;
     }
     if (this.#activeStronghold !== null) {
@@ -4087,24 +4189,36 @@ export class Game implements UiActions {
     this.#dirty = true;
   }
 
-  launchCampaignMission(missionId: string): void {
+  launchCampaignMission(missionId: string, difficulty: CampaignDifficulty = 'standard'): void {
     const mission = CAMPAIGN_MISSIONS.find((entry) => entry.id === missionId);
     if (mission === undefined || !isMissionUnlocked(mission.id, this.#account.campaign)) return;
     this.#activeMission = mission;
+    this.#activeCampaignDifficulty = difficulty;
     this.#bossBreached = false;
     this.#activeStronghold = null;
     this.#stage.setBiome?.(mission.biome);
     this.#sounds?.setBiome?.(mission.biome);
-    this.#start(campaignScenario(mission, this.#data, this.#settings.paragon), 'raid', false);
-    this.#say(`Sky-Conquest Island ${mission.index}: ${mission.name} (${mission.commander}).`);
+    this.#start(
+      campaignScenario(mission, this.#data, this.#settings.paragon, {
+        difficulty,
+        chronicle: this.#chronicle,
+      }),
+      'raid',
+      false,
+    );
+    const diffTag =
+      difficulty === 'mythic' ? ' [MYTHIC]' : difficulty === 'heroic' ? ' [HEROIC]' : '';
+    this.#say(
+      `Sky-Conquest Island ${mission.index}: ${mission.name}${diffTag} (${mission.commander}).`,
+    );
     this.#warBanner = {
       id: this.#nextBannerId++,
       kicker: mission.isBoss
-        ? 'BOSS FORTRESS'
-        : `ISLAND ${mission.index} · ${BIOMES[mission.biome].shortName.toUpperCase()}`,
+        ? `BOSS FORTRESS${diffTag}`
+        : `ISLAND ${mission.index} · ${BIOMES[mission.biome].shortName.toUpperCase()}${diffTag}`,
       title: mission.name,
       detail: `${mission.commander} — ${mission.mutator}`,
-      tone: mission.isBoss ? 'crimson' : 'gold',
+      tone: mission.isBoss || difficulty === 'mythic' ? 'crimson' : 'gold',
     };
     this.#warBannerUntil = -3600;
     if (mission.isBoss || mission.bossId !== undefined) {
@@ -4124,6 +4238,145 @@ export class Game implements UiActions {
       const intro = bossCallout(mission.bossId, 'intro');
       if (intro !== null) this.#sounds?.callout?.(intro);
     }
+    this.#dirty = true;
+  }
+
+  dismissStoryScene(): void {
+    if (this.#activeStoryScene === null) return;
+    this.#chronicle = markSceneSeen(this.#chronicle, this.#activeStoryScene.id);
+    saveChronicle(this.#store, this.#chronicle);
+    this.#activeStoryScene = null;
+    this.#dirty = true;
+  }
+
+  replayStoryScene(sceneId: string): void {
+    const found = STORY_SCENES.find((s) => s.id === sceneId);
+    if (found === undefined) return;
+    this.#activeStoryScene = found;
+    this.#dirty = true;
+  }
+
+  investTalent(talentId: string): void {
+    const next = investTalent(this.#chronicle, talentId);
+    if (next === this.#chronicle) return;
+    this.#chronicle = next;
+    saveChronicle(this.#store, this.#chronicle);
+    this.#sounds?.ui?.('uiConfirm');
+    this.#dirty = true;
+  }
+
+  resetTalents(): void {
+    const next = resetTalents(this.#chronicle);
+    if (next === this.#chronicle) return;
+    this.#chronicle = next;
+    saveChronicle(this.#store, this.#chronicle);
+    this.#sounds?.ui?.('uiSelect');
+    this.#say('Warden Talent Tree reset — all points refunded.');
+    this.#dirty = true;
+  }
+
+  upgradeForgeSubject(subjectId: string): void {
+    const next = upgradeForgeSubject(this.#chronicle, subjectId);
+    if (next === this.#chronicle) return;
+    this.#chronicle = next;
+    saveChronicle(this.#store, this.#chronicle);
+    this.#sounds?.playStinger?.('forgeUpgrade');
+    this.#dirty = true;
+  }
+
+  craftRelic(relicId: string): void {
+    const next = craftRelic(this.#chronicle, relicId);
+    if (next === this.#chronicle) return;
+    this.#chronicle = next;
+    saveChronicle(this.#store, this.#chronicle);
+    this.#sounds?.playStinger?.('sigil2');
+    this.#dirty = true;
+  }
+
+  toggleEquipRelic(relicId: string): void {
+    const next = toggleEquipRelic(this.#chronicle, relicId);
+    if (next === this.#chronicle) return;
+    this.#chronicle = next;
+    saveChronicle(this.#store, this.#chronicle);
+    this.#sounds?.ui?.('uiSelect');
+    this.#dirty = true;
+  }
+
+  openVaultChest(tier: ChestTier, payWithCrowns = false): void {
+    const result = openVaultChest(this.#chronicle, tier, payWithCrowns);
+    if (result === null) return;
+    this.#chronicle = result.next;
+    this.#vaultReveal = result;
+    saveChronicle(this.#store, this.#chronicle);
+    this.#sounds?.playStinger?.(result.hitLegendary ? 'legendaryDrop' : 'chestOpen');
+    this.#say(`Unsealed ${CHEST_CATALOG[tier].name}!`);
+    this.#dirty = true;
+  }
+
+  dismissVaultReveal(): void {
+    if (this.#vaultReveal === null) return;
+    this.#vaultReveal = null;
+    this.#dirty = true;
+  }
+
+  claimDailyTribute(): void {
+    const res = claimDailyTribute(this.#chronicle, todayKey());
+    if (res === null) return;
+    this.#chronicle = res.next;
+    saveChronicle(this.#store, this.#chronicle);
+    this.#sounds?.playStreakTick?.(5);
+    this.#say(
+      `Claimed ${res.reward.label}! (+${res.reward.crowns} Crowns, +${res.reward.dust} Dust)`,
+    );
+    this.#dirty = true;
+  }
+
+  claimDailyContract(contractId: string): void {
+    const next = claimDailyContract(this.#chronicle, contractId);
+    if (next === this.#chronicle) return;
+    this.#chronicle = next;
+    saveChronicle(this.#store, this.#chronicle);
+    this.#sounds?.playStreakTick?.(6);
+    this.#dirty = true;
+  }
+
+  claimBiomeMilestone(milestoneId: string): void {
+    // Compute stars earned in the matching biome.
+    const campaign = this.#account.campaign;
+    const biomeStars = (biomeId: BiomeId): number =>
+      missionsInBiome(biomeId).reduce((sum, m) => sum + (campaign.stars[m.id] ?? 0), 0);
+    const biomePrefix = milestoneId.startsWith('hm-')
+      ? 'highmeadow'
+      : milestoneId.startsWith('sc-')
+        ? 'suncrest'
+        : milestoneId.startsWith('fs-')
+          ? 'frostspire'
+          : 'stormpeak';
+    const next = claimBiomeMilestone(this.#chronicle, milestoneId, biomeStars(biomePrefix));
+    if (next === this.#chronicle) return;
+    this.#chronicle = next;
+    saveChronicle(this.#store, this.#chronicle);
+    this.#sounds?.playStinger?.('sigil3');
+    this.#say('Biome Star Milestone Treasure claimed!');
+    this.#dirty = true;
+  }
+
+  claimAchievement(achievementId: string): void {
+    const campaign = this.#account.campaign;
+    const starsTotal = totalCampaignStars(campaign);
+    const bossesCleared = bossesDefeated(campaign);
+    const islandsCleared = Object.values(campaign.stars).filter((s) => s > 0).length;
+    const next = claimAchievement(
+      this.#chronicle,
+      achievementId,
+      starsTotal,
+      bossesCleared,
+      islandsCleared,
+    );
+    if (next === this.#chronicle) return;
+    this.#chronicle = next;
+    saveChronicle(this.#store, this.#chronicle);
+    this.#sounds?.playStinger?.('sigil2');
     this.#dirty = true;
   }
 
@@ -4267,6 +4520,16 @@ export class Game implements UiActions {
   deleteAccountData(): void {
     void this.#account.deleteAccountData().then(() => {
       this.#blueprint = null;
+      this.#chronicle = emptyChronicle();
+      this.#vaultReveal = null;
+      this.#activeStoryScene = null;
+      this.#lastRaidReceipt = null;
+      try {
+        this.#store?.removeItem?.(CHRONICLE_STORAGE_KEY);
+      } catch {
+        // Ignore storage errors during reset.
+      }
+      saveChronicle(this.#store, this.#chronicle);
       this.#say('Your save data has been cleared.');
       this.#dirty = true;
     });
@@ -4281,15 +4544,69 @@ export class Game implements UiActions {
     }
   }
 
-  /** Grants campaign stars and Paragon Mastery XP after completing a raid. */
+  /** Grants campaign stars, Warden Chronicle XP/Crowns/Dust/Keys, and Paragon Mastery XP after completing a raid. */
   #grantPostRaidProgress(sigils: number): void {
     const mission = this.#activeMission;
+    const world = this.#session.sim.world;
+    const raid = this.#raid();
+    const destroyed = raid?.destroyed ?? 0;
+    const elapsedSeconds = Math.max(
+      1,
+      Math.round((world.tick - this.#raidStartedTick) / TICK_RATE),
+    );
+    const bossDefeatedInRaid =
+      (world.bosses ?? []).some((b) => b.defeated) || (mission?.isBoss === true && sigils > 0);
+    const mode =
+      mission !== null
+        ? 'campaign'
+        : this.#expedition !== null
+          ? 'expedition'
+          : this.#scenario.kind === 'skirmish'
+            ? 'skirmish'
+            : this.#scenario.kind === 'ownRaid'
+              ? 'ownRaid'
+              : 'provingGround';
+
+    // Always grant Chronicle progression (except zero-sigil retreats in skirmish to prevent farming).
+    if (!(this.#scenario.kind === 'skirmish' && sigils <= 0)) {
+      const receipt = recordRaidOutcome(this.#chronicle, {
+        mode,
+        missionId: mission?.id ?? null,
+        difficulty: mission !== null ? this.#activeCampaignDifficulty : 'standard',
+        sigils,
+        destroyed,
+        elapsedSeconds,
+        usedParagon: this.#raidUsedParagon,
+        maxComboChain: this.#comboBest,
+        defeatedBoss: bossDefeatedInRaid,
+        stageCleared: this.#expedition !== null && sigils > 0,
+        dayKey: todayKey(),
+      });
+      this.#chronicle = receipt.next;
+      this.#lastRaidReceipt = receipt;
+      saveChronicle(this.#store, this.#chronicle);
+      if (receipt.leveledUp) {
+        this.#sounds?.playStinger?.('ascended');
+        this.#say(
+          `Warden Level Up! Reached Lv. ${receipt.newLevel} (+1 Talent Point, +1 Gilded Key!)`,
+        );
+      }
+      this.#dirty = true;
+    }
+
     if (mission !== null) {
       const result = this.#account.recordCampaignResult(mission.id, sigils);
       if (sigils > 0) {
         if (mission.bossId !== undefined) {
           const defeated = bossCallout(mission.bossId, 'defeated');
           if (defeated !== null) this.#sounds?.callout?.(defeated);
+        }
+        // Automatically queue the Act Victory Story Scene on first defeat of an Act Boss!
+        if (mission.isBoss) {
+          const winScene = storySceneFor(mission.id, 'victory');
+          if (winScene !== null && !this.#chronicle.seenScenes.includes(winScene.id)) {
+            this.#activeStoryScene = winScene;
+          }
         }
         const xp = Math.round(mission.baseXp * (sigils / 3));
         this.#say(

@@ -59,6 +59,7 @@ import { createGpu, restartGpu, type BackendName } from './gpu.ts';
 import { LAYER_FINE } from './layers.ts';
 import { clothColour, SurfaceLibrary, TEAM_COLOURS } from './materials/surface.ts';
 import { CombatLights } from './light/combat-lights.ts';
+import { LightPools } from './light/light-pools.ts';
 import { SunRig } from './light/sun.ts';
 import { BIOMES, biomeOf, type BiomeId } from './biomes.ts';
 import { HIGHMEADOW, LightState, sampleLight, type Look } from './look.ts';
@@ -279,6 +280,7 @@ export class Stage {
   readonly #billow = createBillowTexture();
   readonly #sun: SunRig;
   readonly #combatLights: CombatLights;
+  readonly #lightPools: LightPools;
   readonly #post: PostPipeline;
   readonly #textures: IslandTextures;
   readonly #surfaces: MaterialLayers;
@@ -481,6 +483,8 @@ export class Stage {
     this.scene.add(this.#wildlife.group);
     this.#sun = new SunRig(this.scene, this.#quality);
     this.#combatLights = new CombatLights(this.scene, this.#quality.name);
+    this.#lightPools = new LightPools(this.#atmosphere);
+    this.scene.add(this.#lightPools.mesh);
     this.#particles = new Particles(this.#atmosphere, textures.noise, this.#quality);
     this.scene.add(this.#particles.group);
     this.scene.add(this.#arcs.group);
@@ -621,6 +625,7 @@ export class Stage {
     this.#telegraphs.clear();
     this.#director?.clear();
     this.#combatLights.clear();
+    this.#lightPools.clear();
     if (this.#nextModels !== null) this.#swapModels(this.#nextModels);
 
     const shape = shapeOf(island);
@@ -972,6 +977,7 @@ export class Stage {
   clearFovPulse(): void {
     this.#fovOffset = 0;
     this.#fovPulse = null;
+    this.#post.setClimaxPulse(0);
   }
 
   /**
@@ -986,6 +992,9 @@ export class Stage {
       this.#topology.syncCrumbles(viewed?.rimCrumbles);
     }
     this.#structures?.sync(world, seconds, this.#time);
+    if (this.#viewedIsland !== null) {
+      this.#lightPools.sync(world, this.#viewedIsland, this.#data);
+    }
     this.#crowd?.sync(world, blend, seconds);
     this.#bosses?.sync(world, blend, seconds, this.#time, this.#telegraphs);
     this.#skyship.sync(world, seconds, this.#time);
@@ -1039,13 +1048,16 @@ export class Stage {
         const t = pulse.age / pulse.attack;
         const eased = Math.sin(t * Math.PI * 0.5);
         this.#fovOffset = pulse.startOffset + (pulse.peakDelta - pulse.startOffset) * eased;
+        this.#post.setClimaxPulse(eased);
       } else if (pulse.age < pulse.attack + pulse.release) {
         const t = (pulse.age - pulse.attack) / pulse.release;
         const remain = 1 - t;
         this.#fovOffset = pulse.peakDelta * remain * remain;
+        this.#post.setClimaxPulse(remain * remain * 0.85);
       } else {
         this.#fovOffset = 0;
         this.#fovPulse = null;
+        this.#post.setClimaxPulse(0);
       }
     }
     this.#particles.update(seconds, this.camera);
@@ -1230,6 +1242,7 @@ export class Stage {
     this.#nextModels = null;
     this.#post.dispose();
     this.#combatLights.dispose();
+    this.#lightPools.dispose();
     this.#sun.dispose();
     this.#sky.dispose();
     this.#cloudSea.dispose();
@@ -1408,6 +1421,7 @@ export class Stage {
         this.#textures,
         this.#quality.name === 'low' ? ISLAND_DETAIL.reduced : ISLAND_DETAIL.full,
         this.#rockMaterial,
+        this.#atmosphere,
       ),
       grass: new Grass(
         shape,

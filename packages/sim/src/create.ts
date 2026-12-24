@@ -367,7 +367,8 @@ export function createState(setup: MatchSetup, index: DataIndex): SimState {
     hazards: [],
     worldEvents: [],
     expedition:
-      setup.mode === 'expedition'
+      setup.mode === 'expedition' ||
+      (setup.mode === 'campaign' && (setup.relicIds?.length ?? 0) > 0)
         ? {
             stage: setup.expeditionStage ?? 1,
             maxStages: 5,

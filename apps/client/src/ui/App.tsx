@@ -5,6 +5,8 @@
  * state of its own, so what is on screen is always what the game last said.
  */
 import { useRef, useState } from 'preact/hooks';
+import { CAMPAIGN_MISSIONS, isMissionUnlocked } from '../game/campaign.ts';
+import { emptyChronicle } from '../game/chronicle.ts';
 import { PARAGON_THEMES } from '../game/paragons.ts';
 import { AccountPanel } from './Account.tsx';
 import type { UiActions } from './actions.ts';
@@ -36,8 +38,11 @@ import { portraitOf } from './portraits.ts';
 import { RaidHud } from './RaidHud.tsx';
 import { ReplayHud } from './ReplayHud.tsx';
 import { SettingsPanel } from './Settings.tsx';
+import { StoryDialogue } from './StoryDialogue.tsx';
 import { TeamComms } from './TeamComms.tsx';
 import { TopBar } from './TopBar.tsx';
+import { VaultModal } from './VaultModal.tsx';
+import { WarForgeModal } from './WarForgeModal.tsx';
 import {
   BountyStreakPill,
   SpectatorBanner,
@@ -247,6 +252,15 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
           model={model.raid}
           guided={model.guide?.next?.unit ?? null}
           mission={model.activeMission}
+          receipt={model.lastRaidReceipt ?? null}
+          comboChain={model.comboChain ?? null}
+          nextMissionId={(() => {
+            if (model.activeMission === null) return null;
+            const next = CAMPAIGN_MISSIONS.find((m) => m.index === model.activeMission!.index + 1);
+            return next !== undefined && isMissionUnlocked(next.id, model.campaign)
+              ? next.id
+              : null;
+          })()}
           actions={actions}
         />
       )}
@@ -333,6 +347,7 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
           account={model.account}
           campaign={model.campaign}
           mastery={model.mastery}
+          chronicle={model.chronicle ?? emptyChronicle()}
           expeditionBestStage={model.expeditionBestStage}
           software={model.software}
           quality={model.settings.values.quality}
@@ -362,7 +377,28 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
         />
       ) : null}
       {model.panel === 'campaign' ? (
-        <CampaignModal progress={model.campaign} actions={actions} />
+        <CampaignModal
+          progress={model.campaign}
+          chronicle={model.chronicle ?? emptyChronicle()}
+          actions={actions}
+        />
+      ) : null}
+      {model.panel === 'warforge' ? (
+        <WarForgeModal chronicle={model.chronicle ?? emptyChronicle()} actions={actions} />
+      ) : null}
+      {model.panel === 'vault' ? (
+        <VaultModal
+          chronicle={model.chronicle ?? emptyChronicle()}
+          campaign={model.campaign}
+          reveal={model.vaultReveal ?? null}
+          actions={actions}
+        />
+      ) : null}
+      {model.activeStoryScene !== undefined && model.activeStoryScene !== null ? (
+        <StoryDialogue
+          scene={model.activeStoryScene}
+          onComplete={() => actions.dismissStoryScene?.()}
+        />
       ) : null}
       {model.panel === 'community' ? (
         <CommunityModal

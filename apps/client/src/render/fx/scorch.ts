@@ -102,13 +102,13 @@ export class ScorchMarks {
 
     // Ragged outer rim perturbed by noise so craters look scorched into earth, never circular stamps.
     const raggedDist = dist.add(grit.r.sub(0.5).mul(0.28)).add(cracks.g.sub(0.5).mul(0.14));
-    const mask = smoothstep(1.0, 0.25, raggedDist);
-    const craterCore = smoothstep(0.68, 0.08, raggedDist);
+    const mask = smoothstep(0.25, 1.0, raggedDist).oneMinus();
+    const craterCore = smoothstep(0.08, 0.68, raggedDist).oneMinus();
 
     // Dark charred soot core with slightly lighter ash ring and brief glowing magma cracks when hot.
     const soot: Vec3Node = mix(vec3(0.11, 0.095, 0.085), vec3(0.035, 0.03, 0.03), craterCore);
     const emberMask = smoothstep(0.58, 0.86, cracks.r.mul(0.65).add(grit.b.mul(0.35)))
-      .mul(smoothstep(0.92, 0.15, raggedDist))
+      .mul(smoothstep(0.15, 0.92, raggedDist).oneMinus())
       .mul(state.y);
     const ember: Vec3Node = vec3(2.4, 0.85, 0.22).mul(emberMask);
 

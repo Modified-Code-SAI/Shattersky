@@ -21,11 +21,13 @@ import {
   matchLengthForMinutes,
   matchTimingsFor,
   ticksFromMs,
+  type CampaignMutatorId,
   type Command,
   type Facing,
   type InvocationStockView,
   type MatchSetup,
   type PlayerSetup,
+  type ResearchLevelView,
   type SquadStockView,
   type StructureSetup,
 } from '@shattersky/protocol';
@@ -38,9 +40,16 @@ import {
 } from '@shattersky/sim';
 import type { DataIndex } from '@shattersky/data';
 import { buildCampaignLayout, type CampaignMission } from './campaign.ts';
+import {
+  campaignProgressionBonuses,
+  talentRank,
+  type CampaignDifficulty,
+  type WardenChronicle,
+} from './chronicle.ts';
 import { buildStageSetup, type ExpeditionRun } from './expedition-run.ts';
 import { DEFAULT_PARAGON, paragonsForMatch, type ParagonId } from './paragons.ts';
 import type { SeatBot } from './session.ts';
+import { actForBiome } from './story.ts';
 
 export type ScenarioKind = 'provingGround' | 'ownRaid' | 'builder' | 'skirmish';
 
@@ -201,38 +210,144 @@ export function ownRaidScenario(
   };
 }
 
-/** A Sky-Conquest campaign island assault with real mutators, distinct layout, active DefenseBot AI, and boss Paragon. */
+export interface CampaignLaunchOptions {
+  readonly difficulty?: CampaignDifficulty;
+  readonly chronicle?: WardenChronicle;
+}
+
+/** A Sky-Conquest campaign island assault with real mutators, War-Forge upgrades, Sky-Relics, tactical topology, Boss Titans, active DefenseBot AI, and Heroic/Mythic scaling. */
 export function campaignScenario(
   mission: CampaignMission,
   data: DataIndex,
   paragon: ParagonId = DEFAULT_PARAGON,
+  options: CampaignLaunchOptions = {},
 ): Scenario {
-  const layout = buildCampaignLayout(mission, data);
-  const defenderAether = mission.defenderAi === null ? 0 : 300 + mission.defenderTier * 180;
+  const difficulty = options.difficulty ?? 'standard';
+  const chronicle = options.chronicle;
+  const act = actForBiome(mission.biome);
+  const defenderTier =
+    difficulty === 'mythic'
+      ? Math.min(5, mission.defenderTier + 1)
+      : difficulty === 'heroic'
+        ? Math.min(5, mission.defenderTier + (mission.defenderTier < 4 ? 1 : 0))
+        : mission.defenderTier;
+  const scaledMission: CampaignMission =
+    defenderTier === mission.defenderTier ? mission : { ...mission, defenderTier };
+  const layout = buildCampaignLayout(scaledMission, data);
+
+  const aiDifficulty =
+    difficulty === 'mythic'
+      ? 'master'
+      : difficulty === 'heroic'
+        ? mission.defenderAi === 'master'
+          ? 'master'
+          : 'veteran'
+        : mission.defenderAi;
+  const defenderAether =
+    aiDifficulty === null
+      ? 0
+      : Math.round(
+          (300 + defenderTier * 180) *
+            (difficulty === 'mythic' ? 1.4 : difficulty === 'heroic' ? 1.2 : 1),
+        );
   const bots: SeatBot[] =
-    mission.defenderAi === null
-      ? []
-      : [createDefenseBot({ seat: 1, difficulty: mission.defenderAi })];
+    aiDifficulty === null ? [] : [createDefenseBot({ seat: 1, difficulty: aiDifficulty })];
+
+  // Mutators: preserve exact mission mutators on Standard; escalate on Heroic & Mythic.
+  const mutators: CampaignMutatorId[] = [...mission.mutatorIds];
+  if (difficulty === 'heroic' && !mutators.includes('overchargedSpires')) {
+    mutators.push('overchargedSpires');
+  }
+  if (difficulty === 'mythic') {
+    if (!mutators.includes('overchargedSpires')) mutators.push('overchargedSpires');
+    if (!mutators.includes('bossEnrage')) mutators.push('bossEnrage');
+  }
+
+  // Apply Warden Chronicle War-Forge, Talent Tree, and Sky-Relic bonuses cleanly within sim caps.
+  const bonuses = chronicle !== undefined ? campaignProgressionBonuses(chronicle) : null;
+  const bastionTierBonus = chronicle !== undefined ? talentRank(chronicle, 'art_bastion') : 0;
+  const attackerTier = Math.min(5, Math.max(3, defenderTier) + (bastionTierBonus > 0 ? 1 : 0));
+  const attackerTierCap = data.tier(attackerTier)?.armyCapacity ?? 120;
+
+  const squads: { unitType: string; count: number }[] = mission.squads.map((s) => ({ ...s }));
+  let armyUsed = squads.reduce(
+    (sum, s) => sum + s.count * (data.unit(s.unitType)?.capacity ?? 0),
+    0,
+  );
+  if (bonuses !== null && bonuses.bonusSquads > 0) {
+    // Add bonus frontline squads from Comet Vanguard without exceeding army capacity.
+    const candidate = squads.find((s) => data.unit(s.unitType)?.slot !== 'siege') ?? squads[0];
+    if (candidate !== undefined) {
+      const cap = data.unit(candidate.unitType)?.capacity ?? 999;
+      for (let i = 0; i < bonuses.bonusSquads; i += 1) {
+        if (armyUsed + cap <= attackerTierCap) {
+          candidate.count += 1;
+          armyUsed += cap;
+        }
+      }
+    }
+  }
+
+  const invocations: { invocation: string; count: number }[] = mission.invocations.map((inv) => ({
+    ...inv,
+  }));
+  const addInvocation = (id: string, extra: number): void => {
+    if (extra <= 0 || data.invocation(id) === undefined) return;
+    const existing = invocations.find((entry) => entry.invocation === id);
+    if (existing !== undefined) existing.count += extra;
+    else invocations.push({ invocation: id, count: extra });
+  };
+  if (bonuses !== null) {
+    addInvocation('starstrike', bonuses.extraStarstrike);
+    addInvocation('mendingLight', bonuses.extraMending);
+  }
+
+  const research: ResearchLevelView[] = [];
+  if (bonuses !== null) {
+    for (const [subject, rawRank] of Object.entries(bonuses.researchLevels)) {
+      if (rawRank < 2) continue;
+      const unit = data.unit(subject);
+      const inv = data.invocation(subject);
+      if (unit === undefined && inv === undefined) continue;
+      const highest = unit?.levels.length ?? 1 + (inv?.upgrades?.length ?? 0);
+      const clamped = Math.min(rawRank, highest, attackerTier);
+      if (clamped >= 2) research.push({ subject, level: clamped });
+    }
+  }
+
+  const bossTitanId = mission.isBoss || difficulty === 'mythic' ? act.bossTitanId : undefined;
+  const seedOffset = difficulty === 'mythic' ? 2000 : difficulty === 'heroic' ? 1000 : 0;
+
   return {
     kind: 'ownRaid',
     setup: {
-      seed: 4100 + mission.index * 97,
-      mode: 'provingGround',
+      seed: 4100 + seedOffset + mission.index * 97,
+      mode: 'campaign',
       length: 'standard',
-      mutators: mission.mutatorIds,
+      biomeId: mission.biome,
+      islandTopology: 'plateau',
+      enableBiomeHazards: mission.index >= 6 || difficulty !== 'standard',
+      ...(bossTitanId !== undefined ? { bossId: bossTitanId } : {}),
+      ...(bonuses !== null && bonuses.relicIds.length > 0 ? { relicIds: bonuses.relicIds } : {}),
+      mutators,
       players: [
         {
           team: 0,
-          tier: Math.max(3, mission.defenderTier),
-          resources: { skystone: 0, aether: 0, starshards: 10 },
+          tier: attackerTier,
+          resources: {
+            skystone: 0,
+            aether: 0,
+            starshards: 10 + (bonuses?.bonusStarshards ?? 0),
+          },
           layout: EMPTY_LAYOUT,
-          squads: mission.squads,
+          squads,
           paragon,
-          invocations: mission.invocations,
+          invocations,
+          ...(research.length > 0 ? { research } : {}),
         },
         {
           team: 1,
-          tier: mission.defenderTier,
+          tier: defenderTier,
           resources: { skystone: 0, aether: defenderAether, starshards: 0 },
           layout,
           squads: [],

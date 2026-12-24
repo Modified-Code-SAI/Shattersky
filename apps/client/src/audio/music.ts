@@ -44,7 +44,10 @@ export type StingerKind =
   | 'ascended'
   | 'collapseHeart'
   | 'victory'
-  | 'defeat';
+  | 'defeat'
+  | 'chestOpen'
+  | 'legendaryDrop'
+  | 'forgeUpgrade';
 
 /** Fixed stereo orchestral seating positions (-1 left .. +1 right). */
 const SEATING = {
@@ -258,6 +261,17 @@ export class MusicPlayer {
           this.#playFillNote(graph, 'chime', pitch, now + 0.05 + index * 0.08, 0.48);
         });
         this.#playFillNote(graph, 'drumLow', 0, now, 0.65);
+      } else if (kind === 'legendaryDrop') {
+        const notes = [62, 69, 74, 78, 86];
+        notes.forEach((pitch, index) => {
+          this.#playFillNote(graph, 'chime', pitch, now + 0.04 + index * 0.065, 0.54);
+        });
+        this.#playFillNote(graph, 'drumLow', 0, now, 0.62);
+      } else if (kind === 'chestOpen' || kind === 'forgeUpgrade') {
+        const notes = kind === 'chestOpen' ? [69, 74, 81] : [74, 81];
+        notes.forEach((pitch, index) => {
+          this.#playFillNote(graph, 'chime', pitch, now + 0.03 + index * 0.06, 0.44);
+        });
       } else if (kind === 'collapseHeart') {
         this.#playFillNote(graph, 'drumLow', 0, now, 0.85);
         this.#playFillNote(graph, 'chime', 50, now + 0.06, 0.55);

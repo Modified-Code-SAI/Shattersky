@@ -54,25 +54,33 @@ export class Sky {
     const broad: Node<'vec4'> = texture(noise, ceiling.mul(0.085).add(drift));
     const fine: Node<'vec4'> = texture(noise, ceiling.mul(0.31).add(drift.mul(2.2)));
     const wisp = broad.r.mul(0.62).add(fine.g.mul(0.38));
-    const cover = smoothstep(0.5, 0.74, wisp)
-      .mul(smoothstep(0.02, 0.2, direction.y))
-      .mul(0.82);
+    const cover = smoothstep(0.48, 0.74, wisp)
+      .mul(smoothstep(0.02, 0.22, direction.y))
+      .mul(0.84);
     const cloud = mix(
       atmosphere.cloudShade.rgb,
       atmosphere.cloudLight.rgb,
-      smoothstep(0.52, 0.86, wisp),
+      smoothstep(0.5, 0.84, wisp),
     )
       .mul(atmosphere.skyLight)
-      .add(atmosphere.sunLight.mul(0.05));
-    visible.colorNode = mix(atmosphere.sky(direction, { sunDisc: true }), cloud, cover);
+      .add(atmosphere.sunLight.mul(0.065));
+    // Subtle twilight/high-altitude star glints above the cloud deck when skyLight dims at dusk.
+    const starUv = ceiling.mul(0.95);
+    const starSample: Node<'vec4'> = texture(noise, starUv);
+    const starMask = smoothstep(0.91, 0.985, starSample.r.mul(starSample.b))
+      .mul(smoothstep(0.18, 0.55, direction.y))
+      .mul(smoothstep(0.55, 0.88, atmosphere.skyLight).oneMinus())
+      .mul(cover.oneMinus());
+    const skyBase = atmosphere
+      .sky(direction, { sunDisc: true })
+      .add(atmosphere.cloudLight.rgb.mul(starMask).mul(1.8));
+    visible.colorNode = mix(skyBase, cloud, cover);
     this.dome = new Mesh(new IcosahedronGeometry(DOME_RADIUS, 5), visible);
     this.dome.name = 'sky';
     this.dome.frustumCulled = false;
     this.dome.renderOrder = -100;
 
-    // The lighting copy leaves the sun's disc out, because the sun already
-    // arrives as a light of its own, and shows sunlit cloud below eye level,
-    // because that is what really lies under an island: it bounces light up.
+    // Strictly ascending smoothstep edges for ANGLE/WebGL2 safety.
     const lighting = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, fog: false });
     this.#lightingMaterial = lighting;
     const sky = atmosphere.sky(direction, { sunDisc: false });
@@ -80,7 +88,7 @@ export class Sky {
       .mul(atmosphere.skyLight)
       .mul(0.7)
       .add(atmosphere.sunLight.mul(0.035));
-    lighting.colorNode = mix(sky, cloudFloor, smoothstep(0.02, -0.25, direction.y));
+    lighting.colorNode = mix(sky, cloudFloor, smoothstep(-0.25, 0.02, direction.y).oneMinus());
     this.#lightDome = new Mesh(new IcosahedronGeometry(10, 4), lighting);
     this.#lightScene.add(this.#lightDome);
   }

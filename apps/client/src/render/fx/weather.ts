@@ -70,11 +70,16 @@ export class WeatherSystem {
       this.#meteorCarry = 0;
     }
 
-    if (this.#weather.kind === 'clear' || this.#weather.rate <= 0) return;
     // Keep headroom in the shared particle pools for combat VFX.
     if (particles.count > headroom) return;
 
-    this.#carry += seconds * this.#weather.rate * this.#scale;
+    // Even in Highmeadow's clear weather, gentle sunlit pollen & Aether motes drift across
+    // the meadow so the air feels alive rather than static.
+    const clearMotes = this.#weather.kind === 'clear';
+    const effectiveRate = clearMotes ? 6.5 : this.#weather.rate;
+    if (effectiveRate <= 0) return;
+
+    this.#carry += seconds * effectiveRate * this.#scale;
     const spawnCount = Math.min(8, Math.floor(this.#carry));
     this.#carry -= spawnCount;
     if (spawnCount <= 0) return;
@@ -86,7 +91,25 @@ export class WeatherSystem {
       const x = this.#centreX + Math.cos(angle) * dist;
       const z = this.#centreZ + Math.sin(angle) * dist;
 
-      if (this.#weather.kind === 'dust') {
+      if (clearMotes) {
+        const aetherGlint = particles.random() < 0.24;
+        particles.light({
+          x,
+          y: 0.6 + particles.random() * 6.5,
+          z,
+          vx: 0.45 + (particles.random() - 0.35) * 0.6,
+          vy: 0.14 + (particles.random() - 0.4) * 0.25,
+          vz: 0.25 + (particles.random() - 0.35) * 0.5,
+          size: aetherGlint ? 0.12 + particles.random() * 0.08 : 0.08 + particles.random() * 0.06,
+          grow: 0.01,
+          life: 3.6 + particles.random() * 2.8,
+          colour: aetherGlint ? 0x9be8ff : 0xffe9a6,
+          bright: aetherGlint ? 1.45 : 1.05,
+          alpha: 0.42,
+          gravity: -0.02,
+          drag: 0.18,
+        });
+      } else if (this.#weather.kind === 'dust') {
         particles.dust({
           x,
           y: 0.4 + particles.random() * 4.5,

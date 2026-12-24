@@ -35,6 +35,13 @@ import type { AccountModel } from '../account/account.ts';
 import type { CommunityModel } from '../account/community.ts';
 import { nextStep, type Blueprint } from '../game/blueprint.ts';
 import type { CampaignMission, CampaignProgress } from '../game/campaign.ts';
+import type {
+  CampaignDifficulty,
+  RaidRewardReceipt,
+  VaultOpenResult,
+  WardenChronicle,
+} from '../game/chronicle.ts';
+import type { StoryScene } from '../game/story.ts';
 import type { Bindings } from '../game/input/bindings.ts';
 import type { MasteryProgress } from '../game/mastery.ts';
 import type { ParagonId } from '../game/paragons.ts';
@@ -148,7 +155,9 @@ export type Panel =
   | 'online'
   | 'codex'
   | 'campaign'
-  | 'community';
+  | 'community'
+  | 'warforge'
+  | 'vault';
 
 /** The three marks a raid can earn, as the design names them. */
 export const SIGIL_NAMES: Record<Sigil, string> = {
@@ -1233,4 +1242,16 @@ export interface UiModel {
   readonly bountyStreak?: number;
   /** True while Paragon Follow-Cam (C) is engaged. */
   readonly followCam?: boolean;
+  /** Persistent Warden RPG Chronicle (XP, currencies, talents, War-Forge, relics, vault, contracts). */
+  readonly chronicle?: WardenChronicle;
+  /** Active theatrical portrait-backed Story Cutscene overlay, or null. */
+  readonly activeStoryScene?: StoryScene | null;
+  /** Latest opened Astrolabe Vault chest reveal result, or null. */
+  readonly vaultReveal?: VaultOpenResult | null;
+  /** Selected difficulty of the currently active Campaign raid. */
+  readonly activeCampaignDifficulty?: CampaignDifficulty;
+  /** Post-raid Chronicle XP/Crown/Dust/Objective dopamine breakdown for the finished raid. */
+  readonly lastRaidReceipt?: RaidRewardReceipt | null;
+  /** Live in-raid rapid structure destruction combo chain pill. */
+  readonly comboChain?: { readonly count: number; readonly label: string } | null;
 }

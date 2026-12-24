@@ -239,7 +239,17 @@ function measurePointer(rect: DOMRect, vw: number, vh: number): PointerBox {
 
   let ax = cx;
   let ay = rect.top - 10;
-  if (side === 'below') {
+  if (side === 'above') {
+    // Keep the bouncing arrow badge cleanly above any `.hint` bar sitting right above the dock
+    // so it never overlaps instructional hint copy.
+    const hint = document.querySelector<HTMLElement>('[data-testid="hint"]');
+    if (hint !== null) {
+      const hr = hint.getBoundingClientRect();
+      if (hr.width > 0 && hr.height > 0 && hr.bottom <= rect.top + 8 && hr.bottom > rect.top - 64) {
+        ay = Math.min(ay, hr.top - 12);
+      }
+    }
+  } else if (side === 'below') {
     ax = cx;
     ay = rect.bottom + 10;
   } else if (side === 'left') {

@@ -15,7 +15,9 @@ import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import {
   builtinAOContext,
+  dot,
   float,
+  fract,
   length,
   luminance,
   max,
@@ -26,10 +28,12 @@ import {
   pass,
   pow,
   saturation,
+  screenCoordinate,
   screenUV,
   smoothstep,
   toneMapping,
   uniform,
+  vec2,
   vec3,
   vec4,
   velocity,
@@ -37,7 +41,7 @@ import {
   workingToColorSpace,
 } from 'three/tsl';
 import {
-  ACESFilmicToneMapping,
+  AgXToneMapping,
   Color,
   Layers,
   RenderPipeline,
@@ -72,7 +76,9 @@ export class PostPipeline {
   readonly #vignette = uniform(0.2);
   readonly #bloomStrength = uniform(0.4);
   readonly #bloomRadius = uniform(0.6);
+  readonly #climaxPulse = uniform(0);
   readonly #occlusion = uniform(0.85);
+  #baseBloomStrength = 0.4;
   /** How the brush is held now: see `#holdBrush`. */
   readonly #brushReach = uniform(0);
   readonly #brushNear = uniform(1);
@@ -129,6 +135,7 @@ export class PostPipeline {
     this.#highlightTint.value.setHex(grade.highlightTint);
     this.#vignette.value = grade.vignette;
     this.#bloomStrength.value = grade.bloomStrength;
+    this.#baseBloomStrength = grade.bloomStrength;
     this.#bloomRadius.value = grade.bloomRadius;
     this.#occlusion.value = grade.occlusion;
     this.#gradeBrush = grade.brush;
@@ -160,6 +167,13 @@ export class PostPipeline {
   rebind(renderer: WebGPURenderer): void {
     this.#renderer = renderer;
     this.#rebuild();
+  }
+
+  /** Applies a transient [0..1] climax bloom & golden sheen pulse on major impacts. */
+  setClimaxPulse(amount: number): void {
+    const safe = Number.isFinite(amount) ? Math.max(0, Math.min(1, amount)) : 0;
+    this.#climaxPulse.value = safe;
+    this.#bloomStrength.value = this.#baseBloomStrength + safe * 0.28;
   }
 
   /** Draws the scene through the whole chain to the screen. */
@@ -270,7 +284,8 @@ export class PostPipeline {
     }
 
     // From here on the picture is in screen brightness, 0 to 1.
-    const mapped = toneMapping(ACESFilmicToneMapping, this.exposure, colour);
+    // AgX preserves warm fire, gold brass, and painterly skies without ACES 1.3's yellow skew.
+    const mapped = toneMapping(AgXToneMapping, this.exposure, colour);
     let graded: Node<'vec4'> = vec4(this.#grade(mapped.rgb), 1);
     // The brush that makes the picture read as painted. See painterly.ts.
     if (this.#brushed()) {
@@ -279,7 +294,16 @@ export class PostPipeline {
       const hold = { reach: this.#brushReach, near: this.#brushNear, amount: this.#brushAmount };
       graded = painterly(graded, hold, distance, track);
     }
-    let final: Node = workingToColorSpace(graded, SRGBColorSpace);
+    const srgb: Node<'vec4'> = workingToColorSpace(graded, SRGBColorSpace);
+    // Interleaved Gradient Noise TPDF anti-banding dither (±1/255) + whisper-fine 0.7% luma
+    // texture eliminates concentric 8-bit Mach banding across twilight skies & cloud haze.
+    const ign = (coord: Node<'vec2'>): Node<'float'> =>
+      fract(float(52.9829189).mul(fract(dot(coord, vec2(0.06711056, 0.00583715)))));
+    const n1 = ign(screenCoordinate.xy);
+    const n2 = ign(screenCoordinate.xy.add(vec2(17.0, 29.0)));
+    const tpdf = n1.sub(n2).div(255.0);
+    const fineGrain = n1.sub(0.5).mul(0.0075);
+    let final: Node = vec4(srgb.rgb.add(vec3(tpdf.add(fineGrain))).clamp(0, 1), srgb.a);
 
     if (quality.antiAliasing === 'fxaa') {
       const aa = fxaa(final);
@@ -315,6 +339,10 @@ export class PostPipeline {
     const fromCentre = length(screenUV.sub(0.5).mul(2));
     const corner = smoothstep(0.55, 1.5, fromCentre).mul(this.#vignette);
     graded = graded.mul(corner.oneMinus());
+    // Subtle warm golden lift during climax FOV pulses (Starheart collapse / Paragon Ultimates).
+    graded = graded.add(
+      vec3(0.065, 0.048, 0.018).mul(this.#climaxPulse).mul(light.mul(0.6).add(0.4)),
+    );
     // Keeps the grade from pushing colours outside what a screen can show.
     return graded.clamp(0, 1);
   }

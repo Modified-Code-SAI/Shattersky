@@ -23,10 +23,19 @@ import {
 import type { AccountModel } from '../account/account.ts';
 import {
   MAX_CAMPAIGN_STARS,
+  bossesDefeated,
   emptyCampaignProgress,
   totalCampaignStars,
   type CampaignProgress,
 } from '../game/campaign.ts';
+import {
+  availableTalentPoints,
+  emptyChronicle,
+  todayKey,
+  unclaimedRewardCount,
+  wardenLevelSummary,
+  type WardenChronicle,
+} from '../game/chronicle.ts';
 import {
   emptyMasteryProgress,
   equippedSkinFor,
@@ -599,6 +608,7 @@ export const MainMenu = memo(function MainMenu({
   account,
   campaign = emptyCampaignProgress(),
   mastery = emptyMasteryProgress(),
+  chronicle = emptyChronicle(),
   expeditionBestStage = 0,
   software = false,
   quality = 'auto',
@@ -618,6 +628,7 @@ export const MainMenu = memo(function MainMenu({
   account: AccountModel;
   campaign?: CampaignProgress;
   mastery?: MasteryProgress;
+  chronicle?: WardenChronicle;
   /** Highest Sky-Expedition stage cleared locally (0..5). */
   expeditionBestStage?: number;
   software?: boolean;
@@ -628,8 +639,17 @@ export const MainMenu = memo(function MainMenu({
   // while leaving >=68% of the right 3D sky-island canvas completely unobstructed.
   const [drawerTab, setDrawerTab] = useState<StagingTab | null>('play');
   const campaignStars = totalCampaignStars(campaign);
+  const campaignBosses = bossesDefeated(campaign);
+  const campaignIslands = Object.values(campaign.stars).filter((s) => s > 0).length;
   const paragonTheme = PARAGON_THEMES[paragon];
   const paragonRank = masterySummaryFor(mastery, paragon).rank;
+  const wardenLevel = wardenLevelSummary(chronicle.xp);
+  const talentPts = availableTalentPoints(chronicle);
+  const vaultBadges = Math.max(
+    0,
+    unclaimedRewardCount(chronicle, todayKey(), campaignStars, campaignBosses, campaignIslands) -
+      talentPts,
+  );
 
   const toggleTab = (tab: StagingTab): void => {
     setDrawerTab((current) => (current === tab ? null : tab));
@@ -689,8 +709,36 @@ export const MainMenu = memo(function MainMenu({
                 {campaignStars}/{MAX_CAMPAIGN_STARS} ★
               </span>
             </span>
-            <small>20 islands &amp; 4 Boss Fortresses</small>
+            <small>4-Act Saga · 20 islands &amp; Boss Titans</small>
           </button>
+          <div class="blade-twin-row">
+            <button
+              type="button"
+              class="blade-item blade-compact"
+              onClick={() => actions.openPanel('warforge')}
+              data-testid="menu-warforge"
+            >
+              <span class="blade-title">
+                War-Forge
+                {talentPts > 0 ? <span class="blade-badge reward-ping">+{talentPts}</span> : null}
+              </span>
+              <small>Upgrades &amp; Relics</small>
+            </button>
+            <button
+              type="button"
+              class="blade-item blade-compact"
+              onClick={() => actions.openPanel('vault')}
+              data-testid="menu-vault"
+            >
+              <span class="blade-title">
+                Vault
+                {vaultBadges > 0 ? (
+                  <span class="blade-badge reward-ping">{vaultBadges}</span>
+                ) : null}
+              </span>
+              <small>Chests &amp; Trophies</small>
+            </button>
+          </div>
           <button
             type="button"
             class="blade-item"
@@ -916,10 +964,12 @@ export const MainMenu = memo(function MainMenu({
             <span class="warden-pill-row">
               <strong data-testid="menu-warden">{account.name}</strong>
               <span class="warden-paragon-chip">
-                {paragonTheme.shortName} · R{paragonRank}
+                Lv.{wardenLevel.level} · {paragonTheme.shortName} R{paragonRank}
               </span>
             </span>
-            <small>{keepingInShort(account)}</small>
+            <small>
+              {amount(chronicle.crowns)} ☀ · {amount(chronicle.dust)} ✧ · {keepingInShort(account)}
+            </small>
           </span>
         </button>
         <button

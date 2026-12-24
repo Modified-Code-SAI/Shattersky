@@ -1,0 +1,144 @@
+/**
+ * End-to-End Verification for the Shattersky AAA Campaign & RPG Expansion:
+ * - 4-Act Story Campaign ("The Shattered Crown Saga"), Story Dialogue Cutscenes,
+ *   Biome Star Milestone Chests, and Bonus Objectives
+ * - War-Forge permanent troop upgrades, 3-branch Warden Talent Tree & Free Respec,
+ *   and 3-slot Sky-Relic Loadout
+ * - Astrolabe Vault Chest Opening with Flip-Reveal Cards & Pity Meter, 7-Day Tribute,
+ *   Daily Sky-Contracts, and 24-Trophy Hall
+ * - Multi-viewport zero-overflow layout verification (1920x1080, 1280x800, 390x844)
+ */
+import { expect } from '@playwright/test';
+import { test, watchForErrors } from './helpers.ts';
+
+test('4-Act Story Campaign displays Acts, Milestones, Objectives & playable Story Cutscene', async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  await page.goto('./');
+
+  await page.getByTestId('menu-campaign').click();
+  await expect(page.getByTestId('campaign')).toBeVisible();
+  await expect(page.getByTestId('campaign-act-banner')).toContainText('The Broken Horizon');
+  await expect(page.getByTestId('campaign-milestones')).toBeVisible();
+  await expect(page.getByTestId('campaign-objectives')).toBeVisible();
+  await expect(page.getByTestId('campaign-story-log')).toBeVisible();
+
+  // Replay an Act I story scene and advance through dialogue to completion.
+  await page.getByTestId('story-replay-act1-open').click();
+  const dialogue = page.getByTestId('story-dialogue');
+  await expect(dialogue).toBeVisible();
+  await expect(page.getByTestId('story-speaker')).toBeVisible();
+  await page.getByTestId('story-skip').click();
+  await expect(dialogue).toBeHidden();
+
+  await page.getByTestId('close-panel').click();
+  await expect(page.getByTestId('campaign')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('War-Forge upgrades troops, Warden Talents invest & respec, and Sky-Relics equip cleanly', async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  await page.goto('./');
+
+  await page.getByTestId('menu-warforge').click();
+  await expect(page.getByTestId('warforge')).toBeVisible();
+
+  // Starter Crowns (240) can immediately forge Kindling Rank II (120 Crowns).
+  const upgradeKindling = page.getByTestId('forge-upgrade-kindling');
+  await expect(upgradeKindling).toBeEnabled();
+  await upgradeKindling.click();
+  await expect(page.getByTestId('forge-crowns')).toHaveText('120');
+
+  // Switch to Warden Talents tab: invest starter Talent Point then Free Respec.
+  await page.getByTestId('forge-tab-talents').click();
+  await expect(page.getByTestId('forge-talent-points')).toContainText('1 Available');
+  await page.getByTestId('talent-btn-van_comet').click();
+  await expect(page.getByTestId('forge-talent-points')).toContainText('0 Available');
+  await page.getByTestId('talent-respec').click();
+  await expect(page.getByTestId('forge-talent-points')).toContainText('1 Available');
+
+  // Switch to Sky-Relics tab and verify starter relic socket & equip toggle.
+  await page.getByTestId('forge-tab-relics').click();
+  await expect(page.getByTestId('relic-slot-0')).toContainText('Hearthguard Banner');
+  await page.getByTestId('relic-equip-meadowSigil').click();
+  await expect(page.getByTestId('relic-slot-0')).toContainText('Empty Relic Socket 1');
+  await page.getByTestId('relic-equip-meadowSigil').click();
+  await expect(page.getByTestId('relic-slot-0')).toContainText('Hearthguard Banner');
+
+  await page.getByTestId('close-panel').click();
+  await expect(page.getByTestId('warforge')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('Astrolabe Vault opens starter key chest with reward reveal, claims Tribute, and shows Trophies', async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  await page.goto('./');
+
+  await page.getByTestId('menu-vault').click();
+  await expect(page.getByTestId('vault')).toBeVisible();
+  await expect(page.getByTestId('vault-pity')).toBeVisible();
+
+  // Starter Ironwood key unlocks a 3-card reward reveal.
+  await page.getByTestId('vault-open-ironwood').click();
+  await expect(page.getByTestId('vault-reveal')).toBeVisible();
+  await expect(page.getByTestId('vault-card-0')).toBeVisible();
+  await expect(page.getByTestId('vault-card-1')).toBeVisible();
+  await expect(page.getByTestId('vault-card-2')).toBeVisible();
+
+  // Switch to Tribute & Contracts and claim Day 1 Tribute.
+  await page.getByTestId('vault-tab-contracts').click();
+  const claimTribute = page.getByTestId('tribute-claim');
+  await expect(claimTribute).toBeEnabled();
+  await claimTribute.click();
+  await expect(claimTribute).toBeDisabled();
+  await expect(page.getByTestId('daily-contracts')).toBeVisible();
+
+  // Switch to Trophy Hall and verify achievements list.
+  await page.getByTestId('vault-tab-trophies').click();
+  await expect(page.getByTestId('trophy-list')).toBeVisible();
+  await expect(page.getByTestId('trophy-ach_chest_1')).toBeVisible();
+  await expect(page.getByTestId('achievement-claim-ach_chest_1')).toBeEnabled();
+  await page.getByTestId('achievement-claim-ach_chest_1').click();
+  await expect(page.getByTestId('achievement-claim-ach_chest_1')).toBeDisabled();
+
+  await page.getByTestId('close-panel').click();
+  await expect(page.getByTestId('vault')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('Main menu & expansion overlays respect 1920x1080, 1280x800 Deck, and 390x844 mobile bounds', async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+
+  for (const vp of [
+    { width: 1920, height: 1080 },
+    { width: 1280, height: 800 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(vp);
+    await page.goto('./');
+    await expect(page.getByTestId('menu')).toBeVisible();
+    await expect(page.getByTestId('menu-warforge')).toBeVisible();
+    await expect(page.getByTestId('menu-vault')).toBeVisible();
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow, `horizontal overflow at ${vp.width}x${vp.height}`).toBeLessThanOrEqual(2);
+
+    if (vp.width >= 1920) {
+      const verticalOverflow = await page.evaluate(
+        () => document.documentElement.scrollHeight - window.innerHeight,
+      );
+      expect(verticalOverflow).toBeLessThanOrEqual(2);
+    }
+  }
+
+  expect(errors).toEqual([]);
+});

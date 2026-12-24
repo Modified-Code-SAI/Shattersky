@@ -163,10 +163,12 @@ export class CloudSea {
     );
     const fromIsland = length(under.sub(vec2(this.#shadowCentre.x, this.#shadowCentre.z)));
     const shadow = smoothstep(
-      this.#shadowRadius.mul(1.35),
       this.#shadowRadius.mul(0.55),
+      this.#shadowRadius.mul(1.35),
       fromIsland,
-    ).mul(smoothstep(0.02, 0.2, atmosphere.sunDirection.y));
+    )
+      .oneMinus()
+      .mul(smoothstep(0.02, 0.2, atmosphere.sunDirection.y));
     colour = mix(colour, shade.mul(0.72), shadow.mul(0.6));
 
     // Gaps in the cloud show the depths beneath. Close to half of the sheet

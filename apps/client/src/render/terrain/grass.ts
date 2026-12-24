@@ -327,7 +327,7 @@ export class Grass {
     // Nothing grows where a building stands (anchored around the island centre).
     const occUv = root.sub(vec2(this.#occOriginX, this.#occOriginZ)).div(OCCUPANCY_SIZE);
     const built = texture(this.#occupancy, occUv).r;
-    const standing = smoothstep(0.55, 0.2, built);
+    const standing = smoothstep(0.2, 0.55, built).oneMinus();
 
     // Gusts are read from the drifting noise, so whole swathes lean together,
     // with a quick small shiver on top.

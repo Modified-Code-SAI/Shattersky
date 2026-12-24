@@ -5,6 +5,7 @@
 import { SIGILS, type RaidEndReason, type Sigil } from '@shattersky/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CampaignMission } from '../game/campaign.ts';
+import type { RaidRewardReceipt } from '../game/chronicle.ts';
 import type { RaidBreakdownModel, RaidContribution } from '../game/raid-recap.ts';
 import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
@@ -256,6 +257,9 @@ export function RaidHud({
   model,
   guided,
   mission = null,
+  receipt = null,
+  comboChain = null,
+  nextMissionId = null,
   actions,
 }: {
   model: RaidModel;
@@ -263,6 +267,12 @@ export function RaidHud({
   guided: string | null;
   /** Active Sky-Conquest campaign mission when assaulting a campaign island. */
   mission?: CampaignMission | null;
+  /** Post-raid Chronicle XP, Starfire, Dust, Keys, and Bonus Objectives receipt. */
+  receipt?: RaidRewardReceipt | null;
+  /** Live in-raid rapid destruction combo chain pill. */
+  comboChain?: { readonly count: number; readonly label: string } | null;
+  /** Next unlocked campaign island ID when a mission is cleared. */
+  nextMissionId?: string | null;
   actions: UiActions;
 }) {
   const ended = model.phase === 'ended';
@@ -314,6 +324,12 @@ export function RaidHud({
           <span class="raid-meter-fill" style={{ width: `${pct}%` }} />
           <span class="breach-mark" />
         </div>
+        {!ended && comboChain !== null && comboChain.count >= 2 ? (
+          <div class="combo-chain-pill" data-testid="combo-chain" role="status">
+            <strong>{comboChain.count}×</strong>
+            <span>{comboChain.label}</span>
+          </div>
+        ) : null}
         <Loot loot={model.loot} />
         {model.kind === 'skirmish' && built !== null ? (
           <p class="dim" data-testid="raid-built">
@@ -420,6 +436,47 @@ export function RaidHud({
                 : `Attempt complete · +${missionXp} Paragon Mastery XP`}
             </p>
           )}
+          {receipt !== null ? (
+            <div class="result-chronicle" data-testid="result-chronicle">
+              {receipt.leveledUp ? (
+                <div class="result-levelup" data-testid="result-levelup">
+                  ★ WARDEN LEVEL UP! Lv. {receipt.oldLevel} → Lv. {receipt.newLevel} (+1 Talent
+                  Point · +1 Gilded Key!)
+                </div>
+              ) : null}
+              <div class="result-loot-pills">
+                <span class="loot-pill xp">+{amount(receipt.xpGained)} Warden XP</span>
+                <span class="loot-pill gold">+{amount(receipt.crownsGained)} ☀ Crowns</span>
+                <span class="loot-pill aether">+{amount(receipt.dustGained)} ✧ Dust</span>
+                {receipt.keysGained.ironwood > 0 ? (
+                  <span class="loot-pill key">+{receipt.keysGained.ironwood} Ironwood Key</span>
+                ) : null}
+                {receipt.keysGained.gilded > 0 ? (
+                  <span class="loot-pill key gilded">+{receipt.keysGained.gilded} Gilded Key</span>
+                ) : null}
+                {receipt.keysGained.mythic > 0 ? (
+                  <span class="loot-pill key mythic">+{receipt.keysGained.mythic} Mythic Key</span>
+                ) : null}
+              </div>
+              {receipt.firstClearBonus ? (
+                <p class="small result-bonus-note">✦ First-Clear Island Treasury Claimed!</p>
+              ) : null}
+              {receipt.comboBonusCrowns > 0 ? (
+                <p class="small result-bonus-note">
+                  ⚡ Destruction Combo Bonus: +{amount(receipt.comboBonusCrowns)} ☀
+                </p>
+              ) : null}
+              {receipt.newlyCompletedObjectives.length > 0 ? (
+                <ul class="result-objectives">
+                  {receipt.newlyCompletedObjectives.map((obj) => (
+                    <li key={obj.id}>
+                      ✓ {obj.label} (+{obj.crownReward} ☀ · +{obj.dustReward} ✧)
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
           {model.kind === 'skirmish' && model.sigils.length > model.renownSigils ? (
             <p data-testid="result-built">
               The stronghold was barely built, so only {model.renownSigils} of them earned Renown.
@@ -451,16 +508,37 @@ export function RaidHud({
             </div>
           ) : (
             <div class="row">
+              {nextMissionId !== null && model.sigils.length > 0 ? (
+                <button
+                  type="button"
+                  class="primary"
+                  onClick={() => actions.launchCampaignMission(nextMissionId)}
+                  data-testid="next-mission"
+                >
+                  Next Island →
+                </button>
+              ) : null}
               <button
                 type="button"
-                class="primary"
+                class={nextMissionId !== null && model.sigils.length > 0 ? undefined : 'primary'}
                 onClick={() => actions.restart()}
                 data-testid="restart"
                 data-start="true"
               >
                 Raid again
               </button>
-              {model.kind === 'ownRaid' ? (
+              {receipt !== null &&
+              receipt.keysGained.ironwood + receipt.keysGained.gilded + receipt.keysGained.mythic >
+                0 ? (
+                <button
+                  type="button"
+                  onClick={() => actions.openPanel('vault')}
+                  data-testid="result-open-vault"
+                >
+                  Open Vault Chest
+                </button>
+              ) : null}
+              {model.kind === 'ownRaid' && mission === null ? (
                 <button
                   type="button"
                   onClick={() => actions.openBuilder()}

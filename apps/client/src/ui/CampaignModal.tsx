@@ -1,7 +1,8 @@
 /**
- * Sky-Conquest Archipelago: 20-island, 4-biome solo campaign culminating in
- * four Boss Fortresses with real deterministic mutators, active DefenseBot AI,
- * and 1-3 Sigil ratings.
+ * Sky-Conquest Archipelago: 4-Act Story Campaign ("The Shattered Crown Saga")
+ * across 20 islands and 4 biomes, featuring portrait-backed story cutscenes,
+ * 60 tactical bonus objectives, 12 Biome Star Milestone Treasure Chests,
+ * Standard / Heroic / Mythic difficulty tiers, and four Boss Titan Fortresses.
  */
 import { memo } from 'preact/compat';
 import { useState } from 'preact/hooks';
@@ -15,12 +16,18 @@ import {
   totalCampaignStars,
   type CampaignProgress,
 } from '../game/campaign.ts';
+import {
+  emptyChronicle,
+  type CampaignDifficulty,
+  type WardenChronicle,
+} from '../game/chronicle.ts';
 import { PARAGON_THEMES } from '../game/paragons.ts';
+import { STORY_SCENES, actForBiome, storyMetaForMission, type StoryScene } from '../game/story.ts';
 import { BIOMES, BIOME_LIST, type BiomeId } from '../render/biomes.ts';
 import type { UiActions } from './actions.ts';
 import { briefingCommanderQuote, defaultSelectedMissionId } from './campaign-map.ts';
 import { CampaignMap } from './CampaignMap.tsx';
-import { roman } from './format.ts';
+import { amount, roman } from './format.ts';
 import { Modal } from './Menus.tsx';
 import { portraitOf } from './portraits.ts';
 
@@ -36,11 +43,36 @@ function Stars({ earned }: { earned: number }) {
   );
 }
 
+const DIFFICULTY_META: Readonly<
+  Record<
+    CampaignDifficulty,
+    { readonly label: string; readonly mult: string; readonly note: string }
+  >
+> = {
+  standard: {
+    label: 'Standard',
+    mult: '1× Loot',
+    note: 'Canonical story difficulty with balanced defenses.',
+  },
+  heroic: {
+    label: 'Heroic ★',
+    mult: '1.4× Loot + Gilded Key',
+    note: 'Veteran AI, Overcharged Spires & +40% XP/Crowns/Dust.',
+  },
+  mythic: {
+    label: 'Mythic ★★',
+    mult: '1.85× Loot + Mythic Key',
+    note: 'Master AI, Boss Enrage, Biome Boss Titan & +85% rewards.',
+  },
+};
+
 export const CampaignModal = memo(function CampaignModal({
   progress,
+  chronicle = emptyChronicle(),
   actions,
 }: {
   progress: CampaignProgress;
+  chronicle?: WardenChronicle;
   actions: UiActions;
 }) {
   // Start on the biome holding the next uncleared unlocked mission.
@@ -56,11 +88,17 @@ export const CampaignModal = memo(function CampaignModal({
   const [selectedId, setSelectedId] = useState<string>(() =>
     defaultSelectedMissionId(missionsInBiome(biome), progress),
   );
+  const [difficulty, setDifficulty] = useState<CampaignDifficulty>('standard');
 
   const stars = totalCampaignStars(progress);
   const bosses = bossesDefeated(progress);
   const missions = missionsInBiome(biome);
   const biomeMeta = BIOMES[biome];
+  const act = actForBiome(biome);
+  const regionStars = missions.reduce((sum, m) => sum + (progress.stars[m.id] ?? 0), 0);
+  const regionMax = missions.length * 3;
+  const actScenes: readonly StoryScene[] = STORY_SCENES.filter((s) => s.act === act.act);
+
   const selectedMission =
     missions.find((mission) => mission.id === selectedId) ??
     missions.find((mission) => mission.id === defaultSelectedMissionId(missions, progress)) ??
@@ -69,12 +107,35 @@ export const CampaignModal = memo(function CampaignModal({
   const handleBiomeSelect = (nextBiome: BiomeId): void => {
     setBiome(nextBiome);
     setSelectedId(defaultSelectedMissionId(missionsInBiome(nextBiome), progress));
+    setDifficulty('standard');
+  };
+
+  const handleSelectMission = (missionId: string): void => {
+    setSelectedId(missionId);
+    setDifficulty('standard');
   };
 
   const selectedUnlocked =
     selectedMission !== undefined ? isMissionUnlocked(selectedMission.id, progress) : false;
   const selectedEarned =
     selectedMission !== undefined ? (progress.stars[selectedMission.id] ?? 0) : 0;
+  const selectedHeroicStars =
+    selectedMission !== undefined ? (chronicle.heroicStars[selectedMission.id] ?? 0) : 0;
+  const selectedMythicStars =
+    selectedMission !== undefined ? (chronicle.mythicStars[selectedMission.id] ?? 0) : 0;
+  const heroicUnlocked = selectedEarned > 0;
+  const mythicUnlocked = selectedHeroicStars > 0;
+  const effectiveDifficulty: CampaignDifficulty =
+    difficulty === 'mythic' && mythicUnlocked
+      ? 'mythic'
+      : difficulty === 'heroic' && heroicUnlocked
+        ? 'heroic'
+        : 'standard';
+
+  const selectedMeta =
+    selectedMission !== undefined ? storyMetaForMission(selectedMission.id) : null;
+  const firstCleared =
+    selectedMission !== undefined && chronicle.firstCleared.includes(selectedMission.id);
   const selectedSquads =
     selectedMission !== undefined ? selectedMission.squads.reduce((sum, s) => sum + s.count, 0) : 0;
   const selectedQuote =
@@ -92,7 +153,7 @@ export const CampaignModal = memo(function CampaignModal({
     <Modal
       title="Sky-Conquest Archipelago"
       testid="campaign"
-      kicker="20-Island Solo Campaign"
+      kicker="The Shattered Crown Saga · 4 Acts · 20 Islands"
       wide
       onClose={() => actions.closePanel()}
     >
@@ -107,21 +168,27 @@ export const CampaignModal = memo(function CampaignModal({
           <span class="dim small">Boss Fortresses</span>
           <strong data-testid="campaign-bosses">{bosses} / 4 Cleared</strong>
         </div>
+        <div class="campaign-stat">
+          <span class="dim small">Bonus Objectives</span>
+          <strong data-testid="campaign-objectives-count">
+            {chronicle.objectivesDone.length} / 60
+          </strong>
+        </div>
         <div class="campaign-stat campaign-biome-note">
-          <span class="dim small">{biomeMeta.name}</span>
-          <span>{biomeMeta.subtitle}</span>
+          <span class="dim small">
+            {act.roman} · {biomeMeta.name}
+          </span>
+          <span>{act.title}</span>
         </div>
       </div>
 
       <div class="codex-tabs campaign-biomes" role="tablist" aria-label="Archipelago biomes">
         {BIOME_LIST.map((entry) => {
           const regionMissions = missionsInBiome(entry.id);
-          const regionStars = regionMissions.reduce(
-            (sum, m) => sum + (progress.stars[m.id] ?? 0),
-            0,
-          );
-          const regionMax = regionMissions.length * 3;
+          const rStars = regionMissions.reduce((sum, m) => sum + (progress.stars[m.id] ?? 0), 0);
+          const rMax = regionMissions.length * 3;
           const active = entry.id === biome;
+          const entryAct = actForBiome(entry.id);
           return (
             <button
               key={entry.id}
@@ -134,9 +201,11 @@ export const CampaignModal = memo(function CampaignModal({
               data-testid={`campaign-biome-${entry.id}`}
             >
               <span class="biome-swatch" aria-hidden="true" />
-              <span>{entry.shortName}</span>
+              <span>
+                {entryAct.roman} · {entry.shortName}
+              </span>
               <small>
-                {regionStars}/{regionMax} ★
+                {rStars}/{rMax} ★
               </small>
             </button>
           );
@@ -144,12 +213,91 @@ export const CampaignModal = memo(function CampaignModal({
       </div>
 
       <div class="scroll campaign-body">
+        <section
+          class="campaign-act-banner"
+          style={{ '--biome-accent': biomeMeta.accentHex }}
+          data-testid="campaign-act-banner"
+        >
+          <div class="act-banner-copy">
+            <span class="modal-kicker">
+              {act.roman} · {act.subtitle}
+            </span>
+            <h3>{act.title}</h3>
+            <p class="dim small">{act.synopsis}</p>
+          </div>
+          {actScenes.length > 0 && actions.replayStoryScene !== undefined ? (
+            <div class="act-story-clips" aria-label="Story scenes">
+              {actScenes.map((scene) => {
+                const seen = chronicle.seenScenes.includes(scene.id);
+                return (
+                  <button
+                    key={scene.id}
+                    type="button"
+                    class="quiet story-clip-btn"
+                    onClick={() => actions.replayStoryScene?.(scene.id)}
+                    data-testid={`story-replay-${scene.id}`}
+                  >
+                    {seen ? '▶' : '✦'} {scene.title}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+        </section>
+
+        <section
+          class="campaign-milestones"
+          aria-label="Biome Star Milestone Chests"
+          data-testid="campaign-milestones"
+          style={{ '--biome-accent': biomeMeta.accentHex }}
+        >
+          <div class="milestones-head">
+            <span class="small">
+              <strong>{biomeMeta.shortName} Star Treasury</strong> ({regionStars} / {regionMax} ★)
+            </span>
+            <span class="dim small">
+              Earn Sigils across this Act to unlock Vault Keys &amp; Crowns
+            </span>
+          </div>
+          <div class="milestone-chest-row">
+            {act.milestoneChests.map((chest) => {
+              const claimed = chronicle.claimedMilestones.includes(chest.id);
+              const ready = regionStars >= chest.starsRequired && !claimed;
+              return (
+                <button
+                  key={chest.id}
+                  type="button"
+                  class={`milestone-chest${ready ? ' ready' : ''}${claimed ? ' claimed' : ''}`}
+                  disabled={!ready}
+                  onClick={() => actions.claimBiomeMilestone?.(chest.id)}
+                  data-testid={`milestone-${chest.id}`}
+                >
+                  <span class="milestone-stars">{chest.starsRequired} ★</span>
+                  <span class="milestone-label">
+                    <strong>{chest.label}</strong>
+                    <small>
+                      +{amount(chest.crowns)} ☀ · +{chest.dust} ✧ · +1 {chest.chestTier} key
+                    </small>
+                  </span>
+                  <span class="milestone-state">
+                    {claimed
+                      ? 'Claimed ✓'
+                      : ready
+                        ? 'Claim!'
+                        : `${regionStars}/${chest.starsRequired}★`}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
         <CampaignMap
           biome={biomeMeta}
           missions={missions}
           progress={progress}
           selectedId={selectedMission?.id ?? ''}
-          onSelect={(missionId) => setSelectedId(missionId)}
+          onSelect={(missionId) => handleSelectMission(missionId)}
         />
 
         {selectedMission === undefined ? null : (
@@ -178,7 +326,7 @@ export const CampaignModal = memo(function CampaignModal({
               <div class="campaign-briefing-title">
                 <span class="campaign-island-num">
                   Island {selectedMission.index}
-                  {selectedMission.isBoss ? ' · BOSS FORTRESS' : ''}
+                  {selectedMission.isBoss ? ' · BOSS TITAN FORTRESS' : ''}
                   {selectedMission.defenderAi !== null
                     ? ` · ${selectedMission.defenderAi.toUpperCase()} AI`
                     : ''}
@@ -191,30 +339,122 @@ export const CampaignModal = memo(function CampaignModal({
                 </p>
               </div>
               <div class="campaign-briefing-actions">
-                <Stars earned={selectedEarned} />
+                <Stars
+                  earned={
+                    effectiveDifficulty === 'mythic'
+                      ? selectedMythicStars
+                      : effectiveDifficulty === 'heroic'
+                        ? selectedHeroicStars
+                        : selectedEarned
+                  }
+                />
                 <button
                   type="button"
                   class={selectedUnlocked ? 'primary' : undefined}
                   disabled={!selectedUnlocked}
-                  onClick={() => actions.launchCampaignMission(selectedMission.id)}
+                  onClick={() =>
+                    actions.launchCampaignMission(selectedMission.id, effectiveDifficulty)
+                  }
                   data-testid="campaign-briefing-launch"
                 >
                   {selectedUnlocked
-                    ? selectedEarned > 0
-                      ? 'Replay Assault'
-                      : selectedMission.isBoss
-                        ? 'Challenge Boss'
-                        : 'Launch Assault'
+                    ? effectiveDifficulty !== 'standard'
+                      ? `Launch ${DIFFICULTY_META[effectiveDifficulty].label}`
+                      : selectedEarned > 0
+                        ? 'Replay Assault'
+                        : selectedMission.isBoss
+                          ? 'Challenge Boss'
+                          : 'Launch Assault'
                     : 'Locked Island'}
                 </button>
               </div>
             </div>
+
+            {selectedUnlocked ? (
+              <div
+                class="difficulty-row"
+                role="group"
+                aria-label="Mission difficulty"
+                data-testid="campaign-difficulty"
+              >
+                {(['standard', 'heroic', 'mythic'] as const).map((tier) => {
+                  const locked =
+                    (tier === 'heroic' && !heroicUnlocked) ||
+                    (tier === 'mythic' && !mythicUnlocked);
+                  const active = effectiveDifficulty === tier;
+                  return (
+                    <button
+                      key={tier}
+                      type="button"
+                      class={`difficulty-btn tier-${tier}${active ? ' on' : ''}`}
+                      disabled={locked}
+                      aria-pressed={active}
+                      onClick={() => setDifficulty(tier)}
+                      data-testid={`campaign-diff-${tier}`}
+                      title={
+                        locked
+                          ? tier === 'heroic'
+                            ? 'Earn 1★ on Standard to unlock Heroic'
+                            : 'Earn 1★ on Heroic to unlock Mythic'
+                          : DIFFICULTY_META[tier].note
+                      }
+                    >
+                      <strong>{DIFFICULTY_META[tier].label}</strong>
+                      <small>{locked ? 'Locked' : DIFFICULTY_META[tier].mult}</small>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+
+            {selectedMeta !== null ? (
+              <p class="story-log-line" data-testid="campaign-story-log">
+                <strong>Chronicle:</strong> {selectedMeta.storyLog}
+              </p>
+            ) : null}
 
             {selectedQuote !== null ? (
               <blockquote class="briefing-quote">&ldquo;{selectedQuote}&rdquo;</blockquote>
             ) : (
               <p class="campaign-brief">{selectedMission.subtitle}</p>
             )}
+
+            {selectedMeta !== null ? (
+              <div class="briefing-objectives" data-testid="campaign-objectives">
+                <div class="objectives-head">
+                  <span class="small">
+                    <strong>Bonus Objectives</strong> (Earn extra Starfire Crowns &amp; Astral Dust)
+                  </span>
+                  {!firstCleared ? (
+                    <span class="first-clear-pill">
+                      First Clear: +{selectedMeta.firstClearCrowns} ☀ · +
+                      {selectedMeta.firstClearDust} ✧
+                      {selectedMeta.firstClearChest !== null
+                        ? ` · +1 ${selectedMeta.firstClearChest} key`
+                        : ''}
+                    </span>
+                  ) : (
+                    <span class="dim small">First-Clear Bonus Claimed ✓</span>
+                  )}
+                </div>
+                <ul class="objectives-list">
+                  {selectedMeta.objectives.map((obj) => {
+                    const done = chronicle.objectivesDone.includes(obj.id);
+                    return (
+                      <li key={obj.id} class={done ? 'obj-item done' : 'obj-item'}>
+                        <span class="obj-check" aria-hidden="true">
+                          {done ? '✓' : '○'}
+                        </span>
+                        <span class="obj-label">{obj.label}</span>
+                        <span class="obj-reward small">
+                          +{obj.crownReward} ☀ · +{obj.dustReward} ✧
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
 
             <div class="briefing-mutators">
               <span class="dim small">{selectedMission.mutator}</span>
@@ -237,13 +477,17 @@ export const CampaignModal = memo(function CampaignModal({
             const earned = progress.stars[mission.id] ?? 0;
             const squadTotal = mission.squads.reduce((sum, s) => sum + s.count, 0);
             const isSelected = selectedMission?.id === mission.id;
+            const meta = storyMetaForMission(mission.id);
+            const doneObjCount = meta.objectives.filter((o) =>
+              chronicle.objectivesDone.includes(o.id),
+            ).length;
             return (
               <article
                 key={mission.id}
                 class={`campaign-card${mission.isBoss ? ' boss' : ''}${unlocked ? '' : ' locked'}${isSelected ? ' selected' : ''}`}
                 style={{ '--biome-accent': biomeMeta.accentHex }}
                 data-testid={`campaign-mission-${mission.id}`}
-                onClick={() => setSelectedId(mission.id)}
+                onClick={() => handleSelectMission(mission.id)}
               >
                 <div class="campaign-card-head">
                   <div>
@@ -283,14 +527,16 @@ export const CampaignModal = memo(function CampaignModal({
                 </div>
 
                 <div class="campaign-card-foot">
-                  <span class="dim small">+{mission.baseXp} Paragon Mastery XP</span>
+                  <span class="dim small">
+                    +{mission.baseXp} Mastery XP · {doneObjCount}/3 Objectives
+                  </span>
                   <button
                     type="button"
                     class={mission.isBoss ? 'primary' : unlocked ? 'primary' : undefined}
                     disabled={!unlocked}
                     onClick={(event) => {
                       event.stopPropagation();
-                      actions.launchCampaignMission(mission.id);
+                      actions.launchCampaignMission(mission.id, 'standard');
                     }}
                     data-testid={`campaign-launch-${mission.id}`}
                   >
@@ -310,6 +556,22 @@ export const CampaignModal = memo(function CampaignModal({
       </div>
 
       <div class="row">
+        <button
+          type="button"
+          class="quiet"
+          onClick={() => actions.openPanel('warforge')}
+          data-testid="campaign-to-forge"
+        >
+          War-Forge &amp; Relics
+        </button>
+        <button
+          type="button"
+          class="quiet"
+          onClick={() => actions.openPanel('vault')}
+          data-testid="campaign-to-vault"
+        >
+          Astrolabe Vault
+        </button>
         <button
           type="button"
           class="primary"

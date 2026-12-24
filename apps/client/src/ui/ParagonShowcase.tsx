@@ -461,6 +461,7 @@ export function ParagonShowcase({
   quality: QualityName;
 }) {
   const [webglFailed, setWebglFailed] = useState(false);
+  const [ready3d, setReady3d] = useState(false);
   const [spinning, setSpinning] = useState<boolean>(() => !prefersReducedMotion());
   const [hoveredSlot, setHoveredSlot] = useState<ShowcaseSlot | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -594,11 +595,12 @@ export function ParagonShowcase({
           disposed: false,
         };
         stageRef.current = runtime;
-
-        await loadHeroIntoStage(runtime, paragon, height, summary.rank, equippedSkin.rigHex);
+        // Kick off GLB stream non-blockingly so the procedural hero paints on frame 1 immediately.
+        void loadHeroIntoStage(runtime, paragon, height, summary.rank, equippedSkin.rigHex);
         if (cancelled || runtime.disposed) return;
 
         let lastTime = performance.now();
+        let painted = false;
         const tick = (now: number): void => {
           if (runtime === null || runtime.disposed) return;
           const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
@@ -648,6 +650,10 @@ export function ParagonShowcase({
           }
 
           void runtime.renderer.render(runtime.scene, runtime.camera);
+          if (!painted && !cancelled) {
+            painted = true;
+            setReady3d(true);
+          }
           runtime.rafId = window.requestAnimationFrame(tick);
         };
         runtime.rafId = window.requestAnimationFrame(tick);
@@ -786,13 +792,27 @@ export function ParagonShowcase({
           aria-hidden="true"
         />
         {use3d ? (
-          <canvas
-            ref={canvasRef}
-            class="showcase-canvas"
-            width={240}
-            height={148}
-            aria-label={ariaLabel}
-          />
+          <>
+            {!ready3d && portraitUrl !== null ? (
+              <div class="showcase-portrait-pedestal">
+                <img
+                  src={portraitUrl}
+                  alt=""
+                  width="192"
+                  height="192"
+                  draggable={false}
+                  class="showcase-portrait-img"
+                />
+              </div>
+            ) : null}
+            <canvas
+              ref={canvasRef}
+              class="showcase-canvas"
+              width={240}
+              height={148}
+              aria-label={ariaLabel}
+            />
+          </>
         ) : (
           <div class="showcase-portrait-pedestal">
             {portraitUrl !== null ? (
