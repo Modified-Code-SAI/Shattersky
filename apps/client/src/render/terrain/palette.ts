@@ -64,6 +64,7 @@ export const PALETTE_UNIFORMS = {
   leafTint: uniform(new Vector3(1, 1, 1)),
   snowCap: uniform(0),
   calderaGlow: uniform(0),
+  veinColour: colourUniform(0x4de6ff),
 } as const;
 
 /** Updates every terrain, cliff, grass, and foliage colour uniform for the active biome. */
@@ -84,6 +85,7 @@ export function applyBiomePalette(terrain: BiomeTerrainPalette): void {
   );
   PALETTE_UNIFORMS.snowCap.value = terrain.snowCap ?? 0;
   PALETTE_UNIFORMS.calderaGlow.value = terrain.calderaGlow ?? 0;
+  setHexLinear(PALETTE_UNIFORMS.veinColour.value, terrain.veinColour ?? 0x4de6ff);
 }
 
 /**

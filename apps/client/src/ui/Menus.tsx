@@ -32,11 +32,14 @@ import {
   availableTalentPoints,
   emptyChronicle,
   hasDailyFirstWin,
+  hasDailyTrialBounty,
   todayKey,
   unclaimedRewardCount,
   wardenLevelSummary,
   type WardenChronicle,
 } from '../game/chronicle.ts';
+import { dailySkyTrialForDay } from '../game/sky-trials.ts';
+import { BIOMES } from '../render/biomes.ts';
 import {
   emptyMasteryProgress,
   equippedSkinFor,
@@ -529,13 +532,19 @@ const EXPEDITION_STAGES = [
 function ExpeditionStagingPanel({
   paragon,
   bestStage,
+  chronicle,
   actions,
 }: {
   paragon: ParagonId;
   bestStage: number;
+  chronicle: WardenChronicle;
   actions: UiActions;
 }) {
   const hero = GAME_DATA.paragons.find((entry) => entry.id === paragon) ?? GAME_DATA.paragons[0];
+  const day = todayKey();
+  const dailyTrial = dailySkyTrialForDay(day);
+  const trialBiome = BIOMES[dailyTrial.biome];
+  const trialReady = hasDailyTrialBounty(chronicle, day);
   const launchSolo = (): void => {
     if (actions.playExpedition !== undefined) actions.playExpedition(false);
     else actions.playSkirmish();
@@ -546,8 +555,36 @@ function ExpeditionStagingPanel({
   };
   return (
     <div class="expedition-staging" data-testid="menu-expedition-panel">
+      <section
+        class={`daily-trial-card${trialReady ? ' ready' : ' claimed'}`}
+        style={{ '--biome-accent': trialBiome.accentHex }}
+        data-testid="daily-trial-card"
+      >
+        <div class="daily-trial-head">
+          <span class="modal-kicker">Daily Sky-Trial · {trialBiome.shortName}</span>
+          <span class={`daily-trial-status${trialReady ? ' ready' : ''}`}>
+            {trialReady ? 'Bounty Ready' : 'Cleared Today ✓'}
+          </span>
+        </div>
+        <h4>{dailyTrial.name}</h4>
+        <p class="dim small">{dailyTrial.subtitle}</p>
+        <div class="daily-trial-foot">
+          <span class="small daily-trial-loot">
+            +{dailyTrial.bountyCrowns} ☀ · +{dailyTrial.bountyDust} ✧ · 1 Gilded Key
+          </span>
+          <button
+            type="button"
+            class={trialReady ? 'primary daily-trial-btn' : 'quiet daily-trial-btn'}
+            onClick={() => actions.playDailyTrial?.()}
+            data-testid="menu-daily-trial"
+          >
+            {trialReady ? 'Launch Trial →' : 'Replay Trial'}
+          </button>
+        </div>
+      </section>
+
       <div class="expedition-staging-head">
-        <span class="modal-kicker">5-Stage Roguelite Ascent</span>
+        <span class="modal-kicker">5-Stage Roguelite Ascent + Endless</span>
         <h3>Sky-Expedition</h3>
         <p class="dim small">
           Conquer five escalating Biome Boss Titans across tactical islands. Draft a gilded Relic
@@ -878,6 +915,7 @@ export const MainMenu = memo(function MainMenu({
               <ExpeditionStagingPanel
                 paragon={paragon}
                 bestStage={expeditionBestStage}
+                chronicle={chronicle}
                 actions={actions}
               />
             ) : (

@@ -192,3 +192,20 @@ test('Field Codex Saga & Lore Archive unlocks starter scrolls and plays Cutscene
 
   expect(errors).toEqual([]);
 });
+
+test('Daily Rotating Sky-Trial displays bounty card and launches cleanly into a live Trial assault', async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  await page.goto('./');
+
+  await page.getByTestId('menu-expedition').click();
+  await expect(page.getByTestId('daily-trial-card')).toBeVisible();
+  await expect(page.getByTestId('daily-trial-card')).toContainText('Bounty Ready');
+
+  await page.getByTestId('menu-daily-trial').click();
+  await expect(page.getByTestId('deck')).toBeVisible();
+  await expect(page.getByTestId('retreat')).toBeVisible();
+
+  expect(errors).toEqual([]);
+});

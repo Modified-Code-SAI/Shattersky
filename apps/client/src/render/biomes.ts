@@ -38,6 +38,8 @@ export interface BiomeTerrainPalette {
   readonly snowCap?: number;
   /** Optional molten caldera under-lighting on overhanging volcanic foliage (0..1). */
   readonly calderaGlow?: number;
+  /** Optional glowing cliff ley-line crystal/magma vein hex colour. */
+  readonly veinColour?: number;
 }
 
 export interface BiomeWeather {
@@ -284,6 +286,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeProfile>> = {
       stoneCool: 0xb3a694,
       crease: 0x6f6654,
       leafTint: [1.0, 1.0, 1.0],
+      veinColour: 0x4de6ff,
     },
     look: HIGHMEADOW,
     weather: { kind: 'clear', rate: 0, stormFlash: false },
@@ -305,6 +308,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeProfile>> = {
       stoneCool: 0xa46949,
       crease: 0x5c3726,
       leafTint: [1.32, 0.94, 0.56],
+      veinColour: 0xffb946,
     },
     look: SUNCREST_LOOK,
     weather: { kind: 'dust', rate: 16, stormFlash: false },
@@ -327,6 +331,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeProfile>> = {
       crease: 0x3a4d61,
       leafTint: [0.76, 0.94, 1.02],
       snowCap: 1.0,
+      veinColour: 0x7eeeff,
     },
     look: FROSTSPIRE_LOOK,
     weather: { kind: 'snow', rate: 28, stormFlash: false },
@@ -349,6 +354,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeProfile>> = {
       crease: 0x241617,
       leafTint: [0.62, 0.4, 0.32],
       calderaGlow: 1.0,
+      veinColour: 0xff4e12,
     },
     look: STORMPEAK_LOOK,
     weather: { kind: 'embers', rate: 22, stormFlash: true },

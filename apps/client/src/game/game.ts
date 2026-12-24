@@ -72,6 +72,7 @@ import {
   claimAllVaultRewards,
   claimBiomeMilestone,
   claimDailyContract,
+  claimDailyTrialReward,
   claimDailyTribute,
   craftRelic,
   dailyContractsForDay,
@@ -96,6 +97,7 @@ import {
   type WardenChronicle,
 } from './chronicle.ts';
 import { STORY_SCENES, storyMetaForMission, storySceneFor, type StoryScene } from './story.ts';
+import { dailySkyTrialForDay, missionForDailyTrial, type DailySkyTrialDef } from './sky-trials.ts';
 import { CombatTextPool } from './combat-text.ts';
 import {
   ascendEndless,
@@ -461,6 +463,8 @@ export class Game implements UiActions {
   #bossBreached = false;
   /** Currently active Community Stronghold being raided, or null. */
   #activeStronghold: SharedStronghold | null = null;
+  /** Currently active Daily Rotating Sky-Trial Challenge, or null. */
+  #activeDailyTrial: DailySkyTrialDef | null = null;
   /** Active Solo Roguelite Sky-Expedition run state, or null outside Expedition. */
   #expedition: ExpeditionRun | null = null;
   /** Persisted best Sky-Expedition stage record on this machine. */
@@ -2998,13 +3002,15 @@ export class Game implements UiActions {
               phaseLabel:
                 expeditionModel !== null
                   ? `Sky-Expedition · Stage ${expeditionModel.stage}/${expeditionModel.maxStages}`
-                  : this.#activeMission !== null
-                    ? `Sky-Conquest · Island ${this.#activeMission.index}`
-                    : this.#activeStronghold !== null
-                      ? `Community Raid · ${this.#activeStronghold.title}`
-                      : this.#scenario.kind === 'builder'
-                        ? 'Home Citadel'
-                        : null,
+                  : this.#activeDailyTrial !== null
+                    ? `Daily Sky-Trial · ${BIOMES[this.#activeDailyTrial.biome].shortName}`
+                    : this.#activeMission !== null
+                      ? `Sky-Conquest · Island ${this.#activeMission.index}`
+                      : this.#activeStronghold !== null
+                        ? `Community Raid · ${this.#activeStronghold.title}`
+                        : this.#scenario.kind === 'builder'
+                          ? 'Home Citadel'
+                          : null,
             })
           : null,
       raid:
@@ -3401,6 +3407,7 @@ export class Game implements UiActions {
 
   playProvingGround(): void {
     this.#activeMission = null;
+    this.#activeDailyTrial = null;
     this.#activeStronghold = null;
     this.#expedition = null;
     this.#spectating = false;
@@ -3412,6 +3419,7 @@ export class Game implements UiActions {
 
   playSkirmish(): void {
     this.#activeMission = null;
+    this.#activeDailyTrial = null;
     this.#activeStronghold = null;
     this.#expedition = null;
     this.#spectating = false;
@@ -3434,6 +3442,7 @@ export class Game implements UiActions {
 
   playFreeForAll(): void {
     this.#activeMission = null;
+    this.#activeDailyTrial = null;
     this.#activeStronghold = null;
     this.#expedition = null;
     this.#spectating = false;
@@ -3455,6 +3464,7 @@ export class Game implements UiActions {
 
   playTeamMatch(): void {
     this.#activeMission = null;
+    this.#activeDailyTrial = null;
     this.#activeStronghold = null;
     this.#expedition = null;
     this.#spectating = false;
@@ -3481,6 +3491,7 @@ export class Game implements UiActions {
       return;
     }
     this.#activeMission = null;
+    this.#activeDailyTrial = null;
     this.#activeStronghold = null;
     this.#spectating = false;
     this.#seed = (this.#seed + 1) % MAX_SEED;
@@ -3504,6 +3515,7 @@ export class Game implements UiActions {
 
   openBuilder(): void {
     this.#activeMission = null;
+    this.#activeDailyTrial = null;
     this.#activeStronghold = null;
     this.#expedition = null;
     this.#spectating = false;
@@ -3521,6 +3533,7 @@ export class Game implements UiActions {
     const blueprint = this.#blueprint;
     if (blueprint === null) return;
     this.#activeMission = null;
+    this.#activeDailyTrial = null;
     this.#activeStronghold = null;
     this.#expedition = null;
     this.#spectating = false;
@@ -3548,6 +3561,7 @@ export class Game implements UiActions {
     lobby: LobbyView | null = null,
   ): void {
     this.#activeMission = null;
+    this.#activeDailyTrial = null;
     this.#activeStronghold = null;
     this.#expedition = null;
     this.#bossBreached = false;
@@ -3647,6 +3661,7 @@ export class Game implements UiActions {
 
   toMenu(): void {
     this.#activeMission = null;
+    this.#activeDailyTrial = null;
     this.#activeStronghold = null;
     this.#expedition = null;
     this.#spectating = false;
@@ -3812,6 +3827,10 @@ export class Game implements UiActions {
     }
     if (this.#expedition !== null) {
       this.playExpedition(this.#expedition.coop);
+      return;
+    }
+    if (this.#activeDailyTrial !== null) {
+      this.playDailyTrial();
       return;
     }
     if (this.#activeMission !== null) {
@@ -4294,6 +4313,7 @@ export class Game implements UiActions {
   launchCampaignMission(missionId: string, difficulty: CampaignDifficulty = 'standard'): void {
     const mission = CAMPAIGN_MISSIONS.find((entry) => entry.id === missionId);
     if (mission === undefined || !isMissionUnlocked(mission.id, this.#account.campaign)) return;
+    this.#activeDailyTrial = null;
     this.#activeMission = mission;
     this.#activeCampaignDifficulty = difficulty;
     this.#bossBreached = false;
@@ -4340,6 +4360,39 @@ export class Game implements UiActions {
       const intro = bossCallout(mission.bossId, 'intro');
       if (intro !== null) this.#sounds?.callout?.(intro);
     }
+    this.#dirty = true;
+  }
+
+  playDailyTrial(): void {
+    const trial = dailySkyTrialForDay(todayKey());
+    const mission = missionForDailyTrial(trial);
+    this.#activeDailyTrial = trial;
+    this.#activeMission = mission;
+    this.#activeCampaignDifficulty = 'heroic';
+    this.#expedition = null;
+    this.#bossBreached = false;
+    this.#activeStronghold = null;
+    this.#spectating = false;
+    this.#stage.setBiome?.(trial.biome);
+    this.#sounds?.setBiome?.(trial.biome);
+    this.#start(
+      campaignScenario(mission, this.#data, this.#settings.paragon, {
+        difficulty: 'heroic',
+        chronicle: this.#chronicle,
+      }),
+      'raid',
+      false,
+    );
+    this.#say(`Daily Sky-Trial: ${trial.name} (${BIOMES[trial.biome].name})!`);
+    this.#warBanner = {
+      id: this.#nextBannerId++,
+      kicker: `DAILY SKY-TRIAL · ${BIOMES[trial.biome].shortName.toUpperCase()}`,
+      title: trial.name,
+      detail: `${trial.subtitle} · Bounty: +${trial.bountyCrowns} ☀ + 1 Gilded Key`,
+      tone: 'gold',
+    };
+    this.#warBannerUntil = -3800;
+    this.#sounds?.playStinger?.('bossIntro');
     this.#dirty = true;
   }
 
@@ -4809,6 +4862,32 @@ export class Game implements UiActions {
         );
       }
       this.#dirty = true;
+    }
+
+    if (this.#activeDailyTrial !== null) {
+      if (sigils > 0) {
+        const trialRes = claimDailyTrialReward(
+          this.#chronicle,
+          this.#activeDailyTrial.dayKey,
+          sigils,
+        );
+        if (trialRes !== null) {
+          this.#chronicle = trialRes.next;
+          saveChronicle(this.#store, this.#chronicle);
+          this.#sounds?.playStinger?.('legendaryDrop');
+          this.#showRewardToast(
+            'Daily Sky-Trial Conquered!',
+            trialRes.mythicBonus
+              ? '+420 Crowns · +160 Dust · +1 Gilded Key · +1 Mythic Key (3★ Bonus!)'
+              : '+420 Crowns · +160 Dust · +1 Gilded Vault Key!',
+          );
+          this.#say(`Daily Sky-Trial Bounty Claimed (${sigils} ★)!`);
+        }
+        this.#awardActiveParagonXp(160);
+      } else {
+        this.#awardActiveParagonXp(45);
+      }
+      return;
     }
 
     if (mission !== null) {

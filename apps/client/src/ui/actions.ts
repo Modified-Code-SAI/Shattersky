@@ -260,6 +260,8 @@ export interface UiActions {
   claimAllVaultRewards?(): void;
   /** Continues a victorious 5-stage Sky-Expedition into Endless Sky-Ascension (Stage 6+). */
   ascendEndlessExpedition?(): void;
+  /** Launches today's date-seeded Daily Rotating Sky-Trial Challenge fortress. */
+  playDailyTrial?(): void;
 
   // Settings
   changeSetting<K extends keyof Settings>(key: K, value: Settings[K]): void;

@@ -678,6 +678,8 @@ export interface WardenChronicle {
   readonly tributeStreak: number;
   /** Calendar day (`YYYY-MM-DD`) on which Daily First-Victory 2x bonus was claimed. */
   readonly firstWinDay: string | null;
+  /** Calendar day (`YYYY-MM-DD`) on which today's Daily Sky-Trial bounty was claimed. */
+  readonly trialClaimedDay?: string | null;
   /** Lifetime counters for achievements. */
   readonly stats: {
     readonly totalRaids: number;
@@ -825,6 +827,7 @@ export function emptyChronicle(dayKey: string = todayKey()): WardenChronicle {
     lastTributeDay: null,
     tributeStreak: 0,
     firstWinDay: null,
+    trialClaimedDay: null,
     stats: {
       totalRaids: 0,
       totalSigils: 0,
@@ -1207,6 +1210,36 @@ export function ensureContractDay(state: WardenChronicle, dayKey: string): Warde
 /** True when the player's Daily First-Victory 2x Starfire & XP bonus is still ready today. */
 export function hasDailyFirstWin(state: WardenChronicle, dayKey: string = todayKey()): boolean {
   return state.firstWinDay !== dayKey;
+}
+
+/** True when today's rotating Daily Sky-Trial bounty has not yet been claimed. */
+export function hasDailyTrialBounty(state: WardenChronicle, dayKey: string = todayKey()): boolean {
+  return state.trialClaimedDay !== dayKey;
+}
+
+/** Claims today's Daily Sky-Trial Bounty (+420 Crowns, +160 Dust, +240 XP, +1 Gilded Key; +1 Mythic Key on 3 ★). */
+export function claimDailyTrialReward(
+  state: WardenChronicle,
+  dayKey: string,
+  sigils: number,
+): { readonly next: WardenChronicle; readonly mythicBonus: boolean } | null {
+  if (sigils <= 0 || state.trialClaimedDay === dayKey) return null;
+  const mythicBonus = sigils >= 3;
+  return {
+    mythicBonus,
+    next: {
+      ...state,
+      xp: state.xp + 240,
+      crowns: state.crowns + 420,
+      dust: state.dust + 160,
+      keys: {
+        ...state.keys,
+        gilded: state.keys.gilded + 1,
+        mythic: state.keys.mythic + (mythicBonus ? 1 : 0),
+      },
+      trialClaimedDay: dayKey,
+    },
+  };
 }
 
 /** Claims today's 7-Day Tribute Streak reward if not yet claimed today. */
@@ -1915,6 +1948,10 @@ export function sanitiseChronicle(raw: unknown, dayKey: string = todayKey()): Wa
       firstWinDay:
         typeof r.firstWinDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.firstWinDay)
           ? r.firstWinDay
+          : null,
+      trialClaimedDay:
+        typeof r.trialClaimedDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.trialClaimedDay)
+          ? r.trialClaimedDay
           : null,
       stats: {
         totalRaids: clampNonNegInt(rawStats.totalRaids),

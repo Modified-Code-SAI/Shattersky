@@ -7862,7 +7862,10 @@ button:focus-visible,
 
 .boss-bar ~ .ceremony-banner,
 #hud[data-screen='raid'] .boss-bar ~ .ceremony-banner,
-#hud[data-screen='aid'] .boss-bar ~ .ceremony-banner {
+#hud[data-screen='aid'] .boss-bar ~ .ceremony-banner,
+.boss-bar ~ .war-banner,
+#hud[data-screen='raid'] .boss-bar ~ .war-banner,
+#hud[data-screen='aid'] .boss-bar ~ .war-banner {
   top: 52%;
   transform: translate(-50%, -50%);
 }
@@ -10279,4 +10282,77 @@ button:focus-visible,
 .act-mastery-pill.mythic {
   border-color: rgb(206 146 255 / 50%);
   color: #e4bdff;
+}
+
+/* --- Cycle 8: Daily Rotating Sky-Trial Challenge Card --- */
+.daily-trial-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  padding: 0.62rem 0.72rem;
+  margin-bottom: 0.68rem;
+  border-radius: var(--radius-small);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--biome-accent, var(--accent)) 18%, rgb(16 22 36 / 95%)),
+    rgb(11 16 26 / 96%)
+  );
+  border: 1px solid color-mix(in srgb, var(--biome-accent, var(--accent)) 55%, var(--edge));
+}
+
+.daily-trial-card.ready {
+  box-shadow: 0 0 18px color-mix(in srgb, var(--biome-accent, var(--accent)) 24%, transparent);
+}
+
+.daily-trial-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.daily-trial-status {
+  flex: none;
+  white-space: nowrap;
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 0.08rem 0.44rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 10%);
+  color: #b8c8dc;
+}
+
+.daily-trial-status.ready {
+  background: linear-gradient(135deg, #ffd875, #e69d35);
+  color: #151006;
+}
+
+.daily-trial-card h4 {
+  margin: 0.05rem 0 0;
+  font-size: 0.96rem;
+  color: #fff4d6;
+}
+
+.daily-trial-card p {
+  margin: 0;
+}
+
+.daily-trial-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.24rem;
+}
+
+.daily-trial-loot {
+  color: #ffe394;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.daily-trial-btn {
+  font-size: 0.78rem;
+  padding: 0.3rem 0.68rem;
 }

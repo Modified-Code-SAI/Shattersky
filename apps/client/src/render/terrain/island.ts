@@ -26,6 +26,7 @@ import {
   positionViewDirection,
   positionWorld,
   pow,
+  sin,
   smoothstep,
   texture,
   transformNormalByViewMatrix,
@@ -348,6 +349,26 @@ export function createRockMaterial(
   material.aoNode = mix(float(1), float(0.55), crease);
   const viewNormal: Vec3Node = normalize(transformNormalByViewMatrix(facing, cameraViewMatrix));
   material.normalNode = viewNormal;
+
+  // Glowing Aether & Magma cliff ley-line veins threaded through steep island rock crevices
+  // (0 extra draw calls; reveals the Starheart energy holding the island aloft).
+  const veinNoise = texture(noise, world.xz.mul(0.082).add(vec2(world.y.mul(0.065), 0))).r;
+  const veinBand = smoothstep(0.0, 0.085, abs(veinNoise.sub(0.5))).oneMinus();
+  const steepCliff = smoothstep(0.12, 0.65, facing.y).oneMinus();
+  const belowRim = smoothstep(0.06, 0.42, depth);
+  const veinMask = veinBand.mul(steepCliff).mul(belowRim).mul(mossy.oneMinus());
+  const veinPulse =
+    atmosphere !== undefined
+      ? sin(atmosphere.time.mul(1.8).add(world.x.mul(0.22)).add(world.z.mul(0.17)))
+          .mul(0.24)
+          .add(0.86)
+      : float(0.9);
+  const veinStrength = mix(float(0.52), float(1.45), PALETTE_UNIFORMS.calderaGlow);
+  let rockGlow: Vec3Node = PALETTE_UNIFORMS.veinColour
+    .mul(veinMask)
+    .mul(veinPulse)
+    .mul(veinStrength);
+
   if (atmosphere !== undefined && !simplified) {
     // Soft biome-aware Fresnel rim sheen along upward-facing cliff lips so islands pop against the cloud sea.
     const cliffFresnel: FloatNode = pow(
@@ -358,11 +379,10 @@ export function createRockMaterial(
       smoothstep(0.05, 0.55, depth).oneMinus(),
     );
     const rimTint: Vec3Node = mix(atmosphere.horizon.rgb, atmosphere.sunColour.rgb, 0.35);
-    material.emissiveNode = rimTint
-      .mul(cliffFresnel)
-      .mul(lipMask)
-      .mul(atmosphere.skyLight)
-      .mul(0.22);
+    rockGlow = rockGlow.add(
+      rimTint.mul(cliffFresnel).mul(lipMask).mul(atmosphere.skyLight).mul(0.22),
+    );
   }
+  material.emissiveNode = rockGlow;
   return material;
 }
