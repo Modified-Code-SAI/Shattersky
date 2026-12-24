@@ -259,6 +259,7 @@ export function RaidHud({
   mission = null,
   receipt = null,
   comboChain = null,
+  liveObjectives,
   nextMissionId = null,
   actions,
 }: {
@@ -271,6 +272,14 @@ export function RaidHud({
   receipt?: RaidRewardReceipt | null;
   /** Live in-raid rapid destruction combo chain pill. */
   comboChain?: { readonly count: number; readonly label: string } | null;
+  /** Live in-raid Campaign Bonus Objectives tracker. */
+  liveObjectives?: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly done: boolean;
+    readonly alreadyClaimed: boolean;
+    readonly detail?: string;
+  }[];
   /** Next unlocked campaign island ID when a mission is cleared. */
   nextMissionId?: string | null;
   actions: UiActions;
@@ -329,6 +338,25 @@ export function RaidHud({
             <strong>{comboChain.count}×</strong>
             <span>{comboChain.label}</span>
           </div>
+        ) : null}
+        {!ended && liveObjectives !== undefined && liveObjectives.length > 0 ? (
+          <ul
+            class="raid-objectives"
+            aria-label="Campaign bonus objectives"
+            data-testid="raid-objectives"
+          >
+            {liveObjectives.map((obj) => (
+              <li key={obj.id} class={obj.done ? 'raid-obj-item done' : 'raid-obj-item'}>
+                <span class="raid-obj-check" aria-hidden="true">
+                  {obj.done ? '✓' : '○'}
+                </span>
+                <span class="raid-obj-label">{obj.label}</span>
+                {obj.detail !== undefined ? (
+                  <span class="raid-obj-detail tabular">{obj.detail}</span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
         ) : null}
         <Loot loot={model.loot} />
         {model.kind === 'skirmish' && built !== null ? (

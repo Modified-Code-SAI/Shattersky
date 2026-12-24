@@ -166,8 +166,19 @@ export class LightPools {
     return this.#count;
   }
 
-  /** Synchronizes ground light pools for all luminous structures & Boss Titans on `islandId`. */
-  sync(world: WorldView, islandId: number, data: DataIndex): void {
+  /** Synchronizes ground light pools for all luminous structures, Boss Titans, and optional extra fixtures on `islandId`. */
+  sync(
+    world: WorldView,
+    islandId: number,
+    data: DataIndex,
+    extraPools?: readonly {
+      readonly x: number;
+      readonly z: number;
+      readonly colour: number;
+      readonly radius: number;
+      readonly strength: number;
+    }[],
+  ): void {
     let write = 0;
 
     for (const s of world.structures) {
@@ -205,6 +216,16 @@ export class LightPools {
           _colour.b,
           (boss.weakPointExposed ? 0.62 : 0.4) * phaseScale,
         );
+        write += 1;
+      }
+    }
+
+    if (extraPools !== undefined) {
+      for (const extra of extraPools) {
+        if (write >= MAX_POOLS) break;
+        _colour.setHex(extra.colour);
+        this.#place.setXYZW(write, extra.x, extra.z, extra.radius, 0);
+        this.#tint.setXYZW(write, _colour.r, _colour.g, _colour.b, extra.strength);
         write += 1;
       }
     }

@@ -61,6 +61,7 @@ import { clothColour, SurfaceLibrary, TEAM_COLOURS } from './materials/surface.t
 import { CombatLights } from './light/combat-lights.ts';
 import { LightPools } from './light/light-pools.ts';
 import { SunRig } from './light/sun.ts';
+import { UnitGrounding } from './light/unit-grounding.ts';
 import { BIOMES, biomeOf, type BiomeId } from './biomes.ts';
 import { HIGHMEADOW, LightState, sampleLight, type Look } from './look.ts';
 import { PostPipeline } from './post/pipeline.ts';
@@ -95,6 +96,7 @@ import { createRockMaterial, Island, type IslandTextures } from './terrain/islan
 import { BiomeLandmarks } from './terrain/landmarks.ts';
 import { applyBiomePalette } from './terrain/palette.ts';
 import { IslandTopologyLayer } from './terrain/topologies.ts';
+import { TrophyMonuments } from './terrain/trophy-monuments.ts';
 import { scatterShoulders } from './terrain/woods-shape.ts';
 import { createFoliageMaterial, Woods } from './terrain/woods.ts';
 
@@ -196,6 +198,8 @@ interface Ground {
   readonly brook: Brook;
   /** Bespoke scenic biome landmarks on the outer shoulders. */
   readonly landmarks: BiomeLandmarks;
+  /** Conquered Act Boss 3D trophy monuments on the Home Citadel & Menu Diorama. */
+  readonly trophies: TrophyMonuments;
   /** The far view laid out round this island. Null when the preset draws none. */
   backdrop: Backdrop | null;
   /** The preset the grass was last planted for, and how finely the far view was last cut. */
@@ -231,6 +235,7 @@ function disposeGround(ground: Ground): void {
   ground.woods.dispose();
   ground.brook.dispose();
   ground.landmarks.dispose();
+  ground.trophies.dispose();
   ground.backdrop?.dispose();
 }
 
@@ -281,6 +286,7 @@ export class Stage {
   readonly #sun: SunRig;
   readonly #combatLights: CombatLights;
   readonly #lightPools: LightPools;
+  readonly #unitGrounding: UnitGrounding;
   readonly #post: PostPipeline;
   readonly #textures: IslandTextures;
   readonly #surfaces: MaterialLayers;
@@ -332,6 +338,9 @@ export class Stage {
   #crowd: Crowd | null = null;
   #bosses: BossTitanLayer | null = null;
   #topology: IslandTopologyLayer | null = null;
+  #trophies: TrophyMonuments | null = null;
+  #conqueredBosses: readonly string[] = [];
+  #showTrophies = false;
   readonly #paragonSkinTints = new Map<
     string,
     { readonly owner: number; readonly type: string; readonly hex: number }
@@ -485,6 +494,8 @@ export class Stage {
     this.#combatLights = new CombatLights(this.scene, this.#quality.name);
     this.#lightPools = new LightPools(this.#atmosphere);
     this.scene.add(this.#lightPools.mesh);
+    this.#unitGrounding = new UnitGrounding();
+    this.scene.add(this.#unitGrounding.shadowMesh, this.#unitGrounding.auraMesh);
     this.#particles = new Particles(this.#atmosphere, textures.noise, this.#quality);
     this.scene.add(this.#particles.group);
     this.scene.add(this.#arcs.group);
@@ -598,6 +609,15 @@ export class Stage {
     this.#crowd?.setSkinTint(owner, paragonType, hex);
   }
 
+  /** Updates conquered Act Boss Trophy Monuments displayed on the Home Citadel & Menu Diorama. */
+  setConqueredBosses(bossIds: readonly string[], visible = true): void {
+    this.#conqueredBosses = [...bossIds];
+    this.#showTrophies = visible;
+    if (this.#trophies !== null) {
+      this.#trophies.setConqueredBosses(visible ? this.#conqueredBosses : []);
+    }
+  }
+
   /**
    * Chooses which island is on screen and builds its terrain. Everything
    * drawn so far is dropped, so it is safe to call again for a new match.
@@ -626,6 +646,7 @@ export class Stage {
     this.#director?.clear();
     this.#combatLights.clear();
     this.#lightPools.clear();
+    this.#unitGrounding.clear();
     if (this.#nextModels !== null) this.#swapModels(this.#nextModels);
 
     const shape = shapeOf(island);
@@ -653,11 +674,13 @@ export class Stage {
       // The one shown last is kept longest.
       this.#grounds.set(shapeKey, ground);
       ground.landmarks.setBiome(this.#biome);
+      ground.trophies.setConqueredBosses(this.#showTrophies ? this.#conqueredBosses : []);
       this.scene.add(
         ground.woods.group,
         ground.brook.group,
         ground.island.group,
         ground.landmarks.group,
+        ground.trophies.group,
       );
       this.scene.add(ground.grass.group);
       this.#terrain = ground;
@@ -665,6 +688,7 @@ export class Stage {
       this.#grass = ground.grass;
       this.#brook = ground.brook;
       this.#landmarks = ground.landmarks;
+      this.#trophies = ground.trophies;
       this.#showFarView();
       for (const [key, old] of this.#grounds) {
         if (this.#grounds.size <= GROUNDS_KEPT) break;
@@ -993,7 +1017,18 @@ export class Stage {
     }
     this.#structures?.sync(world, seconds, this.#time);
     if (this.#viewedIsland !== null) {
-      this.#lightPools.sync(world, this.#viewedIsland, this.#data);
+      const trophyPools =
+        this.#showTrophies && this.#trophies !== null && this.#trophies.placements.length > 0
+          ? this.#trophies.placements.map((p) => ({
+              x: p.x,
+              z: p.z,
+              colour: p.glowHex,
+              radius: 2.8,
+              strength: 0.34,
+            }))
+          : undefined;
+      this.#lightPools.sync(world, this.#viewedIsland, this.#data, trophyPools);
+      this.#unitGrounding.sync(world, this.#viewedIsland, this.#data, this.#time);
     }
     this.#crowd?.sync(world, blend, seconds);
     this.#bosses?.sync(world, blend, seconds, this.#time, this.#telegraphs);
@@ -1028,6 +1063,7 @@ export class Stage {
       this.#time,
       this.#reducedMotion ? this.#weather.flashBoost * 0.25 : this.#weather.flashBoost,
     );
+    this.#trophies?.update(this.#time, this.#reducedMotion);
     this.#terrain?.backdrop?.update(this.#time, this.#reducedMotion);
     const area = this.#islandArea;
     if (area !== null) {
@@ -1243,6 +1279,7 @@ export class Stage {
     this.#post.dispose();
     this.#combatLights.dispose();
     this.#lightPools.dispose();
+    this.#unitGrounding.dispose();
     this.#sun.dispose();
     this.#sky.dispose();
     this.#cloudSea.dispose();
@@ -1410,11 +1447,14 @@ export class Stage {
     brook.setBiome(this.#biome);
     const landmarks = new BiomeLandmarks(shape, scatter, this.#library);
     landmarks.setBiome(this.#biome);
+    const trophies = new TrophyMonuments(shape, this.#library);
+    trophies.setConqueredBosses(this.#showTrophies ? this.#conqueredBosses : []);
     return {
       shape,
       woods: this.#plantWoods(shape, scatter),
       brook,
       landmarks,
+      trophies,
       island: new Island(
         shape,
         scatter,
@@ -1510,9 +1550,11 @@ export class Stage {
     ground.woods.group.removeFromParent();
     ground.brook.group.removeFromParent();
     ground.landmarks.group.removeFromParent();
+    ground.trophies.group.removeFromParent();
     ground.backdrop?.group.removeFromParent();
     this.#terrain = null;
     this.#landmarks = null;
+    this.#trophies = null;
   }
 
   #applyQuality(name: QualityName): void {

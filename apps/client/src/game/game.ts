@@ -89,7 +89,7 @@ import {
   type VaultOpenResult,
   type WardenChronicle,
 } from './chronicle.ts';
-import { STORY_SCENES, storySceneFor, type StoryScene } from './story.ts';
+import { STORY_SCENES, storyMetaForMission, storySceneFor, type StoryScene } from './story.ts';
 import { CombatTextPool } from './combat-text.ts';
 import {
   createExpeditionRun,
@@ -494,6 +494,7 @@ export class Game implements UiActions {
     this.#blueprint = options.account.blueprint;
     this.#unlistenAccount = options.account.listen({
       onChange: () => {
+        this.#syncTrophyMonuments();
         this.#dirty = true;
       },
       // Signing in can bring the blueprint saved on another computer.
@@ -1434,6 +1435,7 @@ export class Game implements UiActions {
     this.#turnTo = null;
     this.#views.clear();
     this.#stage.showIsland(this.#island);
+    this.#syncTrophyMonuments();
     this.#applyParagonSkins();
     this.#equip(screen);
 
@@ -2047,7 +2049,12 @@ export class Game implements UiActions {
       this.#lastRaidReceipt = null;
     } else if (event.type === 'squadLanded' && event.owner === local) {
       if (this.#data.paragon(event.unitType) !== undefined) {
+        const wasUsed = this.#raidUsedParagon;
         this.#raidUsedParagon = true;
+        if (!wasUsed && this.#activeMission !== null) {
+          this.#sounds?.playStreakTick?.(7);
+          this.#dirty = true;
+        }
       }
     } else if (event.type === 'raidEnded' && event.attackers.includes(local)) {
       this.#raidStreak = 0;
@@ -3101,6 +3108,37 @@ export class Game implements UiActions {
                         : 'DOUBLE BREACH!',
             }
           : null,
+      liveObjectives:
+        inMatch && watching === null && this.#activeMission !== null && raid !== null
+          ? storyMetaForMission(this.#activeMission.id).objectives.map((obj) => {
+              const alreadyClaimed = this.#chronicle.objectivesDone.includes(obj.id);
+              const elapsedSec = Math.max(
+                0,
+                Math.floor((world.tick - this.#raidStartedTick) / TICK_RATE),
+              );
+              const done =
+                alreadyClaimed ||
+                (obj.kind === 'useParagon' && this.#raidUsedParagon) ||
+                (obj.kind === 'threeSigils' && raid.sigils.length >= obj.threshold) ||
+                (obj.kind === 'fastClear' &&
+                  raid.phase === 'ended' &&
+                  raid.sigils.length > 0 &&
+                  elapsedSec <= obj.threshold);
+              const detail =
+                obj.kind === 'fastClear' && !done && raid.phase !== 'ended'
+                  ? elapsedSec <= obj.threshold
+                    ? `${obj.threshold - elapsedSec}s left`
+                    : 'Expired'
+                  : undefined;
+              return {
+                id: obj.id,
+                label: obj.label,
+                done,
+                alreadyClaimed,
+                ...(detail !== undefined ? { detail } : {}),
+              };
+            })
+          : undefined,
     };
   }
 
@@ -4535,6 +4573,16 @@ export class Game implements UiActions {
     });
   }
 
+  /** Syncs conquered 3D Act Boss Trophy Monuments onto the Home Citadel & Menu Diorama. */
+  #syncTrophyMonuments(): void {
+    const stars = this.#account.campaign.stars;
+    const conquered = (['hm-3', 'sc-3', 'fs-3', 'sp-3'] as const).filter(
+      (id) => (stars[id] ?? 0) > 0,
+    );
+    const visible = this.#screen === 'menu' || this.#scenario.kind === 'builder';
+    this.#stage.setConqueredBosses?.(conquered, visible);
+  }
+
   /** Syncs every Paragon's equipped 3D Crest Skin tint onto the 3D stage. */
   #applyParagonSkins(): void {
     const local = this.#session.localPlayer;
@@ -4546,6 +4594,10 @@ export class Game implements UiActions {
 
   /** Grants campaign stars, Warden Chronicle XP/Crowns/Dust/Keys, and Paragon Mastery XP after completing a raid. */
   #grantPostRaidProgress(sigils: number): void {
+    // Engage a gentle cinematic victory orbit around the conquered fortress when motion is enabled.
+    if (sigils > 0 && !this.#reducedMotion() && this.#scenario.kind !== 'skirmish') {
+      this.#rig.spin = 0.085;
+    }
     const mission = this.#activeMission;
     const world = this.#session.sim.world;
     const raid = this.#raid();

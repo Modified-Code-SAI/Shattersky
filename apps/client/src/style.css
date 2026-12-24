@@ -7856,11 +7856,16 @@ button:focus-visible,
 }
 
 .boss-bar ~ .raid {
-  top: calc(var(--under-bar) + 4.95rem);
+  top: calc(var(--under-bar) + 6.15rem);
+}
+
+.boss-bar ~ .ceremony-banner {
+  top: 54%;
+  transform: translate(-50%, -50%);
 }
 
 .spectator-banner ~ .boss-bar ~ .raid {
-  top: calc(var(--under-bar) + 7.4rem);
+  top: calc(var(--under-bar) + 8.55rem);
 }
 
 .boss-bar-head {
@@ -9783,4 +9788,105 @@ button:focus-visible,
   .milestone-label small {
     font-size: 0.75rem;
   }
+}
+
+/* --- Cycle 2: Faction Relic Resonance, Live Bonus Objectives & Warden Chronicle Ledger --- */
+.resonance-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.36rem;
+  margin-top: 0.45rem;
+}
+
+.resonance-pill {
+  padding: 0.22rem 0.56rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  color: #fff2c2;
+  background: linear-gradient(135deg, rgb(244 205 120 / 26%), rgb(214 146 42 / 18%));
+  border: 1px solid #ffd875;
+  box-shadow: 0 0 12px rgb(244 205 120 / 24%);
+}
+
+.resonance-hint {
+  margin: 0.4rem 0 0;
+}
+
+.raid-objectives {
+  margin: 0.36rem 0 0.12rem;
+  padding: 0.36rem 0.48rem;
+  list-style: none;
+  border-radius: 0.34rem;
+  background: rgb(9 14 23 / 74%);
+  border: 1px solid rgb(244 205 120 / 26%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  font-size: 0.74rem;
+}
+
+.raid-obj-item {
+  display: flex;
+  align-items: center;
+  gap: 0.34rem;
+  color: #d6e2f2;
+}
+
+.raid-obj-item.done {
+  color: #8ce5a8;
+  font-weight: 600;
+}
+
+.raid-obj-check {
+  width: 0.85rem;
+  text-align: center;
+  font-weight: 800;
+}
+
+.raid-obj-label {
+  flex: 1 1 auto;
+}
+
+.raid-obj-detail {
+  color: var(--accent-bright);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.chronicle-ledger {
+  margin: 0.5rem 0 0.7rem;
+  padding: 0.68rem 0.78rem;
+  border-radius: var(--radius-small);
+  background: linear-gradient(180deg, rgb(20 26 40 / 92%), rgb(12 16 26 / 96%));
+  border: 1px solid rgb(244 205 120 / 40%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.46rem;
+}
+
+.ledger-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.ledger-head h3 {
+  margin: 0;
+  font-size: 0.96rem;
+  color: var(--accent-bright);
+}
+
+.ledger-head p {
+  margin: 0.12rem 0 0;
+}
+
+.ledger-links {
+  display: flex;
+  gap: 0.32rem;
+}
+
+.ledger-stats {
+  margin: 0.15rem 0 0;
 }

@@ -254,6 +254,7 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
           mission={model.activeMission}
           receipt={model.lastRaidReceipt ?? null}
           comboChain={model.comboChain ?? null}
+          liveObjectives={model.liveObjectives}
           nextMissionId={(() => {
             if (model.activeMission === null) return null;
             const next = CAMPAIGN_MISSIONS.find((m) => m.index === model.activeMission!.index + 1);
@@ -414,7 +415,14 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
       ) : null}
       {model.panel === 'credits' ? <CreditsPanel actions={actions} /> : null}
       {model.panel === 'legal' ? <LegalModal onClose={() => actions.closePanel()} /> : null}
-      {model.panel === 'account' ? <AccountPanel model={model.account} actions={actions} /> : null}
+      {model.panel === 'account' ? (
+        <AccountPanel
+          model={model.account}
+          chronicle={model.chronicle ?? emptyChronicle()}
+          campaign={model.campaign}
+          actions={actions}
+        />
+      ) : null}
       {model.panel === 'online' ? (
         <OnlinePanel
           model={model.online}

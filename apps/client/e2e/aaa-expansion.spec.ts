@@ -3,9 +3,10 @@
  * - 4-Act Story Campaign ("The Shattered Crown Saga"), Story Dialogue Cutscenes,
  *   Biome Star Milestone Chests, and Bonus Objectives
  * - War-Forge permanent troop upgrades, 3-branch Warden Talent Tree & Free Respec,
- *   and 3-slot Sky-Relic Loadout
+ *   and 3-slot Sky-Relic Loadout with Faction Resonance
  * - Astrolabe Vault Chest Opening with Flip-Reveal Cards & Pity Meter, 7-Day Tribute,
  *   Daily Sky-Contracts, and 24-Trophy Hall
+ * - Live in-raid Campaign Bonus Objectives HUD & Warden Chronicle Conquest Ledger
  * - Multi-viewport zero-overflow layout verification (1920x1080, 1280x800, 390x844)
  */
 import { expect } from '@playwright/test';
@@ -139,6 +140,28 @@ test('Main menu & expansion overlays respect 1920x1080, 1280x800 Deck, and 390x8
       expect(verticalOverflow).toBeLessThanOrEqual(2);
     }
   }
+
+  expect(errors).toEqual([]);
+});
+
+test('Live Campaign raid displays Bonus Objectives tracker and Warden Account displays Conquest Ledger', async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  await page.goto('./');
+
+  // Verify Warden Chronicle & Conquest Ledger inside Account modal.
+  await page.getByTestId('menu-account').click();
+  await expect(page.getByTestId('warden-chronicle-ledger')).toBeVisible();
+  await expect(page.getByTestId('warden-chronicle-ledger')).toContainText('Warden Chronicle');
+  await page.getByTestId('close-panel').click();
+
+  // Launch Island 1 (hm-1) and verify live Bonus Objectives tracker appears in the Raid HUD.
+  await page.getByTestId('menu-campaign').click();
+  await page.getByTestId('campaign-launch-hm-1').click();
+  await expect(page.getByTestId('raid-objectives')).toBeVisible();
+  await expect(page.getByTestId('raid-objectives')).toContainText('Command your Paragon');
+  await expect(page.getByTestId('raid-objectives')).toContainText('Total Ruin (3 ★)');
 
   expect(errors).toEqual([]);
 });

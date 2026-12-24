@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { EXPEDITION_RELICS } from '@shattersky/data';
 import {
   CHEST_CATALOG,
   MAX_EQUIPPED_RELICS,
@@ -20,6 +21,7 @@ import {
   cumulativeXpForLevel,
   dailyContractsForDay,
   emptyChronicle,
+  factionResonances,
   forgeRankOf,
   forgeUpgradeCost,
   investTalent,
@@ -194,5 +196,43 @@ describe('Warden Chronicle RPG progression & economy', () => {
     expect(clean.ownedRelics).toEqual({ crownOfStarheart: 3 });
     expect(clean.equippedRelics).toEqual(['crownOfStarheart']);
     expect(clean.vaultPity).toBe(VAULT_HARD_PITY_CAP);
+  });
+
+  it('activates 2-piece and 3-piece Faction Relic Resonance set bonuses', () => {
+    const hearthguardIds = EXPEDITION_RELICS.filter((r) => r.faction === 'hearthguard').map(
+      (r) => r.id,
+    );
+    const foundryIds = EXPEDITION_RELICS.filter((r) => r.faction === 'foundry').map((r) => r.id);
+    expect(hearthguardIds.length).toBeGreaterThanOrEqual(2);
+    expect(foundryIds.length).toBeGreaterThanOrEqual(3);
+
+    // 2 Hearthguard relics -> Hearthguard Bulwark (2pc: +1 bonus squad)
+    const twoPc = factionResonances(hearthguardIds.slice(0, 2));
+    expect(twoPc).toHaveLength(1);
+    expect(twoPc[0]?.faction).toBe('hearthguard');
+    expect(twoPc[0]?.tier).toBe(2);
+    expect(twoPc[0]?.bonusSquads).toBe(1);
+
+    // 3 Foundry relics -> Suncrest Forgefire (3pc: +10 starshards, +1 starstrike)
+    const threeFoundry = foundryIds.slice(0, 3);
+    const threePc = factionResonances(threeFoundry);
+    expect(threePc).toHaveLength(1);
+    expect(threePc[0]?.faction).toBe('foundry');
+    expect(threePc[0]?.tier).toBe(3);
+    expect(threePc[0]?.bonusStarshards).toBe(10);
+    expect(threePc[0]?.extraStarstrike).toBe(1);
+
+    // Verify resonances flow into campaignProgressionBonuses
+    const ownedRelics: Record<string, number> = {};
+    for (const id of threeFoundry) ownedRelics[id] = 1;
+    const state = {
+      ...emptyChronicle(DAY),
+      ownedRelics,
+      equippedRelics: threeFoundry,
+    };
+    const bonuses = campaignProgressionBonuses(state);
+    expect(bonuses.resonances).toHaveLength(1);
+    expect(bonuses.bonusStarshards).toBeGreaterThanOrEqual(10);
+    expect(bonuses.extraStarstrike).toBeGreaterThanOrEqual(1);
   });
 });

@@ -3,10 +3,20 @@
  * their stronghold is kept, and their record.
  */
 import { useEffect, useState } from 'preact/hooks';
+import { EXPEDITION_RELICS } from '@shattersky/data';
 import type { AccountModel } from '../account/account.ts';
 import { RECORD_KEYS, type WardenRecord } from '../account/record.ts';
 import { NAME_MAX } from '../account/save.ts';
+import {
+  MAX_CAMPAIGN_STARS,
+  bossesDefeated,
+  emptyCampaignProgress,
+  totalCampaignStars,
+  type CampaignProgress,
+} from '../game/campaign.ts';
+import { emptyChronicle, wardenLevelSummary, type WardenChronicle } from '../game/chronicle.ts';
 import type { UiActions } from './actions.ts';
+import { Bar } from './Bar.tsx';
 import { amount } from './format.ts';
 import { Modal } from './Menus.tsx';
 
@@ -45,8 +55,25 @@ function takeName(field: HTMLInputElement, actions: UiActions): void {
   field.value = actions.renameWarden(field.value);
 }
 
-export function AccountPanel({ model, actions }: { model: AccountModel; actions: UiActions }) {
+export function AccountPanel({
+  model,
+  chronicle = emptyChronicle(),
+  campaign = emptyCampaignProgress(),
+  actions,
+}: {
+  model: AccountModel;
+  chronicle?: WardenChronicle;
+  campaign?: CampaignProgress;
+  actions: UiActions;
+}) {
   const signedIn = model.signedIn;
+  const levelInfo = wardenLevelSummary(chronicle.xp);
+  const stars = totalCampaignStars(campaign);
+  const bosses = bossesDefeated(campaign);
+  const relicsOwned = Object.keys(chronicle.ownedRelics).length;
+  const heroicClears =
+    Object.values(chronicle.heroicStars).filter((s) => s > 0).length +
+    Object.values(chronicle.mythicStars).filter((s) => s > 0).length;
   return (
     <Modal title="Your Warden" testid="account" onClose={() => actions.closePanel()}>
       <div class="account">
@@ -134,6 +161,83 @@ export function AccountPanel({ model, actions }: { model: AccountModel; actions:
             </dl>
           </>
         )}
+
+        <section
+          class="chronicle-ledger"
+          aria-label="Warden Chronicle & Conquest Ledger"
+          data-testid="warden-chronicle-ledger"
+        >
+          <div class="ledger-head">
+            <div>
+              <h3>
+                Warden Chronicle · Lv. {levelInfo.level} ({levelInfo.title})
+              </h3>
+              <p class="dim small">
+                {amount(chronicle.crowns)} ☀ Starfire · {amount(chronicle.dust)} ✧ Dust ·{' '}
+                {chronicle.keys.ironwood + chronicle.keys.gilded + chronicle.keys.mythic} Vault Keys
+              </p>
+            </div>
+            <div class="ledger-links">
+              <button
+                type="button"
+                class="quiet"
+                onClick={() => actions.openPanel('warforge')}
+                data-testid="ledger-to-forge"
+              >
+                War-Forge
+              </button>
+              <button
+                type="button"
+                class="quiet"
+                onClick={() => actions.openPanel('vault')}
+                data-testid="ledger-to-vault"
+              >
+                Vault
+              </button>
+            </div>
+          </div>
+          <div class="warden-xp-track">
+            <Bar share={levelInfo.progress} />
+          </div>
+          <dl class="record ledger-stats">
+            <div>
+              <dt>Campaign Sigils</dt>
+              <dd>
+                {stars} / {MAX_CAMPAIGN_STARS} ★
+              </dd>
+            </div>
+            <div>
+              <dt>Boss Fortresses</dt>
+              <dd>{bosses} / 4</dd>
+            </div>
+            <div>
+              <dt>Bonus Objectives</dt>
+              <dd>{chronicle.objectivesDone.length} / 60</dd>
+            </div>
+            <div>
+              <dt>Sky-Relics Owned</dt>
+              <dd>
+                {relicsOwned} / {EXPEDITION_RELICS.length}
+              </dd>
+            </div>
+            <div>
+              <dt>Best Combo Chain</dt>
+              <dd>{chronicle.stats.bestComboChain}×</dd>
+            </div>
+            <div>
+              <dt>Vault Chests Opened</dt>
+              <dd>{amount(chronicle.chestsOpened)}</dd>
+            </div>
+            <div>
+              <dt>Heroic / Mythic Clears</dt>
+              <dd>{heroicClears}</dd>
+            </div>
+            <div>
+              <dt>War-Forge Ranks</dt>
+              <dd>{chronicle.totalForgeUpgrades}</dd>
+            </div>
+          </dl>
+        </section>
 
         <h3>Your record</h3>
         <dl class="record" data-testid="account-record">

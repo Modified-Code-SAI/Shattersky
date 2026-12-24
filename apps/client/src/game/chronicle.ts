@@ -1348,8 +1348,12 @@ export function recordRaidOutcome(
 ): RaidRewardReceipt {
   const state = ensureContractDay(rawState, outcome.dayKey);
   const oldLevel = wardenLevelSummary(state.xp).level;
-  const bountyMult = 1 + talentRank(state, 'nav_bounty') * 0.1;
-  const dustMult = 1 + talentRank(state, 'art_salvage') * 0.15;
+  const resonances = factionResonances(state.equippedRelics);
+  const resonanceLoot = resonances.reduce((s, r) => s + r.lootMultiplierDelta, 0);
+  const resonanceXp = resonances.reduce((s, r) => s + r.xpMultiplierDelta, 0);
+  const bountyMult = 1 + talentRank(state, 'nav_bounty') * 0.1 + resonanceLoot;
+  const xpMult = 1 + talentRank(state, 'nav_bounty') * 0.1 + resonanceXp;
+  const dustMult = 1 + talentRank(state, 'art_salvage') * 0.15 + resonanceLoot;
   const contractMult = 1 + talentRank(state, 'nav_contracts') * 0.15;
   const expeditionMult =
     outcome.mode === 'expedition' ? 1 + talentRank(state, 'nav_expedition') * 0.2 : 1;
@@ -1358,7 +1362,7 @@ export function recordRaidOutcome(
 
   let xpGained = Math.round(
     (40 + outcome.sigils * 42 + outcome.destroyed * 4 + (outcome.defeatedBoss ? 90 : 0)) *
-      bountyMult *
+      xpMult *
       diffMult,
   );
   let crownsGained = Math.round(
@@ -1519,9 +1523,117 @@ export function markSceneSeen(state: WardenChronicle, sceneId: string): WardenCh
   return { ...state, seenScenes: [...state.seenScenes, sceneId] };
 }
 
-/** Compiles permanent War-Forge, Talent, and Equipped Relic bonuses for Campaign & Solo raids. */
+export interface FactionResonanceBonus {
+  readonly faction: ExpeditionRelicDef['faction'];
+  readonly count: number;
+  readonly tier: 2 | 3;
+  readonly name: string;
+  readonly summary: string;
+  readonly bonusSquads: number;
+  readonly bonusStarshards: number;
+  readonly extraStarstrike: number;
+  readonly extraMending: number;
+  readonly lootMultiplierDelta: number;
+  readonly xpMultiplierDelta: number;
+}
+
+/** Computes active 2-piece & 3-piece Sky-Faction Relic Resonance set bonuses. */
+export function factionResonances(relicIds: readonly string[]): readonly FactionResonanceBonus[] {
+  const counts: Record<ExpeditionRelicDef['faction'], number> = {
+    hearthguard: 0,
+    foundry: 0,
+    observatory: 0,
+    corsairs: 0,
+  };
+  const seen = new Set<string>();
+  for (const id of relicIds) {
+    if (seen.has(id)) continue;
+    const def = relicById(id);
+    if (def === undefined) continue;
+    seen.add(id);
+    counts[def.faction] += 1;
+  }
+
+  const out: FactionResonanceBonus[] = [];
+  if (counts.hearthguard >= 2) {
+    const t3 = counts.hearthguard >= 3;
+    out.push({
+      faction: 'hearthguard',
+      count: counts.hearthguard,
+      tier: t3 ? 3 : 2,
+      name: t3 ? 'Sovereign Hearthguard (3pc)' : 'Hearthguard Bulwark (2pc)',
+      summary: t3
+        ? '+1 Bonus Squad & +1 Mending Light on raids'
+        : '+1 Bonus Frontline Squad on raids',
+      bonusSquads: 1,
+      bonusStarshards: 0,
+      extraStarstrike: 0,
+      extraMending: t3 ? 1 : 0,
+      lootMultiplierDelta: 0,
+      xpMultiplierDelta: 0,
+    });
+  }
+  if (counts.foundry >= 2) {
+    const t3 = counts.foundry >= 3;
+    out.push({
+      faction: 'foundry',
+      count: counts.foundry,
+      tier: t3 ? 3 : 2,
+      name: t3 ? 'Suncrest Forgefire (3pc)' : 'Foundry Overdrive (2pc)',
+      summary: t3
+        ? '+10 Starting Starshards & +1 Starstrike charge'
+        : '+5 Starting Starshards for Paragon Ultimates',
+      bonusSquads: 0,
+      bonusStarshards: t3 ? 10 : 5,
+      extraStarstrike: t3 ? 1 : 0,
+      extraMending: 0,
+      lootMultiplierDelta: 0,
+      xpMultiplierDelta: 0,
+    });
+  }
+  if (counts.observatory >= 2) {
+    const t3 = counts.observatory >= 3;
+    out.push({
+      faction: 'observatory',
+      count: counts.observatory,
+      tier: t3 ? 3 : 2,
+      name: t3 ? 'Celestial Conjunction (3pc)' : 'Observatory Astral Focus (2pc)',
+      summary: t3
+        ? '+1 Starstrike, +1 Mending Light & +15% Warden XP'
+        : '+1 Extra Starstrike Invocation charge',
+      bonusSquads: 0,
+      bonusStarshards: 0,
+      extraStarstrike: 1,
+      extraMending: t3 ? 1 : 0,
+      lootMultiplierDelta: 0,
+      xpMultiplierDelta: t3 ? 0.15 : 0,
+    });
+  }
+  if (counts.corsairs >= 2) {
+    const t3 = counts.corsairs >= 3;
+    out.push({
+      faction: 'corsairs',
+      count: counts.corsairs,
+      tier: t3 ? 3 : 2,
+      name: t3 ? 'Tempest Armada (3pc)' : 'Corsair Gale Fury (2pc)',
+      summary: t3
+        ? '+30% Crowns & Dust loot + +1 Bonus Squad'
+        : '+15% Starfire Crowns & Astral Dust loot',
+      bonusSquads: t3 ? 1 : 0,
+      bonusStarshards: 0,
+      extraStarstrike: 0,
+      extraMending: 0,
+      lootMultiplierDelta: t3 ? 0.3 : 0.15,
+      xpMultiplierDelta: 0,
+    });
+  }
+  return out;
+}
+
+/** Compiles permanent War-Forge, Talent, Equipped Relic, and Faction Resonance bonuses for Campaign & Solo raids. */
 export function campaignProgressionBonuses(state: WardenChronicle): {
   readonly relicIds: readonly string[];
+  readonly resonances: readonly FactionResonanceBonus[];
   readonly bonusSquads: number;
   readonly bonusStarshards: number;
   readonly extraStarstrike: number;
@@ -1529,12 +1641,19 @@ export function campaignProgressionBonuses(state: WardenChronicle): {
   readonly paragonXpMultiplier: number;
   readonly researchLevels: Readonly<Record<string, number>>;
 } {
+  const relicIds = state.equippedRelics.filter((id) => relicById(id) !== undefined);
+  const resonances = factionResonances(relicIds);
+  const resSquads = resonances.reduce((s, r) => s + r.bonusSquads, 0);
+  const resShards = resonances.reduce((s, r) => s + r.bonusStarshards, 0);
+  const resStrike = resonances.reduce((s, r) => s + r.extraStarstrike, 0);
+  const resMend = resonances.reduce((s, r) => s + r.extraMending, 0);
   return {
-    relicIds: state.equippedRelics.filter((id) => relicById(id) !== undefined),
-    bonusSquads: talentRank(state, 'van_comet'),
-    bonusStarshards: talentRank(state, 'van_apex') * 5,
-    extraStarstrike: talentRank(state, 'van_titan'),
-    extraMending: talentRank(state, 'art_invocations') >= 2 ? 1 : 0,
+    relicIds,
+    resonances,
+    bonusSquads: talentRank(state, 'van_comet') + resSquads,
+    bonusStarshards: talentRank(state, 'van_apex') * 5 + resShards,
+    extraStarstrike: talentRank(state, 'van_titan') + resStrike,
+    extraMending: (talentRank(state, 'art_invocations') >= 2 ? 1 : 0) + resMend,
     paragonXpMultiplier:
       1 + talentRank(state, 'van_paragon_haste') * 0.12 + talentRank(state, 'nav_legend') * 0.2,
     researchLevels: state.forgeRanks,

@@ -1254,4 +1254,12 @@ export interface UiModel {
   readonly lastRaidReceipt?: RaidRewardReceipt | null;
   /** Live in-raid rapid structure destruction combo chain pill. */
   readonly comboChain?: { readonly count: number; readonly label: string } | null;
+  /** Live in-raid Campaign Bonus Objectives tracker. */
+  readonly liveObjectives?: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly done: boolean;
+    readonly alreadyClaimed: boolean;
+    readonly detail?: string;
+  }[];
 }

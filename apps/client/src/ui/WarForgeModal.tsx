@@ -14,6 +14,7 @@ import {
   WARDEN_TALENTS,
   availableTalentPoints,
   canInvestTalent,
+  factionResonances,
   forgeRankOf,
   forgeUpgradeCost,
   relicCraftDustCost,
@@ -99,6 +100,7 @@ export const WarForgeModal = memo(function WarForgeModal({
   const availPoints = availableTalentPoints(chronicle);
   const spentPoints = spentTalentPoints(chronicle);
   const ownedRelicCount = Object.keys(chronicle.ownedRelics).length;
+  const activeResonances = factionResonances(chronicle.equippedRelics);
 
   return (
     <Modal
@@ -435,6 +437,20 @@ export const WarForgeModal = memo(function WarForgeModal({
                   );
                 })}
               </div>
+              {activeResonances.length > 0 ? (
+                <div class="resonance-strip" data-testid="relic-resonances">
+                  {activeResonances.map((res) => (
+                    <span key={res.faction} class="resonance-pill">
+                      ✦ <strong>{res.name}:</strong> {res.summary}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p class="dim small resonance-hint">
+                  Tip: Equip 2 or 3 Sky-Relics from the same Sky-Faction to awaken a Faction
+                  Resonance set bonus!
+                </p>
+              )}
             </section>
 
             <div class="relic-catalog-grid" data-testid="relic-catalog">
