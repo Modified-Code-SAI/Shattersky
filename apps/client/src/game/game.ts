@@ -76,6 +76,7 @@ import {
   dailyContractsForDay,
   emptyChronicle,
   ensureContractDay,
+  equipFactionLoadout,
   investTalent,
   loadChronicle,
   markSceneSeen,
@@ -89,6 +90,7 @@ import {
   type CampaignDifficulty,
   type ChestTier,
   type RaidRewardReceipt,
+  type RelicFactionId,
   type VaultOpenResult,
   type WardenChronicle,
 } from './chronicle.ts';
@@ -4399,6 +4401,19 @@ export class Game implements UiActions {
     saveChronicle(this.#store, this.#chronicle);
     this.#sounds?.ui?.('uiSelect');
     this.#dirty = true;
+  }
+
+  equipFactionLoadout(faction: RelicFactionId): void {
+    const next = equipFactionLoadout(this.#chronicle, faction);
+    if (next === this.#chronicle) return;
+    this.#chronicle = next;
+    saveChronicle(this.#store, this.#chronicle);
+    this.#sounds?.playStinger?.('forgeUpgrade');
+    this.#dirty = true;
+  }
+
+  playDialogueTick(): void {
+    this.#sounds?.playStinger?.('dialogueTick');
   }
 
   openVaultChest(tier: ChestTier, payWithCrowns = false): void {

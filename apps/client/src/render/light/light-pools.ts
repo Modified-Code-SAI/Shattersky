@@ -132,7 +132,7 @@ export class LightPools {
 
     material.positionNode = vec3(
       place.x.add(corner.x.mul(place.z)),
-      float(POOL_Y),
+      place.w,
       place.y.add(corner.y.mul(place.z)),
     );
 
@@ -173,6 +173,7 @@ export class LightPools {
     data: DataIndex,
     extraPools?: readonly {
       readonly x: number;
+      readonly y?: number;
       readonly z: number;
       readonly colour: number;
       readonly radius: number;
@@ -196,7 +197,7 @@ export class LightPools {
       const cz = s.tile.ty + h * 0.5;
       const levelScale = 1 + Math.max(0, s.level - 1) * 0.09;
       _colour.setHex(spec.colour);
-      this.#place.setXYZW(write, cx, cz, spec.radius * levelScale, 0);
+      this.#place.setXYZW(write, cx, cz, spec.radius * levelScale, POOL_Y);
       this.#tint.setXYZW(write, _colour.r, _colour.g, _colour.b, spec.strength * levelScale);
       write += 1;
     }
@@ -208,7 +209,13 @@ export class LightPools {
         const hex = BOSS_POOL_COLOURS[boss.bossId] ?? 0xffd27a;
         const phaseScale = boss.phase === 3 ? 1.45 : boss.phase === 2 ? 1.2 : 1.0;
         _colour.setHex(hex);
-        this.#place.setXYZW(write, toFloat(boss.pos.x), toFloat(boss.pos.y), 4.8 * phaseScale, 0);
+        this.#place.setXYZW(
+          write,
+          toFloat(boss.pos.x),
+          toFloat(boss.pos.y),
+          4.8 * phaseScale,
+          POOL_Y,
+        );
         this.#tint.setXYZW(
           write,
           _colour.r,
@@ -224,7 +231,7 @@ export class LightPools {
       for (const extra of extraPools) {
         if (write >= MAX_POOLS) break;
         _colour.setHex(extra.colour);
-        this.#place.setXYZW(write, extra.x, extra.z, extra.radius, 0);
+        this.#place.setXYZW(write, extra.x, extra.z, extra.radius, extra.y ?? POOL_Y);
         this.#tint.setXYZW(write, _colour.r, _colour.g, _colour.b, extra.strength);
         write += 1;
       }

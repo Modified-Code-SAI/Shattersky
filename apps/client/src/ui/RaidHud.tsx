@@ -5,8 +5,9 @@
 import { SIGILS, type RaidEndReason, type Sigil } from '@shattersky/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CampaignMission } from '../game/campaign.ts';
-import type { RaidRewardReceipt } from '../game/chronicle.ts';
+import { emptyChronicle, type RaidRewardReceipt, type WardenChronicle } from '../game/chronicle.ts';
 import type { RaidBreakdownModel, RaidContribution } from '../game/raid-recap.ts';
+import { postRaidAdvice } from '../game/tactical-coach.ts';
 import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
 import { BrassCrest, CornerFiligree } from './Filigree.tsx';
@@ -257,6 +258,7 @@ export function RaidHud({
   model,
   guided,
   mission = null,
+  chronicle = emptyChronicle(),
   receipt = null,
   comboChain = null,
   liveObjectives,
@@ -268,6 +270,8 @@ export function RaidHud({
   guided: string | null;
   /** Active Sky-Conquest campaign mission when assaulting a campaign island. */
   mission?: CampaignMission | null;
+  /** Persistent Warden Chronicle for contextual post-raid tactical coaching. */
+  chronicle?: WardenChronicle;
   /** Post-raid Chronicle XP, Starfire, Dust, Keys, and Bonus Objectives receipt. */
   receipt?: RaidRewardReceipt | null;
   /** Live in-raid rapid destruction combo chain pill. */
@@ -305,6 +309,17 @@ export function RaidHud({
       : model.sigils.length > 0
         ? Math.round(mission.baseXp * (model.sigils.length / 3))
         : 35;
+  const coach = ended
+    ? postRaidAdvice({
+        sigils: model.sigils.length,
+        destroyed: model.destroyed,
+        destructible: model.destructible,
+        mission,
+        chronicle,
+        receipt,
+        usedParagon: model.paragon !== null && model.paragon.state !== 'ready',
+      })
+    : null;
   return (
     <>
       <section class="panel raid" aria-label="Raid status">
@@ -527,6 +542,32 @@ export function RaidHud({
           {model.breakdown === undefined || model.breakdown === null ? null : (
             <RaidBreakdown breakdown={model.breakdown} />
           )}
+          {coach !== null ? (
+            <div class="raid-coach" data-testid="raid-coach">
+              <div class="raid-coach-copy">
+                <span class="raid-coach-kicker">Tactical Advisor · {coach.headline}</span>
+                <p class="small">{coach.tip}</p>
+              </div>
+              {coach.action !== null && coach.actionLabel !== null ? (
+                <button
+                  type="button"
+                  class="quiet raid-coach-btn"
+                  onClick={() =>
+                    actions.openPanel(
+                      coach.action === 'forge'
+                        ? 'warforge'
+                        : coach.action === 'vault'
+                          ? 'vault'
+                          : 'campaign',
+                    )
+                  }
+                  data-testid="result-coach-action"
+                >
+                  {coach.actionLabel} →
+                </button>
+              ) : null}
+            </div>
+          ) : null}
           {model.kind === 'skirmish' ? (
             // In a match the raid is one of many. The survivors are already flying home.
             <div class="row">

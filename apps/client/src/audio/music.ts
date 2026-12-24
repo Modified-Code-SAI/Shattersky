@@ -47,7 +47,8 @@ export type StingerKind =
   | 'defeat'
   | 'chestOpen'
   | 'legendaryDrop'
-  | 'forgeUpgrade';
+  | 'forgeUpgrade'
+  | 'dialogueTick';
 
 /** Fixed stereo orchestral seating positions (-1 left .. +1 right). */
 const SEATING = {

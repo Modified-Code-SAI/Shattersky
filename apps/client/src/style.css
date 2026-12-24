@@ -9987,3 +9987,106 @@ button:focus-visible,
     animation: none !important;
   }
 }
+
+/* --- Cycle 4: One-Click Faction Synergy Presets & Post-Raid Tactical Coach --- */
+.faction-presets-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.36rem;
+  margin-top: 0.56rem;
+  padding-top: 0.52rem;
+  border-top: 1px solid rgb(255 255 255 / 9%);
+}
+
+.faction-presets-label {
+  font-weight: 700;
+  margin-right: 0.2rem;
+}
+
+.faction-preset-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.05rem;
+  padding: 0.28rem 0.6rem;
+  border-radius: var(--radius-small);
+  border: 1px solid color-mix(in srgb, var(--preset-accent, var(--accent)) 45%, var(--edge));
+  background: rgb(12 18 28 / 86%);
+  text-align: left;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease,
+    transform 120ms ease;
+}
+
+.faction-preset-btn strong {
+  font-size: 0.78rem;
+  color: #f4f7fc;
+}
+
+.faction-preset-btn small {
+  font-size: 0.68rem;
+  color: var(--ink-dim);
+}
+
+.faction-preset-btn.resonates {
+  border-color: var(--preset-accent, var(--accent-bright));
+  background: color-mix(in srgb, var(--preset-accent, var(--accent)) 14%, rgb(12 18 28 / 92%));
+}
+
+.faction-preset-btn.resonates small {
+  color: #ffe394;
+  font-weight: 700;
+}
+
+.faction-preset-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: #ffe394;
+}
+
+.raid-coach {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+  margin: 0.45rem 0 0.2rem;
+  padding: 0.52rem 0.72rem;
+  border-radius: var(--radius-small);
+  background: linear-gradient(135deg, rgb(18 28 42 / 92%), rgb(12 18 28 / 96%));
+  border: 1px solid rgb(122 198 255 / 38%);
+  text-align: left;
+}
+
+.raid-coach-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
+}
+
+.raid-coach-kicker {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #8ee0ff;
+}
+
+.raid-coach-copy p {
+  margin: 0;
+  color: #dce7f5;
+}
+
+.raid-coach-btn {
+  flex: none;
+  white-space: nowrap;
+  border-color: rgb(244 205 120 / 55%);
+  color: #ffe7a3;
+}
+
+@media (max-width: 720px) {
+  .raid-coach {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

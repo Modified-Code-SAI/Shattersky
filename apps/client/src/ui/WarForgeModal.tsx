@@ -21,6 +21,7 @@ import {
   spentTalentPoints,
   talentRank,
   wardenLevelSummary,
+  type RelicFactionId,
   type TalentBranch,
   type WardenChronicle,
 } from '../game/chronicle.ts';
@@ -59,6 +60,18 @@ const BRANCH_META: Readonly<
 };
 
 const BRANCHES: readonly TalentBranch[] = ['vanguard', 'artificer', 'navigator'];
+
+const FACTION_PRESETS: readonly {
+  readonly id: RelicFactionId;
+  readonly label: string;
+  readonly role: string;
+  readonly accent: string;
+}[] = [
+  { id: 'hearthguard', label: 'Hearthguard', role: 'Vanguard & Regen', accent: '#62cf8b' },
+  { id: 'foundry', label: 'Foundry', role: 'Siege & Boss DMG', accent: '#f0a64b' },
+  { id: 'observatory', label: 'Observatory', role: 'Paragon CDR', accent: '#68c8ff' },
+  { id: 'corsairs', label: 'Corsairs', role: 'Speed & Crowns', accent: '#c98aff' },
+];
 
 function RankStars({ rank, max = MAX_FORGE_RANK }: { rank: number; max?: number }) {
   return (
@@ -451,6 +464,41 @@ export const WarForgeModal = memo(function WarForgeModal({
                   Resonance set bonus!
                 </p>
               )}
+              <div
+                class="faction-presets-row"
+                role="group"
+                aria-label="Quick Faction Synergy Loadouts"
+                data-testid="relic-faction-presets"
+              >
+                <span class="dim small faction-presets-label">Quick Synergy Presets:</span>
+                {FACTION_PRESETS.map((preset) => {
+                  const ownedInFaction = EXPEDITION_RELICS.filter(
+                    (r) => r.faction === preset.id && (chronicle.ownedRelics[r.id] ?? 0) > 0,
+                  ).length;
+                  const canResonate = ownedInFaction >= 2;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      class={`faction-preset-btn${canResonate ? ' resonates' : ''}`}
+                      style={{ '--preset-accent': preset.accent }}
+                      disabled={ownedInFaction === 0}
+                      onClick={() => actions.equipFactionLoadout?.(preset.id)}
+                      data-testid={`preset-${preset.id}`}
+                      title={`Auto-equip your strongest ${preset.label} Sky-Relics (${preset.role})`}
+                    >
+                      <strong>{preset.label}</strong>
+                      <small>
+                        {ownedInFaction === 0
+                          ? '0 owned'
+                          : canResonate
+                            ? `${ownedInFaction} owned · Resonance!`
+                            : '1 owned'}
+                      </small>
+                    </button>
+                  );
+                })}
+              </div>
             </section>
 
             <div class="relic-catalog-grid" data-testid="relic-catalog">

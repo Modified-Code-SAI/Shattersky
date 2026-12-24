@@ -255,6 +255,7 @@ const STINGER_SOUNDS: Readonly<Record<StingerKind, SoundName>> = {
   chestOpen: 'chestOpen',
   legendaryDrop: 'legendaryDrop',
   forgeUpgrade: 'forgeUpgrade',
+  dialogueTick: 'dialogueTick',
 };
 
 export class GameAudio implements GameSounds {

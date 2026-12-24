@@ -21,6 +21,7 @@ import {
   cumulativeXpForLevel,
   dailyContractsForDay,
   emptyChronicle,
+  equipFactionLoadout,
   factionResonances,
   forgeRankOf,
   forgeUpgradeCost,
@@ -238,5 +239,22 @@ describe('Warden Chronicle RPG progression & economy', () => {
     expect(bonuses.resonances).toHaveLength(1);
     expect(bonuses.bonusStarshards).toBeGreaterThanOrEqual(10);
     expect(bonuses.extraStarstrike).toBeGreaterThanOrEqual(1);
+  });
+
+  it('equipFactionLoadout one-click equips up to 3 owned faction relics to activate Resonance', () => {
+    const foundryIds = EXPEDITION_RELICS.filter((r) => r.faction === 'foundry').map((r) => r.id);
+    const hearthIds = EXPEDITION_RELICS.filter((r) => r.faction === 'hearthguard').map((r) => r.id);
+    const ownedRelics: Record<string, number> = {
+      [hearthIds[0]!]: 1,
+      [foundryIds[0]!]: 1,
+      [foundryIds[1]!]: 2,
+    };
+    const state = { ...emptyChronicle(DAY), ownedRelics, equippedRelics: [hearthIds[0]!] };
+    const next = equipFactionLoadout(state, 'foundry');
+    expect(next.equippedRelics).toHaveLength(3);
+    expect(next.equippedRelics.slice(0, 2)).toEqual(
+      expect.arrayContaining([foundryIds[0]!, foundryIds[1]!]),
+    );
+    expect(factionResonances(next.equippedRelics)[0]?.faction).toBe('foundry');
   });
 });

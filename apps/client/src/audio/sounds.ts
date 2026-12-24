@@ -2433,6 +2433,19 @@ const SOUND_LIST = {
     deferred: true,
     priority: 2,
   },
+  /** Story cutscene parchment & brass page-turn cadence tick. */
+  dialogueTick: {
+    make: (r) =>
+      mix(r, 0.14, [
+        click(r, 1850, 341).gain(0.55),
+        [bell(r, n(76), 0.11, 1.35).gain(0.72), 0.008],
+      ]),
+    level: 0.22,
+    gap: 0.06,
+    vary: 0.05,
+    deferred: true,
+    priority: 3,
+  },
 } as const satisfies Record<string, SoundDef>;
 
 export type SoundName = keyof typeof SOUND_LIST;

@@ -834,6 +834,66 @@ function buildFactionBannerAndRuins(
       },
     );
   }
+
+  // Sculpted glowing biome lantern brazier flanking the banner plinth (0 extra draw calls).
+  const lx = bx + (anchor.role === 0 ? 0.56 : -0.56);
+  const lz = bz + 0.24;
+  const brazierMetal =
+    biome === 'suncrest' ? GOLD_TRIM : biome === 'frostspire' ? FROST_DARK : STORM_IRON;
+  const brazierFlame: Style =
+    biome === 'frostspire'
+      ? GLACIER_CORE
+      : biome === 'stormpeak'
+        ? MAGMA_VEIN
+        : biome === 'suncrest'
+          ? SUN_CRYSTAL
+          : { surface: 'plaster', tint: 0xffd072, glow: 1.35 };
+  builder.drum(localToWorld(anchor, lx, 0, lz), 0.22 * s, 0.14 * s, 0.18 * s, 6, brazierMetal, {
+    yaw,
+  });
+  builder.drum(localToWorld(anchor, lx, 0.16, lz), 0.07 * s, 0.06 * s, 0.78 * s, 6, brazierMetal, {
+    yaw,
+  });
+  builder.drum(localToWorld(anchor, lx, 0.92, lz), 0.18 * s, 0.24 * s, 0.16 * s, 6, brazierMetal, {
+    yaw,
+  });
+  builder.crystal(localToWorld(anchor, lx, 1.06, lz), 0.13 * s, 0.34 * s, 6, brazierFlame, {
+    yaw: yaw + 0.3,
+  });
+}
+
+export interface LandmarkLightPool {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly colour: number;
+  readonly radius: number;
+  readonly strength: number;
+}
+
+const LANDMARK_POOL_STYLE: Readonly<
+  Record<BiomeId, { readonly colour: number; readonly radius: number; readonly strength: number }>
+> = {
+  highmeadow: { colour: 0xffc46b, radius: 3.1, strength: 0.34 },
+  suncrest: { colour: 0xffd578, radius: 3.3, strength: 0.36 },
+  frostspire: { colour: 0x7be8ff, radius: 3.3, strength: 0.38 },
+  stormpeak: { colour: 0xff7836, radius: 3.5, strength: 0.44 },
+};
+
+/** Returns practical ground light pool specs for every outer-shoulder landmark in `biome`. */
+export function landmarkLightPools(
+  biome: BiomeId,
+  anchors: readonly LandmarkAnchor[],
+): readonly LandmarkLightPool[] {
+  const style = LANDMARK_POOL_STYLE[biome];
+  return anchors.map((anchor) => ({
+    x: anchor.x,
+    y: anchor.y + 0.14,
+    z: anchor.z,
+    colour: style.colour,
+    radius: style.radius * (anchor.role === 0 ? 1.15 : anchor.role === 1 ? 1.0 : 0.78),
+    strength: style.strength * (anchor.role === 2 ? 0.65 : 1.0),
+  }));
 }
 
 /**
@@ -953,6 +1013,11 @@ export class BiomeLandmarks {
   /** Active biome currently displayed. */
   get biome(): BiomeId {
     return this.#biome;
+  }
+
+  /** Practical ground light pools cast by this biome's illuminated landmarks. */
+  lightPools(): readonly LandmarkLightPool[] {
+    return landmarkLightPools(this.#biome, this.#anchors);
   }
 
   /** Number of visible meshes (draw calls) for the active biome (0, 1, or 2). */

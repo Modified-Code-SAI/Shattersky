@@ -252,6 +252,7 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
           model={model.raid}
           guided={model.guide?.next?.unit ?? null}
           mission={model.activeMission}
+          chronicle={model.chronicle ?? emptyChronicle()}
           receipt={model.lastRaidReceipt ?? null}
           comboChain={model.comboChain ?? null}
           liveObjectives={model.liveObjectives}
@@ -399,6 +400,7 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
         <StoryDialogue
           scene={model.activeStoryScene}
           onComplete={() => actions.dismissStoryScene?.()}
+          onTickSound={() => actions.playDialogueTick?.()}
         />
       ) : null}
       {model.rewardToast !== undefined && model.rewardToast !== null ? (

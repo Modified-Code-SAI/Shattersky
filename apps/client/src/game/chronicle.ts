@@ -23,6 +23,7 @@ export const MAX_FORGE_RANK = 5;
 export type ChestTier = 'ironwood' | 'gilded' | 'mythic';
 export type TalentBranch = 'vanguard' | 'artificer' | 'navigator';
 export type CampaignDifficulty = 'standard' | 'heroic' | 'mythic';
+export type RelicFactionId = ExpeditionRelicDef['faction'];
 
 export interface ChestCatalogEntry {
   readonly tier: ChestTier;
@@ -991,6 +992,53 @@ export function toggleEquipRelic(state: WardenChronicle, relicId: string): Warde
       ? [...state.equippedRelics.slice(1), relicId]
       : [...state.equippedRelics, relicId];
   return { ...state, equippedRelics: next };
+}
+
+const RARITY_ORDER: Readonly<Record<RelicRarity, number>> = {
+  legendary: 3,
+  rare: 2,
+  common: 1,
+};
+
+/**
+ * One-click Faction Synergy Preset: equips up to 3 owned Sky-Relics prioritizing
+ * `faction` (highest rarity & star rank first) to awaken 2pc/3pc Faction Resonance,
+ * topping up any remaining slots with the strongest owned relics from other factions.
+ */
+export function equipFactionLoadout(
+  state: WardenChronicle,
+  faction: RelicFactionId,
+): WardenChronicle {
+  const ownedDefs = Object.entries(state.ownedRelics)
+    .filter(([, stars]) => stars > 0)
+    .map(([id, stars]) => ({ def: relicById(id), stars }))
+    .filter(
+      (entry): entry is { readonly def: ExpeditionRelicDef; readonly stars: number } =>
+        entry.def !== undefined,
+    );
+  const matching = ownedDefs.filter((entry) => entry.def.faction === faction);
+  if (matching.length === 0) return state;
+
+  const byPower = (
+    a: { readonly def: ExpeditionRelicDef; readonly stars: number },
+    b: { readonly def: ExpeditionRelicDef; readonly stars: number },
+  ): number =>
+    RARITY_ORDER[b.def.rarity] - RARITY_ORDER[a.def.rarity] ||
+    b.stars - a.stars ||
+    a.def.id.localeCompare(b.def.id);
+
+  matching.sort(byPower);
+  const others = ownedDefs.filter((entry) => entry.def.faction !== faction).sort(byPower);
+  const picked = [...matching, ...others]
+    .slice(0, MAX_EQUIPPED_RELICS)
+    .map((entry) => entry.def.id);
+  if (
+    picked.length === state.equippedRelics.length &&
+    picked.every((id, idx) => state.equippedRelics[idx] === id)
+  ) {
+    return state;
+  }
+  return { ...state, equippedRelics: picked };
 }
 
 /** Deterministic Soft+Hard Pity Astrolabe Vault Chest opening. */

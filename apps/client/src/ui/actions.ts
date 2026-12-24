@@ -240,6 +240,10 @@ export interface UiActions {
   craftRelic?(relicId: string): void;
   /** Equips or unequips an owned Sky-Relic in the 3 active loadout slots. */
   toggleEquipRelic?(relicId: string): void;
+  /** One-click equips owned Sky-Relics prioritizing a Sky-Faction to trigger Resonance. */
+  equipFactionLoadout?(faction: 'hearthguard' | 'foundry' | 'observatory' | 'corsairs'): void;
+  /** Plays a subtle parchment/brass foley tick when advancing Story Dialogue lines. */
+  playDialogueTick?(): void;
   /** Opens an Astrolabe Vault chest using a Key or Starfire Crowns. */
   openVaultChest?(tier: ChestTier, payWithCrowns?: boolean): void;
   /** Clears the current chest reveal cards to open another or inspect rewards. */

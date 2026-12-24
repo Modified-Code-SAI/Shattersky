@@ -1019,17 +1019,37 @@ export class Stage {
     }
     this.#structures?.sync(world, seconds, this.#time);
     if (this.#viewedIsland !== null) {
-      const trophyPools =
-        this.#showTrophies && this.#trophies !== null && this.#trophies.placements.length > 0
-          ? this.#trophies.placements.map((p) => ({
-              x: p.x,
-              z: p.z,
-              colour: p.glowHex,
-              radius: 2.8,
-              strength: 0.34,
-            }))
-          : undefined;
-      this.#lightPools.sync(world, this.#viewedIsland, this.#data, trophyPools);
+      const extraPools: {
+        readonly x: number;
+        readonly y?: number;
+        readonly z: number;
+        readonly colour: number;
+        readonly radius: number;
+        readonly strength: number;
+      }[] = [];
+      if (this.#showTrophies && this.#trophies !== null) {
+        for (const p of this.#trophies.placements) {
+          extraPools.push({
+            x: p.x,
+            y: p.y + 0.14,
+            z: p.z,
+            colour: p.glowHex,
+            radius: 2.8,
+            strength: 0.34,
+          });
+        }
+      }
+      if (this.#landmarks !== null) {
+        for (const pool of this.#landmarks.lightPools()) {
+          extraPools.push(pool);
+        }
+      }
+      this.#lightPools.sync(
+        world,
+        this.#viewedIsland,
+        this.#data,
+        extraPools.length > 0 ? extraPools : undefined,
+      );
       this.#unitGrounding.sync(world, this.#viewedIsland, this.#data, this.#time);
     }
     this.#crowd?.sync(world, blend, seconds);
