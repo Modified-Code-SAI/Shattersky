@@ -42,6 +42,7 @@ import {
 } from 'three/tsl';
 import {
   type BufferGeometry,
+  Color,
   Group,
   Mesh,
   MeshStandardNodeMaterial,
@@ -459,19 +460,26 @@ interface HotSwapBossShader {
   readonly rowBUniform: { value: number };
   readonly blendUniform: { value: number };
   readonly flashUniform: { value: number };
+  readonly phaseGlowUniform: { value: number };
+  readonly weakPointUniform: { value: number };
 }
 
 /**
  * Material for lazy-streamed Colab `.glb` boss rigs: samples 1024x1024 PBR
  * `rig.map` when present, drives live GPU skeletal poses from `rig.poses`,
- * and layers gilded Phase Fresnel rim + hit-flash reactivity.
+ * and layers gilded Phase Fresnel rim, Phase II/III boss-accent overdrive,
+ * exposed 1.5x weak-point golden punish sheen, and hit-flash reactivity.
  */
-function createHotSwapBossMaterial(rig: Rig): HotSwapBossShader {
+function createHotSwapBossMaterial(rig: Rig, bossId: BossTitanId): HotSwapBossShader {
   const material = new MeshStandardNodeMaterial();
   const rowAUniform = uniform(0);
   const rowBUniform = uniform(0);
   const blendUniform = uniform(0);
   const flashUniform = uniform(0);
+  const phaseGlowUniform = uniform(0);
+  const weakPointUniform = uniform(0);
+  const accent = new Color(BOSS_VISUAL_META[bossId].accentHex);
+  const accentNode = vec3(accent.r, accent.g, accent.b);
 
   const hasSkin = rig.geometry.getAttribute('skin') !== undefined;
   let viewNormal: Vec3Node;
@@ -520,8 +528,18 @@ function createHotSwapBossMaterial(rig: Rig): HotSwapBossShader {
     .mul(paint.y)
     .mul(float(1.4))
     .add(vec3(0.905, 0.612, 0.188).mul(fresnel).mul(float(0.26)))
+    .add(accentNode.mul(fresnel).mul(phaseGlowUniform).mul(float(0.68)))
+    .add(vec3(1.0, 0.86, 0.34).mul(fresnel).mul(weakPointUniform).mul(float(0.9)))
     .add(vec3(1.0, 0.82, 0.52).mul(flashUniform.mul(0.35)));
-  return { material, rowAUniform, rowBUniform, blendUniform, flashUniform };
+  return {
+    material,
+    rowAUniform,
+    rowBUniform,
+    blendUniform,
+    flashUniform,
+    phaseGlowUniform,
+    weakPointUniform,
+  };
 }
 
 interface BossActor {
@@ -796,6 +814,19 @@ export class BossTitanLayer {
           actor.hotSwapShader.blendUniform.value = pose - low;
         }
         actor.hotSwapShader.flashUniform.value = actor.flash;
+        actor.hotSwapShader.phaseGlowUniform.value =
+          boss.phase === 3
+            ? this.#reducedMotion
+              ? 0.85
+              : 0.95 + Math.sin(t * 6.5) * 0.2
+            : boss.phase === 2
+              ? 0.45
+              : 0;
+        actor.hotSwapShader.weakPointUniform.value = boss.weakPointExposed
+          ? this.#reducedMotion
+            ? 0.78
+            : 0.92 + Math.sin(t * 9.5) * 0.22
+          : 0;
       }
     }
 
@@ -943,7 +974,7 @@ export class BossTitanLayer {
   }
 
   #attachHotSwapRig(actor: BossActor, rig: Rig): void {
-    const shader = createHotSwapBossMaterial(rig);
+    const shader = createHotSwapBossMaterial(rig, actor.bossId);
     const mesh = new Mesh(rig.geometry, shader.material);
     mesh.name = `boss:${actor.bossId}:hotswap`;
     mesh.castShadow = true;

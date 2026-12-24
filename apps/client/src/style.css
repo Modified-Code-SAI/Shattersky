@@ -9735,7 +9735,28 @@ button:focus-visible,
 }
 
 .tribute-day.grand {
-  border-color: rgb(196 139 255 / 55%);
+  border-color: rgb(196 139 255 / 58%);
+  background: linear-gradient(180deg, rgb(44 26 68 / 78%), rgb(19 16 32 / 88%));
+}
+
+.tribute-grand-tag {
+  padding: 0.05rem 0.34rem;
+  border-radius: 999px;
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #161108;
+  background: linear-gradient(135deg, #f9dc84, #d99f3c);
+}
+
+.contracts-status-pill {
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: rgb(20 26 40 / 84%);
+  border: 1px solid rgb(244 205 120 / 32%);
+  color: #e6d4a4;
+  white-space: nowrap;
 }
 
 .tribute-day-num {

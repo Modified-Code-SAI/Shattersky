@@ -53,6 +53,22 @@ const RARITY_LABELS: Readonly<Record<string, string>> = {
   legendary: 'Legendary',
 };
 
+function utcResetCountdown(): string {
+  const now = new Date();
+  const nextMidnight = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate() + 1,
+    0,
+    0,
+    0,
+  );
+  const minsLeft = Math.max(1, Math.floor((nextMidnight - now.getTime()) / 60000));
+  const h = Math.floor(minsLeft / 60);
+  const m = minsLeft % 60;
+  return `${h}h ${m}m`;
+}
+
 export const VaultModal = memo(function VaultModal({
   chronicle,
   campaign,
@@ -392,6 +408,7 @@ export const VaultModal = memo(function VaultModal({
                       class={`tribute-day${claimed ? ' claimed' : ''}${isToday ? ' active-day' : ''}${slot.day === 7 ? ' grand' : ''}`}
                       data-testid={`tribute-day-${slot.day}`}
                     >
+                      {slot.day === 7 ? <span class="tribute-grand-tag">Grand Mythic</span> : null}
                       <span class="tribute-day-num">Day {slot.day}</span>
                       <strong>+{slot.crowns} ☀</strong>
                       <span class="dim small">+{slot.dust} ✧</span>
@@ -416,6 +433,13 @@ export const VaultModal = memo(function VaultModal({
                     any mode to advance them.
                   </p>
                 </div>
+                <span
+                  class="contracts-status-pill small tabular"
+                  data-testid="daily-contracts-status"
+                >
+                  {contracts.filter((c) => (synced.contractProgress[c.id] ?? 0) >= c.goal).length} /{' '}
+                  {contracts.length} Complete · Resets in {utcResetCountdown()}
+                </span>
               </div>
               <div class="contracts-list" data-testid="daily-contracts">
                 {contracts.map((contract) => {

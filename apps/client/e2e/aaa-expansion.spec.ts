@@ -127,6 +127,7 @@ test('Astrolabe Vault opens starter key chest with reward reveal, claims Tribute
   await claimTribute.click();
   await expect(claimTribute).toBeDisabled();
   await expect(page.getByTestId('daily-contracts')).toBeVisible();
+  await expect(page.getByTestId('daily-contracts-status')).toContainText('Complete');
 
   // Switch to Trophy Hall and verify completion mastery progress bar & achievements list.
   await page.getByTestId('vault-tab-trophies').click();
