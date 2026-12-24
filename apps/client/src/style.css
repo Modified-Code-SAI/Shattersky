@@ -3619,8 +3619,9 @@ button.quiet:hover:not(:disabled) {
   line-height: 1;
 }
 
-.modal:has(.modal-close) > h2 {
-  padding-right: 2.2rem;
+.modal:has(.modal-close) > h2,
+.modal:has(.modal-close) > .modal-kicker {
+  padding-right: 2.35rem;
 }
 
 .raid-mission {
@@ -8551,6 +8552,12 @@ button:focus-visible,
   gap: 0.35rem;
 }
 
+.relic-draft-identity {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .relic-rarity-badge {
   padding: 0.08rem 0.44rem;
   border-radius: 999px;
@@ -9745,6 +9752,43 @@ button:focus-visible,
   opacity: 0.84;
 }
 
+.relic-slot-head {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+}
+
+.relic-card-identity {
+  display: flex;
+  align-items: center;
+  gap: 0.52rem;
+}
+
+.relic-card-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+.relic-faction-crest {
+  flex: none;
+  display: inline-flex;
+}
+
+.relic-faction-crest .portrait {
+  width: 2.15rem;
+  height: 2.15rem;
+  border-radius: 0.36rem;
+  overflow: hidden;
+  border: 1px solid rgb(255 244 214 / 24%);
+}
+
+.relic-slot-head .relic-faction-crest .portrait {
+  width: 1.65rem;
+  height: 1.65rem;
+}
+
 .relic-card-head {
   display: flex;
   justify-content: space-between;
@@ -10602,10 +10646,10 @@ button:focus-visible,
 
 .faction-preset-btn {
   display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.05rem;
-  padding: 0.28rem 0.6rem;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.28rem 0.56rem;
   border-radius: var(--radius-small);
   border: 1px solid color-mix(in srgb, var(--preset-accent, var(--accent)) 45%, var(--edge));
   background: rgb(12 18 28 / 86%);
@@ -10614,6 +10658,26 @@ button:focus-visible,
     border-color 140ms ease,
     background 140ms ease,
     transform 120ms ease;
+}
+
+.faction-preset-crest {
+  flex: none;
+  display: inline-flex;
+}
+
+.faction-preset-crest .portrait {
+  width: 1.65rem;
+  height: 1.65rem;
+  border-radius: 0.3rem;
+  overflow: hidden;
+  border: 1px solid rgb(255 244 214 / 22%);
+}
+
+.faction-preset-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.04rem;
 }
 
 .faction-preset-btn strong {

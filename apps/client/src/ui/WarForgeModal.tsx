@@ -565,7 +565,12 @@ export const WarForgeModal = memo(function WarForgeModal({
                     >
                       {def !== undefined ? (
                         <>
-                          <span class={`rarity-tag rarity-${def.rarity}`}>{def.rarity}</span>
+                          <div class="relic-slot-head">
+                            <span class="relic-faction-crest" aria-hidden="true">
+                              <Portrait id={def.faction} />
+                            </span>
+                            <span class={`rarity-tag rarity-${def.rarity}`}>{def.rarity}</span>
+                          </div>
                           <strong>{def.name}</strong>
                           <small class="dim">{def.tagline}</small>
                           <button
@@ -620,14 +625,19 @@ export const WarForgeModal = memo(function WarForgeModal({
                       data-testid={`preset-${preset.id}`}
                       title={`Auto-equip your strongest ${preset.label} Sky-Relics (${preset.role})`}
                     >
-                      <strong>{preset.label}</strong>
-                      <small>
-                        {ownedInFaction === 0
-                          ? '0 owned'
-                          : canResonate
-                            ? `${ownedInFaction} owned · Resonance!`
-                            : '1 owned'}
-                      </small>
+                      <span class="faction-preset-crest" aria-hidden="true">
+                        <Portrait id={preset.id} />
+                      </span>
+                      <span class="faction-preset-copy">
+                        <strong>{preset.label}</strong>
+                        <small>
+                          {ownedInFaction === 0
+                            ? '0 owned'
+                            : canResonate
+                              ? `${ownedInFaction} owned · Resonance!`
+                              : '1 owned'}
+                        </small>
+                      </span>
                     </button>
                   );
                 })}
@@ -689,8 +699,15 @@ export const WarForgeModal = memo(function WarForgeModal({
                         <span class="dim small">Unowned</span>
                       )}
                     </div>
-                    <h4>{relic.name}</h4>
-                    <p class="relic-tagline small">{relic.tagline}</p>
+                    <div class="relic-card-identity">
+                      <span class="relic-faction-crest" aria-hidden="true">
+                        <Portrait id={relic.faction} />
+                      </span>
+                      <div class="relic-card-copy">
+                        <h4>{relic.name}</h4>
+                        <p class="relic-tagline small">{relic.tagline}</p>
+                      </div>
+                    </div>
                     <p class="dim small">{formatRelicModifierTags(relic.modifiers).join(' · ')}</p>
                     <div class="relic-card-foot">
                       {owned ? (

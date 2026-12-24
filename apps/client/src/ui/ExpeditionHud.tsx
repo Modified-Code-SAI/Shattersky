@@ -19,6 +19,7 @@ import type { UiActions } from './actions.ts';
 import { BrassCrest, CornerFiligree } from './Filigree.tsx';
 import { roman } from './format.ts';
 import type { ExpeditionHudModel } from './model.ts';
+import { Portrait } from './Portrait.tsx';
 
 const BIOME_LABELS: Readonly<Record<string, string>> = {
   highmeadow: 'Highmeadow',
@@ -277,7 +278,12 @@ export const ExpeditionHud = memo(function ExpeditionHud({
                       </span>
                       <span class="relic-faction-tag">{FACTION_LABELS[relic.faction]}</span>
                     </span>
-                    <strong class="relic-card-name">{relic.name}</strong>
+                    <span class="relic-draft-identity">
+                      <span class="relic-faction-crest" aria-hidden="true">
+                        <Portrait id={relic.faction} />
+                      </span>
+                      <strong class="relic-card-name">{relic.name}</strong>
+                    </span>
                     <span class="relic-card-tagline">{relic.tagline}</span>
                     {tags.length > 0 ? (
                       <span class="relic-card-tags">
