@@ -19,7 +19,9 @@ import {
 import {
   emptyChronicle,
   hasDailyFirstWin,
+  recommendedMissionPower,
   todayKey,
+  wardenPowerScore,
   type CampaignDifficulty,
   type WardenChronicle,
 } from '../game/chronicle.ts';
@@ -159,6 +161,19 @@ export const CampaignModal = memo(function CampaignModal({
     selectedMission !== undefined && selectedMission.defenderParagon !== null
       ? PARAGON_THEMES[selectedMission.defenderParagon]
       : null;
+  const fleetPower = wardenPowerScore(chronicle);
+  const recPower =
+    selectedMission !== undefined
+      ? recommendedMissionPower(selectedMission.index, selectedMission.isBoss, effectiveDifficulty)
+      : 1000;
+  const powerTone =
+    fleetPower >= recPower * 1.1 ? 'favored' : fleetPower >= recPower * 0.85 ? 'even' : 'tough';
+  const powerLabel =
+    powerTone === 'favored'
+      ? 'Favored'
+      : powerTone === 'even'
+        ? 'Even Match'
+        : 'Dangerous · Upgrade in War-Forge';
 
   return (
     <Modal
@@ -368,6 +383,13 @@ export const CampaignModal = memo(function CampaignModal({
                 <p class="dim small">
                   Commander: <strong>{selectedMission.commander}</strong> · Tier{' '}
                   {roman(selectedMission.defenderTier)} Stronghold · {selectedSquads} squads
+                </p>
+                <p
+                  class={`small mission-power-line ${powerTone}`}
+                  data-testid="mission-power-readout"
+                >
+                  Fleet Power: <strong>{amount(fleetPower)}</strong> / Rec.{' '}
+                  <strong>{amount(recPower)}</strong> · <span>{powerLabel}</span>
                 </p>
               </div>
               <div class="campaign-briefing-actions">

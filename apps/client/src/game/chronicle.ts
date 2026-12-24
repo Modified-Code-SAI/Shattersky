@@ -1833,6 +1833,44 @@ export function campaignProgressionBonuses(state: WardenChronicle): {
   };
 }
 
+/**
+ * Computes the Warden's holistic Campaign Fleet Power Score across Warden Level,
+ * spent Talents, War-Forge ranks, equipped Sky-Relics, Faction Resonances, and
+ * active Paragon Mastery Rank.
+ */
+export function wardenPowerScore(state: WardenChronicle, paragonRank = 1): number {
+  const { level } = wardenLevelSummary(state.xp);
+  let score = 1000 + Math.max(0, level - 1) * 35 + spentTalentPoints(state) * 65;
+  score += Math.max(0, paragonRank - 1) * 55;
+  let forgeLevels = 0;
+  for (const rank of Object.values(state.forgeRanks)) {
+    forgeLevels += Math.max(0, rank - 1);
+  }
+  score += forgeLevels * 80;
+  for (const id of state.equippedRelics) {
+    const def = relicById(id);
+    if (def === undefined) continue;
+    const base = def.rarity === 'legendary' ? 260 : def.rarity === 'rare' ? 160 : 90;
+    const stars = Math.max(1, state.ownedRelics[id] ?? 1);
+    score += base + (stars - 1) * 40;
+  }
+  for (const res of factionResonances(state.equippedRelics)) {
+    score += res.tier >= 3 ? 360 : 180;
+  }
+  return score;
+}
+
+/** Recommended Fleet Power for a Sky-Conquest island at `difficulty` (`standard` / `heroic` / `mythic`). */
+export function recommendedMissionPower(
+  missionIndex: number,
+  isBoss: boolean,
+  difficulty: CampaignDifficulty = 'standard',
+): number {
+  const base = 980 + Math.max(0, missionIndex - 1) * 115 + (isBoss ? 220 : 0);
+  const mult = difficulty === 'mythic' ? 1.55 : difficulty === 'heroic' ? 1.28 : 1.0;
+  return Math.round((base * mult) / 10) * 10;
+}
+
 function clampNonNegInt(val: unknown, max = 999_999_999): number {
   if (typeof val !== 'number' || !Number.isFinite(val)) return 0;
   return Math.max(0, Math.min(max, Math.floor(val)));

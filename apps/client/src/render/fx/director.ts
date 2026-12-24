@@ -522,7 +522,12 @@ export class EffectDirector {
           const hx = _at.x;
           const hz = _at.z;
           flash(this.#particles, hx, size.height * 0.65, hz, 4.8, STARHEART_GOLD, 6, 0.36);
+          this.#lookup.flashLight?.(hx, size.height * 0.85, hz, STARHEART_GOLD, 7.2, 22, 0.55);
           this.#ring(hx, hz, 6.2, STARHEART_GOLD, 0.55);
+          this.#later.push({
+            wait: 0.16,
+            show: () => this.#ring(hx, hz, 8.6, 0x7be6ff, 0.65),
+          });
           this.#later.push({
             wait: 0.09,
             show: () => this.#ring(hx, hz, 4.8, 0xa8e6ff, 0.45),
@@ -753,10 +758,15 @@ export class EffectDirector {
         const sy = ship.y + FLARE_HEIGHT;
         const sz = ship.z;
         flash(this.#particles, sx, sy, sz, 5.4, GOLD, 5.5, 0.38);
+        this.#lookup.flashLight?.(sx, sy, sz, GOLD, 5.2, 16, 0.42);
         this.#sparks(sx, sy, sz, busy ? 12 : 26, GOLD, 7.5, 0.17);
         this.#later.push({
           wait: 0.14,
           show: () => this.#sparks(sx, sy + 0.6, sz, busy ? 6 : 14, 0xffffff, 5.2, 0.12),
+        });
+        this.#later.push({
+          wait: 0.24,
+          show: () => this.#sparks(sx, sy + 1.1, sz, busy ? 5 : 12, 0x7ee6ff, 6.0, 0.13),
         });
         this.#jolt(sx, sz, 0.22);
         break;

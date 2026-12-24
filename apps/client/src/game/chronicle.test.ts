@@ -29,7 +29,9 @@ import {
   hasDailyFirstWin,
   investTalent,
   openVaultChest,
+  recommendedMissionPower,
   recordRaidOutcome,
+  wardenPowerScore,
   resetTalents,
   sanitiseChronicle,
   toggleEquipRelic,
@@ -269,5 +271,22 @@ describe('Warden Chronicle RPG progression & economy', () => {
     const repeat = claimAllVaultRewards(res.next, 30, 2, 10, DAY);
     expect(repeat.claimedCount).toBe(0);
     expect(repeat.crownsGained).toBe(0);
+  });
+
+  it('computes monotonically increasing Warden Fleet Power Score and scaled mission recommendations', () => {
+    const base = emptyChronicle(DAY);
+    const p0 = wardenPowerScore(base, 1);
+    const forged = upgradeForgeSubject(base, 'kindling');
+    const p1 = wardenPowerScore(forged, 1);
+    const talented = investTalent(forged, 'van_comet');
+    const p2 = wardenPowerScore(talented, 3);
+    expect(p1).toBeGreaterThan(p0);
+    expect(p2).toBeGreaterThan(p1);
+    expect(recommendedMissionPower(1, false, 'standard')).toBeLessThan(
+      recommendedMissionPower(5, true, 'standard'),
+    );
+    expect(recommendedMissionPower(5, true, 'standard')).toBeLessThan(
+      recommendedMissionPower(5, true, 'mythic'),
+    );
   });
 });

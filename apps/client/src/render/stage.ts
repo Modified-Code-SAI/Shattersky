@@ -60,6 +60,7 @@ import { LAYER_FINE } from './layers.ts';
 import { clothColour, SurfaceLibrary, TEAM_COLOURS } from './materials/surface.ts';
 import { CombatLights } from './light/combat-lights.ts';
 import { LightPools } from './light/light-pools.ts';
+import { StarheartHalo } from './light/starheart-halo.ts';
 import { SunRig } from './light/sun.ts';
 import { UnitGrounding } from './light/unit-grounding.ts';
 import { BIOMES, biomeOf, type BiomeId } from './biomes.ts';
@@ -286,6 +287,7 @@ export class Stage {
   readonly #sun: SunRig;
   readonly #combatLights: CombatLights;
   readonly #lightPools: LightPools;
+  readonly #starheartHalo: StarheartHalo;
   readonly #unitGrounding: UnitGrounding;
   readonly #post: PostPipeline;
   readonly #textures: IslandTextures;
@@ -494,6 +496,8 @@ export class Stage {
     this.#combatLights = new CombatLights(this.scene, this.#quality.name);
     this.#lightPools = new LightPools(this.#atmosphere);
     this.scene.add(this.#lightPools.mesh);
+    this.#starheartHalo = new StarheartHalo();
+    this.scene.add(this.#starheartHalo.mesh);
     this.#unitGrounding = new UnitGrounding();
     this.scene.add(this.#unitGrounding.shadowMesh, this.#unitGrounding.auraMesh);
     this.#particles = new Particles(this.#atmosphere, textures.noise, this.#quality);
@@ -1051,6 +1055,13 @@ export class Stage {
         this.#data,
         extraPools.length > 0 ? extraPools : undefined,
       );
+      this.#starheartHalo.sync(
+        world,
+        this.#viewedIsland,
+        this.#data,
+        this.#time,
+        this.#reducedMotion,
+      );
       this.#unitGrounding.sync(world, this.#viewedIsland, this.#data, this.#time);
     }
     this.#crowd?.sync(world, blend, seconds);
@@ -1302,6 +1313,7 @@ export class Stage {
     this.#post.dispose();
     this.#combatLights.dispose();
     this.#lightPools.dispose();
+    this.#starheartHalo.dispose();
     this.#unitGrounding.dispose();
     this.#sun.dispose();
     this.#sky.dispose();

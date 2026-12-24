@@ -21,6 +21,7 @@ import {
   spentTalentPoints,
   talentRank,
   wardenLevelSummary,
+  wardenPowerScore,
   type RelicFactionId,
   type TalentBranch,
   type WardenChronicle,
@@ -122,12 +123,13 @@ export const WarForgeModal = memo(function WarForgeModal({
   const activeResonances = factionResonances(chronicle.equippedRelics);
   const heroSummary = masterySummaryFor(mastery, selectedParagon);
   const heroDef = GAME_DATA.paragons.find((p) => p.id === selectedParagon);
+  const fleetPower = wardenPowerScore(chronicle, heroSummary.rank);
 
   return (
     <Modal
       title="War-Forge & Warden Talents"
       testid="warforge"
-      kicker={`Warden Lv. ${levelInfo.level} · ${levelInfo.title} · ${heroDef?.name ?? 'Paragon'} Mastery R${heroSummary.rank} (${heroSummary.title})`}
+      kicker={`Fleet Power ${amount(fleetPower)} · Warden Lv. ${levelInfo.level} · ${heroDef?.name ?? 'Paragon'} R${heroSummary.rank}`}
       wide
       onClose={() => actions.closePanel()}
     >

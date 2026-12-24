@@ -10356,3 +10356,23 @@ button:focus-visible,
   font-size: 0.78rem;
   padding: 0.3rem 0.68rem;
 }
+
+.mission-power-line {
+  margin: 0.16rem 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.mission-power-line.favored span {
+  color: #8ce5a8;
+  font-weight: 700;
+}
+
+.mission-power-line.even span {
+  color: #ffe394;
+  font-weight: 700;
+}
+
+.mission-power-line.tough span {
+  color: #ff9c7a;
+  font-weight: 700;
+}
