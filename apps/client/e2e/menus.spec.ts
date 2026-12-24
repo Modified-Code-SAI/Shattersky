@@ -174,14 +174,25 @@ test('Sunlit Sky-Atlas overhaul: borderless rail, 32:9 safe clamp, and 3D proxim
   expect(ultrawide.clampWidth).toBeLessThanOrEqual(2600);
   expect(ultrawide.drawerState).toBe('closed');
 
-  // Desktop viewport: Citadel builder opens with floating 3D proximity action ring on selected buildings.
+  // Desktop viewport: wait for canvas resize, then verify Citadel builder proximity action ring.
   await page.setViewportSize({ width: 1280, height: 800 });
+  await expect
+    .poll(async () => {
+      const box = await page.locator('#scene').boundingBox();
+      return { width: Math.round(box?.width ?? 0), height: Math.round(box?.height ?? 0) };
+    })
+    .toEqual({ width: 1280, height: 800 });
   await page.getByTestId('menu-build').click();
   await expect(page.getByTestId('objective-pill')).toBeVisible();
-  await page.getByTestId('piece-boltTurret').click();
+  const turret = page.getByTestId('piece-boltTurret');
+  await turret.click();
+  await expect(turret).toHaveClass(/selected/);
   await clickOnGround(page, MIDDLE - 6.5, MIDDLE - 2.5);
-  await clickOnGround(page, MIDDLE, MIDDLE + 12, 'right');
+  await expect(turret).toContainText('1/2');
+  await page.keyboard.press('Escape');
+  await expect(turret).not.toHaveClass(/selected/);
   await clickOnGround(page, MIDDLE - 6.5, MIDDLE - 2.5);
+  await expect(page.getByTestId('selection')).toContainText('Bolt Turret');
 
   const ring = page.getByTestId('proximity-ring');
   await expect(ring).toBeVisible();

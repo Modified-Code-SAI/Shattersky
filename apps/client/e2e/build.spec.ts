@@ -63,6 +63,8 @@ test('places a building, paints a wall, and raids the result', async ({ page }) 
   await expect(page.getByTestId('destroyed')).toHaveText('0 of 2 destroyed');
 
   // The blueprint is still there after a reload, in Practice (vs AI) and in the builder.
+  await expect(page.getByTestId('backend')).toBeAttached();
+  await page.waitForLoadState('networkidle');
   await page.reload();
   await openPractice(page);
   await expect(page.getByTestId('menu-raid-own')).toBeEnabled();

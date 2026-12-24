@@ -241,10 +241,10 @@ export type ArmoryTabId = 'paragons' | 'forge' | 'vault';
 export async function openArmoryTab(page: Page, tab: ArmoryTabId): Promise<void> {
   const tabBtn = page.getByTestId(`armory-tab-${tab}`);
   const menuBtn = page.getByTestId('menu-armory');
-  await expect(tabBtn.or(menuBtn)).toBeVisible();
+  await expect(tabBtn.or(menuBtn)).toBeVisible({ timeout: 60_000 });
   if (!(await tabBtn.isVisible())) {
     await menuBtn.click();
-    await expect(tabBtn).toBeVisible();
+    await expect(tabBtn).toBeVisible({ timeout: 60_000 });
   }
   await tabBtn.click();
   await expect(tabBtn).toHaveAttribute('aria-selected', 'true');

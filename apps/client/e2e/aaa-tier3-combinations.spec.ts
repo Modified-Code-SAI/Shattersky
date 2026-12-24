@@ -140,7 +140,7 @@ test('High Contrast + Deuteranopia colorblind mode + 1.4 UI scale combine cleanl
   await page.keyboard.press('Digit1');
   await clickOnGround(page, MIDDLE + 10, MIDDLE + 16);
   await page.keyboard.press('Digit4');
-  await clickOnGround(page, MIDDLE, MIDDLE + 19.5);
+  await clickOnGround(page, MIDDLE + 10, MIDDLE + 16);
   await expect(page.getByTestId('power-3')).toBeEnabled();
   await page.keyboard.press('KeyR');
   await expect(page.getByTestId('log')).toContainText('Orrin Vale used Titanform.');
