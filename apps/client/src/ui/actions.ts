@@ -256,6 +256,8 @@ export interface UiActions {
   claimBiomeMilestone?(milestoneId: string): void;
   /** Claims a completed Warden Trophy Hall achievement reward. */
   claimAchievement?(achievementId: string): void;
+  /** Claims all ready Tribute, Daily Sky-Contracts, and Trophy Hall rewards in one click. */
+  claimAllVaultRewards?(): void;
   /** Continues a victorious 5-stage Sky-Expedition into Endless Sky-Ascension (Stage 6+). */
   ascendEndlessExpedition?(): void;
 

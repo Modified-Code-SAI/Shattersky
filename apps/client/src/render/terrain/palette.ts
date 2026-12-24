@@ -62,6 +62,8 @@ export const PALETTE_UNIFORMS = {
   stoneCool: colourUniform(ISLAND_COLOURS.stoneCool),
   crease: colourUniform(ISLAND_COLOURS.crease),
   leafTint: uniform(new Vector3(1, 1, 1)),
+  snowCap: uniform(0),
+  calderaGlow: uniform(0),
 } as const;
 
 /** Updates every terrain, cliff, grass, and foliage colour uniform for the active biome. */
@@ -80,6 +82,8 @@ export function applyBiomePalette(terrain: BiomeTerrainPalette): void {
     terrain.leafTint[1],
     terrain.leafTint[2],
   );
+  PALETTE_UNIFORMS.snowCap.value = terrain.snowCap ?? 0;
+  PALETTE_UNIFORMS.calderaGlow.value = terrain.calderaGlow ?? 0;
 }
 
 /**

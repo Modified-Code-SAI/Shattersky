@@ -14,6 +14,7 @@ import {
   canClaimTribute,
   canInvestTalent,
   claimAchievement,
+  claimAllVaultRewards,
   claimBiomeMilestone,
   claimDailyContract,
   claimDailyTribute,
@@ -256,5 +257,17 @@ describe('Warden Chronicle RPG progression & economy', () => {
       expect.arrayContaining([foundryIds[0]!, foundryIds[1]!]),
     );
     expect(factionResonances(next.equippedRelics)[0]?.faction).toBe('foundry');
+  });
+
+  it('claimAllVaultRewards atomically claims tribute, ready contracts, and completed trophies', () => {
+    const base = emptyChronicle(DAY);
+    const res = claimAllVaultRewards(base, 30, 2, 10, DAY);
+    expect(res.claimedCount).toBeGreaterThanOrEqual(4); // Tribute + First Island + Act 1/2 Bosses + 30 Stars
+    expect(res.crownsGained).toBeGreaterThan(500);
+    expect(res.keysGained).toBeGreaterThanOrEqual(2);
+    // Calling a second time on the same day is idempotent (0 new claims).
+    const repeat = claimAllVaultRewards(res.next, 30, 2, 10, DAY);
+    expect(repeat.claimedCount).toBe(0);
+    expect(repeat.crownsGained).toBe(0);
   });
 });

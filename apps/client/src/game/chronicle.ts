@@ -1367,6 +1367,80 @@ export function claimAchievement(
   };
 }
 
+export interface ClaimAllRewardsResult {
+  readonly next: WardenChronicle;
+  readonly claimedCount: number;
+  readonly crownsGained: number;
+  readonly dustGained: number;
+  readonly xpGained: number;
+  readonly keysGained: number;
+}
+
+/**
+ * Atomically claims every ready reward in the Astrolabe Treasury: today's
+ * 7-Day Tribute (if ready), all completed Daily Sky-Contracts, and all
+ * completed Trophy Hall Achievements.
+ */
+export function claimAllVaultRewards(
+  rawState: WardenChronicle,
+  campaignStarsTotal: number,
+  campaignBossesCleared: number,
+  campaignIslandsCleared: number,
+  dayKey: string,
+): ClaimAllRewardsResult {
+  let state = ensureContractDay(rawState, dayKey);
+  let claimedCount = 0;
+  const startCrowns = state.crowns;
+  const startDust = state.dust;
+  const startXp = state.xp;
+  const startKeys = state.keys.ironwood + state.keys.gilded + state.keys.mythic;
+
+  const tribute = claimDailyTribute(state, dayKey);
+  if (tribute !== null) {
+    state = tribute.next;
+    claimedCount += 1;
+  }
+
+  for (const contract of dailyContractsForDay(dayKey)) {
+    const afterContract = claimDailyContract(state, contract.id);
+    if (afterContract !== state) {
+      state = afterContract;
+      claimedCount += 1;
+    }
+  }
+
+  for (const ach of achievementProgress(
+    state,
+    campaignStarsTotal,
+    campaignBossesCleared,
+    campaignIslandsCleared,
+  )) {
+    if (ach.completed && !ach.claimed) {
+      const afterAch = claimAchievement(
+        state,
+        ach.id,
+        campaignStarsTotal,
+        campaignBossesCleared,
+        campaignIslandsCleared,
+      );
+      if (afterAch !== state) {
+        state = afterAch;
+        claimedCount += 1;
+      }
+    }
+  }
+
+  const endKeys = state.keys.ironwood + state.keys.gilded + state.keys.mythic;
+  return {
+    next: state,
+    claimedCount,
+    crownsGained: state.crowns - startCrowns,
+    dustGained: state.dust - startDust,
+    xpGained: state.xp - startXp,
+    keysGained: endKeys - startKeys,
+  };
+}
+
 /** Counts total unclaimed rewards waiting for the player (drives glowing notification badges). */
 export function unclaimedRewardCount(
   state: WardenChronicle,

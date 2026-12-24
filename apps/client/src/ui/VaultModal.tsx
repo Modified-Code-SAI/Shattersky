@@ -82,6 +82,7 @@ export const VaultModal = memo(function VaultModal({
     (c) => !synced.contractClaimed.includes(c.id) && (synced.contractProgress[c.id] ?? 0) >= c.goal,
   ).length;
   const claimableTrophies = achievements.filter((a) => a.completed && !a.claimed).length;
+  const totalClaimable = (tributeReady ? 1 : 0) + claimableContracts + claimableTrophies;
 
   const filteredAchievements =
     trophyFilter === 'all' ? achievements : achievements.filter((a) => a.category === trophyFilter);
@@ -178,6 +179,16 @@ export const VaultModal = memo(function VaultModal({
           Trophy Hall ({achievements.filter((a) => a.completed).length}/{achievements.length})
           {claimableTrophies > 0 ? <span class="tab-pill-badge">{claimableTrophies}</span> : null}
         </button>
+        {totalClaimable > 0 ? (
+          <button
+            type="button"
+            class="primary vault-claim-all-btn"
+            onClick={() => actions.claimAllVaultRewards?.()}
+            data-testid="vault-claim-all"
+          >
+            ✦ Claim All Ready ({totalClaimable})
+          </button>
+        ) : null}
       </div>
 
       <div class="scroll vault-body">

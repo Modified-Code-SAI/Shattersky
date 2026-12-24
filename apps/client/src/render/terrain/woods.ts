@@ -9,9 +9,11 @@
  */
 import {
   attribute,
+  dot,
   float,
   max,
   mix,
+  normalize,
   positionGeometry,
   sin,
   smoothstep,
@@ -141,8 +143,31 @@ export function createFoliageMaterial(
   // A leaf's green is at least as strong as its red, and bark's is about half
   // of it: bark stays plain.
   const leafy = smoothstep(0.75, 0.95, tint.g.div(max(tint.r, 0.001)));
-  material.colorNode = washed.mul(mix(vec3(1), leafHue.mul(leafLight), leafy));
-  material.roughnessNode = float(0.92);
+  const unitNormal = normalize(facing);
+  // Subtle painterly sunlit subsurface rim warmth on sun-facing crown tufts.
+  const sunRim = smoothstep(0.18, 0.88, dot(unitNormal, atmosphere.sunDirection))
+    .mul(dabs)
+    .mul(leafy);
+  let finalColor: Vec3Node = washed
+    .mul(mix(vec3(1), leafHue.mul(leafLight), leafy))
+    .add(atmosphere.sunColour.rgb.mul(sunRim).mul(0.11));
+
+  // Frostspire Alpine Snow-Caps: crisp painterly snow resting on upward-facing crown tops.
+  const snowMask = smoothstep(0.24, 0.72, unitNormal.y.add(dab.r.mul(0.32)).sub(0.06))
+    .mul(leafy)
+    .mul(PALETTE_UNIFORMS.snowCap);
+  finalColor = mix(finalColor, vec3(0.9, 0.95, 1.0), snowMask.mul(0.9));
+
+  // Stormpeak Caldera Under-Lighting: warm molten ember rim catching overhanging tree undersides.
+  const underMask = smoothstep(-0.32, 0.34, unitNormal.y)
+    .oneMinus()
+    .mul(PALETTE_UNIFORMS.calderaGlow);
+  const emberFlicker = sin(atmosphere.time.mul(1.6).add(phase)).mul(0.14).add(0.86);
+  const calderaRim = vec3(1.15, 0.34, 0.08).mul(underMask).mul(emberFlicker).mul(0.36);
+
+  material.colorNode = finalColor;
+  material.emissiveNode = calderaRim;
+  material.roughnessNode = mix(float(0.92), float(0.68), snowMask);
   material.metalnessNode = float(0);
   return material;
 }

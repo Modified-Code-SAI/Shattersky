@@ -69,6 +69,7 @@ import {
   CHEST_CATALOG,
   achievementProgress,
   claimAchievement,
+  claimAllVaultRewards,
   claimBiomeMilestone,
   claimDailyContract,
   claimDailyTribute,
@@ -4491,6 +4492,30 @@ export class Game implements UiActions {
     this.#chronicle = next;
     saveChronicle(this.#store, this.#chronicle);
     this.#sounds?.playStinger?.('sigil2');
+    this.#dirty = true;
+  }
+
+  claimAllVaultRewards(): void {
+    const campaign = this.#account.campaign;
+    const islandsCleared = Object.values(campaign.stars).filter((s) => s > 0).length;
+    const res = claimAllVaultRewards(
+      this.#chronicle,
+      totalCampaignStars(campaign),
+      bossesDefeated(campaign),
+      islandsCleared,
+      todayKey(),
+    );
+    if (res.claimedCount === 0) return;
+    this.#chronicle = res.next;
+    saveChronicle(this.#store, this.#chronicle);
+    this.#sounds?.playStinger?.('legendaryDrop');
+    const parts: string[] = [];
+    if (res.crownsGained > 0) parts.push(`+${res.crownsGained} Crowns`);
+    if (res.dustGained > 0) parts.push(`+${res.dustGained} Dust`);
+    if (res.keysGained > 0) parts.push(`+${res.keysGained} Key${res.keysGained > 1 ? 's' : ''}`);
+    const summary = parts.join(' · ');
+    this.#say(`Claimed ${res.claimedCount} Treasury rewards! (${summary})`);
+    this.#showRewardToast(`Claimed ${res.claimedCount} Treasury Rewards!`, summary);
     this.#dirty = true;
   }
 

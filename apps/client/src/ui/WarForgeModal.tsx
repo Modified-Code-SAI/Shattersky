@@ -25,6 +25,8 @@ import {
   type TalentBranch,
   type WardenChronicle,
 } from '../game/chronicle.ts';
+import { emptyMasteryProgress, masterySummaryFor, type MasteryProgress } from '../game/mastery.ts';
+import { DEFAULT_PARAGON, type ParagonId } from '../game/paragons.ts';
 import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
 import { formatRelicModifierTags } from './ExpeditionHud.tsx';
@@ -101,9 +103,13 @@ function unitRankStats(unit: UnitDef, rank: number): string {
 
 export const WarForgeModal = memo(function WarForgeModal({
   chronicle,
+  mastery = emptyMasteryProgress(),
+  selectedParagon = DEFAULT_PARAGON,
   actions,
 }: {
   chronicle: WardenChronicle;
+  mastery?: MasteryProgress;
+  selectedParagon?: ParagonId;
   actions: UiActions;
 }) {
   const [tab, setTab] = useState<ForgeTab>('arsenal');
@@ -114,12 +120,14 @@ export const WarForgeModal = memo(function WarForgeModal({
   const spentPoints = spentTalentPoints(chronicle);
   const ownedRelicCount = Object.keys(chronicle.ownedRelics).length;
   const activeResonances = factionResonances(chronicle.equippedRelics);
+  const heroSummary = masterySummaryFor(mastery, selectedParagon);
+  const heroDef = GAME_DATA.paragons.find((p) => p.id === selectedParagon);
 
   return (
     <Modal
       title="War-Forge & Warden Talents"
       testid="warforge"
-      kicker={`Warden Lv. ${levelInfo.level} · ${levelInfo.title}`}
+      kicker={`Warden Lv. ${levelInfo.level} · ${levelInfo.title} · ${heroDef?.name ?? 'Paragon'} Mastery R${heroSummary.rank} (${heroSummary.title})`}
       wide
       onClose={() => actions.closePanel()}
     >

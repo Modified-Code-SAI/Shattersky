@@ -34,6 +34,10 @@ export interface BiomeTerrainPalette {
   readonly crease: number;
   /** RGB tint multiplier applied to shoulder trees & foliage. */
   readonly leafTint: readonly [number, number, number];
+  /** Optional alpine snow-cap coverage on upward-facing foliage crowns (0..1). */
+  readonly snowCap?: number;
+  /** Optional molten caldera under-lighting on overhanging volcanic foliage (0..1). */
+  readonly calderaGlow?: number;
 }
 
 export interface BiomeWeather {
@@ -321,7 +325,8 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeProfile>> = {
       stone: 0x788ea3,
       stoneCool: 0x5d748c,
       crease: 0x3a4d61,
-      leafTint: [1.34, 1.56, 1.84],
+      leafTint: [0.76, 0.94, 1.02],
+      snowCap: 1.0,
     },
     look: FROSTSPIRE_LOOK,
     weather: { kind: 'snow', rate: 28, stormFlash: false },
@@ -343,6 +348,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeProfile>> = {
       stoneCool: 0x36343b,
       crease: 0x241617,
       leafTint: [0.62, 0.4, 0.32],
+      calderaGlow: 1.0,
     },
     look: STORMPEAK_LOOK,
     weather: { kind: 'embers', rate: 22, stormFlash: true },

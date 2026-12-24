@@ -388,7 +388,12 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
         />
       ) : null}
       {model.panel === 'warforge' ? (
-        <WarForgeModal chronicle={model.chronicle ?? emptyChronicle()} actions={actions} />
+        <WarForgeModal
+          chronicle={model.chronicle ?? emptyChronicle()}
+          mastery={model.mastery}
+          selectedParagon={model.settings.values.paragon}
+          actions={actions}
+        />
       ) : null}
       {model.panel === 'vault' ? (
         <VaultModal
