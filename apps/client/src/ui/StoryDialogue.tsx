@@ -37,6 +37,7 @@ export function StoryDialogue({
   const [lineIndex, setLineIndex] = useState(0);
   const [revealedChars, setRevealedChars] = useState(0);
   const nextBtnRef = useRef<HTMLButtonElement>(null);
+  const timerRef = useRef<number | null>(null);
 
   const lines = scene.lines;
   const line = lines[lineIndex] ?? lines[0];
@@ -45,34 +46,44 @@ export function StoryDialogue({
   const isTyping = !reduced && revealedChars < fullText.length;
   const isLastLine = lineIndex >= lines.length - 1;
 
+  const stopTypingTimer = (): void => {
+    if (timerRef.current !== null) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
   // Reset when scene changes.
   useEffect(() => {
+    stopTypingTimer();
     setLineIndex(0);
     setRevealedChars(prefersReducedMotion() ? 9999 : 0);
   }, [scene.id]);
 
   // Smooth rapid text reveal (instant when reduced motion is enabled).
   useEffect(() => {
+    stopTypingTimer();
     if (reduced) {
       setRevealedChars(fullText.length);
       return;
     }
     setRevealedChars(0);
     let count = 0;
-    const timer = window.setInterval(() => {
+    timerRef.current = window.setInterval(() => {
       count += 3;
       if (count >= fullText.length) {
         setRevealedChars(fullText.length);
-        window.clearInterval(timer);
+        stopTypingTimer();
       } else {
         setRevealedChars(count);
       }
     }, 18);
-    return () => window.clearInterval(timer);
+    return () => stopTypingTimer();
   }, [scene.id, lineIndex, fullText, reduced]);
 
   const advance = (): void => {
     if (isTyping) {
+      stopTypingTimer();
       setRevealedChars(fullText.length);
       return;
     }
@@ -84,6 +95,13 @@ export function StoryDialogue({
     }
   };
 
+  const stepBack = (): void => {
+    if (lineIndex <= 0) return;
+    stopTypingTimer();
+    onTickSound?.();
+    setLineIndex((idx) => Math.max(0, idx - 1));
+  };
+
   useEffect(() => {
     nextBtnRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -91,7 +109,11 @@ export function StoryDialogue({
         event.preventDefault();
         event.stopPropagation();
         onComplete();
-      } else if (event.key === ' ' || event.key === 'Enter') {
+      } else if (event.key === 'ArrowLeft' || event.key === 'Backspace') {
+        event.preventDefault();
+        event.stopPropagation();
+        stepBack();
+      } else if (event.key === ' ' || event.key === 'Enter' || event.key === 'ArrowRight') {
         event.preventDefault();
         event.stopPropagation();
         advance();
@@ -148,7 +170,8 @@ export function StoryDialogue({
           <div class="story-header">
             <div>
               <span class="modal-kicker story-kicker">
-                {scene.kicker} · {scene.title}
+                <span class="story-biome-tag">{biome.shortName}</span> {scene.kicker} ·{' '}
+                {scene.title}
               </span>
               <h3 class="story-speaker-name" data-testid="story-speaker">
                 {speaker.name}
@@ -183,16 +206,29 @@ export function StoryDialogue({
                   }
                 />
               ))}
+              <span class="dim small story-kbd-hint">Space / Click · Esc Skip</span>
             </div>
-            <button
-              ref={nextBtnRef}
-              type="button"
-              class="primary story-next-btn"
-              onClick={advance}
-              data-testid="story-next"
-            >
-              {isTyping ? 'Reveal' : isLastLine ? 'To Battle' : 'Continue →'}
-            </button>
+            <div class="story-controls">
+              {lineIndex > 0 ? (
+                <button
+                  type="button"
+                  class="quiet story-back-btn"
+                  onClick={stepBack}
+                  data-testid="story-back"
+                >
+                  ← Back
+                </button>
+              ) : null}
+              <button
+                ref={nextBtnRef}
+                type="button"
+                class="primary story-next-btn"
+                onClick={advance}
+                data-testid="story-next"
+              >
+                {isTyping ? 'Reveal' : isLastLine ? 'To Battle' : 'Continue →'}
+              </button>
+            </div>
           </div>
         </div>
       </div>

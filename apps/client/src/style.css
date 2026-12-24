@@ -8478,10 +8478,11 @@ button:focus-visible,
   padding: 1.2rem 1.4rem 1.6rem;
   background: linear-gradient(
     180deg,
-    rgb(6 10 18 / 8%) 0%,
-    rgb(6 10 18 / 55%) 58%,
-    rgb(6 10 18 / 86%) 100%
+    rgb(6 10 18 / 22%) 0%,
+    rgb(6 10 18 / 60%) 58%,
+    rgb(6 10 18 / 88%) 100%
   );
+  backdrop-filter: blur(2.5px);
   pointer-events: auto;
 }
 
@@ -10906,4 +10907,41 @@ button.quiet.vault-equip-cta:hover {
 .ledger-paragon-meta small {
   font-size: 0.66rem;
   color: var(--accent-bright);
+}
+
+/* --- Cycle 19: Story Cutscene Controls & Post-Raid Difficulty Escalation CTA --- */
+.story-biome-tag {
+  display: inline-block;
+  margin-right: 0.36rem;
+  padding: 0.06rem 0.38rem;
+  border-radius: 999px;
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: #121720;
+  background: var(--biome-accent, #f4cd78);
+  vertical-align: middle;
+}
+
+.story-kbd-hint {
+  margin-left: 0.55rem;
+  font-size: 0.68rem;
+  opacity: 0.78;
+}
+
+.story-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.result-escalate-btn.tier-heroic {
+  border-color: rgb(112 203 255 / 65%);
+  background: rgb(56 132 194 / 26%);
+  color: #b8e7ff;
+}
+
+.result-escalate-btn.tier-mythic {
+  border-color: rgb(216 158 255 / 72%);
+  background: rgb(138 72 204 / 28%);
+  color: #ebd0ff;
 }

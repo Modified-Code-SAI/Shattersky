@@ -34,11 +34,19 @@ test('4-Act Story Campaign displays Acts, Milestones, Objectives & playable Stor
   await expect(page.getByTestId('briefing-boss-dossier')).toBeVisible();
   await expect(page.getByTestId('briefing-boss-dossier')).toContainText('Sylvaron');
 
-  // Replay an Act I story scene and advance through dialogue to completion.
+  // Replay an Act I story scene, advance to line 2, step back, and skip cleanly.
   await page.getByTestId('story-replay-act1-open').click();
   const dialogue = page.getByTestId('story-dialogue');
   await expect(dialogue).toBeVisible();
   await expect(page.getByTestId('story-speaker')).toBeVisible();
+  const nextBtn = page.getByTestId('story-next');
+  if ((await nextBtn.textContent())?.trim() === 'Reveal') {
+    await nextBtn.click();
+  }
+  await nextBtn.click();
+  await expect(page.getByTestId('story-back')).toBeVisible();
+  await page.getByTestId('story-back').click();
+  await expect(page.getByTestId('story-back')).toBeHidden();
   await page.getByTestId('story-skip').click();
   await expect(dialogue).toBeHidden();
 

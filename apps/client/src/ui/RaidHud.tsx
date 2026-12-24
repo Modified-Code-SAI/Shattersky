@@ -617,6 +617,24 @@ export function RaidHud({
                   Next Island →
                 </button>
               ) : null}
+              {mission !== null && model.sigils.length > 0
+                ? (() => {
+                    const heroicCleared = (chronicle.heroicStars[mission.id] ?? 0) > 0;
+                    const mythicCleared = (chronicle.mythicStars[mission.id] ?? 0) > 0;
+                    if (mythicCleared) return null;
+                    const nextTier = heroicCleared ? 'mythic' : 'heroic';
+                    return (
+                      <button
+                        type="button"
+                        class={`result-escalate-btn tier-${nextTier}`}
+                        onClick={() => actions.launchCampaignMission(mission.id, nextTier)}
+                        data-testid="result-escalate-difficulty"
+                      >
+                        {nextTier === 'mythic' ? 'Challenge Mythic ★★' : 'Challenge Heroic ★'}
+                      </button>
+                    );
+                  })()
+                : null}
               <button
                 type="button"
                 class={nextMissionId !== null && model.sigils.length > 0 ? undefined : 'primary'}
