@@ -29,6 +29,7 @@ test('4-Act Story Campaign displays Acts, Milestones, Objectives & playable Stor
   await expect(page.getByTestId('briefing-army-roster')).toBeVisible();
   await expect(page.getByTestId('campaign-next-frontier')).toBeVisible();
   await expect(page.getByTestId('campaign-story-log')).toBeVisible();
+  await expect(page.getByTestId('campaign-diff-heroic')).toContainText('Need 1★ Std');
 
   // Select Act I Boss Fortress (hm-3) to verify Boss Titan Encounter Dossier renders phase counters & Trophy status.
   await page.getByTestId('campaign-mission-hm-3').click();

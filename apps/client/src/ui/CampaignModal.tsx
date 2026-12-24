@@ -512,6 +512,15 @@ export const CampaignModal = memo(function CampaignModal({
                     (tier === 'heroic' && !heroicUnlocked) ||
                     (tier === 'mythic' && !mythicUnlocked);
                   const active = effectiveDifficulty === tier;
+                  const earnedHere =
+                    tier === 'mythic'
+                      ? selectedMythicStars
+                      : tier === 'heroic'
+                        ? selectedHeroicStars
+                        : selectedEarned;
+                  const glyph = tier === 'mythic' ? '✦' : tier === 'heroic' ? '◆' : '★';
+                  const emptyGlyph = tier === 'mythic' ? '✧' : tier === 'heroic' ? '◇' : '☆';
+                  const pipText = glyph.repeat(earnedHere) + emptyGlyph.repeat(3 - earnedHere);
                   return (
                     <button
                       key={tier}
@@ -529,8 +538,21 @@ export const CampaignModal = memo(function CampaignModal({
                           : DIFFICULTY_META[tier].note
                       }
                     >
-                      <strong>{DIFFICULTY_META[tier].label}</strong>
-                      <small>{locked ? 'Locked' : DIFFICULTY_META[tier].mult}</small>
+                      <span class="diff-btn-top">
+                        <strong>{DIFFICULTY_META[tier].label}</strong>
+                        {!locked ? (
+                          <span class={`diff-stars tier-${tier}`} aria-hidden="true">
+                            {pipText}
+                          </span>
+                        ) : null}
+                      </span>
+                      <small>
+                        {locked
+                          ? tier === 'heroic'
+                            ? 'Need 1★ Std'
+                            : 'Need 1★ Her'
+                          : DIFFICULTY_META[tier].mult}
+                      </small>
                     </button>
                   );
                 })}
