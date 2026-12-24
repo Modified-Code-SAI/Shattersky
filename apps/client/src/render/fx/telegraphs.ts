@@ -392,8 +392,15 @@ export class GroundTelegraphs {
     const darkRim = mix(standardDarkRim, bossDarkRim, isBoss);
     const shapeClip = mix(mix(insideDisc, insideHex, isHex), insideLane, isLine);
 
-    const boost = float(1.0).add(style.y.mul(float(0.45)));
-    const brightColour: Vec3Node = tint.rgb.mul(boost);
+    const imminent = smoothstep(float(0.76), float(0.98), progress);
+    const boost = float(1.0)
+      .add(style.y.mul(float(0.45)))
+      .add(imminent.mul(float(0.55)));
+    const brightColour: Vec3Node = mix(
+      tint.rgb,
+      vec3(1.0, 0.96, 0.86),
+      imminent.mul(float(0.42)),
+    ).mul(boost);
     const darkContrast: Vec3Node = vec3(0.06, 0.05, 0.07);
     const colourMix = clamp(signal.mul(float(1.4)), float(0.0), float(1.0));
 

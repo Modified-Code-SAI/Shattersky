@@ -11176,6 +11176,72 @@ button.quiet.vault-equip-cta:hover {
   border: 1px solid #d89eff;
 }
 
+.ledger-boss-seals {
+  display: flex;
+  flex-direction: column;
+  gap: 0.36rem;
+  margin-top: 0.25rem;
+}
+
+.boss-seal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.34rem;
+}
+
+.boss-seal-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.36rem 0.46rem;
+  border-radius: 0.38rem;
+  background: rgb(11 16 26 / 74%);
+  border: 1px solid rgb(255 255 255 / 10%);
+  color: var(--ink-dim);
+}
+
+.boss-seal-chip.vanquished {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--seal-accent, #f4cd78) 58%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--seal-accent, #f4cd78) 18%, rgb(16 20 30 / 88%)),
+    rgb(12 16 24 / 92%)
+  );
+}
+
+.boss-seal-icon {
+  font-size: 0.96rem;
+  color: var(--seal-accent, #f4cd78);
+  opacity: 0.48;
+}
+
+.boss-seal-chip.vanquished .boss-seal-icon {
+  opacity: 1;
+}
+
+.boss-seal-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.boss-seal-meta strong {
+  font-size: 0.74rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.boss-seal-meta small {
+  font-size: 0.65rem;
+  color: var(--ink-dim);
+}
+
+.boss-seal-chip.vanquished .boss-seal-meta small {
+  color: #f4d88c;
+}
+
 .ledger-paragon-roster {
   display: flex;
   flex-direction: column;

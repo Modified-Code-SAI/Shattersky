@@ -203,6 +203,14 @@ export function AccountPanel({
               <button
                 type="button"
                 class="quiet"
+                onClick={() => actions.openPanel('campaign')}
+                data-testid="ledger-to-campaign"
+              >
+                Campaign
+              </button>
+              <button
+                type="button"
+                class="quiet"
                 onClick={() => actions.openPanel('warforge')}
                 data-testid="ledger-to-forge"
               >
@@ -259,6 +267,55 @@ export function AccountPanel({
               <dd>{chronicle.totalForgeUpgrades}</dd>
             </div>
           </dl>
+          <div class="ledger-boss-seals" data-testid="ledger-boss-seals">
+            {(() => {
+              const totalHeroic = Object.values(chronicle.heroicStars).reduce((s, n) => s + n, 0);
+              const totalMythic = Object.values(chronicle.mythicStars).reduce((s, n) => s + n, 0);
+              const bossSeals = [
+                { id: 'hm-3', name: 'Sylvaron', act: 'Act I', accent: '#6ec47c' },
+                { id: 'sc-3', name: 'Ignis-Vael', act: 'Act II', accent: '#f59e0b' },
+                { id: 'fs-3', name: 'Borealis Rex', act: 'Act III', accent: '#7dd3fc' },
+                { id: 'sp-3', name: 'Valkyra-Thane', act: 'Act IV', accent: '#c084fc' },
+              ] as const;
+              return (
+                <>
+                  <div class="ledger-roster-head">
+                    <span class="small">
+                      <strong>Boss Titan Seals &amp; Saga Mastery</strong>
+                    </span>
+                    <span class="dim small tabular">
+                      {stars}/60 ★ · {totalHeroic}/60 ◆ · {totalMythic}/60 ✦
+                    </span>
+                  </div>
+                  <div class="boss-seal-grid">
+                    {bossSeals.map((seal) => {
+                      const earned = campaign.stars[seal.id] ?? 0;
+                      const slain = earned > 0;
+                      return (
+                        <div
+                          key={seal.id}
+                          class={`boss-seal-chip${slain ? ' vanquished' : ''}`}
+                          style={{ '--seal-accent': seal.accent }}
+                        >
+                          <span class="boss-seal-icon" aria-hidden="true">
+                            {slain ? '◈' : '◇'}
+                          </span>
+                          <span class="boss-seal-meta">
+                            <strong>{seal.name}</strong>
+                            <small>
+                              {slain
+                                ? `${seal.act} · ${'★'.repeat(earned)}`
+                                : `${seal.act} · Sealed`}
+                            </small>
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              );
+            })()}
+          </div>
           <div class="ledger-paragon-roster" data-testid="ledger-paragon-roster">
             <div class="ledger-roster-head">
               <span class="small">
