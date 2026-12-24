@@ -4,6 +4,7 @@
  * 60 tactical bonus objectives, 12 Biome Star Milestone Treasure Chests,
  * Standard / Heroic / Mythic difficulty tiers, and four Boss Titan Fortresses.
  */
+import { GAME_DATA } from '@shattersky/data';
 import { memo } from 'preact/compat';
 import { useState } from 'preact/hooks';
 import {
@@ -17,7 +18,9 @@ import {
   type CampaignProgress,
 } from '../game/campaign.ts';
 import {
+  campaignProgressionBonuses,
   emptyChronicle,
+  forgeRankOf,
   hasDailyFirstWin,
   recommendedMissionPower,
   todayKey,
@@ -33,6 +36,7 @@ import { briefingCommanderQuote, defaultSelectedMissionId } from './campaign-map
 import { CampaignMap } from './CampaignMap.tsx';
 import { amount, roman } from './format.ts';
 import { Modal } from './Menus.tsx';
+import { Portrait } from './Portrait.tsx';
 import { portraitOf } from './portraits.ts';
 
 function Stars({ earned }: { earned: number }) {
@@ -162,6 +166,7 @@ export const CampaignModal = memo(function CampaignModal({
       ? PARAGON_THEMES[selectedMission.defenderParagon]
       : null;
   const fleetPower = wardenPowerScore(chronicle);
+  const bonuses = campaignProgressionBonuses(chronicle);
   const recPower =
     selectedMission !== undefined
       ? recommendedMissionPower(selectedMission.index, selectedMission.isBoss, effectiveDifficulty)
@@ -509,6 +514,51 @@ export const CampaignModal = memo(function CampaignModal({
                 </ul>
               </div>
             ) : null}
+
+            <div class="briefing-army-strip" data-testid="briefing-army-roster">
+              <div class="briefing-army-head">
+                <span class="small">
+                  <strong>Deployed Assault Force</strong>
+                  {bonuses.relicIds.length > 0
+                    ? ` · ${bonuses.relicIds.length} Sky-Relic${bonuses.relicIds.length > 1 ? 's' : ''}`
+                    : ''}
+                  {bonuses.resonances.length > 0
+                    ? ` · ✦ ${bonuses.resonances.map((r) => r.name).join(', ')}`
+                    : ''}
+                </span>
+                <button
+                  type="button"
+                  class="quiet briefing-tune-btn"
+                  onClick={() => actions.openPanel('warforge')}
+                  data-testid="briefing-tune-loadout"
+                >
+                  Tune Loadout →
+                </button>
+              </div>
+              <div class="briefing-squad-chips">
+                {selectedMission.squads.map((sq, idx) => {
+                  const unitDef = GAME_DATA.units.find((u) => u.id === sq.unitType);
+                  const rank = forgeRankOf(chronicle, sq.unitType);
+                  const count = sq.count + (idx === 0 ? bonuses.bonusSquads : 0);
+                  return (
+                    <span
+                      key={sq.unitType}
+                      class={`briefing-squad-chip${rank > 1 ? ' forged' : ''}`}
+                      title={`${unitDef?.name ?? sq.unitType} · War-Forge Rank ${roman(rank)}`}
+                    >
+                      <Portrait id={sq.unitType} />
+                      <span class="briefing-squad-meta">
+                        <strong>{unitDef?.name ?? sq.unitType}</strong>
+                        <small>
+                          ×{count}
+                          {rank > 1 ? ` · R${rank}` : ''}
+                        </small>
+                      </span>
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
 
             <div class="briefing-mutators">
               <span class="dim small">{selectedMission.mutator}</span>

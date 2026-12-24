@@ -24,6 +24,8 @@ test('4-Act Story Campaign displays Acts, Milestones, Objectives & playable Stor
   await expect(page.getByTestId('campaign-act-banner')).toContainText('The Broken Horizon');
   await expect(page.getByTestId('campaign-milestones')).toBeVisible();
   await expect(page.getByTestId('campaign-objectives')).toBeVisible();
+  await expect(page.getByTestId('mission-power-readout')).toBeVisible();
+  await expect(page.getByTestId('briefing-army-roster')).toBeVisible();
   await expect(page.getByTestId('campaign-story-log')).toBeVisible();
 
   // Replay an Act I story scene and advance through dialogue to completion.
@@ -34,8 +36,11 @@ test('4-Act Story Campaign displays Acts, Milestones, Objectives & playable Stor
   await page.getByTestId('story-skip').click();
   await expect(dialogue).toBeHidden();
 
+  // Verify 1-click Tune Loadout shortcut transitions from Campaign briefing to War-Forge.
+  await page.getByTestId('briefing-tune-loadout').click();
+  await expect(page.getByTestId('warforge')).toBeVisible();
   await page.getByTestId('close-panel').click();
-  await expect(page.getByTestId('campaign')).toBeHidden();
+  await expect(page.getByTestId('warforge')).toBeHidden();
   expect(errors).toEqual([]);
 });
 

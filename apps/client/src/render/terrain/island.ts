@@ -284,9 +284,39 @@ export class Island {
     material.normalNode = transformNormalByViewMatrix(facing, cameraViewMatrix);
     // A soft light on the ring and a crisp inner-border shimmer while the player chooses where to land.
     const ringEdge = ring.mul(ring.oneMinus()).mul(4);
-    material.emissiveNode = vec3(1.0, 0.86, 0.5)
+    let groundEmissive: Vec3Node = vec3(1.0, 0.86, 0.5)
       .mul(ring.mul(0.24).add(ringEdge.mul(0.22)).mul(this.ringGlow))
       .add(vec3(1.0, 0.95, 0.8).mul(grid.mul(0.16)));
+
+    // Biome micro-surface detail (0 extra draw calls):
+    // 1. Frostspire: delicate sunlit diamond-dust ice crystal glints across snowfields.
+    const glintTime = atmosphere !== undefined ? atmosphere.time.mul(0.55) : float(0);
+    const glintSample = texture(noise, xz.mul(0.83).add(vec2(glintTime.mul(0.02), 0)));
+    const snowSparkle = pow(
+      smoothstep(0.72, 0.98, glintSample.r.mul(glintSample.g).mul(1.38)),
+      float(3.0),
+    )
+      .mul(grassy)
+      .mul(PALETTE_UNIFORMS.snowCap);
+    groundEmissive = groundEmissive.add(vec3(0.84, 0.95, 1.0).mul(snowSparkle).mul(0.55));
+
+    // 2. Stormpeak: faint glowing volcanic ember fissures peeking through obsidian bare earth & rim rock.
+    const fissureNoise = texture(noise, xz.mul(0.14)).b;
+    const groundFissure = smoothstep(0.0, 0.055, abs(fissureNoise.sub(0.5)))
+      .oneMinus()
+      .mul(max(bareSoil, coast.mul(0.85)))
+      .mul(PALETTE_UNIFORMS.calderaGlow);
+    const emberBeat =
+      atmosphere !== undefined
+        ? sin(atmosphere.time.mul(1.7).add(xz.x.mul(0.25)))
+            .mul(0.22)
+            .add(0.82)
+        : float(0.85);
+    groundEmissive = groundEmissive.add(
+      vec3(1.15, 0.32, 0.06).mul(groundFissure).mul(emberBeat).mul(0.58),
+    );
+
+    material.emissiveNode = groundEmissive;
     return material;
   }
 }

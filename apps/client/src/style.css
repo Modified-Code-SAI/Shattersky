@@ -10376,3 +10376,72 @@ button:focus-visible,
   color: #ff9c7a;
   font-weight: 700;
 }
+
+/* --- Cycle 10: Campaign Pre-Battle Assault Force Roster --- */
+.briefing-army-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.36rem;
+  padding: 0.48rem 0.62rem;
+  border-radius: var(--radius-small);
+  background: rgb(9 14 23 / 74%);
+  border: 1px solid rgb(255 255 255 / 10%);
+}
+
+.briefing-army-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.briefing-tune-btn {
+  font-size: 0.72rem;
+  padding: 0.16rem 0.52rem;
+  border-color: rgb(244 205 120 / 45%);
+  color: #ffe7a3;
+}
+
+.briefing-squad-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.34rem;
+}
+
+.briefing-squad-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  padding: 0.18rem 0.46rem 0.18rem 0.24rem;
+  border-radius: 0.34rem;
+  background: rgb(255 255 255 / 5%);
+  border: 1px solid var(--edge);
+}
+
+.briefing-squad-chip.forged {
+  border-color: rgb(244 205 120 / 52%);
+  background: rgb(244 205 120 / 10%);
+}
+
+.briefing-squad-chip .portrait {
+  width: 1.55rem;
+  height: 1.55rem;
+}
+
+.briefing-squad-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+
+.briefing-squad-meta strong {
+  font-size: 0.72rem;
+  color: #eef3fa;
+}
+
+.briefing-squad-meta small {
+  font-size: 0.66rem;
+  color: var(--accent-bright);
+  font-weight: 700;
+}
