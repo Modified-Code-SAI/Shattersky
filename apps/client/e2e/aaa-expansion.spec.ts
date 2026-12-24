@@ -226,6 +226,7 @@ test('Daily Rotating Sky-Trial displays bounty card and launches cleanly into a 
   await page.getByTestId('menu-expedition').click();
   await expect(page.getByTestId('daily-trial-card')).toBeVisible();
   await expect(page.getByTestId('daily-trial-card')).toContainText('Bounty Ready');
+  await expect(page.getByTestId('expedition-roadmap-endless')).toBeVisible();
 
   await page.getByTestId('menu-daily-trial').click();
   await expect(page.getByTestId('deck')).toBeVisible();

@@ -592,7 +592,9 @@ function ExpeditionStagingPanel({
         </p>
         {bestStage > 0 ? (
           <p class="expedition-best-pill" data-testid="menu-expedition-best">
-            Personal Best: Stage {bestStage} / 5
+            {bestStage > 5
+              ? `Personal Best: Endless Ascension · Stage ${bestStage}`
+              : `Personal Best: Stage ${bestStage} / 5`}
           </p>
         ) : null}
       </div>
@@ -619,9 +621,10 @@ function ExpeditionStagingPanel({
       <ol class="expedition-roadmap" aria-label="Five Expedition stages">
         {EXPEDITION_STAGES.map((entry) => {
           const boss = BOSS_TITANS.find((b) => b.id === entry.bossId);
+          const cleared = bestStage >= entry.stage;
           return (
-            <li key={entry.stage} class="expedition-roadmap-item">
-              <span class="roadmap-num">{roman(entry.stage)}</span>
+            <li key={entry.stage} class={`expedition-roadmap-item${cleared ? ' cleared' : ''}`}>
+              <span class="roadmap-num">{cleared ? '✓' : roman(entry.stage)}</span>
               <span class="roadmap-body">
                 <strong>{entry.biome}</strong>
                 <small>
@@ -631,6 +634,16 @@ function ExpeditionStagingPanel({
             </li>
           );
         })}
+        <li
+          class={`expedition-roadmap-item endless${bestStage > 5 ? ' cleared' : ''}`}
+          data-testid="expedition-roadmap-endless"
+        >
+          <span class="roadmap-num">∞</span>
+          <span class="roadmap-body">
+            <strong>Endless Sky-Ascension (Stage VI+)</strong>
+            <small>Apex mutators · +1 Mythic Vault Key every 3 Stages</small>
+          </span>
+        </li>
       </ol>
     </div>
   );
@@ -738,7 +751,11 @@ export const MainMenu = memo(function MainMenu({
             <span class="blade-title">
               Sky-Expedition
               {expeditionBestStage > 0 ? (
-                <span class="blade-badge">Stage {expeditionBestStage}/5</span>
+                <span class="blade-badge">
+                  {expeditionBestStage > 5
+                    ? `Endless S${expeditionBestStage}`
+                    : `Stage ${expeditionBestStage}/5`}
+                </span>
               ) : null}
             </span>
             <small>5-Stage Solo &amp; 2P Co-op Roguelite</small>

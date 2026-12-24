@@ -102,6 +102,11 @@ import {
 } from './terrain/citadel-banners.ts';
 import { BiomeLandmarks } from './terrain/landmarks.ts';
 import { applyBiomePalette } from './terrain/palette.ts';
+import {
+  SkyShards,
+  createSkyShardMaterial,
+  setSkyShardReducedMotion,
+} from './terrain/sky-shards.ts';
 import { IslandTopologyLayer } from './terrain/topologies.ts';
 import { TrophyMonuments } from './terrain/trophy-monuments.ts';
 import { scatterShoulders } from './terrain/woods-shape.ts';
@@ -207,6 +212,8 @@ interface Ground {
   readonly landmarks: BiomeLandmarks;
   /** Wind-swept cardinal pilgrimage heraldic standards on the outer verge. */
   readonly banners: CitadelBanners;
+  /** Floating rocky sky-shards with glowing levitation crystals orbiting past the cliff rim. */
+  readonly shards: SkyShards;
   /** Conquered Act Boss 3D trophy monuments on the Home Citadel & Menu Diorama. */
   readonly trophies: TrophyMonuments;
   /** The far view laid out round this island. Null when the preset draws none. */
@@ -245,6 +252,7 @@ function disposeGround(ground: Ground): void {
   ground.brook.dispose();
   ground.landmarks.dispose();
   ground.banners.dispose();
+  ground.shards.dispose();
   ground.trophies.dispose();
   ground.backdrop?.dispose();
 }
@@ -319,6 +327,7 @@ export class Stage {
   readonly #foliageMaterial: MeshStandardNodeMaterial;
   readonly #brookMaterial: MeshStandardNodeMaterial;
   readonly #bannerClothMaterial: MeshStandardNodeMaterial;
+  readonly #skyShardMaterial: MeshStandardNodeMaterial;
   readonly #farMaterial: MeshStandardNodeMaterial;
 
   #quality: QualitySettings;
@@ -472,6 +481,7 @@ export class Stage {
     this.#foliageMaterial = createFoliageMaterial(textures.noise, this.#billow, this.#atmosphere);
     this.#brookMaterial = createBrookMaterial(textures.noise, this.#atmosphere);
     this.#bannerClothMaterial = createBannerClothMaterial(this.#atmosphere);
+    this.#skyShardMaterial = createSkyShardMaterial(this.#atmosphere);
     this.#farMaterial = createFarMaterial(textures.noise, this.#atmosphere);
     this.stats = {
       frameMs: 16.7,
@@ -484,6 +494,7 @@ export class Stage {
     };
     this.#reducedMotion = options.reducedMotion ?? asksForLessMotion();
     setBannerReducedMotion(this.#reducedMotion);
+    setSkyShardReducedMotion(this.#reducedMotion);
     this.#requestedShake = options.shake ?? (this.#reducedMotion ? 0 : 1);
     this.#shake.strength = this.#reducedMotion ? 0 : this.#requestedShake;
     this.#fogRelief =
@@ -702,6 +713,7 @@ export class Stage {
         ground.island.group,
         ground.landmarks.group,
         ground.banners.group,
+        ground.shards.mesh,
         ground.trophies.group,
       );
       this.scene.add(ground.grass.group);
@@ -1256,6 +1268,7 @@ export class Stage {
     this.#director?.setReducedMotion(next);
     this.#refraction.setReducedMotion(next);
     setBannerReducedMotion(next);
+    setSkyShardReducedMotion(next);
   }
 
   /** How clearly small things read in the picture. See post/sharpness.ts. */
@@ -1323,6 +1336,7 @@ export class Stage {
     this.#foliageMaterial.dispose();
     this.#brookMaterial.dispose();
     this.#bannerClothMaterial.dispose();
+    this.#skyShardMaterial.dispose();
     this.#farMaterial.dispose();
     this.#models.dispose();
     this.#nextModels?.library.dispose();
@@ -1506,6 +1520,7 @@ export class Stage {
       this.#atmosphere,
       this.#bannerClothMaterial,
     );
+    const shards = new SkyShards(shape, this.#atmosphere, this.#skyShardMaterial);
     const trophies = new TrophyMonuments(shape, this.#library);
     trophies.setConqueredBosses(this.#showTrophies ? this.#conqueredBosses : []);
     return {
@@ -1514,6 +1529,7 @@ export class Stage {
       brook,
       landmarks,
       banners,
+      shards,
       trophies,
       island: new Island(
         shape,
@@ -1611,6 +1627,7 @@ export class Stage {
     ground.brook.group.removeFromParent();
     ground.landmarks.group.removeFromParent();
     ground.banners.group.removeFromParent();
+    ground.shards.mesh.removeFromParent();
     ground.trophies.group.removeFromParent();
     ground.backdrop?.group.removeFromParent();
     this.#terrain = null;

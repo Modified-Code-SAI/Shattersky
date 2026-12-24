@@ -10719,3 +10719,42 @@ button.quiet.frontier-jump-btn.active {
 .build-stat-chip.resonance strong {
   color: #93f3bd;
 }
+
+/* --- Cycle 16: Sky-Expedition Endless Roadmap & Draft Resonance Preview --- */
+.expedition-roadmap-item.cleared {
+  border-color: rgb(110 227 166 / 46%);
+  background: rgb(110 227 166 / 8%);
+}
+
+.expedition-roadmap-item.cleared .roadmap-num {
+  color: #8bf0be;
+  border-color: rgb(110 227 166 / 58%);
+}
+
+.expedition-roadmap-item.endless {
+  border-color: rgb(216 158 255 / 44%);
+  background: rgb(174 114 240 / 10%);
+}
+
+.expedition-roadmap-item.endless .roadmap-num {
+  color: #e4bcff;
+  border-color: rgb(216 158 255 / 58%);
+}
+
+.relic-card.awakens-resonance {
+  border-color: rgb(110 227 166 / 75%);
+  box-shadow: 0 0 1rem rgb(94 232 156 / 22%);
+}
+
+.relic-draft-resonance {
+  display: block;
+  padding: 0.24rem 0.44rem;
+  border-radius: 0.32rem;
+  background: rgb(94 232 156 / 14%);
+  border: 1px solid rgb(94 232 156 / 52%);
+  color: #98f5c2;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: left;
+}

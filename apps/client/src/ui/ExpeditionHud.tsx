@@ -232,11 +232,16 @@ export const ExpeditionHud = memo(function ExpeditionHud({
             <div class="relic-draft-grid" role="group" aria-label="Relic draft choices">
               {choices.map((relic) => {
                 const tags = formatRelicModifierTags(relic.modifiers);
+                const projected = factionResonances([...hud.activeRelics, relic.id]);
+                const awakened = projected.find((next) => {
+                  const prev = activeResonances.find((cur) => cur.faction === next.faction);
+                  return prev === undefined || next.tier > prev.tier;
+                });
                 return (
                   <button
                     key={relic.id}
                     type="button"
-                    class={`relic-card rarity-${relic.rarity}`}
+                    class={`relic-card rarity-${relic.rarity}${awakened !== undefined ? ' awakens-resonance' : ''}`}
                     onClick={() => actions.draftRelic?.(relic.id)}
                     data-testid={`relic-choice-${relic.id}`}
                   >
@@ -255,6 +260,14 @@ export const ExpeditionHud = memo(function ExpeditionHud({
                             {tag}
                           </span>
                         ))}
+                      </span>
+                    ) : null}
+                    {awakened !== undefined ? (
+                      <span
+                        class="relic-draft-resonance"
+                        data-testid={`draft-resonance-${relic.id}`}
+                      >
+                        ✦ Awakens {awakened.name} ({awakened.tier}pc): {awakened.summary}
                       </span>
                     ) : null}
                     <span class="relic-card-cta">Claim Relic</span>
