@@ -58,24 +58,28 @@ export interface ExpeditionStageDisplay {
   readonly biomeLabel: string;
   readonly topologyLabel: string;
   readonly bossLabel: string;
+  readonly isEndless: boolean;
 }
 
-/** Resolves human-readable Stage, Biome, and Topology labels for an Expedition stage (1..5). */
+/** Resolves human-readable Stage, Biome, and Topology labels for Standard (1..5) and Endless (6+) stages. */
 export function expeditionStageMeta(
   stage: number,
   maxStages = 5,
   biome?: string,
   topology?: string,
 ): ExpeditionStageDisplay {
-  const clamped = Math.max(1, Math.min(STAGE_DEFAULTS.length, Math.trunc(stage)));
+  const safeStage = Math.max(1, Math.trunc(stage));
+  const isEndless = safeStage > maxStages;
+  const clamped = Math.max(1, Math.min(STAGE_DEFAULTS.length, safeStage));
   const fallback = STAGE_DEFAULTS[clamped - 1] ?? STAGE_DEFAULTS[0]!;
   const biomeKey = biome ?? fallback.biome;
   const topoKey = topology ?? fallback.topology;
   return {
-    stageLabel: `Stage ${stage}/${maxStages}`,
+    stageLabel: isEndless ? `Endless ${roman(safeStage)}` : `Stage ${safeStage}/${maxStages}`,
     biomeLabel: BIOME_LABELS[biomeKey] ?? biomeKey,
     topologyLabel: TOPOLOGY_LABELS[topoKey] ?? topoKey,
     bossLabel: fallback.boss,
+    isEndless,
   };
 }
 
@@ -158,7 +162,10 @@ export const ExpeditionHud = memo(function ExpeditionHud({
         data-testid="expedition-hud"
       >
         <div class="expedition-hud-head">
-          <span class="expedition-stage-pill" data-testid="expedition-stage">
+          <span
+            class={`expedition-stage-pill${meta.isEndless ? ' endless' : ''}`}
+            data-testid="expedition-stage"
+          >
             {meta.stageLabel}
           </span>
           {hud.coop === true ? (
@@ -221,14 +228,33 @@ export const ExpeditionHud = memo(function ExpeditionHud({
           >
             <CornerFiligree variant="ceremony" />
             <span class="modal-kicker">
-              Stage {roman(hud.stage)} Cleared · Astrolabe Relic Vault
+              {meta.isEndless
+                ? `Endless Stage ${roman(hud.stage)} Cleared · Astrolabe Relic Vault`
+                : `Stage ${roman(hud.stage)} Cleared · Astrolabe Relic Vault`}
             </span>
             <h2>Draft a Sky-Relic</h2>
             <BrassCrest className="expedition-draft-crest" />
             <p class="dim small expedition-draft-sub">
-              Choose one gilded relic to empower your sky-fleet for Stage{' '}
-              {Math.min(hud.maxStages, hud.stage + 1)} of {hud.maxStages}.
+              {hud.stage >= hud.maxStages
+                ? `Choose one gilded relic to empower your sky-fleet for Endless Stage ${roman(hud.stage + 1)}.`
+                : `Choose one gilded relic to empower your sky-fleet for Stage ${hud.stage + 1} of ${hud.maxStages}.`}
             </p>
+            <div class="expedition-draft-summary" data-testid="expedition-draft-summary">
+              <span class="draft-summary-pill">
+                {activeRelics.length} {activeRelics.length === 1 ? 'Relic' : 'Relics'} Active
+              </span>
+              {activeResonances.length > 0 ? (
+                activeResonances.map((res) => (
+                  <span key={res.faction} class="draft-summary-pill resonance">
+                    ✦ {res.name} ({res.tier}pc)
+                  </span>
+                ))
+              ) : (
+                <span class="dim small">
+                  Pair 2+ Relics from one Sky-Faction to awaken Resonance
+                </span>
+              )}
+            </div>
             <div class="relic-draft-grid" role="group" aria-label="Relic draft choices">
               {choices.map((relic) => {
                 const tags = formatRelicModifierTags(relic.modifiers);

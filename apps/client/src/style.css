@@ -11531,3 +11531,37 @@ button.quiet.vault-equip-cta:hover {
   color: var(--accent-bright);
   font-weight: 700;
 }
+
+/* --- Cycle 34: Endless Expedition Stage Pill & Relic Draft Loadout Summary --- */
+.expedition-stage-pill.endless {
+  background: linear-gradient(135deg, #c084fc, #f4cd78);
+  color: #150e20;
+  box-shadow: 0 0 12px rgb(192 132 252 / 42%);
+}
+
+.expedition-draft-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  margin-bottom: 0.65rem;
+}
+
+.draft-summary-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.52rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #edf4ff;
+  background: rgb(255 255 255 / 8%);
+  border: 1px solid rgb(255 255 255 / 16%);
+}
+
+.draft-summary-pill.resonance {
+  color: #ffefc4;
+  background: rgb(244 205 120 / 16%);
+  border-color: rgb(244 205 120 / 52%);
+}

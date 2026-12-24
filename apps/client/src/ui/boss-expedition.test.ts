@@ -186,6 +186,13 @@ describe('ExpeditionHud helpers and 3-Card Relic Draft overlay', () => {
       stageLabel: 'Stage 5/5',
       biomeLabel: 'Stormpeak',
       topologyLabel: 'Terraced Overlook',
+      isEndless: false,
+    });
+    expect(expeditionStageMeta(6, 5, 'highmeadow', 'twinBridge')).toMatchObject({
+      stageLabel: 'Endless VI',
+      biomeLabel: 'Highmeadow',
+      topologyLabel: 'Twin-Bridge',
+      isEndless: true,
     });
   });
 
