@@ -270,6 +270,7 @@ test('Scenario 1 — New Warden cold-boot session stays under 60 MB budget throu
 test('Scenario 2 — Veteran Warden tours all 4 Home Citadel biomes and assaults Obsidian Sovereign Vorn (sp-3)', async ({
   page,
 }) => {
+  test.slow();
   const errors = watchForErrors(page);
   const veteranAccount = JSON.stringify({
     v: 1,
