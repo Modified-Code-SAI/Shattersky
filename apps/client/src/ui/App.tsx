@@ -361,7 +361,13 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
         />
       ) : null}
       {model.matchOver !== null && model.panel === null ? (
-        <MatchOver model={model.matchOver} live={model.live} actions={actions} />
+        <MatchOver
+          model={model.matchOver}
+          live={model.live}
+          chronicle={model.chronicle ?? emptyChronicle()}
+          receipt={model.lastMatchReceipt ?? null}
+          actions={actions}
+        />
       ) : null}
       {model.panel === 'pause' ? (
         <PauseMenu

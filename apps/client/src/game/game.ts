@@ -88,6 +88,7 @@ import {
   loadChronicle,
   markSceneSeen,
   openVaultChest,
+  recordMatchOutcome,
   recordRaidOutcome,
   resetTalents,
   saveChronicle,
@@ -96,6 +97,7 @@ import {
   upgradeForgeSubject,
   type CampaignDifficulty,
   type ChestTier,
+  type MatchRewardReceipt,
   type RaidRewardReceipt,
   type RelicFactionId,
   type VaultOpenResult,
@@ -457,6 +459,8 @@ export class Game implements UiActions {
   #vaultReveal: VaultOpenResult | null = null;
   /** Post-raid Chronicle XP/Crown/Dust/Key/Objective breakdown for the latest finished raid. */
   #lastRaidReceipt: RaidRewardReceipt | null = null;
+  /** Post-match Chronicle XP/Crown/Dust/Key breakdown for Skirmish, FFA, 2v2, and Online matches. */
+  #lastMatchReceipt: MatchRewardReceipt | null = null;
   /** Per-raid tracking for bonus objectives and rapid destruction combo chains. */
   #raidUsedParagon = false;
   #raidStartedTick = 0;
@@ -1448,6 +1452,7 @@ export class Game implements UiActions {
     this.#raidUsedParagon = false;
     this.#raidStartedTick = this.#session.sim.world.tick;
     this.#lastRaidReceipt = null;
+    this.#lastMatchReceipt = null;
     this.#hitstop = 0;
     this.#teamComms.reset();
     this.#tickDirty = false;
@@ -1852,6 +1857,27 @@ export class Game implements UiActions {
               }
               const xp = result.outcome === 'won' ? 220 : 120;
               this.#awardActiveParagonXp(xp);
+              const myStanding = result.standings.find((entry) => entry.local);
+              const matchReceipt = recordMatchOutcome(this.#chronicle, {
+                outcome: result.outcome,
+                renown: myStanding?.teamRenown ?? 0,
+                sigils: myStanding?.sigils ?? 0,
+                destroyed: myStanding?.destroyed ?? 0,
+                teams: result.teams,
+                online: this.#scenario.live === true,
+                dayKey: todayKey(),
+                paragonMasteryRank: masterySummaryFor(this.#account.mastery, this.#settings.paragon)
+                  .rank,
+              });
+              this.#chronicle = matchReceipt.next;
+              this.#lastMatchReceipt = matchReceipt;
+              saveChronicle(this.#store, this.#chronicle);
+              if (matchReceipt.leveledUp) {
+                this.#showRewardToast(
+                  `Warden Level ${matchReceipt.newLevel}!`,
+                  '+1 Talent Point · +1 Gilded Vault Key earned!',
+                );
+              }
             }
           }
         }
@@ -3149,6 +3175,7 @@ export class Game implements UiActions {
       vaultReveal: this.#vaultReveal,
       activeCampaignDifficulty: this.#activeCampaignDifficulty,
       lastRaidReceipt: this.#lastRaidReceipt,
+      lastMatchReceipt: this.#lastMatchReceipt,
       rewardToast: this.#rewardToast,
       comboChain:
         inMatch && watching === null && this.#comboCount >= 2
@@ -4753,6 +4780,7 @@ export class Game implements UiActions {
       this.#vaultReveal = null;
       this.#activeStoryScene = null;
       this.#lastRaidReceipt = null;
+      this.#lastMatchReceipt = null;
       try {
         this.#store?.removeItem?.(CHRONICLE_STORAGE_KEY);
       } catch {

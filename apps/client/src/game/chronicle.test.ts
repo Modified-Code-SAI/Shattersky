@@ -30,6 +30,7 @@ import {
   investTalent,
   openVaultChest,
   recommendedMissionPower,
+  recordMatchOutcome,
   recordRaidOutcome,
   wardenPowerScore,
   resetTalents,
@@ -288,5 +289,38 @@ describe('Warden Chronicle RPG progression & economy', () => {
     expect(recommendedMissionPower(5, true, 'standard')).toBeLessThan(
       recommendedMissionPower(5, true, 'mythic'),
     );
+  });
+
+  it('recordMatchOutcome awards Warden XP, Starfire Crowns, Dust, Daily 2x First-Win & Gilded Keys for competitive matches', () => {
+    const base = emptyChronicle(DAY);
+    const win = recordMatchOutcome(base, {
+      outcome: 'won',
+      renown: 16,
+      sigils: 8,
+      destroyed: 42,
+      teams: false,
+      online: false,
+      dayKey: DAY,
+    });
+    expect(win.firstWinBonus).toBe(true);
+    expect(win.xpGained).toBeGreaterThan(800);
+    expect(win.crownsGained).toBeGreaterThan(1000);
+    expect(win.dustGained).toBeGreaterThan(150);
+    expect(win.keysGained.gilded).toBeGreaterThanOrEqual(1);
+    expect(win.next.firstWinDay).toBe(DAY);
+
+    // Second match same day does not double-dip Daily 2x First-Win; losses still earn fair participation XP/Crowns.
+    const loss = recordMatchOutcome(win.next, {
+      outcome: 'lost',
+      renown: 4,
+      sigils: 2,
+      destroyed: 12,
+      teams: true,
+      online: false,
+      dayKey: DAY,
+    });
+    expect(loss.firstWinBonus).toBe(false);
+    expect(loss.xpGained).toBeGreaterThan(150);
+    expect(loss.crownsGained).toBeGreaterThan(150);
   });
 });

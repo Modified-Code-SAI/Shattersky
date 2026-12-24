@@ -11477,3 +11477,16 @@ button.quiet.vault-equip-cta:hover {
   justify-content: flex-end;
   margin: -0.15rem 0 0.45rem;
 }
+
+.match-chronicle {
+  margin: 0.65rem 0;
+}
+
+.modal[data-testid='match-over'] {
+  width: min(40rem, calc(100vw - 2 * var(--gap)));
+}
+
+.modal[data-testid='match-over'] > .row {
+  justify-content: center;
+  flex-wrap: wrap;
+}

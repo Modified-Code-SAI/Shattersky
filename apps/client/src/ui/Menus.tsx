@@ -38,6 +38,7 @@ import {
   unclaimedRewardCount,
   wardenLevelSummary,
   wardenPowerScore,
+  type MatchRewardReceipt,
   type WardenChronicle,
 } from '../game/chronicle.ts';
 import { CAMPAIGN_ACTS } from '../game/story.ts';
@@ -50,6 +51,7 @@ import {
   type MasteryProgress,
 } from '../game/mastery.ts';
 import { keepingInShort } from './account-words.ts';
+import { Bar } from './Bar.tsx';
 import { PARAGON_IDS, PARAGON_THEMES, type ParagonId } from '../game/paragons.ts';
 import { RIVAL_NAMES } from '../game/rivals.ts';
 import {
@@ -1212,11 +1214,15 @@ function standingClass(
 export function MatchOver({
   model,
   live,
+  chronicle = emptyChronicle(),
+  receipt = null,
   actions,
 }: {
   model: MatchOverModel;
   /** True after a match with other people: another one starts in the "Play online" window. */
   live: boolean;
+  chronicle?: WardenChronicle;
+  receipt?: MatchRewardReceipt | null;
   actions: UiActions;
 }) {
   const [title] = OUTCOMES[model.outcome];
@@ -1331,6 +1337,55 @@ export function MatchOver({
           ))}
         </ul>
       )}
+      {receipt === null ? null : (
+        <div class="result-chronicle match-chronicle" data-testid="match-chronicle">
+          {receipt.leveledUp ? (
+            <div class="result-levelup" data-testid="match-levelup">
+              ★ WARDEN LEVEL UP! Lv. {receipt.oldLevel} → Lv. {receipt.newLevel} (+1 Talent Point ·
+              +1 Gilded Key!)
+            </div>
+          ) : null}
+          <div class="result-loot-pills">
+            <span class="loot-pill xp">+{amount(receipt.xpGained)} Warden XP</span>
+            <span class="loot-pill gold">+{amount(receipt.crownsGained)} ☀ Crowns</span>
+            <span class="loot-pill aether">+{amount(receipt.dustGained)} ✧ Dust</span>
+            {receipt.keysGained.ironwood > 0 ? (
+              <span class="loot-pill key">+{receipt.keysGained.ironwood} Ironwood Key</span>
+            ) : null}
+            {receipt.keysGained.gilded > 0 ? (
+              <span class="loot-pill key gilded">+{receipt.keysGained.gilded} Gilded Key</span>
+            ) : null}
+            {receipt.keysGained.mythic > 0 ? (
+              <span class="loot-pill key mythic">+{receipt.keysGained.mythic} Mythic Key</span>
+            ) : null}
+          </div>
+          {receipt.firstWinBonus ? (
+            <p class="small result-bonus-note" data-testid="match-first-win">
+              ★ Daily First-Victory 2× Starfire &amp; XP Bonus Applied!
+            </p>
+          ) : null}
+          {(() => {
+            const lv = wardenLevelSummary(chronicle.xp);
+            return (
+              <div class="result-warden-progress">
+                <div class="result-warden-head">
+                  <strong>
+                    Warden Lv. {lv.level} · {lv.title}
+                  </strong>
+                  <span class="dim small">
+                    {lv.nextLevelXp > 0
+                      ? `${amount(lv.currentLevelXp)} / ${amount(lv.nextLevelXp)} XP`
+                      : `${amount(lv.xp)} XP · Max Warden Level`}
+                  </span>
+                </div>
+                <div class="warden-xp-track">
+                  <Bar share={lv.progress} />
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      )}
       {model.bestRaid === null ? null : (
         <p class="dim best" data-testid="best-raid">
           The best raid: {bestRaidInWords(model.bestRaid, names)}
@@ -1346,6 +1401,16 @@ export function MatchOver({
         >
           {live ? 'Play online again' : 'Play again'}
         </button>
+        {receipt !== null &&
+        receipt.keysGained.ironwood + receipt.keysGained.gilded + receipt.keysGained.mythic > 0 ? (
+          <button
+            type="button"
+            onClick={() => actions.openPanel('vault')}
+            data-testid="match-open-vault"
+          >
+            Open Vault Chest
+          </button>
+        ) : null}
         {model.bestRaid === null ? null : (
           <button
             type="button"

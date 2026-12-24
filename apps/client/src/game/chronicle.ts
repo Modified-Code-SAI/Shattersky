@@ -1700,6 +1700,114 @@ export function recordRaidOutcome(
   };
 }
 
+export interface MatchOutcomeInput {
+  readonly outcome: 'won' | 'drawn' | 'lost';
+  readonly renown: number;
+  readonly sigils: number;
+  readonly destroyed: number;
+  readonly teams: boolean;
+  readonly online: boolean;
+  readonly dayKey: string;
+  readonly paragonMasteryRank?: number;
+}
+
+export interface MatchRewardReceipt {
+  readonly next: WardenChronicle;
+  readonly xpGained: number;
+  readonly crownsGained: number;
+  readonly dustGained: number;
+  readonly keysGained: Readonly<Record<ChestTier, number>>;
+  readonly leveledUp: boolean;
+  readonly oldLevel: number;
+  readonly newLevel: number;
+  readonly firstWinBonus: boolean;
+}
+
+/** Applies Warden Chronicle progression payouts when a Skirmish, FFA, 2v2, or Online match ends. */
+export function recordMatchOutcome(
+  rawState: WardenChronicle,
+  outcome: MatchOutcomeInput,
+): MatchRewardReceipt {
+  const state = ensureContractDay(rawState, outcome.dayKey);
+  const oldLevel = wardenLevelSummary(state.xp).level;
+  const resonances = factionResonances(state.equippedRelics);
+  const masteryBonuses = paragonMasteryBonuses(outcome.paragonMasteryRank ?? 1);
+  const resonanceLoot = resonances.reduce((s, r) => s + r.lootMultiplierDelta, 0);
+  const resonanceXp = resonances.reduce((s, r) => s + r.xpMultiplierDelta, 0);
+  const bountyMult =
+    1 + talentRank(state, 'nav_bounty') * 0.1 + resonanceLoot + masteryBonuses.lootMultiplierDelta;
+  const xpMult =
+    1 + talentRank(state, 'nav_bounty') * 0.1 + resonanceXp + masteryBonuses.xpMultiplierDelta;
+  const dustMult =
+    1 +
+    talentRank(state, 'art_salvage') * 0.15 +
+    resonanceLoot +
+    masteryBonuses.lootMultiplierDelta;
+  const modeBonus = outcome.online ? 1.2 : outcome.teams ? 1.1 : 1;
+
+  const baseXp = outcome.outcome === 'won' ? 320 : outcome.outcome === 'drawn' ? 210 : 130;
+  const baseCrowns = outcome.outcome === 'won' ? 360 : outcome.outcome === 'drawn' ? 220 : 120;
+  const baseDust = outcome.outcome === 'won' ? 120 : outcome.outcome === 'drawn' ? 75 : 40;
+
+  let xpGained = Math.round(
+    (baseXp + Math.max(0, outcome.renown) * 14 + Math.max(0, outcome.sigils) * 20) *
+      xpMult *
+      modeBonus,
+  );
+  let crownsGained = Math.round(
+    (baseCrowns + Math.max(0, outcome.renown) * 16 + Math.max(0, outcome.destroyed) * 3) *
+      bountyMult *
+      modeBonus,
+  );
+  const dustGained = Math.round(
+    (baseDust + Math.max(0, outcome.sigils) * 8) * dustMult * modeBonus,
+  );
+
+  // Daily First-Victory 2x Starfire & Warden XP Bonus applies to winning Skirmish/FFA/2v2/Online matches too!
+  const firstWinBonus = outcome.outcome === 'won' && state.firstWinDay !== outcome.dayKey;
+  if (firstWinBonus) {
+    xpGained *= 2;
+    crownsGained *= 2;
+  }
+
+  const keysGained: Record<ChestTier, number> = { ironwood: 0, gilded: 0, mythic: 0 };
+  if (outcome.outcome === 'won') keysGained.gilded += 1;
+  else if (outcome.outcome === 'drawn') keysGained.ironwood += 1;
+
+  const nextXp = state.xp + xpGained;
+  const newLevel = wardenLevelSummary(nextXp).level;
+  const levelsGained = Math.max(0, newLevel - oldLevel);
+  if (levelsGained > 0) {
+    crownsGained += levelsGained * 120;
+    keysGained.gilded += levelsGained;
+  }
+
+  const next: WardenChronicle = {
+    ...state,
+    xp: nextXp,
+    crowns: state.crowns + crownsGained,
+    dust: state.dust + dustGained,
+    keys: {
+      ironwood: state.keys.ironwood + keysGained.ironwood,
+      gilded: state.keys.gilded + keysGained.gilded,
+      mythic: state.keys.mythic + keysGained.mythic,
+    },
+    firstWinDay: firstWinBonus ? outcome.dayKey : state.firstWinDay,
+  };
+
+  return {
+    next,
+    xpGained,
+    crownsGained,
+    dustGained,
+    keysGained,
+    leveledUp: levelsGained > 0,
+    oldLevel,
+    newLevel,
+    firstWinBonus,
+  };
+}
+
 export function markSceneSeen(state: WardenChronicle, sceneId: string): WardenChronicle {
   if (state.seenScenes.includes(sceneId)) return state;
   return { ...state, seenScenes: [...state.seenScenes, sceneId] };

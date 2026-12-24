@@ -38,6 +38,7 @@ import type { CitadelSkyMood } from '../game/atmosphere-clock.ts';
 import type { CampaignMission, CampaignProgress } from '../game/campaign.ts';
 import type {
   CampaignDifficulty,
+  MatchRewardReceipt,
   RaidRewardReceipt,
   VaultOpenResult,
   WardenChronicle,
@@ -1258,6 +1259,8 @@ export interface UiModel {
   readonly activeCampaignDifficulty?: CampaignDifficulty;
   /** Post-raid Chronicle XP/Crown/Dust/Objective dopamine breakdown for the finished raid. */
   readonly lastRaidReceipt?: RaidRewardReceipt | null;
+  /** Post-match Chronicle XP/Crown/Dust/Key dopamine breakdown for Skirmish, FFA, 2v2, and Online matches. */
+  readonly lastMatchReceipt?: MatchRewardReceipt | null;
   /** Live in-raid rapid structure destruction combo chain pill. */
   readonly comboChain?: { readonly count: number; readonly label: string } | null;
   /** Live in-raid Campaign Bonus Objectives tracker. */
