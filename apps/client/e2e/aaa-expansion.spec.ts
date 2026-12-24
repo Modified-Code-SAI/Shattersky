@@ -184,22 +184,26 @@ test('Live Campaign raid displays Bonus Objectives tracker and Warden Account di
   await expect(page.getByTestId('ledger-paragon-roster')).toBeVisible();
   await page.getByTestId('close-panel').click();
 
-  // Launch Island 1 (hm-1) and verify live Bonus Objectives tracker appears in the Raid HUD.
+  // Launch Island 1 (hm-1) and verify live Bonus Objectives & Equipped Sky-Relic strip render cleanly.
   await page.getByTestId('menu-campaign').click();
   await page.getByTestId('campaign-launch-hm-1').click();
   await expect(page.getByTestId('raid-objectives')).toBeVisible();
   await expect(page.getByTestId('raid-objectives')).toContainText('Command your Paragon');
   await expect(page.getByTestId('raid-objectives')).toContainText('Total Ruin (3 ★)');
+  await expect(page.getByTestId('raid-active-relics')).toBeVisible();
+  await expect(page.getByTestId('raid-active-relics')).toContainText('Hearthguard Banner');
 
   // Retreat to verify post-raid Warden Level XP progress bar renders cleanly inside the receipt.
   await page.getByTestId('retreat').click();
   await expect(page.getByTestId('result-warden-progress')).toBeVisible();
   await page.getByTestId('to-menu').click();
 
-  // Open Home Citadel and verify live Citadel Defense Rating & Boss Monument counter render cleanly.
+  // Open Home Citadel and verify live Defense Rating, Boss Monuments, and interactive Sky-Light Mood picker.
   await page.getByTestId('menu-build').click();
   await expect(page.getByTestId('citadel-defense-rating')).toBeVisible();
   await expect(page.getByTestId('citadel-monument-count')).toContainText('0 / 4');
+  await page.getByTestId('citadel-mood-starfall').click();
+  await expect(page.getByTestId('citadel-mood-starfall')).toHaveAttribute('aria-pressed', 'true');
 
   expect(errors).toEqual([]);
 });

@@ -4379,6 +4379,10 @@ dl.keys dd {
   top: 12.8rem;
 }
 
+#hud[data-screen='raid']:has(.raid-objectives) .war-banner {
+  top: 22.8rem;
+}
+
 .war-banner.tone-crimson,
 .war-banner.tone-starfall {
   border-color: rgb(255 110 92 / 78%);
@@ -5026,7 +5030,29 @@ dl.keys dd {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.3rem;
-  margin: 0.35rem 0 0.45rem;
+  margin: 0.35rem 0 0.32rem;
+}
+
+.citadel-mood-picker {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.24rem;
+  margin: 0 0 0.45rem;
+}
+
+.mood-btn {
+  padding: 0.24rem 0.2rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-align: center;
+  border-radius: 0.3rem;
+  color: var(--ink-dim);
+}
+
+.mood-btn.selected {
+  color: #f8e2a6;
+  border-color: rgb(244 205 120 / 62%);
+  background: linear-gradient(180deg, rgb(244 205 120 / 22%), rgb(195 144 52 / 14%));
 }
 
 .biome-btn {
@@ -6175,6 +6201,10 @@ button:focus-visible,
 #hud[data-screen='raid'] .ceremony-banner,
 #hud[data-screen='aid'] .ceremony-banner {
   top: 16.2rem;
+}
+
+#hud[data-screen='raid']:has(.raid-objectives) .ceremony-banner {
+  top: 23.5rem;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -10023,6 +10053,46 @@ button:focus-visible,
   flex-direction: column;
   gap: 0.18rem;
   font-size: 0.74rem;
+}
+
+.raid-relic-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.24rem;
+  margin: 0.2rem 0 0.16rem;
+}
+
+.raid-relic-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.67rem;
+  font-weight: 700;
+  background: rgb(14 20 32 / 82%);
+  border: 1px solid rgb(244 205 120 / 34%);
+  color: #f4dfa8;
+}
+
+.raid-relic-pill.rarity-rare {
+  border-color: rgb(118 192 255 / 45%);
+  color: #bce2ff;
+}
+
+.raid-relic-pill.rarity-epic {
+  border-color: rgb(196 139 255 / 48%);
+  color: #e2c4ff;
+}
+
+.raid-relic-pill.rarity-legendary {
+  border-color: rgb(255 210 112 / 68%);
+  background: linear-gradient(135deg, rgb(66 49 20 / 88%), rgb(28 24 18 / 92%));
+  color: #ffeaad;
+}
+
+.raid-relic-pill.resonance {
+  border-color: rgb(110 230 165 / 52%);
+  color: #a4f5c7;
 }
 
 .raid-obj-item {

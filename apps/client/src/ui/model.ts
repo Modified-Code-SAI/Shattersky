@@ -34,6 +34,7 @@ import type { CaptionSpeaker } from '../audio/index.ts';
 import type { AccountModel } from '../account/account.ts';
 import type { CommunityModel } from '../account/community.ts';
 import { nextStep, type Blueprint } from '../game/blueprint.ts';
+import type { CitadelSkyMood } from '../game/atmosphere-clock.ts';
 import type { CampaignMission, CampaignProgress } from '../game/campaign.ts';
 import type {
   CampaignDifficulty,
@@ -776,6 +777,8 @@ export interface BuildModel {
   readonly synergyCount?: number;
   /** Active sky biome of the Home Citadel when in sandbox builder mode. */
   readonly biome?: BiomeId;
+  /** Active sky-light mood of the Home Citadel when in sandbox builder mode. */
+  readonly mood?: CitadelSkyMood;
   /** True during Founding when a saved blueprint exists and has not been quick-deployed yet. */
   readonly canQuickBlueprint?: boolean;
   /** Shortcut key label for 1-Click Quick-Blueprint Deploy, if bound. */
@@ -803,6 +806,8 @@ export interface BuildExtras {
   readonly sandbox: boolean;
   /** Active Home Citadel biome in sandbox builder mode. */
   readonly biome?: BiomeId;
+  /** Active Home Citadel sky-light mood in sandbox builder mode. */
+  readonly mood?: CitadelSkyMood;
   /**
    * Asks the simulation whether it would take a command from the player right
    * now. Null means yes.
@@ -1053,6 +1058,7 @@ export function buildBuildModel(
     defense,
     synergyCount: islandSynergies.links.length,
     ...(extras.biome === undefined ? {} : { biome: extras.biome }),
+    ...(extras.mood === undefined ? {} : { mood: extras.mood }),
     ...(canQuickBlueprint ? { canQuickBlueprint: true } : {}),
     ...(canQuickBlueprint && quickBlueprintKey !== '' ? { quickBlueprintKey } : {}),
   };

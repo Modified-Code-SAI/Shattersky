@@ -2,11 +2,13 @@
  * The raid deck and the raid's status: squad cards with counts, the Paragon
  * and its powers, Invocations, the raid clock, Sigils earned and loot taken.
  */
+import { relicById } from '@shattersky/data';
 import { SIGILS, type RaidEndReason, type Sigil } from '@shattersky/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CampaignMission } from '../game/campaign.ts';
 import {
   emptyChronicle,
+  factionResonances,
   wardenLevelSummary,
   type RaidRewardReceipt,
   type WardenChronicle,
@@ -398,6 +400,37 @@ export function RaidHud({
             ))}
           </ul>
         ) : null}
+        {!ended && mission !== null && chronicle.equippedRelics.length > 0
+          ? (() => {
+              const relics = chronicle.equippedRelics
+                .map((id) => relicById(id))
+                .filter((r) => r !== undefined);
+              const resonances = factionResonances(chronicle.equippedRelics);
+              if (relics.length === 0) return null;
+              return (
+                <div
+                  class="raid-relic-strip"
+                  aria-label="Equipped Sky-Relics"
+                  data-testid="raid-active-relics"
+                >
+                  {relics.map((relic) => (
+                    <span
+                      key={relic.id}
+                      class={`raid-relic-pill rarity-${relic.rarity}`}
+                      title={`${relic.name}: ${relic.tagline}`}
+                    >
+                      ✦ {relic.name}
+                    </span>
+                  ))}
+                  {resonances.map((res) => (
+                    <span key={res.faction} class="raid-relic-pill resonance" title={res.summary}>
+                      ◈ {res.name}
+                    </span>
+                  ))}
+                </div>
+              );
+            })()
+          : null}
         <Loot loot={model.loot} />
         {model.kind === 'skirmish' && built !== null ? (
           <p class="dim" data-testid="raid-built">

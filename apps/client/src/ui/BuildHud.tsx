@@ -7,6 +7,7 @@
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { StructureCategory } from '@shattersky/data';
+import { CITADEL_SKY_MOODS } from '../game/atmosphere-clock.ts';
 import { citadelDefenseSummary } from '../game/blueprint.ts';
 import { PRESETS } from '../game/presets.ts';
 import type { DrawerTab, FrontMeaning } from '../game/tools/build-tool.ts';
@@ -931,6 +932,24 @@ export function BuildHud({
                   >
                     <span class="biome-swatch" aria-hidden="true" />
                     <span>{entry.shortName}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div class="citadel-mood-picker" role="group" aria-label="Home Citadel sky lighting">
+              {CITADEL_SKY_MOODS.map((entry) => {
+                const active = (model.mood ?? 'noon') === entry.id;
+                return (
+                  <button
+                    type="button"
+                    key={entry.id}
+                    class={active ? 'mood-btn selected' : 'mood-btn'}
+                    aria-pressed={active}
+                    onClick={() => actions.setCitadelMood?.(entry.id)}
+                    data-testid={`citadel-mood-${entry.id}`}
+                    title={`Preview Home Citadel under ${entry.label} lighting`}
+                  >
+                    {entry.label}
                   </button>
                 );
               })}

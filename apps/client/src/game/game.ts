@@ -55,7 +55,12 @@ import {
   type WorldEventHudModel,
 } from '../ui/model.ts';
 import { isBuildable, layoutOf, type Blueprint } from './blueprint.ts';
-import { shellStateOf, stepDayTime, targetDayTime } from './atmosphere-clock.ts';
+import {
+  shellStateOf,
+  stepDayTime,
+  targetDayTime,
+  type CitadelSkyMood,
+} from './atmosphere-clock.ts';
 import {
   CAMPAIGN_MISSIONS,
   bossesDefeated,
@@ -440,6 +445,8 @@ export class Game implements UiActions {
   #hitstop = 0;
   /** Currently active Sky-Conquest campaign mission during a campaign raid, or null. */
   #activeMission: CampaignMission | null = null;
+  /** Live interactive sky-light mood inside Home Citadel sandbox mode. */
+  #citadelMood: CitadelSkyMood = 'noon';
   /** Selected difficulty of the active Campaign mission. */
   #activeCampaignDifficulty: CampaignDifficulty = 'standard';
   /** Persistent Warden RPG Chronicle (XP, currencies, talents, War-Forge, relics, vault, contracts). */
@@ -955,7 +962,7 @@ export class Game implements UiActions {
     }
 
     // Drive Highmeadow's morning -> golden afternoon -> Starfall dusk atmosphere.
-    const targetDay = targetDayTime(world, this.#screen, this.#scenario.kind);
+    const targetDay = targetDayTime(world, this.#screen, this.#scenario.kind, this.#citadelMood);
     this.#stage.dayTime = stepDayTime(this.#stage.dayTime, targetDay, seconds);
 
     this.#moveCamera(time, seconds);
@@ -3041,6 +3048,7 @@ export class Game implements UiActions {
               bindings,
               sandbox: this.#scenario.kind === 'builder',
               biome: this.#account.citadelBiome,
+              mood: this.#citadelMood,
               check: (command) => this.#session.check(command),
             })
           : null,
@@ -4307,6 +4315,15 @@ export class Game implements UiActions {
     this.#stage.setBiome?.(biome);
     this.#sounds?.setBiome?.(biome);
     this.#say(`Home Citadel shifted to ${BIOMES[biome].name}.`);
+    this.#dirty = true;
+  }
+
+  setCitadelMood(mood: CitadelSkyMood): void {
+    if (this.#citadelMood === mood) return;
+    this.#citadelMood = mood;
+    this.#sounds?.ui?.('uiSelect');
+    const label = mood[0]!.toUpperCase() + mood.slice(1);
+    this.#say(`Home Citadel lighting shifted to ${label}.`);
     this.#dirty = true;
   }
 

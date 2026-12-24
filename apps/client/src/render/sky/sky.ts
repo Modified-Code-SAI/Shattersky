@@ -83,13 +83,19 @@ export class Sky {
     )
       .mul(atmosphere.skyLight)
       .add(atmosphere.sunLight.mul(0.065));
-    // Subtle twilight/high-altitude star glints above the cloud deck when skyLight dims at dusk.
+    // Animated twilight/Starfall constellations glittering above the cloud deck when skyLight dims.
     const starUv = ceiling.mul(0.95);
     const starSample: Node<'vec4'> = texture(noise, starUv);
-    const starMask = smoothstep(0.91, 0.985, starSample.r.mul(starSample.b))
-      .mul(smoothstep(0.18, 0.55, direction.y))
+    const starTwinkle = sin(
+      atmosphere.time.mul(2.6).add(starUv.x.mul(17.0)).add(starUv.y.mul(21.0)),
+    )
+      .mul(0.34)
+      .add(0.86);
+    const starMask = smoothstep(0.9, 0.985, starSample.r.mul(starSample.b))
+      .mul(smoothstep(0.16, 0.52, direction.y))
       .mul(smoothstep(0.55, 0.88, atmosphere.skyLight).oneMinus())
-      .mul(cover.oneMinus());
+      .mul(cover.oneMinus())
+      .mul(starTwinkle);
 
     // Frostspire undulating Aurora Borealis curtains high in the glacial sky dome.
     const auroraPhase = direction.x

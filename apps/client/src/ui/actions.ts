@@ -4,6 +4,7 @@
  */
 import type { TeamPingKind } from '@shattersky/protocol';
 import type { SharedStronghold } from '../account/community.ts';
+import type { CitadelSkyMood } from '../game/atmosphere-clock.ts';
 import type { CampaignDifficulty, ChestTier } from '../game/chronicle.ts';
 import type { OnlineKind } from '../game/lobby.ts';
 import type { ParagonId } from '../game/paragons.ts';
@@ -156,6 +157,8 @@ export interface UiActions {
   // Campaign, Biomes, Mastery & Community
   /** Switches the Home Citadel's 3D sky biome and persists it. */
   setCitadelBiome(biome: BiomeId): void;
+  /** Switches the Home Citadel's live sky-light mood (Dawn / Noon / Dusk / Starfall). */
+  setCitadelMood?(mood: CitadelSkyMood): void;
   /** Launches one of the 20 Sky-Conquest campaign islands (Standard, Heroic, or Mythic). */
   launchCampaignMission(missionId: string, difficulty?: CampaignDifficulty): void;
   /** Equips an unlocked 3D Crest Skin on a Paragon hero. */
