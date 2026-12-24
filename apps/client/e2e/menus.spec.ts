@@ -1,23 +1,37 @@
 import { expect } from '@playwright/test';
-import { remSize, test, watchForErrors } from './helpers.ts';
+import {
+  MIDDLE,
+  clickOnGround,
+  openHelpTab,
+  openPractice,
+  openSettingsTab,
+  remSize,
+  test,
+  watchForErrors,
+} from './helpers.ts';
 
-test('opens on the main menu and starts a raid from it', async ({ page }) => {
+test('opens on the main menu and starts a campaign raid in one click', async ({ page }) => {
   const errors = watchForErrors(page);
   await page.goto('./');
 
   await expect(page.getByTestId('menu')).toBeVisible();
   await expect(page.getByTestId('menu')).toContainText('Shattersky');
-  // Nothing is saved yet, so there is no stronghold of your own to raid.
-  await expect(page.getByTestId('menu-raid-own')).toBeDisabled();
   // A raid plays behind the menu.
   await expect
     .poll(async () => Number(await page.getByTestId('tick').textContent()))
     .toBeGreaterThan(20);
 
+  // Nothing is saved yet, so Raid Citadel is disabled inside Practice (vs AI).
+  await openPractice(page);
+  await expect(page.getByTestId('menu-raid-own')).toBeDisabled();
+  await page.getByTestId('close-panel').click();
+
+  // Single-player golden path: 1-click Play launches Campaign Island 1.
   await page.getByTestId('menu-play').click();
   await expect(page.getByTestId('menu')).toBeHidden();
   await expect(page.getByTestId('topbar')).toBeVisible();
-  await expect(page.getByTestId('phase')).toHaveText('Proving ground');
+  await expect(page.getByTestId('objective-pill')).toBeVisible();
+  await expect(page.getByTestId('raid-mission')).toContainText('Windmill Watch');
   await expect(page.getByTestId('squad-kindling')).toContainText('×3');
   await expect(page.getByTestId('hint')).toHaveText(
     'Pick a squad, then click the sandy ring to land it.',
@@ -28,7 +42,7 @@ test('opens on the main menu and starts a raid from it', async ({ page }) => {
 
 test('explains the controls', async ({ page }) => {
   await page.goto('./');
-  await page.getByTestId('menu-help').click();
+  await openHelpTab(page, 'controls');
   const help = page.getByTestId('help');
   await expect(help).toBeVisible();
   await expect(help).toContainText('Shift and left drag');
@@ -84,7 +98,7 @@ test('pauses a raid, and Escape puts a card down before it opens the menu', asyn
 
 test('changes a key, keeps it after a reload, and puts it back', async ({ page }) => {
   await page.goto('./');
-  await page.getByTestId('menu-settings').click();
+  await openSettingsTab(page, 'controls');
   const key = page.getByTestId('bind-panForward-0');
   await expect(key).toHaveText('W');
 
@@ -106,7 +120,7 @@ test('changes a key, keeps it after a reload, and puts it back', async ({ page }
   await expect(page.getByTestId('settings')).toBeVisible();
 
   await page.reload();
-  await page.getByTestId('menu-settings').click();
+  await openSettingsTab(page, 'controls');
   await expect(page.getByTestId('bind-panForward-0')).toHaveText('I');
 
   await page.getByTestId('reset-keys').click();
@@ -128,12 +142,53 @@ test('shows the technical readout when asked, and scales the interface', async (
 
   await page.getByTestId('pause').click();
   await page.getByTestId('pause-settings').click();
+  await openSettingsTab(page, 'interface');
   const before = await remSize(page);
   await page.getByTestId('setting-uiScale').fill('1.5');
   await expect.poll(() => remSize(page)).toBeGreaterThan(before);
   // Done goes back to the pause menu it was opened from.
   await page.getByTestId('close-panel').click();
   await expect(page.getByTestId('pause-menu')).toBeVisible();
+});
+
+test('Sunlit Sky-Atlas overhaul: borderless rail, 32:9 safe clamp, and 3D proximity building ring', async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  // 32:9 ultrawide viewport clamps HUD/title rail to centered 16:9 safe zone with zero overflow.
+  await page.setViewportSize({ width: 5120, height: 1440 });
+  await page.goto('./');
+  await expect(page.getByTestId('menu')).toBeVisible();
+  const ultrawide = await page.evaluate(() => {
+    const clamp = document.querySelector<HTMLElement>('.title-safe-clamp');
+    const r = clamp?.getBoundingClientRect();
+    return {
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
+      clampLeft: r?.left ?? 0,
+      clampWidth: r?.width ?? 0,
+      drawerState: document.querySelector('.menu-shell')?.getAttribute('data-drawer') ?? '',
+    };
+  });
+  expect(ultrawide.overflow).toBeLessThanOrEqual(2);
+  expect(ultrawide.clampLeft).toBeGreaterThan(1000);
+  expect(ultrawide.clampWidth).toBeLessThanOrEqual(2600);
+  expect(ultrawide.drawerState).toBe('closed');
+
+  // Desktop viewport: Citadel builder opens with floating 3D proximity action ring on selected buildings.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByTestId('menu-build').click();
+  await expect(page.getByTestId('objective-pill')).toBeVisible();
+  await page.getByTestId('piece-boltTurret').click();
+  await clickOnGround(page, MIDDLE - 6.5, MIDDLE - 2.5);
+  await clickOnGround(page, MIDDLE, MIDDLE + 12, 'right');
+  await clickOnGround(page, MIDDLE - 6.5, MIDDLE - 2.5);
+
+  const ring = page.getByTestId('proximity-ring');
+  await expect(ring).toBeVisible();
+  await expect(page.getByTestId('prox-rotate')).toBeVisible();
+  await page.getByTestId('prox-rotate').click();
+  await expect(page.getByTestId('selection')).toContainText('Bolt Turret');
+  expect(errors).toEqual([]);
 });
 
 test('says why the picture stands still when the graphics card goes away', async ({ page }) => {

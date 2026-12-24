@@ -20,6 +20,7 @@ import { MAX_CAMPAIGN_STARS } from '../game/campaign.ts';
 import { BIOMES, BIOME_LIST, type BiomeId } from '../render/biomes.ts';
 import type { UiActions } from './actions.ts';
 import { amount, roman } from './format.ts';
+import { ArmyIcon } from './Icons.tsx';
 import { Modal } from './Menus.tsx';
 
 const COMMUNITY_DATA = indexGameData(GAME_DATA);
@@ -250,11 +251,11 @@ export const CommunityModal = memo(function CommunityModal({
                     </div>
                     <div class="stronghold-defense-row">
                       <span
-                        class="stronghold-defense-pill"
+                        class="stronghold-defense-pill tnum"
                         data-testid={`stronghold-defense-${fortress.id}`}
                         title={`${defense.defenses} Defenses · ${defense.traps} Traps · ${defense.walls} Walls · ${fortress.synergyCount} Synergies`}
                       >
-                        🛡 {amount(defense.rating)} · {defense.grade}
+                        <ArmyIcon /> {amount(defense.rating)} · {defense.grade}
                       </span>
                       {holdPct !== null ? (
                         <span class="stronghold-hold-rate tabular">{holdPct}% held</span>

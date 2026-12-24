@@ -14,6 +14,14 @@ import type { DrawerTab, FrontMeaning } from '../game/tools/build-tool.ts';
 import { BIOME_LIST } from '../render/biomes.ts';
 import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
+import {
+  CancelIcon,
+  ModeSwitchIcon,
+  RearmIcon,
+  RemoveIcon,
+  RotateIcon,
+  UpgradeIcon,
+} from './Icons.tsx';
 import type { DefenseModel, DefenseParagonModel, WardenCardModel } from './defense.ts';
 import {
   aboardInWords,
@@ -150,60 +158,177 @@ function Modes({ modes, actions }: { modes: ModesModel; actions: UiActions }) {
   );
 }
 
-/** What is selected on the island, and what can be done with it. */
+/** Floating 3D-anchored proximity action ring orbiting the currently selected building. */
+function ProximityActionRing({
+  selection,
+  anchor,
+  actions,
+}: {
+  selection: SelectionModel;
+  anchor: { readonly x: number; readonly y: number };
+  actions: UiActions;
+}) {
+  const { work, upgrade, modes } = selection;
+  const nextMode =
+    modes === null || modes.choices.length < 2
+      ? null
+      : (modes.choices[(modes.choices.findIndex((c) => c.current) + 1) % modes.choices.length] ??
+        null);
+
+  return (
+    <div
+      class="proximity-ring"
+      style={{ left: `${anchor.x}px`, top: `${anchor.y}px` }}
+      role="toolbar"
+      aria-label={`${selection.name} quick actions`}
+      data-testid="proximity-ring"
+    >
+      <div class="proximity-ring-badge tnum">
+        <span>{selection.name}</span>
+        <span class="lvl">Lv.{selection.level}</span>
+      </div>
+      <div class="proximity-ring-actions">
+        {upgrade !== null ? (
+          <button
+            type="button"
+            class="prox-btn upgrade-pill"
+            disabled={!upgrade.ready}
+            onClick={() => actions.upgradeSelected()}
+            title={upgrade.blocked ?? upgrade.label}
+            data-testid="prox-upgrade"
+          >
+            <UpgradeIcon />
+            <span>{upgrade.label}</span>
+          </button>
+        ) : null}
+        {selection.canRotate ? (
+          <button
+            type="button"
+            class="prox-btn"
+            onClick={() => actions.rotateSelected()}
+            title={`Rotate${selection.turnKey === '' ? '' : ` (${selection.turnKey})`}`}
+            data-testid="prox-rotate"
+          >
+            <RotateIcon />
+            <span>Turn</span>
+          </button>
+        ) : null}
+        {nextMode !== null && modes !== null ? (
+          <button
+            type="button"
+            class="prox-btn"
+            disabled={modes.blocked !== null}
+            onClick={() => actions.setMode(nextMode.id)}
+            title={modes.blocked ?? `Switch to ${nextMode.name}`}
+            data-testid="prox-mode"
+          >
+            <ModeSwitchIcon />
+            <span>{nextMode.name}</span>
+          </button>
+        ) : null}
+        {selection.sprung ? (
+          <button
+            type="button"
+            class="prox-btn upgrade-pill"
+            onClick={() => actions.rearmTraps()}
+            title="Re-arm trap"
+            data-testid="prox-rearm"
+          >
+            <RearmIcon />
+            <span>Re-arm</span>
+          </button>
+        ) : null}
+        {work !== null &&
+        actions.cancelSelectedWork !== undefined &&
+        (work.kind === 'building' || work.kind === 'upgrading') ? (
+          <button
+            type="button"
+            class="prox-btn danger-pill"
+            onClick={() => actions.cancelSelectedWork?.()}
+            title="Cancel (75% refund)"
+            data-testid="prox-cancel"
+          >
+            <CancelIcon />
+            <span>Cancel</span>
+          </button>
+        ) : null}
+        {selection.canRemove ? (
+          <button
+            type="button"
+            class="prox-btn danger-pill"
+            onClick={() => actions.removeSelected()}
+            title={`Remove${selection.removeKey === '' ? '' : ` (${selection.removeKey})`}`}
+            data-testid="prox-remove"
+          >
+            <RemoveIcon />
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** Law 1 Non-Jumping Live Selection Card: stable header -> pinned actions -> volatile status below. */
 function Selection({ selection, actions }: { selection: SelectionModel; actions: UiActions }) {
   const { work, upgrade } = selection;
   const hpShare = selection.hp / Math.max(1, selection.maxHp);
   return (
     <div class="selection" data-testid="selection">
-      <h3>{selection.name}</h3>
-      <p class="dim">
-        Level {selection.level} · {selection.hp} of {selection.maxHp} hit points
-      </p>
-      <div class={`hp-meter ${hpTone(hpShare)}`} aria-hidden="true">
-        <Bar share={hpShare} />
+      {/* Stable header (never toggles height) */}
+      <div class="selection-stable-head">
+        <h3>{selection.name}</h3>
+        <span class="dim small tnum">Lv.{selection.level}</span>
       </div>
-      {selection.weapon === null ? null : (
-        <p class="dim note" data-testid="selection-weapon">
-          {selection.weapon}
-        </p>
-      )}
-      {selection.synergies !== undefined && selection.synergies.length > 0 ? (
-        <ul class="synergy-list" data-testid="selection-synergies" aria-label="Active synergies">
-          {selection.synergies.map((badge) => (
-            <li key={badge.kind} class={`synergy-item syn-${badge.kind}`}>
-              <strong>{badge.name}</strong>
-              <span>{badge.effect}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {selection.modes === null ? null : <Modes modes={selection.modes} actions={actions} />}
-      {selection.holdsFire === null ? null : (
-        <p class="why" data-testid="selection-holds-fire">
-          {selection.holdsFire}
-        </p>
-      )}
-      {work === null ? null : (
-        <div class="work" data-testid="selection-work">
-          <span>
-            {WORK_NAMES[work.kind]} · {clock(work.secondsLeft)}
-          </span>
-          <Bar share={work.progress} />
-          {actions.cancelSelectedWork !== undefined &&
-          (work.kind === 'building' || work.kind === 'upgrading') ? (
-            <button
-              type="button"
-              class="quiet"
-              onClick={() => actions.cancelSelectedWork?.()}
-              data-testid="cancel-work"
-              title="Cancel this construction or upgrade and recover 75% of the cost"
-            >
-              Cancel (75% refund)
-            </button>
-          ) : null}
+      <div class="selection-hp-row">
+        <div class={`hp-meter ${hpTone(hpShare)}`} aria-hidden="true">
+          <Bar share={hpShare} notched />
         </div>
+        <span class="selection-hp-nums tnum">
+          {selection.hp}/{selection.maxHp}
+        </span>
+      </div>
+
+      {/* Pinned action controls (Law 1: strictly above volatile rows) */}
+      <div class="row">
+        <button
+          type="button"
+          onClick={() => actions.rotateSelected()}
+          data-testid="rotate"
+          title={`Turn${selection.turnKey === '' ? '' : ` (${selection.turnKey})`}`}
+        >
+          <RotateIcon /> Turn
+        </button>
+        <button
+          type="button"
+          disabled={!selection.canRemove}
+          onClick={() => actions.removeSelected()}
+          data-testid="remove"
+          title={
+            selection.canRemove
+              ? `Remove${selection.removeKey === '' ? '' : ` (${selection.removeKey})`}`
+              : 'Cannot remove Starheart'
+          }
+        >
+          <RemoveIcon /> Remove
+        </button>
+      </div>
+
+      {upgrade === null ? null : (
+        <button
+          type="button"
+          class="upgrade"
+          disabled={!upgrade.ready}
+          onClick={() => actions.upgradeSelected()}
+          data-testid="upgrade"
+          title={upgrade.blocked ?? upgrade.label}
+        >
+          <UpgradeIcon /> {upgrade.label}
+          <Price price={upgrade.price} seconds={upgrade.seconds} />
+        </button>
       )}
+
+      {selection.modes === null ? null : <Modes modes={selection.modes} actions={actions} />}
+
       {selection.category === 'defense' && actions.setTargetPriority !== undefined ? (
         <div
           class="blueprint-slots"
@@ -218,18 +343,14 @@ function Selection({ selection, actions }: { selection: SelectionModel; actions:
               class="quiet"
               onClick={() => actions.setTargetPriority?.(prio)}
               data-testid={`priority-${prio}`}
-              title={`Prioritise ${prio} enemy in range`}
+              title={`Target ${prio}`}
             >
               {prio[0]!.toUpperCase() + prio.slice(1)}
             </button>
           ))}
         </div>
       ) : null}
-      {selection.sprung ? (
-        <p class="work" data-testid="selection-sprung">
-          It has gone off. Re-arm it to set it again.
-        </p>
-      ) : null}
+
       {selection.category === 'wall' &&
       actions.selectWallRow !== undefined &&
       actions.selectConnectedWalls !== undefined ? (
@@ -239,7 +360,6 @@ function Selection({ selection, actions }: { selection: SelectionModel; actions:
             class="quiet"
             onClick={() => actions.selectWallRow?.()}
             data-testid="select-wall-row"
-            title="Select the straight line of walls and gates running through this tile"
           >
             Select Row
           </button>
@@ -248,66 +368,12 @@ function Selection({ selection, actions }: { selection: SelectionModel; actions:
             class="quiet"
             onClick={() => actions.selectConnectedWalls?.()}
             data-testid="select-wall-connected"
-            title="Select all connected walls and gates attached to this tile"
           >
             Select Connected
           </button>
         </div>
       ) : null}
-      <div class="row">
-        <button
-          type="button"
-          onClick={() => actions.rotateSelected()}
-          data-testid="rotate"
-          title={
-            `Turn the ${selection.name} a quarter where it stands` +
-            (selection.turnKey === '' ? '' : ` (${selection.turnKey})`)
-          }
-        >
-          Turn
-        </button>
-        <button
-          type="button"
-          disabled={!selection.canRemove}
-          onClick={() => actions.removeSelected()}
-          data-testid="remove"
-          title={
-            selection.canRemove
-              ? `Take the ${selection.name} off the island${selection.removeKey === '' ? '' : ` (${selection.removeKey})`}`
-              : `The ${selection.name} can be moved, but never removed`
-          }
-        >
-          Remove
-        </button>
-      </div>
-      {selection.front === null ? null : (
-        <p class="dim note" data-testid="selection-front">
-          {FRONT_NOTES[selection.front]}
-        </p>
-      )}
-      {upgrade === null ? null : (
-        <>
-          <button
-            type="button"
-            class="upgrade"
-            disabled={!upgrade.ready}
-            onClick={() => actions.upgradeSelected()}
-            data-testid="upgrade"
-            title={upgrade.blocked ?? upgrade.label}
-          >
-            {upgrade.label}
-            <Price price={upgrade.price} seconds={upgrade.seconds} />
-          </button>
-          {upgrade.gains.length === 0 ? null : (
-            <p class="dim note">Brings {upgrade.gains.join(', ')}.</p>
-          )}
-          {upgrade.blocked === null ? null : (
-            <p class="why" data-testid="upgrade-why">
-              {upgrade.blocked}
-            </p>
-          )}
-        </>
-      )}
+
       {selection.forge === null ? null : <Forge forge={selection.forge} actions={actions} />}
       {selection.research === null ? null : (
         <Research research={selection.research} actions={actions} />
@@ -315,6 +381,68 @@ function Selection({ selection, actions }: { selection: SelectionModel; actions:
       {selection.garrison === null ? null : (
         <Garrison garrison={selection.garrison} actions={actions} />
       )}
+
+      {/* Volatile status rows strictly BELOW interactive buttons (Law 1) */}
+      <div class="selection-volatile-zone">
+        {upgrade !== null && upgrade.gains.length > 0 ? (
+          <p class="dim note">{upgrade.gains.join(' · ')}</p>
+        ) : null}
+        {upgrade !== null && upgrade.blocked !== null ? (
+          <p class="why" data-testid="upgrade-why">
+            {upgrade.blocked}
+          </p>
+        ) : null}
+        {selection.weapon === null ? null : (
+          <p class="dim note" data-testid="selection-weapon">
+            {selection.weapon}
+          </p>
+        )}
+        {selection.synergies !== undefined && selection.synergies.length > 0 ? (
+          <ul class="synergy-list" data-testid="selection-synergies" aria-label="Active synergies">
+            {selection.synergies.map((badge) => (
+              <li key={badge.kind} class={`synergy-item syn-${badge.kind}`}>
+                <strong>{badge.name}</strong>
+                <span>{badge.effect}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {selection.holdsFire === null ? null : (
+          <p class="why" data-testid="selection-holds-fire">
+            {selection.holdsFire}
+          </p>
+        )}
+        {work === null ? null : (
+          <div class="work" data-testid="selection-work">
+            <span class="tnum">
+              {WORK_NAMES[work.kind]} · {clock(work.secondsLeft)}
+            </span>
+            <Bar share={work.progress} />
+            {actions.cancelSelectedWork !== undefined &&
+            (work.kind === 'building' || work.kind === 'upgrading') ? (
+              <button
+                type="button"
+                class="quiet"
+                onClick={() => actions.cancelSelectedWork?.()}
+                data-testid="cancel-work"
+                title="Cancel (75% refund)"
+              >
+                <CancelIcon /> Cancel (75%)
+              </button>
+            ) : null}
+          </div>
+        )}
+        {selection.sprung ? (
+          <p class="work" data-testid="selection-sprung">
+            Sprung — Re-arm trap
+          </p>
+        ) : null}
+        {selection.front === null ? null : (
+          <p class="dim note" data-testid="selection-front">
+            {FRONT_NOTES[selection.front]}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -834,6 +962,13 @@ export function BuildHud({
   const groups = byCategory(model.cards.filter((card) => card.tab === openTab?.id));
   return (
     <>
+      {defense === null && selection !== null && model.selectionAnchor != null ? (
+        <ProximityActionRing
+          selection={selection}
+          anchor={model.selectionAnchor}
+          actions={actions}
+        />
+      ) : null}
       <section
         class="panel deck drawer"
         aria-label={defense === null ? 'Build drawer' : 'Your defense'}
@@ -1012,36 +1147,40 @@ export function BuildHud({
                 return (
                   <div class="citadel-defense-badge" data-testid="citadel-defense-rating">
                     <div class="citadel-defense-top">
-                      <span class="dim small">Defense Rating</span>
-                      <strong>
+                      <span class="dim small">Defense</span>
+                      <strong class="tnum">
                         {def.rating} · {def.grade}
                       </strong>
                     </div>
                     <div class="citadel-grade-track" data-testid="citadel-grade-progress">
                       <Bar share={gradeShare} />
-                      <span class="dim small">
+                      <span class="dim small tnum">
                         {nextGrade === null
-                          ? '✦ Peak Sovereign Keep Rank'
+                          ? 'Sovereign Keep'
                           : `${nextGrade.target - def.rating} to ${nextGrade.label}`}
                       </span>
                     </div>
-                    <span class="dim small">
-                      {def.defenses} Defenses · {def.traps} Traps · {def.walls} Walls
+                    <span class="dim small tnum">
+                      {def.defenses} Def · {def.traps} Trap · {def.walls} Wall
                     </span>
                     <span class="citadel-monument-row small" data-testid="citadel-monument-count">
-                      <span>Boss Trophy Monuments</span>
+                      <span>Trophies</span>
                       <strong class="tabular">{bossMonumentsCount} / 4</strong>
                     </span>
-                    <span class="citadel-synergy-tip small" data-testid="citadel-synergy-tip">
-                      {synergies >= 3
-                        ? `✦ ${synergies} Active Synergies (+${synergies * 85} Rating)`
-                        : 'Tip: Cluster Defenses near Wells, Walls & Starheart for +85 Synergy Rating'}
+                    <span
+                      class="citadel-synergy-tip small tnum"
+                      data-testid="citadel-synergy-tip"
+                      title="Cluster defenses near Wells, Walls, and Starheart for +85 rating each"
+                    >
+                      {synergies > 0
+                        ? `Synergies: ${synergies} (+${synergies * 85})`
+                        : 'Synergies: 0 (cluster defenses)'}
                     </span>
                   </div>
                 );
               })()}
               <div class="presets" role="group" aria-label="Starter fortress layouts">
-                <span class="dim small presets-label">Starter layouts</span>
+                <span class="dim small presets-label">Presets</span>
                 <div class="row presets-row">
                   {PRESETS.map((preset) => (
                     <button
@@ -1067,7 +1206,7 @@ export function BuildHud({
                     data-testid="blueprint-slot-save"
                     title={`Save current layout into Tier ${roman(model.tier)} slot`}
                   >
-                    Save T{roman(model.tier)} slot
+                    Save T{roman(model.tier)}
                   </button>
                   <button
                     type="button"
@@ -1076,7 +1215,7 @@ export function BuildHud({
                     data-testid="blueprint-slot-load"
                     title={`Load saved Tier ${roman(model.tier)} slot`}
                   >
-                    Load T{roman(model.tier)} slot
+                    Load T{roman(model.tier)}
                   </button>
                 </div>
               ) : null}
@@ -1096,7 +1235,7 @@ export function BuildHud({
               {model.buildNext === null ? 'Build next' : `Build next: ${model.buildNext.name}`}
             </button>
             <button type="button" onClick={() => actions.saveBlueprint()} data-testid="build-save">
-              Save as blueprint
+              Save Blueprint
             </button>
             <button
               type="button"
@@ -1104,7 +1243,7 @@ export function BuildHud({
               onClick={() => actions.raidThis()}
               data-testid="build-raid"
             >
-              Raid this stronghold
+              Test Raid
             </button>
             <div class="citadel-foot-row">
               <button

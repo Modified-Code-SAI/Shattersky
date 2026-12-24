@@ -3,7 +3,7 @@
  * in rounds by a written plan, and the player is told who does what.
  */
 import { expect } from '@playwright/test';
-import { holdClock, skipTicks, test, watchForErrors } from './helpers.ts';
+import { holdClock, skipTicks, startPracticeMode, test, watchForErrors } from './helpers.ts';
 
 /** Seconds of the match, in ticks. */
 const seconds = (count: number): number => count * 20;
@@ -12,7 +12,7 @@ test('plays a free-for-all among four Wardens to its scoreboard', async ({ page 
   const errors = watchForErrors(page);
   await page.goto('./');
   await holdClock(page);
-  await page.getByTestId('menu-free-for-all').click();
+  await startPracticeMode(page, 'menu-free-for-all');
   await expect(page.getByTestId('phase')).toHaveText('Founding');
 
   // Four Wardens in the top bar, and the three others on the sky chart.
@@ -37,9 +37,7 @@ test('plays a free-for-all among four Wardens to its scoreboard', async ({ page 
   await skipTicks(page, seconds(14 * 60));
   const over = page.getByTestId('match-over');
   await expect(over).toBeVisible();
-  await expect(page.getByTestId('match-outcome')).toHaveText(
-    /^Warden [234] holds the most Renown\.$/,
-  );
+  await expect(page.getByTestId('match-outcome')).toHaveText(/^Warden [234] won$/);
   for (const seat of [0, 1, 2, 3]) {
     await expect(page.getByTestId(`standing-${seat}`)).toBeVisible();
   }

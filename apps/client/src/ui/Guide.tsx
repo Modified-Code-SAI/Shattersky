@@ -11,12 +11,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { UiActions } from './actions.ts';
 import type { GuideModel, GuideUiTarget } from './guide.ts';
+import { AudioWaveIcon, CheckIcon, HelpIcon, WarningIcon } from './Icons.tsx';
 
 const MODE_HEADINGS: Record<GuideModel['mode'], readonly [string, string]> = {
-  skirmish: ['Tutorial: your first steps', 'Coach: expert next move'],
-  provingGround: ['Raid Tutorial', 'Raid Coach'],
-  ownRaid: ['Raid Tutorial', 'Raid Coach'],
-  builder: ['Builder Tutorial', 'Builder Coach'],
+  skirmish: ['Objective', 'Next Step'],
+  provingGround: ['Raid Goal', 'Next Step'],
+  ownRaid: ['Test Raid', 'Next Step'],
+  builder: ['Citadel Goal', 'Next Step'],
 };
 
 /**
@@ -77,6 +78,7 @@ export function Guide({
   tourOpen: boolean;
   actions: UiActions;
 }) {
+  const [showDetails, setShowDetails] = useState(false);
   const { next } = model;
   const stepKey = next === null ? null : `${model.mode}:${next.id}:${next.title}`;
   const spokenText =
@@ -87,22 +89,31 @@ export function Guide({
 
   if (next === null) return null;
   const [learningHead, coachHead] = MODE_HEADINGS[model.mode];
-  const readAloudLabel = readAloud ? 'Stop reading tutorial aloud' : 'Read tutorial steps aloud';
+  const readAloudLabel = readAloud ? 'Mute voice coach' : 'Read step aloud';
+  const hasDetails = next.how !== '' || next.why !== '' || next.hint !== undefined;
 
   return (
     <section
-      class={next.urgent ? 'panel guide urgent' : 'panel guide'}
-      aria-label="Live tutorial"
+      class={next.urgent ? 'panel guide atlas-guide urgent' : 'panel guide atlas-guide'}
+      aria-label="Live coach"
       data-testid="guide"
     >
       <div class="head dim small">
         <span class="guide-badge">
-          {next.urgent ? '⚠ Act now!' : model.learning ? learningHead : coachHead}
+          {next.urgent ? (
+            <>
+              <WarningIcon /> Act Now
+            </>
+          ) : model.learning ? (
+            learningHead
+          ) : (
+            coachHead
+          )}
         </span>
         <div class="guide-tools">
           {model.learning ? (
-            <span class="guide-count" data-testid="guide-count">
-              {model.done} of {model.steps.length} done
+            <span class="guide-count tnum" data-testid="guide-count">
+              {model.done}/{model.steps.length}
             </span>
           ) : null}
           <button
@@ -114,14 +125,14 @@ export function Guide({
             title={readAloudLabel}
             data-testid="guide-read-aloud"
           >
-            <span aria-hidden="true">{readAloud ? '🔊' : '🔈'}</span>
+            <AudioWaveIcon muted={!readAloud} />
           </button>
         </div>
       </div>
 
       {celebration === null ? null : (
         <p class="guide-celebration" role="status" data-testid="guide-celebration">
-          ✓ {celebration}
+          <CheckIcon /> {celebration}
         </p>
       )}
 
@@ -131,27 +142,31 @@ export function Guide({
 
       {next.actions.length === 0 ? null : (
         <ul class="guide-actions" data-testid="guide-actions">
-          {next.actions.map((line) => (
+          {next.actions.slice(0, 2).map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>
       )}
 
-      <p class="guide-how" data-testid="guide-how">
-        {next.how}
-      </p>
-
-      {next.why === '' ? null : (
-        <p class="guide-why" data-testid="guide-why">
-          <strong>Why this helps:</strong> {next.why}
-        </p>
-      )}
-
-      {next.hint === undefined ? null : (
-        <p class="advice" data-testid="guide-hint">
-          <strong>Pro tip:</strong> {next.hint}
-        </p>
-      )}
+      {showDetails && hasDetails ? (
+        <div class="guide-details-box">
+          {next.how === '' ? null : (
+            <p class="guide-how small" data-testid="guide-how">
+              {next.how}
+            </p>
+          )}
+          {next.why === '' ? null : (
+            <p class="guide-why small" data-testid="guide-why">
+              {next.why}
+            </p>
+          )}
+          {next.hint === undefined ? null : (
+            <p class="advice small" data-testid="guide-hint">
+              {next.hint}
+            </p>
+          )}
+        </div>
+      ) : null}
 
       <div class="foot">
         {model.learning ? (
@@ -168,14 +183,25 @@ export function Guide({
           <span />
         )}
         <div class="guide-foot-btns">
+          {hasDetails ? (
+            <button
+              type="button"
+              class="quiet"
+              aria-expanded={showDetails}
+              onClick={() => setShowDetails((v) => !v)}
+              data-testid="guide-details"
+            >
+              {showDetails ? 'Less' : 'More'}
+            </button>
+          ) : null}
           <button
             type="button"
             class="quiet tour-btn"
             onClick={() => actions.toggleTour()}
-            title="Show friendly labels explaining every button and bar on the screen"
+            title="Show screen labels"
             data-testid="guide-tour"
           >
-            What is everything?
+            <HelpIcon /> Tour
           </button>
           <button
             type="button"
@@ -183,7 +209,7 @@ export function Guide({
             onClick={() => actions.hideGuide()}
             data-testid="guide-hide"
           >
-            Hide the guide
+            Hide
           </button>
         </div>
       </div>

@@ -1,6 +1,7 @@
 /**
- * The top bar: resources (with live per-minute income rates), Ascension tier,
- * match clock and phase, solo speed control, quick mute, and every player's Renown.
+ * Compact Sunlit Sky-Atlas TopBar:
+ * Icon-first resource readouts (`tnum`), collapse-first responsive `planFit` tiers,
+ * 32:9 centered 16:9 clamp, and crisp SVG utility toggles.
  */
 import type { ComponentChildren } from 'preact';
 import { memo } from 'preact/compat';
@@ -10,6 +11,10 @@ import { amount, clock, roman } from './format.ts';
 import {
   AetherIcon,
   ArmyIcon,
+  AudioWaveIcon,
+  CoachIcon,
+  FollowCamIcon,
+  MenuLinesIcon,
   RenownIcon,
   SeatEmblem,
   SkystoneIcon,
@@ -33,18 +38,18 @@ function Resource({
   const full = value.capacity > 0 && value.amount >= value.capacity;
   const fill = value.capacity > 0 ? Math.max(0, Math.min(1, value.amount / value.capacity)) : 0;
   const income = value.income ?? 0;
-  const rateNote = income > 0 ? ` (+${income}/min)` : '';
+  const rateNote = income > 0 ? ` (+${income}/m)` : '';
   return (
     <div
       class={`resource ${tone}${full ? ' full' : ''}`}
-      title={`${name}: ${value.amount} of ${value.capacity}${rateNote}${full ? '. Storage is full.' : ''}`}
+      title={`${name}: ${value.amount}/${value.capacity}${rateNote}${full ? ' (Full)' : ''}`}
       data-testid={`resource-${tone}`}
     >
       {children}
       <span class="resource-read">
-        <span class="resource-nums">
+        <span class="resource-nums tnum">
           <span class="value">{amount(value.amount)}</span>
-          <span class="capacity">/ {amount(value.capacity)}</span>
+          <span class="capacity">/{amount(value.capacity)}</span>
           {income > 0 ? (
             <span class="income" data-testid={`income-${tone}`}>
               +{income}/m
@@ -61,49 +66,6 @@ function Resource({
   );
 }
 
-/** Clean inline speaker icon for the quick mute toggle. */
-function SoundIcon({ muted }: { muted: boolean }) {
-  return (
-    <svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
-      <path
-        d="M3.5 7.5H6.8L11 4V16L6.8 12.5H3.5Z"
-        fill="currentColor"
-        stroke="currentColor"
-        stroke-width="1.2"
-        stroke-linejoin="round"
-      />
-      {muted ? (
-        <path
-          d="M13.6 7.4L17.4 12.6M17.4 7.4L13.6 12.6"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-        />
-      ) : (
-        <>
-          <path
-            d="M13.5 7.5C14.7 8.8 14.7 11.2 13.5 12.5"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-          />
-          <path
-            d="M15.7 5.6C17.8 8 17.8 12 15.7 14.4"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linecap="round"
-            stroke-opacity="0.7"
-          />
-        </>
-      )}
-    </svg>
-  );
-}
-
-/** Visual tone for the current match phase badge. */
 function phaseTone(phase: string): 'founding' | 'open' | 'starfall' | 'calm' {
   const lower = phase.toLowerCase();
   if (lower.includes('starfall')) return 'starfall';
@@ -112,11 +74,10 @@ function phaseTone(phase: string): 'founding' | 'open' | 'starfall' | 'calm' {
   return 'calm';
 }
 
-/** Whose Renown a number in the row is, in words. */
 function sideName(side: RenownModel, names: SeatNames): string {
-  const wardens = side.seats.map((seat) => seatName(seat, names)).join(' and ');
+  const wardens = side.seats.map((seat) => seatName(seat, names)).join(' & ');
   if (side.seats.length === 1) return side.local ? 'You' : wardens;
-  return side.local ? 'You and your partner, together' : `${wardens}, together`;
+  return side.local ? 'Your Team' : wardens;
 }
 
 export const TopBar = memo(function TopBar({
@@ -135,7 +96,7 @@ export const TopBar = memo(function TopBar({
   const followKey = followCamKey !== undefined && followCamKey !== '' ? followCamKey : 'L';
   return (
     <header class="panel topbar" data-testid="topbar">
-      <div class="resources" aria-label="Your resources">
+      <div class="resources" aria-label="Resources">
         <Resource name="Skystone" tone="skystone" value={model.skystone}>
           <SkystoneIcon />
         </Resource>
@@ -145,30 +106,27 @@ export const TopBar = memo(function TopBar({
         <Resource name="Starshards" tone="starshards" value={model.starshards}>
           <StarshardIcon />
         </Resource>
-        <div
-          class="resource army"
-          title={`Army: ${model.army.used} of ${model.army.capacity} capacity trained`}
-        >
+        <div class="resource army tnum" title={`Army: ${model.army.used}/${model.army.capacity}`}>
           <ArmyIcon />
           <span class="value">{model.army.used}</span>
-          <span class="capacity">/ {model.army.capacity}</span>
+          <span class="capacity">/{model.army.capacity}</span>
         </div>
         {model.wisps === null ? null : (
           <div
-            class="resource wisps"
-            title={`Wisps: ${model.wisps.free} of ${model.wisps.total} free to build`}
+            class="resource wisps tnum"
+            title={`Wisps: ${model.wisps.free}/${model.wisps.total} free`}
             data-testid="wisps"
           >
             <WispIcon />
             <span class="value">{model.wisps.free}</span>
-            <span class="capacity">/ {model.wisps.total}</span>
+            <span class="capacity">/{model.wisps.total}</span>
           </div>
         )}
       </div>
 
-      <div class="match" aria-label="The match" data-testid="topbar-match">
-        <span class="tier" title={`Ascension tier ${roman(model.tier)}`} data-testid="topbar-tier">
-          Tier {roman(model.tier)}
+      <div class="match tnum" aria-label="Match status" data-testid="topbar-match">
+        <span class="tier" title={`Tier ${roman(model.tier)}`} data-testid="topbar-tier">
+          T{roman(model.tier)}
         </span>
         <span
           class="phase"
@@ -179,17 +137,17 @@ export const TopBar = memo(function TopBar({
           {model.phase}
         </span>
         {model.secondsLeft === null ? null : (
-          <span class="time" title="Time left in the current phase" data-testid="match-clock">
+          <span class="time" title="Phase time left" data-testid="match-clock">
             {clock(model.secondsLeft)}
           </span>
         )}
         {model.totalSecondsLeft === null ? null : (
           <span
             class={model.urgentClock ? 'time total urgent' : 'time total'}
-            title="Total match time remaining before a winner is declared"
+            title="Match time left"
             data-testid="match-total-clock"
           >
-            <small>Total</small> {clock(model.totalSecondsLeft)}
+            {clock(model.totalSecondsLeft)}
           </span>
         )}
         {model.simSpeed === null ? null : (
@@ -197,7 +155,7 @@ export const TopBar = memo(function TopBar({
             type="button"
             class={model.simSpeed > 1 ? 'quiet speed-toggle fast' : 'quiet speed-toggle'}
             onClick={() => actions.cycleSimSpeed()}
-            title="Change solo match speed (1×, 1.5×, 2×, 0.5× slow-mo)"
+            title="Simulation speed"
             data-testid="topbar-speed"
           >
             {model.simSpeed}×
@@ -206,15 +164,15 @@ export const TopBar = memo(function TopBar({
         {model.pingMs !== undefined && model.pingMs !== null ? (
           <span
             class={`ping-badge ${model.pingMs < 90 ? 'good' : model.pingMs < 180 ? 'warn' : 'bad'}`}
-            title={`Match server round-trip latency: ${Math.round(model.pingMs)} ms`}
+            title={`Ping: ${Math.round(model.pingMs)} ms`}
             data-testid="topbar-ping"
           >
-            {Math.round(model.pingMs)} ms
+            {Math.round(model.pingMs)}ms
           </span>
         ) : null}
       </div>
 
-      <div class="renown" aria-label="Renown" data-testid="topbar-renown">
+      <div class="renown tnum" aria-label="Renown & Controls" data-testid="topbar-renown">
         <RenownIcon />
         {model.players.map((player) => (
           <span
@@ -232,55 +190,66 @@ export const TopBar = memo(function TopBar({
         {model.renownTarget === null ? null : (
           <span
             class="goal"
-            title={`First to ${model.renownTarget} Renown wins immediately! Otherwise highest Renown wins when time runs out.`}
+            title={`Target: ${model.renownTarget} Renown`}
             data-testid="renown-goal"
           >
-            / {model.renownTarget}
+            /{model.renownTarget}
           </span>
         )}
         <button
           type="button"
-          class={following ? 'quiet follow-cam-toggle on' : 'quiet follow-cam-toggle'}
-          aria-pressed={following}
-          aria-label={
+          class={
             following
-              ? `Disable Paragon Follow-Cam (${followKey})`
-              : `Enable Paragon Follow-Cam (${followKey})`
+              ? 'quiet topbar-icon-btn follow-cam-toggle on'
+              : 'quiet topbar-icon-btn follow-cam-toggle'
           }
+          aria-pressed={following}
+          aria-label={following ? `Disable Follow-Cam (${followKey})` : `Follow-Cam (${followKey})`}
           onClick={() => actions.toggleFollowCam?.()}
-          title={`Toggle Paragon Follow-Cam (${followKey})`}
+          title={`Follow-Cam (${followKey})`}
           data-testid="hud-follow-cam"
         >
-          Follow ({followKey})
+          <FollowCamIcon />
+          <span class="topbar-hotkey">{followKey}</span>
         </button>
         <button
           type="button"
-          class={model.guideOn ? 'quiet guide-toggle on' : 'quiet guide-toggle'}
+          class={
+            model.guideOn
+              ? 'quiet topbar-icon-btn guide-toggle on'
+              : 'quiet topbar-icon-btn guide-toggle'
+          }
           aria-pressed={model.guideOn}
+          aria-label={model.guideOn ? 'Hide Coach' : 'Show Coach'}
           onClick={() => actions.toggleGuide()}
-          title="Turn the live step-by-step tutorial on or off"
+          title={model.guideOn ? 'Coach: On' : 'Coach: Off'}
           data-testid="topbar-guide"
         >
-          {model.guideOn ? 'Tutorial: On' : 'Tutorial: Off'}
+          <CoachIcon />
         </button>
         <button
           type="button"
-          class={model.muted ? 'quiet icon-btn muted' : 'quiet icon-btn'}
+          class={
+            model.muted ? 'quiet topbar-icon-btn icon-btn muted' : 'quiet topbar-icon-btn icon-btn'
+          }
           aria-pressed={model.muted}
-          aria-label={model.muted ? 'Unmute sound' : 'Mute sound'}
-          title={model.muted ? 'Unmute game sound (M)' : 'Mute game sound (M)'}
+          aria-label={model.muted ? 'Unmute' : 'Mute'}
+          title={model.muted ? 'Unmute (M)' : 'Mute (M)'}
           onClick={() => actions.toggleMute()}
           data-testid="topbar-mute"
         >
-          <SoundIcon muted={model.muted} />
+          <AudioWaveIcon muted={model.muted} />
         </button>
         <button
           type="button"
-          class="quiet"
+          class="quiet topbar-icon-btn"
+          aria-label="Menu"
+          title="Menu (Esc)"
           onClick={() => actions.openPanel('pause')}
           data-testid="pause"
         >
-          Menu
+          <MenuLinesIcon />
+          <span class="topbar-btn-label">Menu</span>
         </button>
       </div>
     </header>

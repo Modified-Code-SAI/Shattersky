@@ -16,6 +16,7 @@ import {
   holdClock,
   openTab,
   skipTicks,
+  startPracticeMode,
   test,
   watchForErrors,
 } from './helpers.ts';
@@ -38,7 +39,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('./');
   // Time is counted in ticks here, so the wall clock is kept out of the match.
   await holdClock(page);
-  await page.getByTestId('menu-skirmish').click();
+  await startPracticeMode(page, 'menu-skirmish');
   await expect(page.getByTestId('piece-quarry')).toBeVisible();
   await expect(page.getByTestId('phase')).toHaveText('Founding');
 });

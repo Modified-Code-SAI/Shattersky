@@ -19,7 +19,19 @@ import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
 import { BrassCrest, CornerFiligree } from './Filigree.tsx';
 import { amount, clock, hpTone, roman } from './format.ts';
-import { AetherIcon, SigilIcon, SkystoneIcon, StarshardIcon } from './Icons.tsx';
+import {
+  AetherIcon,
+  ArmyIcon,
+  CheckIcon,
+  CrownSunIcon,
+  DustSparkIcon,
+  PowerBoltIcon,
+  SigilIcon,
+  SkystoneIcon,
+  StarBadgeIcon,
+  StarshardIcon,
+  TargetIcon,
+} from './Icons.tsx';
 import {
   SIGIL_NAMES,
   type ParagonCardModel,
@@ -137,7 +149,10 @@ export function PowerCard({
       title={title}
     >
       {cooling ? (
-        <span class="cd-sweep" aria-hidden="true" style={{ transform: `scaleX(${sweep})` }} />
+        <>
+          <span class="cd-sweep" aria-hidden="true" style={{ transform: `scaleX(${sweep})` }} />
+          <span class="cd-conic" aria-hidden="true" style={{ '--cd-progress': String(sweep) }} />
+        </>
       ) : null}
       {gleaming ? <span class="ready-gleam" aria-hidden="true" /> : null}
       {power.key === '' ? null : <span class="key">{power.key}</span>}
@@ -157,8 +172,8 @@ export function PowerCard({
 }
 
 const PARAGON_STATUS: Record<ParagonCardModel['state'], string> = {
-  ready: 'Ready to land',
-  landing: 'On the way down',
+  ready: 'Ready',
+  landing: 'Landing',
   fighting: '',
   fallen: '',
 };
@@ -166,9 +181,9 @@ const PARAGON_STATUS: Record<ParagonCardModel['state'], string> = {
 function ParagonCard({ paragon, actions }: { paragon: ParagonCardModel; actions: UiActions }) {
   const status =
     paragon.state === 'fighting'
-      ? `${paragon.hp} of ${paragon.maxHp}`
+      ? `${paragon.hp}/${paragon.maxHp}`
       : paragon.state === 'fallen'
-        ? `Revives in ${paragon.revivesIn}s`
+        ? `${paragon.revivesIn}s`
         : PARAGON_STATUS[paragon.state];
   const share = paragon.hp / Math.max(1, paragon.maxHp);
   return (
@@ -188,7 +203,7 @@ function ParagonCard({ paragon, actions }: { paragon: ParagonCardModel; actions:
         <span class="role">{status}</span>
         {paragon.state === 'fighting' ? (
           <div class={`hp-meter ${hpTone(share)}`} aria-hidden="true">
-            <Bar share={share} />
+            <Bar share={share} notched />
           </div>
         ) : null}
       </TipButton>
@@ -267,7 +282,7 @@ function RaidBreakdown({ breakdown }: { breakdown: RaidBreakdownModel }) {
                       {item.name}
                       {isAnchor ? (
                         <span class="breakdown-badge anchor" data-testid="breakdown-anchor">
-                          🛡 Anchor
+                          <ArmyIcon /> Anchor
                         </span>
                       ) : null}
                     </span>
@@ -585,10 +600,14 @@ export function RaidHud({
                   Point · +1 Gilded Key!)
                 </div>
               ) : null}
-              <div class="result-loot-pills">
-                <span class="loot-pill xp">+{amount(receipt.xpGained)} Warden XP</span>
-                <span class="loot-pill gold">+{amount(receipt.crownsGained)} ☀ Crowns</span>
-                <span class="loot-pill aether">+{amount(receipt.dustGained)} ✧ Dust</span>
+              <div class="result-loot-pills tnum">
+                <span class="loot-pill xp">+{amount(receipt.xpGained)} XP</span>
+                <span class="loot-pill gold">
+                  <CrownSunIcon /> +{amount(receipt.crownsGained)}
+                </span>
+                <span class="loot-pill aether">
+                  <DustSparkIcon /> +{amount(receipt.dustGained)}
+                </span>
                 {receipt.keysGained.ironwood > 0 ? (
                   <span class="loot-pill key">+{receipt.keysGained.ironwood} Ironwood Key</span>
                 ) : null}
@@ -601,22 +620,26 @@ export function RaidHud({
               </div>
               {receipt.firstWinBonus ? (
                 <p class="small result-bonus-note" data-testid="result-first-win">
-                  ★ Daily First-Victory 2× Starfire &amp; XP Bonus Applied!
+                  <StarBadgeIcon /> 2× First Win Bonus
                 </p>
               ) : null}
               {receipt.firstClearBonus ? (
-                <p class="small result-bonus-note">✦ First-Clear Island Treasury Claimed!</p>
+                <p class="small result-bonus-note">
+                  <DustSparkIcon /> First-Clear Bonus
+                </p>
               ) : null}
               {receipt.comboBonusCrowns > 0 ? (
-                <p class="small result-bonus-note">
-                  ⚡ Destruction Combo Bonus: +{amount(receipt.comboBonusCrowns)} ☀
+                <p class="small result-bonus-note tnum">
+                  <PowerBoltIcon /> Combo Bonus: +{amount(receipt.comboBonusCrowns)}{' '}
+                  <CrownSunIcon />
                 </p>
               ) : null}
               {receipt.newlyCompletedObjectives.length > 0 ? (
-                <ul class="result-objectives">
+                <ul class="result-objectives tnum">
                   {receipt.newlyCompletedObjectives.map((obj) => (
                     <li key={obj.id}>
-                      ✓ {obj.label} (+{obj.crownReward} ☀ · +{obj.dustReward} ✧)
+                      <CheckIcon /> {obj.label} (+{obj.crownReward} <CrownSunIcon /> · +
+                      {obj.dustReward} <DustSparkIcon />)
                     </li>
                   ))}
                 </ul>
@@ -777,10 +800,14 @@ export function RaidHud({
                   <span class="raid-hover-badge core">★ Heartfall Target</span>
                 ) : null}
                 {model.hoverTarget.engaged ? (
-                  <span class="raid-hover-badge engaged">🎯 Firing</span>
+                  <span class="raid-hover-badge engaged">
+                    <TargetIcon /> Firing
+                  </span>
                 ) : null}
                 {model.hoverTarget.focus > 0 ? (
-                  <span class="raid-hover-badge focused">⚡ Focus ×{model.hoverTarget.focus}</span>
+                  <span class="raid-hover-badge focused tnum">
+                    <PowerBoltIcon /> Focus ×{model.hoverTarget.focus}
+                  </span>
                 ) : null}
               </div>
               <div class="raid-hover-hp">

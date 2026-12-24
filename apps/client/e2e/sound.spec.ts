@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { test, watchForErrors } from './helpers.ts';
+import { openSettingsTab, test, watchForErrors } from './helpers.ts';
 
 interface SoundReport {
   state: 'off' | 'running' | 'suspended';
@@ -36,7 +36,7 @@ test('is silent until the first click, then plays the click and the music', asyn
   expect(before.played).toBe(0);
   expect(before.notes).toBe(0);
 
-  await page.getByTestId('menu-settings').click();
+  await openSettingsTab(page, 'audio');
   await expect(page.getByTestId('settings')).toBeVisible();
   for (const name of ['volume', 'musicVolume', 'effectsVolume', 'muted']) {
     await expect(page.getByTestId(`setting-${name}`)).toBeVisible();
@@ -66,6 +66,7 @@ test('is silent until the first click, then plays the click and the music', asyn
     await expect.poll(async () => (await sound(page)).spoken).toBe(1);
     await expect(page.getByTestId('caption')).toBeHidden({ timeout: 15_000 });
     // With the words turned off, the line is spoken and nothing is shown.
+    await openSettingsTab(page, 'accessibility');
     await page.getByTestId('setting-subtitles').uncheck();
     await page.evaluate("window.shattersky.say('openWar')");
     await expect.poll(async () => (await sound(page)).spoken).toBe(2);
@@ -81,7 +82,7 @@ test('keeps the volume and the mute where the player put them', async ({ page, b
     `localStorage.setItem('shattersky.settings.v1', ${JSON.stringify(saved)})`,
   );
   await page.goto('./');
-  await page.getByTestId('menu-settings').click();
+  await openSettingsTab(page, 'audio');
   await expect(page.getByTestId('setting-volume')).toHaveValue('0.4');
   await expect(page.getByTestId('setting-muted')).not.toBeChecked();
 

@@ -1,9 +1,6 @@
 /**
- * Astrolabe Vault, Daily Sky-Contracts, 7-Day Tribute Streak & 24-Trophy Hall.
- *
- * Delivers transparent, generous, fair-pity reward loops (Soft Pity at 4+,
- * Guaranteed Legendary at 7) with flip-reveal Vault Reward Cards, 7-Day
- * login tribute track, rotating daily objectives, and lifetime trophies.
+ * Astrolabe Vault: Chests, 7-Day Tribute, Daily Contracts, and Trophy Hall.
+ * Exports `VaultBody` for unified `ArmoryModal` and keeps standalone `VaultModal`.
  */
 import { EXPEDITION_RELICS, relicById } from '@shattersky/data';
 import { memo } from 'preact/compat';
@@ -28,6 +25,7 @@ import {
 import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
 import { amount } from './format.ts';
+import { CheckIcon, CrownSunIcon, DustSparkIcon, KeyIcon } from './Icons.tsx';
 import { Modal } from './Menus.tsx';
 import { Portrait } from './Portrait.tsx';
 
@@ -38,7 +36,7 @@ const CHEST_TIERS: readonly ChestTier[] = ['ironwood', 'gilded', 'mythic'];
 
 const CHEST_BADGES: Readonly<Record<ChestTier, string>> = {
   ironwood: 'COMMON · RARE',
-  gilded: 'GUARANTEED RARE+',
+  gilded: 'RARE+',
   mythic: 'HIGH LEGENDARY',
 };
 
@@ -65,12 +63,10 @@ function utcResetCountdown(): string {
     0,
   );
   const minsLeft = Math.max(1, Math.floor((nextMidnight - now.getTime()) / 60000));
-  const h = Math.floor(minsLeft / 60);
-  const m = minsLeft % 60;
-  return `${h}h ${m}m`;
+  return `${Math.floor(minsLeft / 60)}h ${minsLeft % 60}m`;
 }
 
-export const VaultModal = memo(function VaultModal({
+export function VaultBody({
   chronicle,
   campaign,
   reveal = null,
@@ -86,7 +82,6 @@ export const VaultModal = memo(function VaultModal({
 
   const day = todayKey();
   const synced = ensureContractDay(chronicle, day);
-  const levelInfo = wardenLevelSummary(synced.xp);
   const contracts = dailyContractsForDay(day);
   const tributeReady = canClaimTribute(synced, day);
 
@@ -126,59 +121,8 @@ export const VaultModal = memo(function VaultModal({
   const totalLegendaryCount = EXPEDITION_RELICS.filter((r) => r.rarity === 'legendary').length;
 
   return (
-    <Modal
-      title="Astrolabe Vault & Treasury"
-      testid="vault"
-      kicker={`Warden Lv. ${levelInfo.level} · ${levelInfo.title}`}
-      wide
-      onClose={() => {
-        actions.dismissVaultReveal?.();
-        actions.closePanel();
-      }}
-    >
-      <div class="chronicle-currency-strip" data-testid="vault-currencies">
-        <div class="currency-chip gold">
-          <span class="currency-icon" aria-hidden="true">
-            ☀
-          </span>
-          <span class="currency-meta">
-            <small>Starfire Crowns</small>
-            <strong data-testid="vault-crowns">{amount(synced.crowns)}</strong>
-          </span>
-        </div>
-        <div class="currency-chip aether">
-          <span class="currency-icon" aria-hidden="true">
-            ✧
-          </span>
-          <span class="currency-meta">
-            <small>Astral Dust</small>
-            <strong data-testid="vault-dust">{amount(synced.dust)}</strong>
-          </span>
-        </div>
-        <div class="currency-chip mythic">
-          <span class="currency-icon" aria-hidden="true">
-            🗝
-          </span>
-          <span class="currency-meta">
-            <small>Vault Keys</small>
-            <strong data-testid="vault-keys">
-              {synced.keys.ironwood}I · {synced.keys.gilded}G · {synced.keys.mythic}M
-            </strong>
-          </span>
-        </div>
-        <div class="currency-chip xp-chip">
-          <span class="currency-meta">
-            <small>
-              Warden Lv. {levelInfo.level} ({levelInfo.currentLevelXp}/{levelInfo.nextLevelXp} XP)
-            </small>
-            <div class="warden-xp-track">
-              <Bar share={levelInfo.progress} />
-            </div>
-          </span>
-        </div>
-      </div>
-
-      <div class="codex-tabs vault-tabs" role="tablist" aria-label="Treasury sections">
+    <>
+      <div class="codex-tabs vault-tabs" role="tablist" aria-label="Vault sections">
         <button
           type="button"
           role="tab"
@@ -187,7 +131,7 @@ export const VaultModal = memo(function VaultModal({
           onClick={() => setTab('chests')}
           data-testid="vault-tab-chests"
         >
-          Astrolabe Vault
+          Chests
           {totalKeys > 0 ? <span class="tab-pill-badge">{totalKeys}</span> : null}
         </button>
         <button
@@ -198,7 +142,7 @@ export const VaultModal = memo(function VaultModal({
           onClick={() => setTab('contracts')}
           data-testid="vault-tab-contracts"
         >
-          Tribute &amp; Contracts
+          Daily
           {tributeReady || claimableContracts > 0 ? (
             <span class="tab-pill-badge">{(tributeReady ? 1 : 0) + claimableContracts}</span>
           ) : null}
@@ -211,7 +155,7 @@ export const VaultModal = memo(function VaultModal({
           onClick={() => setTab('trophies')}
           data-testid="vault-tab-trophies"
         >
-          Trophy Hall ({achievements.filter((a) => a.completed).length}/{achievements.length})
+          Trophies ({unlockedTrophies}/{achievements.length})
           {claimableTrophies > 0 ? <span class="tab-pill-badge">{claimableTrophies}</span> : null}
         </button>
         {totalClaimable > 0 ? (
@@ -221,7 +165,7 @@ export const VaultModal = memo(function VaultModal({
             onClick={() => actions.claimAllVaultRewards?.()}
             data-testid="vault-claim-all"
           >
-            ✦ Claim All Ready ({totalClaimable})
+            Claim All ({totalClaimable})
           </button>
         ) : null}
       </div>
@@ -233,29 +177,17 @@ export const VaultModal = memo(function VaultModal({
               class={`pity-banner${synced.vaultPity >= VAULT_HARD_PITY_CAP - 1 ? ' hard-pity-next' : synced.vaultPity >= VAULT_SOFT_PITY_START ? ' soft-pity' : ''}`}
               data-testid="vault-pity"
             >
-              <div class="pity-banner-head">
+              <div class="pity-banner-head tnum">
                 <strong>
-                  Legendary Reliquary Pity: {synced.vaultPity} / {VAULT_HARD_PITY_CAP}
+                  Legendary Pity {synced.vaultPity}/{VAULT_HARD_PITY_CAP}
                 </strong>
-                <span class="dim small">
-                  {synced.vaultPity >= VAULT_HARD_PITY_CAP - 1
-                    ? '✦ NEXT CHEST GUARANTEED LEGENDARY RELIC!'
-                    : synced.vaultPity >= VAULT_SOFT_PITY_START
-                      ? 'Soft Pity ACTIVE (+18% Legendary odds per open!)'
-                      : `Soft Pity starts at ${VAULT_SOFT_PITY_START} · Guaranteed Legendary on #${VAULT_HARD_PITY_CAP}`}
+                <span class="dim small" data-testid="vault-collection-progress">
+                  Relics {ownedRelicCount}/{EXPEDITION_RELICS.length} · Legendaries{' '}
+                  {ownedLegendaryCount}/{totalLegendaryCount}
                 </span>
               </div>
               <div class="pity-bar">
                 <span class="pity-bar-fill" style={{ width: `${Math.round(pityPct * 100)}%` }} />
-              </div>
-              <div class="vault-collection-row" data-testid="vault-collection-progress">
-                <span class="small">
-                  <strong>
-                    Sky-Relic Collection: {ownedRelicCount} / {EXPEDITION_RELICS.length}
-                  </strong>{' '}
-                  · {ownedLegendaryCount} / {totalLegendaryCount} Legendaries
-                </span>
-                <span class="dim small">Duplicate relics auto-convert into bonus Astral Dust</span>
               </div>
             </div>
 
@@ -266,16 +198,9 @@ export const VaultModal = memo(function VaultModal({
                 data-testid="vault-reveal"
               >
                 <div class="vault-reveal-head">
-                  <div>
-                    <span class="modal-kicker">
-                      {reveal.hitLegendary
-                        ? reveal.triggeredPity
-                          ? 'PITY LEGENDARY AWAKENED!'
-                          : 'LEGENDARY DROP!'
-                        : `${CHEST_CATALOG[reveal.tier].name} Unsealed`}
-                    </span>
-                    <h3>Vault Rewards Claimed</h3>
-                  </div>
+                  <h3>
+                    {reveal.hitLegendary ? 'Legendary Drop!' : CHEST_CATALOG[reveal.tier].name}
+                  </h3>
                   <div class="vault-reveal-actions" data-testid="vault-reveal-actions">
                     {synced.keys[reveal.tier] > 0 ? (
                       <button
@@ -284,7 +209,7 @@ export const VaultModal = memo(function VaultModal({
                         onClick={() => actions.openVaultChest?.(reveal.tier, false)}
                         data-testid="vault-open-another"
                       >
-                        Open Another ({synced.keys[reveal.tier]} left)
+                        Open Next ({synced.keys[reveal.tier]})
                       </button>
                     ) : null}
                     {reveal.cards.some((c) => c.kind === 'relic') ? (
@@ -297,7 +222,7 @@ export const VaultModal = memo(function VaultModal({
                         }}
                         data-testid="vault-equip-relic-cta"
                       >
-                        Equip Relic in War-Forge →
+                        Equip
                       </button>
                     ) : null}
                     <button
@@ -306,7 +231,7 @@ export const VaultModal = memo(function VaultModal({
                       onClick={() => actions.dismissVaultReveal?.()}
                       data-testid="vault-reveal-dismiss"
                     >
-                      Clear Stage
+                      Clear
                     </button>
                   </div>
                 </div>
@@ -314,8 +239,6 @@ export const VaultModal = memo(function VaultModal({
                   {reveal.cards.map((card, idx) => {
                     const relicDef =
                       card.relicId !== undefined ? relicById(card.relicId) : undefined;
-                    const glyph =
-                      card.kind === 'crowns' ? '☀' : card.kind === 'bonusKey' ? '🗝' : '✧';
                     return (
                       <article
                         key={`${card.kind}-${idx}`}
@@ -336,12 +259,17 @@ export const VaultModal = memo(function VaultModal({
                               class={`vault-card-medallion kind-${card.kind}`}
                               aria-hidden="true"
                             >
-                              {glyph}
+                              {card.kind === 'crowns' ? (
+                                <CrownSunIcon />
+                              ) : card.kind === 'bonusKey' ? (
+                                <KeyIcon />
+                              ) : (
+                                <DustSparkIcon />
+                              )}
                             </span>
                           )}
                         </div>
                         <strong class="vault-card-title">{card.title}</strong>
-                        <p class="dim small">{card.subtitle}</p>
                       </article>
                     );
                   })}
@@ -365,10 +293,9 @@ export const VaultModal = memo(function VaultModal({
                       <Portrait id={CHEST_PORTRAITS[tier]} />
                     </div>
                     <h3>{spec.name}</h3>
-                    <p class="dim small">{spec.subtitle}</p>
-                    <p class="chest-meta small">
-                      {spec.cards} Cards · {spec.crownRange[0]}–{spec.crownRange[1]} ☀ ·{' '}
-                      {spec.dustRange[0]}–{spec.dustRange[1]} ✧
+                    <p class="chest-meta small tnum">
+                      {spec.cards} Cards · {spec.crownRange[0]}–{spec.crownRange[1]}{' '}
+                      <CrownSunIcon /> · {spec.dustRange[0]}–{spec.dustRange[1]} <DustSparkIcon />
                     </p>
                     <div class="chest-actions">
                       <button
@@ -378,7 +305,7 @@ export const VaultModal = memo(function VaultModal({
                         onClick={() => actions.openVaultChest?.(tier, false)}
                         data-testid={`vault-open-${tier}`}
                       >
-                        {keyCount > 0 ? `Open with Key (${keyCount})` : 'No Key Owned'}
+                        <KeyIcon /> {keyCount > 0 ? `Open (${keyCount})` : 'No Key'}
                       </button>
                       <button
                         type="button"
@@ -387,7 +314,7 @@ export const VaultModal = memo(function VaultModal({
                         onClick={() => actions.openVaultChest?.(tier, true)}
                         data-testid={`vault-buy-${tier}`}
                       >
-                        Buy &amp; Open ({amount(spec.crownCost)} ☀)
+                        Buy · {amount(spec.crownCost)} <CrownSunIcon />
                       </button>
                     </div>
                   </article>
@@ -399,15 +326,9 @@ export const VaultModal = memo(function VaultModal({
 
         {tab === 'contracts' ? (
           <div class="contracts-pane">
-            <section class="tribute-section" aria-label="7-Day Tribute Streak">
+            <section class="tribute-section" aria-label="7-Day Tribute">
               <div class="section-row-head">
-                <div>
-                  <h3>7-Day Sky-Tribute Calendar</h3>
-                  <p class="dim small">
-                    Current Streak: <strong>Day {synced.tributeStreak} / 7</strong> · Claim every
-                    day for Starfire, Dust &amp; Mythic Keys.
-                  </p>
-                </div>
+                <h3>7-Day Tribute · Day {synced.tributeStreak}/7</h3>
                 <button
                   type="button"
                   class={tributeReady ? 'primary' : undefined}
@@ -415,10 +336,10 @@ export const VaultModal = memo(function VaultModal({
                   onClick={() => actions.claimDailyTribute?.()}
                   data-testid="tribute-claim"
                 >
-                  {tributeReady ? `Claim Day ${nextTributeDay} Tribute` : 'Claimed Today ✓'}
+                  {tributeReady ? `Claim Day ${nextTributeDay}` : 'Claimed'}
                 </button>
               </div>
-              <div class="tribute-track" data-testid="tribute-track">
+              <div class="tribute-track tnum" data-testid="tribute-track">
                 {SEVEN_DAY_TRIBUTE.map((slot) => {
                   const claimed =
                     synced.tributeStreak >= slot.day && (!tributeReady || synced.tributeStreak < 7);
@@ -429,37 +350,33 @@ export const VaultModal = memo(function VaultModal({
                       class={`tribute-day${claimed ? ' claimed' : ''}${isToday ? ' active-day' : ''}${slot.day === 7 ? ' grand' : ''}`}
                       data-testid={`tribute-day-${slot.day}`}
                     >
-                      {slot.day === 7 ? <span class="tribute-grand-tag">Grand Mythic</span> : null}
-                      <span class="tribute-day-num">Day {slot.day}</span>
-                      <strong>+{slot.crowns} ☀</strong>
-                      <span class="dim small">+{slot.dust} ✧</span>
+                      <span class="tribute-day-num">D{slot.day}</span>
+                      <strong>
+                        +{slot.crowns} <CrownSunIcon />
+                      </strong>
+                      <span class="dim small">
+                        +{slot.dust} <DustSparkIcon />
+                      </span>
                       {slot.keyTier !== null ? (
-                        <span class={`tribute-key tier-${slot.keyTier}`}>
-                          +1 {slot.keyTier} key
+                        <span class={`tribute-key tier-${slot.keyTier}`}>+1 {slot.keyTier}</span>
+                      ) : null}
+                      {claimed ? (
+                        <span class="tribute-check">
+                          <CheckIcon />
                         </span>
                       ) : null}
-                      {claimed ? <span class="tribute-check">✓</span> : null}
                     </div>
                   );
                 })}
               </div>
             </section>
 
-            <section class="daily-contracts-section" aria-label="Daily Sky-Contracts">
+            <section class="daily-contracts-section" aria-label="Daily Contracts">
               <div class="section-row-head">
-                <div>
-                  <h3>Daily Sky-Contracts</h3>
-                  <p class="dim small">
-                    Fresh tactical contracts every day ({synced.contractDay}). Complete raids across
-                    any mode to advance them.
-                  </p>
-                </div>
-                <span
-                  class="contracts-status-pill small tabular"
-                  data-testid="daily-contracts-status"
-                >
-                  {contracts.filter((c) => (synced.contractProgress[c.id] ?? 0) >= c.goal).length} /{' '}
-                  {contracts.length} Complete · Resets in {utcResetCountdown()}
+                <h3>Contracts</h3>
+                <span class="contracts-status-pill small tnum" data-testid="daily-contracts-status">
+                  {contracts.filter((c) => (synced.contractProgress[c.id] ?? 0) >= c.goal).length}/
+                  {contracts.length} Complete · {utcResetCountdown()}
                 </span>
               </div>
               <div class="contracts-list" data-testid="daily-contracts">
@@ -475,20 +392,18 @@ export const VaultModal = memo(function VaultModal({
                     >
                       <div class="contract-main">
                         <h4>{contract.title}</h4>
-                        <p class="dim small">{contract.detail}</p>
                         <div class="contract-progress-row">
                           <div class="contract-bar">
                             <Bar share={cur / Math.max(1, contract.goal)} />
                           </div>
-                          <span class="small tabular">
-                            {cur} / {contract.goal}
+                          <span class="small tnum">
+                            {cur}/{contract.goal}
                           </span>
                         </div>
                       </div>
-                      <div class="contract-reward">
+                      <div class="contract-reward tnum">
                         <span class="small">
-                          +{contract.crowns} ☀ · +{contract.dust} ✧ · +{contract.xp} XP
-                          {contract.keyTier !== null ? ` · +1 ${contract.keyTier} key` : ''}
+                          +{contract.crowns} <CrownSunIcon /> +{contract.dust} <DustSparkIcon />
                         </span>
                         <button
                           type="button"
@@ -497,7 +412,7 @@ export const VaultModal = memo(function VaultModal({
                           onClick={() => actions.claimDailyContract?.(contract.id)}
                           data-testid={`contract-claim-${contract.id}`}
                         >
-                          {claimed ? 'Claimed ✓' : done ? 'Claim Reward' : 'In Progress'}
+                          {claimed ? 'Claimed' : done ? 'Claim' : `${cur}/${contract.goal}`}
                         </button>
                       </div>
                     </article>
@@ -511,12 +426,12 @@ export const VaultModal = memo(function VaultModal({
         {tab === 'trophies' ? (
           <div class="trophies-pane">
             <div class="trophy-progress-strip" data-testid="trophy-progress-bar">
-              <div class="trophy-progress-head">
+              <div class="trophy-progress-head tnum">
                 <span class="small">
-                  <strong>Trophy Hall Mastery</strong> · {unlockedTrophies} / {achievements.length}{' '}
-                  Unlocked · {claimedTrophies} Claimed
+                  <strong>Trophy Hall Mastery</strong> · {unlockedTrophies}/{achievements.length} (
+                  {claimedTrophies} Claimed)
                 </span>
-                <span class="small tabular trophy-pct-pill">{trophyCompletionPct}%</span>
+                <span class="small trophy-pct-pill">{trophyCompletionPct}%</span>
               </div>
               <div class="contract-bar trophy-mastery-bar">
                 <Bar share={unlockedTrophies / Math.max(1, achievements.length)} />
@@ -535,9 +450,9 @@ export const VaultModal = memo(function VaultModal({
                     onClick={() => setTrophyFilter(cat)}
                     data-testid={`trophy-filter-${cat}`}
                   >
-                    {cat === 'all' ? 'All Trophies' : cat[0]!.toUpperCase() + cat.slice(1)}{' '}
-                    <span class="dim tabular">
-                      ({doneCount}/{subset.length})
+                    {cat === 'all' ? 'All' : cat[0]!.toUpperCase() + cat.slice(1)}{' '}
+                    <span class="dim tnum">
+                      {doneCount}/{subset.length}
                     </span>
                   </button>
                 );
@@ -552,21 +467,19 @@ export const VaultModal = memo(function VaultModal({
                 >
                   <div class="trophy-head">
                     <div>
-                      <span class="trophy-cat">{ach.category.toUpperCase()}</span>
                       <h4>{ach.title}</h4>
                       <p class="dim small">{ach.detail}</p>
                     </div>
-                    <span class="small tabular">
-                      {ach.current} / {ach.goal}
+                    <span class="small tnum">
+                      {ach.current}/{ach.goal}
                     </span>
                   </div>
                   <div class="contract-bar">
                     <Bar share={ach.current / Math.max(1, ach.goal)} />
                   </div>
-                  <div class="trophy-foot">
+                  <div class="trophy-foot tnum">
                     <span class="dim small">
-                      +{ach.crowns} ☀ · +{ach.dust} ✧
-                      {ach.keyTier !== null ? ` · +1 ${ach.keyTier} key` : ''}
+                      +{ach.crowns} <CrownSunIcon /> +{ach.dust} <DustSparkIcon />
                     </span>
                     <button
                       type="button"
@@ -575,7 +488,7 @@ export const VaultModal = memo(function VaultModal({
                       onClick={() => actions.claimAchievement?.(ach.id)}
                       data-testid={`achievement-claim-${ach.id}`}
                     >
-                      {ach.claimed ? 'Claimed ✓' : ach.completed ? 'Claim' : 'Locked'}
+                      {ach.claimed ? 'Claimed' : ach.completed ? 'Claim' : 'Locked'}
                     </button>
                   </div>
                 </article>
@@ -584,6 +497,66 @@ export const VaultModal = memo(function VaultModal({
           </div>
         ) : null}
       </div>
+    </>
+  );
+}
+
+export const VaultModal = memo(function VaultModal({
+  chronicle,
+  campaign,
+  reveal = null,
+  actions,
+}: {
+  chronicle: WardenChronicle;
+  campaign: CampaignProgress;
+  reveal?: VaultOpenResult | null;
+  actions: UiActions;
+}) {
+  const levelInfo = wardenLevelSummary(chronicle.xp);
+  return (
+    <Modal
+      title="Vault"
+      testid="vault"
+      kicker={`Lv.${levelInfo.level}`}
+      wide
+      onClose={() => {
+        actions.dismissVaultReveal?.();
+        actions.closePanel();
+      }}
+    >
+      <div class="chronicle-currency-strip tnum" data-testid="vault-currencies">
+        <div class="currency-chip gold">
+          <span class="currency-icon" aria-hidden="true">
+            <CrownSunIcon />
+          </span>
+          <span class="currency-meta">
+            <small>Crowns</small>
+            <strong data-testid="vault-crowns">{amount(chronicle.crowns)}</strong>
+          </span>
+        </div>
+        <div class="currency-chip aether">
+          <span class="currency-icon" aria-hidden="true">
+            <DustSparkIcon />
+          </span>
+          <span class="currency-meta">
+            <small>Dust</small>
+            <strong data-testid="vault-dust">{amount(chronicle.dust)}</strong>
+          </span>
+        </div>
+        <div class="currency-chip mythic">
+          <span class="currency-icon" aria-hidden="true">
+            <KeyIcon />
+          </span>
+          <span class="currency-meta">
+            <small>Keys</small>
+            <strong data-testid="vault-keys">
+              {chronicle.keys.ironwood}I · {chronicle.keys.gilded}G · {chronicle.keys.mythic}M
+            </strong>
+          </span>
+        </div>
+      </div>
+
+      <VaultBody chronicle={chronicle} campaign={campaign} reveal={reveal} actions={actions} />
 
       <div class="row">
         <button
@@ -592,7 +565,7 @@ export const VaultModal = memo(function VaultModal({
           onClick={() => actions.openPanel('warforge')}
           data-testid="vault-to-forge"
         >
-          Open War-Forge &amp; Talents
+          War-Forge
         </button>
         <button
           type="button"

@@ -159,6 +159,7 @@ export type Panel =
   | 'codex'
   | 'campaign'
   | 'community'
+  | 'armory'
   | 'warforge'
   | 'vault';
 
@@ -809,6 +810,8 @@ export interface BuildModel {
   /** Buildings that count toward the tier's structure limit. */
   readonly structures: { readonly count: number; readonly limit: number };
   readonly selection: SelectionModel | null;
+  /** Projected viewport coordinates of the selected structure for the 3D proximity action ring. */
+  readonly selectionAnchor?: { readonly x: number; readonly y: number } | null;
   /** Multi-wall selection summary when walls/gates are bulk-selected, or null. */
   readonly bulkWalls?: BulkWallSelectionModel | null;
   /** True while drag-to-select Walls mode is toggled on. */

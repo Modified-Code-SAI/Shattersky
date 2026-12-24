@@ -3,7 +3,14 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect } from '@playwright/test';
-import { test, watchForErrors } from './helpers.ts';
+import {
+  openOnlineTab,
+  openPractice,
+  openSettingsTab,
+  startPracticeMode,
+  test,
+  watchForErrors,
+} from './helpers.ts';
 
 interface ShatterskyHandle {
   screenOf(tx: number, ty: number): { x: number; y: number } | null;
@@ -76,7 +83,7 @@ async function startLocalMatchServer(allowedOrigin: string): Promise<{
   };
 }
 
-test('Gilded Sky-Astrolabe Left-Blade menu fits 1080p with zero scroll and leaves 3D canvas open', async ({
+test('Sunlit Sky-Atlas borderless rail fits 1080p with zero scroll and leaves >=65% 3D canvas open', async ({
   page,
 }) => {
   const errors = watchForErrors(page);
@@ -86,9 +93,8 @@ test('Gilded Sky-Astrolabe Left-Blade menu fits 1080p with zero scroll and leave
   const menu = page.getByTestId('menu');
   await expect(menu).toBeVisible();
   await expect(page.getByTestId('menu-account')).toBeVisible();
-  await expect(page.getByTestId('menu-staging-drawer')).toBeVisible();
 
-  // Zero vertical page scrollbar at 1920x1080 and right >=60% viewport clear when collapsed.
+  // Zero vertical page scrollbar at 1920x1080 and right >=65% viewport clear (no open drawer on frame 1).
   const metrics = await page.evaluate(() => {
     const blade = document.querySelector<HTMLElement>('[data-testid="menu"]');
     const rect = blade?.getBoundingClientRect();
@@ -98,33 +104,29 @@ test('Gilded Sky-Astrolabe Left-Blade menu fits 1080p with zero scroll and leave
       bladeWidth: rect?.width ?? 0,
       innerWidth: window.innerWidth,
       pointerLock: document.pointerLockElement !== null,
+      drawerState: document.querySelector('.menu-shell')?.getAttribute('data-drawer') ?? '',
     };
   });
   expect(metrics.docScrollHeight).toBeLessThanOrEqual(metrics.innerHeight + 2);
   expect(metrics.bladeWidth / metrics.innerWidth).toBeLessThanOrEqual(0.32);
   expect(metrics.pointerLock).toBe(false);
+  expect(metrics.drawerState).toBe('closed');
 
-  // Toggling the staging drawer hides and re-opens smoothly.
-  await page.getByTestId('menu-staging-toggle').click();
-  await expect(page.getByTestId('menu-staging-drawer')).toBeHidden();
-  await page.getByTestId('menu-staging-toggle').click();
-  await expect(page.getByTestId('menu-staging-drawer')).toBeVisible();
-
-  // Rival personality selector persists choice.
+  // Rival personality selector lives cleanly inside Multiplayer -> Practice (vs AI) and persists choice.
+  await openPractice(page);
   await page.getByTestId('menu-personality-combo').click();
   await expect(page.getByTestId('menu-personality-combo')).toHaveAttribute('aria-pressed', 'true');
   expect(errors).toEqual([]);
 });
 
-test('Solo Sky-Expedition launches Boss Titan HUD, Rally Flare, Follow-Cam, and minimalist >=80% open HUD', async ({
+test('Solo Sky-Expedition launches Boss Titan HUD, Rally Flare, Follow-Cam, and minimalist >=75% open HUD', async ({
   page,
 }) => {
   const errors = watchForErrors(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('./');
 
-  await page.getByTestId('menu-expedition').click();
-  await page.getByTestId('menu-expedition-solo').click();
+  await startPracticeMode(page, 'menu-expedition-solo');
 
   await expect(page.getByTestId('topbar')).toBeVisible();
   await expect(page.getByTestId('boss-bar')).toBeVisible();
@@ -184,19 +186,23 @@ test('Codex displays Sky-Factions and Boss Titans, and Comfort Settings persist 
   await expect(page.getByTestId('codex')).toContainText('Sylvaron');
   await page.keyboard.press('Escape');
 
-  // Settings: FOV, Fog Relief, Reduced Motion, Rival Personality persistence.
-  await page.getByTestId('menu-settings').click();
+  // Settings: FOV, Fog Relief, Reduced Motion, Rival Personality persistence across 6-tab Settings.
+  await openSettingsTab(page, 'graphics');
   await page.getByTestId('setting-fov').fill('54');
   await page.getByTestId('setting-fog-relief').fill('0.5');
+  await openSettingsTab(page, 'accessibility');
   await page.getByTestId('setting-reduced-motion').click();
+  await openSettingsTab(page, 'gameplay');
   await page.getByTestId('setting-personality-architect').click();
   await page.getByTestId('close-panel').click();
 
   await page.reload();
-  await page.getByTestId('menu-settings').click();
+  await openSettingsTab(page, 'graphics');
   await expect(page.getByTestId('setting-fov')).toHaveValue('54');
   await expect(page.getByTestId('setting-fog-relief')).toHaveValue('0.5');
+  await openSettingsTab(page, 'accessibility');
   await expect(page.getByTestId('setting-reduced-motion')).toBeChecked();
+  await openSettingsTab(page, 'gameplay');
   await expect(page.getByTestId('setting-personality-architect')).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -243,7 +249,7 @@ test('Live Multi-Tab WebSocket 2P Co-op Sky-Expedition + 3rd Live Spectator sync
     // Tab 1: Host creates a 2P Co-op Sky-Expedition lobby.
     await hostPage.goto(`./?server=${serverParam}`);
     await expect(hostPage.getByTestId('menu-online')).toBeVisible({ timeout: 60_000 });
-    await hostPage.getByTestId('menu-online').click();
+    await openOnlineTab(hostPage, 'lobby');
     await hostPage.getByTestId('online-name').fill('HostVanguard');
     await hostPage.getByTestId('online-create-expedition').click();
     const codeEl = hostPage.getByTestId('online-code');
@@ -373,7 +379,7 @@ test('Gamepad API navigation, 390x844 mobile portrait layout, and WebGL 2 fallba
   await expect(page.getByTestId('menu')).toBeVisible();
   await expect(page.getByTestId('backend')).toContainText(/WebGL/i);
 
-  await page.getByTestId('menu-expedition').focus();
+  await page.getByTestId('menu-play').focus();
   await page.evaluate(() => {
     (window as unknown as { __setPadDown: (v: boolean) => void }).__setPadDown(true);
   });

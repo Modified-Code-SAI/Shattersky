@@ -11,6 +11,8 @@ import {
   cameraView,
   clickOnGround,
   dragOnGround,
+  openArmoryTab,
+  openSettingsTab,
   skipTicks,
   test,
   watchForErrors,
@@ -164,7 +166,8 @@ test('Scenario 1 — New Warden cold-boot session stays under 60 MB budget throu
   expect(totalBytes).toBeLessThan(FIRST_DOWNLOAD_BUDGET);
   expect(seen.problems).toEqual([]);
 
-  // Inspect all 4 Paragons, verify 192x192 portraits & showcase spin control, then pick Vessa Kirin.
+  // Inspect all 4 Paragons in Armory, verify 192x192 portraits & showcase spin control, then pick Vessa Kirin.
+  await openArmoryTab(page, 'paragons');
   for (const id of ALL_PARAGONS) {
     const btn = page.getByTestId(`menu-paragon-${id}`);
     await btn.click();
@@ -185,6 +188,7 @@ test('Scenario 1 — New Warden cold-boot session stays under 60 MB budget throu
   );
 
   await page.getByTestId('menu-paragon-vessaKirin').click();
+  await page.getByTestId('close-panel').click();
   await page.getByTestId('menu-campaign').click();
   await page.getByTestId('campaign-biome-highmeadow').click();
   await page.getByTestId('campaign-node-hm-1').click();
@@ -327,8 +331,10 @@ test('Scenario 2 — Veteran Warden tours all 4 Home Citadel biomes and assaults
   await page.getByTestId('pause-quit').click();
   await expect(page.getByTestId('menu')).toBeVisible();
 
+  await openArmoryTab(page, 'paragons');
   await page.getByTestId('menu-paragon-solMaren').click();
   await expect(page.getByTestId('menu-paragon-note')).toContainText('Mythic Sovereign');
+  await page.getByTestId('close-panel').click();
 
   await page.getByTestId('menu-campaign').click();
   await page.getByTestId('campaign-biome-stormpeak').click();
@@ -383,10 +389,11 @@ test('Scenario 3 — Accessibility-first competitive session persists preference
   await page.emulateMedia({ reducedMotion: 'reduce' });
 
   await page.goto('./');
-  await page.getByTestId('menu-settings').click();
+  await openSettingsTab(page, 'accessibility');
   await page.getByTestId('setting-highContrast').check();
   await page.getByTestId('setting-colorblindMode').selectOption('protanopia');
   await page.getByTestId('setting-subtitles').check();
+  await openSettingsTab(page, 'gameplay');
   await page.getByTestId('setting-combatNumbers').check();
   await page.getByTestId('setting-cinematicEffects').uncheck();
   await page.getByTestId('close-panel').click();
@@ -405,15 +412,18 @@ test('Scenario 3 — Accessibility-first competitive session persists preference
     )
     .toEqual({ highContrast: 'true', colorblind: 'protanopia' });
 
-  await page.getByTestId('menu-settings').click();
+  await openSettingsTab(page, 'accessibility');
   await expect(page.getByTestId('setting-highContrast')).toBeChecked();
   await expect(page.getByTestId('setting-colorblindMode')).toHaveValue('protanopia');
   await expect(page.getByTestId('setting-subtitles')).toBeChecked();
+  await openSettingsTab(page, 'gameplay');
   await expect(page.getByTestId('setting-combatNumbers')).toBeChecked();
   await expect(page.getByTestId('setting-cinematicEffects')).not.toBeChecked();
   await page.getByTestId('close-panel').click();
 
+  await openArmoryTab(page, 'paragons');
   await page.getByTestId('menu-paragon-isoldeWren').click();
+  await page.getByTestId('close-panel').click();
   await page.getByTestId('menu-play').click();
   await expect(page.getByTestId('backend')).toBeAttached();
 
@@ -448,7 +458,7 @@ test('Scenario 3 — Accessibility-first competitive session persists preference
   await page.getByTestId('restart').click();
   await expect(page.getByTestId('result')).toBeHidden();
   await expect(page.getByTestId('squad-kindling')).toContainText('×3');
-  await expect(page.getByTestId('paragon')).toContainText('Ready to land');
+  await expect(page.getByTestId('paragon')).toContainText('Ready');
   await expect(page.getByTestId('clock')).toHaveText(/^Assault \d:\d\d$/);
 
   expect(errors).toEqual([]);
@@ -464,8 +474,10 @@ test('Scenario 4 — Full orchestral audio, 59-voice bank, and live Paragon capt
   await page.goto('./');
   await expect(page.getByTestId('menu')).toBeVisible();
 
-  // Select Vessa Kirin (user gesture unlocks Web Audio).
+  // Select Vessa Kirin in Armory (user gesture unlocks Web Audio).
+  await openArmoryTab(page, 'paragons');
   await page.getByTestId('menu-paragon-vessaKirin').click();
+  await page.getByTestId('close-panel').click();
 
   await expect.poll(async () => (await readSound(page)).state).toBe('running');
   await expect
@@ -518,6 +530,7 @@ test('Scenario 4 — Full orchestral audio, 59-voice bank, and live Paragon capt
   // Subtitles off silences caption bar while spoken counter still increments; subtitles on restores it.
   await page.getByTestId('pause').click();
   await page.getByTestId('pause-settings').click();
+  await openSettingsTab(page, 'accessibility');
   await page.getByTestId('setting-subtitles').uncheck();
   await page.getByTestId('close-panel').click();
   await page.getByTestId('resume').click();
@@ -529,6 +542,7 @@ test('Scenario 4 — Full orchestral audio, 59-voice bank, and live Paragon capt
 
   await page.getByTestId('pause').click();
   await page.getByTestId('pause-settings').click();
+  await openSettingsTab(page, 'accessibility');
   await page.getByTestId('setting-subtitles').check();
   await page.getByTestId('close-panel').click();
   await page.getByTestId('resume').click();

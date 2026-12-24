@@ -5,7 +5,7 @@
  * the rival does and when. This one picks a level.
  */
 import { expect } from '@playwright/test';
-import { holdClock, skipTicks, test, watchForErrors } from './helpers.ts';
+import { holdClock, openPractice, skipTicks, test, watchForErrors } from './helpers.ts';
 
 /** Seconds of the match, in ticks. */
 const seconds = (count: number): number => count * 20;
@@ -15,6 +15,7 @@ test('picks how well the rivals play, keeps the choice, and is raided by one tha
 }) => {
   const errors = watchForErrors(page);
   await page.goto('./');
+  await openPractice(page);
   const note = page.getByTestId('menu-rivals-note');
   await expect(page.getByTestId('menu-rivals-practice')).toHaveAttribute('aria-pressed', 'true');
   await expect(note).toContainText('follow a script');
@@ -28,6 +29,7 @@ test('picks how well the rivals play, keeps the choice, and is raided by one tha
   await expect(page.getByTestId('backend')).toBeAttached();
   await page.waitForLoadState('networkidle');
   await page.reload();
+  await openPractice(page);
   await expect(page.getByTestId('menu-rivals-novice')).toHaveAttribute('aria-pressed', 'true');
 
   await holdClock(page);

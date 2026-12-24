@@ -6,7 +6,15 @@
  * gates, viewport/scale extremes, and WebGL device-loss recovery.
  */
 import { expect, type Page } from '@playwright/test';
-import { MIDDLE, clickOnGround, remSize, test, watchForErrors } from './helpers.ts';
+import {
+  MIDDLE,
+  clickOnGround,
+  openArmoryTab,
+  openSettingsTab,
+  remSize,
+  test,
+  watchForErrors,
+} from './helpers.ts';
 
 interface SoundReport {
   state: 'off' | 'running' | 'suspended';
@@ -34,6 +42,7 @@ test('Reduced motion pauses showcase rotation and auto-suppresses Paragon Ultima
   // Measure default showcase spin state under normal motion preference.
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('./');
+  await openArmoryTab(page, 'paragons');
   await expect(page.getByTestId('paragon-showcase')).toBeVisible();
   const normalToggle = page.getByTestId('showcase-toggle-spin');
   await expect(normalToggle).toBeVisible();
@@ -48,6 +57,7 @@ test('Reduced motion pauses showcase rotation and auto-suppresses Paragon Ultima
   // Switch to reduced motion and reload: showcase must default to paused state.
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.reload();
+  await openArmoryTab(page, 'paragons');
   await expect(page.getByTestId('paragon-showcase')).toBeVisible();
   const reducedToggle = page.getByTestId('showcase-toggle-spin');
   await expect(reducedToggle).toBeVisible();
@@ -61,7 +71,7 @@ test('Reduced motion pauses showcase rotation and auto-suppresses Paragon Ultima
   // Casting Paragon Ultimate under reduced motion must auto-suppress ultimate-aura.
   await page.goto('./?auto=0');
   await expect(page.getByTestId('backend')).toBeAttached();
-  await expect(page.getByTestId('paragon')).toContainText('Ready to land');
+  await expect(page.getByTestId('paragon')).toContainText('Ready');
 
   await page.keyboard.press('Digit4');
   await clickOnGround(page, MIDDLE, MIDDLE + 19.5);
@@ -88,7 +98,9 @@ test('Corrupted shattersky.settings.v1 JSON and out-of-type fields sanitize clea
   await page.reload();
 
   await expect(page.getByTestId('menu')).toBeVisible();
+  await openArmoryTab(page, 'paragons');
   await expect(page.getByTestId('menu-paragon-orrinVale')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('close-panel').click();
   await page.getByTestId('menu-settings').click();
   await expect(page.getByTestId('setting-combatNumbers')).toBeChecked();
   await expect(page.getByTestId('setting-cinematicEffects')).toBeChecked();
@@ -112,12 +124,15 @@ test('Corrupted shattersky.settings.v1 JSON and out-of-type fields sanitize clea
   await page.reload();
 
   await expect(page.getByTestId('menu')).toBeVisible();
+  await openArmoryTab(page, 'paragons');
   await expect(page.getByTestId('menu-paragon-orrinVale')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('menu-paragon-active')).toHaveText('Orrin Vale, the Mountain');
+  await page.getByTestId('close-panel').click();
 
   await page.getByTestId('menu-settings').click();
   await expect(page.getByTestId('setting-combatNumbers')).toBeChecked();
   await expect(page.getByTestId('setting-cinematicEffects')).toBeChecked();
+  await openSettingsTab(page, 'interface');
   const clampedScale = Number(await page.getByTestId('setting-uiScale').inputValue());
   expect(clampedScale).toBeGreaterThanOrEqual(0.8);
   expect(clampedScale).toBeLessThanOrEqual(1.6);
@@ -158,7 +173,9 @@ test('Corrupted shattersky.account.v1 normalizes out-of-range stars, unknown mis
 
   await page.goto('./');
   await expect(page.getByTestId('menu')).toBeVisible();
+  await openArmoryTab(page, 'paragons');
   await expect(page.getByTestId('menu-paragon-note')).toContainText('Highmeadow Iron');
+  await page.getByTestId('close-panel').click();
 
   await page.getByTestId('menu-campaign').click();
   await expect(page.getByTestId('campaign-stars')).toHaveText('3 / 60 ★');
@@ -323,6 +340,7 @@ test('Settings suppression boundaries disable ultimate aura and hide captions wi
   if (browserName === 'chromium') {
     await page.getByTestId('pause').click();
     await page.getByTestId('pause-settings').click();
+    await openSettingsTab(page, 'accessibility');
     await page.getByTestId('setting-subtitles').uncheck();
     await page.getByTestId('close-panel').click();
     await page.getByTestId('resume').click();
@@ -355,7 +373,7 @@ test('Viewport resize and extreme uiScale (0.8 and 1.6) keep showcase, campaign 
   };
   expect(await readSceneSize()).toEqual({ width: 1280, height: 800 });
 
-  await page.getByTestId('menu-settings').click();
+  await openSettingsTab(page, 'interface');
   const baseRem = await remSize(page);
   await page.getByTestId('setting-uiScale').fill('0.8');
   await expect.poll(() => remSize(page)).toBeLessThan(baseRem);
@@ -369,12 +387,14 @@ test('Viewport resize and extreme uiScale (0.8 and 1.6) keep showcase, campaign 
   await page.setViewportSize({ width: 960, height: 640 });
   await expect.poll(readSceneSize).toEqual({ width: 960, height: 640 });
 
+  await openArmoryTab(page, 'paragons');
   const showcaseBox = await page.getByTestId('paragon-showcase').boundingBox();
   expect(showcaseBox).not.toBeNull();
   expect(showcaseBox!.width).toBeGreaterThan(0);
   expect(showcaseBox!.height).toBeGreaterThan(0);
   expect(showcaseBox!.x).toBeGreaterThanOrEqual(-2);
   expect(showcaseBox!.x + showcaseBox!.width).toBeLessThanOrEqual(962);
+  await page.getByTestId('close-panel').click();
 
   await page.getByTestId('menu-campaign').click();
   const mapBox = await page.getByTestId('campaign-map').boundingBox();

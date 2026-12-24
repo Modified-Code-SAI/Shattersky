@@ -10,7 +10,7 @@
  * - Multi-viewport zero-overflow layout verification (1920x1080, 1280x800, 390x844)
  */
 import { expect } from '@playwright/test';
-import { test, watchForErrors } from './helpers.ts';
+import { openArmoryTab, openPractice, test, watchForErrors } from './helpers.ts';
 
 test('4-Act Story Campaign displays Acts, Milestones, Objectives & playable Story Cutscene', async ({
   page,
@@ -18,7 +18,7 @@ test('4-Act Story Campaign displays Acts, Milestones, Objectives & playable Stor
   const errors = watchForErrors(page);
   await page.goto('./');
   await expect(page.getByTestId('first-win-badge')).toBeVisible();
-  await expect(page.getByTestId('menu-warden-pill')).toContainText('⚡');
+  await expect(page.getByTestId('menu-warden-pill').locator('svg').first()).toBeVisible();
 
   await page.getByTestId('menu-campaign').click();
   await expect(page.getByTestId('campaign')).toBeVisible();
@@ -67,7 +67,7 @@ test('War-Forge upgrades troops, Warden Talents invest & respec, and Sky-Relics 
   const errors = watchForErrors(page);
   await page.goto('./');
 
-  await page.getByTestId('menu-warforge').click();
+  await openArmoryTab(page, 'forge');
   await expect(page.getByTestId('warforge')).toBeVisible();
   await expect(page.getByTestId('forge-build-summary')).toBeVisible();
   await expect(page.getByTestId('forge-build-summary')).toContainText('0/21');
@@ -111,7 +111,7 @@ test('Astrolabe Vault opens starter key chest with reward reveal, claims Tribute
   const errors = watchForErrors(page);
   await page.goto('./');
 
-  await page.getByTestId('menu-vault').click();
+  await openArmoryTab(page, 'vault');
   await expect(page.getByTestId('vault')).toBeVisible();
   await expect(page.getByTestId('vault-pity')).toBeVisible();
 
@@ -159,8 +159,8 @@ test('Main menu & expansion overlays respect 1920x1080, 1280x800 Deck, and 390x8
     await page.setViewportSize(vp);
     await page.goto('./');
     await expect(page.getByTestId('menu')).toBeVisible();
-    await expect(page.getByTestId('menu-warforge')).toBeVisible();
-    await expect(page.getByTestId('menu-vault')).toBeVisible();
+    await expect(page.getByTestId('menu-armory')).toBeVisible();
+    await expect(page.getByTestId('menu-online')).toBeVisible();
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
@@ -257,10 +257,8 @@ test('Daily Rotating Sky-Trial displays bounty card and launches cleanly into a 
   const errors = watchForErrors(page);
   await page.goto('./');
 
-  await page.getByTestId('menu-expedition').click();
-  await expect(page.getByTestId('daily-trial-card')).toBeVisible();
-  await expect(page.getByTestId('daily-trial-card')).toContainText('Bounty Ready');
-  await expect(page.getByTestId('expedition-roadmap-endless')).toBeVisible();
+  await openPractice(page);
+  await expect(page.getByTestId('menu-daily-trial')).toBeVisible();
 
   await page.getByTestId('menu-daily-trial').click();
   await expect(page.getByTestId('deck')).toBeVisible();

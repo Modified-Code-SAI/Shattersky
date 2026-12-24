@@ -1,9 +1,6 @@
 /**
- * War-Forge, Warden Talent Tree (3 Branches · 18 Skills) & Sky-Relic Loadout
- * (3 Active Slots across all 18 Relics).
- *
- * All upgrades and equipped relics directly empower Campaign & Solo raids in
- * the deterministic simulation kernel while keeping PvP matches strictly fair.
+ * War-Forge Arsenal, Warden Talents (3 branches), and Sky-Relics (3 slots).
+ * Exports `WarForgeBody` for unified `ArmoryModal` and keeps standalone `WarForgeModal`.
  */
 import { EXPEDITION_RELICS, GAME_DATA, relicById } from '@shattersky/data';
 import { memo } from 'preact/compat';
@@ -44,6 +41,7 @@ import {
   unitRankStats,
 } from './forge-stats.ts';
 import { amount, roman } from './format.ts';
+import { CheckIcon, CrownSunIcon, DustSparkIcon, LockIcon, StarBadgeIcon } from './Icons.tsx';
 import { Modal } from './Menus.tsx';
 import { Portrait } from './Portrait.tsx';
 import { signOf } from './signs.ts';
@@ -57,21 +55,9 @@ const BRANCH_META: Readonly<
     { readonly title: string; readonly subtitle: string; readonly accent: string }
   >
 > = {
-  vanguard: {
-    title: 'Vanguard',
-    subtitle: 'Assault squads, Paragons & Boss slaying',
-    accent: '#e87842',
-  },
-  artificer: {
-    title: 'Artificer',
-    subtitle: 'War-Forge discounts, Invocations & Relic crafting',
-    accent: '#59c7ff',
-  },
-  navigator: {
-    title: 'Navigator',
-    subtitle: 'Bounties, Astrolabe Vault luck & Expeditions',
-    accent: '#f4cd78',
-  },
+  vanguard: { title: 'Vanguard', subtitle: 'Squads · Paragons · Bosses', accent: '#e87842' },
+  artificer: { title: 'Artificer', subtitle: 'Forge · Invocations · Relics', accent: '#59c7ff' },
+  navigator: { title: 'Navigator', subtitle: 'Bounties · Vault · Expeditions', accent: '#f4cd78' },
 };
 
 const BRANCHES: readonly TalentBranch[] = ['vanguard', 'artificer', 'navigator'];
@@ -93,23 +79,25 @@ function RankStars({ rank, max = MAX_FORGE_RANK }: { rank: number; max?: number 
     <span class="forge-stars" aria-label={`Rank ${rank} of ${max}`}>
       {Array.from({ length: max }, (_, idx) => (
         <span key={idx} class={idx < rank ? 'star lit' : 'star'} aria-hidden="true">
-          ★
+          <StarBadgeIcon filled={idx < rank} />
         </span>
       ))}
     </span>
   );
 }
 
-export const WarForgeModal = memo(function WarForgeModal({
+export function WarForgeBody({
   chronicle,
   mastery = emptyMasteryProgress(),
   selectedParagon = DEFAULT_PARAGON,
   actions,
+  embedded = false,
 }: {
   chronicle: WardenChronicle;
   mastery?: MasteryProgress;
   selectedParagon?: ParagonId;
   actions: UiActions;
+  embedded?: boolean;
 }) {
   const [tab, setTab] = useState<ForgeTab>('arsenal');
   const [arsenalFilter, setArsenalFilter] = useState<ArsenalFilter>('troops');
@@ -122,8 +110,6 @@ export const WarForgeModal = memo(function WarForgeModal({
   const activeResonances = factionResonances(chronicle.equippedRelics);
   const heroSummary = masterySummaryFor(mastery, selectedParagon);
   const heroPerks = paragonMasteryBonuses(heroSummary.rank);
-  const heroDef = GAME_DATA.paragons.find((p) => p.id === selectedParagon);
-  const fleetPower = wardenPowerScore(chronicle, heroSummary.rank);
   const bonuses = campaignProgressionBonuses(chronicle);
   const totalStarshards = 10 + bonuses.bonusStarshards + heroPerks.bonusStarshards;
   const totalBonusSquads = bonuses.bonusSquads + heroPerks.bonusSquads;
@@ -132,15 +118,6 @@ export const WarForgeModal = memo(function WarForgeModal({
     bonuses.extraMending +
     heroPerks.extraStarstrike +
     heroPerks.extraMending;
-  const resonanceLoot = activeResonances.reduce((s, r) => s + r.lootMultiplierDelta, 0);
-  const resonanceXp = activeResonances.reduce((s, r) => s + r.xpMultiplierDelta, 0);
-  const crownBonusPct = Math.round(
-    (talentRank(chronicle, 'nav_bounty') * 0.1 + resonanceLoot + heroPerks.lootMultiplierDelta) *
-      100,
-  );
-  const xpBonusPct = Math.round(
-    (talentRank(chronicle, 'nav_bounty') * 0.1 + resonanceXp + heroPerks.xpMultiplierDelta) * 100,
-  );
   const forgedCount = Object.values(chronicle.forgeRanks).filter((r) => r >= 2).length;
   const readyTroopUpgrades = GAME_DATA.units.filter((unit) => {
     const r = forgeRankOf(chronicle, unit.id);
@@ -158,82 +135,78 @@ export const WarForgeModal = memo(function WarForgeModal({
   }).length;
 
   return (
-    <Modal
-      title="War-Forge & Warden Talents"
-      testid="warforge"
-      kicker={`Fleet Power ${amount(fleetPower)} · Warden Lv. ${levelInfo.level} · ${heroDef?.name ?? 'Paragon'} R${heroSummary.rank}`}
-      wide
-      onClose={() => actions.closePanel()}
-    >
-      <div class="chronicle-currency-strip" data-testid="forge-currencies">
-        <div class="currency-chip gold">
-          <span class="currency-icon" aria-hidden="true">
-            ☀
-          </span>
-          <span class="currency-meta">
-            <small>Starfire Crowns</small>
-            <strong data-testid="forge-crowns">{amount(chronicle.crowns)}</strong>
-          </span>
+    <>
+      {embedded ? null : (
+        <div class="chronicle-currency-strip tnum" data-testid="forge-currencies">
+          <div class="currency-chip gold">
+            <span class="currency-icon" aria-hidden="true">
+              <CrownSunIcon />
+            </span>
+            <span class="currency-meta">
+              <small>Crowns</small>
+              <strong data-testid="forge-crowns">{amount(chronicle.crowns)}</strong>
+            </span>
+          </div>
+          <div class="currency-chip aether">
+            <span class="currency-icon" aria-hidden="true">
+              <DustSparkIcon />
+            </span>
+            <span class="currency-meta">
+              <small>Dust</small>
+              <strong data-testid="forge-dust">{amount(chronicle.dust)}</strong>
+            </span>
+          </div>
+          <div class="currency-chip talent-chip">
+            <span class="currency-icon" aria-hidden="true">
+              <StarBadgeIcon />
+            </span>
+            <span class="currency-meta">
+              <small>Talents</small>
+              <strong data-testid="forge-talent-points">{availPoints} Available</strong>
+            </span>
+          </div>
+          <div class="currency-chip xp-chip">
+            <span class="currency-meta">
+              <small>
+                Lv.{levelInfo.level} ({levelInfo.currentLevelXp}/{levelInfo.nextLevelXp})
+              </small>
+              <div class="warden-xp-track">
+                <Bar share={levelInfo.progress} />
+              </div>
+            </span>
+          </div>
         </div>
-        <div class="currency-chip aether">
-          <span class="currency-icon" aria-hidden="true">
-            ✧
-          </span>
-          <span class="currency-meta">
-            <small>Astral Dust</small>
-            <strong data-testid="forge-dust">{amount(chronicle.dust)}</strong>
-          </span>
-        </div>
-        <div class="currency-chip talent-chip">
-          <span class="currency-icon" aria-hidden="true">
-            ✦
-          </span>
-          <span class="currency-meta">
-            <small>Talent Points</small>
-            <strong data-testid="forge-talent-points">{availPoints} Available</strong>
-          </span>
-        </div>
-        <div class="currency-chip xp-chip">
-          <span class="currency-meta">
-            <small>
-              Warden Lv. {levelInfo.level} ({levelInfo.currentLevelXp}/{levelInfo.nextLevelXp} XP)
-            </small>
-            <div class="warden-xp-track">
-              <Bar share={levelInfo.progress} />
-            </div>
-          </span>
-        </div>
-      </div>
+      )}
 
-      <div class="forge-build-summary" data-testid="forge-build-summary">
+      <div class="forge-build-summary tnum" data-testid="forge-build-summary">
         <span class="build-stat-chip">
-          <small>Start Starshards</small>
-          <strong>{totalStarshards}</strong>
-        </span>
-        <span class="build-stat-chip">
-          <small>Forged Arsenal</small>
+          <small>Forged</small>
           <strong>
             {forgedCount}/{GAME_DATA.units.length + GAME_DATA.invocations.length}
           </strong>
         </span>
         <span class="build-stat-chip">
-          <small>Bonus Squads</small>
+          <small>Shards</small>
+          <strong>{totalStarshards}</strong>
+        </span>
+        <span class="build-stat-chip">
+          <small>Squads</small>
           <strong>+{totalBonusSquads}</strong>
         </span>
         <span class="build-stat-chip">
-          <small>Extra Invocations</small>
+          <small>Spells</small>
           <strong>+{totalExtraInv}</strong>
         </span>
-        <span class="build-stat-chip">
-          <small>Crowns / XP Bonus</small>
-          <strong>
-            +{crownBonusPct}% / +{xpBonusPct}%
-          </strong>
-        </span>
+        {embedded ? (
+          <span class="build-stat-chip">
+            <small>Talents</small>
+            <strong data-testid="forge-talent-points">{availPoints} Available</strong>
+          </span>
+        ) : null}
         {activeResonances.length > 0 ? (
           <span class="build-stat-chip resonance">
-            <small>Active Resonance</small>
-            <strong>✦ {activeResonances.map((r) => r.name).join(', ')}</strong>
+            <small>Resonance</small>
+            <strong>{activeResonances.map((r) => r.name).join(', ')}</strong>
           </span>
         ) : null}
       </div>
@@ -247,7 +220,7 @@ export const WarForgeModal = memo(function WarForgeModal({
           onClick={() => setTab('arsenal')}
           data-testid="forge-tab-arsenal"
         >
-          War-Forge Arsenal
+          Arsenal
         </button>
         <button
           type="button"
@@ -257,7 +230,7 @@ export const WarForgeModal = memo(function WarForgeModal({
           onClick={() => setTab('talents')}
           data-testid="forge-tab-talents"
         >
-          Warden Talents
+          Talents
           {availPoints > 0 ? <span class="tab-pill-badge">{availPoints}</span> : null}
         </button>
         <button
@@ -268,8 +241,8 @@ export const WarForgeModal = memo(function WarForgeModal({
           onClick={() => setTab('relics')}
           data-testid="forge-tab-relics"
         >
-          Sky-Relics ({chronicle.equippedRelics.length}/{MAX_EQUIPPED_RELICS} Equipped ·{' '}
-          {ownedRelicCount}/{EXPEDITION_RELICS.length})
+          Relics ({chronicle.equippedRelics.length}/{MAX_EQUIPPED_RELICS} · {ownedRelicCount}/
+          {EXPEDITION_RELICS.length})
         </button>
       </div>
 
@@ -302,11 +275,7 @@ export const WarForgeModal = memo(function WarForgeModal({
                 </button>
               </div>
               <span class="dim small" data-testid="forge-mastery-perks">
-                Permanent War-Forge Ranks power up Campaign &amp; Solo sorties
-                {heroPerks.unlockedPerks.length > 0
-                  ? ` · ${heroDef?.name ?? 'Paragon'} R${heroSummary.rank}: ${heroPerks.unlockedPerks.map((p) => p.shortLabel).join(', ')}`
-                  : ` · Reach ${heroDef?.name ?? 'Paragon'} Mastery R2 for passive perks`}
-                .
+                Solo &amp; Campaign permanent ranks
               </span>
             </div>
 
@@ -319,7 +288,6 @@ export const WarForgeModal = memo(function WarForgeModal({
                   const canAfford =
                     cost !== null && chronicle.crowns >= cost.crowns && chronicle.dust >= cost.dust;
                   const currentStats = unitRankStats(unit, rank);
-                  const nextStats = cost !== null ? unitRankStats(unit, cost.nextRank) : null;
                   const deltas = cost !== null ? unitDeltaChips(unit, rank, cost.nextRank) : [];
                   return (
                     <article
@@ -331,31 +299,19 @@ export const WarForgeModal = memo(function WarForgeModal({
                         <Portrait id={unit.id} sign={signOf(unit)} />
                         <div class="forge-card-title">
                           <h3>{unit.name}</h3>
-                          <p class="dim small">{unit.role}</p>
                           <RankStars rank={rank} max={maxRank} />
                         </div>
                       </div>
-                      <p class="forge-stat-line small">
-                        <strong>Rank {roman(rank)}:</strong> {currentStats}
-                      </p>
-                      {nextStats !== null && cost !== null ? (
-                        <div class="forge-delta-block">
-                          <p class="forge-next-line small">
-                            Next (Rank {roman(cost.nextRank)}): {nextStats}
-                          </p>
-                          {deltas.length > 0 ? (
-                            <div class="forge-delta-chips" data-testid={`forge-deltas-${unit.id}`}>
-                              {deltas.map((chip) => (
-                                <span key={chip} class="forge-delta-chip">
-                                  {chip}
-                                </span>
-                              ))}
-                            </div>
-                          ) : null}
+                      <p class="forge-stat-line small tnum">{currentStats}</p>
+                      {deltas.length > 0 ? (
+                        <div class="forge-delta-chips" data-testid={`forge-deltas-${unit.id}`}>
+                          {deltas.map((chip) => (
+                            <span key={chip} class="forge-delta-chip stat-delta gain">
+                              {chip} ▲
+                            </span>
+                          ))}
                         </div>
-                      ) : (
-                        <p class="forge-max-line small">Masterwork Rank Achieved</p>
-                      )}
+                      ) : null}
                       <div class="forge-card-foot">
                         {cost !== null ? (
                           <button
@@ -365,11 +321,16 @@ export const WarForgeModal = memo(function WarForgeModal({
                             onClick={() => actions.upgradeForgeSubject?.(unit.id)}
                             data-testid={`forge-upgrade-${unit.id}`}
                           >
-                            Forge Rank {roman(cost.nextRank)} ({amount(cost.crowns)} ☀
-                            {cost.dust > 0 ? ` · ${cost.dust} ✧` : ''})
+                            R{roman(cost.nextRank)} · {amount(cost.crowns)} <CrownSunIcon />
+                            {cost.dust > 0 ? (
+                              <>
+                                {' '}
+                                {cost.dust} <DustSparkIcon />
+                              </>
+                            ) : null}
                           </button>
                         ) : (
-                          <span class="forge-max-badge">MAXED ★</span>
+                          <span class="forge-max-badge">MAX</span>
                         )}
                       </div>
                     </article>
@@ -385,7 +346,6 @@ export const WarForgeModal = memo(function WarForgeModal({
                   const canAfford =
                     cost !== null && chronicle.crowns >= cost.crowns && chronicle.dust >= cost.dust;
                   const currentStats = invocationRankStats(inv, rank);
-                  const nextStats = cost !== null ? invocationRankStats(inv, cost.nextRank) : null;
                   const deltas =
                     cost !== null ? invocationDeltaChips(inv, rank, cost.nextRank) : [];
                   return (
@@ -398,31 +358,19 @@ export const WarForgeModal = memo(function WarForgeModal({
                         <Portrait id={inv.id} />
                         <div class="forge-card-title">
                           <h3>{inv.name}</h3>
-                          <p class="dim small">Tier {roman(inv.unlockTier)} Invocation</p>
                           <RankStars rank={rank} max={maxRank} />
                         </div>
                       </div>
-                      <p class="forge-stat-line small">
-                        <strong>Rank {roman(rank)}:</strong> {currentStats}
-                      </p>
-                      {nextStats !== null && cost !== null ? (
-                        <div class="forge-delta-block">
-                          <p class="forge-next-line small">
-                            Next (Rank {roman(cost.nextRank)}): {nextStats}
-                          </p>
-                          {deltas.length > 0 ? (
-                            <div class="forge-delta-chips" data-testid={`forge-deltas-${inv.id}`}>
-                              {deltas.map((chip) => (
-                                <span key={chip} class="forge-delta-chip">
-                                  {chip}
-                                </span>
-                              ))}
-                            </div>
-                          ) : null}
+                      <p class="forge-stat-line small tnum">{currentStats}</p>
+                      {deltas.length > 0 ? (
+                        <div class="forge-delta-chips" data-testid={`forge-deltas-${inv.id}`}>
+                          {deltas.map((chip) => (
+                            <span key={chip} class="forge-delta-chip stat-delta gain">
+                              {chip} ▲
+                            </span>
+                          ))}
                         </div>
-                      ) : (
-                        <p class="forge-max-line small">Masterwork Rank Achieved</p>
-                      )}
+                      ) : null}
                       <div class="forge-card-foot">
                         {cost !== null ? (
                           <button
@@ -432,11 +380,16 @@ export const WarForgeModal = memo(function WarForgeModal({
                             onClick={() => actions.upgradeForgeSubject?.(inv.id)}
                             data-testid={`forge-upgrade-${inv.id}`}
                           >
-                            Forge Rank {roman(cost.nextRank)} ({amount(cost.crowns)} ☀
-                            {cost.dust > 0 ? ` · ${cost.dust} ✧` : ''})
+                            R{roman(cost.nextRank)} · {amount(cost.crowns)} <CrownSunIcon />
+                            {cost.dust > 0 ? (
+                              <>
+                                {' '}
+                                {cost.dust} <DustSparkIcon />
+                              </>
+                            ) : null}
                           </button>
                         ) : (
-                          <span class="forge-max-badge">MAXED ★</span>
+                          <span class="forge-max-badge">MAX</span>
                         )}
                       </div>
                     </article>
@@ -450,13 +403,9 @@ export const WarForgeModal = memo(function WarForgeModal({
         {tab === 'talents' ? (
           <div class="talents-pane">
             <div class="section-row-head">
-              <div>
-                <h3>Warden Astrolabe Talent Tree</h3>
-                <p class="dim small">
-                  Earn +1 Talent Point &amp; +1 Gilded Vault Key on every Warden Level-Up.{' '}
-                  <strong>{availPoints} points ready</strong> ({spentPoints} invested).
-                </p>
-              </div>
+              <span class="small tnum">
+                <strong>{availPoints} Ready</strong> · {spentPoints} Spent
+              </span>
               <button
                 type="button"
                 class="quiet"
@@ -464,7 +413,7 @@ export const WarForgeModal = memo(function WarForgeModal({
                 onClick={() => actions.resetTalents?.()}
                 data-testid="talent-respec"
               >
-                Free Respec ({spentPoints})
+                Reset ({spentPoints})
               </button>
             </div>
 
@@ -479,13 +428,13 @@ export const WarForgeModal = memo(function WarForgeModal({
                     key={branch}
                     class="talent-column"
                     style={{ '--branch-accent': meta.accent }}
-                    aria-label={`${meta.title} talent branch`}
+                    aria-label={`${meta.title} talents`}
                   >
                     <header class="talent-col-head">
                       <div class="talent-col-head-row">
                         <h4>{meta.title}</h4>
                         <span
-                          class={`talent-branch-pts tabular${branchSpent > 0 ? ' active' : ''}`}
+                          class={`talent-branch-pts tnum${branchSpent > 0 ? ' active' : ''}`}
                           data-testid={`talent-branch-pts-${branch}`}
                         >
                           {branchSpent}/{branchMax}
@@ -514,9 +463,9 @@ export const WarForgeModal = memo(function WarForgeModal({
                             data-testid={`talent-btn-${node.id}`}
                           >
                             <div class="talent-node-head">
-                              <span class="talent-tier-tag">Tier {roman(node.tier)}</span>
+                              <span class="talent-tier-tag">T{roman(node.tier)}</span>
                               <span
-                                class="talent-pips"
+                                class="talent-pips tnum"
                                 aria-label={`Rank ${rank} of ${node.maxRank}`}
                               >
                                 {rank}/{node.maxRank}
@@ -525,7 +474,9 @@ export const WarForgeModal = memo(function WarForgeModal({
                             <strong class="talent-node-name">{node.name}</strong>
                             <span class="talent-node-effect small">{node.perRankLabel}</span>
                             {!prereqMet && prereqNode !== undefined ? (
-                              <span class="talent-prereq-hint">🔒 Requires {prereqNode.name}</span>
+                              <span class="talent-prereq-hint">
+                                <LockIcon /> {prereqNode.name}
+                              </span>
                             ) : null}
                           </button>
                         );
@@ -540,19 +491,7 @@ export const WarForgeModal = memo(function WarForgeModal({
 
         {tab === 'relics' ? (
           <div class="relics-pane">
-            <section class="relic-loadout-bar" aria-label="Active Sky-Relic Loadout">
-              <div class="section-row-head">
-                <div>
-                  <h3>
-                    Active Sky-Relic Loadout ({chronicle.equippedRelics.length}/
-                    {MAX_EQUIPPED_RELICS})
-                  </h3>
-                  <p class="dim small">
-                    Equipped relics actively empower your troops, Paragons &amp; Boss damage in
-                    every Campaign raid!
-                  </p>
-                </div>
-              </div>
+            <section class="relic-loadout-bar" aria-label="Active Relics">
               <div class="relic-slots-row" data-testid="relic-slots">
                 {[0, 1, 2].map((slotIdx) => {
                   const id = chronicle.equippedRelics[slotIdx];
@@ -572,13 +511,12 @@ export const WarForgeModal = memo(function WarForgeModal({
                             <span class={`rarity-tag rarity-${def.rarity}`}>{def.rarity}</span>
                           </div>
                           <strong>{def.name}</strong>
-                          <small class="dim">{def.tagline}</small>
                           <button
                             type="button"
                             class="quiet relic-unequip-btn"
                             onClick={() => actions.toggleEquipRelic?.(def.id)}
                           >
-                            Unequip
+                            Remove
                           </button>
                         </>
                       ) : (
@@ -592,23 +530,17 @@ export const WarForgeModal = memo(function WarForgeModal({
                 <div class="resonance-strip" data-testid="relic-resonances">
                   {activeResonances.map((res) => (
                     <span key={res.faction} class="resonance-pill">
-                      ✦ <strong>{res.name}:</strong> {res.summary}
+                      <strong>{res.name}:</strong> {res.summary}
                     </span>
                   ))}
                 </div>
-              ) : (
-                <p class="dim small resonance-hint">
-                  Tip: Equip 2 or 3 Sky-Relics from the same Sky-Faction to awaken a Faction
-                  Resonance set bonus!
-                </p>
-              )}
+              ) : null}
               <div
                 class="faction-presets-row"
                 role="group"
-                aria-label="Quick Faction Synergy Loadouts"
+                aria-label="Faction Presets"
                 data-testid="relic-faction-presets"
               >
-                <span class="dim small faction-presets-label">Quick Synergy Presets:</span>
                 {FACTION_PRESETS.map((preset) => {
                   const ownedInFaction = EXPEDITION_RELICS.filter(
                     (r) => r.faction === preset.id && (chronicle.ownedRelics[r.id] ?? 0) > 0,
@@ -623,20 +555,14 @@ export const WarForgeModal = memo(function WarForgeModal({
                       disabled={ownedInFaction === 0}
                       onClick={() => actions.equipFactionLoadout?.(preset.id)}
                       data-testid={`preset-${preset.id}`}
-                      title={`Auto-equip your strongest ${preset.label} Sky-Relics (${preset.role})`}
+                      title={`${preset.label} (${preset.role})`}
                     >
                       <span class="faction-preset-crest" aria-hidden="true">
                         <Portrait id={preset.id} />
                       </span>
                       <span class="faction-preset-copy">
                         <strong>{preset.label}</strong>
-                        <small>
-                          {ownedInFaction === 0
-                            ? '0 owned'
-                            : canResonate
-                              ? `${ownedInFaction} owned · Resonance!`
-                              : '1 owned'}
-                        </small>
+                        <small class="tnum">{ownedInFaction} owned</small>
                       </span>
                     </button>
                   );
@@ -647,7 +573,7 @@ export const WarForgeModal = memo(function WarForgeModal({
             <div
               class="arsenal-filter-row relic-filter-row"
               role="group"
-              aria-label="Filter Sky-Relics"
+              aria-label="Filter Relics"
               data-testid="relic-filter-row"
             >
               {(
@@ -692,11 +618,13 @@ export const WarForgeModal = memo(function WarForgeModal({
                     <div class="relic-card-head">
                       <span class={`rarity-tag rarity-${relic.rarity}`}>{relic.rarity}</span>
                       {owned ? (
-                        <span class="relic-star-pill">★{ownedStars}</span>
+                        <span class="relic-star-pill tnum">
+                          <StarBadgeIcon /> {ownedStars}
+                        </span>
                       ) : canCraft ? (
-                        <span class="relic-craft-ready-pill">Craft Ready</span>
+                        <span class="relic-craft-ready-pill">Craftable</span>
                       ) : (
-                        <span class="dim small">Unowned</span>
+                        <span class="dim small">Locked</span>
                       )}
                     </div>
                     <div class="relic-card-identity">
@@ -705,10 +633,11 @@ export const WarForgeModal = memo(function WarForgeModal({
                       </span>
                       <div class="relic-card-copy">
                         <h4>{relic.name}</h4>
-                        <p class="relic-tagline small">{relic.tagline}</p>
+                        <p class="dim small">
+                          {formatRelicModifierTags(relic.modifiers).join(' · ')}
+                        </p>
                       </div>
                     </div>
-                    <p class="dim small">{formatRelicModifierTags(relic.modifiers).join(' · ')}</p>
                     <div class="relic-card-foot">
                       {owned ? (
                         <button
@@ -717,7 +646,13 @@ export const WarForgeModal = memo(function WarForgeModal({
                           onClick={() => actions.toggleEquipRelic?.(relic.id)}
                           data-testid={`relic-equip-${relic.id}`}
                         >
-                          {equipped ? 'Equipped ✓' : 'Equip Relic'}
+                          {equipped ? (
+                            <>
+                              <CheckIcon /> Equipped
+                            </>
+                          ) : (
+                            'Equip'
+                          )}
                         </button>
                       ) : (
                         <button
@@ -727,7 +662,7 @@ export const WarForgeModal = memo(function WarForgeModal({
                           onClick={() => actions.craftRelic?.(relic.id)}
                           data-testid={`relic-craft-${relic.id}`}
                         >
-                          Forge ({craftCost} ✧)
+                          Craft · {craftCost} <DustSparkIcon />
                         </button>
                       )}
                     </div>
@@ -738,7 +673,38 @@ export const WarForgeModal = memo(function WarForgeModal({
           </div>
         ) : null}
       </div>
+    </>
+  );
+}
 
+export const WarForgeModal = memo(function WarForgeModal({
+  chronicle,
+  mastery = emptyMasteryProgress(),
+  selectedParagon = DEFAULT_PARAGON,
+  actions,
+}: {
+  chronicle: WardenChronicle;
+  mastery?: MasteryProgress;
+  selectedParagon?: ParagonId;
+  actions: UiActions;
+}) {
+  const levelInfo = wardenLevelSummary(chronicle.xp);
+  const heroSummary = masterySummaryFor(mastery, selectedParagon);
+  const fleetPower = wardenPowerScore(chronicle, heroSummary.rank);
+  return (
+    <Modal
+      title="War-Forge"
+      testid="warforge"
+      kicker={`Power ${amount(fleetPower)} · Lv.${levelInfo.level}`}
+      wide
+      onClose={() => actions.closePanel()}
+    >
+      <WarForgeBody
+        chronicle={chronicle}
+        mastery={mastery}
+        selectedParagon={selectedParagon}
+        actions={actions}
+      />
       <div class="row">
         <button
           type="button"
@@ -746,7 +712,7 @@ export const WarForgeModal = memo(function WarForgeModal({
           onClick={() => actions.openPanel('vault')}
           data-testid="forge-to-vault"
         >
-          Open Astrolabe Vault
+          Vault
         </button>
         <button
           type="button"

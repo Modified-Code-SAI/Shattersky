@@ -6,6 +6,7 @@
  */
 import type { UiActions } from './actions.ts';
 import { amount, clock } from './format.ts';
+import { DustSparkIcon, StarBadgeIcon, TargetIcon } from './Icons.tsx';
 import type { SpectatorBannerModel, UltimateAuraModel, WorldEventHudModel } from './model.ts';
 import type { WarBannerModel, WarOrderModel } from './war-orders.ts';
 
@@ -133,7 +134,7 @@ export function WorldEventPill({
   const content = (
     <>
       <span class="world-event-glyph" aria-hidden="true">
-        {event.kind === 'starheartMeteor' ? '☄' : '✦'}
+        {event.kind === 'starheartMeteor' ? <TargetIcon /> : <DustSparkIcon />}
       </span>
       <strong class="world-event-name">{title}</strong>
       {rewards.length > 0 ? <span class="world-event-reward">{rewards.join(' · ')}</span> : null}
@@ -182,9 +183,9 @@ export function BountyStreakPill({ streak }: { streak: number }) {
       }
     >
       <span class="streak-flame" aria-hidden="true">
-        ★
+        <StarBadgeIcon />
       </span>
-      <strong>{streak}× Bounty Streak</strong>
+      <strong>{streak}× Streak</strong>
       {hot ? <span class="streak-bonus">+1 Renown</span> : null}
     </div>
   );

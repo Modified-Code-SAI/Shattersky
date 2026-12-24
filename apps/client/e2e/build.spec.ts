@@ -5,6 +5,7 @@ import {
   commandsTaken,
   dragOnGround,
   drawnAt,
+  openPractice,
   openTab,
   test,
   type DrawerTab,
@@ -61,9 +62,11 @@ test('places a building, paints a wall, and raids the result', async ({ page }) 
   // The Starheart and the turret count. The wall does not.
   await expect(page.getByTestId('destroyed')).toHaveText('0 of 2 destroyed');
 
-  // The blueprint is still there after a reload, on the menu and in the builder.
+  // The blueprint is still there after a reload, in Practice (vs AI) and in the builder.
   await page.reload();
+  await openPractice(page);
   await expect(page.getByTestId('menu-raid-own')).toBeEnabled();
+  await page.getByTestId('close-panel').click();
   await page.getByTestId('menu-build').click();
   await expect(page.getByTestId('piece-boltTurret')).toContainText('1/2');
   await openTab(page, 'walls');

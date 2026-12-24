@@ -5,7 +5,7 @@
  * stronghold down, so that raid is the best one, and it is played again.
  */
 import { expect } from '@playwright/test';
-import { holdClock, skipTicks, test, watchForErrors } from './helpers.ts';
+import { holdClock, skipTicks, startPracticeMode, test, watchForErrors } from './helpers.ts';
 
 /** Seconds of the match, in ticks. */
 const seconds = (count: number): number => count * 20;
@@ -14,7 +14,7 @@ test('plays the best raid of a match again from the scoreboard', async ({ page }
   const errors = watchForErrors(page);
   await page.goto('./');
   await holdClock(page);
-  await page.getByTestId('menu-skirmish').click();
+  await startPracticeMode(page, 'menu-skirmish');
   await expect(page.getByTestId('phase')).toHaveText('Founding');
 
   // Founding, open war and Starfall are fourteen minutes in all.
@@ -22,7 +22,7 @@ test('plays the best raid of a match again from the scoreboard', async ({ page }
   const over = page.getByTestId('match-over');
   await expect(over).toBeVisible();
   await expect(page.getByTestId('best-raid')).toHaveText(
-    'The best raid: Warden 2 raided your stronghold and earned 3 Sigils.',
+    'Best raid: Warden 2 raided your stronghold and earned 3 Sigils.',
   );
 
   // The replay starts three seconds before the assault, on the island that was raided.
@@ -65,7 +65,8 @@ test('plays the best raid of a match again from the scoreboard', async ({ page }
 
   // Escape opens the menu, which knows it is a replay.
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('resume')).toHaveText('Back to the replay');
+  await expect(page.getByTestId('resume')).toHaveText('Resume');
+  await expect(page.getByTestId('pause-leave')).toHaveText('Scoreboard');
   await page.getByTestId('resume').click();
 
   // To the end: the same Ruin as in the match.
@@ -84,7 +85,7 @@ test('plays the best raid of a match again from the scoreboard', async ({ page }
   await page.getByTestId('replay-leave').click();
   await expect(replay).toBeHidden();
   await expect(over).toBeVisible();
-  await expect(page.getByTestId('award-sigils')).toContainText('Warden 2, with 3');
+  await expect(page.getByTestId('award-sigils')).toContainText('Warden 2 · 3');
   await page.getByTestId('match-again').click();
   await expect(over).toBeHidden();
   await expect(page.getByTestId('phase')).toHaveText('Founding');

@@ -51,6 +51,7 @@ import {
 } from './codex-filter.ts';
 import { invocationRankStats } from './forge-stats.ts';
 import { roman } from './format.ts';
+import { LockIcon, TrophyIcon } from './Icons.tsx';
 import { Modal } from './Menus.tsx';
 import { Portrait } from './Portrait.tsx';
 import { signOf } from './signs.ts';
@@ -783,7 +784,9 @@ function SagaLoreTab({
                 {unlocked ? (
                   <p class="small lore-body">{entry.body}</p>
                 ) : (
-                  <p class="dim small lore-locked-hint">🔒 {entry.unlockHint}</p>
+                  <p class="dim small lore-locked-hint">
+                    <LockIcon /> {entry.unlockHint}
+                  </p>
                 )}
               </article>
             );
@@ -839,7 +842,7 @@ function SagaLoreTab({
                 data-testid={`codex-monument-${spec.id}`}
               >
                 <span class="monument-status-icon" aria-hidden="true">
-                  {erected ? '🏆' : '◇'}
+                  {erected ? <TrophyIcon /> : '◇'}
                 </span>
                 <div>
                   <strong>{spec.title}</strong>
