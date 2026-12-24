@@ -8,7 +8,23 @@
  * 100% unobstructed while dramatically enriching the floating sky-island
  * silhouette against the cloud sea.
  */
-import { attribute, clamp, float, mix, positionLocal, sin, uniform, vec3 } from 'three/tsl';
+import {
+  abs,
+  attribute,
+  clamp,
+  dot,
+  float,
+  max,
+  mix,
+  normalView,
+  positionLocal,
+  positionViewDirection,
+  pow,
+  sin,
+  smoothstep,
+  uniform,
+  vec3,
+} from 'three/tsl';
 import {
   BufferAttribute,
   BufferGeometry,
@@ -205,11 +221,25 @@ export function createSkyShardMaterial(atmosphere: Atmosphere): MeshStandardNode
   material.metalnessNode = mix(float(0.02), float(0.32), crystalMask);
 
   const pulse: FloatNode = sin(atmosphere.time.mul(1.8).add(phase)).mul(0.24).add(0.88);
-  material.emissiveNode = PALETTE_UNIFORMS.veinColour
+  const ndotv: FloatNode = abs(dot(normalView, positionViewDirection));
+  const rimFresnel: FloatNode = pow(max(clamp(ndotv, 0, 1).oneMinus(), float(1e-5)), float(2.8));
+  // Sunlit horizon rim catchlight separates hovering cliff shards crisply from the cloud sea.
+  const rimCatch: Vec3Node = mix(atmosphere.horizon.rgb, atmosphere.sunColour.rgb, float(0.42))
+    .mul(rimFresnel)
+    .mul(atmosphere.skyLight)
+    .mul(0.28);
+  // Incandescent crystalline heart glint at the tapering underside levitation tip.
+  const tipCore: FloatNode = smoothstep(float(0.68), float(0.98), crystalMask);
+  const crystalGlow: Vec3Node = mix(
+    PALETTE_UNIFORMS.veinColour,
+    vec3(0.94, 0.98, 1.0),
+    tipCore.mul(0.45),
+  )
     .mul(clamp(crystalMask, 0, 1))
     .mul(pulse)
-    .mul(1.15)
+    .mul(1.25)
     .mul(atmosphere.glow);
+  material.emissiveNode = crystalGlow.add(rimCatch);
 
   return material;
 }

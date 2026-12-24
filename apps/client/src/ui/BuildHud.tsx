@@ -968,6 +968,19 @@ export function BuildHud({
         {model.sandbox
           ? (() => {
               const def = citadelDefenseSummary(model.cards, model.tier, model.synergyCount ?? 0);
+              const nextGrade =
+                def.rating >= 2400
+                  ? null
+                  : def.rating >= 1700
+                    ? { label: 'Sovereign Keep', target: 2400 }
+                    : def.rating >= 1150
+                      ? { label: 'Citadel', target: 1700 }
+                      : def.rating >= 700
+                        ? { label: 'Bastion', target: 1150 }
+                        : { label: 'Fortified', target: 700 };
+              const gradeShare =
+                nextGrade === null ? 1 : Math.min(1, def.rating / nextGrade.target);
+              const synergies = model.synergyCount ?? 0;
               return (
                 <div class="citadel-defense-badge" data-testid="citadel-defense-rating">
                   <div class="citadel-defense-top">
@@ -976,12 +989,25 @@ export function BuildHud({
                       {def.rating} · {def.grade}
                     </strong>
                   </div>
+                  <div class="citadel-grade-track" data-testid="citadel-grade-progress">
+                    <Bar share={gradeShare} />
+                    <span class="dim small">
+                      {nextGrade === null
+                        ? '✦ Peak Sovereign Keep Rank'
+                        : `${nextGrade.target - def.rating} to ${nextGrade.label}`}
+                    </span>
+                  </div>
                   <span class="dim small">
                     {def.defenses} Defenses · {def.traps} Traps · {def.walls} Walls
                   </span>
                   <span class="citadel-monument-row small" data-testid="citadel-monument-count">
                     <span>Boss Trophy Monuments</span>
                     <strong class="tabular">{bossMonumentsCount} / 4</strong>
+                  </span>
+                  <span class="citadel-synergy-tip small" data-testid="citadel-synergy-tip">
+                    {synergies >= 3
+                      ? `✦ ${synergies} Active Synergies (+${synergies * 85} Rating)`
+                      : 'Tip: Cluster Defenses near Wells, Walls & Starheart for +85 Synergy Rating'}
                   </span>
                 </div>
               );

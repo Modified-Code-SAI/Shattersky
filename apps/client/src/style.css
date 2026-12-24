@@ -9597,6 +9597,20 @@ button:focus-visible,
   color: #e9d29a;
 }
 
+.citadel-grade-track {
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
+  margin: 0.12rem 0 0.18rem;
+}
+
+.citadel-synergy-tip {
+  color: #9ce6c2;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  margin-top: 0.12rem;
+}
+
 .relic-loadout-bar {
   padding: 0.65rem 0.78rem;
   border-radius: var(--radius-small);
