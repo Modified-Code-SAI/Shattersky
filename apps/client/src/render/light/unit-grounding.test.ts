@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contactShadowFalloff, unitShadowSpec } from './unit-grounding.ts';
+import { bossAuraSpec, contactShadowFalloff, unitShadowSpec } from './unit-grounding.ts';
 
 describe('UnitGrounding contact shadows and Paragon auras', () => {
   it('enforces exact 1 at center, 0 at outer radius, and monotone decay', () => {
@@ -25,5 +25,19 @@ describe('UnitGrounding contact shadows and Paragon auras', () => {
     expect(colossus.radius).toBeGreaterThan(paragon.radius);
     expect(skywhale.radius).toBeGreaterThan(colossus.radius);
     expect(skywhale.opacity).toBeLessThan(kindling.opacity);
+  });
+
+  it('escalates Boss Titan runic floor halos across Phase I, Phase II, Phase III, and Weak-Point Exposed', () => {
+    const p1 = bossAuraSpec('verdantWarden', 1, false);
+    const p2 = bossAuraSpec('verdantWarden', 2, false);
+    const p3 = bossAuraSpec('verdantWarden', 3, false);
+    const exposed = bossAuraSpec('verdantWarden', 2, true);
+
+    expect(p2.radius).toBeGreaterThan(p1.radius);
+    expect(p3.radius).toBeGreaterThan(p2.radius);
+    expect(exposed.radius).toBeGreaterThan(p3.radius);
+    expect(exposed.alpha).toBeGreaterThan(p3.alpha);
+    expect(exposed.hex).toBe(0xfff2b8);
+    expect(p3.hex).toBe(0xff5c48);
   });
 });

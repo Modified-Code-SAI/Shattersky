@@ -410,18 +410,25 @@ function StructuresTab({
                   ? ` · +${lv1?.producedPerMinute}/m ${structure.produces}`
                   : '';
               return (
-                <article key={structure.id} class="codex-card compact">
-                  <div class="codex-title">
-                    <h4>
-                      {structure.name}{' '}
-                      <span class="codex-tier">{tierBadge(structure.unlockTier)}</span>
-                    </h4>
-                    <p class="codex-stats">
-                      {lv1 === undefined ? '' : `${lv1.hp} HP`}
-                      {weaponStat}
-                      {prodStat}
-                      {lv1 === undefined ? '' : ` · ${costLine(lv1.cost)}`}
-                    </p>
+                <article
+                  key={structure.id}
+                  class="codex-card compact"
+                  data-testid={`codex-structure-${structure.id}`}
+                >
+                  <div class="codex-head">
+                    <Portrait id={structure.id} />
+                    <div class="codex-title">
+                      <h4>
+                        {structure.name}{' '}
+                        <span class="codex-tier">{tierBadge(structure.unlockTier)}</span>
+                      </h4>
+                      <p class="codex-stats">
+                        {lv1 === undefined ? '' : `${lv1.hp} HP`}
+                        {weaponStat}
+                        {prodStat}
+                        {lv1 === undefined ? '' : ` · ${costLine(lv1.cost)}`}
+                      </p>
+                    </div>
                   </div>
                   {about === null ? null : <p class="small">{about.does}</p>}
                 </article>

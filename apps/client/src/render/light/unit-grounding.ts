@@ -57,6 +57,32 @@ const PARAGON_AURA_COLOURS: Readonly<Record<string, number>> = {
   solMaren: 0xffd86b,
 };
 
+const BOSS_AURA_COLOURS: Readonly<Record<string, number>> = {
+  verdantWarden: 0x4ee894,
+  solarWyrm: 0xffa642,
+  glacialSovereign: 0x6ce5ff,
+  tempestLeviathan: 0xc98bff,
+};
+
+/** Computes grounding runic halo color, radius, and brightness for a live Boss Titan by phase & weak-point state. */
+export function bossAuraSpec(
+  bossId: string,
+  phase: 1 | 2 | 3,
+  weakPointExposed: boolean,
+): { readonly hex: number; readonly radius: number; readonly alpha: number } {
+  if (weakPointExposed) {
+    return { hex: 0xfff2b8, radius: 3.15, alpha: 1.2 };
+  }
+  if (phase >= 3) {
+    return { hex: 0xff5c48, radius: 3.0, alpha: 1.05 };
+  }
+  const baseHex = BOSS_AURA_COLOURS[bossId] ?? 0xffa642;
+  if (phase === 2) {
+    return { hex: baseHex, radius: 2.8, alpha: 0.92 };
+  }
+  return { hex: baseHex, radius: 2.55, alpha: 0.78 };
+}
+
 /**
  * Pure Gaussian contact-shadow radial falloff (`r = distance / radius`).
  * Guarantees `f(0) = 1`, `f(r >= 1) = 0`, zero seam edge, and strictly monotone decay.
@@ -260,6 +286,24 @@ export class UnitGrounding {
         _colour.setHex(hex);
         this.#auraPlace.setXYZW(auras, ux, uz, 1.52, 0);
         this.#auraTint.setXYZW(auras, _colour.r, _colour.g, _colour.b, 0.72);
+        auras += 1;
+      }
+    }
+
+    // Ground every active Boss Titan with a deep contact shadow and phase-reactive runic floor sigil (0 extra draw calls).
+    for (const boss of world.bosses ?? []) {
+      if (boss.island !== islandId || boss.defeated || boss.hp <= 0) continue;
+      const bx = toFloat(boss.pos.x);
+      const bz = toFloat(boss.pos.y);
+      if (shadows < MAX_UNIT_SHADOWS) {
+        this.#shadowPlace.setXYZW(shadows, bx, bz, 2.05, 0.54);
+        shadows += 1;
+      }
+      if (auras < MAX_PARAGON_AURAS) {
+        const spec = bossAuraSpec(boss.bossId, boss.phase, boss.weakPointExposed);
+        _colour.setHex(spec.hex);
+        this.#auraPlace.setXYZW(auras, bx, bz, spec.radius, 0);
+        this.#auraTint.setXYZW(auras, _colour.r, _colour.g, _colour.b, spec.alpha);
         auras += 1;
       }
     }
