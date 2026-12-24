@@ -5094,6 +5094,36 @@ dl.keys dd {
   font-variant-numeric: tabular-nums;
 }
 
+.campaign-mastery-sub {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #b5ceff;
+  letter-spacing: 0.03em;
+}
+
+.biome-chest-badge {
+  position: absolute;
+  top: -0.36rem;
+  right: -0.24rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.28rem;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  line-height: 1;
+  background: linear-gradient(135deg, #f9dc84, #d99f3c);
+  color: #161108;
+  border: 1px solid #fff3c9;
+  box-shadow:
+    0 2px 8px rgb(0 0 0 / 55%),
+    0 0 8px rgb(249 220 132 / 48%);
+  pointer-events: none;
+}
+
 .campaign-biome-note span:last-child {
   font-size: 0.84rem;
   color: var(--ink);
@@ -8538,9 +8568,11 @@ button:focus-visible,
 }
 
 .campaign-biomes .biome-tab {
+  position: relative;
+  overflow: visible;
   justify-content: center;
-  padding-inline: 0.45rem;
-  font-size: 0.78rem;
+  padding-inline: 0.42rem;
+  font-size: 0.77rem;
   white-space: nowrap;
 }
 

@@ -4418,7 +4418,7 @@ export class Game implements UiActions {
     if (next === this.#chronicle) return;
     this.#chronicle = next;
     saveChronicle(this.#store, this.#chronicle);
-    this.#sounds?.ui?.('uiConfirm');
+    this.#sounds?.playStreakTick?.(4);
     this.#dirty = true;
   }
 
@@ -4438,6 +4438,10 @@ export class Game implements UiActions {
     this.#chronicle = next;
     saveChronicle(this.#store, this.#chronicle);
     this.#sounds?.playStinger?.('forgeUpgrade');
+    const subjectName =
+      (this.#data.unit(subjectId) ?? this.#data.invocation(subjectId))?.name ?? subjectId;
+    const rank = next.forgeRanks[subjectId] ?? 2;
+    this.#showRewardToast(`War-Forge Rank ${rank}!`, `${subjectName} permanently upgraded`);
     this.#dirty = true;
   }
 
@@ -4447,6 +4451,11 @@ export class Game implements UiActions {
     this.#chronicle = next;
     saveChronicle(this.#store, this.#chronicle);
     this.#sounds?.playStinger?.('sigil2');
+    const def = relicById(relicId);
+    this.#showRewardToast(
+      'Sky-Relic Forged!',
+      def !== undefined ? `${def.name} (${def.rarity}) added to Arsenal` : relicId,
+    );
     this.#dirty = true;
   }
 
@@ -4495,22 +4504,27 @@ export class Game implements UiActions {
     this.#chronicle = res.next;
     saveChronicle(this.#store, this.#chronicle);
     this.#sounds?.playStreakTick?.(5);
-    this.#say(
-      `Claimed ${res.reward.label}! (+${res.reward.crowns} Crowns, +${res.reward.dust} Dust)`,
-    );
+    const detail = `+${res.reward.crowns} Crowns · +${res.reward.dust} Dust${res.reward.keyTier !== null ? ` · +1 ${res.reward.keyTier} Key` : ''}`;
+    this.#say(`Claimed ${res.reward.label}! (${detail})`);
+    this.#showRewardToast(`${res.reward.label} Claimed!`, detail);
     this.#dirty = true;
   }
 
   claimDailyContract(contractId: string): void {
-    const next = claimDailyContract(this.#chronicle, contractId);
-    if (next === this.#chronicle) return;
+    const prev = this.#chronicle;
+    const next = claimDailyContract(prev, contractId);
+    if (next === prev) return;
     this.#chronicle = next;
     saveChronicle(this.#store, this.#chronicle);
     this.#sounds?.playStreakTick?.(6);
+    const cDelta = next.crowns - prev.crowns;
+    const dDelta = next.dust - prev.dust;
+    this.#showRewardToast('Daily Contract Claimed!', `+${cDelta} Crowns · +${dDelta} Astral Dust`);
     this.#dirty = true;
   }
 
   claimBiomeMilestone(milestoneId: string): void {
+    const prev = this.#chronicle;
     // Compute stars earned in the matching biome.
     const campaign = this.#account.campaign;
     const biomeStars = (biomeId: BiomeId): number =>
@@ -4522,31 +4536,35 @@ export class Game implements UiActions {
         : milestoneId.startsWith('fs-')
           ? 'frostspire'
           : 'stormpeak';
-    const next = claimBiomeMilestone(this.#chronicle, milestoneId, biomeStars(biomePrefix));
-    if (next === this.#chronicle) return;
+    const next = claimBiomeMilestone(prev, milestoneId, biomeStars(biomePrefix));
+    if (next === prev) return;
     this.#chronicle = next;
     saveChronicle(this.#store, this.#chronicle);
     this.#sounds?.playStinger?.('sigil3');
+    const cDelta = next.crowns - prev.crowns;
+    const dDelta = next.dust - prev.dust;
     this.#say('Biome Star Milestone Treasure claimed!');
+    this.#showRewardToast(
+      'Milestone Treasure Claimed!',
+      `+${cDelta} Crowns · +${dDelta} Dust · +1 Vault Key`,
+    );
     this.#dirty = true;
   }
 
   claimAchievement(achievementId: string): void {
+    const prev = this.#chronicle;
     const campaign = this.#account.campaign;
     const starsTotal = totalCampaignStars(campaign);
     const bossesCleared = bossesDefeated(campaign);
     const islandsCleared = Object.values(campaign.stars).filter((s) => s > 0).length;
-    const next = claimAchievement(
-      this.#chronicle,
-      achievementId,
-      starsTotal,
-      bossesCleared,
-      islandsCleared,
-    );
-    if (next === this.#chronicle) return;
+    const next = claimAchievement(prev, achievementId, starsTotal, bossesCleared, islandsCleared);
+    if (next === prev) return;
     this.#chronicle = next;
     saveChronicle(this.#store, this.#chronicle);
     this.#sounds?.playStinger?.('sigil2');
+    const cDelta = next.crowns - prev.crowns;
+    const dDelta = next.dust - prev.dust;
+    this.#showRewardToast('Trophy Reward Claimed!', `+${cDelta} Crowns · +${dDelta} Astral Dust`);
     this.#dirty = true;
   }
 

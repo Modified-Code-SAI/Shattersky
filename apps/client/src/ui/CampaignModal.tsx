@@ -207,6 +207,8 @@ export const CampaignModal = memo(function CampaignModal({
       : powerTone === 'even'
         ? 'Even Match'
         : 'Dangerous · Upgrade in War-Forge';
+  const totalHeroicStars = Object.values(chronicle.heroicStars).reduce((s, n) => s + n, 0);
+  const totalMythicStars = Object.values(chronicle.mythicStars).reduce((s, n) => s + n, 0);
 
   return (
     <Modal
@@ -222,6 +224,13 @@ export const CampaignModal = memo(function CampaignModal({
           <strong data-testid="campaign-stars">
             {stars} / {MAX_CAMPAIGN_STARS} ★
           </strong>
+          {totalHeroicStars > 0 || totalMythicStars > 0 ? (
+            <span class="campaign-mastery-sub tabular" data-testid="campaign-mastery-sub">
+              {totalHeroicStars > 0 ? `${totalHeroicStars} ◆` : ''}
+              {totalHeroicStars > 0 && totalMythicStars > 0 ? ' · ' : ''}
+              {totalMythicStars > 0 ? `${totalMythicStars} ✦` : ''}
+            </span>
+          ) : null}
         </div>
         <div class="campaign-stat">
           <span class="dim small">Boss Fortresses</span>
@@ -274,6 +283,10 @@ export const CampaignModal = memo(function CampaignModal({
           const rMax = regionMissions.length * 3;
           const active = entry.id === biome;
           const entryAct = actForBiome(entry.id);
+          const readyChests = entryAct.milestoneChests.filter(
+            (chest) =>
+              rStars >= chest.starsRequired && !chronicle.claimedMilestones.includes(chest.id),
+          ).length;
           return (
             <button
               key={entry.id}
@@ -292,6 +305,15 @@ export const CampaignModal = memo(function CampaignModal({
               <small>
                 {rStars}/{rMax} ★
               </small>
+              {readyChests > 0 ? (
+                <span
+                  class="biome-chest-badge"
+                  title={`${readyChests} Milestone Treasure Chest${readyChests > 1 ? 's' : ''} ready to claim`}
+                  data-testid={`biome-ready-chests-${entry.id}`}
+                >
+                  {readyChests}
+                </span>
+              ) : null}
             </button>
           );
         })}

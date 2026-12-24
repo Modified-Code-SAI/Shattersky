@@ -227,11 +227,35 @@ export class CloudSea {
         .mul(0.52)
         .mul(this.#emberStrength),
     );
+    // Stormpeak sub-cloud sheet lightning flickers rippling inside thick thunderheads.
+    const stormCell = texture(
+      noise,
+      at.mul(0.0072).add(vec2(atmosphere.time.mul(0.015), atmosphere.time.mul(-0.011))),
+    ).b;
+    const flashBeatA = max(sin(atmosphere.time.mul(1.9).add(at.x.mul(0.017))), 0);
+    const flashBeatB = max(sin(atmosphere.time.mul(4.7).sub(at.y.mul(0.021)).add(1.3)), 0);
+    const sheetLightning = pow(max(flashBeatA.mul(flashBeatB), 1e-5), float(10.0))
+      .mul(smoothstep(0.54, 0.9, stormCell))
+      .mul(raised)
+      .mul(this.#emberStrength);
+    colour = colour.add(vec3(0.78, 0.68, 1.35).mul(sheetLightning).mul(0.95));
 
     // 3. Suncrest: warm gilded canyon-sun shimmer catching sunlit billow crests.
     colour = colour.add(
       vec3(1.05, 0.76, 0.34).mul(raised).mul(facing).mul(0.14).mul(this.#sunbeamStrength),
     );
+
+    // 4. Highmeadow: sunlit silver-cream cloud crest rims & luminous azure sea-glint in gaps.
+    const meadowStrength = this.#auroraStrength
+      .add(this.#emberStrength)
+      .add(this.#sunbeamStrength)
+      .clamp(0, 1)
+      .oneMinus();
+    const crestGleam = smoothstep(0.58, 0.95, raised).mul(facing).mul(sunHeight);
+    const seaGlint = gapDepth.mul(smoothstep(0.45, 0.85, swell(at.mul(1.4))));
+    colour = colour
+      .add(vec3(0.98, 0.96, 0.88).mul(crestGleam).mul(0.14).mul(meadowStrength))
+      .add(vec3(0.12, 0.42, 0.56).mul(seaGlint).mul(0.18).mul(meadowStrength));
 
     // Far away the cloud melts into the sky, so the sheet has no visible edge.
     // The sheet lies at height 0, a plain number, which the haze needs to be
