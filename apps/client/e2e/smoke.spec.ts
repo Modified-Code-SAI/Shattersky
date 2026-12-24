@@ -226,7 +226,14 @@ test('works from inside a folder, as on GitHub Pages', async ({ page, baseURL })
   // An address that starts from the top of the site would then find nothing,
   // exactly as it would on GitHub Pages.
   await page.route('**/*', async (route) => {
-    const path = decodeURIComponent(new URL(route.request().url()).pathname);
+    const url = new URL(route.request().url());
+    // WebKit intercepts in-memory blob: URLs (such as embedded GLB textures)
+    // through page.route; let non-HTTP(S) schemes resolve normally.
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      await route.continue();
+      return;
+    }
+    const path = decodeURIComponent(url.pathname);
     if (!path.startsWith(folder)) {
       outside.push(path);
       await route.fulfill({ status: 404, body: 'Not in the game folder' });

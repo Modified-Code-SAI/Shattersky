@@ -2611,6 +2611,17 @@ button.quiet:hover:not(:disabled) {
   scrollbar-color: rgb(214 166 86 / 38%) transparent;
 }
 
+.plan .citadel-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+  padding: 0.25rem 0 0.45rem;
+}
+
+.plan .citadel-tools .citadel-defense-badge {
+  margin-bottom: 0;
+}
+
 .plan .works {
   margin: 0.4rem 0 0;
   padding: 0;
