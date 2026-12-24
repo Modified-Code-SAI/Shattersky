@@ -5036,6 +5036,11 @@ export class Game implements UiActions {
     this.#dirty = true;
   }
 
+  testAudioCue(): void {
+    this.#sounds?.setLevels(this.#settings);
+    this.#sounds?.playStreakTick?.(3);
+  }
+
   beginRebind(action: string, place: number): void {
     this.#capture = { action, place };
     this.#notice = null;

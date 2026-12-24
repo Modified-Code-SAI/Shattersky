@@ -268,6 +268,8 @@ export interface UiActions {
 
   // Settings
   changeSetting<K extends keyof Settings>(key: K, value: Settings[K]): void;
+  /** Plays a short harmonic test chime so players can verify their live audio mix in Settings. */
+  testAudioCue?(): void;
   beginRebind(action: string, place: number): void;
   clearBinding(action: string, place: number): void;
   resetBindings(): void;

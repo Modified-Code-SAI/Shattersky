@@ -78,6 +78,37 @@ export function buildStarheartHaloGeometry(): BufferGeometry {
   addFlatRing(1.66, 1.78, 0, 0xf6cf74);
   addFlatRing(1.14, 1.23, 0.24, 0x74e5ff);
 
+  // 4 cardinal gilded compass-spire finials crowning the outer astrolabe ring (N/E/S/W).
+  for (let c = 0; c < 4; c++) {
+    const a = (c / 4) * Math.PI * 2;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const tx = -sa;
+    const tz = ca;
+    const baseR = 1.76;
+    const tipR = 2.12;
+    const halfW = 0.14;
+    const tip: readonly [number, number, number] = [ca * tipR, 0.04, sa * tipR];
+    const left: readonly [number, number, number] = [
+      ca * baseR + tx * halfW,
+      0,
+      sa * baseR + tz * halfW,
+    ];
+    const right: readonly [number, number, number] = [
+      ca * baseR - tx * halfW,
+      0,
+      sa * baseR - tz * halfW,
+    ];
+    const crest: readonly [number, number, number] = [
+      ca * (baseR + 0.12),
+      0.16,
+      sa * (baseR + 0.12),
+    ];
+    pushTri(left, right, tip, 0xffe494);
+    pushTri(left, tip, crest, 0xfff3c4);
+    pushTri(tip, right, crest, 0xf4c45c);
+  }
+
   // 6 floating diamond starshard motes orbiting outside the golden ring.
   for (let m = 0; m < MOTE_COUNT; m++) {
     const a = (m / MOTE_COUNT) * Math.PI * 2;
@@ -126,6 +157,7 @@ export class StarheartHalo {
   readonly #material: MeshBasicNodeMaterial;
   readonly #time = uniform(0);
   readonly #danger = uniform(0);
+  readonly #tierGlow = uniform(0);
 
   constructor() {
     this.#geometry = buildStarheartHaloGeometry();
@@ -137,13 +169,21 @@ export class StarheartHalo {
     this.#material.blending = AdditiveBlending;
 
     const vertCol: Vec3Node = attribute('color', 'vec3');
-    const pulse = sin(this.#time.mul(2.4).add(positionGeometry.x.mul(1.6)))
+    const serenePulse = sin(this.#time.mul(2.4).add(positionGeometry.x.mul(1.6)))
       .mul(0.16)
       .add(0.84);
-    const dangerTint = vec3(1.15, 0.32, 0.14);
-    const tint = mix(vertCol, dangerTint, this.#danger.mul(0.78));
-    this.#material.colorNode = tint.mul(pulse).mul(0.88);
-    this.#material.opacityNode = mix(float(0.62), float(0.85), this.#danger);
+    // Escalating crimson-gold heartbeat pulse when Starheart integrity falls below 50%.
+    const alertBeat = sin(this.#time.mul(9.2)).mul(0.5).add(0.5);
+    const pulse = serenePulse.add(alertBeat.mul(this.#danger).mul(0.36));
+    const tierBoost = float(0.86).add(this.#tierGlow.mul(0.34));
+    const dangerTint = vec3(1.22, 0.34, 0.14);
+    const tint = mix(vertCol, dangerTint, this.#danger.mul(0.82));
+    this.#material.colorNode = tint.mul(pulse).mul(tierBoost);
+    this.#material.opacityNode = mix(
+      float(0.6).add(this.#tierGlow.mul(0.12)),
+      float(0.9),
+      this.#danger,
+    );
 
     this.mesh = new Mesh(this.#geometry, this.#material);
     this.mesh.name = 'starheart astrolabe halo';
@@ -176,16 +216,21 @@ export class StarheartHalo {
     const h = def?.footprint.h ?? 3;
     const cx = heart.tile.tx + w * 0.5;
     const cz = heart.tile.ty + h * 0.5;
-    const tierScale = 0.92 + Math.max(0, Math.min(4, heart.level - 1)) * 0.1;
+    const tierNorm = Math.max(0, Math.min(4, heart.level - 1)) / 4;
+    const tierScale = 0.92 + tierNorm * 0.4;
     const safeTime = Number.isFinite(time) ? time : 0;
+    const danger = starheartDangerRatio(heart.hp, heart.maxHp);
     const bob = reducedMotion ? 0 : Math.sin(safeTime * 1.45) * 0.16;
 
     this.mesh.visible = true;
     this.mesh.position.set(cx, 4.35 + (heart.level - 1) * 0.22 + bob, cz);
     this.mesh.scale.setScalar(tierScale);
-    this.mesh.rotation.y = reducedMotion ? 0.35 : safeTime * 0.42;
+    this.mesh.rotation.y = reducedMotion
+      ? 0.35
+      : safeTime * (0.42 + tierNorm * 0.18 + danger * 0.4);
     this.#time.value = reducedMotion ? 0 : safeTime;
-    this.#danger.value = starheartDangerRatio(heart.hp, heart.maxHp);
+    this.#danger.value = danger;
+    this.#tierGlow.value = tierNorm;
   }
 
   clear(): void {

@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { buildStarheartHaloGeometry, starheartDangerRatio } from './starheart-halo.ts';
+import {
+  StarheartHalo,
+  buildStarheartHaloGeometry,
+  starheartDangerRatio,
+} from './starheart-halo.ts';
 
 describe('StarheartHalo', () => {
-  it('builds a clean single-draw-call merged Astrolabe halo geometry with finite vertex attributes', () => {
+  it('builds a clean single-draw-call merged Astrolabe halo geometry with cardinal finials and finite attributes', () => {
     const geo = buildStarheartHaloGeometry();
     const pos = geo.getAttribute('position');
     const col = geo.getAttribute('color');
-    expect(pos.count).toBeGreaterThan(200);
+    // Outer ring + inner ring + 4 cardinal finials + 6 starshard diamonds.
+    expect(pos.count).toBeGreaterThan(500);
     expect(col.count).toBe(pos.count);
     for (let i = 0; i < pos.count * 3; i++) {
       expect(Number.isFinite(pos.array[i])).toBe(true);
@@ -22,5 +27,12 @@ describe('StarheartHalo', () => {
     expect(starheartDangerRatio(150, 1000)).toBe(1);
     expect(starheartDangerRatio(0, 1000)).toBe(1);
     expect(starheartDangerRatio(Number.NaN, 1000)).toBe(0);
+  });
+
+  it('instantiates cleanly and disposes GPU resources without throwing', () => {
+    const halo = new StarheartHalo();
+    expect(halo.mesh.visible).toBe(false);
+    halo.clear();
+    halo.dispose();
   });
 });

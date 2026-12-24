@@ -11400,3 +11400,80 @@ button.quiet.vault-equip-cta:hover {
   border-color: color-mix(in srgb, var(--monument-accent, #f4cd78) 65%, transparent);
   color: #fff3d1;
 }
+
+/* --- Cycle 31: Community Strongholds Search/Sort, Defense Ratings & Settings Audio Test --- */
+.community-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.55rem;
+}
+
+.community-toolbar .biome-filter-row {
+  margin: 0;
+}
+
+.community-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+  flex: 1 1 15rem;
+  justify-content: flex-end;
+}
+
+.community-search-bar input {
+  flex: 1 1 10rem;
+  min-width: 9rem;
+  max-width: 15rem;
+  padding: 0.34rem 0.6rem;
+  border-radius: 0.36rem;
+  border: 1px solid var(--edge);
+  background: rgb(11 16 26 / 86%);
+  color: var(--ink);
+  font-size: 0.78rem;
+}
+
+.community-search-bar select {
+  padding: 0.34rem 0.52rem;
+  border-radius: 0.36rem;
+  border: 1px solid var(--edge);
+  background: rgb(11 16 26 / 86%);
+  color: var(--ink);
+  font-size: 0.76rem;
+}
+
+.stronghold-defense-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  margin: 0.15rem 0 0.32rem;
+}
+
+.stronghold-defense-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #f6e4b8;
+  background: rgb(244 205 120 / 12%);
+  border: 1px solid rgb(244 205 120 / 38%);
+}
+
+.stronghold-hold-rate {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #9fe8c0;
+  white-space: nowrap;
+}
+
+.settings-audio-test {
+  display: flex;
+  justify-content: flex-end;
+  margin: -0.15rem 0 0.45rem;
+}
