@@ -3,7 +3,7 @@
  * their stronghold is kept, and their record.
  */
 import { useEffect, useState } from 'preact/hooks';
-import { EXPEDITION_RELICS } from '@shattersky/data';
+import { EXPEDITION_RELICS, GAME_DATA } from '@shattersky/data';
 import type { AccountModel } from '../account/account.ts';
 import { RECORD_KEYS, type WardenRecord } from '../account/record.ts';
 import { NAME_MAX } from '../account/save.ts';
@@ -14,11 +14,24 @@ import {
   totalCampaignStars,
   type CampaignProgress,
 } from '../game/campaign.ts';
-import { emptyChronicle, wardenLevelSummary, type WardenChronicle } from '../game/chronicle.ts';
+import {
+  emptyChronicle,
+  wardenLevelSummary,
+  wardenPowerScore,
+  type WardenChronicle,
+} from '../game/chronicle.ts';
+import {
+  emptyMasteryProgress,
+  masterySummaryFor,
+  totalMasteryRank,
+  type MasteryProgress,
+} from '../game/mastery.ts';
+import { PARAGON_IDS } from '../game/paragons.ts';
 import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
 import { amount } from './format.ts';
 import { Modal } from './Menus.tsx';
+import { Portrait } from './Portrait.tsx';
 
 const RECORD_LABELS: Record<keyof WardenRecord, string> = {
   matches: 'Matches played',
@@ -59,11 +72,13 @@ export function AccountPanel({
   model,
   chronicle = emptyChronicle(),
   campaign = emptyCampaignProgress(),
+  mastery = emptyMasteryProgress(),
   actions,
 }: {
   model: AccountModel;
   chronicle?: WardenChronicle;
   campaign?: CampaignProgress;
+  mastery?: MasteryProgress;
   actions: UiActions;
 }) {
   const signedIn = model.signedIn;
@@ -74,6 +89,12 @@ export function AccountPanel({
   const heroicClears =
     Object.values(chronicle.heroicStars).filter((s) => s > 0).length +
     Object.values(chronicle.mythicStars).filter((s) => s > 0).length;
+  const topParagonRank = Math.max(
+    1,
+    ...PARAGON_IDS.map((id) => masterySummaryFor(mastery, id).rank),
+  );
+  const fleetPower = wardenPowerScore(chronicle, topParagonRank);
+  const combinedMastery = totalMasteryRank(mastery);
   return (
     <Modal title="Your Warden" testid="account" onClose={() => actions.closePanel()}>
       <div class="account">
@@ -173,7 +194,8 @@ export function AccountPanel({
                 Warden Chronicle · Lv. {levelInfo.level} ({levelInfo.title})
               </h3>
               <p class="dim small">
-                {amount(chronicle.crowns)} ☀ Starfire · {amount(chronicle.dust)} ✧ Dust ·{' '}
+                Fleet Power <strong>{amount(fleetPower)}</strong> · {amount(chronicle.crowns)} ☀
+                Starfire · {amount(chronicle.dust)} ✧ Dust ·{' '}
                 {chronicle.keys.ironwood + chronicle.keys.gilded + chronicle.keys.mythic} Vault Keys
               </p>
             </div>
@@ -237,6 +259,31 @@ export function AccountPanel({
               <dd>{chronicle.totalForgeUpgrades}</dd>
             </div>
           </dl>
+          <div class="ledger-paragon-roster" data-testid="ledger-paragon-roster">
+            <div class="ledger-roster-head">
+              <span class="small">
+                <strong>Paragon Mastery Roster</strong>
+              </span>
+              <span class="dim small">Total Rank {combinedMastery} / 40</span>
+            </div>
+            <div class="ledger-paragon-grid">
+              {PARAGON_IDS.map((id) => {
+                const def = GAME_DATA.paragons.find((p) => p.id === id);
+                const sum = masterySummaryFor(mastery, id);
+                return (
+                  <div key={id} class="ledger-paragon-chip">
+                    <Portrait id={id} />
+                    <span class="ledger-paragon-meta">
+                      <strong>{def?.name ?? id}</strong>
+                      <small>
+                        R{sum.rank} · {sum.title}
+                      </small>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </section>
 
         <h3>Your record</h3>

@@ -105,12 +105,16 @@ export class ScorchMarks {
     const mask = smoothstep(0.25, 1.0, raggedDist).oneMinus();
     const craterCore = smoothstep(0.08, 0.68, raggedDist).oneMinus();
 
-    // Dark charred soot core with slightly lighter ash ring and brief glowing magma cracks when hot.
+    // Dark charred soot core with slightly lighter ash ring and glowing fractured magma cracks when hot.
     const soot: Vec3Node = mix(vec3(0.11, 0.095, 0.085), vec3(0.035, 0.03, 0.03), craterCore);
-    const emberMask = smoothstep(0.58, 0.86, cracks.r.mul(0.65).add(grit.b.mul(0.35)))
-      .mul(smoothstep(0.15, 0.92, raggedDist).oneMinus())
-      .mul(state.y);
-    const ember: Vec3Node = vec3(2.4, 0.85, 0.22).mul(emberMask);
+    const emberVeins = smoothstep(0.52, 0.84, cracks.r.mul(0.65).add(grit.b.mul(0.35))).mul(
+      smoothstep(0.12, 0.94, raggedDist).oneMinus(),
+    );
+    const emberCore = smoothstep(0.04, 0.56, raggedDist).oneMinus().mul(0.45);
+    const emberMask = clamp(emberVeins.add(emberCore), 0, 1.25).mul(state.y);
+    const ember: Vec3Node = mix(vec3(2.3, 0.72, 0.16), vec3(2.8, 1.45, 0.42), emberCore).mul(
+      emberMask,
+    );
 
     material.colorNode = soot.add(ember);
     material.opacityNode = clamp(pow(mask, float(1.35)).mul(state.x), 0, 0.88);
@@ -168,8 +172,8 @@ export class ScorchMarks {
       // Hold full char for the first 45% of lifetime, then fade smoothly away.
       const fade = t < 0.45 ? 1 : 1 - (t - 0.45) / 0.55;
       const smoothFade = fade * fade * (3 - 2 * fade);
-      // Hot craters glow bright orange-red for the first ~2.6 seconds as they cool.
-      const heat = entry.hot > 0 ? Math.max(0, 1 - entry.age / 2.6) : 0;
+      // Hot craters glow bright orange-gold for the first ~5.5 seconds as they cool after smoke clears.
+      const heat = entry.hot > 0 ? Math.max(0, 1 - entry.age / 5.5) : 0;
 
       this.#place.setXYZW(write, entry.x, entry.z, entry.radius, 0);
       this.#state.setXYZW(write, 0.78 * smoothFade, heat * heat, entry.seed, 0);

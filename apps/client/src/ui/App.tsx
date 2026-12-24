@@ -442,6 +442,7 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
           model={model.account}
           chronicle={model.chronicle ?? emptyChronicle()}
           campaign={model.campaign}
+          mastery={model.mastery}
           actions={actions}
         />
       ) : null}

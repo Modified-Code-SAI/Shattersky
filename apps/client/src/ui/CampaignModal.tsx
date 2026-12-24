@@ -395,6 +395,8 @@ export const CampaignModal = memo(function CampaignModal({
           biome={biomeMeta}
           missions={missions}
           progress={progress}
+          heroicStars={chronicle.heroicStars}
+          mythicStars={chronicle.mythicStars}
           selectedId={selectedMission?.id ?? ''}
           onSelect={(missionId) => handleSelectMission(missionId)}
         />

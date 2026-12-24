@@ -170,6 +170,7 @@ test('Live Campaign raid displays Bonus Objectives tracker and Warden Account di
   await page.getByTestId('menu-account').click();
   await expect(page.getByTestId('warden-chronicle-ledger')).toBeVisible();
   await expect(page.getByTestId('warden-chronicle-ledger')).toContainText('Warden Chronicle');
+  await expect(page.getByTestId('ledger-paragon-roster')).toBeVisible();
   await page.getByTestId('close-panel').click();
 
   // Launch Island 1 (hm-1) and verify live Bonus Objectives tracker appears in the Raid HUD.

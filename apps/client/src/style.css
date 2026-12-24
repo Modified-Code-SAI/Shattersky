@@ -10804,3 +10804,106 @@ button.quiet.vault-equip-cta {
 button.quiet.vault-equip-cta:hover {
   background: rgb(110 227 166 / 22%);
 }
+
+/* --- Cycle 18: Constellation Heroic/Mythic Halos & Warden Profile Paragon Roster --- */
+.campaign-node-disc {
+  position: relative;
+}
+
+.campaign-node.tier-heroic .campaign-node-disc {
+  border-color: #70cbff;
+  box-shadow:
+    0 0 0 2px rgb(92 200 255 / 38%),
+    0 0 0.85rem rgb(92 200 255 / 42%);
+}
+
+.campaign-node.tier-mythic .campaign-node-disc {
+  border-color: #d89eff;
+  box-shadow:
+    0 0 0 2px rgb(198 134 255 / 46%),
+    0 0 1rem rgb(198 134 255 / 54%);
+}
+
+.campaign-node-mastery {
+  position: absolute;
+  top: -0.34rem;
+  right: -0.34rem;
+  width: 0.92rem;
+  height: 0.92rem;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.56rem;
+  font-weight: 800;
+  line-height: 1;
+  background: #101622;
+}
+
+.campaign-node-mastery.heroic {
+  color: #82d4ff;
+  border: 1px solid #70cbff;
+}
+
+.campaign-node-mastery.mythic {
+  color: #e6beff;
+  border: 1px solid #d89eff;
+}
+
+.ledger-paragon-roster {
+  display: flex;
+  flex-direction: column;
+  gap: 0.34rem;
+  margin-top: 0.48rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid rgb(255 255 255 / 10%);
+}
+
+.ledger-roster-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+.ledger-paragon-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.34rem;
+}
+
+.ledger-paragon-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.26rem 0.44rem;
+  border-radius: 0.34rem;
+  background: rgb(11 16 26 / 74%);
+  border: 1px solid rgb(255 255 255 / 9%);
+}
+
+.ledger-paragon-chip .portrait {
+  width: 1.85rem;
+  height: 1.85rem;
+  flex: none;
+}
+
+.ledger-paragon-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.ledger-paragon-meta strong {
+  font-size: 0.74rem;
+  color: #edf3fb;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ledger-paragon-meta small {
+  font-size: 0.66rem;
+  color: var(--accent-bright);
+}
