@@ -20,7 +20,12 @@ import {
 } from '@shattersky/data';
 import { emptyCampaignProgress, type CampaignProgress } from '../game/campaign.ts';
 import { emptyChronicle, type WardenChronicle } from '../game/chronicle.ts';
-import { emptyMasteryProgress, masterySummaryFor, type MasteryProgress } from '../game/mastery.ts';
+import {
+  PARAGON_MASTERY_PERKS,
+  emptyMasteryProgress,
+  masterySummaryFor,
+  type MasteryProgress,
+} from '../game/mastery.ts';
 import { PARAGON_THEMES, isParagonId, type ParagonId } from '../game/paragons.ts';
 import {
   CAMPAIGN_ACTS,
@@ -208,6 +213,24 @@ function ParagonsTab({
                       </div>
                       <div class="mastery-bar" aria-hidden="true">
                         <span style={{ width: `${pct}%` }} />
+                      </div>
+                      <div
+                        class="mastery-perks-row"
+                        aria-label={`${paragon.name} Campaign & Solo Mastery Perks`}
+                        data-testid={`codex-perks-${id}`}
+                      >
+                        {PARAGON_MASTERY_PERKS.map((perk) => {
+                          const unlocked = summary.rank >= perk.rank;
+                          return (
+                            <span
+                              key={perk.rank}
+                              class={`mastery-perk-pill${unlocked ? ' unlocked' : ''}`}
+                              title={`Rank ${perk.rank}: ${perk.detail}`}
+                            >
+                              <strong>R{perk.rank}</strong> {perk.shortLabel}
+                            </span>
+                          );
+                        })}
                       </div>
                       <div
                         class="skin-row"

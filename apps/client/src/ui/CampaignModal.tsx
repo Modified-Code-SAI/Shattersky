@@ -28,7 +28,13 @@ import {
   type CampaignDifficulty,
   type WardenChronicle,
 } from '../game/chronicle.ts';
-import { PARAGON_THEMES } from '../game/paragons.ts';
+import {
+  emptyMasteryProgress,
+  masterySummaryFor,
+  paragonMasteryBonuses,
+  type MasteryProgress,
+} from '../game/mastery.ts';
+import { DEFAULT_PARAGON, PARAGON_THEMES, type ParagonId } from '../game/paragons.ts';
 import { STORY_SCENES, actForBiome, storyMetaForMission, type StoryScene } from '../game/story.ts';
 import { BIOMES, BIOME_LIST, type BiomeId } from '../render/biomes.ts';
 import type { UiActions } from './actions.ts';
@@ -77,10 +83,14 @@ const DIFFICULTY_META: Readonly<
 export const CampaignModal = memo(function CampaignModal({
   progress,
   chronicle = emptyChronicle(),
+  mastery = emptyMasteryProgress(),
+  selectedParagon = DEFAULT_PARAGON,
   actions,
 }: {
   progress: CampaignProgress;
   chronicle?: WardenChronicle;
+  mastery?: MasteryProgress;
+  selectedParagon?: ParagonId;
   actions: UiActions;
 }) {
   // Start on the biome holding the next uncleared unlocked mission.
@@ -165,8 +175,25 @@ export const CampaignModal = memo(function CampaignModal({
     selectedMission !== undefined && selectedMission.defenderParagon !== null
       ? PARAGON_THEMES[selectedMission.defenderParagon]
       : null;
-  const fleetPower = wardenPowerScore(chronicle);
+  const heroSummary = masterySummaryFor(mastery, selectedParagon);
+  const heroPerks = paragonMasteryBonuses(heroSummary.rank);
+  const heroDef = GAME_DATA.paragons.find((p) => p.id === selectedParagon);
+  const fleetPower = wardenPowerScore(chronicle, heroSummary.rank);
   const bonuses = campaignProgressionBonuses(chronicle);
+  const totalBonusSquads = bonuses.bonusSquads + heroPerks.bonusSquads;
+  const nextFrontierMission =
+    CAMPAIGN_MISSIONS.find(
+      (mission) =>
+        isMissionUnlocked(mission.id, progress) && (progress.stars[mission.id] ?? 0) === 0,
+    ) ?? null;
+  const onFrontierNow =
+    nextFrontierMission !== null && selectedMission?.id === nextFrontierMission.id;
+  const jumpToNextFrontier = (): void => {
+    if (nextFrontierMission === null) return;
+    setBiome(nextFrontierMission.biome);
+    setSelectedId(nextFrontierMission.id);
+    setDifficulty('standard');
+  };
   const recPower =
     selectedMission !== undefined
       ? recommendedMissionPower(selectedMission.index, selectedMission.isBoss, effectiveDifficulty)
@@ -209,13 +236,32 @@ export const CampaignModal = memo(function CampaignModal({
           <span class="dim small">
             {act.roman} · {biomeMeta.name}
           </span>
-          <span>
-            {act.title}
-            {hasDailyFirstWin(chronicle, todayKey()) ? (
-              <span class="first-win-pill" style={{ marginLeft: '0.45rem' }}>
-                2× First Win
+          <span class="campaign-frontier-row">
+            <span>
+              {act.title}
+              {hasDailyFirstWin(chronicle, todayKey()) ? (
+                <span class="first-win-pill" style={{ marginLeft: '0.45rem' }}>
+                  2× First Win
+                </span>
+              ) : null}
+            </span>
+            {nextFrontierMission !== null ? (
+              <button
+                type="button"
+                class={`quiet frontier-jump-btn${onFrontierNow ? ' active' : ''}`}
+                disabled={onFrontierNow}
+                onClick={jumpToNextFrontier}
+                data-testid="campaign-next-frontier"
+              >
+                {onFrontierNow
+                  ? `On Frontier · Island ${nextFrontierMission.index}`
+                  : `Next Frontier · #${nextFrontierMission.index} →`}
+              </button>
+            ) : (
+              <span class="first-win-pill" data-testid="campaign-saga-cleared">
+                All 20 Islands Conquered
               </span>
-            ) : null}
+            )}
           </span>
         </div>
       </div>
@@ -519,6 +565,10 @@ export const CampaignModal = memo(function CampaignModal({
               <div class="briefing-army-head">
                 <span class="small">
                   <strong>Deployed Assault Force</strong>
+                  {` · ${heroDef?.name ?? 'Paragon'} R${heroSummary.rank}`}
+                  {heroPerks.unlockedPerks.length > 0
+                    ? ` (${heroPerks.unlockedPerks.map((p) => p.shortLabel).join(', ')})`
+                    : ''}
                   {bonuses.relicIds.length > 0
                     ? ` · ${bonuses.relicIds.length} Sky-Relic${bonuses.relicIds.length > 1 ? 's' : ''}`
                     : ''}
@@ -539,7 +589,7 @@ export const CampaignModal = memo(function CampaignModal({
                 {selectedMission.squads.map((sq, idx) => {
                   const unitDef = GAME_DATA.units.find((u) => u.id === sq.unitType);
                   const rank = forgeRankOf(chronicle, sq.unitType);
-                  const count = sq.count + (idx === 0 ? bonuses.bonusSquads : 0);
+                  const count = sq.count + (idx === 0 ? totalBonusSquads : 0);
                   return (
                     <span
                       key={sq.unitType}

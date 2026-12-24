@@ -112,7 +112,7 @@ import {
   type ExpeditionBest,
   type ExpeditionRun,
 } from './expedition-run.ts';
-import { equippedSkinFor } from './mastery.ts';
+import { equippedSkinFor, masterySummaryFor } from './mastery.ts';
 import { isParagonId, PARAGON_IDS, PARAGON_THEMES, type ParagonId } from './paragons.ts';
 import { PRESETS, buildPresetLayout, type PresetId } from './presets.ts';
 import { CameraRig, overviewOf, type CameraLimits, type CameraView } from './camera-rig.ts';
@@ -4324,6 +4324,7 @@ export class Game implements UiActions {
       campaignScenario(mission, this.#data, this.#settings.paragon, {
         difficulty,
         chronicle: this.#chronicle,
+        paragonMasteryRank: masterySummaryFor(this.#account.mastery, this.#settings.paragon).rank,
       }),
       'raid',
       false,
@@ -4379,6 +4380,7 @@ export class Game implements UiActions {
       campaignScenario(mission, this.#data, this.#settings.paragon, {
         difficulty: 'heroic',
         chronicle: this.#chronicle,
+        paragonMasteryRank: masterySummaryFor(this.#account.mastery, this.#settings.paragon).rank,
       }),
       'raid',
       false,
@@ -4802,6 +4804,7 @@ export class Game implements UiActions {
         maxComboChain: this.#comboBest,
         defeatedBoss: bossDefeatedInRaid,
         stageCleared: this.#expedition !== null && sigils > 0,
+        paragonMasteryRank: masterySummaryFor(this.#account.mastery, this.#settings.paragon).rank,
         dayKey: day,
       });
       this.#chronicle = receipt.next;

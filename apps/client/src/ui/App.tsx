@@ -384,6 +384,8 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
         <CampaignModal
           progress={model.campaign}
           chronicle={model.chronicle ?? emptyChronicle()}
+          mastery={model.mastery}
+          selectedParagon={model.settings.values.paragon}
           actions={actions}
         />
       ) : null}

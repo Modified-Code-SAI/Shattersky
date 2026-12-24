@@ -10445,3 +10445,69 @@ button:focus-visible,
   color: var(--accent-bright);
   font-weight: 700;
 }
+
+/* --- Cycle 11: Paragon Mastery Passive Perks & Campaign Next-Frontier Navigator --- */
+.mastery-perks-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.24rem;
+  margin-top: 0.36rem;
+}
+
+.mastery-perk-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  padding: 0.12rem 0.38rem;
+  border-radius: 999px;
+  font-size: 0.64rem;
+  color: var(--ink-dim);
+  background: rgb(255 255 255 / 4%);
+  border: 1px solid rgb(255 255 255 / 12%);
+}
+
+.mastery-perk-pill strong {
+  color: var(--ink-dim);
+  font-weight: 700;
+}
+
+.mastery-perk-pill.unlocked {
+  color: #ffeab3;
+  background: rgb(244 205 120 / 16%);
+  border-color: rgb(244 205 120 / 56%);
+}
+
+.mastery-perk-pill.unlocked strong {
+  color: #ffd875;
+}
+
+.campaign-frontier-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+button.quiet.frontier-jump-btn {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.2rem 0.68rem;
+  border: 1px solid rgb(244 205 120 / 62%);
+  border-radius: 999px;
+  background: rgb(244 205 120 / 14%);
+  color: #ffe8a3;
+  white-space: nowrap;
+}
+
+button.quiet.frontier-jump-btn:hover:not(:disabled) {
+  background: rgb(244 205 120 / 26%);
+  border-color: rgb(255 224 140 / 88%);
+}
+
+button.quiet.frontier-jump-btn.active {
+  border-color: rgb(110 227 166 / 58%);
+  background: rgb(110 227 166 / 12%);
+  color: #8bf0be;
+  opacity: 0.94;
+}

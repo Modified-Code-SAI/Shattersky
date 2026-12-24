@@ -94,6 +94,12 @@ import {
   type IslandShape,
 } from './terrain/island-shape.ts';
 import { createRockMaterial, Island, type IslandTextures } from './terrain/island.ts';
+import {
+  CitadelBanners,
+  applyBannerBiome,
+  createBannerClothMaterial,
+  setBannerReducedMotion,
+} from './terrain/citadel-banners.ts';
 import { BiomeLandmarks } from './terrain/landmarks.ts';
 import { applyBiomePalette } from './terrain/palette.ts';
 import { IslandTopologyLayer } from './terrain/topologies.ts';
@@ -199,6 +205,8 @@ interface Ground {
   readonly brook: Brook;
   /** Bespoke scenic biome landmarks on the outer shoulders. */
   readonly landmarks: BiomeLandmarks;
+  /** Wind-swept cardinal pilgrimage heraldic standards on the outer verge. */
+  readonly banners: CitadelBanners;
   /** Conquered Act Boss 3D trophy monuments on the Home Citadel & Menu Diorama. */
   readonly trophies: TrophyMonuments;
   /** The far view laid out round this island. Null when the preset draws none. */
@@ -236,6 +244,7 @@ function disposeGround(ground: Ground): void {
   ground.woods.dispose();
   ground.brook.dispose();
   ground.landmarks.dispose();
+  ground.banners.dispose();
   ground.trophies.dispose();
   ground.backdrop?.dispose();
 }
@@ -309,6 +318,7 @@ export class Stage {
   readonly #rockMaterial: MeshStandardNodeMaterial;
   readonly #foliageMaterial: MeshStandardNodeMaterial;
   readonly #brookMaterial: MeshStandardNodeMaterial;
+  readonly #bannerClothMaterial: MeshStandardNodeMaterial;
   readonly #farMaterial: MeshStandardNodeMaterial;
 
   #quality: QualitySettings;
@@ -448,6 +458,7 @@ export class Stage {
     this.#look = options.look ?? HIGHMEADOW;
     applyBiomePalette(BIOMES.highmeadow.terrain);
     applyBrookBiome('highmeadow');
+    applyBannerBiome('highmeadow');
     this.#hints = hints;
     this.software = hints.software;
     this.#quality = settingsFor(quality, auto, hints);
@@ -460,6 +471,7 @@ export class Stage {
     this.#rockMaterial = createRockMaterial(textures, this.#atmosphere, hints.software);
     this.#foliageMaterial = createFoliageMaterial(textures.noise, this.#billow, this.#atmosphere);
     this.#brookMaterial = createBrookMaterial(textures.noise, this.#atmosphere);
+    this.#bannerClothMaterial = createBannerClothMaterial(this.#atmosphere);
     this.#farMaterial = createFarMaterial(textures.noise, this.#atmosphere);
     this.stats = {
       frameMs: 16.7,
@@ -471,6 +483,7 @@ export class Stage {
       renderScale: this.#quality.renderScale,
     };
     this.#reducedMotion = options.reducedMotion ?? asksForLessMotion();
+    setBannerReducedMotion(this.#reducedMotion);
     this.#requestedShake = options.shake ?? (this.#reducedMotion ? 0 : 1);
     this.#shake.strength = this.#reducedMotion ? 0 : this.#requestedShake;
     this.#fogRelief =
@@ -594,6 +607,7 @@ export class Stage {
     this.#look = profile.look;
     applyBiomePalette(profile.terrain);
     applyBrookBiome(profile.id);
+    applyBannerBiome(profile.id);
     for (const ground of this.#grounds.values()) {
       ground.brook.setBiome(profile.id);
       ground.landmarks.setBiome(profile.id);
@@ -687,6 +701,7 @@ export class Stage {
         ground.brook.group,
         ground.island.group,
         ground.landmarks.group,
+        ground.banners.group,
         ground.trophies.group,
       );
       this.scene.add(ground.grass.group);
@@ -1240,6 +1255,7 @@ export class Stage {
     this.#bosses?.setReducedMotion(next);
     this.#director?.setReducedMotion(next);
     this.#refraction.setReducedMotion(next);
+    setBannerReducedMotion(next);
   }
 
   /** How clearly small things read in the picture. See post/sharpness.ts. */
@@ -1306,6 +1322,7 @@ export class Stage {
     this.#rockMaterial.dispose();
     this.#foliageMaterial.dispose();
     this.#brookMaterial.dispose();
+    this.#bannerClothMaterial.dispose();
     this.#farMaterial.dispose();
     this.#models.dispose();
     this.#nextModels?.library.dispose();
@@ -1482,6 +1499,13 @@ export class Stage {
     brook.setBiome(this.#biome);
     const landmarks = new BiomeLandmarks(shape, scatter, this.#library);
     landmarks.setBiome(this.#biome);
+    const banners = new CitadelBanners(
+      shape,
+      scatter,
+      this.#library,
+      this.#atmosphere,
+      this.#bannerClothMaterial,
+    );
     const trophies = new TrophyMonuments(shape, this.#library);
     trophies.setConqueredBosses(this.#showTrophies ? this.#conqueredBosses : []);
     return {
@@ -1489,6 +1513,7 @@ export class Stage {
       woods: this.#plantWoods(shape, scatter),
       brook,
       landmarks,
+      banners,
       trophies,
       island: new Island(
         shape,
@@ -1585,6 +1610,7 @@ export class Stage {
     ground.woods.group.removeFromParent();
     ground.brook.group.removeFromParent();
     ground.landmarks.group.removeFromParent();
+    ground.banners.group.removeFromParent();
     ground.trophies.group.removeFromParent();
     ground.backdrop?.group.removeFromParent();
     this.#terrain = null;

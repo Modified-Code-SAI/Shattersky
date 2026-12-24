@@ -11,6 +11,7 @@
  */
 import { EXPEDITION_RELICS, GAME_DATA, relicById, type ExpeditionRelicDef } from '@shattersky/data';
 import type { RelicRarity } from '@shattersky/protocol';
+import { paragonMasteryBonuses } from './mastery.ts';
 import { browserStore, type KeyValueStore } from './settings.ts';
 import { allMilestoneChests, storyMetaForMission, type BonusObjectiveDef } from './story.ts';
 
@@ -720,6 +721,7 @@ export interface RaidOutcomeInput {
   readonly maxComboChain: number;
   readonly defeatedBoss: boolean;
   readonly stageCleared?: boolean;
+  readonly paragonMasteryRank?: number;
   readonly dayKey: string;
 }
 
@@ -1513,11 +1515,18 @@ export function recordRaidOutcome(
   const state = ensureContractDay(rawState, outcome.dayKey);
   const oldLevel = wardenLevelSummary(state.xp).level;
   const resonances = factionResonances(state.equippedRelics);
+  const masteryBonuses = paragonMasteryBonuses(outcome.paragonMasteryRank ?? 1);
   const resonanceLoot = resonances.reduce((s, r) => s + r.lootMultiplierDelta, 0);
   const resonanceXp = resonances.reduce((s, r) => s + r.xpMultiplierDelta, 0);
-  const bountyMult = 1 + talentRank(state, 'nav_bounty') * 0.1 + resonanceLoot;
-  const xpMult = 1 + talentRank(state, 'nav_bounty') * 0.1 + resonanceXp;
-  const dustMult = 1 + talentRank(state, 'art_salvage') * 0.15 + resonanceLoot;
+  const bountyMult =
+    1 + talentRank(state, 'nav_bounty') * 0.1 + resonanceLoot + masteryBonuses.lootMultiplierDelta;
+  const xpMult =
+    1 + talentRank(state, 'nav_bounty') * 0.1 + resonanceXp + masteryBonuses.xpMultiplierDelta;
+  const dustMult =
+    1 +
+    talentRank(state, 'art_salvage') * 0.15 +
+    resonanceLoot +
+    masteryBonuses.lootMultiplierDelta;
   const contractMult = 1 + talentRank(state, 'nav_contracts') * 0.15;
   const expeditionMult =
     outcome.mode === 'expedition' ? 1 + talentRank(state, 'nav_expedition') * 0.2 : 1;

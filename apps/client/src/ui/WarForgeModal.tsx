@@ -26,7 +26,12 @@ import {
   type TalentBranch,
   type WardenChronicle,
 } from '../game/chronicle.ts';
-import { emptyMasteryProgress, masterySummaryFor, type MasteryProgress } from '../game/mastery.ts';
+import {
+  emptyMasteryProgress,
+  masterySummaryFor,
+  paragonMasteryBonuses,
+  type MasteryProgress,
+} from '../game/mastery.ts';
 import { DEFAULT_PARAGON, type ParagonId } from '../game/paragons.ts';
 import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
@@ -122,6 +127,7 @@ export const WarForgeModal = memo(function WarForgeModal({
   const ownedRelicCount = Object.keys(chronicle.ownedRelics).length;
   const activeResonances = factionResonances(chronicle.equippedRelics);
   const heroSummary = masterySummaryFor(mastery, selectedParagon);
+  const heroPerks = paragonMasteryBonuses(heroSummary.rank);
   const heroDef = GAME_DATA.paragons.find((p) => p.id === selectedParagon);
   const fleetPower = wardenPowerScore(chronicle, heroSummary.rank);
 
@@ -230,9 +236,12 @@ export const WarForgeModal = memo(function WarForgeModal({
                   Invocations ({GAME_DATA.invocations.length})
                 </button>
               </div>
-              <span class="dim small">
-                Permanent War-Forge Ranks power up your Campaign &amp; Solo sorties (up to your
-                island tier).
+              <span class="dim small" data-testid="forge-mastery-perks">
+                Permanent War-Forge Ranks power up Campaign &amp; Solo sorties
+                {heroPerks.unlockedPerks.length > 0
+                  ? ` · ${heroDef?.name ?? 'Paragon'} R${heroSummary.rank}: ${heroPerks.unlockedPerks.map((p) => p.shortLabel).join(', ')}`
+                  : ` · Reach ${heroDef?.name ?? 'Paragon'} Mastery R2 for passive perks`}
+                .
               </span>
             </div>
 

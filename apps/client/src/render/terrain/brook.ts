@@ -431,6 +431,16 @@ export function createBrookMaterial(
   const fallGlow: Vec3Node = mix(BROOK_UNIFORMS.fall, BROOK_UNIFORMS.foam, foam).mul(
     falling.mul(0.22).mul(atmosphere.glow),
   );
+  // Crisp luminous whitewater (or molten crest) lip glint right where the brook plunges over the rim.
+  const lipBand: FloatNode = smoothstep(0.02, 0.22, falling)
+    .mul(smoothstep(0.22, 0.62, falling).oneMinus())
+    .mul(onBank.oneMinus());
+  const lipShimmer: FloatNode = smoothstep(0.32, 0.78, ripple.add(foam.mul(0.45)));
+  const lipCrest: Vec3Node = mix(BROOK_UNIFORMS.foam, atmosphere.sunColour.rgb, 0.22)
+    .mul(lipBand)
+    .mul(lipShimmer)
+    .mul(0.55)
+    .mul(atmosphere.glow);
   const magmaGlow: Vec3Node = mix(BROOK_UNIFORMS.shallow, BROOK_UNIFORMS.foam, foam)
     .mul(ripple.mul(0.65).add(0.35))
     .mul(onBank.oneMinus())
@@ -477,7 +487,7 @@ export function createBrookMaterial(
     .mul(sunHeight)
     .mul(causticStrength)
     .mul(atmosphere.glow);
-  material.emissiveNode = fallGlow.add(magmaGlow).add(caustics);
+  material.emissiveNode = fallGlow.add(lipCrest).add(magmaGlow).add(caustics);
   // Small ripples tip the surface this way and that, so the light plays on it.
   const tip = vec3(first.g.sub(0.5), 0, second.r.sub(0.5)).mul(
     onBank

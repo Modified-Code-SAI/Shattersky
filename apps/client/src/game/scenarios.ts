@@ -47,6 +47,7 @@ import {
   type WardenChronicle,
 } from './chronicle.ts';
 import { buildStageSetup, type ExpeditionRun } from './expedition-run.ts';
+import { paragonMasteryBonuses } from './mastery.ts';
 import { DEFAULT_PARAGON, paragonsForMatch, type ParagonId } from './paragons.ts';
 import type { SeatBot } from './session.ts';
 import { actForBiome } from './story.ts';
@@ -213,6 +214,7 @@ export function ownRaidScenario(
 export interface CampaignLaunchOptions {
   readonly difficulty?: CampaignDifficulty;
   readonly chronicle?: WardenChronicle;
+  readonly paragonMasteryRank?: number;
 }
 
 /** A Sky-Conquest campaign island assault with real mutators, War-Forge upgrades, Sky-Relics, tactical topology, Boss Titans, active DefenseBot AI, and Heroic/Mythic scaling. */
@@ -263,8 +265,9 @@ export function campaignScenario(
     if (!mutators.includes('bossEnrage')) mutators.push('bossEnrage');
   }
 
-  // Apply Warden Chronicle War-Forge, Talent Tree, and Sky-Relic bonuses cleanly within sim caps.
+  // Apply Warden Chronicle War-Forge, Talent Tree, Sky-Relic, and Paragon Mastery bonuses within sim caps.
   const bonuses = chronicle !== undefined ? campaignProgressionBonuses(chronicle) : null;
+  const masteryBonuses = paragonMasteryBonuses(options.paragonMasteryRank ?? 1);
   const bastionTierBonus = chronicle !== undefined ? talentRank(chronicle, 'art_bastion') : 0;
   const attackerTier = Math.min(5, Math.max(3, defenderTier) + (bastionTierBonus > 0 ? 1 : 0));
   const attackerTierCap = data.tier(attackerTier)?.armyCapacity ?? 120;
@@ -274,12 +277,13 @@ export function campaignScenario(
     (sum, s) => sum + s.count * (data.unit(s.unitType)?.capacity ?? 0),
     0,
   );
-  if (bonuses !== null && bonuses.bonusSquads > 0) {
-    // Add bonus frontline squads from Comet Vanguard without exceeding army capacity.
+  const totalBonusSquads = (bonuses?.bonusSquads ?? 0) + masteryBonuses.bonusSquads;
+  if (totalBonusSquads > 0) {
+    // Add bonus frontline squads from Comet Vanguard & Paragon Mastery Rank 7 without exceeding army capacity.
     const candidate = squads.find((s) => data.unit(s.unitType)?.slot !== 'siege') ?? squads[0];
     if (candidate !== undefined) {
       const cap = data.unit(candidate.unitType)?.capacity ?? 999;
-      for (let i = 0; i < bonuses.bonusSquads; i += 1) {
+      for (let i = 0; i < totalBonusSquads; i += 1) {
         if (armyUsed + cap <= attackerTierCap) {
           candidate.count += 1;
           armyUsed += cap;
@@ -297,10 +301,8 @@ export function campaignScenario(
     if (existing !== undefined) existing.count += extra;
     else invocations.push({ invocation: id, count: extra });
   };
-  if (bonuses !== null) {
-    addInvocation('starstrike', bonuses.extraStarstrike);
-    addInvocation('mendingLight', bonuses.extraMending);
-  }
+  addInvocation('starstrike', (bonuses?.extraStarstrike ?? 0) + masteryBonuses.extraStarstrike);
+  addInvocation('mendingLight', (bonuses?.extraMending ?? 0) + masteryBonuses.extraMending);
 
   const research: ResearchLevelView[] = [];
   if (bonuses !== null) {
@@ -337,7 +339,7 @@ export function campaignScenario(
           resources: {
             skystone: 0,
             aether: 0,
-            starshards: 10 + (bonuses?.bonusStarshards ?? 0),
+            starshards: 10 + (bonuses?.bonusStarshards ?? 0) + masteryBonuses.bonusStarshards,
           },
           layout: EMPTY_LAYOUT,
           squads,

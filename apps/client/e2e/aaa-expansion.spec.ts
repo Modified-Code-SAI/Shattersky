@@ -26,6 +26,7 @@ test('4-Act Story Campaign displays Acts, Milestones, Objectives & playable Stor
   await expect(page.getByTestId('campaign-objectives')).toBeVisible();
   await expect(page.getByTestId('mission-power-readout')).toBeVisible();
   await expect(page.getByTestId('briefing-army-roster')).toBeVisible();
+  await expect(page.getByTestId('campaign-next-frontier')).toBeVisible();
   await expect(page.getByTestId('campaign-story-log')).toBeVisible();
 
   // Replay an Act I story scene and advance through dialogue to completion.
@@ -181,6 +182,7 @@ test('Field Codex Saga & Lore Archive unlocks starter scrolls and plays Cutscene
 
   await page.getByTestId('menu-codex').click();
   await expect(page.getByTestId('codex')).toBeVisible();
+  await expect(page.getByTestId('codex-perks-orrinVale')).toBeVisible();
   await page.getByTestId('codex-tab-saga').click();
   await expect(page.getByTestId('codex-saga')).toBeVisible();
   await expect(page.getByTestId('codex-lore-lore_starhearts')).toContainText(
