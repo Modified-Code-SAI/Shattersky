@@ -12,9 +12,12 @@ import {
   attribute,
   clamp,
   cos,
+  dot,
   float,
   max,
   mix,
+  normalGeometry,
+  normalize,
   positionGeometry,
   sin,
   smoothstep,
@@ -475,10 +478,20 @@ export function createFarMaterial(
   material.positionNode = at.add(vec3(0, rise, 0));
 
   // Retint baked Highmeadow vertex colours to match the active biome's rock and meadow palette.
+  // Luminance-preserving re-mapping avoids channel-ratio clamping artifacts (e.g. green Frostspire islets).
   const greenery = smoothstep(0.85, 1.08, tint.g.div(max(tint.r, 0.001)));
   const rockScale = clamp(PALETTE_UNIFORMS.stone.div(BASE_STONE), vec3(0.25), vec3(2.5));
-  const grassScale = clamp(PALETTE_UNIFORMS.grassMid.div(BASE_GRASS), vec3(0.25), vec3(2.5));
-  const biometint = tint.mul(mix(rockScale, grassScale, greenery));
+  const vertexLuma = dot(tint, vec3(0.299, 0.587, 0.114));
+  const baseGrassLuma = dot(BASE_GRASS, vec3(0.299, 0.587, 0.114));
+  const lumaRatio = clamp(vertexLuma.div(max(baseGrassLuma, 0.015)), 0.45, 1.48);
+  const remappedGrass = PALETTE_UNIFORMS.grassMid.mul(lumaRatio);
+  const facing = normalize(normalGeometry);
+  const snowDusted = mix(
+    remappedGrass,
+    vec3(0.88, 0.94, 0.99),
+    smoothstep(0.35, 0.85, facing.y).mul(PALETTE_UNIFORMS.snowCap).mul(0.55),
+  );
+  const biometint = mix(tint.mul(rockScale), snowDusted, greenery);
 
   // Broad strokes of lighter and darker, as on everything else, but wider:
   // from this far off a fine stroke would only be noise.
@@ -487,6 +500,11 @@ export function createFarMaterial(
   // And drifts as wide as a meadow, which the few points of a far island cannot carry.
   const broad: Vec4Node = texture(noise, at.xz.mul(0.013));
   material.colorNode = wash(biometint, dab.r, fleck.g).mul(mix(float(0.86), float(1.1), broad.b));
+  // Subtle molten caldera underside bounce on distant Stormpeak floating crags.
+  const calderaUnder = smoothstep(-0.25, 0.3, facing.y)
+    .oneMinus()
+    .mul(PALETTE_UNIFORMS.calderaGlow);
+  material.emissiveNode = vec3(1.1, 0.3, 0.06).mul(calderaUnder).mul(0.32);
   material.roughnessNode = float(0.94);
   material.metalnessNode = float(0);
   return material;

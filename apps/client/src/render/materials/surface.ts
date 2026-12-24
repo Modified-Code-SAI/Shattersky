@@ -58,6 +58,7 @@ import {
 } from 'three/webgpu';
 import type { MaterialLayers } from '../assets/textures.ts';
 import type { Atmosphere } from '../sky/atmosphere.ts';
+import { PALETTE_UNIFORMS } from '../terrain/palette.ts';
 import { GRAIN_BLUR, GRAIN_STRETCH, grainOf, wash } from './paint.ts';
 
 type Vec2Node = Node<'vec2'>;
@@ -262,7 +263,23 @@ export class SurfaceLibrary {
       roughShift = roughShift.add(sootMask.mul(0.12));
     }
     const variedRoughness = clamp(baseRoughness.add(roughShift), 0.35, 0.96);
+
+    // Biome architectural weathering (0 extra draw calls):
+    // Frostspire gently dusts upward-facing roof shingles and parapet tops with alpine snow,
+    // keeping glowing crystals and team cloth completely clean.
+    const upFacing: FloatNode = normalize(normalWorldGeometry).y;
+    const roofFrost: FloatNode = smoothstep(0.46, 0.86, upFacing.add(strokes.r.mul(0.24)).sub(0.08))
+      .mul(glow.mul(1.8).clamp(0, 1).oneMinus())
+      .mul(team.mul(0.85).oneMinus())
+      .mul(PALETTE_UNIFORMS.snowCap);
+    colour = mix(colour, vec3(0.89, 0.94, 0.99), roofFrost.mul(0.62));
     material.colorNode = colour;
+
+    // Stormpeak molten caldera rim bounce warming downward-facing structure ledges.
+    const calderaArchGlow: Vec3Node = vec3(1.05, 0.3, 0.06)
+      .mul(smoothstep(-0.2, 0.32, upFacing).oneMinus())
+      .mul(PALETTE_UNIFORMS.calderaGlow)
+      .mul(0.16);
 
     let light: Vec3Node;
     if (this.#simplified) {
@@ -439,7 +456,7 @@ export class SurfaceLibrary {
       material.maskShadowNode = standing;
     }
     if (line !== null) light = light.add(vec3(0.14, 0.62, 1.0).mul(line).mul(1.15));
-    material.emissiveNode = light;
+    material.emissiveNode = light.add(calderaArchGlow);
     return material;
   }
 }

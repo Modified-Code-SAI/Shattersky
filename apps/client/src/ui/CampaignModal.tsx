@@ -98,6 +98,15 @@ export const CampaignModal = memo(function CampaignModal({
   const biomeMeta = BIOMES[biome];
   const act = actForBiome(biome);
   const regionStars = missions.reduce((sum, m) => sum + (progress.stars[m.id] ?? 0), 0);
+  const regionHeroicStars = missions.reduce(
+    (sum, m) => sum + (chronicle.heroicStars[m.id] ?? 0),
+    0,
+  );
+  const regionMythicStars = missions.reduce(
+    (sum, m) => sum + (chronicle.mythicStars[m.id] ?? 0),
+    0,
+  );
+  const regionCleared = missions.filter((m) => (progress.stars[m.id] ?? 0) > 0).length;
   const regionMax = missions.length * 3;
   const actScenes: readonly StoryScene[] = STORY_SCENES.filter((s) => s.act === act.act);
 
@@ -233,6 +242,20 @@ export const CampaignModal = memo(function CampaignModal({
             </span>
             <h3>{act.title}</h3>
             <p class="dim small">{act.synopsis}</p>
+            <div class="act-mastery-strip" data-testid="campaign-act-mastery">
+              <span class="act-mastery-pill">
+                Islands {regionCleared}/{missions.length}
+              </span>
+              <span class="act-mastery-pill standard">
+                Standard {regionStars}/{regionMax} ★
+              </span>
+              <span class="act-mastery-pill heroic">
+                Heroic {regionHeroicStars}/{regionMax} ★
+              </span>
+              <span class="act-mastery-pill mythic">
+                Mythic {regionMythicStars}/{regionMax} ★
+              </span>
+            </div>
           </div>
           {actScenes.length > 0 && actions.replayStoryScene !== undefined ? (
             <div class="act-story-clips" aria-label="Story scenes">

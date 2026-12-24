@@ -9903,6 +9903,20 @@ button:focus-visible,
   box-shadow: 0 0 10px rgb(110 242 168 / 40%);
 }
 
+.first-win-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.48rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  background: linear-gradient(135deg, #6ef2a8, #2fb873);
+  color: #081c12;
+  border: 1px solid #baffd9;
+  box-shadow: 0 0 8px rgb(110 242 168 / 32%);
+  vertical-align: middle;
+}
+
 .expedition-resonances {
   display: flex;
   flex-wrap: wrap;
@@ -10221,4 +10235,48 @@ button:focus-visible,
   margin-left: auto;
   font-size: 0.78rem;
   padding: 0.3rem 0.72rem;
+}
+
+.vault-collection-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.42rem;
+  padding-top: 0.38rem;
+  border-top: 1px solid rgb(255 255 255 / 9%);
+}
+
+.act-mastery-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.4rem;
+}
+
+.act-mastery-pill {
+  padding: 0.1rem 0.46rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: rgb(255 255 255 / 7%);
+  border: 1px solid var(--edge);
+  color: #dbe5f2;
+}
+
+.act-mastery-pill.standard {
+  border-color: rgb(244 205 120 / 45%);
+  color: #ffe394;
+}
+
+.act-mastery-pill.heroic {
+  border-color: rgb(89 199 255 / 45%);
+  color: #8ee0ff;
+}
+
+.act-mastery-pill.mythic {
+  border-color: rgb(206 146 255 / 50%);
+  color: #e4bdff;
 }

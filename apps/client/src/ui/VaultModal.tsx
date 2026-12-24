@@ -5,6 +5,7 @@
  * Guaranteed Legendary at 7) with flip-reveal Vault Reward Cards, 7-Day
  * login tribute track, rotating daily objectives, and lifetime trophies.
  */
+import { EXPEDITION_RELICS } from '@shattersky/data';
 import { memo } from 'preact/compat';
 import { useState } from 'preact/hooks';
 import { bossesDefeated, totalCampaignStars, type CampaignProgress } from '../game/campaign.ts';
@@ -89,6 +90,11 @@ export const VaultModal = memo(function VaultModal({
 
   const pityPct = Math.min(1, synced.vaultPity / VAULT_HARD_PITY_CAP);
   const nextTributeDay = (synced.tributeStreak % 7) + 1;
+  const ownedRelicCount = Object.values(synced.ownedRelics).filter((s) => s > 0).length;
+  const ownedLegendaryCount = EXPEDITION_RELICS.filter(
+    (r) => r.rarity === 'legendary' && (synced.ownedRelics[r.id] ?? 0) > 0,
+  ).length;
+  const totalLegendaryCount = EXPEDITION_RELICS.filter((r) => r.rarity === 'legendary').length;
 
   return (
     <Modal
@@ -207,6 +213,15 @@ export const VaultModal = memo(function VaultModal({
               </div>
               <div class="pity-bar">
                 <span class="pity-bar-fill" style={{ width: `${Math.round(pityPct * 100)}%` }} />
+              </div>
+              <div class="vault-collection-row" data-testid="vault-collection-progress">
+                <span class="small">
+                  <strong>
+                    Sky-Relic Collection: {ownedRelicCount} / {EXPEDITION_RELICS.length}
+                  </strong>{' '}
+                  · {ownedLegendaryCount} / {totalLegendaryCount} Legendaries
+                </span>
+                <span class="dim small">Duplicate relics auto-convert into bonus Astral Dust</span>
               </div>
             </div>
 
